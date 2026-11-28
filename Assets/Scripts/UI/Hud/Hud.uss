@@ -1014,7 +1014,7 @@
     position: absolute;
     left: 180px;
     top: 130px;
-    width: 860px;
+    width: 1520px;
     padding: 22px 28px 30px 28px;
     border-width: 2px;
     border-bottom-width: 10px;
@@ -1023,6 +1023,25 @@
     border-radius: 18px;
     background-color: rgba(22, 26, 36, 0.95);
     display: none;
+}
+
+.card__cols {
+    flex-direction: row;
+}
+
+.card__col {
+    width: 800px;
+    flex-shrink: 0;
+}
+
+.card__col--right {
+    width: auto;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-left: 48px;
+    padding-left: 40px;
+    border-left-width: 2px;
+    border-color: rgb(47, 54, 71);
 }
 
 .card__head {

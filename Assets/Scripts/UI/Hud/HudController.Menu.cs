@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Engine.Scripts.Render;
+using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -10,7 +11,8 @@ using Object = UnityEngine.Object;
 namespace UI{
     /// <summary>
     ///     The Esc menu: a main page (Continue, Settings, Quit) and a settings page (draw distance with Apply and the
-    ///     GPU store it needs, VSync, frame rate). The game keeps running while it is open; the player's input is off,
+    ///     GPU store it needs, VSync, frame rate; video: texture filtering, anisotropic filtering, anti-aliasing,
+    ///     applied at once). The game keeps running while it is open; the player's input is off,
     ///     the cursor is free and the panels and hotbar are hidden. The menu key goes back from the settings page,
     ///     and closes the menu from the main page.
     /// </summary>
@@ -38,6 +40,10 @@ namespace UI{
         private readonly List<int> _drawChoices = new();
         private readonly List<Button> _drawTiles = new();
         private readonly List<Button> _rateTiles = new();
+        private readonly List<Button> _textureTiles = new();
+        private readonly List<Button> _anisoTiles = new();
+        private readonly List<Button> _aaTiles = new();
+        private VisualElement _anisoTileRow;
         private Texture2D _dimTexture;
         private VisualElement _menu, _menuMain, _menuSettings, _drawTileRow, _rateTileRow;
         private Button _menuApply, _menuContinue, _menuSettingsButton, _menuQuit, _menuVSync, _settingsBack;
@@ -61,6 +67,7 @@ namespace UI{
             _menuStoreEstimate = Root.Q<Label>("menu-store-estimate");
             _drawTileRow = Root.Q("menu-draw-distance");
             _rateTileRow = Root.Q("menu-frame-rate");
+            _anisoTileRow = Root.Q("menu-aniso");
 
             BuildLogo(Root.Q("menu-logo"));
             _dimTexture = DimGradient();
@@ -80,6 +87,8 @@ namespace UI{
                 _rateTileRow.Add(tile);
                 _rateTiles.Add(tile);
             }
+
+            BuildVideoTiles();
 
             // Without Unity's button look: the blocks style themselves, hover and press included.
             _menu.Query<Button>().ForEach(button => PlainButton(button));
@@ -220,6 +229,7 @@ namespace UI{
             _pickedDraw = current;
             RefreshDrawTiles();
             RefreshDisplaySettings();
+            RefreshVideoSettings();
         }
 
         private void PickDrawDistance(int distance){
@@ -286,6 +296,76 @@ namespace UI{
             if (rateIndex < 0) rateIndex = GameSettings.FrameRates.Length - 1;
             for (int i = 0; i < _rateTiles.Count; i++) _rateTiles[i].EnableInClassList("t--on", i == rateIndex);
             _rateTileRow.SetEnabled(!vSync);
+        }
+
+        // ── Video ────────────────────────────────────────────────────────────
+
+        private void BuildVideoTiles(){
+            VisualElement textureRow = Root.Q("menu-texture-filter");
+            VisualElement aaRow = Root.Q("menu-anti-aliasing");
+            textureRow.Clear();
+            _anisoTileRow.Clear();
+            aaRow.Clear();
+            _textureTiles.Clear();
+            _anisoTiles.Clear();
+            _aaTiles.Clear();
+
+            foreach ((string label, VoxelTextureFilterMode mode) in GameSettings.TextureFilters){
+                Button tile = Tile(label, () => PickTextureFilter(mode));
+                textureRow.Add(tile);
+                _textureTiles.Add(tile);
+            }
+
+            foreach (int level in GameSettings.AnisoLevels){
+                int value = level;
+                Button tile = Tile(level > 0 ? $"{level}x" : "Off", () => PickAnisoLevel(value));
+                _anisoTileRow.Add(tile);
+                _anisoTiles.Add(tile);
+            }
+
+            foreach ((string label, GameSettings.AntiAliasing mode) in GameSettings.AntiAliasingModes){
+                Button tile = Tile(label, () => PickAntiAliasing(mode));
+                aaRow.Add(tile);
+                _aaTiles.Add(tile);
+            }
+        }
+
+        private void PickTextureFilter(VoxelTextureFilterMode mode){
+            if (GameSettings.CurrentTextureFilter is not{ } current) return;
+            GameSettings.ChangeTextureFilter(new VoxelTextureFilter(mode, current.anisoLevel));
+            RefreshVideoSettings();
+        }
+
+        private void PickAnisoLevel(int level){
+            if (GameSettings.CurrentTextureFilter is not{ } current ||
+                current.mode == VoxelTextureFilterMode.Point) return;
+            GameSettings.ChangeTextureFilter(new VoxelTextureFilter(current.mode, level));
+            RefreshVideoSettings();
+        }
+
+        private void PickAntiAliasing(GameSettings.AntiAliasing mode){
+            GameSettings.ChangeAntiAliasing(Camera.main, mode);
+            RefreshVideoSettings();
+        }
+
+        /// <summary>
+        ///     Lights the texture filter, anisotropic level and anti-aliasing the game draws with now; the anisotropic
+        ///     tiles are off with Pixel filtering, which uses none, and the texture tiles until the world has loaded.
+        /// </summary>
+        private void RefreshVideoSettings(){
+            VoxelTextureFilter? filter = GameSettings.CurrentTextureFilter;
+            for (int i = 0; i < _textureTiles.Count; i++)
+                _textureTiles[i].EnableInClassList("t--on",
+                    filter is{ } f && GameSettings.TextureFilters[i].Mode == f.mode);
+            for (int i = 0; i < _anisoTiles.Count; i++)
+                _anisoTiles[i].EnableInClassList("t--on",
+                    filter is{ } f && GameSettings.AnisoLevels[i] == f.anisoLevel);
+            Root.Q("menu-texture-filter").SetEnabled(filter.HasValue);
+            _anisoTileRow.SetEnabled(filter is{ } g && g.mode != VoxelTextureFilterMode.Point);
+
+            GameSettings.AntiAliasing aa = GameSettings.CurrentAntiAliasing(Camera.main);
+            for (int i = 0; i < _aaTiles.Count; i++)
+                _aaTiles[i].EnableInClassList("t--on", GameSettings.AntiAliasingModes[i].Mode == aa);
         }
 
         /// <summary>Leaves Play mode in the Editor; quits the player otherwise.</summary>

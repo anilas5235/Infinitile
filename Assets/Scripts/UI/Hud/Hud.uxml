@@ -219,6 +219,8 @@
                     <ui:Label text="Settings" class="card__title" />
                 </ui:VisualElement>
 
+                <ui:VisualElement class="card__cols">
+                <ui:VisualElement class="card__col">
                 <ui:Label text="World" class="card__section" />
                 <ui:Label text="Draw distance" class="card__label" />
                 <ui:VisualElement name="menu-draw-distance" class="tiles" />
@@ -243,6 +245,18 @@
                 </ui:VisualElement>
                 <ui:Label text="Frame rate" class="card__label" />
                 <ui:VisualElement name="menu-frame-rate" class="tiles" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="card__col card__col--right">
+                <ui:Label text="Video" class="card__section" />
+                <ui:Label text="Textures" class="card__label" />
+                <ui:VisualElement name="menu-texture-filter" class="tiles" />
+                <ui:Label text="Anisotropic filtering" class="card__label" />
+                <ui:VisualElement name="menu-aniso" class="tiles" />
+                <ui:Label text="Anti-aliasing" class="card__label" />
+                <ui:VisualElement name="menu-anti-aliasing" class="tiles" />
+                </ui:VisualElement>
+                </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
