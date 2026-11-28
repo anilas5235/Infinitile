@@ -76,7 +76,18 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void CavePass_EqualsTheFullLattice([ValueSource(nameof(SomeChunks))] int2 origin){
+            AssertExact(_graph, origin, false);
+        }
+
+        /// <summary>The same on chunks with halls and lava pockets, so the exact check sees carved voxels (tunnels are off, owner 2026-11-28).</summary>
+        [Test]
+        public void CavePass_EqualsTheFullLattice_InHalls([ValueSource(nameof(HallChunks))] int2 origin){
             AssertExact(_graph, origin);
+        }
+
+        /// <summary>Block origins of chunks that hold halls on the shipped graph (the hall spots report, seed 1337).</summary>
+        private static IEnumerable<int2> HallChunks(){
+            return new[]{ new int2(-128, -128), new int2(-160, -64), new int2(-320, 0), new int2(96, 160) };
         }
 
         /// <summary>
@@ -99,7 +110,7 @@ namespace Engine.Tests.EditMode{
             foreach (int2 origin in SomeChunks().Take(3)) AssertExact(graph, origin);
         }
 
-        private void AssertExact(CompiledNoiseGraph graph, int2 origin){
+        private void AssertExact(CompiledNoiseGraph graph, int2 origin, bool requireCaves = true){
             using DensityProbeResult plain = DensityProbe.Run(graph, WithoutCaves(), origin, DensityChunk.PassTerrain);
             using DensityProbeResult carved = DensityProbe.Run(graph, _worldGen, origin, DensityChunk.PassTerrain);
             using GraphRegionResult full = GraphEvaluator.EvaluateRegion(graph, _worldGen.Seed, origin, new int2(Size, Size), true, false, true);
@@ -128,7 +139,7 @@ namespace Engine.Tests.EditMode{
             CaveWorkCounters c = carved.Counters.Caves;
             TestContext.WriteLine($"chunk {origin}: {carvedVoxels} carved; blocks {c.Blocks} → {c.BlocksAfterBounds} → {c.BlocksEvaluated}, {c.Corners} corners");
             Assert.AreEqual(carvedVoxels, c.CarvedVoxels + c.LavaVoxels, "the counters count every carved voxel");
-            Assert.Greater(carvedVoxels, 0, "the chunk holds caves");
+            if (requireCaves) Assert.Greater(carvedVoxels, 0, "the chunk holds caves");
         }
 
         #endregion
@@ -195,7 +206,7 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{carvedVoxels} carved voxels ({lavaVoxels} lava), {openings} columns open at their surface, {waterWalls} water voxels over carved air, {sideWalls} carved air voxels beside water, {flooded} flooded by the sea rule");
             Assert.Greater(carvedVoxels, 100000, "the chunks hold caves");
             Assert.Greater(lavaVoxels, 100, "the chunks hold lava");
-            Assert.Greater(openings, 0, "some cave opens to the sky");
+            // Openings: with tunnels off only the rare entrances open halls to the sky; the cave report counts them per km².
         }
 
         /// <summary>
@@ -545,17 +556,16 @@ namespace Engine.Tests.EditMode{
         #region Graph
 
         /// <summary>
-        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the lava pockets on cells 4 high; the terrain, the
-        ///     tunnels' a and b at their two regional sizes (DEC-283), the tunnel roughness and the noodles' a, b and toggle on
-        ///     cells 8 high (the third tunnel option of DEC-143, Minecraft's noodle cells); no cave marker in the terrain.
+        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the lava pockets on cells 4 high, the terrain on
+        ///     cells 8 high; tunnels and noodles are off (owner 2026-11-28); no cave marker in the terrain.
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8 }, heights,
-                "terrain 8, caverns 4, lava pockets 4, tunnels a and b medium/large 8, tunnel roughness 8, noodles a, b and toggle 8");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4 }, heights,
+                "terrain 8, caverns 4, lava pockets 4; tunnels and noodles are off (owner 2026-11-28)");
             Assert.AreEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the terrain marker feeds no cave term");
         }
 

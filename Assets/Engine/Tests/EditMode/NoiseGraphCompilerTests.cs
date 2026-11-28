@@ -333,7 +333,7 @@ namespace Engine.Tests.EditMode{
             // Octaves: continentalness 5 + warp 2 × 2 + erosion 4 + humidity 3 + temperature 3 + weirdness 3 + peak 3 (re-tune 2026-11-22) + blend border 1 (the detail noise went with DEC-171)
             // + the V4 rule outputs beach_shape, snow_wobble, strata_shift and tree_line_wobble 1 each, ice_wobble 2 (DEC-260), rock_mix 2 (DEC-182), ground_mix 2 (DEC-187), patch_mix 1 + its warp 2 × 2 (DEC-206)
             // + the V6a cave values cave_entrance, cavern_mask, tunnel_radius, tunnel_slip and lava_mask 1 each (rock_kind went with DEC-264), tunnel_region 1 (the regional tunnel scale).
-            const int samplesPerPoint = 48;
+            const int samplesPerPoint = 44;
             Assert.AreEqual(points.Length, counters.LatticePoints);
             Assert.AreEqual((long)samplesPerPoint * points.Length, counters.NoiseSamples2D);
             Assert.AreEqual(0, counters.NoiseSamples3D);

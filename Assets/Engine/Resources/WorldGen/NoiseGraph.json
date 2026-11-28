@@ -85,16 +85,8 @@
       ]
     },
     "cave_density": {
-      "a": {
-        "a": {
-          "a": "caverns",
-          "b": "tunnels",
-          "op": "min"
-        },
-        "b": "lava_pockets",
-        "op": "min"
-      },
-      "b": "noodles",
+      "a": "caverns",
+      "b": "lava_pockets",
       "op": "min"
     },
     "cave_entrance": {
