@@ -456,15 +456,26 @@ def spread_tones(im, k):
     return o
 
 
-_basalt = spread_tones(recolour(load('greystone'), ALL, 220, sat_abs=.14, val=.3465), 1.6)
+def darken_field(im, f):
+    """The greystone field (the joints between the hexagons, colour sum 353) times f, so the columns stand apart."""
+    gp = load('greystone').convert('RGB').load(); o = im.copy(); po = o.load()
+    for y in range(o.height):
+        for x in range(o.width):
+            if abs(sum(gp[x, y]) - 353) <= 4: *c, a = po[x, y]; po[x, y] = tuple(round(v * f) for v in c) + (a,)
+    return o
+
+
+# Owner pick B2 (in game, 2026-11-28): the joints .74, darker than both column tones; the flecks follow the new mean.
+_basalt = darken_field(spread_tones(recolour(load('greystone'), ALL, 220, sat_abs=.14, val=.3465), 1.6), .74)
 tiles['basalt'] = speckle(_basalt, 103, 6, [tone(_basalt, .70), tone(_basalt, 1.30)], 4.5, 8, (5, 6), True)
 _salt = recolour(load('stone'), ALL, 6, sat_abs=.14, val=1.32)
 tiles['rock_salt'] = inner_shapes(_salt, 107, 6, 9, 14, [(246, 232, 228, 255), (222, 196, 190, 255), (236, 214, 206, 255)], (4, 4), (1.0, 1.0))
-# Crystals (voxel review 2026-11-28, owner pick E5 of two rounds; the first tile, gem-coloured stone with small
-# triangles, read as stone, not crystal): the Kenney greystone hexagons as a crystal cluster. Each hexagon gets three
-# flat facets cut from its centre (lit upper left, mid side, shaded lower right) on a slightly darker gem ground, and the
-# larger ones a small light glint near the lit corner. The colours are the reviewed ones; the base value is set so the
-# tile's mean matches the first tile (owner: the colours are fine). Quartz cool white: the warm white matched calcite.
+# Crystals (voxel review 2026-11-28). Round 1: the first tile (gem-coloured stone with small triangles) read as stone;
+# the owner picked E5, the greystone hexagons as a crystal cluster with three facets and glints. Round 3 (in game it
+# looked out of place next to the other rocks): E5's idea with simpler shapes on S2's ground - the Kenney stone tile in
+# the gem colour with the six largest greystone hexagons as crystals, each with three flat facets cut from its centre
+# (lit upper left, mid side, shaded lower right) and a small light glint near the lit corner. The colours are the
+# reviewed ones. Quartz cool white: the warm white matched calcite.
 CRYSTAL = {'amethyst': (276, .55, .634), 'quartz': (215, .10, .9345), 'citrine': (42, .70, .8237), 'celestine': (198, .40, .8514)}
 
 
@@ -488,11 +499,20 @@ def _hexagons():
     return out, n
 
 
-def crystal(h, sa, bv, hexes, n):
+def crystal(h, sa, bv, hexes, n, count=6):
     c = lambda s, v: tuple(round(q * 255) for q in colorsys.hsv_to_rgb(h / 360, min(1, s), min(1, v))) + (255,)
-    lit, side, dark, ground, glint = c(sa * .80, bv * 1.20), c(sa, bv * 1.03), c(sa * 1.05, bv * .95), c(sa, bv * .88), c(sa * .35, bv * 1.6)
-    im = Image.new('RGBA', (n, n), ground); p = im.load()
+    lit, side, dark, glint = c(sa * .80, bv * 1.22), c(sa, bv * 1.06), c(sa * 1.05, bv * .97), c(sa * .35, bv * 1.6)
+    # the ground: the Kenney stone tile scaled to the gem colour at bv * .90 (its squares keep their relative tones)
+    stone = recolour(load('stone'), ALL, h, sat_abs=sa, val=1.0); m = tone(stone, 1.0)[:3]; g = c(sa, bv * .90)[:3]
+    im = stone.copy(); p = im.load()
+    for y in range(n):
+        for x in range(n):
+            q = p[x, y]; p[x, y] = tuple(min(255, round(t * v / mm)) for t, v, mm in zip(g, q[:3], m)) + (255,)
+    # the `count` largest hexagons whose centre lies in the tile, with their copies across the tile edge (seamless)
+    inside = sorted((hh for hh in hexes if n <= hh[1] < 2 * n and n <= hh[2] < 2 * n), key=lambda hh: -len(hh[0]))
+    keep = {(round(cx) % n, round(cy) % n) for _, cx, cy in inside[:count]}
     for pts, cx, cy in hexes:
+        if (round(cx) % n, round(cy) % n) not in keep: continue
         for x, y in pts:
             if not (n <= x < 2 * n and n <= y < 2 * n): continue
             a = math.degrees(math.atan2(y - cy, x - cx)) % 360  # 0 = right, 90 = down
