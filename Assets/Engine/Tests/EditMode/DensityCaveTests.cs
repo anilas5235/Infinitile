@@ -179,7 +179,10 @@ namespace Engine.Tests.EditMode{
 
                         // Above the lava a carved voxel is air, or the layer a surface rule lays on the cave floor below it (snow, litter).
                         bool floorLayer = y > lavaLevel && after != 0 && carved.Solid[i - 1] == 1;
-                        if (!floorLayer) Assert.AreEqual(y <= lavaLevel ? lava : (ushort)0, after, $"{where} y {y}: a carved voxel is {(y <= lavaLevel ? "lava" : "air")}, not {_ids.Name(after)}");
+                        // At or below the lava level a carved voxel is lava, or obsidian where the lava meets water (section 10.4).
+                        bool obsidian = y <= lavaLevel && after == _worldGen.Caves.ObsidianVoxel;
+                        if (!floorLayer && !obsidian)
+                            Assert.AreEqual(y <= lavaLevel ? lava : (ushort)0, after, $"{where} y {y}: a carved voxel is {(y <= lavaLevel ? "lava" : "air")}, not {_ids.Name(after)}");
                         if (y == top) openings++;
                         if (after != 0) continue;
                         if (y + 1 < Height && carved.Voxels[i + 1] == water) waterWalls++;
@@ -425,6 +428,33 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(outer, middle, "the outer shell is the largest");
         }
 
+        /// <summary>No lava voxel has water on one of its six sides inside a chunk: that boundary is obsidian (section 10.4).</summary>
+        [Test]
+        public void Lava_NeverTouchesWater(){
+            CaveConfig c = _worldGen.Caves;
+            Assert.AreNotEqual(0, c.ObsidianVoxel, "the shipped settings turn lava next to water into obsidian");
+            ushort water = _worldGen.WaterVoxel, lava = c.LavaVoxel;
+            long lavaVoxels = 0, obsidian = 0;
+            foreach (int2 origin in AllChunks()){
+                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin);
+                NativeArray<ushort> v = r.Voxels;
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 1; y < Height - 1; y++){
+                    ushort id = v[Index(x, y, z)];
+                    if (id == c.ObsidianVoxel) obsidian++;
+                    if (id != lava) continue;
+                    lavaVoxels++;
+                    bool wet = v[Index(x, y - 1, z)] == water || v[Index(x, y + 1, z)] == water || (x > 0 && v[Index(x - 1, y, z)] == water) ||
+                               (x < Size - 1 && v[Index(x + 1, y, z)] == water) || (z > 0 && v[Index(x, y, z - 1)] == water) || (z < Size - 1 && v[Index(x, y, z + 1)] == water);
+                    Assert.IsFalse(wet, $"chunk {origin}: lava next to water at ({x}, {y}, {z})");
+                }
+            }
+
+            TestContext.WriteLine($"{lavaVoxels} lava voxels, {obsidian} obsidian");
+            Assert.Greater(lavaVoxels, 0);
+        }
+
         /// <summary>
         ///     The deep slate layer (section 10.5): no stone at y up to DeepSlateFull and no deep slate from DeepSlateTop
         ///     up; between them both, the share of deep slate falling with y.
@@ -457,14 +487,32 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The caves are passable (W2-CAV-04): nearly every carved air voxel lies in a 2 × 2 × 2 cube of carved air,
-        ///     so the interpolation leaves no beads and no slits.
+        ///     The caves are passable (W2-CAV-04): without the noodles, nearly every carved air voxel lies in a 2 × 2 × 2
+        ///     cube of carved air, so the interpolation leaves no beads and no slits in the halls and tunnels. The noodles
+        ///     are 1 to 2 blocks wide by design (Minecraft's), so with them the share only has a looser floor.
         /// </summary>
         [Test]
         public void Caves_ArePassable(){
-            long air = 0, inCube = 0;
+            string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
+            const string output = "\"cave_density\": \"cave_density\"";
+            Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the test");
+            json = json.Replace("\"nodes\": {", "\"nodes\": {\n    \"cave_density_wide\": {\"a\": {\"a\": \"caverns\", \"b\": \"tunnels\", \"op\": \"min\"}, \"b\": \"lava_pockets\", \"op\": \"min\"},")
+                .Replace(output, "\"cave_density\": \"cave_density_wide\"");
+            GraphCompileResult wide = GraphCompiler.Compile(json, "caves-without-noodles.json");
+            Assert.IsTrue(wide.Succeeded, string.Join("\n", wide.Messages));
+            using CompiledNoiseGraph wideGraph = wide.Graph;
+            double wideShare = Passable(wideGraph, out long wideAir), share = Passable(_graph, out long air);
+            TestContext.WriteLine($"halls and tunnels: {wideShare:P2} of {wideAir} carved air voxels in a 2 × 2 × 2 cube of carved air; with the noodles {share:P2} of {air}");
+            Assert.Greater(wideAir, 10000);
+            Assert.GreaterOrEqual(wideShare, 0.95, "the halls and tunnels are at least 2 blocks wide");
+            Assert.GreaterOrEqual(share, 0.85, "the noodles stay a small part of the caves");
+        }
+
+        private double Passable(CompiledNoiseGraph graph, out long air){
+            long inCube = 0;
+            air = 0;
             foreach (int2 origin in AllChunks().Where((_, k) => k % 2 == 0)){
-                using DensityProbeResult carved = DensityProbe.Run(_graph, _worldGen, origin, DensityChunk.PassTerrain);
+                using DensityProbeResult carved = DensityProbe.Run(graph, _worldGen, origin, DensityChunk.PassTerrain);
                 NativeArray<byte> s = carved.Solid;
                 bool Open(int x, int y, int z){
                     return x >= 0 && z >= 0 && x < Size && z < Size && y >= 0 && y < Height && s[Index(x, y, z)] >= 2;
@@ -488,10 +536,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            double share = air > 0 ? (double)inCube / air : 0;
-            TestContext.WriteLine($"{inCube} of {air} carved air voxels in a 2 × 2 × 2 cube of carved air ({share:P2})");
-            Assert.Greater(air, 10000);
-            Assert.GreaterOrEqual(share, 0.95, "the caves are at least 2 blocks wide");
+            return air > 0 ? (double)inCube / air : 0;
         }
 
         #endregion
@@ -499,15 +544,17 @@ namespace Engine.Tests.EditMode{
         #region Graph
 
         /// <summary>
-        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the lava pockets on cells 4 high, the terrain and
-        ///     the tunnels' a and b on cells 8 high (the third tunnel option of DEC-143), and no cave marker in the terrain.
+        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the lava pockets on cells 4 high; the terrain, the
+        ///     tunnels' a and b at their three regional sizes, the tunnel roughness and the noodles' a, b and toggle on
+        ///     cells 8 high (the third tunnel option of DEC-143, Minecraft's noodle cells); no cave marker in the terrain.
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 8, 8, 4 }, heights, "terrain 8, caverns 4, tunnels a and b 8, lava pockets 4");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 }, heights,
+                "terrain 8, caverns 4, lava pockets 4, tunnels a and b small/medium/large 8, tunnel roughness 8, noodles a, b and toggle 8");
             Assert.AreEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the terrain marker feeds no cave term");
         }
 

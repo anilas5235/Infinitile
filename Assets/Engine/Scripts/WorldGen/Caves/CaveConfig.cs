@@ -85,6 +85,9 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         // --- Lava ---------------------------------------------------------------------------------------------------
         public ushort LavaVoxel;
+
+        /// <summary>Lava next to water becomes this (§10.4); 0: off.</summary>
+        public ushort ObsidianVoxel;
         public int LavaLevel;
         public float LavaMaskWavelength;
         public float LavaMaskThreshold;
@@ -118,7 +121,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int DeepSlateFull;
 
         /// <summary>Large ore veins (§10.5, Minecraft OreVeinifier): off when false. Noise frequencies are 1 / wavelength.</summary>
-        public bool LargeVeins;
+        [MarshalAs(UnmanagedType.U1)] public bool LargeVeins;
 
         public float VeinToggleFrequency;
         public float VeinRidgeFrequency;
@@ -134,7 +137,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         public LargeVeinDef VeinPositive, VeinNegative;
 
         /// <summary>Geodes (§10.5, Minecraft GeodeFeature): off when false or without crystals.</summary>
-        public bool Geodes;
+        [MarshalAs(UnmanagedType.U1)] public bool Geodes;
 
         public float GeodeChance;
         public int GeodeCellSize;

@@ -432,8 +432,13 @@ def ore_on(ore, base, new_base, face=None):
     return Image.alpha_composite(n, faces)
 
 
-_deepslate = recolour(load('stone'), ALL, 222, sat_abs=.10, val=.56)
-tiles['deepslate'] = speckle(_deepslate, 91, 10, [tone(_deepslate, .78), tone(_deepslate, 1.16)], 4.5, 9, (4, 4), True)
+# Deep slate on the greystone tile (hexagons, so it feels unlike the square stone), neutral dark grey (owner 2026-11-28:
+# the first blue-grey stone recolour read teal in cave light).
+_deepslate = recolour(load('greystone'), ALL, 240, sat_abs=.04, val=.54)
+tiles['deepslate'] = speckle(_deepslate, 91, 8, [tone(_deepslate, .74), tone(_deepslate, 1.18)], 5, 9, (4, 4), True)
+# Obsidian (where lava meets water): near-black purple with a few lighter purple shapes.
+_obsidian = recolour(load('stone'), ALL, 266, sat_abs=.45, val=.20)
+tiles['obsidian'] = inner_shapes(_obsidian, 113, 7, 6, 12, [(58, 40, 86, 255), (36, 26, 56, 255), (82, 60, 120, 255)], (3, 5), (.8, 1.0))
 _tuff = recolour(load('stone'), ALL, 58, sat_abs=.13, val=.80)
 tiles['tuff'] = speckle(_tuff, 97, 12, [tone(_tuff, .76), tone(_tuff, 1.20), (150, 146, 120, 255)], 4.5, 9, (4, 6), True)
 _calcite = recolour(load('stone'), ALL, 48, sat_abs=.05, val=1.40)

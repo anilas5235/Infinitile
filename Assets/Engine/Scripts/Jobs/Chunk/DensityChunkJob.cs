@@ -228,6 +228,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             // so carved voxels stay open. Nothing above the chunk's highest non-air layer.
             if (worldGen.Caves.Enabled){
                 int3 at = new(origin.x, 0, origin.y);
+                ChunkJob.PlaceObsidian(voxels, worldGen);
                 ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);

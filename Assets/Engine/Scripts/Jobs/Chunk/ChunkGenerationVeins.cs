@@ -218,6 +218,30 @@ namespace Engine.Scripts.Jobs.Chunk{
             }
         }
 
+        /// <summary>
+        ///     Obsidian where lava meets water (§10.4, Minecraft's lava–water rule): every lava voxel with water on one of
+        ///     its six sides inside the chunk becomes <see cref="CaveConfig.ObsidianVoxel" />. Lava lies at y up to the lava
+        ///     level and in the pockets, and the sea rule floods only carved air, so lava meets water from above (the
+        ///     flooded cave over the lava floor) or in a pocket beside a flooded cave; across a chunk border only the
+        ///     second can happen, and it stays lava there.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void PlaceObsidian(NativeArray<ushort> vox, in WorldGenConfig cfg){
+            ref readonly CaveConfig c = ref cfg.Caves;
+            ushort lava = c.LavaVoxel, water = cfg.WaterVoxel;
+            if (c.ObsidianVoxel == 0 || lava == 0 || water == 0) return;
+            int top = math.min(math.max(c.LavaLevel, c.LavaPocketBandMax), ChunkHeight - 2);
+            int sy = ChunkSize.Flatten(0, 1, 0);
+            for (int x = 0; x < ChunkWidth; x++)
+            for (int z = 0; z < ChunkDepth; z++){
+                int column = ChunkSize.Flatten(x, 0, z);
+                for (int y = 0; y <= top; y++){
+                    int i = column + y * sy;
+                    if (vox[i] == lava && NextToWater(vox, new int3(x, y, z), i, water)) vox[i] = c.ObsidianVoxel;
+                }
+            }
+        }
+
         /// <summary>One of the six neighbours inside the chunk is water.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool NextToWater(NativeArray<ushort> vox, int3 l, int i, ushort water){

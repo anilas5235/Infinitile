@@ -86,11 +86,15 @@
     },
     "cave_density": {
       "a": {
-        "a": "caverns",
-        "b": "tunnels",
+        "a": {
+          "a": "caverns",
+          "b": "tunnels",
+          "op": "min"
+        },
+        "b": "lava_pockets",
         "op": "min"
       },
-      "b": "lava_pockets",
+      "b": "noodles",
       "op": "min"
     },
     "cave_entrance": {
@@ -113,35 +117,12 @@
       "cellHeight": 4,
       "in": {
         "a": {
-          "in": {
-            "noise": "cavern",
-            "op": "fbm"
-          },
-          "op": "shift",
-          "x": "cave_warp_x",
-          "z": "cave_warp_z"
+          "a": "hall_base",
+          "b": 0.13,
+          "op": "add"
         },
-        "b": {
-          "a": 0.21,
-          "b": {
-            "a": 0.6,
-            "b": {
-              "in": {
-                "in": {
-                  "noise": "cavern_detail",
-                  "op": "fbm"
-                },
-                "op": "shift",
-                "x": "cave_warp_x",
-                "z": "cave_warp_z"
-              },
-              "op": "abs"
-            },
-            "op": "mul"
-          },
-          "op": "sub"
-        },
-        "op": "add"
+        "b": "hall_layer2",
+        "op": "sub"
       },
       "op": "interpolated"
     },
@@ -395,6 +376,77 @@
         }
       ]
     },
+    "hall_base": {
+      "a": {
+        "a": {
+          "in": {
+            "noise": "cavern",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": "cave_warp_x",
+          "z": "cave_warp_z"
+        },
+        "b": {
+          "a": 0.21,
+          "b": {
+            "a": 0.6,
+            "b": {
+              "in": {
+                "in": {
+                  "noise": "cavern_detail",
+                  "op": "fbm"
+                },
+                "op": "shift",
+                "x": "cave_warp_x",
+                "z": "cave_warp_z"
+              },
+              "op": "abs"
+            },
+            "op": "mul"
+          },
+          "op": "sub"
+        },
+        "op": "add"
+      },
+      "b": {
+        "a": {
+          "a": 0.12,
+          "b": {
+            "in": {
+              "noise": "cavern_fine",
+              "op": "fbm"
+            },
+            "op": "shift",
+            "x": "cave_warp_x",
+            "z": "cave_warp_z"
+          },
+          "op": "mul"
+        },
+        "b": {
+          "a": 0.06,
+          "b": {
+            "in": {
+              "noise": "cavern_finer",
+              "op": "fbm"
+            },
+            "op": "shift",
+            "x": "cave_warp_x",
+            "z": "cave_warp_z"
+          },
+          "op": "mul"
+        },
+        "op": "add"
+      },
+      "op": "add"
+    },
+    "hall_layer2": {
+      "in": {
+        "noise": "cave_layer",
+        "op": "fbm"
+      },
+      "op": "square"
+    },
     "humidity_value": {
       "noise": "humidity",
       "op": "fbm"
@@ -501,6 +553,78 @@
         "to": 0.03
       },
       "op": "mul"
+    },
+    "noodle_a_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "noodle_a",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "noodle_b_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "noodle_b",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "noodle_m": {
+      "a": {
+        "a": {
+          "a": 1.5,
+          "b": {
+            "a": {
+              "in": "noodle_a_m",
+              "op": "abs"
+            },
+            "b": {
+              "in": "noodle_b_m",
+              "op": "abs"
+            },
+            "op": "max"
+          },
+          "op": "mul"
+        },
+        "b": 0.075,
+        "op": "sub"
+      },
+      "b": {
+        "a": -10,
+        "b": {
+          "a": "noodle_toggle_m",
+          "b": -0.32,
+          "op": "sub"
+        },
+        "op": "mul"
+      },
+      "op": "max"
+    },
+    "noodle_toggle_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "noodle_toggle",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "noodles": {
+      "a": "noodle_m",
+      "b": {
+        "a": {
+          "a": 4,
+          "b": "y",
+          "op": "sub"
+        },
+        "b": {
+          "a": "y",
+          "b": 384,
+          "op": "sub"
+        },
+        "op": "max"
+      },
+      "op": "max"
     },
     "offset_rows": {
       "coordinate": "continentalness_curve",
@@ -4041,6 +4165,27 @@
       },
       "op": "interpolated"
     },
+    "tunnel_cut": {
+      "a": "tunnel_radius_value",
+      "b": "tunnel_taper",
+      "op": "mul"
+    },
+    "tunnel_large_a_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_large_a",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_large_b_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_large_b",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
     "tunnel_open": {
       "a": "tunnel_slip",
       "b": "cave_entrance",
@@ -4057,6 +4202,10 @@
         "op": "mul"
       },
       "op": "add"
+    },
+    "tunnel_region_value": {
+      "noise": "tunnel_region",
+      "op": "fbm"
     },
     "tunnel_roof": {
       "a": {
@@ -4076,6 +4225,30 @@
       "op": "lerp",
       "t": "tunnel_open"
     },
+    "tunnel_rough_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_rough",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_rough_value": {
+      "a": "tunnel_cut",
+      "b": {
+        "a": 0.5,
+        "b": {
+          "a": {
+            "in": "tunnel_rough_m",
+            "op": "abs"
+          },
+          "b": 0.4,
+          "op": "sub"
+        },
+        "op": "mul"
+      },
+      "op": "mul"
+    },
     "tunnel_slip": {
       "from": 0.62,
       "in": {
@@ -4084,6 +4257,47 @@
       },
       "op": "smoothstep",
       "to": 0.72
+    },
+    "tunnel_small_a_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_small_a",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_small_b_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_small_b",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_t_large": {
+      "from": 0.25,
+      "in": "tunnel_region_value",
+      "op": "smoothstep",
+      "to": 0.35
+    },
+    "tunnel_t_mid": {
+      "a": 1,
+      "b": {
+        "a": "tunnel_t_small",
+        "b": "tunnel_t_large",
+        "op": "max"
+      },
+      "op": "sub"
+    },
+    "tunnel_t_small": {
+      "a": 1,
+      "b": {
+        "from": -0.35,
+        "in": "tunnel_region_value",
+        "op": "smoothstep",
+        "to": -0.25
+      },
+      "op": "sub"
     },
     "tunnel_taper": {
       "in": {
@@ -4103,21 +4317,93 @@
       "a": {
         "a": {
           "a": {
-            "in": "tunnel_a_m",
-            "op": "abs"
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "in": "tunnel_a_m",
+                    "op": "abs"
+                  },
+                  "b": {
+                    "in": "tunnel_b_m",
+                    "op": "abs"
+                  },
+                  "op": "max"
+                },
+                "b": "tunnel_cut",
+                "op": "sub"
+              },
+              "b": "tunnel_rough_value",
+              "op": "add"
+            },
+            "b": {
+              "a": 1,
+              "b": "tunnel_t_mid",
+              "op": "sub"
+            },
+            "op": "add"
           },
           "b": {
-            "in": "tunnel_b_m",
-            "op": "abs"
+            "a": {
+              "a": {
+                "a": {
+                  "in": "tunnel_small_a_m",
+                  "op": "abs"
+                },
+                "b": {
+                  "in": "tunnel_small_b_m",
+                  "op": "abs"
+                },
+                "op": "max"
+              },
+              "b": {
+                "a": 0.7018,
+                "b": {
+                  "a": "tunnel_cut",
+                  "b": "tunnel_rough_value",
+                  "op": "sub"
+                },
+                "op": "mul"
+              },
+              "op": "sub"
+            },
+            "b": {
+              "a": 1,
+              "b": "tunnel_t_small",
+              "op": "sub"
+            },
+            "op": "add"
           },
-          "op": "max"
+          "op": "min"
         },
         "b": {
-          "a": "tunnel_radius_value",
-          "b": "tunnel_taper",
-          "op": "mul"
+          "a": {
+            "a": {
+              "a": {
+                "a": {
+                  "in": "tunnel_large_a_m",
+                  "op": "abs"
+                },
+                "b": {
+                  "in": "tunnel_large_b_m",
+                  "op": "abs"
+                },
+                "op": "max"
+              },
+              "b": "tunnel_cut",
+              "op": "sub"
+            },
+            "b": "tunnel_rough_value",
+            "op": "add"
+          },
+          "b": {
+            "a": 1,
+            "b": "tunnel_t_large",
+            "op": "sub"
+          },
+          "op": "add"
         },
-        "op": "sub"
+        "op": "min"
       },
       "b": 0.002,
       "op": "add"
@@ -4253,6 +4539,15 @@
       "octaves": 1,
       "wavelength": 96
     },
+    "cave_layer": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 256,
+      "wavelengthY": 32
+    },
     "cavern": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4270,6 +4565,24 @@
       "octaves": 1,
       "wavelength": 41,
       "wavelengthY": 17
+    },
+    "cavern_fine": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 20,
+      "wavelengthY": 9
+    },
+    "cavern_finer": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 10,
+      "wavelengthY": 5
     },
     "cavern_mask": {
       "amplitude": 1,
@@ -4370,6 +4683,33 @@
       "wavelength": 32,
       "wavelengthY": 8
     },
+    "noodle_a": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 48,
+      "wavelengthY": 48
+    },
+    "noodle_b": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 48,
+      "wavelengthY": 48
+    },
+    "noodle_toggle": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 256,
+      "wavelengthY": 128
+    },
     "patch_mix": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4469,6 +4809,24 @@
       "wavelength": 64,
       "wavelengthY": 64
     },
+    "tunnel_large_a": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 128,
+      "wavelengthY": 128
+    },
+    "tunnel_large_b": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 128,
+      "wavelengthY": 128
+    },
     "tunnel_radius": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4477,6 +4835,23 @@
       "octaves": 1,
       "wavelength": 256
     },
+    "tunnel_region": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 1024
+    },
+    "tunnel_rough": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 32,
+      "wavelengthY": 16
+    },
     "tunnel_slip": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4484,6 +4859,24 @@
       "lacunarity": 2,
       "octaves": 1,
       "wavelength": 128
+    },
+    "tunnel_small_a": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 57,
+      "wavelengthY": 57
+    },
+    "tunnel_small_b": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 57,
+      "wavelengthY": 57
     },
     "weirdness": {
       "amplitude": 1,

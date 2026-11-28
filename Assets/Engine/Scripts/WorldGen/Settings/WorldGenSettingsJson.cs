@@ -204,6 +204,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["EntranceThreshold"] = c.EntranceThreshold,
                 ["EntranceStartDepth"] = c.EntranceStartDepth,
                 ["LavaVoxel"] = VoxelName(c.LavaVoxel),
+                ["ObsidianVoxel"] = VoxelName(c.ObsidianVoxel),
                 ["LavaLevel"] = c.LavaLevel,
                 ["LavaMaskWavelength"] = c.LavaMaskWavelength,
                 ["LavaMaskThreshold"] = c.LavaMaskThreshold,

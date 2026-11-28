@@ -171,6 +171,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Voxel of the lava pockets and of the cave floor below the lava level.")]
         public Voxel LavaVoxel;
 
+        [Tooltip("Where lava touches water it becomes this (Minecraft's obsidian); none leaves the lava. Density generator only.")]
+        public Voxel ObsidianVoxel;
+
         [Tooltip("Carved voxels at or below this y become lava, in every column.")]
         public int LavaLevel = 5;
 
@@ -280,7 +283,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Chance that a cell of GeodeCellSize² columns holds a geode.")]
         [Range(0f, 1f)]
-        public float GeodeChance = .67f;
+        public float GeodeChance = .167f;
 
         [Tooltip("Edge in blocks of the column cells that hold at most one geode each.")]
         public int GeodeCellSize = 32;

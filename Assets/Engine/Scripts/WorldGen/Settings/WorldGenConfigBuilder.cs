@@ -245,6 +245,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 EntranceThreshold = s.EntranceThreshold,
                 EntranceStartDepth = math.max(s.EntranceStartDepth, 0),
                 LavaVoxel = Id(s.LavaVoxel, voxelId),
+                ObsidianVoxel = density ? Id(s.ObsidianVoxel, voxelId) : (ushort)0,
                 LavaLevel = s.LavaLevel,
                 LavaMaskWavelength = s.LavaMaskWavelength,
                 LavaMaskThreshold = s.LavaMaskThreshold,
