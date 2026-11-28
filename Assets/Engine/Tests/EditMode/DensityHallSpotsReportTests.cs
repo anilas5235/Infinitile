@@ -167,7 +167,9 @@ namespace Engine.Tests.EditMode{
                 s.AppendLine($"Pieces of 1,000+ voxels: mean {(big / (double)math.max(1, count)).ToString("F0", inv)} voxels, " +
                              $"{(100.0 * big / math.max(1, totals[0])).ToString("F1", inv)} % of the hall voxels");
                 s.AppendLine("size      y range   x range        z range        teleport (tp x y z)    air column  surface above");
-                foreach (int r in Enumerable.Range(0, count).OrderByDescending(r => pieces[r * Fields + Size]).Take(Listed)){
+                int[] order = Enumerable.Range(0, count).OrderByDescending(r => pieces[r * Fields + Size]).ToArray();
+                if (order.Length > 0) WriteCloseUp(window, pieces, order[0] * Fields, Path.Combine(OutputDir(), "hall-closeup.png"));
+                foreach (int r in order.Take(Listed)){
                     int b = r * Fields;
                     int x = pieces[b + SpotX], z = pieces[b + SpotZ];
                     int wx = corner.x + x, wz = corner.y + z;
@@ -183,7 +185,7 @@ namespace Engine.Tests.EditMode{
                 config.Dispose();
             }
 
-            s.AppendLine("Slices (hall-slices.png): y " + string.Join(", ", SliceYs) + " from above, x to the right, z up; black hall air, grey terrain, blue open.");
+            s.AppendLine("Slices (hall-slices.png): y " + string.Join(", ", SliceYs) + " from above, x to the right, z up; black hall air, grey terrain, blue open; hall-closeup.png: the largest hall, x–y slice (top left), z–y slice (bottom left), from above (right).");
             string text = s.ToString();
             File.WriteAllText(Path.Combine(OutputDir(), "hall-spots.txt"), text);
             TestContext.WriteLine(text);
@@ -211,6 +213,45 @@ namespace Engine.Tests.EditMode{
                     2 => new Color32(15, 15, 15, 255),
                     _ => new Color32(220, 60, 20, 255)
                 };
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+        }
+
+        /// <summary>
+        ///     The largest hall up close, 3 pixels per voxel: on the left the x–y and the z–y slice through the middle of
+        ///     its box (y 0 … 127, up is up), on the right the view from above at the middle of its y range.
+        /// </summary>
+        private static void WriteCloseUp(NativeArray<byte> window, NativeList<int> pieces, int b, string path){
+            const int scale = 3, top = 128;
+            int x0 = pieces[b + MinX], x1 = pieces[b + MaxX], z0 = pieces[b + MinZ], z1 = pieces[b + MaxZ];
+            int sx = (x0 + x1) / 2, sz = (z0 + z1) / 2, sy = (pieces[b + MinY] + pieces[b + MaxY]) / 2;
+            int w = x1 - x0 + 1, d = z1 - z0 + 1;
+            int left = math.max(w, d), width = (left + 8 + w) * scale, height = math.max(2 * top + 8, d) * scale;
+            Texture2D tex = new(width, height, TextureFormat.RGB24, false);
+            Color32[] px = new Color32[width * height];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, 255);
+            void Put(int u, int v, byte s){
+                Color32 c = s switch{
+                    0 => new Color32(150, 190, 235, 255),
+                    1 => new Color32(130, 130, 130, 255),
+                    3 => new Color32(220, 60, 20, 255),
+                    _ => new Color32(15, 15, 15, 255)
+                };
+                for (int a = 0; a < scale; a++)
+                for (int e = 0; e < scale; e++)
+                    px[(v * scale + e) * width + u * scale + a] = c;
+            }
+
+            for (int y = 0; y < top; y++){
+                for (int x = 0; x < w; x++) Put(x, top + 8 + y, window[(sz * Side + x0 + x) * H + y]);
+                for (int z = 0; z < d; z++) Put(z, y, window[((z0 + z) * Side + sx) * H + y]);
+            }
+
+            for (int x = 0; x < w; x++)
+            for (int z = 0; z < d; z++)
+                Put(left + 8 + x, z, window[((z0 + z) * Side + x0 + x) * H + sy]);
             tex.SetPixels32(px);
             tex.Apply();
             File.WriteAllBytes(path, tex.EncodeToPNG());
