@@ -443,9 +443,9 @@ _tuff = recolour(load('stone'), ALL, 58, sat_abs=.13, val=.80)
 tiles['tuff'] = speckle(_tuff, 97, 12, [tone(_tuff, .76), tone(_tuff, 1.20), (150, 146, 120, 255)], 4.5, 9, (4, 6), True)
 _calcite = recolour(load('stone'), ALL, 48, sat_abs=.05, val=1.40)
 tiles['calcite'] = speckle(_calcite, 101, 8, [tone(_calcite, .90), tone(_calcite, .94)], 6, 11, (4, 4), True)
-# Basalt (voxel review 2026-11-28, owner: dark, then H2 clean columns): blue-black, darker than the deep slate, on the
-# greystone hexagons like the deep slate (basalt cools into hexagonal columns), without flecks and with the hexagons'
-# tones pushed 1.6x apart from the mean, so the columns read against the flecked slate. The value keeps the brightness
+# Basalt (voxel review 2026-11-28, owner: dark, then H3 columns + flecks): blue-black, darker than the deep slate, on
+# the greystone hexagons like the deep slate (basalt cools into hexagonal columns), with the hexagons' tones pushed 1.6x
+# apart from the mean so the columns read against the slate, and six small flecks. The value keeps the brightness
 # of the first dark basalt (stone tile, val .26); the dark grey (236, .07, .40) matched the slate and hid the geode shell.
 def spread_tones(im, k):
     """The tile's tones pushed k times further from its mean colour (shapes read clearer)."""
@@ -456,7 +456,8 @@ def spread_tones(im, k):
     return o
 
 
-tiles['basalt'] = spread_tones(recolour(load('greystone'), ALL, 220, sat_abs=.14, val=.3465), 1.6)
+_basalt = spread_tones(recolour(load('greystone'), ALL, 220, sat_abs=.14, val=.3465), 1.6)
+tiles['basalt'] = speckle(_basalt, 103, 6, [tone(_basalt, .70), tone(_basalt, 1.30)], 4.5, 8, (5, 6), True)
 _salt = recolour(load('stone'), ALL, 6, sat_abs=.14, val=1.32)
 tiles['rock_salt'] = inner_shapes(_salt, 107, 6, 9, 14, [(246, 232, 228, 255), (222, 196, 190, 255), (236, 214, 206, 255)], (4, 4), (1.0, 1.0))
 # Crystals (voxel review 2026-11-28, owner pick E5 of two rounds; the first tile, gem-coloured stone with small
