@@ -113,35 +113,39 @@
       "cellHeight": 4,
       "in": {
         "a": {
-          "in": {
-            "noise": "cavern",
-            "op": "fbm"
-          },
-          "op": "shift",
-          "x": "cave_warp_x",
-          "z": "cave_warp_z"
-        },
-        "b": {
-          "a": 0.21,
-          "b": {
-            "a": 0.6,
-            "b": {
-              "in": {
-                "in": {
-                  "noise": "cavern_detail",
-                  "op": "fbm"
-                },
-                "op": "shift",
-                "x": "cave_warp_x",
-                "z": "cave_warp_z"
-              },
-              "op": "abs"
+          "a": {
+            "in": {
+              "noise": "cavern",
+              "op": "fbm"
             },
-            "op": "mul"
+            "op": "shift",
+            "x": "cave_warp_x",
+            "z": "cave_warp_z"
           },
-          "op": "sub"
+          "b": {
+            "a": 0.21,
+            "b": {
+              "a": 0.6,
+              "b": {
+                "in": {
+                  "in": {
+                    "noise": "cavern_detail",
+                    "op": "fbm"
+                  },
+                  "op": "shift",
+                  "x": "cave_warp_x",
+                  "z": "cave_warp_z"
+                },
+                "op": "abs"
+              },
+              "op": "mul"
+            },
+            "op": "sub"
+          },
+          "op": "add"
         },
-        "op": "add"
+        "b": "hall_pillar",
+        "op": "sub"
       },
       "op": "interpolated"
     },
@@ -394,6 +398,19 @@
           "value": 1
         }
       ]
+    },
+    "hall_pillar": {
+      "a": {
+        "from": 0.6,
+        "in": {
+          "noise": "hall_pillar",
+          "op": "fbm"
+        },
+        "op": "smoothstep",
+        "to": 0.75
+      },
+      "b": 2,
+      "op": "mul"
     },
     "humidity_value": {
       "noise": "humidity",
@@ -4336,6 +4353,14 @@
       "lacunarity": 2,
       "octaves": 2,
       "wavelength": 14
+    },
+    "hall_pillar": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 32
     },
     "humidity": {
       "amplitude": 1,

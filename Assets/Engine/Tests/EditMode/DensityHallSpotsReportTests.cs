@@ -14,6 +14,8 @@ using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -21,7 +23,7 @@ namespace Engine.Tests.EditMode{
     ///     window of 16 × 16 chunks around it with the halls alone (a copy of the shipped graph whose cave_density is the
     ///     caverns term, on the interpreter) and prints the largest hall pieces with their size, their y range and a
     ///     teleport spot (the bottom of the piece's tallest air column). Writes
-    ///     <c>Temp/tuning-captures/hall-spots.txt</c>. Prints values and sets no limits.
+    ///     <c>Temp/tuning-captures/hall-spots.txt</c> and slices of the halls as <c>hall-slices.png</c>. Prints values and sets no limits.
     /// </summary>
     [Category(TestTiers.Report)]
     [Explicit(TestTiers.ReportReason)]
@@ -155,6 +157,7 @@ namespace Engine.Tests.EditMode{
             try{
                 DensityFixture.UseShippedSurface(ref config, graph);
                 Run(graph, config, corner, window, surfaceAt);
+                WriteSlices(window, Path.Combine(OutputDir(), "hall-slices.png"));
                 new PiecesJob{ Solid = window, Pieces = pieces, Totals = totals }.Run();
                 int count = pieces.Length / Fields;
                 s.AppendLine($"Carved by the halls: {totals[0]} voxels in {totals[1]} pieces, {count} of them 1,000+ voxels " +
@@ -180,11 +183,38 @@ namespace Engine.Tests.EditMode{
                 config.Dispose();
             }
 
+            s.AppendLine("Slices (hall-slices.png): y " + string.Join(", ", SliceYs) + " from above, x to the right, z up; black hall air, grey terrain, blue open.");
+            string text = s.ToString();
+            File.WriteAllText(Path.Combine(OutputDir(), "hall-spots.txt"), text);
+            TestContext.WriteLine(text);
+        }
+
+        private static readonly int[] SliceYs ={ 20, 40, 60 };
+
+        private static string OutputDir(){
             string dir = Path.Combine(Directory.GetCurrentDirectory(), "Temp", "tuning-captures");
             Directory.CreateDirectory(dir);
-            string text = s.ToString();
-            File.WriteAllText(Path.Combine(dir, "hall-spots.txt"), text);
-            TestContext.WriteLine(text);
+            return dir;
+        }
+
+        private static void WriteSlices(NativeArray<byte> window, string path){
+            int width = Side * SliceYs.Length + 8 * (SliceYs.Length - 1);
+            Texture2D tex = new(width, Side, TextureFormat.RGB24, false);
+            Color32[] px = new Color32[tex.width * tex.height];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, 255);
+            for (int k = 0; k < SliceYs.Length; k++)
+            for (int x = 0; x < Side; x++)
+            for (int z = 0; z < Side; z++)
+                px[z * tex.width + k * (Side + 8) + x] = window[(z * Side + x) * H + SliceYs[k]] switch{
+                    0 => new Color32(150, 190, 235, 255),
+                    1 => new Color32(130, 130, 130, 255),
+                    2 => new Color32(15, 15, 15, 255),
+                    _ => new Color32(220, 60, 20, 255)
+                };
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
         }
 
         /// <summary>The window's chunks on the interpreter (terrain and halls): their solid bytes and each column's highest solid voxel.</summary>
