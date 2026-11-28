@@ -1,0 +1,224 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using NUnit.Framework;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEditor;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     Where the halls are (phase V6a play-test aid): finds the cavern mask patch nearest the origin on land, runs a
+    ///     window of 16 × 16 chunks around it with the halls alone (a copy of the shipped graph whose cave_density is the
+    ///     caverns term, on the interpreter) and prints the largest hall pieces with their size, their y range and a
+    ///     teleport spot (the bottom of the piece's tallest air column). Writes
+    ///     <c>Temp/tuning-captures/hall-spots.txt</c>. Prints values and sets no limits.
+    /// </summary>
+    [Category(TestTiers.Report)]
+    [Explicit(TestTiers.ReportReason)]
+    public class DensityHallSpotsReportTests{
+        private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
+        private const int Chunks = 16;
+        private const int N = DensityLayout.ChunkSize;
+        private const int H = DensityLayout.Height;
+        private const int Side = Chunks * N;
+        private const int Listed = 12;
+
+        // Piece record fields.
+        private const int Size = 0, MinY = 1, MaxY = 2, SpotX = 3, SpotZ = 4, SpotY = 5, SpotRun = 6, MinX = 7, MaxX = 8, MinZ = 9, MaxZ = 10, Fields = 11;
+
+        /// <summary>Flood fills the carved voxels of <see cref="Solid" /> (x, z, y with y fastest; carved voxels become 4) into piece records of 1,000+ voxels.</summary>
+        [BurstCompile]
+        private struct PiecesJob : IJob{
+            public NativeArray<byte> Solid;
+            public NativeList<int> Pieces;
+            public NativeArray<long> Totals; // carved voxels, pieces
+
+            private const byte Visited = 4;
+
+            public void Execute(){
+                NativeList<int> stack = new(1 << 16, Allocator.Temp);
+                for (int i = 0; i < Solid.Length; i++){
+                    if (Solid[i] != 2) continue;
+                    Solid[i] = Visited;
+                    stack.Add(i);
+                    int size = 0, minY = H, maxY = -1, minX = Side, maxX = -1, minZ = Side, maxZ = -1, spotX = 0, spotZ = 0, spotY = 0, spotRun = 0;
+                    while (stack.Length > 0){
+                        int j = stack[^1];
+                        stack.RemoveAt(stack.Length - 1);
+                        size++;
+                        int y = j % H, xz = j / H, x = xz % Side, z = xz / Side;
+                        minY = math.min(minY, y);
+                        maxY = math.max(maxY, y);
+                        minX = math.min(minX, x);
+                        maxX = math.max(maxX, x);
+                        minZ = math.min(minZ, z);
+                        maxZ = math.max(maxZ, z);
+                        // The bottom of an air column: count its carved height upwards.
+                        if (y == 0 || Solid[j - 1] == 1){
+                            int run = 1;
+                            while (y + run < H && (Solid[j + run] == 2 || Solid[j + run] == Visited)) run++;
+                            if (run > spotRun){
+                                spotRun = run;
+                                spotX = x;
+                                spotZ = z;
+                                spotY = y;
+                            }
+                        }
+
+                        Visit(x > 0, j - H, ref stack);
+                        Visit(x < Side - 1, j + H, ref stack);
+                        Visit(z > 0, j - Side * H, ref stack);
+                        Visit(z < Side - 1, j + Side * H, ref stack);
+                        Visit(y > 0, j - 1, ref stack);
+                        Visit(y < H - 1, j + 1, ref stack);
+                    }
+
+                    Totals[0] += size;
+                    Totals[1]++;
+                    if (size < 1000) continue;
+                    Pieces.Add(size);
+                    Pieces.Add(minY);
+                    Pieces.Add(maxY);
+                    Pieces.Add(spotX);
+                    Pieces.Add(spotZ);
+                    Pieces.Add(spotY);
+                    Pieces.Add(spotRun);
+                    Pieces.Add(minX);
+                    Pieces.Add(maxX);
+                    Pieces.Add(minZ);
+                    Pieces.Add(maxZ);
+                }
+
+                stack.Dispose();
+            }
+
+            private void Visit(bool inside, int j, ref NativeList<int> stack){
+                if (!inside || Solid[j] != 2) return;
+                Solid[j] = Visited;
+                stack.Add(j);
+            }
+        }
+
+        [Test]
+        [Timeout(3600000)]
+        public void HallSpots_Report(){
+            string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
+            const string output = "\"cave_density\": \"cave_density\"";
+            Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the report");
+            json = json.Replace(output, "\"cave_density\": \"caverns\", \"cave_mask\": \"cave_mask_raise\"");
+            GraphCompileResult compile = GraphCompiler.Compile(json, "hall-spots.json");
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            using CompiledNoiseGraph graph = compile.Graph;
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            StringBuilder s = new();
+
+            // The mask patch nearest the origin, deep inside the mask and on land.
+            const int step = 16, reach = 4096;
+            List<float2> points = new();
+            for (int z = -reach; z <= reach; z += step)
+            for (int x = -reach; x <= reach; x += step)
+                points.Add(new float2(x, z));
+            float2[] p = points.ToArray();
+            float[] values = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, p, out _);
+            GraphOutputInfo mask = graph.Outputs.First(o => o.Name == "cave_mask");
+            GraphOutputInfo surface = graph.Outputs.First(o => o.Name == GraphOutputs.PreliminarySurface);
+            int best = -1;
+            for (int k = 0; k < p.Length; k++){
+                if (values[mask.LatticeValue * p.Length + k] > 0.05f || values[surface.LatticeValue * p.Length + k] < 135f) continue;
+                if (best < 0 || math.lengthsq(p[k]) < math.lengthsq(p[best])) best = k;
+            }
+
+            Assert.GreaterOrEqual(best, 0, "no cavern mask on land within the reach");
+            int2 centerChunk = (int2)math.floor(p[best] / N);
+            int2 corner = (centerChunk - Chunks / 2) * N;
+            s.AppendLine($"Hall spots, seed {DensityFixture.Seed}: the cavern mask on land nearest the origin is at ({p[best].x:F0}, {p[best].y:F0}); " +
+                         $"window x {corner.x}…{corner.x + Side - 1}, z {corner.y}…{corner.y + Side - 1}, the halls alone (caverns term)");
+
+            FixtureVoxelIds ids = new();
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            WorldGenConfig config = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            config.Seed = DensityFixture.Seed;
+            NativeArray<byte> window = new(Side * Side * H, Allocator.Persistent);
+            NativeList<int> pieces = new(1024, Allocator.Persistent);
+            NativeArray<long> totals = new(2, Allocator.Persistent);
+            int[] surfaceAt = new int[Side * Side];
+            try{
+                DensityFixture.UseShippedSurface(ref config, graph);
+                Run(graph, config, corner, window, surfaceAt);
+                new PiecesJob{ Solid = window, Pieces = pieces, Totals = totals }.Run();
+                int count = pieces.Length / Fields;
+                s.AppendLine($"Carved by the halls: {totals[0]} voxels in {totals[1]} pieces, {count} of them 1,000+ voxels " +
+                             $"({(totals[0] / (double)(Side * Side)).ToString("F2", inv)} voxels per column)");
+                s.AppendLine("size      y range   x range        z range        teleport (tp x y z)    air column  surface above");
+                foreach (int r in Enumerable.Range(0, count).OrderByDescending(r => pieces[r * Fields + Size]).Take(Listed)){
+                    int b = r * Fields;
+                    int x = pieces[b + SpotX], z = pieces[b + SpotZ];
+                    int wx = corner.x + x, wz = corner.y + z;
+                    s.AppendLine($"{pieces[b + Size],-9} {pieces[b + MinY],3}…{pieces[b + MaxY],-5} {corner.x + pieces[b + MinX],5}…{corner.x + pieces[b + MaxX],-7} " +
+                                 $"{corner.y + pieces[b + MinZ],5}…{corner.y + pieces[b + MaxZ],-7} " + $"tp {wx} {pieces[b + SpotY] + 1} {wz}".PadRight(22) +
+                                 $"{pieces[b + SpotRun],11}  {surfaceAt[z * Side + x],13}");
+                }
+            }
+            finally{
+                window.Dispose();
+                pieces.Dispose();
+                totals.Dispose();
+                config.Dispose();
+            }
+
+            string dir = Path.Combine(Directory.GetCurrentDirectory(), "Temp", "tuning-captures");
+            Directory.CreateDirectory(dir);
+            string text = s.ToString();
+            File.WriteAllText(Path.Combine(dir, "hall-spots.txt"), text);
+            TestContext.WriteLine(text);
+        }
+
+        /// <summary>The window's chunks on the interpreter (terrain and halls): their solid bytes and each column's highest solid voxel.</summary>
+        private static void Run(CompiledNoiseGraph graph, in WorldGenConfig config, int2 corner, NativeArray<byte> window, int[] surfaceAt){
+            const int count = Chunks * Chunks;
+            DensityProbeResult[] results = new DensityProbeResult[count];
+            NativeArray<DensityWorkCounters>[] counters = new NativeArray<DensityWorkCounters>[count];
+            NativeArray<JobHandle> handles = new(count, Allocator.Temp);
+            try{
+                for (int k = 0; k < count; k++){
+                    int2 origin = corner + new int2(k % Chunks, k / Chunks) * N;
+                    DensityProbeJob<InterpretedPrograms> job = DensityProbe.Create<InterpretedPrograms>(graph, config, origin, DensityChunk.PassTerrain, out results[k]);
+                    counters[k] = job.Counters;
+                    handles[k] = job.Schedule();
+                }
+
+                JobHandle.CompleteAll(handles);
+                for (int k = 0; k < count; k++){
+                    int cx = k % Chunks, cz = k / Chunks;
+                    NativeArray<byte> solid = results[k].Solid;
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int from = (x * N + z) * H, column = (cz * N + z) * Side + cx * N + x;
+                        NativeArray<byte>.Copy(solid, from, window, column * H, H);
+                        int top = H - 1;
+                        while (top > 0 && solid[from + top] != 1) top--;
+                        surfaceAt[column] = top;
+                    }
+                }
+            }
+            finally{
+                for (int k = 0; k < count; k++){
+                    results[k]?.Dispose();
+                    if (counters[k].IsCreated) counters[k].Dispose();
+                }
+
+                handles.Dispose();
+            }
+        }
+    }
+}
