@@ -443,11 +443,14 @@ _tuff = recolour(load('stone'), ALL, 58, sat_abs=.13, val=.80)
 tiles['tuff'] = speckle(_tuff, 97, 12, [tone(_tuff, .76), tone(_tuff, 1.20), (150, 146, 120, 255)], 4.5, 9, (4, 6), True)
 _calcite = recolour(load('stone'), ALL, 48, sat_abs=.05, val=1.40)
 tiles['calcite'] = speckle(_calcite, 101, 8, [tone(_calcite, .90), tone(_calcite, .94)], 6, 11, (4, 4), True)
-_basalt = recolour(load('stone'), ALL, 236, sat_abs=.07, val=.40)
+# Basalt (voxel review 2026-11-28): mid grey like a smooth basalt; the first dark one (val .40) matched the deep slate,
+# so the geode's outer shell vanished in it.
+_basalt = recolour(load('stone'), ALL, 236, sat_abs=.07, val=.62)
 tiles['basalt'] = speckle(_basalt, 103, 12, [tone(_basalt, .70), tone(_basalt, 1.30)], 4.5, 9, (5, 6), True)
 _salt = recolour(load('stone'), ALL, 6, sat_abs=.14, val=1.32)
 tiles['rock_salt'] = inner_shapes(_salt, 107, 6, 9, 14, [(246, 232, 228, 255), (222, 196, 190, 255), (236, 214, 206, 255)], (4, 4), (1.0, 1.0))
-CRYSTAL = {'amethyst': (276, .55, 1.00), 'quartz': (40, .04, 1.40), 'citrine': (42, .70, 1.30), 'celestine': (198, .40, 1.32)}
+# Quartz cool white (voxel review 2026-11-28): the warm white (40, .04, 1.40) matched the calcite shell around it.
+CRYSTAL = {'amethyst': (276, .55, 1.00), 'quartz': (215, .10, 1.40), 'citrine': (42, .70, 1.30), 'celestine': (198, .40, 1.32)}
 for n, (h, sa, v) in CRYSTAL.items():
     _c = recolour(load('stone'), ALL, h, sat_abs=sa, val=v)
     light = tuple(min(255, int(c * 1.22)) for c in tone(_c, 1.0)[:3]) + (255,)
@@ -471,10 +474,12 @@ ORES = {
 }
 for n in ('tin', 'lapis', 'sapphire', 'ruby', 'emerald'):
     tiles[f'stone_{n}'] = ore_on(*ORES[n][:2], load('stone'), ORES[n][2])
+# On the dark slate (voxel review 2026-11-28): coal near-black and grey (the half-dark coal, val .50, vanished), lapis
+# lighter in the same hue (the navy one vanished).
+DEEP_FACE = {'coal': lambda im: recolour(im, ALL, None, 0.0, .25),
+             'lapis': lambda im: recolour(im, ALL, 228, sat_abs=.78, val=.90)}
 for n, (ore, base, face) in ORES.items():
-    # Coal on the dark slate: a darker coal, so it still stands out.
-    if n == 'coal': face = lambda im: recolour(im, ALL, None, 1.0, .50)
-    tiles[f'deepslate_{n}'] = ore_on(ore, base, tiles['deepslate'], face)
+    tiles[f'deepslate_{n}'] = ore_on(ore, base, tiles['deepslate'], DEEP_FACE.get(n, face))
 
 
 # --- Leaves (opaque and cutout) and trunks -------------------------------------------------------------------------
