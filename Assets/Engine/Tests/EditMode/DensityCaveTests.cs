@@ -384,7 +384,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     Geodes (section 10.5): against the same chunks without them, every changed voxel was rock and is now hollow,
         ///     crystal, middle or outer shell, at most the reach from the geode y range; the chunks hold geodes with all
-        ///     three shells, and no hollow voxel lies next to water.
+        ///     three shells, and no hollow voxel lies next to water or lava.
         /// </summary>
         [Test]
         public void Geodes_ShellRockAroundAHollow(){
@@ -414,10 +414,12 @@ namespace Engine.Tests.EditMode{
                         if (after == 0){
                             hollow++;
                             int column = i / Height, x = column / Size, z = column % Size;
-                            bool water = v[Index(x, y - 1, z)] == _worldGen.WaterVoxel || v[Index(x, y + 1, z)] == _worldGen.WaterVoxel ||
-                                         (x > 0 && v[Index(x - 1, y, z)] == _worldGen.WaterVoxel) || (x < Size - 1 && v[Index(x + 1, y, z)] == _worldGen.WaterVoxel) ||
-                                         (z > 0 && v[Index(x, y, z - 1)] == _worldGen.WaterVoxel) || (z < Size - 1 && v[Index(x, y, z + 1)] == _worldGen.WaterVoxel);
-                            Assert.IsFalse(water, where + " (a hollow next to water)");
+                            foreach (ushort fluid in new[]{ _worldGen.WaterVoxel, c.LavaVoxel }){
+                                bool next = v[Index(x, y - 1, z)] == fluid || v[Index(x, y + 1, z)] == fluid ||
+                                            (x > 0 && v[Index(x - 1, y, z)] == fluid) || (x < Size - 1 && v[Index(x + 1, y, z)] == fluid) ||
+                                            (z > 0 && v[Index(x, y, z - 1)] == fluid) || (z < Size - 1 && v[Index(x, y, z + 1)] == fluid);
+                                Assert.IsFalse(next, where + $" (a hollow next to {_ids.Name(fluid)})");
+                            }
                         }
                         else if (crystals.Contains(after)){
                             crystal++;
