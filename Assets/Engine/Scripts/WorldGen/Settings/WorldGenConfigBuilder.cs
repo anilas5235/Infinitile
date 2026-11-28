@@ -95,6 +95,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 PeakWavelength = settings.PeakWavelength,
                 WaterLevel = settings.Generator == WorldGenerator.Density ? settings.WaterLevel : WorldGenSettings.LegacyWaterLevel,
                 CaveWaterMargin = math.max(0, settings.CaveWaterMargin),
+                CaveSeaFloodReach = SeaFloodReach(settings),
+                CaveSeaBarrier = math.clamp(settings.CaveSeaBarrier, 0, Density.DensityLayout.BiomePadding - math.max(0, SeaFloodReach(settings))),
                 WaterVoxel = Id(settings.WaterVoxel, voxelId),
                 IceVoxel = Id(settings.IceVoxel, voxelId),
                 EnableClimateOverrides = settings.EnableClimateOverrides,
@@ -182,6 +184,11 @@ namespace Engine.Scripts.WorldGen.Settings{
         }
 
         /// <summary>Voxel id of <paramref name="voxel" />; 0 without a voxel or an id table.</summary>
+        /// <summary>The sea rule's flood reach, clamped to the wet map (§9.1); −1 is off.</summary>
+        private static int SeaFloodReach(WorldGenSettings settings){
+            return math.clamp(settings.CaveSeaFloodReach, -1, Density.DensityLayout.BiomePadding);
+        }
+
         private static ushort Id(VoxelConfig.Data.Voxel.Voxel voxel, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId){
             return voxel && voxelId != null ? voxelId(voxel) : (ushort)0;
         }

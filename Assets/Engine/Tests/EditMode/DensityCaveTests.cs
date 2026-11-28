@@ -146,7 +146,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreNotEqual(0, lava, "lava resolves");
             Assert.AreNotEqual(0, bedrock, "bedrock resolves");
             int lavaLevel = _worldGen.Caves.LavaLevel;
-            long carvedVoxels = 0, lavaVoxels = 0, openings = 0, waterWalls = 0;
+            long carvedVoxels = 0, lavaVoxels = 0, openings = 0, waterWalls = 0, sideWalls = 0, flooded = 0;
             foreach (int2 origin in AllChunks()){
                 using DensityProbeResult plain = DensityProbe.Run(_graph, WithoutCaves(), origin);
                 using DensityProbeResult carved = DensityProbe.Run(_graph, _worldGen, origin);
@@ -168,16 +168,28 @@ namespace Engine.Tests.EditMode{
                         if (cls < 2) continue;
                         carvedVoxels++;
                         Assert.Greater(y, CavePass.FloorY, $"{where}: carved at y {y}");
+                        if (cls == CavePass.Flooded){
+                            // The sea rule (§9.1): flooded voxels are water, below the water level and above the lava.
+                            flooded++;
+                            Assert.AreEqual(water, after, $"{where} y {y}: a flooded voxel is water, not {_ids.Name(after)}");
+                            Assert.Less(y, _worldGen.WaterLevel, $"{where}: flooded at y {y}");
+                            Assert.Greater(y, lavaLevel, $"{where}: flooded at y {y}");
+                            continue;
+                        }
+
                         // Above the lava a carved voxel is air, or the layer a surface rule lays on the cave floor below it (snow, litter).
                         bool floorLayer = y > lavaLevel && after != 0 && carved.Solid[i - 1] == 1;
                         if (!floorLayer) Assert.AreEqual(y <= lavaLevel ? lava : (ushort)0, after, $"{where} y {y}: a carved voxel is {(y <= lavaLevel ? "lava" : "air")}, not {_ids.Name(after)}");
                         if (y == top) openings++;
+                        if (after != 0) continue;
                         if (y + 1 < Height && carved.Voxels[i + 1] == water) waterWalls++;
+                        if ((x > 0 && carved.Voxels[i - Size * Height] == water) || (x < Size - 1 && carved.Voxels[i + Size * Height] == water) ||
+                            (z > 0 && carved.Voxels[i - Height] == water) || (z < Size - 1 && carved.Voxels[i + Height] == water)) sideWalls++;
                     }
                 }
             }
 
-            TestContext.WriteLine($"{carvedVoxels} carved voxels ({lavaVoxels} lava), {openings} columns open at their surface, {waterWalls} water voxels over carved air");
+            TestContext.WriteLine($"{carvedVoxels} carved voxels ({lavaVoxels} lava), {openings} columns open at their surface, {waterWalls} water voxels over carved air, {sideWalls} carved air voxels beside water, {flooded} flooded by the sea rule");
             Assert.Greater(carvedVoxels, 100000, "the chunks hold caves");
             Assert.Greater(lavaVoxels, 100, "the chunks hold lava");
             Assert.Greater(openings, 0, "some cave opens to the sky");

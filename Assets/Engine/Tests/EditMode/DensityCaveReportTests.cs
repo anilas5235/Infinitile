@@ -45,7 +45,9 @@ namespace Engine.Tests.EditMode{
         private const int TerrainBand = CarvedBand + Bands;
         private const int Lava = TerrainBand + Bands;
         private const int WaterWalls = Lava + 1;
-        private const int Carved = WaterWalls + 1;
+        private const int SideWaterWalls = WaterWalls + 1;
+        private const int Flooded = SideWaterWalls + 1;
+        private const int Carved = Flooded + 1;
         private const int Connected = Carved + 1;
         private const int Pieces = Connected + 1;
         private const int Ore = Pieces + 1;
@@ -83,7 +85,14 @@ namespace Engine.Tests.EditMode{
                             Counts[CarvedBand + y / 32]++;
                             Counts[Carved]++;
                             if (s == 3) Counts[Lava]++;
-                            if (y + 1 < H && Voxels[i + 1] == Water) Counts[WaterWalls]++;
+                            if (s == 4) Counts[Flooded]++;
+                            if (v == 0){
+                                // Air carved next to water: over it, or beside it inside the chunk.
+                                if (y + 1 < H && Voxels[i + 1] == Water) Counts[WaterWalls]++;
+                                int x = c / N, z = c % N;
+                                if ((x > 0 && Voxels[i - N * H] == Water) || (x < N - 1 && Voxels[i + N * H] == Water) ||
+                                    (z > 0 && Voxels[i - H] == Water) || (z < N - 1 && Voxels[i + H] == Water)) Counts[SideWaterWalls]++;
+                            }
                         }
 
                         ushort free = v;
@@ -224,7 +233,8 @@ namespace Engine.Tests.EditMode{
 
                 int mouths = Mouths(openings, columns, 4, out int mouthColumns);
                 s.AppendLine($"Cave mouths (4+ connected land columns with a carved top): {mouths} = {(mouths / km2).ToString("F1", inv)} per km²; {mouthColumns} columns");
-                s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, water voxels over carved air {totals[WaterWalls]} ({(totals[WaterWalls] / km2).ToString("F0", inv)} per km²)");
+                s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, flooded by the sea rule {totals[Flooded]} ({(totals[Flooded] / km2).ToString("F0", inv)} per km²)");
+                s.AppendLine($"Water walls: water voxels over carved air {totals[WaterWalls]} ({(totals[WaterWalls] / km2).ToString("F0", inv)} per km²), carved air beside water {totals[SideWaterWalls]} ({(totals[SideWaterWalls] / km2).ToString("F0", inv)} per km², chunk inside only)");
                 s.AppendLine($"Connectivity (W2-CAV-07, target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
                 s.AppendLine("Ore and deposit voxels per km²:");
                 for (int o = 0; o < oreIds.Length; o++) s.AppendLine($"  {ids.Name(oreIds[o]),-28} {(totals[Ore + o] / km2).ToString("F0", inv)}");

@@ -14,6 +14,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Terrain voxels carved to air, and to lava.</summary>
         public long CarvedVoxels, LavaVoxels;
 
+        /// <summary>Carved voxels the sea rule flooded, and those it gave back to the rock (the barrier).</summary>
+        public long FloodedVoxels, SealedVoxels;
+
         public void Add(in CaveWorkCounters o){
             Blocks += o.Blocks;
             BlocksAfterBounds += o.BlocksAfterBounds;
@@ -21,10 +24,12 @@ namespace Engine.Scripts.WorldGen.Density{
             Corners += o.Corners;
             CarvedVoxels += o.CarvedVoxels;
             LavaVoxels += o.LavaVoxels;
+            FloodedVoxels += o.FloodedVoxels;
+            SealedVoxels += o.SealedVoxels;
         }
 
         public override string ToString(){
-            return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners}, carved {CarvedVoxels} (lava {LavaVoxels})";
+            return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners}, carved {CarvedVoxels} (lava {LavaVoxels}), sea rule flooded {FloodedVoxels} sealed {SealedVoxels}";
         }
     }
 
@@ -47,6 +52,56 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>Caves never carve at or below this y (the bedrock layers, §10.1).</summary>
         public const int FloorY = 2;
+
+        /// <summary><see cref="DensityChunkBuffers.Solid" /> class of a carved voxel the sea rule flooded: water.</summary>
+        public const byte Flooded = 4;
+
+        /// <summary>
+        ///     The sea rule (§9.1, aquifer-lite; our water is static, so caves near the sea flood or stay sealed, never
+        ///     show water walls): below the water level and above the lava level, the carved air of a column at most
+        ///     <paramref name="floodReach" /> columns (Chebyshev) from a wet column (<see cref="DensityChunkBuffers.Wet" />,
+        ///     water at the top water layer) becomes <see cref="Flooded" />, that of the next <paramref name="barrier" />
+        ///     columns rock again, so a flooded cave and a dry one never touch. Runs after the biome passes (the wet map);
+        ///     flood reach + barrier ≤ <see cref="DensityLayout.BiomePadding" />. A negative flood reach turns it off.
+        /// </summary>
+        internal static void SeaRule(ref DensityChunkBuffers b, int waterLevel, int lavaLevel, int floodReach, int barrier, ref CaveWorkCounters counters){
+            if (floodReach < 0) return;
+            const int n = DensityLayout.ChunkSize, span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding, height = DensityLayout.Height;
+            int reach = math.min(floodReach + barrier, pad), far = reach + 1;
+            int rows = n + 2 * reach;
+            int yFrom = math.max(lavaLevel, FloorY) + 1, yTo = math.min(waterLevel, height);
+            if (yFrom >= yTo) return;
+
+            // Rows: per wet-map row z (chunk z − reach … chunk z + 31 + reach) and chunk x, the x distance to the nearest wet column.
+            byte* rowDistance = stackalloc byte[(n + 2 * pad) * n];
+            bool any = false;
+            for (int r = 0; r < rows; r++){
+                byte* wet = b.Wet + (r - reach + pad) * span + pad;
+                for (int x = 0; x < n; x++){
+                    int d = far;
+                    for (int dx = 0; dx <= reach && dx < d; dx++)
+                        if (wet[x - dx] != 0 || wet[x + dx] != 0) d = dx;
+                    rowDistance[r * n + x] = (byte)d;
+                    any |= d <= reach;
+                }
+            }
+
+            if (!any) return;
+            for (int x = 0; x < n; x++)
+            for (int z = 0; z < n; z++){
+                int d = far;
+                for (int dz = -reach; dz <= reach; dz++) d = math.min(d, math.max(math.abs(dz), rowDistance[(z + dz + reach) * n + x]));
+                if (d > reach) continue;
+                bool flood = d <= floodReach;
+                byte* column = b.Solid + (x * n + z) * height;
+                for (int y = yFrom; y < yTo; y++){
+                    if (column[y] != 2) continue;
+                    column[y] = flood ? Flooded : (byte)1;
+                    if (flood) counters.FloodedVoxels++;
+                    else counters.SealedVoxels++;
+                }
+            }
+        }
 
         internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int waterLevel,
             int waterMargin, int lavaLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{

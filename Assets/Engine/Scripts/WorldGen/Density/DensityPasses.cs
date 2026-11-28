@@ -69,7 +69,8 @@ namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     Scratch of the density passes for one chunk, allocated once per chunk (W2-ARC-03) and reused by every
     ///     pass. <see cref="Solid" /> is [x][z][y] (y contiguous, as the chunk's voxel buffer): 0 open (water or air),
-    ///     1 terrain, and after the cave pass 2 carved air, 3 carved lava (<see cref="CavePass" />); non-zero is
+    ///     1 terrain, and after the cave pass 2 carved air, 3 carved lava, after the sea rule 4 flooded (water,
+    ///     <see cref="CavePass" />); non-zero is
     ///     where the terrain density is above 0.
     /// </summary>
     public unsafe struct DensityChunkBuffers : IDisposable{

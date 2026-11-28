@@ -121,6 +121,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// </summary>
         public int CaveWaterMargin;
 
+        /// <summary>
+        ///     The sea rule (§9.1): below the water level, carved voxels of a column at most <c>CaveSeaFloodReach</c>
+        ///     columns from a wet column flood (−1: off), those of the next <c>CaveSeaBarrier</c> columns stay rock.
+        ///     Flood reach + barrier ≤ <see cref="Density.DensityLayout.BiomePadding" /> (the wet map's reach).
+        /// </summary>
+        public int CaveSeaFloodReach, CaveSeaBarrier;
+
         /// <summary>Voxel id of the water that fills the columns up to <see cref="WaterLevel" />.</summary>
         public ushort WaterVoxel;
 

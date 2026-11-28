@@ -206,6 +206,10 @@ namespace Engine.Scripts.Jobs.Chunk{
             bool layout = worldGen.Layout.HasBoxes;
             if (passes < PassBiomes) return ChunkHeight;
             if (layout) BiomePasses.Biomes(programs, terrain, code, worldGen.Seed, origin, worldGen.Layout, worldGen.WaterLevel, ref b, ref counters);
+            // The sea rule needs the wet map of the biome pass (§9.1).
+            if (layout && worldGen.Caves.Enabled && terrain.HasCaves)
+                CavePass.SeaRule(ref b, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), worldGen.Caves.LavaLevel, worldGen.CaveSeaFloodReach,
+                    worldGen.CaveSeaBarrier, ref counters.Caves);
             if (passes < PassBlend) return ChunkHeight;
             if (layout){
                 DensityPasses.ColumnOutputs(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters.Graph);

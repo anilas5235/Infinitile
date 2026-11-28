@@ -43,6 +43,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["HeightSoftBand"] = s.HeightSoftBand,
                 ["WaterLevel"] = s.WaterLevel,
                 ["CaveWaterMargin"] = s.CaveWaterMargin,
+                ["CaveSeaFloodReach"] = s.CaveSeaFloodReach,
+                ["CaveSeaBarrier"] = s.CaveSeaBarrier,
                 ["WaterVoxel"] = VoxelName(s.WaterVoxel),
                 ["IceVoxel"] = VoxelName(s.IceVoxel),
                 ["OctaveWavelengths"] = s.OctaveWavelengths ?? Array.Empty<float>(),

@@ -113,6 +113,17 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(0)]
         public int CaveWaterMargin;
 
+        [Tooltip("Density generator, the sea rule (§9.1, aquifer-lite): carved voxels below the water level in a column this many " +
+                 "blocks or fewer (Chebyshev) from a column with water at the top water layer flood with water; 0 floods only the " +
+                 "wet columns themselves, −1 turns the sea rule off.")]
+        [Range(-1, 12)]
+        public int CaveSeaFloodReach = 4;
+
+        [Tooltip("Density generator, the sea rule: the next this many columns past the flood reach stay rock below the water level, " +
+                 "so a flooded cave never meets a dry one (no water walls; the static water does not flow).")]
+        [Range(0, 12)]
+        public int CaveSeaBarrier = 4;
+
         [Tooltip("Voxel that fills every column up to the water level.")]
         public VoxelConfig.Data.Voxel.Voxel WaterVoxel;
 
