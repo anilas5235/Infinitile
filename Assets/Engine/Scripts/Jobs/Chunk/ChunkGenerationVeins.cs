@@ -209,7 +209,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                         hollow = crack >= crackSize;
                     }
 
-                    if (hollow) put = NextToWater(vox, new int3(wx - origin.x, y, wz - origin.z), i, cfg.WaterVoxel) ? crystal : (ushort)0;
+                    if (hollow) put = NextTo(vox, new int3(wx - origin.x, y, wz - origin.z), i, cfg.WaterVoxel) ? crystal : (ushort)0;
                     else if (u >= inner) put = crystal;
                     else if (u >= middle) put = c.GeodeMiddle;
                     else put = c.GeodeOuter;
@@ -219,37 +219,36 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     Obsidian where lava meets water (§10.4, Minecraft's lava–water rule): every lava voxel with water on one of
-        ///     its six sides inside the chunk becomes <see cref="CaveConfig.ObsidianVoxel" />. Lava lies at y up to the lava
-        ///     level and in the pockets, and the sea rule floods only carved air, so lava meets water from above (the
-        ///     flooded cave over the lava floor) or in a pocket beside a flooded cave; across a chunk border only the
-        ///     second can happen, and it stays lava there.
+        ///     Obsidian where lava meets water (§10.4, owner 2026-11-28): every water voxel with lava on one of its six
+        ///     sides inside the chunk becomes <see cref="CaveConfig.ObsidianVoxel" />; the lava stays. Lava lies at y up to
+        ///     the lava level, and the sea rule floods only carved air, so water meets lava from above (a flooded cave over
+        ///     the lava floor) or beside it; across a chunk border the water stays water (AD-56).
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void PlaceObsidian(NativeArray<ushort> vox, in WorldGenConfig cfg){
             ref readonly CaveConfig c = ref cfg.Caves;
             ushort lava = c.LavaVoxel, water = cfg.WaterVoxel;
             if (c.ObsidianVoxel == 0 || lava == 0 || water == 0) return;
-            int top = math.min(math.max(c.LavaLevel, c.LavaPocketBandMax), ChunkHeight - 2);
+            int top = math.min(math.max(c.LavaLevel, c.LavaPocketBandMax) + 1, ChunkHeight - 1);
             int sy = ChunkSize.Flatten(0, 1, 0);
             for (int x = 0; x < ChunkWidth; x++)
             for (int z = 0; z < ChunkDepth; z++){
                 int column = ChunkSize.Flatten(x, 0, z);
                 for (int y = 0; y <= top; y++){
                     int i = column + y * sy;
-                    if (vox[i] == lava && NextToWater(vox, new int3(x, y, z), i, water)) vox[i] = c.ObsidianVoxel;
+                    if (vox[i] == water && NextTo(vox, new int3(x, y, z), i, lava)) vox[i] = c.ObsidianVoxel;
                 }
             }
         }
 
-        /// <summary>One of the six neighbours inside the chunk is water.</summary>
+        /// <summary>One of the six neighbours inside the chunk is <paramref name="id" />.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static bool NextToWater(NativeArray<ushort> vox, int3 l, int i, ushort water){
-            if (water == 0) return false;
+        private static bool NextTo(NativeArray<ushort> vox, int3 l, int i, ushort id){
+            if (id == 0) return false;
             int sx = ChunkSize.Flatten(1, 0, 0), sz = ChunkSize.Flatten(0, 0, 1), sy = ChunkSize.Flatten(0, 1, 0);
-            return (l.y > 0 && vox[i - sy] == water) || (l.y < ChunkHeight - 1 && vox[i + sy] == water)
-                   || (l.x > 0 && vox[i - sx] == water) || (l.x < ChunkWidth - 1 && vox[i + sx] == water)
-                   || (l.z > 0 && vox[i - sz] == water) || (l.z < ChunkDepth - 1 && vox[i + sz] == water);
+            return (l.y > 0 && vox[i - sy] == id) || (l.y < ChunkHeight - 1 && vox[i + sy] == id)
+                   || (l.x > 0 && vox[i - sx] == id) || (l.x < ChunkWidth - 1 && vox[i + sx] == id)
+                   || (l.z > 0 && vox[i - sz] == id) || (l.z < ChunkDepth - 1 && vox[i + sz] == id);
         }
     }
 }

@@ -169,9 +169,11 @@ namespace Engine.Tests.EditMode{
                         carvedVoxels++;
                         Assert.Greater(y, CavePass.FloorY, $"{where}: carved at y {y}");
                         if (cls == CavePass.Flooded){
-                            // The sea rule (§9.1): flooded voxels are water, below the water level and above the lava.
+                            // The sea rule (§9.1): flooded voxels are water, below the water level and above the lava; water next to lava
+                            // is obsidian (section 10.4).
                             flooded++;
-                            Assert.AreEqual(water, after, $"{where} y {y}: a flooded voxel is water, not {_ids.Name(after)}");
+                            if (after != _worldGen.Caves.ObsidianVoxel)
+                                Assert.AreEqual(water, after, $"{where} y {y}: a flooded voxel is water, not {_ids.Name(after)}");
                             Assert.Less(y, _worldGen.WaterLevel, $"{where}: flooded at y {y}");
                             Assert.Greater(y, lavaLevel, $"{where}: flooded at y {y}");
                             continue;
@@ -179,9 +181,7 @@ namespace Engine.Tests.EditMode{
 
                         // Above the lava a carved voxel is air, or the layer a surface rule lays on the cave floor below it (snow, litter).
                         bool floorLayer = y > lavaLevel && after != 0 && carved.Solid[i - 1] == 1;
-                        // At or below the lava level a carved voxel is lava, or obsidian where the lava meets water (section 10.4).
-                        bool obsidian = y <= lavaLevel && after == _worldGen.Caves.ObsidianVoxel;
-                        if (!floorLayer && !obsidian)
+                        if (!floorLayer)
                             Assert.AreEqual(y <= lavaLevel ? lava : (ushort)0, after, $"{where} y {y}: a carved voxel is {(y <= lavaLevel ? "lava" : "air")}, not {_ids.Name(after)}");
                         if (y == top) openings++;
                         if (after != 0) continue;
@@ -428,11 +428,11 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(outer, middle, "the outer shell is the largest");
         }
 
-        /// <summary>No lava voxel has water on one of its six sides inside a chunk: that boundary is obsidian (section 10.4).</summary>
+        /// <summary>No lava voxel has water on one of its six sides inside a chunk: that water is obsidian, the lava stays (section 10.4).</summary>
         [Test]
         public void Lava_NeverTouchesWater(){
             CaveConfig c = _worldGen.Caves;
-            Assert.AreNotEqual(0, c.ObsidianVoxel, "the shipped settings turn lava next to water into obsidian");
+            Assert.AreNotEqual(0, c.ObsidianVoxel, "the shipped settings turn water next to lava into obsidian");
             ushort water = _worldGen.WaterVoxel, lava = c.LavaVoxel;
             long lavaVoxels = 0, obsidian = 0;
             foreach (int2 origin in AllChunks()){
@@ -453,6 +453,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{lavaVoxels} lava voxels, {obsidian} obsidian");
             Assert.Greater(lavaVoxels, 0);
+            Assert.Greater(obsidian, 0, "the chunks hold a lava and water boundary");
         }
 
         /// <summary>
