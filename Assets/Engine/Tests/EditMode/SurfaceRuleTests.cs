@@ -36,8 +36,8 @@ namespace Engine.Tests.EditMode{
         private static ushort _darkRock;
 
         /// <summary>
-        ///     The rock variety the rules mix into steep and alpine rock by the ground_mix and rock_kind noises (DEC-187, DEC-190):
-        ///     granite, diorite, andesite and marble (lichen and mossy stone removed, DEC-201); the oracle cannot see the noises.
+        ///     The rock deposits that replace stone after the surface rules (DEC-191, DEC-264): granite, diorite, andesite and
+        ///     marble; they reach the rock faces, and the oracle cannot see them.
         /// </summary>
         private static readonly HashSet<ushort> RockVariety = new();
 
@@ -65,6 +65,9 @@ namespace Engine.Tests.EditMode{
             _config = TestFixtures.CreateGeneratorConfig(Allocator.Persistent);
             _config.WorldGen.Seed = DensityFixture.Seed;
             _ids = DensityFixture.UseShippedSurface(ref _config.WorldGen, _graph);
+            // The rules are checked on the uncarved terrain: caves may open any surface (DEC-77) and the oracle does not see them;
+            // the cave tests check the carved columns (as the flora tests, DEC-72).
+            _config.WorldGen.Caves.Enabled = false;
             _darkRock = (ushort)_ids.ByName("std:StoneGrey");
             RockVariety.Clear();
             foreach (string name in new[]{ "std:Granite", "std:Diorite", "std:Andesite", "std:Marble" })

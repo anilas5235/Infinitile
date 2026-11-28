@@ -336,6 +336,19 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string River = "river";
 
         /// <summary>
+        ///     The cave density (§10.1), optional: a 3D output, carved where it is at or below 0 inside terrain. Its
+        ///     terms (the operands of its outermost min) are skipped block by block from their intervals (§5.4); it
+        ///     must not read the terrain marker.
+        /// </summary>
+        public const string CaveDensity = "cave_density";
+
+        /// <summary>
+        ///     The cave entrance mask (§10.2, DEC-153), optional, 2D in 0…1: at 1 the caverns' band reaches the surface, so
+        ///     a hall can open to the sky. Read by <c>locate cave</c>.
+        /// </summary>
+        public const string CaveEntrance = "cave_entrance";
+
+        /// <summary>
         ///     How far preliminary_surface's bound may pass the graph's generation top (<see cref="TopSlideEnd" />):
         ///     half a block for the interval rules' margins (their sum over a chain of additions reaches a few
         ///     hundredths at this size).

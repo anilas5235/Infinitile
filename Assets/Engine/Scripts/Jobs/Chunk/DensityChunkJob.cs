@@ -116,7 +116,7 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         public unsafe void Execute(){
             DensityWorkCounters counters = default;
-            DensityChunkBuffers b = DensityChunkBuffers.Allocate(Terrain.Graph.LatticeValueCount, Terrain.Graph.ColumnOutputCount, Allocator.Temp);
+            DensityChunkBuffers b = DensityChunkBuffers.Allocate(Terrain.Graph, Allocator.Temp);
             for (int r = 0; r < math.max(1, Repeat); r++){
                 counters = default;
                 DensityChunk.Run(default(TPrograms), Terrain, WorldGen, Origin, Passes, Voxels, Biomes, ref b, ref counters);
@@ -178,7 +178,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <returns>The layer from which on every voxel of the chunk is air (see <see cref="Run" />).</returns>
         public static int Generate<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in WorldGenConfig worldGen, int2 origin,
             NativeArray<ushort> voxels, NativeArray<byte> biomes, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            DensityChunkBuffers buffers = DensityChunkBuffers.Allocate(terrain.Graph.LatticeValueCount, terrain.Graph.ColumnOutputCount, Allocator.Temp);
+            DensityChunkBuffers buffers = DensityChunkBuffers.Allocate(terrain.Graph, Allocator.Temp);
             int airFrom = Run(programs, terrain, worldGen, origin, PassFill, voxels, biomes, ref buffers, ref counters);
             buffers.Dispose();
             return airFrom;
@@ -200,9 +200,16 @@ namespace Engine.Scripts.Jobs.Chunk{
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
+            if (worldGen.Caves.Enabled)
+                CavePass.Run(programs, terrain, code, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), worldGen.CaveWaterMargin,
+                    worldGen.Caves.LavaLevel, ref b, ref counters);
             bool layout = worldGen.Layout.HasBoxes;
             if (passes < PassBiomes) return ChunkHeight;
             if (layout) BiomePasses.Biomes(programs, terrain, code, worldGen.Seed, origin, worldGen.Layout, worldGen.WaterLevel, ref b, ref counters);
+            // The sea rule needs the wet map of the biome pass (§9.1).
+            if (layout && worldGen.Caves.Enabled && terrain.HasCaves)
+                CavePass.SeaRule(ref b, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), worldGen.Caves.LavaLevel, worldGen.CaveSeaFloodReach,
+                    worldGen.CaveSeaBarrier, ref counters.Caves);
             if (passes < PassBlend) return ChunkHeight;
             if (layout){
                 DensityPasses.ColumnOutputs(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters.Graph);
@@ -213,12 +220,23 @@ namespace Engine.Scripts.Jobs.Chunk{
             if (passes < PassFill) return ChunkHeight;
             if (layout && worldGen.SurfaceRules.HasRules) SurfacePass.Run(worldGen.SurfaceRules, worldGen, origin, ref b, voxels, ref counters.Surface);
             else Fill(b.Solid, voxels, worldGen);
-            ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
-            if (biomes.IsCreated) WriteBiomes(b, biomes, layout);
-
             int waterLevel = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
             int airFrom = 0;
             for (int c = 0; c < DensityLayout.Columns; c++) airFrom = math.max(airFrom, SurfacePass.AirFrom(b, c, waterLevel));
+
+            // P6 (§10.5): the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
+            // so carved voxels stay open. Nothing above the chunk's highest non-air layer.
+            if (worldGen.Caves.Enabled){
+                int3 at = new(origin.x, 0, origin.y);
+                ChunkJob.PlaceObsidian(voxels, worldGen);
+                ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
+            }
+
+            ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
+            if (biomes.IsCreated) WriteBiomes(b, biomes, layout);
             return airFrom;
         }
 
@@ -244,14 +262,13 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     the water level is water, the rest air. Same [x][z][y] layout as the voxel buffer.
         /// </summary>
         private static void Fill(byte* solid, NativeArray<ushort> voxels, in WorldGenConfig worldGen){
-            ushort stone = worldGen.DensityStoneVoxel, water = worldGen.WaterVoxel;
+            ushort stone = worldGen.DensityStoneVoxel, water = worldGen.WaterVoxel, lava = worldGen.Caves.LavaVoxel;
             int waterLevel = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
             ushort* to = (ushort*)voxels.GetUnsafePtr();
             for (int c = 0; c < DensityLayout.Columns; c++){
                 byte* from = solid + c * ChunkHeight;
                 ushort* column = to + c * ChunkHeight;
-                for (int y = 0; y < waterLevel; y++) column[y] = from[y] != 0 ? stone : water;
-                for (int y = waterLevel; y < ChunkHeight; y++) column[y] = from[y] != 0 ? stone : (ushort)0;
+                for (int y = 0; y < ChunkHeight; y++) column[y] = from[y] == 1 ? stone : SurfacePass.Open(from[y], y, waterLevel, water, lava);
             }
         }
     }

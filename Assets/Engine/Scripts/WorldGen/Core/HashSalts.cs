@@ -168,5 +168,32 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Direction of one step of an ore vein's walk.</summary>
         public const uint OreStep = 0xA1D3F5F9u;
+
+        /// <summary>Per-voxel roll of the air-exposure discard of an ore vein (§10.5).</summary>
+        public const uint OreDiscard = 0xB3E50719u;
+
+        /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.5).</summary>
+        public const uint DeepSlate = 0xC4F6182Au;
+
+        /// <summary>Per-voxel rolls of the large ore veins: solidness, richness (§10.5).</summary>
+        public const uint OreRibbon = 0xD507293Bu;
+
+        /// <summary>Geode cells: whether a cell holds a geode, its centre, size, crystal and crack (§10.5).</summary>
+        public const uint Geode = 0xE6183A4Cu;
+
+        /// <summary>Toggle noise of the large ore veins: region and type (§10.5).</summary>
+        public const uint VeinToggle = 0xF7294B5Du;
+
+        /// <summary>First ridge noise of the large ore veins.</summary>
+        public const uint VeinRidgeA = 0x083A5C6Eu;
+
+        /// <summary>Second ridge noise of the large ore veins.</summary>
+        public const uint VeinRidgeB = 0x194B6D7Fu;
+
+        /// <summary>Gap noise of the large ore veins.</summary>
+        public const uint VeinGap = 0x2A5C7E80u;
+
+        /// <summary>Shell noise of a geode (Minecraft's ±0.05 wobble).</summary>
+        public const uint GeodeShell = 0x3B6D8F91u;
     }
 }

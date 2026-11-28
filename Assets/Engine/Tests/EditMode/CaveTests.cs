@@ -802,6 +802,8 @@ namespace Engine.Tests.EditMode{
         public void Ores_Over64Chunks_ReplaceOnlyTheirHostInTheirRange(){
             // Against the same chunks without ore rules, every changed voxel is the ore of a rule over that rule's host,
             // within its y range, and the ore the pure vein walk puts there; so is every unchanged host voxel sampled.
+            // The v1 walk rules (Ores) are the height-field generator's; the density generator has its own list.
+            _settings.Generator = WorldGenerator.HeightField;
             _config = Build();
             WorldGenConfig cfg = _config.WorldGen;
             OreRuleDef[] rules = cfg.Caves.Ores.ToArray();

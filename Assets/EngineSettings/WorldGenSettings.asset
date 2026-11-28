@@ -36,6 +36,9 @@ MonoBehaviour:
   HeightMax: 240
   HeightSoftBand: 32
   WaterLevel: 127
+  CaveWaterMargin: 4
+  CaveSeaFloodReach: 4
+  CaveSeaBarrier: 4
   WaterVoxel: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}
   OctaveWavelengths:
   - 512
@@ -226,6 +229,7 @@ MonoBehaviour:
     EntranceThreshold: 0.7
     EntranceStartDepth: 4
     LavaVoxel: {fileID: 11400000, guid: b574c546e5456dc4784fdec84feb4e04, type: 2}
+    ObsidianVoxel: {fileID: 11400000, guid: 7601d1d554e5497b8d9a2687f30bfc04, type: 2}
     LavaLevel: 5
     LavaMaskWavelength: 256
     LavaMaskThreshold: -0.15
@@ -300,6 +304,522 @@ MonoBehaviour:
       VeinSize:
         Min: 2
         Max: 4
+    DensityOres:
+    - Ore: {fileID: 11400000, guid: 6ee03e35bc53849489d1e199949d41c1, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 64
+      MaxY: 224
+      VeinsPerCell: 1.04
+      VeinSize:
+        Min: 33
+        Max: 33
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 383
+      VeinsPerCell: 0.86
+      VeinSize:
+        Min: 33
+        Max: 33
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 64
+      MaxY: 124
+      VeinsPerCell: 0.71
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 128
+      MaxY: 192
+      VeinsPerCell: 0.056
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 55555552d1154440aee24faf5f0361ca, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 64
+      MaxY: 124
+      VeinsPerCell: 0.71
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 55555552d1154440aee24faf5f0361ca, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 128
+      MaxY: 192
+      VeinsPerCell: 0.056
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 64
+      MaxY: 124
+      VeinsPerCell: 0.71
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 128
+      MaxY: 192
+      VeinsPerCell: 0.056
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 64
+      MaxY: 124
+      VeinsPerCell: 0.41
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 128
+      MaxY: 192
+      VeinsPerCell: 0.032
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 64
+      VeinsPerCell: 0.67
+      VeinSize:
+        Min: 64
+        Max: 64
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: ca0797d71edf493f92224f7bb545a398, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 64
+      MaxY: 160
+      VeinsPerCell: 0.5
+      VeinSize:
+        Min: 33
+        Max: 33
+      Shape: 1
+      Hosts: 2
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes:
+      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 200
+      MaxY: 383
+      VeinsPerCell: 2.61
+      VeinSize:
+        Min: 17
+        Max: 17
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 203c7406a061458fb583409eb3b6f519, type: 2}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 64
+      MaxY: 256
+      VeinsPerCell: 3.33
+      VeinSize:
+        Min: 17
+        Max: 17
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 203c7406a061458fb583409eb3b6f519, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0.5
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 144
+      MaxY: 448
+      VeinsPerCell: 9.47
+      VeinSize:
+        Min: 9
+        Max: 9
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 3cefa9511733435a9ee024a27fabf99c, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 40
+      MaxY: 120
+      VeinsPerCell: 4.0
+      VeinSize:
+        Min: 9
+        Max: 9
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 3cefa9511733435a9ee024a27fabf99c, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 136
+      VeinsPerCell: 1.17
+      VeinSize:
+        Min: 4
+        Max: 4
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 3cefa9511733435a9ee024a27fabf99c, type: 2}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: ac0dd911051ad1e44b6090ad23559ca3, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 48
+      MaxY: 176
+      VeinsPerCell: 4.0
+      VeinSize:
+        Min: 10
+        Max: 10
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 995aed737d5a4deca7bec0de0295477e, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: bfb81ac8385b49e5b05d16f3dffd5e18, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 48
+      MaxY: 176
+      VeinsPerCell: 2.0
+      VeinSize:
+        Min: 10
+        Max: 10
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 226986ff7bd24c6fbd35a016527feb8b, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 96
+      VeinsPerCell: 1.33
+      VeinSize:
+        Min: 9
+        Max: 9
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 2bd21719ce984023a400dda34841a2f1, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0.5
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 16
+      VeinsPerCell: 0.47
+      VeinSize:
+        Min: 9
+        Max: 9
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 2bd21719ce984023a400dda34841a2f1, type: 2}
+      Distribution: 0
+      AirExposureDiscard: 0.5
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 96
+      MaxY: 320
+      VeinsPerCell: 3.56
+      VeinSize:
+        Min: 9
+        Max: 9
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 2bd21719ce984023a400dda34841a2f1, type: 2}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - Ore: {fileID: 11400000, guid: 0690ee3ac77bf394fa1f396e1e4f62b3, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 16
+      MaxY: 144
+      VeinsPerCell: 1.33
+      VeinSize:
+        Min: 9
+        Max: 9
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: af1a132195684fa688f74355074f66dc, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0.5
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 5b43148894bf475b8b01243da16fd05f, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 79
+      VeinsPerCell: 0.8
+      VeinSize:
+        Min: 8
+        Max: 8
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: d3ac68e52c7e456596b7107879aa8860, type: 2}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 5b43148894bf475b8b01243da16fd05f, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: -32
+      MaxY: 32
+      VeinsPerCell: 4.0
+      VeinSize:
+        Min: 8
+        Max: 8
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: d3ac68e52c7e456596b7107879aa8860, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: -80
+      MaxY: 80
+      VeinsPerCell: 1.4
+      VeinSize:
+        Min: 4
+        Max: 4
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 36931a8dea7847539e1b917e7bfe6c0b, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0.5
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 60
+      VeinsPerCell: 0.52
+      VeinSize:
+        Min: 8
+        Max: 8
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 36931a8dea7847539e1b917e7bfe6c0b, type: 2}
+      Distribution: 0
+      AirExposureDiscard: 0.5
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: -80
+      MaxY: 80
+      VeinsPerCell: 0.022
+      VeinSize:
+        Min: 12
+        Max: 12
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 36931a8dea7847539e1b917e7bfe6c0b, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0.7
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: -80
+      MaxY: 80
+      VeinsPerCell: 0.8
+      VeinSize:
+        Min: 8
+        Max: 8
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 36931a8dea7847539e1b917e7bfe6c0b, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 1.0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 81b1fd1b30504ef09229884ed443d1d0, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 32
+      MaxY: 96
+      VeinsPerCell: 1.0
+      VeinSize:
+        Min: 7
+        Max: 7
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 06bf9ae8fd944c74b746e00edc9abde5, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: 81b1fd1b30504ef09229884ed443d1d0, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 128
+      VeinsPerCell: 0.5
+      VeinSize:
+        Min: 7
+        Max: 7
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 06bf9ae8fd944c74b746e00edc9abde5, type: 2}
+      Distribution: 0
+      AirExposureDiscard: 1.0
+      Biomes: []
+    - Ore: {fileID: 11400000, guid: c73f088e2e77402f8d5e93ec3cdfa87e, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 48
+      MaxY: 544
+      VeinsPerCell: 6.45
+      VeinSize:
+        Min: 3
+        Max: 3
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 9ea687e38dd04c55a200177703fcb5b3, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0
+      Biomes:
+      - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+    - Ore: {fileID: 11400000, guid: 5d04e55e9e4942a29c023dff42da2931, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 0
+      MaxY: 320
+      VeinsPerCell: 1.0
+      VeinSize:
+        Min: 4
+        Max: 4
+      Shape: 2
+      Hosts: 1
+      DeepOre: {fileID: 11400000, guid: 3bc0b0880777459c94e2ecda9ea87a2a, type: 2}
+      Distribution: 1
+      AirExposureDiscard: 0
+      Biomes:
+      - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+    RockHosts:
+    - {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+    - {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
+    - {fileID: 11400000, guid: 55555552d1154440aee24faf5f0361ca, type: 2}
+    - {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
+    - {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
+    DeepRockHosts:
+    - {fileID: 11400000, guid: 3cc8a77dadc44a559516e145348eb22f, type: 2}
+    - {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
+    DeepSlateVoxel: {fileID: 11400000, guid: 3cc8a77dadc44a559516e145348eb22f, type: 2}
+    DeepSlateHost: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+    DeepSlateTop: 72
+    DeepSlateFull: 64
+    LargeVeins: 1
+    VeinToggleWavelength: 170
+    VeinRidgeWavelength: 32
+    VeinGapWavelength: 32
+    VeinToggleThreshold: 0.4
+    VeinRidgeWidth: 0.08
+    VeinSolidness: 0.7
+    VeinRichness: {x: 0.1, y: 0.3}
+    VeinGapThreshold: -0.3
+    VeinEdgeFade: 20
+    PositiveVein:
+      Ore: {fileID: 11400000, guid: ac0dd911051ad1e44b6090ad23559ca3, type: 2}
+      DeepOre: {fileID: 11400000, guid: 995aed737d5a4deca7bec0de0295477e, type: 2}
+      Filler: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
+      MinY: 64
+      MaxY: 114
+    NegativeVein:
+      Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
+      DeepOre: {fileID: 11400000, guid: 3cefa9511733435a9ee024a27fabf99c, type: 2}
+      Filler: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
+      MinY: 4
+      MaxY: 56
+    Geodes: 1
+    GeodeChance: 0.083
+    GeodeCellSize: 32
+    GeodeMinY: 6
+    GeodeMaxY: 60
+    GeodeCrackChance: 0.95
+    GeodeCrystals:
+    - {fileID: 11400000, guid: e04584f513f246068f4a36b32efdda0d, type: 2}
+    - {fileID: 11400000, guid: ef8264426734420ebbb53acca6bf38b1, type: 2}
+    - {fileID: 11400000, guid: 72515233eeea483d8ff6a88ddc1ad24c, type: 2}
+    - {fileID: 11400000, guid: 3cde6e3fca1e4d7b9a6394e8c46b78c5, type: 2}
+    GeodeMiddle: {fileID: 11400000, guid: f9df615d34264bbaa7f7a5f8205243fa, type: 2}
+    GeodeOuter: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
     BedrockVoxel: {fileID: 11400000, guid: 5f97ffa5334f41d5bd26f9b5015eba49, type: 2}
     BedrockChance1: 0.5
     BedrockChance2: 0.25

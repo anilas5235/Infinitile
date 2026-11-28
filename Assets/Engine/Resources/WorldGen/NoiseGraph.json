@@ -5,6 +5,281 @@
       "in": "weirdness_value",
       "op": "abs"
     },
+    "cave_band_top": {
+      "a": {
+        "a": 93,
+        "b": {
+          "a": 93,
+          "b": {
+            "a": "preliminary_surface",
+            "b": {
+              "a": "cave_delta_down",
+              "b": 8,
+              "op": "add"
+            },
+            "op": "sub"
+          },
+          "op": "max"
+        },
+        "op": "lerp",
+        "t": "cave_land"
+      },
+      "b": "preliminary_surface",
+      "op": "lerp",
+      "t": "cave_entrance"
+    },
+    "cave_cover": {
+      "a": {
+        "a": "cave_delta_down",
+        "b": 8,
+        "op": "add"
+      },
+      "b": {
+        "a": 1,
+        "b": "cave_entrance",
+        "op": "sub"
+      },
+      "op": "mul"
+    },
+    "cave_delta_down": {
+      "coordinate": "terrain_factor",
+      "interpolation": "linear",
+      "op": "spline",
+      "points": [
+        {
+          "location": 1,
+          "value": 32
+        },
+        {
+          "location": 1.875,
+          "value": 32
+        },
+        {
+          "location": 2.5,
+          "value": 24
+        },
+        {
+          "location": 3,
+          "value": 20
+        },
+        {
+          "location": 4,
+          "value": 15
+        },
+        {
+          "location": 5,
+          "value": 12
+        },
+        {
+          "location": 6,
+          "value": 10
+        },
+        {
+          "location": 8,
+          "value": 7.5
+        },
+        {
+          "location": 10,
+          "value": 6
+        }
+      ]
+    },
+    "cave_density": {
+      "a": "caverns",
+      "b": "lava_pockets",
+      "op": "min"
+    },
+    "cave_entrance": {
+      "from": 0.75,
+      "in": {
+        "noise": "cave_entrance",
+        "op": "fbm"
+      },
+      "op": "smoothstep",
+      "to": 0.85
+    },
+    "cave_floor_t": {
+      "fromValue": 0,
+      "fromY": 48.5,
+      "op": "y_gradient",
+      "toValue": 1,
+      "toY": 4
+    },
+    "cave_hall": {
+      "cellHeight": 4,
+      "in": {
+        "a": {
+          "a": "hall_base",
+          "b": 0.065,
+          "op": "add"
+        },
+        "b": {
+          "a": 0.5,
+          "b": "hall_layer2",
+          "op": "mul"
+        },
+        "op": "sub"
+      },
+      "op": "interpolated"
+    },
+    "cave_land": {
+      "from": 127,
+      "in": "preliminary_surface",
+      "op": "smoothstep",
+      "to": 135
+    },
+    "cave_mask_raise": {
+      "a": 2,
+      "b": {
+        "a": 2,
+        "b": {
+          "in": {
+            "a": {
+              "a": {
+                "noise": "cavern_mask",
+                "op": "fbm"
+              },
+              "b": 0.35,
+              "op": "sub"
+            },
+            "b": 10,
+            "op": "mul"
+          },
+          "max": 1,
+          "min": 0,
+          "op": "clamp"
+        },
+        "op": "mul"
+      },
+      "op": "sub"
+    },
+    "cave_region_value": {
+      "noise": "cave_region",
+      "op": "fbm"
+    },
+    "cave_roof": {
+      "a": "preliminary_surface",
+      "b": "cave_cover",
+      "op": "sub"
+    },
+    "cave_t_noodles": {
+      "a": 1,
+      "b": {
+        "from": -0.4,
+        "in": "cave_region_value",
+        "op": "smoothstep",
+        "to": -0.3
+      },
+      "op": "sub"
+    },
+    "cave_t_tunnels": {
+      "from": 0.1,
+      "in": "cave_region_value",
+      "op": "smoothstep",
+      "to": 0.2
+    },
+    "cave_threshold": {
+      "a": {
+        "a": 0.45,
+        "b": {
+          "a": {
+            "a": 0.6,
+            "b": {
+              "a": 1,
+              "b": {
+                "a": 0.7,
+                "b": "cave_entrance",
+                "op": "mul"
+              },
+              "op": "sub"
+            },
+            "op": "mul"
+          },
+          "b": {
+            "in": "cave_top_t",
+            "op": "square"
+          },
+          "op": "mul"
+        },
+        "op": "add"
+      },
+      "b": {
+        "a": -0.15,
+        "b": {
+          "in": "cave_floor_t",
+          "op": "square"
+        },
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "cave_top_t": {
+      "in": {
+        "a": {
+          "a": {
+            "a": "y",
+            "b": "cave_band_top",
+            "op": "sub"
+          },
+          "b": 44.5,
+          "op": "add"
+        },
+        "b": 0.0224719101,
+        "op": "mul"
+      },
+      "max": 1,
+      "min": 0,
+      "op": "clamp"
+    },
+    "cave_warp_x": {
+      "a": {
+        "noise": "cavern_warp_x",
+        "op": "fbm"
+      },
+      "b": 29,
+      "op": "mul"
+    },
+    "cave_warp_z": {
+      "a": {
+        "noise": "cavern_warp_z",
+        "op": "fbm"
+      },
+      "b": 29,
+      "op": "mul"
+    },
+    "caverns": {
+      "a": {
+        "a": {
+          "a": "cave_threshold",
+          "b": "cave_mask_raise",
+          "op": "add"
+        },
+        "b": "cave_hall",
+        "op": "sub"
+      },
+      "b": {
+        "a": {
+          "a": {
+            "a": "y",
+            "b": "cave_band_top",
+            "op": "sub"
+          },
+          "b": {
+            "a": 4,
+            "b": "y",
+            "op": "sub"
+          },
+          "op": "max"
+        },
+        "b": {
+          "a": "y",
+          "b": "cave_roof",
+          "op": "sub"
+        },
+        "op": "max"
+      },
+      "op": "max"
+    },
     "continentalness_curve": {
       "coordinate": "continentalness_warped",
       "interpolation": "cubic",
@@ -117,9 +392,132 @@
         }
       ]
     },
+    "hall_base": {
+      "a": {
+        "in": {
+          "noise": "cavern",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": "cave_warp_x",
+        "z": "cave_warp_z"
+      },
+      "b": {
+        "a": 0.21,
+        "b": {
+          "a": 0.6,
+          "b": {
+            "in": {
+              "in": {
+                "noise": "cavern_detail",
+                "op": "fbm"
+              },
+              "op": "shift",
+              "x": "cave_warp_x",
+              "z": "cave_warp_z"
+            },
+            "op": "abs"
+          },
+          "op": "mul"
+        },
+        "op": "sub"
+      },
+      "op": "add"
+    },
+    "hall_layer2": {
+      "in": {
+        "noise": "cave_layer",
+        "op": "fbm"
+      },
+      "op": "square"
+    },
     "humidity_value": {
       "noise": "humidity",
       "op": "fbm"
+    },
+    "lava_pocket_m": {
+      "cellHeight": 4,
+      "in": {
+        "noise": "lava_pocket",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "lava_pockets": {
+      "a": {
+        "a": {
+          "a": {
+            "a": 0.35,
+            "b": {
+              "a": 0.6,
+              "b": {
+                "in": "lava_t",
+                "op": "square"
+              },
+              "op": "mul"
+            },
+            "op": "add"
+          },
+          "b": "lava_raise",
+          "op": "add"
+        },
+        "b": "lava_pocket_m",
+        "op": "sub"
+      },
+      "b": {
+        "a": {
+          "a": {
+            "a": "y",
+            "b": 10,
+            "op": "sub"
+          },
+          "b": {
+            "a": 3,
+            "b": "y",
+            "op": "sub"
+          },
+          "op": "max"
+        },
+        "b": {
+          "a": "y",
+          "b": "cave_roof",
+          "op": "sub"
+        },
+        "op": "max"
+      },
+      "op": "max"
+    },
+    "lava_raise": {
+      "a": 2,
+      "b": {
+        "a": 2,
+        "b": {
+          "in": {
+            "a": {
+              "a": {
+                "noise": "lava_mask",
+                "op": "fbm"
+              },
+              "b": 0.15,
+              "op": "add"
+            },
+            "b": 10,
+            "op": "mul"
+          },
+          "max": 1,
+          "min": 0,
+          "op": "clamp"
+        },
+        "op": "mul"
+      },
+      "op": "sub"
+    },
+    "lava_t": {
+      "fromValue": -1,
+      "fromY": 3,
+      "op": "y_gradient",
+      "toValue": 1,
+      "toY": 10
     },
     "lowland_lift": {
       "a": {
@@ -139,6 +537,82 @@
         "to": 0.03
       },
       "op": "mul"
+    },
+    "noodle_a_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "noodle_a",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "noodle_b_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "noodle_b",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "noodle_m": {
+      "a": {
+        "a": {
+          "a": {
+            "a": 1.5,
+            "b": {
+              "a": {
+                "in": "noodle_a_m",
+                "op": "abs"
+              },
+              "b": {
+                "in": "noodle_b_m",
+                "op": "abs"
+              },
+              "op": "max"
+            },
+            "op": "mul"
+          },
+          "b": 0.075,
+          "op": "sub"
+        },
+        "b": {
+          "a": -10,
+          "b": "noodle_toggle_m",
+          "op": "mul"
+        },
+        "op": "max"
+      },
+      "b": {
+        "a": 1,
+        "b": "cave_t_noodles",
+        "op": "sub"
+      },
+      "op": "add"
+    },
+    "noodle_toggle_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "noodle_toggle",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "noodles": {
+      "a": "noodle_m",
+      "b": {
+        "a": {
+          "a": 4,
+          "b": "y",
+          "op": "sub"
+        },
+        "b": {
+          "a": "y",
+          "b": 384,
+          "op": "sub"
+        },
+        "op": "max"
+      },
+      "op": "max"
     },
     "offset_rows": {
       "coordinate": "continentalness_curve",
@@ -3663,6 +4137,223 @@
         "to": 383
       }
     },
+    "tunnel_a_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_a",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_b_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_b",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_cut": {
+      "a": "tunnel_radius_value",
+      "b": "tunnel_taper",
+      "op": "mul"
+    },
+    "tunnel_large_a_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_large_a",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_large_b_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_large_b",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_open": {
+      "a": "tunnel_slip",
+      "b": "cave_entrance",
+      "op": "max"
+    },
+    "tunnel_radius_value": {
+      "a": 0.15,
+      "b": {
+        "a": 0.034,
+        "b": {
+          "noise": "tunnel_radius",
+          "op": "fbm"
+        },
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "tunnel_region_value": {
+      "noise": "tunnel_region",
+      "op": "fbm"
+    },
+    "tunnel_roof": {
+      "a": {
+        "a": "preliminary_surface",
+        "b": {
+          "a": "cave_delta_down",
+          "b": 8,
+          "op": "add"
+        },
+        "op": "sub"
+      },
+      "b": {
+        "a": "preliminary_surface",
+        "b": 8,
+        "op": "add"
+      },
+      "op": "lerp",
+      "t": "tunnel_open"
+    },
+    "tunnel_rough_m": {
+      "cellHeight": 8,
+      "in": {
+        "noise": "tunnel_rough",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "tunnel_rough_value": {
+      "a": "tunnel_cut",
+      "b": {
+        "a": 0.5,
+        "b": {
+          "a": {
+            "in": "tunnel_rough_m",
+            "op": "abs"
+          },
+          "b": 0.4,
+          "op": "sub"
+        },
+        "op": "mul"
+      },
+      "op": "mul"
+    },
+    "tunnel_slip": {
+      "from": 0.62,
+      "in": {
+        "noise": "tunnel_slip",
+        "op": "fbm"
+      },
+      "op": "smoothstep",
+      "to": 0.72
+    },
+    "tunnel_t_large": {
+      "from": 0.25,
+      "in": "tunnel_region_value",
+      "op": "smoothstep",
+      "to": 0.35
+    },
+    "tunnel_t_mid": {
+      "a": 1,
+      "b": {
+        "a": "tunnel_t_small",
+        "b": "tunnel_t_large",
+        "op": "max"
+      },
+      "op": "sub"
+    },
+    "tunnel_t_small": {
+      "a": 1,
+      "b": {
+        "from": -0.35,
+        "in": "tunnel_region_value",
+        "op": "smoothstep",
+        "to": -0.25
+      },
+      "op": "sub"
+    },
+    "tunnel_taper": {
+      "in": {
+        "a": {
+          "a": "tunnel_roof",
+          "b": "y",
+          "op": "sub"
+        },
+        "b": 0.125,
+        "op": "mul"
+      },
+      "max": 1,
+      "min": 0,
+      "op": "clamp"
+    },
+    "tunnels": {
+      "a": {
+        "a": {
+          "a": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "in": "tunnel_a_m",
+                    "op": "abs"
+                  },
+                  "b": {
+                    "in": "tunnel_b_m",
+                    "op": "abs"
+                  },
+                  "op": "max"
+                },
+                "b": "tunnel_cut",
+                "op": "sub"
+              },
+              "b": "tunnel_rough_value",
+              "op": "add"
+            },
+            "b": {
+              "a": 1,
+              "b": "tunnel_t_mid",
+              "op": "sub"
+            },
+            "op": "add"
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "in": "tunnel_large_a_m",
+                    "op": "abs"
+                  },
+                  "b": {
+                    "in": "tunnel_large_b_m",
+                    "op": "abs"
+                  },
+                  "op": "max"
+                },
+                "b": "tunnel_cut",
+                "op": "sub"
+              },
+              "b": "tunnel_rough_value",
+              "op": "add"
+            },
+            "b": {
+              "a": 1,
+              "b": "tunnel_t_large",
+              "op": "sub"
+            },
+            "op": "add"
+          },
+          "op": "min"
+        },
+        "b": 0.002,
+        "op": "add"
+      },
+      "b": {
+        "a": 1,
+        "b": "cave_t_tunnels",
+        "op": "sub"
+      },
+      "op": "add"
+    },
     "valley_floor_offset": {
       "a": "offset_rows",
       "b": {
@@ -3786,6 +4477,75 @@
       "octaves": 1,
       "wavelength": 48
     },
+    "cave_entrance": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 96
+    },
+    "cave_layer": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 256,
+      "wavelengthY": 32
+    },
+    "cave_region": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 512
+    },
+    "cavern": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 138,
+      "wavelengthY": 58
+    },
+    "cavern_detail": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 41,
+      "wavelengthY": 17
+    },
+    "cavern_mask": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 384
+    },
+    "cavern_warp_x": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 92,
+      "wavelengthY": 38
+    },
+    "cavern_warp_z": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 92,
+      "wavelengthY": 38
+    },
     "continentalness": {
       "amplitude": 1,
       "gain": 0.5,
@@ -3842,6 +4602,50 @@
       "octaves": 2,
       "wavelength": 96
     },
+    "lava_mask": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 256
+    },
+    "lava_pocket": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 32,
+      "wavelengthY": 10
+    },
+    "noodle_a": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 48,
+      "wavelengthY": 48
+    },
+    "noodle_b": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 48,
+      "wavelengthY": 48
+    },
+    "noodle_toggle": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 256,
+      "wavelengthY": 128
+    },
     "patch_mix": {
       "amplitude": 1,
       "gain": 0.5,
@@ -3873,14 +4677,6 @@
       "lacunarity": 2,
       "octaves": 3,
       "wavelength": 256
-    },
-    "rock_kind": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex2",
-      "lacunarity": 2,
-      "octaves": 2,
-      "wavelength": 64
     },
     "rock_mix": {
       "amplitude": 1,
@@ -3931,6 +4727,75 @@
       "octaves": 1,
       "wavelength": 64
     },
+    "tunnel_a": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 64,
+      "wavelengthY": 64
+    },
+    "tunnel_b": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 64,
+      "wavelengthY": 64
+    },
+    "tunnel_large_a": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 128,
+      "wavelengthY": 128
+    },
+    "tunnel_large_b": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 128,
+      "wavelengthY": 128
+    },
+    "tunnel_radius": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 256
+    },
+    "tunnel_region": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 1024
+    },
+    "tunnel_rough": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 32,
+      "wavelengthY": 16
+    },
+    "tunnel_slip": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 128
+    },
     "weirdness": {
       "amplitude": 1,
       "gain": 0.5,
@@ -3977,6 +4842,8 @@
       },
       "perColumn": true
     },
+    "cave_density": "cave_density",
+    "cave_entrance": "cave_entrance",
     "continentalness": "continentalness_curve",
     "erosion": "erosion_value",
     "factor": "terrain_factor",
@@ -4024,13 +4891,6 @@
     "preliminary_surface": "preliminary_surface",
     "pv": "peaks_valleys",
     "river": "river_value",
-    "rock_kind": {
-      "node": {
-        "noise": "rock_kind",
-        "op": "fbm"
-      },
-      "perColumn": true
-    },
     "rock_mix": {
       "node": {
         "noise": "rock_mix",

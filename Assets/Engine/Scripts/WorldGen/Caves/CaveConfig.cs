@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using Unity.Collections;
+using Engine.Scripts.WorldGen.Settings;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Caves{
@@ -84,6 +85,9 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         // --- Lava ---------------------------------------------------------------------------------------------------
         public ushort LavaVoxel;
+
+        /// <summary>Lava next to water becomes this (§10.4); 0: off.</summary>
+        public ushort ObsidianVoxel;
         public int LavaLevel;
         public float LavaMaskWavelength;
         public float LavaMaskThreshold;
@@ -100,6 +104,52 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
         [ReadOnly] public NativeArray<OreRuleDef> Ores;
 
+        /// <summary>
+        ///     Host class per voxel id for the host modes Rock and AnyRock: 0 none, <see cref="RockHost" />,
+        ///     <see cref="DeepRockHost" />. Ids past its end are no host. Owned.
+        /// </summary>
+        [ReadOnly] public NativeArray<byte> HostClass;
+
+        public const byte RockHost = 1;
+        public const byte DeepRockHost = 2;
+
+        /// <summary>The deep rock layer: <see cref="DeepSlateHost" /> becomes <see cref="DeepSlateVoxel" /> at y ≤ DeepSlateFull, with a linear share up to DeepSlateTop. 0: off.</summary>
+        public ushort DeepSlateVoxel;
+
+        public ushort DeepSlateHost;
+        public int DeepSlateTop;
+        public int DeepSlateFull;
+
+        /// <summary>Large ore veins (§10.5, Minecraft OreVeinifier): off when false. Noise frequencies are 1 / wavelength.</summary>
+        [MarshalAs(UnmanagedType.U1)] public bool LargeVeins;
+
+        public float VeinToggleFrequency;
+        public float VeinRidgeFrequency;
+        public float VeinGapFrequency;
+        public float VeinToggleThreshold;
+        public float VeinRidgeWidth;
+        public float VeinSolidness;
+        public float2 VeinRichness;
+        public float VeinGapThreshold;
+        public int VeinEdgeFade;
+
+        /// <summary>The vein types of the positive (0) and negative (1) toggle side.</summary>
+        public LargeVeinDef VeinPositive, VeinNegative;
+
+        /// <summary>Geodes (§10.5, Minecraft GeodeFeature): off when false or without crystals.</summary>
+        [MarshalAs(UnmanagedType.U1)] public bool Geodes;
+
+        public float GeodeChance;
+        public int GeodeCellSize;
+        public int GeodeMinY, GeodeMaxY;
+        public float GeodeCrackChance;
+
+        /// <summary>Up to four crystal kinds; <see cref="GeodeCrystalCount" /> of them are set.</summary>
+        public VoxelIds4 GeodeCrystals;
+
+        public int GeodeCrystalCount;
+        public ushort GeodeMiddle, GeodeOuter;
+
         public ushort BedrockVoxel;
         public float BedrockChance1;
         public float BedrockChance2;
@@ -112,7 +162,21 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         public void Dispose(){
             if (Ores.IsCreated) Ores.Dispose();
+            if (HostClass.IsCreated) HostClass.Dispose();
         }
+    }
+
+    /// <summary>One side of the large ore veins, as voxel ids (0: none).</summary>
+    public struct LargeVeinDef{
+        public ushort Ore, DeepOre, Filler;
+        public int MinY, MaxY;
+        public bool Active => Ore != 0 && MaxY >= MinY;
+    }
+
+    /// <summary>Four voxel ids.</summary>
+    public struct VoxelIds4{
+        public ushort X, Y, Z, W;
+        public ushort this[int i] => i switch{ 0 => X, 1 => Y, 2 => Z, _ => W };
     }
 
     /// <summary>Burst mirror of one ore rule.</summary>
@@ -123,5 +187,21 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int MaxY;
         public float VeinsPerCell;
         public int2 VeinSize;
+        public OreShape Shape;
+
+        /// <summary>The ore in deep rock (host mode Rock); 0: <see cref="Ore" />.</summary>
+        public ushort DeepOre;
+
+        public OreHosts Hosts;
+        public OreDistribution Distribution;
+
+        /// <summary>Share of the voxels next to air that are left out.</summary>
+        public float AirExposureDiscard;
+
+        /// <summary>Bit per BiomeSet index of the biomes a vein may start in; all bits set: every biome.</summary>
+        public uint BiomeMask;
+
+        /// <summary>The rule has a biome filter (not every bit of <see cref="BiomeMask" /> set).</summary>
+        public bool FiltersBiomes => BiomeMask != uint.MaxValue;
     }
 }

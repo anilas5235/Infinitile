@@ -31,7 +31,7 @@ namespace Engine.Tests.EditMode{
         private const int Size = 4096;
         private const int Columns = ChunkWidth * ChunkDepth;
         private const int Bands = ChunkHeight / 16;
-        private const int MaxOres = 8;
+        private const int MaxOres = 48; // the v2 ore list (DEC-275) has 33 rules
         private const int MaxRuns = 255;
 
         // Per-chunk counters.

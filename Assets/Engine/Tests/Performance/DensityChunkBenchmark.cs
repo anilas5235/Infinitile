@@ -8,6 +8,8 @@ using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Light;
 using Engine.Scripts.VoxelConfig.Data.Internal;
+using Engine.Scripts.VoxelConfig.Data.Mesh;
+using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
 using NUnit.Framework;
@@ -16,8 +18,11 @@ using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.PerformanceTesting;
+using UnityEditor;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
+using Voxel = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
+using VoxelLightLimits = Engine.Scripts.VoxelConfig.Data.Voxel.VoxelLightLimits;
 using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.Performance{
@@ -39,6 +44,14 @@ namespace Engine.Tests.Performance{
         /// <summary>The shipped biomes with real voxel ids and the shipped surface rules (V4), for the rows of the game's job.</summary>
         private GeneratorConfig _rules;
 
+        /// <summary>
+        ///     The game's config (V6a): the shipped settings with every voxel's real id (<see cref="FixtureVoxelIds" />),
+        ///     the shipped surface rules and the shipped caves, lava, ores, deposits, veins and geodes.
+        /// </summary>
+        private GeneratorConfig _game;
+
+        private FixtureVoxelIds _gameIds;
+
         private static readonly DensityChunkClass[] Classes = DensityFixture.Classes;
 
         [OneTimeSetUp]
@@ -55,6 +68,16 @@ namespace Engine.Tests.Performance{
             _rules = BenchmarkFixtures.CreateGeneratorConfig(Allocator.Persistent);
             _rules.WorldGen.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref _rules.WorldGen, _shipped);
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>("Assets/EngineSettings/WorldGenSettings.asset");
+            Assert.IsNotNull(settings, "the shipped WorldGenSettings");
+            _gameIds = new FixtureVoxelIds();
+            _game = new GeneratorConfig{
+                Voxels = new NativeHashMap<FixedString32Bytes, Voxel.VoxelDef>(1, Allocator.Persistent),
+                WorldGen = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, _gameIds.Id, Allocator.Persistent)
+            };
+            _game.WorldGen.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref _game.WorldGen, _shipped);
+            Assert.IsTrue(_game.WorldGen.Caves.Enabled, "the shipped settings carve caves");
         }
 
         [OneTimeTearDown]
@@ -64,6 +87,8 @@ namespace Engine.Tests.Performance{
             _shipped?.Dispose();
             BenchmarkFixtures.DisposeGeneratorConfig(ref _config);
             BenchmarkFixtures.DisposeGeneratorConfig(ref _rules);
+            if (_game.Voxels.IsCreated) _game.Voxels.Dispose();
+            _game.WorldGen.Dispose();
         }
 
         /// <summary>The fixture graph with the terrain marker at cell height 4 (W2-DEN-06).</summary>
@@ -166,6 +191,42 @@ namespace Engine.Tests.Performance{
             MeasureProbe<ShippedNoiseGraphCode>(_shipped, c, DensityChunk.PassFill, $"Shipped graph P1+P4+P2+P3 blend + surface rules {c} ms/chunk", _rules);
         }
 
+        /// <summary>The parts of the game's job that <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> measures (V6a).</summary>
+        public enum GameCaves{
+            /// <summary>Caves off: no cave pass, no sea rule, no P6.</summary>
+            None,
+
+            /// <summary>The cave pass and the sea rule, no P6 (obsidian, deep slate, large veins, geodes, ores).</summary>
+            WithoutOres,
+
+            /// <summary>Everything, as in the game.</summary>
+            All
+        }
+
+        /// <summary>
+        ///     The game's chunk job on the shipped graph with the shipped caves (V6a): caves cost WithoutOres − None, P6
+        ///     (ores, deposits, deep slate, veins, geodes, obsidian) costs All − WithoutOres.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values] GameCaves part){
+            GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            switch (part){
+                case GameCaves.None:
+                    config.WorldGen.Caves.Enabled = false;
+                    break;
+                case GameCaves.WithoutOres:
+                    config.WorldGen.Caves.Ores = default;
+                    config.WorldGen.Caves.LargeVeins = false;
+                    config.WorldGen.Caves.Geodes = false;
+                    config.WorldGen.Caves.ObsidianVoxel = 0;
+                    config.WorldGen.Caves.DeepSlateVoxel = 0;
+                    break;
+            }
+
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config, caves {part} {c} ms/chunk", config);
+        }
+
         private void MeasureJob<TPrograms>(CompiledNoiseGraph graph, DensityChunkClass c, string sampleGroup, GeneratorConfig? config = null) where TPrograms : struct, IGraphPrograms{
             AssertFits<TPrograms>(graph);
             DensityTerrainGraph.TryCreate(graph, out DensityTerrainGraph terrain, out _);
@@ -220,8 +281,8 @@ namespace Engine.Tests.Performance{
         #region Downstream (W2-PERF-03)
 
         /// <summary>The class's chunks with their 3 × 3 rings, generated by the density chunk job.</summary>
-        private NativeParallelHashMap<int2, ChunkVoxelData> GenerateWithRings(DensityChunkClass c){
-            DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out _);
+        private NativeParallelHashMap<int2, ChunkVoxelData> GenerateWithRings(DensityChunkClass c, bool game = false){
+            DensityTerrainGraph.TryCreate(game ? _shipped : _graph, out DensityTerrainGraph terrain, out _);
             NativeList<int2> generate = new(72, Allocator.Persistent);
             NativeParallelHashMap<int2, ChunkVoxelData> chunks = new(72, Allocator.Persistent);
             try{
@@ -231,7 +292,8 @@ namespace Engine.Tests.Performance{
                     for (int z = -1; z <= 1; z++)
                         if (seen.Add(center + new int2(x, z)))
                             generate.Add(center + new int2(x, z));
-                new DensityChunkJob<InterpretedPrograms>{ Jobs = generate, Results = chunks.AsParallelWriter(), Config = _config, Terrain = terrain }.Run(generate.Length);
+                if (game) new DensityChunkJob<ShippedNoiseGraphCode>{ Jobs = generate, Results = chunks.AsParallelWriter(), Config = _game, Terrain = terrain }.Run(generate.Length);
+                else new DensityChunkJob<InterpretedPrograms>{ Jobs = generate, Results = chunks.AsParallelWriter(), Config = _config, Terrain = terrain }.Run(generate.Length);
             }
             finally{
                 generate.Dispose();
@@ -243,17 +305,50 @@ namespace Engine.Tests.Performance{
         [Test]
         [Performance]
         public void LightJob_Run_Density_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
-            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(c);
+            VoxelLightTable table = new(BenchmarkFixtures.VoxelTypeCount, Allocator.Persistent);
+            for (int id = 0; id < BenchmarkFixtures.VoxelTypeCount; id++) table.Set(id, 0, 0);
+            table.Set(BenchmarkFixtures.Stone, 15, 0);
+            table.Set(BenchmarkFixtures.Water, 2, 0);
+            MeasureLight(c, false, table, $"LightJob.Run density {c} ms/chunk");
+        }
+
+        /// <summary>The light job on the game's chunks (V6a): caves, lava light and every voxel's own attenuation.</summary>
+        [Test]
+        [Performance]
+        public void LightJob_Run_Game_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
+            VoxelLightTable table = new(_gameIds.Count, Allocator.Persistent);
+            table.Set(0, 0, 0);
+            for (int id = 1; id < _gameIds.Count; id++){
+                Voxel.VoxelDef def = GameDef(id);
+                table.Set(id, def.LightAttenuation, def.LightEmission);
+            }
+
+            MeasureLight(c, true, table, $"LightJob.Run game config {c} ms/chunk");
+        }
+
+        /// <summary>The render definition of a game voxel id, as the registry builds it (mesh layer, collision, light).</summary>
+        private Voxel.VoxelDef GameDef(int id){
+            Voxel v = _gameIds.VoxelOf(id);
+            if (!v) return new Voxel.VoxelDef{ Id = (ushort)id, MeshLayer = MeshLayer.Air };
+            return new Voxel.VoxelDef{
+                Id = (ushort)id,
+                MeshLayer = v.meshLayer,
+                Collision = v.collision,
+                LightAttenuation = (byte)math.clamp(v.lightAttenuation, 0, VoxelLightLimits.MaxLevel),
+                LightEmission = VoxelLight.PackRgb(math.clamp(v.lightEmission.x, 0, VoxelLightLimits.MaxLevel),
+                    math.clamp(v.lightEmission.y, 0, VoxelLightLimits.MaxLevel), math.clamp(v.lightEmission.z, 0, VoxelLightLimits.MaxLevel))
+            };
+        }
+
+        /// <summary>Takes ownership of <paramref name="table" />.</summary>
+        private void MeasureLight(DensityChunkClass c, bool game, VoxelLightTable table, string sampleGroup){
+            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(c, game);
             NativeList<int2> jobs = new(8, Allocator.Persistent);
             NativeParallelHashMap<int2, ChunkLightData> results = new(8, Allocator.Persistent);
-            VoxelLightTable table = new(BenchmarkFixtures.VoxelTypeCount, Allocator.Persistent);
             try{
-                for (int id = 0; id < BenchmarkFixtures.VoxelTypeCount; id++) table.Set(id, 0, 0);
-                table.Set(BenchmarkFixtures.Stone, 15, 0);
-                table.Set(BenchmarkFixtures.Water, 2, 0);
                 foreach (int2 chunk in DensityFixture.Chunks(c)) jobs.Add(chunk);
                 LightJob job = new(){ Jobs = jobs, Chunks = chunks.AsReadOnly(), Table = table, Results = results.AsParallelWriter() };
-                SampleGroup group = new($"LightJob.Run density {c} ms/chunk", SampleUnit.Millisecond);
+                SampleGroup group = new(sampleGroup, SampleUnit.Millisecond);
                 for (int i = 0; i < WarmupCount + MeasurementCount; i++){
                     Stopwatch watch = Stopwatch.StartNew();
                     job.Run(jobs.Length);
@@ -277,9 +372,28 @@ namespace Engine.Tests.Performance{
         [Test]
         [Performance]
         public void CMeshBuildJob_Run_Density_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
-            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(c);
+            MeasureColliders(c, false, BenchmarkFixtures.CreateRenderGenData(Allocator.Persistent), $"CMeshBuildJob.Run density {c} ms/chunk");
+        }
+
+        /// <summary>Collider meshes of the game's chunks (V6a): caves, every voxel's own collision flag.</summary>
+        [Test]
+        [Performance]
+        public void CMeshBuildJob_Run_Game_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
+            MeasureColliders(c, true, GameRenderGenData(), $"CMeshBuildJob.Run game config {c} ms/chunk");
+        }
+
+        private VoxelEngineRenderGenData GameRenderGenData(){
+            VoxelEngineRenderGenData data = BenchmarkFixtures.CreateRenderGenData(Allocator.Persistent);
+            data.VoxelRenderDefs.Dispose();
+            data.VoxelRenderDefs = new NativeArray<Voxel.VoxelDef>(_gameIds.Count, Allocator.Persistent);
+            for (int id = 0; id < _gameIds.Count; id++) data.VoxelRenderDefs[id] = GameDef(id);
+            return data;
+        }
+
+        /// <summary>Takes ownership of <paramref name="renderGenData" />.</summary>
+        private void MeasureColliders(DensityChunkClass c, bool game, VoxelEngineRenderGenData renderGenData, string sampleGroup){
+            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(c, game);
             NativeArray<UnityEngine.Rendering.VertexAttributeDescriptor> vertexParams = CVertex.CreateLayout(Allocator.Persistent);
-            VoxelEngineRenderGenData renderGenData = BenchmarkFixtures.CreateRenderGenData(Allocator.Persistent);
             NativeList<int3> jobs = new(8 * PartitionsPerChunk, Allocator.Persistent);
             NativeParallelHashMap<int3, CMeshBuildJob.PartitionJobResult> results = new(8 * PartitionsPerChunk, Allocator.Persistent);
             try{
@@ -288,7 +402,7 @@ namespace Engine.Tests.Performance{
                     for (int py = 0; py < PartitionsPerChunk; py++)
                         jobs.Add(new int3(chunk.x, py, chunk.y));
                 ChunkAccessor accessor = new(chunks.AsReadOnly());
-                SampleGroup group = new($"CMeshBuildJob.Run density {c} ms/chunk", SampleUnit.Millisecond);
+                SampleGroup group = new(sampleGroup, SampleUnit.Millisecond);
                 for (int i = 0; i < WarmupCount + MeasurementCount; i++){
                     Mesh.MeshDataArray meshData = Mesh.AllocateWritableMeshData(jobs.Length);
                     CMeshBuildJob job = new(){
@@ -325,7 +439,17 @@ namespace Engine.Tests.Performance{
         /// </summary>
         [Test]
         public void DensityChunks_RunsPerColumn([ValueSource(nameof(Classes))] DensityChunkClass c){
-            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(c);
+            CountChunks(c, false);
+        }
+
+        /// <summary>The counts of <see cref="DensityChunks_RunsPerColumn" /> on the game's chunks (V6a, W2-PERF-03).</summary>
+        [Test]
+        public void GameChunks_RunsPerColumn([ValueSource(nameof(Classes))] DensityChunkClass c){
+            CountChunks(c, true);
+        }
+
+        private void CountChunks(DensityChunkClass c, bool game){
+            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(c, game);
             try{
                 long runs = 0, faces = 0, occupied = 0, withFaces = 0;
                 IReadOnlyList<int2> centers = DensityFixture.Chunks(c);
@@ -339,7 +463,7 @@ namespace Engine.Tests.Performance{
                     return expanded[key] = v;
                 }
 
-                ushort water = _config.WorldGen.WaterVoxel;
+                ushort water = game ? _game.WorldGen.WaterVoxel : _config.WorldGen.WaterVoxel;
                 bool Open(int2 chunk, int x, int y, int z){
                     if (y < 0) return false;
                     if (y >= ChunkHeight) return true;
@@ -375,7 +499,7 @@ namespace Engine.Tests.Performance{
                 }
 
                 double n = centers.Count;
-                Debug.Log($"density {c}: {runs / n:F0} runs per chunk, {runs / n / (ChunkWidth * ChunkDepth):F2} per column; " +
+                Debug.Log($"{(game ? "game config" : "density")} {c}: {runs / n:F0} runs per chunk, {runs / n / (ChunkWidth * ChunkDepth):F2} per column; " +
                           $"{faces / n:F0} visible faces per chunk; partitions with voxels {occupied / n:F2}, with visible faces {withFaces / n:F2} per chunk");
             }
             finally{

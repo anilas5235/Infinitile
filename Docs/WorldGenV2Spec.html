@@ -99,7 +99,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">WorldGen v2 Spec</div>
-  <div class="ver">v1.13 · 2026-11-27 · H2 built and signed off: the sea at 127, every row after Minecraft + 64 with the top slide 352…383 and vanilla-like peaks (highest 298–340 on five seeds), W after Minecraft at wavelength 1000 with narrower valleys, river beds at most 6 deep and deeper oceans, glaciers, snow on frozen-river banks and sea-ice floes, the snow line at 255 by the peaks; tours 1–3 and the owner's looks brought DEC-238…262; ocean biomes go to V6b and cave biomes to the new V6c (DEC-263). v1.12 · 2026-11-25 · Follow-up of DEC-233 built: the pool and store eviction queues are a struct heap with a Burst re-sort, the item peak falls from 3.3–5.2 to 0.13–0.18 ms (DEC-236). v1.11: Generator budget raised from 8 to 10 ms per chunk on the benchmark fixture (DEC-235). v1.10: H1 built: build height 512 with no change in the look; the work above the generation top cut to meet the no-regression gate (DEC-232), the pool's eviction-queue peak accepted with a follow-up (DEC-233), memory and load time accepted (DEC-234). v1.9: Height phases planned (DEC-210…231), reviewed against the whole spec: H1 raises the build height to 512 with no change in the look, H2 moves the sea to 127 and the terrain to Minecraft-like heights (generation to y 383, peaks about 320–380, every row towards Minecraft, snow and tree line scaled with the relief, plateaus, coastal cliffs and fjords, glaciers of std:Ice; after the review: vanilla-like peaks about 320, Mountain share and factor rows follow Minecraft, coastal massifs are Mountain, a tall-massif fixture class, snow on frozen-river banks, H1 gated on no regression; Minecraft as the base of the look, every look re-judged in H2); river-side variants and cloud forest go to V6b.</div>
+  <div class="ver">v1.16 · 2026-11-28 · V6a closes and merges without its cave timing (DEC-319): the caves are rewritten in V6a2, which measures them against the 3.0 ms gate. v1.15 · 2026-11-28 · Plan review of v1.14 answered (DEC-307…318, AD-61…73): V6a closes as built and the caves go on in V6a2 (lava first; then tunnels, galleries, noodles and the density cover for every term, the halls included; then aquifers with a lazy-halo seal; then canyons up to radius 6), with the geology in V6g beside it; caves gate 3.0 ms; galleries in tunnel land only; strata replace the surface-rule bands and show on cliffs; fault scarps in the graph behind a region gate; volcanoes about 1 per 100 km², their cone capped at 330 before the knee; <code>local_fluid</code> for terrain air only. v1.14 · 2026-11-28 · Plan after V6a's first build (DEC-284…306): the own cave design grows V6a step by step (tunnels with two families and level galleries back, noodles everywhere, lava at y ≤ 10 without pockets, cover by terrain density, thin pillars as a try, aquifers and a seal, canyons; the smoother halls stand), rock layers with history (provinces, strata per climate, faults, a full new voxel set) on a shared geology layer and one feature framework, volcanoes as their own phase V6v, sea volcanoes in V6b, five cave biomes in V6c. v1.13 · 2026-11-27 · H2 built and signed off: the sea at 127, every row after Minecraft + 64 with the top slide 352…383 and vanilla-like peaks (highest 298–340 on five seeds), W after Minecraft at wavelength 1000 with narrower valleys, river beds at most 6 deep and deeper oceans, glaciers, snow on frozen-river banks and sea-ice floes, the snow line at 255 by the peaks; tours 1–3 and the owner's looks brought DEC-238…262; ocean biomes go to V6b and cave biomes to the new V6c (DEC-263). v1.12 · 2026-11-25 · Follow-up of DEC-233 built: the pool and store eviction queues are a struct heap with a Burst re-sort, the item peak falls from 3.3–5.2 to 0.13–0.18 ms (DEC-236). v1.11: Generator budget raised from 8 to 10 ms per chunk on the benchmark fixture (DEC-235). v1.10: H1 built: build height 512 with no change in the look; the work above the generation top cut to meet the no-regression gate (DEC-232), the pool's eviction-queue peak accepted with a follow-up (DEC-233), memory and load time accepted (DEC-234). v1.9: Height phases planned (DEC-210…231), reviewed against the whole spec: H1 raises the build height to 512 with no change in the look, H2 moves the sea to 127 and the terrain to Minecraft-like heights (generation to y 383, peaks about 320–380, every row towards Minecraft, snow and tree line scaled with the relief, plateaus, coastal cliffs and fjords, glaciers of std:Ice; after the review: vanilla-like peaks about 320, Mountain share and factor rows follow Minecraft, coastal massifs are Mountain, a tall-massif fixture class, snow on frozen-river banks, H1 gated on no regression; Minecraft as the base of the look, every look re-judged in H2); river-side variants and cloud forest go to V6b.</div>
   <ol>
     <li><a href="#s0">0 · How to use this spec</a></li>
     <li class="toc-part">Part A · Design</li>
@@ -119,7 +119,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
     <li><a href="#s14">14 · Moddability</a></li>
     <li><a href="#s15">15 · Determinism &amp; identity</a></li>
     <li class="toc-part">Part B · Plan</li>
-    <li><a href="#s16">16 · Phases V0–V8, H1, H2</a></li>
+    <li><a href="#s16">16 · Phases V0–V8, H1, H2, V6a2, V6g, V6v</a></li>
     <li><a href="#s17">17 · Tests &amp; measurements</a></li>
     <li class="toc-part">Part C · Decisions</li>
     <li><a href="#s18">18 · Owner decisions</a></li>
@@ -136,7 +136,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="meta">
   <span class="chip">Unity · Burst · Jobs · C#</span>
   <span class="chip">Phases V1–V5 and H1 built; next: height phase H2 (§5.7)</span>
-  <span class="chip">Owner decisions 2026-11-21…27: DEC-125…263 (§18)</span>
+  <span class="chip">Owner decisions 2026-11-21…28: DEC-125…319 (§18)</span>
   <span class="chip">Budget 10 ms per chunk on the benchmark fixture (DEC-147, DEC-235)</span>
   <span class="chip">Replaces Terrain-first biome selection, Biome-first and worm caves at the switch (V7)</span>
 </div>
@@ -271,8 +271,9 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <tr><td>P2 · Biomes</td><td>Wetness test near sea level, with the terrain part of the 3D program at the layers y 120 and 128 of undecided corner columns (§6.5); box lookup per column from the interpolated parameters, with uniform cells (§6.3); dry-column rule.</td><td>P1, graph, biome boxes</td><td>Hard biome and wet flag per column, chunk and padding</td></tr>
 <tr><td>P3 · Blend</td><td>DistanceBlend kernel over the padded hard-biome map, at stride 2 with the 4 largest weights per column (§12, AD-28); skipped when the padded map holds one biome.</td><td>P2</td><td>Surface-source biome and flora weights per column</td></tr>
 <tr><td>P4 · 3D density</td><td>The corner program of the graph at the chunk's lattice corners, within each corner column's y ranges (terrain cells 4 × 8 × 4, cave cells 4 high); trilinear interpolation of each <code>interpolated</code> marker with the uniform-cell test; the voxel program combines the interpolated values (§5.3, §5.4).</td><td>P1, graph</td><td>Voxel class: solid, terrain air or carved</td></tr>
+<tr><td>P4a…P4d (planned, V6a2)</td><td>P4a: the noise caves under the density cover (§10.13). P4b: canyons (§10.9). P4c: the aquifer state of each carved voxel (§10.8). P4d: the seal with its lazy halo (§10.8). Each is its own pass (W2-ARC-01).</td><td>P1, P4, the aquifer point program, the feature list</td><td>Voxel class: solid, terrain air, carved air, water or lava</td></tr>
 <tr><td>P5 · Fill + rules</td><td>Fluids and ice by the fluid rule (§9.1); surface rule lists from the top down, within the rule depth (§7).</td><td>P3, P4, rule lists</td><td>Blocks</td></tr>
-<tr><td>P6 · Ores</td><td>Ore rules in list order, each replacing only its host block (§10.6).</td><td>P5</td><td>Blocks</td></tr>
+<tr><td>P6 · Ores</td><td>Ore rules in list order, each replacing only its host block (§10.6). Planned for V6g: P6b strata, between the deep slate and the large veins (§10.10, AD-70).</td><td>P5</td><td>Blocks</td></tr>
 <tr><td>P7 · Bedrock</td><td>Bottom layer at y 0–2 as in v1.</td><td>—</td><td>Blocks</td></tr>
 <tr><td>P8 · Flora</td><td>Anchors at the terrain top; flora padding 11, with the ring search for the padding columns (§11.2).</td><td>P3, P4, ring search, flora rules</td><td>Blocks</td></tr>
 <tr><td>P9 · Write</td><td>Voxel runs, heightmap (top of the terrain), biome id per column.</td><td>P2, P5–P8</td><td>Chunk data</td></tr>
@@ -288,6 +289,8 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <tr><td>Terrain density, full</td><td>Chunk corners; ring columns within their Δ window</td><td>Voxels; ring anchors</td></tr>
 <tr><td>Cave density</td><td>Chunk corners; the top voxel of each ring anchor</td><td>Carving; a ring anchor must not be carved</td></tr>
 <tr><td>T, snow and tree-line wobble</td><td>Chunk ± 11</td><td>Tree line and snow under the ring anchors</td></tr>
+<tr><td>Aquifer noises and surface samples (planned, V6a2)</td><td>The cell centres of the 3 × 3 × 3 window and their surface samples</td><td>A point program, not a wider P1 (AD-61)</td></tr>
+<tr><td>Feature list (planned, V6g)</td><td>Chunk ± (largest radius + 27 + largest spacing)</td><td><code>BuildFeatureList(rect)</code> (AD-67)</td></tr>
 <tr><td>Border noise</td><td>Chunk ± 11</td><td>Blend of the chunk and ring columns</td></tr>
 <tr><td>Rule noises, wet flags for <code>near_water</code></td><td>Chunk; the ring anchors (wet flags: chunk ± 27)</td><td>Surface rules; the top block of each ring anchor</td></tr>
 </tbody>
@@ -359,6 +362,17 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <p>P2 costs a quarter of the lookup alone because most 4 × 4 column cells are uniform and most corner columns are surely dry or surely wet. P3 is nearly free on ocean chunks (one biome) and largest on the massif chunks, where Mountain, Badlands and the lowland meet. The 256-bit masks cost 0.001 ms per chunk more than a 64-bit mask. The chunk job grew by 0.33 ms over V2, of which P2 and P3 are 0.19 ms; the rest is the interim biome fill (the top, under and stone block of the surface-source biome per column, until the rules of V4) and the per-column biome output, which the fill and write rows of the plan cover. The running budget after V3 is <strong>4.1 ms</strong>: P1 0.20, terrain 0.09, P2 0.05 and P3 0.14 measured, plus the upper estimates of the rows not built yet (3.6 ms). That is within 8 ms.</p>
 <p><strong>After the V3 re-tune (DEC-163…166), re-measured 2026-11-22</strong> (Editor focused, two runs, mean of the four chunk classes): P1 0.20, terrain 0.08–0.09, P2 0.06, P3 0.13 (Ocean 0.01, Coast 0.30, Lowland 0.14, Massif 0.07) and the chunk job 0.89–0.90 ms; the lookup alone 0.22–0.23. These rows run the frozen density fixture, which has none of the re-tune (no extra peak octaves, no Badlands blend, no blend border), so they cannot show its cost; the running budget stays <strong>4.1 ms</strong>. <strong>Shipped graph, measured 2026-11-23</strong> (Editor focused, ABBA against a build without the per-column blend border, new rows <code>DensityChunk_Shipped_*</code> and <code>DensityChunkJob_Run_Shipped</code> on the fixture's chunk lists): P1 0.20–0.25, P1+P4+P2 0.31–0.38, P1…P3 0.33–0.62 and the chunk job 0.74–1.08 ms per chunk, within −6 % … +7 % of the fixture rows of the same session. The per-column border (§12) costs 2–6 % of the blend pass (0.01–0.03 ms) and 3–7 % of the chunk job (0.02–0.07 ms), measured with its first two noises (DEC-171 keeps one, so it is at most that); two of the eight job medians had +0.5 ms outliers and are left out. The deeper valleys (DEC-168) change spline values only. With v2 as the shipped setting (DEC-167) the fresh world of the pipeline test needs 798 frames (v1: 703); its limit is 860, and the goal-run rig flies at y 245 instead of 200 because the ranges reach y 216 on its path.</p>
 <p><strong>Running budget.</strong> Every phase reports the measured rows of the passes built so far plus the upper estimates of the rest. If that sum exceeds 10 ms (DEC-235), the phase does not close until the owner has picked a lever (§2.5), so a lever never changes a look that was already signed off (W2-PERF-04).</p>
+<p><strong>Planned rows after V6a</strong> [est, plan review of 2026-11-28]:</p>
+<ul class="tight">
+  <li>noise caves of V6a2 (§10.13): 0.8–1.4 ms of voxel program on lowland, 1.8–3.2 ms on massifs, plus about 0.2 ms of corners;</li>
+  <li>aquifer: 0.2–0.6 ms;</li>
+  <li>seal with the lazy halo: a few hundredths of a ms;</li>
+  <li>canyons: 0.03–0.1 ms on the mean, about 1 ms in a canyon chunk;</li>
+  <li>strata: 0.1–0.3 ms;</li>
+  <li>geology outputs and the feature list: under 0.15 ms;</li>
+  <li>volcano chunks: 0.1–0.3 ms more.</li>
+</ul>
+<p>The V6a caves row is not measured; its 1.0 ms in the running budget is the plan's figure, because V6a closed without its timing (DEC-319). From V6a2 the caves gate is 3.0 ms on the fixture mean (DEC-309, §16).</p>
 <p><strong>Work counters.</strong> From V1 on, every pass counts its work units per chunk class: noise samples, corners, mixed cells, interpolated voxels and rule calls. EditMode tests assert the counts (W2-TST-05), so a change in the work shows up without a timing run.</p>
 
 <p><strong>Built in V4, measured 2026-11-24</strong> (Editor focused, shipped graph and rules on the fixture's chunk lists, ms per chunk, Ocean / Coast / Lowland / Massif): P1…P3 0.38 / 0.69 / 0.55 / 0.52; P1…P3 plus the fill, the fluids, the ice and the surface rules 0.96 / 1.60 / 1.53 / 1.59, so fill and rules add 0.59 / 0.91 / 0.98 / 1.07 (mean 0.89) against 0.7–1.2 planned for the rows “Fill + fluids” and “Surface rules” together; the rules alone are likely above their 0.3–0.5 row (W2-SRF-06 is a SHOULD). The whole chunk job with the rules (row <code>DensityChunkJob_Run_Shipped</code>) takes 1.24 / 2.74 / 2.40 / 2.49 (mean 2.22), against 0.69 / 1.02 / 0.85 / 0.80 without them (new row <code>DensityChunkJob_Run_Shipped_NoRules</code>, V3's placeholder fill). The running budget is <strong>3.9 ms</strong> of 8: the job's 2.2 plus the plan's caves 1.0, ores 0.3 and ring search 0.4. The tour picks of 2026-11-24 (DEC-177…179) came after this measurement; they add one rule test and one cover write per snowy column.</p>
@@ -888,13 +902,21 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
   <li><strong>Enclosed water:</strong> a pocket of terrain air below sea level that the 3D noise closes off is water by the rule. The world report counts these pockets.</li>
   <li><strong>CaveWaterMargin</strong> (setting, default 0): a band, in blocks below the terrain surface under sea level, in which caves do not carve. 0 keeps DEC-78's behaviour; it is the lever if the V6a tour finds the water walls ugly (DEC-140: the walls are counted and judged there).</li>
   <li><strong>Aquifer hook:</strong> the dry-cave row is where aquifers would later choose water, lava or air per region, as Minecraft's aquifer does with its barrier, fluid level and lava noises (Minecraft Wiki, “Noise router”). v2.0 keeps caves dry (DEC-135); aquifers are V8.</li>
+  <li><strong>Planned (DEC-288, DEC-291, DEC-304, DEC-311, DEC-316):</strong>
+    <ul class="tight">
+      <li><strong>V6a2 step 1:</strong> the lava row moves from y ≤ 5 to y ≤ 10. It comes before the aquifer: a carved voxel at y ≤ 10 is lava whatever its aquifer cell says.</li>
+      <li><strong>V6a2 step 3:</strong> the dry-cave row takes the state of the nearest aquifer cell, and a seal follows (§10.8). This replaces <code>CaveWaterMargin</code> and the barrier of DEC-272. AD-01 (the rule reads the aquifer state), AD-03 and W2-FLD-01's classes change with it.</li>
+      <li><strong>V6v:</strong> <code>local_fluid</code>, a level plus water or lava per column, fills terrain air only, like the sea level: crater lakes, crater lava lakes and maars. Magma chambers and lava tubes are carved, and their lava comes from a feature-forced aquifer state (DEC-316, §10.12).</li>
+      <li><strong>Readers that learn <code>local_fluid</code> in V6v:</strong> the P2 wetness test and the dry-column rule; the surface rules' underwater top, beach and <code>near_water</code>; ice (<code>FreezesWater</code>); the water tint map, the water mesh and the underwater fog; the seal; the light job (open lava).</li>
+    </ul>
+  </li>
 </ul>
 
 <h3 id="s9-2">9.2 Rivers</h3>
 <p>Rivers are Minecraft's valleys (DEC-132): the valleys slice of PV (PV ≤ −0.85, which is |W| ≤ 0.05) gets a low offset in the terrain splines (Minecraft Wiki, “World generation”). In v2:</p>
 <ul>
   <li>Where the land around is low, the offset spline lowers S in the valleys slice to 3–5 blocks below sea level, and the fluid rule fills the bed with water.</li>
-  <li>Where the land is high, the valley stays above sea level and dry: a gorge without water (AD-14, DEC-141). There is no water above sea level.</li>
+  <li>Where the land is high, the valley stays above sea level and dry: a gorge without water (AD-14, DEC-141). There is no water above sea level. <em>Changes in V6a2 and V6v: aquifer cells hold water above the sea underground (§10.8), and <code>local_fluid</code> holds crater lakes and maars (§10.12).</em></li>
   <li>No River biome: a river column keeps its land biome (a land biome on a wet column keeps it, §6.5). The <code>river</code> output, clamp(1 − |W| / 0.05, 0, 1), lets rules and mods dress the banks and the bed.</li>
   <li>Start: rivers about 550 blocks apart (553 measured offline along a line). Their width follows the slope of W at its zero line, so it varies: across the valleys slice, measured offline, the median is 21 blocks, p10 13, p90 42 and p99 107, and the slice covers 7.2 % of the area. The world report prints the width percentiles, and V5 sets a width target with the owner.</li>
   <li>Rivers are closed contours of one noise at sea level: no sources, no tributaries, no flow direction. Minecraft's rivers have the same form (Minecraft Wiki, “World generation”). A lever for a constant width: a river value from W² &lt; h² · |∇W|² (half width h, no square root, the gradient from the stride-4 lattice).</li>
@@ -911,9 +933,9 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <p><strong>Shallower beds (H2, DEC-261).</strong> Near the river line (<code>river_bed_gate</code>: on land by <code>river_weight</code>, outside the low-E massif, |W| &lt; 0.06 fully, fading out to 0.12) the terrain offset is capped at 6 below the sea, so a lowland river is about 6 deep with a flat-ish bed instead of a 13–20 deep channel, and the offset just above the waterline is lowered by up to 0.4, which widens the water by about 2 blocks. Sea, coasts off the river line, gorges and fjords are untouched.</p>
 <p><strong>Built in H2 (DEC-240, DEC-241, DEC-243, DEC-249, DEC-251, AD-50).</strong> W follows Minecraft's spread (DEC-240) at wavelength 1000, so rivers lie about 345 blocks apart along a line (pooled median, river report); the river output is clamp(1 − 20 · |W|, 0, 1), Minecraft's valleys slice |W| ≤ 0.05. The river and gorge carves and <code>lowland_pv</code> are gone (DEC-241): a river is the valley floor of the rows, and it ends where its valley rises above the sea. The lowland lift (8 blocks, full from |W| 0.25) keeps the land between the rivers dry (DEC-242, DEC-249). <code>river_weight</code> fades the slice out on Mountain ground below E −0.375 (AD-50). Pooled over five seeds the water is 11 / 21 / 62 / 172 blocks across at p10 / median / p90 / p99, and 15.8 % of the river crossings are dry (gorges and river ends).</p>
 <p><strong>Compared with Minecraft (V5 river check).</strong> Minecraft fills rivers with the global fluid rule (fluid level at sea level), not with aquifers, which is what §9.1 does. Minecraft softened its steep dry river gorges in 1.18 (experimental snapshot 4); DEC-197 keeps them by the owner's choice. Rivers that end in swamps (Minecraft's E6 valleys) come with DEC-208 (§6.4); frozen rivers with DEC-207 (§8.3); <code>locate river</code> with §13.6. Fjords are not in V5: they need massif-like rows in the coast band at low E and wet rivers under the massif, a terrain re-tune that H2 builds with the coast-band massif row (DEC-220).</p>
-<div class="req"><span class="id">W2-FLD-01</span><span class="kw must">MUST</span>Classify every voxel by the fluid rule of §9.1.</div>
+<div class="req"><span class="id">W2-FLD-01</span><span class="kw must">MUST</span>Classify every voxel by the fluid rule of §9.1. <em>Planned change (DEC-291, DEC-316): the rule reads the aquifer state from V6a2 step 3 and <code>local_fluid</code> from V6v.</em></div>
 <div class="req"><span class="id">W2-FLD-02</span><span class="kw must">MUST</span>Never carve water: a voxel with terrain density ≤ 0 below sea level is water whatever its cave density.</div>
-<div class="req"><span class="id">W2-FLD-03</span><span class="kw must">MUST</span>Make every carved voxel at y ≤ 5 lava, in every column.</div>
+<div class="req"><span class="id">W2-FLD-03</span><span class="kw must">MUST</span>Make every carved voxel at y ≤ 5 lava, in every column. <em>Planned change (DEC-288): y ≤ 10, from V6a2 step 1.</em></div>
 <div class="req"><span class="id">W2-FLD-04</span><span class="kw must">MUST</span>Count water walls and enclosed water in the world report.</div>
 <div class="req"><span class="id">W2-RIV-01</span><span class="kw must">MUST</span>Make rivers through the valleys slice of the terrain splines only: no river noise and no River biome in v2.0.</div>
 <div class="req"><span class="id">W2-RIV-02</span><span class="kw must">MUST</span>Keep every river at sea level: a bed below the sea level (124; 127 from H2) fills by the fluid rule, and a valley above it stays dry.</div>
@@ -921,6 +943,18 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 
 <!-- ============================================================ -->
 <h2 id="s10">10 · Caves, ores &amp; lava</h2>
+<div class="box note">
+  <p><strong>Plan after the first V6a build (DEC-284…318, 2026-11-28).</strong> §10.1…10.7 describe V6a as built up to 3a57cb6: halls and lava pockets, with tunnels and noodles off since ce63b9e. V6a closes as built without its cave timing (DEC-308, DEC-319). The owner's own cave design (note <code>cave-design-own.md</code>, worldgen-v2-2026-11-21) then goes on in two phases.</p>
+  <p><strong>V6a2 · Caves</strong>, in this order (DEC-308):</p>
+  <ol>
+    <li><strong>Lava:</strong> carved voxels at y ≤ 10 are lava, and the lava pockets go (DEC-288).</li>
+    <li><strong>Tunnels and cover, as one step</strong> (§10.13): two tunnel families with rough walls (DEC-286); level galleries in tunnel land only (DEC-310); noodles everywhere (DEC-287); the cover by terrain density and an entrance noise for every term, the halls included, so the hall tour runs again (DEC-290, DEC-307); a thin-pillar try (DEC-289).</li>
+    <li><strong>Aquifers and the seal</strong> (§10.8, DEC-291, DEC-311).</li>
+    <li><strong>Canyons</strong> (§10.9, DEC-292, DEC-317).</li>
+  </ol>
+  <p><strong>V6g · Geology</strong>, which may run beside V6a2 (DEC-308): the geology layer, the feature framework, the geology tools, and the rock layers with faults (§10.10, §10.11).</p>
+  <p>Then V6v (volcanoes, §10.12), V6b (with the sea volcanoes) and V6c (five cave biomes, DEC-293). Each step gets its own tour. Where the plan and §10.1…10.7 disagree, the plan wins once its step lands; the requirements it changes are marked.</p>
+</div>
 <h3 id="s10-1">10.1 Form</h3>
 <p>Caves are noise terms of the density, the owner's pick “Minecraft-style noise caves” (DEC-134). The terms and their start shapes below are v2's own and start from v1's Phase K values:</p>
 <pre class="math"><code>cave_density = min(caverns, tunnels, passages, lava_pockets)        ≤ 0 carves</code></pre>
@@ -928,14 +962,16 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
   <li>The voxel program combines the terms per voxel; each term's noises are interpolated under their own markers (§5.3).</li>
   <li>Caves carve solid terrain only, never water (§9.1), and never at y ≤ 2 (bedrock).</li>
   <li>The graph gives caves no biome input: they are the same everywhere (DEC-58) and on everywhere (DEC-61).</li>
-  <li>Caves stay dry; aquifers are V8 (DEC-135).</li>
+  <li>Caves stay dry; aquifers are V8 (DEC-135). <em>Changes in V6a2: the lava pockets leave the formula at step 1 (DEC-288), the terms of §10.13 join at step 2, aquifers and the seal come at step 3 (DEC-291, §10.8).</em></li>
 </ul>
 
 <h3 id="s10-2">10.2 Caverns</h3>
 <ul>
+  <li><strong>Built in V6a</strong> (DEC-266, DEC-269, DEC-270, DEC-273): the halls below are 1.44 × wider and 1.2 × taller (cavern 138 × 58, detail 41 × 17, warp 92 × 38 by up to 29 blocks), with two finer detail octaves (20 × 9 and 10 × 5) and a mild layering (<code>cave_hall</code> = hall_base + 0.13 − cave_layer², cave_layer simplex3 256 × 32). On land the band's top follows the terrain (<code>max(93, preliminary_surface − Δdown − 8)</code>), so massifs have halls too. No pillars. The start shape of v1 follows.</li>
   <li><strong>Shape:</strong> v1's halls (CAV-10, DEC-79): one simplex octave at wavelength 96 across and 48 up, sampled at a position that two warp noises (wavelength 64) shift by up to 20 blocks in x and z, plus a detail octave (wavelength 28 across and 14 up, amplitude 0.3) folded at its zero crossings (1 − 2|n| − 0.3). The noises are interpolated on cells 4 high; the fold, the band and the mask act per voxel (DEC-155).</li>
   <li><strong>Height band:</strong> y 4…90 (y 4…93 from H2: the band moves with the sea, AD-43). The threshold rises towards the top of the band and falls towards its floor, so caverns close off at the top and are widest just above the floor (DEC-75, DEC-76). In the graph this is a <code>y_gradient</code>.</li>
   <li><strong>Mask:</strong> a 2D noise lets caverns form on about 28 % of the area: the shipped threshold, 27.7 % measured in v1 (DEC-150). Its edge fades linearly over 0.1 of mask value, as v1's <code>FadeRaise</code> (DEC-67).</li>
+  <li><em>Changes in V6a2 step 2 (DEC-290, DEC-307): the mask, the cover and the entrance mask below give way to the density cover and the entrance noise of §10.13. The hall shape and the band stay.</em></li>
   <li><strong>Cover:</strong> caverns carve only below <code>preliminary_surface</code> − Cover. Start: Cover = Δdown + 8, so at least 8 blocks of rock lie over a cavern (v1's Cover 8).</li>
   <li><strong>Entrances:</strong> an entrance mask on about 3 % of the land (v1's share) lifts the cover and raises the band's top to <code>preliminary_surface</code> (a <code>lerp</code> on the mask in the <code>y_gradient</code>), so a hall grows up to the surface and opens to the sky there: rare, large cave mouths (DEC-55, DEC-153). Without the raised band a hall would close at least 34 blocks under the lowest dry ground (band top y 90, dry land from y 124; 93 and 127 from H2). v1 used this mask for worm shafts; v2 has no worms.</li>
   <li>v1's pillars go. A mod or a later round can add them back as a graph term.</li>
@@ -948,12 +984,22 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
   <li><strong>Interpolation:</strong> interpolating the whole expression breaks thin tunnels into beads, because the trilinear interpolant of the V-shaped valley along the tunnel line is lowest at the cell corners. Measured offline (wavelength 64, 128³ blocks; design review of v1.1): radius 2.5 on cells 4 × 8 × 4 keeps 35 % of the carved voxels, in 134 pieces against 12; radius 4 keeps 67 %, in 46 pieces against 14; on cells 4 high, 59 % and 87 %. With a and b under separate markers and <code>abs</code> and <code>max</code> per voxel, radius 2.5 on cells 4 × 8 × 4 carves 104 % of the voxels in 14 pieces. V6a measures three options, and the owner picks (DEC-143, DEC-151): radius about 4 on cells 4 × 8 × 4; an own cave lattice with cells 4 high; a and b interpolated separately with <code>abs</code> and <code>max</code> per voxel.</li>
   <li><strong>Surface:</strong> tunnels have no cover and may break dry ground anywhere (DEC-77). They stop at water like every cave.</li>
   <li><strong>Passages</strong> (optional): the same form with a smaller radius under a mask. Off in the start graph.</li>
+  <li><strong>Built in V6a:</strong>
+    <ul class="tight">
+      <li>Option O3 (DEC-267): every tunnel and noodle term interpolates its two noises under their own markers on cells 8 high and folds them with <code>abs</code> and <code>max</code> per voxel. Radius 0.15 + 0.034 · a slow noise (wavelength 256) in noise units, rough walls by a third noise (wavelength 32 × 16, DEC-271).</li>
+      <li>Regional scale (DEC-271, DEC-283): <code>tunnel_region</code> (simplex2, wavelength 1024) gives each area medium tunnels (wavelength 64) or large ones (wavelength 128); the small system of DEC-274 is gone. Where <code>tunnel_region</code> lies low no tunnels run.</li>
+      <li>Cover (DEC-268): tunnels taper out 8 blocks under the caverns' roof; a slip mask (10.7 % of the land with the entrances) and the entrance mask lift that roof to 8 above the surface, so a few tunnels break the ground.</li>
+      <li>Noodles (DEC-271): Minecraft's thin passages, <code>max(1.5 · max(|a|, |b|) − 0.075, −10 · toggle)</code> with a and b at wavelength 48 and the toggle at 256 × 128, between y 4 and 384.</li>
+      <li>Cave regions (DEC-283): one more 2D noise, <code>cave_region</code> (simplex2, wavelength 512), splits the underground into tunnel land (value above 0.1…0.2: the tunnel systems), noodle land (below −0.4…−0.3: the noodles, where their toggle lies below its median) and quiet rock in between with halls only. Halls and lava pockets are everywhere.</li>
+    </ul>
+  </li>
 </ul>
 
 <h3 id="s10-4">10.4 Lava</h3>
 <ul>
   <li><strong>Lava pockets</strong> (DEC-56): inside the lava mask (a 2D noise on about 59 % of the area: the shipped threshold, 59.3 % measured in v1, DEC-150; CAV-30), a flat 3D noise (wavelength 32 across, strongly squashed in y) carves in the band y 3…10 (CAV-31). v1 evaluated it per voxel; v2 interpolates it on cells 4 high and applies the band and the mask per voxel (DEC-155). The fluid rule makes their voxels at y ≤ 5 lava and those above air: a lava surface under a low air gap. The mask fades over 0.1 (DEC-67), and the pockets stay under the caverns' cover (DEC-68).</li>
-  <li><strong>Lava level:</strong> every carved voxel at y ≤ 5 is lava, in every column (DEC-77, AD-02).</li>
+  <li><strong>Lava level:</strong> every carved voxel at y ≤ 5 is lava, in every column (DEC-77, AD-02). <em>Changes in V6a2 step 1 (DEC-288): y ≤ 10, and the lava pockets and their mask go.</em></li>
+  <li><strong>Obsidian</strong> (DEC-282): the first pass of P6 turns every water voxel with lava on one of its six sides into obsidian; the lava stays. Water meets lava where the sea rule floods a cave over the lava floor. The pass looks inside the chunk only (AD-56).</li>
   <li>Lava emits light as before; the light job is measured again on lava chunks (CAV-50).</li>
 </ul>
 
@@ -961,21 +1007,268 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <p>DEC-74's goal stays: no tunnel on its own. Noise tunnels are long lines that cross each other and the caverns, so they form networks without connector logic. The cave report checks this: the share of carved voxels in a sample window that belong to a component of at least 1,000 voxels or reach the window's edge (start target ≥ 95 %, a placeholder).</p>
 
 <h3 id="s10-6">10.6 Ores</h3>
-<p>v1's ore veins stay (CAV-40, CAV-41, DEC-59): 16³ cells, hashed vein seeds and short random-walk blobs. The ore rules run in list order and each replaces only its host block (DEC-69). They now run after the fill and the surface rules (P6, AD-16), so they see the final blocks. Ores never replace air, so caves still expose veins in their walls, as in v1, where the ores came before the caves.</p>
+<p>The ores run after the fill and the surface rules (P6, AD-16), so they see the final blocks, and never replace air, so caves expose veins in their walls. P6 runs, in order: obsidian (§10.4), deep slate, large veins, geodes, the ore list, bedrock.</p>
+<ul>
+  <li><strong>Deep slate</strong> (DEC-271): stone below y 64 is deep slate, and between y 64 and 72 a 3D hash picks deep slate with a share that falls to 0 at y 72 (AD-60): Minecraft's y 0…8. Its tile is a neutral dark grey (DEC-281).</li>
+  <li><strong>Ore list</strong> (DEC-265, DEC-275, DEC-276): each rule follows a Minecraft row moved up by 64: the row's count scaled from Minecraft's chunk to the rule's cell, a uniform or triangle height profile, Minecraft's blob (an ellipsoid chain of the row's size) and an air-exposure discard. A rule replaces only its hosts: stone and the rock deposits, with the ore's deep variant in deep slate and tuff (<code>HostClass</code> 1 and 2; DEC-69 holds). A biome filter keeps emerald and sapphire in the Mountain, the extra gold band in the Badlands and rock salt in the Desert and Badlands. The rules run in list order.</li>
+  <li><strong>Rock and soil deposits</strong> (DEC-191, DEC-264, DEC-277): granite, diorite, andesite and marble as Minecraft's 64-block blobs, dense at y 64…124 and rare at 128…192; tuff below 64; dirt and gravel blobs. They replace the face rules' rock picks.</li>
+  <li><strong>Large ore veins</strong> (DEC-278): Minecraft's vein noises (a toggle at wavelength 170 and two ridges at 32, interpolated on the 4 × 8 × 4 lattice, AD-57): where |toggle| ≥ 0.4 and both ridges lie within 0.08 of zero, rock becomes the vein's filler, or its ore with a richness of 10…30 % by |toggle|. Positive toggle: copper with granite, y 64…114; negative: iron with tuff, y 4…56 (AD-59). No raw-ore blocks.</li>
+  <li><strong>Geodes</strong> (DEC-279): Minecraft's geode in 32 × 32 cells with chance 0.167 (one per 24 chunks), origin y 6…60: a hollow lined with one crystal kind (amethyst, quartz, citrine or celestine) in a calcite and a basalt shell, most of them cracked open on one side. They replace rock only; a hollow voxel next to water becomes crystal (AD-58).</li>
+  <li>Disks under water come in V6b, clay blobs with V6c's wet caves (DEC-280).</li>
+</ul>
 
 <h3 id="s10-7">10.7 Bedrock</h3>
 <p>Unchanged (CAV-42): y 0 is always bedrock, y 1 and y 2 are bedrock where a 3D hash falls below 0.5 and 0.25.</p>
 
+<h3 id="s10-8">10.8 Aquifers and the seal (planned, V6a2 step 3; DEC-291, DEC-311)</h3>
+<p>The aim is no water walls without flowing water, and flooded caves where they make sense. This follows Minecraft's aquifer, with a final seal as v2's own extension.</p>
+<ul>
+  <li><strong>Cells:</strong> 16 × 12 × 16 blocks, with the centre hashed inside the cell. The state is computed once per cell from noises read at the centre, and is one of:
+    <ul class="tight">
+      <li><strong>dry</strong>, when the centre lies above the local surface − 8;</li>
+      <li><strong>sea</strong>, when one of 5 surface samples (the centre and ±16 in x and z) lies below the sea and the cell top lies within 12 of it;</li>
+      <li><strong>flooded</strong> by a floodedness noise, at level 40 · floor(y / 40) + 20 + spread (spread −10…+10), capped 4 under the lowest sample;</li>
+      <li><strong>lava</strong>, when flooded with a level ≤ 54 and |lava noise| &gt; 0.3.</li>
+    </ul>
+  </li>
+  <li><strong>Per carved voxel:</strong> take the two nearest centres c1 and c2.
+    <ul class="tight">
+      <li>When their states match, or d2² − d1² ≥ 25, the voxel follows c1: fluid below c1's level, air above.</li>
+      <li>Otherwise the voxel stays rock where d2² − d1² &lt; b, with b from a barrier noise (4…10). This leaves walls 2…5 thick between a flooded cave and a dry one.</li>
+    </ul>
+  </li>
+  <li><strong>Evaluation</strong> (AD-61, AD-62):
+    <ul class="tight">
+      <li>The aquifer noises are graph outputs of a small point program, run once per cell centre. The 5 surface samples of a cell run through the same point program, so they equal the chunk's values.</li>
+      <li>Centres snap to the lattice in x and z (multiples of 4), so a sample at a centre is a lattice value.</li>
+      <li>Each voxel searches a 3 × 3 × 3 window of cells. Nearest means the smallest squared distance; ties go to the lower cell index.</li>
+      <li>Two states match when both the kind and the level match.</li>
+    </ul>
+  </li>
+  <li><strong>Exact skip</strong> (AD-63): a 4 × 8 × 4 block takes c1's state without the per-voxel test when c1 is nearest at all 8 corners and d<sub>k</sub>² − d<sub>1</sub>² ≥ 25 for every other centre k at all 8 corners. d<sub>k</sub>² − d<sub>1</sub>² is linear in position, so the test at the corners holds inside the block.</li>
+  <li><strong>Lava first:</strong> a carved voxel at y ≤ 10 is lava before the aquifer is asked (§9.1).</li>
+  <li><strong>Terrain air</strong> (AD-66): aquifer fluid is never placed in a carved voxel that touches terrain air above the sea. Such a voxel takes the dry state, and the seal closes what is left. So a hillside mouth never spills a water wall.</li>
+  <li><strong>Seal:</strong> after all carving, carved air whose upper or side neighbour is water or lava becomes its column's host rock. Neighbours across a chunk border come from the same pure functions, so both sides are bit-equal. The world report counts what is left (target 0 per km² on five seeds).</li>
+  <li><strong>Lazy halo</strong> (DEC-311): the seal evaluates a neighbour across the border only where that neighbour's aquifer cell says water or lava. Dry cells need no halo, so the halo costs a few hundredths of a ms against about +49 % of cave corners for a full halo.</li>
+  <li><strong>Cost</strong> [est]: 0.2–0.6 ms per chunk for the aquifer, mostly the per-voxel test in mixed blocks; the work counters count candidate blocks, per-voxel tests and halo evaluations (W2-TST-05).</li>
+  <li>This replaces <code>CaveWaterMargin</code>, the barrier and the sea rule of DEC-272, and changes DEC-135 (aquifers were V8), AD-01, AD-03, W2-FLD-01 and §9.2's rule of no water above the sea. The values are start values for the tour.</li>
+</ul>
+
+<h3 id="s10-9">10.9 Canyons (planned, V6a2 step 4; DEC-292, DEC-317)</h3>
+<ul>
+  <li><strong>The only carver.</strong> Worm caves stay out. It is a C# carver driven by data rows, the one exception to W2-NG-01 and W2-MOD-01: a mod tunes its rows but adds no carver code.</li>
+  <li><strong>Rarity:</strong> about one per 160 × 160 blocks (Minecraft's 0.01 per 16 × 16), a tour value.</li>
+  <li><strong>Shape:</strong>
+    <ul class="tight">
+      <li>Start at y 74…131, 85…127 long, with a random yaw and a slight pitch.</li>
+      <li>Width radius up to about 6 (DEC-317, Minecraft reaches about 7.5), with a bulge 4t(1 − t) along the path (t from 0 to 1); the vertical radius is 3 × that.</li>
+      <li><strong>Steering</strong> (AD-69): the direction is a hashed unit vector, normalised with <code>sqrt</code>. Each step turns it by a small-angle polynomial rotation and normalises it again. No angle function, so W2-ID-02 holds.</li>
+      <li>The width is jittered per layer, so the walls step.</li>
+    </ul>
+  </li>
+  <li><strong>Openings:</strong> canyons open to the sky over dry land. Under a water column (the wet flag or a <code>local_fluid</code> column) they keep a roof of 2 blocks. Their floor takes the aquifer state.</li>
+  <li><strong>Determinism:</strong> each chunk hashes the start chunks within 5 chunks (121 hashes; a path of 127 blocks plus a radius of 6 reaches 5 chunks) and replays only the starts that hit. Each path is a pure function of its start seed, so chunk borders are bit-equal.</li>
+  <li><strong>Cost</strong> [est]: 0.03–0.1 ms on the fixture mean, about 1 ms in a chunk a canyon crosses.</li>
+</ul>
+
+<h3 id="s10-10">10.10 Rock layers with history (planned, V6g; DEC-295…297, DEC-306, DEC-312, DEC-313, DEC-318)</h3>
+<p>The rock under each biome should tell a believable story, like salt under deserts or coal under old swamps. It need not be geologically exact. Three ages:</p>
+<ul>
+  <li><strong>Deep history:</strong> deep slate below y 64, plus a slow 2D <strong>province</strong> noise (about 3 km) that ignores the climate (DEC-295). There are four provinces:
+    <ul class="tight">
+      <li>shield: granite and quartz;</li>
+      <li>old sea: limestone and chalk;</li>
+      <li>volcanic: basalt dykes and sills, tuff beds;</li>
+      <li>folded: tilted layers.</li>
+    </ul>
+    Provinces cross biome borders, which makes the history read as old.</li>
+  <li><strong>Middle history:</strong> a sediment stack per climate region. The layers lie parallel to a smooth <strong>datum</strong>, and each layer pinches out in lenses. The datum is a new graph output, <code>strata_datum</code>: built from a smoothed copy of the named node <code>terrain_offset</code>, with tilt and folds in the Mountain. <code>terrain_offset</code> is a node of <code>NoiseGraph.json</code>, not an output, so P1 does not keep it (AD-71).</li>
+  <li><strong>Recent history:</strong> the top 2…20 blocks under the soil, by today's biome: peat, laterite, glacial till, ground ice and buried river channels. Salt pans lie on the surface, so a surface rule places them, reading a strata output.</li>
+  <li><strong>Per biome</strong> (scope: the whole shortlist of the note, §13.2):
+    <ul class="tight">
+      <li>Desert: rock-salt beds, salt pans (a surface rule) and salt domes.</li>
+      <li>Badlands: thick, tilted, discontinuous clay bands, judged in a tour for the ring look (DEC-296).</li>
+      <li>Swamp: peat, flat coal seams and bog oak.</li>
+      <li>Jungle: laterite and kaolin, limestone karst in the old-sea province.</li>
+      <li>Savanna: often lies on the shield province, with its granite and quartz-gold veins. The province decides the rock, not the biome (DEC-295).</li>
+      <li>Plains and Forest: deep loess, glacial till, buried river channels.</li>
+      <li>Taiga: till, ground ice and peat.</li>
+      <li>Mountain: folded layers, a granite core with a marble halo, andesite caps.</li>
+      <li>Ocean: marine clay over chalk, basalt under the deep ocean, buried beach sand under coasts.</li>
+      <li>The old-sea province (not a biome): limestone with fossil shells.</li>
+    </ul>
+  </li>
+  <li><strong>Faults and unconformities</strong> (DEC-306):
+    <ul class="tight">
+      <li>Along a 2D zero line the datum jumps on one side. Hot springs and quartz-gold veins prefer faults.</li>
+      <li><strong>Scarp</strong> (DEC-318): a low scarp (3…10) crosses the surface. It is a P1 term of the graph, because P6 cannot move the surface. A fault-region noise gates it to about 10 % of the land, so faults do not cross the land every few hundred blocks.</li>
+      <li>In an unconformity, old tilted layers are cut flat under young flat ones. The cut is a rule reference, <code>datum + n</code>, so it needs no extra output (AD-71).</li>
+    </ul>
+  </li>
+  <li><strong>Rule list</strong> (data, in list order, like the ores):
+    <ul class="tight">
+      <li>Each <code>StrataRule</code> has a voxel and a reference (surface, datum or absolute y).</li>
+      <li>It has a top and a thickness range by 2D noise, and a lens mask.</li>
+      <li>It has a condition, either a climate box or blended biome weights with an edge noise, so its edges are ragged and never a biome-id wall.</li>
+      <li>It has an optional province and its hosts.</li>
+    </ul>
+  </li>
+  <li><strong>Order</strong> (AD-70):
+    <ul class="tight">
+      <li>Strata replace the biome rock host wherever it lies, also where the surface rules placed it (cliffs, steep faces), so the layers show on cliffs. They never replace soil, sand, snow or another surface-rule top (DEC-312).</li>
+      <li>Strata run as P6b, between <code>PlaceDeepSlate</code> and <code>PlaceLargeVeins</code>, so veins, geodes and ores see them.</li>
+      <li>Each StrataRule voxel gets a host class. Ore rules get <code>PreferHosts</code> with a weight, so coal prefers seams and gold quartz. Rock deposits stay small blobs; the province changes their weights. Plutons are large and come from the province only.</li>
+      <li>Only dykes and plutons cut the deep slate.</li>
+    </ul>
+  </li>
+  <li><strong>Surface-rule bands</strong> (DEC-313): the strata step removes the period-7 strata block from <code>SurfaceRules.json</code> and the <code>StrataPalette</code>. The thick tilted Badlands bands of DEC-296 replace them, so there is one band system.</li>
+  <li><strong>Voxels</strong> (DEC-297): a full new set of Limestone, Gypsum, Laterite, Fossil shells and Petrified wood, made and reviewed in a voxel sub session (Kenney style). Existing voxels cover the rest.</li>
+  <li><strong>Never band a noise:</strong> layers are thick and pinch out, and they show mainly where rock is bare (caves, canyons, cliffs). Badlands bands are the one exception, and the tour judges them.</li>
+  <li><strong>Cost:</strong> about 15 rules of 2D thickness and lens noise per column (≈ 0.08 ms) plus the host rewrites of 100…300 rock voxels per column: 0.1…0.3 ms per chunk [est].</li>
+</ul>
+
+<h3 id="s10-11">10.11 Geology layer and feature framework (planned, V6g; DEC-303, DEC-305)</h3>
+<ul>
+  <li><strong>Geology layer:</strong> P1 computes 2D outputs once per chunk, as lattice outputs (stride 4, bilinear per column, AD-71):
+    <ul class="tight">
+      <li>the province;</li>
+      <li>the strata datum <code>strata_datum</code> (with the faults and the gated scarp, DEC-318);</li>
+      <li>the feature fields;</li>
+      <li>a rock-age value.</li>
+    </ul>
+    Strata, ores, volcanoes and the V6c cave biomes all read them, so the parts agree: karst under limestone, volcanic caves near volcanoes, ice caves under cold ground.</li>
+  <li><strong>Feature framework:</strong> one per-chunk feature list for every placed feature: volcanoes, cinder cones, plugs, maars, salt domes, seamounts and hot-spot chains. Geodes stay on their own cells (AD-58).
+    <ul class="tight">
+      <li>Each feature type is a data row: cell size, rarity, conditions (province, climate box, height), the minimum spacing to other features, the largest radius, and a hash salt per type.</li>
+      <li>Tuning one type moves no other.</li>
+      <li><strong>Margin</strong> (AD-67): the list searches the largest radius + 27 + the largest spacing around the chunk, so a feature that crosses chunk borders is identical on both sides, and so is the spacing test that kept or dropped it.</li>
+      <li><strong>Spacing</strong> is not transitive: a candidate is dropped when a raw candidate of higher priority lies within the spacing, whether or not that one survives. So the result never depends on the order of the search.</li>
+      <li><code>BuildFeatureList(rect)</code> is one function for the chunk, the world report, the preview and <code>locate</code>, so all four see the same features.</li>
+      <li>Candidates snap to the lattice and read their conditions through the point program (AD-61), so a condition at a candidate equals the chunk's value.</li>
+    </ul>
+  </li>
+  <li><strong>Tools:</strong>
+    <ul class="tight">
+      <li><code>locate &lt;feature&gt;</code> for every type (§13.6);</li>
+      <li>a rock-coloured vertical cross-section and a province and feature overlay in the preview window (§13.1, extending DEC-60);</li>
+      <li>world report rows for features per 100 km² and each rock's share per biome.</li>
+    </ul>
+  </li>
+  <li><strong>Moddability:</strong> feature types and strata rules are data rows, so a mod adds them like ore rules (§14).</li>
+</ul>
+
+<h3 id="s10-12">10.12 Volcanoes (planned, phase V6v; DEC-298…302, DEC-304)</h3>
+<ul>
+  <li><strong>Where:</strong> very rare, about one per 100 km² of world (DEC-315), placed only on mountain ground inside the volcanic province (DEC-298). The nearest volcano lies about 5…10 km away, and <code>locate volcano</code> finds it within its 20 km.
+    <ul class="tight">
+      <li>A candidate per cell of the feature framework is kept when its point lies in the Mountain box of H2 (the massif test, AD-73) and a rarity hash passes. The hash rate is set per world area, not per mountain area.</li>
+      <li>Players and tours find them with <code>locate volcano</code> and the overlay.</li>
+    </ul>
+  </li>
+  <li><strong>Types:</strong> stratovolcanoes, plus calderas with a crater lake and clusters of cinder cones. Each volcano is hashed as active, dormant or extinct.</li>
+  <li><strong>Shape</strong> (DEC-299): a new 2D graph node <code>feature_volcano</code> reads the feature list. It is a built-in Burst node (AD-68): it may use <code>sqrt</code> and 1/r under <code>FloatMode.Strict</code>; its interval bound is [0, the largest cone], and it is 0 where the list is empty. The validator refuses a placement input that depends on a feature node, so features cannot form a cycle.
+    <ul class="tight">
+      <li>It returns the cone height, a weight (1 at the vent), the crater and the radial distance, and it is 0 outside every radius.</li>
+      <li>The height is a smooth max of the mountain and the cone. The peak detail fades by the weight, so the range keeps its shape and one peak becomes a clean cone.</li>
+      <li>The crater bowl has a notched rim. Gullies come from ridged noise stretched along the direction vector.</li>
+      <li>W2-ID-02 holds: only <code>sqrt</code>, no angle or other transcendental function.</li>
+      <li>The cone enters the terrain offset before the spline, as <code>min(h, 330 − base)</code>, so the soft knee never squashes it into a mesa; bases at or below y 250 are preferred (DEC-314). K and the jaggedness change with the weight. A test keeps the cone top at or under 330 before the knee and the peak under the generation top 383.</li>
+    </ul>
+  </li>
+  <li><strong>Surface:</strong>
+    <ul class="tight">
+      <li>Rules read the weight and the distance: basalt and tuff near the vent, obsidian specks on the rim, and an Ash or Pumice ground that blends out with an edge noise.</li>
+      <li>Lava flows are basalt ribbons that run downslope from the rim notch.</li>
+      <li>Active volcanoes have a lava lake in the crater and short lava channels near the vent (DEC-298).</li>
+      <li>V6v writes the weight; flora thins by it in V6b. The snow line gives a snow cap.</li>
+      <li>No new biome id.</li>
+    </ul>
+  </li>
+  <li><strong>Underground:</strong>
+    <ul class="tight">
+      <li>a vent pipe to a magma chamber at y 20…60; the chamber is carved, and its lava comes from a feature-forced aquifer lava state (DEC-316);</li>
+      <li>lava tubes under the flows (the volcanic cave biome of V6c);</li>
+      <li>radial basalt dykes and tuff beds;</li>
+      <li>sulfur at fumaroles.</li>
+    </ul>
+  </li>
+  <li><strong><code>local_fluid</code></strong> (DEC-304, DEC-316): one per-column output, a level plus water or lava. The fill rule reads it like the sea level, so it fills terrain air only. It serves crater lakes, crater lava lakes and maars, and later lakes reuse it. Magma chambers and lava tubes are carved air and take lava from a feature-forced aquifer state. The readers that must learn it are listed in §9.1.</li>
+  <li><strong>Land relatives in V6v</strong> (DEC-302):
+    <ul class="tight">
+      <li>volcanic plugs: lone basalt towers 40…120 high;</li>
+      <li>maars: round crater lakes, radius 30…80;</li>
+      <li>geothermal fields: hot springs, geysers and travertine terraces (a new Travertine, warm cream-tan with pores, as the voxel session recommends; Calcite stays the white geode shell; the owner confirms it with the V6v review sheet).</li>
+    </ul>
+  </li>
+  <li><strong>Sea volcanoes in V6b</strong> (DEC-301):
+    <ul class="tight">
+      <li>hot-spot island chains that age along a line: an active shield island, forested islands, eroded islands, an atoll, a guyot;</li>
+      <li>seamounts and flooded crater islands;</li>
+      <li>a mid-ocean ridge with a rift valley, pillow basalt and hydrothermal vents.</li>
+    </ul>
+  </li>
+  <li><strong>Voxels</strong> (DEC-300): Ash or Pumice and Sulfur with V6v; black sand and a sulfide voxel with V6b. All come from the voxel sub session.</li>
+  <li><strong>Cost</strong> [est]: placement under 0.01 ms per chunk; about 0 ms outside volcanoes and 0.1…0.3 ms in volcano chunks. The fixture gets a volcano class. The light job is measured on chunks with open crater lava.</li>
+  <li><strong>Changes:</strong> W2-CAV-02 (features carve), §9.2 (water above the sea) and W2-FLD-01.</li>
+</ul>
+
+<h3 id="s10-13">10.13 Noise caves after V6a (planned, V6a2 step 2; DEC-286, DEC-287, DEC-289, DEC-290, DEC-307, DEC-310)</h3>
+<p>From the owner's design note (<code>cave-design-own.md</code> §2). Every number is a start value for the tour. The noise names are new graph nodes; wl is the wavelength in blocks, across / up where they differ.</p>
+<ul>
+  <li><strong>Density cover</strong> (DEC-290, DEC-307, AD-64): <code>cover = smoothstep(rock_depth, C0, C0 + C1)</code> with C0 ≈ 10 and C1 ≈ 8, where rock_depth is <code>max(0, C0 − terrain_density / K)</code> in blocks. The term reads terrain density only inside the Δ window (AD-24) and is saturated (full cover) below it; the compiler proves this from the interval bounds, so no density is computed below the window. Every term below, the halls included, sits under this cover. This puts the roof right under cliffs and overhangs.</li>
+  <li><strong>Entrances:</strong> <code>blob = fbm(simplex3, 3 octaves, wl 160 / 240) + 0.37 + y_gradient(y 54 → +0.3, y 94 → 0)</code>, and <code>entrances = min(blob, narrow)</code>. They open the cover; the target is about 46 mouths per km².</li>
+  <li><strong>Tunnels</strong> (DEC-286): <code>tube(a, b, r) = max(|a|, |b|) − r + rough</code> on O3.
+    <ul class="tight">
+      <li>narrow: simplex3 wl 96, radius 1.5…3.5 blocks;</li>
+      <li>wide: simplex3 wl 160, radius 3…6 blocks;</li>
+      <li><code>family = simplex2(wl 1024)</code>: below −0.3 narrow only, above 0.3 wide only, both between;</li>
+      <li><code>rough = (0.05 + 0.05 · mod) · (|simplex3(wl 32)| − 0.4)</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Galleries</strong> (2D spaghetti, DEC-310): <code>L = 30 + 80 · (0.5 + 0.5 · simplex2(wl 512))</code>, <code>path = simplex2(wl 192)</code>, <code>levels = max(|path| − w, (|y − L| − h) · s) + rough</code> with w 2…4 and h 2…3. They run in tunnel land only (the <code>cave_region</code> gate of DEC-283).</li>
+  <li><strong>Noodles</strong> (DEC-287): <code>toggle = simplex3(wl 256)</code>, <code>noodle = 1.5 · max(|ra|, |rb|) − w + 0.025 · thick</code> with ra and rb at wl 48 and w 1…3, from y 6 to the surface, everywhere, under the density cover. They are exempt from W2-CAV-04 (AD-65).</li>
+  <li><strong>Thin pillars</strong> (DEC-289, a tour try): <code>pillars = (2 · simplex3(wl 6 / 400) − rare − 1) · (0.55 + 0.55 · thick)³</code> with rare and thick simplex3 at wl 256, then <code>pillars ≥ 0.03 ? pillars : −1e6</code>: 1…3 blocks thin.</li>
+  <li><strong>Bottom fade:</strong> <code>0.12 · clamp(1 − y / 24, 0, 1)</code>, so caves close towards the bedrock.</li>
+  <li><strong>Combine:</strong>
+<pre class="math"><code>deep         = max(min(halls, tunnels, levels, entrances), pillars)
+caves        = lerp(shallow, deep, cover)
+cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre>
+  </li>
+  <li><strong>Cost</strong> [est]: 0.8…1.4 ms of voxel program on lowland and 1.8…3.2 ms on massifs. Look-preserving optimisations come first; levers that change the look go to the owner as options (DEC-309).</li>
+</ul>
+
+<h3 id="s10-14">10.14 Checks for the plan (V6a2, V6g, V6v)</h3>
+<ul>
+  <li><strong>Tests:</strong>
+    <ul class="tight">
+      <li>border bit-equality for each feature type, canyons, the aquifer state and the seal, on all four sides and the diagonal;</li>
+      <li>seal leftovers 0 inside a chunk and across borders;</li>
+      <li>aquifer: fluid only in carved voxels; a barrier of at least 2 between different states; no fluid next to terrain air above the sea; the exact skip agrees with the per-voxel test on random blocks;</li>
+      <li>lava: every carved voxel at y ≤ 10 is lava, no pocket remains, and no water voxel touches lava except where obsidian formed;</li>
+      <li>strata: they replace only their hosts, never soil, sand or snow tops (DEC-312); only dykes and plutons cut the deep slate; ores still find hosts in strata areas;</li>
+      <li>the ring search with canyons, the cover and the seal on (AD-72); W2-FLO-05 with canyons and aquifers on;</li>
+      <li>the validator refuses a feature placement input that depends on a feature node (AD-68);</li>
+      <li>the feature list is the same for overlapping rectangles: chunk, report, preview and <code>locate</code> (AD-67);</li>
+      <li>the volcano cone top at or under 330 before the knee (DEC-314);</li>
+      <li>work counters (W2-TST-05) for candidate blocks, aquifer per-voxel tests and seal halo evaluations;</li>
+      <li>golden hashes per step on the fixture seeds.</li>
+    </ul>
+  </li>
+  <li><strong>Report rows</strong> (§13.5, reported without a target unless the owner sets one): mouths per km² by source (halls, tunnels, noodles, canyons); gallery length per km²; the carved share by term; the flooded and the lava shares; sealed voxels per km² and leftovers; features per 100 km² by type with the median nearest distance; each rock's share per biome; an outcrop-ring metric (band edges per 100 m of gentle slope).</li>
+  <li><strong>Measurements:</strong> the light job on a lava-floor chunk; every fixture class in the caves row (§17.5).</li>
+  <li><strong>Tour gates:</strong> a crowding x-ray in each step at the four spots of DEC-283's candidates; a coast aquifer and a hillside cave mouth (the terrain-air rule); a canyon from the sky and from inside; the Badlands bands and strata on a gentle slope; a volcano reached by <code>locate volcano</code>; a lava-floor hall with the light on.</li>
+</ul>
+
 <div class="box warn"><p><strong>What changes against v1:</strong> worms, connector worms, worm shafts and pillars go (DEC-134 replaces DEC-54, 57, 66, 70, 71, 73, 75 and 76). Tunnels now come from noise, the option DEC-54 left out. Caves near water follow DEC-78 (AD-03).</p></div>
 
 <div class="req"><span class="id">W2-CAV-01</span><span class="kw must">MUST</span>Carve only terrain voxels with cave density ≤ 0, never water and never at y ≤ 2.</div>
-<div class="req"><span class="id">W2-CAV-02</span><span class="kw must">MUST</span>Give the cave terms no biome input, so caves are the same in every biome.</div>
-<div class="req"><span class="id">W2-CAV-03</span><span class="kw must">MUST</span>Keep caverns and lava pockets under their cover, except caverns inside the entrance mask.</div>
-<div class="req"><span class="id">W2-CAV-04</span><span class="kw must">MUST</span>Keep tunnels passable: at least 2 blocks wide and not broken into beads by the interpolation.</div>
+<div class="req"><span class="id">W2-CAV-02</span><span class="kw must">MUST</span>Give the cave terms no biome input, so caves are the same in every biome. <em>Planned wording (V6v): carving by the features of §10.11 is allowed; V6c's cave biomes dress caves but do not shape them.</em></div>
+<div class="req"><span class="id">W2-CAV-03</span><span class="kw must">MUST</span>Keep caverns and lava pockets under their cover, except caverns inside the entrance mask. <em>Changes in V6a2 step 2 (DEC-290, DEC-307): keep every cave term under the density cover of §10.13, except where the entrance noise opens it.</em></div>
+<div class="req"><span class="id">W2-CAV-04</span><span class="kw must">MUST</span>Keep tunnels passable: at least 2 blocks wide and not broken into beads by the interpolation. <em>From V6a2: tunnels and galleries; noodles are exempt (AD-65).</em></div>
 <div class="req"><span class="id">W2-CAV-05</span><span class="kw must">MUST</span>Place ores after the surface rules, in list order, each replacing only its host block.</div>
 <div class="req"><span class="id">W2-CAV-06</span><span class="kw must">MUST</span>Keep v1's bedrock layer.</div>
 <div class="req"><span class="id">W2-CAV-07</span><span class="kw should">SHOULD</span>Reach the cave report's connectivity target of §10.5.</div>
-<div class="req"><span class="id">W2-CAV-08</span><span class="kw must">MUST</span>Interpolate the noises of the caverns and the lava pockets on cells 4 high, and apply their bands, masks and the hall fold per voxel (DEC-155).</div>
+<div class="req"><span class="id">W2-CAV-08</span><span class="kw must">MUST</span>Interpolate the noises of the caverns and the lava pockets on cells 4 high, and apply their bands, masks and the hall fold per voxel (DEC-155). <em>Changes in V6a2: the pockets go at step 1 (DEC-288); the hall mask gives way to the density cover at step 2 (DEC-307).</em></div>
 
 <!-- ============================================================ -->
 <h2 id="s11">11 · Flora</h2>
@@ -1108,7 +1401,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <h2 id="s15">15 · Determinism &amp; identity</h2>
 <ul>
   <li><strong>Pure function:</strong> every voxel, biome id and flora placement depends only on the seed, the position and the merged data (R3). The jobs keep <code>FloatMode.Strict</code> and synchronous Burst compilation (GameSpec §3.7).</li>
-  <li><strong>No transcendental functions:</strong> GameSpec §3.7 found the worms' sin, cos and atan2 to be the only functions in shipped generation without a cross-machine promise. They go with the worms. v2's nodes are built from add, sub, mul, min, max and abs, and the noises add floor; code outside the graph may also divide and take square roots. IEEE 754 defines all of these exactly.</li>
+  <li><strong>No transcendental functions:</strong> GameSpec §3.7 found the worms' sin, cos and atan2 to be the only functions in shipped generation without a cross-machine promise. They go with the worms. v2's nodes are built from add, sub, mul, min, max and abs, and the noises add floor; code outside the graph may also divide and take square roots. IEEE 754 defines all of these exactly. The one planned exception inside the graph is the built-in feature node of §10.12 (<code>feature_volcano</code>, AD-68): Burst code that may use <code>sqrt</code> and 1/r under <code>FloatMode.Strict</code>. The validator refuses a feature placement input that depends on a feature node, so features never form a cycle.</li>
   <li><strong>Compile-time arithmetic:</strong> the compiler does no float arithmetic in managed code (AD-30, §3.4), so the Editor and a player fold constants and bounds to the same bits.</li>
   <li><strong>Identity:</strong> a world stores <code>generatorVersion</code> 2 and the settings hash, a hash of the canonical JSON (sorted keys) of the fields marked as generation data in the merged data, so changing a colour or a display name never changes it; and a palette of biome names for its stored biome ids (§6.8). Land that was never edited follows the generator; edited chunks are saved (the D2 save model).</li>
   <li><strong>Hashes from the start:</strong> V1 adds a hash of the 2D outputs over fixed columns, and V2 a voxel hash over fixed chunks, both checked in the Editor; the player check rides on the first build that happens anyway.</li>
@@ -1123,7 +1416,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <!-- ============================================================ -->
 <div class="part" id="partB"><span>Part B</span> Plan</div>
 
-<h2 id="s16">16 · Phases V0–V8, H1 and H2</h2>
+<h2 id="s16">16 · Phases V0–V8, H1, H2, V6a2, V6g and V6v</h2>
 <p>Each phase is one PR on its own branch, in order: the graph core comes before the terrain (DEC-145). v1 stays unchanged until V7 (AD-22); since V3 the shipped settings select v2 (DEC-167). Every phase ends with its tests green, its measurements and its running budget reported against §2.4 (W2-PERF-04), and, where it changes the look, a world tour with the owner. The owner sets look values; the agent does not tune them on its own (R5). V6 is split into V6a (caves) and V6b (flora) (DEC-158); where an earlier decision says “V6”, it means V6a for caves and V6b for flora. The height phases H1 (engine) and H2 (terrain) run after V5 and before V6a, each as its own PR (DEC-217); the order is V5 → H1 → H2 → V6a → V6b → V7.</p>
 
 <div class="phase">
@@ -1226,10 +1519,76 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <div class="phase">
 <h4>V6a · Caves, ores, lava and bedrock (§10)</h4>
 <ul class="tight">
+  <li><em>History: the Work, Tests, Measurements and Gate lines below are the plan V6a started from; O3 was picked (DEC-267), and the built state is in “Built”.</em></li>
   <li>Work: caverns, tunnels, passages and lava pockets under their markers, caverns and lava pockets on cells 4 high (DEC-155); cover, the entrance mask with the raised band (DEC-153) and <code>CaveWaterMargin</code>; ores after the fill; bedrock. The cave heights of §10 are those of the 512-high world after H2: the cavern band moves with the sea to y 4…93, bedrock and lava stay at the bottom, and the ore and rock-deposit ranges are set for the 512-high world (AD-43). Tunnels run up to the top of the terrain range, so their corner ranges grow on tall massifs; the caves row of §2.4 (0.5–1.0 ms) is checked on the tall-massif class (DEC-227). Input from V4 (DEC-191): granite, diorite, andesite and marble as ore-like 3D deposits, underground and in the rock faces, replacing or joining the per-column rock variety of §7.4 so the zones stop running as vertical stripes.</li>
   <li>Tests: the carving rules of W2-CAV; tunnels stay passable; the tunnel cell test is exact; ores replace only their host. Ported: <code>CaveTests</code>, <code>CaveReportTests</code>.</li>
   <li>Measurements: three tunnel options for the owner to pick (DEC-143, DEC-151): radius about 4 on cells 4 × 8 × 4, an own cave lattice with cells 4 high, and a and b interpolated separately; the light job on lava chunks; the interval store; the cave report; mesh, collider and GPU pool (W2-PERF-03); the running budget.</li>
   <li>Gate: the owner picks the tunnel option and signs off in a world tour, the water walls included (DEC-140); the running budget at or below 10 ms.</li>
+  <li>Built (DEC-264…283, AD-56…60): halls, tunnels (O3), noodles and cave regions (§10.2, §10.3), the water barrier (DEC-272), obsidian (§10.4), deep slate, the Minecraft ore rows, rock deposits, large veins and geodes (§10.6), <code>locate cave</code>.</li>
+  <li><strong>Re-tune by the owner:</strong>
+    <ul class="tight">
+      <li>ce63b9e: tunnels and noodles off, halls and lava pockets only.</li>
+      <li>3a57cb6: smoother halls (the two finest octaves gone, layering halved), lava pockets 10 tall, <code>GeodeChance</code> 0.083.</li>
+    </ul>
+  </li>
+  <li><strong>Close</strong> (DEC-308, DEC-319): V6a closes as built (halls and lava pockets) once EditMode and PlayMode are green. The cave timing is skipped, because V6a2 rewrites the caves and measures them on the <code>*_Shipped_*</code> rows against the 3.0 ms gate (DEC-309). The planned steps move to V6a2 and V6g.</li>
+  <li>Gate: the owner signs off the built halls; the running budget at or below 10 ms.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6a2 · Caves after V6a (§10.8, §10.9, §10.13)</h4>
+<ul class="tight">
+  <li>Work, in order (DEC-308; the box at the top of §10):
+    <ol>
+      <li>Lava at y ≤ 10, the pockets go (DEC-288).</li>
+      <li>Tunnels with two families and rough walls, galleries in tunnel land, noodles everywhere, the density cover and the entrance noise for every term, the halls included, and a thin-pillar try (§10.13; DEC-286, DEC-287, DEC-289, DEC-290, DEC-307, DEC-310).</li>
+      <li>Aquifers and the seal with the lazy halo (§10.8; DEC-291, DEC-311).</li>
+      <li>Canyons up to radius 6 (§10.9; DEC-292, DEC-317).</li>
+    </ol>
+  </li>
+  <li>Tests, report rows and tour gates: §10.14.</li>
+  <li>Measurements: the caves row per step, every fixture class reported (the tall-massif class included), on the <code>*_Shipped_*</code> rows; “caves” is the cave pass, the cover clamp, the aquifer, the seal and canyons together. The light job on a lava-floor chunk. Mesh, collider and GPU pool (W2-PERF-03).</li>
+  <li>Gate (DEC-309): each step's tour, the hall tour again at step 2 (DEC-307), and caves at or below 3.0 ms per chunk on the fixture mean. Optimisations that keep the look come first. Levers that change the look (a noodle region gate, one tunnel family, a coarser noodle lattice) go to the owner as options.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6g · Geology (§10.10, §10.11)</h4>
+<ul class="tight">
+  <li>Work (DEC-295…297, DEC-303, DEC-305, DEC-306, DEC-312, DEC-313, DEC-318): the geology layer as lattice outputs, the feature framework with <code>BuildFeatureList</code>, the geology tools (rock cross-section, province and feature overlay, report rows), the strata as P6b with host classes and <code>PreferHosts</code>, faults with the gated scarp, the unconformity, the removal of the period-7 surface-rule bands. The new strata voxels come from the voxel sub session. It may run beside V6a2; it touches P1, P6 and the surface rules, not the cave pass.</li>
+  <li>Tests, report rows and tour gates: §10.14.</li>
+  <li>Measurements: the strata (0.1…0.3 ms [est]) and the geology outputs on every fixture class.</li>
+  <li>Gate: a Badlands and strata tour; at most 10 ms per chunk on the fixture's mean.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6v · Volcanoes (§10.12)</h4>
+<ul class="tight">
+  <li>Work (DEC-298…302, DEC-304):
+    <ul class="tight">
+      <li>volcano rows in the feature framework and the <code>feature_volcano</code> node: stratovolcanoes, calderas and cinder cones, very rare, in the volcanic province on mountain ground;</li>
+      <li>crater lava lakes, lava channels and basalt flows;</li>
+      <li>vent pipe, magma chamber and lava tubes;</li>
+      <li><code>local_fluid</code>;</li>
+      <li>plugs, maars and geothermal fields;</li>
+      <li>Ash or Pumice and Sulfur from the voxel sub session;</li>
+      <li><code>locate volcano</code>.</li>
+    </ul>
+    Needs V6g's geology layer and feature framework, and V6a2's lava level and aquifer.</li>
+  <li>Tests:
+    <ul class="tight">
+      <li>features bit-equal across chunk borders;</li>
+      <li>no volcano outside the province or the Mountain box (AD-73);</li>
+      <li>the cone top at or under 330 before the knee, peaks at or under 383 (DEC-314);</li>
+      <li><code>locate volcano</code> finds one within 20 km on the five seeds (DEC-315);</li>
+      <li>crater lake and lava levels stay inside the rim;</li>
+      <li>W2-ID-02 holds in the node.</li>
+    </ul>
+  </li>
+  <li>Measurements: a volcano chunk class in the fixture; the light job on open-lava chunks; mesh, collider and GPU pool (W2-PERF-03).</li>
+  <li>Gate: at most 10 ms per chunk on the fixture's mean (DEC-147, DEC-235); the owner signs off in a volcano tour.</li>
 </ul>
 </div>
 
@@ -1237,6 +1596,15 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <h4>V6b · Flora (§11)</h4>
 <ul class="tight">
   <li>Work: flora with the terrain-top anchor and the ring search (§11.2). Inputs from V4: soften the hard line where a massif's rock rises out of grass with forest and boulders at its foot (DEC-186); flora must not overwrite the snow layer on the voxel above a run's top blindly (DEC-178); the look reference is §18.7 (colourful mixed forests); the V4 leftovers (Forest moss with little contrast at a distance, a Taiga floor that is mostly litter) are judged again under the trees; massif size and map share are judged in the H2 tour (DEC-213); species and palettes stay Earth-like (DEC-189). From the height picks (DEC-216): river-side biome variants, Earth-like, e.g. a Birch-heavy Forest on one side of a river (the sign variants of §6.4 switch at W = 0, on the river), and a cloud-forest look on hot and wet Mountain. From H2: a mountain forest on the Mountain's alpine grass below y 200 (DEC-257, DEC-258), whose soil check must follow that limit (the flora check still reads v1's tree line, 195 ± 8); bank blocks per biome with the river-bank flora (DEC-254). Ocean biomes (DEC-263): Earth-like oceans as per-column boxes on C and T (deep where C &lt; −0.455, the deep band of DEC-262; frozen, cold, temperate, lukewarm and warm by T, after Minecraft), each with its own floor rules from existing voxels (sand, gravel, <code>std:Clay</code>), its own water tint (DEC-119) and seagrass and kelp as new flora voxels; the frozen ocean names the sea ice of DEC-260, whose rule stays temperature-driven; §13.5 gets their shares.</li>
+  <li>Flora thins by the volcano weight that V6v writes (§10.12).</li>
+  <li>Sea volcanoes (DEC-301, §10.12), as rows of the feature framework:
+    <ul class="tight">
+      <li>hot-spot island chains (from an active island down to an atoll and a guyot);</li>
+      <li>seamounts and crater islands;</li>
+      <li>the mid-ocean ridge with hydrothermal vents;</li>
+      <li>black sand and a sulfide voxel from the voxel sub session.</li>
+    </ul>
+    Lone granite boulders on the surface (glacial erratics) join the boulder flora (§10.10).</li>
   <li>Tests: the flora anchor and the ring search; the ocean boxes cover the ocean bands without gaps and the layout validator accepts their neighbours; a tree on a chunk border is identical from both sides with caves on (W2-FLO-05). Ported: <code>FloraChunkTests</code>. DEC-72's caves-off fixture is checked again.</li>
   <li>Measurements: the benchmark fixture against 10 ms, per chunk class and as the mean (DEC-147, DEC-235).</li>
   <li>Gate: at most 10 ms per chunk on the fixture's mean (DEC-147, DEC-235); the owner signs off in a world tour.</li>
@@ -1246,7 +1614,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <div class="phase">
 <h4>V6c · Cave biomes (§6, §10, §11)</h4>
 <ul class="tight">
-  <li>Work (DEC-263): cave biomes chosen below the surface with the depth parameter D (§4.1) and the boxes' depth interval (§6.1), Earth-like only (DEC-189): wet mossy caves (high F) and dripstone caves (karst); no fantasy caves. The chunk stores a cave biome per 3D cell next to the column biome (W2-BIO-01 keeps the column biome), and the tint map, the water tint and the fog read it underground. The surface rules get floor and ceiling conditions for cave walls; cave-floor flora (moss, hanging plants) and dripstone are new voxels after the Kenney style. Needs V6a's caves and V6b's flora pass.</li>
+  <li>Work (DEC-263): cave biomes chosen below the surface with the depth parameter D (§4.1) and the boxes' depth interval (§6.1), Earth-like only (DEC-189). Five cave biomes (DEC-293): stone (the default), mossy (high F), karst and dripstone, ice, and volcanic. Sparse glow-worm threads, an emissive Earth-like light, hang in mossy caves only. Dripstone columns stand in karst caves. Karst follows the strata's limestone and the old-sea province, and volcanic caves follow V6v's lava tubes and the volcanic province (§10.11). No fantasy caves. The chunk stores a cave biome per 3D cell next to the column biome (W2-BIO-01 keeps the column biome), and the tint map, the water tint and the fog read it underground. The surface rules get floor and ceiling conditions for cave walls; cave-floor flora (moss, hanging plants) and dripstone are new voxels after the Kenney style. Needs V6a's caves and V6b's flora pass.</li>
   <li>Tests: the cave biome is a pure function of position (bit-equal on chunk borders); depth 0 gives the column biome; cave rules touch only voxels next to carved air; cave flora only on cave floors and ceilings.</li>
   <li>Measurements: the cost of the 3D biome lookup and the cave rules per chunk class; memory of the 3D biome store; mesh, collider and GPU pool (W2-PERF-03).</li>
   <li>Gate: at most 10 ms per chunk on the fixture's mean with the cave biomes on (DEC-147, DEC-235); the owner signs off in a world tour of the caves.</li>
@@ -1266,7 +1634,19 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <h4>V8 · Optional</h4>
 <ul class="tight">
   <li>Distant terrain may move forward as its own phase if the H2 tour shows the pop-in of tall ranges at the draw edge (DEC-226).</li>
-  <li>Aquifers (DEC-135), flora under overhangs, pillars in caverns, thin passages on in the shipped graph, a cache of P1 and P2 tiles shared by neighbouring chunks (W2-ARC-05), distant terrain drawn from <code>preliminary_surface</code>, and islands in the open sea.</li>
+  <li>Flora under overhangs, a cache of P1 and P2 tiles shared by neighbouring chunks (W2-ARC-05), distant terrain drawn from <code>preliminary_surface</code>, and islands in the open sea. Aquifers, pillars and thin passages moved to V6a2 (DEC-287, DEC-289, DEC-291, DEC-308).</li>
+  <li>Geology ideas (DEC-302, DEC-306):
+    <ul class="tight">
+      <li>ore stories: kimberlite pipes, placer gold and tin, gossan;</li>
+      <li>sinkholes and kettle lakes;</li>
+      <li>fossil skeletons and amber;</li>
+      <li>an impact crater;</li>
+      <li>hoodoos, arches and mesas;</li>
+      <li>glacial valleys and fjords;</li>
+      <li>river terraces;</li>
+      <li>lava plateaus, lava fields and fire-and-ice volcanoes.</li>
+    </ul>
+  </li>
   <li>Each item is offered to the owner as its own decision.</li>
 </ul>
 </div>
@@ -1307,7 +1687,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
   <li><strong>Ask first.</strong> Before every benchmark, timing or build batch the agent asks the owner, so the Editor can be focused: an unfocused Editor reads 15–40 % slow. The agent says at once when the batch is done.</li>
   <li><strong>One Editor at a time</strong> on this machine. The agent checks which project the open Editor has before timing.</li>
   <li><strong>ABBA order:</strong> A, B, B, A with medians, so drift cancels. Frame runs report p95, p99, max and the frames over 8.33 ms (DEC-104).</li>
-  <li><strong>Benchmark fixture</strong> (DEC-147, built in V2): a fixed test world under <code>Tests/</code> (graph, boxes, rule lists, cave and ore rules) that does not move with tuning, and a fixed list of chunks by class: ocean, coast, lowland, massif, cavern mask open, lava mask open. H2 adds a tall-massif class (peaks about y 320) and a coastal-cliff class, so the 10 ms gate sees the taller terrain (DEC-227). Everything is on: caverns, tunnels, lava, ores, bedrock, flora and DistanceBlend. The row reports each class and the mean; the budget of 10 ms (DEC-235) binds the mean. As built in V2: the frozen graph is <code>Tests/Fixtures/DensityFixture/NoiseGraph.json</code> (the start graph before the massif re-tune), seed 1337, water level 124. The class lists (<code>DensityFixture.cs</code>) hold eight chunks each, the nearest to the origin on a grid of every 8th chunk, classed by the preliminary surface at their 9 × 9 corner columns: ocean lies wholly 12 blocks or more under the water, a coast crosses the water level, a lowland stays 2 to 26 blocks above it, and a massif reaches y 190. Later phases add the cavern and lava classes. The voxel hash (W2-ID-05) and the work counters (W2-TST-05) run on these lists, so tuning the shipped graph moves neither.</li>
+  <li><strong>Benchmark fixture</strong> (DEC-147, built in V2): a fixed test world under <code>Tests/</code> (graph, boxes, rule lists, cave and ore rules) that does not move with tuning, and a fixed list of chunks by class: ocean, coast, lowland, massif, cavern mask open, lava mask open (from V6a2 step 1: lava floor; from step 3 also flooded aquifer, as the pockets and the masks go; V6v adds a volcano class). H2 adds a tall-massif class (peaks about y 320) and a coastal-cliff class, so the 10 ms gate sees the taller terrain (DEC-227). Everything is on: caverns, tunnels, lava, ores, bedrock, flora and DistanceBlend. The row reports each class and the mean; the budget of 10 ms (DEC-235) binds the mean. As built in V2: the frozen graph is <code>Tests/Fixtures/DensityFixture/NoiseGraph.json</code> (the start graph before the massif re-tune), seed 1337, water level 124. The class lists (<code>DensityFixture.cs</code>) hold eight chunks each, the nearest to the origin on a grid of every 8th chunk, classed by the preliminary surface at their 9 × 9 corner columns: ocean lies wholly 12 blocks or more under the water, a coast crosses the water level, a lowland stays 2 to 26 blocks above it, and a massif reaches y 190. Later phases add the cavern and lava classes. The voxel hash (W2-ID-05) and the work counters (W2-TST-05) run on these lists, so tuning the shipped graph moves neither.</li>
   <li><strong>v1 reference:</strong> <code>ChunkJob_Run_Caves_MsPerChunk</code>, the v1 row with the shipped caves, lava, ores and bedrock: 6.33 ms with caves on and 4.82 ms with caves off (baseline of 2026-11-19, Unity 6000.3.28f1). The old reference row (<code>ChunkJob.Run</code> Terrain-first, DistanceBlend, flora, caves on: 5.75 ms on master on 2026-11-21) runs a placeholder world without lava, ores or bedrock. Timings from older Editor versions are not comparable.</li>
   <li><strong>Hot loops:</strong> extra code in one pass once slowed it by 35 % (<code>PrepareChunkMaps</code>), so every change to a pass is measured on its own.</li>
 </ul>
@@ -1321,7 +1701,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <!-- ============================================================ -->
 <div class="part" id="partC"><span>Part C</span> Decisions</div>
 
-<h2 id="s18">18 · Owner decisions (DEC-125…263)</h2>
+<h2 id="s18">18 · Owner decisions (DEC-125…319)</h2>
 <h3 id="s18-1">18.1 Design picks (DEC-125…138)</h3>
 <p>The owner picked these on 2026-11-21 from option questions with the agent's recommendation first. They are binding for v2. Six picks differ from the recommendation: DEC-125, 126, 128, 129, 134 and 137. Costs are estimates per chunk on the benchmark row; §2.4 has the current plan.</p>
 <table>
@@ -1555,14 +1935,95 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 </tbody>
 </table>
 
+<h3 id="s18-13">18.13 Picks in V6a (DEC-264…283)</h3>
+<p>Before the build on 2026-11-28 the owner answered three questions (DEC-264…266; DEC-266 not as recommended). During the build the owner picked the tunnel option and the cover (DEC-267, DEC-268), judged the halls in two tours (DEC-269, DEC-270), took points from the Minecraft cave and ore research (DEC-271, DEC-275…280) and chose the halls and the cave density from candidates side by side (DEC-273, DEC-274). The look check of the ores brought DEC-281 and DEC-282; a second crowding round brought DEC-283.</p>
+<table>
+<thead><tr><th>DEC</th><th>Question</th><th>Options (recommendation first)</th><th>Owner's pick</th><th>Changes · where</th></tr></thead>
+<tbody>
+<tr><td>DEC-264</td><td>How the rock types (granite, diorite, andesite, marble) meet the per-column face rules once they are 3D deposits (DEC-191)</td><td>Deposits replace the face rules (recommended); both side by side</td><td><strong>Deposits replace the face rules</strong></td><td>The steep and alpine faces lose their <code>rock_kind</code> and andesite picks and show plain <code>@rock</code>; the Mountain's dark rock stays. Granite, diorite, andesite and marble come only from the deposit blobs, underground and in faces. §8, §10.6</td></tr>
+<tr><td>DEC-265</td><td>Ore heights in the 512-high world</td><td>Minecraft-like: v1's ranges moved with the sea, coal and iron with a second band into the mountains (recommended); v1's ranges as they are</td><td><strong>Minecraft-like</strong>; after the Minecraft research (DEC-271) <strong>Minecraft's rows + 64</strong></td><td>Every ore follows a Minecraft row moved up by 64 (Minecraft's y −64 is our y 0), with its uniform or triangle profile and its air-exposure discard. §10.6</td></tr>
+<tr><td>DEC-266</td><td>Halls under high ground: the cavern band ended at y 93, so tall massifs had none</td><td>Keep the band (recommended); let the band's top follow the terrain on land</td><td><strong>Halls in high ground too</strong> (not the recommendation)</td><td>On land above the sea (<code>cave_land</code>, surface 127…135) the band's top is <code>max(93, preliminary_surface − Δdown − 8)</code>, so halls lie 40…120 under the surface on massifs as well. §10.2</td></tr>
+<tr><td>DEC-267</td><td>The tunnel option (DEC-143, DEC-151), from the tunnel option report</td><td>O3: a and b interpolated separately on cells 8 high, <code>abs</code> and <code>max</code> per voxel (recommended); O1 radius 4 on 4 × 8 × 4; O2 own lattice 4 high</td><td><strong>O3</strong></td><td>Every tunnel and noodle term interpolates its two noises under their own markers (cells 8 high) and folds them per voxel. §10.3</td></tr>
+<tr><td>DEC-268</td><td>Tunnels broke the ground everywhere (259 mouths per km²)</td><td>Tunnels under the caverns' cover, a few slip through (recommended); cover everywhere; no cover</td><td><strong>Cover, a few slip through</strong></td><td>Tunnels taper out 8 blocks under the caverns' roof; a slip mask (simplex2 wavelength 128, smoothstep 0.62…0.72, 10.7 % of the land with the entrances) and the entrance mask (smoothstep 0.75…0.85, 3.3 %) lift the roof to 8 above the surface: 46 mouths per km². §10.3</td></tr>
+<tr><td>DEC-269</td><td>Hall size, owner's look in the first cave tour</td><td>Bigger (owner, twice)</td><td><strong>Bigger twice</strong></td><td>The hall noises are 1.44 × wider and 1.2 × taller (cavern 138 × 58, detail 41 × 17, warp 92 × 38 by 29 blocks). §10.2</td></tr>
+<tr><td>DEC-270</td><td>Pillars in the halls (tried as 2D and as 3D columns)</td><td>Keep them; remove them</td><td><strong>Removed</strong>: the owner found them unnatural</td><td>No pillar term; §10.2 keeps the note that a mod can add one.</td></tr>
+<tr><td>DEC-271</td><td>What to take from the Minecraft cave research (note v6a-mc-cave-research.md) into V6a</td><td>Each point on its own, with candidates for the look</td><td><strong>Layered halls with finer detail, rough tunnels with a regional scale, the water barrier, dirt and gravel blobs, noodle passages, the deep slate layer with deep ores, Minecraft's ore distribution</strong></td><td>Built in V6a: §10.2…10.7. Clay waits for V6c (DEC-280).</td></tr>
+<tr><td>DEC-272</td><td>Water walls next to caves (DEC-140): about 2,440 per km² before the barrier</td><td>A barrier: no carving within <code>CaveWaterMargin</code> 4 under water-covered ground, and a sea rule that floods carved air the sea reaches within 4 and walls it with 4 of rock (recommended); count and accept</td><td><strong>The barrier</strong></td><td>Solid class 4 (flooded) is water; walls 2,440 → 0 per km² on the report. §10.1, §9.1</td></tr>
+<tr><td>DEC-273</td><td>Hall candidates A / B / C side by side in the tour (detail only / one layer, k 1 / layers, k 3)</td><td>B (recommended); A; C</td><td><strong>B, mild layering, everywhere</strong></td><td><code>cave_hall</code> = hall_base + 0.13 − cave_layer² (cave_layer simplex3 256 × 32), interpolated on cells 4 high. §10.2</td></tr>
+<tr><td>DEC-274</td><td>The owner: the underground has got too crowded, tunnels and noodles both kept</td><td>Fewer noodles and fewer small tunnels (both recommended); a lower tunnel radius; fewer halls</td><td><strong>Fewer noodles, fewer small tunnels</strong></td><td>Noodles only where their toggle lies below its 25 % quantile (−0.32), about a quarter of the underground; the small tunnels' wavelength 40 → 57 (× √2), which halves their count, with the cut scaled by 40 / 57 so they keep their width. Replaced by DEC-283: no small tunnels, noodles by cave region. §10.3</td></tr>
+<tr><td>DEC-275</td><td>Which Minecraft ore each of ours follows, and how many (ore research Q1, Q2)</td><td>A fixed mapping onto Minecraft's rows, Minecraft's counts (recommended); half the counts; today's totals</td><td><strong>Earth-like Minecraft set</strong>: Coal = coal, IronBrown = iron, IronGreen → copper, new Lapis, Ruby takes redstone's row, Gold, Diamond, Emerald = the mountain emerald, Silver its own gold-like row; plus <strong>Tin, Sapphire and Rock salt</strong>; <strong>Minecraft's counts</strong></td><td>The ore list of §10.6 and new voxels (stone and deep slate variants). §10.6</td></tr>
+<tr><td>DEC-276</td><td>Ore shape, hosts and the gem ores (ore research Q3, Q5, Q6)</td><td>Minecraft blobs; stone + deposits + deep variants; a biome filter for the gems (all recommended)</td><td><strong>All as recommended</strong></td><td>Minecraft's blob (an ellipsoid chain) with its sizes; ores in stone and the deposits, the deep variant in deep slate and tuff. With the owner's mapping (DEC-275) the biome filter keeps emerald and sapphire in the Mountain, the extra gold band in the Badlands and rock salt in the Desert and Badlands; ruby follows redstone's row everywhere. §10.6</td></tr>
+<tr><td>DEC-277</td><td>Rock deposits by height (ore research Q4)</td><td>Minecraft's lower band plus a thin rate to the top for the faces (recommended); Minecraft's profile only; even 3…384</td><td><strong>Minecraft's profile only</strong> (not the recommendation)</td><td>Dense at y 64…124, rare at 128…192, none above; tuff below 64. §10.6</td></tr>
+<tr><td>DEC-278</td><td>Large ore veins (ore research Q7)</td><td>In V6a without raw-ore blocks (recommended); with raw-ore blocks; later</td><td><strong>V6a, without raw blocks</strong></td><td>Copper with granite filler (y 64…114) and iron with tuff filler (y 4…56), Minecraft's vein noises on the 4 × 8 × 4 lattice. §10.6</td></tr>
+<tr><td>DEC-279</td><td>Geodes (ore research Q8; the owner asked why only amethyst)</td><td>With V6c (recommended); in V6a; never. In the tour: Minecraft's rarity (recommended) or more often</td><td><strong>In V6a, several crystals</strong> (not the recommendation); in the tour <strong>Minecraft's rarity</strong></td><td>Amethyst, quartz, citrine and celestine in a calcite and basalt shell, about one geode per 24 chunks (<code>GeodeChance</code> 0.167 per 32 × 32 cell). §10.6</td></tr>
+<tr><td>DEC-280</td><td>Disks under water and clay underground (ore research Q9, Q10)</td><td>Disks in V6b, clay with V6c's wet caves (both recommended)</td><td><strong>As recommended</strong></td><td>Not in V6a: disks go to V6b (river and ocean floors), clay blobs to V6c.</td></tr>
+<tr><td>DEC-281</td><td>The owner: the deep slate does not look good, the colour above all (it read teal), and its texture should differ from stone</td><td>Candidates on a sheet</td><td><strong>Neutral dark grey on the greystone tile with light and dark speckles</strong></td><td><code>make_tiles.py</code>: deep slate and its twelve ore variants on the greystone tile, hue neutral (saturation 0.04, value 0.54). §10.6</td></tr>
+<tr><td>DEC-282</td><td>The owner: lava lies against water (lava pockets under the seabed)</td><td>Replace that boundary with obsidian (owner); in the look check: the lava side first, then the water side (owner)</td><td><strong>Obsidian on the water side</strong>: the lava stays</td><td>New voxel <code>std:Obsidian</code>; the first P6 pass turns every water voxel with lava on one of its six sides into obsidian (AD-56). §10.4</td></tr>
+<tr><td>DEC-283</td><td>The owner after DEC-274: still too crowded; try no small tunnels and keep the noodles, or a better idea. In-game x-ray shots of four candidates (today; A no small tunnels; C cave regions; D cave regions with the noodle toggle)</td><td>D (recommended after the shots); C; A</td><td><strong>D: cave regions, sparser noodles</strong></td><td>No small tunnels; <code>cave_region</code> (simplex2, wavelength 512) splits the underground into tunnel land, noodle land with the toggle at its median (about half of it) and quiet rock with halls only. §10.3</td></tr>
+</tbody>
+</table>
+
+<h3 id="s18-14">18.14 Plan after V6a: own cave design, strata and volcanoes (DEC-284…306)</h3>
+<p>On 2026-11-28 the owner asked for a cave design of v2's own, based on the Minecraft research. It is written in note <code>cave-design-own.md</code> (worldgen-v2-2026-11-21), §1…11. The owner then asked for rock layers with history per biome (§13), volcanoes, sea volcanoes and related features (§14), and improvements to the plan (§15), and answered each question as options.</p>
+<p>The cave picks were made before the owner's re-tune of ce63b9e and 3a57cb6. The clashes were shown to the owner one by one, and DEC-285…290 record those answers.</p>
+<table>
+<thead><tr><th>DEC</th><th>Question</th><th>Options (recommendation first)</th><th>Owner's pick</th><th>Changes · where</th></tr></thead>
+<tbody>
+<tr><td>DEC-284</td><td>Base of the own cave design</td><td>A fresh branch that replaces the V6a terms (recommended); grow V6a step by step</td><td><strong>Grow V6a</strong> (not the recommendation)</td><td>The seven steps of the box at the top of §10. The cave pass, O3, the cave report, <code>locate cave</code>, the deep slate with its deep ore variants, the ores and the deposits stay. §10, §16 V6a</td></tr>
+<tr><td>DEC-285</td><td>Halls: the design's layered multi-octave halls without a band, against the branch's smoother halls (3a57cb6) with the band of DEC-266</td><td>The branch's halls stand (recommended); the design's halls</td><td><strong>Branch halls stand</strong></td><td>The band, DEC-266, DEC-273 and 3a57cb6 stay. The design pick "layered, everywhere" is replaced. §10.2</td></tr>
+<tr><td>DEC-286</td><td>Tunnels: the design's two families with rough walls and level galleries, against tunnels off since ce63b9e</td><td>Off during the re-tune, re-added in tours (recommended); the pick; off for good</td><td><strong>The pick: tunnels back</strong> (not the recommendation)</td><td>Two tunnel families with rough walls, plus 2D level galleries, on O3. The cave regions of DEC-283 may stay as the family split, a tour value. §10.3</td></tr>
+<tr><td>DEC-287</td><td>Noodles: the design's "on everywhere", against off since ce63b9e (and noodle land, DEC-283)</td><td>Off, retry later (recommended); on everywhere; off for good</td><td><strong>On everywhere</strong> (not the recommendation)</td><td>Noodles everywhere, without the noodle-land gate. They are the first cost lever (§16 V6a gate). §10.3</td></tr>
+<tr><td>DEC-288</td><td>Lava: the design's y ≤ 10 without pockets, against the pockets and y ≤ 5 (DEC-77)</td><td>Pockets now, switch at the aquifer step (recommended); y ≤ 10 now; pockets for good</td><td><strong>y ≤ 10 now</strong> (not the recommendation)</td><td>Changes DEC-77, AD-02 and W2-FLD-03: carved voxels at y ≤ 10 are lava, and the lava pockets and their mask go. Lava lakes higher up come from aquifer lava cells (§10.8). §9.1, §10.4</td></tr>
+<tr><td>DEC-289</td><td>Pillars: the design's MC thin pillars as a try, against DEC-270 (removed as unnatural)</td><td>Dripstone columns only (recommended); try thin pillars</td><td><strong>Try thin pillars</strong> (not the recommendation)</td><td>A tour try of Minecraft's thin pillars in the halls, next to V6c's dripstone columns. DEC-270 is reopened for that try. §10.2</td></tr>
+<tr><td>DEC-290</td><td>Mouths and cover once tunnels return</td><td>Cover by terrain density and an entrance noise, the masks go (recommended); keep DEC-268</td><td><strong>Density cover</strong></td><td>Replaces DEC-268's slip and entrance masks and the <code>preliminary_surface</code> cover. It is right under cliffs and overhangs. §10.2, §10.3</td></tr>
+<tr><td>DEC-291</td><td>Aquifers</td><td>A V6a step after the tunnels (recommended); back to V8</td><td><strong>A V6a step</strong></td><td>Changes DEC-135. Aquifer cells, barriers and a seal replace <code>CaveWaterMargin</code> and DEC-272. §9.1, §10.8</td></tr>
+<tr><td>DEC-292</td><td>Carvers</td><td>Canyons only (recommended); canyons and worm caves; none</td><td><strong>Canyons only</strong></td><td>One canyon carver, as the last V6a step. §10.9</td></tr>
+<tr><td>DEC-293</td><td>Cave biomes: five with glow-worms, against V6c's mossy and dripstone</td><td>Five + glow-worm threads (recommended); two</td><td><strong>Five + glow-worms</strong></td><td>Stone, mossy, karst, ice and volcanic, with sparse glow-worm threads in mossy caves only. Changes DEC-263's V6c scope. §16 V6c</td></tr>
+<tr><td>DEC-294</td><td>Deep stone</td><td>Slate as a second host (recommended); deep ore variants; none</td><td><strong>Deep ore variants</strong> (not the recommendation)</td><td>As built in V6a (DEC-271, AD-60). No change. §10.6</td></tr>
+<tr><td>DEC-295</td><td>Where the deep rock history comes from</td><td>A slow province noise that ignores the climate (recommended); today's climate only</td><td><strong>Province noise</strong></td><td>Four provinces (shield, old sea, volcanic, folded) at about 3 km, crossing biome borders. §10.10</td></tr>
+<tr><td>DEC-296</td><td>Badlands layers</td><td>Thick, tilted, discontinuous bands, judged in a tour (recommended); clay lenses only</td><td><strong>Thick tilted bands</strong></td><td>The one place where bands may show on gentle ground. The tour judges the ring look. §10.10</td></tr>
+<tr><td>DEC-297</td><td>New voxels for the strata</td><td>Reuse first (recommended); a full new set; none</td><td><strong>A full new set</strong> (not the recommendation)</td><td>Limestone, Gypsum, Laterite, Fossil shells and Petrified wood, from the voxel sub session. Strata scope: the whole shortlist of the note (§13.6, items 1…8), as a V6a step after the deep slate. §10.10</td></tr>
+<tr><td>DEC-298</td><td>Land volcanoes: rarity, types, surface lava, phase</td><td>About 1 per 4 × 4 km (recommended), very rare, common; strato + caldera + cinder (recommended), strato only; crater lake + channels (recommended), crater only, none; after the strata in V6a (recommended), own phase V6v, with V6b</td><td><strong>Very rare</strong> (about 1 per 10 × 10 km); <strong>strato + caldera + cinder</strong>; <strong>crater lake + channels</strong>; <strong>own phase V6v</strong></td><td>V6v after V6a, before V6c. §10.12, §16 V6v</td></tr>
+<tr><td>DEC-299</td><td>How a volcano is shaped</td><td>A per-chunk feature list and a <code>feature_volcano</code> graph node (recommended); a post-pass that raises columns</td><td><strong>Feature list + node</strong></td><td>Caves, cover, snow, surface rules and flora follow the cone. W2-ID-02 holds (only <code>sqrt</code>). §10.12</td></tr>
+<tr><td>DEC-300</td><td>New voxels for volcanoes</td><td>Ash or Pumice and Sulfur (recommended); stand-ins only</td><td><strong>Ash/Pumice + Sulfur</strong></td><td>With V6v; black sand and a sulfide voxel with V6b's sea volcanoes. §10.12</td></tr>
+<tr><td>DEC-301</td><td>Sea volcanoes and the deep sea</td><td>Hot-spot chains, seamounts, crater islands and the ridge with vents, in V6b (recommended); islands only in V6b; now; later</td><td><strong>All of them, in V6b</strong></td><td>Rows of the feature framework. §10.12, §16 V6b</td></tr>
+<tr><td>DEC-302</td><td>Land relatives of volcanoes</td><td>Plugs, maars and geothermal fields (recommended); all; none</td><td><strong>Plugs, maars, geothermal fields</strong></td><td>In V6v. Lava plateaus, lava fields and fire-and-ice go to V8's ideas. §10.12</td></tr>
+<tr><td>DEC-303</td><td>Shared geology layer and feature framework</td><td>Both in the V6a strata step (recommended); per feature as needed</td><td><strong>Both in the V6a strata step</strong></td><td>V6v and V6b only add rows, and V6c's cave biomes read the geology layer. §10.11</td></tr>
+<tr><td>DEC-304</td><td>Local lakes</td><td>One <code>local_fluid</code> output in V6v (recommended); rules per feature</td><td><strong><code>local_fluid</code> in V6v</strong></td><td>A level plus water or lava per column, read by the fill rule like the sea level. §9.1, §10.12</td></tr>
+<tr><td>DEC-305</td><td>Geology tools</td><td>Rock cross-section, feature overlay and report rows (recommended); report rows only</td><td><strong>All three</strong>, with the strata step</td><td>§10.11, §13</td></tr>
+<tr><td>DEC-306</td><td>Which further history ideas join the plan</td><td>Faults + unconformity; ore stories; sinkholes + kettle lakes; fossils (all recommended, several allowed)</td><td><strong>Faults + unconformity</strong> only</td><td>Faults and unconformities in the strata step. The other ideas go to V8. §10.10, §16 V8</td></tr>
+</tbody>
+</table>
+
+<h3 id="s18-15">18.15 Answers to the plan review (DEC-307…319)</h3>
+<p>On 2026-11-28 a review session checked v1.14's plan (note <code>plan-review-v6-2026-11-28.md</code>). The owner asked for the simple findings to be fixed directly and the design questions to be put as options. The fixes are in §2, §9, §10.8…10.14, §15, §16 and AD-61…73; the answers follow.</p>
+<table>
+<thead><tr><th>DEC</th><th>Question</th><th>Options (recommendation first)</th><th>Owner's pick</th><th>Changes · where</th></tr></thead>
+<tbody>
+<tr><td>DEC-307</td><td>Halls under the density cover (DEC-290 removes their mask and cover)</td><td>Halls keep band, mask and preliminary cover (recommended); halls switch too</td><td><strong>Halls switch too</strong> (not the recommendation)</td><td>Every cave term, the halls included, sits under the density cover and the entrance noise. The hall tour runs again at V6a2 step 2. Changes W2-CAV-03 and W2-CAV-08. §10.2, §10.13</td></tr>
+<tr><td>DEC-308</td><td>Step order and PR split</td><td>Close V6a as built; V6a2 caves (lava first, tunnels and cover as one step); V6g geology (recommended); one V6a PR as written</td><td><strong>Close V6a, V6a2 + V6g</strong></td><td>V6a closes after its owed cave timing. V6a2: lava, tunnels + cover, aquifers + seal, canyons. V6g: the geology layer, framework, tools and strata, beside V6a2. The box at the top of §10, §16</td></tr>
+<tr><td>DEC-309</td><td>Cost levers, with the first (noodles on cells 8 high) already spent</td><td>Noodle region gate, one tunnel family, galleries in tunnel land (recommended); a coarser noodle lattice; accept more than 2.0 ms</td><td><strong>Own answer:</strong> optimise without changing the look first; the budget may rise to 3 ms</td><td>The caves gate is 3.0 ms on the fixture mean. Look-preserving optimisations come first; levers that change the look go to the owner as options. §2.4, §10.13, §16 V6a2</td></tr>
+<tr><td>DEC-310</td><td>Galleries everywhere run about every 100 blocks; gate them?</td><td>Tunnel land only (recommended); everywhere</td><td><strong>Tunnel land only</strong></td><td>Galleries read the <code>cave_region</code> gate of DEC-283. §10.13</td></tr>
+<tr><td>DEC-311</td><td>The seal across chunk borders</td><td>A lazy halo where the neighbour's aquifer says fluid (recommended); a full halo (+49 % cave corners); chunk-local, count leftovers</td><td><strong>Lazy halo</strong></td><td>§10.8</td></tr>
+<tr><td>DEC-312</td><td>Strata against the surface rules</td><td>Strata replace the rock host on cliffs too, never soil, sand or snow (recommended); surface rules win at the top</td><td><strong>Strata on cliffs too</strong></td><td>§10.10</td></tr>
+<tr><td>DEC-313</td><td>Two band systems in the Badlands</td><td>The P6 strata replace the period-7 surface-rule bands (recommended); keep both</td><td><strong>Strata replace them</strong></td><td>The period-7 block of <code>SurfaceRules.json</code> and the <code>StrataPalette</code> go at the strata step. §10.10, §16 V6g</td></tr>
+<tr><td>DEC-314</td><td>A volcano on a tall massif becomes a mesa at the soft knee</td><td>Cap the cone at 330 before the knee (recommended); accept the mesa; the cone after the spline with its own clamp</td><td><strong>Cap at 330</strong></td><td><code>min(h, 330 − base)</code> in the offset before the spline; bases at or below 250 preferred. §10.12</td></tr>
+<tr><td>DEC-315</td><td>Volcano rarity: "1 per 10 × 10 km of volcanic mountain ground" gives one per 4,000…8,000 km²</td><td>1 per 100 km² of world (recommended); as written with a locate range of 100 km</td><td><strong>1 per 100 km² of world</strong></td><td>Nearest about 5…10 km away; <code>locate</code> keeps its 20 km. Refines DEC-298. §10.12</td></tr>
+<tr><td>DEC-316</td><td><code>local_fluid</code> cannot hold a crater lake and a magma chamber in one column</td><td>Terrain air only, chambers as feature-forced aquifer lava (recommended); two levels per column</td><td><strong>Terrain air only</strong></td><td>Refines DEC-304. Changes W2-FLD-01 and §9.2. §9.1, §10.12</td></tr>
+<tr><td>DEC-317</td><td>Canyon width</td><td>A radius up to about 6, Minecraft-like (recommended); 1.5…3 as written</td><td><strong>Radius up to ~6</strong></td><td>Replay radius 5 chunks. §10.9</td></tr>
+<tr><td>DEC-318</td><td>Fault scarps change the surface, which P6 cannot do</td><td>The scarp in the graph with a region gate (recommended); a datum jump only</td><td><strong>Scarp in the graph, gated</strong></td><td>A P1 term gated to about 10 % of the land. §10.10, §10.11</td></tr>
+<tr><td>DEC-319</td><td>V6a's close waits for its cave timing (DEC-308), but V6a2 rewrites the caves</td><td>Measure first, then merge; merge without the timing</td><td><strong>Merge without the timing</strong></td><td>Owner 2026-11-28: "It makes no sense to measure now as it will be rewritten next." V6a merges once EditMode and PlayMode are green; the caves row in §2.4 stays the plan's 1.0 ms until V6a2 measures the new caves against DEC-309's 3.0 ms. Replaces the timing part of DEC-308. §2.4, §16</td></tr>
+</tbody>
+</table>
+
 <!-- ============================================================ -->
-<h2 id="s19">19 · Agent defaults (AD-01…55)</h2>
+<h2 id="s19">19 · Agent defaults (AD-01…73)</h2>
 <p>The owner's decisions leave these points open. The agent filled them with the defaults below; they stand unless the owner changes them while reviewing this spec (V0). Values are start values (§0). On 2026-11-21 the owner confirmed AD-03, AD-06, AD-14 and AD-15 and changed AD-12 and AD-20 (DEC-139…144); AD-26 follows from DEC-139. After the design review, DEC-155 changed AD-06 and DEC-157 changed AD-09; AD-12, AD-13, AD-15 and AD-17 got corrected values, and AD-27…30 are new. V4 added AD-31…36, and DEC-175 changed AD-12.</p>
 <table>
 <thead><tr><th>AD</th><th>Default</th><th>Why</th><th>Where</th></tr></thead>
 <tbody>
 <tr><td>AD-01</td><td>One fluid rule classifies every voxel from its terrain and cave density and its height.</td><td>Keeps the fill a pure function per voxel.</td><td>§9.1</td></tr>
-<tr><td>AD-02</td><td>Every carved voxel at y ≤ 5 is lava, in every column; the lava mask only shapes the pockets above.</td><td>DEC-77 holds.</td><td>§9.1, §10.4</td></tr>
+<tr><td>AD-02</td><td>Every carved voxel at y ≤ 5 is lava, in every column; the lava mask only shapes the pockets above.</td><td>DEC-77 holds. <strong>Changed by DEC-288</strong> (planned): y ≤ 10, no pockets.</td><td>§9.1, §10.4</td></tr>
 <tr><td>AD-03</td><td>Water is never carved; caves carve solid terrain only. <code>CaveWaterMargin</code> defaults to 0.</td><td>DEC-78 holds; the margin is the lever if water walls look bad. Confirmed by DEC-140.</td><td>§9.1, §10</td></tr>
 <tr><td>AD-04</td><td>Continentalness no longer bends temperature and humidity: the parameters are independent noises.</td><td>Boxes stay easy to read; the graph can add a coupling again.</td><td>§4</td></tr>
 <tr><td>AD-05</td><td>Every parameter lies in [−1, 1]; v1 values in [0, 1] convert by 2v − 1.</td><td>One range for all six parameters.</td><td>§4</td></tr>
@@ -1615,7 +2076,25 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <tr><td>AD-53</td><td>The fixture's new classes (DEC-227): a coast chunk is a coastal cliff when its highest preliminary surface lies 40 blocks or more above the water (<code>CliffRise</code>); a chunk is a tall massif when it reaches y 270 (<code>TallMassifTop</code>).</td><td>Both pick 8 chunks each in the fixture world on the H2 graph and cost noticeably more corners than the plain massif.</td><td>§17.2, H2</td></tr>
 <tr><td>AD-54</td><td>Tests of the v2 terrain run with the shipped sea (<code>DensityFixture.UseShippedSea</code>, 127); test configs built from v1 settings keep 124 (AD-39).</td><td>v1's tests and hashes stay put until v1 is deleted; v2's tests see the sea the game uses.</td><td>§5.7, H2</td></tr>
 <tr><td>AD-55</td><td>The goal run keeps its flight height 245 in H2 (<code>GoalRunRig.FlightHeight</code>); AD-41 asked for a flight above the peaks.</td><td>On the rig's path (x −64…4000, z ±96, seed 1337) the highest top is y 240, so 245 already flies above the peaks there, and the numbers stay comparable with H1 and master.</td><td>§17.5, H2</td></tr>
+<tr><td>AD-56</td><td>Obsidian looks at the six neighbours inside the chunk only; water with lava across a chunk border stays water.</td><td>The pass needs no neighbour chunks. Lava lies at y ≤ 5 under flooded caves, so nearly every boundary is a lava top under water inside one column.</td><td>§10.4, V6a</td></tr>
+<tr><td>AD-57</td><td>The large veins' toggle and ridge noises are interpolated on the terrain lattice (4 × 8 × 4), and a cell whose corners all lie below the toggle threshold is skipped; the thresholds, solidness, richness and edge fade are Minecraft's.</td><td>Minecraft samples them per block; the lattice keeps the vein pass inside its 0.3 ms row.</td><td>§10.6, V6a</td></tr>
+<tr><td>AD-58</td><td>Geodes sit on a 32 × 32 cell grid with one hashed roll per cell (<code>GeodeChance</code>), the origin at y 6…60, a reach of 16 blocks; a hollow voxel next to water becomes crystal.</td><td>A cell of four chunks with chance 0.167 gives Minecraft's one geode per 24 chunks; the crystal seal keeps water out of the hollow.</td><td>§10.6, V6a</td></tr>
+<tr><td>AD-59</td><td>The large veins' y ranges are Minecraft's + 64: copper y 64…114, iron y 4…56.</td><td>As the ore rows (DEC-265).</td><td>§10.6, V6a</td></tr>
+<tr><td>AD-60</td><td>The deep slate layer blends from y 72 (none) to y 64 (all), per voxel by a 3D hash; ores there use their deep variant.</td><td>Minecraft's deep slate fades over y 0…8, which is our y 64…72.</td><td>§10.6, V6a</td></tr>
 <tr><td>AD-30</td><td>The compiler does no float arithmetic in managed code: constant folding, spline tangents and interval bounds run through the Burst interpreter, and every bound except a constant's is widened by a margin of 1e-4 · max(1, m), m the larger magnitude of its ends (relative since V1, §3.4), as v1's <code>SkipMargin</code>.</td><td>Managed code and Burst may round differently; folding in Burst gives the Editor and a player the same bits.</td><td>§3.4, §15</td></tr>
+<tr><td>AD-61</td><td>The aquifer noises and the cells' surface samples are graph outputs of a small point program, run once per cell centre; centres snap to the lattice in x and z (multiples of 4). Feature candidates use the same point program.</td><td>The samples then equal the chunk's lattice values, and P1 need not grow to ± 48.</td><td>§10.8, §10.11, V6a2</td></tr>
+<tr><td>AD-62</td><td>Each voxel searches a 3 × 3 × 3 window of aquifer cells; nearest by squared distance, ties to the lower cell index; two states match when kind and level both match.</td><td>A fixed window and a fixed tie rule make the state a pure function; the level in the match keeps two flooded cells of different levels apart.</td><td>§10.8, V6a2</td></tr>
+<tr><td>AD-63</td><td>The aquifer skip on a 4 × 8 × 4 block is exact: c1 nearest at all 8 corners and d<sub>k</sub>² − d<sub>1</sub>² ≥ 25 at all corners for every other k.</td><td>d<sub>k</sub>² − d<sub>1</sub>² is linear in position, so the corners bound the block.</td><td>§10.8, V6a2</td></tr>
+<tr><td>AD-64</td><td>The density cover reads <code>max(0, C0 − terrain_density / K)</code> in blocks, only inside the Δ window, and is saturated below it; the compiler or validator proves this from the interval bounds.</td><td>AD-24 computes no terrain density below the window, so the cover must not need it there.</td><td>§10.13, V6a2</td></tr>
+<tr><td>AD-65</td><td>Noodles are exempt from W2-CAV-04; tunnels and galleries keep it.</td><td>Noodles are 1…3 wide by design, as in Minecraft.</td><td>§10.13</td></tr>
+<tr><td>AD-66</td><td>Aquifer fluid is never placed in a carved voxel that touches terrain air above the sea; that voxel takes the dry state.</td><td>Stops water walls at hillside mouths without the seal's halo.</td><td>§10.8, V6a2</td></tr>
+<tr><td>AD-67</td><td>The feature list searches the largest radius + 27 + the largest spacing; spacing is not transitive (drop a candidate when a raw higher-priority candidate lies within the spacing); <code>BuildFeatureList(rect)</code> serves the chunk, the report, the preview and <code>locate</code>; geodes stay on AD-58.</td><td>The margin covers the P1 padding and the spacing test of a neighbour; non-transitive spacing makes the list independent of the search order.</td><td>§10.11, V6g</td></tr>
+<tr><td>AD-68</td><td><code>feature_volcano</code> is a built-in Burst node: <code>sqrt</code> and 1/r under <code>FloatMode.Strict</code>, interval bound [0, the largest cone], 0 when the list is empty; the validator refuses a placement input that depends on a feature node.</td><td>The graph has no cell or distance node; the bound keeps the interval skip working; the refusal prevents cycles.</td><td>§10.12, §15, V6v</td></tr>
+<tr><td>AD-69</td><td>Canyon steering: a hashed unit vector normalised with <code>sqrt</code>, turned per step by a small-angle polynomial rotation and normalised again; bulge 4t(1 − t); replay radius 5 chunks; a water column is the wet flag or <code>local_fluid</code>, with a roof of 2 kept.</td><td>W2-ID-02 allows no angle functions; the radius covers a path of 127 plus a radius of 6.</td><td>§10.9, V6a2</td></tr>
+<tr><td>AD-70</td><td>Strata run as P6b between <code>PlaceDeepSlate</code> and <code>PlaceLargeVeins</code>; each StrataRule voxel gets a host class; ore rules get <code>PreferHosts</code> with a weight; deposits stay small blobs weighted by the province; plutons are large and province-only.</td><td>Veins, geodes and ores then see the strata, and ores can prefer seams without new ore code.</td><td>§10.6, §10.10, V6g</td></tr>
+<tr><td>AD-71</td><td>The geology outputs are lattice outputs (stride 4, bilinear); the datum is a new output <code>strata_datum</code>; an unconformity cuts at the rule reference <code>datum + n</code>.</td><td><code>terrain_offset</code> is a named node, not an output, and P6 can read only outputs; a rule reference needs no extra output.</td><td>§10.10, §10.11, V6g</td></tr>
+<tr><td>AD-72</td><td>The ring search's carved test runs in pass order: cave density, then canyons, then the seal; W2-FLO-05 runs with canyons and aquifers on.</td><td>A ring anchor must see the same carving as the owning chunk.</td><td>§11.2, V6a2</td></tr>
+<tr><td>AD-73</td><td>The volcano massif test is the Mountain box of H2 at the candidate's point.</td><td>The note's C/E thresholds date from before H2's vanilla splines.</td><td>§10.12, V6v</td></tr>
 </tbody>
 </table>
 
@@ -1882,6 +2361,10 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <tr><td>Full re-tune</td><td>Moving every spline row (DEC-219), the factor rows (DEC-225) and the Mountain share (DEC-223) reopens looks signed off in V2–V5: rivers, wet shares, the Jungle height, the ocean bands, the overhangs, the massif shape. The owner re-judges all of it in H2, with Minecraft as the base (DEC-231); the earlier look note “keep our mountain scale and share” is replaced by that.</td><td>Candidates with the reports before the tour, the V5 values shown next to the new ones; the targets of §13.5 re-derived and confirmed by the owner; the V5 river inputs are on the H2 tour list.</td><td>H2</td></tr>
 <tr><td>Per-frame bookkeeping</td><td>Loops over partitions on the main thread (requests, queues, pools) double with 16 partitions and are not all budget items.</td><td>H1 reports the focus-update items' p99 and max and the frames over 16.7 ms; DEC-230 gates on no regression. Measured in H1: the scans skip empty columns (DEC-232); the eviction queue's re-sort peaked at about 3 ms, and its follow-up brings it to 0.13–0.18 ms (DEC-233, DEC-236).</td><td>H1, follow-up</td></tr>
 <tr><td>Pop-in</td><td>With fog off, tall ranges appear at the draw edge (384 blocks).</td><td>Judged in the H2 tour; distant terrain (V8) as the answer (DEC-226).</td><td>H2</td></tr>
+<tr><td>Noodles everywhere</td><td>Noodles on everywhere (DEC-287) with two tunnel families leave few blocks the interval skip can drop; caves may exceed the 3.0 ms gate (DEC-309), and the underground may feel crowded again (DEC-274, DEC-283).</td><td>The caves row per step on every fixture class; noodles already run on cells 8 high, so look-preserving optimisations come first, and look-changing levers (a noodle region gate, one tunnel family, a coarser noodle lattice) go to the owner as options; galleries stay in tunnel land (DEC-310); a crowding x-ray at DEC-283's spots in each step's tour.</td><td>V6a2</td></tr>
+<tr><td>Strata rings</td><td>Thin or banded layers show contour rings on gentle slopes (the V4 lesson "never band a noise"); the Badlands bands (DEC-296) are the deliberate exception.</td><td>Thick layers that pinch out in lenses, under the soil of the surface rules; one band system (DEC-313); the outcrop-ring report row, the rock cross-section (DEC-305) and a Badlands tour before sign-off.</td><td>V6g</td></tr>
+<tr><td>Feature reach</td><td>Volcanoes and calderas reach 800 blocks; a feature list that misses a candidate near a chunk gives a seam, and a cone on a tall massif can pass the generation top.</td><td>The list's search margin is the largest radius + 27 + the largest spacing, with non-transitive spacing (AD-67); border bit-equality tests; the cone capped at 330 before the knee and a peak test (DEC-314).</td><td>V6g, V6v</td></tr>
+<tr><td>Voxel load</td><td>DEC-297, DEC-300 and V6c add a dozen new voxels on top of V6a's; atlas space and the voxel review become a bottleneck.</td><td>One voxel sub session per phase, briefed with the whole list early; stand-ins (Calcite, TerracottaOrange (was ClayOrange), SandGrey) until the real tiles land.</td><td>V6g, V6v, V6b, V6c</td></tr>
 <tr><td>Taller massif cost</td><td>Peaks at 320–380 give the massif columns more corner ranges, more runs and more mesh.</td><td>The fixture's tall-massif and coastal-cliff classes (DEC-227), the running budget and W2-PERF-03 in H2; the caves row checked on the tall class in V6a.</td><td>H2</td></tr>
 </tbody>
 </table>

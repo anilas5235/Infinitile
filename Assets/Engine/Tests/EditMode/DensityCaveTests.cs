@@ -1,0 +1,574 @@
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEditor;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The caves, ores and bedrock of WorldGen v2 (§10, phase V6a) on the shipped graph and the shipped settings:
+    ///     the cave pass against the full lattice (W2-DEN-03, the interval skip is exact), the carving and fluid rules
+    ///     (W2-CAV-01, W2-FLD-02, W2-FLD-03), bedrock (W2-CAV-06), ores and rock deposits on their host only
+    ///     (W2-CAV-05), passable tunnels (W2-CAV-04) and the cave cells (W2-CAV-08).
+    /// </summary>
+    public class DensityCaveTests{
+        private const int Height = DensityLayout.Height;
+        private const int Size = DensityLayout.ChunkSize;
+        private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
+
+        private CompiledNoiseGraph _graph;
+        private WorldGenConfig _worldGen;
+        private FixtureVoxelIds _ids;
+
+        [OneTimeSetUp]
+        public void SetUp(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            _graph = r.Graph;
+            _ids = new FixtureVoxelIds();
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _worldGen.Seed = DensityFixture.Seed;
+            _ids = DensityFixture.UseShippedSurface(ref _worldGen, _graph);
+            Assert.IsTrue(_worldGen.Caves.Enabled, "the shipped settings carve caves");
+        }
+
+        [OneTimeTearDown]
+        public void TearDown(){
+            _graph?.Dispose();
+            _worldGen.Dispose();
+        }
+
+        /// <summary>Two chunks per class of the benchmark fixture (the tall massif among them, DEC-227), as block origins.</summary>
+        private static IEnumerable<int2> SomeChunks(){
+            return DensityFixture.Classes.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size);
+        }
+
+        private static IEnumerable<int2> AllChunks(){
+            return DensityFixture.AllChunks().Select(e => e.Chunk * Size);
+        }
+
+        private WorldGenConfig WithoutCaves(){
+            WorldGenConfig w = _worldGen;
+            w.Caves.Enabled = false;
+            return w;
+        }
+
+        private static int Index(int x, int y, int z){
+            return (x * Size + z) * Height + y;
+        }
+
+        #region The cave pass against the full lattice
+
+        /// <summary>
+        ///     Every voxel of the chunk carved exactly where the full lattice says (W2-DEN-03): terrain of the uncarved
+        ///     chunk, above y 2, below the water margin and with cave density ≤ 0, lava at y ≤ LavaLevel, everything else
+        ///     unchanged. The full lattice computes every corner and every voxel, so the interval skip of the cave pass
+        ///     (AD-57) must drop only blocks that carve nothing.
+        /// </summary>
+        [Test]
+        public void CavePass_EqualsTheFullLattice([ValueSource(nameof(SomeChunks))] int2 origin){
+            AssertExact(_graph, origin, false);
+        }
+
+        /// <summary>The same on chunks with halls and lava pockets, so the exact check sees carved voxels (tunnels are off, owner 2026-11-28).</summary>
+        [Test]
+        public void CavePass_EqualsTheFullLattice_InHalls([ValueSource(nameof(HallChunks))] int2 origin){
+            AssertExact(_graph, origin);
+        }
+
+        /// <summary>Block origins of chunks that hold halls on the shipped graph (the hall spots report, seed 1337).</summary>
+        private static IEnumerable<int2> HallChunks(){
+            return new[]{ new int2(-128, -128), new int2(-160, -64), new int2(-320, 0), new int2(96, 160) };
+        }
+
+        /// <summary>
+        ///     The same where cave_density has no instruction to watch: the output is one interpolated node (a marker), or
+        ///     a min reads a marker directly (the first tunnel option of DEC-143). Runs on the interpreter.
+        /// </summary>
+        [TestCase("tunnels_whole")]
+        [TestCase("cave_mixed")]
+        public void CavePass_EqualsTheFullLattice_WithMarkerTerms(string output){
+            const string whole = "\"tunnels_whole\": { \"op\": \"interpolated\", \"cellHeight\": 8, \"in\": { \"op\": \"sub\", \"a\": { \"op\": \"max\", " +
+                                 "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_b\" } } }, \"b\": 0.182 } },";
+            const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" }, \"b\": \"lava_pockets\" },";
+            string json = ShippedNoiseGraph.LoadJson();
+            Assert.IsTrue(json.Contains("\"cave_density\": \"cave_density\""), "the shipped graph outputs its cave_density node");
+            json = json.Replace("\"nodes\": {", "\"nodes\": { " + whole + " " + mixed)
+                .Replace("\"cave_density\": \"cave_density\"", $"\"cave_density\": \"{output}\"");
+            GraphCompileResult r = GraphCompiler.Compile(json, output + ".json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            foreach (int2 origin in SomeChunks().Take(3)) AssertExact(graph, origin);
+        }
+
+        private void AssertExact(CompiledNoiseGraph graph, int2 origin, bool requireCaves = true){
+            using DensityProbeResult plain = DensityProbe.Run(graph, WithoutCaves(), origin, DensityChunk.PassTerrain);
+            using DensityProbeResult carved = DensityProbe.Run(graph, _worldGen, origin, DensityChunk.PassTerrain);
+            using GraphRegionResult full = GraphEvaluator.EvaluateRegion(graph, _worldGen.Seed, origin, new int2(Size, Size), true, false, true);
+            int output = graph.Output(GraphOutputs.CaveDensity).VoxelOutput;
+            Assert.GreaterOrEqual(output, 0, "cave_density is a voxel output");
+            int waterLevel = math.clamp(_worldGen.WaterLevel, 0, Height), margin = _worldGen.CaveWaterMargin, lavaLevel = _worldGen.Caves.LavaLevel;
+            long carvedVoxels = 0;
+            for (int x = 0; x < Size; x++)
+            for (int z = 0; z < Size; z++){
+                int top = plain.Heightmap[x * Size + z];
+                Assert.AreEqual(top, carved.Heightmap[x * Size + z], "the heightmap is taken before the carve");
+                int keepFrom = margin > 0 && top < waterLevel - 1 ? top - margin + 1 : Height;
+                for (int y = 0; y < Height; y++){
+                    byte before = plain.Solid[Index(x, y, z)];
+                    Assert.LessOrEqual(before, 1, "without caves nothing is carved");
+                    float d = full.Voxel(output, x, y, z);
+                    bool carve = before == 1 && y > CavePass.FloorY && y < keepFrom && d <= 0f;
+                    byte expected = carve ? (byte)(y <= lavaLevel ? 3 : 2) : before;
+                    byte actual = carved.Solid[Index(x, y, z)];
+                    if (actual != expected)
+                        Assert.Fail($"voxel ({origin.x + x}, {y}, {origin.y + z}) is class {actual}, the full lattice gives {expected} (cave density {d:R}).");
+                    if (carve) carvedVoxels++;
+                }
+            }
+
+            CaveWorkCounters c = carved.Counters.Caves;
+            TestContext.WriteLine($"chunk {origin}: {carvedVoxels} carved; blocks {c.Blocks} → {c.BlocksAfterBounds} → {c.BlocksEvaluated}, {c.Corners} corners");
+            Assert.AreEqual(carvedVoxels, c.CarvedVoxels + c.LavaVoxels, "the counters count every carved voxel");
+            if (requireCaves) Assert.Greater(carvedVoxels, 0, "the chunk holds caves");
+        }
+
+        #endregion
+
+        #region Rules
+
+        /// <summary>
+        ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes (W2-FLD-02), nothing is
+        ///     carved at y ≤ 2 (W2-CAV-01), every carved voxel at y ≤ LavaLevel is lava, lava lies nowhere else and carved voxels above it are air
+        ///     (W2-FLD-03), y 0 is bedrock (W2-CAV-06), and the chunks hold caves and lava.
+        /// </summary>
+        [Test]
+        public void Caves_KeepTheFluidAndBedrockRules(){
+            ushort water = _worldGen.WaterVoxel, ice = _worldGen.IceVoxel, lava = _worldGen.Caves.LavaVoxel, bedrock = _worldGen.Caves.BedrockVoxel;
+            Assert.AreNotEqual(0, lava, "lava resolves");
+            Assert.AreNotEqual(0, bedrock, "bedrock resolves");
+            int lavaLevel = _worldGen.Caves.LavaLevel;
+            long carvedVoxels = 0, lavaVoxels = 0, openings = 0, waterWalls = 0, sideWalls = 0, flooded = 0;
+            foreach (int2 origin in AllChunks()){
+                using DensityProbeResult plain = DensityProbe.Run(_graph, WithoutCaves(), origin);
+                using DensityProbeResult carved = DensityProbe.Run(_graph, _worldGen, origin);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int c = x * Size + z, top = plain.Heightmap[c];
+                    string where = $"chunk {origin} column ({x}, {z})";
+                    Assert.AreEqual(bedrock, carved.Voxels[c * Height], where + ": y 0 is bedrock");
+                    for (int y = 0; y < Height; y++){
+                        int i = Index(x, y, z);
+                        ushort before = plain.Voxels[i], after = carved.Voxels[i];
+                        byte cls = carved.Solid[i];
+                        if (before == water || (ice != 0 && before == ice)) Assert.AreEqual(before, after, $"{where} y {y}: water is never carved");
+                        if (after == lava){
+                            lavaVoxels++;
+                            Assert.LessOrEqual(y, lavaLevel, $"{where}: lava at y {y}");
+                        }
+
+                        if (cls < 2) continue;
+                        carvedVoxels++;
+                        Assert.Greater(y, CavePass.FloorY, $"{where}: carved at y {y}");
+                        if (cls == CavePass.Flooded){
+                            // The sea rule (§9.1): flooded voxels are water, below the water level and above the lava; water next to lava
+                            // is obsidian (section 10.4).
+                            flooded++;
+                            if (after != _worldGen.Caves.ObsidianVoxel)
+                                Assert.AreEqual(water, after, $"{where} y {y}: a flooded voxel is water, not {_ids.Name(after)}");
+                            Assert.Less(y, _worldGen.WaterLevel, $"{where}: flooded at y {y}");
+                            Assert.Greater(y, lavaLevel, $"{where}: flooded at y {y}");
+                            continue;
+                        }
+
+                        // Above the lava a carved voxel is air, or the layer a surface rule lays on the cave floor below it (snow, litter).
+                        bool floorLayer = y > lavaLevel && after != 0 && carved.Solid[i - 1] == 1;
+                        if (!floorLayer)
+                            Assert.AreEqual(y <= lavaLevel ? lava : (ushort)0, after, $"{where} y {y}: a carved voxel is {(y <= lavaLevel ? "lava" : "air")}, not {_ids.Name(after)}");
+                        if (y == top) openings++;
+                        if (after != 0) continue;
+                        if (y + 1 < Height && carved.Voxels[i + 1] == water) waterWalls++;
+                        if ((x > 0 && carved.Voxels[i - Size * Height] == water) || (x < Size - 1 && carved.Voxels[i + Size * Height] == water) ||
+                            (z > 0 && carved.Voxels[i - Height] == water) || (z < Size - 1 && carved.Voxels[i + Height] == water)) sideWalls++;
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{carvedVoxels} carved voxels ({lavaVoxels} lava), {openings} columns open at their surface, {waterWalls} water voxels over carved air, {sideWalls} carved air voxels beside water, {flooded} flooded by the sea rule");
+            Assert.Greater(carvedVoxels, 100000, "the chunks hold caves");
+            Assert.Greater(lavaVoxels, 100, "the chunks hold lava");
+            // Openings: with tunnels off only the rare entrances open halls to the sky; the cave report counts them per km².
+        }
+
+        /// <summary>
+        ///     Against the same chunks without ore rules, every changed voxel is the ore of a rule that one of its hosts
+        ///     turns into it (W2-CAV-05): the voxel itself, or a host an earlier rule put there; within the reach of the
+        ///     rule's y range; never in air or water. Every deposit, the tuff and the coal appear, and below the deep
+        ///     slate the deep variants.
+        /// </summary>
+        [Test]
+        public void Ores_ReplaceOnlyTheirHostInTheirRange(){
+            OreRuleDef[] rules = _worldGen.Caves.Ores.ToArray();
+            NativeArray<byte> hostClass = _worldGen.Caves.HostClass;
+            Assert.GreaterOrEqual(rules.Length, 30, "the shipped v2 ore and deposit rules resolve (DensityOres)");
+            Assert.IsTrue(rules.Any(r => r.Shape == OreShape.Blob), "the rock deposits are blobs (DEC-191)");
+            Assert.IsTrue(rules.Any(r => r.Shape == OreShape.Cluster && r.Hosts == OreHosts.Rock && r.DeepOre != 0), "the ores are Minecraft clusters with deep variants");
+            List<ushort> hosts = new();
+            for (int v = 1; v < hostClass.Length; v++)
+                if (hostClass[v] != 0) hosts.Add((ushort)v);
+
+            bool Made(ushort before, ushort after, int y){
+                foreach (OreRuleDef r in rules){
+                    int reach = r.Shape == OreShape.Walk ? 0 : OreVeins.BlobReach(r.VeinSize.y);
+                    if (y < r.MinY - reach || y > r.MaxY + reach) continue;
+                    if (OreVeins.OreFor(before, r, hostClass) == after) return true;
+                    if (hostClass.Length > before && hostClass[before] != 0 && hosts.Any(h => OreVeins.OreFor(h, r, hostClass) == after)) return true;
+                }
+
+                return false;
+            }
+
+            WorldGenConfig withoutOres = _worldGen;
+            withoutOres.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            Dictionary<ushort, long> placed = new();
+            try{
+                foreach (int2 origin in AllChunks().Where((_, k) => k % 3 == 0)){
+                    using DensityProbeResult plain = DensityProbe.Run(_graph, withoutOres, origin);
+                    using DensityProbeResult ores = DensityProbe.Run(_graph, _worldGen, origin);
+                    for (int i = 0; i < plain.Voxels.Length; i++){
+                        ushort before = plain.Voxels[i], after = ores.Voxels[i];
+                        if (before == after) continue;
+                        int y = i % Height;
+                        string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
+                        Assert.AreNotEqual(0, before, where + " (an ore in air)");
+                        Assert.AreNotEqual(_worldGen.WaterVoxel, before, where + " (an ore in water)");
+                        Assert.IsTrue(Made(before, after, y), where);
+                        placed.TryGetValue(after, out long n);
+                        placed[after] = n + 1;
+                    }
+                }
+            }
+            finally{
+                withoutOres.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine(string.Join(", ", placed.OrderByDescending(kv => kv.Value).Select(kv => $"{_ids.Name(kv.Key)} {kv.Value}")));
+            foreach (string name in new[]{ "std:Granite", "std:Diorite", "std:Andesite", "std:Marble", "std:Tuff", "std:StoneCoalOre", "std:StoneIronBrownOre",
+                         "std:DeepSlateIronOre" }){
+                int id = _ids.ByName(name);
+                Assert.IsTrue(placed.ContainsKey((ushort)id), $"no {name} in the chunks");
+            }
+        }
+
+        /// <summary>
+        ///     A rule with air-exposure discard 1 (Minecraft's buried rows) puts no voxel next to air inside the chunk; the
+        ///     same rule without the discard does.
+        /// </summary>
+        [Test]
+        public void Ores_BuriedRuleNeverTouchesAir(){
+            OreRuleDef coal = _worldGen.Caves.Ores.ToArray().First(r => r.Shape == OreShape.Cluster);
+            coal.Distribution = OreDistribution.Uniform;
+            coal.MinY = 3;
+            coal.MaxY = 200;
+            coal.VeinsPerCell = 6f;
+            coal.BiomeMask = uint.MaxValue;
+            long exposed0 = Exposed(coal, 0f, out long placed0), exposed1 = Exposed(coal, 1f, out long placed1);
+            TestContext.WriteLine($"discard 0: {placed0} placed, {exposed0} next to air; discard 1: {placed1} placed, {exposed1} next to air");
+            Assert.Greater(exposed0, 0, "without the discard some ore lies next to a cave");
+            Assert.Greater(placed1, 0);
+            Assert.AreEqual(0, exposed1, "the buried rule leaves every voxel next to air out");
+        }
+
+        private long Exposed(OreRuleDef rule, float discard, out long placed){
+            rule.AirExposureDiscard = discard;
+            WorldGenConfig one = _worldGen;
+            one.Caves.Ores = new NativeArray<OreRuleDef>(new[]{ rule }, Allocator.Persistent);
+            long exposed = 0;
+            placed = 0;
+            try{
+                foreach (int2 origin in SomeChunks()){
+                    using DensityProbeResult r = DensityProbe.Run(_graph, one, origin);
+                    NativeArray<ushort> v = r.Voxels;
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++)
+                    for (int y = 1; y < Height - 1; y++){
+                        ushort id = v[Index(x, y, z)];
+                        if (id != rule.Ore && id != rule.DeepOre) continue;
+                        placed++;
+                        bool air = v[Index(x, y - 1, z)] == 0 || v[Index(x, y + 1, z)] == 0 || (x > 0 && v[Index(x - 1, y, z)] == 0) ||
+                                   (x < Size - 1 && v[Index(x + 1, y, z)] == 0) || (z > 0 && v[Index(x, y, z - 1)] == 0) || (z < Size - 1 && v[Index(x, y, z + 1)] == 0);
+                        if (air) exposed++;
+                    }
+                }
+            }
+            finally{
+                one.Caves.Ores.Dispose();
+            }
+
+            return exposed;
+        }
+
+        /// <summary>A rule whose biome filter names no biome of the map places nothing; the same rule for every biome places ore.</summary>
+        [Test]
+        public void Ores_BiomeFilterGatesTheSeedColumn(){
+            OreRuleDef rule = _worldGen.Caves.Ores.ToArray().First(r => r.Shape == OreShape.Cluster);
+            rule.Distribution = OreDistribution.Uniform;
+            rule.MinY = 3;
+            rule.MaxY = 300;
+            rule.VeinsPerCell = 4f;
+            rule.BiomeMask = 1u << 31;
+            Exposed(rule, 0f, out long none);
+            rule.BiomeMask = uint.MaxValue;
+            Exposed(rule, 0f, out long all);
+            Assert.AreEqual(0, none, "no vein starts outside the filter's biomes");
+            Assert.Greater(all, 0);
+        }
+
+        /// <summary>
+        ///     The large ore veins (section 10.5): against the same chunks without them, every changed voxel was rock and is
+        ///     the ore, deep ore or filler of the toggle side's vein type, within that type's y range; both types appear,
+        ///     and ore stays the smaller part of a vein (richness 10 to 30 percent of the filled voxels).
+        /// </summary>
+        [Test]
+        public void LargeVeins_FillRockWithTheirTypes(){
+            CaveConfig c = _worldGen.Caves;
+            Assert.IsTrue(c.LargeVeins, "the shipped settings have large veins");
+            WorldGenConfig without = _worldGen;
+            without.Caves.LargeVeins = false;
+            without.Caves.Geodes = false;
+            without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            WorldGenConfig with = without;
+            with.Caves.LargeVeins = true;
+            long positiveOre = 0, positiveFill = 0, negativeOre = 0, negativeFill = 0;
+            try{
+                foreach (int2 origin in AllChunks()){
+                    using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
+                    using DensityProbeResult veins = DensityProbe.Run(_graph, with, origin);
+                    for (int i = 0; i < plain.Voxels.Length; i++){
+                        ushort before = plain.Voxels[i], after = veins.Voxels[i];
+                        if (before == after) continue;
+                        int y = i % Height;
+                        string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
+                        Assert.IsTrue(before < c.HostClass.Length && c.HostClass[before] != 0, where + " (not rock)");
+                        bool inPositive = y >= c.VeinPositive.MinY && y <= c.VeinPositive.MaxY;
+                        bool inNegative = y >= c.VeinNegative.MinY && y <= c.VeinNegative.MaxY;
+                        if (inPositive && (after == c.VeinPositive.Ore || after == c.VeinPositive.DeepOre)) positiveOre++;
+                        else if (inPositive && after == c.VeinPositive.Filler) positiveFill++;
+                        else if (inNegative && (after == c.VeinNegative.Ore || after == c.VeinNegative.DeepOre)) negativeOre++;
+                        else if (inNegative && after == c.VeinNegative.Filler) negativeFill++;
+                        else Assert.Fail(where + " (not a vein voxel of its range)");
+                    }
+                }
+            }
+            finally{
+                without.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine($"positive: {positiveOre} ore, {positiveFill} filler; negative: {negativeOre} ore, {negativeFill} filler");
+            Assert.Greater(positiveOre, 0, "the positive vein type places ore");
+            Assert.Greater(negativeOre, 0, "the negative vein type places ore");
+            Assert.Less(positiveOre, positiveFill, "ore is the smaller part of a vein");
+            Assert.Less(negativeOre, negativeFill, "ore is the smaller part of a vein");
+        }
+
+        /// <summary>
+        ///     Geodes (section 10.5): against the same chunks without them, every changed voxel was rock and is now hollow,
+        ///     crystal, middle or outer shell, at most the reach from the geode y range; the chunks hold geodes with all
+        ///     three shells, and no hollow voxel lies next to water.
+        /// </summary>
+        [Test]
+        public void Geodes_ShellRockAroundAHollow(){
+            CaveConfig c = _worldGen.Caves;
+            Assert.IsTrue(c.Geodes, "the shipped settings have geodes");
+            WorldGenConfig without = _worldGen;
+            without.Caves.Geodes = false;
+            without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            WorldGenConfig with = without;
+            with.Caves.Geodes = true;
+            HashSet<ushort> crystals = new();
+            for (int k = 0; k < c.GeodeCrystalCount; k++) crystals.Add(c.GeodeCrystals[k]);
+            long hollow = 0, crystal = 0, middle = 0, outer = 0;
+            HashSet<ushort> kinds = new();
+            try{
+                foreach (int2 origin in AllChunks()){
+                    using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
+                    using DensityProbeResult geodes = DensityProbe.Run(_graph, with, origin);
+                    NativeArray<ushort> v = geodes.Voxels;
+                    for (int i = 0; i < v.Length; i++){
+                        ushort before = plain.Voxels[i], after = v[i];
+                        if (before == after) continue;
+                        int y = i % Height;
+                        string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
+                        Assert.IsTrue(before < c.HostClass.Length && c.HostClass[before] != 0, where + " (not rock)");
+                        Assert.IsTrue(y >= c.GeodeMinY - 16 && y <= c.GeodeMaxY + 16, where + " (out of the geode range)");
+                        if (after == 0){
+                            hollow++;
+                            int column = i / Height, x = column / Size, z = column % Size;
+                            bool water = v[Index(x, y - 1, z)] == _worldGen.WaterVoxel || v[Index(x, y + 1, z)] == _worldGen.WaterVoxel ||
+                                         (x > 0 && v[Index(x - 1, y, z)] == _worldGen.WaterVoxel) || (x < Size - 1 && v[Index(x + 1, y, z)] == _worldGen.WaterVoxel) ||
+                                         (z > 0 && v[Index(x, y, z - 1)] == _worldGen.WaterVoxel) || (z < Size - 1 && v[Index(x, y, z + 1)] == _worldGen.WaterVoxel);
+                            Assert.IsFalse(water, where + " (a hollow next to water)");
+                        }
+                        else if (crystals.Contains(after)){
+                            crystal++;
+                            kinds.Add(after);
+                        }
+                        else if (after == c.GeodeMiddle) middle++;
+                        else if (after == c.GeodeOuter) outer++;
+                        else Assert.Fail(where + " (not a geode voxel)");
+                    }
+                }
+            }
+            finally{
+                without.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine($"{hollow} hollow, {crystal} crystal ({string.Join(", ", kinds.Select(k => _ids.Name(k)))}), {middle} middle, {outer} outer");
+            Assert.Greater(hollow, 0, "the chunks hold a geode hollow");
+            Assert.Greater(crystal, 0);
+            Assert.Greater(middle, 0);
+            Assert.Greater(outer, middle, "the outer shell is the largest");
+        }
+
+        /// <summary>No lava voxel has water on one of its six sides inside a chunk: that water is obsidian, the lava stays (section 10.4).</summary>
+        [Test]
+        public void Lava_NeverTouchesWater(){
+            CaveConfig c = _worldGen.Caves;
+            Assert.AreNotEqual(0, c.ObsidianVoxel, "the shipped settings turn water next to lava into obsidian");
+            ushort water = _worldGen.WaterVoxel, lava = c.LavaVoxel;
+            long lavaVoxels = 0, obsidian = 0;
+            foreach (int2 origin in AllChunks()){
+                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin);
+                NativeArray<ushort> v = r.Voxels;
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 1; y < Height - 1; y++){
+                    ushort id = v[Index(x, y, z)];
+                    if (id == c.ObsidianVoxel) obsidian++;
+                    if (id != lava) continue;
+                    lavaVoxels++;
+                    bool wet = v[Index(x, y - 1, z)] == water || v[Index(x, y + 1, z)] == water || (x > 0 && v[Index(x - 1, y, z)] == water) ||
+                               (x < Size - 1 && v[Index(x + 1, y, z)] == water) || (z > 0 && v[Index(x, y, z - 1)] == water) || (z < Size - 1 && v[Index(x, y, z + 1)] == water);
+                    Assert.IsFalse(wet, $"chunk {origin}: lava next to water at ({x}, {y}, {z})");
+                }
+            }
+
+            TestContext.WriteLine($"{lavaVoxels} lava voxels, {obsidian} obsidian");
+            Assert.Greater(lavaVoxels, 0);
+            Assert.Greater(obsidian, 0, "the chunks hold a lava and water boundary");
+        }
+
+        /// <summary>
+        ///     The deep slate layer (section 10.5): no stone at y up to DeepSlateFull and no deep slate from DeepSlateTop
+        ///     up; between them both, the share of deep slate falling with y.
+        /// </summary>
+        [Test]
+        public void DeepSlate_FollowsTheGradient(){
+            CaveConfig c = _worldGen.Caves;
+            Assert.AreNotEqual(0, c.DeepSlateVoxel, "the shipped settings have the deep slate layer");
+            WorldGenConfig withoutOres = _worldGen;
+            withoutOres.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            long[] slate = new long[Height], stone = new long[Height];
+            try{
+                foreach (int2 origin in SomeChunks()){
+                    using DensityProbeResult r = DensityProbe.Run(_graph, withoutOres, origin);
+                    for (int i = 0; i < r.Voxels.Length; i++){
+                        if (r.Voxels[i] == c.DeepSlateVoxel) slate[i % Height]++;
+                        else if (r.Voxels[i] == c.DeepSlateHost) stone[i % Height]++;
+                    }
+                }
+            }
+            finally{
+                withoutOres.Caves.Ores.Dispose();
+            }
+
+            for (int y = 3; y <= c.DeepSlateFull; y++) Assert.AreEqual(0, stone[y], $"stone at y {y}");
+            for (int y = c.DeepSlateTop; y < Height; y++) Assert.AreEqual(0, slate[y], $"deep slate at y {y}");
+            float Share(int y) => slate[y] / (float)math.max(1, slate[y] + stone[y]);
+            TestContext.WriteLine(string.Join(", ", Enumerable.Range(c.DeepSlateFull, c.DeepSlateTop - c.DeepSlateFull + 1).Select(y => $"y {y}: {Share(y):P0}")));
+            Assert.Greater(Share(c.DeepSlateFull + 2), Share(c.DeepSlateTop - 2), "the share falls with y");
+        }
+
+        /// <summary>
+        ///     The caves are passable (W2-CAV-04): without the noodles, nearly every carved air voxel lies in a 2 × 2 × 2
+        ///     cube of carved air, so the interpolation leaves no beads and no slits in the halls and tunnels. The noodles
+        ///     are 1 to 2 blocks wide by design (Minecraft's), so with them the share only has a looser floor.
+        /// </summary>
+        [Test]
+        public void Caves_ArePassable(){
+            string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
+            const string output = "\"cave_density\": \"cave_density\"";
+            Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the test");
+            json = json.Replace("\"nodes\": {", "\"nodes\": {\n    \"cave_density_wide\": {\"a\": {\"a\": \"caverns\", \"b\": \"tunnels\", \"op\": \"min\"}, \"b\": \"lava_pockets\", \"op\": \"min\"},")
+                .Replace(output, "\"cave_density\": \"cave_density_wide\"");
+            GraphCompileResult wide = GraphCompiler.Compile(json, "caves-without-noodles.json");
+            Assert.IsTrue(wide.Succeeded, string.Join("\n", wide.Messages));
+            using CompiledNoiseGraph wideGraph = wide.Graph;
+            double wideShare = Passable(wideGraph, out long wideAir), share = Passable(_graph, out long air);
+            TestContext.WriteLine($"halls and tunnels: {wideShare:P2} of {wideAir} carved air voxels in a 2 × 2 × 2 cube of carved air; with the noodles {share:P2} of {air}");
+            Assert.Greater(wideAir, 10000);
+            Assert.GreaterOrEqual(wideShare, 0.95, "the halls and tunnels are at least 2 blocks wide");
+            Assert.GreaterOrEqual(share, 0.85, "the noodles stay a small part of the caves");
+        }
+
+        private double Passable(CompiledNoiseGraph graph, out long air){
+            long inCube = 0;
+            air = 0;
+            foreach (int2 origin in AllChunks().Where((_, k) => k % 2 == 0)){
+                using DensityProbeResult carved = DensityProbe.Run(graph, _worldGen, origin, DensityChunk.PassTerrain);
+                NativeArray<byte> s = carved.Solid;
+                bool Open(int x, int y, int z){
+                    return x >= 0 && z >= 0 && x < Size && z < Size && y >= 0 && y < Height && s[Index(x, y, z)] >= 2;
+                }
+
+                for (int x = 1; x < Size - 1; x++)
+                for (int z = 1; z < Size - 1; z++)
+                for (int y = 1; y < Height - 1; y++){
+                    if (s[Index(x, y, z)] != 2) continue;
+                    air++;
+                    bool found = false;
+                    for (int dx = -1; dx <= 0 && !found; dx++)
+                    for (int dy = -1; dy <= 0 && !found; dy++)
+                    for (int dz = -1; dz <= 0 && !found; dz++){
+                        bool all = true;
+                        for (int k = 0; k < 8 && all; k++) all = Open(x + dx + (k & 1), y + dy + ((k >> 1) & 1), z + dz + (k >> 2));
+                        found = all;
+                    }
+
+                    if (found) inCube++;
+                }
+            }
+
+            return air > 0 ? (double)inCube / air : 0;
+        }
+
+        #endregion
+
+        #region Graph
+
+        /// <summary>
+        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the lava pockets on cells 4 high, the terrain on
+        ///     cells 8 high; tunnels and noodles are off (owner 2026-11-28); no cave marker in the terrain.
+        /// </summary>
+        [Test]
+        public void ShippedCaves_UseTheirCells(){
+            Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
+            Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
+            int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4 }, heights,
+                "terrain 8, caverns 4, lava pockets 4; tunnels and noodles are off (owner 2026-11-28)");
+            Assert.AreEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the terrain marker feeds no cave term");
+        }
+
+        #endregion
+    }
+}

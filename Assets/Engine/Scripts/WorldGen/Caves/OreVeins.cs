@@ -1,5 +1,6 @@
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Caves{
@@ -70,6 +71,69 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>Cell that holds voxel coordinate <paramref name="v" /> (floor division).</summary>
+        /// <summary>Samples (spheres) of a blob vein: a quarter of its size, at least one.</summary>
+        public static int BlobSamples(int size){
+            return math.max(1, size / 4);
+        }
+
+        /// <summary>The most a blob vein of <paramref name="size" /> reaches from its seed on any axis.</summary>
+        public static int BlobReach(int size){
+            return (int)math.ceil(size / 8f + size / 16f + .5f) + 2;
+        }
+
+        /// <summary>
+        ///     Minecraft's ore blob (OreFeature): the segment's two ends, size / 8 to either side of the seed at a hashed
+        ///     angle, each lifted by −2…0 blocks.
+        /// </summary>
+        public static void BlobSegment(in OreVein vein, out float3 a, out float3 b){
+            float angle = Roll01(vein.Hash, 10) * math.PI;
+            float half = vein.Size / 8f;
+            float2 d = new(math.sin(angle) * half, math.cos(angle) * half);
+            float3 s = vein.Seed;
+            a = new float3(s.x + d.x, s.y + math.floor(Roll01(vein.Hash, 11) * 3f) - 2f, s.z + d.y);
+            b = new float3(s.x - d.x, s.y + math.floor(Roll01(vein.Hash, 12) * 3f) - 2f, s.z - d.y);
+        }
+
+        /// <summary>Radius of sample <paramref name="i" /> of a blob vein: widest in the middle, ((sin πt + 1) · r · size / 16 + 1) / 2.</summary>
+        public static float BlobRadius(in OreVein vein, int i, int samples){
+            return SphereRadius(vein, i, (i + .5f) / samples);
+        }
+
+        /// <summary>Radius of sample <paramref name="i" /> at <paramref name="t" /> along the segment: ((sin πt + 1) · U(0, size / 16) + 1) / 2.</summary>
+        public static float SphereRadius(in OreVein vein, int i, float t){
+            float spread = Roll01(Hash.Hash32(i, 1, vein.Hash, HashSalts.OreStep), 0) * vein.Size / 16f;
+            return ((math.sin(math.PI * t) + 1f) * spread + 1f) * .5f;
+        }
+
+        /// <summary>The vein's roll against <see cref="TriangleShare" /> (its own hash, so it never moves the vein).</summary>
+        public static float KeepRoll(in OreVein vein){
+            return Roll01(vein.Hash, 13);
+        }
+
+        /// <summary>
+        ///     The triangle distribution's share at <paramref name="y" />: 1 in the middle of [MinY, MaxY], falling linearly
+        ///     to 0 at both ends, so <c>VeinsPerCell</c> is the peak.
+        /// </summary>
+        public static float TriangleShare(int y, in OreRuleDef def){
+            float mid = (def.MinY + def.MaxY + 1) * .5f, half = (def.MaxY - def.MinY + 1) * .5f;
+            return 1f - math.abs(y + .5f - mid) / half;
+        }
+
+        /// <summary>
+        ///     The voxel rule <paramref name="def" /> leaves where its vein passes <paramref name="v" />: the ore (the deep ore
+        ///     in deep rock for host mode Rock) when <paramref name="v" /> is one of its hosts, 0 otherwise.
+        /// </summary>
+        public static ushort OreFor(ushort v, in OreRuleDef def, in NativeArray<byte> hostClass){
+            if (def.Hosts == OreHosts.Host) return v == def.Host ? def.Ore : (ushort)0;
+            byte kind = v < hostClass.Length ? hostClass[v] : (byte)0;
+            if (kind == 0) return 0;
+            return kind == CaveConfig.DeepRockHost && def.Hosts == OreHosts.Rock && def.DeepOre != 0 ? def.DeepOre : def.Ore;
+        }
+
+        private static float Roll01(uint hash, int roll){
+            return (Roll(hash, roll) & 0xFFFFFF) / 16777216f;
+        }
+
         public static int3 Cell(int3 v){
             int3 q = v / CellSize;
             return q - math.select(int3.zero, new int3(1), (v % CellSize != 0) & (v < 0));

@@ -42,6 +42,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["HeightMax"] = s.HeightMax,
                 ["HeightSoftBand"] = s.HeightSoftBand,
                 ["WaterLevel"] = s.WaterLevel,
+                ["CaveWaterMargin"] = s.CaveWaterMargin,
+                ["CaveSeaFloodReach"] = s.CaveSeaFloodReach,
+                ["CaveSeaBarrier"] = s.CaveSeaBarrier,
                 ["WaterVoxel"] = VoxelName(s.WaterVoxel),
                 ["IceVoxel"] = VoxelName(s.IceVoxel),
                 ["OctaveWavelengths"] = s.OctaveWavelengths ?? Array.Empty<float>(),
@@ -121,21 +124,44 @@ namespace Engine.Scripts.WorldGen.Settings{
             };
         }
 
+        private static List<object> OreTree(List<OreRule> rules, bool shape){
+            List<object> ores = new();
+            if (rules == null) return ores;
+            foreach (OreRule rule in rules){
+                if (rule == null){
+                    ores.Add(null);
+                    continue;
+                }
+
+                Dictionary<string, object> o = new(){
+                    ["Ore"] = VoxelName(rule.Ore),
+                    ["Host"] = VoxelName(rule.Host),
+                    ["MinY"] = rule.MinY,
+                    ["MaxY"] = rule.MaxY,
+                    ["VeinsPerCell"] = rule.VeinsPerCell,
+                    ["VeinSize"] = Range(rule.VeinSize)
+                };
+                if (shape){
+                    o["Shape"] = rule.Shape.ToString();
+                    o["Hosts"] = rule.Hosts.ToString();
+                    o["DeepOre"] = VoxelName(rule.DeepOre);
+                    o["Distribution"] = rule.Distribution.ToString();
+                    o["AirExposureDiscard"] = rule.AirExposureDiscard;
+                    List<object> biomes = new();
+                    if (rule.Biomes != null)
+                        foreach (Biome b in rule.Biomes) biomes.Add(b ? b.name : null);
+                    o["Biomes"] = biomes;
+                }
+
+                ores.Add(o);
+            }
+
+            return ores;
+        }
+
         private static Dictionary<string, object> CaveTree(CaveSettings c){
             if (c == null) return null;
-            List<object> ores = new();
-            if (c.Ores != null)
-                foreach (OreRule rule in c.Ores)
-                    ores.Add(rule == null
-                        ? null
-                        : new Dictionary<string, object>{
-                            ["Ore"] = VoxelName(rule.Ore),
-                            ["Host"] = VoxelName(rule.Host),
-                            ["MinY"] = rule.MinY,
-                            ["MaxY"] = rule.MaxY,
-                            ["VeinsPerCell"] = rule.VeinsPerCell,
-                            ["VeinSize"] = Range(rule.VeinSize)
-                        });
+            List<object> ores = OreTree(c.Ores, false), densityOres = OreTree(c.DensityOres, true);
 
             return new Dictionary<string, object>{
                 ["Enabled"] = c.Enabled,
@@ -178,6 +204,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["EntranceThreshold"] = c.EntranceThreshold,
                 ["EntranceStartDepth"] = c.EntranceStartDepth,
                 ["LavaVoxel"] = VoxelName(c.LavaVoxel),
+                ["ObsidianVoxel"] = VoxelName(c.ObsidianVoxel),
                 ["LavaLevel"] = c.LavaLevel,
                 ["LavaMaskWavelength"] = c.LavaMaskWavelength,
                 ["LavaMaskThreshold"] = c.LavaMaskThreshold,
@@ -188,10 +215,52 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["LavaPocketBandMin"] = c.LavaPocketBandMin,
                 ["LavaPocketBandMax"] = c.LavaPocketBandMax,
                 ["Ores"] = ores,
+                ["DensityOres"] = densityOres,
+                ["RockHosts"] = VoxelNames(c.RockHosts),
+                ["DeepRockHosts"] = VoxelNames(c.DeepRockHosts),
+                ["DeepSlateVoxel"] = VoxelName(c.DeepSlateVoxel),
+                ["DeepSlateHost"] = VoxelName(c.DeepSlateHost),
+                ["DeepSlateTop"] = c.DeepSlateTop,
+                ["DeepSlateFull"] = c.DeepSlateFull,
+                ["LargeVeins"] = c.LargeVeins,
+                ["VeinToggleWavelength"] = c.VeinToggleWavelength,
+                ["VeinRidgeWavelength"] = c.VeinRidgeWavelength,
+                ["VeinGapWavelength"] = c.VeinGapWavelength,
+                ["VeinToggleThreshold"] = c.VeinToggleThreshold,
+                ["VeinRidgeWidth"] = c.VeinRidgeWidth,
+                ["VeinSolidness"] = c.VeinSolidness,
+                ["VeinRichness"] = new List<object>{ c.VeinRichness.x, c.VeinRichness.y },
+                ["VeinGapThreshold"] = c.VeinGapThreshold,
+                ["VeinEdgeFade"] = c.VeinEdgeFade,
+                ["PositiveVein"] = VeinTree(c.PositiveVein),
+                ["NegativeVein"] = VeinTree(c.NegativeVein),
+                ["Geodes"] = c.Geodes,
+                ["GeodeChance"] = c.GeodeChance,
+                ["GeodeCellSize"] = c.GeodeCellSize,
+                ["GeodeMinY"] = c.GeodeMinY,
+                ["GeodeMaxY"] = c.GeodeMaxY,
+                ["GeodeCrackChance"] = c.GeodeCrackChance,
+                ["GeodeCrystals"] = VoxelNames(c.GeodeCrystals),
+                ["GeodeMiddle"] = VoxelName(c.GeodeMiddle),
+                ["GeodeOuter"] = VoxelName(c.GeodeOuter),
                 ["BedrockVoxel"] = VoxelName(c.BedrockVoxel),
                 ["BedrockChance1"] = c.BedrockChance1,
                 ["BedrockChance2"] = c.BedrockChance2
             };
+        }
+
+        private static Dictionary<string, object> VeinTree(LargeVeinType v){
+            if (v == null) return null;
+            return new Dictionary<string, object>{
+                ["Ore"] = VoxelName(v.Ore), ["DeepOre"] = VoxelName(v.DeepOre), ["Filler"] = VoxelName(v.Filler), ["MinY"] = v.MinY, ["MaxY"] = v.MaxY
+            };
+        }
+
+        private static List<object> VoxelNames(List<VoxelConfig.Data.Voxel.Voxel> voxels){
+            List<object> list = new();
+            if (voxels != null)
+                foreach (VoxelConfig.Data.Voxel.Voxel v in voxels) list.Add(VoxelName(v));
+            return list;
         }
 
         private static List<object> BiomeSetTree(BiomeSet biomes){

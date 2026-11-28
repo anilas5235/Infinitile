@@ -1,0 +1,371 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using NUnit.Framework;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEditor;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     What the caves of WorldGen v2 amount to (§10, phase V6a) over 4096² columns around the origin, seed 1337, with
+    ///     the shipped graph and settings: the mask shares (caverns, entrances on land, lava), the carved share of every
+    ///     32-block band of the terrain, the cave mouths per km², the water walls, the lava, the voxels per ore and
+    ///     deposit, the connectivity of §10.5 (W2-CAV-07: the share of carved voxels in a chunk that belong to a piece
+    ///     of at least 1,000 voxels or reach the chunk's side), the runs per column the interval store holds (with and
+    ///     without the ores) and the cave pass's work. Writes <c>Temp/tuning-captures/cave-report.txt</c>. Prints values
+    ///     and sets no limits; the placeholders are tuned towards their targets from it (the v2 port of CaveReportTests).
+    /// </summary>
+    [Category(TestTiers.Report)]
+    [Explicit(TestTiers.ReportReason)]
+    public class DensityCaveReportTests{
+        private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
+        private const int Chunks = 128; // 4096 columns
+        private const int Batch = 128;
+        private const int H = DensityLayout.Height;
+        private const int N = DensityLayout.ChunkSize;
+        private const int Bands = H / 32;
+        private const int MaxOres = 48;
+        private const int MaxRuns = 255;
+        private const int PieceMin = 1000;
+
+        // Per-chunk counters.
+        private const int CarvedBand = 0;
+        private const int TerrainBand = CarvedBand + Bands;
+        private const int Lava = TerrainBand + Bands;
+        private const int WaterWalls = Lava + 1;
+        private const int SideWaterWalls = WaterWalls + 1;
+        private const int Flooded = SideWaterWalls + 1;
+        private const int Carved = Flooded + 1;
+        private const int Connected = Carved + 1;
+        private const int Pieces = Connected + 1;
+        private const int Ore = Pieces + 1;
+        private const int RunHistogram = Ore + MaxOres;
+        private const int OreFreeRunHistogram = RunHistogram + MaxRuns + 1;
+        private const int Stride = OreFreeRunHistogram + MaxRuns + 1;
+
+        [BurstCompile]
+        private struct CaveStatsJob : IJob{
+            [ReadOnly] public NativeArray<byte> Solid;
+            [ReadOnly] public NativeArray<ushort> Voxels;
+            [ReadOnly] public NativeArray<short> Heightmap;
+            [ReadOnly] public NativeArray<ushort> OreIds, OreHosts;
+            public ushort Water;
+            public int WaterLevel;
+
+            /// <summary>The counters (<see cref="Stride" />) and one byte per column: 1 when its top voxel is carved on land.</summary>
+            public NativeArray<int> Counts;
+
+            public NativeArray<byte> Openings;
+
+            public void Execute(){
+                for (int c = 0; c < N * N; c++){
+                    int top = Heightmap[c];
+                    int col = c * H;
+                    Openings[c] = (byte)(top >= WaterLevel && top < H && Solid[col + top] >= 2 ? 1 : 0);
+                    int runs = 0, oreFree = 0;
+                    ushort last = ushort.MaxValue, lastFree = ushort.MaxValue;
+                    for (int y = 0; y < H; y++){
+                        int i = col + y;
+                        byte s = Solid[i];
+                        ushort v = Voxels[i];
+                        if (s != 0) Counts[TerrainBand + y / 32]++;
+                        if (s >= 2){
+                            Counts[CarvedBand + y / 32]++;
+                            Counts[Carved]++;
+                            if (s == 3) Counts[Lava]++;
+                            if (s == 4) Counts[Flooded]++;
+                            if (v == 0){
+                                // Air carved next to water: over it, or beside it inside the chunk.
+                                if (y + 1 < H && Voxels[i + 1] == Water) Counts[WaterWalls]++;
+                                int x = c / N, z = c % N;
+                                if ((x > 0 && Voxels[i - N * H] == Water) || (x < N - 1 && Voxels[i + N * H] == Water) ||
+                                    (z > 0 && Voxels[i - H] == Water) || (z < N - 1 && Voxels[i + H] == Water)) Counts[SideWaterWalls]++;
+                            }
+                        }
+
+                        ushort free = v;
+                        for (int o = 0; o < OreIds.Length; o++){
+                            if (v != OreIds[o]) continue;
+                            Counts[Ore + o]++;
+                            free = OreHosts[o];
+                            break;
+                        }
+
+                        if (v != last) runs++;
+                        if (free != lastFree) oreFree++;
+                        last = v;
+                        lastFree = free;
+                    }
+
+                    Counts[RunHistogram + math.min(runs, MaxRuns)]++;
+                    Counts[OreFreeRunHistogram + math.min(oreFree, MaxRuns)]++;
+                }
+
+                // Connectivity: pieces of carved voxels (6-connected) in the chunk; a piece counts when it holds at least
+                // PieceMin voxels or reaches the chunk's side.
+                NativeArray<byte> seen = new(Solid.Length, Allocator.Temp);
+                NativeList<int> stack = new(4096, Allocator.Temp);
+                for (int i = 0; i < Solid.Length; i++){
+                    if (Solid[i] < 2 || seen[i] != 0) continue;
+                    seen[i] = 1;
+                    stack.Add(i);
+                    int size = 0;
+                    bool side = false;
+                    while (stack.Length > 0){
+                        int j = stack[^1];
+                        stack.RemoveAt(stack.Length - 1);
+                        size++;
+                        int y = j % H, xz = j / H, z = xz % N, x = xz / N;
+                        if (x == 0 || z == 0 || x == N - 1 || z == N - 1) side = true;
+                        Visit(x > 0, j - N * H, ref stack, ref seen);
+                        Visit(x < N - 1, j + N * H, ref stack, ref seen);
+                        Visit(z > 0, j - H, ref stack, ref seen);
+                        Visit(z < N - 1, j + H, ref stack, ref seen);
+                        Visit(y > 0, j - 1, ref stack, ref seen);
+                        Visit(y < H - 1, j + 1, ref stack, ref seen);
+                    }
+
+                    Counts[Pieces]++;
+                    if (side || size >= PieceMin) Counts[Connected] += size;
+                }
+
+                seen.Dispose();
+                stack.Dispose();
+            }
+
+            private void Visit(bool inside, int j, ref NativeList<int> stack, ref NativeArray<byte> seen){
+                if (!inside || Solid[j] < 2 || seen[j] != 0) return;
+                seen[j] = 1;
+                stack.Add(j);
+            }
+        }
+
+        [Test]
+        [Timeout(3600000)]
+        public void ShippedDensityCaves_Report(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            using CompiledNoiseGraph graph = compile.Graph;
+            Assert.IsTrue(GraphEvaluator.HasGeneratedCode(graph), "Regenerate the shipped graph code (Infinitile > Generate Noise Graph Code).");
+            FixtureVoxelIds ids = new();
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            WorldGenConfig config = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            config.Seed = DensityFixture.Seed;
+            ids = DensityFixture.UseShippedSurface(ref config, graph);
+            OreRuleDef[] rules = config.Caves.Ores.ToArray();
+            // Every ore and deposit, its deep variant and the deep slate; "without the ores" puts back stone (deep slate
+            // for a deep ore), so the run histogram shows what the ores and deposits add to the interval store.
+            List<(ushort ore, ushort host)> pairs = new();
+            ushort deepSlate = config.Caves.DeepSlateVoxel;
+            if (deepSlate != 0) pairs.Add((deepSlate, config.Caves.DeepSlateHost));
+            foreach (OreRuleDef r in rules){
+                pairs.Add((r.Ore, r.Host));
+                if (r.DeepOre != 0) pairs.Add((r.DeepOre, deepSlate != 0 ? deepSlate : r.Host));
+            }
+
+            pairs = pairs.GroupBy(p => p.ore).Select(g => g.First()).Take(MaxOres).ToList();
+            ushort[] oreIds = pairs.Select(p => p.ore).ToArray();
+            ushort[] oreHosts = pairs.Select(p => p.host).ToArray();
+            NativeArray<ushort> oreIdArray = new(oreIds, Allocator.Persistent), oreHostArray = new(oreHosts, Allocator.Persistent);
+            const int columns = Chunks * N;
+            long[] totals = new long[Stride];
+            byte[] openings = new byte[columns * columns];
+            CaveWorkCounters work = default;
+            DateTime start = DateTime.Now;
+            try{
+                for (int b = 0; b < Chunks * Chunks; b += Batch){
+                    int count = Math.Min(Batch, Chunks * Chunks - b);
+                    DensityProbeResult[] results = new DensityProbeResult[count];
+                    NativeArray<DensityWorkCounters>[] counters = new NativeArray<DensityWorkCounters>[count];
+                    NativeArray<int>[] counts = new NativeArray<int>[count];
+                    NativeArray<byte>[] open = new NativeArray<byte>[count];
+                    NativeArray<JobHandle> handles = new(count, Allocator.Temp);
+                    try{
+                        for (int k = 0; k < count; k++){
+                            int2 chunk = new((b + k) % Chunks, (b + k) / Chunks);
+                            int2 origin = (chunk - Chunks / 2) * N;
+                            DensityProbeJob<ShippedNoiseGraphCode> job =
+                                DensityProbe.Create<ShippedNoiseGraphCode>(graph, config, origin, DensityChunk.PassFill, out results[k]);
+                            counters[k] = job.Counters;
+                            counts[k] = new NativeArray<int>(Stride, Allocator.TempJob);
+                            open[k] = new NativeArray<byte>(N * N, Allocator.TempJob);
+                            handles[k] = new CaveStatsJob{
+                                Solid = results[k].Solid, Voxels = results[k].Voxels, Heightmap = results[k].Heightmap, OreIds = oreIdArray,
+                                OreHosts = oreHostArray, Water = config.WaterVoxel, WaterLevel = config.WaterLevel, Counts = counts[k], Openings = open[k]
+                            }.Schedule(job.Schedule());
+                        }
+
+                        JobHandle.CompleteAll(handles);
+                        for (int k = 0; k < count; k++){
+                            int2 chunk = new((b + k) % Chunks, (b + k) / Chunks);
+                            for (int i = 0; i < Stride; i++) totals[i] += counts[k][i];
+                            for (int x = 0; x < N; x++)
+                            for (int z = 0; z < N; z++)
+                                openings[(chunk.y * N + z) * columns + chunk.x * N + x] = open[k][x * N + z];
+                            work.Add(counters[k][0].Caves);
+                        }
+                    }
+                    finally{
+                        for (int k = 0; k < count; k++){
+                            results[k]?.Dispose();
+                            if (counters[k].IsCreated) counters[k].Dispose();
+                            if (counts[k].IsCreated) counts[k].Dispose();
+                            if (open[k].IsCreated) open[k].Dispose();
+                        }
+
+                        handles.Dispose();
+                    }
+                }
+
+                StringBuilder s = new();
+                CultureInfo inv = CultureInfo.InvariantCulture;
+                long chunks = (long)Chunks * Chunks;
+                double km2 = columns * (double)columns / 1e6;
+                s.AppendLine($"Density cave report, seed {DensityFixture.Seed}, {columns}² columns around the origin ({km2.ToString("F1", inv)} km²), {(DateTime.Now - start).TotalSeconds:F0} s");
+                MaskShares(s, inv);
+                s.AppendLine("Carved share of the terrain per 32-block band (y from … to):");
+                for (int band = 0; band < Bands; band++){
+                    long terrain = totals[TerrainBand + band];
+                    if (terrain == 0) continue;
+                    s.AppendLine($"  {band * 32,3}…{band * 32 + 31,3}: {(100.0 * totals[CarvedBand + band] / terrain).ToString("F2", inv)} % of {terrain} terrain voxels");
+                }
+
+                int mouths = Mouths(openings, columns, 4, out int mouthColumns);
+                s.AppendLine($"Cave mouths (4+ connected land columns with a carved top): {mouths} = {(mouths / km2).ToString("F1", inv)} per km²; {mouthColumns} columns");
+                s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, flooded by the sea rule {totals[Flooded]} ({(totals[Flooded] / km2).ToString("F0", inv)} per km²)");
+                s.AppendLine($"Water walls: water voxels over carved air {totals[WaterWalls]} ({(totals[WaterWalls] / km2).ToString("F0", inv)} per km²), carved air beside water {totals[SideWaterWalls]} ({(totals[SideWaterWalls] / km2).ToString("F0", inv)} per km², chunk inside only)");
+                s.AppendLine($"Connectivity (W2-CAV-07, target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
+                s.AppendLine("Ore and deposit voxels per km²:");
+                for (int o = 0; o < oreIds.Length; o++) s.AppendLine($"  {ids.Name(oreIds[o]),-28} {(totals[Ore + o] / km2).ToString("F0", inv)}");
+                AppendRuns(s, "Runs per column (interval store)", totals, RunHistogram, inv);
+                AppendRuns(s, "Runs per column without the ores", totals, OreFreeRunHistogram, inv);
+                s.AppendLine($"Cave pass per chunk: blocks {(work.Blocks / (double)chunks).ToString("F0", inv)} → after the lattice bounds {(work.BlocksAfterBounds / (double)chunks).ToString("F0", inv)} → evaluated {(work.BlocksEvaluated / (double)chunks).ToString("F0", inv)}, corners {(work.Corners / (double)chunks).ToString("F0", inv)}");
+
+                string text = s.ToString();
+                string dir = Path.Combine(Directory.GetCurrentDirectory(), "Temp", "tuning-captures");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "cave-report.txt"), text);
+                TestContext.WriteLine(text);
+            }
+            finally{
+                oreIdArray.Dispose();
+                oreHostArray.Dispose();
+                config.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     The cave masks every 8 columns of the window, from a copy of the shipped graph with two report outputs (cave_entrance is shipped)
+        ///     (the shipped graph does not output its masks; the copy runs on the interpreter).
+        /// </summary>
+        private static void MaskShares(StringBuilder s, CultureInfo inv){
+            string json = ShippedNoiseGraph.LoadJson();
+            const string outputs = "\"outputs\": {";
+            json = json.Replace(outputs, outputs + " \"cave_mask\": \"cave_mask_raise\", \"lava_mask\": \"lava_raise\", \"tunnel_open\": \"tunnel_open\",");
+            GraphCompileResult compile = GraphCompiler.Compile(json, "cave-report.json");
+            if (compile.Graph == null){
+                s.AppendLine($"Mask shares: the report copy of the graph does not compile ({compile.Errors.FirstOrDefault()}).");
+                return;
+            }
+
+            using CompiledNoiseGraph graph = compile.Graph;
+            const int step = 8, side = Chunks * N / step;
+            float2[] p = new float2[side * side];
+            for (int j = 0; j < side; j++)
+            for (int i = 0; i < side; i++)
+                p[j * side + i] = new float2(i * step - Chunks * N / 2, j * step - Chunks * N / 2);
+            float[] values = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, p, out _);
+            float At(GraphOutputInfo o, int k){
+                return values[o.LatticeValue * p.Length + k];
+            }
+
+            GraphOutputInfo surface = graph.Outputs.FirstOrDefault(o => o.Name == GraphOutputs.PreliminarySurface);
+            GraphOutputInfo cavern = graph.Outputs.FirstOrDefault(o => o.Name == "cave_mask");
+            GraphOutputInfo entrance = graph.Outputs.FirstOrDefault(o => o.Name == "cave_entrance");
+            GraphOutputInfo lava = graph.Outputs.FirstOrDefault(o => o.Name == "lava_mask");
+            GraphOutputInfo open = graph.Outputs.FirstOrDefault(o => o.Name == "tunnel_open");
+            if (surface == null || cavern == null || entrance == null || lava == null || surface.LatticeValue < 0 || cavern.LatticeValue < 0 ||
+                entrance.LatticeValue < 0 || lava.LatticeValue < 0){
+                s.AppendLine("Mask shares: the graph has no cave_mask / cave_entrance / lava_mask outputs.");
+                return;
+            }
+
+            int caverns = 0, lavas = 0, land = 0, entrances = 0, opens = 0;
+            for (int k = 0; k < p.Length; k++){
+                // The raises are 0 inside the mask and 2 outside it; the edge fades over 0.1 of mask value.
+                if (At(cavern, k) < 1f) caverns++;
+                if (At(lava, k) < 1f) lavas++;
+                if (At(surface, k) < 127f) continue;
+                land++;
+                if (At(entrance, k) >= 0.5f) entrances++;
+                if (open is{ LatticeValue: >= 0 } && At(open, k) >= 0.5f) opens++;
+            }
+
+            s.AppendLine($"Masks: caverns {(100.0 * caverns / p.Length).ToString("F1", inv)} % of the area (target about 28), lava {(100.0 * lavas / p.Length).ToString("F1", inv)} % (about 59), " +
+                         $"entrances {(100.0 * entrances / math.max(1, land)).ToString("F1", inv)} % of the land (about 3), tunnels open to the surface on " +
+                         $"{(100.0 * opens / math.max(1, land)).ToString("F1", inv)} % of the land (slip mask or entrance)");
+        }
+
+        /// <summary>The 4-connected pieces of at least <paramref name="min" /> opening columns.</summary>
+        private static int Mouths(byte[] open, int side, int min, out int total){
+            total = 0;
+            int pieces = 0;
+            bool[] seen = new bool[open.Length];
+            Stack<int> stack = new();
+            for (int i = 0; i < open.Length; i++){
+                if (open[i] == 0) continue;
+                total++;
+                if (seen[i]) continue;
+                seen[i] = true;
+                stack.Push(i);
+                int size = 0;
+                while (stack.Count > 0){
+                    int j = stack.Pop();
+                    size++;
+                    int x = j % side, z = j / side;
+                    foreach (int n in new[]{ x > 0 ? j - 1 : -1, x < side - 1 ? j + 1 : -1, z > 0 ? j - side : -1, z < side - 1 ? j + side : -1 }){
+                        if (n < 0 || open[n] == 0 || seen[n]) continue;
+                        seen[n] = true;
+                        stack.Push(n);
+                    }
+                }
+
+                if (size >= min) pieces++;
+            }
+
+            return pieces;
+        }
+
+        private static void AppendRuns(StringBuilder s, string label, long[] totals, int at, CultureInfo inv){
+            long all = 0;
+            for (int r = 0; r <= MaxRuns; r++) all += totals[at + r];
+            string Percentile(double q){
+                long need = (long)Math.Ceiling(q * all), seen = 0;
+                for (int r = 0; r <= MaxRuns; r++){
+                    seen += totals[at + r];
+                    if (seen >= need) return r.ToString(inv);
+                }
+
+                return MaxRuns.ToString(inv);
+            }
+
+            int max = 0;
+            for (int r = 0; r <= MaxRuns; r++)
+                if (totals[at + r] > 0)
+                    max = r;
+            s.AppendLine($"{label}: p50 {Percentile(.5)}, p90 {Percentile(.9)}, p99 {Percentile(.99)}, p99.9 {Percentile(.999)}, max {max}{(max == MaxRuns ? "+" : "")}");
+        }
+    }
+}
