@@ -110,10 +110,14 @@
       "in": {
         "a": {
           "a": "hall_base",
-          "b": 0.13,
+          "b": 0.065,
           "op": "add"
         },
-        "b": "hall_layer2",
+        "b": {
+          "a": 0.5,
+          "b": "hall_layer2",
+          "op": "mul"
+        },
         "op": "sub"
       },
       "op": "interpolated"
@@ -390,65 +394,33 @@
     },
     "hall_base": {
       "a": {
-        "a": {
-          "in": {
-            "noise": "cavern",
-            "op": "fbm"
-          },
-          "op": "shift",
-          "x": "cave_warp_x",
-          "z": "cave_warp_z"
+        "in": {
+          "noise": "cavern",
+          "op": "fbm"
         },
-        "b": {
-          "a": 0.21,
-          "b": {
-            "a": 0.6,
-            "b": {
-              "in": {
-                "in": {
-                  "noise": "cavern_detail",
-                  "op": "fbm"
-                },
-                "op": "shift",
-                "x": "cave_warp_x",
-                "z": "cave_warp_z"
-              },
-              "op": "abs"
-            },
-            "op": "mul"
-          },
-          "op": "sub"
-        },
-        "op": "add"
+        "op": "shift",
+        "x": "cave_warp_x",
+        "z": "cave_warp_z"
       },
       "b": {
-        "a": {
-          "a": 0.12,
-          "b": {
-            "in": {
-              "noise": "cavern_fine",
-              "op": "fbm"
-            },
-            "op": "shift",
-            "x": "cave_warp_x",
-            "z": "cave_warp_z"
-          },
-          "op": "mul"
-        },
+        "a": 0.21,
         "b": {
-          "a": 0.06,
+          "a": 0.6,
           "b": {
             "in": {
-              "noise": "cavern_finer",
-              "op": "fbm"
+              "in": {
+                "noise": "cavern_detail",
+                "op": "fbm"
+              },
+              "op": "shift",
+              "x": "cave_warp_x",
+              "z": "cave_warp_z"
             },
-            "op": "shift",
-            "x": "cave_warp_x",
-            "z": "cave_warp_z"
+            "op": "abs"
           },
           "op": "mul"
         },
-        "op": "add"
+        "op": "sub"
       },
       "op": "add"
     },
@@ -4548,24 +4520,6 @@
       "wavelength": 41,
       "wavelengthY": 17
     },
-    "cavern_fine": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex3",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 20,
-      "wavelengthY": 9
-    },
-    "cavern_finer": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex3",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 10,
-      "wavelengthY": 5
-    },
     "cavern_mask": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4663,7 +4617,7 @@
       "lacunarity": 2,
       "octaves": 1,
       "wavelength": 32,
-      "wavelengthY": 8
+      "wavelengthY": 10
     },
     "noodle_a": {
       "amplitude": 1,
