@@ -15,8 +15,8 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ShippedNoiseGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x71D99D90D94ACBACUL;
-        public GraphTableSizes Sizes => new(285, 7, 50, 43, 68, 514, 3);
+        public ulong CodeHash => 0x841E31B7D196FDA5UL;
+        public GraphTableSizes Sizes => new(275, 7, 50, 41, 66, 514, 3);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
             switch (program){
@@ -27,9 +27,9 @@ namespace Engine.Scripts.WorldGen.Graph{
                     break;
                 case 1:
                     Corner4(registers, code.Points, lanes, seed);
-                    counters.Instructions += 21;
-                    counters.InstructionLanes += 21L * lanes;
-                    counters.NoiseSamples3D += 8L * lanes;
+                    counters.Instructions += 16;
+                    counters.InstructionLanes += 16L * lanes;
+                    counters.NoiseSamples3D += 6L * lanes;
                     break;
                 case 2:
                     Corner8(registers, code.Points, lanes, seed);
@@ -39,9 +39,9 @@ namespace Engine.Scripts.WorldGen.Graph{
                     break;
                 case 3:
                     Marker0(registers, code.Points, lanes, seed);
-                    counters.Instructions += 20;
-                    counters.InstructionLanes += 20L * lanes;
-                    counters.NoiseSamples3D += 7L * lanes;
+                    counters.Instructions += 15;
+                    counters.InstructionLanes += 15L * lanes;
+                    counters.NoiseSamples3D += 5L * lanes;
                     break;
                 case 4:
                     Marker1(registers, code.Points, lanes, seed);
@@ -116,14 +116,14 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
         }
 
-        /// <summary>Corner program: 21 instructions, 8 registers.</summary>
+        /// <summary>Corner program: 16 instructions, 7 registers.</summary>
         private static void Corner4(float* r, SplinePoint* points, int lanes, uint seed){
             int quads = (lanes + 3) >> 2;
             for (int q = 0; q < quads; q++){
                 float4 r0 = ((float4*)r)[q];
                 float4 r1 = ((float4*)(r + 128))[q];
                 float4 r2 = ((float4*)(r + 256))[q];
-                float4 r3, r4, r5, r6, r7;
+                float4 r3, r4, r5, r6;
                 {
                     float4 nx = r0, ny = r1, nz = r2;
                     float4 n = float4.zero;
@@ -150,39 +150,24 @@ namespace Engine.Scripts.WorldGen.Graph{
                     n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3CC7CE0Cu), ny * math.asfloat(0x3D70F0F1u), nz * math.asfloat(0x3CC7CE0Cu), seed, 0x08A1D074u) * math.asfloat(0x3F800000u);
                     r6 = n;
                 }
-                r7 = math.abs(r6);
-                r6 = r7 * math.asfloat(0x3F19999Au);
-                r7 = math.asfloat(0x3E570A3Du) - r6;
-                r6 = r3 + r7;
-                {
-                    float4 nx = r0 + r4, ny = r1, nz = r2 + r5;
-                    float4 n = float4.zero;
-                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3D4CCCCDu), ny * math.asfloat(0x3DE38E39u), nz * math.asfloat(0x3D4CCCCDu), seed, 0x6DAA0471u) * math.asfloat(0x3F800000u);
-                    r3 = n;
-                }
-                r7 = r3 * math.asfloat(0x3DF5C28Fu);
-                {
-                    float4 nx = r0 + r4, ny = r1, nz = r2 + r5;
-                    float4 n = float4.zero;
-                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3DCCCCCDu), ny * math.asfloat(0x3E4CCCCDu), nz * math.asfloat(0x3DCCCCCDu), seed, 0x51BC8FB1u) * math.asfloat(0x3F800000u);
-                    r3 = n;
-                }
-                r4 = r3 * math.asfloat(0x3D75C28Fu);
-                r3 = r7 + r4;
-                r4 = r6 + r3;
+                r4 = math.abs(r6);
+                r5 = r4 * math.asfloat(0x3F19999Au);
+                r4 = math.asfloat(0x3E570A3Du) - r5;
+                r5 = r3 + r4;
                 {
                     float4 nx = r0, ny = r1, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3B800000u), ny * math.asfloat(0x3D000000u), nz * math.asfloat(0x3B800000u), seed, 0xBBE6CB31u) * math.asfloat(0x3F800000u);
                     r3 = n;
                 }
-                r5 = r3 * r3;
-                r3 = r4 + math.asfloat(0x3E051EB8u);
+                r4 = r3 * r3;
+                r3 = r5 + math.asfloat(0x3D851EB8u);
+                r5 = r4 * math.asfloat(0x3F000000u);
                 r4 = r3 - r5;
                 {
                     float4 nx = r0, ny = r1, nz = r2;
                     float4 n = float4.zero;
-                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3D000000u), ny * math.asfloat(0x3E000000u), nz * math.asfloat(0x3D000000u), seed, 0xC3B2897Bu) * math.asfloat(0x3F800000u);
+                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3D000000u), ny * math.asfloat(0x3DCCCCCDu), nz * math.asfloat(0x3D000000u), seed, 0xC3B2897Bu) * math.asfloat(0x3F800000u);
                     r3 = n;
                 }
                 ((float4*)(r + 512))[q] = r4;
@@ -223,14 +208,14 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
         }
 
-        /// <summary>Corner program: 20 instructions, 8 registers.</summary>
+        /// <summary>Corner program: 15 instructions, 7 registers.</summary>
         private static void Marker0(float* r, SplinePoint* points, int lanes, uint seed){
             int quads = (lanes + 3) >> 2;
             for (int q = 0; q < quads; q++){
                 float4 r0 = ((float4*)r)[q];
                 float4 r1 = ((float4*)(r + 128))[q];
                 float4 r2 = ((float4*)(r + 256))[q];
-                float4 r3, r4, r5, r6, r7;
+                float4 r3, r4, r5, r6;
                 {
                     float4 nx = r0, ny = r1, nz = r2;
                     float4 n = float4.zero;
@@ -257,34 +242,19 @@ namespace Engine.Scripts.WorldGen.Graph{
                     n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3CC7CE0Cu), ny * math.asfloat(0x3D70F0F1u), nz * math.asfloat(0x3CC7CE0Cu), seed, 0x08A1D074u) * math.asfloat(0x3F800000u);
                     r6 = n;
                 }
-                r7 = math.abs(r6);
-                r6 = r7 * math.asfloat(0x3F19999Au);
-                r7 = math.asfloat(0x3E570A3Du) - r6;
-                r6 = r3 + r7;
-                {
-                    float4 nx = r0 + r4, ny = r1, nz = r2 + r5;
-                    float4 n = float4.zero;
-                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3D4CCCCDu), ny * math.asfloat(0x3DE38E39u), nz * math.asfloat(0x3D4CCCCDu), seed, 0x6DAA0471u) * math.asfloat(0x3F800000u);
-                    r3 = n;
-                }
-                r7 = r3 * math.asfloat(0x3DF5C28Fu);
-                {
-                    float4 nx = r0 + r4, ny = r1, nz = r2 + r5;
-                    float4 n = float4.zero;
-                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3DCCCCCDu), ny * math.asfloat(0x3E4CCCCDu), nz * math.asfloat(0x3DCCCCCDu), seed, 0x51BC8FB1u) * math.asfloat(0x3F800000u);
-                    r3 = n;
-                }
-                r4 = r3 * math.asfloat(0x3D75C28Fu);
-                r3 = r7 + r4;
-                r4 = r6 + r3;
+                r4 = math.abs(r6);
+                r5 = r4 * math.asfloat(0x3F19999Au);
+                r4 = math.asfloat(0x3E570A3Du) - r5;
+                r5 = r3 + r4;
                 {
                     float4 nx = r0, ny = r1, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3B800000u), ny * math.asfloat(0x3D000000u), nz * math.asfloat(0x3B800000u), seed, 0xBBE6CB31u) * math.asfloat(0x3F800000u);
                     r3 = n;
                 }
-                r5 = r3 * r3;
-                r3 = r4 + math.asfloat(0x3E051EB8u);
+                r4 = r3 * r3;
+                r3 = r5 + math.asfloat(0x3D851EB8u);
+                r5 = r4 * math.asfloat(0x3F000000u);
                 r4 = r3 - r5;
                 ((float4*)(r + 512))[q] = r4;
             }
@@ -301,7 +271,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                 {
                     float4 nx = r0, ny = r1, nz = r2;
                     float4 n = float4.zero;
-                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3D000000u), ny * math.asfloat(0x3E000000u), nz * math.asfloat(0x3D000000u), seed, 0xC3B2897Bu) * math.asfloat(0x3F800000u);
+                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3D000000u), ny * math.asfloat(0x3DCCCCCDu), nz * math.asfloat(0x3D000000u), seed, 0xC3B2897Bu) * math.asfloat(0x3F800000u);
                     r3 = n;
                 }
                 ((float4*)(r + 384))[q] = r3;

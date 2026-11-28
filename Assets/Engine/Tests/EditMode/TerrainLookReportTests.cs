@@ -364,6 +364,12 @@ namespace Engine.Tests.EditMode{
             set.ImplausibleNeighbours = shipped.Biomes.ImplausibleNeighbours
                 .Select(p => new BiomePair{ First = map[p.First], Second = map[p.Second] }).ToList();
             settings.Biomes = set;
+            // The ore rules name biomes of the shipped set; point them at the copies, or the config builder rejects them.
+            foreach (List<OreRule> rules in new[]{ settings.Caves.Ores, settings.Caves.DensityOres })
+                if (rules != null)
+                    foreach (OreRule rule in rules)
+                        if (rule?.Biomes != null)
+                            rule.Biomes = rule.Biomes.Select(b => b && map.TryGetValue(b, out Biome copy) ? copy : b).ToList();
 
             TerrainSplineSet splines = Object.Instantiate(shipped.Splines);
             splines.name = shipped.Splines.name;
