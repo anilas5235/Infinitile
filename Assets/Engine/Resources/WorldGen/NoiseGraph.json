@@ -84,11 +84,6 @@
         }
       ]
     },
-    "cave_density": {
-      "a": "caverns",
-      "b": "lava_pockets",
-      "op": "min"
-    },
     "cave_entrance": {
       "from": 0.75,
       "in": {
@@ -434,90 +429,6 @@
     "humidity_value": {
       "noise": "humidity",
       "op": "fbm"
-    },
-    "lava_pocket_m": {
-      "cellHeight": 4,
-      "in": {
-        "noise": "lava_pocket",
-        "op": "fbm"
-      },
-      "op": "interpolated"
-    },
-    "lava_pockets": {
-      "a": {
-        "a": {
-          "a": {
-            "a": 0.35,
-            "b": {
-              "a": 0.6,
-              "b": {
-                "in": "lava_t",
-                "op": "square"
-              },
-              "op": "mul"
-            },
-            "op": "add"
-          },
-          "b": "lava_raise",
-          "op": "add"
-        },
-        "b": "lava_pocket_m",
-        "op": "sub"
-      },
-      "b": {
-        "a": {
-          "a": {
-            "a": "y",
-            "b": 10,
-            "op": "sub"
-          },
-          "b": {
-            "a": 3,
-            "b": "y",
-            "op": "sub"
-          },
-          "op": "max"
-        },
-        "b": {
-          "a": "y",
-          "b": "cave_roof",
-          "op": "sub"
-        },
-        "op": "max"
-      },
-      "op": "max"
-    },
-    "lava_raise": {
-      "a": 2,
-      "b": {
-        "a": 2,
-        "b": {
-          "in": {
-            "a": {
-              "a": {
-                "noise": "lava_mask",
-                "op": "fbm"
-              },
-              "b": 0.15,
-              "op": "add"
-            },
-            "b": 10,
-            "op": "mul"
-          },
-          "max": 1,
-          "min": 0,
-          "op": "clamp"
-        },
-        "op": "mul"
-      },
-      "op": "sub"
-    },
-    "lava_t": {
-      "fromValue": -1,
-      "fromY": 3,
-      "op": "y_gradient",
-      "toValue": 1,
-      "toY": 10
     },
     "lowland_lift": {
       "a": {
@@ -4602,23 +4513,6 @@
       "octaves": 2,
       "wavelength": 96
     },
-    "lava_mask": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex2",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 256
-    },
-    "lava_pocket": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex3",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 32,
-      "wavelengthY": 10
-    },
     "noodle_a": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4842,7 +4736,7 @@
       },
       "perColumn": true
     },
-    "cave_density": "cave_density",
+    "cave_density": "caverns",
     "cave_entrance": "cave_entrance",
     "continentalness": "continentalness_curve",
     "erosion": "erosion_value",

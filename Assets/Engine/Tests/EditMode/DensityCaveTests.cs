@@ -79,7 +79,7 @@ namespace Engine.Tests.EditMode{
             AssertExact(_graph, origin, false);
         }
 
-        /// <summary>The same on chunks with halls and lava pockets, so the exact check sees carved voxels (tunnels are off, owner 2026-11-28).</summary>
+        /// <summary>The same on chunks with halls, so the exact check sees carved voxels (tunnels are off until V6a2 step 2).</summary>
         [Test]
         public void CavePass_EqualsTheFullLattice_InHalls([ValueSource(nameof(HallChunks))] int2 origin){
             AssertExact(_graph, origin);
@@ -87,7 +87,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Block origins of chunks that hold halls on the shipped graph (the hall spots report, seed 1337).</summary>
         private static IEnumerable<int2> HallChunks(){
-            return new[]{ new int2(-128, -128), new int2(-160, -64), new int2(-320, 0), new int2(96, 160) };
+            return new[]{ new int2(-128, -128), new int2(-160, -64), new int2(-320, 0) }; // (96, 160) held only lava pockets (DEC-288)
         }
 
         /// <summary>
@@ -99,11 +99,11 @@ namespace Engine.Tests.EditMode{
         public void CavePass_EqualsTheFullLattice_WithMarkerTerms(string output){
             const string whole = "\"tunnels_whole\": { \"op\": \"interpolated\", \"cellHeight\": 8, \"in\": { \"op\": \"sub\", \"a\": { \"op\": \"max\", " +
                                  "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_b\" } } }, \"b\": 0.182 } },";
-            const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" }, \"b\": \"lava_pockets\" },";
+            const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" },";
             string json = ShippedNoiseGraph.LoadJson();
-            Assert.IsTrue(json.Contains("\"cave_density\": \"cave_density\""), "the shipped graph outputs its cave_density node");
+            Assert.IsTrue(json.Contains("\"cave_density\": \"caverns\""), "the shipped graph outputs the caverns as its cave_density (DEC-288: the lava pockets went)");
             json = json.Replace("\"nodes\": {", "\"nodes\": { " + whole + " " + mixed)
-                .Replace("\"cave_density\": \"cave_density\"", $"\"cave_density\": \"{output}\"");
+                .Replace("\"cave_density\": \"caverns\"", $"\"cave_density\": \"{output}\"");
             GraphCompileResult r = GraphCompiler.Compile(json, output + ".json");
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             using CompiledNoiseGraph graph = r.Graph;
@@ -148,8 +148,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes (W2-FLD-02), nothing is
-        ///     carved at y ≤ 2 (W2-CAV-01), every carved voxel at y ≤ LavaLevel is lava, lava lies nowhere else and carved voxels above it are air
-        ///     (W2-FLD-03), y 0 is bedrock (W2-CAV-06), and the chunks hold caves and lava.
+        ///     carved at y ≤ 2 (W2-CAV-01), every carved voxel at y ≤ LavaLevel (10, DEC-288) is lava, lava lies nowhere else and carved
+        ///     voxels above it are air, so no pocket remains (W2-FLD-03), y 0 is bedrock (W2-CAV-06), and the chunks hold caves and lava.
         /// </summary>
         [Test]
         public void Caves_KeepTheFluidAndBedrockRules(){
@@ -157,6 +157,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreNotEqual(0, lava, "lava resolves");
             Assert.AreNotEqual(0, bedrock, "bedrock resolves");
             int lavaLevel = _worldGen.Caves.LavaLevel;
+            Assert.AreEqual(10, lavaLevel, "carved voxels at y ≤ 10 are lava (DEC-288)");
             long carvedVoxels = 0, lavaVoxels = 0, openings = 0, waterWalls = 0, sideWalls = 0, flooded = 0;
             foreach (int2 origin in AllChunks()){
                 using DensityProbeResult plain = DensityProbe.Run(_graph, WithoutCaves(), origin);
@@ -506,9 +507,9 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Caves_ArePassable(){
             string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
-            const string output = "\"cave_density\": \"cave_density\"";
+            const string output = "\"cave_density\": \"caverns\"";
             Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the test");
-            json = json.Replace("\"nodes\": {", "\"nodes\": {\n    \"cave_density_wide\": {\"a\": {\"a\": \"caverns\", \"b\": \"tunnels\", \"op\": \"min\"}, \"b\": \"lava_pockets\", \"op\": \"min\"},")
+            json = json.Replace("\"nodes\": {", "\"nodes\": {\n    \"cave_density_wide\": {\"a\": \"caverns\", \"b\": \"tunnels\", \"op\": \"min\"},")
                 .Replace(output, "\"cave_density\": \"cave_density_wide\"");
             GraphCompileResult wide = GraphCompiler.Compile(json, "caves-without-noodles.json");
             Assert.IsTrue(wide.Succeeded, string.Join("\n", wide.Messages));
@@ -556,16 +557,16 @@ namespace Engine.Tests.EditMode{
         #region Graph
 
         /// <summary>
-        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the lava pockets on cells 4 high, the terrain on
-        ///     cells 8 high; tunnels and noodles are off (owner 2026-11-28); no cave marker in the terrain.
+        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns on cells 4 high (the lava pockets went, DEC-288), the
+        ///     terrain on cells 8 high; tunnels and noodles are off until V6a2 step 2; no cave marker in the terrain.
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4 }, heights,
-                "terrain 8, caverns 4, lava pockets 4; tunnels and noodles are off (owner 2026-11-28)");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4 }, heights,
+                "terrain 8, caverns 4; the lava pockets went (DEC-288), tunnels and noodles are off until V6a2 step 2");
             Assert.AreEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the terrain marker feeds no cave term");
         }
 

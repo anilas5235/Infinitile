@@ -20,7 +20,7 @@ using UnityEditor;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     What the caves of WorldGen v2 amount to (§10, phase V6a) over 4096² columns around the origin, seed 1337, with
-    ///     the shipped graph and settings: the mask shares (caverns, entrances on land, lava), the carved share of every
+    ///     the shipped graph and settings: the mask shares (caverns, entrances on land), the carved share of every
     ///     32-block band of the terrain, the cave mouths per km², the water walls, the lava, the voxels per ore and
     ///     deposit, the connectivity of §10.5 (W2-CAV-07: the share of carved voxels in a chunk that belong to a piece
     ///     of at least 1,000 voxels or reach the chunk's side), the runs per column the interval store holds (with and
@@ -273,7 +273,7 @@ namespace Engine.Tests.EditMode{
         private static void MaskShares(StringBuilder s, CultureInfo inv){
             string json = ShippedNoiseGraph.LoadJson();
             const string outputs = "\"outputs\": {";
-            json = json.Replace(outputs, outputs + " \"cave_mask\": \"cave_mask_raise\", \"lava_mask\": \"lava_raise\", \"tunnel_open\": \"tunnel_open\",");
+            json = json.Replace(outputs, outputs + " \"cave_mask\": \"cave_mask_raise\", \"tunnel_open\": \"tunnel_open\",");
             GraphCompileResult compile = GraphCompiler.Compile(json, "cave-report.json");
             if (compile.Graph == null){
                 s.AppendLine($"Mask shares: the report copy of the graph does not compile ({compile.Errors.FirstOrDefault()}).");
@@ -294,26 +294,24 @@ namespace Engine.Tests.EditMode{
             GraphOutputInfo surface = graph.Outputs.FirstOrDefault(o => o.Name == GraphOutputs.PreliminarySurface);
             GraphOutputInfo cavern = graph.Outputs.FirstOrDefault(o => o.Name == "cave_mask");
             GraphOutputInfo entrance = graph.Outputs.FirstOrDefault(o => o.Name == "cave_entrance");
-            GraphOutputInfo lava = graph.Outputs.FirstOrDefault(o => o.Name == "lava_mask");
             GraphOutputInfo open = graph.Outputs.FirstOrDefault(o => o.Name == "tunnel_open");
-            if (surface == null || cavern == null || entrance == null || lava == null || surface.LatticeValue < 0 || cavern.LatticeValue < 0 ||
-                entrance.LatticeValue < 0 || lava.LatticeValue < 0){
-                s.AppendLine("Mask shares: the graph has no cave_mask / cave_entrance / lava_mask outputs.");
+            if (surface == null || cavern == null || entrance == null || surface.LatticeValue < 0 || cavern.LatticeValue < 0 ||
+                entrance.LatticeValue < 0){
+                s.AppendLine("Mask shares: the graph has no cave_mask / cave_entrance outputs.");
                 return;
             }
 
-            int caverns = 0, lavas = 0, land = 0, entrances = 0, opens = 0;
+            int caverns = 0, land = 0, entrances = 0, opens = 0;
             for (int k = 0; k < p.Length; k++){
                 // The raises are 0 inside the mask and 2 outside it; the edge fades over 0.1 of mask value.
                 if (At(cavern, k) < 1f) caverns++;
-                if (At(lava, k) < 1f) lavas++;
                 if (At(surface, k) < 127f) continue;
                 land++;
                 if (At(entrance, k) >= 0.5f) entrances++;
                 if (open is{ LatticeValue: >= 0 } && At(open, k) >= 0.5f) opens++;
             }
 
-            s.AppendLine($"Masks: caverns {(100.0 * caverns / p.Length).ToString("F1", inv)} % of the area (target about 28), lava {(100.0 * lavas / p.Length).ToString("F1", inv)} % (about 59), " +
+            s.AppendLine($"Masks: caverns {(100.0 * caverns / p.Length).ToString("F1", inv)} % of the area (target about 28; lava fills every carved voxel at y ≤ LavaLevel, DEC-288), " +
                          $"entrances {(100.0 * entrances / math.max(1, land)).ToString("F1", inv)} % of the land (about 3), tunnels open to the surface on " +
                          $"{(100.0 * opens / math.max(1, land)).ToString("F1", inv)} % of the land (slip mask or entrance)");
         }

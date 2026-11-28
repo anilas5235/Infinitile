@@ -230,7 +230,7 @@ MonoBehaviour:
     EntranceStartDepth: 4
     LavaVoxel: {fileID: 11400000, guid: b574c546e5456dc4784fdec84feb4e04, type: 2}
     ObsidianVoxel: {fileID: 11400000, guid: 7601d1d554e5497b8d9a2687f30bfc04, type: 2}
-    LavaLevel: 5
+    LavaLevel: 10
     LavaMaskWavelength: 256
     LavaMaskThreshold: -0.15
     LavaPocketWavelength: 32
