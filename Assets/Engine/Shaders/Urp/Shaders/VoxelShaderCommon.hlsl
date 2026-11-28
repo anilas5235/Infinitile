@@ -103,6 +103,37 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
 
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Texture lookup
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Set by VoxelRegistry.SetTextureFilter: x = 1 for the sharp texel lookup, y = texels per tile side, z = 1 / y.
+// Zero (never set) is the plain lookup.
+float4 _VoxelTexFilter;
+
+// Sharp texels: inside a texel the lookup stays on the texel's centre, and only the screen pixel that crosses a texel
+// edge blends the two texels by how much of it each covers. The tile keeps its crisp texels, but their edges no longer
+// step from pixel to pixel. The sampler must filter (bilinear or trilinear). When a texel is smaller than a pixel the
+// blend covers the whole texel and the lookup is the plain filtered one, so mipmaps and the anisotropic filter take
+// over in the distance.
+float2 sharp_texel_uv(const float2 uv)
+{
+    const float2 texel = uv * _VoxelTexFilter.y;
+    const float2 box = clamp(fwidth(texel), 1e-5f, 1.0f); // the pixel's footprint in texels
+    const float2 t = texel - 0.5f * box;
+    const float2 blend = saturate((frac(t) - (1.0f - box)) / box);
+    return (floor(t) + 0.5f + blend) * _VoxelTexFilter.z;
+}
+
+float2 voxel_tex_uv(const float2 uv)
+{
+    return _VoxelTexFilter.x > 0.5f ? sharp_texel_uv(uv) : uv;
+}
+
+// A voxel texture lookup: the sharp lookup when it is on; gradients of the raw uv keep the mip level and the
+// anisotropic filter.
+#define SAMPLE_VOXEL_TEX(tex, smp, uv, index)     SAMPLE_TEXTURE2D_ARRAY_GRAD(tex, smp, voxel_tex_uv(uv), index, ddx(uv), ddy(uv))
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Frag helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -266,9 +297,10 @@ float3 biome_tint_color(const float3 positionWS, const uint layer)
 // (0 = not tinted), bit 2 set when tinted through a mask, bits 16-31 the mask's slice in _VoxelTintMasks.
 StructuredBuffer<uint> _VoxelTexTint;
 
-// The tinted parts of the side faces (grass band over dirt): alpha 1 = tinted.
+// The tinted parts of the side faces (grass band over dirt): alpha 1 = tinted. Filtered like the voxel textures
+// (VoxelRegistry.SetTextureFilter).
 TEXTURE2D_ARRAY(_VoxelTintMasks);
-SAMPLER(sampler_point_repeat);
+SAMPLER(sampler_VoxelTintMasks);
 
 // The factor a texture's colour is multiplied by at a vertex (biome colour / TINT_GREY_MEAN; 1 when the texture is
 // not tinted) and its mask slice (TINT_NO_MASK = the whole face).
@@ -286,7 +318,7 @@ float3 apply_texture_tint(const float3 albedo, const float3 factor, const uint m
     const float2 dx = ddx(uv), dy = ddy(uv); // outside the branch: the mask can change inside a pixel quad
     float m = 1.0f;
     [branch] if (mask != TINT_NO_MASK)
-        m = SAMPLE_TEXTURE2D_ARRAY_GRAD(_VoxelTintMasks, sampler_point_repeat, uv, mask, dx, dy).a;
+        m = SAMPLE_TEXTURE2D_ARRAY_GRAD(_VoxelTintMasks, sampler_VoxelTintMasks, voxel_tex_uv(uv), mask, dx, dy).a;
     return albedo * lerp(1.0f, factor, m);
 }
 

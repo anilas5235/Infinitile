@@ -480,6 +480,31 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             return _lightTable;
         }
 
+        /// <summary>
+        ///     Sets how the voxel shaders look up the voxel textures and the tint masks: the arrays' sampler (point, or
+        ///     trilinear with <see cref="VoxelTextureFilter.AnisoLevel" />) and the sharp texel lookup
+        ///     (<c>_VoxelTexFilter</c>). Takes effect at once; call after the registry is finalized.
+        /// </summary>
+        public void SetTextureFilter(VoxelTextureFilter filter){
+            bool filtered = filter.Mode != VoxelTextureFilterMode.Point;
+            foreach (Texture2DArray array in new[]{
+                         _solidTexRegistry.TextureArray, _transparentTexRegistry.TextureArray,
+                         _foliageTexRegistry.TextureArray, _tintMaskRegistry.TextureArray
+                     }){
+                if (!array) continue;
+                array.filterMode = filtered ? FilterMode.Trilinear : FilterMode.Point;
+                array.anisoLevel = filtered ? Mathf.Clamp(filter.AnisoLevel, 0, 16) : 0;
+            }
+
+            bool sharp = filter.Mode == VoxelTextureFilterMode.SharpTexels;
+            Shader.SetGlobalVector(VoxelTexFilterNameID,
+                new Vector4(sharp ? 1f : 0f, TextureSize, 1f / TextureSize, 0f));
+            TextureFilter = filter;
+        }
+
+        /// <summary>The filter last set with <see cref="SetTextureFilter" /> (point until then).</summary>
+        public VoxelTextureFilter TextureFilter{ get; private set; }
+
         private Texture2DArray GetTextureArray(MeshLayer meshLayer){
             return meshLayer switch{
                 MeshLayer.Solid => _solidTexRegistry.TextureArray,
