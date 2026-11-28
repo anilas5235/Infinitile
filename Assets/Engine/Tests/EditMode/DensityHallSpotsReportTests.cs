@@ -124,12 +124,14 @@ namespace Engine.Tests.EditMode{
             CultureInfo inv = CultureInfo.InvariantCulture;
             StringBuilder s = new();
 
-            // The mask patch nearest the origin, deep inside the mask and on land.
-            const int step = 16, reach = 4096;
+            // The mask patch nearest the centre (the origin, or "x,z" in Temp/hall-centre.txt to look at another place),
+            // deep inside the mask and on land.
+            const int step = 16, reach = 2048;
+            float2 centre = Centre();
             List<float2> points = new();
             for (int z = -reach; z <= reach; z += step)
             for (int x = -reach; x <= reach; x += step)
-                points.Add(new float2(x, z));
+                points.Add(centre + new float2(x, z));
             float2[] p = points.ToArray();
             float[] values = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, p, out _);
             GraphOutputInfo mask = graph.Outputs.First(o => o.Name == "cave_mask");
@@ -137,13 +139,13 @@ namespace Engine.Tests.EditMode{
             int best = -1;
             for (int k = 0; k < p.Length; k++){
                 if (values[mask.LatticeValue * p.Length + k] > 0.05f || values[surface.LatticeValue * p.Length + k] < 135f) continue;
-                if (best < 0 || math.lengthsq(p[k]) < math.lengthsq(p[best])) best = k;
+                if (best < 0 || math.lengthsq(p[k] - centre) < math.lengthsq(p[best] - centre)) best = k;
             }
 
             Assert.GreaterOrEqual(best, 0, "no cavern mask on land within the reach");
             int2 centerChunk = (int2)math.floor(p[best] / N);
             int2 corner = (centerChunk - Chunks / 2) * N;
-            s.AppendLine($"Hall spots, seed {DensityFixture.Seed}: the cavern mask on land nearest the origin is at ({p[best].x:F0}, {p[best].y:F0}); " +
+            s.AppendLine($"Hall spots, seed {DensityFixture.Seed}: the cavern mask on land nearest ({centre.x:F0}, {centre.y:F0}) is at ({p[best].x:F0}, {p[best].y:F0}); " +
                          $"window x {corner.x}…{corner.x + Side - 1}, z {corner.y}…{corner.y + Side - 1}, the halls alone (caverns term)");
 
             FixtureVoxelIds ids = new();
@@ -223,6 +225,16 @@ namespace Engine.Tests.EditMode{
         ///     The largest hall up close, 3 pixels per voxel: on the left the x–y and the z–y slice through the middle of
         ///     its box (y 0 … 127, up is up), on the right the view from above at the middle of its y range.
         /// </summary>
+        /// <summary>Where the search starts: "x,z" from Temp/hall-centre.txt when it exists (the running Editor sees no new environment), else the origin.</summary>
+        private static float2 Centre(){
+            const string path = "Temp/hall-centre.txt";
+            string[] parts = File.Exists(path) ? File.ReadAllText(path).Trim().Split(',') : null;
+            return parts is{ Length: 2 } && float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) &&
+                   float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float z)
+                ? new float2(x, z)
+                : float2.zero;
+        }
+
         private static void WriteCloseUp(NativeArray<byte> window, NativeList<int> pieces, int b, string path){
             const int scale = 3, top = 128;
             int x0 = pieces[b + MinX], x1 = pieces[b + MaxX], z0 = pieces[b + MinZ], z1 = pieces[b + MaxZ];
