@@ -94,13 +94,13 @@
       "op": "min"
     },
     "cave_entrance": {
-      "from": 0.7,
+      "from": 0.75,
       "in": {
         "noise": "cave_entrance",
         "op": "fbm"
       },
       "op": "smoothstep",
-      "to": 0.8
+      "to": 0.85
     },
     "cave_floor_t": {
       "fromValue": 0,
@@ -4041,8 +4041,13 @@
       },
       "op": "interpolated"
     },
+    "tunnel_open": {
+      "a": "tunnel_slip",
+      "b": "cave_entrance",
+      "op": "max"
+    },
     "tunnel_radius_value": {
-      "a": 0.148,
+      "a": 0.15,
       "b": {
         "a": 0.034,
         "b": {
@@ -4053,20 +4058,69 @@
       },
       "op": "add"
     },
+    "tunnel_roof": {
+      "a": {
+        "a": "preliminary_surface",
+        "b": {
+          "a": "cave_delta_down",
+          "b": 8,
+          "op": "add"
+        },
+        "op": "sub"
+      },
+      "b": {
+        "a": "preliminary_surface",
+        "b": 8,
+        "op": "add"
+      },
+      "op": "lerp",
+      "t": "tunnel_open"
+    },
+    "tunnel_slip": {
+      "from": 0.62,
+      "in": {
+        "noise": "tunnel_slip",
+        "op": "fbm"
+      },
+      "op": "smoothstep",
+      "to": 0.72
+    },
+    "tunnel_taper": {
+      "in": {
+        "a": {
+          "a": "tunnel_roof",
+          "b": "y",
+          "op": "sub"
+        },
+        "b": 0.125,
+        "op": "mul"
+      },
+      "max": 1,
+      "min": 0,
+      "op": "clamp"
+    },
     "tunnels": {
       "a": {
         "a": {
-          "in": "tunnel_a_m",
-          "op": "abs"
+          "a": {
+            "in": "tunnel_a_m",
+            "op": "abs"
+          },
+          "b": {
+            "in": "tunnel_b_m",
+            "op": "abs"
+          },
+          "op": "max"
         },
         "b": {
-          "in": "tunnel_b_m",
-          "op": "abs"
+          "a": "tunnel_radius_value",
+          "b": "tunnel_taper",
+          "op": "mul"
         },
-        "op": "max"
+        "op": "sub"
       },
-      "b": "tunnel_radius_value",
-      "op": "sub"
+      "b": 0.002,
+      "op": "add"
     },
     "valley_floor_offset": {
       "a": "offset_rows",
@@ -4422,6 +4476,14 @@
       "lacunarity": 2,
       "octaves": 1,
       "wavelength": 256
+    },
+    "tunnel_slip": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 128
     },
     "weirdness": {
       "amplitude": 1,

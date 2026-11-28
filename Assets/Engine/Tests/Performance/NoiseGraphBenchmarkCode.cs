@@ -20,8 +20,8 @@ using Unity.Mathematics;
 namespace Engine.Tests.Performance{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct TerrainCavesBenchmarkCode : IGraphPrograms{
-        public ulong CodeHash => 0x200ACDA1820F7F7EUL;
-        public GraphTableSizes Sizes => new(35, 5, 15, 6, 15, 17, 3);
+        public ulong CodeHash => 0x91C98DB914155E42UL;
+        public GraphTableSizes Sizes => new(41, 7, 17, 6, 15, 17, 3);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
             switch (program){
@@ -43,12 +43,24 @@ namespace Engine.Tests.Performance{
                     counters.NoiseSamples3D += 3L * lanes;
                     break;
                 case 3:
+                    Marker0(registers, code.Points, lanes, seed);
+                    counters.Instructions += 3;
+                    counters.InstructionLanes += 3L * lanes;
+                    counters.NoiseSamples3D += 2L * lanes;
+                    break;
+                case 4:
+                    Marker1(registers, code.Points, lanes, seed);
+                    counters.Instructions += 3;
+                    counters.InstructionLanes += 3L * lanes;
+                    counters.NoiseSamples3D += 1L * lanes;
+                    break;
+                case 5:
                     Lattice(registers, code.Points, lanes, seed);
                     counters.Instructions += 10;
                     counters.InstructionLanes += 10L * lanes;
                     counters.NoiseSamples2D += 9L * lanes;
                     break;
-                case 4:
+                case 6:
                     Column(registers, code.Points, lanes, seed);
                     counters.Instructions += 8;
                     counters.InstructionLanes += 8L * lanes;
@@ -133,6 +145,47 @@ namespace Engine.Tests.Performance{
                 }
                 r4 = r3 * math.asfloat(0x3F000000u);
                 r3 = r5 + r4;
+                ((float4*)(r + 384))[q] = r3;
+            }
+        }
+
+        /// <summary>Corner program: 3 instructions, 6 registers.</summary>
+        private static void Marker0(float* r, SplinePoint* points, int lanes, uint seed){
+            int quads = (lanes + 3) >> 2;
+            for (int q = 0; q < quads; q++){
+                float4 r0 = ((float4*)r)[q];
+                float4 r1 = ((float4*)(r + 128))[q];
+                float4 r2 = ((float4*)(r + 256))[q];
+                float4 r3, r4, r5;
+                {
+                    float4 nx = r0, ny = r1, nz = r2;
+                    float4 n = float4.zero;
+                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3C6A0EA1u), ny * math.asfloat(0x3CEA0EA1u), nz * math.asfloat(0x3C6A0EA1u), seed, 0x7CDD4534u) * math.asfloat(0x3F2AAAABu);
+                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3CEA0EA1u), ny * math.asfloat(0x3D6A0EA1u), nz * math.asfloat(0x3CEA0EA1u), seed, 0x699C616Cu) * math.asfloat(0x3EAAAAABu);
+                    r3 = n;
+                }
+                r4 = GraphKernels.ClampedMap(r1, math.asfloat(0x00000000u), math.asfloat(0x3C800000u), math.asfloat(0xBE99999Au), math.asfloat(0x3F000000u));
+                r5 = r3 + r4;
+                ((float4*)(r + 640))[q] = r5;
+            }
+        }
+
+        /// <summary>Corner program: 3 instructions, 5 registers.</summary>
+        private static void Marker1(float* r, SplinePoint* points, int lanes, uint seed){
+            int quads = (lanes + 3) >> 2;
+            for (int q = 0; q < quads; q++){
+                float4 r0 = ((float4*)r)[q];
+                float4 r1 = ((float4*)(r + 128))[q];
+                float4 r2 = ((float4*)(r + 256))[q];
+                float4 r3, r4;
+                {
+                    float4 nx = r0, ny = r1, nz = r2;
+                    float4 n = float4.zero;
+                    n = n + SimplexLanes.Noise3(nx * math.asfloat(0x3CA3D70Au), ny * math.asfloat(0x3D23D70Au), nz * math.asfloat(0x3CA3D70Au), seed, 0x67EC63B3u) * math.asfloat(0x3F800000u);
+                    r3 = n;
+                }
+                r4 = math.abs(r3);
+                r3 = r4 - math.asfloat(0x3DA3D70Au);
                 ((float4*)(r + 384))[q] = r3;
             }
         }
@@ -243,7 +296,7 @@ namespace Engine.Tests.Performance{
 
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ArithmeticChainBenchmarkCode : IGraphPrograms{
-        public ulong CodeHash => 0x6FA95BC1CA14AE35UL;
+        public ulong CodeHash => 0x9A12885E07C73945UL;
         public GraphTableSizes Sizes => new(38, 2, 3, 1, 1, 0, 1);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
@@ -336,7 +389,7 @@ namespace Engine.Tests.Performance{
 
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct DensityFixtureCode : IGraphPrograms{
-        public ulong CodeHash => 0x8643E4BC15F91EB2UL;
+        public ulong CodeHash => 0x94C5A6A228E3F682UL;
         public GraphTableSizes Sizes => new(165, 4, 34, 21, 46, 453, 1);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
@@ -1259,7 +1312,7 @@ namespace Engine.Tests.Performance{
 
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct DensityFixtureCell4Code : IGraphPrograms{
-        public ulong CodeHash => 0xA475DA88704E7EA2UL;
+        public ulong CodeHash => 0xBA8702FA6CB0B472UL;
         public GraphTableSizes Sizes => new(165, 4, 34, 21, 46, 453, 1);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
