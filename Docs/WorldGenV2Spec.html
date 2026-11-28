@@ -99,7 +99,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">WorldGen v2 Spec</div>
-  <div class="ver">v1.15 · 2026-11-28 · Plan review of v1.14 answered (DEC-307…318, AD-61…73): V6a closes as built and the caves go on in V6a2 (lava first; then tunnels, galleries, noodles and the density cover for every term, the halls included; then aquifers with a lazy-halo seal; then canyons up to radius 6), with the geology in V6g beside it; caves gate 3.0 ms; galleries in tunnel land only; strata replace the surface-rule bands and show on cliffs; fault scarps in the graph behind a region gate; volcanoes about 1 per 100 km², their cone capped at 330 before the knee; <code>local_fluid</code> for terrain air only. v1.14 · 2026-11-28 · Plan after V6a's first build (DEC-284…306): the own cave design grows V6a step by step (tunnels with two families and level galleries back, noodles everywhere, lava at y ≤ 10 without pockets, cover by terrain density, thin pillars as a try, aquifers and a seal, canyons; the smoother halls stand), rock layers with history (provinces, strata per climate, faults, a full new voxel set) on a shared geology layer and one feature framework, volcanoes as their own phase V6v, sea volcanoes in V6b, five cave biomes in V6c. v1.13 · 2026-11-27 · H2 built and signed off: the sea at 127, every row after Minecraft + 64 with the top slide 352…383 and vanilla-like peaks (highest 298–340 on five seeds), W after Minecraft at wavelength 1000 with narrower valleys, river beds at most 6 deep and deeper oceans, glaciers, snow on frozen-river banks and sea-ice floes, the snow line at 255 by the peaks; tours 1–3 and the owner's looks brought DEC-238…262; ocean biomes go to V6b and cave biomes to the new V6c (DEC-263). v1.12 · 2026-11-25 · Follow-up of DEC-233 built: the pool and store eviction queues are a struct heap with a Burst re-sort, the item peak falls from 3.3–5.2 to 0.13–0.18 ms (DEC-236). v1.11: Generator budget raised from 8 to 10 ms per chunk on the benchmark fixture (DEC-235). v1.10: H1 built: build height 512 with no change in the look; the work above the generation top cut to meet the no-regression gate (DEC-232), the pool's eviction-queue peak accepted with a follow-up (DEC-233), memory and load time accepted (DEC-234). v1.9: Height phases planned (DEC-210…231), reviewed against the whole spec: H1 raises the build height to 512 with no change in the look, H2 moves the sea to 127 and the terrain to Minecraft-like heights (generation to y 383, peaks about 320–380, every row towards Minecraft, snow and tree line scaled with the relief, plateaus, coastal cliffs and fjords, glaciers of std:Ice; after the review: vanilla-like peaks about 320, Mountain share and factor rows follow Minecraft, coastal massifs are Mountain, a tall-massif fixture class, snow on frozen-river banks, H1 gated on no regression; Minecraft as the base of the look, every look re-judged in H2); river-side variants and cloud forest go to V6b.</div>
+  <div class="ver">v1.16 · 2026-11-28 · V6a closes and merges without its cave timing (DEC-319): the caves are rewritten in V6a2, which measures them against the 3.0 ms gate. v1.15 · 2026-11-28 · Plan review of v1.14 answered (DEC-307…318, AD-61…73): V6a closes as built and the caves go on in V6a2 (lava first; then tunnels, galleries, noodles and the density cover for every term, the halls included; then aquifers with a lazy-halo seal; then canyons up to radius 6), with the geology in V6g beside it; caves gate 3.0 ms; galleries in tunnel land only; strata replace the surface-rule bands and show on cliffs; fault scarps in the graph behind a region gate; volcanoes about 1 per 100 km², their cone capped at 330 before the knee; <code>local_fluid</code> for terrain air only. v1.14 · 2026-11-28 · Plan after V6a's first build (DEC-284…306): the own cave design grows V6a step by step (tunnels with two families and level galleries back, noodles everywhere, lava at y ≤ 10 without pockets, cover by terrain density, thin pillars as a try, aquifers and a seal, canyons; the smoother halls stand), rock layers with history (provinces, strata per climate, faults, a full new voxel set) on a shared geology layer and one feature framework, volcanoes as their own phase V6v, sea volcanoes in V6b, five cave biomes in V6c. v1.13 · 2026-11-27 · H2 built and signed off: the sea at 127, every row after Minecraft + 64 with the top slide 352…383 and vanilla-like peaks (highest 298–340 on five seeds), W after Minecraft at wavelength 1000 with narrower valleys, river beds at most 6 deep and deeper oceans, glaciers, snow on frozen-river banks and sea-ice floes, the snow line at 255 by the peaks; tours 1–3 and the owner's looks brought DEC-238…262; ocean biomes go to V6b and cave biomes to the new V6c (DEC-263). v1.12 · 2026-11-25 · Follow-up of DEC-233 built: the pool and store eviction queues are a struct heap with a Burst re-sort, the item peak falls from 3.3–5.2 to 0.13–0.18 ms (DEC-236). v1.11: Generator budget raised from 8 to 10 ms per chunk on the benchmark fixture (DEC-235). v1.10: H1 built: build height 512 with no change in the look; the work above the generation top cut to meet the no-regression gate (DEC-232), the pool's eviction-queue peak accepted with a follow-up (DEC-233), memory and load time accepted (DEC-234). v1.9: Height phases planned (DEC-210…231), reviewed against the whole spec: H1 raises the build height to 512 with no change in the look, H2 moves the sea to 127 and the terrain to Minecraft-like heights (generation to y 383, peaks about 320–380, every row towards Minecraft, snow and tree line scaled with the relief, plateaus, coastal cliffs and fjords, glaciers of std:Ice; after the review: vanilla-like peaks about 320, Mountain share and factor rows follow Minecraft, coastal massifs are Mountain, a tall-massif fixture class, snow on frozen-river banks, H1 gated on no regression; Minecraft as the base of the look, every look re-judged in H2); river-side variants and cloud forest go to V6b.</div>
   <ol>
     <li><a href="#s0">0 · How to use this spec</a></li>
     <li class="toc-part">Part A · Design</li>
@@ -136,7 +136,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="meta">
   <span class="chip">Unity · Burst · Jobs · C#</span>
   <span class="chip">Phases V1–V5 and H1 built; next: height phase H2 (§5.7)</span>
-  <span class="chip">Owner decisions 2026-11-21…28: DEC-125…318 (§18)</span>
+  <span class="chip">Owner decisions 2026-11-21…28: DEC-125…319 (§18)</span>
   <span class="chip">Budget 10 ms per chunk on the benchmark fixture (DEC-147, DEC-235)</span>
   <span class="chip">Replaces Terrain-first biome selection, Biome-first and worm caves at the switch (V7)</span>
 </div>
@@ -372,7 +372,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
   <li>geology outputs and the feature list: under 0.15 ms;</li>
   <li>volcano chunks: 0.1–0.3 ms more.</li>
 </ul>
-<p>The V6a caves row is not measured yet; its 1.0 ms in the running budget is the plan's figure until V6a's close measures it (DEC-308). From V6a2 the caves gate is 3.0 ms on the fixture mean (DEC-309, §16).</p>
+<p>The V6a caves row is not measured; its 1.0 ms in the running budget is the plan's figure, because V6a closed without its timing (DEC-319). From V6a2 the caves gate is 3.0 ms on the fixture mean (DEC-309, §16).</p>
 <p><strong>Work counters.</strong> From V1 on, every pass counts its work units per chunk class: noise samples, corners, mixed cells, interpolated voxels and rule calls. EditMode tests assert the counts (W2-TST-05), so a change in the work shows up without a timing run.</p>
 
 <p><strong>Built in V4, measured 2026-11-24</strong> (Editor focused, shipped graph and rules on the fixture's chunk lists, ms per chunk, Ocean / Coast / Lowland / Massif): P1…P3 0.38 / 0.69 / 0.55 / 0.52; P1…P3 plus the fill, the fluids, the ice and the surface rules 0.96 / 1.60 / 1.53 / 1.59, so fill and rules add 0.59 / 0.91 / 0.98 / 1.07 (mean 0.89) against 0.7–1.2 planned for the rows “Fill + fluids” and “Surface rules” together; the rules alone are likely above their 0.3–0.5 row (W2-SRF-06 is a SHOULD). The whole chunk job with the rules (row <code>DensityChunkJob_Run_Shipped</code>) takes 1.24 / 2.74 / 2.40 / 2.49 (mean 2.22), against 0.69 / 1.02 / 0.85 / 0.80 without them (new row <code>DensityChunkJob_Run_Shipped_NoRules</code>, V3's placeholder fill). The running budget is <strong>3.9 ms</strong> of 8: the job's 2.2 plus the plan's caves 1.0, ores 0.3 and ring search 0.4. The tour picks of 2026-11-24 (DEC-177…179) came after this measurement; they add one rule test and one cover write per snowy column.</p>
@@ -944,7 +944,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <!-- ============================================================ -->
 <h2 id="s10">10 · Caves, ores &amp; lava</h2>
 <div class="box note">
-  <p><strong>Plan after the first V6a build (DEC-284…318, 2026-11-28).</strong> §10.1…10.7 describe V6a as built up to 3a57cb6: halls and lava pockets, with tunnels and noodles off since ce63b9e. V6a closes as built once its cave timing is measured (DEC-308). The owner's own cave design (note <code>cave-design-own.md</code>, worldgen-v2-2026-11-21) then goes on in two phases.</p>
+  <p><strong>Plan after the first V6a build (DEC-284…318, 2026-11-28).</strong> §10.1…10.7 describe V6a as built up to 3a57cb6: halls and lava pockets, with tunnels and noodles off since ce63b9e. V6a closes as built without its cave timing (DEC-308, DEC-319). The owner's own cave design (note <code>cave-design-own.md</code>, worldgen-v2-2026-11-21) then goes on in two phases.</p>
   <p><strong>V6a2 · Caves</strong>, in this order (DEC-308):</p>
   <ol>
     <li><strong>Lava:</strong> carved voxels at y ≤ 10 are lava, and the lava pockets go (DEC-288).</li>
@@ -1531,7 +1531,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
       <li>3a57cb6: smoother halls (the two finest octaves gone, layering halved), lava pockets 10 tall, <code>GeodeChance</code> 0.083.</li>
     </ul>
   </li>
-  <li><strong>Close</strong> (DEC-308): V6a closes as built (halls and lava pockets) once the owed cave timing is measured on the <code>*_Shipped_*</code> rows and §2.4's caves row holds the number. The planned steps move to V6a2 and V6g.</li>
+  <li><strong>Close</strong> (DEC-308, DEC-319): V6a closes as built (halls and lava pockets) once EditMode and PlayMode are green. The cave timing is skipped, because V6a2 rewrites the caves and measures them on the <code>*_Shipped_*</code> rows against the 3.0 ms gate (DEC-309). The planned steps move to V6a2 and V6g.</li>
   <li>Gate: the owner signs off the built halls; the running budget at or below 10 ms.</li>
 </ul>
 </div>
@@ -1701,7 +1701,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <!-- ============================================================ -->
 <div class="part" id="partC"><span>Part C</span> Decisions</div>
 
-<h2 id="s18">18 · Owner decisions (DEC-125…318)</h2>
+<h2 id="s18">18 · Owner decisions (DEC-125…319)</h2>
 <h3 id="s18-1">18.1 Design picks (DEC-125…138)</h3>
 <p>The owner picked these on 2026-11-21 from option questions with the agent's recommendation first. They are binding for v2. Six picks differ from the recommendation: DEC-125, 126, 128, 129, 134 and 137. Costs are estimates per chunk on the benchmark row; §2.4 has the current plan.</p>
 <table>
@@ -1995,7 +1995,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 </tbody>
 </table>
 
-<h3 id="s18-15">18.15 Answers to the plan review (DEC-307…318)</h3>
+<h3 id="s18-15">18.15 Answers to the plan review (DEC-307…319)</h3>
 <p>On 2026-11-28 a review session checked v1.14's plan (note <code>plan-review-v6-2026-11-28.md</code>). The owner asked for the simple findings to be fixed directly and the design questions to be put as options. The fixes are in §2, §9, §10.8…10.14, §15, §16 and AD-61…73; the answers follow.</p>
 <table>
 <thead><tr><th>DEC</th><th>Question</th><th>Options (recommendation first)</th><th>Owner's pick</th><th>Changes · where</th></tr></thead>
@@ -2012,6 +2012,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <tr><td>DEC-316</td><td><code>local_fluid</code> cannot hold a crater lake and a magma chamber in one column</td><td>Terrain air only, chambers as feature-forced aquifer lava (recommended); two levels per column</td><td><strong>Terrain air only</strong></td><td>Refines DEC-304. Changes W2-FLD-01 and §9.2. §9.1, §10.12</td></tr>
 <tr><td>DEC-317</td><td>Canyon width</td><td>A radius up to about 6, Minecraft-like (recommended); 1.5…3 as written</td><td><strong>Radius up to ~6</strong></td><td>Replay radius 5 chunks. §10.9</td></tr>
 <tr><td>DEC-318</td><td>Fault scarps change the surface, which P6 cannot do</td><td>The scarp in the graph with a region gate (recommended); a datum jump only</td><td><strong>Scarp in the graph, gated</strong></td><td>A P1 term gated to about 10 % of the land. §10.10, §10.11</td></tr>
+<tr><td>DEC-319</td><td>V6a's close waits for its cave timing (DEC-308), but V6a2 rewrites the caves</td><td>Measure first, then merge; merge without the timing</td><td><strong>Merge without the timing</strong></td><td>Owner 2026-11-28: "It makes no sense to measure now as it will be rewritten next." V6a merges once EditMode and PlayMode are green; the caves row in §2.4 stays the plan's 1.0 ms until V6a2 measures the new caves against DEC-309's 3.0 ms. Replaces the timing part of DEC-308. §2.4, §16</td></tr>
 </tbody>
 </table>
 
