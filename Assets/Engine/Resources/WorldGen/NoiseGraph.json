@@ -112,9 +112,36 @@
     "cave_hall": {
       "cellHeight": 4,
       "in": {
-        "a": "hall_excess",
-        "b": "hall_pillar_cut",
-        "op": "sub"
+        "a": {
+          "in": {
+            "noise": "cavern",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": "cave_warp_x",
+          "z": "cave_warp_z"
+        },
+        "b": {
+          "a": 0.21,
+          "b": {
+            "a": 0.6,
+            "b": {
+              "in": {
+                "in": {
+                  "noise": "cavern_detail",
+                  "op": "fbm"
+                },
+                "op": "shift",
+                "x": "cave_warp_x",
+                "z": "cave_warp_z"
+              },
+              "op": "abs"
+            },
+            "op": "mul"
+          },
+          "op": "sub"
+        },
+        "op": "add"
       },
       "op": "interpolated"
     },
@@ -225,7 +252,11 @@
     },
     "caverns": {
       "a": {
-        "a": "cave_mask_raise",
+        "a": {
+          "a": "cave_threshold",
+          "b": "cave_mask_raise",
+          "op": "add"
+        },
         "b": "cave_hall",
         "op": "sub"
       },
@@ -363,105 +394,6 @@
           "value": 1
         }
       ]
-    },
-    "hall_excess": {
-      "a": "hall_shape",
-      "b": {
-        "a": 0.6,
-        "b": {
-          "in": {
-            "in": {
-              "noise": "cavern_detail",
-              "op": "fbm"
-            },
-            "op": "shift",
-            "x": "cave_warp_x",
-            "z": "cave_warp_z"
-          },
-          "op": "abs"
-        },
-        "op": "mul"
-      },
-      "op": "sub"
-    },
-    "hall_pillar": {
-      "in": {
-        "noise": "hall_pillar",
-        "op": "fbm"
-      },
-      "op": "shift",
-      "x": {
-        "a": "cave_warp_x",
-        "b": 0.2,
-        "op": "mul"
-      },
-      "z": {
-        "a": "cave_warp_z",
-        "b": 0.2,
-        "op": "mul"
-      }
-    },
-    "hall_pillar_cut": {
-      "a": 2,
-      "b": {
-        "from": 0,
-        "in": {
-          "a": "hall_pillar",
-          "b": "hall_pillar_width",
-          "op": "sub"
-        },
-        "op": "smoothstep",
-        "to": 0.08
-      },
-      "op": "mul"
-    },
-    "hall_pillar_width": {
-      "a": {
-        "a": 0.65,
-        "b": {
-          "a": 0.2,
-          "b": {
-            "from": 0.05,
-            "in": "hall_shape",
-            "op": "smoothstep",
-            "to": 0.4
-          },
-          "op": "mul"
-        },
-        "op": "sub"
-      },
-      "b": {
-        "a": 0.1,
-        "b": {
-          "a": 1,
-          "b": {
-            "from": 0,
-            "in": "hall_shape",
-            "op": "smoothstep",
-            "to": 0.04
-          },
-          "op": "sub"
-        },
-        "op": "mul"
-      },
-      "op": "sub"
-    },
-    "hall_shape": {
-      "a": {
-        "a": {
-          "in": {
-            "noise": "cavern",
-            "op": "fbm"
-          },
-          "op": "shift",
-          "x": "cave_warp_x",
-          "z": "cave_warp_z"
-        },
-        "b": 0.21,
-        "op": "add"
-      },
-      "b": "cave_threshold",
-      "op": "sub"
     },
     "humidity_value": {
       "noise": "humidity",
@@ -4404,15 +4336,6 @@
       "lacunarity": 2,
       "octaves": 2,
       "wavelength": 14
-    },
-    "hall_pillar": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex3",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 40,
-      "wavelengthY": 96
     },
     "humidity": {
       "amplitude": 1,
