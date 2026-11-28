@@ -68,7 +68,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
     /// <summary>
     ///     Scratch of the density passes for one chunk, allocated once per chunk (W2-ARC-03) and reused by every
-    ///     pass. <see cref="Solid" /> is [x][z][y] (y contiguous, as the chunk's voxel buffer), 1 for terrain.
+    ///     pass. <see cref="Solid" /> is [x][z][y] (y contiguous, as the chunk's voxel buffer): 0 open (water or air),
+    ///     1 terrain, and after the cave pass 2 carved air, 3 carved lava (<see cref="CavePass" />); non-zero is
+    ///     where the terrain density is above 0.
     /// </summary>
     public unsafe struct DensityChunkBuffers : IDisposable{
         public float* Registers, Scratch;
@@ -127,9 +129,31 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>[column output][z · 32 + x]: the graph's per-column outputs on the chunk's columns (<see cref="DensityPasses.ColumnOutputs{TPrograms}" />).</summary>
         public float* ColumnValues;
 
+        /// <summary>[cell column][block]: 0 all air, 1 all terrain, 2 mixed, after the terrain's classification (the cave pass reads it).</summary>
+        public byte* BlockState;
+
+        /// <summary>[marker][corner column][layer]: the corners of the markers the cave terms read (<see cref="CavePass" />).</summary>
+        public float* MarkerCorners;
+
+        /// <summary>[marker][corner column]: the layer range the cave pass computes.</summary>
+        public int* MarkerNeedLow, MarkerNeedHigh;
+
+        /// <summary>[cell column][block]: the markers whose cave terms may reach 0 in the block (from the global bounds).</summary>
+        public uint* BlockNeeds;
+
+        /// <summary>Lows and highs of the interval interpreter, and the watched term lows (<see cref="DensityTerrainGraph.MaxTerms" /> rows).</summary>
+        public float* IntervalLo, IntervalHi, Watched;
+
+        /// <summary>The blocks of one interval run (lane → block).</summary>
+        public int* CaveLanes;
+
         private Allocator _allocator;
 
-        public static DensityChunkBuffers Allocate(int latticeValues, int columnOutputs, Allocator allocator){
+        public static DensityChunkBuffers Allocate(in GraphData graph, Allocator allocator){
+            return Allocate(graph.LatticeValueCount, graph.ColumnOutputCount, graph.MarkerCount, allocator);
+        }
+
+        public static DensityChunkBuffers Allocate(int latticeValues, int columnOutputs, int markers, Allocator allocator){
             const int points = DensityLayout.LatticeSize * DensityLayout.LatticeSize;
             const int cornerColumns = DensityLayout.CornerColumns * DensityLayout.CornerColumns;
             const int cellColumns = DensityLayout.CellColumns * DensityLayout.CellColumns;
@@ -162,8 +186,19 @@ namespace Engine.Scripts.WorldGen.Density{
                 EdgesX = Ints((DensityLayout.BiomeSpan + 1) * (DensityLayout.BiomeSpan + 1), allocator),
                 EdgesZ = Ints((DensityLayout.BiomeSpan + 1) * (DensityLayout.BiomeSpan + 1), allocator),
                 Border = Floats(DensityLayout.Columns, allocator),
-                ColumnValues = Floats(math.max(1, columnOutputs) * DensityLayout.Columns, allocator)
+                ColumnValues = Floats(math.max(1, columnOutputs) * DensityLayout.Columns, allocator),
+                BlockState = (byte*)UnsafeUtility.Malloc(cellColumns * DensityLayout.BlocksPerColumn, 64, allocator),
+                MarkerCorners = Floats(math.max(1, markers) * cornerColumns * DensityLayout.MaxLayers, allocator),
+                MarkerNeedLow = Ints(math.max(1, markers) * cornerColumns, allocator),
+                MarkerNeedHigh = Ints(math.max(1, markers) * cornerColumns, allocator),
+                BlockNeeds = (uint*)UnsafeUtility.Malloc(cellColumns * DensityLayout.BlocksPerColumn * sizeof(uint), 64, allocator),
+                IntervalLo = Floats(GraphInterpreter.RegisterFloats, allocator),
+                IntervalHi = Floats(GraphInterpreter.RegisterFloats, allocator),
+                Watched = Floats(DensityTerrainGraph.MaxTerms * GraphLimits.MaxLanes, allocator),
+                CaveLanes = Ints(GraphLimits.MaxLanes, allocator)
             };
+            UnsafeUtility.MemClear(b.IntervalLo, GraphInterpreter.RegisterFloats * sizeof(float));
+            UnsafeUtility.MemClear(b.IntervalHi, GraphInterpreter.RegisterFloats * sizeof(float));
             UnsafeUtility.MemClear(b.BlendSums, 256 * sizeof(float));
             // Lanes past a program's count are read (padded to four) but never used; clear them once.
             UnsafeUtility.MemClear(b.Registers, GraphInterpreter.RegisterFloats * sizeof(float));
@@ -207,6 +242,15 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(EdgesZ, _allocator);
             UnsafeUtility.Free(Border, _allocator);
             UnsafeUtility.Free(ColumnValues, _allocator);
+            UnsafeUtility.Free(BlockState, _allocator);
+            UnsafeUtility.Free(MarkerCorners, _allocator);
+            UnsafeUtility.Free(MarkerNeedLow, _allocator);
+            UnsafeUtility.Free(MarkerNeedHigh, _allocator);
+            UnsafeUtility.Free(BlockNeeds, _allocator);
+            UnsafeUtility.Free(IntervalLo, _allocator);
+            UnsafeUtility.Free(IntervalHi, _allocator);
+            UnsafeUtility.Free(Watched, _allocator);
+            UnsafeUtility.Free(CaveLanes, _allocator);
         }
     }
 
@@ -449,6 +493,10 @@ namespace Engine.Scripts.WorldGen.Density{
 
                 solid += 16L * solidTop;
                 counters.BlocksByRange += DensityLayout.BlocksPerColumn - open;
+                byte* state = b.BlockState + cell * DensityLayout.BlocksPerColumn;
+                int solidBlocks = math.clamp(first, 0, DensityLayout.BlocksPerColumn);
+                UnsafeUtility.MemSet(state, 1, solidBlocks);
+                UnsafeUtility.MemClear(state + solidBlocks, DensityLayout.BlocksPerColumn - solidBlocks);
 
                 float* c00 = b.Corners + (bz * corners + bx) * stride;
                 float* c10 = c00 + stride;
@@ -471,6 +519,7 @@ namespace Engine.Scripts.WorldGen.Density{
                             UnsafeUtility.MemSet(b.Solid + ((bx * 4 + vx) * DensityLayout.ChunkSize + bz * 4 + vz) * height + baseY, v,
                                 DensityLayout.BlockHeight);
                         if (v != 0) solid += 16 * DensityLayout.BlockHeight;
+                        state[k] = v;
                         counters.BlocksBySign++;
                         continue;
                     }
@@ -488,6 +537,7 @@ namespace Engine.Scripts.WorldGen.Density{
                         }
                     }
 
+                    state[k] = 2;
                     counters.BlocksMixed++;
                     counters.InterpolatedVoxels += GraphLimits.MaxLanes;
                     counters.Graph.InterpolatedValues += GraphLimits.MaxLanes;

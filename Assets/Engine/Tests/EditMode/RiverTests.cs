@@ -54,6 +54,9 @@ namespace Engine.Tests.EditMode{
             _config = TestFixtures.CreateGeneratorConfig(Allocator.Persistent);
             _config.WorldGen.Seed = DensityFixture.Seed;
             _ids = DensityFixture.UseShippedSurface(ref _config.WorldGen, _graph);
+            // The rules are checked on the uncarved terrain: caves may open any surface (DEC-77) and the oracle does not see them;
+            // the cave tests check the carved columns (as the flora tests, DEC-72).
+            _config.WorldGen.Caves.Enabled = false;
             _defs = _config.WorldGen.Layout.Defs.ToArray();
             _names = BiomeLayoutTests.Shipped().Palette();
             _waterLevel = _config.WorldGen.WaterLevel;

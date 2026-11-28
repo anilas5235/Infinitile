@@ -115,6 +115,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// </summary>
         public int WaterLevel;
 
+        /// <summary>
+        ///     Density generator (§9.1): in a column whose terrain surface lies under the water level, caves do not carve
+        ///     the top <c>CaveWaterMargin</c> blocks of the terrain (0: they may open the bed; water is never carved).
+        /// </summary>
+        public int CaveWaterMargin;
+
         /// <summary>Voxel id of the water that fills the columns up to <see cref="WaterLevel" />.</summary>
         public ushort WaterVoxel;
 

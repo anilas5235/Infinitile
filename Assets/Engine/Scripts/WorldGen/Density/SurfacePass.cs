@@ -74,7 +74,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public static void Run(in SurfaceRules rules, in WorldGenConfig worldGen, int2 origin, ref DensityChunkBuffers b, NativeArray<ushort> voxels,
             ref SurfaceWorkCounters counters){
-            ushort water = worldGen.WaterVoxel, ice = worldGen.IceVoxel, keep = worldGen.DensityStoneVoxel;
+            ushort water = worldGen.WaterVoxel, ice = worldGen.IceVoxel, keep = worldGen.DensityStoneVoxel, lava = worldGen.Caves.LavaVoxel;
             int waterLevel = math.clamp(worldGen.WaterLevel, 0, H);
             ushort* to = (ushort*)voxels.GetUnsafePtr();
 
@@ -98,8 +98,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 UnsafeUtility.MemClear(column + airFrom, (H - airFrom) * sizeof(ushort));
 
                 if (!rules.HasRulesFor(biome)){
-                    for (int y = 0; y < waterLevel; y++) column[y] = solid[y] != 0 ? keep : water;
-                    for (int y = waterLevel; y < airFrom; y++) column[y] = solid[y] != 0 ? keep : (ushort)0;
+                    for (int y = 0; y < airFrom; y++) column[y] = solid[y] == 1 ? keep : Open(solid[y], y, waterLevel, water, lava);
                     counters.FallbackColumns++;
                     continue;
                 }
@@ -118,21 +117,24 @@ namespace Engine.Scripts.WorldGen.Density{
                 col.Preliminary = Lattice(b.Lattice, rules.PreliminarySurfaceSlot, x, z);
                 col.DeltaDown = Lattice(b.DeltaDown, 0, x, z);
 
-                // Runs from the top: open voxels are water below the water level, air above.
+                // Runs from the top: open voxels are water below the water level, air above; carved voxels air or lava,
+                // never water (§9.1). A run under a cave has no water above it.
                 int nextSolidAbove = H;
                 bool sky = true;
                 int yy = airFrom - 1;
                 while (yy >= 0){
-                    if (solid[yy] == 0){
-                        column[yy] = yy < waterLevel ? water : (ushort)0;
+                    if (solid[yy] != 1){
+                        column[yy] = Open(solid[yy], yy, waterLevel, water, lava);
                         yy--;
                         continue;
                     }
 
                     int top = yy;
-                    while (yy >= 0 && solid[yy] != 0) yy--;
+                    while (yy >= 0 && solid[yy] == 1) yy--;
                     int bottom = yy + 1;
-                    Voxel v = new(){ RunTop = top, Sky = sky, WaterDepth = math.max(0, math.min(waterLevel, nextSolidAbove) - (top + 1)) };
+                    bool underCave = top + 1 < H && solid[top + 1] >= 2;
+                    int waterDepth = underCave ? 0 : math.max(0, math.min(waterLevel, nextSolidAbove) - (top + 1));
+                    Voxel v = new(){ RunTop = top, Sky = sky, WaterDepth = waterDepth };
                     Fill(rules, worldGen, br, ref col, ref b, v, top, bottom, column, keep, waterLevel, ref counters);
                     sky = false;
                     nextSolidAbove = bottom;
@@ -152,6 +154,18 @@ namespace Engine.Scripts.WorldGen.Density{
                     }
                 }
             }
+        }
+
+        /// <summary>
+        ///     The block of a voxel that is not terrain (<see cref="DensityChunkBuffers.Solid" /> 0, 2 or 3): open voxels
+        ///     are water below the water level and air above, carved ones air or lava.
+        /// </summary>
+        public static ushort Open(byte solid, int y, int waterLevel, ushort water, ushort lava){
+            return solid switch{
+                0 => y < waterLevel ? water : (ushort)0,
+                3 => lava,
+                _ => 0
+            };
         }
 
         /// <summary>

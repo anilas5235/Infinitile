@@ -217,13 +217,26 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void PlaceOres(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg){
+            // The ore range keeps v1's 256-high world (AD-39).
+            PlaceOres(vox, origin, cfg, LegacyChunkHeight - 1);
+        }
+
+        /// <summary>
+        ///     The ore rules up to <paramref name="topY" />; the density generator runs them after its fill on the
+        ///     512-high world (§10.5), with blob-shaped rock deposits (<see cref="OreShape.Blob" />).
+        /// </summary>
+        internal static void PlaceOres(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
             ref readonly CaveConfig c = ref cfg.Caves;
             for (int r = 0; r < c.Ores.Length; r++){
                 OreRuleDef def = c.Ores[r];
                 int3 lo = new(origin.x, math.max(def.MinY, CaveColumns.Floor + 1), origin.z);
-                // The ore range keeps v1's 256-high world (AD-39).
-                int3 hi = new(origin.x + ChunkWidth - 1, math.min(def.MaxY, LegacyChunkHeight - 1), origin.z + ChunkDepth - 1);
+                int3 hi = new(origin.x + ChunkWidth - 1, math.min(def.MaxY, topY), origin.z + ChunkDepth - 1);
                 if (lo.y > hi.y) continue;
+                if (def.Shape == OreShape.Blob){
+                    PlaceBlobs(vox, origin, cfg, r, def, lo, hi);
+                    continue;
+                }
+
                 int reach = def.VeinSize.y - 1;
                 int3 first = OreVeins.Cell(lo - reach), last = OreVeins.Cell(hi + reach);
                 for (int cx = first.x; cx <= last.x; cx++)
@@ -241,6 +254,43 @@ namespace Engine.Scripts.Jobs.Chunk{
                             if (math.any(v < lo) || math.any(v > hi)) continue;
                             int i = ChunkSize.Flatten(v.x - origin.x, v.y - origin.y, v.z - origin.z);
                             if (vox[i] == def.Host) vox[i] = def.Ore;
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Rule <paramref name="r" />'s blob veins inside [lo, hi]: every voxel of the host within a sample's sphere.</summary>
+        private static void PlaceBlobs(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int r, in OreRuleDef def, int3 lo, int3 hi){
+            int reach = OreVeins.BlobReach(def.VeinSize.y);
+            int3 first = OreVeins.Cell(lo - reach), last = OreVeins.Cell(hi + reach);
+            for (int cx = first.x; cx <= last.x; cx++)
+            for (int cy = first.y; cy <= last.y; cy++)
+            for (int cz = first.z; cz <= last.z; cz++){
+                int3 cell = new(cx, cy, cz);
+                int count = OreVeins.Count(cell, r, def, cfg);
+                for (int k = 0; k < count; k++){
+                    OreVein vein = OreVeins.Begin(cell, r, k, def, cfg);
+                    int extent = OreVeins.BlobReach(vein.Size);
+                    if (math.any(vein.Seed + extent < lo) || math.any(vein.Seed - extent > hi)) continue;
+                    OreVeins.BlobSegment(vein, out float3 a, out float3 b);
+                    int samples = OreVeins.BlobSamples(vein.Size);
+                    for (int s = 0; s < samples; s++){
+                        float3 centre = math.lerp(a, b, (s + .5f) / samples);
+                        float radius = OreVeins.BlobRadius(vein, s, samples);
+                        float r2 = radius * radius;
+                        int3 from = math.max(lo, (int3)math.ceil(centre - radius)), to = math.min(hi, (int3)math.floor(centre + radius));
+                        for (int x = from.x; x <= to.x; x++)
+                        for (int z = from.z; z <= to.z; z++){
+                            float dxz = (x - centre.x) * (x - centre.x) + (z - centre.z) * (z - centre.z);
+                            if (dxz > r2) continue;
+                            int column = ChunkSize.Flatten(x - origin.x, 0, z - origin.z);
+                            for (int y = from.y; y <= to.y; y++){
+                                float dy = y - centre.y;
+                                if (dxz + dy * dy > r2) continue;
+                                int i = column + (y - origin.y);
+                                if (vox[i] == def.Host) vox[i] = def.Ore;
+                            }
                         }
                     }
                 }

@@ -1,11 +1,14 @@
+using System.Collections.Generic;
 using Engine.Scripts.WorldGen.Graph;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     The terrain outputs of a compiled noise graph as the density passes read them (§5.1): the lattice slots of
     ///     preliminary_surface and factor, the terrain marker with its cell height and corner program, A (the bound
-    ///     of the 3D noise term) and the y where the top slide starts.
+    ///     of the 3D noise term) and the y where the top slide starts. With a cave_density output also the cave terms
+    ///     of the voxel program (§10, <see cref="CavePass" />).
     /// </summary>
     public struct DensityTerrainGraph{
         public GraphData Graph;
@@ -16,7 +19,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Marker slot of terrain_density and its cell height (4 or 8).</summary>
         public int Marker, CellHeight;
 
-        /// <summary>The corner program of the marker's cell height.</summary>
+        /// <summary>The corner program that computes the terrain marker (alone when the graph has more markers of its height, AD-56).</summary>
         public int CornerProgram;
 
         /// <summary>A: the most the 3D noise term adds to or takes from the density.</summary>
@@ -39,6 +42,23 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The column output of the blend's border noise (§12, <see cref="GraphOutputs.BlendBorder" />), −1 without it.</summary>
         public int BorderColumn;
 
+        /// <summary>The voxel program's register that holds cave_density, −1 when the graph has no caves.</summary>
+        public int CaveRegister;
+
+        /// <summary>
+        ///     The cave terms: the operands of cave_density's outermost min (one term when it is no min), by the
+        ///     voxel-program instruction that computes each (relative to the program's start, ascending) and the
+        ///     markers each reads (bit m for marker m).
+        /// </summary>
+        public FixedList64Bytes<int> TermInstructions;
+
+        public FixedList64Bytes<uint> TermMarkers;
+
+        /// <summary>Markers any cave term reads.</summary>
+        public uint CaveMarkers;
+
+        public readonly bool HasCaves => CaveRegister >= 0;
+
         /// <summary>Lattice slot of climate parameter <paramref name="p" /> (0…4), −1 when the graph lacks it.</summary>
         public readonly int ClimateSlot(int p){
             return p < 4 ? ClimateA[p] : ClimateW;
@@ -46,6 +66,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>Corner layers per corner column: y 0 to the world height in steps of the cell height.</summary>
         public int Layers => GraphLimits.WorldHeight / CellHeight + 1;
+
+        /// <summary>Most cave terms the passes track.</summary>
+        public const int MaxTerms = 15;
 
         /// <summary>
         ///     The terrain of <paramref name="graph" />, or false with the reason when the graph has no terrain outputs
@@ -77,17 +100,151 @@ namespace Engine.Scripts.WorldGen.Density{
                 Factor = factor.LatticeValue,
                 Marker = density.Marker,
                 CellHeight = cellHeight,
-                CornerProgram = cellHeight == 4 ? d.CornerProgram4 : d.CornerProgram8,
+                CornerProgram = d.MarkerPrograms.IsCreated && d.MarkerPrograms.Length > density.Marker
+                    ? d.MarkerPrograms[density.Marker]
+                    : cellHeight == 4 ? d.CornerProgram4 : d.CornerProgram8,
                 NoiseBound = math.max(math.abs(noise.Bounds.Min), math.abs(noise.Bounds.Max)),
                 SlideStart = slide.Bounds.Min,
                 SlideEnd = end.Bounds.Max,
                 ClimateA = new int4(Slot(graph, GraphOutputs.Temperature), Slot(graph, GraphOutputs.Humidity), Slot(graph, GraphOutputs.Continentalness),
                     Slot(graph, GraphOutputs.Erosion)),
                 ClimateW = Slot(graph, GraphOutputs.Weirdness),
-                BorderColumn = graph.Output(GraphOutputs.BlendBorder) is{ PerColumn: true, ColumnOutput: >= 0 } border ? border.ColumnOutput : -1
+                BorderColumn = graph.Output(GraphOutputs.BlendBorder) is{ PerColumn: true, ColumnOutput: >= 0 } border ? border.ColumnOutput : -1,
+                CaveRegister = -1
             };
+            return Caves(graph, ref terrain, out error);
+        }
+
+        /// <summary>
+        ///     The cave terms of cave_density (when the graph has it): walks the voxel program, follows each register's
+        ///     defining instruction and the markers it reads, and splits the output at its outermost min.
+        /// </summary>
+        private static bool Caves(CompiledNoiseGraph graph, ref DensityTerrainGraph terrain, out string error){
             error = null;
+            GraphOutputInfo cave = graph.Output(GraphOutputs.CaveDensity);
+            if (cave == null) return true;
+            GraphData d = graph.Data;
+            if (!cave.Is3D || cave.BoundOnly || cave.VoxelOutput < 0 || d.VoxelProgram < 0){
+                error = $"Output \"{GraphOutputs.CaveDensity}\" must be a 3D output.";
+                return false;
+            }
+
+            if (d.MarkerCount > 31){
+                error = $"The graph has {d.MarkerCount} markers; caves support at most 31.";
+                return false;
+            }
+
+            GraphProgram program = d.Programs[d.VoxelProgram];
+            int register = -1;
+            for (int o = 0; o < program.OutputCount; o++){
+                GraphSlot s = d.Slots[program.OutputStart + o];
+                if (s.Slot == cave.VoxelOutput) register = s.Register;
+            }
+
+            int[] def = new int[GraphLimits.MaxRegisters];
+            uint[] mask = new uint[GraphLimits.MaxRegisters];
+            for (int r = 0; r < def.Length; r++) def[r] = -1;
+            for (int i = 0; i < program.InputCount; i++){
+                GraphSlot s = d.Slots[program.InputStart + i];
+                if (s.Source == GraphSlotSource.Marker) mask[s.Register] = 1u << s.Slot;
+            }
+
+            int count = program.InstructionCount;
+            uint[] instructionMask = new uint[count];
+            int[] defA = new int[count], defB = new int[count];
+            for (int i = 0; i < count; i++){
+                GraphInstruction ins = d.Instructions[program.InstructionStart + i];
+                uint m = 0;
+                defA[i] = defB[i] = -1;
+                foreach (int r in Operands(d, ins)) m |= mask[r];
+                if (ins.Op is GraphOp.Min){
+                    defA[i] = def[ins.A];
+                    defB[i] = def[ins.B];
+                }
+
+                instructionMask[i] = m;
+                def[ins.Dst] = i;
+                mask[ins.Dst] = m;
+            }
+
+            List<int> terms = new();
+            if (register >= 0 && def[register] >= 0) Split(def[register], defA, defB, terms);
+            uint all = register >= 0 ? mask[register] : 0u;
+            if (terms.Count == 0 || terms.Count > MaxTerms){
+                // No instruction (an input passed through) or too many terms: one term, the whole output, watched at the end.
+                terms.Clear();
+                if (register >= 0 && def[register] >= 0) terms.Add(def[register]);
+            }
+
+            terms.Sort();
+            for (int t = terms.Count - 1; t > 0; t--)
+                if (terms[t] == terms[t - 1])
+                    terms.RemoveAt(t);
+            if ((all & (1u << terrain.Marker)) != 0){
+                error = $"Output \"{GraphOutputs.CaveDensity}\" must not read the terrain marker (\"{GraphOutputs.TerrainDensity}\").";
+                return false;
+            }
+
+            terrain.CaveRegister = register;
+            terrain.CaveMarkers = all;
+            terrain.TermInstructions = default;
+            terrain.TermMarkers = default;
+            foreach (int t in terms){
+                terrain.TermInstructions.Add(t);
+                terrain.TermMarkers.Add(instructionMask[t]);
+            }
+
             return true;
+        }
+
+        private static void Split(int i, int[] defA, int[] defB, List<int> terms){
+            // A min whose operands both come from instructions splits into their terms; anything else is one term.
+            if (defA[i] >= 0 && defB[i] >= 0){
+                Split(defA[i], defA, defB, terms);
+                Split(defB[i], defA, defB, terms);
+                return;
+            }
+
+            terms.Add(i);
+        }
+
+        /// <summary>The registers an instruction reads.</summary>
+        internal static IEnumerable<int> Operands(GraphData d, GraphInstruction ins){
+            switch (ins.Op){
+                case GraphOp.Const:
+                    yield break;
+                case GraphOp.Noise:
+                    if (ins.A >= 0) yield return ins.A;
+                    if (ins.B >= 0) yield return ins.B;
+                    if (ins.C >= 0) yield return ins.C;
+                    // The coordinates: x, y and z rows (no marker).
+                    yield break;
+                case GraphOp.Spline:
+                    yield return ins.A;
+                    for (int k = 0; k < ins.B; k++){
+                        int v = d.Points[ins.Aux + k].Value;
+                        if (v >= 0) yield return v;
+                    }
+
+                    yield break;
+                case GraphOp.Add:
+                case GraphOp.Sub:
+                case GraphOp.Mul:
+                case GraphOp.Min:
+                case GraphOp.Max:
+                    yield return ins.A;
+                    yield return ins.B;
+                    yield break;
+                case GraphOp.Lerp:
+                case GraphOp.RangeChoice:
+                    yield return ins.A;
+                    yield return ins.B;
+                    yield return ins.C;
+                    yield break;
+                default:
+                    yield return ins.A;
+                    yield break;
+            }
         }
 
         private static int Slot(CompiledNoiseGraph graph, string name){
@@ -105,6 +262,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The surface pass's own counts (P5).</summary>
         public SurfaceWorkCounters Surface;
+
+        /// <summary>The cave pass's own counts (P4's caves).</summary>
+        public CaveWorkCounters Caves;
 
         public long Chunks;
 
@@ -127,6 +287,7 @@ namespace Engine.Scripts.WorldGen.Density{
             Graph.Add(o.Graph);
             Biomes.Add(o.Biomes);
             Surface.Add(o.Surface);
+            Caves.Add(o.Caves);
             Chunks += o.Chunks;
             CornerColumns += o.CornerColumns;
             Corners += o.Corners;
@@ -139,7 +300,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public override string ToString(){
             return $"{Chunks} chunks: corner columns {CornerColumns}, corners {Corners}, blocks by range {BlocksByRange} / by sign {BlocksBySign} / mixed {BlocksMixed}, " +
-                   $"interpolated {InterpolatedVoxels}, solid {SolidVoxels}; {(Biomes.Columns > 0 ? Biomes + "; " : "")}{(Surface.Columns > 0 ? Surface + "; " : "")}graph: {Graph}";
+                   $"interpolated {InterpolatedVoxels}, solid {SolidVoxels}; {(Caves.Blocks > 0 ? Caves + "; " : "")}{(Biomes.Columns > 0 ? Biomes + "; " : "")}" +
+                   $"{(Surface.Columns > 0 ? Surface + "; " : "")}graph: {Graph}";
         }
     }
 }

@@ -36,10 +36,6 @@
     "clay": "std:Clay",
     "gravel": "std:StoneGravel",
     "cobble": "std:Cobblestone",
-    "granite": "std:Granite",
-    "diorite": "std:Diorite",
-    "andesite": "std:Andesite",
-    "marble": "std:Marble",
     "glacier": "std:Ice"
   },
   "globalBefore": [
@@ -176,10 +172,6 @@
             "if": { "all": [{ "stone_depth_above": 4 }, { "not": "floor" }, "dry", "steep"] },
             "then": {
               "sequence": [
-                { "name": "steep_marble", "if": { "all": [{ "not": { "biome": ["Desert", "Badlands"] } }, { "noise_threshold": { "name": "rock_kind", "max": -0.5 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.3 } }] }, "then": { "block": "@marble" } },
-                { "name": "steep_diorite", "if": { "all": [{ "not": { "biome": ["Desert", "Badlands"] } }, { "noise_threshold": { "name": "rock_kind", "max": -0.5 } }] }, "then": { "block": "@diorite" } },
-                { "name": "steep_granite", "if": { "all": [{ "not": { "biome": ["Desert", "Badlands"] } }, { "noise_threshold": { "name": "rock_kind", "min": 0.5 } }] }, "then": { "block": "@granite" } },
-                { "name": "steep_andesite", "if": { "all": [{ "not": { "biome": ["Desert", "Badlands"] } }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.4 } }] }, "then": { "block": "@andesite" } },
                 { "name": "steep_dark", "if": { "all": [{ "biome": "Mountain" }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
                 { "name": "steep_rock", "then": { "block": "@rock" } }
               ]
@@ -195,10 +187,6 @@
             "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "not": "below_tree_line" }] },
             "then": {
               "sequence": [
-                { "name": "alpine_marble", "if": { "all": [{ "not": { "biome": ["Desert", "Badlands"] } }, { "noise_threshold": { "name": "rock_kind", "max": -0.5 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.3 } }] }, "then": { "block": "@marble" } },
-                { "name": "alpine_diorite", "if": { "all": [{ "not": { "biome": ["Desert", "Badlands"] } }, { "noise_threshold": { "name": "rock_kind", "max": -0.5 } }] }, "then": { "block": "@diorite" } },
-                { "name": "alpine_granite", "if": { "all": [{ "not": { "biome": ["Desert", "Badlands"] } }, { "noise_threshold": { "name": "rock_kind", "min": 0.5 } }] }, "then": { "block": "@granite" } },
-                { "name": "alpine_andesite", "if": { "all": [{ "not": { "biome": ["Desert", "Badlands"] } }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.4 } }] }, "then": { "block": "@andesite" } },
                 { "name": "alpine_dark", "if": { "all": [{ "biome": "Mountain" }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
                 { "name": "alpine_rock", "then": { "block": "@rock" } }
               ]

@@ -106,7 +106,7 @@ namespace Engine.Editor.WorldGen{
                 GraphProgram program = d.Programs[p];
                 (long noise2, long noise3) = NoiseOctaves(d, program);
                 s.Append($"                case {p}:\n");
-                s.Append($"                    {MethodName(program)}(registers, code.Points, lanes, seed);\n");
+                s.Append($"                    {MethodName(d, p)}(registers, code.Points, lanes, seed);\n");
                 s.Append($"                    counters.Instructions += {program.InstructionCount};\n");
                 s.Append($"                    counters.InstructionLanes += {program.InstructionCount}L * lanes;\n");
                 if (noise2 > 0) s.Append($"                    counters.NoiseSamples2D += {noise2}L * lanes;\n");
@@ -121,14 +121,18 @@ namespace Engine.Editor.WorldGen{
             s.Append("        }\n");
             for (int p = 0; p < d.Programs.Length; p++){
                 s.Append('\n');
-                Program(s, d, d.Programs[p]);
+                Program(s, d, p);
             }
 
             s.Append("    }\n");
         }
 
-        private static string MethodName(GraphProgram program){
-            return program.Stage == GraphStage.Corner ? $"Corner{program.CellHeight}" : program.Stage.ToString();
+        private static string MethodName(GraphData d, int index){
+            GraphProgram program = d.Programs[index];
+            if (program.Stage != GraphStage.Corner) return program.Stage.ToString();
+            // The per-marker programs (AD-56) are named after their marker; the per-height ones after the height.
+            if (index == d.CornerProgram4 || index == d.CornerProgram8) return $"Corner{program.CellHeight}";
+            return $"Marker{d.Slots[program.OutputStart].Slot}";
         }
 
         private static (long, long) NoiseOctaves(GraphData d, GraphProgram program){
@@ -200,7 +204,8 @@ namespace Engine.Editor.WorldGen{
             }
         }
 
-        private static void Program(StringBuilder s, GraphData d, GraphProgram program){
+        private static void Program(StringBuilder s, GraphData d, int index){
+            GraphProgram program = d.Programs[index];
             List<GraphInstruction> code = new();
             for (int i = 0; i < program.InstructionCount; i++) code.Add(d.Instructions[program.InstructionStart + i]);
             List<int> outputs = new();
@@ -228,7 +233,7 @@ namespace Engine.Editor.WorldGen{
                 .Select(i => i.C == SplineMode.Monotone ? 3 * GraphLimits.MaxSplinePoints : i.B).DefaultIfEmpty(0).Max();
 
             s.Append($"        /// <summary>{program.Stage} program: {program.InstructionCount} instructions, {program.RegisterCount} registers.</summary>\n");
-            s.Append($"        private static void {MethodName(program)}(float* r, SplinePoint* points, int lanes, uint seed){{\n");
+            s.Append($"        private static void {MethodName(d, index)}(float* r, SplinePoint* points, int lanes, uint seed){{\n");
             s.Append("            int quads = (lanes + 3) >> 2;\n");
             if (splineValues > 0) s.Append($"            float4* sv = stackalloc float4[{splineValues}];\n");
             s.Append("            for (int q = 0; q < quads; q++){\n");

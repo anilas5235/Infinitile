@@ -1,0 +1,368 @@
+using Engine.Scripts.WorldGen.Graph;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Mathematics;
+
+namespace Engine.Scripts.WorldGen.Density{
+    /// <summary>Work of the cave pass, summed over chunks.</summary>
+    public struct CaveWorkCounters{
+        /// <summary>Terrain blocks (4 × 8 × 4) the first interval run tested, those it kept, and those the second kept (evaluated per voxel).</summary>
+        public long Blocks, BlocksAfterBounds, BlocksEvaluated;
+
+        /// <summary>Corners of the cave markers computed.</summary>
+        public long Corners;
+
+        /// <summary>Terrain voxels carved to air, and to lava.</summary>
+        public long CarvedVoxels, LavaVoxels;
+
+        public void Add(in CaveWorkCounters o){
+            Blocks += o.Blocks;
+            BlocksAfterBounds += o.BlocksAfterBounds;
+            BlocksEvaluated += o.BlocksEvaluated;
+            Corners += o.Corners;
+            CarvedVoxels += o.CarvedVoxels;
+            LavaVoxels += o.LavaVoxels;
+        }
+
+        public override string ToString(){
+            return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners}, carved {CarvedVoxels} (lava {LavaVoxels})";
+        }
+    }
+
+    /// <summary>
+    ///     P4's caves (§10): carves cave_density ≤ 0 out of the terrain the terrain pass classified, as
+    ///     <see cref="DensityChunkBuffers.Solid" /> 2 (air) and 3 (lava at y ≤ the lava level), never at y ≤ 2 and never
+    ///     water (AD-03). Work is skipped block by block (AD-57): a first interval run of the voxel program per cell
+    ///     column (markers at their global bounds) drops the blocks no cave term can carve and names the markers each
+    ///     remaining block needs; only those markers' corners are computed, in the blocks' layers; a second interval
+    ///     run with the corner ranges drops more; the voxel program runs on the rest. A marker a block does not need
+    ///     feeds every term that reads it a value above 0 whatever it is, so its midpoint stands in for it and the
+    ///     carving is exactly the full-lattice one (W2-DEN-03).
+    /// </summary>
+    public static unsafe class CavePass{
+        private const int Lanes = GraphLimits.MaxLanes;
+        private const int Blocks = DensityLayout.BlocksPerColumn;
+
+        /// <summary>BlockNeeds bit of a block some cave term may carve.</summary>
+        private const uint Candidate = 1u << 31;
+
+        /// <summary>Caves never carve at or below this y (the bedrock layers, §10.1).</summary>
+        public const int FloorY = 2;
+
+        internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int waterLevel,
+            int waterMargin, int lavaLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if (!terrain.HasCaves) return;
+            const int cells = DensityLayout.CellColumns;
+            const int corners = DensityLayout.CornerColumns;
+            GraphData graph = terrain.Graph;
+            GraphProgram program = code.Programs[graph.VoxelProgram];
+            int markers = graph.MarkerCount;
+            int topBlock = math.min(Blocks - 1, (int)math.floor(terrain.SlideEnd / DensityLayout.BlockHeight));
+            int terms = terrain.TermInstructions.Length;
+            int* watch = stackalloc int[DensityTerrainGraph.MaxTerms];
+            uint* termMarkers = stackalloc uint[DensityTerrainGraph.MaxTerms];
+            for (int t = 0; t < terms; t++){
+                watch[t] = terrain.TermInstructions[t];
+                termMarkers[t] = terrain.TermMarkers[t];
+            }
+
+            // Pass 1: per cell column, the terrain blocks some term may carve and the markers they need.
+            uint any = 0;
+            int candidates = 0;
+            for (int cell = 0; cell < cells * cells; cell++){
+                uint* needs = b.BlockNeeds + cell * Blocks;
+                byte* state = b.BlockState + cell * Blocks;
+                UnsafeUtility.MemClear(needs, Blocks * sizeof(uint));
+                int n = 0;
+                for (int k = 0; k <= topBlock; k++)
+                    if (state[k] != 0)
+                        b.CaveLanes[n++] = k;
+                if (n == 0) continue;
+                counters.Caves.Blocks += n;
+                FillIntervals(terrain, code, program, chunk, cell, n, ref b, 0u);
+                GraphIntervals.Run(program, code.Instructions, code.Entries, code.Octaves, code.Points, b.IntervalLo, b.IntervalHi, n, watch, terms, b.Watched);
+                for (int i = 0; i < n; i++){
+                    uint mask = 0;
+                    bool carve = false;
+                    for (int t = 0; t < terms; t++)
+                        if (b.Watched[t * Lanes + i] <= 0f){
+                            mask |= termMarkers[t];
+                            carve = true;
+                        }
+
+                    if (!carve) continue;
+                    needs[b.CaveLanes[i]] = mask | Candidate;
+                    any |= mask;
+                    candidates++;
+                }
+            }
+
+            counters.Caves.BlocksAfterBounds += candidates;
+            if (candidates == 0) return;
+
+            // The needed corner layers per marker and corner column: the union over the adjacent cells' blocks.
+            for (int m = 0; m < markers; m++){
+                if ((any & (1u << m)) == 0) continue;
+                int perBlock = DensityLayout.BlockHeight / graph.MarkerCellHeights[m];
+                int* low = b.MarkerNeedLow + m * corners * corners, high = b.MarkerNeedHigh + m * corners * corners;
+                for (int c = 0; c < corners * corners; c++){
+                    low[c] = int.MaxValue;
+                    high[c] = -1;
+                }
+
+                for (int bz = 0; bz < cells; bz++)
+                for (int bx = 0; bx < cells; bx++){
+                    uint* needs = b.BlockNeeds + (bz * cells + bx) * Blocks;
+                    int first = -1, last = -1;
+                    for (int k = 0; k <= topBlock; k++)
+                        if ((needs[k] & (1u << m)) != 0){
+                            if (first < 0) first = k;
+                            last = k;
+                        }
+
+                    if (first < 0) continue;
+                    int lo = first * perBlock, hi = (last + 1) * perBlock;
+                    int c00 = bz * corners + bx;
+                    Need(low, high, c00, lo, hi);
+                    Need(low, high, c00 + 1, lo, hi);
+                    Need(low, high, c00 + corners, lo, hi);
+                    Need(low, high, c00 + corners + 1, lo, hi);
+                }
+
+                RunMarker(programs, terrain, code, seed, chunk, m, ref b, ref counters);
+            }
+
+            // Pass 2 and the voxels, per cell column.
+            for (int cell = 0; cell < cells * cells; cell++){
+                uint* needs = b.BlockNeeds + cell * Blocks;
+                int n = 0;
+                for (int k = 0; k <= topBlock; k++)
+                    if ((needs[k] & Candidate) != 0)
+                        b.CaveLanes[n++] = k;
+                if (n == 0) continue;
+                FillIntervals(terrain, code, program, chunk, cell, n, ref b, any);
+                GraphIntervals.Run(program, code.Instructions, code.Entries, code.Octaves, code.Points, b.IntervalLo, b.IntervalHi, n, null, 0, null);
+                float* output = b.IntervalLo + terrain.CaveRegister * Lanes;
+                int kept = 0;
+                for (int i = 0; i < n; i++)
+                    if (output[i] <= 0f)
+                        b.CaveLanes[kept++] = b.CaveLanes[i];
+                if (kept == 0) continue;
+                Voxels(programs, terrain, code, program, seed, chunk, cell, kept, waterLevel, waterMargin, lavaLevel, ref b, ref counters);
+            }
+        }
+
+        private static void Need(int* low, int* high, int c, int lo, int hi){
+            low[c] = math.min(low[c], lo);
+            high[c] = math.max(high[c], hi);
+        }
+
+        /// <summary>
+        ///     The input intervals of the voxel program for the blocks in <see cref="DensityChunkBuffers.CaveLanes" />
+        ///     (lane i = block CaveLanes[i]) of one cell column: x, y, z of the block, the hull of each lattice value's four
+        ///     corners (the bilinear values lie inside), each marker in <paramref name="corner" /> the hull of its block's
+        ///     corners (the trilinear values lie inside) where the block needs it, else its global bound.
+        /// </summary>
+        private static void FillIntervals(in DensityTerrainGraph terrain, in GraphCode code, in GraphProgram program, int2 chunk, int cell, int n,
+            ref DensityChunkBuffers b, uint corner){
+            const int cells = DensityLayout.CellColumns;
+            const int corners = DensityLayout.CornerColumns;
+            const int size = DensityLayout.LatticeSize;
+            const int offset = DensityLayout.ChunkLatticeOffset;
+            const int stride = DensityLayout.MaxLayers;
+            int bx = cell % cells, bz = cell / cells;
+            int padded = (n + 3) & ~3;
+            float* lo = b.IntervalLo, hi = b.IntervalHi;
+            float x0 = chunk.x + 4 * bx, z0 = chunk.y + 4 * bz;
+            uint* needs = b.BlockNeeds + cell * Blocks;
+            for (int i = 0; i < padded; i++){
+                int k = b.CaveLanes[math.min(i, n - 1)];
+                lo[i] = x0;
+                hi[i] = x0 + 3f;
+                lo[Lanes + i] = k * DensityLayout.BlockHeight;
+                hi[Lanes + i] = k * DensityLayout.BlockHeight + DensityLayout.BlockHeight - 1;
+                lo[2 * Lanes + i] = z0;
+                hi[2 * Lanes + i] = z0 + 3f;
+            }
+
+            int l00 = (offset + bz) * size + offset + bx;
+            for (int s = 0; s < program.InputCount; s++){
+                GraphSlot slot = code.Slots[program.InputStart + s];
+                float* rl = lo + slot.Register * Lanes, rh = hi + slot.Register * Lanes;
+                if (slot.Source == GraphSlotSource.Lattice){
+                    float* v = b.Lattice + slot.Slot * size * size + l00;
+                    float vl = math.min(math.min(v[0], v[1]), math.min(v[size], v[size + 1]));
+                    float vh = math.max(math.max(v[0], v[1]), math.max(v[size], v[size + 1]));
+                    for (int i = 0; i < padded; i++){
+                        rl[i] = vl;
+                        rh[i] = vh;
+                    }
+
+                    continue;
+                }
+
+                int m = slot.Slot;
+                GraphBounds bound = terrain.Graph.MarkerBounds[m];
+                if ((corner & (1u << m)) == 0){
+                    for (int i = 0; i < padded; i++){
+                        rl[i] = bound.Min;
+                        rh[i] = bound.Max;
+                    }
+
+                    continue;
+                }
+
+                int perBlock = DensityLayout.BlockHeight / terrain.Graph.MarkerCellHeights[m];
+                float* c00 = b.MarkerCorners + (m * corners * corners + bz * corners + bx) * stride;
+                float* c10 = c00 + stride, c01 = c00 + corners * stride, c11 = c01 + stride;
+                for (int i = 0; i < padded; i++){
+                    int k = b.CaveLanes[math.min(i, n - 1)];
+                    if ((needs[k] & (1u << m)) == 0){
+                        rl[i] = bound.Min;
+                        rh[i] = bound.Max;
+                        continue;
+                    }
+
+                    float4 l = float.PositiveInfinity, h = float.NegativeInfinity;
+                    for (int j = k * perBlock; j <= (k + 1) * perBlock; j++){
+                        float4 c = new(c00[j], c10[j], c01[j], c11[j]);
+                        l = math.min(l, c);
+                        h = math.max(h, c);
+                    }
+
+                    rl[i] = math.cmin(l);
+                    rh[i] = math.cmax(h);
+                }
+            }
+        }
+
+        /// <summary>Marker <paramref name="m" />'s corner program on its needed layers of every corner column (slices of at most 128 layers).</summary>
+        private static void RunMarker<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int m,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            const int corners = DensityLayout.CornerColumns;
+            const int size = DensityLayout.LatticeSize;
+            const int offset = DensityLayout.ChunkLatticeOffset;
+            int index = terrain.Graph.MarkerPrograms[m];
+            GraphProgram program = code.Programs[index];
+            int h = terrain.Graph.MarkerCellHeights[m];
+            int register = -1;
+            for (int o = 0; o < program.OutputCount; o++){
+                GraphSlot s = code.Slots[program.OutputStart + o];
+                if (s.Slot == m) register = s.Register;
+            }
+
+            float* registers = b.Registers;
+            for (int cz = 0; cz < corners; cz++)
+            for (int cx = 0; cx < corners; cx++){
+                int c = cz * corners + cx;
+                int low = b.MarkerNeedLow[m * corners * corners + c], high = b.MarkerNeedHigh[m * corners * corners + c];
+                if (high < low) continue;
+                float wx = chunk.x + 4 * cx, wz = chunk.y + 4 * cz;
+                int l = (offset + cz) * size + offset + cx;
+                for (int lo = low; lo <= high; lo += Lanes){
+                    int n = math.min(high - lo + 1, Lanes);
+                    int padded = (n + 3) & ~3;
+                    for (int i = 0; i < padded; i++){
+                        registers[i] = wx;
+                        registers[Lanes + i] = (lo + math.min(i, n - 1)) * h;
+                        registers[2 * Lanes + i] = wz;
+                    }
+
+                    for (int i = 0; i < program.InputCount; i++){
+                        GraphSlot s = code.Slots[program.InputStart + i];
+                        float v = b.Lattice[s.Slot * size * size + l];
+                        float* row = registers + s.Register * Lanes;
+                        for (int k = 0; k < padded; k++) row[k] = v;
+                    }
+
+                    programs.Run(index, code, registers, b.Scratch, n, seed, ref counters.Graph);
+                    float* from = registers + register * Lanes;
+                    float* to = b.MarkerCorners + (m * corners * corners + c) * DensityLayout.MaxLayers + lo;
+                    for (int i = 0; i < n; i++) to[i] = from[i];
+                    counters.Graph.Corners += n;
+                    counters.Caves.Corners += n;
+                }
+            }
+        }
+
+        /// <summary>The voxel program on the kept blocks of one cell column, then the carving (§9.1).</summary>
+        private static void Voxels<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in GraphProgram program, uint seed,
+            int2 chunk, int cell, int n, int waterLevel, int waterMargin, int lavaLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
+            where TPrograms : struct, IGraphPrograms{
+            const int cells = DensityLayout.CellColumns;
+            const int corners = DensityLayout.CornerColumns;
+            const int size = DensityLayout.LatticeSize;
+            const int offset = DensityLayout.ChunkLatticeOffset;
+            const int stride = DensityLayout.MaxLayers;
+            const int height = DensityLayout.Height;
+            int bx = cell % cells, bz = cell / cells;
+            float* registers = b.Registers;
+            uint* needs = b.BlockNeeds + cell * Blocks;
+            int l00 = (offset + bz) * size + offset + bx;
+            for (int lane = 0; lane < Lanes; lane++){
+                registers[lane] = chunk.x + bx * 4 + (lane & 3);
+                registers[2 * Lanes + lane] = chunk.y + bz * 4 + ((lane >> 2) & 3);
+            }
+
+            // Columns in a cell with a water bed: the top waterMargin blocks of their terrain stay uncarved.
+            int* keepFrom = stackalloc int[16];
+            for (int vz = 0; vz < 4; vz++)
+            for (int vx = 0; vx < 4; vx++){
+                int top = b.Heightmap[(bx * 4 + vx) * DensityLayout.ChunkSize + bz * 4 + vz];
+                keepFrom[vz * 4 + vx] = waterMargin > 0 && top < waterLevel - 1 ? top - waterMargin + 1 : height;
+            }
+
+            for (int i = 0; i < n; i++){
+                int k = b.CaveLanes[i];
+                int baseY = k * DensityLayout.BlockHeight;
+                for (int lane = 0; lane < Lanes; lane++) registers[Lanes + lane] = baseY + (lane >> 4);
+                for (int s = 0; s < program.InputCount; s++){
+                    GraphSlot slot = code.Slots[program.InputStart + s];
+                    float* row = registers + slot.Register * Lanes;
+                    if (slot.Source == GraphSlotSource.Lattice){
+                        // The same bilinear values as the reference (GraphRegionJob), lane = ly · 16 + lz · 4 + lx.
+                        float* v = b.Lattice + slot.Slot * size * size + l00;
+                        float* columns = b.Block;
+                        GraphInterpolation.Bilinear(v[0], v[1], v[size], v[size + 1], columns);
+                        float4* c = (float4*)columns;
+                        for (int q = 0; q < Lanes / 4; q++) ((float4*)row)[q] = c[q & 3];
+                        continue;
+                    }
+
+                    int m = slot.Slot;
+                    if ((needs[k] & (1u << m)) == 0){
+                        GraphBounds bound = terrain.Graph.MarkerBounds[m];
+                        float mid = 0.5f * (bound.Min + bound.Max);
+                        for (int q = 0; q < Lanes / 4; q++) ((float4*)row)[q] = mid;
+                        continue;
+                    }
+
+                    float* c00 = b.MarkerCorners + (m * corners * corners + bz * corners + bx) * stride;
+                    float* c10 = c00 + stride, c01 = c00 + corners * stride, c11 = c01 + stride;
+                    if (terrain.Graph.MarkerCellHeights[m] == 4) GraphInterpolation.Trilinear(c00, c10, c01, c11, 4, baseY, row);
+                    else GraphInterpolation.Trilinear(c00, c10, c01, c11, 8, baseY, row);
+                    counters.Graph.InterpolatedValues += Lanes;
+                }
+
+                programs.Run(terrain.Graph.VoxelProgram, code, registers, b.Scratch, Lanes, seed, ref counters.Graph);
+                counters.Graph.Voxels += Lanes;
+                counters.Graph.Cells++;
+                counters.Caves.BlocksEvaluated++;
+
+                float* cave = registers + terrain.CaveRegister * Lanes;
+                for (int vz = 0; vz < 4; vz++)
+                for (int vx = 0; vx < 4; vx++){
+                    byte* column = b.Solid + ((bx * 4 + vx) * DensityLayout.ChunkSize + bz * 4 + vz) * height;
+                    int keep = keepFrom[vz * 4 + vx];
+                    for (int ly = 0; ly < DensityLayout.BlockHeight; ly++){
+                        int y = baseY + ly;
+                        if (y <= FloorY || y >= keep || column[y] != 1 || cave[ly * 16 + vz * 4 + vx] > 0f) continue;
+                        bool lava = y <= lavaLevel;
+                        column[y] = lava ? (byte)3 : (byte)2;
+                        if (lava) counters.Caves.LavaVoxels++;
+                        else counters.Caves.CarvedVoxels++;
+                    }
+                }
+            }
+        }
+    }
+}

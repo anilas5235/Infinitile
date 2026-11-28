@@ -73,6 +73,8 @@ namespace Engine.Scripts.WorldGen.Graph{
             private readonly List<int> _latticeNodes = new();
             private readonly Dictionary<int, int> _latticeIndex = new();
             private readonly List<int> _markerNodes = new();
+            private readonly List<int> _markerPrograms = new();
+            private readonly List<GraphBounds> _markerBounds = new();
             private readonly Dictionary<int, int> _markerIndex = new();
 
             public Builder(GraphIr ir, string file, List<GraphMessage> messages){
@@ -147,6 +149,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                         Octaves = octaves,
                         Points = new NativeArray<SplinePoint>(_programPoints.ToArray(), Allocator.Persistent),
                         MarkerCellHeights = new NativeArray<int>(_markerNodes.Select(m => _nodes[m].Aux).ToArray(), Allocator.Persistent),
+                        MarkerPrograms = new NativeArray<int>(_markerPrograms.ToArray(), Allocator.Persistent),
+                        MarkerBounds = new NativeArray<GraphBounds>(_markerBounds.ToArray(), Allocator.Persistent),
                         LatticeProgram = ProgramIndex(GraphStage.Lattice, 0),
                         ColumnProgram = ProgramIndex(GraphStage.Column, 0),
                         CornerProgram4 = ProgramIndex(GraphStage.Corner, 4),
@@ -383,6 +387,22 @@ namespace Engine.Scripts.WorldGen.Graph{
                         BuildProgram(GraphStage.Corner, cellHeight, roots,
                             f => Is2D(f) ? (true, GraphSlotSource.Lattice, LatticeSlot(f)) : (false, GraphSlotSource.Lattice, -1));
                 }
+
+                // One corner program per marker as well (AD-56): the density passes compute each marker only in its own
+                // ranges. A marker alone at its cell height uses that height's program.
+                for (int m = 0; m < _markerNodes.Count; m++){
+                    int cellHeight = _nodes[_markerNodes[m]].Aux;
+                    if (_markerNodes.Count(n => _nodes[n].Aux == cellHeight) == 1){
+                        _markerPrograms.Add(ProgramIndex(GraphStage.Corner, cellHeight));
+                        continue;
+                    }
+
+                    _markerPrograms.Add(_programs.Count);
+                    BuildProgram(GraphStage.Corner, cellHeight, new List<(int node, int slot)>{ (_nodes[_markerNodes[m]].A, m) },
+                        f => Is2D(f) ? (true, GraphSlotSource.Lattice, LatticeSlot(f)) : (false, GraphSlotSource.Lattice, -1));
+                }
+
+                foreach (int m in _markerNodes) _markerBounds.Add(bounds[m]);
 
                 if (_latticeNodes.Count > 0)
                     BuildProgram(GraphStage.Lattice, 0, _latticeNodes.Select((n, i) => (n, i)).ToList(), _ => (false, GraphSlotSource.Lattice, -1));

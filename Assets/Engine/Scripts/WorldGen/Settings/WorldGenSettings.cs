@@ -108,6 +108,11 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Water surface level in world Y. Water fills every column up to this level.")]
         public int WaterLevel = DefaultWaterLevel;
 
+        [Tooltip("Density generator: blocks below the terrain surface of a column under the water level in which caves do not carve " +
+                 "(0 = caves may open lake and sea beds; water is never carved, AD-03).")]
+        [Min(0)]
+        public int CaveWaterMargin;
+
         [Tooltip("Voxel that fills every column up to the water level.")]
         public VoxelConfig.Data.Voxel.Voxel WaterVoxel;
 

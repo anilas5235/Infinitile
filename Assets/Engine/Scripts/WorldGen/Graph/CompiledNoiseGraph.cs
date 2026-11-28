@@ -61,6 +61,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// <summary>Cell height of each marker (4 or 8).</summary>
         [ReadOnly] public NativeArray<int> MarkerCellHeights;
 
+        /// <summary>The corner program that computes each marker alone (its cell height's program when it is alone there).</summary>
+        [ReadOnly] public NativeArray<int> MarkerPrograms;
+
+        /// <summary>Bound of every value of each marker (the bound of its input).</summary>
+        [ReadOnly] public NativeArray<GraphBounds> MarkerBounds;
+
         /// <summary>Program indices, −1 when the graph has no such program.</summary>
         public int LatticeProgram, ColumnProgram, CornerProgram4, CornerProgram8, VoxelProgram;
 
@@ -164,6 +170,8 @@ namespace Engine.Scripts.WorldGen.Graph{
 
             Mix(ref h, Length(d.MarkerCellHeights));
             for (int k = 0; k < Length(d.MarkerCellHeights); k++) Mix(ref h, d.MarkerCellHeights[k]);
+            Mix(ref h, Length(d.MarkerPrograms));
+            for (int k = 0; k < Length(d.MarkerPrograms); k++) Mix(ref h, d.MarkerPrograms[k]);
             return h;
         }
 
@@ -272,6 +280,8 @@ namespace Engine.Scripts.WorldGen.Graph{
             Dispose(ref Data.Octaves);
             Dispose(ref Data.Points);
             Dispose(ref Data.MarkerCellHeights);
+            Dispose(ref Data.MarkerPrograms);
+            Dispose(ref Data.MarkerBounds);
             Dispose(ref ReferenceNodes);
             Dispose(ref ReferenceSplines);
             Dispose(ref ReferencePoints);

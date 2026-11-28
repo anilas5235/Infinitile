@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using Unity.Collections;
+using Engine.Scripts.WorldGen.Settings;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Caves{
@@ -123,5 +124,6 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int MaxY;
         public float VeinsPerCell;
         public int2 VeinSize;
+        public OreShape Shape;
     }
 }

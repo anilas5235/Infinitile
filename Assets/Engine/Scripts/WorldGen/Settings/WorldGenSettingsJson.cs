@@ -42,6 +42,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["HeightMax"] = s.HeightMax,
                 ["HeightSoftBand"] = s.HeightSoftBand,
                 ["WaterLevel"] = s.WaterLevel,
+                ["CaveWaterMargin"] = s.CaveWaterMargin,
                 ["WaterVoxel"] = VoxelName(s.WaterVoxel),
                 ["IceVoxel"] = VoxelName(s.IceVoxel),
                 ["OctaveWavelengths"] = s.OctaveWavelengths ?? Array.Empty<float>(),
@@ -121,21 +122,33 @@ namespace Engine.Scripts.WorldGen.Settings{
             };
         }
 
+        private static List<object> OreTree(List<OreRule> rules, bool shape){
+            List<object> ores = new();
+            if (rules == null) return ores;
+            foreach (OreRule rule in rules){
+                if (rule == null){
+                    ores.Add(null);
+                    continue;
+                }
+
+                Dictionary<string, object> o = new(){
+                    ["Ore"] = VoxelName(rule.Ore),
+                    ["Host"] = VoxelName(rule.Host),
+                    ["MinY"] = rule.MinY,
+                    ["MaxY"] = rule.MaxY,
+                    ["VeinsPerCell"] = rule.VeinsPerCell,
+                    ["VeinSize"] = Range(rule.VeinSize)
+                };
+                if (shape) o["Shape"] = rule.Shape.ToString();
+                ores.Add(o);
+            }
+
+            return ores;
+        }
+
         private static Dictionary<string, object> CaveTree(CaveSettings c){
             if (c == null) return null;
-            List<object> ores = new();
-            if (c.Ores != null)
-                foreach (OreRule rule in c.Ores)
-                    ores.Add(rule == null
-                        ? null
-                        : new Dictionary<string, object>{
-                            ["Ore"] = VoxelName(rule.Ore),
-                            ["Host"] = VoxelName(rule.Host),
-                            ["MinY"] = rule.MinY,
-                            ["MaxY"] = rule.MaxY,
-                            ["VeinsPerCell"] = rule.VeinsPerCell,
-                            ["VeinSize"] = Range(rule.VeinSize)
-                        });
+            List<object> ores = OreTree(c.Ores, false), densityOres = OreTree(c.DensityOres, true);
 
             return new Dictionary<string, object>{
                 ["Enabled"] = c.Enabled,
@@ -188,6 +201,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["LavaPocketBandMin"] = c.LavaPocketBandMin,
                 ["LavaPocketBandMax"] = c.LavaPocketBandMax,
                 ["Ores"] = ores,
+                ["DensityOres"] = densityOres,
                 ["BedrockVoxel"] = VoxelName(c.BedrockVoxel),
                 ["BedrockChance1"] = c.BedrockChance1,
                 ["BedrockChance2"] = c.BedrockChance2

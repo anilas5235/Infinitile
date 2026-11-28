@@ -206,6 +206,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
         public List<OreRule> Ores = new();
 
+        [Tooltip("The density generator's ores and rock deposits (WorldGen v2 §10.5, DEC-264/265): the same rules for the 512-high " +
+                 "world. The height-field generator keeps Ores.")]
+        public List<OreRule> DensityOres = new();
+
         [Header("Bedrock")]
         [Tooltip("Voxel of the bottom layer: all of y 0 and part of y 1 and y 2.")]
         public Voxel BedrockVoxel;
@@ -251,12 +255,17 @@ namespace Engine.Scripts.WorldGen.Settings{
                 yield return (nameof(WormMinRadius), $"must be 0 < min ≤ max, got {WormMinRadius}…{WormMaxRadius}");
             if (WormRadiusPeriod < 1) yield return (nameof(WormRadiusPeriod), $"must be at least 1, got {WormRadiusPeriod}");
             if (WormReach < 1) yield return (nameof(WormReach), $"must be at least 1, got {WormReach}");
-            if (Ores == null) yield break;
-            for (int i = 0; i < Ores.Count; i++){
-                OreRule rule = Ores[i];
-                if (rule == null) yield return ($"{nameof(Ores)}[{i}]", "is empty");
+            foreach ((string field, string problem) in InvalidOres(nameof(Ores), Ores)) yield return (field, problem);
+            foreach ((string field, string problem) in InvalidOres(nameof(DensityOres), DensityOres)) yield return (field, problem);
+        }
+
+        private static IEnumerable<(string field, string problem)> InvalidOres(string list, List<OreRule> ores){
+            if (ores == null) yield break;
+            for (int i = 0; i < ores.Count; i++){
+                OreRule rule = ores[i];
+                if (rule == null) yield return ($"{list}[{i}]", "is empty");
                 else if (rule.VeinSize.Min < 1 || rule.VeinSize.Max < rule.VeinSize.Min)
-                    yield return ($"{nameof(Ores)}[{i}].{nameof(OreRule.VeinSize)}",
+                    yield return ($"{list}[{i}].{nameof(OreRule.VeinSize)}",
                         $"must be 1 ≤ min ≤ max, got {rule.VeinSize.Min}…{rule.VeinSize.Max}");
             }
         }
@@ -281,7 +290,19 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(0f)]
         public float VeinsPerCell = 1f;
 
-        [Tooltip("Voxels per vein.")]
+        [Tooltip("Voxels per vein (Walk), or the deposit's size as Minecraft's ore size (Blob: about size / 4 voxels long).")]
         public IntRange VeinSize = new(4, 8);
+
+        [Tooltip("Walk: a random walk of single voxels (ores). Blob: a chain of spheres along a short segment (rock deposits).")]
+        public OreShape Shape = OreShape.Walk;
+    }
+
+    /// <summary>The shape of an ore rule's veins.</summary>
+    public enum OreShape : byte{
+        /// <summary>A random walk of VeinSize voxels along the axes.</summary>
+        Walk = 0,
+
+        /// <summary>Minecraft's ore blob: spheres along a segment of VeinSize / 8 to each side of the seed, widest in the middle.</summary>
+        Blob = 1
     }
 }

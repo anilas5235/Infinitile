@@ -36,6 +36,7 @@ MonoBehaviour:
   HeightMax: 240
   HeightSoftBand: 32
   WaterLevel: 127
+  CaveWaterMargin: 0
   WaterVoxel: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}
   OctaveWavelengths:
   - 512
@@ -300,6 +301,133 @@ MonoBehaviour:
       VeinSize:
         Min: 2
         Max: 4
+    DensityOres:
+    - Ore: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 3
+      MaxY: 384
+      VeinsPerCell: 0.35
+      VeinSize:
+        Min: 48
+        Max: 64
+      Shape: 1
+    - Ore: {fileID: 11400000, guid: 55555552d1154440aee24faf5f0361ca, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 3
+      MaxY: 384
+      VeinsPerCell: 0.35
+      VeinSize:
+        Min: 48
+        Max: 64
+      Shape: 1
+    - Ore: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 3
+      MaxY: 384
+      VeinsPerCell: 0.35
+      VeinSize:
+        Min: 48
+        Max: 64
+      Shape: 1
+    - Ore: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 3
+      MaxY: 384
+      VeinsPerCell: 0.2
+      VeinSize:
+        Min: 48
+        Max: 64
+      Shape: 1
+    - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 13
+      MaxY: 203
+      VeinsPerCell: 3
+      VeinSize:
+        Min: 6
+        Max: 12
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 136
+      MaxY: 320
+      VeinsPerCell: 2
+      VeinSize:
+        Min: 6
+        Max: 12
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 8
+      MaxY: 113
+      VeinsPerCell: 2
+      VeinSize:
+        Min: 4
+        Max: 8
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 144
+      MaxY: 384
+      VeinsPerCell: 2
+      VeinSize:
+        Min: 4
+        Max: 8
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: ac0dd911051ad1e44b6090ad23559ca3, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 8
+      MaxY: 83
+      VeinsPerCell: 1
+      VeinSize:
+        Min: 4
+        Max: 8
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: 0690ee3ac77bf394fa1f396e1e4f62b3, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 8
+      MaxY: 73
+      VeinsPerCell: 1
+      VeinSize:
+        Min: 3
+        Max: 6
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 6
+      MaxY: 43
+      VeinsPerCell: 0.5
+      VeinSize:
+        Min: 3
+        Max: 6
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: 92566ec39a6572b43bd5d0100cd3e866, type: 2}
+      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      MinY: 6
+      MaxY: 23
+      VeinsPerCell: 0.25
+      VeinSize:
+        Min: 2
+        Max: 5
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: 0cbf5a2aff068ea4b80196dec20ed66f, type: 2}
+      Host: {fileID: 11400000, guid: 2a1844411e45fba40a1da565a805687e, type: 2}
+      MinY: 3
+      MaxY: 511
+      VeinsPerCell: 0.25
+      VeinSize:
+        Min: 2
+        Max: 4
+      Shape: 0
+    - Ore: {fileID: 11400000, guid: 6915515f51d140246af59e3858a79add, type: 2}
+      Host: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+      MinY: 3
+      MaxY: 511
+      VeinsPerCell: 0.25
+      VeinSize:
+        Min: 2
+        Max: 4
+      Shape: 0
     BedrockVoxel: {fileID: 11400000, guid: 5f97ffa5334f41d5bd26f9b5015eba49, type: 2}
     BedrockChance1: 0.5
     BedrockChance2: 0.25

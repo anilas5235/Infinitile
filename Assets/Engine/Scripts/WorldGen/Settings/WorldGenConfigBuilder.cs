@@ -94,6 +94,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 HeightSoftBand = settings.HeightSoftBand,
                 PeakWavelength = settings.PeakWavelength,
                 WaterLevel = settings.Generator == WorldGenerator.Density ? settings.WaterLevel : WorldGenSettings.LegacyWaterLevel,
+                CaveWaterMargin = math.max(0, settings.CaveWaterMargin),
                 WaterVoxel = Id(settings.WaterVoxel, voxelId),
                 IceVoxel = Id(settings.IceVoxel, voxelId),
                 EnableClimateOverrides = settings.EnableClimateOverrides,
@@ -161,7 +162,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 // Flora rules, species, structures.
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings);
 
-                BuildCaves(caves, voxelId, allocator, ref cfg.Caves);
+                BuildCaves(caves, settings.Generator == WorldGenerator.Density, voxelId, allocator, ref cfg.Caves);
 
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
                 // Other generators get an empty layout, so the jobs that carry the config see valid containers.
@@ -189,7 +190,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     The cave passes' values, with angles in radians and the ore rules flattened; a rule without its ore or
         ///     host voxel is left out.
         /// </summary>
-        private static void BuildCaves(CaveSettings s, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Allocator allocator,
+        private static void BuildCaves(CaveSettings s, bool density, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Allocator allocator,
             ref CaveConfig caves){
             caves = new CaveConfig{
                 Enabled = s.Enabled,
@@ -244,8 +245,9 @@ namespace Engine.Scripts.WorldGen.Settings{
             };
 
             List<OreRuleDef> ores = new();
-            if (s.Ores != null)
-                foreach (OreRule rule in s.Ores){
+            List<OreRule> rules = density ? s.DensityOres : s.Ores;
+            if (rules != null)
+                foreach (OreRule rule in rules){
                     if (rule == null || !rule.Ore || !rule.Host) continue;
                     ores.Add(new OreRuleDef{
                         Ore = Id(rule.Ore, voxelId),
@@ -253,7 +255,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                         MinY = rule.MinY,
                         MaxY = rule.MaxY,
                         VeinsPerCell = math.max(rule.VeinsPerCell, 0f),
-                        VeinSize = new int2(rule.VeinSize.Min, rule.VeinSize.Max)
+                        VeinSize = new int2(rule.VeinSize.Min, rule.VeinSize.Max),
+                        Shape = density ? rule.Shape : OreShape.Walk
                     });
                 }
 
