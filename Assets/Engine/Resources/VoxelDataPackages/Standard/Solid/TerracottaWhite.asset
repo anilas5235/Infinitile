@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7f45a94d2e634c16a6e55fc59e032951, type: 3}
-  m_Name: ClayBrown
+  m_Name: TerracottaWhite
   m_EditorClassIdentifier: 
   package: {fileID: 0}
   textureMode: 0
@@ -41,5 +41,5 @@ MonoBehaviour:
   right: {fileID: 0}
   left: {fileID: 0}
   side: {fileID: 0}
-  all: {fileID: 2800000, guid: ca18b7698a06cb8d63895a59462c4826, type: 3}
+  all: {fileID: 2800000, guid: 792b7f5bb7114f1f0637d9847ed084ba, type: 3}
   collision: 1

@@ -75,7 +75,7 @@ namespace Engine.Tests.EditMode{
             GroundVariety.Clear();
             foreach (string name in new[]{
                          "std:Litter", "std:LitterLeaves", "std:DirtCoarse", "std:Mud", "std:Peat", "std:Moss",
-                         "std:Cobblestone", "std:StoneGravel", "std:Clay"
+                         "std:Cobblestone", "std:Gravel", "std:Clay"
                      })
                 GroundVariety.Add((ushort)_ids.ByName(name));
             _layout = BiomeLayoutTests.Shipped();
@@ -718,7 +718,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The blocks the river_bed rule writes in a biome (DEC-195): sand (the beach block), clay, gravel, mud in a swamp.</summary>
         private HashSet<ushort> RiverBed(in Biome.BiomeDef def){
-            HashSet<ushort> set = new(){ (ushort)_ids.ByName("std:StoneGravel"), (ushort)_ids.ByName("std:Clay"), (ushort)_ids.ByName("std:Mud") };
+            HashSet<ushort> set = new(){ (ushort)_ids.ByName("std:Gravel"), (ushort)_ids.ByName("std:Clay"), (ushort)_ids.ByName("std:Mud") };
             if (def.beachBlock != 0) set.Add(def.beachBlock);
             return set;
         }

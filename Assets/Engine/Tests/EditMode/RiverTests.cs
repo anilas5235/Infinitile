@@ -256,7 +256,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void RiverBeds_TakeGravelSandClayOrMud_AndGentleBanksTheShoreSand(){
-            ushort gravel = (ushort)_ids.ByName("std:StoneGravel"), clay = (ushort)_ids.ByName("std:Clay"), mud = (ushort)_ids.ByName("std:Mud");
+            ushort gravel = (ushort)_ids.ByName("std:Gravel"), clay = (ushort)_ids.ByName("std:Clay"), mud = (ushort)_ids.ByName("std:Mud");
             Dictionary<string, int> beds = new();
             int banks = 0;
             for (int i = 0; i < _chunks.Count; i++){

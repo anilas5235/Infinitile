@@ -51,9 +51,6 @@ tiles['dirt_litter'] = recolour(load('dirt_grass'), GREEN, 26, .80, .58)
 tiles['mud'] = recolour(load('dirt'), ALL, 24, .75, .52)
 tiles['sandstone'] = recolour(load('redstone'), ALL, 40, .50, 1.22)
 tiles['sandstone_sand'] = None  # placeholder slot, filled below
-CLAY = {'orange': (24, 1.05, 1.12), 'yellow': (44, .85, 1.18), 'white': (30, .16, 1.30), 'brown': (18, .85, .62)}
-for n, (h, s, v) in CLAY.items():
-    tiles[f'clay_{n}'] = recolour(load('redstone'), ALL, h, s, v)
 del tiles['sandstone_sand']
 
 
@@ -312,7 +309,7 @@ _marble = recolour(recolour(recolour(load('stone'), lambda h, s, v: v > .665, 18
                    lambda h, s, v: .63 <= v <= .665, 184, sat_abs=.035, val=1.36)
 tiles['marble'] = speckle(_marble, 71, 6, [tone(_marble, .93), tone(_marble, .95)], 12, 18, (5, 7), True)
 
-# Clay: soft blue-grey clay for swamp, lake and sea floors (the Clay* colours are the Badlands terracottas).
+# Clay: soft blue-grey clay for swamp, lake and sea floors (the coloured Badlands ones are the Terracotta* voxels).
 tiles['clay_grey'] = recolour(load('dirt'), ALL, 208, sat_abs=.14, val=1.02)
 # Peat: dark brown-black swamp ground (the recoloured Kenney dirt, no streaks).
 tiles['peat'] = recolour(load('dirt'), ALL, 18, .55, .30)
@@ -402,6 +399,99 @@ def cobble(seed, sizes, fill, gap=5, cap=1.25, smooth=.5, tries=300, steps=40, j
 # Round 7 (owner: should look more like the stone): five big stones, then radius 11-14 ones in the holes.
 tiles['cobblestone'] = cobble(81, (27, 24, 20, 17, 15), (11, 14))
 
+# --- Loose ground revisited (voxel session, owner 2026-11-28) --------------------------------------------------------
+def _components(im, field, diagonal=True):
+    """Pixel lists of the shapes on a Kenney tile: connected pixels that are not the field colour (wrapping)."""
+    p = im.convert('RGB').load(); n = im.width; seen = set(); out = []
+    steps = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy) and (diagonal or not (dx and dy))]
+    for y in range(n):
+        for x in range(n):
+            if p[x, y] == field or (x, y) in seen: continue
+            st = [(x, y)]; seen.add((x, y)); pts = []
+            while st:
+                a, b = st.pop(); pts.append((a, b))
+                for dx, dy in steps:
+                    q = ((a + dx) % n, (b + dy) % n)
+                    if q not in seen and p[q] != field: seen.add(q); st.append(q)
+            out.append(pts)
+    return out
+
+
+def _scaled(im, col):
+    """The tile with its mean colour moved to col, every pixel keeping its ratio to the mean (the shapes stay)."""
+    a = [c for c in tone(im, 1.0)[:3]]; o = im.copy(); po = o.load()
+    for y in range(o.height):
+        for x in range(o.width):
+            *c, al = po[x, y]; po[x, y] = tuple(min(255, round(v * t / m)) for v, t, m in zip(c, col, a)) + (al,)
+    return o
+
+
+# Gravel (owner pick R2: "gravel, not stone gravel"; Kenney gravel squares, ground towards the stone, pebbles close to
+# it so it blends with the other stones). Each square gets one of three tones (grey, brown-grey, beige moved towards
+# the stone, then 55 % of the way to the ground's own pebble tone). Replaces the Kenney gravel_stone (stone's colour).
+def gravel():
+    k = load('gravel_stone'); kp = k.convert('RGB').load(); field, top = (137, 164, 166), (161, 194, 196)
+    lerp = lambda a, b, t: tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+    ground = tuple(round(v * .84) for v in lerp((104, 99, 92), field, .75)); own = tuple(round(v * 1.14) for v in ground)
+    pal = [lerp(own, lerp(c, field, .45), .55) for c in ((148, 145, 140), (146, 130, 112), (176, 168, 153))]
+    rnd = random.Random(3); o = Image.new('RGBA', k.size); op = o.load()
+    for y in range(k.height):
+        for x in range(k.width): op[x, y] = tuple(round(c * v / m) for c, v, m in zip(ground, kp[x, y], field)) + (255,)
+    for pts in _components(k, field):
+        c = rnd.choices(pal, (4, 3, 2))[0]
+        for x, y in pts: op[x, y] = tuple(min(255, round(cc * v / m)) for cc, v, m in zip(c, kp[x, y], top)) + (255,)
+    return o
+
+
+tiles['gravel'] = gravel()
+
+
+# Sand (owner pick S2 with small grains: the Kenney sand waves read as water): the waves at half strength, and the
+# red-sand squares at half size (2x2), half of them kept, as brightness steps x1.6 on the sand. Colour unchanged.
+def sand():
+    import numpy as np
+    s = np.asarray(load('sand').convert('RGB')).astype(float); m = s.reshape(-1, 3).mean(0); n = s.shape[0]
+    r = np.asarray(load('redsand').convert('RGB')).astype(float).sum(2) / sum((187, 94, 68))
+    half = np.asarray(Image.fromarray(((r - .9) * 1000).clip(0, 255).astype(np.uint8)).resize((n // 2, n // 2), Image.BOX))
+    small = np.tile(half.astype(float) / 1000 + .9, (2, 2)); mark = np.abs(small - 1) > .004
+    lab = -np.ones((n, n), int); k = 0
+    for y in range(n):
+        for x in range(n):
+            if mark[y, x] and lab[y, x] < 0:
+                st = [(x, y)]; lab[y, x] = k
+                while st:
+                    a, b = st.pop()
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        q = ((a + dx) % n, (b + dy) % n)
+                        if mark[q[1], q[0]] and lab[q[1], q[0]] < 0: lab[q[1], q[0]] = k; st.append(q)
+                k += 1
+    rnd = random.Random(5); keep = np.array([rnd.random() < .5 for _ in range(k)] + [False])
+    small = np.where(keep[lab], small, 1.0)
+    out = (m + (s - m) * .5) * (1 + (small - 1) * 1.6)[..., None]
+    return Image.fromarray(out.clip(0, 255).round().astype(np.uint8)).convert('RGBA')
+
+
+tiles['sand'] = sand()
+
+def spread_tones(im, k):
+    """The tile's tones pushed k times further from its mean colour (k > 1: shapes read clearer, k < 1: calmer)."""
+    m = tone(im, 1.0)[:3]; o = im.copy(); po = o.load()
+    for y in range(o.height):
+        for x in range(o.width):
+            *c, a = po[x, y]; po[x, y] = tuple(max(0, min(255, round(mm + (v - mm) * k))) for v, mm in zip(c, m)) + (a,)
+    return o
+
+
+# Terracotta (owner 2026-11-28: the coloured clays are baked clay, as in Minecraft; pick T2): the Kenney stone squares
+# calmed to .35 in the old clay colours (mean of the old redstone recolour), with 14 small dots, no hexagons. The soft
+# grey clay_grey stays clay.
+TERRACOTTA = {'orange': (24, 1.05, 1.12), 'yellow': (44, .85, 1.18), 'white': (30, .16, 1.30), 'brown': (18, .85, .62)}
+for n, (h, s, v) in TERRACOTTA.items():
+    mean = tone(recolour(load('redstone'), ALL, h, s, v), 1.0)[:3]
+    hh, ss, _ = colorsys.rgb_to_hsv(*(c / 255 for c in mean))
+    _st = _scaled(recolour(load('stone'), ALL, hh * 360, sat_abs=ss, val=1.0), mean)
+    tiles[f'terracotta_{n}'] = speckle(spread_tones(_st, .35), 61, 14, [tone(_st, .90), tone(_st, 1.07)], 2, 3.5, (4, 4), True)
+
 # --- Deep rock, ores and geodes (WorldGen v2 V6a, 2026-11-28) ------------------------------------------------------
 # Owner picks: Minecraft's deep slate layer with deep ore variants, tuff, rock salt, the Earth-like MC ore set (copper =
 # the Kenney green iron tile, new lapis, tin, sapphire, ruby and emerald in stone) and rare geodes with four crystal
@@ -447,15 +537,6 @@ tiles['calcite'] = speckle(_calcite, 101, 8, [tone(_calcite, .90), tone(_calcite
 # the greystone hexagons like the deep slate (basalt cools into hexagonal columns), with the hexagons' tones pushed 1.6x
 # apart from the mean so the columns read against the slate, and six small flecks. The value keeps the brightness
 # of the first dark basalt (stone tile, val .26); the dark grey (236, .07, .40) matched the slate and hid the geode shell.
-def spread_tones(im, k):
-    """The tile's tones pushed k times further from its mean colour (shapes read clearer)."""
-    m = tone(im, 1.0)[:3]; o = im.copy(); po = o.load()
-    for y in range(o.height):
-        for x in range(o.width):
-            *c, a = po[x, y]; po[x, y] = tuple(max(0, min(255, round(mm + (v - mm) * k))) for v, mm in zip(c, m)) + (a,)
-    return o
-
-
 def darken_field(im, f):
     """The greystone field (the joints between the hexagons, colour sum 353) times f, so the columns stand apart."""
     gp = load('greystone').convert('RGB').load(); o = im.copy(); po = o.load()

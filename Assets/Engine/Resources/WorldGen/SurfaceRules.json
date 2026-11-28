@@ -34,7 +34,7 @@
     "leaf_litter": "std:LitterLeaves",
     "peat": "std:Peat",
     "clay": "std:Clay",
-    "gravel": "std:StoneGravel",
+    "gravel": "std:Gravel",
     "cobble": "std:Cobblestone",
     "glacier": "std:Ice"
   },

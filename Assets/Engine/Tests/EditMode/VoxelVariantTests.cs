@@ -109,7 +109,7 @@ namespace Engine.Tests.EditMode{
             "Ice", "Lava", "Leaves", "LeavesOrange", "LogBirch", "LogOak", "MushroomBrown", "MushroomRed",
             "MushroomTan", "Oven", "Planks", "PlanksRed", "Rock", "RockMossy", "Sand", "SandGrey", "SandRed",
             "SandStoneRed", "SandStoneRedEmeraldOre", "StoneCoalOre", "StoneDiamondOre", "StoneGoldOre",
-            "StoneGravel", "StoneGrey", "StoneIronBrownOre", "StoneCopperOre", "StoneSilverOre", "WheatStage1",
+            "Gravel", "StoneGrey", "StoneIronBrownOre", "StoneCopperOre", "StoneSilverOre", "WheatStage1",
             "WheatStage2", "WheatStage3", "WheatStage4", "Workbench", "Flowers", "Snow", "StoneSlab",
             "LeavesSpruce", "LogSpruce", "DeadBush"
         };
