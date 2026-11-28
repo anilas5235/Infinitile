@@ -1,5 +1,6 @@
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Caves{
@@ -95,9 +96,38 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>Radius of sample <paramref name="i" /> of a blob vein: widest in the middle, ((sin πt + 1) · r · size / 16 + 1) / 2.</summary>
         public static float BlobRadius(in OreVein vein, int i, int samples){
-            float t = (i + .5f) / samples;
+            return SphereRadius(vein, i, (i + .5f) / samples);
+        }
+
+        /// <summary>Radius of sample <paramref name="i" /> at <paramref name="t" /> along the segment: ((sin πt + 1) · U(0, size / 16) + 1) / 2.</summary>
+        public static float SphereRadius(in OreVein vein, int i, float t){
             float spread = Roll01(Hash.Hash32(i, 1, vein.Hash, HashSalts.OreStep), 0) * vein.Size / 16f;
             return ((math.sin(math.PI * t) + 1f) * spread + 1f) * .5f;
+        }
+
+        /// <summary>The vein's roll against <see cref="TriangleShare" /> (its own hash, so it never moves the vein).</summary>
+        public static float KeepRoll(in OreVein vein){
+            return Roll01(vein.Hash, 13);
+        }
+
+        /// <summary>
+        ///     The triangle distribution's share at <paramref name="y" />: 1 in the middle of [MinY, MaxY], falling linearly
+        ///     to 0 at both ends, so <c>VeinsPerCell</c> is the peak.
+        /// </summary>
+        public static float TriangleShare(int y, in OreRuleDef def){
+            float mid = (def.MinY + def.MaxY + 1) * .5f, half = (def.MaxY - def.MinY + 1) * .5f;
+            return 1f - math.abs(y + .5f - mid) / half;
+        }
+
+        /// <summary>
+        ///     The voxel rule <paramref name="def" /> leaves where its vein passes <paramref name="v" />: the ore (the deep ore
+        ///     in deep rock for host mode Rock) when <paramref name="v" /> is one of its hosts, 0 otherwise.
+        /// </summary>
+        public static ushort OreFor(ushort v, in OreRuleDef def, in NativeArray<byte> hostClass){
+            if (def.Hosts == OreHosts.Host) return v == def.Host ? def.Ore : (ushort)0;
+            byte kind = v < hostClass.Length ? hostClass[v] : (byte)0;
+            if (kind == 0) return 0;
+            return kind == CaveConfig.DeepRockHost && def.Hosts == OreHosts.Rock && def.DeepOre != 0 ? def.DeepOre : def.Ore;
         }
 
         private static float Roll01(uint hash, int roll){

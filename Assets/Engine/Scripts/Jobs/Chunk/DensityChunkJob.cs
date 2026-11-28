@@ -220,14 +220,20 @@ namespace Engine.Scripts.Jobs.Chunk{
             if (passes < PassFill) return ChunkHeight;
             if (layout && worldGen.SurfaceRules.HasRules) SurfacePass.Run(worldGen.SurfaceRules, worldGen, origin, ref b, voxels, ref counters.Surface);
             else Fill(b.Solid, voxels, worldGen);
-            // P6 (§10.5): ores and rock deposits replace their host only, after the fill, so carved voxels stay open.
-            if (worldGen.Caves.Enabled) ChunkJob.PlaceOres(voxels, new int3(origin.x, 0, origin.y), worldGen, ChunkHeight - 1);
-            ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
-            if (biomes.IsCreated) WriteBiomes(b, biomes, layout);
-
             int waterLevel = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
             int airFrom = 0;
             for (int c = 0; c < DensityLayout.Columns; c++) airFrom = math.max(airFrom, SurfacePass.AirFrom(b, c, waterLevel));
+
+            // P6 (§10.5): the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
+            // so carved voxels stay open. Nothing above the chunk's highest non-air layer.
+            if (worldGen.Caves.Enabled){
+                int3 at = new(origin.x, 0, origin.y);
+                ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
+            }
+
+            ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
+            if (biomes.IsCreated) WriteBiomes(b, biomes, layout);
             return airFrom;
         }
 

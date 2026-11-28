@@ -402,6 +402,76 @@ def cobble(seed, sizes, fill, gap=5, cap=1.25, smooth=.5, tries=300, steps=40, j
 # Round 7 (owner: should look more like the stone): five big stones, then radius 11-14 ones in the holes.
 tiles['cobblestone'] = cobble(81, (27, 24, 20, 17, 15), (11, 14))
 
+# --- Deep rock, ores and geodes (WorldGen v2 V6a, 2026-11-28) ------------------------------------------------------
+# Owner picks: Minecraft's deep slate layer with deep ore variants, tuff, rock salt, the Earth-like MC ore set (copper =
+# the Kenney green iron tile, new lapis, tin, sapphire, ruby and emerald in stone) and rare geodes with four crystal
+# kinds in a calcite and basalt shell. Every tile is a recoloured Kenney stone tile with Kenney-size flat shapes; the
+# ores are the Kenney ore shapes cut out of their tile and laid on the new rock.
+
+
+def ore_on(ore, base, new_base, face=None):
+    """The Kenney ore tile `ore` (shapes on the rock tile `base`) moved onto `new_base`: the pixels that differ from the
+    rock are the ore; those in the rock's own hue and darker (the shapes' shaded sides) are re-shaded from `new_base`
+    at the same spot by the same factor, the others (the faces) are kept, or recoloured by `face`."""
+    o = load(ore); b = load(base); n = new_base.convert('RGBA').copy()
+    po, pb, pn = o.load(), b.load(), n.load()
+    faces = Image.new('RGBA', o.size, (0, 0, 0, 0)); pf = faces.load()
+    for y in range(o.height):
+        for x in range(o.width):
+            co, cb = po[x, y], pb[x, y]
+            if sum(abs(co[i] - cb[i]) for i in range(3)) <= 10: continue
+            ho, so, vo = colorsys.rgb_to_hsv(*[c / 255 for c in co[:3]])
+            hb, sb, vb = colorsys.rgb_to_hsv(*[c / 255 for c in cb[:3]])
+            dh = min(abs(ho - hb), 1 - abs(ho - hb)) * 360
+            if dh < 15 and abs(so - sb) < .07 and vo <= vb + .01:
+                f = vo / max(vb, 1e-3)
+                pn[x, y] = tuple(min(255, round(c * f)) for c in pn[x, y][:3]) + (255,)
+            else:
+                pf[x, y] = co
+    if face: faces = face(faces)
+    return Image.alpha_composite(n, faces)
+
+
+_deepslate = recolour(load('stone'), ALL, 222, sat_abs=.10, val=.56)
+tiles['deepslate'] = speckle(_deepslate, 91, 10, [tone(_deepslate, .78), tone(_deepslate, 1.16)], 4.5, 9, (4, 4), True)
+_tuff = recolour(load('stone'), ALL, 58, sat_abs=.13, val=.80)
+tiles['tuff'] = speckle(_tuff, 97, 12, [tone(_tuff, .76), tone(_tuff, 1.20), (150, 146, 120, 255)], 4.5, 9, (4, 6), True)
+_calcite = recolour(load('stone'), ALL, 48, sat_abs=.05, val=1.40)
+tiles['calcite'] = speckle(_calcite, 101, 8, [tone(_calcite, .90), tone(_calcite, .94)], 6, 11, (4, 4), True)
+_basalt = recolour(load('stone'), ALL, 236, sat_abs=.07, val=.40)
+tiles['basalt'] = speckle(_basalt, 103, 12, [tone(_basalt, .70), tone(_basalt, 1.30)], 4.5, 9, (5, 6), True)
+_salt = recolour(load('stone'), ALL, 6, sat_abs=.14, val=1.32)
+tiles['rock_salt'] = inner_shapes(_salt, 107, 6, 9, 14, [(246, 232, 228, 255), (222, 196, 190, 255), (236, 214, 206, 255)], (4, 4), (1.0, 1.0))
+CRYSTAL = {'amethyst': (276, .55, 1.00), 'quartz': (40, .04, 1.40), 'citrine': (42, .70, 1.30), 'celestine': (198, .40, 1.32)}
+for n, (h, sa, v) in CRYSTAL.items():
+    _c = recolour(load('stone'), ALL, h, sat_abs=sa, val=v)
+    light = tuple(min(255, int(c * 1.22)) for c in tone(_c, 1.0)[:3]) + (255,)
+    dark = tone(_c, .74)
+    tiles[f'crystal_{n}'] = inner_shapes(_c, 109 + len(n), 6, 8, 14, [light, dark, tone(_c, 1.10)], (3, 3), (.9, 1.0))
+
+# Ore shapes: copper is the Kenney green iron tile (patina); tin the silver shards in pale blue-grey, lapis the diamond
+# gems in deep blue, sapphire the ruby shards in bright blue; ruby and emerald come off their greystone and red stone.
+ORES = {
+    'coal': ('stone_coal', 'stone', None),
+    'iron': ('stone_browniron', 'stone', None),
+    'copper': ('stone_iron', 'stone', None),
+    'gold': ('stone_gold', 'stone', None),
+    'silver': ('stone_silver', 'stone', None),
+    'diamond': ('stone_diamond', 'stone', None),
+    'ruby': ('greystone_ruby', 'greystone', None),
+    'emerald': ('redstone_emerald', 'redstone', None),
+    'tin': ('stone_silver', 'stone', lambda im: recolour(im, ALL, 212, sat_abs=.30, val=.72)),
+    'lapis': ('stone_diamond', 'stone', lambda im: recolour(im, ALL, 228, sat_abs=.78, val=.66)),
+    'sapphire': ('greystone_ruby', 'greystone', lambda im: recolour(im, ALL, 214, sat_abs=.80, val=1.0)),
+}
+for n in ('tin', 'lapis', 'sapphire', 'ruby', 'emerald'):
+    tiles[f'stone_{n}'] = ore_on(*ORES[n][:2], load('stone'), ORES[n][2])
+for n, (ore, base, face) in ORES.items():
+    # Coal on the dark slate: a darker coal, so it still stands out.
+    if n == 'coal': face = lambda im: recolour(im, ALL, None, 1.0, .50)
+    tiles[f'deepslate_{n}'] = ore_on(ore, base, tiles['deepslate'], face)
+
+
 # --- Leaves (opaque and cutout) and trunks -------------------------------------------------------------------------
 LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06)}
 for n, (h, s, v) in LEAVES.items():

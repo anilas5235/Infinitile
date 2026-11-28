@@ -101,6 +101,22 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
         [ReadOnly] public NativeArray<OreRuleDef> Ores;
 
+        /// <summary>
+        ///     Host class per voxel id for the host modes Rock and AnyRock: 0 none, <see cref="RockHost" />,
+        ///     <see cref="DeepRockHost" />. Ids past its end are no host. Owned.
+        /// </summary>
+        [ReadOnly] public NativeArray<byte> HostClass;
+
+        public const byte RockHost = 1;
+        public const byte DeepRockHost = 2;
+
+        /// <summary>The deep rock layer: <see cref="DeepSlateHost" /> becomes <see cref="DeepSlateVoxel" /> at y ≤ DeepSlateFull, with a linear share up to DeepSlateTop. 0: off.</summary>
+        public ushort DeepSlateVoxel;
+
+        public ushort DeepSlateHost;
+        public int DeepSlateTop;
+        public int DeepSlateFull;
+
         public ushort BedrockVoxel;
         public float BedrockChance1;
         public float BedrockChance2;
@@ -113,6 +129,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         public void Dispose(){
             if (Ores.IsCreated) Ores.Dispose();
+            if (HostClass.IsCreated) HostClass.Dispose();
         }
     }
 
@@ -125,5 +142,20 @@ namespace Engine.Scripts.WorldGen.Caves{
         public float VeinsPerCell;
         public int2 VeinSize;
         public OreShape Shape;
+
+        /// <summary>The ore in deep rock (host mode Rock); 0: <see cref="Ore" />.</summary>
+        public ushort DeepOre;
+
+        public OreHosts Hosts;
+        public OreDistribution Distribution;
+
+        /// <summary>Share of the voxels next to air that are left out.</summary>
+        public float AirExposureDiscard;
+
+        /// <summary>Bit per BiomeSet index of the biomes a vein may start in; all bits set: every biome.</summary>
+        public uint BiomeMask;
+
+        /// <summary>The rule has a biome filter (not every bit of <see cref="BiomeMask" /> set).</summary>
+        public bool FiltersBiomes => BiomeMask != uint.MaxValue;
     }
 }

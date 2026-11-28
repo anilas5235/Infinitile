@@ -210,6 +210,27 @@ namespace Engine.Scripts.WorldGen.Settings{
                  "world. The height-field generator keeps Ores.")]
         public List<OreRule> DensityOres = new();
 
+        [Tooltip("Rock the ore rules of host mode Rock turn into their ore and the deposits of mode AnyRock replace (Minecraft's " +
+                 "stone_ore_replaceables, §10.5): stone and the rock deposits.")]
+        public List<Voxel> RockHosts = new();
+
+        [Tooltip("Deep rock (Minecraft's deepslate_ore_replaceables): the ore rules of host mode Rock put their DeepOre here, the " +
+                 "deposits of mode AnyRock replace it too.")]
+        public List<Voxel> DeepRockHosts = new();
+
+        [Header("Deep slate")]
+        [Tooltip("Voxel of the deep rock layer (§10.5); none switches the layer off.")]
+        public Voxel DeepSlateVoxel;
+
+        [Tooltip("The only voxel the deep rock layer replaces (Minecraft's default block rule: stone).")]
+        public Voxel DeepSlateHost;
+
+        [Tooltip("Lowest y without deep slate: from here down the share grows linearly to all at DeepSlateFull.")]
+        public int DeepSlateTop = 72;
+
+        [Tooltip("Highest y that is all deep slate.")]
+        public int DeepSlateFull = 64;
+
         [Header("Bedrock")]
         [Tooltip("Voxel of the bottom layer: all of y 0 and part of y 1 and y 2.")]
         public Voxel BedrockVoxel;
@@ -293,8 +314,46 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Voxels per vein (Walk), or the deposit's size as Minecraft's ore size (Blob: about size / 4 voxels long).")]
         public IntRange VeinSize = new(4, 8);
 
-        [Tooltip("Walk: a random walk of single voxels (ores). Blob: a chain of spheres along a short segment (rock deposits).")]
+        [Tooltip("Walk: a random walk of single voxels (v1 ores). Blob: a chain of size / 4 spheres along a short segment (rock " +
+                 "deposits). Cluster: Minecraft's ore blob, size spheres with the block-centre test (v2 ores).")]
         public OreShape Shape = OreShape.Walk;
+
+        [Tooltip("Which voxels a vein replaces: Host only the Host voxel; Rock the RockHosts with Ore and the DeepRockHosts with " +
+                 "DeepOre (Ore without one); AnyRock both sets with Ore (deposits). Density generator only.")]
+        public OreHosts Hosts = OreHosts.Host;
+
+        [Tooltip("The ore in deep rock (host mode Rock); none puts Ore there too.")]
+        public Voxel DeepOre;
+
+        [Tooltip("Uniform: the same veins per cell at every y of the range. Triangle: VeinsPerCell at the middle of the range, " +
+                 "falling to none at MinY and MaxY (Minecraft's trapezoid without a plateau); the range may reach outside the world.")]
+        public OreDistribution Distribution = OreDistribution.Uniform;
+
+        [Tooltip("Share of the vein's voxels next to air that are left out (Minecraft's discard_chance_on_air_exposure; water " +
+                 "does not count). 1: buried veins only.")]
+        [Range(0f, 1f)]
+        public float AirExposureDiscard;
+
+        [Tooltip("The biomes a vein may start in (the hard biome at its seed column); empty: all. Density generator only.")]
+        public List<Biome> Biomes = new();
+    }
+
+    /// <summary>Which voxels an ore rule's veins replace (§10.5).</summary>
+    public enum OreHosts : byte{
+        /// <summary>Only <see cref="OreRule.Host" />.</summary>
+        Host = 0,
+
+        /// <summary>The rock hosts with the ore, the deep rock hosts with the deep ore.</summary>
+        Rock = 1,
+
+        /// <summary>The rock and deep rock hosts, all with the ore (rock and soil deposits).</summary>
+        AnyRock = 2
+    }
+
+    /// <summary>The height distribution of an ore rule's veins.</summary>
+    public enum OreDistribution : byte{
+        Uniform = 0,
+        Triangle = 1
     }
 
     /// <summary>The shape of an ore rule's veins.</summary>
@@ -302,7 +361,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>A random walk of VeinSize voxels along the axes.</summary>
         Walk = 0,
 
-        /// <summary>Minecraft's ore blob: spheres along a segment of VeinSize / 8 to each side of the seed, widest in the middle.</summary>
-        Blob = 1
+        /// <summary>Minecraft's ore blob with a quarter of its spheres along a segment of VeinSize / 8 to each side of the seed.</summary>
+        Blob = 1,
+
+        /// <summary>Minecraft's ore blob (OreFeature): VeinSize spheres, every voxel whose centre lies inside one.</summary>
+        Cluster = 2
     }
 }

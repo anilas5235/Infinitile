@@ -196,15 +196,33 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Against the same chunks without ore rules, every changed voxel is the ore of a rule whose host the voxel
-        ///     was and whose range holds its y (W2-CAV-05); ores never replace carved voxels; every deposit and the coal
-        ///     appear.
+        ///     Against the same chunks without ore rules, every changed voxel is the ore of a rule that one of its hosts
+        ///     turns into it (W2-CAV-05): the voxel itself, or a host an earlier rule put there; within the reach of the
+        ///     rule's y range; never in air or water. Every deposit, the tuff and the coal appear, and below the deep
+        ///     slate the deep variants.
         /// </summary>
         [Test]
         public void Ores_ReplaceOnlyTheirHostInTheirRange(){
             OreRuleDef[] rules = _worldGen.Caves.Ores.ToArray();
-            Assert.GreaterOrEqual(rules.Length, 14, "the shipped v2 ore and deposit rules resolve (DensityOres)");
+            NativeArray<byte> hostClass = _worldGen.Caves.HostClass;
+            Assert.GreaterOrEqual(rules.Length, 30, "the shipped v2 ore and deposit rules resolve (DensityOres)");
             Assert.IsTrue(rules.Any(r => r.Shape == OreShape.Blob), "the rock deposits are blobs (DEC-191)");
+            Assert.IsTrue(rules.Any(r => r.Shape == OreShape.Cluster && r.Hosts == OreHosts.Rock && r.DeepOre != 0), "the ores are Minecraft clusters with deep variants");
+            List<ushort> hosts = new();
+            for (int v = 1; v < hostClass.Length; v++)
+                if (hostClass[v] != 0) hosts.Add((ushort)v);
+
+            bool Made(ushort before, ushort after, int y){
+                foreach (OreRuleDef r in rules){
+                    int reach = r.Shape == OreShape.Walk ? 0 : OreVeins.BlobReach(r.VeinSize.y);
+                    if (y < r.MinY - reach || y > r.MaxY + reach) continue;
+                    if (OreVeins.OreFor(before, r, hostClass) == after) return true;
+                    if (hostClass.Length > before && hostClass[before] != 0 && hosts.Any(h => OreVeins.OreFor(h, r, hostClass) == after)) return true;
+                }
+
+                return false;
+            }
+
             WorldGenConfig withoutOres = _worldGen;
             withoutOres.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             Dictionary<ushort, long> placed = new();
@@ -216,9 +234,10 @@ namespace Engine.Tests.EditMode{
                         ushort before = plain.Voxels[i], after = ores.Voxels[i];
                         if (before == after) continue;
                         int y = i % Height;
-                        string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} → {_ids.Name(after)}";
+                        string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
                         Assert.AreNotEqual(0, before, where + " (an ore in air)");
-                        Assert.IsTrue(rules.Any(r => r.Ore == after && r.Host == before && y >= r.MinY && y <= r.MaxY), where);
+                        Assert.AreNotEqual(_worldGen.WaterVoxel, before, where + " (an ore in water)");
+                        Assert.IsTrue(Made(before, after, y), where);
                         placed.TryGetValue(after, out long n);
                         placed[after] = n + 1;
                     }
@@ -229,10 +248,106 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine(string.Join(", ", placed.OrderByDescending(kv => kv.Value).Select(kv => $"{_ids.Name(kv.Key)} {kv.Value}")));
-            foreach (string name in new[]{ "std:Granite", "std:Diorite", "std:Andesite", "std:Marble", "std:StoneCoalOre" }){
+            foreach (string name in new[]{ "std:Granite", "std:Diorite", "std:Andesite", "std:Marble", "std:Tuff", "std:StoneCoalOre", "std:StoneIronBrownOre",
+                         "std:DeepSlateIronOre" }){
                 int id = _ids.ByName(name);
                 Assert.IsTrue(placed.ContainsKey((ushort)id), $"no {name} in the chunks");
             }
+        }
+
+        /// <summary>
+        ///     A rule with air-exposure discard 1 (Minecraft's buried rows) puts no voxel next to air inside the chunk; the
+        ///     same rule without the discard does.
+        /// </summary>
+        [Test]
+        public void Ores_BuriedRuleNeverTouchesAir(){
+            OreRuleDef coal = _worldGen.Caves.Ores.ToArray().First(r => r.Shape == OreShape.Cluster);
+            coal.Distribution = OreDistribution.Uniform;
+            coal.MinY = 3;
+            coal.MaxY = 200;
+            coal.VeinsPerCell = 6f;
+            coal.BiomeMask = uint.MaxValue;
+            long exposed0 = Exposed(coal, 0f, out long placed0), exposed1 = Exposed(coal, 1f, out long placed1);
+            TestContext.WriteLine($"discard 0: {placed0} placed, {exposed0} next to air; discard 1: {placed1} placed, {exposed1} next to air");
+            Assert.Greater(exposed0, 0, "without the discard some ore lies next to a cave");
+            Assert.Greater(placed1, 0);
+            Assert.AreEqual(0, exposed1, "the buried rule leaves every voxel next to air out");
+        }
+
+        private long Exposed(OreRuleDef rule, float discard, out long placed){
+            rule.AirExposureDiscard = discard;
+            WorldGenConfig one = _worldGen;
+            one.Caves.Ores = new NativeArray<OreRuleDef>(new[]{ rule }, Allocator.Persistent);
+            long exposed = 0;
+            placed = 0;
+            try{
+                foreach (int2 origin in SomeChunks()){
+                    using DensityProbeResult r = DensityProbe.Run(_graph, one, origin);
+                    NativeArray<ushort> v = r.Voxels;
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++)
+                    for (int y = 1; y < Height - 1; y++){
+                        ushort id = v[Index(x, y, z)];
+                        if (id != rule.Ore && id != rule.DeepOre) continue;
+                        placed++;
+                        bool air = v[Index(x, y - 1, z)] == 0 || v[Index(x, y + 1, z)] == 0 || (x > 0 && v[Index(x - 1, y, z)] == 0) ||
+                                   (x < Size - 1 && v[Index(x + 1, y, z)] == 0) || (z > 0 && v[Index(x, y, z - 1)] == 0) || (z < Size - 1 && v[Index(x, y, z + 1)] == 0);
+                        if (air) exposed++;
+                    }
+                }
+            }
+            finally{
+                one.Caves.Ores.Dispose();
+            }
+
+            return exposed;
+        }
+
+        /// <summary>A rule whose biome filter names no biome of the map places nothing; the same rule for every biome places ore.</summary>
+        [Test]
+        public void Ores_BiomeFilterGatesTheSeedColumn(){
+            OreRuleDef rule = _worldGen.Caves.Ores.ToArray().First(r => r.Shape == OreShape.Cluster);
+            rule.Distribution = OreDistribution.Uniform;
+            rule.MinY = 3;
+            rule.MaxY = 300;
+            rule.VeinsPerCell = 4f;
+            rule.BiomeMask = 1u << 31;
+            Exposed(rule, 0f, out long none);
+            rule.BiomeMask = uint.MaxValue;
+            Exposed(rule, 0f, out long all);
+            Assert.AreEqual(0, none, "no vein starts outside the filter's biomes");
+            Assert.Greater(all, 0);
+        }
+
+        /// <summary>
+        ///     The deep slate layer (section 10.5): no stone at y up to DeepSlateFull and no deep slate from DeepSlateTop
+        ///     up; between them both, the share of deep slate falling with y.
+        /// </summary>
+        [Test]
+        public void DeepSlate_FollowsTheGradient(){
+            CaveConfig c = _worldGen.Caves;
+            Assert.AreNotEqual(0, c.DeepSlateVoxel, "the shipped settings have the deep slate layer");
+            WorldGenConfig withoutOres = _worldGen;
+            withoutOres.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            long[] slate = new long[Height], stone = new long[Height];
+            try{
+                foreach (int2 origin in SomeChunks()){
+                    using DensityProbeResult r = DensityProbe.Run(_graph, withoutOres, origin);
+                    for (int i = 0; i < r.Voxels.Length; i++){
+                        if (r.Voxels[i] == c.DeepSlateVoxel) slate[i % Height]++;
+                        else if (r.Voxels[i] == c.DeepSlateHost) stone[i % Height]++;
+                    }
+                }
+            }
+            finally{
+                withoutOres.Caves.Ores.Dispose();
+            }
+
+            for (int y = 3; y <= c.DeepSlateFull; y++) Assert.AreEqual(0, stone[y], $"stone at y {y}");
+            for (int y = c.DeepSlateTop; y < Height; y++) Assert.AreEqual(0, slate[y], $"deep slate at y {y}");
+            float Share(int y) => slate[y] / (float)math.max(1, slate[y] + stone[y]);
+            TestContext.WriteLine(string.Join(", ", Enumerable.Range(c.DeepSlateFull, c.DeepSlateTop - c.DeepSlateFull + 1).Select(y => $"y {y}: {Share(y):P0}")));
+            Assert.Greater(Share(c.DeepSlateFull + 2), Share(c.DeepSlateTop - 2), "the share falls with y");
         }
 
         /// <summary>

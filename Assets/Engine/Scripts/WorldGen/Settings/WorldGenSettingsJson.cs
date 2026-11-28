@@ -141,7 +141,18 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["VeinsPerCell"] = rule.VeinsPerCell,
                     ["VeinSize"] = Range(rule.VeinSize)
                 };
-                if (shape) o["Shape"] = rule.Shape.ToString();
+                if (shape){
+                    o["Shape"] = rule.Shape.ToString();
+                    o["Hosts"] = rule.Hosts.ToString();
+                    o["DeepOre"] = VoxelName(rule.DeepOre);
+                    o["Distribution"] = rule.Distribution.ToString();
+                    o["AirExposureDiscard"] = rule.AirExposureDiscard;
+                    List<object> biomes = new();
+                    if (rule.Biomes != null)
+                        foreach (Biome b in rule.Biomes) biomes.Add(b ? b.name : null);
+                    o["Biomes"] = biomes;
+                }
+
                 ores.Add(o);
             }
 
@@ -204,10 +215,23 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["LavaPocketBandMax"] = c.LavaPocketBandMax,
                 ["Ores"] = ores,
                 ["DensityOres"] = densityOres,
+                ["RockHosts"] = VoxelNames(c.RockHosts),
+                ["DeepRockHosts"] = VoxelNames(c.DeepRockHosts),
+                ["DeepSlateVoxel"] = VoxelName(c.DeepSlateVoxel),
+                ["DeepSlateHost"] = VoxelName(c.DeepSlateHost),
+                ["DeepSlateTop"] = c.DeepSlateTop,
+                ["DeepSlateFull"] = c.DeepSlateFull,
                 ["BedrockVoxel"] = VoxelName(c.BedrockVoxel),
                 ["BedrockChance1"] = c.BedrockChance1,
                 ["BedrockChance2"] = c.BedrockChance2
             };
+        }
+
+        private static List<object> VoxelNames(List<VoxelConfig.Data.Voxel.Voxel> voxels){
+            List<object> list = new();
+            if (voxels != null)
+                foreach (VoxelConfig.Data.Voxel.Voxel v in voxels) list.Add(VoxelName(v));
+            return list;
         }
 
         private static List<object> BiomeSetTree(BiomeSet biomes){

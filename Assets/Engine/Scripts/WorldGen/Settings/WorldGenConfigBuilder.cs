@@ -164,7 +164,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 // Flora rules, species, structures.
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings);
 
-                BuildCaves(caves, settings.Generator == WorldGenerator.Density, voxelId, allocator, ref cfg.Caves);
+                BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, allocator, ref cfg.Caves);
 
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
                 // Other generators get an empty layout, so the jobs that carry the config see valid containers.
@@ -197,8 +197,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     The cave passes' values, with angles in radians and the ore rules flattened; a rule without its ore or
         ///     host voxel is left out.
         /// </summary>
-        private static void BuildCaves(CaveSettings s, bool density, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Allocator allocator,
-            ref CaveConfig caves){
+        private static void BuildCaves(CaveSettings s, bool density, BiomeSet biomeSet, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId,
+            Allocator allocator, ref CaveConfig caves){
             caves = new CaveConfig{
                 Enabled = s.Enabled,
                 Cover = math.max(s.Cover, 0),
@@ -248,14 +248,18 @@ namespace Engine.Scripts.WorldGen.Settings{
                 LavaPocketBandMax = s.LavaPocketBandMax,
                 BedrockVoxel = Id(s.BedrockVoxel, voxelId),
                 BedrockChance1 = math.saturate(s.BedrockChance1),
-                BedrockChance2 = math.saturate(s.BedrockChance2)
+                BedrockChance2 = math.saturate(s.BedrockChance2),
+                DeepSlateVoxel = density ? Id(s.DeepSlateVoxel, voxelId) : (ushort)0,
+                DeepSlateHost = Id(s.DeepSlateHost, voxelId),
+                DeepSlateTop = s.DeepSlateTop,
+                DeepSlateFull = math.min(s.DeepSlateFull, s.DeepSlateTop)
             };
 
             List<OreRuleDef> ores = new();
             List<OreRule> rules = density ? s.DensityOres : s.Ores;
             if (rules != null)
                 foreach (OreRule rule in rules){
-                    if (rule == null || !rule.Ore || !rule.Host) continue;
+                    if (rule == null || !rule.Ore || (!rule.Host && (!density || rule.Hosts == OreHosts.Host))) continue;
                     ores.Add(new OreRuleDef{
                         Ore = Id(rule.Ore, voxelId),
                         Host = Id(rule.Host, voxelId),
@@ -263,11 +267,61 @@ namespace Engine.Scripts.WorldGen.Settings{
                         MaxY = rule.MaxY,
                         VeinsPerCell = math.max(rule.VeinsPerCell, 0f),
                         VeinSize = new int2(rule.VeinSize.Min, rule.VeinSize.Max),
-                        Shape = density ? rule.Shape : OreShape.Walk
+                        Shape = density ? rule.Shape : OreShape.Walk,
+                        // The legacy generator keeps v1's single-host walks (AD-39).
+                        DeepOre = density ? Id(rule.DeepOre, voxelId) : (ushort)0,
+                        Hosts = density ? rule.Hosts : OreHosts.Host,
+                        Distribution = density ? rule.Distribution : OreDistribution.Uniform,
+                        AirExposureDiscard = density ? math.saturate(rule.AirExposureDiscard) : 0f,
+                        BiomeMask = density ? BiomeMask(rule, biomeSet) : uint.MaxValue
                     });
                 }
 
+            // A biome filter reads the padded biome map at the seed column, so a filtered vein must not reach further.
+            foreach (OreRuleDef def in ores){
+                int reach = def.Shape == OreShape.Walk ? def.VeinSize.y - 1 : OreVeins.BlobReach(def.VeinSize.y);
+                if (def.FiltersBiomes && reach > Density.DensityLayout.BiomePadding)
+                    throw new InvalidOperationException(
+                        $"An ore rule with a biome filter reaches {reach} blocks from its seed, more than the biome map padding {Density.DensityLayout.BiomePadding}.");
+            }
+
             caves.Ores = new NativeArray<OreRuleDef>(ores.ToArray(), allocator);
+
+            // Host classes by voxel id (§10.5); deep rock wins when a voxel is in both lists.
+            List<(ushort id, byte kind)> hosts = new();
+            if (density){
+                if (s.RockHosts != null)
+                    foreach (VoxelConfig.Data.Voxel.Voxel v in s.RockHosts)
+                        if (v) hosts.Add((Id(v, voxelId), CaveConfig.RockHost));
+                if (s.DeepRockHosts != null)
+                    foreach (VoxelConfig.Data.Voxel.Voxel v in s.DeepRockHosts)
+                        if (v) hosts.Add((Id(v, voxelId), CaveConfig.DeepRockHost));
+            }
+
+            int length = 1;
+            foreach ((ushort id, byte _) in hosts) length = math.max(length, id + 1);
+            byte[] hostClass = new byte[length];
+            foreach ((ushort id, byte kind) in hosts)
+                if (id != 0) hostClass[id] = Math.Max(hostClass[id], kind);
+            caves.HostClass = new NativeArray<byte>(hostClass, allocator);
+        }
+
+        /// <summary>
+        ///     The bits of the BiomeSet indices of <paramref name="rule" />'s biomes (the ids of the hard biome map);
+        ///     every bit when the list is empty. A listed biome that is not in the set is reported.
+        /// </summary>
+        private static uint BiomeMask(OreRule rule, BiomeSet set){
+            if (rule.Biomes == null || rule.Biomes.Count == 0) return uint.MaxValue;
+            uint mask = 0;
+            foreach (Biome biome in rule.Biomes){
+                if (!biome) continue;
+                int index = set && set.Biomes != null ? set.Biomes.IndexOf(biome) : -1;
+                if (index < 0 || index >= 32)
+                    throw new InvalidOperationException($"Ore rule {(rule.Ore ? rule.Ore.name : "?")}: biome {biome.name} is not in the BiomeSet.");
+                mask |= 1u << index;
+            }
+
+            return mask;
         }
 
         /// <summary>

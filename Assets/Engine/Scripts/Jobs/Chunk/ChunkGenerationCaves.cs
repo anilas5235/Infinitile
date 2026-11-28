@@ -223,22 +223,39 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>
         ///     The ore rules up to <paramref name="topY" />; the density generator runs them after its fill on the
-        ///     512-high world (§10.5), with blob-shaped rock deposits (<see cref="OreShape.Blob" />).
+        ///     512-high world (§10.5), with blob-shaped rock deposits (<see cref="OreShape.Blob" />). No biome filter.
         /// </summary>
         internal static void PlaceOres(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
+            unsafe{
+                PlaceOres(vox, origin, cfg, topY, null);
+            }
+        }
+
+        /// <summary>
+        ///     The ore rules up to <paramref name="topY" /> (the chunk's highest non-air layer), rule by rule in list order.
+        ///     <paramref name="hard" /> is the padded hard biome map ([z][x], <see cref="Engine.Scripts.WorldGen.Density.DensityLayout.BiomeSpan" />²)
+        ///     for the rules with a biome filter, checked at the vein's seed column; null lets every vein pass. A walk
+        ///     (v1) replaces only within the rule's y range; a blob or cluster (v2) starts only there and may reach a few
+        ///     blocks past it, like Minecraft's ore feature.
+        /// </summary>
+        internal static unsafe void PlaceOres(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, byte* hard){
             ref readonly CaveConfig c = ref cfg.Caves;
+            int bottom = CaveColumns.Floor + 1;
             for (int r = 0; r < c.Ores.Length; r++){
                 OreRuleDef def = c.Ores[r];
-                int3 lo = new(origin.x, math.max(def.MinY, CaveColumns.Floor + 1), origin.z);
-                int3 hi = new(origin.x + ChunkWidth - 1, math.min(def.MaxY, topY), origin.z + ChunkDepth - 1);
-                if (lo.y > hi.y) continue;
-                if (def.Shape == OreShape.Blob){
-                    PlaceBlobs(vox, origin, cfg, r, def, lo, hi);
+                if (def.Shape != OreShape.Walk){
+                    int reach = OreVeins.BlobReach(def.VeinSize.y);
+                    if (def.MinY - reach > topY || def.MaxY + reach < bottom) continue;
+                    PlaceBlobs(vox, origin, cfg, r, def, new int3(origin.x, bottom, origin.z),
+                        new int3(origin.x + ChunkWidth - 1, topY, origin.z + ChunkDepth - 1), hard);
                     continue;
                 }
 
-                int reach = def.VeinSize.y - 1;
-                int3 first = OreVeins.Cell(lo - reach), last = OreVeins.Cell(hi + reach);
+                int3 lo = new(origin.x, math.max(def.MinY, bottom), origin.z);
+                int3 hi = new(origin.x + ChunkWidth - 1, math.min(def.MaxY, topY), origin.z + ChunkDepth - 1);
+                if (lo.y > hi.y) continue;
+                int walk = def.VeinSize.y - 1;
+                int3 first = OreVeins.Cell(lo - walk), last = OreVeins.Cell(hi + walk);
                 for (int cx = first.x; cx <= last.x; cx++)
                 for (int cy = first.y; cy <= last.y; cy++)
                 for (int cz = first.z; cz <= last.z; cz++){
@@ -248,22 +265,31 @@ namespace Engine.Scripts.Jobs.Chunk{
                         OreVein vein = OreVeins.Begin(cell, r, k, def, cfg);
                         int extent = vein.Size - 1;
                         if (math.any(vein.Seed + extent < lo) || math.any(vein.Seed - extent > hi)) continue;
+                        if (!Keeps(vein, def, origin, hard)) continue;
                         int3 v = vein.Seed;
                         for (int s = 0; s < vein.Size; s++){
                             if (s > 0) v = OreVeins.Next(vein, s, v);
                             if (math.any(v < lo) || math.any(v > hi)) continue;
-                            int i = ChunkSize.Flatten(v.x - origin.x, v.y - origin.y, v.z - origin.z);
-                            if (vox[i] == def.Host) vox[i] = def.Ore;
+                            int3 l = v - origin;
+                            Replace(vox, l, ChunkSize.Flatten(l.x, l.y, l.z), v, r, def, cfg);
                         }
                     }
                 }
             }
         }
 
-        /// <summary>Rule <paramref name="r" />'s blob veins inside [lo, hi]: every voxel of the host within a sample's sphere.</summary>
-        private static void PlaceBlobs(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int r, in OreRuleDef def, int3 lo, int3 hi){
+        /// <summary>
+        ///     Rule <paramref name="r" />'s blob or cluster veins inside [lo, hi] that start in its y range: every host
+        ///     voxel within a sample's sphere (the block corner for <see cref="OreShape.Blob" />, the block centre for
+        ///     <see cref="OreShape.Cluster" />, as Minecraft's OreFeature).
+        /// </summary>
+        private static unsafe void PlaceBlobs(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int r, in OreRuleDef def, int3 lo, int3 hi,
+            byte* hard){
             int reach = OreVeins.BlobReach(def.VeinSize.y);
-            int3 first = OreVeins.Cell(lo - reach), last = OreVeins.Cell(hi + reach);
+            int3 first = OreVeins.Cell(new int3(lo.x - reach, math.max(lo.y - reach, def.MinY), lo.z - reach));
+            int3 last = OreVeins.Cell(new int3(hi.x + reach, math.min(hi.y + reach, def.MaxY), hi.z + reach));
+            bool cluster = def.Shape == OreShape.Cluster;
+            float offset = cluster ? .5f : 0f;
             for (int cx = first.x; cx <= last.x; cx++)
             for (int cy = first.y; cy <= last.y; cy++)
             for (int cz = first.z; cz <= last.z; cz++){
@@ -271,13 +297,17 @@ namespace Engine.Scripts.Jobs.Chunk{
                 int count = OreVeins.Count(cell, r, def, cfg);
                 for (int k = 0; k < count; k++){
                     OreVein vein = OreVeins.Begin(cell, r, k, def, cfg);
+                    if (vein.Seed.y < def.MinY || vein.Seed.y > def.MaxY) continue;
                     int extent = OreVeins.BlobReach(vein.Size);
                     if (math.any(vein.Seed + extent < lo) || math.any(vein.Seed - extent > hi)) continue;
+                    if (!Keeps(vein, def, origin, hard)) continue;
                     OreVeins.BlobSegment(vein, out float3 a, out float3 b);
-                    int samples = OreVeins.BlobSamples(vein.Size);
+                    int samples = cluster ? vein.Size : OreVeins.BlobSamples(vein.Size);
                     for (int s = 0; s < samples; s++){
-                        float3 centre = math.lerp(a, b, (s + .5f) / samples);
-                        float radius = OreVeins.BlobRadius(vein, s, samples);
+                        float t = cluster ? (float)s / samples : (s + .5f) / samples;
+                        // The cluster tests the block centre: a centre shifted down by half a block against the corner.
+                        float3 centre = math.lerp(a, b, t) - offset;
+                        float radius = OreVeins.SphereRadius(vein, s, t);
                         float r2 = radius * radius;
                         int3 from = math.max(lo, (int3)math.ceil(centre - radius)), to = math.min(hi, (int3)math.floor(centre + radius));
                         for (int x = from.x; x <= to.x; x++)
@@ -288,11 +318,69 @@ namespace Engine.Scripts.Jobs.Chunk{
                             for (int y = from.y; y <= to.y; y++){
                                 float dy = y - centre.y;
                                 if (dxz + dy * dy > r2) continue;
-                                int i = column + (y - origin.y);
-                                if (vox[i] == def.Host) vox[i] = def.Ore;
+                                Replace(vox, new int3(x - origin.x, y - origin.y, z - origin.z), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
                             }
                         }
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        ///     Whether a vein of <paramref name="def" /> forms: the triangle distribution keeps it with the share of its
+        ///     seed's y (one hash), the biome filter with the hard biome at its seed column.
+        /// </summary>
+        private static unsafe bool Keeps(in OreVein vein, in OreRuleDef def, int3 origin, byte* hard){
+            if (def.Distribution == OreDistribution.Triangle && !(OreVeins.KeepRoll(vein) < OreVeins.TriangleShare(vein.Seed.y, def))) return false;
+            if (!def.FiltersBiomes || hard == null) return true;
+            const int span = Engine.Scripts.WorldGen.Density.DensityLayout.BiomeSpan, pad = Engine.Scripts.WorldGen.Density.DensityLayout.BiomePadding;
+            int bx = math.clamp(vein.Seed.x - origin.x + pad, 0, span - 1), bz = math.clamp(vein.Seed.z - origin.z + pad, 0, span - 1);
+            byte biome = hard[bz * span + bx];
+            return biome < 32 && (def.BiomeMask & (1u << biome)) != 0;
+        }
+
+        /// <summary>
+        ///     The voxel at local <paramref name="l" /> (index <paramref name="i" />, world <paramref name="p" />) becomes the
+        ///     rule's ore when it is one of the rule's hosts, unless it lies next to air and the air-exposure roll drops it.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void Replace(NativeArray<ushort> vox, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
+            ushort ore = OreVeins.OreFor(vox[i], def, cfg.Caves.HostClass);
+            if (ore == 0) return;
+            if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)
+                && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)r * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
+                return;
+            vox[i] = ore;
+        }
+
+        /// <summary>One of the six neighbours inside the chunk is air (water and lava are not; outside the chunk counts as rock).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool NextToAir(NativeArray<ushort> vox, int3 l, int i){
+            int sx = ChunkSize.Flatten(1, 0, 0), sz = ChunkSize.Flatten(0, 0, 1), sy = ChunkSize.Flatten(0, 1, 0);
+            return (l.y > 0 && vox[i - sy] == 0) || (l.y < ChunkHeight - 1 && vox[i + sy] == 0)
+                   || (l.x > 0 && vox[i - sx] == 0) || (l.x < ChunkWidth - 1 && vox[i + sx] == 0)
+                   || (l.z > 0 && vox[i - sz] == 0) || (l.z < ChunkDepth - 1 && vox[i + sz] == 0);
+        }
+
+        /// <summary>
+        ///     The deep rock layer (§10.5, Minecraft's deepslate gradient): the host (stone) becomes deep slate at
+        ///     y ≤ DeepSlateFull, and between there and DeepSlateTop with a share falling linearly to none, rolled per
+        ///     voxel. Runs after the fill, before the ores, so the ores take their deep variants there.
+        /// </summary>
+        internal static void PlaceDeepSlate(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
+            ref readonly CaveConfig c = ref cfg.Caves;
+            if (c.DeepSlateVoxel == 0 || c.DeepSlateHost == 0) return;
+            int top = math.min(c.DeepSlateTop - 1, topY);
+            if (top < 0) return;
+            float span = math.max(1, c.DeepSlateTop - c.DeepSlateFull);
+            for (int x = 0; x < ChunkWidth; x++)
+            for (int z = 0; z < ChunkDepth; z++){
+                int column = ChunkSize.Flatten(x, 0, z);
+                for (int y = 0; y <= top; y++){
+                    int i = column + y;
+                    if (vox[i] != c.DeepSlateHost) continue;
+                    if (y > c.DeepSlateFull && !(Hash.Hash01(origin.x + x, y, origin.z + z, cfg.Seed, HashSalts.DeepSlate) < (c.DeepSlateTop - y) / span)) continue;
+                    vox[i] = c.DeepSlateVoxel;
                 }
             }
         }

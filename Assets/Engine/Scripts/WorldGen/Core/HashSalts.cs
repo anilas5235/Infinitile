@@ -168,5 +168,17 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Direction of one step of an ore vein's walk.</summary>
         public const uint OreStep = 0xA1D3F5F9u;
+
+        /// <summary>Per-voxel roll of the air-exposure discard of an ore vein (§10.5).</summary>
+        public const uint OreDiscard = 0xB3E50719u;
+
+        /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.5).</summary>
+        public const uint DeepSlate = 0xC4F6182Au;
+
+        /// <summary>Per-voxel rolls of the large ore veins: solidness, richness (§10.5).</summary>
+        public const uint OreRibbon = 0xD507293Bu;
+
+        /// <summary>Geode cells: whether a cell holds a geode, its centre, size, crystal and crack (§10.5).</summary>
+        public const uint Geode = 0xE6183A4Cu;
     }
 }

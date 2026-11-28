@@ -36,7 +36,7 @@ namespace Engine.Tests.EditMode{
         private const int H = DensityLayout.Height;
         private const int N = DensityLayout.ChunkSize;
         private const int Bands = H / 32;
-        private const int MaxOres = 16;
+        private const int MaxOres = 48;
         private const int MaxRuns = 255;
         private const int PieceMin = 1000;
 
@@ -165,8 +165,19 @@ namespace Engine.Tests.EditMode{
             config.Seed = DensityFixture.Seed;
             ids = DensityFixture.UseShippedSurface(ref config, graph);
             OreRuleDef[] rules = config.Caves.Ores.ToArray();
-            ushort[] oreIds = rules.Select(r => r.Ore).Distinct().Take(MaxOres).ToArray();
-            ushort[] oreHosts = oreIds.Select(o => rules.First(r => r.Ore == o).Host).ToArray();
+            // Every ore and deposit, its deep variant and the deep slate; "without the ores" puts back stone (deep slate
+            // for a deep ore), so the run histogram shows what the ores and deposits add to the interval store.
+            List<(ushort ore, ushort host)> pairs = new();
+            ushort deepSlate = config.Caves.DeepSlateVoxel;
+            if (deepSlate != 0) pairs.Add((deepSlate, config.Caves.DeepSlateHost));
+            foreach (OreRuleDef r in rules){
+                pairs.Add((r.Ore, r.Host));
+                if (r.DeepOre != 0) pairs.Add((r.DeepOre, deepSlate != 0 ? deepSlate : r.Host));
+            }
+
+            pairs = pairs.GroupBy(p => p.ore).Select(g => g.First()).Take(MaxOres).ToList();
+            ushort[] oreIds = pairs.Select(p => p.ore).ToArray();
+            ushort[] oreHosts = pairs.Select(p => p.host).ToArray();
             NativeArray<ushort> oreIdArray = new(oreIds, Allocator.Persistent), oreHostArray = new(oreHosts, Allocator.Persistent);
             const int columns = Chunks * N;
             long[] totals = new long[Stride];
