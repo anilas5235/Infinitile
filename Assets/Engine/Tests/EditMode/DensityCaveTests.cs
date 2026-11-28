@@ -76,10 +76,34 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void CavePass_EqualsTheFullLattice([ValueSource(nameof(SomeChunks))] int2 origin){
-            using DensityProbeResult plain = DensityProbe.Run(_graph, WithoutCaves(), origin, DensityChunk.PassTerrain);
-            using DensityProbeResult carved = DensityProbe.Run(_graph, _worldGen, origin, DensityChunk.PassTerrain);
-            using GraphRegionResult full = GraphEvaluator.EvaluateRegion(_graph, _worldGen.Seed, origin, new int2(Size, Size), true, false, true);
-            int output = _graph.Output(GraphOutputs.CaveDensity).VoxelOutput;
+            AssertExact(_graph, origin);
+        }
+
+        /// <summary>
+        ///     The same where cave_density has no instruction to watch: the output is one interpolated node (a marker), or
+        ///     a min reads a marker directly (the first tunnel option of DEC-143). Runs on the interpreter.
+        /// </summary>
+        [TestCase("tunnels_whole")]
+        [TestCase("cave_mixed")]
+        public void CavePass_EqualsTheFullLattice_WithMarkerTerms(string output){
+            const string whole = "\"tunnels_whole\": { \"op\": \"interpolated\", \"cellHeight\": 8, \"in\": { \"op\": \"sub\", \"a\": { \"op\": \"max\", " +
+                                 "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_b\" } } }, \"b\": 0.182 } },";
+            const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" }, \"b\": \"lava_pockets\" },";
+            string json = ShippedNoiseGraph.LoadJson();
+            Assert.IsTrue(json.Contains("\"cave_density\": \"cave_density\""), "the shipped graph outputs its cave_density node");
+            json = json.Replace("\"nodes\": {", "\"nodes\": { " + whole + " " + mixed)
+                .Replace("\"cave_density\": \"cave_density\"", $"\"cave_density\": \"{output}\"");
+            GraphCompileResult r = GraphCompiler.Compile(json, output + ".json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            foreach (int2 origin in SomeChunks().Take(3)) AssertExact(graph, origin);
+        }
+
+        private void AssertExact(CompiledNoiseGraph graph, int2 origin){
+            using DensityProbeResult plain = DensityProbe.Run(graph, WithoutCaves(), origin, DensityChunk.PassTerrain);
+            using DensityProbeResult carved = DensityProbe.Run(graph, _worldGen, origin, DensityChunk.PassTerrain);
+            using GraphRegionResult full = GraphEvaluator.EvaluateRegion(graph, _worldGen.Seed, origin, new int2(Size, Size), true, false, true);
+            int output = graph.Output(GraphOutputs.CaveDensity).VoxelOutput;
             Assert.GreaterOrEqual(output, 0, "cave_density is a voxel output");
             int waterLevel = math.clamp(_worldGen.WaterLevel, 0, Height), margin = _worldGen.CaveWaterMargin, lavaLevel = _worldGen.Caves.LavaLevel;
             long carvedVoxels = 0;
@@ -104,6 +128,7 @@ namespace Engine.Tests.EditMode{
             CaveWorkCounters c = carved.Counters.Caves;
             TestContext.WriteLine($"chunk {origin}: {carvedVoxels} carved; blocks {c.Blocks} → {c.BlocksAfterBounds} → {c.BlocksEvaluated}, {c.Corners} corners");
             Assert.AreEqual(carvedVoxels, c.CarvedVoxels + c.LavaVoxels, "the counters count every carved voxel");
+            Assert.Greater(carvedVoxels, 0, "the chunk holds caves");
         }
 
         #endregion

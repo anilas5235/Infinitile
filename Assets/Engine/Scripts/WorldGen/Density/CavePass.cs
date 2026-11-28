@@ -78,6 +78,15 @@ namespace Engine.Scripts.WorldGen.Density{
                         b.CaveLanes[n++] = k;
                 if (n == 0) continue;
                 counters.Caves.Blocks += n;
+                if (terms == 0){
+                    // The output is an input passed through (a marker or a lattice value): no instruction to watch, so
+                    // every block is a candidate that needs all the output's markers; pass 2 bounds the output itself.
+                    for (int i = 0; i < n; i++) needs[b.CaveLanes[i]] = terrain.CaveMarkers | Candidate;
+                    any |= terrain.CaveMarkers;
+                    candidates += n;
+                    continue;
+                }
+
                 FillIntervals(terrain, code, program, chunk, cell, n, ref b, 0u);
                 GraphIntervals.Run(program, code.Instructions, code.Entries, code.Octaves, code.Points, b.IntervalLo, b.IntervalHi, n, watch, terms, b.Watched);
                 for (int i = 0; i < n; i++){

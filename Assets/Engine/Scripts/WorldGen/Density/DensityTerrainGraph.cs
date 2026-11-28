@@ -171,7 +171,8 @@ namespace Engine.Scripts.WorldGen.Density{
             if (register >= 0 && def[register] >= 0) Split(def[register], defA, defB, terms);
             uint all = register >= 0 ? mask[register] : 0u;
             if (terms.Count == 0 || terms.Count > MaxTerms){
-                // No instruction (an input passed through) or too many terms: one term, the whole output, watched at the end.
+                // Too many terms: one term, the whole output, watched at the end. An input passed through (a marker or a
+                // lattice value) has no instruction and keeps no term: the cave pass then takes every block (CavePass).
                 terms.Clear();
                 if (register >= 0 && def[register] >= 0) terms.Add(def[register]);
             }
