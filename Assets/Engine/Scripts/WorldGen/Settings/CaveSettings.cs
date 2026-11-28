@@ -231,6 +231,79 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Highest y that is all deep slate.")]
         public int DeepSlateFull = 64;
 
+        [Header("Large ore veins")]
+        [Tooltip("Minecraft's large ore veins (OreVeinifier, section 10.5): long ribbons of ore and filler rock where the toggle noise " +
+                 "is far from zero; the positive side is the first vein type, the negative side the second. Density generator only.")]
+        public bool LargeVeins = true;
+
+        [Tooltip("Wavelength in blocks of the toggle noise that picks the vein regions and their type.")]
+        public float VeinToggleWavelength = 170f;
+
+        [Tooltip("Wavelength in blocks of the two ridge noises whose zero lines are the ribbons.")]
+        public float VeinRidgeWavelength = 32f;
+
+        [Tooltip("Wavelength in blocks of the gap noise that breaks the ore inside a ribbon into runs.")]
+        public float VeinGapWavelength = 32f;
+
+        [Tooltip("|toggle| a voxel needs to lie in a vein region (Minecraft 0.4).")]
+        [Range(0f, 1f)]
+        public float VeinToggleThreshold = .4f;
+
+        [Tooltip("A ribbon is where both ridge noises are below this (Minecraft 0.08).")]
+        [Range(0f, 1f)]
+        public float VeinRidgeWidth = .08f;
+
+        [Tooltip("Share of the ribbon voxels the vein fills at all (Minecraft 0.7).")]
+        [Range(0f, 1f)]
+        public float VeinSolidness = .7f;
+
+        [Tooltip("Share of filled voxels that are ore at the region's edge and from |toggle| 0.6 in (Minecraft 0.1…0.3); the rest is filler.")]
+        public Vector2 VeinRichness = new(.1f, .3f);
+
+        [Tooltip("Gap noise above which a voxel may be ore (Minecraft −0.3).")]
+        [Range(-1f, 1f)]
+        public float VeinGapThreshold = -.3f;
+
+        [Tooltip("Blocks over which a vein region fades in at both ends of its y range (Minecraft 20).")]
+        public int VeinEdgeFade = 20;
+
+        [Tooltip("The vein of the positive toggle side (Minecraft copper: y 0…50, here 64…114).")]
+        public LargeVeinType PositiveVein = new();
+
+        [Tooltip("The vein of the negative toggle side (Minecraft iron: y −60…−8, here 4…56).")]
+        public LargeVeinType NegativeVein = new();
+
+        [Header("Geodes")]
+        [Tooltip("Rare round geodes in the deep rock (Minecraft GeodeFeature, section 10.5): a crystal shell, calcite, then an " +
+                 "outer basalt shell around a hollow, most of them cracked open on one side. Density generator only.")]
+        public bool Geodes = true;
+
+        [Tooltip("Chance that a cell of GeodeCellSize² columns holds a geode.")]
+        [Range(0f, 1f)]
+        public float GeodeChance = .67f;
+
+        [Tooltip("Edge in blocks of the column cells that hold at most one geode each.")]
+        public int GeodeCellSize = 32;
+
+        [Tooltip("Lowest y of a geode's centre.")]
+        public int GeodeMinY = 6;
+
+        [Tooltip("Highest y of a geode's centre.")]
+        public int GeodeMaxY = 60;
+
+        [Tooltip("Share of geodes cracked open on one side (Minecraft 0.95).")]
+        [Range(0f, 1f)]
+        public float GeodeCrackChance = .95f;
+
+        [Tooltip("The crystal kinds; each geode takes one at random.")]
+        public List<Voxel> GeodeCrystals = new();
+
+        [Tooltip("The middle shell (Minecraft calcite).")]
+        public Voxel GeodeMiddle;
+
+        [Tooltip("The outer shell (Minecraft smooth basalt).")]
+        public Voxel GeodeOuter;
+
         [Header("Bedrock")]
         [Tooltip("Voxel of the bottom layer: all of y 0 and part of y 1 and y 2.")]
         public Voxel BedrockVoxel;
@@ -265,6 +338,9 @@ namespace Engine.Scripts.WorldGen.Settings{
             yield return (nameof(LavaMaskWavelength), LavaMaskWavelength);
             yield return (nameof(LavaPocketWavelength), LavaPocketWavelength);
             yield return (nameof(LavaPocketVerticalWavelength), LavaPocketVerticalWavelength);
+            yield return (nameof(VeinToggleWavelength), VeinToggleWavelength);
+            yield return (nameof(VeinRidgeWavelength), VeinRidgeWavelength);
+            yield return (nameof(VeinGapWavelength), VeinGapWavelength);
         }
 
         /// <summary>Values that break the passes (empty ranges, a radius range upside down), as (field, problem).</summary>
@@ -276,6 +352,10 @@ namespace Engine.Scripts.WorldGen.Settings{
                 yield return (nameof(WormMinRadius), $"must be 0 < min ≤ max, got {WormMinRadius}…{WormMaxRadius}");
             if (WormRadiusPeriod < 1) yield return (nameof(WormRadiusPeriod), $"must be at least 1, got {WormRadiusPeriod}");
             if (WormReach < 1) yield return (nameof(WormReach), $"must be at least 1, got {WormReach}");
+            if (VeinEdgeFade < 1) yield return (nameof(VeinEdgeFade), $"must be at least 1, got {VeinEdgeFade}");
+            if (GeodeCellSize < 24) yield return (nameof(GeodeCellSize), $"must be at least 24 (a geode reaches 16 blocks from its cell), got {GeodeCellSize}");
+            if (GeodeMaxY < GeodeMinY) yield return (nameof(GeodeMinY), $"must be min ≤ max, got {GeodeMinY}…{GeodeMaxY}");
+            if (GeodeCrystals != null && GeodeCrystals.Count > 4) yield return (nameof(GeodeCrystals), $"holds at most 4 kinds, got {GeodeCrystals.Count}");
             foreach ((string field, string problem) in InvalidOres(nameof(Ores), Ores)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidOres(nameof(DensityOres), DensityOres)) yield return (field, problem);
         }
@@ -290,6 +370,25 @@ namespace Engine.Scripts.WorldGen.Settings{
                         $"must be 1 ≤ min ≤ max, got {rule.VeinSize.Min}…{rule.VeinSize.Max}");
             }
         }
+    }
+
+    /// <summary>One side of the large ore veins: its ore (and deep ore in deep rock), the filler rock and the y range.</summary>
+    [Serializable]
+    public class LargeVeinType{
+        [Tooltip("Ore voxel of the vein.")]
+        public Voxel Ore;
+
+        [Tooltip("Ore voxel where the vein runs through deep rock (DeepRockHosts); none keeps Ore.")]
+        public Voxel DeepOre;
+
+        [Tooltip("Rock between the ore of the vein (Minecraft granite for copper, tuff for iron).")]
+        public Voxel Filler;
+
+        [Tooltip("Lowest y of the vein.")]
+        public int MinY;
+
+        [Tooltip("Highest y of the vein.")]
+        public int MaxY;
     }
 
     /// <summary>One ore: its veins replace the host voxel within the y range.</summary>

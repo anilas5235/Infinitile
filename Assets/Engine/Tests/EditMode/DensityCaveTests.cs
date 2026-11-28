@@ -320,6 +320,112 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The large ore veins (section 10.5): against the same chunks without them, every changed voxel was rock and is
+        ///     the ore, deep ore or filler of the toggle side's vein type, within that type's y range; both types appear,
+        ///     and ore stays the smaller part of a vein (richness 10 to 30 percent of the filled voxels).
+        /// </summary>
+        [Test]
+        public void LargeVeins_FillRockWithTheirTypes(){
+            CaveConfig c = _worldGen.Caves;
+            Assert.IsTrue(c.LargeVeins, "the shipped settings have large veins");
+            WorldGenConfig without = _worldGen;
+            without.Caves.LargeVeins = false;
+            without.Caves.Geodes = false;
+            without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            WorldGenConfig with = without;
+            with.Caves.LargeVeins = true;
+            long positiveOre = 0, positiveFill = 0, negativeOre = 0, negativeFill = 0;
+            try{
+                foreach (int2 origin in AllChunks()){
+                    using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
+                    using DensityProbeResult veins = DensityProbe.Run(_graph, with, origin);
+                    for (int i = 0; i < plain.Voxels.Length; i++){
+                        ushort before = plain.Voxels[i], after = veins.Voxels[i];
+                        if (before == after) continue;
+                        int y = i % Height;
+                        string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
+                        Assert.IsTrue(before < c.HostClass.Length && c.HostClass[before] != 0, where + " (not rock)");
+                        bool inPositive = y >= c.VeinPositive.MinY && y <= c.VeinPositive.MaxY;
+                        bool inNegative = y >= c.VeinNegative.MinY && y <= c.VeinNegative.MaxY;
+                        if (inPositive && (after == c.VeinPositive.Ore || after == c.VeinPositive.DeepOre)) positiveOre++;
+                        else if (inPositive && after == c.VeinPositive.Filler) positiveFill++;
+                        else if (inNegative && (after == c.VeinNegative.Ore || after == c.VeinNegative.DeepOre)) negativeOre++;
+                        else if (inNegative && after == c.VeinNegative.Filler) negativeFill++;
+                        else Assert.Fail(where + " (not a vein voxel of its range)");
+                    }
+                }
+            }
+            finally{
+                without.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine($"positive: {positiveOre} ore, {positiveFill} filler; negative: {negativeOre} ore, {negativeFill} filler");
+            Assert.Greater(positiveOre, 0, "the positive vein type places ore");
+            Assert.Greater(negativeOre, 0, "the negative vein type places ore");
+            Assert.Less(positiveOre, positiveFill, "ore is the smaller part of a vein");
+            Assert.Less(negativeOre, negativeFill, "ore is the smaller part of a vein");
+        }
+
+        /// <summary>
+        ///     Geodes (section 10.5): against the same chunks without them, every changed voxel was rock and is now hollow,
+        ///     crystal, middle or outer shell, at most the reach from the geode y range; the chunks hold geodes with all
+        ///     three shells, and no hollow voxel lies next to water.
+        /// </summary>
+        [Test]
+        public void Geodes_ShellRockAroundAHollow(){
+            CaveConfig c = _worldGen.Caves;
+            Assert.IsTrue(c.Geodes, "the shipped settings have geodes");
+            WorldGenConfig without = _worldGen;
+            without.Caves.Geodes = false;
+            without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            WorldGenConfig with = without;
+            with.Caves.Geodes = true;
+            HashSet<ushort> crystals = new();
+            for (int k = 0; k < c.GeodeCrystalCount; k++) crystals.Add(c.GeodeCrystals[k]);
+            long hollow = 0, crystal = 0, middle = 0, outer = 0;
+            HashSet<ushort> kinds = new();
+            try{
+                foreach (int2 origin in AllChunks()){
+                    using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
+                    using DensityProbeResult geodes = DensityProbe.Run(_graph, with, origin);
+                    NativeArray<ushort> v = geodes.Voxels;
+                    for (int i = 0; i < v.Length; i++){
+                        ushort before = plain.Voxels[i], after = v[i];
+                        if (before == after) continue;
+                        int y = i % Height;
+                        string where = $"chunk {origin} voxel {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
+                        Assert.IsTrue(before < c.HostClass.Length && c.HostClass[before] != 0, where + " (not rock)");
+                        Assert.IsTrue(y >= c.GeodeMinY - 16 && y <= c.GeodeMaxY + 16, where + " (out of the geode range)");
+                        if (after == 0){
+                            hollow++;
+                            int column = i / Height, x = column / Size, z = column % Size;
+                            bool water = v[Index(x, y - 1, z)] == _worldGen.WaterVoxel || v[Index(x, y + 1, z)] == _worldGen.WaterVoxel ||
+                                         (x > 0 && v[Index(x - 1, y, z)] == _worldGen.WaterVoxel) || (x < Size - 1 && v[Index(x + 1, y, z)] == _worldGen.WaterVoxel) ||
+                                         (z > 0 && v[Index(x, y, z - 1)] == _worldGen.WaterVoxel) || (z < Size - 1 && v[Index(x, y, z + 1)] == _worldGen.WaterVoxel);
+                            Assert.IsFalse(water, where + " (a hollow next to water)");
+                        }
+                        else if (crystals.Contains(after)){
+                            crystal++;
+                            kinds.Add(after);
+                        }
+                        else if (after == c.GeodeMiddle) middle++;
+                        else if (after == c.GeodeOuter) outer++;
+                        else Assert.Fail(where + " (not a geode voxel)");
+                    }
+                }
+            }
+            finally{
+                without.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine($"{hollow} hollow, {crystal} crystal ({string.Join(", ", kinds.Select(k => _ids.Name(k)))}), {middle} middle, {outer} outer");
+            Assert.Greater(hollow, 0, "the chunks hold a geode hollow");
+            Assert.Greater(crystal, 0);
+            Assert.Greater(middle, 0);
+            Assert.Greater(outer, middle, "the outer shell is the largest");
+        }
+
+        /// <summary>
         ///     The deep slate layer (section 10.5): no stone at y up to DeepSlateFull and no deep slate from DeepSlateTop
         ///     up; between them both, the share of deep slate falling with y.
         /// </summary>

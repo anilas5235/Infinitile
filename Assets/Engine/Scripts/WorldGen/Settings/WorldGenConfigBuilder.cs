@@ -193,6 +193,13 @@ namespace Engine.Scripts.WorldGen.Settings{
             return voxel && voxelId != null ? voxelId(voxel) : (ushort)0;
         }
 
+        private static LargeVeinDef Vein(LargeVeinType v, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId){
+            if (v == null) return default;
+            return new LargeVeinDef{
+                Ore = Id(v.Ore, voxelId), DeepOre = Id(v.DeepOre, voxelId), Filler = Id(v.Filler, voxelId), MinY = v.MinY, MaxY = v.MaxY
+            };
+        }
+
         /// <summary>
         ///     The cave passes' values, with angles in radians and the ore rules flattened; a rule without its ore or
         ///     host voxel is left out.
@@ -252,8 +259,36 @@ namespace Engine.Scripts.WorldGen.Settings{
                 DeepSlateVoxel = density ? Id(s.DeepSlateVoxel, voxelId) : (ushort)0,
                 DeepSlateHost = Id(s.DeepSlateHost, voxelId),
                 DeepSlateTop = s.DeepSlateTop,
-                DeepSlateFull = math.min(s.DeepSlateFull, s.DeepSlateTop)
+                DeepSlateFull = math.min(s.DeepSlateFull, s.DeepSlateTop),
+                LargeVeins = density && s.LargeVeins,
+                VeinToggleFrequency = 1f / s.VeinToggleWavelength,
+                VeinRidgeFrequency = 1f / s.VeinRidgeWavelength,
+                VeinGapFrequency = 1f / s.VeinGapWavelength,
+                VeinToggleThreshold = math.saturate(s.VeinToggleThreshold),
+                VeinRidgeWidth = math.max(s.VeinRidgeWidth, 0f),
+                VeinSolidness = math.saturate(s.VeinSolidness),
+                VeinRichness = math.saturate(new float2(s.VeinRichness.x, s.VeinRichness.y)),
+                VeinGapThreshold = s.VeinGapThreshold,
+                VeinEdgeFade = math.max(s.VeinEdgeFade, 1),
+                VeinPositive = Vein(s.PositiveVein, voxelId),
+                VeinNegative = Vein(s.NegativeVein, voxelId),
+                GeodeChance = math.saturate(s.GeodeChance),
+                GeodeCellSize = math.max(s.GeodeCellSize, 24),
+                GeodeMinY = s.GeodeMinY,
+                GeodeMaxY = s.GeodeMaxY,
+                GeodeCrackChance = math.saturate(s.GeodeCrackChance),
+                GeodeMiddle = Id(s.GeodeMiddle, voxelId),
+                GeodeOuter = Id(s.GeodeOuter, voxelId)
             };
+
+            if (density && s.Geodes && s.GeodeCrystals != null){
+                ushort[] crystals = new ushort[4];
+                foreach (VoxelConfig.Data.Voxel.Voxel v in s.GeodeCrystals)
+                    if (v && caves.GeodeCrystalCount < 4)
+                        crystals[caves.GeodeCrystalCount++] = Id(v, voxelId);
+                caves.GeodeCrystals = new VoxelIds4{ X = crystals[0], Y = crystals[1], Z = crystals[2], W = crystals[3] };
+                caves.Geodes = caves.GeodeCrystalCount > 0 && caves.GeodeMiddle != 0 && caves.GeodeOuter != 0;
+            }
 
             List<OreRuleDef> ores = new();
             List<OreRule> rules = density ? s.DensityOres : s.Ores;

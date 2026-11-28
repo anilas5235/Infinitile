@@ -1,0 +1,231 @@
+using System.Runtime.CompilerServices;
+using Engine.Scripts.Utils.Extensions;
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Noise;
+using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
+using Unity.Mathematics;
+using static Engine.Scripts.Utils.VoxelConstants;
+
+namespace Engine.Scripts.Jobs.Chunk{
+    internal partial struct ChunkJob{
+        /// <summary>Lattice cell of the large-vein noises in blocks: Minecraft's noise cell, 4 × 8 × 4.</summary>
+        private const int VeinCellXZ = 4, VeinCellY = 8;
+
+        /// <summary>
+        ///     Large ore veins (§10.5, Minecraft's OreVeinifier): where the toggle noise lies far from zero (|t| at least
+        ///     the threshold, faded in over VeinEdgeFade blocks at both ends of the type's y range), the positive side
+        ///     makes the first vein type and the negative side the second. Inside, a voxel of rock (a host class) is
+        ///     filled with a chance of VeinSolidness where both ridge noises are near zero (the ribbons): ore with the
+        ///     richness share where the gap noise allows it, the filler rock otherwise. The toggle and ridge noises are
+        ///     sampled on a 4 × 8 × 4 lattice and interpolated, like Minecraft; a cell whose toggle corners all lie below
+        ///     the threshold is skipped (the interpolation never exceeds its corners). No raw-ore blocks. Runs after the
+        ///     deep slate, before the deposits and ores.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void PlaceLargeVeins(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
+            ref readonly CaveConfig c = ref cfg.Caves;
+            if (!c.LargeVeins || !c.HostClass.IsCreated) return;
+            LargeVeinDef pos = c.VeinPositive, neg = c.VeinNegative;
+            int yMin = int.MaxValue, yMax = int.MinValue;
+            if (pos.Active){ yMin = math.min(yMin, pos.MinY); yMax = math.max(yMax, pos.MaxY); }
+            if (neg.Active){ yMin = math.min(yMin, neg.MinY); yMax = math.max(yMax, neg.MaxY); }
+            yMin = math.max(yMin, CaveColumns.Floor + 1);
+            yMax = math.min(yMax, math.min(topY, ChunkHeight - 1));
+            if (yMax < yMin) return;
+
+            int y0 = yMin / VeinCellY * VeinCellY;
+            int cellsY = (yMax - y0) / VeinCellY + 1, cellsXZ = ChunkWidth / VeinCellXZ;
+            int nxz = cellsXZ + 1, ny = cellsY + 1;
+            int corners = nxz * nxz * ny;
+            NativeArray<float> toggle = new(corners, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            NativeArray<float> ridgeA = new(corners, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            NativeArray<float> ridgeB = new(corners, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            NativeArray<bool> ridged = new(corners, Allocator.Temp);
+            for (int i = 0; i < nxz; i++)
+            for (int j = 0; j < nxz; j++)
+            for (int k = 0; k < ny; k++){
+                float3 p = new(origin.x + i * VeinCellXZ, y0 + k * VeinCellY, origin.z + j * VeinCellXZ);
+                toggle[(i * nxz + j) * ny + k] = SeededSimplex.Noise(p * c.VeinToggleFrequency, cfg.Seed, HashSalts.VeinToggle);
+            }
+
+            int sy = ChunkSize.Flatten(0, 1, 0);
+            for (int cx = 0; cx < cellsXZ; cx++)
+            for (int cz = 0; cz < cellsXZ; cz++)
+            for (int cy = 0; cy < cellsY; cy++){
+                int c000 = (cx * nxz + cz) * ny + cy;
+                int dx = nxz * ny, dz = ny;
+                float most = 0f;
+                for (int corner = 0; corner < 8; corner++)
+                    most = math.max(most, math.abs(toggle[c000 + ((corner & 1) != 0 ? dx : 0) + ((corner & 2) != 0 ? dz : 0) + ((corner & 4) != 0 ? 1 : 0)]));
+                if (most < c.VeinToggleThreshold) continue;
+                for (int corner = 0; corner < 8; corner++){
+                    int ci = c000 + ((corner & 1) != 0 ? dx : 0) + ((corner & 2) != 0 ? dz : 0) + ((corner & 4) != 0 ? 1 : 0);
+                    if (ridged[ci]) continue;
+                    ridged[ci] = true;
+                    int k = ci % ny, ij = ci / ny;
+                    float3 p = new(origin.x + ij / nxz * VeinCellXZ, y0 + k * VeinCellY, origin.z + ij % nxz * VeinCellXZ);
+                    ridgeA[ci] = SeededSimplex.Noise(p * c.VeinRidgeFrequency, cfg.Seed, HashSalts.VeinRidgeA);
+                    ridgeB[ci] = SeededSimplex.Noise(p * c.VeinRidgeFrequency, cfg.Seed, HashSalts.VeinRidgeB);
+                }
+
+                int cellY = y0 + cy * VeinCellY;
+                int yFrom = math.max(cellY, yMin), yTo = math.min(cellY + VeinCellY - 1, yMax);
+                for (int lx = 0; lx < VeinCellXZ; lx++)
+                for (int lz = 0; lz < VeinCellXZ; lz++){
+                    int x = cx * VeinCellXZ + lx, z = cz * VeinCellXZ + lz;
+                    float fx = lx / (float)VeinCellXZ, fz = lz / (float)VeinCellXZ;
+                    int column = ChunkSize.Flatten(x, 0, z);
+                    for (int y = yFrom; y <= yTo; y++){
+                        int i = column + y * sy;
+                        ushort v = vox[i];
+                        byte kind = v < c.HostClass.Length ? c.HostClass[v] : (byte)0;
+                        if (kind == 0) continue;
+                        float fy = (y - cellY) / (float)VeinCellY;
+                        float t = Lerp3(toggle, c000, dx, dz, fx, fy, fz);
+                        LargeVeinDef type = t > 0f ? pos : neg;
+                        if (!type.Active || y < type.MinY || y > type.MaxY) continue;
+                        float at = math.abs(t);
+                        float fade = math.saturate(math.min(type.MaxY - y, y - type.MinY) / (float)c.VeinEdgeFade) * .2f - .2f;
+                        if (at + fade < c.VeinToggleThreshold) continue;
+                        int wx = origin.x + x, wz = origin.z + z;
+                        if (Hash.Hash01(wx, y, wz, cfg.Seed, HashSalts.OreRibbon) >= c.VeinSolidness) continue;
+                        float ridge = math.max(math.abs(Lerp3(ridgeA, c000, dx, dz, fx, fy, fz)), math.abs(Lerp3(ridgeB, c000, dx, dz, fx, fy, fz)));
+                        if (ridge >= c.VeinRidgeWidth) continue;
+                        float richness = math.lerp(c.VeinRichness.x, c.VeinRichness.y, math.saturate((at - c.VeinToggleThreshold) / .2f));
+                        bool ore = Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x9E3779B9u, HashSalts.OreRibbon) < richness
+                                   && SeededSimplex.Noise(new float3(wx, y, wz) * c.VeinGapFrequency, cfg.Seed, HashSalts.VeinGap) > c.VeinGapThreshold;
+                        ushort put = ore ? kind == CaveConfig.DeepRockHost && type.DeepOre != 0 ? type.DeepOre : type.Ore : type.Filler;
+                        if (put != 0) vox[i] = put;
+                    }
+                }
+            }
+
+            toggle.Dispose();
+            ridgeA.Dispose();
+            ridgeB.Dispose();
+            ridged.Dispose();
+        }
+
+        /// <summary>Trilinear interpolation in the corner lattice from corner <paramref name="c000" /> (y is the fastest index).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Lerp3(in NativeArray<float> a, int c000, int dx, int dz, float fx, float fy, float fz){
+            float x00 = math.lerp(a[c000], a[c000 + dx], fx), x01 = math.lerp(a[c000 + 1], a[c000 + dx + 1], fx);
+            float x10 = math.lerp(a[c000 + dz], a[c000 + dx + dz], fx), x11 = math.lerp(a[c000 + dz + 1], a[c000 + dx + dz + 1], fx);
+            return math.lerp(math.lerp(x00, x10, fz), math.lerp(x01, x11, fz), fy);
+        }
+
+        /// <summary>Blocks a geode reaches from its origin on any axis (Minecraft's generation box, −16…16).</summary>
+        internal const int GeodeReach = 16;
+
+        /// <summary>
+        ///     Geodes (§10.5, Minecraft's GeodeFeature): a cell of GeodeCellSize² columns holds one with GeodeChance, its
+        ///     origin hashed in the cell and in [GeodeMinY, GeodeMaxY]. Three or four distribution points 4…6 blocks
+        ///     from the origin, each with a point offset of 1…2, give u = Σ 1 / √(d² + offset) plus a ±0.05 shell noise
+        ///     per point; from the outside in, u passes the outer shell (basalt), the middle shell (calcite), the crystal
+        ///     shell and the hollow. Most geodes are cracked: three crack points on one side open the shells where their
+        ///     own sum is high. A geode replaces only rock (a host class); a hollow voxel next to water stays crystal, so
+        ///     no water wall opens. Runs after the large veins, before the deposits and ores.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void PlaceGeodes(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
+            ref readonly CaveConfig c = ref cfg.Caves;
+            if (!c.Geodes || !c.HostClass.IsCreated) return;
+            int size = c.GeodeCellSize;
+            int2 lo = origin.xz, hi = origin.xz + new int2(ChunkWidth - 1, ChunkDepth - 1);
+            int2 first = FloorDiv(lo - GeodeReach - size + 1, size), last = FloorDiv(hi + GeodeReach, size);
+            for (int gx = first.x; gx <= last.x; gx++)
+            for (int gz = first.y; gz <= last.y; gz++)
+                PlaceGeode(vox, origin, cfg, topY, new int2(gx, gz));
+        }
+
+        private static int2 FloorDiv(int2 a, int b){
+            return (int2)math.floor(a / (float2)b);
+        }
+
+        private static uint GeodeRoll(uint hash, int roll){
+            return Hash.Hash32(roll, 0, hash, HashSalts.Geode);
+        }
+
+        private static void PlaceGeode(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, int2 cell){
+            ref readonly CaveConfig c = ref cfg.Caves;
+            uint h = Hash.Hash32(cell.x, cell.y, cfg.Seed, HashSalts.Geode);
+            if ((GeodeRoll(h, 0) & 0xFFFFFF) / 16777216f >= c.GeodeChance) return;
+            int span = math.max(c.GeodeMaxY - c.GeodeMinY + 1, 1);
+            int3 at = new(cell.x * c.GeodeCellSize + (int)(GeodeRoll(h, 1) % (uint)c.GeodeCellSize), c.GeodeMinY + (int)(GeodeRoll(h, 2) % (uint)span),
+                cell.y * c.GeodeCellSize + (int)(GeodeRoll(h, 3) % (uint)c.GeodeCellSize));
+            int3 boxLo = math.max(at - GeodeReach, new int3(origin.x, CaveColumns.Floor + 1, origin.z));
+            int3 boxHi = math.min(at + GeodeReach, new int3(origin.x + ChunkWidth - 1, math.min(topY, ChunkHeight - 1), origin.z + ChunkDepth - 1));
+            if (math.any(boxHi < boxLo)) return;
+
+            int points = 3 + (int)(GeodeRoll(h, 4) % 2u);
+            float d = points / 6f;
+            float fill = math.rsqrt(1.7f), inner = math.rsqrt(2.2f + d), middle = math.rsqrt(3.2f + d), outer = math.rsqrt(4.2f + d);
+            float crackSize = math.rsqrt(2f + (GeodeRoll(h, 5) & 0xFFFFFF) / 16777216f * .5f + (points > 3 ? d : 0f));
+            bool cracked = (GeodeRoll(h, 6) & 0xFFFFFF) / 16777216f < c.GeodeCrackChance;
+            ushort crystal = c.GeodeCrystals[(int)(GeodeRoll(h, 7) % (uint)math.max(c.GeodeCrystalCount, 1))];
+
+            float3 p0 = default, p1 = default, p2 = default, p3 = default;
+            float4 offset = default;
+            for (int k = 0; k < points; k++){
+                uint r = GeodeRoll(h, 8 + k);
+                float3 point = at + new float3(4 + (int)(r % 3u), 4 + (int)(r / 3u % 3u), 4 + (int)(r / 9u % 3u));
+                offset[k] = 1 + (int)(r / 27u % 2u);
+                switch (k){
+                    case 0: p0 = point; break;
+                    case 1: p1 = point; break;
+                    case 2: p2 = point; break;
+                    default: p3 = point; break;
+                }
+            }
+
+            // Minecraft's crack: three points on one side of the geode, 2n + 1 blocks out.
+            int side = (int)(GeodeRoll(h, 12) % 4u), reach = points * 2 + 1;
+            float3 crackAxis = side switch{ 0 => new float3(reach, 0, 0), 1 => new float3(0, 0, reach), 2 => new float3(reach, 0, reach), _ => float3.zero };
+            float3 k0 = at + crackAxis + new float3(0, 7, 0), k1 = at + crackAxis + new float3(0, 5, 0), k2 = at + crackAxis + new float3(0, 1, 0);
+
+            float wobbleMax = points * .05f;
+            int sy = ChunkSize.Flatten(0, 1, 0);
+            for (int wx = boxLo.x; wx <= boxHi.x; wx++)
+            for (int wz = boxLo.z; wz <= boxHi.z; wz++){
+                int column = ChunkSize.Flatten(wx - origin.x, 0, wz - origin.z);
+                for (int y = boxLo.y; y <= boxHi.y; y++){
+                    int i = column + y * sy;
+                    ushort v = vox[i];
+                    if (v >= c.HostClass.Length || c.HostClass[v] == 0) continue;
+                    float3 p = new(wx, y, wz);
+                    float u = math.rsqrt(math.distancesq(p, p0) + offset.x) + math.rsqrt(math.distancesq(p, p1) + offset.y) +
+                              math.rsqrt(math.distancesq(p, p2) + offset.z) + (points > 3 ? math.rsqrt(math.distancesq(p, p3) + offset.w) : 0f);
+                    if (u + wobbleMax < outer) continue;
+                    float wobble = SeededSimplex.Noise(p * (1f / 16f), cfg.Seed, HashSalts.GeodeShell) * .05f;
+                    u += points * wobble;
+                    if (u < outer) continue;
+                    ushort put;
+                    bool hollow = u >= fill;
+                    if (!hollow && cracked && u < fill){
+                        float crack = math.rsqrt(math.distancesq(p, k0) + 2f) + math.rsqrt(math.distancesq(p, k1) + 2f) +
+                                      math.rsqrt(math.distancesq(p, k2) + 2f) + 3f * wobble;
+                        hollow = crack >= crackSize;
+                    }
+
+                    if (hollow) put = NextToWater(vox, new int3(wx - origin.x, y, wz - origin.z), i, cfg.WaterVoxel) ? crystal : (ushort)0;
+                    else if (u >= inner) put = crystal;
+                    else if (u >= middle) put = c.GeodeMiddle;
+                    else put = c.GeodeOuter;
+                    vox[i] = put;
+                }
+            }
+        }
+
+        /// <summary>One of the six neighbours inside the chunk is water.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool NextToWater(NativeArray<ushort> vox, int3 l, int i, ushort water){
+            if (water == 0) return false;
+            int sx = ChunkSize.Flatten(1, 0, 0), sz = ChunkSize.Flatten(0, 0, 1), sy = ChunkSize.Flatten(0, 1, 0);
+            return (l.y > 0 && vox[i - sy] == water) || (l.y < ChunkHeight - 1 && vox[i + sy] == water)
+                   || (l.x > 0 && vox[i - sx] == water) || (l.x < ChunkWidth - 1 && vox[i + sx] == water)
+                   || (l.z > 0 && vox[i - sz] == water) || (l.z < ChunkDepth - 1 && vox[i + sz] == water);
+        }
+    }
+}

@@ -221,9 +221,37 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["DeepSlateHost"] = VoxelName(c.DeepSlateHost),
                 ["DeepSlateTop"] = c.DeepSlateTop,
                 ["DeepSlateFull"] = c.DeepSlateFull,
+                ["LargeVeins"] = c.LargeVeins,
+                ["VeinToggleWavelength"] = c.VeinToggleWavelength,
+                ["VeinRidgeWavelength"] = c.VeinRidgeWavelength,
+                ["VeinGapWavelength"] = c.VeinGapWavelength,
+                ["VeinToggleThreshold"] = c.VeinToggleThreshold,
+                ["VeinRidgeWidth"] = c.VeinRidgeWidth,
+                ["VeinSolidness"] = c.VeinSolidness,
+                ["VeinRichness"] = new List<object>{ c.VeinRichness.x, c.VeinRichness.y },
+                ["VeinGapThreshold"] = c.VeinGapThreshold,
+                ["VeinEdgeFade"] = c.VeinEdgeFade,
+                ["PositiveVein"] = VeinTree(c.PositiveVein),
+                ["NegativeVein"] = VeinTree(c.NegativeVein),
+                ["Geodes"] = c.Geodes,
+                ["GeodeChance"] = c.GeodeChance,
+                ["GeodeCellSize"] = c.GeodeCellSize,
+                ["GeodeMinY"] = c.GeodeMinY,
+                ["GeodeMaxY"] = c.GeodeMaxY,
+                ["GeodeCrackChance"] = c.GeodeCrackChance,
+                ["GeodeCrystals"] = VoxelNames(c.GeodeCrystals),
+                ["GeodeMiddle"] = VoxelName(c.GeodeMiddle),
+                ["GeodeOuter"] = VoxelName(c.GeodeOuter),
                 ["BedrockVoxel"] = VoxelName(c.BedrockVoxel),
                 ["BedrockChance1"] = c.BedrockChance1,
                 ["BedrockChance2"] = c.BedrockChance2
+            };
+        }
+
+        private static Dictionary<string, object> VeinTree(LargeVeinType v){
+            if (v == null) return null;
+            return new Dictionary<string, object>{
+                ["Ore"] = VoxelName(v.Ore), ["DeepOre"] = VoxelName(v.DeepOre), ["Filler"] = VoxelName(v.Filler), ["MinY"] = v.MinY, ["MaxY"] = v.MaxY
             };
         }
 

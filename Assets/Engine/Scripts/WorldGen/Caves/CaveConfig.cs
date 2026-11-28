@@ -117,6 +117,36 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int DeepSlateTop;
         public int DeepSlateFull;
 
+        /// <summary>Large ore veins (§10.5, Minecraft OreVeinifier): off when false. Noise frequencies are 1 / wavelength.</summary>
+        public bool LargeVeins;
+
+        public float VeinToggleFrequency;
+        public float VeinRidgeFrequency;
+        public float VeinGapFrequency;
+        public float VeinToggleThreshold;
+        public float VeinRidgeWidth;
+        public float VeinSolidness;
+        public float2 VeinRichness;
+        public float VeinGapThreshold;
+        public int VeinEdgeFade;
+
+        /// <summary>The vein types of the positive (0) and negative (1) toggle side.</summary>
+        public LargeVeinDef VeinPositive, VeinNegative;
+
+        /// <summary>Geodes (§10.5, Minecraft GeodeFeature): off when false or without crystals.</summary>
+        public bool Geodes;
+
+        public float GeodeChance;
+        public int GeodeCellSize;
+        public int GeodeMinY, GeodeMaxY;
+        public float GeodeCrackChance;
+
+        /// <summary>Up to four crystal kinds; <see cref="GeodeCrystalCount" /> of them are set.</summary>
+        public VoxelIds4 GeodeCrystals;
+
+        public int GeodeCrystalCount;
+        public ushort GeodeMiddle, GeodeOuter;
+
         public ushort BedrockVoxel;
         public float BedrockChance1;
         public float BedrockChance2;
@@ -131,6 +161,19 @@ namespace Engine.Scripts.WorldGen.Caves{
             if (Ores.IsCreated) Ores.Dispose();
             if (HostClass.IsCreated) HostClass.Dispose();
         }
+    }
+
+    /// <summary>One side of the large ore veins, as voxel ids (0: none).</summary>
+    public struct LargeVeinDef{
+        public ushort Ore, DeepOre, Filler;
+        public int MinY, MaxY;
+        public bool Active => Ore != 0 && MaxY >= MinY;
+    }
+
+    /// <summary>Four voxel ids.</summary>
+    public struct VoxelIds4{
+        public ushort X, Y, Z, W;
+        public ushort this[int i] => i switch{ 0 => X, 1 => Y, 2 => Z, _ => W };
     }
 
     /// <summary>Burst mirror of one ore rule.</summary>

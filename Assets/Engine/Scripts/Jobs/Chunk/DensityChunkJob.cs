@@ -229,6 +229,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             if (worldGen.Caves.Enabled){
                 int3 at = new(origin.x, 0, origin.y);
                 ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
             }
 

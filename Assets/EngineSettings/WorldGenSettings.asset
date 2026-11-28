@@ -784,6 +784,41 @@ MonoBehaviour:
     DeepSlateHost: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
     DeepSlateTop: 72
     DeepSlateFull: 64
+    LargeVeins: 1
+    VeinToggleWavelength: 170
+    VeinRidgeWavelength: 32
+    VeinGapWavelength: 32
+    VeinToggleThreshold: 0.4
+    VeinRidgeWidth: 0.08
+    VeinSolidness: 0.7
+    VeinRichness: {x: 0.1, y: 0.3}
+    VeinGapThreshold: -0.3
+    VeinEdgeFade: 20
+    PositiveVein:
+      Ore: {fileID: 11400000, guid: ac0dd911051ad1e44b6090ad23559ca3, type: 2}
+      DeepOre: {fileID: 11400000, guid: 995aed737d5a4deca7bec0de0295477e, type: 2}
+      Filler: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
+      MinY: 64
+      MaxY: 114
+    NegativeVein:
+      Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
+      DeepOre: {fileID: 11400000, guid: 3cefa9511733435a9ee024a27fabf99c, type: 2}
+      Filler: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
+      MinY: 4
+      MaxY: 56
+    Geodes: 1
+    GeodeChance: 0.67
+    GeodeCellSize: 32
+    GeodeMinY: 6
+    GeodeMaxY: 60
+    GeodeCrackChance: 0.95
+    GeodeCrystals:
+    - {fileID: 11400000, guid: e04584f513f246068f4a36b32efdda0d, type: 2}
+    - {fileID: 11400000, guid: ef8264426734420ebbb53acca6bf38b1, type: 2}
+    - {fileID: 11400000, guid: 72515233eeea483d8ff6a88ddc1ad24c, type: 2}
+    - {fileID: 11400000, guid: 3cde6e3fca1e4d7b9a6394e8c46b78c5, type: 2}
+    GeodeMiddle: {fileID: 11400000, guid: f9df615d34264bbaa7f7a5f8205243fa, type: 2}
+    GeodeOuter: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
     BedrockVoxel: {fileID: 11400000, guid: 5f97ffa5334f41d5bd26f9b5015eba49, type: 2}
     BedrockChance1: 0.5
     BedrockChance2: 0.25

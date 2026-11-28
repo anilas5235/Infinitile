@@ -180,5 +180,20 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Geode cells: whether a cell holds a geode, its centre, size, crystal and crack (§10.5).</summary>
         public const uint Geode = 0xE6183A4Cu;
+
+        /// <summary>Toggle noise of the large ore veins: region and type (§10.5).</summary>
+        public const uint VeinToggle = 0xF7294B5Du;
+
+        /// <summary>First ridge noise of the large ore veins.</summary>
+        public const uint VeinRidgeA = 0x083A5C6Eu;
+
+        /// <summary>Second ridge noise of the large ore veins.</summary>
+        public const uint VeinRidgeB = 0x194B6D7Fu;
+
+        /// <summary>Gap noise of the large ore veins.</summary>
+        public const uint VeinGap = 0x2A5C7E80u;
+
+        /// <summary>Shell noise of a geode (Minecraft's ±0.05 wobble).</summary>
+        public const uint GeodeShell = 0x3B6D8F91u;
     }
 }
