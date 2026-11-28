@@ -239,7 +239,7 @@
         "noise": "cavern_warp_x",
         "op": "fbm"
       },
-      "b": 20,
+      "b": 24,
       "op": "mul"
     },
     "cave_warp_z": {
@@ -247,7 +247,7 @@
         "noise": "cavern_warp_z",
         "op": "fbm"
       },
-      "b": 20,
+      "b": 24,
       "op": "mul"
     },
     "caverns": {
@@ -4259,7 +4259,7 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 96,
+      "wavelength": 115,
       "wavelengthY": 48
     },
     "cavern_detail": {
@@ -4268,7 +4268,7 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 28,
+      "wavelength": 34,
       "wavelengthY": 14
     },
     "cavern_mask": {
@@ -4285,7 +4285,7 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 64,
+      "wavelength": 77,
       "wavelengthY": 32
     },
     "cavern_warp_z": {
@@ -4294,7 +4294,7 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 64,
+      "wavelength": 77,
       "wavelengthY": 32
     },
     "continentalness": {

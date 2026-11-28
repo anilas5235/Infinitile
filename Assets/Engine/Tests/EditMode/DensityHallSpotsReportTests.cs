@@ -159,6 +159,10 @@ namespace Engine.Tests.EditMode{
                 int count = pieces.Length / Fields;
                 s.AppendLine($"Carved by the halls: {totals[0]} voxels in {totals[1]} pieces, {count} of them 1,000+ voxels " +
                              $"({(totals[0] / (double)(Side * Side)).ToString("F2", inv)} voxels per column)");
+                long big = 0;
+                for (int r = 0; r < count; r++) big += pieces[r * Fields + Size];
+                s.AppendLine($"Pieces of 1,000+ voxels: mean {(big / (double)math.max(1, count)).ToString("F0", inv)} voxels, " +
+                             $"{(100.0 * big / math.max(1, totals[0])).ToString("F1", inv)} % of the hall voxels");
                 s.AppendLine("size      y range   x range        z range        teleport (tp x y z)    air column  surface above");
                 foreach (int r in Enumerable.Range(0, count).OrderByDescending(r => pieces[r * Fields + Size]).Take(Listed)){
                     int b = r * Fields;
