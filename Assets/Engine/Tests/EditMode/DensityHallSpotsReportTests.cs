@@ -117,7 +117,9 @@ namespace Engine.Tests.EditMode{
             string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
             const string output = "\"cave_density\": \"cave_density\"";
             Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the report");
-            json = json.Replace(output, "\"cave_density\": \"caverns\", \"cave_mask\": \"cave_mask_raise\"");
+            // The term to look at: the halls (caverns), or another cave node named in Temp/hall-term.txt (tunnels, noodles, …).
+            string term = File.Exists("Temp/hall-term.txt") ? File.ReadAllText("Temp/hall-term.txt").Trim() : "caverns";
+            json = json.Replace(output, $"\"cave_density\": \"{term}\", \"cave_mask\": \"cave_mask_raise\"");
             GraphCompileResult compile = GraphCompiler.Compile(json, "hall-spots.json");
             Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
             using CompiledNoiseGraph graph = compile.Graph;
@@ -146,7 +148,7 @@ namespace Engine.Tests.EditMode{
             int2 centerChunk = (int2)math.floor(p[best] / N);
             int2 corner = (centerChunk - Chunks / 2) * N;
             s.AppendLine($"Hall spots, seed {DensityFixture.Seed}: the cavern mask on land nearest ({centre.x:F0}, {centre.y:F0}) is at ({p[best].x:F0}, {p[best].y:F0}); " +
-                         $"window x {corner.x}…{corner.x + Side - 1}, z {corner.y}…{corner.y + Side - 1}, the halls alone (caverns term)");
+                         $"window x {corner.x}…{corner.x + Side - 1}, z {corner.y}…{corner.y + Side - 1}, the {term} term alone");
 
             FixtureVoxelIds ids = new();
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
