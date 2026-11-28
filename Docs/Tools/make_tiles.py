@@ -443,9 +443,9 @@ _tuff = recolour(load('stone'), ALL, 58, sat_abs=.13, val=.80)
 tiles['tuff'] = speckle(_tuff, 97, 12, [tone(_tuff, .76), tone(_tuff, 1.20), (150, 146, 120, 255)], 4.5, 9, (4, 6), True)
 _calcite = recolour(load('stone'), ALL, 48, sat_abs=.05, val=1.40)
 tiles['calcite'] = speckle(_calcite, 101, 8, [tone(_calcite, .90), tone(_calcite, .94)], 6, 11, (4, 4), True)
-# Basalt (voxel review 2026-11-28): mid grey like a smooth basalt; the first dark one (val .40) matched the deep slate,
-# so the geode's outer shell vanished in it.
-_basalt = recolour(load('stone'), ALL, 236, sat_abs=.07, val=.62)
+# Basalt (voxel review 2026-11-28, owner: dark): blue-black, darker than the deep slate; the first dark grey (236, .07,
+# .40) matched the slate, so the geode's outer shell vanished in it.
+_basalt = recolour(load('stone'), ALL, 220, sat_abs=.14, val=.26)
 tiles['basalt'] = speckle(_basalt, 103, 12, [tone(_basalt, .70), tone(_basalt, 1.30)], 4.5, 9, (5, 6), True)
 _salt = recolour(load('stone'), ALL, 6, sat_abs=.14, val=1.32)
 tiles['rock_salt'] = inner_shapes(_salt, 107, 6, 9, 14, [(246, 232, 228, 255), (222, 196, 190, 255), (236, 214, 206, 255)], (4, 4), (1.0, 1.0))
@@ -468,7 +468,8 @@ ORES = {
     'diamond': ('stone_diamond', 'stone', None),
     'ruby': ('greystone_ruby', 'greystone', None),
     'emerald': ('redstone_emerald', 'redstone', None),
-    'tin': ('stone_silver', 'stone', lambda im: recolour(im, ALL, 212, sat_abs=.30, val=.72)),
+    # Tin = cassiterite (voxel review 2026-11-28, owner): dark brown shards; the pale blue-grey vanished on stone.
+    'tin': ('stone_silver', 'stone', lambda im: recolour(im, ALL, 20, sat_abs=.45, val=.42)),
     'lapis': ('stone_diamond', 'stone', lambda im: recolour(im, ALL, 228, sat_abs=.78, val=.66)),
     'sapphire': ('greystone_ruby', 'greystone', lambda im: recolour(im, ALL, 214, sat_abs=.80, val=1.0)),
 }
@@ -477,7 +478,8 @@ for n in ('tin', 'lapis', 'sapphire', 'ruby', 'emerald'):
 # On the dark slate (voxel review 2026-11-28): coal near-black and grey (the half-dark coal, val .50, vanished), lapis
 # lighter in the same hue (the navy one vanished).
 DEEP_FACE = {'coal': lambda im: recolour(im, ALL, None, 0.0, .25),
-             'lapis': lambda im: recolour(im, ALL, 228, sat_abs=.78, val=.90)}
+             'lapis': lambda im: recolour(im, ALL, 228, sat_abs=.78, val=.90),
+             'tin': lambda im: recolour(im, ALL, 22, sat_abs=.45, val=.78)}  # cassiterite, lighter brown
 for n, (ore, base, face) in ORES.items():
     tiles[f'deepslate_{n}'] = ore_on(ore, base, tiles['deepslate'], DEEP_FACE.get(n, face))
 
