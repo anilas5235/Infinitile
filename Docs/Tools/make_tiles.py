@@ -449,13 +449,55 @@ _basalt = recolour(load('stone'), ALL, 220, sat_abs=.14, val=.26)
 tiles['basalt'] = speckle(_basalt, 103, 12, [tone(_basalt, .70), tone(_basalt, 1.30)], 4.5, 9, (5, 6), True)
 _salt = recolour(load('stone'), ALL, 6, sat_abs=.14, val=1.32)
 tiles['rock_salt'] = inner_shapes(_salt, 107, 6, 9, 14, [(246, 232, 228, 255), (222, 196, 190, 255), (236, 214, 206, 255)], (4, 4), (1.0, 1.0))
-# Quartz cool white (voxel review 2026-11-28): the warm white (40, .04, 1.40) matched the calcite shell around it.
-CRYSTAL = {'amethyst': (276, .55, 1.00), 'quartz': (215, .10, 1.40), 'citrine': (42, .70, 1.30), 'celestine': (198, .40, 1.32)}
-for n, (h, sa, v) in CRYSTAL.items():
-    _c = recolour(load('stone'), ALL, h, sat_abs=sa, val=v)
-    light = tuple(min(255, int(c * 1.22)) for c in tone(_c, 1.0)[:3]) + (255,)
-    dark = tone(_c, .74)
-    tiles[f'crystal_{n}'] = inner_shapes(_c, 109 + len(n), 6, 8, 14, [light, dark, tone(_c, 1.10)], (3, 3), (.9, 1.0))
+# Crystals (voxel review 2026-11-28, owner pick E5 of two rounds; the first tile, gem-coloured stone with small
+# triangles, read as stone, not crystal): the Kenney greystone hexagons as a crystal cluster. Each hexagon gets three
+# flat facets cut from its centre (lit upper left, mid side, shaded lower right) on a slightly darker gem ground, and the
+# larger ones a small light glint near the lit corner. The colours are the reviewed ones; the base value is set so the
+# tile's mean matches the first tile (owner: the colours are fine). Quartz cool white: the warm white matched calcite.
+CRYSTAL = {'amethyst': (276, .55, .634), 'quartz': (215, .10, .9345), 'citrine': (42, .70, .8237), 'celestine': (198, .40, .8514)}
+
+
+def _hexagons():
+    """The greystone hexagons (every tone but the field's) as pixel lists with their centre, labelled on a 3x3 tiling
+    so the ones cut by the tile edge stay whole; only those reaching into the middle tile are kept."""
+    g = load('greystone').convert('RGB'); n = g.width; px = g.load()
+    field = [[abs(sum(px[x % n, y % n]) - (103 + 124 + 126)) <= 4 for x in range(3 * n)] for y in range(3 * n)]
+    seen = [[False] * (3 * n) for _ in range(3 * n)]; out = []
+    for y0 in range(3 * n):
+        for x0 in range(3 * n):
+            if field[y0][x0] or seen[y0][x0]: continue
+            stack = [(x0, y0)]; seen[y0][x0] = True; pts = []
+            while stack:
+                x, y = stack.pop(); pts.append((x, y))
+                for x2, y2 in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= x2 < 3 * n and 0 <= y2 < 3 * n and not seen[y2][x2] and not field[y2][x2]:
+                        seen[y2][x2] = True; stack.append((x2, y2))
+            if any(n <= x < 2 * n and n <= y < 2 * n for x, y in pts):
+                out.append((pts, sum(x for x, _ in pts) / len(pts), sum(y for _, y in pts) / len(pts)))
+    return out, n
+
+
+def crystal(h, sa, bv, hexes, n):
+    c = lambda s, v: tuple(round(q * 255) for q in colorsys.hsv_to_rgb(h / 360, min(1, s), min(1, v))) + (255,)
+    lit, side, dark, ground, glint = c(sa * .80, bv * 1.20), c(sa, bv * 1.03), c(sa * 1.05, bv * .95), c(sa, bv * .88), c(sa * .35, bv * 1.6)
+    im = Image.new('RGBA', (n, n), ground); p = im.load()
+    for pts, cx, cy in hexes:
+        for x, y in pts:
+            if not (n <= x < 2 * n and n <= y < 2 * n): continue
+            a = math.degrees(math.atan2(y - cy, x - cx)) % 360  # 0 = right, 90 = down
+            p[x - n, y - n] = lit if 150 <= a < 290 else dark if (a >= 330 or a < 110) else side
+        r = math.sqrt(len(pts) / math.pi)
+        if r > 9:  # glint: a 4 px light square near the lit corner
+            gx, gy = int(cx - r * .45), int(cy - r * .45)
+            for y in range(gy - 2, gy + 2):
+                for x in range(gx - 2, gx + 2):
+                    if n <= x < 2 * n and n <= y < 2 * n: p[x - n, y - n] = glint
+    return im
+
+
+_hexes, _hn = _hexagons()
+for n, (h, sa, bv) in CRYSTAL.items():
+    tiles[f'crystal_{n}'] = crystal(h, sa, bv, _hexes, _hn)
 
 # Ore shapes: copper is the Kenney green iron tile (patina); tin the silver shards in pale blue-grey, lapis the diamond
 # gems in deep blue, sapphire the ruby shards in bright blue; ruby and emerald come off their greystone and red stone.
