@@ -212,6 +212,11 @@ namespace Engine.Editor.WorldGen{
             return v && _ids.TryGetValue(v, out ushort id) ? id : (ushort)0;
         }
 
+        /// <summary>The voxel of an id, null for air and unknown ids.</summary>
+        public Voxel VoxelOf(int id){
+            return id > 0 && id < _voxels.Count ? _voxels[id] : null;
+        }
+
         /// <summary>The id of a full name, −1 when no voxel has it.</summary>
         public int ByName(string name){
             return name != null && _byName.TryGetValue(name, out ushort id) ? id : -1;
