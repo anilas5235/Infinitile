@@ -4,12 +4,12 @@ using UnityEngine;
 
 namespace Engine.Scripts.Commands{
     /// <summary>
-    ///     locate &lt;target&gt;: prints the coordinates of the nearest column of a biome or of river water, or of the highest peak nearby,
+    ///     locate &lt;target&gt;: prints the coordinates of the nearest column of a biome, of river water or of a cave mouth, or of the highest peak nearby,
     ///     computed from the world generator without generating chunks (WorldGen v2 §13.6, DEC-160). The coordinates
     ///     go to <c>teleport</c>.
     /// </summary>
     public sealed class LocateCommand : ConsoleCommand{
-        public LocateCommand() : base("locate", "Finds the nearest biome or river, or the highest peak nearby.", null,
+        public LocateCommand() : base("locate", "Finds the nearest biome, river or cave mouth, or the highest peak nearby.", null,
             new LocateTargetParameter("target")){ }
 
         public override CommandResult Execute(CommandContext context, CommandArguments arguments){
@@ -28,7 +28,7 @@ namespace Engine.Scripts.Commands{
     ///     the middle of the found block.
     /// </summary>
     public sealed class GotoCommand : ConsoleCommand{
-        public GotoCommand() : base("goto", "Teleports to the nearest biome or river, or the highest peak nearby.", null,
+        public GotoCommand() : base("goto", "Teleports to the nearest biome, river or cave mouth, or the highest peak nearby.", null,
             new LocateTargetParameter("target")){ }
 
         public override CommandResult Execute(CommandContext context, CommandArguments arguments){

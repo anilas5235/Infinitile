@@ -15,8 +15,8 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ShippedNoiseGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x096CC6377B81AE2DUL;
-        public GraphTableSizes Sizes => new(288, 10, 60, 31, 56, 514, 5);
+        public ulong CodeHash => 0xE01FEB51F87EC43BUL;
+        public GraphTableSizes Sizes => new(288, 10, 61, 31, 56, 514, 5);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
             switch (program){
@@ -367,14 +367,14 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
         }
 
-        /// <summary>Lattice program: 187 instructions, 27 registers.</summary>
+        /// <summary>Lattice program: 187 instructions, 28 registers.</summary>
         private static void Lattice(float* r, SplinePoint* points, int lanes, uint seed){
             int quads = (lanes + 3) >> 2;
             float4* sv = stackalloc float4[48];
             for (int q = 0; q < quads; q++){
                 float4 r0 = ((float4*)r)[q];
                 float4 r2 = ((float4*)(r + 256))[q];
-                float4 r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17, r18, r19, r20, r21, r22, r23, r24, r25, r26;
+                float4 r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27;
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
@@ -1077,51 +1077,51 @@ namespace Engine.Scripts.WorldGen.Graph{
                 r11 = math.asfloat(0x3F800000u) - r14;
                 r13 = r15 * r11;
                 r11 = r14 * math.asfloat(0x3F333333u);
-                r14 = math.asfloat(0x3F800000u) - r11;
-                r11 = r14 * math.asfloat(0x3F19999Au);
+                r15 = math.asfloat(0x3F800000u) - r11;
+                r11 = r15 * math.asfloat(0x3F19999Au);
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3B2AAAABu), nz * math.asfloat(0x3B2AAAABu), seed, 0x42CF4FE3u) * math.asfloat(0x3F800000u);
-                    r14 = n;
+                    r15 = n;
                 }
-                r15 = r14 - math.asfloat(0x3EB33333u);
-                r14 = r15 * math.asfloat(0x41200000u);
-                r15 = math.clamp(r14, math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
-                r14 = r15 * math.asfloat(0x40000000u);
-                r15 = math.asfloat(0x40000000u) - r14;
-                r14 = r9 - r13;
+                r16 = r15 - math.asfloat(0x3EB33333u);
+                r15 = r16 * math.asfloat(0x41200000u);
+                r16 = math.clamp(r15, math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
+                r15 = r16 * math.asfloat(0x40000000u);
+                r16 = math.asfloat(0x40000000u) - r15;
+                r15 = r9 - r13;
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3B800000u), nz * math.asfloat(0x3B800000u), seed, 0x2416BAD6u) * math.asfloat(0x3F800000u);
                     r13 = n;
                 }
-                r16 = r13 * math.asfloat(0x3D0B4396u);
-                r13 = r16 + math.asfloat(0x3E178D50u);
+                r17 = r13 * math.asfloat(0x3D0B4396u);
+                r13 = r17 + math.asfloat(0x3E178D50u);
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3B800000u), nz * math.asfloat(0x3B800000u), seed, 0x34B573F3u) * math.asfloat(0x3F800000u);
-                    r16 = n;
+                    r17 = n;
                 }
-                r17 = r16 + math.asfloat(0x3E19999Au);
-                r16 = r17 * math.asfloat(0x41200000u);
-                r17 = math.clamp(r16, math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
-                r16 = r17 * math.asfloat(0x40000000u);
-                r17 = math.asfloat(0x40000000u) - r16;
+                r18 = r17 + math.asfloat(0x3E19999Au);
+                r17 = r18 * math.asfloat(0x41200000u);
+                r18 = math.clamp(r17, math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
+                r17 = r18 * math.asfloat(0x40000000u);
+                r18 = math.asfloat(0x40000000u) - r17;
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3946EEDBu), nz * math.asfloat(0x3946EEDBu), seed, 0x01DC74C7u) * math.asfloat(0x3F124925u);
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x39C6EEDBu), nz * math.asfloat(0x39C6EEDBu), seed, 0xB4E99848u) * math.asfloat(0x3E924925u);
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3A46EEDBu), nz * math.asfloat(0x3A46EEDBu), seed, 0x77D2DAB2u) * math.asfloat(0x3E124925u);
-                    r16 = n;
+                    r17 = n;
                 }
-                r18 = r4 * math.asfloat(0x41A00000u);
-                r4 = math.asfloat(0x3F800000u) - r18;
-                r18 = math.clamp(r4, math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
-                r4 = r10 * r18;
+                r19 = r4 * math.asfloat(0x41A00000u);
+                r4 = math.asfloat(0x3F800000u) - r19;
+                r19 = math.clamp(r4, math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
+                r4 = r10 * r19;
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
@@ -1134,20 +1134,20 @@ namespace Engine.Scripts.WorldGen.Graph{
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3C800000u), nz * math.asfloat(0x3C800000u), seed, 0x9DFC6BE5u) * math.asfloat(0x3F800000u);
-                    r18 = n;
+                    r19 = n;
                 }
-                r19 = r18 * math.asfloat(0x3F000000u);
-                r18 = r19 + math.asfloat(0x3F000000u);
-                r19 = GraphKernels.Smoothstep(r18, math.asfloat(0x3E4CCCCDu), math.asfloat(0x40D55556u));
+                r20 = r19 * math.asfloat(0x3F000000u);
+                r19 = r20 + math.asfloat(0x3F000000u);
+                r20 = GraphKernels.Smoothstep(r19, math.asfloat(0x3E4CCCCDu), math.asfloat(0x40D55556u));
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3CAAAAABu), nz * math.asfloat(0x3CAAAAABu), seed, 0xBFF24553u) * math.asfloat(0x3E4CCCCDu);
-                    r18 = n;
+                    r19 = n;
                 }
-                r20 = r18 + math.asfloat(0x3F000000u);
-                r18 = math.clamp(r20, math.asfloat(0x3D23D70Au), math.asfloat(0x3F75C28Fu));
-                r20 = math.clamp(r6, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
+                r21 = r19 + math.asfloat(0x3F000000u);
+                r19 = math.clamp(r21, math.asfloat(0x3D23D70Au), math.asfloat(0x3F75C28Fu));
+                r21 = math.clamp(r6, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
                 r6 = math.clamp(r7, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
                 {
                     float4 nx = r0, nz = r2;
@@ -1156,37 +1156,37 @@ namespace Engine.Scripts.WorldGen.Graph{
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3E124925u), nz * math.asfloat(0x3E124925u), seed, 0x917A6AE6u) * math.asfloat(0x3EAAAAABu);
                     r7 = n;
                 }
-                r21 = math.clamp(r16, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
+                r22 = math.clamp(r17, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3C2AAAABu), nz * math.asfloat(0x3C2AAAABu), seed, 0x0628FB72u) * math.asfloat(0x3D70F0F1u);
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3D2AAAABu), nz * math.asfloat(0x3D2AAAABu), seed, 0x7F82CDC0u) * math.asfloat(0x3D28A8A9u);
-                    r16 = n;
+                    r17 = n;
                 }
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3D4CCCCDu), nz * math.asfloat(0x3D4CCCCDu), seed, 0xE67F4092u) * math.asfloat(0x3F2AAAABu);
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3DCCCCCDu), nz * math.asfloat(0x3DCCCCCDu), seed, 0x790B945Du) * math.asfloat(0x3EAAAAABu);
-                    r22 = n;
+                    r23 = n;
                 }
-                r23 = r22 * math.asfloat(0x41000000u);
+                r24 = r23 * math.asfloat(0x41000000u);
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3D4CCCCDu), nz * math.asfloat(0x3D4CCCCDu), seed, 0x41E7E88Cu) * math.asfloat(0x3F2AAAABu);
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3DCCCCCDu), nz * math.asfloat(0x3DCCCCCDu), seed, 0x376D40BCu) * math.asfloat(0x3EAAAAABu);
-                    r22 = n;
+                    r23 = n;
                 }
-                r24 = r22 * math.asfloat(0x41000000u);
+                r25 = r23 * math.asfloat(0x41000000u);
                 {
-                    float4 nx = r0 + r23, nz = r2 + r24;
+                    float4 nx = r0 + r24, nz = r2 + r25;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3D000000u), nz * math.asfloat(0x3D000000u), seed, 0x98ED2501u) * math.asfloat(0x3F800000u);
-                    r22 = n;
+                    r23 = n;
                 }
-                r23 = math.clamp(r5, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
+                r24 = math.clamp(r5, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
@@ -1198,45 +1198,46 @@ namespace Engine.Scripts.WorldGen.Graph{
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3CAAAAABu), nz * math.asfloat(0x3CAAAAABu), seed, 0xA6EEF686u) * math.asfloat(0x3D072B02u);
-                    r24 = n;
+                    r25 = n;
                 }
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3C800000u), nz * math.asfloat(0x3C800000u), seed, 0x62813496u) * math.asfloat(0x40800000u);
-                    r25 = n;
+                    r26 = n;
                 }
-                r26 = math.clamp(r10, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
+                r27 = math.clamp(r10, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
                 {
                     float4 nx = r0, nz = r2;
                     float4 n = float4.zero;
                     n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3C800000u), nz * math.asfloat(0x3C800000u), seed, 0xCA4EF3D0u) * math.asfloat(0x41000000u);
                     r10 = n;
                 }
-                ((float4*)(r + 2432))[q] = r19;
-                ((float4*)(r + 2304))[q] = r18;
                 ((float4*)(r + 2560))[q] = r20;
+                ((float4*)(r + 2432))[q] = r19;
+                ((float4*)(r + 1792))[q] = r14;
+                ((float4*)(r + 2688))[q] = r21;
                 ((float4*)(r + 768))[q] = r6;
                 ((float4*)(r + 1024))[q] = r8;
                 ((float4*)(r + 896))[q] = r7;
-                ((float4*)(r + 2688))[q] = r21;
-                ((float4*)(r + 2048))[q] = r16;
                 ((float4*)(r + 2816))[q] = r22;
-                ((float4*)(r + 1152))[q] = r9;
+                ((float4*)(r + 2176))[q] = r17;
                 ((float4*)(r + 2944))[q] = r23;
+                ((float4*)(r + 1152))[q] = r9;
+                ((float4*)(r + 3072))[q] = r24;
                 ((float4*)(r + 512))[q] = r4;
                 ((float4*)(r + 640))[q] = r5;
-                ((float4*)(r + 3072))[q] = r24;
                 ((float4*)(r + 3200))[q] = r25;
                 ((float4*)(r + 3328))[q] = r26;
+                ((float4*)(r + 3456))[q] = r27;
                 ((float4*)(r + 1280))[q] = r10;
                 ((float4*)(r + 384))[q] = r3;
                 ((float4*)(r + 1408))[q] = r11;
                 ((float4*)(r + 1536))[q] = r12;
+                ((float4*)(r + 2048))[q] = r16;
                 ((float4*)(r + 1920))[q] = r15;
-                ((float4*)(r + 1792))[q] = r14;
                 ((float4*)(r + 1664))[q] = r13;
-                ((float4*)(r + 2176))[q] = r17;
+                ((float4*)(r + 2304))[q] = r18;
             }
         }
 

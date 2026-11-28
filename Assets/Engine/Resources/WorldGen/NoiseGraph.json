@@ -4470,6 +4470,7 @@
       "perColumn": true
     },
     "cave_density": "cave_density",
+    "cave_entrance": "cave_entrance",
     "continentalness": "continentalness_curve",
     "erosion": "erosion_value",
     "factor": "terrain_factor",

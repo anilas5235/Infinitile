@@ -246,13 +246,13 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The cave masks every 8 columns of the window, from a copy of the shipped graph with three report outputs
+        ///     The cave masks every 8 columns of the window, from a copy of the shipped graph with two report outputs (cave_entrance is shipped)
         ///     (the shipped graph does not output its masks; the copy runs on the interpreter).
         /// </summary>
         private static void MaskShares(StringBuilder s, CultureInfo inv){
             string json = ShippedNoiseGraph.LoadJson();
             const string outputs = "\"outputs\": {";
-            json = json.Replace(outputs, outputs + " \"cave_mask\": \"cave_mask_raise\", \"cave_entrance\": \"cave_entrance\", \"lava_mask\": \"lava_raise\",");
+            json = json.Replace(outputs, outputs + " \"cave_mask\": \"cave_mask_raise\", \"lava_mask\": \"lava_raise\",");
             GraphCompileResult compile = GraphCompiler.Compile(json, "cave-report.json");
             if (compile.Graph == null){
                 s.AppendLine($"Mask shares: the report copy of the graph does not compile ({compile.Errors.FirstOrDefault()}).");

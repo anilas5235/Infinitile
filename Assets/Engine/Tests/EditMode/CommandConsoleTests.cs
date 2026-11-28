@@ -341,9 +341,9 @@ namespace Engine.Tests.EditMode{
             string[] lines = console.Lines.Skip(1).Select(l => l.Text).ToArray();
             Assert.AreEqual(6, lines.Length);
             Assert.AreEqual("teleport <x> <y> <z>  ·  Moves the player to x y z.", lines[5]);
-            Assert.AreEqual("locate <target>  ·  Finds the nearest biome or river, or the highest peak nearby.", lines[3]);
+            Assert.AreEqual("locate <target>  ·  Finds the nearest biome, river or cave mouth, or the highest peak nearby.", lines[3]);
             Assert.AreEqual("help [command]  ·  Lists the commands, or shows how to use one.", lines[2]);
-            Assert.AreEqual("goto <target>  ·  Teleports to the nearest biome or river, or the highest peak nearby.", lines[1]);
+            Assert.AreEqual("goto <target>  ·  Teleports to the nearest biome, river or cave mouth, or the highest peak nearby.", lines[1]);
 
             console.Clear();
             console.Submit("help TP");

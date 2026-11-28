@@ -35,6 +35,9 @@ namespace Engine.Scripts.WorldGen.Biomes{
         /// <summary>The graph's <c>river</c> output (§9.2), 0 when the graph has none.</summary>
         public NativeArray<float> River;
 
+        /// <summary>The graph's <c>cave_entrance</c> output (§10.2), 0 when the graph has none.</summary>
+        public NativeArray<float> CaveEntrance;
+
         public void Dispose(){
             if (Biome.IsCreated) Biome.Dispose();
             if (Wet.IsCreated) Wet.Dispose();
@@ -43,6 +46,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
             if (Climate.IsCreated) Climate.Dispose();
             if (Substituted.IsCreated) Substituted.Dispose();
             if (River.IsCreated) River.Dispose();
+            if (CaveEntrance.IsCreated) CaveEntrance.Dispose();
         }
     }
 
@@ -77,7 +81,8 @@ namespace Engine.Scripts.WorldGen.Biomes{
                 Top = new NativeArray<short>(heights ? math.max(1, n) : 1, allocator),
                 Climate = new NativeArray<float>(climate ? math.max(1, n * BiomeBox.Parameters) : 1, allocator),
                 Substituted = new NativeArray<byte>(math.max(1, n), allocator),
-                River = new NativeArray<float>(math.max(1, n), allocator)
+                River = new NativeArray<float>(math.max(1, n), allocator),
+                CaveEntrance = new NativeArray<float>(math.max(1, n), allocator)
             };
             if (n == 0) return r;
             BiomeColumnJob job = new(){
@@ -95,11 +100,18 @@ namespace Engine.Scripts.WorldGen.Biomes{
                 Climate = r.Climate,
                 Substituted = r.Substituted,
                 River = r.River,
-                RiverSlot = graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 } river ? river.LatticeValue : -1
+                RiverSlot = Slot(graph, GraphOutputs.River),
+                CaveEntrance = r.CaveEntrance,
+                CaveEntranceSlot = Slot(graph, GraphOutputs.CaveEntrance)
             };
             int batches = (n + Batch - 1) / Batch;
             SlicedParallelFor.Schedule(job, batches, BatchesPerSlice).Complete();
             return r;
+        }
+
+        /// <summary>The lattice slot of an optional 2D output; −1 when the graph has none.</summary>
+        private static int Slot(CompiledNoiseGraph graph, string output){
+            return graph.Output(output) is{ BoundOnly: false, LatticeValue: >= 0 } o ? o.LatticeValue : -1;
         }
 
         /// <summary><see cref="Sample(CompiledNoiseGraph, in BiomeLayoutData, uint, NativeArray{float2}, bool, bool, Allocator, int)" /> for managed points.</summary>
@@ -116,11 +128,11 @@ namespace Engine.Scripts.WorldGen.Biomes{
             public uint Seed;
             public int WetnessY;
             public bool Heights, WithClimate;
-            public int RiverSlot;
+            public int RiverSlot, CaveEntranceSlot;
             [ReadOnly] public NativeArray<float2> Points;
 
             [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<byte> Biome, Wet, Substituted;
-            [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<float> Surface, Climate, River;
+            [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<float> Surface, Climate, River, CaveEntrance;
             [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<short> Top;
 
             public int Offset{ get; set; }
@@ -229,6 +241,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
                     Wet[start + i] = wet;
                     Surface[start + i] = surface;
                     River[start + i] = RiverSlot < 0 ? 0f : lattice[RiverSlot * Batch + i];
+                    CaveEntrance[start + i] = CaveEntranceSlot < 0 ? 0f : lattice[CaveEntranceSlot * Batch + i];
 
                     if (Heights){
                         // The top voxel: down from the window's top layer, as P4 interpolates between layers; above the

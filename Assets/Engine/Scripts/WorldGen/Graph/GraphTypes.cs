@@ -343,6 +343,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string CaveDensity = "cave_density";
 
         /// <summary>
+        ///     The cave entrance mask (§10.2, DEC-153), optional, 2D in 0…1: at 1 the caverns' band reaches the surface, so
+        ///     a hall can open to the sky. Read by <c>locate cave</c>.
+        /// </summary>
+        public const string CaveEntrance = "cave_entrance";
+
+        /// <summary>
         ///     How far preliminary_surface's bound may pass the graph's generation top (<see cref="TopSlideEnd" />):
         ///     half a block for the interval rules' margins (their sum over a chain of additions reaches a few
         ///     hundredths at this size).
