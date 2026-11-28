@@ -546,7 +546,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the lava pockets on cells 4 high; the terrain, the
-        ///     tunnels' a and b at their three regional sizes, the tunnel roughness and the noodles' a, b and toggle on
+        ///     tunnels' a and b at their two regional sizes (DEC-283), the tunnel roughness and the noodles' a, b and toggle on
         ///     cells 8 high (the third tunnel option of DEC-143, Minecraft's noodle cells); no cave marker in the terrain.
         /// </summary>
         [Test]
@@ -554,8 +554,8 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 }, heights,
-                "terrain 8, caverns 4, lava pockets 4, tunnels a and b small/medium/large 8, tunnel roughness 8, noodles a, b and toggle 8");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8 }, heights,
+                "terrain 8, caverns 4, lava pockets 4, tunnels a and b medium/large 8, tunnel roughness 8, noodles a, b and toggle 8");
             Assert.AreEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the terrain marker feeds no cave term");
         }
 

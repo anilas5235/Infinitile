@@ -933,6 +933,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 
 <h3 id="s10-2">10.2 Caverns</h3>
 <ul>
+  <li><strong>Built in V6a</strong> (DEC-266, DEC-269, DEC-270, DEC-273): the halls below are 1.44 × wider and 1.2 × taller (cavern 138 × 58, detail 41 × 17, warp 92 × 38 by up to 29 blocks), with two finer detail octaves (20 × 9 and 10 × 5) and a mild layering (<code>cave_hall</code> = hall_base + 0.13 − cave_layer², cave_layer simplex3 256 × 32). On land the band's top follows the terrain (<code>max(93, preliminary_surface − Δdown − 8)</code>), so massifs have halls too. No pillars. The start shape of v1 follows.</li>
   <li><strong>Shape:</strong> v1's halls (CAV-10, DEC-79): one simplex octave at wavelength 96 across and 48 up, sampled at a position that two warp noises (wavelength 64) shift by up to 20 blocks in x and z, plus a detail octave (wavelength 28 across and 14 up, amplitude 0.3) folded at its zero crossings (1 − 2|n| − 0.3). The noises are interpolated on cells 4 high; the fold, the band and the mask act per voxel (DEC-155).</li>
   <li><strong>Height band:</strong> y 4…90 (y 4…93 from H2: the band moves with the sea, AD-43). The threshold rises towards the top of the band and falls towards its floor, so caverns close off at the top and are widest just above the floor (DEC-75, DEC-76). In the graph this is a <code>y_gradient</code>.</li>
   <li><strong>Mask:</strong> a 2D noise lets caverns form on about 28 % of the area: the shipped threshold, 27.7 % measured in v1 (DEC-150). Its edge fades linearly over 0.1 of mask value, as v1's <code>FadeRaise</code> (DEC-67).</li>
@@ -948,6 +949,15 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
   <li><strong>Interpolation:</strong> interpolating the whole expression breaks thin tunnels into beads, because the trilinear interpolant of the V-shaped valley along the tunnel line is lowest at the cell corners. Measured offline (wavelength 64, 128³ blocks; design review of v1.1): radius 2.5 on cells 4 × 8 × 4 keeps 35 % of the carved voxels, in 134 pieces against 12; radius 4 keeps 67 %, in 46 pieces against 14; on cells 4 high, 59 % and 87 %. With a and b under separate markers and <code>abs</code> and <code>max</code> per voxel, radius 2.5 on cells 4 × 8 × 4 carves 104 % of the voxels in 14 pieces. V6a measures three options, and the owner picks (DEC-143, DEC-151): radius about 4 on cells 4 × 8 × 4; an own cave lattice with cells 4 high; a and b interpolated separately with <code>abs</code> and <code>max</code> per voxel.</li>
   <li><strong>Surface:</strong> tunnels have no cover and may break dry ground anywhere (DEC-77). They stop at water like every cave.</li>
   <li><strong>Passages</strong> (optional): the same form with a smaller radius under a mask. Off in the start graph.</li>
+  <li><strong>Built in V6a:</strong>
+    <ul class="tight">
+      <li>Option O3 (DEC-267): every tunnel and noodle term interpolates its two noises under their own markers on cells 8 high and folds them with <code>abs</code> and <code>max</code> per voxel. Radius 0.15 + 0.034 · a slow noise (wavelength 256) in noise units, rough walls by a third noise (wavelength 32 × 16, DEC-271).</li>
+      <li>Regional scale (DEC-271, DEC-283): <code>tunnel_region</code> (simplex2, wavelength 1024) gives each area medium tunnels (wavelength 64) or large ones (wavelength 128); the small system of DEC-274 is gone. Where <code>tunnel_region</code> lies low no tunnels run.</li>
+      <li>Cover (DEC-268): tunnels taper out 8 blocks under the caverns' roof; a slip mask (10.7 % of the land with the entrances) and the entrance mask lift that roof to 8 above the surface, so a few tunnels break the ground.</li>
+      <li>Noodles (DEC-271): Minecraft's thin passages, <code>max(1.5 · max(|a|, |b|) − 0.075, −10 · toggle)</code> with a and b at wavelength 48 and the toggle at 256 × 128, between y 4 and 384.</li>
+      <li>Cave regions (DEC-283): one more 2D noise, <code>cave_region</code> (simplex2, wavelength 512), splits the underground into tunnel land (value above 0.1…0.2: the tunnel systems), noodle land (below −0.4…−0.3: the noodles, where their toggle lies below its median) and quiet rock in between with halls only. Halls and lava pockets are everywhere.</li>
+    </ul>
+  </li>
 </ul>
 
 <h3 id="s10-4">10.4 Lava</h3>
@@ -1239,6 +1249,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
   <li>Tests: the carving rules of W2-CAV; tunnels stay passable; the tunnel cell test is exact; ores replace only their host. Ported: <code>CaveTests</code>, <code>CaveReportTests</code>.</li>
   <li>Measurements: three tunnel options for the owner to pick (DEC-143, DEC-151): radius about 4 on cells 4 × 8 × 4, an own cave lattice with cells 4 high, and a and b interpolated separately; the light job on lava chunks; the interval store; the cave report; mesh, collider and GPU pool (W2-PERF-03); the running budget.</li>
   <li>Gate: the owner picks the tunnel option and signs off in a world tour, the water walls included (DEC-140); the running budget at or below 10 ms.</li>
+  <li>Built (DEC-264…283, AD-56…60): halls, tunnels (O3), noodles and cave regions (§10.2, §10.3), the water barrier (DEC-272), obsidian (§10.4), deep slate, the Minecraft ore rows, rock deposits, large veins and geodes (§10.6), <code>locate cave</code>.</li>
 </ul>
 </div>
 
@@ -1330,7 +1341,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <!-- ============================================================ -->
 <div class="part" id="partC"><span>Part C</span> Decisions</div>
 
-<h2 id="s18">18 · Owner decisions (DEC-125…282)</h2>
+<h2 id="s18">18 · Owner decisions (DEC-125…283)</h2>
 <h3 id="s18-1">18.1 Design picks (DEC-125…138)</h3>
 <p>The owner picked these on 2026-11-21 from option questions with the agent's recommendation first. They are binding for v2. Six picks differ from the recommendation: DEC-125, 126, 128, 129, 134 and 137. Costs are estimates per chunk on the benchmark row; §2.4 has the current plan.</p>
 <table>
@@ -1564,8 +1575,8 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 </tbody>
 </table>
 
-<h3 id="s18-13">18.13 Picks in V6a (DEC-264…282)</h3>
-<p>Before the build on 2026-11-28 the owner answered three questions (DEC-264…266; DEC-266 not as recommended). During the build the owner picked the tunnel option and the cover (DEC-267, DEC-268), judged the halls in two tours (DEC-269, DEC-270), took points from the Minecraft cave and ore research (DEC-271, DEC-275…280) and chose the halls and the cave density from candidates side by side (DEC-273, DEC-274). The look check of the ores brought DEC-281 and DEC-282.</p>
+<h3 id="s18-13">18.13 Picks in V6a (DEC-264…283)</h3>
+<p>Before the build on 2026-11-28 the owner answered three questions (DEC-264…266; DEC-266 not as recommended). During the build the owner picked the tunnel option and the cover (DEC-267, DEC-268), judged the halls in two tours (DEC-269, DEC-270), took points from the Minecraft cave and ore research (DEC-271, DEC-275…280) and chose the halls and the cave density from candidates side by side (DEC-273, DEC-274). The look check of the ores brought DEC-281 and DEC-282; a second crowding round brought DEC-283.</p>
 <table>
 <thead><tr><th>DEC</th><th>Question</th><th>Options (recommendation first)</th><th>Owner's pick</th><th>Changes · where</th></tr></thead>
 <tbody>
@@ -1579,7 +1590,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <tr><td>DEC-271</td><td>What to take from the Minecraft cave research (note v6a-mc-cave-research.md) into V6a</td><td>Each point on its own, with candidates for the look</td><td><strong>Layered halls with finer detail, rough tunnels with a regional scale, the water barrier, dirt and gravel blobs, noodle passages, the deep slate layer with deep ores, Minecraft's ore distribution</strong></td><td>Built in V6a: §10.2…10.7. Clay waits for V6c (DEC-280).</td></tr>
 <tr><td>DEC-272</td><td>Water walls next to caves (DEC-140): about 2,440 per km² before the barrier</td><td>A barrier: no carving within <code>CaveWaterMargin</code> 4 under water-covered ground, and a sea rule that floods carved air the sea reaches within 4 and walls it with 4 of rock (recommended); count and accept</td><td><strong>The barrier</strong></td><td>Solid class 4 (flooded) is water; walls 2,440 → 0 per km² on the report. §10.1, §9.1</td></tr>
 <tr><td>DEC-273</td><td>Hall candidates A / B / C side by side in the tour (detail only / one layer, k 1 / layers, k 3)</td><td>B (recommended); A; C</td><td><strong>B, mild layering, everywhere</strong></td><td><code>cave_hall</code> = hall_base + 0.13 − cave_layer² (cave_layer simplex3 256 × 32), interpolated on cells 4 high. §10.2</td></tr>
-<tr><td>DEC-274</td><td>The owner: the underground has got too crowded, tunnels and noodles both kept</td><td>Fewer noodles and fewer small tunnels (both recommended); a lower tunnel radius; fewer halls</td><td><strong>Fewer noodles, fewer small tunnels</strong></td><td>Noodles only where their toggle lies below its 25 % quantile (−0.32), about a quarter of the underground; the small tunnels' wavelength 40 → 57 (× √2), which halves their count, with the cut scaled by 40 / 57 so they keep their width. §10.3</td></tr>
+<tr><td>DEC-274</td><td>The owner: the underground has got too crowded, tunnels and noodles both kept</td><td>Fewer noodles and fewer small tunnels (both recommended); a lower tunnel radius; fewer halls</td><td><strong>Fewer noodles, fewer small tunnels</strong></td><td>Noodles only where their toggle lies below its 25 % quantile (−0.32), about a quarter of the underground; the small tunnels' wavelength 40 → 57 (× √2), which halves their count, with the cut scaled by 40 / 57 so they keep their width. Replaced by DEC-283: no small tunnels, noodles by cave region. §10.3</td></tr>
 <tr><td>DEC-275</td><td>Which Minecraft ore each of ours follows, and how many (ore research Q1, Q2)</td><td>A fixed mapping onto Minecraft's rows, Minecraft's counts (recommended); half the counts; today's totals</td><td><strong>Earth-like Minecraft set</strong>: Coal = coal, IronBrown = iron, IronGreen → copper, new Lapis, Ruby takes redstone's row, Gold, Diamond, Emerald = the mountain emerald, Silver its own gold-like row; plus <strong>Tin, Sapphire and Rock salt</strong>; <strong>Minecraft's counts</strong></td><td>The ore list of §10.6 and new voxels (stone and deep slate variants). §10.6</td></tr>
 <tr><td>DEC-276</td><td>Ore shape, hosts and the gem ores (ore research Q3, Q5, Q6)</td><td>Minecraft blobs; stone + deposits + deep variants; a biome filter for the gems (all recommended)</td><td><strong>All as recommended</strong></td><td>Minecraft's blob (an ellipsoid chain) with its sizes; ores in stone and the deposits, the deep variant in deep slate and tuff. With the owner's mapping (DEC-275) the biome filter keeps emerald and sapphire in the Mountain, the extra gold band in the Badlands and rock salt in the Desert and Badlands; ruby follows redstone's row everywhere. §10.6</td></tr>
 <tr><td>DEC-277</td><td>Rock deposits by height (ore research Q4)</td><td>Minecraft's lower band plus a thin rate to the top for the faces (recommended); Minecraft's profile only; even 3…384</td><td><strong>Minecraft's profile only</strong> (not the recommendation)</td><td>Dense at y 64…124, rare at 128…192, none above; tuff below 64. §10.6</td></tr>
@@ -1588,6 +1599,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <tr><td>DEC-280</td><td>Disks under water and clay underground (ore research Q9, Q10)</td><td>Disks in V6b, clay with V6c's wet caves (both recommended)</td><td><strong>As recommended</strong></td><td>Not in V6a: disks go to V6b (river and ocean floors), clay blobs to V6c.</td></tr>
 <tr><td>DEC-281</td><td>The owner: the deep slate does not look good, the colour above all (it read teal), and its texture should differ from stone</td><td>Candidates on a sheet</td><td><strong>Neutral dark grey on the greystone tile with light and dark speckles</strong></td><td><code>make_tiles.py</code>: deep slate and its twelve ore variants on the greystone tile, hue neutral (saturation 0.04, value 0.54). §10.6</td></tr>
 <tr><td>DEC-282</td><td>The owner: lava lies against water (lava pockets under the seabed)</td><td>Replace that boundary with obsidian (owner); in the look check: the lava side first, then the water side (owner)</td><td><strong>Obsidian on the water side</strong>: the lava stays</td><td>New voxel <code>std:Obsidian</code>; the first P6 pass turns every water voxel with lava on one of its six sides into obsidian (AD-56). §10.4</td></tr>
+<tr><td>DEC-283</td><td>The owner after DEC-274: still too crowded; try no small tunnels and keep the noodles, or a better idea. In-game x-ray shots of four candidates (today; A no small tunnels; C cave regions; D cave regions with the noodle toggle)</td><td>D (recommended after the shots); C; A</td><td><strong>D: cave regions, sparser noodles</strong></td><td>No small tunnels; <code>cave_region</code> (simplex2, wavelength 512) splits the underground into tunnel land, noodle land with the toggle at its median (about half of it) and quiet rock with halls only. §10.3</td></tr>
 </tbody>
 </table>
 
