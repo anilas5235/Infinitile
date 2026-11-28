@@ -142,6 +142,7 @@ namespace Engine.Scripts.VoxelConfig{
             VoxelRegistry.ApplyToMaterial(materials.transparentMaterial, MeshLayer.Transparent);
             VoxelRegistry.ApplyToMaterial(materials.cutoutMaterial, MeshLayer.Transparent);
             VoxelRegistry.ApplyToMaterial(materials.foliageMaterial, MeshLayer.Foliage);
+            VoxelRegistry.SetTextureFilter(materials.textureFilter);
         }
 
         private void SetUpGenerationData(){

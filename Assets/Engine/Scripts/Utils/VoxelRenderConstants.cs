@@ -125,6 +125,9 @@ namespace Engine.Scripts.Utils{
         public static readonly int VoxelTexTintNameID = Shader.PropertyToID("_VoxelTexTint");
         public static readonly int VoxelTintMasksNameID = Shader.PropertyToID("_VoxelTintMasks");
 
+        // Texture lookup of the voxel shaders (VoxelRegistry.SetTextureFilter): x = 1 sharp texels, y = texels per tile
+        public static readonly int VoxelTexFilterNameID = Shader.PropertyToID("_VoxelTexFilter");
+
         // Sky material properties the horizon fog copies, so fogged terrain matches the sky behind it
         public static readonly int SkyHorizonColorNameID = Shader.PropertyToID("_HorizonColor");
         public static readonly int SkyZenithColorNameID = Shader.PropertyToID("_ZenithColor");

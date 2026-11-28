@@ -92,7 +92,7 @@
         // The texture sample; pixels below the cut-off are discarded.
         float4 sample_cutout(const Varyings IN)
         {
-            const float4 albedo = SAMPLE_TEXTURE2D_ARRAY(_Textures, sampler_Textures, IN.uv, get_tex_index(IN.packed));
+            const float4 albedo = SAMPLE_VOXEL_TEX(_Textures, sampler_Textures, IN.uv, get_tex_index(IN.packed));
             clip(albedo.a * get_surface_alpha(IN.packed) - _Cutoff);
             return albedo;
         }

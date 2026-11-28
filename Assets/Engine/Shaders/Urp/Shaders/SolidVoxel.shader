@@ -120,7 +120,7 @@
                 // --- Texture array sample ---
                 FragExtraData extra = unpack_frag_extra_data(IN.packed);
                 float2 uv = IN.uv;
-                float4 albedo = SAMPLE_TEXTURE2D_ARRAY(_Textures, sampler_Textures, uv, extra.texture_index);
+                float4 albedo = SAMPLE_VOXEL_TEX(_Textures, sampler_Textures, uv, extra.texture_index);
                 albedo.rgb = apply_texture_tint(albedo.rgb, IN.tint, IN.tintMask, uv);
 
                 // --- Ambient occlusion ---

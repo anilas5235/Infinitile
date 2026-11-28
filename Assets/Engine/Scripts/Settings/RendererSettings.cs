@@ -1,4 +1,5 @@
 ﻿using System;
+using Engine.Scripts.VoxelConfig.Registry;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -76,6 +77,15 @@ namespace Engine.Scripts.Settings{
 
         /// <summary>The shipped <see cref="faceShadeStrength" /> (owner's pick, 2026-11-18).</summary>
         public const float DefaultFaceShadeStrength = 0.65f;
+
+        /// <summary>
+        ///     How the voxel shaders look up the voxel textures and the tint masks (VoxelRegistry.SetTextureFilter),
+        ///     applied when the world loads. Sharp texels keep the crisp Kenney texels but blend their edges over one
+        ///     screen pixel, and trilinear plus anisotropic filtering stops the shimmer on ground seen at a grazing
+        ///     angle (owner's comparison, 2026-11-29).
+        /// </summary>
+        [Header("Textures")]
+        public VoxelTextureFilter textureFilter = new(VoxelTextureFilterMode.SharpTexels, 16);
 
         /// <summary>
         ///     GPU frustum culling of render pages. Off draws every page that holds points, for debugging and

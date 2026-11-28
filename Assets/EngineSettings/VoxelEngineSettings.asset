@@ -29,6 +29,9 @@ MonoBehaviour:
     horizonFog: 0
     fogSteepness: 3
     faceShadeStrength: 0.65
+    textureFilter:
+      mode: 2
+      anisoLevel: 16
     gpuCulling: 1
     shadows: 0
   Scheduler:
