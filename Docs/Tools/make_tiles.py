@@ -48,10 +48,7 @@ tiles['litter_top'] = recolour(load('grass_top'), GREEN, 26, .80, .58)
 tiles['dirt_litter'] = recolour(load('dirt_grass'), GREEN, 26, .80, .58)
 
 # --- Earth and stone ------------------------------------------------------------------------------------------------
-tiles['mud'] = recolour(load('dirt'), ALL, 24, .75, .52)
-tiles['sandstone'] = recolour(load('redstone'), ALL, 40, .50, 1.22)
-tiles['sandstone_sand'] = None  # placeholder slot, filled below
-del tiles['sandstone_sand']
+# Mud, sandstone and red sandstone: see "Loose ground revisited" below.
 
 
 SS = 4  # supersampling of the shape layers
@@ -426,19 +423,27 @@ def _scaled(im, col):
     return o
 
 
-# Gravel (owner pick R2: "gravel, not stone gravel"; Kenney gravel squares, ground towards the stone, pebbles close to
-# it so it blends with the other stones). Each square gets one of three tones (grey, brown-grey, beige moved towards
-# the stone, then 55 % of the way to the ground's own pebble tone). Replaces the Kenney gravel_stone (stone's colour).
-def gravel():
-    k = load('gravel_stone'); kp = k.convert('RGB').load(); field, top = (137, 164, 166), (161, 194, 196)
+# Gravel (owner picks R2 + V2: "gravel, not stone gravel", finer, "half dense as it looks less busy"; in game still a
+# bit busy, so G1 tones + 40 % fewer pebbles): the Kenney gravel squares at half size (the tile shrunk to 64 and laid
+# 2x2), ground towards the stone and 35 % of the way to the pebbles. Each kept square gets one of three tones (grey,
+# brown-grey, beige moved towards the stone, then 55 % of the way to the ground's own pebble tone, then half way to that
+# tone); 40 % of the squares are dropped. Replaces the Kenney gravel_stone (stone's colour).
+def gravel(calm=.5, keep=.6):
+    g = load('gravel_stone').convert('RGB'); n = g.width; field, top = (137, 164, 166), (161, 194, 196)
+    k = Image.new('RGB', (n, n)); half = g.resize((n // 2, n // 2), Image.NEAREST)
+    for a in (0, n // 2):
+        for b in (0, n // 2): k.paste(half, (a, b))
+    kp = k.load()
     lerp = lambda a, b, t: tuple(round(x + (y - x) * t) for x, y in zip(a, b))
     ground = tuple(round(v * .84) for v in lerp((104, 99, 92), field, .75)); own = tuple(round(v * 1.14) for v in ground)
     pal = [lerp(own, lerp(c, field, .45), .55) for c in ((148, 145, 140), (146, 130, 112), (176, 168, 153))]
-    rnd = random.Random(3); o = Image.new('RGBA', k.size); op = o.load()
+    ground = lerp(ground, own, .35); pal = [lerp(c, own, calm) for c in pal]
+    rnd = random.Random(3); kept = random.Random(11); o = Image.new('RGBA', k.size); op = o.load()
     for y in range(k.height):
         for x in range(k.width): op[x, y] = tuple(round(c * v / m) for c, v, m in zip(ground, kp[x, y], field)) + (255,)
     for pts in _components(k, field):
         c = rnd.choices(pal, (4, 3, 2))[0]
+        if kept.random() > keep: continue
         for x, y in pts: op[x, y] = tuple(min(255, round(cc * v / m)) for cc, v, m in zip(c, kp[x, y], top)) + (255,)
     return o
 
@@ -472,6 +477,38 @@ def sand():
 
 
 tiles['sand'] = sand()
+
+
+# Sandstone and red sandstone (owner picks 2026-11-28): one material with its own top, as Minecraft's sandstone (a
+# TopBottomSides voxel, not a DEC-203 combination). Side (pick SC2, 10 % grains): the Kenney stone squares at full
+# strength with a hint of the new sand's grains (its waves divided out), a little darker than the sand above (value
+# x.92, saturation x1.08 of the old sandstone tile and of the Kenney red sand stone). Top and bottom: smoother (squares
+# .30, grains .45) and 5 % lighter. The side's top edge shows the top as a bedding strip (pick S3): about 11 px, its
+# lower edge in flat 8-px steps of -3..+3 px (wrapping), softened by a 5-px fade.
+def sandstone(col, seed=4, h=11, fade=5):
+    import numpy as np
+    st = np.asarray(load('stone').convert('RGB')).astype(float); stone_r = (st / st.reshape(-1, 3).mean(0)).mean(2)
+    sd = np.asarray(tiles['sand'].convert('RGB')).astype(float); kb = np.asarray(load('sand').convert('RGB')).astype(float)
+    m = kb.reshape(-1, 3).mean(0); grain_r = (sd / (m + (kb - m) * .5)).mean(2)
+    img = lambda c, r: (np.array(c) * r[..., None]).clip(0, 255).round().astype(np.uint8)
+    side = img(col, stone_r * grain_r ** .10).astype(float)
+    top = img(tuple(min(255, round(c * 1.05)) for c in col), stone_r ** .30 * grain_r ** .45)
+    n = side.shape[0]; rnd = random.Random(seed); k = n // 8
+    hs = [h + rnd.choice((-3, -1, 0, 2, 3)) for _ in range(k)]
+    hs = [round((hs[i - 1] + 2 * hs[i] + hs[(i + 1) % k]) / 4) for i in range(k)]
+    rows = np.arange(n); t = top.astype(float)
+    for x in range(n):
+        w = np.clip((hs[x // 8] + fade - rows) / fade, 0, 1)[:, None]
+        side[:, x] = t[:, x] * w + side[:, x] * (1 - w)
+    as_img = lambda a: Image.fromarray(np.asarray(a).round().astype(np.uint8)).convert('RGBA')
+    return as_img(top), as_img(side)
+
+
+tiles['sandstone_top'], tiles['sandstone'] = sandstone((204, 181, 135))
+tiles['sandstone_red_top'], tiles['sandstone_red'] = sandstone((167, 85, 53))
+
+# Mud (owner pick U3, 2026-11-28): the old Kenney-dirt mud moved halfway to Minecraft's mud, a dark grey-brown.
+tiles['mud'] = _scaled(recolour(load('dirt'), ALL, 12, sat_abs=.22, val=1.0), (66, 56, 54))
 
 def spread_tones(im, k):
     """The tile's tones pushed k times further from its mean colour (k > 1: shapes read clearer, k < 1: calmer)."""
