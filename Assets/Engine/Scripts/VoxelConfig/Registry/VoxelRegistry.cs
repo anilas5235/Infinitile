@@ -308,6 +308,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             _foliageTexRegistry.PrepareArray();
             _quadRegistry.PrepareArray();
             PrepareTintMasks();
+            SetTextureFilter(DefaultTextureFilter);
         }
 
         private void PrepareTintMasks(){
@@ -483,7 +484,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// <summary>
         ///     Sets how the voxel shaders look up the voxel textures and the tint masks: the arrays' sampler (point, or
         ///     trilinear with <see cref="VoxelTextureFilter.AnisoLevel" />) and the sharp texel lookup
-        ///     (<c>_VoxelTexFilter</c>). Takes effect at once; call after the registry is finalized.
+        ///     (<c>_VoxelTexFilter</c>). Takes effect at once; finalizing the registry sets <see cref="DefaultTextureFilter" />.
         /// </summary>
         public void SetTextureFilter(VoxelTextureFilter filter){
             bool filtered = filter.Mode != VoxelTextureFilterMode.Point;
@@ -502,8 +503,14 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             TextureFilter = filter;
         }
 
-        /// <summary>The filter last set with <see cref="SetTextureFilter" /> (point until then).</summary>
+        /// <summary>The filter last set with <see cref="SetTextureFilter" /> (<see cref="DefaultTextureFilter" /> once finalized).</summary>
         public VoxelTextureFilter TextureFilter{ get; private set; }
+
+        /// <summary>
+        ///     The voxel texture lookup set when the registry is finalized: sharp texels with trilinear and 16x
+        ///     anisotropic filtering (owner pick 2026-11-29: crisp texels up close, no shimmer in the distance).
+        /// </summary>
+        public static readonly VoxelTextureFilter DefaultTextureFilter = new(VoxelTextureFilterMode.SharpTexels, 16);
 
         private Texture2DArray GetTextureArray(MeshLayer meshLayer){
             return meshLayer switch{
