@@ -427,8 +427,10 @@ def _scaled(im, col):
 # bit busy, so G1 tones + 40 % fewer pebbles): the Kenney gravel squares at half size (the tile shrunk to 64 and laid
 # 2x2), ground towards the stone and 35 % of the way to the pebbles. Each kept square gets one of three tones (grey,
 # brown-grey, beige moved towards the stone, then 55 % of the way to the ground's own pebble tone, then half way to that
-# tone); 40 % of the squares are dropped. Replaces the Kenney gravel_stone (stone's colour).
-def gravel(calm=.5, keep=.6):
+# tone); 40 % of the squares are dropped and leave plain ground. The pebbles' shadow edges (Kenney pixels darker than
+# the field) are a shade of the ground at half Kenney's depth, so the pebbles do not pop (owner pick C). Replaces the
+# Kenney gravel_stone (stone's colour).
+def gravel(calm=.5, keep=.6, shadow=.5):
     g = load('gravel_stone').convert('RGB'); n = g.width; field, top = (137, 164, 166), (161, 194, 196)
     k = Image.new('RGB', (n, n)); half = g.resize((n // 2, n // 2), Image.NEAREST)
     for a in (0, n // 2):
@@ -443,8 +445,13 @@ def gravel(calm=.5, keep=.6):
         for x in range(k.width): op[x, y] = tuple(round(c * v / m) for c, v, m in zip(ground, kp[x, y], field)) + (255,)
     for pts in _components(k, field):
         c = rnd.choices(pal, (4, 3, 2))[0]
-        if kept.random() > keep: continue
-        for x, y in pts: op[x, y] = tuple(min(255, round(cc * v / m)) for cc, v, m in zip(c, kp[x, y], top)) + (255,)
+        if kept.random() > keep:
+            for x, y in pts: op[x, y] = ground + (255,)
+            continue
+        for x, y in pts:
+            if sum(kp[x, y]) < sum(field):
+                op[x, y] = tuple(round(gc * (1 - (1 - v / m) * shadow)) for gc, v, m in zip(ground, kp[x, y], field)) + (255,)
+            else: op[x, y] = tuple(min(255, round(cc * v / m)) for cc, v, m in zip(c, kp[x, y], top)) + (255,)
     return o
 
 
