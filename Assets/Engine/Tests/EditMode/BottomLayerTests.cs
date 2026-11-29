@@ -10,6 +10,7 @@ using Voxel = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 
 namespace Engine.Tests.EditMode{
     /// <summary>The bedrock floor: always at y 0, ragged at y 1 and y 2, nothing above; the Bedrock asset.</summary>
+    [Category(TestTiers.Smoke)]
     public class BottomLayerTests{
         private const ushort Bedrock = TestFixtures.VoxelTypeCount;
 

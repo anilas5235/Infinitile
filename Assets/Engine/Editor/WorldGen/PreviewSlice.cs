@@ -9,6 +9,7 @@ using Unity.Mathematics;
 using UnityEngine;
 using Object = UnityEngine.Object;
 using VoxelSo = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
+using VoxelCategory = Engine.Scripts.VoxelConfig.Data.Voxel.VoxelCategory;
 using VoxelBiomeTint = Engine.Scripts.VoxelConfig.Data.Voxel.VoxelBiomeTint;
 
 namespace Engine.Editor.WorldGen{
@@ -16,7 +17,8 @@ namespace Engine.Editor.WorldGen{
     ///     Cross-section of the preview: the final voxels of a vertical slice from <see cref="WorldGenApi.SampleSlice" />
     ///     (the passes the chunk job runs), coloured with the average colour of each voxel's side texture. Air above
     ///     the surface before carving is sky, air below it is cave. Block ids come from a local id table, since the
-    ///     preview has no voxel registry; the table persists, so ids stay stable between builds.
+    ///     preview has no voxel registry; the table persists, so ids stay stable between builds. <see cref="RockOnly" />
+    ///     (V6g G1) shows the rock voxels (category Stone) in false colours and greys out everything else.
     /// </summary>
     internal sealed class PreviewSlice : IDisposable{
         private static readonly Color32 Sky = new(58, 66, 84, 255);
@@ -47,6 +49,26 @@ namespace Engine.Editor.WorldGen{
         public int Carved { get; private set; }
 
         public Texture2D Texture => _texture;
+
+        /// <summary>The rock voxels of the slice in rock mode, with their false colour and count, most common first.</summary>
+        public IReadOnlyList<(string name, Color32 color, int count)> RockLegend => _rockLegend;
+
+        private readonly List<(string name, Color32 color, int count)> _rockLegend = new();
+        private bool _rockOnly;
+        private static readonly Color32 NotRock = new(70, 70, 70, 255);
+
+        /// <summary>
+        ///     Rock mode: every rock voxel (category <see cref="VoxelCategory.Stone" />) in a false colour from its name, soil,
+        ///     flora and liquids in one grey, air as before. Recolours the last result at once; no new sample.
+        /// </summary>
+        public bool RockOnly{
+            get => _rockOnly;
+            set{
+                if (_rockOnly == value) return;
+                _rockOnly = value;
+                if (HasResult) Paint();
+            }
+        }
 
         /// <summary>
         ///     Builds a config with local block ids from <paramref name="asset" /> and schedules the slice of
@@ -93,9 +115,14 @@ namespace Engine.Editor.WorldGen{
             _voxels = _jobVoxels.ToArray();
             _heights = _jobHeights.ToArray();
             DisposeJobData(false);
+            Paint();
+            HasResult = true;
+        }
 
+        private void Paint(){
             Color32[] palette = new Color32[_ids.Count];
-            for (int id = 1; id < palette.Length; id++) palette[id] = ColorOf(_ids.Voxel((ushort)id));
+            for (int id = 1; id < palette.Length; id++) palette[id] = _rockOnly ? RockColorOf(_ids.Voxel((ushort)id)) : ColorOf(_ids.Voxel((ushort)id));
+            int[] counts = new int[palette.Length];
             ushort lava = _config.Caves.LavaVoxel;
 
             int rows = YMax - YMin + 1;
@@ -107,6 +134,7 @@ namespace Engine.Editor.WorldGen{
                 ushort v = _voxels[index];
                 bool below = YMin + r <= _heights[i];
                 if (below && (v == 0 || lava != 0 && v == lava)) carved++;
+                if (v < counts.Length) counts[v]++;
                 pixels[index] = v == 0 ? below ? Cave : Sky : v < palette.Length ? palette[v] : Unknown;
             }
 
@@ -123,7 +151,28 @@ namespace Engine.Editor.WorldGen{
 
             _texture.SetPixels32(pixels);
             _texture.Apply(false);
-            HasResult = true;
+
+            _rockLegend.Clear();
+            if (!_rockOnly) return;
+            for (int id = 1; id < counts.Length; id++){
+                VoxelSo voxel = _ids.Voxel((ushort)id);
+                if (counts[id] > 0 && IsRock(voxel)) _rockLegend.Add((voxel.name, palette[id], counts[id]));
+            }
+
+            _rockLegend.Sort((a, b) => b.count.CompareTo(a.count));
+        }
+
+        private static bool IsRock(VoxelSo voxel){
+            return voxel && voxel.category == VoxelCategory.Stone;
+        }
+
+        /// <summary>A rock voxel's false colour: a hue from its name (stable between builds and seeds), others grey.</summary>
+        private static Color32 RockColorOf(VoxelSo voxel){
+            if (!IsRock(voxel)) return voxel ? NotRock : Unknown;
+            uint h = 2166136261u;
+            foreach (char ch in voxel.name) h = (h ^ ch) * 16777619u;
+            float hue = (h % 1000u) / 1000f, value = 0.65f + (h / 1000u % 4u) * 0.1f;
+            return Color.HSVToRGB(hue, 0.7f, value);
         }
 
         /// <summary>Voxel asset (null = air) and surface height of sample <paramref name="i" /> at height <paramref name="y" />.</summary>

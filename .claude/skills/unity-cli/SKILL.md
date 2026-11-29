@@ -51,7 +51,13 @@ restart as a routine step, and never close an Editor the owner is working in. Te
 1. **Unity Hub must run first.** Without it, the Editor sits in "Package Manager (busy for N:NN)…" after a domain
    reload: `IPCStream (hubIPCService) … Timed out` in Editor.log, and the window title says busy. Check it:
    `Get-Process "Unity Hub"`. Start it: `& "C:\Program Files\Unity Hub\Unity Hub.exe" --headless`.
-2. Open: `unity open "<worktree>" --editor-version 6000.3.28f1 --until-ready --args "-logFile <worktree>/Logs/editor.log"`.
+2. Open (PowerShell, Windows path):
+   `unity open "N:\…\<worktree>" --editor-version 6000.3.28f1 --until-ready --args "-logFile N:\…\<worktree>\Logs\editor.log"`.
+   From Git Bash, the log path must be a Windows path too. Unity gets `-logFile` inside one `--args` string,
+   so an MSYS path (`/n/…`, `$(pwd)`) reaches it unconverted and it shows "File access error: unable to open
+   the specified log file". Build it with cygpath and keep MSYS conversion off:
+   `MSYS_NO_PATHCONV=1 unity open "$(cygpath -w "$W")" --editor-version 6000.3.28f1 --until-ready --args "-logFile $(cygpath -w "$W")\Logs\editor.log"`
+   (`W` = your worktree; a literal `N:/…/Logs/editor.log` also works, tested 2026-11-29).
    The first start compiles (about 1.5–2 min). The own `-logFile` keeps your log apart when a second Editor is open
    (otherwise both write `%LOCALAPPDATA%\Unity\Editor\Editor.log`). A worktree that is not in the Hub list gives a warning but opens.
 3. Wait until it is ready, **5 min at most**. `--until-ready` can return while imports still run, so loop on an
@@ -159,7 +165,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/wat
   RESPONDING, HUB and failure lines trip.
 - It exits 0 with **DONE** when the log says `Run finished` or the test status file says completed, so it
   doubles as the end signal of an async run.
-- The log checks need the Editor's own log. Open with `--args "-logFile <worktree>/Logs/editor.log"` (step 2).
+- The log checks need the Editor's own log. Open with `--args "-logFile <worktree>\Logs\editor.log"` as a
+  Windows path (step 2; from Git Bash use `cygpath -w`). Pass the same file to the watchdog as `-LogFile`.
   With the shared `%LOCALAPPDATA%\Unity\Editor\Editor.log` it uses the file only if your Editor started it. Otherwise it says
   "log checks off, CPU only", and STALL, DEAD, NOT RESPONDING and HUB still work.
 - Exit codes: 0 DONE, 1 STALL, 2 DEAD, 3 NOT RESPONDING, 4 COMPILE ERROR, 5 SAFE MODE, 6 CRASH, 7 HUB,
@@ -184,6 +191,7 @@ your own wait loop too. A tripped run is a failed run until you have shown other
 | COMPILE ERROR, `error CS…` | your code | Fix it, then Refresh + recompile |
 | SAFE MODE | compile errors at Editor start | Fix the code from a shell (no Editor commands work), then restart |
 | Every ScriptableObject is null after opening a copied Library | Library copy | The Library copy recipe below |
+| Dialog "File access error: unable to open the specified log file" at start, `unity open` never returns | a bad `-logFile` path, usually an MSYS path (`/n/…`) from Git Bash | Close the dialog, stop the orphaned `unity open` process, reopen with a Windows log path (step 2) |
 
 ## Library copy: every ScriptableObject loads as null
 

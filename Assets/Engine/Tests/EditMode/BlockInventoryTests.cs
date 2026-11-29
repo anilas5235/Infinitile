@@ -16,6 +16,7 @@ namespace Engine.Tests.EditMode{
     ///     "Fill hotbar", the save by block name; every shipped voxel has an inventory category, and the torch is the
     ///     Light block.
     /// </summary>
+    [Category(TestTiers.Smoke)]
     public class BlockInventoryTests{
         private static readonly Dictionary<string, ushort> Ids = new(){ { "std:Grass", 2 }, { "std:Stone", 5 }, { "std:Glass", 9 } };
 

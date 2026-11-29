@@ -555,5 +555,30 @@ namespace Engine.Scripts.WorldGen.Graph{
             counters = c[0];
             return values.ToArray();
         }
+
+        /// <summary>
+        ///     The point program (AD-61, AD-89, <see cref="GraphPoints" />): the lattice outputs <paramref name="outputs" />
+        ///     at lattice-snapped <paramref name="points" />, [point][k], equal to the chunk's lattice values there. Throws
+        ///     for a point off the lattice or a name that is not a lattice output.
+        /// </summary>
+        public static float[] SamplePoints(CompiledNoiseGraph graph, uint seed, int2[] points, string[] outputs, out GraphWorkCounters counters){
+            using NativeArray<int2> p = new(points, Allocator.TempJob);
+            using NativeArray<float> values = SamplePoints(graph, seed, p, outputs, out counters, Allocator.TempJob);
+            return values.ToArray();
+        }
+
+        /// <summary><see cref="SamplePoints(CompiledNoiseGraph, uint, int2[], string[], out GraphWorkCounters)" /> on native points; the caller disposes the values.</summary>
+        public static NativeArray<float> SamplePoints(CompiledNoiseGraph graph, uint seed, NativeArray<int2> points, string[] outputs, out GraphWorkCounters counters,
+            Allocator allocator){
+            for (int i = 0; i < points.Length; i++)
+                if (!GraphPoints.IsSnapped(points[i]))
+                    throw new ArgumentException($"Point {points[i]} is off the lattice; snap it with GraphPoints.Snap.");
+            using NativeArray<int> slots = new(GraphPoints.Slots(graph, outputs), Allocator.TempJob);
+            NativeArray<float> values = new(math.max(1, points.Length * outputs.Length), allocator);
+            using NativeArray<GraphWorkCounters> c = new(1, Allocator.TempJob);
+            new GraphPointJob{ Graph = graph.Data, Seed = seed, Points = points, Slots = slots, Values = values, Counters = c }.Run();
+            counters = c[0];
+            return values;
+        }
     }
 }

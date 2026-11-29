@@ -404,6 +404,8 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
+        [Category(PlayModeTestTiers.Gate)]
+        [Explicit(PlayModeTestTiers.GateReason)]
         [Timeout(600000)]
         public IEnumerator CullingOnVsOff_AtFixedViewpoint_ReducesVisiblePagesAndGpuTime(){
             // Performance comparison: same viewpoint, culling on and off, in a world with a larger draw

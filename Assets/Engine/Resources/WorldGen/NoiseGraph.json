@@ -4544,6 +4544,62 @@
       "octaves": 4,
       "wavelength": 1882
     },
+    "geology_fault": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 2,
+      "wavelength": 1500
+    },
+    "geology_fault_region": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 4000
+    },
+    "geology_province_a": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 2,
+      "wavelength": 3000
+    },
+    "geology_province_b": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 2,
+      "wavelength": 3000
+    },
+    "geology_province_edge_a": {
+      "amplitude": 0.05,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 96
+    },
+    "geology_province_edge_b": {
+      "amplitude": 0.05,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 96
+    },
+    "geology_rock_age": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 2000
+    },
     "ground_mix": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4796,6 +4852,28 @@
     "continentalness": "continentalness_curve",
     "erosion": "erosion_value",
     "factor": "terrain_factor",
+    "fault_field": {
+      "node": {
+        "in": {
+          "noise": "geology_fault",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": 2549,
+        "z": 3187
+      }
+    },
+    "fault_region": {
+      "node": {
+        "from": 0.54,
+        "in": {
+          "noise": "geology_fault_region",
+          "op": "fbm"
+        },
+        "op": "smoothstep",
+        "to": 0.69
+      }
+    },
     "ground_mix": {
       "node": {
         "noise": "ground_mix",
@@ -4838,8 +4916,65 @@
       "perColumn": true
     },
     "preliminary_surface": "preliminary_surface",
+    "province_a": {
+      "node": {
+        "a": {
+          "in": {
+            "noise": "geology_province_a",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": 1709,
+          "z": -2371
+        },
+        "b": {
+          "in": {
+            "noise": "geology_province_edge_a",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": 1709,
+          "z": -2371
+        },
+        "op": "add"
+      }
+    },
+    "province_b": {
+      "node": {
+        "a": {
+          "in": {
+            "noise": "geology_province_b",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": -3307,
+          "z": 1453
+        },
+        "b": {
+          "in": {
+            "noise": "geology_province_edge_b",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": -3307,
+          "z": 1453
+        },
+        "op": "add"
+      }
+    },
     "pv": "peaks_valleys",
     "river": "river_value",
+    "rock_age": {
+      "node": {
+        "in": {
+          "noise": "geology_rock_age",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": -1871,
+        "z": -2903
+      }
+    },
     "rock_mix": {
       "node": {
         "noise": "rock_mix",
@@ -4854,6 +4989,7 @@
       },
       "perColumn": true
     },
+    "strata_datum_source": "terrain_offset",
     "strata_shift": {
       "node": {
         "noise": "strata_shift",
