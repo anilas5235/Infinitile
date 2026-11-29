@@ -34,6 +34,10 @@ Tool skills cover the rest; this skill doesn't repeat them:
 - **Hand the names over.** Once the names are fixed, write them into a note in the shared notes folder (see
   `worldgen-v2-2026-11-21/v6g-strata-voxel-names.md`) so the phase session can wire placement. Placement (biomes,
   host classes, densities) is the phase session's job, not yours.
+- **Keep the spec in step.** If the picks change the spec's voxel list (other names, more voxels than planned, a new
+  voxel instead of reusing one), add DEC entries in the voxel PR, or name each change in the hand-over note for the
+  phase session. PR #102 turned one FossilLimestone into 12 fossils and gave Chalk and Kaolin voxels of their own,
+  and `WorldGenV2Spec.html` was left saying otherwise.
 - **Editor time is shared.** Do all file-level work (tiles, sheets, assets, YAML) without an Editor, then ask for a
   slot through the Editor queue for the test wall and the tests. Hand the Editor back closed.
 
@@ -62,6 +66,11 @@ derived from it. Never use Minecraft, Faithful or CC BY-SA packs.
   structure (Chalk = the SandStone layering in white) or a tinted base (Kaolin = rose-white), never by dots.
   Always check a new white against every white we have: calcite, gypsum, white terracotta, marble, diorite, chalk,
   kaolin, snow.
+- **Measure look-alikes; don't only judge them by eye.** `compare_tiles.py <root> --similar <new tiles>` lists the
+  closest existing tiles by mean-colour ΔE. Do it for every family (reds and browns too, not only whites). Under ~5,
+  two blocks read as the same at play distance (Chalk/Calcite 2.9, Kaolin/TerracottaWhite 4.5). Laterite at 8.4
+  still almost vanished next to TerracottaBrown. Put the closest ones on the review sheet. List every pair under ~5
+  in the PR body as a placement note.
 - **Mottles** are low contrast and evenly spread. **Fossils** are big enough to read: one big or three medium per
   block, never mixed on one voxel.
 - **No repeats along visible axes.** A tile that shows a grid or diagonal lines when tiled 3×3 is a defect. Place
@@ -82,7 +91,9 @@ python .claude/skills/new-voxel/compare_tiles.py . "$SCRATCH/tiles"   # exit 1 i
 
 It must reproduce every committed tile pixel for pixel. The four opaque `leaves_*` tiles are generated but not
 shipped. Useful helpers: `recolour`, `tone`, `spread_tones`, `speckle(even=True)`, `inner_shapes`, `flat_shapes`,
-`spread`, `ore_on`, `sandstone`, `cobble`. Read their docstrings before you write new ones.
+`spread`, `ore_on`, `sandstone`, `cobble`. Read their docstrings before you write new ones. In new helpers, downscale
+supersampled layers with `Image.BOX`. `speckle()` uses LANCZOS, which leaves a light ring (~+10 levels) around small
+low-contrast specks. Don't change `speckle()` itself: that would change committed tiles.
 
 **Candidates:** copy `candidates_template.py` into your notes folder. It runs make_tiles.py's helpers and writes
 `<tile>_<code>.png` options. Only the pick goes into make_tiles.py, drawn with the same calls and seeds so it matches
@@ -120,6 +131,11 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
 
 - **Sheets:** `Docs/Tools/voxel_review_sheet.py <root> <out> [<candidate dir>] [--batch <name>] [--pick k=tile,…] [--options]`.
   Add your batch's sections as a new `--batch` value; master's copy may not have `--batch` until PR #102 merges.
+  Name candidates `<tile>_<code>` so `--pick` needs no code change.
+  - Old batches must still print the same sheets: run the old command (with its old flags or default) before and
+    after your edit, and diff the PNGs.
+  - No row may be wider than the sheet (the V6g family sheet cut off its last three blocks). Size the width to the
+    widest row.
   Each sheet shows every new tile as a patch or layer **inside its neighbour/host block** (the Kenney original), at
   1× (128 px), at 32/16/8 px (box-filtered like the mipmaps, ~30/60/120 blocks away), in day light and in cave light
   (×0.45), plus a 3×3 tiling for repeats.
@@ -136,7 +152,9 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
 
 ## 4. Tests that guard voxels
 
-Run them with the `unity-tests` skill: EditMode + PlayMode before "ready for owner review".
+Run them with the `unity-tests` skill. Before "ready for owner review", merge origin/master into the branch first,
+then run the **full** EditMode and PlayMode tiers. A filtered set doesn't count; PR #102's 142/142 was a filtered run
+on a branch behind master.
 
 | Test | Breaks when | Fix |
 |---|---|---|
@@ -147,10 +165,13 @@ Run them with the `unity-tests` skill: EditMode + PlayMode before "ready for own
 | `DataImporterTests.ShippedWorldGenSettings_*`, `FloraFixture` | a voxel is wired into biomes or flora | phase session's job; keep them green if you touch them |
 
 **When the PointBuildTests hash changes:** the test hashes the GPU points of the first 63 base voxels
-(`RecordedBaseCount`), texture ids included. Appended voxels with new tiles leave it **unchanged**. It changes when
+(`RecordedBaseCount`), texture ids included. Appended voxels with new tiles leave it **unchanged** (PR #102: 20 new
+tiles, 7/7 green). A new voxel that reuses an existing tile adds no texture id at all. It changes when
 you give an existing voxel a different tile file or texture slot, or when an earlier voxel is removed, which shifts
 the base ids (PR #96: sandstone tops, new gravel/sand/terracotta tiles; DEC-203). Redrawing an existing tile's pixels
-in place doesn't change it (PR #103: hash unchanged). If it fails, check which of these you did before re-recording.
+in place doesn't change it (PR #103: hash unchanged). **Run the test before you write "hash re-recorded" in a PR.**
+PR #102's checklist claimed a re-record that was never needed. If it fails, check which of these you did before
+re-recording.
 
 ## 5. Gotchas
 
@@ -165,6 +186,11 @@ in place doesn't change it (PR #103: hash unchanged). If it fails, check which o
 - **RGBA `getbbox`.** `ImageChops.difference(a, b).getbbox()` on RGBA images checks alpha only, so opaque tiles always
   compare "equal". Convert to RGB first (`compare_tiles.py` does).
 - **Unity rewrites `.mat` files** (line endings) when the worktree switches. Don't commit them; `git checkout -- <mats>`.
+- **Older voxel assets lack newer fields.** Assets such as Calcite.asset predate `alphaCutout`, `biomeTint` and
+  `biomeTintMask`, and copies inherit that. Unity adds the fields with defaults the next time it saves an asset.
+  That's harmless. Commit it for your own new assets, but never commit that re-serialisation for unrelated ones.
+- **Line endings:** the repo relies on `core.autocrlf` (`.gitattributes` covers only `*.sh`). Before you commit, check
+  that `git ls-files --eol <new files>` shows `i/lf` for every new text file (.asset, .meta, .py, .md).
 - **Run `unity cmd eval` from Bash**, not PowerShell (PowerShell drops the inner double quotes). Keep evals short
   (5 s limit).
 - `Standard.asset` (older notes say `Standart.asset`) has two lists: `voxel:` and `biomes:`. Voxels go in the first.
