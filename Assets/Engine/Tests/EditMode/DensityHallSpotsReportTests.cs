@@ -115,11 +115,13 @@ namespace Engine.Tests.EditMode{
         [Timeout(3600000)]
         public void HallSpots_Report(){
             string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
-            const string output = "\"cave_density\": \"caverns\"";
+            const string output = "\"cave_density\": \"cave_density\"";
             Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the report");
             // The term to look at: the halls (caverns), or another cave node named in Temp/hall-term.txt (tunnels, noodles, …).
             string term = File.Exists("Temp/hall-term.txt") ? File.ReadAllText("Temp/hall-term.txt").Trim() : "caverns";
-            json = json.Replace(output, $"\"cave_density\": \"{term}\", \"cave_mask\": \"cave_mask_raise\"");
+            // The halls have no mask since V6a2 step 2 (the density cover, §10.13); an older graph names it.
+            bool masked = json.Contains("\"cave_mask_raise\":");
+            json = json.Replace(output, $"\"cave_density\": \"{term}\"" + (masked ? ", \"cave_mask\": \"cave_mask_raise\"" : ""));
             GraphCompileResult compile = GraphCompiler.Compile(json, "hall-spots.json");
             Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
             using CompiledNoiseGraph graph = compile.Graph;
@@ -136,11 +138,11 @@ namespace Engine.Tests.EditMode{
                 points.Add(centre + new float2(x, z));
             float2[] p = points.ToArray();
             float[] values = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, p, out _);
-            GraphOutputInfo mask = graph.Outputs.First(o => o.Name == "cave_mask");
+            GraphOutputInfo mask = graph.Outputs.FirstOrDefault(o => o.Name == "cave_mask");
             GraphOutputInfo surface = graph.Outputs.First(o => o.Name == GraphOutputs.PreliminarySurface);
             int best = -1;
             for (int k = 0; k < p.Length; k++){
-                if (values[mask.LatticeValue * p.Length + k] > 0.05f || values[surface.LatticeValue * p.Length + k] < 135f) continue;
+                if ((mask != null && values[mask.LatticeValue * p.Length + k] > 0.05f) || values[surface.LatticeValue * p.Length + k] < 135f) continue;
                 if (best < 0 || math.lengthsq(p[k] - centre) < math.lengthsq(p[best] - centre)) best = k;
             }
 
