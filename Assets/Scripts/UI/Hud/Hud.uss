@@ -1010,11 +1010,14 @@
 
 /* Settings page */
 
+/* Left-anchored like the main page; the right edge keeps 40px off the screen edge on narrow screens
+   (4:3 is about 1663px wide at the 1920x1080 reference, match 0.5), 1520px at most. */
 .card {
     position: absolute;
     left: 180px;
     top: 130px;
-    width: 1520px;
+    right: 40px;
+    max-width: 1520px;
     padding: 22px 28px 30px 28px;
     border-width: 2px;
     border-bottom-width: 10px;
@@ -1113,6 +1116,11 @@
 
 .tiles {
     flex-direction: row;
+}
+
+/* The video column is the one that shrinks; below 5:4 its tiles wrap instead of leaving the card. */
+.card__col--right .tiles {
+    flex-wrap: wrap;
 }
 
 .tiles:disabled {

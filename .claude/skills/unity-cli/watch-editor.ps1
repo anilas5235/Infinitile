@@ -1,0 +1,247 @@
+<#
+.SYNOPSIS
+  Fail-fast watchdog for one Unity Editor. Read-only: it sends no command to the Editor.
+
+.DESCRIPTION
+  Every -IntervalSeconds it checks the Editor process of -Worktree (or -EditorPid):
+    alive, Responding, CPU time of the Editor and its import workers, growth of its log,
+    the window title, Unity Hub, Temp\pipeline_test_status.json, and new log lines that
+    match known failure signatures.
+  It exits as soon as one check trips, with ONE line "WATCH <REASON>: <detail>" and a
+  non-zero code. Exit 0 means DONE (a test run finished, or -MaxMinutes ran out).
+
+  -Mode run    (default) work is expected (tests, imports, recompiles, eval loops):
+               STALL trips when the log does not grow AND CPU stays near idle for -StallSeconds.
+  -Mode health no work is expected (an idle Editor, a Play session between shots):
+               only DEAD, NOT RESPONDING, HUB and failure lines trip.
+
+  Exit codes: 0 DONE, 1 STALL, 2 DEAD, 3 NOT RESPONDING, 4 COMPILE ERROR, 5 SAFE MODE,
+              6 CRASH, 7 HUB, 8 BURST ERROR, 9 SILENT, 10 TEST ERROR, 11 BUSY TITLE, 20 usage.
+
+  It never prints the Editor command line, headers or tokens. Matched log lines are cut
+  to 160 characters and dropped if they look like they carry a credential.
+
+.EXAMPLE
+  powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/watch-editor.ps1 -Worktree "N:\...\my-worktree"
+#>
+param(
+    [string]$Worktree = (Get-Location).Path,
+    [int]$EditorPid = 0,
+    [string]$LogFile = "",
+    [ValidateSet("run", "health")][string]$Mode = "run",
+    [int]$StallSeconds = 120,
+    [int]$NotRespondingSeconds = 180,
+    [int]$SilentSeconds = 600,
+    [int]$IntervalSeconds = 20,
+    [double]$MinCpuSeconds = 2.0,
+    [double]$MaxMinutes = 0,
+    [switch]$Heartbeat
+)
+
+$ErrorActionPreference = "Stop"
+
+function Out-Trip([string]$reason, [string]$detail, [int]$code) {
+    Write-Output ("WATCH {0}: {1} (pid {2}, {3})" -f $reason, $detail, $script:EditorPid, (Get-Date -Format "HH:mm:ss"))
+    exit $code
+}
+
+function Get-SafeLine([string]$line) {
+    if ($line -match '(?i)token|bearer|authorization|password|secret|apikey|api_key') { return "(line hidden)" }
+    $l = $line.Trim()
+    if ($l.Length -gt 160) { $l = $l.Substring(0, 160) + "..." }
+    return $l
+}
+
+function Get-NormPath([string]$p) {
+    return ([IO.Path]::GetFullPath($p)).TrimEnd('\', '/').ToLowerInvariant()
+}
+
+# --- find the Editor --------------------------------------------------------------------
+$wtNorm = Get-NormPath $Worktree
+$wtName = Split-Path $wtNorm -Leaf
+$cim = @(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'")
+$cmdLine = ""
+if ($EditorPid -eq 0) {
+    foreach ($c in $cim) {
+        $cl = [string]$c.CommandLine
+        if ($cl -match 'AssetImportWorker') { continue }
+        if ($cl -match '(?i)-projectpath\s+"?([^"]+?)"?(\s+-|\s*$)') {
+            if ((Get-NormPath $Matches[1]) -eq $wtNorm) { $EditorPid = [int]$c.ProcessId; $cmdLine = $cl; break }
+        }
+    }
+    if ($EditorPid -eq 0) { Write-Output "WATCH USAGE: no Editor found for worktree $wtName (pass -EditorPid)"; exit 20 }
+} else {
+    $c = $cim | Where-Object { $_.ProcessId -eq $EditorPid } | Select-Object -First 1
+    if (-not $c) { Write-Output "WATCH DEAD: no Unity.exe with pid $EditorPid"; exit 2 }
+    $cmdLine = [string]$c.CommandLine
+}
+$script:EditorPid = $EditorPid
+
+# --- find its log -----------------------------------------------------------------------
+$logOwn = $false
+if ($LogFile -ne "") {
+    $logOwn = $true
+} elseif ($cmdLine -match '(?i)-logfile\s+"?([^"]+?)"?(\s+-|\s*$)') {
+    $LogFile = $Matches[1]; $logOwn = $true
+} else {
+    $LogFile = Join-Path $env:LOCALAPPDATA "Unity\Editor\Editor.log"
+}
+$cmdLine = $null
+
+function Read-LogFrom([long]$offset, [int]$maxBytes) {
+    # returns @(newLength, text); opens shared so Unity keeps writing
+    if (-not (Test-Path $LogFile)) { return @(0, "") }
+    $fs = [IO.File]::Open($LogFile, 'Open', 'Read', 'ReadWrite')
+    try {
+        $len = $fs.Length
+        if ($offset -gt $len) { $offset = 0 }
+        $n = [int][Math]::Min([long]$maxBytes, $len - $offset)
+        if ($n -le 0) { return @($len, "") }
+        $fs.Seek($len - $n, 'Begin') | Out-Null
+        $buf = New-Object byte[] $n
+        $read = $fs.Read($buf, 0, $n)
+        return @($len, [Text.Encoding]::UTF8.GetString($buf, 0, $read))
+    } finally { $fs.Close() }
+}
+
+# A shared Editor.log may belong to another Editor. The Editor that started the file names
+# its project in the first lines, so check the head of the file for this worktree.
+function Test-LogHead {
+    if (-not (Test-Path $LogFile)) { return $false }
+    $fs = [IO.File]::Open($LogFile, 'Open', 'Read', 'ReadWrite')
+    try {
+        $n = [int][Math]::Min(200000, $fs.Length)
+        $buf = New-Object byte[] $n
+        $read = $fs.Read($buf, 0, $n)
+        $head = [Text.Encoding]::UTF8.GetString($buf, 0, $read)
+        return ($head.IndexOf($wtName, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+    } finally { $fs.Close() }
+}
+$logOffset = if (Test-Path $LogFile) { (Get-Item $LogFile).Length } else { 0 }
+if (-not $logOwn) { $logOwn = Test-LogHead }
+$logNote = if ($logOwn) { "log checks on" } else { "shared Editor.log belongs to another Editor: log checks off, CPU only (open with -logFile, see unity-cli)" }
+
+$statusFile = Join-Path $wtNorm "Temp\pipeline_test_status.json"
+$statusStart = if (Test-Path $statusFile) { (Get-Item $statusFile).LastWriteTimeUtc } else { [DateTime]::MinValue }
+
+$failures = @(
+    @{ Re = 'error CS\d{4}';                                         Reason = 'COMPILE ERROR'; Code = 4 },
+    @{ Re = 'Scripts have compiler errors';                          Reason = 'COMPILE ERROR'; Code = 4 },
+    @{ Re = 'Safe Mode';                                         Reason = 'SAFE MODE';     Code = 5 },
+    @{ Re = 'Crash!!!|Unity has stopped working|Native Crash Reporting|Received signal SIG'; Reason = 'CRASH'; Code = 6 },
+    @{ Re = 'DomainUnloadAutoFree';                                  Reason = 'CRASH';         Code = 6 },
+    @{ Re = 'IPCStream \(hubIPCService\).*Timed out';                Reason = 'HUB';           Code = 7 },
+    @{ Re = 'Burst error BC\d+|Burst internal compiler error';       Reason = 'BURST ERROR';   Code = 8 }
+)
+
+function Get-CpuSeconds {
+    $t = 0.0
+    $p = Get-Process -Id $script:EditorPid -ErrorAction SilentlyContinue
+    if ($p) { $t += $p.TotalProcessorTime.TotalSeconds }
+    foreach ($w in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($script:EditorPid)")) {
+        $q = Get-Process -Id $w.ProcessId -ErrorAction SilentlyContinue
+        if ($q) { $t += $q.TotalProcessorTime.TotalSeconds }
+    }
+    return $t
+}
+
+Write-Output ("WATCH START: {0} pid {1}, mode {2}, stall {3} s, {4}" -f $wtName, $EditorPid, $Mode, $StallSeconds, $logNote)
+
+$start = Get-Date
+$lastActive = Get-Date
+$lastLogGrowth = Get-Date
+$notRespSince = $null
+$busyTitleSince = $null
+$cpuPrev = Get-CpuSeconds
+$tail = ""
+
+while ($true) {
+    Start-Sleep -Seconds $IntervalSeconds
+    $now = Get-Date
+
+    $p = Get-Process -Id $EditorPid -ErrorAction SilentlyContinue
+    if (-not $p) { Out-Trip "DEAD" "the Editor process is gone; read the crash log (unity-cli, Crash and hang checklist)" 2 }
+
+    if (-not (Get-Process "Unity Hub" -ErrorAction SilentlyContinue)) {
+        Out-Trip "HUB" "Unity Hub is not running; start it (unity-cli step 1) before the next domain reload hangs" 7
+    }
+
+    if (-not $p.Responding) {
+        if (-not $notRespSince) { $notRespSince = $now }
+        if (($now - $notRespSince).TotalSeconds -ge $NotRespondingSeconds) {
+            Out-Trip "NOT RESPONDING" ("window not responding for {0:N0} s" -f ($now - $notRespSince).TotalSeconds) 3
+        }
+    } else { $notRespSince = $null }
+
+    if ($p.MainWindowTitle -match '\(busy') {
+        if (-not $busyTitleSince) { $busyTitleSince = $now }
+        if (($now - $busyTitleSince).TotalSeconds -ge $StallSeconds) {
+            Out-Trip "BUSY TITLE" "window title says busy for over $StallSeconds s (Hub IPC hang? see the hang table)" 11
+        }
+    } else { $busyTitleSince = $null }
+
+    $cpu = Get-CpuSeconds
+    $cpuDelta = $cpu - $cpuPrev
+    $cpuPrev = $cpu
+
+    $logDelta = 0
+    if ($logOwn) {
+        $r = Read-LogFrom $logOffset 4000000
+        $newLen = [long]$r[0]
+        if ($newLen -lt $logOffset) {
+            Out-Trip "CRASH" "the log got shorter: the Editor restarted or the log was replaced" 6
+        }
+        $logDelta = $newLen - $logOffset
+        $logOffset = $newLen
+        if ($logDelta -gt 0) {
+            $lastLogGrowth = $now
+            $text = $tail + $r[1]
+            foreach ($f in $failures) {
+                $m = [regex]::Match($text, "[^\n]*(" + $f.Re + ")[^\n]*")
+                if ($m.Success) { Out-Trip $f.Reason (Get-SafeLine $m.Value) $f.Code }
+            }
+            if ($Mode -eq "run" -and $text -match 'Run finished') {
+                Write-Output ("WATCH DONE: 'Run finished' in the log; read the results with test status ({0})" -f (Get-Date -Format "HH:mm:ss"))
+                exit 0
+            }
+            $tail = if ($text.Length -gt 400) { $text.Substring($text.Length - 400) } else { $text }
+        }
+    }
+
+    if (Test-Path $statusFile) {
+        $st = Get-Item $statusFile
+        if ($st.LastWriteTimeUtc -gt $statusStart) {
+            $json = Get-Content $statusFile -Raw
+            if ($json -match '"status"\s*:\s*"error"') { Out-Trip "TEST ERROR" "test status reports an error; run unity cmd test status --detail failures" 10 }
+            if ($json -match '"status"\s*:\s*"completed"') {
+                Write-Output ("WATCH DONE: test status completed; read it with unity cmd test status ({0})" -f (Get-Date -Format "HH:mm:ss"))
+                exit 0
+            }
+        }
+    }
+
+    $active = ($logDelta -gt 0) -or ($cpuDelta -ge $MinCpuSeconds)
+    if ($active) { $lastActive = $now }
+
+    if ($Heartbeat) {
+        Write-Output ("{0} ok cpu+{1:N1}s log+{2}KB resp={3}" -f (Get-Date -Format "HH:mm:ss"), $cpuDelta, [int]($logDelta / 1024), $p.Responding)
+    }
+
+    if ($Mode -eq "run") {
+        $idle = ($now - $lastActive).TotalSeconds
+        if ($idle -ge $StallSeconds) {
+            Out-Trip "STALL" ("no log growth and CPU under {0} s per {1} s for {2:N0} s; nothing is happening" -f $MinCpuSeconds, $IntervalSeconds, $idle) 1
+        }
+        if ($logOwn) {
+            $silent = ($now - $lastLogGrowth).TotalSeconds
+            if ($silent -ge $SilentSeconds) {
+                Out-Trip "SILENT" ("CPU busy but no log line for {0:N0} s (eval_file-style hang?); check with unity cmd test status or recompile_status" -f $silent) 9
+            }
+        }
+    }
+
+    if ($MaxMinutes -gt 0 -and ($now - $start).TotalMinutes -ge $MaxMinutes) {
+        Write-Output ("WATCH DONE: -MaxMinutes {0} reached, nothing tripped ({1})" -f $MaxMinutes, (Get-Date -Format "HH:mm:ss"))
+        exit 0
+    }
+}
