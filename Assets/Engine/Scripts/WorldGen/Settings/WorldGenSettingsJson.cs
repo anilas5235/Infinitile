@@ -217,6 +217,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
             return new Dictionary<string, object>{
                 ["DatumStride"] = s.DatumStride,
+                ["DatumBase"] = s.DatumBase,
                 ["FoldAmplitude"] = s.FoldAmplitude,
                 ["FoldWavelength"] = s.FoldWavelength,
                 ["FoldBiomes"] = BiomeNames(s.FoldBiomes),

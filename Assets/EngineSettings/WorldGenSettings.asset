@@ -856,6 +856,7 @@ MonoBehaviour:
       Max: 1000
   Strata:
     DatumStride: 64
+    DatumBase: 127
     FoldAmplitude: 12
     FoldWavelength: 320
     FoldBiomes:

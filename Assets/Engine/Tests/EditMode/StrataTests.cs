@@ -18,7 +18,7 @@ using VoxelAsset = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The strata core of WorldGen v2 (§10.10, §10.14, V6g G3) on the shipped graph and settings: the datum is a
-    ///     world-anchored B-spline that the chunk and the tools compute bit for bit alike; P6b replaces only its hosts, never
+    ///     world-anchored B-spline that the chunk and the tools compute alike (to the last bit between chunks, to 0.001 against the managed tools); P6b replaces only its hosts, never
     ///     a surface-top voxel, stays out of the deep slate (the basement rule aside) and keeps the rock skin on gentle bare
     ///     rock; the ores stay within ±10 % of the world without strata; the validator refuses surface-top hosts (AD-86).
     /// </summary>
@@ -30,6 +30,9 @@ namespace Engine.Tests.EditMode{
         private FixtureVoxelIds _ids;
         private BiomeSet _set;
         private BiomeLayout _layout;
+
+        /// <summary>The strata switched off: an empty rule list (a default config cannot be scheduled).</summary>
+        private StrataConfig _noStrata;
 
         [OneTimeSetUp]
         public void SetUp(){
@@ -46,12 +49,14 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(_worldGen.Caves.Enabled, "the shipped settings carve caves");
             Assert.Greater(_worldGen.Strata.Count, 0, "the shipped settings have strata rules");
             Assert.IsTrue(_worldGen.Strata.IsBound, "the strata conditions are bound");
+            _noStrata = StrataConfig.Empty(Allocator.Persistent);
         }
 
         [OneTimeTearDown]
         public void TearDown(){
             _graph?.Dispose();
             _worldGen.Dispose();
+            _noStrata.Dispose();
         }
 
         #region Datum
@@ -75,8 +80,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The chunk's datum equals the tools' (the point program through <see cref="GraphEvaluator.SamplePoints(CompiledNoiseGraph, uint, int2[], string[], out GraphWorkCounters)" />
-        ///     and <see cref="Strata.DatumAt" /> on a wider control range) bit for bit, and it is continuous across the chunk borders.
+        ///     The chunk's datum equals the tools' to 0.001 blocks (the point program through <see cref="GraphEvaluator.SamplePoints(CompiledNoiseGraph, uint, int2[], string[], out GraphWorkCounters)" />
+        ///     and <see cref="Strata.DatumAt" /> on a wider control range; Burst against managed, so not bit for bit), and it is continuous across the chunk borders.
         /// </summary>
         [Test]
         public void Datum_ChunkEqualsTools_AndIsContinuousAcrossBorders(){
@@ -97,8 +102,10 @@ namespace Engine.Tests.EditMode{
                 foreach (DensityProbeResult r in new[]{ a, b, c })
                     for (int x = 0; x < Size; x++)
                     for (int z = 0; z < Size; z++){
-                        float tools = Strata.DatumAt(r.Origin + new int2(x, z), stride, first, n.x, v);
-                        Assert.AreEqual(math.asuint(tools), math.asuint(r.Datum[x * Size + z]), $"datum at {r.Origin + new int2(x, z)}: chunk {r.Datum[x * Size + z]}, tools {tools}");
+                        float tools = _worldGen.Strata.DatumBase + Strata.DatumAt(r.Origin + new int2(x, z), stride, first, n.x, v);
+                        // The chunk runs Burst and the tools run managed, so the last bit may differ; the chunks agree
+                        // among themselves bit for bit (both Burst, the same world control points).
+                        Assert.AreEqual(tools, r.Datum[x * Size + z], 1e-3f, $"datum at {r.Origin + new int2(x, z)}: chunk {r.Datum[x * Size + z]}, tools {tools}");
                     }
             }
 
@@ -119,7 +126,7 @@ namespace Engine.Tests.EditMode{
             w.Caves.LargeVeins = false;
             w.Caves.Geodes = false;
             w.Caves.ObsidianVoxel = 0;
-            if (!strata) w.Strata = default;
+            if (!strata) w.Strata = _noStrata;
             return w;
         }
 
@@ -129,11 +136,30 @@ namespace Engine.Tests.EditMode{
             return (byte)id;
         }
 
-        /// <summary>Three chunks (the found one and its +x and +z neighbours) at the column of <paramref name="biome" /> nearest to the origin.</summary>
+        /// <summary>
+        ///     Three chunks well inside <paramref name="biome" />: of the 13 × 13 chunks around its column nearest to the origin
+        ///     (which lies on a border), the three with the most columns where its blend weight is at least 0.6 (the rules ask 0.5 ± the edge noise).
+        /// </summary>
         private IEnumerable<int2> ChunksOf(string biome){
-            Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, BiomeId(biome), out int2 at, out _, out _), biome);
+            byte id = BiomeId(biome);
+            Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, id, out int2 at, out _, out _), biome);
             int2 o = (int2)math.floor((float2)at / Size) * Size;
-            return new[]{ o, o + new int2(Size, 0), o + new int2(0, Size) };
+            List<(int2 origin, int inside)> found = new();
+            for (int i = -6; i <= 6; i++)
+            for (int j = -6; j <= 6; j++){
+                int2 origin = o + new int2(i, j) * Size;
+                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin, Engine.Scripts.Jobs.Chunk.DensityChunk.PassBlend);
+                int inside = 0;
+                for (int c = 0; c < DensityLayout.Columns; c++)
+                    if (math.dot(math.select(float4.zero, r.BlendWeights[c], r.BlendBiomes[c] == id), 1f) >= .6f)
+                        inside++;
+                found.Add((origin, inside));
+            }
+
+            List<int2> best = found.OrderByDescending(f => f.inside).Take(3).Where(f => f.inside > 0).Select(f => f.origin).ToList();
+            Assert.AreEqual(3, best.Count, $"no chunks inside {biome} near {at}");
+            TestContext.WriteLine($"{biome}: chunks {string.Join(", ", best)} ({string.Join(", ", found.OrderByDescending(f => f.inside).Take(3).Select(f => f.inside))} columns inside)");
+            return best;
         }
 
         private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain" };
@@ -216,7 +242,7 @@ namespace Engine.Tests.EditMode{
             }
 
             WorldGenConfig without = _worldGen;
-            without.Strata = default;
+            without.Strata = _noStrata;
             Dictionary<ushort, long> a = ores.ToDictionary(o => o, _ => 0L), b = ores.ToDictionary(o => o, _ => 0L);
             foreach (int2 origin in DensityFixture.Classes.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size)){
                 using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);

@@ -136,7 +136,7 @@ namespace Engine.Tests.Performance{
             w.Caves.Geodes = false;
             w.Caves.ObsidianVoxel = 0;
             w.Caves.DeepSlateVoxel = 0;
-            w.Strata = default;
+            w.Strata = StrataConfig.Empty(Allocator.Persistent);
             return w;
         }
 
@@ -239,6 +239,7 @@ namespace Engine.Tests.Performance{
                 b.Dispose();
                 work.Dispose();
                 without.Caves.Ores.Dispose();
+                without.Strata.Dispose();
             }
 
             DensityChunkClass[] classes = DensityFixture.Classes;

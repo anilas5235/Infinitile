@@ -28,6 +28,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Stride of the datum's control grid in blocks (AD-80): a multiple of 4, 16…256. Larger is smoother.")]
         public int DatumStride = 64;
 
+        [Tooltip("World y of strata_datum_source 0: the constant that preliminary_surface adds to terrain_offset (127, the sea).")]
+        public float DatumBase = 127f;
+
         [Tooltip("Height of the fold term in blocks at full weight (folded province, fold biomes).")]
         [Min(0f)]
         public float FoldAmplitude = 12f;

@@ -36,6 +36,10 @@ namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>The rock layers of a world (§10.10). Owned by <see cref="Settings.WorldGenConfig" />.</summary>
     public struct StrataConfig : IDisposable{
         public int DatumStride;
+
+        /// <summary>World y of <c>strata_datum_source</c> 0, added to the spline (<see cref="Settings.StrataSettings.DatumBase" />).</summary>
+        public float DatumBase;
+
         public float FoldAmplitude, FoldFrequency;
         public BiomeMask FoldBiomes, NoSkinBiomes;
         public int SkinDepth;
@@ -58,7 +62,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public static StrataConfig Empty(Allocator allocator){
             return new StrataConfig{
-                DatumStride = 64, Rules = new NativeArray<StrataRuleDef>(0, allocator), Conditions = new NativeArray<FeatureConditionDef>(0, allocator),
+                DatumStride = 64, DatumBase = 127f, Rules = new NativeArray<StrataRuleDef>(0, allocator), Conditions = new NativeArray<FeatureConditionDef>(0, allocator),
                 Hosts = new NativeArray<ushort>(0, allocator)
             };
         }
@@ -104,7 +108,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
             return new StrataConfig{
-                DatumStride = s.DatumStride, FoldAmplitude = s.FoldAmplitude, FoldFrequency = 1f / math.max(16f, s.FoldWavelength),
+                DatumStride = s.DatumStride, DatumBase = s.DatumBase, FoldAmplitude = s.FoldAmplitude, FoldFrequency = 1f / math.max(16f, s.FoldWavelength),
                 FoldBiomes = Mask(s.FoldBiomes, set), NoSkinBiomes = Mask(s.NoSkinBiomes, set), SkinDepth = math.max(0, s.SkinDepth),
                 Rules = new NativeArray<StrataRuleDef>(rules.ToArray(), allocator), Conditions = new NativeArray<FeatureConditionDef>(conditions.ToArray(), allocator),
                 Hosts = new NativeArray<ushort>(hosts.ToArray(), allocator)
@@ -207,7 +211,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     P1g's datum (AD-80) into <c>b.Datum</c>: <c>strata_datum_source</c> through the point program at the control
-        ///     points around the chunk, then the B-spline per column. Unset without the geology outputs.
+        ///     points around the chunk, then the B-spline per column plus the datum base (world y). Unset without the geology outputs.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Datum<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, in WorldGenConfig worldGen, int2 origin,
@@ -226,7 +230,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 b.Scratch, ref counters);
             for (int x = 0; x < DensityLayout.ChunkSize; x++)
             for (int z = 0; z < DensityLayout.ChunkSize; z++)
-                b.Datum[x * DensityLayout.ChunkSize + z] = DatumAt(origin + new int2(x, z), stride, first, n.x, b.DatumValues);
+                b.Datum[x * DensityLayout.ChunkSize + z] = worldGen.Strata.DatumBase + DatumAt(origin + new int2(x, z), stride, first, n.x, b.DatumValues);
         }
 
         /// <summary>The blend weight of the biomes <paramref name="mask" /> at chunk column <paramref name="c" />.</summary>

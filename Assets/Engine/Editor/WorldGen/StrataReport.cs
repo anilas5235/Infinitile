@@ -8,6 +8,7 @@ using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -73,46 +74,51 @@ namespace Engine.Editor.WorldGen{
             }
 
             WorldGenConfig without = worldGen;
-            without.Strata = default;
+            without.Strata = Engine.Scripts.WorldGen.Geology.StrataConfig.Empty(Allocator.Persistent);
             Acc[] acc = new Acc[layout.Biomes.Count];
             for (int i = 0; i < acc.Length; i++) acc[i] = new Acc();
-            int lo = -extent / 2;
-            for (int ox = lo; ox < lo + extent; ox += step)
-            for (int oz = lo; oz < lo + extent; oz += step){
-                int2 origin = new(ox, oz);
-                using DensityProbeResult on = DensityProbe.Run(graph, worldGen, origin);
-                using DensityProbeResult off = DensityProbe.Run(graph, without, origin);
-                for (int x = 0; x < Size; x++)
-                for (int z = 0; z < Size; z++){
-                    int c = x * Size + z, top = on.Heightmap[c];
-                    byte biome = on.Biomes[c];
-                    if (top < 0 || biome >= acc.Length) continue;
-                    Acc a = acc[biome];
-                    int column = c * Height;
-                    ushort t = on.Voxels[column + top];
-                    a.Columns++;
-                    if (Rock(t)) a.Rock++;
-                    if (t != off.Voxels[column + top]) a.Exposed++;
-                    if (!float.IsNaN(on.Datum[c])) a.Datum.Add(on.Datum[c] - top);
-                    for (int y = 0; y <= top; y++){
-                        ushort before = off.Voxels[column + y], after = on.Voxels[column + y];
-                        if (ores.Contains(after)) a.Ores++;
-                        if (ores.Contains(before)) a.OresWithout++;
-                        if (y < caves.DeepSlateFull) continue;
-                        if (explicitHosts.Contains(before) || (before < caves.HostClass.Length && caves.HostClass[before] == CaveConfig.RockHost)){
-                            a.Hosts++;
-                            if (before != after) a.Changed++;
+            try{
+                int lo = -extent / 2;
+                for (int ox = lo; ox < lo + extent; ox += step)
+                for (int oz = lo; oz < lo + extent; oz += step){
+                    int2 origin = new(ox, oz);
+                    using DensityProbeResult on = DensityProbe.Run(graph, worldGen, origin);
+                    using DensityProbeResult off = DensityProbe.Run(graph, without, origin);
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        int c = x * Size + z, top = on.Heightmap[c];
+                        byte biome = on.Biomes[c];
+                        if (top < 0 || biome >= acc.Length) continue;
+                        Acc a = acc[biome];
+                        int column = c * Height;
+                        ushort t = on.Voxels[column + top];
+                        a.Columns++;
+                        if (Rock(t)) a.Rock++;
+                        if (t != off.Voxels[column + top]) a.Exposed++;
+                        if (!float.IsNaN(on.Datum[c])) a.Datum.Add(on.Datum[c] - top);
+                        for (int y = 0; y <= top; y++){
+                            ushort before = off.Voxels[column + y], after = on.Voxels[column + y];
+                            if (ores.Contains(after)) a.Ores++;
+                            if (ores.Contains(before)) a.OresWithout++;
+                            if (y < caves.DeepSlateFull) continue;
+                            if (explicitHosts.Contains(before) || (before < caves.HostClass.Length && caves.HostClass[before] == CaveConfig.RockHost)){
+                                a.Hosts++;
+                                if (before != after) a.Changed++;
+                            }
                         }
-                    }
 
-                    if (x == 0) continue;
-                    int p = (x - 1) * Size + z, ptop = on.Heightmap[p];
-                    if (ptop < 0 || on.Biomes[p] != biome) continue;
-                    ushort pt = on.Voxels[p * Height + ptop];
-                    if (!Rock(t) || !Rock(pt)) continue;
-                    a.RockRun++;
-                    if (t != pt) a.Rings++;
+                        if (x == 0) continue;
+                        int p = (x - 1) * Size + z, ptop = on.Heightmap[p];
+                        if (ptop < 0 || on.Biomes[p] != biome) continue;
+                        ushort pt = on.Voxels[p * Height + ptop];
+                        if (!Rock(t) || !Rock(pt)) continue;
+                        a.RockRun++;
+                        if (t != pt) a.Rings++;
+                    }
                 }
+            }
+            finally{
+                without.Strata.Dispose();
             }
 
             List<StrataReportRow> rows = new();
@@ -143,11 +149,9 @@ namespace Engine.Editor.WorldGen{
             Color32[] px = new Color32[length * height];
             Color32 sky = new(235, 240, 245, 255), ground = new(150, 140, 130, 255), water = new(90, 140, 210, 255);
             for (int i = 0; i < px.Length; i++) px[i] = sky;
-            WorldGenConfig plain = worldGen;
-            plain.Strata = default;
             int cz = (int)math.floor(z / (float)Size) * Size, lz = z - cz;
             for (int ox = (int)math.floor(x0 / (float)Size) * Size; ox < x0 + length; ox += Size){
-                using DensityProbeResult r = DensityProbe.Run(graph, plain, new int2(ox, cz));
+                using DensityProbeResult r = DensityProbe.Run(graph, worldGen, new int2(ox, cz));
                 for (int lx = 0; lx < Size; lx++){
                     int x = ox + lx - x0;
                     if (x < 0 || x >= length) continue;
@@ -165,7 +169,7 @@ namespace Engine.Editor.WorldGen{
             int2[] raw = new int2[(length + 7) / 4 + 1];
             for (int i = 0; i < raw.Length; i++) raw[i] = new int2(snapped0 + i * 4, sz);
             float[] source = GraphEvaluator.SamplePoints(graph, worldGen.Seed, raw, new[]{ GraphOutputs.StrataDatumSource }, out _);
-            for (int i = 0; i < raw.Length; i++) Dot(px, length, height, raw[i].x - x0, source[i], SheetColors[0]);
+            for (int i = 0; i < raw.Length; i++) Dot(px, length, height, raw[i].x - x0, worldGen.Strata.DatumBase + source[i], SheetColors[0]);
             for (int s = 0; s < strides.Length; s++){
                 int stride = strides[s];
                 ControlRange(new int2(x0, z), new int2(x0 + length - 1, z), stride, out int2 first, out int2 last);
@@ -177,7 +181,7 @@ namespace Engine.Editor.WorldGen{
                 float[] values = GraphEvaluator.SamplePoints(graph, worldGen.Seed, points, new[]{ GraphOutputs.StrataDatumSource }, out _);
                 fixed (float* v = values)
                     for (int x = 0; x < length; x++)
-                        Dot(px, length, height, x, Engine.Scripts.WorldGen.Geology.Strata.DatumAt(new int2(x0 + x, z), stride, first, n.x, v),
+                        Dot(px, length, height, x, worldGen.Strata.DatumBase + Engine.Scripts.WorldGen.Geology.Strata.DatumAt(new int2(x0 + x, z), stride, first, n.x, v),
                             SheetColors[1 + s % (SheetColors.Length - 1)]);
             }
 
