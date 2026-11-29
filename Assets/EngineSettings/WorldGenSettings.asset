@@ -808,7 +808,7 @@ MonoBehaviour:
       MinY: 4
       MaxY: 56
     Geodes: 1
-    GeodeChance: 0.083
+    GeodeChance: 0.042
     GeodeCellSize: 32
     GeodeMinY: 6
     GeodeMaxY: 60

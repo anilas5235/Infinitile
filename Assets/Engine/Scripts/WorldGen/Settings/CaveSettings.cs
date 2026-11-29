@@ -174,8 +174,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Where lava touches water it becomes this (Minecraft's obsidian); none leaves the lava. Density generator only.")]
         public Voxel ObsidianVoxel;
 
-        [Tooltip("Carved voxels at or below this y become lava, in every column.")]
-        public int LavaLevel = 5;
+        [Tooltip("Carved voxels at or below this y become lava, in every column. The density generator ships 10 (DEC-288); the v1 lava " +
+                 "pockets were tuned for 5, below the top of their band.")]
+        public int LavaLevel = 10;
 
         [Tooltip("Wavelength of the 2D lava mask in blocks.")]
         public float LavaMaskWavelength = 256f;
