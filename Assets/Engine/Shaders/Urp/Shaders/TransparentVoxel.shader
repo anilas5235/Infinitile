@@ -284,9 +284,9 @@
                 const bool top = is_horizontal(normal);
                 const float2 flow_a = top ? float2(0.8f, 0.35f) : float2(0.0f, 1.0f);
                 const float2 flow_b = top ? float2(-0.45f, -0.9f) : float2(0.15f, 0.6f);
-                const float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures, voxel_tex_uv(uv + flow_a * t), tex, dx, dy);
+                const float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures, voxel_tex_uv_wrap(uv + flow_a * t), tex, dx, dy);
                 const float4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures,
-                                                            voxel_tex_uv(uv * 0.75f + flow_b * t + 0.37f), tex,
+                                                            voxel_tex_uv_wrap(uv * 0.75f + flow_b * t + 0.37f), tex,
                                                             dx * 0.75f, dy * 0.75f);
                 return 0.5f * (a + b);
             }
