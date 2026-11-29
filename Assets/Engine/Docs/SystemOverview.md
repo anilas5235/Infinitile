@@ -213,8 +213,12 @@ Copies built point data into the target render buffers and prepares page metadat
   unity command test run --mode editor --filter Report --filter-type category --include-explicit true --async-tests true
   ```
 
-  Async runs report through `unity command test status`; the recipe is the project skill `unity-tests`. The
-  shared results file (all Editors write it) is `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`.
+  Async runs report through `unity command test status`; the recipe is the project skill `unity-tests`. Every run's
+  results are in the project's own `Temp\TestResults.xml` (plus `Temp\PerformanceTestResults.json` when the run has
+  performance samples), written by `WorktreeTestResults` in the EditMode test assembly; both are removed when a run
+  starts. The performance package also writes a copy to
+  `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`, but every worktree shares that folder, so
+  with two Editors running tests the last run to finish wins there; read the `Temp` copy.
 
 ## Important runtime entry points
 
