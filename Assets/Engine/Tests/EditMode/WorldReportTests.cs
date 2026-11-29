@@ -176,8 +176,7 @@ namespace Engine.Tests.EditMode{
         [Timeout(3600000)]
         public void FeatureReport_FiveSeeds(){
             GraphCompileResult compile = ShippedNoiseGraph.Compile();
-            Assert.IsTrue(compile.Succeeded, string.Join("
-", compile.Messages));
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
             using CompiledNoiseGraph graph = compile.Graph;
             WorldGenSettings settings = UnityEditor.AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             StringBuilder all = new();

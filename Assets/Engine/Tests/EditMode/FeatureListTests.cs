@@ -92,8 +92,12 @@ namespace Engine.Tests.EditMode{
         public void ChunkLists_EqualTheRectangleAcrossAllBordersAndTheDiagonal(){
             WorldGenConfig cfg = With(BigRow, ConditionRow);
             try{
-                int2 centre = new(2048, -1536);
-                Feature[] big = FeatureList.Find(_graph, cfg, centre - 4096, centre + 4096);
+                int2 start = new(2048, -1536);
+                Feature[] big = FeatureList.Find(_graph, cfg, start - 4096, start + 4096);
+                // The chunks sit on a feature of the condition row, so both rows cross their borders.
+                Feature anchor = big.Where(f => f.Type == 1 && math.all(math.abs(f.Centre - start) < 3000))
+                    .OrderBy(f => (long)(f.Centre.x - start.x) * (f.Centre.x - start.x) + (long)(f.Centre.y - start.y) * (f.Centre.y - start.y)).First();
+                int2 centre = (int2)math.floor((float2)anchor.Centre / Size) * Size;
                 int2[] chunks ={ centre, centre + new int2(Size, 0), centre - new int2(Size, 0), centre + new int2(0, Size), centre - new int2(0, Size), centre + Size };
                 int bigSeen = 0, conditionSeen = 0;
                 foreach (int2 origin in chunks){
@@ -296,7 +300,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(FeatureRules.Errors(new[]{ BigRow, ConditionRow }).ToArray());
         }
 
-        /// <summary>The shipped rows (DEC-346): salt_dome (Desert, old sea, low coast) and pluton (Mountain, shield), valid and bound in the fixture.</summary>
+        /// <summary>The shipped rows (DEC-346, DEC-358): salt_dome (Desert, old sea, low coast) and pluton (shield, high ground), valid and bound in the fixture.</summary>
         [Test]
         public void ShippedRows_AreSaltDomeAndPluton(){
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
@@ -310,7 +314,12 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(1 << (int)Province.OldSea, f.Types[salt].Provinces);
             Assert.AreEqual(1 << (int)Province.Shield, f.Types[pluton].Provinces);
             Assert.IsTrue(f.Types[salt].Biomes.Contains(_set.Biomes.FindIndex(b => b && b.name == "Desert")));
-            Assert.IsTrue(f.Types[pluton].Biomes.Contains(_set.Biomes.FindIndex(b => b && b.name == "Mountain")));
+            // DEC-358: the pluton is province-only (AD-70) on high ground, not tied to the Mountain biome.
+            Assert.IsTrue(f.Types[pluton].Biomes.IsEmpty);
+            Assert.AreEqual(1, f.Types[pluton].ConditionCount);
+            FeatureConditionDef high = f.Conditions[f.Types[pluton].ConditionStart];
+            Assert.AreEqual(GraphOutputs.PreliminarySurface, high.Output.ToString());
+            Assert.AreEqual(160f, high.Min);
             Assert.AreEqual((20, 40), (f.Types[salt].RadiusMin, f.Types[salt].RadiusMax));
             Assert.AreEqual((60, 150), (f.Types[pluton].RadiusMin, f.Types[pluton].RadiusMax));
         }

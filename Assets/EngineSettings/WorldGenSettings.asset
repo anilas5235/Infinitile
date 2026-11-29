@@ -839,15 +839,17 @@ MonoBehaviour:
       Min: 127
       Max: 160
   - Name: pluton
-    CellSize: 1024
-    Rarity: 0.5
-    Spacing: 1536
+    CellSize: 512
+    Rarity: 1
+    Spacing: 1024
     RadiusMin: 60
     RadiusMax: 150
     Salt: 2
     Provinces: 1
-    Biomes:
-    - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
-    Conditions: []
+    Biomes: []
+    Conditions:
+    - Output: preliminary_surface
+      Min: 160
+      Max: 1000
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}
