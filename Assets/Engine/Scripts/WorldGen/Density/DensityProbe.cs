@@ -51,6 +51,21 @@ namespace Engine.Scripts.WorldGen.Density{
         public NativeArray<short> SnowLine, TreeLine;
         public NativeArray<byte> Rise, IceCold, FrozenRiver;
 
+        /// <summary>[value][lz][lx] over the padded lattice (23², chunk − 28, step 4): every lattice value P1 computed.</summary>
+        public NativeArray<float> Lattice;
+
+        /// <summary>Lattice value <paramref name="value" /> at padded lattice point (<paramref name="i" />, <paramref name="j" />), column chunk − 28 + 4 · (i, j).</summary>
+        public float LatticeAt(int value, int i, int j){
+            return Lattice[(value * DensityLayout.LatticeSize + j) * DensityLayout.LatticeSize + i];
+        }
+
+        /// <summary>[x · 32 + z], P1g (§10.11): the province, its border weights, the fault side, distance and region flag.</summary>
+        public NativeArray<byte> Province, FaultRegion;
+
+        public NativeArray<float4> ProvinceWeights;
+        public NativeArray<sbyte> FaultSide;
+        public NativeArray<float> FaultDistance;
+
         public DensityWorkCounters Counters;
 
         /// <summary>The hard biome of padded column (<paramref name="x" />, <paramref name="z" />) relative to the chunk origin (−16 … 47).</summary>
@@ -84,6 +99,12 @@ namespace Engine.Scripts.WorldGen.Density{
             if (Rise.IsCreated) Rise.Dispose();
             if (IceCold.IsCreated) IceCold.Dispose();
             if (FrozenRiver.IsCreated) FrozenRiver.Dispose();
+            if (Lattice.IsCreated) Lattice.Dispose();
+            if (Province.IsCreated) Province.Dispose();
+            if (FaultRegion.IsCreated) FaultRegion.Dispose();
+            if (ProvinceWeights.IsCreated) ProvinceWeights.Dispose();
+            if (FaultSide.IsCreated) FaultSide.Dispose();
+            if (FaultDistance.IsCreated) FaultDistance.Dispose();
         }
     }
 
@@ -152,7 +173,14 @@ namespace Engine.Scripts.WorldGen.Density{
                 TreeLine = new NativeArray<short>(DensityLayout.Columns, Allocator.TempJob),
                 Rise = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 IceCold = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
-                FrozenRiver = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob)
+                FrozenRiver = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
+                Lattice = new NativeArray<float>(math.max(1, graph.Tables.LatticeValueCount) * DensityLayout.LatticeSize * DensityLayout.LatticeSize,
+                    Allocator.TempJob),
+                Province = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
+                FaultRegion = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
+                ProvinceWeights = new NativeArray<float4>(DensityLayout.Columns, Allocator.TempJob),
+                FaultSide = new NativeArray<sbyte>(DensityLayout.Columns, Allocator.TempJob),
+                FaultDistance = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob)
             };
             return new DensityProbeJob<TPrograms>{
                 Terrain = terrain,
@@ -177,6 +205,12 @@ namespace Engine.Scripts.WorldGen.Density{
                 Rise = result.Rise,
                 IceCold = result.IceCold,
                 FrozenRiver = result.FrozenRiver,
+                Lattice = result.Lattice,
+                Province = result.Province,
+                FaultRegion = result.FaultRegion,
+                ProvinceWeights = result.ProvinceWeights,
+                FaultSide = result.FaultSide,
+                FaultDistance = result.FaultDistance,
                 Counters = new NativeArray<DensityWorkCounters>(1, Allocator.TempJob)
             };
         }

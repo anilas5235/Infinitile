@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -57,6 +58,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Markers any cave term reads.</summary>
         public uint CaveMarkers;
 
+        /// <summary>The geology outputs' lattice slots (§10.11, P1g); <see cref="GeologySlots.None" /> when the graph lacks them.</summary>
+        public GeologySlots Geology;
+
         public readonly bool HasCaves => CaveRegister >= 0;
 
         /// <summary>Lattice slot of climate parameter <paramref name="p" /> (0…4), −1 when the graph lacks it.</summary>
@@ -110,7 +114,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     Slot(graph, GraphOutputs.Erosion)),
                 ClimateW = Slot(graph, GraphOutputs.Weirdness),
                 BorderColumn = graph.Output(GraphOutputs.BlendBorder) is{ PerColumn: true, ColumnOutput: >= 0 } border ? border.ColumnOutput : -1,
-                CaveRegister = -1
+                CaveRegister = -1,
+                Geology = GeologySlots.Of(graph)
             };
             return Caves(graph, ref terrain, out error);
         }

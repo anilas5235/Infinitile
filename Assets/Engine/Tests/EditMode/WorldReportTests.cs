@@ -129,6 +129,46 @@ namespace Engine.Tests.EditMode{
             File.WriteAllText(Path.Combine(Dir, "rivers.txt"), all.ToString());
         }
 
+        /// <summary>
+        ///     The geology rows (§13.5, V6g G1) on the five seeds: province shares of the world, the land and per biome, the
+        ///     fault region's share of the land, the fault-trace length per km² of region, tour spots. Writes
+        ///     <c>geology.txt</c> and, for the first three seeds, the owner's overlay sheets <c>geology-&lt;seed&gt;-overview.png</c>
+        ///     (24 km at stride 32) and <c>geology-&lt;seed&gt;-3km.png</c> (3 km around the nearest fault trace, stride 4): left
+        ///     the biomes with province borders (white), the fault region (red hatching) and traces (black); right the provinces.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(3600000)]
+        public void GeologyReport_FiveSeeds(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            using CompiledNoiseGraph graph = compile.Graph;
+            BiomeSet set = Set;
+            BiomeLayout layout = BiomeLayout.FromBiomeSet(set);
+            using BiomeLayoutDataScope data = new(layout);
+            List<UnityEngine.Color32> colors = set.Biomes.Select(b => b ? (UnityEngine.Color32)b.RepresentativeColor : new UnityEngine.Color32(0, 0, 0, 255)).ToList();
+            StringBuilder all = new();
+            Stopwatch watch = Stopwatch.StartNew();
+            for (int k = 0; k < BiomeWorldReport.Seeds.Length; k++){
+                uint seed = BiomeWorldReport.Seeds[k];
+                GeologyReportSeed r = GeologyReport.Run(graph, layout, data.Data, seed);
+                string text = GeologyReport.Text(r);
+                Debug.Log(text);
+                all.AppendLine(text);
+                if (k >= 3) continue;
+                UnityEngine.Color32[] overview = GeologyReport.Sheet(graph, data.Data, colors, seed, int2.zero, GeologyReport.DefaultExtent,
+                    GeologyReport.DefaultStride, out int w, out int h);
+                GeologyReport.WritePng(overview, w, h, Path.Combine(Dir, $"geology-{seed}-overview.png"));
+                int2 fault = r.Tour.Where(t => t.What.Contains("fault")).Select(t => new int2(t.X, t.Z)).DefaultIfEmpty(int2.zero).First();
+                UnityEngine.Color32[] detail = GeologyReport.Sheet(graph, data.Data, colors, seed, fault, 3072, 4, out w, out h);
+                GeologyReport.WritePng(detail, w, h, Path.Combine(Dir, $"geology-{seed}-3km.png"));
+            }
+
+            all.AppendLine(System.FormattableString.Invariant($"({watch.Elapsed.TotalSeconds:0.0} s)"));
+            File.WriteAllText(Path.Combine(Dir, "geology.txt"), all.ToString());
+        }
+
         [Test]
         [Category(TestTiers.Report)]
         [Explicit(TestTiers.ReportReason)]

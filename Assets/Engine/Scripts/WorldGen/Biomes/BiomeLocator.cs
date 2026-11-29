@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
@@ -71,6 +72,45 @@ namespace Engine.Scripts.WorldGen.Biomes{
             }
 
             return FindNearest(graph, layout, seed, from, (c, i) => c.CaveEntrance[i] >= CaveEntranceMin && c.Wet[i] == 0, out at, out top, out _, waterLevel);
+        }
+
+        /// <summary>
+        ///     The nearest dry column of province <paramref name="province" /> (§10.10, AD-81) within <see cref="MaxBiomeRadius" />;
+        ///     false when none is found or the graph has no geology outputs.
+        /// </summary>
+        public static bool FindProvince(CompiledNoiseGraph graph, in BiomeLayoutData layout, uint seed, int2 from, Province province, out int2 at,
+            out int top, int waterLevel = WorldGenSettings.DefaultWaterLevel){
+            if (!GeologySlots.Of(graph).IsCreated){
+                at = default;
+                top = -1;
+                return false;
+            }
+
+            byte p = (byte)province;
+            return FindNearest(graph, layout, seed, from, (c, i) => c.Province[i] == p && c.Wet[i] == 0, out at, out top, out _, waterLevel);
+        }
+
+        /// <summary>
+        ///     How close to the fault trace a <c>locate fault</c> column lies: |fault_field| below this, about 7 blocks at the
+        ///     field's usual slope (the 16-block search grid crosses the trace within 8 blocks).
+        /// </summary>
+        public const float FaultBand = 0.03f;
+
+        /// <summary>
+        ///     The nearest dry column on a fault trace inside the fault region (§10.10, DEC-318) within
+        ///     <see cref="MaxBiomeRadius" />; false when none is found or the graph has no geology outputs.
+        /// </summary>
+        public static bool FindFault(CompiledNoiseGraph graph, in BiomeLayoutData layout, uint seed, int2 from, out int2 at, out int top,
+            int waterLevel = WorldGenSettings.DefaultWaterLevel){
+            if (!GeologySlots.Of(graph).IsCreated){
+                at = default;
+                top = -1;
+                return false;
+            }
+
+            return FindNearest(graph, layout, seed, from,
+                (c, i) => GeologyLayer.InFaultRegion(c.FaultRegion[i]) && math.abs(c.FaultField[i]) < FaultBand && c.Wet[i] == 0, out at, out top, out _,
+                waterLevel);
         }
 
         /// <summary>The column nearest to <paramref name="from" /> that <paramref name="match" /> accepts.</summary>

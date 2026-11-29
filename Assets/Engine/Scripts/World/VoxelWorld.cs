@@ -16,6 +16,7 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
@@ -449,8 +450,12 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth (§10.2).</summary>
         public const string CaveTarget = "cave";
 
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region (§10.10).</summary>
+        public const string FaultTarget = "fault";
+
         /// <summary>
-        ///     What <see cref="TryLocate" /> finds: the biome names of the layout, <see cref="RiverTarget" /> and
+        ///     What <see cref="TryLocate" /> finds: the biome names of the layout, the provinces and <see cref="FaultTarget" />
+        ///     when the graph has the geology outputs (§10.11), <see cref="RiverTarget" /> and
         ///     <see cref="CaveTarget" /> when the graph has a river or cave_entrance output, and <see cref="PeakTarget" />; empty
         ///     unless the density generator runs.
         /// </summary>
@@ -463,6 +468,11 @@ namespace Engine.Scripts.World{
                         targets.Add(name);
                 if (_chunkScheduler.Graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 }) targets.Add(RiverTarget);
                 if (_chunkScheduler.Graph.Output(GraphOutputs.CaveEntrance) is{ BoundOnly: false, LatticeValue: >= 0 }) targets.Add(CaveTarget);
+                if (GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
+                    targets.AddRange(GeologyNames.Provinces);
+                    targets.Add(FaultTarget);
+                }
+
                 targets.Add(PeakTarget);
                 return targets;
             }
@@ -500,6 +510,18 @@ namespace Engine.Scripts.World{
             else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase)){
                 if (!BiomeLocator.FindCaveMouth(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, cfg.WaterLevel)){
                     error = $"No cave mouth within {BiomeLocator.MaxBiomeRadius} blocks.";
+                    return false;
+                }
+            }
+            else if (string.Equals(target, FaultTarget, StringComparison.OrdinalIgnoreCase)){
+                if (!BiomeLocator.FindFault(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, cfg.WaterLevel)){
+                    error = $"No fault on land within {BiomeLocator.MaxBiomeRadius} blocks.";
+                    return false;
+                }
+            }
+            else if (GeologyNames.TryParseProvince(target, out Province province) && GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
+                if (!BiomeLocator.FindProvince(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, province, out at, out top, cfg.WaterLevel)){
+                    error = $"No {GeologyNames.Provinces[(int)province]} land within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
             }
