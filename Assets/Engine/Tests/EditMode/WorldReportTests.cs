@@ -169,6 +169,32 @@ namespace Engine.Tests.EditMode{
             File.WriteAllText(Path.Combine(Dir, "geology.txt"), all.ToString());
         }
 
+        /// <summary>The feature rows (§13.5, V6g G2): per type and seed, features per 100 km² and the median nearest distance; writes <c>features.txt</c>.</summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(3600000)]
+        public void FeatureReport_FiveSeeds(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("
+", compile.Messages));
+            using CompiledNoiseGraph graph = compile.Graph;
+            WorldGenSettings settings = UnityEditor.AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            StringBuilder all = new();
+            Stopwatch watch = Stopwatch.StartNew();
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                using WorldGenConfig config = settings.ToConfig(0, null, Unity.Collections.Allocator.TempJob);
+                WorldGenConfig seeded = config;
+                seeded.Seed = seed;
+                string text = FeatureReport.Text(seed, GeologyReport.DefaultExtent, FeatureReport.Run(graph, seeded));
+                Debug.Log(text);
+                all.AppendLine(text);
+            }
+
+            all.AppendLine(System.FormattableString.Invariant($"({watch.Elapsed.TotalSeconds:0.0} s)"));
+            File.WriteAllText(Path.Combine(Dir, "features.txt"), all.ToString());
+        }
+
         [Test]
         [Category(TestTiers.Report)]
         [Explicit(TestTiers.ReportReason)]

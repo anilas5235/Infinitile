@@ -195,5 +195,12 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Shell noise of a geode (Minecraft's ±0.05 wobble).</summary>
         public const uint GeodeShell = 0x3B6D8F91u;
+
+        // --- Geology (V6g) ----------------------------------------------------------------------------------------
+        /// <summary>Feature cells (§10.11): mixed with each feature type's own salt, so the types never share candidates.</summary>
+        public const uint FeatureCell = 0x4C7E9A1Bu;
+
+        /// <summary>The rolls of a feature candidate from its cell hash: rarity, centre, priority, radius.</summary>
+        public const uint FeatureRoll = 0x5D8FAB2Cu;
     }
 }

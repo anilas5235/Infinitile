@@ -123,6 +123,11 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<sbyte> FaultSide;
         public NativeArray<float> FaultDistance;
 
+        /// <summary>P1g's feature list (<see cref="FeatureList.ChunkCapacity" /> long) and its length.</summary>
+        public NativeArray<Feature> Features;
+
+        public NativeArray<int> FeatureCounts;
+
         public NativeArray<DensityWorkCounters> Counters;
 
         public unsafe void Execute(){
@@ -141,6 +146,11 @@ namespace Engine.Scripts.Jobs.Chunk{
                 UnsafeUtility.MemCpy(ProvinceWeights.GetUnsafePtr(), b.ProvinceWeights, DensityLayout.Columns * sizeof(float4));
                 UnsafeUtility.MemCpy(FaultSide.GetUnsafePtr(), b.FaultSide, DensityLayout.Columns);
                 UnsafeUtility.MemCpy(FaultDistance.GetUnsafePtr(), b.FaultDistance, DensityLayout.Columns * sizeof(float));
+            }
+
+            if (Features.IsCreated){
+                UnsafeUtility.MemCpy(Features.GetUnsafePtr(), b.Features, b.FeatureCount * sizeof(Feature));
+                FeatureCounts[0] = b.FeatureCount;
             }
 
             if (Passes >= DensityChunk.PassTerrain){
@@ -221,6 +231,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
             // P1g (§10.11): the geology facts per column from P1's lattice; read by nothing before V6g G3.
             GeologyPass.Run(terrain.Geology, ref b);
+            // The feature list (§10.11, V6g G2): read by nothing before G4.
+            FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
             if (worldGen.Caves.Enabled)

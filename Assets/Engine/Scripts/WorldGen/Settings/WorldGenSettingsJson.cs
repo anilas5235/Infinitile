@@ -97,6 +97,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 tree["DensityStoneVoxel"] = VoxelName(s.DensityStoneVoxel);
             }
 
+            // V6g G2: written only when there are rows, so the manifests of earlier runs keep their hash.
+            if (s.Features is{ Count: > 0 }) tree["Features"] = FeatureTree(s.Features);
+
             if (seed.HasValue) tree["Seed"] = seed.Value;
             return tree;
         }
@@ -122,6 +125,39 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["WarpStrength"] = l.warpStrength,
                 ["RedistributionCurve"] = curve
             };
+        }
+
+        private static List<object> FeatureTree(List<FeatureType> rows){
+            List<object> list = new();
+            foreach (FeatureType t in rows){
+                if (t == null){
+                    list.Add(null);
+                    continue;
+                }
+
+                List<object> provinces = new(), biomes = new(), conditions = new();
+                for (int p = 0; p < Geology.GeologyLayer.ProvinceCount; p++)
+                    if (((int)t.Provinces & (1 << p)) != 0) provinces.Add(((Geology.Province)p).ToString());
+                if (t.Biomes != null)
+                    foreach (Biome b in t.Biomes) biomes.Add(b ? b.name : null);
+                if (t.Conditions != null)
+                    foreach (FeatureCondition c in t.Conditions)
+                        conditions.Add(c == null ? null : new Dictionary<string, object>{ ["Output"] = c.Output, ["Min"] = c.Min, ["Max"] = c.Max });
+                list.Add(new Dictionary<string, object>{
+                    ["Name"] = t.Name,
+                    ["CellSize"] = t.CellSize,
+                    ["Rarity"] = t.Rarity,
+                    ["Spacing"] = t.Spacing,
+                    ["RadiusMin"] = t.RadiusMin,
+                    ["RadiusMax"] = t.RadiusMax,
+                    ["Salt"] = t.Salt,
+                    ["Provinces"] = provinces,
+                    ["Biomes"] = biomes,
+                    ["Conditions"] = conditions
+                });
+            }
+
+            return list;
         }
 
         private static List<object> OreTree(List<OreRule> rules, bool shape){

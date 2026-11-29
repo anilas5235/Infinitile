@@ -160,6 +160,17 @@ namespace Engine.Scripts.WorldGen.Density{
         public float* FaultDistance;
         public byte* FaultRegion;
 
+        /// <summary>
+        ///     P1g's feature list (§10.11, <see cref="Engine.Scripts.WorldGen.Geology.FeatureList" />): <see cref="FeatureCount" />
+        ///     features, with the search's working memory (the cells of one type, a point and the values per entry).
+        /// </summary>
+        public Engine.Scripts.WorldGen.Geology.Feature* Features;
+
+        public int FeatureCount;
+        internal Engine.Scripts.WorldGen.Geology.FeatureCell* FeatureCells;
+        public int2* FeaturePoints;
+        public float* FeatureValues;
+
         private Allocator _allocator;
 
         public static DensityChunkBuffers Allocate(in GraphData graph, Allocator allocator){
@@ -213,7 +224,13 @@ namespace Engine.Scripts.WorldGen.Density{
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 FaultDistance = Floats(DensityLayout.Columns, allocator),
-                FaultRegion = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator)
+                FaultRegion = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
+                Features = (Engine.Scripts.WorldGen.Geology.Feature*)UnsafeUtility.Malloc(
+                    Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * sizeof(Engine.Scripts.WorldGen.Geology.Feature), 64, allocator),
+                FeatureCells = (Engine.Scripts.WorldGen.Geology.FeatureCell*)UnsafeUtility.Malloc(
+                    Engine.Scripts.WorldGen.Geology.FeatureList.ChunkRawCells * sizeof(Engine.Scripts.WorldGen.Geology.FeatureCell), 64, allocator),
+                FeaturePoints = (int2*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * sizeof(int2), 64, allocator),
+                FeatureValues = Floats(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * Engine.Scripts.WorldGen.Geology.FeatureList.MaxSlots, allocator)
             };
             UnsafeUtility.MemClear(b.IntervalLo, GraphInterpreter.RegisterFloats * sizeof(float));
             UnsafeUtility.MemClear(b.IntervalHi, GraphInterpreter.RegisterFloats * sizeof(float));
@@ -274,6 +291,10 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(FaultSide, _allocator);
             UnsafeUtility.Free(FaultDistance, _allocator);
             UnsafeUtility.Free(FaultRegion, _allocator);
+            UnsafeUtility.Free(Features, _allocator);
+            UnsafeUtility.Free(FeatureCells, _allocator);
+            UnsafeUtility.Free(FeaturePoints, _allocator);
+            UnsafeUtility.Free(FeatureValues, _allocator);
         }
     }
 

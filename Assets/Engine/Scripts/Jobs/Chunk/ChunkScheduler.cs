@@ -87,6 +87,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 _graph = CompileDensityGraph(out _terrain, out _generatedCode);
                 try{
                     CheckLayout(settings.WorldGen, config.WorldGen, _graph);
+                    string featureError = Engine.Scripts.WorldGen.Geology.FeatureList.Bind(config.WorldGen.Features, _graph);
+                    if (featureError != null) throw new InvalidOperationException("The feature rows have errors:
+" + featureError);
                     if (config.WorldGen.Layout.HasBoxes && settings.WorldGen != null){
                         SurfaceRules rules = CompileSurfaceRules(settings.WorldGen, config.WorldGen, _graph);
                         _config.WorldGen.SurfaceRules.Dispose(); // the builder's empty set; this scheduler owns the config
