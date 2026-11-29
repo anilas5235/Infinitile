@@ -17,8 +17,8 @@ namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     The UI Toolkit HUD of the game scene runs without errors, its F3 panels start hidden and F3 shows them, its
     ///     world panel shows the biome of the column under the camera, its GPU memory panel the engine's buffers, and
-    ///     the Esc menu opens, goes to its settings page and back, and closes; the inventory opens with its backpack
-    ///     and block list, filters and closes. The HUD lives in the game assembly, so the test reads it by element
+    ///     the Esc menu opens, goes to its settings page (the video settings lit as shipped) and back, and closes;
+    ///     the inventory opens with its backpack and block list, filters and closes. The HUD lives in the game assembly, so the test reads it by element
     ///     names.
     /// </summary>
     public class HudTests{
@@ -138,6 +138,16 @@ namespace Engine.Tests.PlayMode{
                 CollectionAssert.AreEqual(new[]{ "60", "90", "120", "300", "Uncapped" },
                     Texts(hud.Q("menu-frame-rate")));
                 Assert.IsNotNull(hud.Q<Button>("menu-vsync"));
+
+                // Video: the shipped texture filter (sharp texels, aniso 16x) and the camera's SMAA are lit
+                CollectionAssert.AreEqual(new[]{ "Sharp", "Smooth", "Pixel" }, Texts(hud.Q("menu-texture-filter")));
+                CollectionAssert.AreEqual(new[]{ "Off", "4x", "8x", "16x" }, Texts(hud.Q("menu-aniso")));
+                CollectionAssert.AreEqual(new[]{ "Off", "FXAA", "SMAA", "TAA", "MSAA 4x" },
+                    Texts(hud.Q("menu-anti-aliasing")));
+                CollectionAssert.AreEqual(new[]{ "Sharp" }, LitTexts(hud.Q("menu-texture-filter")), "texture filter");
+                CollectionAssert.AreEqual(new[]{ "16x" }, LitTexts(hud.Q("menu-aniso")), "anisotropic level");
+                CollectionAssert.AreEqual(new[]{ "SMAA" }, LitTexts(hud.Q("menu-anti-aliasing")), "anti-aliasing");
+                Assert.IsTrue(hud.Q("menu-aniso").enabledInHierarchy, "aniso tiles on with a filtered mode");
 
                 // the menu key goes back to the main page first
                 document.gameObject.SendMessage("MenuBack");
@@ -473,6 +483,15 @@ namespace Engine.Tests.PlayMode{
         private static List<string> Texts(VisualElement tiles){
             List<string> texts = new();
             foreach (VisualElement tile in tiles.Children()) texts.Add(((Button)tile).text);
+            return texts;
+        }
+
+        /// <summary>The texts of the picked tiles of a row (class t--on).</summary>
+        private static List<string> LitTexts(VisualElement tiles){
+            List<string> texts = new();
+            foreach (VisualElement tile in tiles.Children())
+                if (tile.ClassListContains("t--on"))
+                    texts.Add(((Button)tile).text);
             return texts;
         }
 

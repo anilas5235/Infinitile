@@ -502,6 +502,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             TextureFilter = filter;
         }
 
+        /// <summary>The registry is finalized: its texture arrays and buffers exist.</summary>
+        public bool IsFinalized => Finalized;
+
         /// <summary>The filter last set with <see cref="SetTextureFilter" /> (point until then).</summary>
         public VoxelTextureFilter TextureFilter{ get; private set; }
 
