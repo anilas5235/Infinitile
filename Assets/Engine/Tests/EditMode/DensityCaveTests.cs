@@ -101,9 +101,9 @@ namespace Engine.Tests.EditMode{
                                  "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_b\" } } }, \"b\": 0.182 } },";
             const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" },";
             string json = ShippedNoiseGraph.LoadJson();
-            Assert.IsTrue(json.Contains("\"cave_density\": \"caverns\""), "the shipped graph outputs the caverns as its cave_density (DEC-288: the lava pockets went)");
+            Assert.IsTrue(json.Contains("\"cave_density\": \"cave_density\""), "the shipped graph outputs its cave_density node");
             json = json.Replace("\"nodes\": {", "\"nodes\": { " + whole + " " + mixed)
-                .Replace("\"cave_density\": \"caverns\"", $"\"cave_density\": \"{output}\"");
+                .Replace("\"cave_density\": \"cave_density\"", $"\"cave_density\": \"{output}\"");
             GraphCompileResult r = GraphCompiler.Compile(json, output + ".json");
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             using CompiledNoiseGraph graph = r.Graph;
@@ -137,7 +137,8 @@ namespace Engine.Tests.EditMode{
             }
 
             CaveWorkCounters c = carved.Counters.Caves;
-            TestContext.WriteLine($"chunk {origin}: {carvedVoxels} carved; blocks {c.Blocks} → {c.BlocksAfterBounds} → {c.BlocksEvaluated}, {c.Corners} corners");
+            TestContext.WriteLine($"chunk {origin}: {carvedVoxels} carved; blocks {c.Blocks} → {c.BlocksAfterBounds} → {c.BlocksEvaluated}, {c.Corners} corners " +
+                                  $"({c.TerrainCorners} terrain corners for the cover; the terrain pass computed {carved.Counters.Corners})");
             Assert.AreEqual(carvedVoxels, c.CarvedVoxels + c.LavaVoxels, "the counters count every carved voxel");
             if (requireCaves) Assert.Greater(carvedVoxels, 0, "the chunk holds caves");
         }
@@ -395,6 +396,8 @@ namespace Engine.Tests.EditMode{
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.Geodes = true;
+            // At least V6a's 0.083 per cell, so the fixture keeps its geodes when the shipped chance is tuned down (DEC-327: 0.042).
+            with.Caves.GeodeChance = math.max(c.GeodeChance, .083f);
             HashSet<ushort> crystals = new();
             for (int k = 0; k < c.GeodeCrystalCount; k++) crystals.Add(c.GeodeCrystals[k]);
             long hollow = 0, crystal = 0, middle = 0, outer = 0;
@@ -471,6 +474,97 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The chunk seams, which the in-chunk passes cannot see (PR #95 review): across the +x and +z border of every
+        ///     fixture chunk, no lava voxel has water or air beside it in the other chunk. Lava lies only at y ≤ LavaLevel and
+        ///     the sea rule floods only above it, so water meets lava inside one column (AD-56); a geode hollow on a chunk
+        ///     edge at or below the lava level stays crystal (AD-58).
+        /// </summary>
+        [Test]
+        public void Lava_NeverMeetsWaterOrAirAcrossAChunkSeam(){
+            SeamCounts s = new();
+            foreach (int2 origin in AllChunks()){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _worldGen, origin);
+                using (DensityProbeResult east = DensityProbe.Run(_graph, _worldGen, origin + new int2(Size, 0))) CheckSeam(a, east, true, s);
+                using (DensityProbeResult north = DensityProbe.Run(_graph, _worldGen, origin + new int2(0, Size))) CheckSeam(a, north, false, s);
+            }
+
+            TestContext.WriteLine(s.Summary);
+            Assert.IsEmpty(s.Failures, string.Join("\n", s.Failures.Take(10)));
+            Assert.Greater(s.LavaSeamVoxels, 0, "the seams cross lava");
+        }
+
+        /// <summary>
+        ///     Where geode crystal faces lava across a chunk seam (the hollow voxels the seam rule keeps crystal, AD-58) in
+        ///     <c>Temp/geode-lava-seams.size</c>² chunks (default 24²) around the origin, seed 1337: spots to look at in
+        ///     the game, written to <c>Temp/geode-lava-seams.txt</c>. Asserts the seam rule of
+        ///     <see cref="Lava_NeverMeetsWaterOrAirAcrossAChunkSeam" /> over the whole area as well.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        [Timeout(3600000)]
+        public void GeodeLavaSeams_Report(){
+            int n = System.IO.File.Exists("Temp/geode-lava-seams.size") ? int.Parse(System.IO.File.ReadAllText("Temp/geode-lava-seams.size").Trim()) : 24;
+            SeamCounts s = new();
+            DensityProbeResult[] previous = new DensityProbeResult[n], current = new DensityProbeResult[n];
+            try{
+                for (int cz = 0; cz < n; cz++){
+                    for (int cx = 0; cx < n; cx++){
+                        current[cx] = DensityProbe.Run(_graph, _worldGen, new int2(cx - n / 2, cz - n / 2) * Size);
+                        if (cx > 0) CheckSeam(current[cx - 1], current[cx], true, s);
+                        if (cz > 0) CheckSeam(previous[cx], current[cx], false, s);
+                    }
+
+                    if (cz > 0)
+                        foreach (DensityProbeResult p in previous)
+                            p.Dispose();
+                    (previous, current) = (current, previous);
+                }
+            }
+            finally{
+                foreach (DensityProbeResult p in previous) p?.Dispose();
+            }
+
+            string text = $"{n}² chunks around the origin, seed {DensityFixture.Seed}: {s.Summary}\n" +
+                          string.Join("\n", s.Spots.Select(p => $"crystal at seam next to lava: tp {p.x} {p.y} {p.z}"));
+            System.IO.Directory.CreateDirectory("Temp");
+            System.IO.File.WriteAllText("Temp/geode-lava-seams.txt", text);
+            TestContext.WriteLine(text);
+            Assert.IsEmpty(s.Failures, string.Join("\n", s.Failures.Take(10)));
+        }
+
+        private class SeamCounts{
+            public long LavaSeamVoxels, SeamCrystals;
+            public readonly List<string> Failures = new();
+            public readonly List<int3> Spots = new();
+
+            public string Summary => $"{LavaSeamVoxels} lava voxels on a seam, {SeamCrystals} geode crystals facing lava across it, {Failures.Count} lava voxels facing water or air";
+        }
+
+        /// <summary>Compares the last layer of <paramref name="a" /> with the first of <paramref name="b" />, its +x (or +z) neighbour.</summary>
+        private void CheckSeam(DensityProbeResult a, DensityProbeResult b, bool alongX, SeamCounts s){
+            CaveConfig c = _worldGen.Caves;
+            ushort lava = c.LavaVoxel, water = _worldGen.WaterVoxel;
+            for (int k = 0; k < Size; k++)
+            for (int y = 0; y < Height; y++){
+                int ia = alongX ? Index(Size - 1, y, k) : Index(k, y, Size - 1), ib = alongX ? Index(0, y, k) : Index(k, y, 0);
+                ushort va = a.Voxels[ia], vb = b.Voxels[ib];
+                if (va != lava && vb != lava) continue;
+                s.LavaSeamVoxels++;
+                bool aLava = va == lava;
+                ushort other = aLava ? vb : va;
+                int2 at = aLava ? a.Origin + (alongX ? new int2(Size - 1, k) : new int2(k, Size - 1)) : b.Origin + (alongX ? new int2(0, k) : new int2(k, 0));
+                if (other == water || other == 0) s.Failures.Add($"lava at ({at.x}, {y}, {at.y}) faces {(other == 0 ? "air" : "water")} across the seam");
+                for (int g = 0; g < c.GeodeCrystalCount; g++)
+                    if (other == c.GeodeCrystals[g]){
+                        s.SeamCrystals++;
+                        int2 crystal = aLava ? b.Origin + (alongX ? new int2(0, k) : new int2(k, 0)) : a.Origin + (alongX ? new int2(Size - 1, k) : new int2(k, Size - 1));
+                        s.Spots.Add(new int3(crystal.x, y, crystal.y));
+                    }
+            }
+        }
+
+        /// <summary>
         ///     The deep slate layer (section 10.5): no stone at y up to DeepSlateFull and no deep slate from DeepSlateTop
         ///     up; between them both, the share of deep slate falling with y.
         /// </summary>
@@ -509,7 +603,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Caves_ArePassable(){
             string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
-            const string output = "\"cave_density\": \"caverns\"";
+            const string output = "\"cave_density\": \"cave_density\"";
             Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the test");
             json = json.Replace("\"nodes\": {", "\"nodes\": {\n    \"cave_density_wide\": {\"a\": \"caverns\", \"b\": \"tunnels\", \"op\": \"min\"},")
                 .Replace(output, "\"cave_density\": \"cave_density_wide\"");
@@ -560,16 +654,55 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns on cells 4 high (the lava pockets went, DEC-288), the
-        ///     terrain on cells 8 high; tunnels and noodles are off until V6a2 step 2; no cave marker in the terrain.
+        ///     terrain on cells 8 high; tunnels and noodles are off until V6a2 step 2; no cave marker in the terrain. The
+        ///     terrain marker reaches the caves only through the density cover, whose guard the cave pass watches (AD-64).
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4 }, heights,
-                "terrain 8, caverns 4; the lava pockets went (DEC-288), tunnels and noodles are off until V6a2 step 2");
-            Assert.AreEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the terrain marker feeds no cave term");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4 }, heights,
+                "terrain 8, caverns 4, the entrance blob 4 (V6a2 step 2); the lava pockets went (DEC-288), tunnels and noodles are off until later terms");
+            Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker (§10.13)");
+            Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
+            Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");
+            Assert.AreEqual(1f, terrain.CoverGuardScale, "guard smoothstep over 1 block");
+            Assert.GreaterOrEqual(terrain.CoverTerm, 0, "the cover lerp (entrances to halls) is a term with its far operand watched");
+        }
+
+        /// <summary>
+        ///     The validator's proof of AD-64: cave_density may read the terrain marker only through a cave_cover output of
+        ///     the form max(depth, guard) with smoothsteps; any other path is refused.
+        /// </summary>
+        [TestCase("{\"a\": \"cave_density\", \"b\": \"terrain_density\", \"op\": \"min\"}", "outside")]
+        [TestCase("{\"a\": \"cave_density\", \"b\": {\"a\": \"caverns\", \"b\": \"terrain_density\", \"op\": \"mul\"}, \"op\": \"min\"}", "outside")]
+        public void CaveDensity_ReadsTheTerrainOnlyThroughTheCover(string node, string message){
+            string json = ShippedNoiseGraph.LoadJson();
+            const string output = "\"cave_density\": \"cave_density\"";
+            Assert.IsTrue(json.Contains(output));
+            json = json.Replace("\"nodes\": {", "\"nodes\": { \"cave_test\": " + node + ",").Replace(output, "\"cave_density\": \"cave_test\"");
+            GraphCompileResult r = GraphCompiler.Compile(json, "cover-test.json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            Assert.IsFalse(DensityTerrainGraph.TryCreate(graph, out _, out string error), "refused");
+            StringAssert.Contains(message, error);
+        }
+
+        /// <summary>Without a cave_cover output, or with one of another shape, a cave_density that reads the terrain marker is refused.</summary>
+        [TestCase("\"cave_cover\": \"cave_cover\",", "", "only through")]
+        [TestCase("\"cave_cover\": \"cave_cover\",", "\"cave_cover\": \"cave_cover_depth\",", "max(depth, guard)")]
+        [TestCase("\"cave_cover\": \"cave_cover\",", "\"cave_cover\": \"cave_cover_flat\",", "max(depth, guard)")]
+        public void CaveCover_MustHaveTheGuardShape(string from, string to, string message){
+            string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
+            const string flat = "\"cave_cover_flat\": {\"a\": \"cave_cover_depth\", \"b\": {\"a\": \"y\", \"b\": 0.001, \"op\": \"mul\"}, \"op\": \"max\"},";
+            Assert.IsTrue(json.Contains(from));
+            json = json.Replace("\"nodes\": {", "\"nodes\": { " + flat).Replace(from, to);
+            GraphCompileResult r = GraphCompiler.Compile(json, "cover-shape.json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            Assert.IsFalse(DensityTerrainGraph.TryCreate(graph, out _, out string error), "refused");
+            StringAssert.Contains(message, error);
         }
 
         #endregion
