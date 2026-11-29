@@ -101,7 +101,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("cave_mixed")]
         public void CavePass_EqualsTheFullLattice_WithMarkerTerms(string output){
             const string whole = "\"tunnels_whole\": { \"op\": \"interpolated\", \"cellHeight\": 8, \"in\": { \"op\": \"sub\", \"a\": { \"op\": \"max\", " +
-                                 "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_b\" } } }, \"b\": 0.182 } },";
+                                 "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_narrow_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_narrow_b\" } } }, \"b\": 0.182 } },";
             const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" },";
             string json = ShippedNoiseGraph.LoadJson();
             Assert.IsTrue(json.Contains("\"cave_density\": \"cave_density\""), "the shipped graph outputs its cave_density node");
@@ -448,21 +448,38 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(outer, middle, "the outer shell is the largest");
         }
 
-        /// <summary>No lava voxel has water on one of its six sides inside a chunk: that water is obsidian, the lava stays (section 10.4).</summary>
+        /// <summary>
+        ///     No lava voxel has water on one of its six sides inside a chunk: that water is obsidian, the lava stays (section 10.4).
+        ///     The shipped settings turn the sea rule off (DEC-328), so no water reaches the lava in the fixture chunks; a copy with
+        ///     the sea rule of DEC-272 (reach 4, barrier 4) floods caves down to the lava and keeps the obsidian path checked.
+        /// </summary>
         [Test]
         public void Lava_NeverTouchesWater(){
             CaveConfig c = _worldGen.Caves;
             Assert.AreNotEqual(0, c.ObsidianVoxel, "the shipped settings turn water next to lava into obsidian");
-            ushort water = _worldGen.WaterVoxel, lava = c.LavaVoxel;
-            long lavaVoxels = 0, obsidian = 0;
+            WorldGenConfig seaRule = _worldGen;
+            seaRule.CaveSeaFloodReach = 4;
+            seaRule.CaveSeaBarrier = 4;
+            CountLavaAndObsidian(_worldGen, out long lavaShipped, out _);
+            CountLavaAndObsidian(seaRule, out long lavaSea, out long obsidian);
+            TestContext.WriteLine($"shipped: {lavaShipped} lava voxels; sea rule on: {lavaSea} lava voxels, {obsidian} obsidian");
+            Assert.Greater(lavaShipped, 0);
+            Assert.Greater(lavaSea, 0);
+            Assert.Greater(obsidian, 0, "with the sea rule on the chunks hold a lava and water boundary");
+        }
+
+        private void CountLavaAndObsidian(WorldGenConfig worldGen, out long lavaVoxels, out long obsidian){
+            ushort water = worldGen.WaterVoxel, lava = worldGen.Caves.LavaVoxel, obsidianVoxel = worldGen.Caves.ObsidianVoxel;
+            lavaVoxels = 0;
+            obsidian = 0;
             foreach (int2 origin in AllChunks()){
-                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin);
+                using DensityProbeResult r = DensityProbe.Run(_graph, worldGen, origin);
                 NativeArray<ushort> v = r.Voxels;
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++)
                 for (int y = 1; y < Height - 1; y++){
                     ushort id = v[Index(x, y, z)];
-                    if (id == c.ObsidianVoxel) obsidian++;
+                    if (id == obsidianVoxel) obsidian++;
                     if (id != lava) continue;
                     lavaVoxels++;
                     bool wet = v[Index(x, y - 1, z)] == water || v[Index(x, y + 1, z)] == water || (x > 0 && v[Index(x - 1, y, z)] == water) ||
@@ -470,10 +487,6 @@ namespace Engine.Tests.EditMode{
                     Assert.IsFalse(wet, $"chunk {origin}: lava next to water at ({x}, {y}, {z})");
                 }
             }
-
-            TestContext.WriteLine($"{lavaVoxels} lava voxels, {obsidian} obsidian");
-            Assert.Greater(lavaVoxels, 0);
-            Assert.Greater(obsidian, 0, "the chunks hold a lava and water boundary");
         }
 
         /// <summary>
@@ -696,22 +709,25 @@ namespace Engine.Tests.EditMode{
         #region Graph
 
         /// <summary>
-        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns on cells 4 high (the lava pockets went, DEC-288), the
-        ///     terrain on cells 8 high; tunnels and noodles are off until V6a2 step 2; no cave marker in the terrain. The
-        ///     terrain marker reaches the caves only through the density cover, whose guard the cave pass watches (AD-64).
+        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the entrance blob on cells 4 high (the lava
+        ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness on cells 8 high (O3, DEC-267);
+        ///     the noodles are off until a later term; no cave marker in the terrain. The terrain marker reaches the caves
+        ///     only through the density cover, whose guard the cave pass watches (AD-64). The terms are the blob, the narrow
+        ///     tunnels and the cover lerp, whose near operand is min(blob, narrow).
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4 }, heights,
-                "terrain 8, caverns 4, the entrance blob 4 (V6a2 step 2); the lava pockets went (DEC-288), tunnels and noodles are off until later terms");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8 }, heights,
+                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8 (V6a2 step 2); noodles are off until a later term");
             Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker (§10.13)");
             Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
             Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");
             Assert.AreEqual(1f, terrain.CoverGuardScale, "guard smoothstep over 1 block");
-            Assert.GreaterOrEqual(terrain.CoverTerm, 0, "the cover lerp (entrances to halls) is a term with its far operand watched");
+            Assert.AreEqual(3, terrain.TermInstructions.Length, "the terms: the entrance blob, the narrow tunnels and the cover lerp");
+            Assert.GreaterOrEqual(terrain.CoverTerm, 0, "the cover lerp (entrances to halls and wide tunnels) is a term with its far operand watched");
         }
 
         /// <summary>
