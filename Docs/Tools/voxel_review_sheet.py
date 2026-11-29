@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 _args = sys.argv[1:]
 _opt = lambda k, d=None: _args[_args.index(k) + 1] if k in _args else d
-BATCH = _opt('--batch', 'v6g'); PICK_ARG = _opt('--pick', ''); OPTIONS = '--options' in _args
+BATCH = _opt('--batch', 'v6a'); PICK_ARG = _opt('--pick', ''); OPTIONS = '--options' in _args
 _pos = [a for i, a in enumerate(_args) if not a.startswith('--') and (i == 0 or _args[i - 1] not in ('--batch', '--pick'))]
 ROOT, OUT = _pos[0], _pos[1]
 EXTRA = _pos[2] if len(_pos) > 2 else None
@@ -326,7 +326,7 @@ def strata_family():
     names = ['stone', 'greystone', PICK['limestone'], FOSSILS['limestone'][0], 'calcite', 'diorite', 'marble', PICK['gypsum'],
              'rock_salt', PICK['chalk'], PICK['kaolin'], 'terracotta_white', 'sandstone', PICK['laterite'], 'terracotta_brown', 'sandstone_red',
              PICK['petrified'], 'trunk_acacia_side', 'tuff', 'deepslate']
-    s = Sheet('Rock family with the strata (52, 26, 13 px, 26 px cave light): ' + ', '.join(names), 1950)
+    s = Sheet('Rock family with the strata (52, 26, 13 px, 26 px cave light): ' + ', '.join(names), 2300)
     spaced = [[c for n in names for c in (n, None)]]
     for px, light in ((52, 1), (26, 1), (13, 1), (26, .45)):
         s.row(f'{px} px x{light}', [wall(spaced, px, light)])
