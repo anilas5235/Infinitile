@@ -82,8 +82,8 @@ ignored. Flora tests run with caves off (DEC-72).
   while unity cmd test status --detail summary 2>&1 | grep -q running; do sleep 15; done
   ```
   `test status` keeps showing the **previous** run until the new one has started. Trust it only after you have
-  seen "running". The state is in your worktree's `Temp/pipeline_test_status.json`, which is where the
-  results come from too (see "Reading the results").
+  seen "running". The state is in your worktree's `Temp/pipeline_test_status.json`; the final results are in
+  `Temp/TestResults.xml` next to it (see "Reading the results").
 - **Run every long EditMode run async** (`--async-tests true`, then poll like PlayMode). A *synchronous* run over
   about 300 s makes the pipeline cancel its own wait ("Test execution timed out, cancelling…", later "Ignoring
   RunFinished from cancelled run"). The run itself finishes, but afterwards every main-thread command times out
@@ -102,16 +102,18 @@ completed. Where the results land decides what is safe:
 |---|---|---|
 | `test status` (async runs) | `<worktree>/Temp/pipeline_test_status.json`, read by `unity cmd test status` | **yes**: each Editor has its own |
 | `test run` output (sync EditMode runs) | the command's own stdout: one record per test, then `editor: N/M passed, F failed, S skipped …` | **yes**: it is your call's output |
-| `TestResults.xml` | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml` (`Application.persistentDataPath`, written by the Performance Testing package at every run's end) | **no**: one file for every Editor and worktree |
-| `PerformanceTestResults.json` | the same folder | **no** |
+| `TestResults.xml` | `<worktree>/Temp/TestResults.xml`, written at every run's end by `WorktreeTestResults` (EditMode test assembly, PR #109) | **yes**: each Editor writes its own project's `Temp` |
+| `PerformanceTestResults.json` | `<worktree>/Temp/PerformanceTestResults.json`, only when the run has performance samples | **yes** |
+| shared copies of both | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\` (`Application.persistentDataPath`, written by the Performance Testing package) | **no**: one folder for every Editor, the last run wins. Do not read it |
 
-**With two Editors open, `TestResults.xml` is not yours.** The other Editor's next run replaces it at once. On
-2026-11-29 a 4-test run replaced a 1419-test result. So:
+Both `Temp` files are deleted when a run starts, so a file that is there belongs to the last run that finished in
+your worktree, and no file means no run has finished yet. The perf JSON write has not been proven in a live
+benchmark run yet: check that `Temp/PerformanceTestResults.json` exists after your first one, and say so in the PR
+if it does not.
 
-- **Async runs:** take the counts and failures from `test status`. When the run has ended, save the full status
-  file and the failures:
+- **Live counts while a run goes:** `test status` (async runs). It stays the source for "is it still running"
+  and for counts before the run ends. When the run has ended, save the failures:
   ```bash
-  cp "<worktree>/Temp/pipeline_test_status.json" "<scratchpad>/playmode-status.json"
   unity cmd test status --detail failures > "<scratchpad>/playmode-failures.txt" 2>&1
   ```
   `--detail summary` gives the counts only, `failures` the failed tests with messages, and `full` every test.
@@ -119,10 +121,10 @@ completed. Where the results land decides what is safe:
 - **Sync EditMode runs:** redirect the command's output to a file in your scratchpad
   (`unity cmd test run … > "<scratchpad>/editmode.txt" 2>&1`) and read the summary line and the failed records
   from it.
-- **TestResults.xml** is safe only while yours is the only Editor (for example in a timing window, which allows
-  one Editor). Even then, copy it at once and check `start-time` and `total` against your run:
+- **Final counts and failures:** `<worktree>/Temp/TestResults.xml`. Copy it before your next run deletes it, and
+  check `total` against your filter:
   ```bash
-  R="$USERPROFILE/AppData/LocalLow/anilas5235/Infinitile/TestResults.xml"
+  R="<worktree>/Temp/TestResults.xml"
   cp "$R" "<scratchpad>/editmode.xml"
   PYTHONIOENCODING=utf-8 python -c "
   import re; t=open(r'<scratchpad>/editmode.xml',encoding='utf-8').read()
@@ -130,8 +132,6 @@ completed. Where the results land decides what is safe:
   print(' '.join(re.findall(r'(?:total|passed|failed|skipped|start-time|duration)=\"[^\"]*\"',m)))
   for f in re.finditer(r'<test-case [^>]*fullname=\"([^\"]*)\"[^>]*result=\"Failed\".*?<message><!\[CDATA\[(.*?)\]\]>',t,re.S): print('FAIL',f.group(1),'|',f.group(2)[:300])"
   ```
-  A count that does not match your filter (for example 4 tests when you ran 1419) means another Editor wrote the
-  file.
 - Report counts as total / passed / failed / skipped, with the duration and the head commit, in the PR body.
 - After the run, grep Editor.log for `Burst error`, `error CS` and `Crash!!!`. Pipe every look at the log through
   `grep -viE 'token|bearer|authorization'`: even a plain `tail` prints `[Licensing::…] access token` lines.

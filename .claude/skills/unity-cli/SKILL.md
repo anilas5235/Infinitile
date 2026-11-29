@@ -163,8 +163,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/wat
   **SILENT** trips when the CPU is busy but no log line came for `-SilentSeconds` (600), the eval_file pattern.
   `-Mode health` is for an Editor that should sit idle (a Play session between shots): only DEAD, NOT
   RESPONDING, HUB and failure lines trip.
-- It exits 0 with **DONE** when the log says `Run finished` or the test status file says completed, so it
-  doubles as the end signal of an async run.
+- It exits 0 with **DONE** when the run ends, so it doubles as the end signal of an async run. Start it right
+  after you start the run you wait on, one watchdog per run:
+  - **Async runs** (`--async-tests true`): only `Temp/pipeline_test_status.json` ends the wait, when it is
+    rewritten after the watchdog started and says `completed` (`error` or `cancelled` trip TEST ERROR). Once the
+    watchdog has seen the async run (its `Temp/pipeline_test_request.json`, or the old status file deleted), log
+    lines no longer count.
+  - **Sync runs**: a `[TestResultCollector] Run finished` line counts only if it was written after the watchdog
+    started and closes an open run, one whose `Run started` came after the start, or the run already going at the
+    start. An older `Run finished` in the same log, for example of an EditMode run before a PlayMode run, does not
+    end the wait. Before 2026-11-29 it did: a watchdog exited DONE during a PlayMode run.
 - The log checks need the Editor's own log. Open with `--args "-logFile <worktree>\Logs\editor.log"` as a
   Windows path (step 2; from Git Bash use `cygpath -w`). Pass the same file to the watchdog as `-LogFile`.
   With the shared `%LOCALAPPDATA%\Unity\Editor\Editor.log` it uses the file only if your Editor started it. Otherwise it says
@@ -229,12 +237,14 @@ dotnet builds during a timing window.**
 | What | Where |
 |---|---|
 | Editor log (compile, Burst, crashes, test start/finish) | `%LOCALAPPDATA%\Unity\Editor\Editor.log`, written by the Editor opened **last** |
-| Async test status and results, per worktree | `<worktree>\Temp\pipeline_test_status.json` (read with `unity cmd test status`) |
-| Latest test results of ANY Editor (one run only) | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml` |
-| Latest performance results of ANY Editor | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\PerformanceTestResults.json` |
+| Live async test status, per worktree | `<worktree>\Temp\pipeline_test_status.json` (read with `unity cmd test status`) |
+| Final test results of your worktree's last finished run | `<worktree>\Temp\TestResults.xml` |
+| Performance results of that run (only when it has samples) | `<worktree>\Temp\PerformanceTestResults.json` |
+| Shared copies of both (last run of ANY Editor wins; do not read) | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\` |
 | Crash dumps | `%LOCALAPPDATA%\Temp\Unity\Editor\Crashes\Crash_<date>\` |
 
-Every Editor on the machine writes the same `TestResults.xml` and `PerformanceTestResults.json`, so with two
-Editors open the other one's run overwrites yours. With two Editors, `Editor.log` belongs to the one opened last,
+Since PR #109 every Editor also writes `TestResults.xml` and `PerformanceTestResults.json` to its own project's
+`Temp` folder and deletes both when a run starts, so read those. `unity cmd test status` stays the source for live
+counts. The perf JSON write has not been proven in a live benchmark run yet. With two Editors, `Editor.log` belongs to the one opened last,
 so the other Editor's compile errors and Burst errors may not be in it. `unity-tests` says how to read results
 safely.
