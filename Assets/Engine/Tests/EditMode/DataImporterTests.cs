@@ -20,6 +20,7 @@ namespace Engine.Tests.EditMode{
     ///     The Standard package loads through the same registry calls DataImporter.Awake makes, every voxel gets a
     ///     unique ID, every biome resolves and CreateConfig() yields usable arrays.
     /// </summary>
+    [Category(TestTiers.Smoke)]
     public class DataImporterTests{
         private GameObject _host;
         private DataImporter _importer;

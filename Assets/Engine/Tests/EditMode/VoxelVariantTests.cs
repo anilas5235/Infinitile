@@ -15,6 +15,7 @@ namespace Engine.Tests.EditMode{
     ///     Turned voxel variants: base ids stay as they were, every orientation gets its own id after all bases, the
     ///     lookups round-trip, variants copy their base's values, and the turned shapes and textures are correct.
     /// </summary>
+    [Category(TestTiers.Smoke)]
     public class VoxelVariantTests{
         private const string ShapePath = "VoxelDataPackages/Standard/Shapes/";
         private RegistryTestFixtures _fixtures;

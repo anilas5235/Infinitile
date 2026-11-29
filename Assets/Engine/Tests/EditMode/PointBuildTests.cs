@@ -27,6 +27,7 @@ namespace Engine.Tests.EditMode{
     ///     sorted (the kernel appends them in thread order) and hashed against values recorded with the kernels that
     ///     decompressed the whole chunks.
     /// </summary>
+    [Category(TestTiers.Smoke)]
     public class PointBuildTests{
         /// <summary>Base voxels (air included) of the package when the values below were recorded.</summary>
         private const int RecordedBaseCount = 63;

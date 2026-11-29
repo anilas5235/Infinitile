@@ -26,6 +26,7 @@ namespace Engine.Tests.EditMode{
     ///     The biome tint (DEC-119 water, DEC-122 grass and plants): the palette, the tint map's layers and slots,
     ///     the per-texture tint words of the registry, the face rule, and the grey tiles and biome colours it needs.
     /// </summary>
+    [Category(TestTiers.Smoke)]
     public class BiomeTintTests{
         private const string Standard = "Assets/Engine/Resources/VoxelDataPackages/Standard";
 

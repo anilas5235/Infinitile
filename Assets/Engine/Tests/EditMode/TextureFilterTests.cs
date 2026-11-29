@@ -13,6 +13,7 @@ namespace Engine.Tests.EditMode{
     ///     The voxel texture lookup (VoxelRegistry.SetTextureFilter): the sampler of every voxel array and the tint
     ///     masks, and the <c>_VoxelTexFilter</c> global the shaders' sharp texel lookup reads.
     /// </summary>
+    [Category(TestTiers.Smoke)]
     public class TextureFilterTests{
         private readonly List<IDisposable> _disposables = new();
         private RegistryTestFixtures _fixtures;
