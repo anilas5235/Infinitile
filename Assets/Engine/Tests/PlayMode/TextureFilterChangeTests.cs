@@ -8,8 +8,9 @@ using UnityEngine.TestTools;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
-    ///     The game's video setting for the voxel textures: DataImporter.ChangeTextureFilter switches the running
-    ///     world's arrays at once and keeps the pick for a world built later; a test run loads with the shipped filter.
+    ///     The game's video setting for the voxel textures: DataImporter.ChangeTextureFilterMode switches the running
+    ///     world's arrays at once, with the settings asset's anisotropic level, and keeps the pick for a world built
+    ///     later; a test run loads with the shipped filter.
     /// </summary>
     public class TextureFilterChangeTests{
         [UnitySetUp]
@@ -19,11 +20,11 @@ namespace Engine.Tests.PlayMode{
 
         [TearDown]
         public void TearDown(){
-            DataImporter.RequestedTextureFilter = null;
+            DataImporter.RequestedTextureFilterMode = null;
         }
 
         [UnityTest]
-        public IEnumerator ChangeTextureFilter_SwitchesTheRunningWorldAndIsKept(){
+        public IEnumerator ChangeTextureFilterMode_SwitchesTheRunningWorldAndIsKept(){
             yield return null;
             DataImporter importer = DataImporter.Instance;
             Assert.IsNotNull(importer, "the game scene has a DataImporter");
@@ -33,18 +34,19 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(shipped, registry.TextureFilter, "a test run loads with the settings asset's filter");
 
             try{
-                importer.ChangeTextureFilter(new VoxelTextureFilter(VoxelTextureFilterMode.Point, 8));
+                importer.ChangeTextureFilterMode(VoxelTextureFilterMode.Point);
                 Assert.AreEqual(VoxelTextureFilterMode.Point, registry.TextureFilter.mode);
                 Assert.AreEqual(FilterMode.Point, registry.TextureArrayOf(MeshLayer.Solid).filterMode);
-                Assert.AreEqual(VoxelTextureFilterMode.Point, DataImporter.RequestedTextureFilter?.mode,
+                Assert.AreEqual(VoxelTextureFilterMode.Point, DataImporter.RequestedTextureFilterMode,
                     "kept for a world built later");
 
-                importer.ChangeTextureFilter(new VoxelTextureFilter(VoxelTextureFilterMode.Trilinear, 4));
+                importer.ChangeTextureFilterMode(VoxelTextureFilterMode.SharpTexels);
                 Assert.AreEqual(FilterMode.Trilinear, registry.TextureArrayOf(MeshLayer.Foliage).filterMode);
-                Assert.AreEqual(4, registry.TextureArrayOf(MeshLayer.Foliage).anisoLevel);
+                Assert.AreEqual(shipped.anisoLevel, registry.TextureArrayOf(MeshLayer.Foliage).anisoLevel,
+                    "the anisotropic level stays the settings asset's");
             }
             finally{
-                importer.ChangeTextureFilter(shipped);
+                importer.ChangeTextureFilterMode(shipped.mode);
             }
 
             Assert.AreEqual(shipped, registry.TextureFilter);
