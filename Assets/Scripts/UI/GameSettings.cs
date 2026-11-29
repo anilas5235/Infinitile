@@ -12,7 +12,7 @@ namespace UI{
     ///     the first scene builds it; the frame cap and the anti-aliasing are applied when the HUD starts. A
     ///     measurement run or a test (<see cref="AutomatedRun" />) ignores them all and keeps the shipped values.
     ///     Nothing here changes a settings asset: the anisotropic level stays the settings asset's, and the
-    ///     anti-aliasing is the camera's post-process mode only, without MSAA (DEC-XXX).
+    ///     anti-aliasing is the camera's post-process mode only, without MSAA (DEC-370).
     /// </summary>
     public static class GameSettings{
         /// <summary>Draw distances the menu offers, in chunks.</summary>
