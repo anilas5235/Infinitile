@@ -17,7 +17,8 @@ namespace Engine.Tests.PlayMode{
     ///     runs with other scheduler batch sizes. They print "[PipelineProbe] ..." lines and take several minutes,
     ///     so they only run on request (explicit); keep the Editor focused, an unfocused Editor reads slow.
     /// </summary>
-    [Explicit("Measurement: prints pipeline timings only, run on request")]
+    [Category(PlayModeTestTiers.Report)]
+    [Explicit(PlayModeTestTiers.ReportReason)]
     public class PipelineMeasurementTests{
         /// <summary>
         ///     Mesh batch size and GPU build slots of the variants compared with the shipped settings (16 and 8):

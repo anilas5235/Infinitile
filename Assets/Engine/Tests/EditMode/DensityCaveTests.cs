@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
+using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
@@ -8,6 +9,8 @@ using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEditor;
 
@@ -646,6 +649,46 @@ namespace Engine.Tests.EditMode{
             }
 
             return air > 0 ? (double)inCube / air : 0;
+        }
+
+        #endregion
+
+        #region The scheduled job
+
+        /// <summary>
+        ///     The scheduled Burst job, as the chunk scheduler runs it on a worker thread: the lists it creates there must
+        ///     not be Allocator.Domain (see ChunkLists.Allocator; the Editor crashed in DomainUnloadAutoFree).
+        /// </summary>
+        [Test]
+        public void DensityChunkJob_Result_IsNotDomainAllocated(){
+            if (GraphEvaluator.HasGeneratedCode(_graph)) ScheduleOneChunk<ShippedNoiseGraphCode>();
+            else ScheduleOneChunk<InterpretedPrograms>();
+        }
+
+        private void ScheduleOneChunk<TPrograms>() where TPrograms : struct, IGraphPrograms{
+            Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
+            NativeList<int2> jobs = new(1, Allocator.TempJob);
+            jobs.Add(new int2(0, 0));
+            NativeParallelHashMap<int2, ChunkVoxelData> results = new(1, Allocator.TempJob);
+            NativeHashMap<FixedString32Bytes, Engine.Scripts.VoxelConfig.Data.Voxel.Voxel.VoxelDef> voxels = new(1, Allocator.TempJob);
+            try{
+                new DensityChunkJob<TPrograms>{
+                    Jobs = jobs, Results = results.AsParallelWriter(),
+                    Config = new GeneratorConfig{ Voxels = voxels, WorldGen = _worldGen }, Terrain = terrain
+                }.Schedule(jobs.Length, 1).Complete();
+
+                Assert.IsTrue(results.TryGetValue(new int2(0, 0), out ChunkVoxelData data));
+                Assert.AreEqual(Allocator.Persistent, data.Data.Allocator, "voxels");
+                Assert.IsTrue(data.HasBiomes, "the shipped layout writes the column biomes");
+                Assert.AreEqual(Allocator.Persistent, data.Biomes.Allocator.ToAllocator, "biomes");
+                Assert.AreEqual(Allocator.Persistent, data.SurfaceBiomes.Allocator.ToAllocator, "surface biomes");
+            }
+            finally{
+                foreach (KeyValue<int2, ChunkVoxelData> r in results) r.Value.Dispose();
+                results.Dispose();
+                voxels.Dispose();
+                jobs.Dispose();
+            }
         }
 
         #endregion

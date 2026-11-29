@@ -154,7 +154,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public unsafe void Reprioritise_CompilesWithBurst(){
-            // Burst guard for the direct-call entry point (see WorldSamplerTests.SampleColumn_CompilesWithBurst):
+            // Burst guard for the direct-call entry point (see V1BurstEntryPointTests):
             // a Burst error would leave the re-heap managed, slower but green.
             Assert.IsTrue(BurstCompiler.IsEnabled, "Burst compilation is disabled in the Editor (Jobs > Burst)");
             FunctionPointer<ReprioritiseFn> fp = BurstCompiler.CompileFunctionPointer<ReprioritiseFn>(EvictionHeap.Reprioritise);

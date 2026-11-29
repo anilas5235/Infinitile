@@ -44,6 +44,8 @@ namespace Engine.Tests.PlayMode{
         }
 
         [UnityTest]
+        [Category(PlayModeTestTiers.Gate)]
+        [Explicit(PlayModeTestTiers.GateReason)]
         [Order(2)]
         [Timeout(900000)]
         public IEnumerator EngineStep_DoesNotAllocateDuringFlight(){

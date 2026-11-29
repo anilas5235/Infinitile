@@ -188,15 +188,14 @@ twice (#102 waited for #103).
 **Which set (owner rule, 2026-11-29):** "if a PR only add more voxels and textures or simular- simple 'smoke test'
 will be enough".
 - **Asset-only voxel PR** (tiles, metas, voxel assets, `Standard.asset` lines, the Python tools): run the
-  **voxel smoke set**, about 1 min of EditMode: the fixtures `DataImporterTests`, `RegistryTests`,
-  `TextureFilterTests`, `VoxelVariantTests`, `VoxelPlacementTests`, `BlockInventoryTests`, `BiomeTintTests`,
-  `BottomLayerTests` and `PointBuildTests`. Once the test-tiers work lands, these fixtures carry
-  `[Category("Smoke")]`; then run `unity command test run --mode editor --filter Smoke --filter-type category`
-  instead of listing them (check `unity-tests`).
+  **Smoke tier**, about 1 min of EditMode: `unity cmd test run --mode editor --filter Smoke --filter-type category`.
+  It holds the fixtures marked `[Category("Smoke")]`: `DataImporterTests`, `RegistryTests`, `TextureFilterTests`,
+  `VoxelVariantTests`, `VoxelPlacementTests`, `BlockInventoryTests`, `BiomeTintTests`, `BottomLayerTests` and
+  `PointBuildTests`. A new fixture that guards voxels gets the category too (`TestTiers.Smoke`).
 - **Spec-only changes need no Unity tests** (owner, 2026-11-29). If a review round only touches the spec (a DEC
   fix, wording), don't re-run anything.
 - **Any shader, C# or generator change in the same PR** means the normal PR tiers again: plain EditMode + PlayMode
-  (`unity-tests`). The explicit tier only if the owner asks; PR #103's shader fix ran without it on the owner's pick.
+  (`unity-tests`). The full tier only if the owner asks; PR #103's shader fix ran without it on the owner's pick.
 - Either way, run the whole set; don't pick single tests out of it.
 
 | Test | Breaks when | Fix |

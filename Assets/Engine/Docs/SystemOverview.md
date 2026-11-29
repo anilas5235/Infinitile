@@ -190,22 +190,31 @@ Copies built point data into the target render buffers and prepares page metadat
   editor code lives in this folder; there are no `Editor` folders under `Scripts`.
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the
   test assemblies. Runtime internals they use are exposed with `InternalsVisibleTo` in `Scripts/AssemblyInfo.cs`.
-- EditMode test tiers (`TestTiers`): methods of 5 s or more carry `[Category("Slow")]`, the print-only cave report
-  `[Category("Report")]`, and both are `[Explicit]`, because the Editor's runner cannot leave out a category. A plain
-  run holds only the fast tests (761 tests in November 2026); with the explicit tests it holds all of them (879 on 2026-11-16, 2 of them
-  skipped; 330 to 410 s on 2026-11-14), which runs before each pull request, as the last Editor step: the test pipeline can cancel it at its
-  timeout and then answer no command until the Editor is restarted, while the run itself finishes into
-  `TestResults.xml`. With the project open in the Editor, start long runs detached, since a run ends with
-  the shell that waits for it:
+- Test tiers (2026-11-29): methods of 5 s or more carry `[Category("Slow")]` (EditMode, `TestTiers`), the PlayMode
+  timing gates `[Category("Gate")]` (`PlayModeTestTiers`), the print-only tuning reports `[Category("Report")]`, and
+  all three are `[Explicit]`, because the Editor's runner cannot leave out a category.
+  - No Unity run: a pull request that changes only spec or docs files.
+  - Smoke tier (`[Category("Smoke")]`, not explicit, about 1 min): the voxel and asset fixtures (DataImporter,
+    Registry, TextureFilter, VoxelVariant, VoxelPlacement, BlockInventory, BiomeTint, BottomLayer, PointBuild).
+    Enough for a pull request that only adds or changes voxels, tiles, textures or `make_tiles.py`; any
+    code or shader change takes the PR tier.
+  - PR tier, before every pull request that changes code or shaders (about 9 min with the Editor start): the plain EditMode and PlayMode runs.
+  - Full tier, before a release, overnight or before a big merge (about 19 min): the PR tier, then the Slow, Gate
+    and Performance runs. Each run takes under 5 min; long runs go async.
+  - Reports run on request, by category or by name.
 
   ```
-  unity command --detach run_tests -- --mode EditMode --filter Engine.Tests.EditMode
-  unity command --detach run_tests -- --mode EditMode --filter Engine.Tests.EditMode --include_explicit true
-  unity command --detach run_tests -- --mode EditMode --filter Slow --filter_type category --include_explicit true
+  unity command test run --mode editor --filter Smoke --filter-type category
+  unity command test run --mode editor --filter Engine.Tests.EditMode --async-tests true
+  unity command test run --mode playmode --async-tests true
+  unity command test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true
+  unity command test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true
+  unity command test run --mode editor --filter Engine.Tests.Performance --async-tests true
+  unity command test run --mode editor --filter Report --filter-type category --include-explicit true --async-tests true
   ```
 
-  The Editor log reports `[TestResultCollector] Run finished`; the results are in
-  `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`.
+  Async runs report through `unity command test status`; the recipe is the project skill `unity-tests`. The
+  shared results file (all Editors write it) is `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`.
 
 ## Important runtime entry points
 
