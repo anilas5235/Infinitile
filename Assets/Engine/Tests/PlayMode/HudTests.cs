@@ -150,6 +150,7 @@ namespace Engine.Tests.PlayMode{
                 CollectionAssert.AreEqual(new[]{ "SMAA" }, LitTexts(aaRow), "anti-aliasing");
                 Assert.IsNull(hud.Q("menu-aniso"), "the anisotropic level is the settings asset's, not a menu row");
                 yield return PressVideoTiles(textureRow, aaRow);
+                yield return SettingsCardFitsNarrowScreens(hud.Q("menu-settings-page"), menu);
 
                 // the menu key goes back to the main page first
                 document.gameObject.SendMessage("MenuBack");
@@ -486,6 +487,37 @@ namespace Engine.Tests.PlayMode{
             List<string> texts = new();
             foreach (VisualElement tile in tiles.Children()) texts.Add(((Button)tile).text);
             return texts;
+        }
+
+        /// <summary>
+        ///     The settings card stays on screen on 4:3 and 5:4 windows. The HUD scales with the screen at a 1920x1080
+        ///     reference with match 0.5, so a window of aspect a is sqrt(a * 1920 * 1080) logical pixels wide (4:3
+        ///     about 1663); the menu is sized to that. The card ends on screen, every tile ends inside the card, and
+        ///     the video rows keep one line.
+        /// </summary>
+        private static IEnumerator SettingsCardFitsNarrowScreens(VisualElement card, VisualElement menu){
+            try{
+                foreach (float aspect in new[]{ 4f / 3f, 5f / 4f }){
+                    float width = Mathf.Sqrt(aspect * 1920f * 1080f);
+                    menu.style.width = width;
+                    menu.style.height = width / aspect;
+                    yield return null;
+                    string at = $"at aspect {aspect:0.00} ({width:0} px)";
+                    Assert.AreEqual(width, menu.layout.width, 0.5f, "the menu took the narrow width");
+                    Assert.LessOrEqual(card.worldBound.xMax, menu.worldBound.xMax + 0.5f, $"the card ends on screen {at}");
+                    float inner = card.worldBound.xMax - card.resolvedStyle.borderRightWidth -
+                                  card.resolvedStyle.paddingRight;
+                    card.Query<Button>(className: "t").ForEach(tile =>
+                        Assert.LessOrEqual(tile.worldBound.xMax, inner + 0.5f, $"tile '{tile.text}' inside the card {at}"));
+                    foreach (string name in new[]{ "menu-texture-filter", "menu-anti-aliasing" })
+                    foreach (VisualElement tile in card.Q(name).Children())
+                        Assert.AreEqual(0f, tile.layout.y, 0.5f, $"{name} keeps one line {at}");
+                }
+            }
+            finally{
+                menu.style.width = StyleKeyword.Null;
+                menu.style.height = StyleKeyword.Null;
+            }
         }
 
         /// <summary>
