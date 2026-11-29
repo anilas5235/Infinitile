@@ -53,9 +53,9 @@ secrets, tokens, licence data or the owner's personal data into a commit, a PR b
   ```
 - PR title pattern for phase work: `Phase <ID>: <topic> (§<n>)`, or the topic with the DEC numbers, like the
   recent `WorldGen v2 V6a2 step 1: … (#95)`.
-- Tests before "ready": asset-only PRs (voxels, tile textures, `make_tiles.py`, docs, skills) run the voxel smoke
-  set from the `new-voxel` skill (about 1 min, owner rule of 2026-11-29). Code, shader and settings changes run
-  the normal tiers. The table is in `unity-tests`, "Which tests for which PR".
+- Tests before "ready" (owner rules of 2026-11-29): spec-, docs- or skills-only PRs need no Unity run and no
+  Editor slot. Asset-only PRs (voxels, tile textures, `make_tiles.py`) run the voxel smoke set from the
+  `new-voxel` skill (about 1 min). Code, shader and settings changes run the PR tier. The table is in `unity-tests`, "Which tests for which PR".
 - The PR body states what was built, what was proven (test tiers with total/passed/failed/skipped, duration, head
   commit; timing rows with focus status), what is not verified, the decisions taken (`DEC-nn`) and questions for
   the owner as options with a recommendation.

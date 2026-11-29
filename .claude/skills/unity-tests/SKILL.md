@@ -21,8 +21,9 @@ before the `Allocator.Persistent` fix.
 
 | The PR changes | Run before "ready for owner review" |
 |---|---|
-| Only assets: new or redrawn voxels, tile textures, `make_tiles.py`, review tools, docs, skills | the **voxel smoke set** that the `new-voxel` skill lists (about 1 min). Owner rule, 2026-11-29 |
-| C# code, shaders, materials, settings assets (`WorldGenSettings`, biomes, renderer), or a voxel wired into generation or flora | the normal tiers below: plain EditMode, PlayMode, explicit last |
+| Only the spec, docs or skills (`Docs/GameSpec.html`, other `Docs/` files, `.claude/skills/`) | **no Unity run** and no Editor slot. Owner rule, 2026-11-29 |
+| Only assets: new or redrawn voxels, tile textures, `make_tiles.py`, review tools | the **voxel smoke set** that the `new-voxel` skill lists (9 fixtures, about 1 min; later `[Category("Smoke")]` once the test-tiers PR lands). Owner rule, 2026-11-29 |
+| C# code, shaders, materials, settings assets (`WorldGenSettings`, biomes, renderer), or a voxel wired into generation or flora | the PR tier (the normal tiers below: plain EditMode, PlayMode, explicit last) |
 | Generation or meshing cost | the normal tiers, plus a timing run after the owner's go (`editor-queue-timing`) |
 
 When in doubt, run the normal tiers, and say in the PR which set you ran.
