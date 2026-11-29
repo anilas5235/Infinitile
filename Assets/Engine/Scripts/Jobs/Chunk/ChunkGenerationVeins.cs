@@ -5,6 +5,7 @@ using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
 
@@ -24,7 +25,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     deep slate, before the deposits and ores.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static void PlaceLargeVeins(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
+        internal static unsafe void PlaceLargeVeins(NativeArray<ushort> voxels, int3 origin, in WorldGenConfig cfg, int topY){
             ref readonly CaveConfig c = ref cfg.Caves;
             if (!c.LargeVeins || !c.HostClass.IsCreated) return;
             LargeVeinDef pos = c.VeinPositive, neg = c.VeinNegative;
@@ -51,6 +52,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             }
 
             int sy = ChunkSize.Flatten(0, 1, 0);
+            ushort* vox = (ushort*)voxels.GetUnsafePtr();
+            byte* hostClass = (byte*)c.HostClass.GetUnsafeReadOnlyPtr();
+            int hostLength = c.HostClass.Length;
             for (int cx = 0; cx < cellsXZ; cx++)
             for (int cz = 0; cz < cellsXZ; cz++)
             for (int cy = 0; cy < cellsY; cy++){
@@ -72,18 +76,35 @@ namespace Engine.Scripts.Jobs.Chunk{
 
                 int cellY = y0 + cy * VeinCellY;
                 int yFrom = math.max(cellY, yMin), yTo = math.min(cellY + VeinCellY - 1, yMax);
+                // The trilinear interpolation in two steps: x and z once per column (the column's values at the cell's
+                // bottom and top corners), y per voxel; the same operations in the same order, so the same values.
+                float t000 = toggle[c000], t100 = toggle[c000 + dx], t001 = toggle[c000 + 1], t101 = toggle[c000 + dx + 1];
+                float t010 = toggle[c000 + dz], t110 = toggle[c000 + dx + dz], t011 = toggle[c000 + dz + 1], t111 = toggle[c000 + dx + dz + 1];
+                float a000 = ridgeA[c000], a100 = ridgeA[c000 + dx], a001 = ridgeA[c000 + 1], a101 = ridgeA[c000 + dx + 1];
+                float a010 = ridgeA[c000 + dz], a110 = ridgeA[c000 + dx + dz], a011 = ridgeA[c000 + dz + 1], a111 = ridgeA[c000 + dx + dz + 1];
+                float b000 = ridgeB[c000], b100 = ridgeB[c000 + dx], b001 = ridgeB[c000 + 1], b101 = ridgeB[c000 + dx + 1];
+                float b010 = ridgeB[c000 + dz], b110 = ridgeB[c000 + dx + dz], b011 = ridgeB[c000 + dz + 1], b111 = ridgeB[c000 + dx + dz + 1];
                 for (int lx = 0; lx < VeinCellXZ; lx++)
                 for (int lz = 0; lz < VeinCellXZ; lz++){
                     int x = cx * VeinCellXZ + lx, z = cz * VeinCellXZ + lz;
                     float fx = lx / (float)VeinCellXZ, fz = lz / (float)VeinCellXZ;
+                    float tLow = math.lerp(math.lerp(t000, t100, fx), math.lerp(t010, t110, fx), fz);
+                    float tHigh = math.lerp(math.lerp(t001, t101, fx), math.lerp(t011, t111, fx), fz);
+                    // The toggle between the column's two layers never exceeds them (the fade only lowers it): a column
+                    // below the threshold by a margin places nothing.
+                    if (c.VeinEdgeFade > 0 && math.max(math.abs(tLow), math.abs(tHigh)) + VeinColumnMargin < c.VeinToggleThreshold) continue;
+                    float aLow = math.lerp(math.lerp(a000, a100, fx), math.lerp(a010, a110, fx), fz);
+                    float aHigh = math.lerp(math.lerp(a001, a101, fx), math.lerp(a011, a111, fx), fz);
+                    float bLow = math.lerp(math.lerp(b000, b100, fx), math.lerp(b010, b110, fx), fz);
+                    float bHigh = math.lerp(math.lerp(b001, b101, fx), math.lerp(b011, b111, fx), fz);
                     int column = ChunkSize.Flatten(x, 0, z);
                     for (int y = yFrom; y <= yTo; y++){
                         int i = column + y * sy;
                         ushort v = vox[i];
-                        byte kind = v < c.HostClass.Length ? c.HostClass[v] : (byte)0;
+                        byte kind = v < hostLength ? hostClass[v] : (byte)0;
                         if (kind == 0) continue;
                         float fy = (y - cellY) / (float)VeinCellY;
-                        float t = Lerp3(toggle, c000, dx, dz, fx, fy, fz);
+                        float t = math.lerp(tLow, tHigh, fy);
                         LargeVeinDef type = t > 0f ? pos : neg;
                         if (!type.Active || y < type.MinY || y > type.MaxY) continue;
                         float at = math.abs(t);
@@ -91,7 +112,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                         if (at + fade < c.VeinToggleThreshold) continue;
                         int wx = origin.x + x, wz = origin.z + z;
                         if (Hash.Hash01(wx, y, wz, cfg.Seed, HashSalts.OreRibbon) >= c.VeinSolidness) continue;
-                        float ridge = math.max(math.abs(Lerp3(ridgeA, c000, dx, dz, fx, fy, fz)), math.abs(Lerp3(ridgeB, c000, dx, dz, fx, fy, fz)));
+                        float ridge = math.max(math.abs(math.lerp(aLow, aHigh, fy)), math.abs(math.lerp(bLow, bHigh, fy)));
                         if (ridge >= c.VeinRidgeWidth) continue;
                         float richness = math.lerp(c.VeinRichness.x, c.VeinRichness.y, math.saturate((at - c.VeinToggleThreshold) / .2f));
                         bool ore = Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x9E3779B9u, HashSalts.OreRibbon) < richness
@@ -108,13 +129,11 @@ namespace Engine.Scripts.Jobs.Chunk{
             ridged.Dispose();
         }
 
-        /// <summary>Trilinear interpolation in the corner lattice from corner <paramref name="c000" /> (y is the fastest index).</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static float Lerp3(in NativeArray<float> a, int c000, int dx, int dz, float fx, float fy, float fz){
-            float x00 = math.lerp(a[c000], a[c000 + dx], fx), x01 = math.lerp(a[c000 + 1], a[c000 + dx + 1], fx);
-            float x10 = math.lerp(a[c000 + dz], a[c000 + dx + dz], fx), x11 = math.lerp(a[c000 + dz + 1], a[c000 + dx + dz + 1], fx);
-            return math.lerp(math.lerp(x00, x10, fz), math.lerp(x01, x11, fz), fy);
-        }
+        /// <summary>
+        ///     How far below the threshold the toggle of a large-vein column must stay to be skipped whole: far more than the
+        ///     rounding of the interpolation, far less than the toggle's steps.
+        /// </summary>
+        private const float VeinColumnMargin = 1e-4f;
 
         /// <summary>Blocks a geode reaches from its origin on any axis (Minecraft's generation box, −16…16).</summary>
         internal const int GeodeReach = 16;
@@ -139,6 +158,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             for (int gz = first.y; gz <= last.y; gz++)
                 PlaceGeode(vox, origin, cfg, topY, new int2(gx, gz));
         }
+
+        /// <summary>How far below the outer shell a geode column's bound must stay to be skipped: far more than the rounding of the sums.</summary>
+        private const float GeodeColumnMargin = 1e-3f;
 
         private static int2 FloorDiv(int2 a, int b){
             return (int2)math.floor(a / (float2)b);
@@ -189,6 +211,12 @@ namespace Engine.Scripts.Jobs.Chunk{
             int sy = ChunkSize.Flatten(0, 1, 0);
             for (int wx = boxLo.x; wx <= boxHi.x; wx++)
             for (int wz = boxLo.z; wz <= boxHi.z; wz++){
+                // Every voxel of the column lies at least as far from each point as the column does, so its u is at most
+                // the column's: a column whose u stays below the outer shell by a margin places nothing.
+                float2 q = new(wx, wz);
+                float most = math.rsqrt(math.distancesq(q, p0.xz) + offset.x) + math.rsqrt(math.distancesq(q, p1.xz) + offset.y) +
+                             math.rsqrt(math.distancesq(q, p2.xz) + offset.z) + (points > 3 ? math.rsqrt(math.distancesq(q, p3.xz) + offset.w) : 0f);
+                if (most + wobbleMax + GeodeColumnMargin < outer) continue;
                 int column = ChunkSize.Flatten(wx - origin.x, 0, wz - origin.z);
                 for (int y = boxLo.y; y <= boxHi.y; y++){
                     int i = column + y * sy;
