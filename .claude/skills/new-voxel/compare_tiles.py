@@ -9,8 +9,8 @@
 2. Look-alike check (--similar): the mean colour of each given tile against every committed tile (KenneyDerived and
    the Kenney pack), as CIE76 Lab delta E (the distance between the mean colours in CIELAB), closest first.
        python .claude/skills/new-voxel/compare_tiles.py <project root> --similar <tile.png | dir> [...] [--top 8]
-   Under about 5 the two blocks read as the same at play distance. The strata batch found Chalk vs Calcite 2.8,
-   Gypsum vs Calcite 4.2, Kaolin vs TerracottaWhite 4.5 and Laterite vs TerracottaBrown 8.3. Laterite almost vanished
+   Under about 5 the two blocks read as the same at play distance. The strata batch found Chalk vs Calcite 2.9,
+   Kaolin vs TerracottaWhite 4.5 and Laterite vs TerracottaBrown 8.4. Laterite almost vanished
    next to that terracotta, so the closest blocks also belong on the review sheet's "mixed up with?" column. List
    every pair under ~5 in the PR body as a placement note for the phase session.
 

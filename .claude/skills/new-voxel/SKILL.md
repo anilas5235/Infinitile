@@ -82,11 +82,27 @@ derived from it. Never use Minecraft, Faithful or CC BY-SA packs.
 - **Layered rocks** use `sandstone(col, seed, h)`, which returns `(top, side)` (Chalk is the sandstone layering in
   white).
 - **No repeats along visible axes.** A tile that shows a grid or diagonal lines when tiled 3×3 is a defect. Place
-  with `spread()` / `even=True`. Detail must not join across block edges (the first crystals joined into vertical
-  lines; keep shapes ≥ 3 px from the edge).
+  with `spread()` / `even=True`.
+- **Detail must not join across block edges.** The first crystals joined into vertical lines. Keep the main shapes
+  ≥ 3 px from the edge (assert it in the helper); a few small shapes nearer the edges break up the repeat (crystal
+  pick C4: one cluster per block).
+- **Lattice tiles.** A tile built on a regular Kenney pattern (the greystone hexagons → basalt columns) reads as a
+  lattice when tiled. Give each shape its own tone (±18 % per hexagon) and keep `spread_tones` moderate (1.3×, not
+  1.6×; basalt B3).
+- **Tone against the neighbours, by number.** Measure the mean brightness against the blocks around it. Gravel read
+  too dark at 127 next to cobblestone 149 and stone 157. Fix G2 moved its mean 60 % toward the Kenney stone mean and
+  kept the detail.
 - **Ores** are the Kenney ore shapes cut out and laid on the new rock (`ore_on`). Check visibility as the luminance
   contrast of the ore pixels against the host. On light stone, Kenney's own ores sit at 1.1–2.0 and are told apart
   by hue. On dark deep slate, an ore below ~1.3 vanishes.
+- **An ore on a recoloured host gets its own tile on that host** (`ore_on(ore, base, tiles[host], …)`). When a host
+  block is recoloured, check every ore voxel on it. Kenney's `redstone_emerald` kept the old red stone and showed as
+  a lighter square in the new red sandstone (fixed in PR #103).
+- **Edges:** block faces no longer bleed the opposite tile edge (`voxel_tex_uv` in the shader, PR #103), so face tiles
+  need no edge rule. A tile sampled in world space (water, `voxel_tex_uv_wrap`) must still tile seamlessly. A new
+  shader path that samples block tiles must call `voxel_tex_uv`, not raw uv.
+- **The sheet isn't enough.** The crystal lines and the emerald square only showed on the 3×3 tiling and the in-game
+  wall, not at 1×. Look at both before you call a tile done.
 
 **The generator:** `Docs/Tools/make_tiles.py` draws every tile in `Assets/Engine/Resources/Artwork/KenneyDerived`
 (the grey biome-tinted grass and plant tiles come from `Docs/Tools/make_tint_tiles.py`). Run it to a scratch dir,
@@ -176,8 +192,8 @@ will be enough".
   `TextureFilterTests`, `VoxelVariantTests`, `VoxelPlacementTests`, `BlockInventoryTests`, `BiomeTintTests`,
   `BottomLayerTests` and `PointBuildTests`. (This list will get a tier name from the test-tier work; when
   `unity-tests` names it, use that tier.)
-- **Any shader, C# or generator change in the same PR** means the normal PR tiers again (EditMode + PlayMode,
-  `unity-tests`).
+- **Any shader, C# or generator change in the same PR** means the normal PR tiers again: plain EditMode + PlayMode
+  (`unity-tests`). The explicit tier only if the owner asks; PR #103's shader fix ran without it on the owner's pick.
 - Either way, run the whole set; don't pick single tests out of it.
 
 | Test | Breaks when | Fix |
@@ -190,12 +206,19 @@ will be enough".
 
 **When the PointBuildTests hash changes:** the test hashes the GPU points of the first 63 base voxels
 (`RecordedBaseCount`), texture ids included. Appended voxels with new tiles leave it **unchanged** (PR #102: 20 new
-tiles, 7/7 green). A new voxel that reuses an existing tile adds no texture id at all. It changes when
-you give an existing voxel a different tile file or texture slot, or when an earlier voxel is removed, which shifts
-the base ids (PR #96: sandstone tops, new gravel/sand/terracotta tiles; DEC-203). Redrawing an existing tile's pixels
-in place doesn't change it (PR #103: hash unchanged). **Run the test before you write "hash re-recorded" in a PR.**
-PR #102's checklist claimed a re-record that was never needed. If it fails, check which of these you did before
-re-recording.
+tiles, 7/7 green). A new voxel that reuses an existing tile adds no texture id at all.
+
+The hash sees texture **slots**, not pixels or files. `TexRegistry` hands out ids in first-use order over the package
+list, and voxels that use the same texture share one id.
+- **Unchanged:** redrawing a tile in place, or pointing a voxel's only texture at a new file. PR #103 gave
+  SandStoneRedEmeraldOre a new tile and the hash held: the new file took the old one's slot.
+- **May change:** when the slot sequence of the first 63 voxels changes. Examples: an early voxel starts or stops
+  sharing a texture with another, it gets more or fewer distinct textures (AllSame → TopBottomSides, a new top
+  tile), or an earlier voxel is removed and the base ids shift (PR #96: sandstone tops and new gravel/sand/terracotta
+  tiles; DEC-203).
+
+**Run the test before you write "hash re-recorded" in a PR.** PR #102's checklist claimed a re-record that was never
+needed. If it fails, find which of these you did, then re-record.
 
 ## 5. Gotchas
 

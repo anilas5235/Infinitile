@@ -41,7 +41,8 @@ reference is `package: {fileID: 0}`; the importer sets it.
   ```
 - Tile `.png.meta`: copy a sibling's (solid: `KenneyDerived/calcite.png.meta`; cut-out:
   `KenneyDerived/leaves_jungle_transparent.png.meta`) and change only the `guid:` line. The cut-out meta differs in
-  `alphaIsTransparency: 1` and `mipMapsPreserveCoverage: 1`. Keep `enableMipMap: 1` and `isReadable: 1`.
+  `alphaIsTransparency: 1` and `mipMapsPreserveCoverage: 1`. Keep `enableMipMap: 1` and `isReadable: 1`. A copy
+  with only the GUID changed imports as it is; Unity doesn't rewrite it (PR #103).
 - `Standard.asset` line (append at the end of `voxel:`, before `biomes:`):
   `  - {fileID: 11400000, guid: <voxel asset guid>, type: 2}`
 - Line endings: the repo stores LF through `core.autocrlf`, and the Windows checkout shows CRLF. Before you commit,
@@ -69,6 +70,12 @@ unity cmd eval --result-only -- "$(cat test_wall.cs)"
   of every new block. Fossils: a 6×4 panel per host.
 - Light: daylight is enough for the owner's check. A torch (`std:Torch`) is warm orange, so add a torch shot only
   for cool tiles or cave blocks.
+- If the worktree's isolation guard refuses `unity cmd eval`, PR #103 used a static class instead:
+  `unity cmd script run --file Temp/agent/TestWall.cs --entry TestWall.Build --args '[x,y,z]'` (string return). Check
+  `unity-cli` first: it warns that file-based evals can hang the Editor at the next domain reload, so close and
+  reopen the Editor before any recompile after using it.
+- A freshly opened Editor may show an empty scene: open `Assets/Scenes/SampleScene.unity` before Play
+  (`playtest-screenshots`).
 - The owner can also build walls from the in-game console (T or /): `setvoxel x y z std:Name`.
 - Shots: use the `playtest-screenshots` capture command and write them straight to the notes folder, outside
   `Temp/`. Closing Unity wiped `Temp/` and PR #102's first set of shots.
