@@ -29,7 +29,7 @@ the churn, and stage files by name, never with `git add -A`.
 
 | File or folder | Why it changes | Revert with |
 |---|---|---|
-| `ProjectSettings/*` | Editor start, test runs, Play mode | `git checkout -- ProjectSettings/` |
+| `ProjectSettings/*`, including `ProjectSettings/Packages/com.unity.testtools.codecoverage/Settings.json` | Editor start, test runs, Play mode, coverage runs | `git checkout -- ProjectSettings/` |
 | `Assets/Engine/Shaders/Urp/Mats/*.mat` | Editor import, worktree switches | `git checkout -- Assets/Engine/Shaders/Urp/Mats/` |
 | `Assets/Settings/PC_RPAsset.asset`, `UniversalRenderPipelineGlobalSettings.asset` | 28f1 rewrites SSAO flags and the runtime settings list | `git checkout -- <file>`. If they show up in a PR diff, ask the owner |
 | `Assets/InitTestScene<guid>.unity` (+ `.meta`) | left over by a crashed test run | delete it |
@@ -53,6 +53,9 @@ secrets, tokens, licence data or the owner's personal data into a commit, a PR b
   ```
 - PR title pattern for phase work: `Phase <ID>: <topic> (§<n>)`, or the topic with the DEC numbers, like the
   recent `WorldGen v2 V6a2 step 1: … (#95)`.
+- Tests before "ready": asset-only PRs (voxels, tile textures, `make_tiles.py`, docs, skills) run the voxel smoke
+  set from the `new-voxel` skill (about 1 min, owner rule of 2026-11-29). Code, shader and settings changes run
+  the normal tiers. The table is in `unity-tests`, "Which tests for which PR".
 - The PR body states what was built, what was proven (test tiers with total/passed/failed/skipped, duration, head
   commit; timing rows with focus status), what is not verified, the decisions taken (`DEC-nn`) and questions for
   the owner as options with a recommendation.

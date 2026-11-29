@@ -104,6 +104,8 @@ set-up, such as moving the camera, hiding the HUD or reading a column. World-sca
   2. After a failed compile round, touch a file of `Engine.Runtime`, then Refresh, then recompile, then rerun.
   3. Otherwise restart the Editor at once. The restart was the only fix on 2026-10-26 and three times on
      2026-11-10.
+  On 28f1 with pipeline 1.0.0, four swaps of method bodies and signatures (no struct change) via Refresh +
+  recompile ran the new code every time (p6-optimise, 2026-11-29). Struct layout changes are the known risk.
   Burst can also be stale after a `git switch` or checkout of other code under an open Editor. Close and reopen
   around branch switches, or swap single files and recompile, as the ABBA script does.
 - **Never allocate, grow or free `Allocator.Domain` memory inside a job.** Lists made on a worker thread crash
@@ -124,13 +126,24 @@ set-up, such as moving the camera, hiding the HUD or reading a column. World-sca
 
 A Library copied from another worktree saves the full import (2.1 GB, about 30 s to copy), but the copy can load
 every project ScriptableObject as null. Signs: `PC_Renderer is missing RendererFeatures` in the log, and
-`unity cmd asset find --type WorldGenSettings` lists nothing.
+`unity cmd asset find --type WorldGenSettings` lists nothing. Every world test then fails.
 
 1. Check it after the first open: `unity cmd asset find --type WorldGenSettings` must list the asset.
 2. If it lists nothing, append one CRLF to every tracked `Assets/*.cs`. The script is `crlf_toggle.py add` in the
-   coordinator notes `worldgen-v2-2026-11-21/`. It uses `git ls-files -z`, because file names have spaces.
-3. `unity cmd editor invoke_menu --path "Assets/Refresh"`, then `unity cmd recompile`, then run your work.
-4. Close the Editor and run `crlf_toggle.py remove`. Never commit the extra line endings.
+   coordinator notes `worldgen-v2-2026-11-21/`. It uses `git ls-files -z`, because file names have spaces. Then
+   `unity cmd editor invoke_menu --path "Assets/Refresh"` and `unity cmd recompile`.
+3. If it is still empty, force-reimport. This happened on 2026-11-29 when the CRLF lines were added *before* the
+   Editor opened: the start re-imported everything, and the MonoScripts were imported before the assemblies had
+   compiled. Run one inline eval per folder (each under 5 s):
+   `UnityEditor.AssetDatabase.ImportAsset("Assets/Engine/Scripts", UnityEditor.ImportAssetOptions.ImportRecursive | UnityEditor.ImportAssetOptions.ForceUpdate); return "ok";`
+   Do `Assets/Engine/Scripts` and `Assets/Scripts`, then wait for the recompile. Then do `Assets/EngineSettings`,
+   `Assets/Settings`, `Assets/Engine/Resources/VoxelDataPackages`, `Assets/Scripts/UI/Hud` and
+   `Assets/Engine/Prefabs`. To check,
+   `UnityEditor.AssetDatabase.GetMainAssetTypeAtPath("Assets/EngineSettings/VoxelEngineSettings.asset")` must not
+   be null.
+4. Before the tests, strip the extra line from the three generated files (`ShippedNoiseGraphCode.cs`,
+   `NoiseGraphTestCode.cs`, `NoiseGraphBenchmarkCode.cs`). Otherwise the three `*_IsUpToDate` tests fail.
+5. When you are done, close the Editor and run `crlf_toggle.py remove`. Never commit the extra line endings.
 
 ## Syntax check without an Editor
 
@@ -144,11 +157,13 @@ dotnet builds during a timing window.**
 
 | What | Where |
 |---|---|
-| Editor log (compile, Burst, crashes, test start/finish) | `%LOCALAPPDATA%\Unity\Editor\Editor.log` |
+| Editor log (compile, Burst, crashes, test start/finish) | `%LOCALAPPDATA%\Unity\Editor\Editor.log`, written by the Editor opened **last** |
 | Async test status and results, per worktree | `<worktree>\Temp\pipeline_test_status.json` (read with `unity cmd test status`) |
 | Latest test results of ANY Editor (one run only) | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml` |
 | Latest performance results of ANY Editor | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\PerformanceTestResults.json` |
 | Crash dumps | `%LOCALAPPDATA%\Temp\Unity\Editor\Crashes\Crash_<date>\` |
 
 Every Editor on the machine writes the same `TestResults.xml` and `PerformanceTestResults.json`, so with two
-Editors open the other one's run overwrites yours. `unity-tests` says how to read results safely.
+Editors open the other one's run overwrites yours. With two Editors, `Editor.log` belongs to the one opened last,
+so the other Editor's compile errors and Burst errors may not be in it. `unity-tests` says how to read results
+safely.

@@ -17,6 +17,16 @@ Hangs and crashes then hit as late as possible. Run PlayMode tests in an Editor 
 Play session. A Play-mode capture session right before a PlayMode test run was the crash trigger on 2026-11-14,
 before the `Allocator.Persistent` fix.
 
+## Which tests for which PR
+
+| The PR changes | Run before "ready for owner review" |
+|---|---|
+| Only assets: new or redrawn voxels, tile textures, `make_tiles.py`, review tools, docs, skills | the **voxel smoke set** that the `new-voxel` skill lists (about 1 min). Owner rule, 2026-11-29 |
+| C# code, shaders, materials, settings assets (`WorldGenSettings`, biomes, renderer), or a voxel wired into generation or flora | the normal tiers below: plain EditMode, PlayMode, explicit last |
+| Generation or meshing cost | the normal tiers, plus a timing run after the owner's go (`editor-queue-timing`) |
+
+When in doubt, run the normal tiers, and say in the PR which set you ran.
+
 ## Tiers
 
 > **Pending:** the [Trim the test tiers](#local_16926cf7-9284-4332-a8ac-610d96f45daa) session is changing the
@@ -24,13 +34,20 @@ before the `Allocator.Persistent` fix.
 > Until that PR is merged, this table describes master. Update only this table and the category list when it
 > lands.
 
+`unity cmd …` and `unity command …` are the same: `cmd` is the CLI's alias (`unity --help` lists
+`command|cmd`).
+
 | Tier | When | Command (run from your worktree) | Size, time (2026-11-29) |
 |---|---|---|---|
-| Plain EditMode | while iterating, and in every PR | `unity cmd test run --mode editor --filter Engine.Tests.EditMode --timeout 1800` | 801 tests, 260 s |
-| PlayMode | before every PR; required when the renderer, scheduler, HUD, player or world streaming changed | `unity cmd test run --mode playmode --async-tests true --timeout 3000`, then poll (below) | 80 tests, 289 s |
-| Explicit EditMode | last Editor step before the PR | `unity cmd test run --mode editor --filter Engine.Tests.EditMode --include-explicit true --timeout 1800` | 1234 tests (re-runs the 801), 881 s; plan a restart after it |
+| Plain EditMode | while iterating, and in every code PR | `unity cmd test run --mode editor --filter Engine.Tests.EditMode --timeout 1800` | 801 tests, 260 s |
+| PlayMode | every code PR; it matters most when the renderer, scheduler, HUD, player or world streaming changed | `unity cmd test run --mode playmode --async-tests true --timeout 3000`, then poll (below) | 80 tests, about 5 min |
+| Explicit EditMode | last Editor step before the PR | `unity cmd test run --mode editor --filter Engine.Tests.EditMode --include-explicit true --async-tests true --timeout 1800`, then poll | 1234 tests (re-runs the 801), 881 s |
 | One category | reports, slow tests on request | `… --filter-type Category --filter Report --include-explicit true` | – |
-| Performance | timing only, owner's go first | `unity cmd test run --mode editor --filter Engine.Tests.Performance` | 149 tests, 293 s |
+| Performance | timing only, owner's go first | `unity cmd test run --mode editor --filter Engine.Tests.Performance` | 149 tests, 293 s; 11 known failures (below) |
+
+Without `--filter Engine.Tests.EditMode`, an editor run also runs the Performance benchmarks, which takes longer
+and gives no usable timing. Unfiltered on 2026-11-29: plain run 986 tests in 533 s; explicit run 1419 total
+(1404 passed, 11 failed, 4 skipped) in 1207 s.
 
 Categories today (`Assets/Engine/Tests/EditMode/TestTiers.cs`): `Slow` (5 s or more per method, explicit),
 `Report` (prints values, asserts nothing, explicit, on request) and `LegacyV1` (old generator, explicit, on
@@ -46,8 +63,9 @@ ignored. Flora tests run with caves off (DEC-72).
   (`run_in_background`) and wait for its notification. Do not poll by sending other commands to the Editor
   meanwhile: any unknown command logs an error, and that fails the running test.
 - **EditMode** (`--mode editor`) is synchronous. The command returns when the run ends and prints
-  `N/M passed, … in Ns`. Editor.log shows `[TestResultCollector] Run finished: N total` too. "Run started: 966"
-  is the whole tree, not the filtered count.
+  `N/M passed, … in Ns`. Editor.log shows `[TestResultCollector] Run finished: N total` too, but only the
+  Editor opened last writes `Editor.log`, so with two Editors a wait loop on the log can miss your run's end.
+  "Run started: 966" is the whole tree, not the filtered count.
 - **PlayMode** must be async: `--mode playmode --async-tests true`. A synchronous PlayMode run is refused or
   reports 0/0. `--detach` ran 0 PlayMode tests with 0.8.0. Then poll:
   ```bash
@@ -57,11 +75,12 @@ ignored. Flora tests run with caves off (DEC-72).
   `test status` keeps showing the **previous** run until the new one has started. Trust it only after you have
   seen "running". The state is in your worktree's `Temp/pipeline_test_status.json`, which is where the
   results come from too (see "Reading the results").
-- **Runs over about 300 s hang the pipeline.** The pipeline cancels its own wait ("Test execution timed out,
-  cancelling…", later "Ignoring RunFinished from cancelled run"). The run itself finishes green into
-  TestResults.xml, but afterwards every main-thread command times out until a restart. A larger `--timeout` has
-  not reliably prevented this. Run the explicit tier as the last Editor step, then restart (`unity-cli`). Or split
-  it into runs under 300 s, for example by category.
+- **Run every long EditMode run async** (`--async-tests true`, then poll like PlayMode). A *synchronous* run over
+  about 300 s makes the pipeline cancel its own wait ("Test execution timed out, cancelling…", later "Ignoring
+  RunFinished from cancelled run"). The run itself finishes, but afterwards every main-thread command times out
+  until a restart, and a larger `--timeout` did not reliably prevent it. On 2026-11-29 an async explicit run of
+  1207 s did not hang: `test status` answered and `unity close` closed cleanly. If a sync run hung anyway, restart
+  (`unity-cli`).
 - `--include-explicit true` and `--async-tests true` are the 1.0.0 spellings. 0.8.0 used `--include_explicit` and
   `--async_tests` with `run_tests`, and those names are gone.
 
@@ -105,9 +124,10 @@ completed. Where the results land decides what is safe:
   A count that does not match your filter (for example 4 tests when you ran 1419) means another Editor wrote the
   file.
 - Report counts as total / passed / failed / skipped, with the duration and the head commit, in the PR body.
-- After the run, grep Editor.log for `Burst error`, `error CS` and `Crash!!!`. Filter token lines (`unity-cli`).
-- Undo the churn a test run leaves in the worktree before you commit: `git checkout -- ProjectSettings/`. See
-  `pr-workflow` for the full list.
+- After the run, grep Editor.log for `Burst error`, `error CS` and `Crash!!!`. Pipe every look at the log through
+  `grep -viE 'token|bearer|authorization'`: even a plain `tail` prints `[Licensing::…] access token` lines.
+- Undo the churn a run leaves in your worktree before you commit:
+  `git checkout -- ProjectSettings/ Assets/Engine/Shaders/Urp/Mats/`. See `pr-workflow` for the full list.
 
 ## Known noise (not a failure of your change)
 
@@ -119,7 +139,9 @@ completed. Where the results land decides what is safe:
 | `PipelineThroughputTests` frame count over its limit (887 > 860) | A second Editor or heavy CPU work ran at the same time | Re-run alone before you call it a regression |
 | One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
 | Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |
-| `Performance` fixtures: HostClass deallocated in `BenchmarkFixtures.UseShippedCaves` | Bug on master since #94, fix in the P6 PR | Note it, do not chase it |
+| 11 `Performance` failures on master: 8 "HostClass has been deallocated" (CaveCarving ×2, ChunkJob Caves ×4, CaveWorstCase ×2) and 3 `ObjectDisposedException` (ColliderMesh CavePartitions ×2, `LightJobBenchmark.LightJob_Run_LavaPockets_MsPerChunk`) | `BenchmarkFixtures.DisposeGeneratorConfig` / `UseShippedCaves`, a bug on master since #94; the fix rides in the P6 PR | Note it, do not chase it |
+| `NoiseGraphCodeTests.ShippedCode_IsUpToDate`, `TestCode_IsUpToDate`, `NoiseGraphBenchmark.GeneratedCode_IsUpToDate` fail with "… is out of date" | The Library-copy CRLF trick (`unity-cli`) added a line to the generated files | Strip the extra line from `ShippedNoiseGraphCode.cs`, `NoiseGraphTestCode.cs` and `NoiseGraphBenchmarkCode.cs` before the run |
+| Every world test fails, ScriptableObjects null | A copied Library with stale MonoScripts | `unity-cli`, Library copy |
 
 Expected failures with **Burst off** (coverage, the Burst-off check): 14 noise-graph tests (Mono float bits move
 `GraphCodeHash`, so the shipped generated code no longer matches), `DataImporterTests.ShippedWorldGenSettings_*`

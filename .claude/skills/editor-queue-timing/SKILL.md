@@ -67,6 +67,13 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
   copy the JSON as `run<n>_<A|B>.json`.
 - A worked script and a summariser are in `<notes>/worldgen-v2-2026-11-21/p6-abba-2026-11-29/` (`abba_run.sh`,
   `abba.py`). Copy them to your scratchpad and adjust the paths, refs and filter.
+- Copy `PerformanceTestResults.json` right after each run. It is one file for every Editor on the machine, and the
+  next run of any Editor replaces it.
+- **Look-neutral optimisations need a bit-identical proof:** run the same voxel-hash report on both refs and
+  compare the hashes. For P6 it is `unity cmd test run --mode editor --filter P6VoxelHash_Report --include-explicit true`
+  (`Engine.Tests.Performance.P6ProfileReport`, Report tier, on the P6 branch until that PR merges). It prints
+  "P6 voxel hash over 240 chunks: 0x…" plus a hash and voxel counts per seed in Editor.log. A hash run is not a
+  timing run, so it needs no focus and no owner go, but it still needs an Editor slot.
 - If all rows shift by a similar amount, suspect focus or a second process before you suspect the code.
 - Comparable baselines: Editor timings before commit `28ffdb0` are not comparable with later ones (the priority
   queue's heap check ran on every dequeue), and 6000.3.11f1 timings are not comparable with 28f1 ones. Compare
