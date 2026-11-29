@@ -58,6 +58,26 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Markers any cave term reads.</summary>
         public uint CaveMarkers;
 
+        /// <summary>
+        ///     The density cover's guard (<see cref="GraphOutputs.CaveCover" />, AD-64): the voxel-program instruction that
+        ///     computes the guard smoothstep's input s (relative to the program's start), −1 without a cover; where
+        ///     (s − <see cref="CoverGuardFrom" />) · <see cref="CoverGuardScale" /> ≥ 1 the guard is 1, so the cover is 1
+        ///     and cave_density does not depend on the terrain marker.
+        /// </summary>
+        public int CoverGuard;
+
+        public float CoverGuardFrom, CoverGuardScale;
+
+        /// <summary>
+        ///     The cover's lerp term (index into the terms, −1 without one): lerp(near, far, cover) with near another term and
+        ///     the cover in 0…1, so the lerp lies between near and far. Where far (instruction <see cref="CoverFar" />) is
+        ///     surely above 0 the lerp carves only where near carves, so the block needs no terrain corners for it.
+        /// </summary>
+        public int CoverTerm, CoverFar;
+
+        /// <summary>The cover's own instruction (the max), −1 without a cover.</summary>
+        public int CoverInstruction;
+
         /// <summary>The geology outputs' lattice slots (§10.11, P1g); <see cref="GeologySlots.None" /> when the graph lacks them.</summary>
         public GeologySlots Geology;
 
@@ -115,6 +135,10 @@ namespace Engine.Scripts.WorldGen.Density{
                 ClimateW = Slot(graph, GraphOutputs.Weirdness),
                 BorderColumn = graph.Output(GraphOutputs.BlendBorder) is{ PerColumn: true, ColumnOutput: >= 0 } border ? border.ColumnOutput : -1,
                 CaveRegister = -1,
+                CoverGuard = -1,
+                CoverTerm = -1,
+                CoverFar = -1,
+                CoverInstruction = -1,
                 Geology = GeologySlots.Of(graph)
             };
             return Caves(graph, ref terrain, out error);
@@ -156,12 +180,16 @@ namespace Engine.Scripts.WorldGen.Density{
 
             int count = program.InstructionCount;
             uint[] instructionMask = new uint[count];
-            int[] defA = new int[count], defB = new int[count];
+            int[] defA = new int[count], defB = new int[count], argA = new int[count], argB = new int[count], argC = new int[count];
+            uint[] inputMask = (uint[])mask.Clone();
             for (int i = 0; i < count; i++){
                 GraphInstruction ins = d.Instructions[program.InstructionStart + i];
                 uint m = 0;
                 defA[i] = defB[i] = -1;
                 foreach (int r in Operands(d, ins)) m |= mask[r];
+                argA[i] = ins.A >= 0 && ins.Op is not GraphOp.Const ? def[ins.A] : -1;
+                argB[i] = ins.Op is GraphOp.Min or GraphOp.Max or GraphOp.Lerp ? def[ins.B] : -1;
+                argC[i] = ins.Op is GraphOp.Lerp ? def[ins.C] : -1;
                 if (ins.Op is GraphOp.Min){
                     defA[i] = def[ins.A];
                     defB[i] = def[ins.B];
@@ -186,10 +214,19 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int t = terms.Count - 1; t > 0; t--)
                 if (terms[t] == terms[t - 1])
                     terms.RemoveAt(t);
-            if ((all & (1u << terrain.Marker)) != 0){
-                error = $"Output \"{GraphOutputs.CaveDensity}\" must not read the terrain marker (\"{GraphOutputs.TerrainDensity}\").";
+            if ((all & (1u << terrain.Marker)) != 0 && !ProveCover(graph, d, program, ref terrain, register, inputMask, instructionMask, argA, argB, out error))
                 return false;
-            }
+            // The cover's lerp term: lerp(near, far, cover) with near another term (the cover is in 0…1, AD-64).
+            if (terrain.CoverGuard >= 0)
+                for (int k = 0; k < terms.Count; k++){
+                    int l = terms[k];
+                    if (d.Instructions[program.InstructionStart + l].Op != GraphOp.Lerp || argA[l] != terrain.CoverInstruction || argC[l] < 0 ||
+                        !terms.Contains(argB[l]) || (instructionMask[argC[l]] & (1u << terrain.Marker)) != 0)
+                        continue;
+                    terrain.CoverTerm = k;
+                    terrain.CoverFar = argC[l];
+                    break;
+                }
 
             terrain.CaveRegister = register;
             terrain.CaveMarkers = all;
@@ -200,6 +237,70 @@ namespace Engine.Scripts.WorldGen.Density{
                 terrain.TermMarkers.Add(instructionMask[t]);
             }
 
+            return true;
+        }
+
+        /// <summary>
+        ///     The proof of AD-64 for a cave_density that reads the terrain marker: it does so only through the
+        ///     <see cref="GraphOutputs.CaveCover" /> output, and that is max(depth, guard) of two smoothsteps (both ≤ 1)
+        ///     with a rising guard that does not read the terrain marker. Where the guard is 1 the cover is 1 whatever the
+        ///     terrain density, so the cave pass can leave the terrain marker out (<see cref="CoverGuard" />).
+        /// </summary>
+        private static bool ProveCover(CompiledNoiseGraph graph, GraphData d, in GraphProgram program, ref DensityTerrainGraph terrain, int caveRegister,
+            uint[] inputMask, uint[] instructionMask, int[] argA, int[] argB, out string error){
+            error = null;
+            uint terrainBit = 1u << terrain.Marker;
+            GraphOutputInfo cover = graph.Output(GraphOutputs.CaveCover);
+            if (cover == null || !cover.Is3D || cover.BoundOnly || cover.VoxelOutput < 0){
+                error = $"Output \"{GraphOutputs.CaveDensity}\" reads the terrain marker (\"{GraphOutputs.TerrainDensity}\"); it may do so only through a 3D " +
+                        $"\"{GraphOutputs.CaveCover}\" output (§10.13, AD-64).";
+                return false;
+            }
+
+            int coverRegister = -1;
+            for (int o = 0; o < program.OutputCount; o++){
+                GraphSlot s = d.Slots[program.OutputStart + o];
+                if (s.Slot == cover.VoxelOutput) coverRegister = s.Register;
+            }
+
+            // The cover's defining instruction: the last one that writes its register (an output register is never reused).
+            int c = -1;
+            for (int i = 0; i < program.InstructionCount; i++)
+                if (d.Instructions[program.InstructionStart + i].Dst == coverRegister)
+                    c = i;
+            string shape = $"Output \"{GraphOutputs.CaveCover}\" must be max(depth, guard) of two smoothsteps, the guard rising and not reading the terrain " +
+                           "marker (AD-64).";
+            if (c < 0 || d.Instructions[program.InstructionStart + c].Op != GraphOp.Max || argA[c] < 0 || argB[c] < 0){
+                error = shape;
+                return false;
+            }
+
+            int guard = (instructionMask[argB[c]] & terrainBit) == 0 ? argB[c] : argA[c], depth = guard == argB[c] ? argA[c] : argB[c];
+            GraphInstruction g = d.Instructions[program.InstructionStart + guard];
+            if ((instructionMask[guard] & terrainBit) != 0 || g.Op != GraphOp.Smoothstep || !(g.P1 > 0f) || argA[guard] < 0 ||
+                d.Instructions[program.InstructionStart + depth].Op != GraphOp.Smoothstep){
+                error = shape;
+                return false;
+            }
+
+            // The terrain marker reaches cave_density only through the cover: cut it there and walk the program again.
+            uint[] mask = (uint[])inputMask.Clone();
+            for (int i = 0; i < program.InstructionCount; i++){
+                GraphInstruction ins = d.Instructions[program.InstructionStart + i];
+                uint m = 0;
+                foreach (int r in Operands(d, ins)) m |= mask[r];
+                mask[ins.Dst] = i == c ? m & ~terrainBit : m;
+            }
+
+            if ((mask[caveRegister] & terrainBit) != 0){
+                error = $"Output \"{GraphOutputs.CaveDensity}\" reads the terrain marker (\"{GraphOutputs.TerrainDensity}\") outside \"{GraphOutputs.CaveCover}\" (AD-64).";
+                return false;
+            }
+
+            terrain.CoverGuard = argA[guard];
+            terrain.CoverInstruction = c;
+            terrain.CoverGuardFrom = g.P0;
+            terrain.CoverGuardScale = g.P1;
             return true;
         }
 

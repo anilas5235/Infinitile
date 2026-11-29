@@ -142,7 +142,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>[cell column][block]: the markers whose cave terms may reach 0 in the block (from the global bounds).</summary>
         public uint* BlockNeeds;
 
-        /// <summary>Lows and highs of the interval interpreter, and the watched term lows (<see cref="DensityTerrainGraph.MaxTerms" /> rows).</summary>
+        /// <summary>Lows and highs of the interval interpreter, and the watched lows (<see cref="DensityTerrainGraph.MaxTerms" /> term rows, the cover guard and the cover lerp's far operand).</summary>
         public float* IntervalLo, IntervalHi, Watched;
 
         /// <summary>The blocks of one interval run (lane → block).</summary>
@@ -207,7 +207,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 BlockNeeds = (uint*)UnsafeUtility.Malloc(cellColumns * DensityLayout.BlocksPerColumn * sizeof(uint), 64, allocator),
                 IntervalLo = Floats(GraphInterpreter.RegisterFloats, allocator),
                 IntervalHi = Floats(GraphInterpreter.RegisterFloats, allocator),
-                Watched = Floats(DensityTerrainGraph.MaxTerms * GraphLimits.MaxLanes, allocator),
+                Watched = Floats((DensityTerrainGraph.MaxTerms + 2) * GraphLimits.MaxLanes, allocator),
                 CaveLanes = Ints(GraphLimits.MaxLanes, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),

@@ -6,40 +6,55 @@
       "op": "abs"
     },
     "cave_band_top": {
-      "a": {
+      "a": 93,
+      "b": {
         "a": 93,
         "b": {
-          "a": 93,
+          "a": "preliminary_surface",
           "b": {
-            "a": "preliminary_surface",
-            "b": {
-              "a": "cave_delta_down",
-              "b": 8,
-              "op": "add"
-            },
-            "op": "sub"
+            "a": "cave_delta_down",
+            "b": 8,
+            "op": "add"
           },
-          "op": "max"
+          "op": "sub"
         },
-        "op": "lerp",
-        "t": "cave_land"
+        "op": "max"
       },
-      "b": "preliminary_surface",
       "op": "lerp",
-      "t": "cave_entrance"
+      "t": "cave_land"
     },
     "cave_cover": {
-      "a": {
-        "a": "cave_delta_down",
-        "b": 8,
-        "op": "add"
-      },
-      "b": {
-        "a": 1,
-        "b": "cave_entrance",
+      "a": "cave_cover_depth",
+      "b": "cave_cover_guard",
+      "op": "max"
+    },
+    "cave_cover_depth": {
+      "from": 10,
+      "in": "cave_rock_depth",
+      "op": "smoothstep",
+      "to": 18
+    },
+    "cave_cover_guard": {
+      "from": -1,
+      "in": {
+        "a": {
+          "a": "preliminary_surface",
+          "b": "y",
+          "op": "sub"
+        },
+        "b": {
+          "a": {
+            "a": "cave_delta_down",
+            "b": 18,
+            "op": "add"
+          },
+          "b": 32,
+          "op": "min"
+        },
         "op": "sub"
       },
-      "op": "mul"
+      "op": "smoothstep",
+      "to": 0
     },
     "cave_delta_down": {
       "coordinate": "terrain_factor",
@@ -84,6 +99,16 @@
         }
       ]
     },
+    "cave_density": {
+      "a": "cave_entrances",
+      "b": {
+        "a": "cave_entrances",
+        "b": "caverns",
+        "op": "lerp",
+        "t": "cave_cover"
+      },
+      "op": "min"
+    },
     "cave_entrance": {
       "from": 0.75,
       "in": {
@@ -92,6 +117,29 @@
       },
       "op": "smoothstep",
       "to": 0.85
+    },
+    "cave_entrance_noise": {
+      "cellHeight": 4,
+      "in": {
+        "noise": "cave_entrance_blob",
+        "op": "fbm"
+      },
+      "op": "interpolated"
+    },
+    "cave_entrances": {
+      "a": {
+        "a": "cave_entrance_noise",
+        "b": 0.55,
+        "op": "add"
+      },
+      "b": {
+        "fromValue": 0.3,
+        "fromY": 54,
+        "op": "y_gradient",
+        "toValue": 0,
+        "toY": 94
+      },
+      "op": "add"
     },
     "cave_floor_t": {
       "fromValue": 0,
@@ -117,45 +165,75 @@
       },
       "op": "interpolated"
     },
+    "cave_inv_k": {
+      "coordinate": "terrain_factor",
+      "interpolation": "linear",
+      "op": "spline",
+      "points": [
+        {
+          "location": 0.6,
+          "value": 106.6667
+        },
+        {
+          "location": 0.75,
+          "value": 85.3333
+        },
+        {
+          "location": 0.9,
+          "value": 71.1111
+        },
+        {
+          "location": 1.1,
+          "value": 58.1818
+        },
+        {
+          "location": 1.35,
+          "value": 47.4074
+        },
+        {
+          "location": 1.65,
+          "value": 38.7879
+        },
+        {
+          "location": 2,
+          "value": 32
+        },
+        {
+          "location": 2.5,
+          "value": 25.6
+        },
+        {
+          "location": 3.1,
+          "value": 20.6452
+        },
+        {
+          "location": 3.9,
+          "value": 16.4103
+        },
+        {
+          "location": 4.9,
+          "value": 13.0612
+        },
+        {
+          "location": 6.3,
+          "value": 10.1587
+        }
+      ]
+    },
     "cave_land": {
       "from": 127,
       "in": "preliminary_surface",
       "op": "smoothstep",
       "to": 135
     },
-    "cave_mask_raise": {
-      "a": 2,
-      "b": {
-        "a": 2,
-        "b": {
-          "in": {
-            "a": {
-              "a": {
-                "noise": "cavern_mask",
-                "op": "fbm"
-              },
-              "b": 0.35,
-              "op": "sub"
-            },
-            "b": 10,
-            "op": "mul"
-          },
-          "max": 1,
-          "min": 0,
-          "op": "clamp"
-        },
-        "op": "mul"
-      },
-      "op": "sub"
-    },
     "cave_region_value": {
       "noise": "cave_region",
       "op": "fbm"
     },
-    "cave_roof": {
-      "a": "preliminary_surface",
-      "b": "cave_cover",
-      "op": "sub"
+    "cave_rock_depth": {
+      "a": "terrain_density",
+      "b": "cave_inv_k",
+      "op": "mul"
     },
     "cave_t_noodles": {
       "a": 1,
@@ -177,19 +255,7 @@
       "a": {
         "a": 0.45,
         "b": {
-          "a": {
-            "a": 0.6,
-            "b": {
-              "a": 1,
-              "b": {
-                "a": 0.7,
-                "b": "cave_entrance",
-                "op": "mul"
-              },
-              "op": "sub"
-            },
-            "op": "mul"
-          },
+          "a": 0.6,
           "b": {
             "in": "cave_top_t",
             "op": "square"
@@ -244,31 +310,19 @@
     },
     "caverns": {
       "a": {
-        "a": {
-          "a": "cave_threshold",
-          "b": "cave_mask_raise",
-          "op": "add"
-        },
+        "a": "cave_threshold",
         "b": "cave_hall",
         "op": "sub"
       },
       "b": {
         "a": {
-          "a": {
-            "a": "y",
-            "b": "cave_band_top",
-            "op": "sub"
-          },
-          "b": {
-            "a": 4,
-            "b": "y",
-            "op": "sub"
-          },
-          "op": "max"
+          "a": "y",
+          "b": "cave_band_top",
+          "op": "sub"
         },
         "b": {
-          "a": "y",
-          "b": "cave_roof",
+          "a": 4,
+          "b": "y",
           "op": "sub"
         },
         "op": "max"
@@ -4396,6 +4450,15 @@
       "octaves": 1,
       "wavelength": 96
     },
+    "cave_entrance_blob": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 3,
+      "wavelength": 160,
+      "wavelengthY": 240
+    },
     "cave_layer": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4430,14 +4493,6 @@
       "octaves": 1,
       "wavelength": 41,
       "wavelengthY": 17
-    },
-    "cavern_mask": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex2",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 384
     },
     "cavern_warp_x": {
       "amplitude": 1,
@@ -4792,8 +4847,8 @@
       },
       "perColumn": true
     },
-    "cave_density": "caverns",
-    "cave_entrance": "cave_entrance",
+    "cave_cover": "cave_cover",
+    "cave_density": "cave_density",
     "continentalness": "continentalness_curve",
     "erosion": "erosion_value",
     "factor": "terrain_factor",

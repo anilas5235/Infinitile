@@ -338,9 +338,17 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// <summary>
         ///     The cave density (§10.1), optional: a 3D output, carved where it is at or below 0 inside terrain. Its
         ///     terms (the operands of its outermost min) are skipped block by block from their intervals (§5.4); it
-        ///     must not read the terrain marker.
+        ///     reads the terrain marker only through <see cref="CaveCover" />.
         /// </summary>
         public const string CaveDensity = "cave_density";
+
+        /// <summary>
+        ///     The density cover of the caves (§10.13, AD-64), optional, 3D in 0…1: max(depth, guard), two smoothsteps of
+        ///     which only depth reads the terrain marker and guard rises to 1 where the terrain density is surely deep
+        ///     rock. Where guard is surely 1 the cave pass computes no terrain density for a block. cave_density may read
+        ///     the terrain marker only through it.
+        /// </summary>
+        public const string CaveCover = "cave_cover";
 
         /// <summary>
         ///     The cave entrance mask (§10.2, DEC-153), optional, 2D in 0…1: at 1 the caverns' band reaches the surface, so
