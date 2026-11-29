@@ -11,7 +11,7 @@ recordings) are not tests in this sense: they follow `editor-queue-timing` and n
 
 ## Order of work
 
-edit → recompile → plain EditMode → PlayMode → explicit/full tier → play-test and screenshots.
+edit → recompile → plain EditMode → PlayMode → the full tier's Slow and Gate runs → play-test and screenshots.
 
 Hangs and crashes then hit as late as possible. Run PlayMode tests in an Editor that has not just held a manual
 Play session. A Play-mode capture session right before a PlayMode test run was the crash trigger on 2026-11-14,
@@ -22,37 +22,37 @@ before the `Allocator.Persistent` fix.
 | The PR changes | Run before "ready for owner review" |
 |---|---|
 | Only the spec, docs or skills (`Docs/GameSpec.html`, other `Docs/` files, `.claude/skills/`) | **no Unity run** and no Editor slot. Owner rule, 2026-11-29 |
-| Only assets: new or redrawn voxels, tile textures, `make_tiles.py`, review tools | the **voxel smoke set** that the `new-voxel` skill lists (9 fixtures, about 1 min; later `[Category("Smoke")]` once the test-tiers PR lands). Owner rule, 2026-11-29 |
-| C# code, shaders, materials, settings assets (`WorldGenSettings`, biomes, renderer), or a voxel wired into generation or flora | the PR tier (the normal tiers below: plain EditMode, PlayMode, explicit last) |
+| Only assets: new or redrawn voxels, tile textures, `make_tiles.py`, review tools | the **Smoke tier** (`[Category("Smoke")]`, 9 voxel fixtures, about 1 min). Owner rule, 2026-11-29 |
+| C# code, shaders, materials, settings assets (`WorldGenSettings`, biomes, renderer), or a voxel wired into generation or flora | the **PR tier** (plain EditMode + PlayMode); the **Full tier** before a release, overnight or a big merge, or when the owner asks |
 | Generation or meshing cost | the normal tiers, plus a timing run after the owner's go (`editor-queue-timing`) |
 
 When in doubt, run the normal tiers, and say in the PR which set you ran.
 
 ## Tiers
 
-> **Pending:** the [Trim the test tiers](#local_16926cf7-9284-4332-a8ac-610d96f45daa) session is changing the
-> tiers (plan: a **PR** tier of about 7 min, a **Full** tier with a new `Gate` category, `LegacyV1` deleted).
-> Until that PR is merged, this table describes master. Update only this table and the category list when it
-> lands.
-
 `unity cmd …` and `unity command …` are the same: `cmd` is the CLI's alias (`unity --help` lists
-`command|cmd`).
+`command|cmd`). The tiers since the test-tiers PR (2026-11-29) are in `Assets/Engine/Tests/EditMode/TestTiers.cs`
+and `Assets/Engine/Tests/PlayMode/PlayModeTestTiers.cs`; the commands are also in
+`Assets/Engine/Docs/SystemOverview.md`.
 
-| Tier | When | Command (run from your worktree) | Size, time (2026-11-29) |
+| Tier | When | Command(s) (run from your worktree) | Size, time |
 |---|---|---|---|
-| Plain EditMode | while iterating, and in every code PR | `unity cmd test run --mode editor --filter Engine.Tests.EditMode --timeout 1800` | 801 tests, 260 s |
-| PlayMode | every code PR; it matters most when the renderer, scheduler, HUD, player or world streaming changed | `unity cmd test run --mode playmode --async-tests true --timeout 3000`, then poll (below) | 80 tests, about 5 min |
-| Explicit EditMode | last Editor step before the PR | `unity cmd test run --mode editor --filter Engine.Tests.EditMode --include-explicit true --async-tests true --timeout 1800`, then poll | 1234 tests (re-runs the 801), 881 s |
-| One category | reports, slow tests on request | `… --filter-type Category --filter Report --include-explicit true` | – |
-| Performance | timing only, owner's go first | `unity cmd test run --mode editor --filter Engine.Tests.Performance` | 149 tests, 293 s; 11 known failures (below) |
+| No run | spec, docs or skills only | – | – |
+| Smoke | assets only (voxels, tiles, textures, `make_tiles.py`) | `unity cmd test run --mode editor --filter Smoke --filter-type category --timeout 600` | SMOKE_SIZE |
+| PR | every code or shader PR | 1. `unity cmd test run --mode editor --filter Engine.Tests.EditMode --async-tests true --timeout 1800`, poll<br>2. `unity cmd test run --mode playmode --async-tests true --timeout 3000`, poll | PR_SIZE |
+| Full | before a release, overnight, a big merge, or on the owner's ask | the PR tier, then<br>3. `unity cmd test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true --timeout 1800`, poll<br>4. `unity cmd test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true --timeout 3000`, poll<br>5. Performance smoke: `unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800`, poll (timing numbers only in a timing window) | FULL_SIZE |
+| Report | on request | `… --filter-type category --filter Report --include-explicit true` (EditMode and PlayMode both have the category), or a fixture name | – |
 
 Without `--filter Engine.Tests.EditMode`, an editor run also runs the Performance benchmarks, which takes longer
-and gives no usable timing. Unfiltered on 2026-11-29: plain run 986 tests in 533 s; explicit run 1419 total
-(1404 passed, 11 failed, 4 skipped) in 1207 s.
+and gives no usable timing. Do not use `--include-explicit true` with the assembly name filter: it re-runs every
+plain test along with the explicit ones (881 s on 2026-11-29); run the Slow category instead.
 
-Categories today (`Assets/Engine/Tests/EditMode/TestTiers.cs`): `Slow` (5 s or more per method, explicit),
-`Report` (prints values, asserts nothing, explicit, on request) and `LegacyV1` (old generator, explicit, on
-request). The Editor's runner cannot exclude a category, so slow tests are both `[Explicit]` and categorised.
+Categories: `Smoke` (voxel and asset fixtures, plain, so they also run in the PR tier), `Slow` (EditMode, 5 s or
+more per method, explicit), `Gate` (PlayMode timing gates: PipelineThroughput, SchedulerBatchSize, GpuCulling
+on/off, the shipped-draw-distance flight; explicit) and `Report` (prints values for tuning, explicit, on request).
+The Editor's runner cannot exclude a category, so the slower tiers are both `[Explicit]` and categorised. The v1
+generator's tests were deleted with the test-tiers PR, except `V1BurstEntryPointTests` (a Burst error in a v1
+entry point turns Burst off for every job); delete it with the v1 code at V7.
 
 Filter rules: `--filter` is a case-insensitive partial match on the test name. It does not take `a|b`, so run two
 commands. The name filter `Engine.Tests.EditMode` leaves out the benchmarks. The assembly filter type has looked

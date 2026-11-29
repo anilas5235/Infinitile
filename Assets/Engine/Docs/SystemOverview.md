@@ -200,20 +200,21 @@ Copies built point data into the target render buffers and prepares page metadat
     code or shader change takes the PR tier.
   - PR tier, before every pull request that changes code or shaders (about 7 min with the Editor start): the plain EditMode and PlayMode runs.
   - Full tier, before a release, overnight or before a big merge (about 17 min): the PR tier, then the Slow, Gate
-    and Performance runs. Each run stays under 300 s, so the test pipeline does not cancel it at its timeout.
+    and Performance runs. Each run takes under 5 min; long runs go async.
   - Reports run on request, by category or by name.
 
   ```
   unity command test run --mode editor --filter Smoke --filter-type category
-  unity command test run --mode editor --filter Engine.Tests.EditMode --filter-type assembly
+  unity command test run --mode editor --filter Engine.Tests.EditMode --async-tests true
   unity command test run --mode playmode --async-tests true
-  unity command test run --mode editor --filter Slow --filter-type category --include-explicit true
-  unity command test run --mode playmode --async-tests true --filter Gate --filter-type category --include-explicit true
-  unity command test run --mode editor --filter Engine.Tests.Performance --filter-type assembly
-  unity command test run --mode editor --filter Report --filter-type category --include-explicit true
+  unity command test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true
+  unity command test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true
+  unity command test run --mode editor --filter Engine.Tests.Performance --async-tests true
+  unity command test run --mode editor --filter Report --filter-type category --include-explicit true --async-tests true
   ```
 
-  The results are in `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`.
+  Async runs report through `unity command test status`; the recipe is the project skill `unity-tests`. The
+  shared results file (all Editors write it) is `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`.
 
 ## Important runtime entry points
 
