@@ -49,28 +49,29 @@ reference is `package: {fileID: 0}`; the importer sets it.
 
 ## In-game test wall
 
-Needs an Editor slot (Editor queue skill) and Play mode (`playtest-screenshots` skill: spectator mode, HUD off,
-daylight frozen, `runInBackground`). Run from the Bash tool. This example builds a 6×4 host wall with the new block at
-three spots, at (x0, y0, z0), facing −z:
+Needs an Editor slot (`editor-queue-timing`) and Play mode (`playtest-screenshots` skill: spectator mode, HUD off,
+daylight frozen at noon). Start from [test_wall_template.cs](test_wall_template.cs): copy it to your notes folder,
+fill in its three arrays, and run it from the Bash tool:
 
 ```bash
-unity cmd eval -- '
-var reg = Engine.Scripts.VoxelConfig.DataImporter.Instance.VoxelRegistry;
-var w = Engine.Scripts.World.VoxelWorld.Instance;
-ushort host = reg.GetIdOrThrow("std:Stone"), nu = reg.GetIdOrThrow("std:Limestone");
-int x0 = 0, y0 = 140, z0 = 0;
-for (int x = 0; x < 6; x++) for (int y = 0; y < 4; y++)
-  w.SetVoxel((x == 1 && y == 1) || (x == 2 && y == 1) || (x == 4 && y == 2) ? nu : host, new UnityEngine.Vector3Int(x0 + x, y0 + y, z0), true);
-return "ok";'
+unity cmd eval --result-only -- "$(cat test_wall.cs)"
 ```
 
-- Build one wall per new voxel, side by side, plus a plain 3×3 of each new block (repeats). For strata, also build a
-  2-block layer through the host.
-- Keep each eval small (5 s main-thread limit): one or two walls per call.
-- Light: look by day, then at night or in a cave with a torch (`std:Torch`) a few blocks away. Torch light is warm
-  orange, so cool tiles shift.
+- Names are looked up with `VoxelWorldCommands().Voxels.TryGet`, so a typo comes back as `missing: …` in the result
+  instead of an exception. It uses `VoxelWorld.Instance.SetVoxel(id, pos, true)`. Up to ~200 calls per eval stayed
+  inside the 5 s limit.
+- **Place it in the air**, 30–40 blocks above the ground. The strata batch used x −133…−105, y 155–176, z −100 near
+  spawn. Teleport there first and wait ~20 s for the chunks. A wall at ground height got its lowest rows buried.
+- **Shoot the side the faces show.** Stand at z −124 looking +z (yaw 0, pitch 0); the first strata shots were taken
+  from behind (mirrored). Add one shot from above (pitch ~35) for top faces: rings, sandstone tops.
+- What to build: every new voxel as a 2 host / 3 new / 2 host layer in its host rock; a family row with the new blocks
+  next to every block they could be mixed up with (for a white, every white; this was the most useful view); one row
+  of every new block. Fossils: a 6×4 panel per host.
+- Light: daylight is enough for the owner's check. A torch (`std:Torch`) is warm orange, so add a torch shot only
+  for cool tiles or cave blocks.
 - The owner can also build walls from the in-game console (T or /): `setvoxel x y z std:Name`.
-- Shots: `unity cmd screenshot` writes to `Temp/pipeline-screenshots/`. Copy them to the notes folder at once.
+- Shots: use the `playtest-screenshots` capture command and write them straight to the notes folder, outside
+  `Temp/`. Closing Unity wiped `Temp/` and PR #102's first set of shots.
 
 ## PR body template
 
@@ -95,7 +96,9 @@ Rejected options and why (so nobody retries them): …
 ## Checks
 - [ ] In-game test wall in Play mode (owner checks the look)
 - [ ] `PointBuildTests` hash: unchanged / re-recorded because …
-- [ ] EditMode + PlayMode green
+- [ ] Voxel smoke set green on the merged head (asset-only PR), or EditMode + PlayMode tiers (code/shader changes too)
+
+Look-alikes (mean-colour ΔE < ~5, `compare_tiles.py --similar`): New/Old 2.9, … (placement note for the phase session)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```

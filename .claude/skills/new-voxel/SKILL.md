@@ -7,14 +7,17 @@ description: "Recipe for adding or redrawing voxels (blocks) in Infinitile, from
 
 The path from "we need a new voxel" to an owner-approved PR. The owner judges every tile, and their rules below come
 from many review rounds. Follow them before you show anything. Details (asset fields, .meta files, the test wall code,
-a PR body) are in [reference.md](reference.md). Two helpers sit next to this file: `candidates_template.py` and
-`compare_tiles.py`.
+a PR body) are in [reference.md](reference.md). Three helpers sit next to this file:
+- `candidates_template.py`: candidate tiles.
+- `compare_tiles.py`: regeneration check and `--similar` look-alikes.
+- `test_wall_template.cs`: the in-game wall.
 
 Tool skills cover the rest; this skill doesn't repeat them:
 - `unity-cli`: Editor commands and eval.
 - `unity-tests`: test runs and tiers.
 - `playtest-screenshots`: Play mode, the camera and captures.
-- The Editor queue skill: lock lines, one or two Editors.
+- `editor-queue-timing`: Editor slots and lock lines, one or two Editors.
+- `pr-workflow`: commits, files never to commit, updating and reporting a PR.
 
 ## 0. Process rules (read first)
 
@@ -39,7 +42,8 @@ Tool skills cover the rest; this skill doesn't repeat them:
   phase session. PR #102 turned one FossilLimestone into 12 fossils and gave Chalk and Kaolin voxels of their own,
   and `WorldGenV2Spec.html` was left saying otherwise.
 - **Editor time is shared.** Do all file-level work (tiles, sheets, assets, YAML) without an Editor, then ask for a
-  slot through the Editor queue for the test wall and the tests. Hand the Editor back closed.
+  slot (`editor-queue-timing`) for the test wall and the tests. Hand the Editor back closed. Slot waits cost the
+  strata batch more time than the work itself, so do the test wall and the test run in one slot.
 
 ## 1. Tile art: the Kenney style
 
@@ -71,8 +75,12 @@ derived from it. Never use Minecraft, Faithful or CC BY-SA packs.
   two blocks read as the same at play distance (Chalk/Calcite 2.9, Kaolin/TerracottaWhite 4.5). Laterite at 8.4
   still almost vanished next to TerracottaBrown. Put the closest ones on the review sheet. List every pair under ~5
   in the PR body as a placement note.
+- **Start with the simplest candidate.** The owner rejects detail fast (blades, flint, veins). Offer the plain
+  version first and add structure only where it is needed.
 - **Mottles** are low contrast and evenly spread. **Fossils** are big enough to read: one big or three medium per
-  block, never mixed on one voxel.
+  block, never mixed on one voxel; per host an even set (the owner's pick: 2 big + 2 medium voxels).
+- **Layered rocks** use `sandstone(col, seed, h)`, which returns `(top, side)` (Chalk is the sandstone layering in
+  white).
 - **No repeats along visible axes.** A tile that shows a grid or diagonal lines when tiled 3×3 is a defect. Place
   with `spread()` / `even=True`. Detail must not join across block edges (the first crystals joined into vertical
   lines; keep shapes ≥ 3 px from the edge).
@@ -117,7 +125,10 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
    plus a `.asset.meta` (NativeFormatImporter) with a new GUID.
    - Set `m_Name` = file name = the id after `std:`. The full name must fit `FixedString32Bytes` (29 bytes), so
      **names are ≤ 25 characters**; `LimestoneBrachiopodFossil` is exactly 25.
-   - Set `category` by hand. Every voxel needs one (the inventory chips filter by it).
+   - Set `category` by hand. Every voxel needs one (the inventory chips filter by it). Rocks, ores and fossils are 2
+     Stone, soft rocks like Chalk too; loose clays and soils are 1 Terrain (Kaolin, copied from Clay).
+   - Top/side blocks (`textureMode: 1`) get the top tile on `bottom` too (the SandStone fossils: sandstone_top on
+     top and bottom, the fossil on the sides).
 3. **Registry:** append each voxel's GUID line at the **end of the `voxel:` list** in
    `Standard/Standard.asset`, **before `biomes:`**; the file has two GUID lists.
    - Never reorder, rename or delete existing entries: base ids follow the list order, and saves and tests depend
@@ -140,21 +151,34 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
   1× (128 px), at 32/16/8 px (box-filtered like the mipmaps, ~30/60/120 blocks away), in day light and in cave light
   (×0.45), plus a 3×3 tiling for repeats.
 - Add a "mixed up with?" column: the existing blocks a new tile could be confused with (for a white, every white).
+  Show a new white **from round 1** as a 2-block layer inside every existing white, side by side. Chalk and Kaolin
+  each took three rounds without that view.
 - Send the sheets to the owner. Put them in your notes folder, show them with SendUserFile or an artifact, and ask
   the pick as a choice. Rejected looks go into the batch's memory or notes ("do not retry").
 - **In-game test wall** (after the picks, before the PR):
-  - Take an Editor slot, enter Play mode and build a wall of each new block in its host rock with `unity cmd eval`
-    (snippet in [reference.md](reference.md)); the in-game console `setvoxel x y z std:Name` works too.
-  - Look in daylight and by torch light. The torch is warm orange, so cool tiles shift.
-  - Capture with the `playtest-screenshots` recipe and copy the shots to your notes folder: `Temp/` is wiped when the
-    Editor closes.
+  - Take an Editor slot and enter Play mode. Build the wall with [test_wall_template.cs](test_wall_template.cs)
+    (`unity cmd eval --result-only -- "$(cat test_wall.cs)"`); placement and camera notes are in
+    [reference.md](reference.md).
+  - Float the wall 30–40 blocks up, and shoot the side the faces show plus one shot from above.
+  - Write the shots straight to the notes folder; `Temp/` is wiped when the Editor closes.
   - The owner checks the look in Play mode before the PR is ready.
 
 ## 4. Tests that guard voxels
 
 Run them with the `unity-tests` skill. Before "ready for owner review", merge origin/master into the branch first,
-then run the **full** EditMode and PlayMode tiers. A filtered set doesn't count; PR #102's 142/142 was a filtered run
-on a branch behind master.
+then run on the merged head. If another open PR touches make_tiles.py or tiles, run after it lands, or you run
+twice (#102 waited for #103).
+
+**Which set (owner rule, 2026-11-29):** "if a PR only add more voxels and textures or simular- simple 'smoke test'
+will be enough".
+- **Asset-only voxel PR** (tiles, metas, voxel assets, `Standard.asset` lines, the Python tools): run the
+  **voxel smoke set**, about 1 min of EditMode: the fixtures `DataImporterTests`, `RegistryTests`,
+  `TextureFilterTests`, `VoxelVariantTests`, `VoxelPlacementTests`, `BlockInventoryTests`, `BiomeTintTests`,
+  `BottomLayerTests` and `PointBuildTests`. (This list will get a tier name from the test-tier work; when
+  `unity-tests` names it, use that tier.)
+- **Any shader, C# or generator change in the same PR** means the normal PR tiers again (EditMode + PlayMode,
+  `unity-tests`).
+- Either way, run the whole set; don't pick single tests out of it.
 
 | Test | Breaks when | Fix |
 |---|---|---|
@@ -178,11 +202,11 @@ re-recording.
 - **Library copy loads ScriptableObjects as null.** A fresh worktree has no Library. Copying another worktree's
   (2.1 GB, ~30 s, from a 28f1 worktree, not the main checkout) saves a full import, but every project
   ScriptableObject may then load as null: voxels missing, "PC_Renderer is missing RendererFeatures".
-  - Check with `unity cmd asset find --type WorldGenSettings`; it must list the asset.
-  - If it doesn't: append one CRLF to every tracked `Assets/*.cs` (`crlf_toggle.py add`, notes folder
-    `worldgen-v2-2026-11-21/`), then `unity cmd editor invoke_menu --path "Assets/Refresh"` and `unity cmd recompile`.
-  - Run the tests, close the Editor, then `crlf_toggle.py remove`. Never commit the extra lines; if the
-    NoiseGraphCode `*_IsUpToDate` tests fail, the CRLF lines are still in.
+  - The check and the fix (the CRLF trick with `crlf_toggle.py`) are in `unity-cli`. Follow that recipe.
+  - Needed once per copied Library: on a later reopen of the same worktree the assets loaded fine (check that a
+    new voxel asset loads as Voxel).
+  - Remove the CRLF lines before you commit. If the NoiseGraphCode `*_IsUpToDate` tests fail, they are still in
+    (PR #103 hit this).
 - **RGBA `getbbox`.** `ImageChops.difference(a, b).getbbox()` on RGBA images checks alpha only, so opaque tiles always
   compare "equal". Convert to RGB first (`compare_tiles.py` does).
 - **Unity rewrites `.mat` files** (line endings) when the worktree switches. Don't commit them; `git checkout -- <mats>`.
@@ -191,16 +215,19 @@ re-recording.
   That's harmless. Commit it for your own new assets, but never commit that re-serialisation for unrelated ones.
 - **Line endings:** the repo relies on `core.autocrlf` (`.gitattributes` covers only `*.sh`). Before you commit, check
   that `git ls-files --eol <new files>` shows `i/lf` for every new text file (.asset, .meta, .py, .md).
+- **No Python in Bash heredocs with `"\n"` literals**: they turned into real newlines and broke the strata scripts.
+  Write a .py file with the Write/Edit tool instead.
 - **Run `unity cmd eval` from Bash**, not PowerShell (PowerShell drops the inner double quotes). Keep evals short
-  (5 s limit).
+  (5 s limit). Never use file-based evals; they hang the Editor (`unity-cli`).
 - `Standard.asset` (older notes say `Standart.asset`) has two lists: `voxel:` and `biomes:`. Voxels go in the first.
 
 ## 6. Finish
 
 1. Commit tiles + metas, voxel assets + metas, the `Standard.asset` lines, and the make_tiles.py / review-sheet
-   changes on your branch. Leave out churn (`.mat`, ProjectSettings, `Temp/`, screenshots).
+   changes on your branch. Leave out churn (`.mat`, ProjectSettings, `Temp/`, screenshots); `pr-workflow` has
+   the full list.
 2. Open the PR (template in [reference.md](reference.md)): a table of voxels with the owner's pick codes, rejected
-   options, the tools, and checks (test wall, hash, EditMode + PlayMode).
+   options, ΔE look-alike pairs, the tools, and checks (test wall, hash, voxel smoke set or full tiers).
 3. Message the coordinator "ready for owner review" with the PR number, the head sha, and what the owner should look at.
 4. Save the batch's picks and taste notes as a memory (`<batch>-voxels-<date>.md`) and link it to
    `feedback-kenney-tile-style`.
