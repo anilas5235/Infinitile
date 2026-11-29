@@ -409,8 +409,10 @@ namespace Engine.Tests.Performance{
 
             WorldGenConfig source = shipped.ToConfigWithVoxelIds(Seed, Id, allocator);
             try{
+                // Copy every container CaveConfig owns: source.Dispose() frees them with the rest of the source config.
                 CaveConfig c = source.Caves;
                 c.Ores = new NativeArray<OreRuleDef>(source.Caves.Ores, allocator);
+                c.HostClass = source.Caves.HostClass.IsCreated ? new NativeArray<byte>(source.Caves.HostClass, allocator) : default;
                 config.WorldGen.Caves.Dispose();
                 config.WorldGen.Caves = c;
             }
