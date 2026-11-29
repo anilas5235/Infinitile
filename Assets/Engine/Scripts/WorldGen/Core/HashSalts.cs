@@ -172,6 +172,12 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Per-voxel roll of the air-exposure discard of an ore vein (§10.5).</summary>
         public const uint OreDiscard = 0xB3E50719u;
 
+        /// <summary>The keep roll of a vein voxel outside its ore's preferred hosts (V6g G3, AD-70).</summary>
+        public const uint OrePrefer = 0x6A1D3C47u;
+
+        /// <summary>The strata rules' noises (V6g G3): rule salt base, the shared edge noise and the fold noise.</summary>
+        public const uint StrataRule = 0x2B7E5F91u, StrataEdge = 0x9C4A1D63u, StrataFold = 0x3F8B6E25u;
+
         /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.5).</summary>
         public const uint DeepSlate = 0xC4F6182Au;
 

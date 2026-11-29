@@ -123,6 +123,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<sbyte> FaultSide;
         public NativeArray<float> FaultDistance;
 
+        /// <summary>[x · 32 + z]: P1g's strata datum (AD-80); NaN without the geology outputs or strata rules.</summary>
+        public NativeArray<float> Datum;
+
         /// <summary>P1g's feature list (<see cref="FeatureList.ChunkCapacity" /> long) and its length.</summary>
         public NativeArray<Feature> Features;
 
@@ -146,6 +149,11 @@ namespace Engine.Scripts.Jobs.Chunk{
                 UnsafeUtility.MemCpy(ProvinceWeights.GetUnsafePtr(), b.ProvinceWeights, DensityLayout.Columns * sizeof(float4));
                 UnsafeUtility.MemCpy(FaultSide.GetUnsafePtr(), b.FaultSide, DensityLayout.Columns);
                 UnsafeUtility.MemCpy(FaultDistance.GetUnsafePtr(), b.FaultDistance, DensityLayout.Columns * sizeof(float));
+            }
+
+            if (Datum.IsCreated){
+                bool datum = Terrain.Geology.IsCreated && WorldGen.Strata.Count > 0;
+                for (int c = 0; c < DensityLayout.Columns; c++) Datum[c] = datum ? b.Datum[c] : float.NaN;
             }
 
             if (Features.IsCreated){
@@ -229,8 +237,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             where TPrograms : struct, IGraphPrograms{
             GraphCode code = GraphCode.Of(terrain.Graph);
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
-            // P1g (§10.11): the geology facts per column from P1's lattice; read by nothing before V6g G3.
+            // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80, V6g G3).
             GeologyPass.Run(terrain.Geology, ref b);
+            Strata.Datum(programs, code, terrain, worldGen, origin, ref b);
             // The feature list (§10.11, V6g G2): read by nothing before G4.
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
@@ -265,6 +274,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 int3 at = new(origin.x, 0, origin.y);
                 ChunkJob.PlaceObsidian(voxels, worldGen);
                 ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
+                // P6b (§10.10, V6g G3): the strata over the rock hosts, before the veins and ores that cut them.
+                if (layout && terrain.Geology.IsCreated) Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);

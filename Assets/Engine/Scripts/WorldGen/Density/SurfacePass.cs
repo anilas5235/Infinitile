@@ -238,14 +238,13 @@ namespace Engine.Scripts.WorldGen.Density{
             int fullBottom = rules.FullEvaluation ? bottom - 1 : math.min(fullTop - 1, bottom + br.RBelow);
             for (int y = top; y >= fullTop; y--){
                 SurfaceAction a = rules.Actions[Full(rules, worldGen, br.Root, ref col, ref b, v, y, top, bottom, waterLevel, ref counters)];
-                column[y] = Emit(rules, a, ref col, ref b, y, keep);
+                column[y] = Emit(a, keep);
                 // The top's cover (a snow layer) goes on the open voxel above it when that is air.
                 if (y == top && a.Cover != 0 && top + 1 < H && column[top + 1] == 0) column[top + 1] = a.Cover;
             }
 
             for (int y = bottom; y <= fullBottom; y++)
-                column[y] = Emit(rules, rules.Actions[Full(rules, worldGen, br.Root, ref col, ref b, v, y, top, bottom, waterLevel, ref counters)], ref col, ref b, y,
-                    keep);
+                column[y] = Emit(rules.Actions[Full(rules, worldGen, br.Root, ref col, ref b, v, y, top, bottom, waterLevel, ref counters)], keep);
 
             int lo = fullBottom + 1, hi = fullTop - 1;
             if (lo > hi) return;
@@ -262,14 +261,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     counters.InteriorRanges++;
                 }
 
-                SurfaceAction a = rules.Actions[col.RangeAction[r]];
-                if (a.Kind == RuleActionKind.Bands){
-                    for (int y = from; y <= until; y++) column[y] = Emit(rules, a, ref col, ref b, y, keep);
-                }
-                else{
-                    ushort id = a.Kind == RuleActionKind.Block ? a.Block : keep;
-                    for (int y = from; y <= until; y++) column[y] = id;
-                }
+                ushort id = Emit(rules.Actions[col.RangeAction[r]], keep);
+                for (int y = from; y <= until; y++) column[y] = id;
             }
         }
 
@@ -305,20 +298,8 @@ namespace Engine.Scripts.WorldGen.Density{
             return Walk(rules, worldGen, root, ref col, ref b, v, waterLevel, ref counters);
         }
 
-        private static ushort Emit(in SurfaceRules rules, in SurfaceAction a, ref Column col, ref DensityChunkBuffers b, int y, ushort keep){
-            switch (a.Kind){
-                case RuleActionKind.Block: return a.Block;
-                case RuleActionKind.Bands: {
-                    int t = y + (a.Shift >= 0 ? Int(rules, ref col, ref b, a.Shift) : 0);
-                    int phase = t % a.Period;
-                    if (phase < 0) phase += a.Period;
-                    if (phase >= a.Thickness) return a.Block;
-                    int band = t / a.Period;
-                    if (t % a.Period < 0) band--;
-                    return a.PaletteBlock(band);
-                }
-                default: return keep;
-            }
+        private static ushort Emit(in SurfaceAction a, ushort keep){
+            return a.Kind == RuleActionKind.Block ? a.Block : keep;
         }
 
         /// <summary>Walks the graph from <paramref name="node" /> to its action.</summary>

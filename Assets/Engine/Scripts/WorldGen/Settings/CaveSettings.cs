@@ -439,6 +439,14 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("The biomes a vein may start in (the hard biome at its seed column); empty: all. Density generator only.")]
         public List<Biome> Biomes = new();
+
+        [Tooltip("Hosts the ore prefers (AD-70, at most 4): in any other host a vein voxel is kept with the chance 1 / PreferWeight. " +
+                 "Empty: no preference. Density generator only.")]
+        public List<Voxel> PreferHosts = new();
+
+        [Tooltip("How strongly the ore prefers PreferHosts: 1 is no preference.")]
+        [Min(1f)]
+        public float PreferWeight = 1f;
     }
 
     /// <summary>Which voxels an ore rule's veins replace (§10.5).</summary>

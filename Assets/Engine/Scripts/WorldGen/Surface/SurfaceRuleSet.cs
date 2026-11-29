@@ -218,20 +218,6 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>Strata bands: <see cref="Palette" /> in bands of <see cref="Thickness" /> every <see cref="Period" /> blocks, else <see cref="Else" />.</summary>
-    public sealed class BandsAction : RuleAction{
-        public int Period, Thickness;
-        public string Shift;
-        public List<string> Palette = new();
-        public string Else;
-
-        public override RuleAction Clone(){
-            BandsAction a = (BandsAction)MemberwiseClone();
-            a.Palette = new List<string>(Palette);
-            return a;
-        }
-    }
-
     /// <summary>A sequence: its rules in order; when none matches, the list goes on after the sequence.</summary>
     public sealed class SequenceAction : RuleAction{
         public List<SurfaceRule> Rules = new();
@@ -297,12 +283,6 @@ namespace Engine.Scripts.WorldGen.Surface{
         public float TreeTemperature => SnowTemperature + TreeLineBelowSnow * Lapse;
     }
 
-    /// <summary>The strata bands every biome with a strata block lays over its stone block.</summary>
-    public sealed class SurfaceStrata{
-        public int Period = 7, Thickness = 2;
-        public string Shift;
-    }
-
     /// <summary>
     ///     The surface rules of every data source merged in load order (WorldGen v2 §7, §14): the shipped file, then each
     ///     mod's rule file. A list holds rules (appended) and operations on named rules: <c>{"before": name, "rule":
@@ -322,7 +302,6 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         public readonly List<string> Sources = new();
         public SurfaceClimate Climate = new();
-        public SurfaceStrata Strata = new();
 
         /// <summary>Default blocks of slots a biome leaves empty ("snow").</summary>
         public readonly Dictionary<string, string> Blocks = new();
@@ -372,7 +351,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                         set.ReadClimate(root[key], source, file);
                         break;
                     case "strata":
-                        set.ReadStrata(root[key], source, file);
+                        // DEC-313: the period-7 bands left the surface rules; the rock layers are P6b's strata rules (§10.10).
+                        set.Error(source, file, null, "\"strata\" is no longer a surface-rule key: the rock layers are WorldGenSettings.Strata (§10.10, DEC-313).", "file");
                         break;
                     case "blocks":
                         if (root[key] is Dictionary<string, object> blocks)
@@ -607,24 +587,6 @@ namespace Engine.Scripts.WorldGen.Surface{
             }
         }
 
-        private void ReadStrata(object value, string source, string file){
-            if (value is not Dictionary<string, object> o){
-                Error(source, file, null, "\"strata\" must be an object.", "file");
-                return;
-            }
-
-            foreach (KeyValuePair<string, object> p in o){
-                switch (p.Key){
-                    case "period": Strata.Period = (int)Number(p, source, file); break;
-                    case "thickness": Strata.Thickness = (int)Number(p, source, file); break;
-                    case "shift": Strata.Shift = Text(p, source, file); break;
-                    default:
-                        Error(source, file, null, $"Unknown strata field \"{p.Key}\".", "file");
-                        break;
-                }
-            }
-        }
-
         private float Number(KeyValuePair<string, object> p, string source, string file){
             if (p.Value is double d) return (float)d;
             Error(source, file, null, $"\"{p.Key}\" must be a number.", "file");
@@ -702,7 +664,7 @@ namespace Engine.Scripts.WorldGen.Surface{
             }
 
             if (value is not Dictionary<string, object>{ Count: 1 } o){
-                Error(source, file, biome, $"Rule \"{rule}\": \"then\" is one of {{\"block\": …}} (with an optional \"cover\"), {{\"bands\": …}}, {{\"sequence\": […]}}.", "file");
+                Error(source, file, biome, $"Rule \"{rule}\": \"then\" is one of {{\"block\": …}} (with an optional \"cover\"), {{\"sequence\": […]}}.", "file");
                 return null;
             }
 
@@ -726,29 +688,8 @@ namespace Engine.Scripts.WorldGen.Surface{
 
                         break;
                     case "bands":
-                        if (p.Value is Dictionary<string, object> b){
-                            BandsAction a = new(){ Period = Strata.Period, Thickness = Strata.Thickness, Shift = Strata.Shift };
-                            foreach (KeyValuePair<string, object> f in b)
-                                switch (f.Key){
-                                    case "period" when f.Value is double d: a.Period = (int)d; break;
-                                    case "thickness" when f.Value is double d: a.Thickness = (int)d; break;
-                                    case "shift" when f.Value is string s: a.Shift = s; break;
-                                    case "else" when f.Value is string s: a.Else = s; break;
-                                    case "palette" when f.Value is List<object> list:
-                                        foreach (object x in list)
-                                            if (x is string s) a.Palette.Add(s);
-                                            else Error(source, file, biome, $"Rule \"{rule}\": the palette holds block names.", "file");
-                                        break;
-                                    default:
-                                        Error(source, file, biome, $"Rule \"{rule}\": unknown or malformed bands field \"{f.Key}\".", "file");
-                                        break;
-                                }
-
-                            if (a.Palette.Count == 0) Error(source, file, biome, $"Rule \"{rule}\": bands need a palette.", "file");
-                            return a;
-                        }
-
-                        break;
+                        Error(source, file, biome, $"Rule \"{rule}\": \"bands\" left the surface rules; the rock layers are WorldGenSettings.Strata (§10.10, DEC-313).", "file");
+                        return null;
                 }
 
             Error(source, file, biome, $"Rule \"{rule}\": malformed \"then\".", "file");

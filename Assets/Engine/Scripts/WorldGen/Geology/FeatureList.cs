@@ -364,20 +364,26 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     the config enters a job.
         /// </summary>
         public static string Bind(in FeatureConfig features, CompiledNoiseGraph graph){
-            if (!features.Conditions.IsCreated) return null;
-            NativeArray<FeatureConditionDef> conditions = features.Conditions;
+            return features.Conditions.IsCreated ? BindConditions(features.Conditions, graph, "feature") : null;
+        }
+
+        /// <summary>
+        ///     Sets the lattice slot of every row of <paramref name="conditions" /> (feature or strata conditions); the
+        ///     problems, each starting with <paramref name="what" />, or null.
+        /// </summary>
+        public static string BindConditions(NativeArray<FeatureConditionDef> conditions, CompiledNoiseGraph graph, string what){
             List<string> errors = new();
             for (int c = 0; c < conditions.Length; c++){
                 FeatureConditionDef d = conditions[c];
                 string name = d.Output.ToString();
                 if (FeatureRules.IsFeatureOutput(name)){
-                    errors.Add($"feature condition \"{name}\" reads a feature output: a feature cannot depend on the feature list (AD-68)");
+                    errors.Add($"{what} condition \"{name}\" reads a feature output: it cannot depend on the feature list (AD-68)");
                     continue;
                 }
 
                 GraphOutputInfo o = graph.Output(name);
                 if (o is not{ BoundOnly: false, Is3D: false, LatticeValue: >= 0 }){
-                    errors.Add($"feature condition \"{name}\" is not a 2D lattice output of the noise graph");
+                    errors.Add($"{what} condition \"{name}\" is not a 2D lattice output of the noise graph");
                     continue;
                 }
 

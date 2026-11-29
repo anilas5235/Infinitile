@@ -490,6 +490,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         private static void Replace(NativeArray<ushort> vox, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
             ushort ore = OreVeins.OreFor(vox[i], def, cfg.Caves.HostClass);
             if (ore == 0) return;
+            if (!def.KeepsOn(vox[i], p, cfg.Seed, r)) return;
             if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)
                 && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)r * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
                 return;
@@ -510,6 +511,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         private static unsafe void Replace(ushort* vox, byte* hostClass, int hostLength, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
             ushort ore = OreVeins.OreFor(vox[i], def, hostClass, hostLength);
             if (ore == 0) return;
+            if (!def.KeepsOn(vox[i], p, cfg.Seed, r)) return;
             if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)
                 && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)r * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
                 return;

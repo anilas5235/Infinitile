@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Noise;
+using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
+using Unity.Mathematics;
+using VoxelAsset = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
+
+namespace Engine.Scripts.WorldGen.Geology{
+    /// <summary>A strata rule as the jobs read it (<see cref="StrataRule" />, §10.10).</summary>
+    public struct StrataRuleDef{
+        public ushort Voxel;
+        public StrataReference Reference;
+        public float Top, ThicknessMin, ThicknessMax, ThicknessFrequency;
+        public int Period;
+        public float LensFrequency, LensThreshold, Tilt, TiltFrequency, DepthMin, DepthMax;
+        public byte Provinces;
+        public BiomeMask Biomes;
+        public float BiomeMinWeight, BiomeEdge;
+        public int ConditionStart, ConditionCount, HostStart, HostCount;
+        public bool UseCut;
+        public float CutOffset;
+        public uint Salt;
+
+        public readonly bool HasLens => LensFrequency > 0f;
+        public readonly bool HasDepth => DepthMax > 0f;
+    }
+
+    /// <summary>The rock layers of a world (§10.10). Owned by <see cref="Settings.WorldGenConfig" />.</summary>
+    public struct StrataConfig : IDisposable{
+        public int DatumStride;
+        public float FoldAmplitude, FoldFrequency;
+        public BiomeMask FoldBiomes, NoSkinBiomes;
+        public int SkinDepth;
+        [ReadOnly] public NativeArray<StrataRuleDef> Rules;
+        [ReadOnly] public NativeArray<FeatureConditionDef> Conditions;
+        [ReadOnly] public NativeArray<ushort> Hosts;
+
+        public readonly bool IsCreated => Rules.IsCreated;
+        public readonly int Count => Rules.IsCreated ? Rules.Length : 0;
+
+        /// <summary>True when every condition has its lattice slot (<see cref="Strata.Bind" />).</summary>
+        public readonly bool IsBound{
+            get{
+                if (!Conditions.IsCreated) return false;
+                for (int i = 0; i < Conditions.Length; i++)
+                    if (Conditions[i].Slot < 0) return false;
+                return true;
+            }
+        }
+
+        public static StrataConfig Empty(Allocator allocator){
+            return new StrataConfig{
+                DatumStride = 64, Rules = new NativeArray<StrataRuleDef>(0, allocator), Conditions = new NativeArray<FeatureConditionDef>(0, allocator),
+                Hosts = new NativeArray<ushort>(0, allocator)
+            };
+        }
+
+        /// <summary>
+        ///     The settings with voxel ids from <paramref name="voxelId" /> and biome ids from <paramref name="set" />; a rule
+        ///     whose voxel has no id (tests without a registry) is left out. Throws with every error of <see cref="StrataRules.Errors" />.
+        /// </summary>
+        public static StrataConfig Create(StrataSettings s, BiomeSet set, Func<VoxelAsset, ushort> voxelId, Allocator allocator){
+            s ??= new StrataSettings();
+            List<string> errors = new(StrataRules.Errors(s, Strata.SurfaceTops(set)));
+            if (errors.Count > 0) throw new InvalidOperationException("The strata settings have errors:\n" + string.Join("\n", errors));
+            List<StrataRuleDef> rules = new();
+            List<FeatureConditionDef> conditions = new();
+            List<ushort> hosts = new();
+            if (s.Rules != null)
+                foreach (StrataRule r in s.Rules){
+                    ushort voxel = Id(r.Voxel, voxelId);
+                    if (voxel == 0) continue;
+                    StrataRuleDef d = new(){
+                        Voxel = voxel, Reference = r.Reference, Top = r.Top, ThicknessMin = r.ThicknessMin, ThicknessMax = r.ThicknessMax,
+                        ThicknessFrequency = 1f / math.max(8f, r.ThicknessWavelength), Period = math.max(0, r.Period),
+                        LensFrequency = r.LensWavelength > 0f ? 1f / math.max(8f, r.LensWavelength) : 0f, LensThreshold = r.LensThreshold,
+                        Tilt = r.Tilt, TiltFrequency = 1f / math.max(16f, r.TiltWavelength), DepthMin = r.DepthMin, DepthMax = r.DepthMax,
+                        Provinces = (byte)r.Provinces, Biomes = Mask(r.Biomes, set), BiomeMinWeight = r.BiomeMinWeight, BiomeEdge = r.BiomeEdge,
+                        ConditionStart = conditions.Count, HostStart = hosts.Count, UseCut = r.UseCut, CutOffset = r.CutOffset,
+                        Salt = Hash.Mix(HashSalts.StrataRule + (uint)r.Salt * 0x9E3779B9u)
+                    };
+                    if (r.Conditions != null)
+                        foreach (FeatureCondition c in r.Conditions)
+                            conditions.Add(new FeatureConditionDef{ Output = new FixedString32Bytes(c.Output), Slot = -1, Min = c.Min, Max = c.Max });
+                    if (r.Hosts != null)
+                        foreach (VoxelAsset h in r.Hosts){
+                            ushort id = Id(h, voxelId);
+                            if (id != 0) hosts.Add(id);
+                        }
+
+                    d.ConditionCount = conditions.Count - d.ConditionStart;
+                    d.HostCount = hosts.Count - d.HostStart;
+                    // A rule with explicit hosts that all lack ids would fall back to the rock class: leave it out instead.
+                    if (r.Hosts is{ Count: > 0 } && d.HostCount == 0) continue;
+                    rules.Add(d);
+                }
+
+            return new StrataConfig{
+                DatumStride = s.DatumStride, FoldAmplitude = s.FoldAmplitude, FoldFrequency = 1f / math.max(16f, s.FoldWavelength),
+                FoldBiomes = Mask(s.FoldBiomes, set), NoSkinBiomes = Mask(s.NoSkinBiomes, set), SkinDepth = math.max(0, s.SkinDepth),
+                Rules = new NativeArray<StrataRuleDef>(rules.ToArray(), allocator), Conditions = new NativeArray<FeatureConditionDef>(conditions.ToArray(), allocator),
+                Hosts = new NativeArray<ushort>(hosts.ToArray(), allocator)
+            };
+        }
+
+        private static ushort Id(VoxelAsset v, Func<VoxelAsset, ushort> voxelId){
+            return v && voxelId != null ? voxelId(v) : (ushort)0;
+        }
+
+        private static BiomeMask Mask(List<Biome> biomes, BiomeSet set){
+            BiomeMask m = default;
+            if (biomes == null) return m;
+            foreach (Biome b in biomes){
+                if (!b) continue;
+                int id = set && set.Biomes != null ? set.Biomes.IndexOf(b) : -1;
+                if (id < 0 || id > byte.MaxValue) throw new InvalidOperationException($"Strata: {b.name} is not in the BiomeSet");
+                m.Add(id);
+            }
+
+            return m;
+        }
+
+        public void Dispose(){
+            if (Rules.IsCreated) Rules.Dispose();
+            if (Conditions.IsCreated) Conditions.Dispose();
+            if (Hosts.IsCreated) Hosts.Dispose();
+        }
+    }
+
+    /// <summary>
+    ///     The datum and the strata rules of WorldGen v2 (§10.10, AD-80, AD-82, V6g G3): one set of functions for the chunk
+    ///     (P1g's datum, P6b's rewrite), the report and the preview.
+    /// </summary>
+    public static unsafe class Strata{
+        /// <summary>The datum's control points a chunk needs: (32 / 16 + 4)² at the smallest stride.</summary>
+        public const int MaxDatumPoints = 36;
+
+        /// <summary>Noises per rule on the chunk's 9 × 9 lattice: thickness, lens, tilt, depth.</summary>
+        public const int RuleNoises = 4, LatticeSide = DensityLayout.CornerColumns, LatticePoints = LatticeSide * LatticeSide;
+
+        /// <summary>Floats of the strata noise scratch: the rules' noises, then the edge and the fold noise.</summary>
+        public const int NoiseFloats = (StrataRules.MaxRules * RuleNoises + 2) * LatticePoints;
+
+        /// <summary>The steepness from which the surface rules call a column steep (their default <c>steep</c>, Rise ≥ 4).</summary>
+        public const int GentleRise = 4;
+
+        /// <summary>The voxels the biomes put on top or under the top: no strata rule may host them (AD-86).</summary>
+        public static HashSet<VoxelAsset> SurfaceTops(BiomeSet set){
+            HashSet<VoxelAsset> tops = new();
+            if (!set || set.Biomes == null) return tops;
+            foreach (Biome b in set.Biomes){
+                if (!b) continue;
+                foreach (VoxelAsset v in new[]{ b.TopBlock, b.UnderwaterTopBlock, b.UnderBlock, b.SnowTopBlock, b.ForestFloorBlock, b.MeadowBlock, b.BeachBlock })
+                    if (v && v != b.StoneBlock && v != b.RockBlock) tops.Add(v);
+            }
+
+            return tops;
+        }
+
+        /// <summary>Sets every condition's lattice slot from <paramref name="graph" />; the problems or null (as <see cref="FeatureList.Bind" />).</summary>
+        public static string Bind(in StrataConfig strata, CompiledNoiseGraph graph){
+            return strata.Conditions.IsCreated ? FeatureList.BindConditions(strata.Conditions, graph, "strata") : null;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int FloorDiv(int a, int b){
+            return a >= 0 ? a / b : -((-a + b - 1) / b);
+        }
+
+        /// <summary>The control-grid index range [first, last] whose uniform cubic B-spline covers the columns [lo, hi].</summary>
+        public static void ControlRange(int2 lo, int2 hi, int stride, out int2 first, out int2 last){
+            first = new int2(FloorDiv(lo.x, stride), FloorDiv(lo.y, stride)) - 1;
+            last = new int2(FloorDiv(hi.x, stride), FloorDiv(hi.y, stride)) + 2;
+        }
+
+        /// <summary>The uniform cubic B-spline basis at <paramref name="t" /> ∈ [0, 1).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float4 Basis(float t){
+            float t2 = t * t, t3 = t2 * t, u = 1f - t;
+            return new float4(u * u * u, 3f * t3 - 6f * t2 + 4f, -3f * t3 + 3f * t2 + 3f * t + 1f, t3) * (1f / 6f);
+        }
+
+        /// <summary>
+        ///     The datum at world column <paramref name="p" /> from the control values <paramref name="values" /> ([gz][gx] of
+        ///     the range starting at <paramref name="first" />, <paramref name="width" /> wide).
+        /// </summary>
+        public static float DatumAt(int2 p, int stride, int2 first, int width, float* values){
+            int2 cell = new(FloorDiv(p.x, stride), FloorDiv(p.y, stride));
+            float4 bx = Basis((p.x - cell.x * stride) / (float)stride), bz = Basis((p.y - cell.y * stride) / (float)stride);
+            int2 g = cell - 1 - first;
+            float sum = 0f;
+            for (int j = 0; j < 4; j++){
+                float* row = values + (g.y + j) * width + g.x;
+                sum += bz[j] * (bx.x * row[0] + bx.y * row[1] + bx.z * row[2] + bx.w * row[3]);
+            }
+
+            return sum;
+        }
+
+        /// <summary>
+        ///     P1g's datum (AD-80) into <c>b.Datum</c>: <c>strata_datum_source</c> through the point program at the control
+        ///     points around the chunk, then the B-spline per column. Unset without the geology outputs.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void Datum<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, in WorldGenConfig worldGen, int2 origin,
+            ref DensityChunkBuffers b) where TPrograms : struct, IGraphPrograms{
+            if (!terrain.Geology.IsCreated || worldGen.Strata.Count == 0) return;
+            int stride = worldGen.Strata.DatumStride;
+            ControlRange(origin, origin + (DensityLayout.ChunkSize - 1), stride, out int2 first, out int2 last);
+            int2 n = last - first + 1;
+            if (n.x * n.y > MaxDatumPoints) return;
+            for (int gz = 0; gz < n.y; gz++)
+            for (int gx = 0; gx < n.x; gx++)
+                b.DatumPoints[gz * n.x + gx] = (first + new int2(gx, gz)) * stride;
+            int slot = terrain.Geology.DatumSource;
+            GraphWorkCounters counters = default;
+            GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, worldGen.Seed, b.DatumPoints, n.x * n.y, &slot, 1, b.DatumValues, b.Registers,
+                b.Scratch, ref counters);
+            for (int x = 0; x < DensityLayout.ChunkSize; x++)
+            for (int z = 0; z < DensityLayout.ChunkSize; z++)
+                b.Datum[x * DensityLayout.ChunkSize + z] = DatumAt(origin + new int2(x, z), stride, first, n.x, b.DatumValues);
+        }
+
+        /// <summary>The blend weight of the biomes <paramref name="mask" /> at chunk column <paramref name="c" />.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Weight(in BiomeMask mask, int4 ids, float4 w){
+            float s = 0f;
+            for (int k = 0; k < 4; k++)
+                if (ids[k] != 255 && mask.Contains(ids[k]))
+                    s += w[k];
+            return s;
+        }
+
+        /// <summary>One 2D noise in [−1, 1] on the chunk's 9 × 9 world lattice (stride 4).</summary>
+        private static void LatticeNoise(float* to, int2 origin, float frequency, uint seed, uint salt){
+            for (int j = 0; j < LatticeSide; j++)
+            for (int i = 0; i < LatticeSide; i++)
+                to[j * LatticeSide + i] = SeededSimplex.Noise((float2)(origin + new int2(i, j) * GraphPoints.Stride) * frequency, seed, salt);
+        }
+
+        /// <summary>The bilinear value of a 9 × 9 lattice noise at chunk column (<paramref name="x" />, <paramref name="z" />).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float At(float* n, int x, int z){
+            int i = x >> 2, j = z >> 2;
+            float fx = (x & 3) * .25f, fz = (z & 3) * .25f;
+            float* p = n + j * LatticeSide + i;
+            return math.lerp(math.lerp(p[0], p[1], fx), math.lerp(p[LatticeSide], p[LatticeSide + 1], fx), fz);
+        }
+
+        /// <summary>
+        ///     P6b (§10.10, AD-70, AD-82): the strata rules over the host voxels of every column, between the deep slate and
+        ///     the large veins. Per chunk the rules that cannot hold are dropped (blend biomes, provinces); per column each
+        ///     rule gives a y interval (or a repeat), and the first rule that covers a voxel and accepts its host writes it.
+        ///     Strata stay at y ≥ DeepSlateFull; the rock-only default host gives the deep slate's hashed fade (AD-88). A
+        ///     rule that writes the deep slate's host (the Badlands' Stone under the terracotta) is the basement: it reaches
+        ///     down to the bottom and takes the deep slate's gradient there, as PlaceDeepSlate would have given it.
+        ///     Needs P1g and the blend: the caller runs it only with a layout and the geology outputs.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b, int topY){
+            StrataConfig s = cfg.Strata;
+            if (s.Count == 0 || !s.IsBound) return;
+            const int n = DensityLayout.ChunkSize, h = Utils.VoxelConstants.ChunkHeight;
+            // Per chunk: which biomes the blend touches and which provinces occur (AD-82's cull).
+            BiomeMask present = default;
+            int provinces = 0;
+            for (int c = 0; c < DensityLayout.Columns; c++){
+                int4 ids = b.BlendBiomes[c];
+                float4 w = b.BlendWeights[c];
+                for (int k = 0; k < 4; k++)
+                    if (ids[k] != 255 && w[k] > 0f)
+                        present.Add(ids[k]);
+                provinces |= 1 << b.Province[c];
+            }
+
+            int* active = stackalloc int[StrataRules.MaxRules];
+            int count = 0;
+            for (int r = 0; r < s.Count; r++){
+                StrataRuleDef d = s.Rules[r];
+                if (d.Provinces != 0 && (d.Provinces & provinces) == 0) continue;
+                if (!d.Biomes.IsEmpty && !d.Biomes.Overlaps(present)) continue;
+                active[count++] = r;
+            }
+
+            if (count == 0) return;
+            float* noise = b.StrataNoise;
+            float* edge = noise + StrataRules.MaxRules * RuleNoises * LatticePoints, fold = edge + LatticePoints;
+            LatticeNoise(edge, origin, 1f / 48f, cfg.Seed, HashSalts.StrataEdge);
+            LatticeNoise(fold, origin, s.FoldFrequency, cfg.Seed, HashSalts.StrataFold);
+            for (int k = 0; k < count; k++){
+                StrataRuleDef d = s.Rules[active[k]];
+                float* rn = noise + k * RuleNoises * LatticePoints;
+                LatticeNoise(rn, origin, d.ThicknessFrequency, cfg.Seed, d.Salt);
+                if (d.HasLens) LatticeNoise(rn + LatticePoints, origin, d.LensFrequency, cfg.Seed, d.Salt + 1);
+                if (d.Tilt > 0f) LatticeNoise(rn + 2 * LatticePoints, origin, d.TiltFrequency, cfg.Seed, d.Salt + 2);
+                if (d.HasDepth) LatticeNoise(rn + 3 * LatticePoints, origin, 1f / 128f, cfg.Seed, d.Salt + 3);
+            }
+
+            NativeArray<byte> hostClass = cfg.Caves.HostClass;
+            int floor = cfg.Caves.DeepSlateTop > 0 ? cfg.Caves.DeepSlateFull : 0;
+            Slate slate = new(){
+                Host = cfg.Caves.DeepSlateVoxel != 0 ? cfg.Caves.DeepSlateHost : (ushort)0, Voxel = cfg.Caves.DeepSlateVoxel, Top = cfg.Caves.DeepSlateTop,
+                Full = cfg.Caves.DeepSlateFull, Span = math.max(1, cfg.Caves.DeepSlateTop - cfg.Caves.DeepSlateFull), Seed = cfg.Seed
+            };
+            uint* written = stackalloc uint[(h + 31) / 32];
+            for (int x = 0; x < n; x++)
+            for (int z = 0; z < n; z++){
+                int c = x * n + z;
+                int top = b.Heightmap[c];
+                if (top < 0) continue;
+                int4 ids = b.BlendBiomes[c];
+                float4 w = b.BlendWeights[c];
+                // DEC-342: gentle bare rock keeps the biome rock skin; the Badlands show their bands.
+                int yMax = math.min(top, topY);
+                ushort topVoxel = voxels[x * n * h + z * h + top];
+                bool bareRock = topVoxel < hostClass.Length && hostClass[topVoxel] == CaveConfig.RockHost;
+                if (bareRock && s.SkinDepth > 0 && SurfacePass.Rise(ref b, x, z) < GentleRise && Weight(s.NoSkinBiomes, ids, w) < .5f) yMax = top - s.SkinDepth;
+                if (yMax < 0) continue;
+                float edgeNoise = At(edge, x, z);
+                float datum = b.Datum[c] + s.FoldAmplitude * math.saturate(b.ProvinceWeights[c][(int)Province.Folded] + Weight(s.FoldBiomes, ids, w)) * At(fold, x, z);
+                int column = x * n * h + z * h;
+                for (int i = 0; i < (h + 31) / 32; i++) written[i] = 0;
+                for (int k = 0; k < count; k++){
+                    StrataRuleDef d = s.Rules[active[k]];
+                    if (d.Provinces != 0 && ((d.Provinces >> b.Province[c]) & 1) == 0) continue;
+                    if (!d.Biomes.IsEmpty && Weight(d.Biomes, ids, w) + d.BiomeEdge * edgeNoise < d.BiomeMinWeight) continue;
+                    if (!Holds(d, s, b.Lattice, x, z)) continue;
+                    float* rn = noise + k * RuleNoises * LatticePoints;
+                    if (d.HasLens && At(rn + LatticePoints, x, z) < d.LensThreshold) continue;
+                    float reference = d.Reference == StrataReference.Surface ? top : d.Reference == StrataReference.Datum ? datum : 0f;
+                    float rTop = reference + d.Top + (d.Tilt > 0f ? d.Tilt * At(rn + 2 * LatticePoints, x, z) : 0f);
+                    float thick = math.lerp(d.ThicknessMin, d.ThicknessMax, At(rn, x, z) * .5f + .5f);
+                    bool basement = slate.Host != 0 && d.Voxel == slate.Host;
+                    int lo = basement ? 0 : floor, hi = math.min(yMax, (int)math.floor(rTop));
+                    if (d.HasDepth) lo = math.max(lo, top - (int)math.lerp(d.DepthMin, d.DepthMax, At(rn + 3 * LatticePoints, x, z) * .5f + .5f));
+                    if (d.UseCut) hi = math.min(hi, (int)math.floor(datum + d.CutOffset));
+                    lo = math.max(lo, 0);
+                    if (lo > hi) continue;
+                    if (d.Period == 0){
+                        Write(voxels, column, math.max(lo, (int)math.floor(rTop - thick) + 1), hi, d, s.Hosts, hostClass, written, basement, slate, origin + new int2(x, z));
+                        continue;
+                    }
+
+                    // Band k holds the depths [k · Period, k · Period + thick) under rTop: y in (rTop − k·P − thick, rTop − k·P].
+                    for (int band = math.max(0, (int)math.floor((rTop - hi) / d.Period)); ; band++){
+                        float bandTop = rTop - band * d.Period;
+                        if (bandTop < lo) break;
+                        Write(voxels, column, math.max(lo, (int)math.floor(bandTop - thick) + 1), math.min(hi, (int)math.floor(bandTop)), d, s.Hosts, hostClass,
+                            written, basement, slate, origin + new int2(x, z));
+                    }
+                }
+            }
+        }
+
+        /// <summary>The deep slate layer as P6b's basement rules need it (<see cref="CaveConfig.DeepSlateHost" />; Host 0: none).</summary>
+        private struct Slate{
+            public ushort Host, Voxel;
+            public int Top, Full;
+            public float Span;
+            public uint Seed;
+        }
+
+        /// <summary>
+        ///     The rule's voxel over its hosts at y in [<paramref name="lo" />, <paramref name="hi" />] not yet written by an
+        ///     earlier rule; a basement rule writes the deep slate where PlaceDeepSlate would have (same hash, AD-88).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void Write(NativeArray<ushort> voxels, int column, int lo, int hi, in StrataRuleDef d, in NativeArray<ushort> hosts,
+            in NativeArray<byte> hostClass, uint* written, bool basement, in Slate slate, int2 world){
+            for (int y = lo; y <= hi; y++){
+                if ((written[y >> 5] & (1u << (y & 31))) != 0) continue;
+                if (!Hosts(voxels[column + y], d, hosts, hostClass)) continue;
+                ushort v = d.Voxel;
+                if (basement && y < slate.Top &&
+                    (y <= slate.Full || Hash.Hash01(world.x, y, world.y, slate.Seed, HashSalts.DeepSlate) < (slate.Top - y) / slate.Span))
+                    v = slate.Voxel;
+                voxels[column + y] = v;
+                written[y >> 5] |= 1u << (y & 31);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Holds(in StrataRuleDef d, in StrataConfig s, float* lattice, int x, int z){
+            for (int c = d.ConditionStart; c < d.ConditionStart + d.ConditionCount; c++){
+                FeatureConditionDef cond = s.Conditions[c];
+                float v = SurfacePass.Lattice(lattice, cond.Slot, x, z);
+                if (!(v >= cond.Min && v <= cond.Max)) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>The rule's explicit hosts, or the rock class (never the deep rock, so the deep slate keeps its fade).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool Hosts(ushort v, in StrataRuleDef d, in NativeArray<ushort> hosts, in NativeArray<byte> hostClass){
+            if (v == 0) return false;
+            if (d.HostCount == 0) return v < hostClass.Length && hostClass[v] == CaveConfig.RockHost;
+            for (int i = d.HostStart; i < d.HostStart + d.HostCount; i++)
+                if (hosts[i] == v) return true;
+            return false;
+        }
+    }
+}

@@ -1,0 +1,301 @@
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+using VoxelAsset = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The strata core of WorldGen v2 (§10.10, §10.14, V6g G3) on the shipped graph and settings: the datum is a
+    ///     world-anchored B-spline that the chunk and the tools compute bit for bit alike; P6b replaces only its hosts, never
+    ///     a surface-top voxel, stays out of the deep slate (the basement rule aside) and keeps the rock skin on gentle bare
+    ///     rock; the ores stay within ±10 % of the world without strata; the validator refuses surface-top hosts (AD-86).
+    /// </summary>
+    public unsafe class StrataTests{
+        private const int Size = DensityLayout.ChunkSize, Height = DensityLayout.Height;
+
+        private CompiledNoiseGraph _graph;
+        private WorldGenConfig _worldGen;
+        private FixtureVoxelIds _ids;
+        private BiomeSet _set;
+        private BiomeLayout _layout;
+
+        [OneTimeSetUp]
+        public void SetUp(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            _graph = r.Graph;
+            _set = AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath);
+            _layout = BiomeLayout.FromBiomeSet(_set);
+            _ids = new FixtureVoxelIds();
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _worldGen.Seed = DensityFixture.Seed;
+            _ids = DensityFixture.UseShippedSurface(ref _worldGen, _graph);
+            Assert.IsTrue(_worldGen.Caves.Enabled, "the shipped settings carve caves");
+            Assert.Greater(_worldGen.Strata.Count, 0, "the shipped settings have strata rules");
+            Assert.IsTrue(_worldGen.Strata.IsBound, "the strata conditions are bound");
+        }
+
+        [OneTimeTearDown]
+        public void TearDown(){
+            _graph?.Dispose();
+            _worldGen.Dispose();
+        }
+
+        #region Datum
+
+        /// <summary>The uniform cubic B-spline reproduces a linear field exactly, so a plane datum stays a plane.</summary>
+        [Test]
+        public void Datum_ReproducesALinearField(){
+            const int stride = 64;
+            Strata.ControlRange(new int2(-300, 40), new int2(-300 + 95, 40 + 95), stride, out int2 first, out int2 last);
+            int2 n = last - first + 1;
+            float[] values = new float[n.x * n.y];
+            for (int gz = 0; gz < n.y; gz++)
+            for (int gx = 0; gx < n.x; gx++)
+                values[gz * n.x + gx] = 3f * (first.x + gx) - 2f * (first.y + gz) + 100f;
+            fixed (float* v = values)
+                for (int x = -300; x < -300 + 96; x += 7)
+                for (int z = 40; z < 40 + 96; z += 5){
+                    float expected = 3f * x / stride - 2f * z / stride + 100f;
+                    Assert.AreEqual(expected, Strata.DatumAt(new int2(x, z), stride, first, n.x, v), 1e-3f, $"({x}, {z})");
+                }
+        }
+
+        /// <summary>
+        ///     The chunk's datum equals the tools' (the point program through <see cref="GraphEvaluator.SamplePoints(CompiledNoiseGraph, uint, int2[], string[], out GraphWorkCounters)" />
+        ///     and <see cref="Strata.DatumAt" /> on a wider control range) bit for bit, and it is continuous across the chunk borders.
+        /// </summary>
+        [Test]
+        public void Datum_ChunkEqualsTools_AndIsContinuousAcrossBorders(){
+            int stride = _worldGen.Strata.DatumStride;
+            int2 origin = new(-64, 96);
+            int2 lo = origin - 64, hi = origin + 2 * Size + 63;
+            Strata.ControlRange(lo, hi, stride, out int2 first, out int2 last);
+            int2 n = last - first + 1;
+            int2[] points = new int2[n.x * n.y];
+            for (int gz = 0; gz < n.y; gz++)
+            for (int gx = 0; gx < n.x; gx++)
+                points[gz * n.x + gx] = (first + new int2(gx, gz)) * stride;
+            float[] values = GraphEvaluator.SamplePoints(_graph, _worldGen.Seed, points, new[]{ GraphOutputs.StrataDatumSource }, out _);
+            using DensityProbeResult a = DensityProbe.Run(_graph, _worldGen, origin);
+            using DensityProbeResult b = DensityProbe.Run(_graph, _worldGen, origin + new int2(Size, 0));
+            using DensityProbeResult c = DensityProbe.Run(_graph, _worldGen, origin + new int2(0, Size));
+            fixed (float* v = values){
+                foreach (DensityProbeResult r in new[]{ a, b, c })
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        float tools = Strata.DatumAt(r.Origin + new int2(x, z), stride, first, n.x, v);
+                        Assert.AreEqual(math.asuint(tools), math.asuint(r.Datum[x * Size + z]), $"datum at {r.Origin + new int2(x, z)}: chunk {r.Datum[x * Size + z]}, tools {tools}");
+                    }
+            }
+
+            for (int k = 0; k < Size; k++){
+                Assert.Less(math.abs(a.Datum[(Size - 1) * Size + k] - b.Datum[k]), 3f, $"x border, z {k}");
+                Assert.Less(math.abs(a.Datum[k * Size + Size - 1] - c.Datum[k * Size]), 3f, $"z border, x {k}");
+            }
+        }
+
+        #endregion
+
+        #region P6b
+
+        /// <summary>The config with P6 but the deep slate switched off, with or without the strata; dispose its ore array.</summary>
+        private WorldGenConfig OnlyDeepSlate(bool strata){
+            WorldGenConfig w = _worldGen;
+            w.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
+            w.Caves.LargeVeins = false;
+            w.Caves.Geodes = false;
+            w.Caves.ObsidianVoxel = 0;
+            if (!strata) w.Strata = default;
+            return w;
+        }
+
+        private byte BiomeId(string name){
+            int id = _layout.Biomes.FindIndex(b => b.Name == name);
+            Assert.GreaterOrEqual(id, 0, name);
+            return (byte)id;
+        }
+
+        /// <summary>Three chunks (the found one and its +x and +z neighbours) at the column of <paramref name="biome" /> nearest to the origin.</summary>
+        private IEnumerable<int2> ChunksOf(string biome){
+            Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, BiomeId(biome), out int2 at, out _, out _), biome);
+            int2 o = (int2)math.floor((float2)at / Size) * Size;
+            return new[]{ o, o + new int2(Size, 0), o + new int2(0, Size) };
+        }
+
+        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain" };
+
+        /// <summary>
+        ///     DEC-312, AD-86: every voxel P6b changes held a host of its rule (an explicit host or the rock class) and no
+        ///     surface-top voxel, and now holds a strata voxel; nothing changes below DeepSlateFull but the basement rule's
+        ///     Stone and its deep slate; the first 2 voxels of gentle bare rock keep the biome rock outside the Badlands
+        ///     (DEC-342); and each strata biome gets layers.
+        /// </summary>
+        [Test]
+        public void Strata_ReplaceOnlyTheirHosts_AndKeepTheSkin([ValueSource(nameof(StrataBiomes))] string biome){
+            StrataConfig s = _worldGen.Strata;
+            CaveConfig caves = _worldGen.Caves;
+            HashSet<ushort> ruleVoxels = new(), explicitHosts = new();
+            for (int r = 0; r < s.Count; r++) ruleVoxels.Add(s.Rules[r].Voxel);
+            for (int i = 0; i < s.Hosts.Length; i++) explicitHosts.Add(s.Hosts[i]);
+            HashSet<ushort> tops = new(Strata.SurfaceTops(_set).Select(v => _ids.Id(v)));
+            byte noSkin = BiomeId("Badlands");
+            WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(false);
+            long changed = 0;
+            List<string> failures = new();
+            try{
+                foreach (int2 origin in ChunksOf(biome)){
+                    using DensityProbeResult a = DensityProbe.Run(_graph, without, origin);
+                    using DensityProbeResult b = DensityProbe.Run(_graph, with, origin);
+                    for (int i = 0; i < a.Voxels.Length && failures.Count < 20; i++){
+                        ushort before = a.Voxels[i], after = b.Voxels[i];
+                        if (before == after) continue;
+                        changed++;
+                        int y = i % Height;
+                        string where = $"chunk {origin} column {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
+                        bool basement = after == caves.DeepSlateHost || after == caves.DeepSlateVoxel;
+                        if (!ruleVoxels.Contains(after) && !basement) failures.Add(where + " (not a strata voxel)");
+                        bool rock = before < caves.HostClass.Length && caves.HostClass[before] == CaveConfig.RockHost;
+                        if (!rock && !explicitHosts.Contains(before)) failures.Add(where + " (not a host)");
+                        if (tops.Contains(before)) failures.Add(where + " (a surface-top voxel)");
+                        if (y < caves.DeepSlateFull && !basement) failures.Add(where + " (below the deep slate)");
+                        if (after == caves.DeepSlateVoxel && y >= caves.DeepSlateTop) failures.Add(where + " (deep slate above its top)");
+                    }
+
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        int c = x * Size + z, top = a.Heightmap[c];
+                        int4 ids = a.BlendBiomes[c];
+                        float4 w = a.BlendWeights[c];
+                        float badlands = math.dot(math.select(float4.zero, w, ids == noSkin), 1f);
+                        if (top < 1 || badlands >= .5f || a.Rise[c] >= Strata.GentleRise) continue;
+                        int column = c * Height;
+                        ushort v = a.Voxels[column + top];
+                        if (!(v < caves.HostClass.Length && caves.HostClass[v] == CaveConfig.RockHost)) continue;
+                        for (int d = 0; d < s.SkinDepth; d++)
+                            if (a.Voxels[column + top - d] != b.Voxels[column + top - d])
+                                failures.Add($"chunk {origin} ({x}, {z}): the skin voxel {d} under the gentle bare-rock top {top} became {_ids.Name(b.Voxels[column + top - d])}");
+                    }
+                }
+            }
+            finally{
+                with.Caves.Ores.Dispose();
+                without.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine($"{biome}: {changed} voxels changed by P6b in 3 chunks");
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(changed, 0, $"no strata in {biome}");
+        }
+
+        /// <summary>
+        ///     AD-70: per ore, the ore voxels stay within ±10 % of the same world without strata (no shipped row names
+        ///     PreferHosts yet), on two chunks per fixture class; ores with fewer than 200 voxels there are only printed.
+        /// </summary>
+        [Test]
+        public void Ores_StayWithinTenPercentOfTheWorldWithoutStrata(){
+            HashSet<ushort> ores = new();
+            for (int r = 0; r < _worldGen.Caves.Ores.Length; r++){
+                OreRuleDef d = _worldGen.Caves.Ores[r];
+                Assert.IsTrue(d.PreferDrop <= 0f, $"ore rule {r} names PreferHosts; this test assumes none does");
+                if (d.Ore != 0) ores.Add(d.Ore);
+                if (d.DeepOre != 0) ores.Add(d.DeepOre);
+            }
+
+            WorldGenConfig without = _worldGen;
+            without.Strata = default;
+            Dictionary<ushort, long> a = ores.ToDictionary(o => o, _ => 0L), b = ores.ToDictionary(o => o, _ => 0L);
+            foreach (int2 origin in DensityFixture.Classes.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size)){
+                using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
+                using DensityProbeResult layered = DensityProbe.Run(_graph, _worldGen, origin);
+                for (int i = 0; i < plain.Voxels.Length; i++){
+                    if (a.ContainsKey(plain.Voxels[i])) a[plain.Voxels[i]]++;
+                    if (b.ContainsKey(layered.Voxels[i])) b[layered.Voxels[i]]++;
+                }
+            }
+
+            List<string> failures = new();
+            foreach (ushort ore in ores){
+                double ratio = b[ore] / (double)math.max(1, a[ore]);
+                TestContext.WriteLine($"{_ids.Name(ore)}: {a[ore]} without strata, {b[ore]} with ({ratio - 1:+0.0 %;-0.0 %})");
+                if (a[ore] >= 200 && math.abs(ratio - 1) > .1) failures.Add($"{_ids.Name(ore)}: {a[ore]} -> {b[ore]}");
+            }
+
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        #endregion
+
+        #region Validator
+
+        private static VoxelAsset Voxel(string name){
+            VoxelAsset v = ScriptableObject.CreateInstance<VoxelAsset>();
+            v.name = name;
+            return v;
+        }
+
+        /// <summary>AD-86: a rule whose hosts hold a biome's top (soil, sand) is refused; the biome's own stone and rock are allowed.</summary>
+        [Test]
+        public void Validator_RefusesSurfaceTopHosts(){
+            VoxelAsset grass = Voxel("TestGrass"), dirt = Voxel("TestDirt"), stone = Voxel("TestStone"), band = Voxel("TestBand");
+            Biome biome = ScriptableObject.CreateInstance<Biome>();
+            BiomeSet set = ScriptableObject.CreateInstance<BiomeSet>();
+            try{
+                biome.TopBlock = grass;
+                biome.UnderBlock = dirt;
+                biome.StoneBlock = stone;
+                set.Biomes = new List<Biome>{ biome };
+                StrataSettings s = new(){ Rules = new List<StrataRule>{ new(){ Voxel = band, Hosts = new List<VoxelAsset>{ stone }, Salt = 1 } } };
+                Assert.IsEmpty(StrataRules.Errors(s, Strata.SurfaceTops(set)).ToList(), "the stone block is a host");
+                s.Rules[0].Hosts.Add(dirt);
+                List<string> errors = StrataRules.Errors(s, Strata.SurfaceTops(set)).ToList();
+                Assert.IsTrue(errors.Any(e => e.Contains("TestDirt") && e.Contains("AD-86")), string.Join("\n", errors));
+            }
+            finally{
+                Object.DestroyImmediate(set);
+                Object.DestroyImmediate(biome);
+                foreach (VoxelAsset v in new[]{ grass, dirt, stone, band }) Object.DestroyImmediate(v);
+            }
+        }
+
+        /// <summary>The other checks: the stride, the period above the thickness, distinct salts, a voxel per rule.</summary>
+        [Test]
+        public void Validator_RefusesBadStrideThicknessSaltAndMissingVoxel(){
+            VoxelAsset band = Voxel("TestBand");
+            try{
+                StrataSettings s = new(){
+                    DatumStride = 30,
+                    Rules = new List<StrataRule>{
+                        new(){ Voxel = band, Period = 6, ThicknessMin = 2, ThicknessMax = 6, Salt = 1 },
+                        new(){ Voxel = null, Salt = 1 }
+                    }
+                };
+                List<string> errors = StrataRules.Errors(s, null).ToList();
+                string text = string.Join("\n", errors);
+                Assert.IsTrue(errors.Any(e => e.Contains("DatumStride")), text);
+                Assert.IsTrue(errors.Any(e => e.Contains("below the Period")), text);
+                Assert.IsTrue(errors.Any(e => e.Contains("used twice")), text);
+                Assert.IsTrue(errors.Any(e => e.Contains("Voxel is missing")), text);
+                Assert.IsEmpty(StrataRules.Errors(new StrataSettings(), null).ToList(), "the defaults are valid");
+            }
+            finally{
+                Object.DestroyImmediate(band);
+            }
+        }
+
+        #endregion
+    }
+}

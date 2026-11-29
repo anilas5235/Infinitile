@@ -257,8 +257,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>Whether <paramref name="block" /> is one of the biome's own surface blocks (then it may lie there without snow).</summary>
         private static bool IsOwnBlock(in Biome.BiomeDef def, ushort block){
             return block == def.topBlock || block == def.underBlock || block == def.stoneBlock || block == def.underwaterTopBlock ||
-                   block == def.beachBlock || block == def.meadowBlock || block == def.forestFloorBlock || block == def.rockBlock ||
-                   block == def.strataBlock || block == def.strataBlock1 || block == def.strataBlock2 || block == def.strataBlock3;
+                   block == def.beachBlock || block == def.meadowBlock || block == def.forestFloorBlock || block == def.rockBlock;
         }
 
         #region Validator and merge
@@ -298,6 +297,19 @@ namespace Engine.Tests.EditMode{
             for (int b = 0; b < _names.Length; b++) Assert.IsTrue(r.Rules.HasRulesFor(b), $"{_names[b]} has no rules");
             Assert.LessOrEqual(r.Rules.Biomes.Max(x => math.max(x.RAbove, x.RBelow)), SurfaceRules.MaxDepthBound);
             Assert.AreEqual(1, r.Rules.Ice, "some biome snows, so water freezes");
+        }
+
+        /// <summary>
+        ///     DEC-313 (V6g G3): the period-7 bands left the surface rules for P6b's strata rules, so a rule file with a
+        ///     <c>"strata"</c> block or a <c>"bands"</c> action is refused, and <c>@strata</c> is no slot any more.
+        /// </summary>
+        [Test]
+        public void StrataBands_AreRefused(){
+            static bool Refused(SurfaceRuleSet set) => set.Messages.Any(m => m.Severity == LayoutSeverity.Error && m.Text.Contains("DEC-313"));
+            Assert.IsTrue(Refused(Parse("{ 'formatVersion': 1, " + Climate + ", 'strata': { 'period': 7, 'thickness': 2 }, 'default': [] }")), "the strata block");
+            Assert.IsTrue(Refused(WithDefault("{ 'name': 'a', 'if': 'floor', 'then': { 'bands': { 'palette': [ '@stone' ] } } }")), "the bands action");
+            using SurfaceRuleCompileResult r = Compile(WithDefault("{ 'name': 'a', 'if': 'floor', 'then': { 'block': '@strata' } }"));
+            AssertError(r, "block");
         }
 
         [Test]
@@ -685,12 +697,13 @@ namespace Engine.Tests.EditMode{
             Kind("hot");
         }
 
-        /// <summary>A block a rule may write: the block itself, or any band block when it is the biome's banded stone.</summary>
+        /// <summary>
+        ///     A block a rule may write: the block itself, or the dark rock and rock deposits for the rock block. No strata:
+        ///     the rules write plain stone since DEC-313, and P6b's strata run with the caves, which these tests switch off.
+        /// </summary>
         private static bool Writes(in Biome.BiomeDef def, ushort expected, ushort actual){
             if (expected == actual) return true;
-            if (expected == def.rockBlock && (actual == _darkRock || RockVariety.Contains(actual))) return true;
-            if (expected != def.stoneBlock || def.strataCount == 0) return false;
-            return actual == def.stoneBlock || actual == def.strataBlock || actual == def.strataBlock1 || actual == def.strataBlock2 || actual == def.strataBlock3;
+            return expected == def.rockBlock && (actual == _darkRock || RockVariety.Contains(actual));
         }
 
         private static ushort Top(in Biome.BiomeDef def){

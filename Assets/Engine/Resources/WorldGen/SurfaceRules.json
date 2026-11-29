@@ -17,11 +17,6 @@
     "nearWaterDistance": 16,
     "beachShape": "beach_shape"
   },
-  "strata": {
-    "period": 7,
-    "thickness": 2,
-    "shift": "strata_shift"
-  },
   "blocks": {
     "snow": "std:Snow",
     "snow_layer": "std:SnowLayer",

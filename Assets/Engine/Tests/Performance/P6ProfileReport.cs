@@ -7,6 +7,7 @@ using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
@@ -79,11 +80,18 @@ namespace Engine.Tests.Performance{
             }
         }
 
-        private const int PartCopy = 0, PartObsidian = 1, PartDeepSlate = 2, PartVeins = 3, PartGeodes = 4, PartOres = 5;
+        private const int PartCopy = 0, PartObsidian = 1, PartDeepSlate = 2, PartStrata = 3, PartVeins = 4, PartGeodes = 5, PartOres = 6;
 
-        /// <summary><see cref="Repeat" /> times: the source voxels into the work buffer, then one P6 part on them.</summary>
+        /// <summary>The passes up to the blend plus the copies: what <see cref="PartStrata" />'s time holds besides P6b.</summary>
+        private const int PartStrataBase = 7;
+
+        /// <summary>
+        ///     <see cref="Repeat" /> times: the source voxels into the work buffer, then one P6 part on them. P6b needs the
+        ///     chunk buffers, so its parts first run the passes up to the blend once (<see cref="PartStrataBase" /> times that).
+        /// </summary>
         [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
         private unsafe struct PartJob : IJob{
+            public DensityTerrainGraph Terrain;
             [ReadOnly] public NativeArray<ushort> Source;
             public NativeArray<ushort> Work;
             [ReadOnly] public WorldGenConfig WorldGen;
@@ -93,16 +101,29 @@ namespace Engine.Tests.Performance{
 
             public void Execute(){
                 byte* hard = WorldGen.Layout.HasBoxes ? (byte*)Hard.GetUnsafeReadOnlyPtr() : null;
+                bool strata = Part == PartStrata || Part == PartStrataBase;
+                DensityChunkBuffers b = default;
+                if (strata){
+                    DensityWorkCounters counters = default;
+                    b = DensityChunkBuffers.Allocate(Terrain.Graph, Allocator.Temp);
+                    DensityChunk.Run(default(ShippedNoiseGraphCode), Terrain, WorldGen, Origin.xz, DensityChunk.PassBlend, Work, default, ref b, ref counters);
+                }
+
                 for (int r = 0; r < Repeat; r++){
                     UnsafeUtility.MemCpy(Work.GetUnsafePtr(), Source.GetUnsafeReadOnlyPtr(), (long)Source.Length * sizeof(ushort));
                     switch (Part){
                         case PartObsidian: ChunkJob.PlaceObsidian(Work, WorldGen); break;
                         case PartDeepSlate: ChunkJob.PlaceDeepSlate(Work, Origin, WorldGen, TopY); break;
+                        case PartStrata:
+                            if (WorldGen.Layout.HasBoxes && Terrain.Geology.IsCreated) Strata.Run(Work, WorldGen, Origin.xz, ref b, TopY);
+                            break;
                         case PartVeins: ChunkJob.PlaceLargeVeins(Work, Origin, WorldGen, TopY); break;
                         case PartGeodes: ChunkJob.PlaceGeodes(Work, Origin, WorldGen, TopY); break;
                         case PartOres: ChunkJob.PlaceOres(Work, Origin, WorldGen, TopY, hard); break;
                     }
                 }
+
+                if (strata) b.Dispose();
             }
         }
 
@@ -115,6 +136,7 @@ namespace Engine.Tests.Performance{
             w.Caves.Geodes = false;
             w.Caves.ObsidianVoxel = 0;
             w.Caves.DeepSlateVoxel = 0;
+            w.Strata = default;
             return w;
         }
 
@@ -140,9 +162,9 @@ namespace Engine.Tests.Performance{
         }
 
         /// <summary>Median ms of one run of <paramref name="part" /> on <paramref name="source" />, the copy included.</summary>
-        private static double Time(NativeArray<ushort> source, NativeArray<ushort> work, in WorldGenConfig worldGen, Start s, int part){
+        private double Time(NativeArray<ushort> source, NativeArray<ushort> work, in WorldGenConfig worldGen, Start s, int part){
             PartJob job = new(){
-                Source = source, Work = work, WorldGen = worldGen, Hard = s.Hard, Origin = new int3(s.Chunk.x * ChunkWidth, 0, s.Chunk.y * ChunkWidth), TopY = s.TopY,
+                Terrain = _terrain, Source = source, Work = work, WorldGen = worldGen, Hard = s.Hard, Origin = new int3(s.Chunk.x * ChunkWidth, 0, s.Chunk.y * ChunkWidth), TopY = s.TopY,
                 Part = part, Repeat = Repeat
             };
             job.Run(); // warm-up
@@ -159,9 +181,9 @@ namespace Engine.Tests.Performance{
         }
 
         /// <summary>Runs <paramref name="part" /> once on <paramref name="source" /> into <paramref name="into" />.</summary>
-        private static void Apply(NativeArray<ushort> source, NativeArray<ushort> into, in WorldGenConfig worldGen, Start s, int part){
+        private void Apply(NativeArray<ushort> source, NativeArray<ushort> into, in WorldGenConfig worldGen, Start s, int part){
             new PartJob{
-                Source = source, Work = into, WorldGen = worldGen, Hard = s.Hard, Origin = new int3(s.Chunk.x * ChunkWidth, 0, s.Chunk.y * ChunkWidth), TopY = s.TopY,
+                Terrain = _terrain, Source = source, Work = into, WorldGen = worldGen, Hard = s.Hard, Origin = new int3(s.Chunk.x * ChunkWidth, 0, s.Chunk.y * ChunkWidth), TopY = s.TopY,
                 Part = part, Repeat = 1
             }.Run();
         }
@@ -177,7 +199,7 @@ namespace Engine.Tests.Performance{
         public void P6Split_Report(){
             WorldGenConfig without = WithoutP6();
             int rules = _game.Caves.Ores.Length;
-            string[] parts = { "obsidian", "deep slate", "large veins", "geodes", "ores (all rules)" };
+            string[] parts = { "obsidian", "deep slate", "strata (P6b)", "large veins", "geodes", "ores (all rules)" };
             Dictionary<DensityChunkClass, double[]> partMs = new();
             Dictionary<DensityChunkClass, double[]> ruleMs = new();
             NativeArray<ushort> a = new(VoxelsPerChunk, Allocator.Persistent), b = new(VoxelsPerChunk, Allocator.Persistent), work = new(VoxelsPerChunk, Allocator.Persistent);
@@ -189,7 +211,7 @@ namespace Engine.Tests.Performance{
                     foreach (int2 chunk in chunks){
                         using Start s = Generate(chunk, without);
                         double copy = Time(s.Voxels, work, _game, s, PartCopy);
-                        // The chain of states: fill → obsidian → deep slate → veins → geodes → ores.
+                        // The chain of states: fill → obsidian → deep slate → strata → veins → geodes → ores.
                         a.CopyFrom(s.Voxels);
                         for (int part = PartObsidian; part <= PartOres; part++){
                             if (part == PartOres)
@@ -199,7 +221,8 @@ namespace Engine.Tests.Performance{
                                     r[k] += math.max(0, Time(a, work, one, s, PartOres) - copy);
                                 }
 
-                            p[part - 1] += math.max(0, Time(a, work, _game, s, part) - copy);
+                            double baseMs = part == PartStrata ? Time(a, work, _game, s, PartStrataBase) : copy;
+                            p[part - 1] += math.max(0, Time(a, work, _game, s, part) - baseMs);
                             Apply(a, b, _game, s, part);
                             (a, b) = (b, a);
                         }

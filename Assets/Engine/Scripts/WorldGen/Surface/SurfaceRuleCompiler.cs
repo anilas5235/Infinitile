@@ -162,8 +162,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                 if (!float.IsNaN(climate.RiverIceTemperature) && climate.NearWaterDistance < 4)
                     Error(null, $"nearWaterDistance {climate.NearWaterDistance} is below 4: river ice needs a wet probe in reach (the probes lie every 4 blocks).", "climate");
                 if (!(climate.Lapse > 0f)) Error(null, "The lapse rate must be positive.", "climate");
-                if (_set.Strata.Period <= 0 || _set.Strata.Thickness <= 0 || _set.Strata.Thickness > _set.Strata.Period)
-                    Error(null, "Strata need 0 < thickness ≤ period.", "climate");
 
                 // Ice is always on: its wobble must exist when named, and T is needed.
                 _needsTemperature = true;
@@ -313,32 +311,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                             return AddAction(new SurfaceAction{ Kind = RuleActionKind.Block, Block = id, Cover = cover });
                         }
 
-                        // Strata replace the biome's stone block wherever a rule puts it (v1 did so on every stone voxel).
-                        if (id == _def.stoneBlock && _def.strataBlock != 0)
-                            return AddAction(new SurfaceAction{
-                                Kind = RuleActionKind.Bands, Block = id, Period = _set.Strata.Period, Thickness = _set.Strata.Thickness,
-                                Shift = _set.Strata.Shift != null ? Int(new ColumnIntDef{ Kind = ColumnIntKind.DepthNoise, A = 0, Output = Output(_set.Strata.Shift, rule.Name) }) : -1,
-                                P0 = _def.strataBlock, P1 = _def.strataBlock1, P2 = _def.strataBlock2, P3 = _def.strataBlock3, PaletteCount = math.max(1, (int)_def.strataCount)
-                            });
+                        // DEC-313: no strata bands here any more; P6b's strata rules lay the rock layers (§10.10).
                         return AddAction(new SurfaceAction{ Kind = RuleActionKind.Block, Block = id });
-                    }
-                    case BandsAction bands: {
-                        ushort between = Block(bands.Else ?? "@stone", rule.Name);
-                        if (between == 0) return -1;
-                        ushort[] palette = new ushort[4];
-                        int count = math.min(4, bands.Palette.Count);
-                        for (int i = 0; i < count; i++){
-                            palette[i] = Block(bands.Palette[i], rule.Name);
-                            if (palette[i] == 0) return -1;
-                        }
-
-                        if (bands.Palette.Count > 4) Error(rule.Name, $"Rule \"{rule.Name}\": a band palette holds at most 4 blocks.", "action");
-                        if (bands.Period <= 0 || bands.Thickness <= 0) Error(rule.Name, $"Rule \"{rule.Name}\": bands need a positive period and thickness.", "action");
-                        return AddAction(new SurfaceAction{
-                            Kind = RuleActionKind.Bands, Block = between, Period = bands.Period, Thickness = bands.Thickness,
-                            Shift = bands.Shift != null ? Int(new ColumnIntDef{ Kind = ColumnIntKind.DepthNoise, A = 0, Output = Output(bands.Shift, rule.Name) }) : -1,
-                            P0 = palette[0], P1 = palette[1], P2 = palette[2], P3 = palette[3], PaletteCount = math.max(1, count)
-                        });
                     }
                     default:
                         return -1;
@@ -368,7 +342,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                         case "@meadow": return _def.meadowGround != 0 ? _def.meadowBlock : (ushort)0;
                         case "@forest_floor": return _def.forestFloorBlock;
                         case "@rock": return _def.rockBlock;
-                        case "@strata": return _def.strataBlock;
                         case "@snow":
                             if (_def.snowTopBlock != 0) return _def.snowTopBlock;
                             return _set.Blocks.TryGetValue("snow", out string snow) ? Named(snow, rule) : (ushort)0;
@@ -377,7 +350,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                         default:
                             // Any other slot names a voxel in the rule file's "blocks" table (shipped: @dark_rock).
                             if (_set.Blocks.TryGetValue(block.Substring(1), out string named)) return Named(named, rule);
-                            Error(rule, $"Rule \"{rule}\": unknown block slot \"{block}\" (@top, @under, @stone, @underwater_top, @beach, @meadow, @forest_floor, @rock, @snow, @snow_layer, @strata, or a name from \"blocks\").",
+                            Error(rule, $"Rule \"{rule}\": unknown block slot \"{block}\" (@top, @under, @stone, @underwater_top, @beach, @meadow, @forest_floor, @rock, @snow, @snow_layer, or a name from \"blocks\").",
                                 "block");
                             return 0;
                     }

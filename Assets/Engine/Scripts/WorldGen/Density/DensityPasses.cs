@@ -171,6 +171,17 @@ namespace Engine.Scripts.WorldGen.Density{
         public int2* FeaturePoints;
         public float* FeatureValues;
 
+        /// <summary>
+        ///     P1g's datum per column (x · 32 + z, AD-80, <see cref="Engine.Scripts.WorldGen.Geology.Strata.Datum{TPrograms}" />),
+        ///     with its control points and their values; P6b's noises (<see cref="Engine.Scripts.WorldGen.Geology.Strata.NoiseFloats" />).
+        ///     Unset without the geology outputs or strata rules.
+        /// </summary>
+        public float* Datum;
+
+        public int2* DatumPoints;
+        public float* DatumValues;
+        public float* StrataNoise;
+
         private Allocator _allocator;
 
         public static DensityChunkBuffers Allocate(in GraphData graph, Allocator allocator){
@@ -230,7 +241,11 @@ namespace Engine.Scripts.WorldGen.Density{
                 FeatureCells = (Engine.Scripts.WorldGen.Geology.FeatureCell*)UnsafeUtility.Malloc(
                     Engine.Scripts.WorldGen.Geology.FeatureList.ChunkRawCells * sizeof(Engine.Scripts.WorldGen.Geology.FeatureCell), 64, allocator),
                 FeaturePoints = (int2*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * sizeof(int2), 64, allocator),
-                FeatureValues = Floats(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * Engine.Scripts.WorldGen.Geology.FeatureList.MaxSlots, allocator)
+                FeatureValues = Floats(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * Engine.Scripts.WorldGen.Geology.FeatureList.MaxSlots, allocator),
+                Datum = Floats(DensityLayout.Columns, allocator),
+                DatumPoints = (int2*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.Strata.MaxDatumPoints * sizeof(int2), 64, allocator),
+                DatumValues = Floats(Engine.Scripts.WorldGen.Geology.Strata.MaxDatumPoints, allocator),
+                StrataNoise = Floats(Engine.Scripts.WorldGen.Geology.Strata.NoiseFloats, allocator)
             };
             UnsafeUtility.MemClear(b.IntervalLo, GraphInterpreter.RegisterFloats * sizeof(float));
             UnsafeUtility.MemClear(b.IntervalHi, GraphInterpreter.RegisterFloats * sizeof(float));
@@ -295,6 +310,10 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(FeatureCells, _allocator);
             UnsafeUtility.Free(FeaturePoints, _allocator);
             UnsafeUtility.Free(FeatureValues, _allocator);
+            UnsafeUtility.Free(Datum, _allocator);
+            UnsafeUtility.Free(DatumPoints, _allocator);
+            UnsafeUtility.Free(DatumValues, _allocator);
+            UnsafeUtility.Free(StrataNoise, _allocator);
         }
     }
 

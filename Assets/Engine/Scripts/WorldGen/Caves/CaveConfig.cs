@@ -203,5 +203,17 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>The rule has a biome filter (not every bit of <see cref="BiomeMask" /> set).</summary>
         public bool FiltersBiomes => BiomeMask != uint.MaxValue;
+
+        /// <summary>The preferred hosts (AD-70; 0 unused) and the chance a vein voxel is dropped in any other host; 0 (the default): no preference.</summary>
+        public VoxelIds4 PreferHosts;
+
+        public float PreferDrop;
+
+        /// <summary>True when a vein voxel over <paramref name="host" /> at world <paramref name="p" /> stays (<see cref="PreferHosts" />).</summary>
+        public readonly bool KeepsOn(ushort host, int3 p, uint seed, int rule){
+            if (PreferDrop <= 0f) return true;
+            if (host == PreferHosts.X || host == PreferHosts.Y || host == PreferHosts.Z || host == PreferHosts.W) return true;
+            return Core.Hash.Hash01(p.x, p.y, p.z, seed + (uint)rule * 0x9E3779B9u, Core.HashSalts.OrePrefer) >= PreferDrop;
+        }
     }
 }
