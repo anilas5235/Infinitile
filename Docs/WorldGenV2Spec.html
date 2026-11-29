@@ -1234,6 +1234,14 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 caves        = lerp(shallow, deep, cover)
 cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre>
   </li>
+  <li><strong>Built in V6a2 step 2, first term (2026-11-29):</strong> the density cover and the entrance blob on the halls; tunnels, galleries, noodles, pillars and the bottom fade join with the next terms.
+    <ul class="tight">
+      <li><code>rock_depth = terrain_density · 64 / K</code> in blocks (64 / K as a linear spline over terrain_factor, the graph has no division); <code>cover = max(smoothstep(rock_depth, 10, 18), guard)</code> with <code>guard = smoothstep((p − y) − min(Δdown + 18, 32), −1, 0)</code>. The guard is 1 only where the depth term is already 1 (rock at least 18 blocks deep), so it does not change the look; it gives the proof of AD-74.</li>
+      <li><code>entrances = interpolated(cells 4 high, fbm(simplex3, 3 octaves, wl 160 / 240)) + 0.55 + y_gradient(54 → +0.3, 94 → 0)</code>: the blob alone until the narrow tunnels come (<code>min(blob, narrow)</code> then). The offset is 0.55, not 0.37: with 0.37 the normalised fbm opened 5 % of the land columns (mouths up to 12,000 columns); 0.5 gave 26 mouths per km², 0.65 gave 9. The 46 per km² target needs the narrow tunnels.</li>
+      <li><code>cave_density = min(entrances, lerp(entrances, halls, cover))</code>; the halls lost their mask and their roof (they form under every cover now), their band top no longer follows the entrance mask.</li>
+      <li>The 2D <code>cave_entrance</code> output went, so <code>locate cave</code> finds nothing until it is rebuilt for the 3D entrances (a question for the owner, §13.6).</li>
+    </ul>
+  </li>
   <li><strong>Cost</strong> [est]: 0.8…1.4 ms of voxel program on lowland and 1.8…3.2 ms on massifs. Look-preserving optimisations come first; levers that change the look go to the owner as options (DEC-309).</li>
 </ul>
 
@@ -1369,7 +1377,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <h3 id="s13-6">13.6 Locate and tour list</h3>
 <p>Both from V3 (DEC-160):</p>
 <ul class="tight">
-  <li><strong><code>locate</code></strong>, a console command (DEC-124): finds the nearest column of a biome, a river, a cave mouth (from the entrance mask) or a peak, computed from the 2D program and the biome lookup without generating chunks, and prints its coordinates for <code>teleport</code>.</li>
+  <li><strong><code>locate</code></strong>, a console command (DEC-124): finds the nearest column of a biome, a river, a cave mouth (from the entrance mask; unavailable since V6a2 step 2 replaced the mask by the 3D entrance noise, until it is rebuilt) or a peak, computed from the 2D program and the biome lookup without generating chunks, and prints its coordinates for <code>teleport</code>.</li>
   <li><strong>Built in V3:</strong> <code>locate &lt;biome&gt;</code> and <code>locate peak</code>. A biome search walks square rings on a 16-block grid out to 20,000 blocks, then refines on the 4-block lattice, where its values equal the chunk's. The peak is the highest top voxel within 2048 blocks. The coordinates are one block above the top terrain voxel, or at the water level for wet columns. River and cave mouth come with V5 and V6a. <strong>Built in V5:</strong> <code>locate river</code> (and <code>goto river</code>) finds the nearest wet column whose <code>river</code> output is at least 0.3, the river bed rule's threshold, with the same ring search; the column sampler carries the river output for it. Tests: <code>CommandConsoleTests</code> (the command) and <code>WorldReportTests</code> (the locator on the shipped world).</li>
   <li><strong><code>goto &lt;target&gt;</code></strong> (DEC-206): takes the same targets as <code>locate</code> and teleports the player to the found place (y capped at the teleport limit), printing the coordinates and the distance.</li>
   <li><strong>Tour list:</strong> the world report prints, per seed, the coordinates of its extremes: the largest and the smallest patch of each biome, the highest peak, the widest river, the largest cave mouth, and the worst place of every failed target. A world tour starts from this list instead of hand-found spots.</li>
@@ -2106,6 +2114,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <tr><td>AD-71</td><td>The geology outputs are lattice outputs (stride 4, bilinear); the datum is a new output <code>strata_datum</code>; an unconformity cuts at the rule reference <code>datum + n</code>.</td><td><code>terrain_offset</code> is a named node, not an output, and P6 can read only outputs; a rule reference needs no extra output.</td><td>§10.10, §10.11, V6g</td></tr>
 <tr><td>AD-72</td><td>The ring search's carved test runs in pass order: cave density, then canyons, then the seal; W2-FLO-05 runs with canyons and aquifers on.</td><td>A ring anchor must see the same carving as the owning chunk.</td><td>§11.2, V6a2</td></tr>
 <tr><td>AD-73</td><td>The volcano massif test is the Mountain box of H2 at the candidate's point.</td><td>The note's C/E thresholds date from before H2's vanilla splines.</td><td>§10.12, V6v</td></tr>
+<tr><td>AD-74</td><td>The cave pass proves the cover per block instead of by the window: the cover is <code>max(depth, guard)</code> where the guard is a rising smoothstep that does not read terrain density; where the guard's interval low bound saturates it, the cover is exactly 1 and the block needs no terrain corners. In <code>lerp(near, far, cover)</code> with far surely above 0 the term carves only where near carves, so it needs none either. The validator refuses any other path from terrain density to <code>cave_density</code>; terrain corners the terrain pass already computed are copied, not recomputed.</td><td>AD-64's “saturated below the window” cannot hold as written: C0 + C1 = 18 blocks can be more than Δdown, so some blocks below the window still need terrain corners (137 per chunk on average, next to 5,560 cave corners).</td><td>§10.13, V6a2</td></tr>
 </tbody>
 </table>
 
