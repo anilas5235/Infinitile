@@ -35,20 +35,26 @@ namespace Engine.Scripts.VoxelConfig{
         public BiomeRegistry BiomeRegistry{ get; } = new();
 
         /// <summary>
-        ///     The voxel texture filter the player picked (the game's video settings), used instead of the settings
-        ///     asset's <see cref="RendererSettings.textureFilter" /> when the render data is set up; null keeps the
-        ///     asset's. A measurement run or a test (<see cref="AutomatedRun" />) ignores it. Set before the world
-        ///     loads, or through <see cref="ChangeTextureFilter" />.
+        ///     The voxel texture filter mode the player picked (the game's video settings), used instead of the
+        ///     settings asset's <see cref="RendererSettings.textureFilter" /> mode when the render data is set up; the
+        ///     anisotropic level always stays the asset's. Null keeps the asset's mode. A measurement run or a test
+        ///     (<see cref="AutomatedRun" />) ignores it. Set before the world loads, or through
+        ///     <see cref="ChangeTextureFilterMode" />.
         /// </summary>
-        public static VoxelTextureFilter? RequestedTextureFilter{ get; set; }
+        public static VoxelTextureFilterMode? RequestedTextureFilterMode{ get; set; }
 
         /// <summary>
-        ///     Switches the voxel texture filter of the running world at once and keeps it as
-        ///     <see cref="RequestedTextureFilter" /> for a world built later.
+        ///     Switches the voxel texture filter mode of the running world at once (with the asset's anisotropic level)
+        ///     and keeps it as <see cref="RequestedTextureFilterMode" /> for a world built later.
         /// </summary>
-        public void ChangeTextureFilter(VoxelTextureFilter filter){
-            RequestedTextureFilter = filter;
-            if (VoxelRegistry.IsFinalized) VoxelRegistry.SetTextureFilter(filter);
+        public void ChangeTextureFilterMode(VoxelTextureFilterMode mode){
+            RequestedTextureFilterMode = mode;
+            if (VoxelRegistry.IsFinalized) VoxelRegistry.SetTextureFilter(TextureFilterFor(mode));
+        }
+
+        /// <summary><paramref name="mode" /> with the settings asset's anisotropic level.</summary>
+        private VoxelTextureFilter TextureFilterFor(VoxelTextureFilterMode mode){
+            return new VoxelTextureFilter(mode, world.Settings.Renderer.textureFilter.anisoLevel);
         }
 
         public VoxelStructureRegistry VoxelStructureRegistry{ get; } = new();
@@ -160,8 +166,8 @@ namespace Engine.Scripts.VoxelConfig{
             VoxelRegistry.ApplyToMaterial(materials.transparentMaterial, MeshLayer.Transparent);
             VoxelRegistry.ApplyToMaterial(materials.cutoutMaterial, MeshLayer.Transparent);
             VoxelRegistry.ApplyToMaterial(materials.foliageMaterial, MeshLayer.Foliage);
-            VoxelRegistry.SetTextureFilter(!AutomatedRun.Active && RequestedTextureFilter is{ } picked
-                ? picked
+            VoxelRegistry.SetTextureFilter(!AutomatedRun.Active && RequestedTextureFilterMode is{ } picked
+                ? TextureFilterFor(picked)
                 : materials.textureFilter);
         }
 

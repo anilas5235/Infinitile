@@ -251,8 +251,6 @@
                 <ui:Label text="Video" class="card__section" />
                 <ui:Label text="Textures" class="card__label" />
                 <ui:VisualElement name="menu-texture-filter" class="tiles" />
-                <ui:Label text="Anisotropic filtering" class="card__label" />
-                <ui:VisualElement name="menu-aniso" class="tiles" />
                 <ui:Label text="Anti-aliasing" class="card__label" />
                 <ui:VisualElement name="menu-anti-aliasing" class="tiles" />
                 </ui:VisualElement>

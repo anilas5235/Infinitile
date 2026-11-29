@@ -10,6 +10,8 @@ using Engine.Scripts.WorldGen.Core;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -17,9 +19,9 @@ namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     The UI Toolkit HUD of the game scene runs without errors, its F3 panels start hidden and F3 shows them, its
     ///     world panel shows the biome of the column under the camera, its GPU memory panel the engine's buffers, and
-    ///     the Esc menu opens, goes to its settings page (the video settings lit as shipped) and back, and closes;
-    ///     the inventory opens with its backpack and block list, filters and closes. The HUD lives in the game assembly, so the test reads it by element
-    ///     names.
+    ///     the Esc menu opens, goes to its settings page (the video settings lit as shipped, and their tiles switch the
+    ///     textures and the camera's anti-aliasing) and back, and closes; the inventory opens with its backpack and
+    ///     block list, filters and closes. The HUD lives in the game assembly, so the test reads it by element names.
     /// </summary>
     public class HudTests{
         /// <summary>
@@ -139,15 +141,16 @@ namespace Engine.Tests.PlayMode{
                     Texts(hud.Q("menu-frame-rate")));
                 Assert.IsNotNull(hud.Q<Button>("menu-vsync"));
 
-                // Video: the shipped texture filter (sharp texels, aniso 16x) and the camera's SMAA are lit
-                CollectionAssert.AreEqual(new[]{ "Sharp", "Smooth", "Pixel" }, Texts(hud.Q("menu-texture-filter")));
-                CollectionAssert.AreEqual(new[]{ "Off", "4x", "8x", "16x" }, Texts(hud.Q("menu-aniso")));
-                CollectionAssert.AreEqual(new[]{ "Off", "FXAA", "SMAA", "TAA", "MSAA 4x" },
-                    Texts(hud.Q("menu-anti-aliasing")));
-                CollectionAssert.AreEqual(new[]{ "Sharp" }, LitTexts(hud.Q("menu-texture-filter")), "texture filter");
-                CollectionAssert.AreEqual(new[]{ "16x" }, LitTexts(hud.Q("menu-aniso")), "anisotropic level");
-                CollectionAssert.AreEqual(new[]{ "SMAA" }, LitTexts(hud.Q("menu-anti-aliasing")), "anti-aliasing");
-                Assert.IsTrue(hud.Q("menu-aniso").enabledInHierarchy, "aniso tiles on with a filtered mode");
+                // Video: the shipped texture mode (sharp texels) and the camera's SMAA are lit; no anisotropic row
+                VisualElement textureRow = hud.Q("menu-texture-filter");
+                VisualElement aaRow = hud.Q("menu-anti-aliasing");
+                CollectionAssert.AreEqual(new[]{ "Sharp", "Pixel" }, Texts(textureRow));
+                CollectionAssert.AreEqual(new[]{ "Off", "FXAA", "SMAA" }, Texts(aaRow));
+                CollectionAssert.AreEqual(new[]{ "Sharp" }, LitTexts(textureRow), "texture mode");
+                CollectionAssert.AreEqual(new[]{ "SMAA" }, LitTexts(aaRow), "anti-aliasing");
+                Assert.IsNull(hud.Q("menu-aniso"), "the anisotropic level is the settings asset's, not a menu row");
+                yield return PressVideoTiles(textureRow, aaRow);
+                yield return SettingsCardFitsNarrowScreens(hud.Q("menu-settings-page"), menu);
 
                 // the menu key goes back to the main page first
                 document.gameObject.SendMessage("MenuBack");
@@ -484,6 +487,100 @@ namespace Engine.Tests.PlayMode{
             List<string> texts = new();
             foreach (VisualElement tile in tiles.Children()) texts.Add(((Button)tile).text);
             return texts;
+        }
+
+        /// <summary>
+        ///     The settings card stays on screen on 4:3 and 5:4 windows. The HUD scales with the screen at a 1920x1080
+        ///     reference with match 0.5, so a window of aspect a is sqrt(a * 1920 * 1080) logical pixels wide (4:3
+        ///     about 1663); the menu is sized to that. The card ends on screen, every tile ends inside the card, and
+        ///     the video rows keep one line.
+        /// </summary>
+        private static IEnumerator SettingsCardFitsNarrowScreens(VisualElement card, VisualElement menu){
+            try{
+                foreach (float aspect in new[]{ 4f / 3f, 5f / 4f }){
+                    float width = Mathf.Sqrt(aspect * 1920f * 1080f);
+                    menu.style.width = width;
+                    menu.style.height = width / aspect;
+                    yield return null;
+                    string at = $"at aspect {aspect:0.00} ({width:0} px)";
+                    Assert.AreEqual(width, menu.layout.width, 0.5f, "the menu took the narrow width");
+                    Assert.LessOrEqual(card.worldBound.xMax, menu.worldBound.xMax + 0.5f, $"the card ends on screen {at}");
+                    float inner = card.worldBound.xMax - card.resolvedStyle.borderRightWidth -
+                                  card.resolvedStyle.paddingRight;
+                    card.Query<Button>(className: "t").ForEach(tile =>
+                        Assert.LessOrEqual(tile.worldBound.xMax, inner + 0.5f, $"tile '{tile.text}' inside the card {at}"));
+                    foreach (string name in new[]{ "menu-texture-filter", "menu-anti-aliasing" })
+                    foreach (VisualElement tile in card.Q(name).Children())
+                        Assert.AreEqual(0f, tile.layout.y, 0.5f, $"{name} keeps one line {at}");
+                }
+            }
+            finally{
+                menu.style.width = StyleKeyword.Null;
+                menu.style.height = StyleKeyword.Null;
+            }
+        }
+
+        /// <summary>
+        ///     Presses the video tiles as the player does: Pixel and Sharp switch the voxel textures (the anisotropic
+        ///     level stays the asset's), FXAA and SMAA the camera's anti-aliasing. Ends on the shipped Sharp and SMAA
+        ///     with MSAA off. The tiles save to PlayerPrefs, so the player's saved values are put back afterwards.
+        /// </summary>
+        private static IEnumerator PressVideoTiles(VisualElement textureRow, VisualElement aaRow){
+            string[] keys = { "settings.textureFilter", "settings.antiAliasing" };
+            int?[] saved = new int?[keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+                saved[i] = PlayerPrefs.HasKey(keys[i]) ? PlayerPrefs.GetInt(keys[i]) : null;
+            VoxelRegistry registry = DataImporter.Instance.VoxelRegistry;
+            VoxelTextureFilter shipped = VoxelWorld.Instance.Settings.Renderer.textureFilter;
+            Camera cam = Camera.main;
+            Assert.IsNotNull(cam, "the main camera");
+            UniversalAdditionalCameraData data = cam.GetComponent<UniversalAdditionalCameraData>();
+            Assert.IsNotNull(data, "the main camera's URP data");
+            try{
+                Press(TileOf(textureRow, "Pixel"));
+                yield return null;
+                Assert.AreEqual(VoxelTextureFilterMode.Point, registry.TextureFilter.mode, "Pixel");
+                CollectionAssert.AreEqual(new[]{ "Pixel" }, LitTexts(textureRow));
+                Press(TileOf(textureRow, "Sharp"));
+                yield return null;
+                Assert.AreEqual(shipped, registry.TextureFilter, "Sharp with the asset's anisotropic level");
+
+                Press(TileOf(aaRow, "FXAA"));
+                yield return null;
+                Assert.AreEqual(AntialiasingMode.FastApproximateAntialiasing, data.antialiasing, "FXAA");
+                CollectionAssert.AreEqual(new[]{ "FXAA" }, LitTexts(aaRow));
+                Press(TileOf(aaRow, "SMAA"));
+                yield return null;
+                Assert.AreEqual(AntialiasingMode.SubpixelMorphologicalAntiAliasing, data.antialiasing, "SMAA");
+                Assert.AreEqual(AntialiasingQuality.High, data.antialiasingQuality);
+                CollectionAssert.AreEqual(new[]{ "SMAA" }, LitTexts(aaRow));
+                Assert.IsFalse(cam.allowMSAA, "no MSAA on the camera");
+                Assert.IsTrue(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset asset &&
+                              asset.msaaSampleCount == 1, "the render pipeline asset keeps MSAA off");
+            }
+            finally{
+                for (int i = 0; i < keys.Length; i++)
+                    if (saved[i] is{ } value) PlayerPrefs.SetInt(keys[i], value);
+                    else PlayerPrefs.DeleteKey(keys[i]);
+                PlayerPrefs.Save();
+                DataImporter.RequestedTextureFilterMode = null;
+                registry.SetTextureFilter(shipped);
+            }
+        }
+
+        private static Button TileOf(VisualElement tiles, string text){
+            foreach (VisualElement tile in tiles.Children())
+                if (tile is Button button && button.text == text)
+                    return button;
+            Assert.Fail($"no tile '{text}'");
+            return null;
+        }
+
+        /// <summary>Presses a button as the submit key or the gamepad does.</summary>
+        private static void Press(Button button){
+            using NavigationSubmitEvent submit = NavigationSubmitEvent.GetPooled();
+            submit.target = button;
+            button.SendEvent(submit);
         }
 
         /// <summary>The texts of the picked tiles of a row (class t--on).</summary>
