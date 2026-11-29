@@ -395,6 +395,8 @@ namespace Engine.Tests.EditMode{
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.Geodes = true;
+            // At least V6a's 0.083 per cell, so the fixture keeps its geodes when the shipped chance is tuned down (DEC-327: 0.042).
+            with.Caves.GeodeChance = math.max(c.GeodeChance, .083f);
             HashSet<ushort> crystals = new();
             for (int k = 0; k < c.GeodeCrystalCount; k++) crystals.Add(c.GeodeCrystals[k]);
             long hollow = 0, crystal = 0, middle = 0, outer = 0;
@@ -468,6 +470,97 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{lavaVoxels} lava voxels, {obsidian} obsidian");
             Assert.Greater(lavaVoxels, 0);
             Assert.Greater(obsidian, 0, "the chunks hold a lava and water boundary");
+        }
+
+        /// <summary>
+        ///     The chunk seams, which the in-chunk passes cannot see (PR #95 review): across the +x and +z border of every
+        ///     fixture chunk, no lava voxel has water or air beside it in the other chunk. Lava lies only at y ≤ LavaLevel and
+        ///     the sea rule floods only above it, so water meets lava inside one column (AD-56); a geode hollow on a chunk
+        ///     edge at or below the lava level stays crystal (AD-58).
+        /// </summary>
+        [Test]
+        public void Lava_NeverMeetsWaterOrAirAcrossAChunkSeam(){
+            SeamCounts s = new();
+            foreach (int2 origin in AllChunks()){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _worldGen, origin);
+                using (DensityProbeResult east = DensityProbe.Run(_graph, _worldGen, origin + new int2(Size, 0))) CheckSeam(a, east, true, s);
+                using (DensityProbeResult north = DensityProbe.Run(_graph, _worldGen, origin + new int2(0, Size))) CheckSeam(a, north, false, s);
+            }
+
+            TestContext.WriteLine(s.Summary);
+            Assert.IsEmpty(s.Failures, string.Join("\n", s.Failures.Take(10)));
+            Assert.Greater(s.LavaSeamVoxels, 0, "the seams cross lava");
+        }
+
+        /// <summary>
+        ///     Where geode crystal faces lava across a chunk seam (the hollow voxels the seam rule keeps crystal, AD-58) in
+        ///     <c>Temp/geode-lava-seams.size</c>² chunks (default 24²) around the origin, seed 1337: spots to look at in
+        ///     the game, written to <c>Temp/geode-lava-seams.txt</c>. Asserts the seam rule of
+        ///     <see cref="Lava_NeverMeetsWaterOrAirAcrossAChunkSeam" /> over the whole area as well.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        [Timeout(3600000)]
+        public void GeodeLavaSeams_Report(){
+            int n = System.IO.File.Exists("Temp/geode-lava-seams.size") ? int.Parse(System.IO.File.ReadAllText("Temp/geode-lava-seams.size").Trim()) : 24;
+            SeamCounts s = new();
+            DensityProbeResult[] previous = new DensityProbeResult[n], current = new DensityProbeResult[n];
+            try{
+                for (int cz = 0; cz < n; cz++){
+                    for (int cx = 0; cx < n; cx++){
+                        current[cx] = DensityProbe.Run(_graph, _worldGen, new int2(cx - n / 2, cz - n / 2) * Size);
+                        if (cx > 0) CheckSeam(current[cx - 1], current[cx], true, s);
+                        if (cz > 0) CheckSeam(previous[cx], current[cx], false, s);
+                    }
+
+                    if (cz > 0)
+                        foreach (DensityProbeResult p in previous)
+                            p.Dispose();
+                    (previous, current) = (current, previous);
+                }
+            }
+            finally{
+                foreach (DensityProbeResult p in previous) p?.Dispose();
+            }
+
+            string text = $"{n}² chunks around the origin, seed {DensityFixture.Seed}: {s.Summary}\n" +
+                          string.Join("\n", s.Spots.Select(p => $"crystal at seam next to lava: tp {p.x} {p.y} {p.z}"));
+            System.IO.Directory.CreateDirectory("Temp");
+            System.IO.File.WriteAllText("Temp/geode-lava-seams.txt", text);
+            TestContext.WriteLine(text);
+            Assert.IsEmpty(s.Failures, string.Join("\n", s.Failures.Take(10)));
+        }
+
+        private class SeamCounts{
+            public long LavaSeamVoxels, SeamCrystals;
+            public readonly List<string> Failures = new();
+            public readonly List<int3> Spots = new();
+
+            public string Summary => $"{LavaSeamVoxels} lava voxels on a seam, {SeamCrystals} geode crystals facing lava across it, {Failures.Count} lava voxels facing water or air";
+        }
+
+        /// <summary>Compares the last layer of <paramref name="a" /> with the first of <paramref name="b" />, its +x (or +z) neighbour.</summary>
+        private void CheckSeam(DensityProbeResult a, DensityProbeResult b, bool alongX, SeamCounts s){
+            CaveConfig c = _worldGen.Caves;
+            ushort lava = c.LavaVoxel, water = _worldGen.WaterVoxel;
+            for (int k = 0; k < Size; k++)
+            for (int y = 0; y < Height; y++){
+                int ia = alongX ? Index(Size - 1, y, k) : Index(k, y, Size - 1), ib = alongX ? Index(0, y, k) : Index(k, y, 0);
+                ushort va = a.Voxels[ia], vb = b.Voxels[ib];
+                if (va != lava && vb != lava) continue;
+                s.LavaSeamVoxels++;
+                bool aLava = va == lava;
+                ushort other = aLava ? vb : va;
+                int2 at = aLava ? a.Origin + (alongX ? new int2(Size - 1, k) : new int2(k, Size - 1)) : b.Origin + (alongX ? new int2(0, k) : new int2(k, 0));
+                if (other == water || other == 0) s.Failures.Add($"lava at ({at.x}, {y}, {at.y}) faces {(other == 0 ? "air" : "water")} across the seam");
+                for (int g = 0; g < c.GeodeCrystalCount; g++)
+                    if (other == c.GeodeCrystals[g]){
+                        s.SeamCrystals++;
+                        int2 crystal = aLava ? b.Origin + (alongX ? new int2(0, k) : new int2(k, 0)) : a.Origin + (alongX ? new int2(Size - 1, k) : new int2(k, Size - 1));
+                        s.Spots.Add(new int3(crystal.x, y, crystal.y));
+                    }
+            }
         }
 
         /// <summary>
