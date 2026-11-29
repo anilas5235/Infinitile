@@ -4854,19 +4854,24 @@
     "factor": "terrain_factor",
     "fault_field": {
       "node": {
-        "noise": "geology_fault",
-        "op": "fbm"
+        "in": {
+          "noise": "geology_fault",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": 2549,
+        "z": 3187
       }
     },
     "fault_region": {
       "node": {
-        "from": 0.35,
+        "from": 0.54,
         "in": {
           "noise": "geology_fault_region",
           "op": "fbm"
         },
         "op": "smoothstep",
-        "to": 0.5
+        "to": 0.69
       }
     },
     "ground_mix": {
@@ -4914,12 +4919,22 @@
     "province_a": {
       "node": {
         "a": {
-          "noise": "geology_province_a",
-          "op": "fbm"
+          "in": {
+            "noise": "geology_province_a",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": 1709,
+          "z": -2371
         },
         "b": {
-          "noise": "geology_province_edge_a",
-          "op": "fbm"
+          "in": {
+            "noise": "geology_province_edge_a",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": 1709,
+          "z": -2371
         },
         "op": "add"
       }
@@ -4927,12 +4942,22 @@
     "province_b": {
       "node": {
         "a": {
-          "noise": "geology_province_b",
-          "op": "fbm"
+          "in": {
+            "noise": "geology_province_b",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": -3307,
+          "z": 1453
         },
         "b": {
-          "noise": "geology_province_edge_b",
-          "op": "fbm"
+          "in": {
+            "noise": "geology_province_edge_b",
+            "op": "fbm"
+          },
+          "op": "shift",
+          "x": -3307,
+          "z": 1453
         },
         "op": "add"
       }
@@ -4941,8 +4966,13 @@
     "river": "river_value",
     "rock_age": {
       "node": {
-        "noise": "geology_rock_age",
-        "op": "fbm"
+        "in": {
+          "noise": "geology_rock_age",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": -1871,
+        "z": -2903
       }
     },
     "rock_mix": {
