@@ -8,8 +8,8 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Terrain blocks (4 × 8 × 4) the first interval run tested, those it kept, and those the second kept (evaluated per voxel).</summary>
         public long Blocks, BlocksAfterBounds, BlocksEvaluated;
 
-        /// <summary>Corners of the cave markers computed.</summary>
-        public long Corners;
+        /// <summary>Corners of the cave markers computed, and those of them that are terrain-marker corners the terrain pass had not computed (the density cover, AD-64).</summary>
+        public long Corners, TerrainCorners;
 
         /// <summary>Terrain voxels carved to air, and to lava.</summary>
         public long CarvedVoxels, LavaVoxels;
@@ -22,6 +22,7 @@ namespace Engine.Scripts.WorldGen.Density{
             BlocksAfterBounds += o.BlocksAfterBounds;
             BlocksEvaluated += o.BlocksEvaluated;
             Corners += o.Corners;
+            TerrainCorners += o.TerrainCorners;
             CarvedVoxels += o.CarvedVoxels;
             LavaVoxels += o.LavaVoxels;
             FloodedVoxels += o.FloodedVoxels;
@@ -29,7 +30,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         public override string ToString(){
-            return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners}, carved {CarvedVoxels} (lava {LavaVoxels}), sea rule flooded {FloodedVoxels} sealed {SealedVoxels}";
+            return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}), sea rule flooded {FloodedVoxels} sealed {SealedVoxels}";
         }
     }
 
@@ -41,7 +42,10 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     remaining block needs; only those markers' corners are computed, in the blocks' layers; a second interval
     ///     run with the corner ranges drops more; the voxel program runs on the rest. A marker a block does not need
     ///     feeds every term that reads it a value above 0 whatever it is, so its midpoint stands in for it and the
-    ///     carving is exactly the full-lattice one (W2-DEN-03).
+    ///     carving is exactly the full-lattice one (W2-DEN-03). cave_density may read the terrain marker through the
+    ///     density cover (<see cref="GraphOutputs.CaveCover" />, AD-64): where the cover's guard is surely 1 the cover
+    ///     is 1 whatever the terrain density, so those blocks need no terrain corners; the others reuse the terrain
+    ///     pass's corners and compute only the layers below its window.
     /// </summary>
     public static unsafe class CavePass{
         private const int Lanes = GraphLimits.MaxLanes;
@@ -113,12 +117,23 @@ namespace Engine.Scripts.WorldGen.Density{
             int markers = graph.MarkerCount;
             int topBlock = math.min(Blocks - 1, (int)math.floor(terrain.SlideEnd / DensityLayout.BlockHeight));
             int terms = terrain.TermInstructions.Length;
-            int* watch = stackalloc int[DensityTerrainGraph.MaxTerms];
+            // The watched instructions, ascending and each once: the terms, the cover guard's input and the cover lerp's far
+            // operand (rows termRow, guardRow, farRow).
+            int* watch = stackalloc int[DensityTerrainGraph.MaxTerms + 2];
+            int* termRow = stackalloc int[DensityTerrainGraph.MaxTerms];
             uint* termMarkers = stackalloc uint[DensityTerrainGraph.MaxTerms];
+            int watched = 0;
             for (int t = 0; t < terms; t++){
-                watch[t] = terrain.TermInstructions[t];
+                termRow[t] = Watch(watch, ref watched, terrain.TermInstructions[t]);
                 termMarkers[t] = terrain.TermMarkers[t];
             }
+
+            int guardRow = terrain.CoverGuard >= 0 ? Watch(watch, ref watched, terrain.CoverGuard) : -1;
+            int farRow = terrain.CoverTerm >= 0 ? Watch(watch, ref watched, terrain.CoverFar) : -1;
+            for (int t = 0; t < terms; t++) termRow[t] = Row(watch, watched, terrain.TermInstructions[t]);
+            if (guardRow >= 0) guardRow = Row(watch, watched, terrain.CoverGuard);
+            if (farRow >= 0) farRow = Row(watch, watched, terrain.CoverFar);
+            uint terrainBit = 1u << terrain.Marker;
 
             // Pass 1: per cell column, the terrain blocks some term may carve and the markers they need.
             uint any = 0;
@@ -143,17 +158,24 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
 
                 FillIntervals(terrain, code, program, chunk, cell, n, ref b, 0u);
-                GraphIntervals.Run(program, code.Instructions, code.Entries, code.Octaves, code.Points, b.IntervalLo, b.IntervalHi, n, watch, terms, b.Watched);
+                GraphIntervals.Run(program, code.Instructions, code.Entries, code.Octaves, code.Points, b.IntervalLo, b.IntervalHi, n, watch, watched, b.Watched);
                 for (int i = 0; i < n; i++){
                     uint mask = 0;
                     bool carve = false;
                     for (int t = 0; t < terms; t++)
-                        if (b.Watched[t * Lanes + i] <= 0f){
-                            mask |= termMarkers[t];
+                        if (b.Watched[termRow[t] * Lanes + i] <= 0f){
+                            // The cover lerp lies between its near term and far: with far above 0 it carves only where
+                            // near carves, so its terrain corners are not needed (the near term's markers still are).
+                            uint m = termMarkers[t];
+                            if (t == terrain.CoverTerm && b.Watched[farRow * Lanes + i] > 0f) m &= ~terrainBit;
+                            mask |= m;
                             carve = true;
                         }
 
                     if (!carve) continue;
+                    // Under the guard the cover is 1 whatever the terrain density (AD-64): the block needs no terrain corners.
+                    // The low bound lies below every value of the block and the guard's map rises, so the test is exact.
+                    if (guardRow >= 0 && (b.Watched[guardRow * Lanes + i] - terrain.CoverGuardFrom) * terrain.CoverGuardScale >= 1f) mask &= ~terrainBit;
                     needs[b.CaveLanes[i]] = mask | Candidate;
                     any |= mask;
                     candidates++;
@@ -213,6 +235,24 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (kept == 0) continue;
                 Voxels(programs, terrain, code, program, seed, chunk, cell, kept, waterLevel, waterMargin, lavaLevel, ref b, ref counters);
             }
+        }
+
+        /// <summary>Inserts instruction <paramref name="ins" /> into the ascending watch list (once); returns its row at that moment.</summary>
+        private static int Watch(int* watch, ref int count, int ins){
+            int at = 0;
+            while (at < count && watch[at] < ins) at++;
+            if (at < count && watch[at] == ins) return at;
+            for (int k = count; k > at; k--) watch[k] = watch[k - 1];
+            watch[at] = ins;
+            count++;
+            return at;
+        }
+
+        private static int Row(int* watch, int count, int ins){
+            for (int k = 0; k < count; k++)
+                if (watch[k] == ins)
+                    return k;
+            return -1;
         }
 
         private static void Need(int* low, int* high, int c, int lo, int hi){
@@ -303,8 +343,6 @@ namespace Engine.Scripts.WorldGen.Density{
         private static void RunMarker<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int m,
             ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             const int corners = DensityLayout.CornerColumns;
-            const int size = DensityLayout.LatticeSize;
-            const int offset = DensityLayout.ChunkLatticeOffset;
             int index = terrain.Graph.MarkerPrograms[m];
             GraphProgram program = code.Programs[index];
             int h = terrain.Graph.MarkerCellHeights[m];
@@ -314,37 +352,64 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (s.Slot == m) register = s.Register;
             }
 
-            float* registers = b.Registers;
+            bool own = m == terrain.Marker;
+            long before = counters.Caves.Corners;
             for (int cz = 0; cz < corners; cz++)
             for (int cx = 0; cx < corners; cx++){
                 int c = cz * corners + cx;
                 int low = b.MarkerNeedLow[m * corners * corners + c], high = b.MarkerNeedHigh[m * corners * corners + c];
                 if (high < low) continue;
-                float wx = chunk.x + 4 * cx, wz = chunk.y + 4 * cz;
-                int l = (offset + cz) * size + offset + cx;
-                for (int lo = low; lo <= high; lo += Lanes){
-                    int n = math.min(high - lo + 1, Lanes);
-                    int padded = (n + 3) & ~3;
-                    for (int i = 0; i < padded; i++){
-                        registers[i] = wx;
-                        registers[Lanes + i] = (lo + math.min(i, n - 1)) * h;
-                        registers[2 * Lanes + i] = wz;
+                float* to = b.MarkerCorners + (m * corners * corners + c) * DensityLayout.MaxLayers;
+                if (own){
+                    // The terrain marker: the layers the terrain pass computed are copied (the same program on the same
+                    // inputs); only those below or above them are computed here.
+                    int tl = math.max(low, b.NeedLow[c]), th = math.min(high, b.NeedHigh[c]);
+                    if (tl <= th){
+                        float* from = b.Corners + c * DensityLayout.MaxLayers;
+                        for (int j = tl; j <= th; j++) to[j] = from[j];
+                        MarkerSpan(programs, code, seed, chunk, index, register, h, cx, cz, low, tl - 1, to, ref b, ref counters);
+                        MarkerSpan(programs, code, seed, chunk, index, register, h, cx, cz, th + 1, high, to, ref b, ref counters);
+                        continue;
                     }
-
-                    for (int i = 0; i < program.InputCount; i++){
-                        GraphSlot s = code.Slots[program.InputStart + i];
-                        float v = b.Lattice[s.Slot * size * size + l];
-                        float* row = registers + s.Register * Lanes;
-                        for (int k = 0; k < padded; k++) row[k] = v;
-                    }
-
-                    programs.Run(index, code, registers, b.Scratch, n, seed, ref counters.Graph);
-                    float* from = registers + register * Lanes;
-                    float* to = b.MarkerCorners + (m * corners * corners + c) * DensityLayout.MaxLayers + lo;
-                    for (int i = 0; i < n; i++) to[i] = from[i];
-                    counters.Graph.Corners += n;
-                    counters.Caves.Corners += n;
                 }
+
+                MarkerSpan(programs, code, seed, chunk, index, register, h, cx, cz, low, high, to, ref b, ref counters);
+            }
+
+            if (own) counters.Caves.TerrainCorners += counters.Caves.Corners - before;
+        }
+
+        /// <summary>Layers <paramref name="low" /> … <paramref name="high" /> of one corner column with a marker's corner program, into <paramref name="to" />.</summary>
+        private static void MarkerSpan<TPrograms>(TPrograms programs, in GraphCode code, uint seed, int2 chunk, int index, int register, int h, int cx, int cz,
+            int low, int high, float* to, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if (high < low) return;
+            const int size = DensityLayout.LatticeSize;
+            const int offset = DensityLayout.ChunkLatticeOffset;
+            GraphProgram program = code.Programs[index];
+            float* registers = b.Registers;
+            float wx = chunk.x + 4 * cx, wz = chunk.y + 4 * cz;
+            int l = (offset + cz) * size + offset + cx;
+            for (int lo = low; lo <= high; lo += Lanes){
+                int n = math.min(high - lo + 1, Lanes);
+                int padded = (n + 3) & ~3;
+                for (int i = 0; i < padded; i++){
+                    registers[i] = wx;
+                    registers[Lanes + i] = (lo + math.min(i, n - 1)) * h;
+                    registers[2 * Lanes + i] = wz;
+                }
+
+                for (int i = 0; i < program.InputCount; i++){
+                    GraphSlot s = code.Slots[program.InputStart + i];
+                    float v = b.Lattice[s.Slot * size * size + l];
+                    float* row = registers + s.Register * Lanes;
+                    for (int k = 0; k < padded; k++) row[k] = v;
+                }
+
+                programs.Run(index, code, registers, b.Scratch, n, seed, ref counters.Graph);
+                float* from = registers + register * Lanes;
+                for (int i = 0; i < n; i++) to[lo + i] = from[i];
+                counters.Graph.Corners += n;
+                counters.Caves.Corners += n;
             }
         }
 

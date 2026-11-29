@@ -101,9 +101,9 @@ namespace Engine.Tests.EditMode{
                                  "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_b\" } } }, \"b\": 0.182 } },";
             const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" },";
             string json = ShippedNoiseGraph.LoadJson();
-            Assert.IsTrue(json.Contains("\"cave_density\": \"caverns\""), "the shipped graph outputs the caverns as its cave_density (DEC-288: the lava pockets went)");
+            Assert.IsTrue(json.Contains("\"cave_density\": \"cave_density\""), "the shipped graph outputs its cave_density node");
             json = json.Replace("\"nodes\": {", "\"nodes\": { " + whole + " " + mixed)
-                .Replace("\"cave_density\": \"caverns\"", $"\"cave_density\": \"{output}\"");
+                .Replace("\"cave_density\": \"cave_density\"", $"\"cave_density\": \"{output}\"");
             GraphCompileResult r = GraphCompiler.Compile(json, output + ".json");
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             using CompiledNoiseGraph graph = r.Graph;
@@ -137,7 +137,8 @@ namespace Engine.Tests.EditMode{
             }
 
             CaveWorkCounters c = carved.Counters.Caves;
-            TestContext.WriteLine($"chunk {origin}: {carvedVoxels} carved; blocks {c.Blocks} → {c.BlocksAfterBounds} → {c.BlocksEvaluated}, {c.Corners} corners");
+            TestContext.WriteLine($"chunk {origin}: {carvedVoxels} carved; blocks {c.Blocks} → {c.BlocksAfterBounds} → {c.BlocksEvaluated}, {c.Corners} corners " +
+                                  $"({c.TerrainCorners} terrain corners for the cover; the terrain pass computed {carved.Counters.Corners})");
             Assert.AreEqual(carvedVoxels, c.CarvedVoxels + c.LavaVoxels, "the counters count every carved voxel");
             if (requireCaves) Assert.Greater(carvedVoxels, 0, "the chunk holds caves");
         }
@@ -602,7 +603,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Caves_ArePassable(){
             string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
-            const string output = "\"cave_density\": \"caverns\"";
+            const string output = "\"cave_density\": \"cave_density\"";
             Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the test");
             json = json.Replace("\"nodes\": {", "\"nodes\": {\n    \"cave_density_wide\": {\"a\": \"caverns\", \"b\": \"tunnels\", \"op\": \"min\"},")
                 .Replace(output, "\"cave_density\": \"cave_density_wide\"");
@@ -653,16 +654,55 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns on cells 4 high (the lava pockets went, DEC-288), the
-        ///     terrain on cells 8 high; tunnels and noodles are off until V6a2 step 2; no cave marker in the terrain.
+        ///     terrain on cells 8 high; tunnels and noodles are off until V6a2 step 2; no cave marker in the terrain. The
+        ///     terrain marker reaches the caves only through the density cover, whose guard the cave pass watches (AD-64).
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4 }, heights,
-                "terrain 8, caverns 4; the lava pockets went (DEC-288), tunnels and noodles are off until V6a2 step 2");
-            Assert.AreEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the terrain marker feeds no cave term");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4 }, heights,
+                "terrain 8, caverns 4, the entrance blob 4 (V6a2 step 2); the lava pockets went (DEC-288), tunnels and noodles are off until later terms");
+            Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker (§10.13)");
+            Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
+            Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");
+            Assert.AreEqual(1f, terrain.CoverGuardScale, "guard smoothstep over 1 block");
+            Assert.GreaterOrEqual(terrain.CoverTerm, 0, "the cover lerp (entrances to halls) is a term with its far operand watched");
+        }
+
+        /// <summary>
+        ///     The validator's proof of AD-64: cave_density may read the terrain marker only through a cave_cover output of
+        ///     the form max(depth, guard) with smoothsteps; any other path is refused.
+        /// </summary>
+        [TestCase("{\"a\": \"cave_density\", \"b\": \"terrain_density\", \"op\": \"min\"}", "outside")]
+        [TestCase("{\"a\": \"cave_density\", \"b\": {\"a\": \"caverns\", \"b\": \"terrain_density\", \"op\": \"mul\"}, \"op\": \"min\"}", "outside")]
+        public void CaveDensity_ReadsTheTerrainOnlyThroughTheCover(string node, string message){
+            string json = ShippedNoiseGraph.LoadJson();
+            const string output = "\"cave_density\": \"cave_density\"";
+            Assert.IsTrue(json.Contains(output));
+            json = json.Replace("\"nodes\": {", "\"nodes\": { \"cave_test\": " + node + ",").Replace(output, "\"cave_density\": \"cave_test\"");
+            GraphCompileResult r = GraphCompiler.Compile(json, "cover-test.json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            Assert.IsFalse(DensityTerrainGraph.TryCreate(graph, out _, out string error), "refused");
+            StringAssert.Contains(message, error);
+        }
+
+        /// <summary>Without a cave_cover output, or with one of another shape, a cave_density that reads the terrain marker is refused.</summary>
+        [TestCase("\"cave_cover\": \"cave_cover\",", "", "only through")]
+        [TestCase("\"cave_cover\": \"cave_cover\",", "\"cave_cover\": \"cave_cover_depth\",", "max(depth, guard)")]
+        [TestCase("\"cave_cover\": \"cave_cover\",", "\"cave_cover\": \"cave_cover_flat\",", "max(depth, guard)")]
+        public void CaveCover_MustHaveTheGuardShape(string from, string to, string message){
+            string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
+            const string flat = "\"cave_cover_flat\": {\"a\": \"cave_cover_depth\", \"b\": {\"a\": \"y\", \"b\": 0.001, \"op\": \"mul\"}, \"op\": \"max\"},";
+            Assert.IsTrue(json.Contains(from));
+            json = json.Replace("\"nodes\": {", "\"nodes\": { " + flat).Replace(from, to);
+            GraphCompileResult r = GraphCompiler.Compile(json, "cover-shape.json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            Assert.IsFalse(DensityTerrainGraph.TryCreate(graph, out _, out string error), "refused");
+            StringAssert.Contains(message, error);
         }
 
         #endregion
