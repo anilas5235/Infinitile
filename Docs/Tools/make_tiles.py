@@ -713,6 +713,232 @@ for n, (ore, base, face) in ORES.items():
     tiles[f'deepslate_{n}'] = ore_on(ore, base, tiles['deepslate'], DEEP_FACE.get(n, face))
 
 
+# --- Strata (WorldGen v2 V6g batch 1, voxel session 2026-11-29) ----------------------------------------------------
+# Layered rocks seen as large walls in caves, canyons and cliffs, next to stone, grey stone, granite, marble, deep
+# slate, tuff, the terracottas, sandstone and rock salt. Owner picks from the review sheets (Docs/Tools/
+# voxel_review_sheet.py, batch v6g): Limestone L1, Gypsum G5 (round 2: the glassy selenite blades were rejected),
+# Laterite T1, PetrifiedWood P1, and twelve fossil voxels (round 3: the first fossil specks on one FossilLimestone
+# were too small; now two big and two medium fossils per host rock, never mixed on one voxel, simple flat shapes).
+def stone_in(hue, sat, val, calm):
+    """The Kenney stone tile in one colour, its squares' contrast scaled by `calm`."""
+    return spread_tones(recolour(load('stone'), ALL, hue, sat_abs=sat, val=val), calm)
+
+
+# Limestone (L1): warm pale cream-grey, the stone squares calmed to .6, ten small dark pores.
+_limestone = stone_in(44, .12, 1.20, .60)
+tiles['limestone'] = speckle(_limestone, 211, 10, [tone(_limestone, .80), tone(_limestone, .848)], 2.6, 3.8, (5, 6), True)
+# Gypsum (G5, "chicken-wire" nodular gypsum): near-white stone with six soft grey rounded nodules a few percent darker.
+_gypsum = stone_in(36, .04, 1.36, .45)
+tiles['gypsum'] = inner_shapes(_gypsum, 263, 6, 9, 14, [tone(_gypsum, .90), tone(_gypsum, .93)], (7, 9), (.8, 1.0))
+# Laterite (T1): rust red-brown with twelve dark round iron nodules.
+_laterite = stone_in(12, .58, .78, .80)
+tiles['laterite'] = speckle(_laterite, 233, 12, [(66, 34, 26, 255), (88, 44, 30, 255)], 3.0, 4.8, (7, 8), True)
+# Petrified wood (P1): the one strata rock on the Kenney trunk, cool stone grey with four rust patches; its top keeps
+# the trunk rings in pale grey (a log turned to stone, away from the grey-brown acacia log).
+tiles['petrified_wood_side'] = inner_shapes(spread_tones(recolour(load('trunk_side'), ALL, 210, sat_abs=.05, val=.86), .9),
+                                            251, 4, 6, 10, [(150, 92, 60, 255), (128, 80, 56, 255)], (4, 6), (.7, 1.0))
+tiles['petrified_wood_top'] = recolour(load('trunk_top'), ALL, 30, sat_abs=.12, val=.95)
+# Chalk (CE, spec v1.18: the Ocean stack, marine clay over chalk, and the old-sea province): a soft white sediment, so
+# the SandStone layering in chalk white; the layering sets it apart from the other whites (calcite, gypsum, marble,
+# white terracotta). The flint nodules of real chalk cliffs were tried and dropped (owner: keep it simple).
+tiles['chalk_top'], tiles['chalk'] = sandstone((236, 234, 224), seed=9, h=9)
+# Kaolin (KE, the Jungle stack under the laterite): the clay (dirt) tile in a rose-white, with five soft pink and ochre
+# iron stains spread evenly (the mottled zone under laterite); the rose base sets it apart from the other whites.
+_kaolin = spread_tones(recolour(load('dirt'), ALL, 14, sat_abs=.10, val=1.38), .75)
+_kaolin = speckle(_kaolin, 317, 8, [tone(_kaolin, .93), tone(_kaolin, .96)], 4, 7, (6, 8), True)
+_kaolin_mean = _kaolin.convert('RGB').resize((1, 1), Image.BOX).getpixel((0, 0))
+tiles['kaolin'] = speckle(_kaolin, 523, 5, [tuple(round(m + (c - m) * .70) for m, c in zip(_kaolin_mean, col)) + (255,)
+                                            for col in ((230, 184, 170), (232, 206, 156))], 11, 15, (7, 9), True)
+
+
+class FossilPen:
+    """Flat fossil shapes drawn at 4x around a centre, turned by `rot`, then box-filtered back (Kenney flat style).
+    poly() with a shadow colour first lays the shape 2 px down-right in it, like the Kenney ores' shaded side."""
+    SS = 4
+
+    def __init__(self, base):
+        self.n = base.width
+        self.img = base.convert('RGBA').resize((self.n * self.SS, self.n * self.SS), Image.NEAREST)
+        self.d = ImageDraw.Draw(self.img)
+
+    def at(self, cx, cy, rot=0.0):
+        self.cx, self.cy, self.c, self.s = cx, cy, math.cos(rot), math.sin(rot); return self
+
+    def p(self, x, y):
+        return ((self.cx + x * self.c - y * self.s) * self.SS, (self.cy + x * self.s + y * self.c) * self.SS)
+
+    def poly(self, pts, col, shadow=None):
+        if shadow: self.d.polygon([(a + 2.0 * self.SS, b + 2.0 * self.SS) for a, b in (self.p(*q) for q in pts)], fill=shadow)
+        self.d.polygon([self.p(*q) for q in pts], fill=col)
+
+    def ellipse_pts(self, ex, ey, rx, ry, k=40, a0=0, a1=math.tau):
+        return [(ex + rx * math.cos(a0 + (a1 - a0) * j / k), ey + ry * math.sin(a0 + (a1 - a0) * j / k)) for j in range(k + 1)]
+
+    def line(self, pts, col, w):
+        self.d.line([self.p(*q) for q in pts], fill=col, width=max(1, int(w * self.SS)), joint='curve')
+
+    def done(self):
+        return self.img.resize((self.n, self.n), Image.BOX)
+
+
+FW = 2.6  # groove width in px
+
+
+def _circ(pen, x, y, rx, ry=None, k=40):
+    return pen.ellipse_pts(x, y, rx, rx if ry is None else ry, k)
+
+
+# The shapes, in local px around (0, 0), R = their size; L = fossil colour, D = grooves, S = shaded side.
+def f_ammonite(pen, R, L, D, S):
+    pen.poly(_circ(pen, 0, 0, R), L, S); pen.line(_circ(pen, 0, 0, R), D, FW)
+    pen.line([(R * (0.95 - 0.80 * t) * math.cos(t * 2.2 * math.tau), R * (0.95 - 0.80 * t) * math.sin(t * 2.2 * math.tau))
+              for t in [i / 150 for i in range(151)]], D, FW)
+    for j in range(10):  # ribs on the outer whorl
+        a = j * math.tau / 10; pen.line([(R * .66 * math.cos(a), R * .66 * math.sin(a)), (R * .94 * math.cos(a), R * .94 * math.sin(a))], D, 1.8)
+
+
+def f_trilobite(pen, R, L, D, S):
+    w, h = R * .68, R
+    body = _circ(pen, 0, 0, w, h); pen.poly(body, L, S); pen.line(body, D, FW)
+    pen.line(pen.ellipse_pts(0, -h * .40, w * .98, h * .30, 20, 0, math.pi), D, FW)  # head shield
+    for sx in (-1, 1): pen.line([(sx * w * .28, -h * .40), (sx * w * .28, h * .78)], D, FW)  # axis lobe
+    for k in range(4):  # body segments
+        y = h * (.02 + .19 * k); ww = w * math.sqrt(max(0, 1 - (y / h) ** 2)) * .96; pen.line([(-ww, y), (ww, y)], D, 2.0)
+
+
+def f_brachiopod(pen, R, L, D, S):
+    fan = [(R * math.cos(-math.pi / 2 + 1.15 * (j / 12 - .5) * 2), R * .40 + R * math.sin(-math.pi / 2 + 1.15 * (j / 12 - .5) * 2)) for j in range(13)]
+    hinge = [(R * .30, R * .40), (0, R * .62), (-R * .30, R * .40)]
+    pen.poly(fan + hinge, L, S); pen.line(fan + hinge + [fan[0]], D, 2.0)
+    for j in (3, 6, 9): ex, ey = fan[j]; pen.line([(0, R * .52), (ex * .88, R * .52 + (ey - R * .52) * .88)], D, 1.8)
+
+
+def f_belemnite(pen, R, L, D, S):
+    """A belemnite guard: a long bullet, round at one end and pointed at the other, with a centre line."""
+    w = R * .20
+    pts = [(R * .85, 0), (R * .30, -w)] + [(-R * .70 + w * math.cos(a), w * math.sin(a)) for a in [-math.pi / 2 - j * math.pi / 12 for j in range(13)]] + [(R * .30, w)]
+    pen.poly(pts, L, S); pen.line(pts + [pts[0]], D, 2.0); pen.line([(-R * .62, 0), (R * .55, 0)], D, 1.6)
+
+
+def f_fern(pen, R, L, D, S):
+    """A fern frond as a dark carbon imprint: a curved stem with alternating leaflets shrinking towards the tip."""
+    stem = [(-R * .12 + R * .22 * math.sin(t * 1.3), R - 2 * R * t) for t in [i / 20 for i in range(21)]]
+    pen.line(stem, D, FW)
+    for i in range(2, 19, 3):
+        x, y = stem[i]; t = i / 20; size = R * (.55 - .38 * t)
+        for side in (-1, 1):
+            tip = (x + side * size, y - size * .40); mx, my = (x + tip[0]) / 2, (y + tip[1]) / 2
+            nx, ny = -(tip[1] - y), tip[0] - x; ln = math.hypot(nx, ny) or 1; wd = size * .26
+            pen.poly([(x, y), (mx + nx / ln * wd, my + ny / ln * wd), tip, (mx - nx / ln * wd, my - ny / ln * wd)], D)
+
+
+def f_fish(pen, R, L, D, S):
+    body = [(R * .78 * math.cos(a), R * .30 * math.sin(a) * (1 - .25 * math.cos(a))) for a in [j * math.tau / 36 for j in range(37)]]
+    tail = [(-R * .70, 0), (-R, -R * .30), (-R * .88, 0), (-R, R * .30)]
+    pen.poly(tail, L, S); pen.poly(body, L, S); pen.line(body, D, 2.0); pen.line(tail + [tail[0]], D, 2.0)
+    pen.line([(-R * .66, 0), (R * .44, 0)], D, 2.2)  # spine
+    for k in range(5):  # ribs
+        x = -R * .46 + k * R * .17; hh = R * .22 * math.sqrt(max(0, 1 - (x / (R * .78)) ** 2))
+        pen.line([(x + R * .05, -hh), (x, 0), (x + R * .05, hh)], D, 1.8)
+    pen.line([(R * .48, -R * .22), (R * .42, 0), (R * .48, R * .22)], D, 2.0)  # gill line
+    pen.poly(_circ(pen, R * .60, -R * .05, R * .05, k=10), D)
+
+
+def f_bone(pen, R, L, D, S):
+    sh = R * .17; ends = [(ex * R * .70, ey * R * .15) for ex in (-1, 1) for ey in (-1, 1)]
+    for shadow in (S, None):
+        pen.poly([(-R * .62, -sh), (R * .62, -sh), (R * .62, sh), (-R * .62, sh)], L, shadow)
+        for x, y in ends: pen.poly(_circ(pen, x, y, R * .21, k=16), L, shadow)
+
+
+def f_tooth(pen, R, L, D, S):
+    """A shark tooth: a flat triangle blade over a darker root."""
+    blade = [(-R * .50, R * .42), (0, -R * .85), (R * .50, R * .42)]
+    pen.poly([(-R * .55, R * .40), (R * .55, R * .40), (R * .40, R * .62), (-R * .40, R * .62)], D, S)
+    pen.poly(blade, L, S); pen.line(blade + [blade[0]], D, 1.8)
+
+
+def f_horn_coral(pen, R, L, D, S):
+    """A horn coral: a curved cone from a narrow tip to a wide cup, three growth rings."""
+    pl, pr, rings = [], [], []
+    for i in range(17):
+        t = i / 16; cx = -R * .55 + R * t + R * .25 * math.sin(t * math.pi); cy = R * .70 - R * 1.25 * t
+        wd = R * (.07 + .38 * t ** 1.2); a = math.atan2(-1.25, 1.0 + .25 * math.pi * math.cos(t * math.pi)) + math.pi / 2
+        l, r = (cx + wd * math.cos(a), cy + wd * math.sin(a)), (cx - wd * math.cos(a), cy - wd * math.sin(a))
+        pl.append(l); pr.append(r); rings.append((l, r))
+    pen.poly(pl + pr[::-1], L, S); pen.line(pl + pr[::-1] + [pl[0]], D, FW)
+    for i in (5, 9, 13): pen.line(list(rings[i]), D, 2.0)
+    (ax, ay), (bx, by) = rings[-1]; cx, cy = (ax + bx) / 2, (ay + by) / 2; rr = math.hypot(ax - bx, ay - by) / 2
+    cup = _circ(pen, cx, cy, rr, rr * .55, 28); pen.poly(cup, tuple(int(c * .90) for c in L[:3]) + (255,)); pen.line(cup, D, 2.0)
+
+
+def f_urchin(pen, R, L, D, S):
+    """A sea urchin seen from above: a round test with five petals."""
+    pen.poly(_circ(pen, 0, 0, R), L, S); pen.line(_circ(pen, 0, 0, R), D, FW)
+    for j in range(5):
+        a = -math.pi / 2 + j * math.tau / 5; ca, sa = math.cos(a), math.sin(a)
+        side = lambda t, s: (R * (.12 + .50 * t) * ca - s * sa * R * .16 * math.sin(math.pi * t), R * (.12 + .50 * t) * sa + s * ca * R * .16 * math.sin(math.pi * t))
+        pen.line([side(i / 10, 1) for i in range(11)] + [side(i / 10, -1) for i in range(10, -1, -1)], D, 2.0)
+
+
+def f_crinoid(pen, R, L, D, S):
+    """A piece of crinoid stem: a short column of stacked discs."""
+    w, h = R * .24, R * .60; box = [(-w, -h), (w, -h), (w, h), (-w, h)]
+    pen.poly(box, L, S); pen.line(box + [box[0]], D, 2.0)
+    for i in (1, 2, 3): y = -h + 2 * h * i / 4; pen.line([(-w, y), (w, y)], D, 1.8)
+
+
+def f_snail(pen, R, L, D, S):
+    """A high-spired snail: a cone of three whorls over a round mouth."""
+    out = [(0, -R * .85), (R * .42, R * .30), (R * .30, R * .62), (-R * .10, R * .70), (-R * .42, R * .40)]
+    pen.poly(out, L, S); pen.line(out + [out[0]], D, 2.0)
+    for y, x0, x1 in ((-R * .30, -R * .17, R * .22), (R * .12, -R * .32, R * .36)): pen.line([(x0, y + R * .08), (x1, y - R * .06)], D, 1.8)
+    pen.poly(_circ(pen, R * .12, R * .45, R * .16, R * .12, 12), D)
+
+
+def fossil_big(base, draw, seed, cl, R, rot=None):
+    """One big fossil near the tile centre."""
+    rnd = random.Random(seed); n = base.width
+    pen = FossilPen(base).at(n / 2 + rnd.uniform(-4, 4), n / 2 + rnd.uniform(-4, 4), rnd.uniform(-.5, .5) if rot is None else rot)
+    draw(pen, R, *cl); return pen.done()
+
+
+def fossil_medium(base, draw, seed, cl, count, R):
+    """`count` medium fossils of one kind, turned at random, kept inside the tile edges."""
+    rnd = random.Random(seed); n = base.width; pen = FossilPen(base)
+    for x, y in inside(rnd, n, [R] * count, pad=3):
+        pen.at(x, y, rnd.uniform(0, math.tau)); draw(pen, R, *cl)
+    return pen.done()
+
+
+def fossil_colours(base, light, dark, shadow=.86, sat=None):
+    """Fossil, groove and shaded-side colours from the host's mean colour (sat < 1: a paler, calcite-like fossil)."""
+    l = tone(base, light)
+    if sat is not None:
+        h, s_, v = colorsys.rgb_to_hsv(*(c / 255 for c in l[:3]))
+        l = tuple(round(c * 255) for c in colorsys.hsv_to_rgb(h, s_ * sat, v)) + (255,)
+    return l, tone(base, dark), tone(base, shadow)
+
+
+_lim, _sst, _st = tiles['limestone'], tiles['sandstone'], load('stone')
+_fl, _fs, _ft = fossil_colours(_lim, 1.10, .74), fossil_colours(_sst, 1.12, .70), fossil_colours(_st, 1.24, .74, .84, sat=.45)
+tiles['fossil_limestone_ammonite'] = fossil_big(_lim, f_ammonite, 1, _fl, 42)
+tiles['fossil_limestone_trilobite'] = fossil_big(_lim, f_trilobite, 2, _fl, 44)
+tiles['fossil_limestone_brachiopod'] = fossil_medium(_lim, f_brachiopod, 3, _fl, 3, 23)
+tiles['fossil_limestone_belemnite'] = fossil_medium(_lim, f_belemnite, 10, _fl, 3, 26)
+# Sandstone fossils on the sandstone side (its top stays the plain sandstone top): the fern a dark carbon imprint, bones
+# and teeth pale ivory.
+tiles['fossil_sandstone_fern'] = fossil_big(_sst, f_fern, 4, (tone(_sst, .74), tone(_sst, .62), tone(_sst, .86)), 46, rot=.55)
+tiles['fossil_sandstone_fish'] = fossil_big(_sst, f_fish, 5, _fs, 50, rot=-.2)
+tiles['fossil_sandstone_bone'] = fossil_medium(_sst, f_bone, 6, ((230, 214, 182, 255), tone(_sst, .70), tone(_sst, .84)), 3, 25)
+tiles['fossil_sandstone_tooth'] = fossil_medium(_sst, f_tooth, 11, ((214, 206, 190, 255), tone(_sst, .66), tone(_sst, .84)), 3, 23)
+# Stone fossils pale calcite grey on the blue-grey stone.
+tiles['fossil_stone_coral'] = fossil_big(_st, f_horn_coral, 7, _ft, 46, rot=0)
+tiles['fossil_stone_urchin'] = fossil_big(_st, f_urchin, 8, _ft, 38)
+tiles['fossil_stone_crinoid'] = fossil_medium(_st, f_crinoid, 9, _ft, 3, 28)
+tiles['fossil_stone_snail'] = fossil_medium(_st, f_snail, 12, _ft, 3, 22)
+
+
 # --- Leaves (opaque and cutout) and trunks -------------------------------------------------------------------------
 LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06)}
 for n, (h, s, v) in LEAVES.items():

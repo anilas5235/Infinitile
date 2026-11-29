@@ -33,18 +33,29 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>Number of veins of <paramref name="rule" /> in cell <paramref name="cell" />: the whole part of VeinsPerCell, plus one with its fraction.</summary>
         public static int Count(int3 cell, int rule, in OreRuleDef def, in WorldGenConfig cfg){
+            return Count(CellHash(cell, cfg), rule, def);
+        }
+
+        /// <summary><see cref="Count(int3, int, in OreRuleDef, in WorldGenConfig)" /> from the cell's <see cref="CellHash" />, computed once for every rule.</summary>
+        public static int Count(uint cellHash, int rule, in OreRuleDef def){
             float whole = math.floor(def.VeinsPerCell);
-            float roll = Hash.Hash01(rule, 0, CellHash(cell, cfg), HashSalts.OreCount);
+            float roll = Hash.Hash01(rule, 0, cellHash, HashSalts.OreCount);
             return (int)whole + (roll < def.VeinsPerCell - whole ? 1 : 0);
         }
 
-        private static uint CellHash(int3 cell, in WorldGenConfig cfg){
+        /// <summary>The hash of an ore cell that <see cref="Count(uint, int, in OreRuleDef)" /> and <see cref="Begin(uint, int3, int, int, in OreRuleDef)" /> roll from.</summary>
+        public static uint CellHash(int3 cell, in WorldGenConfig cfg){
             return Hash.Hash32(cell.x, cell.y, cell.z, cfg.Seed, HashSalts.OreCell);
         }
 
         /// <summary>Vein <paramref name="index" /> of <paramref name="rule" /> in cell <paramref name="cell" />.</summary>
         public static OreVein Begin(int3 cell, int rule, int index, in OreRuleDef def, in WorldGenConfig cfg){
-            uint hash = Hash.Hash32(rule, index, CellHash(cell, cfg), HashSalts.OreVein);
+            return Begin(CellHash(cell, cfg), cell, rule, index, def);
+        }
+
+        /// <summary><see cref="Begin(int3, int, int, in OreRuleDef, in WorldGenConfig)" /> from the cell's <see cref="CellHash" />.</summary>
+        public static OreVein Begin(uint cellHash, int3 cell, int rule, int index, in OreRuleDef def){
+            uint hash = Hash.Hash32(rule, index, cellHash, HashSalts.OreVein);
             int3 offset = new((int)(Roll(hash, RollSeedX) % CellSize), (int)(Roll(hash, RollSeedY) % CellSize),
                 (int)(Roll(hash, RollSeedZ) % CellSize));
             int span = def.VeinSize.y - def.VeinSize.x + 1;
@@ -128,6 +139,27 @@ namespace Engine.Scripts.WorldGen.Caves{
             byte kind = v < hostClass.Length ? hostClass[v] : (byte)0;
             if (kind == 0) return 0;
             return kind == CaveConfig.DeepRockHost && def.Hosts == OreHosts.Rock && def.DeepOre != 0 ? def.DeepOre : def.Ore;
+        }
+
+        /// <summary><see cref="OreFor(ushort, in OreRuleDef, in NativeArray{byte})" /> on the host classes' memory (<paramref name="length" /> entries).</summary>
+        public static unsafe ushort OreFor(ushort v, in OreRuleDef def, byte* hostClass, int length){
+            if (def.Hosts == OreHosts.Host) return v == def.Host ? def.Ore : (ushort)0;
+            byte kind = v < length ? hostClass[v] : (byte)0;
+            if (kind == 0) return 0;
+            return kind == CaveConfig.DeepRockHost && def.Hosts == OreHosts.Rock && def.DeepOre != 0 ? def.DeepOre : def.Ore;
+        }
+
+        /// <summary>
+        ///     The rule leaves its own ores as they are: a voxel it turned into ore turns into the same ore (or nothing) when
+        ///     a later sphere or vein of the rule passes it again. Then the rule's result does not depend on how often or in
+        ///     which order its spheres pass a voxel.
+        /// </summary>
+        public static bool KeepsItsOres(in OreRuleDef def, in NativeArray<byte> hostClass){
+            ushort again = OreFor(def.Ore, def, hostClass);
+            if (again != 0 && again != def.Ore) return false;
+            if (def.Hosts != OreHosts.Rock || def.DeepOre == 0) return true;
+            again = OreFor(def.DeepOre, def, hostClass);
+            return again == 0 || again == def.DeepOre;
         }
 
         private static float Roll01(uint hash, int roll){
