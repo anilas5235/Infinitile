@@ -125,8 +125,8 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     from the origin, each with a point offset of 1…2, give u = Σ 1 / √(d² + offset) plus a ±0.05 shell noise
         ///     per point; from the outside in, u passes the outer shell (basalt), the middle shell (calcite), the crystal
         ///     shell and the hollow. Most geodes are cracked: three crack points on one side open the shells where their
-        ///     own sum is high. A geode replaces only rock (a host class); a hollow voxel next to water stays crystal, so
-        ///     no water wall opens. Runs after the large veins, before the deposits and ores.
+        ///     own sum is high. A geode replaces only rock (a host class); a hollow voxel next to water or lava stays crystal,
+        ///     so no fluid wall opens (lava fills carved voxels up to y 10, DEC-288, and the geodes reach down there). Runs after the large veins, before the deposits and ores.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void PlaceGeodes(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
@@ -209,7 +209,10 @@ namespace Engine.Scripts.Jobs.Chunk{
                         hollow = crack >= crackSize;
                     }
 
-                    if (hollow) put = NextTo(vox, new int3(wx - origin.x, y, wz - origin.z), i, cfg.WaterVoxel) ? crystal : (ushort)0;
+                    if (hollow){
+                        int3 l = new(wx - origin.x, y, wz - origin.z);
+                        put = NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel) ? crystal : (ushort)0;
+                    }
                     else if (u >= inner) put = crystal;
                     else if (u >= middle) put = c.GeodeMiddle;
                     else put = c.GeodeOuter;

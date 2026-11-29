@@ -211,12 +211,14 @@ namespace Engine.Tests.Performance{
         [Performance]
         public void DensityChunkJob_Run_Game_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values] GameCaves part){
             GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            // An empty ore list, not default: the job safety check refuses an unassigned container.
+            using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
             switch (part){
                 case GameCaves.None:
                     config.WorldGen.Caves.Enabled = false;
                     break;
                 case GameCaves.WithoutOres:
-                    config.WorldGen.Caves.Ores = default;
+                    config.WorldGen.Caves.Ores = noOres;
                     config.WorldGen.Caves.LargeVeins = false;
                     config.WorldGen.Caves.Geodes = false;
                     config.WorldGen.Caves.ObsidianVoxel = 0;

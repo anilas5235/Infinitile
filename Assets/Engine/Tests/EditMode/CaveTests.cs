@@ -778,7 +778,9 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void LavaPockets_HoldLavaUnderAnAirGap(){
             // Inside the lava mask, pockets carve the low band whether or not a cave reaches them: lava up to LavaLevel
-            // with air above it, so some columns hold lava at LavaLevel under air.
+            // with air above it, so some columns hold lava at LavaLevel under air. The v1 lava level 5 lies inside the
+            // band; the shipped level 10 (DEC-288) is the band's top and would fill the band with lava in every column.
+            _settings.Caves.LavaLevel = 5;
             _config = Build();
             WorldGenConfig cfg = _config.WorldGen;
             ref readonly CaveConfig c = ref cfg.Caves;
