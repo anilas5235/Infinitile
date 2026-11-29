@@ -1,0 +1,143 @@
+---
+name: unity-tests
+description: Load before you run, wait for or judge Unity tests in this project. That covers EditMode and PlayMode runs through `unity cmd test run`, picking the right test tier for a PR, reading TestResults.xml and Editor.log, known noise such as "Found N leak(s)" and Burst-off failures, and coverage runs in batch mode. Also load it when a test run hangs the pipeline, reports 0 tests or reports the previous run.
+---
+
+# Running the tests
+
+You need an open Editor on your worktree and an Editor slot (`editor-queue-timing`). Read `unity-cli` first for
+the forbidden commands and the restart recipe. Timing runs (benchmarks, the `Performance` assembly, frame-time
+recordings) are not tests in this sense: they follow `editor-queue-timing` and need the owner's go every time.
+
+## Order of work
+
+edit → recompile → plain EditMode → PlayMode → explicit/full tier → play-test and screenshots.
+
+Hangs and crashes then hit as late as possible. Run PlayMode tests in an Editor that has not just held a manual
+Play session. A Play-mode capture session right before a PlayMode test run was the crash trigger on 2026-11-14,
+before the `Allocator.Persistent` fix.
+
+## Tiers
+
+> **Pending:** the [Trim the test tiers](#local_16926cf7-9284-4332-a8ac-610d96f45daa) session is changing the
+> tiers (plan: a **PR** tier of about 7 min, a **Full** tier with a new `Gate` category, `LegacyV1` deleted).
+> Until that PR is merged, this table describes master. Update only this table and the category list when it
+> lands.
+
+| Tier | When | Command (run from your worktree) | Size, time (2026-11-29) |
+|---|---|---|---|
+| Plain EditMode | while iterating, and in every PR | `unity cmd test run --mode editor --filter Engine.Tests.EditMode --timeout 1800` | 801 tests, 260 s |
+| PlayMode | before every PR; required when the renderer, scheduler, HUD, player or world streaming changed | `unity cmd test run --mode playmode --async-tests true --timeout 3000`, then poll (below) | 80 tests, 289 s |
+| Explicit EditMode | last Editor step before the PR | `unity cmd test run --mode editor --filter Engine.Tests.EditMode --include-explicit true --timeout 1800` | 1234 tests (re-runs the 801), 881 s; plan a restart after it |
+| One category | reports, slow tests on request | `… --filter-type Category --filter Report --include-explicit true` | – |
+| Performance | timing only, owner's go first | `unity cmd test run --mode editor --filter Engine.Tests.Performance` | 149 tests, 293 s |
+
+Categories today (`Assets/Engine/Tests/EditMode/TestTiers.cs`): `Slow` (5 s or more per method, explicit),
+`Report` (prints values, asserts nothing, explicit, on request) and `LegacyV1` (old generator, explicit, on
+request). The Editor's runner cannot exclude a category, so slow tests are both `[Explicit]` and categorised.
+
+Filter rules: `--filter` is a case-insensitive partial match on the test name. It does not take `a|b`, so run two
+commands. The name filter `Engine.Tests.EditMode` leaves out the benchmarks. The assembly filter type has looked
+ignored. Flora tests run with caves off (DEC-72).
+
+## Running and waiting
+
+- **Never run a long suite as a blocking foreground call.** Start the command in a background shell
+  (`run_in_background`) and wait for its notification. Do not poll by sending other commands to the Editor
+  meanwhile: any unknown command logs an error, and that fails the running test.
+- **EditMode** (`--mode editor`) is synchronous. The command returns when the run ends and prints
+  `N/M passed, … in Ns`. Editor.log shows `[TestResultCollector] Run finished: N total` too. "Run started: 966"
+  is the whole tree, not the filtered count.
+- **PlayMode** must be async: `--mode playmode --async-tests true`. A synchronous PlayMode run is refused or
+  reports 0/0. `--detach` ran 0 PlayMode tests with 0.8.0. Then poll:
+  ```bash
+  sleep 15
+  while unity cmd test status --detail summary 2>&1 | grep -q running; do sleep 15; done
+  ```
+  `test status` keeps showing the **previous** run until the new one has started. Trust it only after you have
+  seen "running", and until then do not read TestResults.xml either. The state is also in
+  `Temp/pipeline_test_status.json`.
+- **Runs over about 300 s hang the pipeline.** The pipeline cancels its own wait ("Test execution timed out,
+  cancelling…", later "Ignoring RunFinished from cancelled run"). The run itself finishes green into
+  TestResults.xml, but afterwards every main-thread command times out until a restart. A larger `--timeout` has
+  not reliably prevented this. Run the explicit tier as the last Editor step, then restart (`unity-cli`). Or split
+  it into runs under 300 s, for example by category.
+- `--include-explicit true` and `--async-tests true` are the 1.0.0 spellings. 0.8.0 used `--include_explicit` and
+  `--async_tests` with `run_tests`, and those names are gone.
+
+## Reading the results
+
+Read every result from `TestResults.xml`. Do not trust `test status` alone, a log line alone, or "Ignoring
+RunFinished from cancelled run", which also appears for runs that completed.
+
+```bash
+R="$USERPROFILE/AppData/LocalLow/anilas5235/Infinitile/TestResults.xml"
+cp "$R" "<scratchpad>/editmode.xml"     # copy at once: the next run overwrites it
+PYTHONIOENCODING=utf-8 python -c "
+import re; t=open(r'<scratchpad>/editmode.xml',encoding='utf-8').read()
+m=re.search(r'<test-run [^>]*',t).group(0)
+print(' '.join(re.findall(r'(?:total|passed|failed|skipped|start-time|duration)=\"[^\"]*\"',m)))
+for f in re.finditer(r'<test-case [^>]*fullname=\"([^\"]*)\"[^>]*result=\"Failed\".*?<message><!\[CDATA\[(.*?)\]\]>',t,re.S): print('FAIL',f.group(1),'|',f.group(2)[:300])"
+```
+
+- The file holds only the latest run, and with two Editors open both write the same file. Copy it right after
+  your run, and check `start-time` and `total` against your run before you report it.
+- Report counts as total / passed / failed / skipped, with the duration and the head commit, in the PR body.
+- After the run, grep Editor.log for `Burst error`, `error CS` and `Crash!!!`. Filter token lines (`unity-cli`).
+- Undo the churn a test run leaves in the worktree before you commit: `git checkout -- ProjectSettings/`. See
+  `pr-workflow` for the full list.
+
+## Known noise (not a failure of your change)
+
+| What you see | Why | What to do |
+|---|---|---|
+| `Found N leak(s) from callstack` after PlayMode | `LeakDetectionSetup` switches tracking off before the world frees its memory, so everything still alive is reported | Ignore it. To check for a real leak, comment out the restore line in `Assets/Engine/Tests/PlayMode/LeakDetectionSetup.cs` (do not commit), run the fixture, force a reload and expect 0 reports |
+| Leak reports printed at "Begin MonoManager ReloadAssembly" | They belong to the previous domain | Ignore them |
+| `Move called on inactive controller` | A teleport or capture script disabled the CharacterController | Ignore it in captures. A test that logs it fails |
+| `PipelineThroughputTests` frame count over its limit (887 > 860) | A second Editor or heavy CPU work ran at the same time | Re-run alone before you call it a regression |
+| One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
+| Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |
+| `Performance` fixtures: HostClass deallocated in `BenchmarkFixtures.UseShippedCaves` | Bug on master since #94, fix in the P6 PR | Note it, do not chase it |
+
+Expected failures with **Burst off** (coverage, the Burst-off check): 14 noise-graph tests (Mono float bits move
+`GraphCodeHash`, so the shipped generated code no longer matches), `DataImporterTests.ShippedWorldGenSettings_*`
+over their 180 s timeout (10–14 min each), and the PlayMode timing gates. A failure is Burst-only when it fails
+with Burst on and passes with Burst off. That points to stale Burst or a Burst-only bug, not to the logic.
+
+## Ad-hoc checks
+
+Anything that loops over the world goes into an EditMode test that prints with `TestContext.WriteLine`. Run it
+with a name filter. `unity cmd eval` has a 5 s main-thread limit, and file evals are forbidden (`unity-cli`). Mark
+a test like that `[Explicit]` plus `[Category(TestTiers.Report)]` if it stays in the repo.
+
+To find an allocation behind `AllocationTests.EngineStep_DoesNotAllocateDuringFlight`, use the profiler
+`Recorder.Get("GC.Alloc")`: `FilterToCurrentThread()`, `enabled = true`, run the call, `enabled = false`,
+`CollectFromAllThreads()`, then read `sampleBlockCount`. `GC.GetAllocatedBytesForCurrentThread()` always reads 0
+under this Editor's Mono. Build log strings only after the probe ends.
+
+For memory peaks, a background PowerShell loop over `Get-Process Unity` can write `PrivateMemorySize64` per second
+to a CSV during a run. Line the peak up with the test start times in TestResults.xml. Private bytes is the number
+to watch.
+
+## Coverage (batch mode, owner pick (b) of 2026-11-29)
+
+A coverage run needs a worktree **with no Editor open on it** and takes hours, so book it as an Editor slot. Use
+command-line flags only, never Editor prefs and never eval files:
+
+```
+"C:\Program Files\Unity\Hub\Editor\6000.3.28f1\Editor\Unity.exe" -batchmode -projectPath "<wt>" -runTests
+  -testPlatform EditMode|PlayMode -testResults "<out>.xml" -logFile "<out>.log"
+  -debugCodeOptimization --burst-disable-compilation -enableCodeCoverage -coverageResultsPath "<wt>\CodeCoverage"
+  -coverageOptions "generateHtmlReport;generateAdditionalMetrics;dontClear;assemblyFilters:+Assembly-CSharp,+Engine.Editor,+Engine.Runtime"
+  -testFilter "<regex>"
+```
+
+- A `-testFilter` regex that starts with `!` leaves those tests out. Leave out the heavy generation and timing
+  fixtures (24 on 2026-11-29). The list is in the coordinator notes `overnight-2026-11-29/coverage-2026-11-29.md`.
+- Coverage is written only when a run ends, so a killed run loses its data. Split the work into several capped
+  runs. With `dontClear` they add up, and each run rebuilds `Report/Summary.md`. The script is
+  `overnight-2026-11-29/night-runner/cov-run.ps1` (`-Name -Platform -Filter -CapMinutes`).
+- The last result is 68.0 % of lines (Engine.Runtime 78.8 %, Assembly-CSharp 70.5 %, Engine.Editor 12.4 %),
+  1 h 44 min. A full Burst-off EditMode run is no longer practical (fixture 11 of 76 after 2 h 46 min).
+- Headless `unity test --mode PlayMode` in batch mode crashed twice in `DomainUnloadAutoFree` (2026-10-25, before
+  the fix). Coverage PlayMode passes ran without that on 2026-11-29.
