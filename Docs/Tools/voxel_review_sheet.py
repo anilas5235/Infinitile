@@ -172,8 +172,10 @@ def geode_sheet():
 # --- Sections for the V6g strata batch (voxel session, 2026-11-29) --------------------------------------------------
 # The strata are seen as large walls in caves, canyons and cliffs (DEC-312), next to Stone, StoneGrey, Granite, Marble,
 # DeepSlate, Tuff, the terracottas, SandStone and RockSalt. PICK maps each new voxel to its tile (the shipped names;
-# --pick swaps them for candidates while the owner chooses). Owner picks: L1, G5 (round 2), T1, P1; fossils round 3.
-PICK = {'limestone': 'limestone', 'gypsum': 'gypsum', 'laterite': 'laterite', 'petrified': 'petrified_wood_side'}
+# --pick swaps them for candidates while the owner chooses). Owner picks: L1, G5 (round 2), T1, P1; fossils round 3; chalk CE
+# (round 2, no flint) and kaolin KE (round 3), the two strata spec v1.18 left to this PR.
+PICK = {'limestone': 'limestone', 'gypsum': 'gypsum', 'laterite': 'laterite', 'petrified': 'petrified_wood_side',
+        'chalk': 'chalk', 'kaolin': 'kaolin'}
 FOSSILS = {h: [f'fossil_{h}_{k}' for k in ks] for h, ks in (('limestone', ('ammonite', 'trilobite', 'brachiopod', 'belemnite')),
                                                            ('sandstone', ('fern', 'fish', 'bone', 'tooth')),
                                                            ('stone', ('coral', 'urchin', 'crinoid', 'snail')))}
@@ -219,7 +221,7 @@ def candidates_sheet():
 
 def neighbour_sheet(options):
     """Every candidate as a 2-block layer in each neighbour rock, at 16 px (~60 blocks), day and cave light."""
-    rows = options or [PICK[k] for k in ('limestone', 'gypsum', 'laterite', 'petrified')] + [FOSSILS['limestone'][0]]
+    rows = options or [PICK[k] for k in ('limestone', 'gypsum', 'laterite', 'petrified', 'chalk', 'kaolin')] + [FOSSILS['limestone'][0]]
     s = Sheet('V6g strata as a 2-block layer in each neighbour, 16 px per block (~60 blocks away); left day, right cave '
               'light x0.45. Columns: ' + ', '.join(NEIGHBOURS), 2230)
     for new in rows:
@@ -290,8 +292,8 @@ def stacks():
     out.append(('Desert', g, 'sand, sandstone stack with\nGypsum seams + a RockSalt\nbed, then Stone; fossils'))
     # Jungle: laterite 4-10 under the soil, a kaolin lens, then Stone with a limestone bed (old-sea province).
     g, land = strata_wall([(La, 7), ('stone', 6), (L, 8), ('stone', 30)], surface=3, tilt=.05, seed=11)
-    _fill_top(g, land, [(GRASS, 1), ('dirt', 2)]); _blobs(g, 'terracotta_white', La, 2, 5, 12); _blobs(g, F, L, 6, 1, 13)
-    out.append(('Jungle (old sea)', g, 'soil, Laterite 4-10 with a\nkaolin lens (TerracottaWhite),\nStone, Limestone bed with\nlimestone fossils'))
+    _fill_top(g, land, [(GRASS, 1), ('dirt', 2)]); _blobs(g, PICK['kaolin'], La, 2, 5, 12); _blobs(g, F, L, 6, 1, 13)
+    out.append(('Jungle (old sea)', g, 'soil, Laterite 4-10 with a\nkaolin lens (Kaolin),\nStone, Limestone bed with\nlimestone fossils'))
     # Savanna: a thin laterite crust, then Stone with granite lenses.
     g, land = strata_wall([(La, 3), ('stone', 40)], surface=2, tilt=.02, seed=17)
     _fill_top(g, land, [(GRASS, 1), ('dirt', 1)]); _blobs(g, 'granite', 'stone', 6, 4, 18)
@@ -305,6 +307,10 @@ def stacks():
                            ('marble', 2), ('stone', 30)], surface=1, tilt=.18, fold=4, fold_len=36, seed=23)
     _fill_top(g, land, [('snow', 1)])
     out.append(('Mountain (folded)', g, 'StoneGrey / Stone folded\n(Q4 a), a Limestone layer\n(old sea), marble'))
+    # Ocean (spec v1.18): marine clay over chalk, then Stone; a limestone bed below in the old-sea province.
+    g, land = strata_wall([('clay_grey', 5), (PICK['chalk'], 10), ('stone', 4), (L, 5), ('stone', 30)], surface=2, tilt=.03, seed=31)
+    _fill_top(g, land, [('sand', 2)]); _blobs(g, F, L, 4, 1, 32)
+    out.append(('Ocean (old sea)', g, 'sand floor, marine Clay over\nChalk, Stone, Limestone bed\nwith limestone fossils'))
     return out
 
 
@@ -318,7 +324,7 @@ def walls_sheet():
 
 def strata_family():
     names = ['stone', 'greystone', PICK['limestone'], FOSSILS['limestone'][0], 'calcite', 'diorite', 'marble', PICK['gypsum'],
-             'rock_salt', 'terracotta_white', 'sandstone', PICK['laterite'], 'terracotta_brown', 'sandstone_red',
+             'rock_salt', PICK['chalk'], PICK['kaolin'], 'terracotta_white', 'sandstone', PICK['laterite'], 'terracotta_brown', 'sandstone_red',
              PICK['petrified'], 'trunk_acacia_side', 'tuff', 'deepslate']
     s = Sheet('Rock family with the strata (52, 26, 13 px, 26 px cave light): ' + ', '.join(names), 1950)
     spaced = [[c for n in names for c in (n, None)]]

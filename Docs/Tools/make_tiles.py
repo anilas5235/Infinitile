@@ -707,6 +707,17 @@ tiles['laterite'] = speckle(_laterite, 233, 12, [(66, 34, 26, 255), (88, 44, 30,
 tiles['petrified_wood_side'] = inner_shapes(spread_tones(recolour(load('trunk_side'), ALL, 210, sat_abs=.05, val=.86), .9),
                                             251, 4, 6, 10, [(150, 92, 60, 255), (128, 80, 56, 255)], (4, 6), (.7, 1.0))
 tiles['petrified_wood_top'] = recolour(load('trunk_top'), ALL, 30, sat_abs=.12, val=.95)
+# Chalk (CE, spec v1.18: the Ocean stack, marine clay over chalk, and the old-sea province): a soft white sediment, so
+# the SandStone layering in chalk white; the layering sets it apart from the other whites (calcite, gypsum, marble,
+# white terracotta). The flint nodules of real chalk cliffs were tried and dropped (owner: keep it simple).
+tiles['chalk_top'], tiles['chalk'] = sandstone((236, 234, 224), seed=9, h=9)
+# Kaolin (KE, the Jungle stack under the laterite): the clay (dirt) tile in a rose-white, with five soft pink and ochre
+# iron stains spread evenly (the mottled zone under laterite); the rose base sets it apart from the other whites.
+_kaolin = spread_tones(recolour(load('dirt'), ALL, 14, sat_abs=.10, val=1.38), .75)
+_kaolin = speckle(_kaolin, 317, 8, [tone(_kaolin, .93), tone(_kaolin, .96)], 4, 7, (6, 8), True)
+_kaolin_mean = _kaolin.convert('RGB').resize((1, 1), Image.BOX).getpixel((0, 0))
+tiles['kaolin'] = speckle(_kaolin, 523, 5, [tuple(round(m + (c - m) * .70) for m, c in zip(_kaolin_mean, col)) + (255,)
+                                            for col in ((230, 184, 170), (232, 206, 156))], 11, 15, (7, 9), True)
 
 
 class FossilPen:
