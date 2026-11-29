@@ -98,7 +98,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("cave_mixed")]
         public void CavePass_EqualsTheFullLattice_WithMarkerTerms(string output){
             const string whole = "\"tunnels_whole\": { \"op\": \"interpolated\", \"cellHeight\": 8, \"in\": { \"op\": \"sub\", \"a\": { \"op\": \"max\", " +
-                                 "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_b\" } } }, \"b\": 0.182 } },";
+                                 "\"a\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_narrow_a\" } }, \"b\": { \"op\": \"abs\", \"in\": { \"op\": \"fbm\", \"noise\": \"tunnel_narrow_b\" } } }, \"b\": 0.182 } },";
             const string mixed = "\"cave_mixed\": { \"op\": \"min\", \"a\": \"caverns\", \"b\": \"tunnels_whole\" },";
             string json = ShippedNoiseGraph.LoadJson();
             Assert.IsTrue(json.Contains("\"cave_density\": \"cave_density\""), "the shipped graph outputs its cave_density node");
@@ -560,22 +560,25 @@ namespace Engine.Tests.EditMode{
         #region Graph
 
         /// <summary>
-        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns on cells 4 high (the lava pockets went, DEC-288), the
-        ///     terrain on cells 8 high; tunnels and noodles are off until V6a2 step 2; no cave marker in the terrain. The
-        ///     terrain marker reaches the caves only through the density cover, whose guard the cave pass watches (AD-64).
+        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the entrance blob on cells 4 high (the lava
+        ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness on cells 8 high (O3, DEC-267);
+        ///     the noodles are off until a later term; no cave marker in the terrain. The terrain marker reaches the caves
+        ///     only through the density cover, whose guard the cave pass watches (AD-64). The terms are the blob, the narrow
+        ///     tunnels and the cover lerp, whose near operand is min(blob, narrow).
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4 }, heights,
-                "terrain 8, caverns 4, the entrance blob 4 (V6a2 step 2); the lava pockets went (DEC-288), tunnels and noodles are off until later terms");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8 }, heights,
+                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8 (V6a2 step 2); noodles are off until a later term");
             Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker (§10.13)");
             Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
             Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");
             Assert.AreEqual(1f, terrain.CoverGuardScale, "guard smoothstep over 1 block");
-            Assert.GreaterOrEqual(terrain.CoverTerm, 0, "the cover lerp (entrances to halls) is a term with its far operand watched");
+            Assert.AreEqual(3, terrain.TermInstructions.Length, "the terms: the entrance blob, the narrow tunnels and the cover lerp");
+            Assert.GreaterOrEqual(terrain.CoverTerm, 0, "the cover lerp (entrances to halls and wide tunnels) is a term with its far operand watched");
         }
 
         /// <summary>

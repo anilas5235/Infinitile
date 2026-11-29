@@ -211,13 +211,18 @@ namespace Engine.Scripts.WorldGen.Density{
                     terms.RemoveAt(t);
             if ((all & (1u << terrain.Marker)) != 0 && !ProveCover(graph, d, program, ref terrain, register, inputMask, instructionMask, argA, argB, out error))
                 return false;
-            // The cover's lerp term: lerp(near, far, cover) with near another term (the cover is in 0…1, AD-64).
+            // The cover's lerp term: lerp(near, far, cover) with near another term or a min of terms (the cover is in 0…1,
+            // AD-64). A min carves only where one of its operands carves, so near's terms then name the markers it needs.
+            List<int> near = new();
             if (terrain.CoverGuard >= 0)
                 for (int k = 0; k < terms.Count; k++){
                     int l = terms[k];
                     if (d.Instructions[program.InstructionStart + l].Op != GraphOp.Lerp || argA[l] != terrain.CoverInstruction || argC[l] < 0 ||
-                        !terms.Contains(argB[l]) || (instructionMask[argC[l]] & (1u << terrain.Marker)) != 0)
+                        argB[l] < 0 || (instructionMask[argC[l]] & (1u << terrain.Marker)) != 0)
                         continue;
+                    near.Clear();
+                    Split(argB[l], defA, defB, near);
+                    if (!near.TrueForAll(terms.Contains)) continue;
                     terrain.CoverTerm = k;
                     terrain.CoverFar = argC[l];
                     break;
