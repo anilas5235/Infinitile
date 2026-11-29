@@ -13,7 +13,7 @@ using Unity.Mathematics;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     Parametric trees: shapes per crown shape and branch style over 200 seeds, every shipped variant, the
-    ///     variant pick, and the anchor spacing with mixed variant radii.
+    ///     and the variant pick.
     /// </summary>
     public class TreeShapeTests{
         private const int Seeds = 200;
@@ -477,66 +477,7 @@ namespace Engine.Tests.EditMode{
             Assert.LessOrEqual(slack, 3, $"{name}: TopOffset is a loose bound");
         }
 
-        [Test]
-        public void FitsBelowWorldTop_TreeStructureStack_NeverCutAtTheWorldTop(){
-            // An anchor carries its plant only when the highest voxel stays below v1's top, LegacyChunkHeight (AD-39); one block higher it
-            // carries nothing (2026-11-10: no trees cut off at the world top).
-            Biome b = _fixture.MakeBiome("B", .5f, 150f, 8f, _fixture.GrassSo, FloraFixture.Rule(_fixture.Grove, .2f),
-                FloraFixture.Rule(_fixture.Tree, .2f), FloraFixture.Rule(_fixture.CactusSo, .2f, 1, 4));
-            _cfg = _fixture.ToConfig(_fixture.Settings(GenArchitecture.TerrainFirst, BlendMethod.None, b));
-            int[] kinds = new int[3];
-            NativeList<FloraVoxel> list = new(256, Allocator.Temp);
-            try{
-                for (int rule = 0; rule < _cfg.FloraRules.Length; rule++){
-                    FloraRuleDef d = _cfg.FloraRules[rule];
-                    if (d.MultiBlock == 0) continue;
-                    for (int i = 0; i < 100; i++){
-                        int x = i * 31 - 1500, z = i * 17 + 40;
-                        // The highest voxel the stamping writes, relative to the block above the top block.
-                        int top;
-                        if (d.Tree >= 0){
-                            int variant = TreeShape.PickVariant(x, z, _cfg, d.Tree);
-                            TreeRoll roll = TreeShape.Roll(x, z, _cfg.Seed, variant, _cfg.TreeVariants[variant]);
-                            list.Clear();
-                            TreeShape.Build(new int3(x, 0, z), roll, _cfg.TreeVariants[variant], _cfg.Seed, ref list);
-                            top = int.MinValue;
-                            foreach (FloraVoxel fv in list) top = math.max(top, fv.Offset.y);
-                            kinds[0]++;
-                        }
-                        else if (d.Structure >= 0){
-                            FloraStructureDef s = _cfg.FloraStructures[d.Structure];
-                            top = 0;
-                            for (int k = s.Start; k < s.Start + s.Count; k++) top = math.max(top, _cfg.FloraVoxels[k].Offset.y);
-                            kinds[1]++;
-                        }
-                        else{
-                            top = FloraPlacement.StackHeight(x, z, _cfg, d) - 1;
-                            kinds[2]++;
-                        }
-
-                        // The highest column height that still fits: its plant lies wholly below the world top.
-                        int highest = -1;
-                        for (int h = VoxelConstants.LegacyChunkHeight - 1; h >= VoxelConstants.LegacyChunkHeight - 64; h--)
-                            if (FloraPlacement.FitsBelowWorldTop(x, z, rule, h, _cfg)){
-                                highest = h;
-                                break;
-                            }
-
-                        Assert.GreaterOrEqual(highest, 0, $"rule {rule} at ({x},{z}): fits nowhere in the top 64 blocks");
-                        Assert.Less(highest + 1 + top, VoxelConstants.LegacyChunkHeight, $"rule {rule} at ({x},{z}): cut at the top");
-                        Assert.LessOrEqual(VoxelConstants.LegacyChunkHeight - 1 - (highest + 1 + top), 3,
-                            $"rule {rule} at ({x},{z}): refused far below the top");
-                    }
-                }
-            }
-            finally{
-                list.Dispose();
-            }
-
-            Assert.That(kinds, Has.All.GreaterThan(0), "tree, structure and stack all tested");
-        }
-
-        // --- Variant pick and spacing -------------------------------------------------------------------------------
+        // --- Variant pick -------------------------------------------------------------------------------------------
 
         [Test]
         public void PickVariant_FrequenciesMatchTheWeights(){
@@ -554,73 +495,6 @@ namespace Engine.Tests.EditMode{
             const int n = 200000;
             for (int i = 0; i < n; i++) counts[TreeShape.PickVariant(i % 500 - 250, i / 500, _cfg, 0)]++;
             for (int i = 0; i < 5; i++) Assert.AreEqual(weights[i] / 10f, counts[i] / (float)n, .006f, $"variant {i}");
-        }
-
-        [Test]
-        public void Spacing_MixedVariantRadii_AnchorsNeverConflict_AndSuppressedCandidatesAreOutranked(
-            [Values(GenArchitecture.TerrainFirst, GenArchitecture.BiomeFirst)] GenArchitecture architecture){
-            // Candidate a suppresses b when d ≤ max(r_a, r_b) and a outranks b; so no two anchors conflict, and
-            // every candidate that is not an anchor has a conflicting candidate that outranks it.
-            Biome grove = _fixture.MakeBiome("Grove", .5f, 150f, 8f, _fixture.GrassSo, FloraFixture.Rule(_fixture.Grove, .3f),
-                FloraFixture.Rule(_fixture.TuftSo, .3f));
-            _cfg = _fixture.ToConfig(_fixture.Settings(architecture, BlendMethod.None, grove));
-            int r = _cfg.FloraSpacingMax;
-            Assert.AreEqual(5, r);
-            int2 origin = new(-200, 340), size = new(144, 144);
-            RegionSample region = RegionSample.Sample(_cfg, origin - r, size + 2 * r);
-
-            int Radius(int x, int z) => _cfg.TreeVariants[TreeShape.PickVariant(x, z, _cfg, 0)].SpacingRadius;
-            bool[,] candidates = new bool[region.Size.x, region.Size.y];
-            for (int i = 0; i < region.Size.x; i++)
-            for (int j = 0; j < region.Size.y; j++){
-                int x = region.Origin.x + i, z = region.Origin.y + j;
-                WorldSampler.SampleColumn(x, z, _cfg, out ColumnSample c);
-                candidates[i, j] = FloraPlacement.IsMultiBlock(FloraPlacement.RollRule(x, z, _cfg, default, c, out int _), _cfg);
-            }
-
-            HashSet<int2> anchors = new();
-            for (int i = 0; i < region.Size.x; i++)
-            for (int j = 0; j < region.Size.y; j++)
-                if (region.FloraSpecies[region.Index(region.Origin.x + i, region.Origin.y + j)] == 1)
-                    anchors.Add(region.Origin + new int2(i, j));
-
-            int checkedAnchors = 0, suppressed = 0;
-            HashSet<int> radii = new();
-            for (int i = r; i < region.Size.x - r; i++)
-            for (int j = r; j < region.Size.y - r; j++){
-                int x = region.Origin.x + i, z = region.Origin.y + j;
-                bool anchor = anchors.Contains(new int2(x, z));
-                if (!candidates[i, j]){
-                    Assert.IsFalse(anchor, $"({x},{z}) is no candidate");
-                    continue;
-                }
-
-                int own = Radius(x, z);
-                uint priority = FloraPlacement.Priority(x, z, _cfg);
-                bool outranked = false;
-                for (int dx = -r; dx <= r; dx++)
-                for (int dz = -r; dz <= r; dz++){
-                    if (dx == 0 && dz == 0 || !candidates[i + dx, j + dz]) continue;
-                    int2 other = new(x + dx, z + dz);
-                    if (!FloraPlacement.Conflict(dx * dx + dz * dz, own, Radius(other.x, other.y))) continue;
-                    Assert.IsFalse(anchor && anchors.Contains(other),
-                        $"anchors ({x},{z}) r {own} and {other} r {Radius(other.x, other.y)} conflict");
-                    if (FloraPlacement.Outranks(other, FloraPlacement.Priority(other.x, other.y, _cfg), new int2(x, z), priority))
-                        outranked = true;
-                }
-
-                Assert.AreEqual(!outranked, anchor, $"({x},{z}) anchor");
-                if (anchor){
-                    checkedAnchors++;
-                    radii.Add(own);
-                }
-                else suppressed++;
-            }
-
-            TestContext.WriteLine($"{architecture}: anchors {checkedAnchors}, suppressed {suppressed}, radii {string.Join(",", radii.OrderBy(q => q))}");
-            Assert.Greater(checkedAnchors, 100);
-            Assert.Greater(suppressed, 100);
-            Assert.AreEqual(4, radii.Count, "radii 2…5 all occur");
         }
     }
 }

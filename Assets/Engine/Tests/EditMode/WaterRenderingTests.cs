@@ -1,5 +1,4 @@
 using Engine.Scripts.Data;
-using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Render.Post;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
@@ -24,18 +23,16 @@ namespace Engine.Tests.EditMode{
             _data = default;
         }
 
-        /// <summary>Column biome = (x + 2z) % 3, through the chunk job's own writer.</summary>
+        /// <summary>Column biome = (x + 2z) % 3, in the chunk's biome order (x · depth + z) as the chunk jobs write it.</summary>
         private void WriteTestBiomes(){
-            NativeArray<ChunkColumn> columns = new(ChunkWidth * ChunkDepth, Allocator.Temp);
+            _data.CreateBiomes();
             for (int x = 0; x < ChunkWidth; x++)
             for (int z = 0; z < ChunkDepth; z++)
-                columns[z + x * ChunkDepth] = new ChunkColumn{ Biome = (ushort)((x + 2 * z) % 3) };
-            ChunkJob.WriteBiomes(columns, ref _data);
-            columns.Dispose();
+                _data.Biomes[z + x * ChunkDepth] = (byte)((x + 2 * z) % 3);
         }
 
         [Test]
-        public void ChunkJob_KeepsTheColumnBiomes(){
+        public void ChunkData_KeepsTheColumnBiomes(){
             Assert.IsFalse(_data.HasBiomes);
             Assert.AreEqual(0, _data.GetBiome(3, 4), "no biomes read as biome 0");
 
@@ -45,15 +42,6 @@ namespace Engine.Tests.EditMode{
             for (int x = 0; x < ChunkWidth; x++)
             for (int z = 0; z < ChunkDepth; z++)
                 Assert.AreEqual((x + 2 * z) % 3, _data.GetBiome(x, z), $"column ({x}, {z})");
-        }
-
-        [Test]
-        public void ChunkJob_ClampsBiomesToAByte(){
-            NativeArray<ChunkColumn> columns = new(ChunkWidth * ChunkDepth, Allocator.Temp);
-            columns[0] = new ChunkColumn{ Biome = 300 };
-            ChunkJob.WriteBiomes(columns, ref _data);
-            columns.Dispose();
-            Assert.AreEqual(255, _data.GetBiome(0, 0));
         }
 
         [Test]

@@ -122,7 +122,19 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Lookup_EqualsBruteForce_InEveryGapCell([NUnit.Framework.Range(0, 7)] int seed){
+        public void Lookup_EqualsBruteForce_InEveryGapCell([NUnit.Framework.Range(0, 1)] int seed){
+            CheckGapCells(seed);
+        }
+
+        [Category(TestTiers.Slow)]
+        [Explicit(TestTiers.SlowReason)]
+        [Test]
+        public void Lookup_EqualsBruteForce_InEveryGapCell_MoreSeeds([NUnit.Framework.Range(2, 7)] int seed){
+            CheckGapCells(seed);
+        }
+
+        /// <summary>Every gap cell of a random layout: its centre and five random points match the brute force.</summary>
+        private static void CheckGapCells(int seed){
             BiomeLayout layout = RandomLayout(100 + seed);
             BiomeLookup lookup = Compile(layout);
             try{
@@ -152,7 +164,9 @@ namespace Engine.Tests.EditMode{
                                 p[d] = s == 0 ? centre[d] : lo + (float)r.NextDouble() * (hi - lo);
                             }
 
-                            Assert.AreEqual(lookup.BruteForce(p), lookup.Lookup(p), $"gap cell point {string.Join(", ", p)}");
+                            // The message is built only on a mismatch: formatting it for every point cost most of the run.
+                            int expected = lookup.BruteForce(p), actual = lookup.Lookup(p);
+                            if (expected != actual) Assert.AreEqual(expected, actual, $"gap cell point {string.Join(", ", p)}");
                         }
                     }
 

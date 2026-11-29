@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Engine.Scripts.Data;
-using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Render;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
@@ -73,14 +72,12 @@ namespace Engine.Tests.EditMode{
             return map;
         }
 
-        /// <summary>Writes the column biomes through the chunk job's own writer.</summary>
+        /// <summary>Writes the column biomes in the chunk's biome order (x · depth + z), as the chunk jobs write them.</summary>
         private void WriteBiomes(Func<int, int, int> biomeAt){
-            NativeArray<ChunkColumn> columns = new(ChunkWidth * ChunkDepth, Allocator.Temp);
+            _data.CreateBiomes();
             for (int x = 0; x < ChunkWidth; x++)
             for (int z = 0; z < ChunkDepth; z++)
-                columns[z + x * ChunkDepth] = new ChunkColumn{ Biome = (ushort)biomeAt(x, z) };
-            ChunkJob.WriteBiomes(columns, ref _data);
-            columns.Dispose();
+                _data.Biomes[z + x * ChunkDepth] = (byte)biomeAt(x, z);
         }
 
         /// <summary>Biome 0 on the west half of a chunk, 1 on the east half: texel columns 0–3 and 4–7.</summary>

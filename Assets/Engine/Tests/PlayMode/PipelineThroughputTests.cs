@@ -21,6 +21,8 @@ namespace Engine.Tests.PlayMode{
     ///     per frame and not on how many frames the machine renders; the budgets are counted in frames for the same
     ///     reason. <see cref="PipelineMeasurementTests" /> holds the runs that only measure.
     /// </summary>
+    [Category(PlayModeTestTiers.Gate)]
+    [Explicit(PlayModeTestTiers.GateReason)]
     public class PipelineThroughputTests{
         internal const float BuildTimeoutSeconds = GoalRunRig.BuildTimeoutSeconds;
 

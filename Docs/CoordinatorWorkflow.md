@@ -193,12 +193,11 @@ Tests and benchmarks
   `Temp/pipeline_test_status.json`. Read every result from `TestResults.xml`
   (`<test-run total passed failed skipped>`), never from `test_status` (it times out while a
   run blocks the main thread) or a log line alone.
-- Tiers: the plain EditMode run while iterating (761 tests on 2026-11-16) and the regular
-  PlayMode tier when the renderer, scheduler or HUD changed (57 tests). The explicit EditMode
-  tier (`--include_explicit true`, 877 passed and 2 skipped on 2026-11-16; 327–406 s on 2026-11-14) runs last: the
-  pipeline cancels it at its timeout even with `--timeout 900` and then answers no command,
-  while the run itself finishes into `TestResults.xml`. Plan an Editor restart after it.
-  Flora tests run with caves off (DEC-72).
+- Tiers (2026-11-29, commands in `Assets/Engine/Docs/SystemOverview.md`): the plain EditMode run
+  while iterating; the PR tier (plain EditMode + PlayMode, about 7 min with the Editor start)
+  before every pull request; the full tier (PR tier + `Slow` + PlayMode `Gate` + Performance,
+  about 17 min, every run under 300 s) before a release, overnight or before a big merge.
+  Reports (`Report`) run on request. Flora tests run with caves off (DEC-72).
 - Timing runs (benchmarks, `PipelineMeasurementTests`, any frame-time recording) need the
   owner's go before EVERY run: name the runs and the total minutes. The owner sits with a
   focused Editor meanwhile (unfocused reads 10–40 % slow) and cannot use the machine. The
@@ -238,7 +237,7 @@ Play-tests
 
 ## 8. Proof pattern (before a phase closes)
 
-- Tests: explicit EditMode tier green (count and duration noted in the PR), PlayMode green when
+- Tests: PR tier green (counts and durations noted in the PR), full tier green when
   the renderer, scheduler or HUD changed, Performance suite recorded as a baseline when
   generation or meshing cost changed (after the owner's go, section 6). Baselines carry the
   date and the phase in the name. Scheduler or renderer changes also report the frame-time

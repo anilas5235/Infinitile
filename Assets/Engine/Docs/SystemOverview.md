@@ -190,22 +190,24 @@ Copies built point data into the target render buffers and prepares page metadat
   editor code lives in this folder; there are no `Editor` folders under `Scripts`.
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the
   test assemblies. Runtime internals they use are exposed with `InternalsVisibleTo` in `Scripts/AssemblyInfo.cs`.
-- EditMode test tiers (`TestTiers`): methods of 5 s or more carry `[Category("Slow")]`, the print-only cave report
-  `[Category("Report")]`, and both are `[Explicit]`, because the Editor's runner cannot leave out a category. A plain
-  run holds only the fast tests (761 tests in November 2026); with the explicit tests it holds all of them (879 on 2026-11-16, 2 of them
-  skipped; 330 to 410 s on 2026-11-14), which runs before each pull request, as the last Editor step: the test pipeline can cancel it at its
-  timeout and then answer no command until the Editor is restarted, while the run itself finishes into
-  `TestResults.xml`. With the project open in the Editor, start long runs detached, since a run ends with
-  the shell that waits for it:
+- Test tiers (2026-11-29): methods of 5 s or more carry `[Category("Slow")]` (EditMode, `TestTiers`), the PlayMode
+  timing gates `[Category("Gate")]` (`PlayModeTestTiers`), the print-only tuning reports `[Category("Report")]`, and
+  all three are `[Explicit]`, because the Editor's runner cannot leave out a category.
+  - PR tier, before every pull request (about 7 min with the Editor start): the plain EditMode and PlayMode runs.
+  - Full tier, before a release, overnight or before a big merge (about 17 min): the PR tier, then the Slow, Gate
+    and Performance runs. Each run stays under 300 s, so the test pipeline does not cancel it at its timeout.
+  - Reports run on request, by category or by name.
 
   ```
-  unity command --detach run_tests -- --mode EditMode --filter Engine.Tests.EditMode
-  unity command --detach run_tests -- --mode EditMode --filter Engine.Tests.EditMode --include_explicit true
-  unity command --detach run_tests -- --mode EditMode --filter Slow --filter_type category --include_explicit true
+  unity command test run --mode editor --filter Engine.Tests.EditMode --filter-type assembly
+  unity command test run --mode playmode --async-tests true
+  unity command test run --mode editor --filter Slow --filter-type category --include-explicit true
+  unity command test run --mode playmode --async-tests true --filter Gate --filter-type category --include-explicit true
+  unity command test run --mode editor --filter Engine.Tests.Performance --filter-type assembly
+  unity command test run --mode editor --filter Report --filter-type category --include-explicit true
   ```
 
-  The Editor log reports `[TestResultCollector] Run finished`; the results are in
-  `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`.
+  The results are in `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`.
 
 ## Important runtime entry points
 
