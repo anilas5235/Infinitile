@@ -1,0 +1,232 @@
+---
+name: unity-cli
+description: Load before you drive a Unity Editor of this project from the shell. That covers opening, closing or restarting it, recompiling, `unity cmd eval`, Refresh, Burst checks, and a dotnet syntax check when no Editor is free. Also load it when a `unity cmd` call hangs or times out, when Burst runs old code, when ScriptableObjects load as null after a Library copy, when the Editor shows "Package Manager (busy…)", or when Editor.log has `Crash!!!`. It lists the forbidden commands, the per-command timeouts and the `watch-editor.ps1` watchdog that every long run starts at once.
+---
+
+# Unity CLI with an open Editor
+
+Infinitile runs on Unity **6000.3.28f1**, the `unity` CLI (1.1.0 on 2026-11-29, it updates itself) and the
+Editor package `com.unity.pipeline` **1.0.0**. `unity test` refuses while an Editor has the project open, so you
+drive the running Editor with `unity cmd …` (`cmd` is short for `command`).
+
+You open an Editor only while you hold an Editor slot. See the `editor-queue-timing` skill. For tests see
+`unity-tests`, for Play mode and screenshots `playtest-screenshots`, for new voxels `new-voxel`.
+
+## Forbidden
+
+- **`unity cmd eval_file`, `unity cmd script eval --file …`, `unity cmd script run --file …`**: after a
+  file-based eval, the next Refresh or domain reload has hung the Editor for good (≈150 % CPU, no log line, every
+  command times out). Only a restart ends it. Put ad-hoc checks that need a file into an EditMode test that prints
+  with `TestContext.WriteLine`.
+- **Plain `unity recompile`**: with package 0.8.0 it sent an unknown command and waited for its 30 s timeout.
+  Libraries made before 2026-11-19 still carry 0.8.0. Use `unity cmd recompile` (below).
+- **`unity pipeline upgrade`**: it changes the package. Never run it unless the owner asks for it.
+- **Unknown or guessed command names while a test runs.** An unknown command logs an Editor error, and every
+  Editor error fails the test that is running ("Unhandled log message").
+- **Printing the head of `Editor.log`.** It holds an access token. When you quote the log, filter out lines with
+  `token`, `bearer` or `authorization` (`grep -viE 'token|bearer|authorization'`). Never print the licence or CLI
+  auth output either.
+
+## Which Editor you talk to
+
+- Every worktree runs its own Editor, and up to two can be open. `unity cmd` finds the Editor from the current
+  folder's project. Run from your worktree (`cd` into it in the same Bash call), or pass `--project-path <worktree>`
+  or `--pid <pid>`.
+- `unity status` lists every Editor (port, project, version, PID). **Do not call it while a PlayMode run is
+  going**: with older packages it logged an error that failed `GpuCullingTests`. Use `Get-Process Unity` to see
+  which Editors are up, and read `MainWindowTitle`, which names the worktree.
+- Command names changed with pipeline 1.0.0 (`test run`, `capture game_view`, `editor invoke_menu`,
+  `editor.playmode start`). The CLI still maps several old names (`recompile`, `recompile_status`, `eval`).
+  With an Editor connected, `unity cmd --query <word>` searches the commands and
+  `unity cmd --obsolete-command-names` lists the old-to-new mapping. Look a name up there before you use it in a
+  script. Never guess.
+- From PowerShell, `unity cmd eval -- '…'` loses the inner double quotes. Run evals from the Bash tool.
+
+## Open, close, restart
+
+Agents restart the Editor themselves when they really need to (owner, 2026-11-14). Good reasons: `Crash!!!` in
+Editor.log, a hung pipeline where every `unity cmd` times out, or stale Burst that the toggle does not fix. Never
+restart as a routine step, and never close an Editor the owner is working in. Tell the owner afterwards.
+
+1. **Unity Hub must run first.** Without it, the Editor sits in "Package Manager (busy for N:NN)…" after a domain
+   reload: `IPCStream (hubIPCService) … Timed out` in Editor.log, and the window title says busy. Check it:
+   `Get-Process "Unity Hub"`. Start it: `& "C:\Program Files\Unity Hub\Unity Hub.exe" --headless`.
+2. Open: `unity open "<worktree>" --editor-version 6000.3.28f1 --until-ready --args "-logFile <worktree>/Logs/editor.log"`.
+   The first start compiles (about 1.5–2 min). The own `-logFile` keeps your log apart when a second Editor is open
+   (otherwise both write `%LOCALAPPDATA%\Unity\Editor\Editor.log`). A worktree that is not in the Hub list gives a warning but opens.
+3. Wait until it is ready, **5 min at most**. `--until-ready` can return while imports still run, so loop on an
+   eval until it prints `idle`, then check `recompile_status` for `compilationFailed: false`. The output ends with
+   an empty line, so match it with `grep -x`, never with `tail -1`. Start the watchdog (below) before the loop:
+   ```bash
+   ready=no; for i in $(seq 30); do
+     timeout 20 unity cmd eval -- 'return UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ? "busy" : "idle";' 2>&1 | grep -q -x idle && { ready=yes; break; }
+     sleep 10; done
+   echo "ready=$ready"   # "no" after 5 min: read the log tail and the watchdog line, never just wait longer
+   ```
+   A freshly opened Editor can show an empty scene, and Play mode then finds no player. Open the game scene first:
+   `unity cmd scene open --path Assets/Scenes/SampleScene.unity`.
+4. Close: `unity close "<worktree>"`. It exits **without saving**. If the Editor still answers and the owner might
+   have edits open, ask first. If `close` fails on a hung Editor, end the big `Unity.exe` whose PID `unity close`,
+   `unity status` or `Get-Process Unity` shows: `Stop-Process -Id <pid> -Force`. Check afterwards that it is gone.
+5. After a crash or kill, delete any leftover `Assets/InitTestScene<guid>.unity` and its `.meta`. A pending async
+   test run resumes on its own after the restart.
+
+A crashed Editor's log is copied to `%LOCALAPPDATA%\Temp\Unity\Editor\Crashes\Crash_<date>\Editor.log`. The live
+`Editor.log` is replaced when the Editor starts again.
+
+## Refresh and recompile
+
+```bash
+unity cmd editor invoke_menu --path "Assets/Refresh"   # picks up files edited outside Unity (1.0.0 name; 0.8.0 was `menu`)
+unity cmd recompile                                   # answers up_to_date when nothing changed; then nothing reloads
+until unity cmd recompile_status 2>&1 | grep -qE "status: (completed|up_to_date)"; do sleep 5; done
+unity cmd recompile_status 2>&1 | grep -q "compilationFailed: false" || echo "COMPILE FAILED"
+```
+
+- Then grep Editor.log for `error CS` and `Burst error`.
+- `recompile` without a script change does not reload the domain. To force a reload, change a script (append a
+  comment line) and recompile.
+- Asset files edited with sed are picked up by the Refresh above.
+
+## Eval
+
+`unity cmd eval -- '<C#>; return "ok";'` (1.0.0 name: `unity cmd script eval --code '…'`) runs on the main thread
+and has a 5 s limit ("Main thread operation timed out after 5000ms"). Use it only for short reads and Play-mode
+set-up, such as moving the camera, hiding the HUD or reading a column. World-scale loops (even 16 000
+`SampleCore` calls) do not fit, so write an EditMode test for those. Keep each eval short. The CLI gives up after
+30 s.
+
+## Burst traps
+
+- **Compile errors are silent.** A Burst error in any `[BurstCompile]` job or direct-call method appears only in
+  Editor.log as `Burst error BC10xx`. After that, every job runs managed, 25× slower, and the tests stay green.
+  After you add or change Burst code, grep for `Burst error`. Direct-call methods must not return structs and must
+  not take `bool` (mark bool fields `[MarshalAs(UnmanagedType.U1)]`).
+- **Stale Burst after a CLI recompile.** This hits after struct layout changes (`WorldGenConfig`, `BiomeDef`,
+  `ChunkColumn` and other job structs), and after a failed compile round. The Burst job keeps running the OLD
+  method body. Typical symptoms: garbage indices, `IndexOutOfRange` inside jobs, dozens of unrelated failures, a
+  stale test count, or `Burst internal compiler error … Failed to resolve field` in the log. Fix it in this order:
+  1. Confirm it: run the failing tests with Burst off
+     (`unity cmd eval -- 'Unity.Burst.BurstCompiler.Options.EnableBurstCompilation = false; return "ok";'`). If they
+     pass, switch Burst back on (`= true`). The toggle recompiles every job and sometimes fixes it.
+  2. After a failed compile round, touch a file of `Engine.Runtime`, then Refresh, then recompile, then rerun.
+  3. Otherwise restart the Editor at once. The restart was the only fix on 2026-10-26 and three times on
+     2026-11-10.
+  On 28f1 with pipeline 1.0.0, four swaps of method bodies and signatures (no struct change) via Refresh +
+  recompile ran the new code every time (p6-optimise, 2026-11-29). Struct layout changes are the known risk.
+  Burst can also be stale after a `git switch` or checkout of other code under an open Editor. Close and reopen
+  around branch switches, or swap single files and recompile, as the ABBA script does.
+- **Never allocate, grow or free `Allocator.Domain` memory inside a job.** Lists made on a worker thread crash
+  the next domain reload in `DomainUnloadAutoFree` (spec PERF-19). Use `Allocator.Persistent` there.
+  `Allocator.Temp` inside a job lives until the whole job completes, so jobs that make a chunk per index run
+  through `SlicedParallelFor`.
+
+## Fail fast: timeouts, the watchdog, hang signatures
+
+The owner's worry: a command goes off, nothing happens or the Editor breaks, and nobody notices for 15 minutes.
+So every call has a short cap, and every long run has a watchdog that trips within 2–3 minutes.
+
+**1. Every CLI call gets a timeout.** Wrap it in `timeout <s>` (coreutils, in the Bash tool) so the shell never
+waits on a dead Editor. `unity cmd` also takes its own `--timeout <s>`. Numbers to use:
+
+| Call | Cap |
+|---|---|
+| `eval`, `recompile_status`, `test status`, `console get`, `editor status` | 20 s |
+| `recompile`, `editor invoke_menu`, `scene open`, `editor.playmode start` / `stop`, `capture game_view` | 60 s |
+| `unity close` | 60 s, then kill the PID (step 4 above) |
+| `unity open --until-ready` | `--timeout 300`, then the ready loop of step 3 (5 min at most) |
+| a recompile wait (`recompile_status` loop) | 5 min in total |
+| a synchronous EditMode `test run` | its tier's `--timeout`, only for runs under about 5 min. Run longer ones async (`unity-tests`) |
+
+**2. Every long run starts the watchdog at once.** Long means tests, imports, recompile waits, Play-mode shot
+loops, eval loops: anything you would wait on for more than a minute. Start it in the background in the same
+step, so its exit wakes you:
+
+```bash
+# Bash tool with run_in_background: true. It exits with one line "WATCH <REASON>: ...".
+powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/watch-editor.ps1 -Worktree "$(pwd -W)"
+```
+
+- It reads only process state, logs and `Temp/pipeline_test_status.json`, and sends nothing to the Editor, so
+  it is safe next to a running test. It never prints the command line or tokens.
+- Every 20 s it checks that the process is alive and `Responding`, the Unity Hub runs, the window title is not
+  stuck on "busy", the CPU time of the Editor **and its import workers** grows, the Editor's log grows, and the
+  new log lines show no failure signature.
+- `-Mode run` (default) expects work: **STALL** when neither log nor CPU moves for `-StallSeconds` (120).
+  Imports, Burst compiles and long single tests write little, but they burn CPU, so they do not trip it.
+  **SILENT** trips when the CPU is busy but no log line came for `-SilentSeconds` (600), the eval_file pattern.
+  `-Mode health` is for an Editor that should sit idle (a Play session between shots): only DEAD, NOT
+  RESPONDING, HUB and failure lines trip.
+- It exits 0 with **DONE** when the log says `Run finished` or the test status file says completed, so it
+  doubles as the end signal of an async run.
+- The log checks need the Editor's own log. Open with `--args "-logFile <worktree>/Logs/editor.log"` (step 2).
+  With the shared `%LOCALAPPDATA%\Unity\Editor\Editor.log` it uses the file only if your Editor started it. Otherwise it says
+  "log checks off, CPU only", and STALL, DEAD, NOT RESPONDING and HUB still work.
+- Exit codes: 0 DONE, 1 STALL, 2 DEAD, 3 NOT RESPONDING, 4 COMPILE ERROR, 5 SAFE MODE, 6 CRASH, 7 HUB,
+  8 BURST ERROR, 9 SILENT, 10 TEST ERROR, 11 BUSY TITLE, 20 no Editor found.
+- Tested read-only on 2026-11-29 against two open Editors: an idle one tripped STALL after 40 s
+  (`-StallSeconds 40`), a busy one ran clean, and a missing PID gave DEAD.
+
+**3. On a trip, act. Never just wait longer.** Read the log tail (filter tokens), match it with the table below,
+then fix, restart (step 4 of "Open, close, restart") or report to the coordinator with the watchdog line. Stop
+your own wait loop too. A tripped run is a failed run until you have shown otherwise.
+
+| Signature | Cause | Fix |
+|---|---|---|
+| HUB, BUSY TITLE, "Package Manager (busy for N:NN)…", `IPCStream (hubIPCService) … Timed out` | Unity Hub not running at a domain reload | Start the Hub (step 1). If the title stays busy, restart the Editor |
+| Every `unity cmd` times out, ≈150 % CPU, SILENT, after `eval_file` or another file-based eval | the file-eval hang at the next Refresh or reload | Restart. Never use file-based eval (Forbidden) |
+| Every `unity cmd` times out, CPU near 0, STALL | a modal dialog, or the Hub hang above | Look at the window title and the log tail. Start the Hub, otherwise restart |
+| `unity cmd` finds no pipeline instance, DEAD or CRASH, `Crash!!!`, `DomainUnloadAutoFree` | Editor crash, often `Allocator.Domain` used inside a job | Restart, delete InitTestScene leftovers, read the crash log copy |
+| A synchronous `test run` prints nothing at its timeout (300–900 s), main-thread commands hang, unknown ones still answer 400 | the pipeline hung on a long sync run, for example the explicit tier | Restart. Run long runs async (`unity-tests`) |
+| `--mode playmode` refused, "cannot run synchronously over HTTP", or 0/0 | PlayMode needs `--async-tests true` | Rerun async and poll `test status` |
+| BURST ERROR, `Burst error BC…`, tests 25× slow but green | a Burst compile error, so jobs run managed | Fix the code. See Burst traps |
+| Garbage indices, `IndexOutOfRange` in jobs, `Failed to resolve field` | stale Burst after a struct change | The Burst traps steps: toggle, touch + recompile, restart |
+| COMPILE ERROR, `error CS…` | your code | Fix it, then Refresh + recompile |
+| SAFE MODE | compile errors at Editor start | Fix the code from a shell (no Editor commands work), then restart |
+| Every ScriptableObject is null after opening a copied Library | Library copy | The Library copy recipe below |
+
+## Library copy: every ScriptableObject loads as null
+
+A Library copied from another worktree saves the full import (2.1 GB, about 30 s to copy), but the copy can load
+every project ScriptableObject as null. Signs: `PC_Renderer is missing RendererFeatures` in the log, and
+`unity cmd asset find --type WorldGenSettings` lists nothing. Every world test then fails.
+
+1. Check it after the first open: `unity cmd asset find --type WorldGenSettings` must list the asset.
+2. If it lists nothing, append one CRLF to every tracked `Assets/*.cs`. The script is `crlf_toggle.py add` in the
+   coordinator notes `worldgen-v2-2026-11-21/`. It uses `git ls-files -z`, because file names have spaces. Then
+   `unity cmd editor invoke_menu --path "Assets/Refresh"` and `unity cmd recompile`.
+3. If it is still empty, force-reimport. This happened on 2026-11-29 when the CRLF lines were added *before* the
+   Editor opened: the start re-imported everything, and the MonoScripts were imported before the assemblies had
+   compiled. Run one inline eval per folder (each under 5 s):
+   `UnityEditor.AssetDatabase.ImportAsset("Assets/Engine/Scripts", UnityEditor.ImportAssetOptions.ImportRecursive | UnityEditor.ImportAssetOptions.ForceUpdate); return "ok";`
+   Do `Assets/Engine/Scripts` and `Assets/Scripts`, then wait for the recompile. Then do `Assets/EngineSettings`,
+   `Assets/Settings`, `Assets/Engine/Resources/VoxelDataPackages`, `Assets/Scripts/UI/Hud` and
+   `Assets/Engine/Prefabs`. To check,
+   `UnityEditor.AssetDatabase.GetMainAssetTypeAtPath("Assets/EngineSettings/VoxelEngineSettings.asset")` must not
+   be null.
+4. Before the tests, strip the extra line from the three generated files (`ShippedNoiseGraphCode.cs`,
+   `NoiseGraphTestCode.cs`, `NoiseGraphBenchmarkCode.cs`). Otherwise the three `*_IsUpToDate` tests fail.
+5. When you are done, close the Editor and run `crlf_toggle.py remove`. Never commit the extra line endings.
+
+## Syntax check without an Editor
+
+`dotnet build Engine.Runtime.csproj -v:q -clp:ErrorsOnly -o <scratchpad>/build` takes 3–4 s. It runs no Burst and
+no tests. The `.csproj` files are generated by an Editor and gitignored, so a worktree that has never been opened
+has none. Use a worktree that has them, or wait for a slot. The other projects are `Engine.Editor`,
+`Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` and `Assembly-CSharp`. **Never run
+dotnet builds during a timing window.**
+
+## Logs and result files
+
+| What | Where |
+|---|---|
+| Editor log (compile, Burst, crashes, test start/finish) | `%LOCALAPPDATA%\Unity\Editor\Editor.log`, written by the Editor opened **last** |
+| Async test status and results, per worktree | `<worktree>\Temp\pipeline_test_status.json` (read with `unity cmd test status`) |
+| Latest test results of ANY Editor (one run only) | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml` |
+| Latest performance results of ANY Editor | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\PerformanceTestResults.json` |
+| Crash dumps | `%LOCALAPPDATA%\Temp\Unity\Editor\Crashes\Crash_<date>\` |
+
+Every Editor on the machine writes the same `TestResults.xml` and `PerformanceTestResults.json`, so with two
+Editors open the other one's run overwrites yours. With two Editors, `Editor.log` belongs to the one opened last,
+so the other Editor's compile errors and Burst errors may not be in it. `unity-tests` says how to read results
+safely.
