@@ -9,6 +9,9 @@
     match known failure signatures.
   It exits as soon as one check trips, with ONE line "WATCH <REASON>: <detail>" and a
   non-zero code. Exit 0 means DONE (a test run finished, or -MaxMinutes ran out).
+  DONE in run mode: an async run ends only through Temp\pipeline_test_status.json rewritten
+  after the start; a sync run through a "Run finished" log line written after the start that
+  closes an open run. An older "Run finished" in the same log never counts.
 
   -Mode run    (default) work is expected (tests, imports, recompiles, eval loops):
                STALL trips when the log does not grow AND CPU stays near idle for -StallSeconds.
@@ -121,8 +124,44 @@ $logOffset = if (Test-Path $LogFile) { (Get-Item $LogFile).Length } else { 0 }
 if (-not $logOwn) { $logOwn = Test-LogHead }
 $logNote = if ($logOwn) { "log checks on" } else { "shared Editor.log belongs to another Editor: log checks off, CPU only (open with -logFile, see unity-cli)" }
 
+# Run markers of the pipeline's result collector. A "Run finished" only ends the wait when it closes a
+# run that is open: one whose "Run started" came after the watchdog started, or the run that was
+# already going when it started (the last marker before the start offset is a "Run started").
+$reRunStarted = '\[TestResultCollector\] Run started'
+$reRunFinished = '\[TestResultCollector\] Run finished'
+
+function Read-LogBefore([long]$offset, [int]$maxBytes) {
+    if (-not (Test-Path $LogFile) -or $offset -le 0) { return "" }
+    $fs = [IO.File]::Open($LogFile, 'Open', 'Read', 'ReadWrite')
+    try {
+        $n = [int][Math]::Min([long]$maxBytes, $offset)
+        $fs.Seek($offset - $n, 'Begin') | Out-Null
+        $buf = New-Object byte[] $n
+        $read = $fs.Read($buf, 0, $n)
+        return [Text.Encoding]::UTF8.GetString($buf, 0, $read)
+    } finally { $fs.Close() }
+}
+
+$runOpen = $false
+if ($logOwn) {
+    $before = Read-LogBefore $logOffset 4000000
+    $lastStart = -1; $lastFinish = -1
+    foreach ($m in [regex]::Matches($before, $reRunStarted)) { $lastStart = $m.Index }
+    foreach ($m in [regex]::Matches($before, $reRunFinished)) { $lastFinish = $m.Index }
+    $runOpen = ($lastStart -gt $lastFinish)
+    $before = $null
+}
+$lineCarry = ""
+
+# The pipeline's async runs (unity cmd test run --async-tests true) delete the status file and write
+# the request file when they start, then write the status file and delete the request file when they
+# end. Sync runs touch neither. Once an async run is seen, only the status file can end the wait, so a
+# "Run finished" of an earlier sync run in the same log cannot.
 $statusFile = Join-Path $wtNorm "Temp\pipeline_test_status.json"
-$statusStart = if (Test-Path $statusFile) { (Get-Item $statusFile).LastWriteTimeUtc } else { [DateTime]::MinValue }
+$requestFile = Join-Path $wtNorm "Temp\pipeline_test_request.json"
+$statusAtStart = Test-Path $statusFile
+$statusStart = if ($statusAtStart) { (Get-Item $statusFile).LastWriteTimeUtc } else { [DateTime]::MinValue }
+$asyncSeen = (Test-Path $requestFile)
 
 $failures = @(
     @{ Re = 'error CS\d{4}';                                         Reason = 'COMPILE ERROR'; Code = 4 },
@@ -184,6 +223,21 @@ while ($true) {
     $cpuDelta = $cpu - $cpuPrev
     $cpuPrev = $cpu
 
+    # status file first: it is the source unity cmd test status reads
+    if ((Test-Path $requestFile) -or ($statusAtStart -and -not (Test-Path $statusFile))) { $asyncSeen = $true }
+    if (Test-Path $statusFile) {
+        $st = Get-Item $statusFile
+        if ($st.LastWriteTimeUtc -gt $statusStart) {
+            $json = Get-Content $statusFile -Raw
+            if ($json -match '"status"\s*:\s*"error"') { Out-Trip "TEST ERROR" "test status reports an error; run unity cmd test status --detail failures" 10 }
+            if ($json -match '"status"\s*:\s*"cancelled"') { Out-Trip "TEST ERROR" "test status reports the run as cancelled (pipeline timeout?); run unity cmd test status" 10 }
+            if ($json -match '"status"\s*:\s*"completed"') {
+                Write-Output ("WATCH DONE: test status completed; read Temp\TestResults.xml, live counts with unity cmd test status ({0})" -f (Get-Date -Format "HH:mm:ss"))
+                exit 0
+            }
+        }
+    }
+
     $logDelta = 0
     if ($logOwn) {
         $r = Read-LogFrom $logOffset 4000000
@@ -200,23 +254,20 @@ while ($true) {
                 $m = [regex]::Match($text, "[^\n]*(" + $f.Re + ")[^\n]*")
                 if ($m.Success) { Out-Trip $f.Reason (Get-SafeLine $m.Value) $f.Code }
             }
-            if ($Mode -eq "run" -and $text -match 'Run finished') {
-                Write-Output ("WATCH DONE: 'Run finished' in the log; read the results with test status ({0})" -f (Get-Date -Format "HH:mm:ss"))
-                exit 0
+            # run markers, complete lines only, each line read once and in order
+            $lines = ($lineCarry + $r[1]) -split "`n"
+            $lineCarry = $lines[$lines.Length - 1]
+            for ($i = 0; $i -lt $lines.Length - 1; $i++) {
+                if ($lines[$i] -match $reRunStarted) { $runOpen = $true }
+                elseif ($lines[$i] -match $reRunFinished) {
+                    if ($Mode -eq "run" -and $runOpen -and -not $asyncSeen -and -not (Test-Path $requestFile)) {
+                        Write-Output ("WATCH DONE: 'Run finished' in the log after the watchdog started; read Temp\TestResults.xml ({0})" -f (Get-Date -Format "HH:mm:ss"))
+                        exit 0
+                    }
+                    $runOpen = $false
+                }
             }
             $tail = if ($text.Length -gt 400) { $text.Substring($text.Length - 400) } else { $text }
-        }
-    }
-
-    if (Test-Path $statusFile) {
-        $st = Get-Item $statusFile
-        if ($st.LastWriteTimeUtc -gt $statusStart) {
-            $json = Get-Content $statusFile -Raw
-            if ($json -match '"status"\s*:\s*"error"') { Out-Trip "TEST ERROR" "test status reports an error; run unity cmd test status --detail failures" 10 }
-            if ($json -match '"status"\s*:\s*"completed"') {
-                Write-Output ("WATCH DONE: test status completed; read it with unity cmd test status ({0})" -f (Get-Date -Format "HH:mm:ss"))
-                exit 0
-            }
         }
     }
 

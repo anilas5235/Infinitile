@@ -1,5 +1,8 @@
 # World Generation (Overview)
 
+> The v1 generation tests and benchmarks this doc names and marks "(deleted)" were removed with PR #107
+> (2026-11-29); their live parts were ported to the WorldGen v2 tests. The rest of the doc is unchanged v1 history.
+
 # Version 1.11 (Caves)
 
 Caves are on everywhere, in the code defaults too. Halls, worm tunnels, lava, ore veins and a bedrock floor are 3D
@@ -109,20 +112,20 @@ skips carved ground]
   `CaveVolume` (carved voxels per column) and the cavern, entrance and lava mask values. The preview has a
   cross-section mode (top view plus slice) and top-view layers for the cave volume and the masks.
 - **Tests**:
-  - `CaveTests`: seams across shifted and reordered blocks, chunks against the pure evaluation, worms that cross
+  - `CaveTests` (deleted): seams across shifted and reordered blocks, chunks against the pure evaluation, worms that cross
     chunks or start beyond their reach, the worm padding, the water, floor, cover and lava rules over 64 chunks,
     ores against their hosts and the pure walk, and flora on carved ground.
-  - `CaveReportTests`: a report over 4096² columns (mask shares, entrances per km², carved share per 16-block band,
+  - `CaveReportTests` (deleted): a report over 4096² columns (mask shares, entrances per km², carved share per 16-block band,
     hall share, voxels per ore rule, voxel runs per column), with no hard limits.
-  - `SampleSliceTests` and the region API tests compare slices and the cave volume with the chunk job.
+  - `SampleSliceTests` (deleted) and the region API tests compare slices and the cave volume with the chunk job.
 - **Performance** (ms per chunk on one worker, DistanceBlend flora world with the shipped caves): Terrain-first
   5.83 with caves against 4.66 without, Biome-first 5.06 against 2.74; the cave worst case 6.83 / 6.09, with 27.1
   worms per chunk (45.1 in the worst case). The carving itself costs about the same in both; Biome-first pays more
   for height reads outside the chunk: the wider blend lattice over the water probes and the exact surface height at
   the worm starts in the entrance mask. The hall lattice takes 1.07 ms per worst-case chunk against 5.86 with both
   noises at every voxel. Light with lava pockets 1.03 ms, cave partitions of the collider mesh 0.55 ms against 0.36
-  without caves. Benchmarks: `ChunkGenerationBenchmark`
-  (caves on/off, worst case), `CaveCarvingBenchmark`, `LightJobBenchmark` (lava pockets) and
+  without caves. Benchmarks: `ChunkGenerationBenchmark` (deleted)
+  (caves on/off, worst case), `CaveCarvingBenchmark` (deleted), `LightJobBenchmark` (lava pockets) and
   `ColliderMeshBenchmark` (cave partitions); baseline `2026-10-26-phaseK-editmode-baseline.json`.
 - **Engine effects**: the voxel runs per column grow from a median of 4 to 9 (maximum 68 with flora); the play-mode
   flight peaks at 11597 of 17986 interval-store pages (64 %) and allocates in none of its 300 frames. Cave walls add
@@ -152,16 +155,16 @@ along its direction, and a branch log lies along the step that reached it.
   `TreeShape.Build` with the same def. Duplicates keep the first voxel of the highest class, as before. The gallery
   hands out local ids for the variants and draws lying logs in a lighter brown.
 - **Tests**: the test fixture's log has the axis mode and its own variant ids (`FloraFixture.LogX`, `LogZ`), so the
-  seam, chunk-order and determinism tests of `FloraChunkTests` run with variant ids.
+  seam, chunk-order and determinism tests of `FloraChunkTests` (deleted) run with variant ids.
   - `TreeShapeTests`:
     - a fallen log lies along its direction, and both directions occur;
     - a cactus, or no lookup, keeps the base id;
     - trunks stand, and every branch log follows its step: a lying log has a log next to it along its axis, and
       an upright branch log has a log below it.
-  - `FloraChunkTests`:
+  - `FloraChunkTests` (deleted):
     - the shipped FallenLog stamps logs along x and along z, and none upright;
     - the Tiered and Snag fixture variants stamp lying branch logs.
-  - `FloraPlacementTests` checks the baked ids and their classes.
+  - `FloraPlacementTests` (deleted) checks the baked ids and their classes.
 
 # Version 1.9 (Groves, ground details and beaches)
 
@@ -225,13 +228,13 @@ when cold]
   grows only on beaches whose beach block is solid, and all other rules skip beach columns. No shipped rule uses it
   yet.
 - **Tests**:
-  - `FloraDensityTests`: on all four noises, the mean density of k = 1 rules over 4096² stays within 5 %. Also
+  - `FloraDensityTests` (deleted): on all four noises, the mean density of k = 1 rules over 4096² stays within 5 %. Also
     checked: clustering, the switch off equals k = 0, scaling above 1, the pre-filter stays necessary.
-  - `FloraChunkTests`: the chunk job against the region API with every rule dense; both log outcomes; the shipped
+  - `FloraChunkTests` (deleted): the chunk job against the region API with every rule dense; both log outcomes; the shipped
     species including Boulder and FallenLog.
   - `TreeShapeTests`: sink moves the whole shape down; a lying trunk is a line in one of the four directions,
     2 long when narrowed.
-  - `BeachTests`: the band and noise mask, `SampleHeight` equal to the core height in every Biome-first method,
+  - `BeachTests` (deleted): the band and noise mask, `SampleHeight` equal to the core height in every Biome-first method,
     `NearWater` (pure and cached) against brute force, and the chunk job against the region API in both
     architectures, including beach-only flora and a beach block without plants.
 
@@ -265,7 +268,7 @@ in the species gallery; the only code change is the arm rule below.
   - `TreeShapeTests`: every shipped variant over 200 anchors stands on its anchor, reaches its crown, stays within
     its reach and above the hang layer. Leafless variants carry no leaves, cone and tiered crowns keep their
     minimum base, and the arms of a crownless trunk stay below its top.
-  - `FloraChunkTests`: every shipped variant matches the whole-world stamp in both architectures, with an anchor
+  - `FloraChunkTests` (deleted): every shipped variant matches the whole-world stamp in both architectures, with an anchor
     next to a chunk corner. Trees with reach cross chunk borders, and from reach 4 on some fall into four chunks. The region API comparison (8 configurations)
     and the border test also run on `FloraFixture.ShippedSpeciesBiomes`, the biome pair with all six species.
   - `DataImporterTests`: the shipped tables (reach 6, spacing 5, padding 11, six species, the new voxel classes),
@@ -367,10 +370,10 @@ in-chunk voxels only]
     at the anchor, every voxel stays within the reach, noise never moves a log, the leaf count stays within the
     noise bounds, and nearly every pair of anchors differs. Also: the roll is pure, the variant frequencies match
     the weights, and the spacing with mixed radii leaves no conflicting anchors.
-  - `FloraChunkTests`: every fixture variant matches the whole-world stamp across chunk corners in both
+  - `FloraChunkTests` (deleted): every fixture variant matches the whole-world stamp across chunk corners in both
     architectures, including narrowed anchors, and trees do not depend on the chunk order.
   - `HashAndSimplexTests`: the 3D hash avalanches, is uniform and does not correlate along an axis.
-  - `FloraPlacementTests`, `DataImporterTests`: tree tables, reach, spacing and padding; the shipped Oak.
+  - `FloraPlacementTests` (deleted), `DataImporterTests`: tree tables, reach, spacing and padding; the shipped Oak.
   - `TreeGalleryTests`: one row per variant, view sizes from the reach, the narrow option.
 - **Performance**: no new rows; the benchmark flora still uses the placeholder structure. See the 2026-10-24
   parametric trees entry in `Tests/Performance/Baselines/README.md`.
@@ -485,11 +488,11 @@ Flatten + PlotJob per node]
 - **Shutdown**: `DataImporter.OnDestroy` waits for the world's jobs (`VoxelWorld.WaitForJobs`) before it disposes the
   registries those jobs read, because the scene's destruction order is undefined.
 - **Tests**:
-  - `PreviewCompareTests`: knob round trip; B leaves the asset's canonical JSON unchanged; `Describe`; the three
+  - `PreviewCompareTests` (deleted): knob round trip; B leaves the asset's canonical JSON unchanged; `Describe`; the three
     difference kinds.
   - `BiomeBoundaryStatsTests`: edges × stride; unordered pairs sorted longest first; out-of-range ids ignored;
     implausible pairs in either order but never inactive or empty biomes; the default asset flags Desert–Snow.
-  - `SplinePlotsTests`: the flatten order covers every node with contiguous subtrees; plots hit constant knots and
+  - `SplinePlotsTests` (deleted): the flatten order covers every node with contiguous subtrees; plots hit constant knots and
     children agree with their parents; an invalid set reports an error.
   - PlayMode `WorldRegenerationTests`: everything is evicted; the other architecture changes the terrain;
     regenerating with the asset reproduces it.
@@ -600,17 +603,17 @@ in-chunk voxels only]
 - **Burst**: `WorldSampler.SampleCore` is a Burst direct-call entry like `SampleColumn`. Run managed (Mono), the
   core's Terrain-first heights differ from the jobs by 1 ulp.
 - **Tests**:
-  - `Tests/EditMode/FloraChunkTests.cs`:
+  - `Tests/EditMode/FloraChunkTests.cs` (deleted):
     - `PrepareChunkMaps` columns and chunk-job voxels over 4×4 chunks equal `SampleRegion` and a test-side
       whole-world stamp, in all 8 configurations.
     - Border-crossing trees are complete.
     - Repeat runs are identical.
-  - `Tests/EditMode/FloraPlacementTests.cs`: flora biome, species, ground checks and anchor rules, structure
+  - `Tests/EditMode/FloraPlacementTests.cs` (deleted): flora biome, species, ground checks and anchor rules, structure
     expansion and config tables.
   - `DataImporterTests`: the shipped settings resolve every flora id through the registry, and every land biome
     carries flora.
   - Fixture: `Tests/EditMode/FloraFixture.cs`.
-- **Performance** (`Tests/Performance/ChunkGenerationBenchmark.cs`): new rows
+- **Performance** (`Tests/Performance/ChunkGenerationBenchmark.cs`, deleted): new rows
   `ChunkJob.Run <architecture> <method> flora ms/chunk`. They use the same 16 chunks as the per-method rows, with
   the placeholder rules. See `Tests/Performance/Baselines/README.md`.
 
@@ -713,7 +716,7 @@ surface blocks]
 - **Preview** (`Editor/WorldGen/WorldGenerationPreviewWindow.cs`): the "Surface source" view shows the dithered
   pick next to the hard-class biome view, so the material methods are visible. In Biome-first the height view shows
   the height methods. Method switching and comparison are described in Version 1.6.
-- **Tests** (`Tests/EditMode/BlendingTests.cs`):
+- **Tests** (`Tests/EditMode/BlendingTests.cs`, deleted):
   - cached columns are bit-identical to the pure sampler, and columns outside the cache fall back to it
   - Terrain-first height is bitwise identical for every material method; Biome-first blended height is the weighted
     sum of the biome heights
@@ -727,7 +730,7 @@ surface blocks]
   - a Burst guard for the blend entry points
 
   The chunk-job tests check the spatial methods against the sampler in both architectures.
-- **Performance** (`Tests/Performance/ChunkGenerationBenchmark.cs`): rows `ChunkJob.Run <architecture> <method>
+- **Performance** (`Tests/Performance/ChunkGenerationBenchmark.cs`, deleted): rows `ChunkJob.Run <architecture> <method>
   ms/chunk`, each the mean over 16 fixed chunks (numbers in `Tests/Performance/Baselines/README.md`):
   - Method 1 costs about 5 % more than the unblended pipeline did.
   - Terrain-first DistanceBlend and DistortedBoundary and Biome-first DistortedBoundary are above the 3 ms/chunk
@@ -789,7 +792,7 @@ flowchart LR
   height distributions. The J·mean P correction keeps the non-negative ridge term from lifting jagged biomes
   (Mountain, Snow) above their Terrain-first mean height. Suggestions appear next to the current values; a biome is
   written only on its Apply click.
-- **Performance** (`Tests/Performance/ChunkGenerationBenchmark.cs`): row `ChunkJob.Run BiomeFirst ms/chunk`; numbers
+- **Performance** (`Tests/Performance/ChunkGenerationBenchmark.cs`, deleted): row `ChunkJob.Run BiomeFirst ms/chunk`; numbers
   in `Tests/Performance/Baselines/README.md`.
 
 ### Ownership of native memory
@@ -851,7 +854,7 @@ flowchart LR
   `ChunkJob` compiles with `CompileSynchronously` and `FloatMode.Strict` because it calls the sampler.
 - **Preview** (`WorldGenerationPreviewWindow`): in Terrain-first the views add Offset, Amp and J per column; the 1D
   spline plots are described in Version 1.6.
-- **Performance** (`Tests/Performance/ChunkGenerationBenchmark.cs`): row `ChunkJob.Run TerrainFirst ms/chunk`; numbers
+- **Performance** (`Tests/Performance/ChunkGenerationBenchmark.cs`, deleted): row `ChunkJob.Run TerrainFirst ms/chunk`; numbers
   in `Tests/Performance/Baselines/README.md`.
 
 ### Ownership of native memory
