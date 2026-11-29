@@ -25,7 +25,7 @@ namespace Engine.Scripts.WorldGen.Core{
     ///         cannot return structs or carry <c>bool</c> in their signature, hence the <c>out</c> shape; the
     ///         returning overloads are managed conveniences over them (and plain inlined calls inside jobs).
     ///         A compile error in one of these entry points disables Burst for every job in the Editor, which
-    ///         <c>WorldSamplerTests.SampleColumn_CompilesWithBurst</c> guards.
+    ///         <c>V1BurstEntryPointTests</c> guards.
     ///     </para>
     /// </summary>
     [BurstCompile]
