@@ -194,10 +194,11 @@ Tests and benchmarks
   (`<test-run total passed failed skipped>`), never from `test_status` (it times out while a
   run blocks the main thread) or a log line alone.
 - Tiers (2026-11-29, commands in `Assets/Engine/Docs/SystemOverview.md`): the plain EditMode run
-  while iterating; the smoke tier (`Smoke`, about 1 min) for a PR that only adds or changes
-  voxels, tiles, textures, make_tiles.py or docs (code or shader changes: PR tier);
+  while iterating; no Unity run for a PR that changes only spec or docs files; the smoke tier
+  (`Smoke`, about 1 min) for a PR that only adds or changes voxels, tiles, textures or
+  make_tiles.py (code or shader changes: PR tier);
   the PR tier (plain EditMode + PlayMode, about 7 min with the Editor start)
-  before every pull request; the full tier (PR tier + `Slow` + PlayMode `Gate` + Performance,
+  before every pull request that changes code or shaders; the full tier (PR tier + `Slow` + PlayMode `Gate` + Performance,
   about 17 min, every run under 300 s) before a release, overnight or before a big merge.
   Reports (`Report`) run on request. Flora tests run with caves off (DEC-72).
 - Timing runs (benchmarks, `PipelineMeasurementTests`, any frame-time recording) need the

@@ -193,11 +193,12 @@ Copies built point data into the target render buffers and prepares page metadat
 - Test tiers (2026-11-29): methods of 5 s or more carry `[Category("Slow")]` (EditMode, `TestTiers`), the PlayMode
   timing gates `[Category("Gate")]` (`PlayModeTestTiers`), the print-only tuning reports `[Category("Report")]`, and
   all three are `[Explicit]`, because the Editor's runner cannot leave out a category.
+  - No Unity run: a pull request that changes only spec or docs files.
   - Smoke tier (`[Category("Smoke")]`, not explicit, about 1 min): the voxel and asset fixtures (DataImporter,
     Registry, TextureFilter, VoxelVariant, VoxelPlacement, BlockInventory, BiomeTint, BottomLayer, PointBuild).
-    Enough for a pull request that only adds or changes voxels, tiles, textures, `make_tiles.py` or docs; any
+    Enough for a pull request that only adds or changes voxels, tiles, textures or `make_tiles.py`; any
     code or shader change takes the PR tier.
-  - PR tier, before every pull request (about 7 min with the Editor start): the plain EditMode and PlayMode runs.
+  - PR tier, before every pull request that changes code or shaders (about 7 min with the Editor start): the plain EditMode and PlayMode runs.
   - Full tier, before a release, overnight or before a big merge (about 17 min): the PR tier, then the Slow, Gate
     and Performance runs. Each run stays under 300 s, so the test pipeline does not cancel it at its timeout.
   - Reports run on request, by category or by name.
