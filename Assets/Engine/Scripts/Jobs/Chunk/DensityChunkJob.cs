@@ -3,6 +3,7 @@ using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Burst;
@@ -112,6 +113,16 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<short> SnowLine, TreeLine;
         public NativeArray<byte> Rise, IceCold, FrozenRiver;
 
+        /// <summary>[value][lz][lx] over the padded lattice: P1's values.</summary>
+        public NativeArray<float> Lattice;
+
+        /// <summary>[x · 32 + z]: P1g's province, fault-region flag, border weights, fault side and distance (with the geology outputs).</summary>
+        public NativeArray<byte> Province, FaultRegion;
+
+        public NativeArray<float4> ProvinceWeights;
+        public NativeArray<sbyte> FaultSide;
+        public NativeArray<float> FaultDistance;
+
         public NativeArray<DensityWorkCounters> Counters;
 
         public unsafe void Execute(){
@@ -120,6 +131,16 @@ namespace Engine.Scripts.Jobs.Chunk{
             for (int r = 0; r < math.max(1, Repeat); r++){
                 counters = default;
                 DensityChunk.Run(default(TPrograms), Terrain, WorldGen, Origin, Passes, Voxels, Biomes, ref b, ref counters);
+            }
+
+            const int latticePoints = DensityLayout.LatticeSize * DensityLayout.LatticeSize;
+            UnsafeUtility.MemCpy(Lattice.GetUnsafePtr(), b.Lattice, math.min(Lattice.Length, Terrain.Graph.LatticeValueCount * latticePoints) * sizeof(float));
+            if (Terrain.Geology.IsCreated){
+                UnsafeUtility.MemCpy(Province.GetUnsafePtr(), b.Province, DensityLayout.Columns);
+                UnsafeUtility.MemCpy(FaultRegion.GetUnsafePtr(), b.FaultRegion, DensityLayout.Columns);
+                UnsafeUtility.MemCpy(ProvinceWeights.GetUnsafePtr(), b.ProvinceWeights, DensityLayout.Columns * sizeof(float4));
+                UnsafeUtility.MemCpy(FaultSide.GetUnsafePtr(), b.FaultSide, DensityLayout.Columns);
+                UnsafeUtility.MemCpy(FaultDistance.GetUnsafePtr(), b.FaultDistance, DensityLayout.Columns * sizeof(float));
             }
 
             if (Passes >= DensityChunk.PassTerrain){
@@ -198,6 +219,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             where TPrograms : struct, IGraphPrograms{
             GraphCode code = GraphCode.Of(terrain.Graph);
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
+            // P1g (§10.11): the geology facts per column from P1's lattice; read by nothing before V6g G3.
+            GeologyPass.Run(terrain.Geology, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
             if (worldGen.Caves.Enabled)

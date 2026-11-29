@@ -357,6 +357,23 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string CaveEntrance = "cave_entrance";
 
         /// <summary>
+        ///     The geology layer (§10.11, V6g), optional lattice outputs: the two slow province noises whose signs give the
+        ///     province class (AD-81), the fault field (its zero line is the fault trace) and the fault-region gate in 0…1
+        ///     (inside at 0.5 and above, DEC-318), the rock age, and the strata datum's source (it names
+        ///     <c>terrain_offset</c>, AD-80). Read by P1g (<see cref="Engine.Scripts.WorldGen.Geology.GeologyLayer" />).
+        /// </summary>
+        public const string ProvinceA = "province_a";
+
+        public const string ProvinceB = "province_b";
+        public const string FaultField = "fault_field";
+        public const string FaultRegion = "fault_region";
+        public const string RockAge = "rock_age";
+        public const string StrataDatumSource = "strata_datum_source";
+
+        /// <summary>The geology layer's outputs; a graph has all of them or none is read.</summary>
+        public static readonly string[] Geology ={ ProvinceA, ProvinceB, FaultField, FaultRegion, RockAge, StrataDatumSource };
+
+        /// <summary>
         ///     How far preliminary_surface's bound may pass the graph's generation top (<see cref="TopSlideEnd" />):
         ///     half a block for the interval rules' margins (their sum over a chain of additions reaches a few
         ///     hundredths at this size).

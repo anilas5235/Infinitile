@@ -148,6 +148,18 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The blocks of one interval run (lane → block).</summary>
         public int* CaveLanes;
 
+        /// <summary>
+        ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
+        ///     border weights (by province), the fault side (1 or −1), the distance to the fault trace in blocks and the
+        ///     fault-region flag. Unset without the geology outputs.
+        /// </summary>
+        public byte* Province;
+
+        public float4* ProvinceWeights;
+        public sbyte* FaultSide;
+        public float* FaultDistance;
+        public byte* FaultRegion;
+
         private Allocator _allocator;
 
         public static DensityChunkBuffers Allocate(in GraphData graph, Allocator allocator){
@@ -196,7 +208,12 @@ namespace Engine.Scripts.WorldGen.Density{
                 IntervalLo = Floats(GraphInterpreter.RegisterFloats, allocator),
                 IntervalHi = Floats(GraphInterpreter.RegisterFloats, allocator),
                 Watched = Floats((DensityTerrainGraph.MaxTerms + 2) * GraphLimits.MaxLanes, allocator),
-                CaveLanes = Ints(GraphLimits.MaxLanes, allocator)
+                CaveLanes = Ints(GraphLimits.MaxLanes, allocator),
+                Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
+                ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
+                FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
+                FaultDistance = Floats(DensityLayout.Columns, allocator),
+                FaultRegion = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator)
             };
             UnsafeUtility.MemClear(b.IntervalLo, GraphInterpreter.RegisterFloats * sizeof(float));
             UnsafeUtility.MemClear(b.IntervalHi, GraphInterpreter.RegisterFloats * sizeof(float));
@@ -252,6 +269,11 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(IntervalHi, _allocator);
             UnsafeUtility.Free(Watched, _allocator);
             UnsafeUtility.Free(CaveLanes, _allocator);
+            UnsafeUtility.Free(Province, _allocator);
+            UnsafeUtility.Free(ProvinceWeights, _allocator);
+            UnsafeUtility.Free(FaultSide, _allocator);
+            UnsafeUtility.Free(FaultDistance, _allocator);
+            UnsafeUtility.Free(FaultRegion, _allocator);
         }
     }
 

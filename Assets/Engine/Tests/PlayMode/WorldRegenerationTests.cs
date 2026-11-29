@@ -57,9 +57,8 @@ namespace Engine.Tests.PlayMode{
                 int[] original = ColumnHashes(world, centre, out int[] originalHeights);
 
                 WorldGenSettings variant = Object.Instantiate(world.Settings.WorldGen);
-                variant.Generator = variant.Generator == WorldGenerator.Density
-                    ? WorldGenerator.HeightField
-                    : WorldGenerator.Density;
+                // Caves off also drops the deep slate, ores and deposits, which every chunk has below its surface.
+                variant.Caves.Enabled = !variant.Caves.Enabled;
                 int evicted = 0;
                 Action<int2> countEvictions = _ => evicted++;
                 world.ChunkEvicted += countEvictions;
@@ -79,7 +78,7 @@ namespace Engine.Tests.PlayMode{
 
                 yield return WaitForChunk(world, buffers, centre);
                 int[] regenerated = ColumnHashes(world, centre, out _);
-                Assert.AreNotEqual(original, regenerated, "the other generator must change the terrain");
+                Assert.AreNotEqual(original, regenerated, "the other cave setting must change the terrain");
 
                 world.Regenerate();
                 yield return WaitForChunk(world, buffers, centre);
@@ -113,7 +112,7 @@ namespace Engine.Tests.PlayMode{
         /// <summary>
         ///     Hash over every voxel per column of <paramref name="chunk" />, row-major over (z, x), and the top
         ///     non-air voxel per column in <paramref name="heights" />. The hash sees the ground under water too: the
-        ///     chunk under the spawn is open water, whose surface is the same in every architecture.
+        ///     chunk under the spawn is open water, whose surface is the same with caves on or off.
         /// </summary>
         private static int[] ColumnHashes(VoxelWorld world, int2 chunk, out int[] heights){
             int[] hashes = new int[ChunkWidth * ChunkDepth];

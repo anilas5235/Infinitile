@@ -15,6 +15,7 @@ using UnityEngine.TestTools;
 
 namespace Engine.Tests.EditMode{
     /// <summary>Registry, TopLevelRegistry, failing entries at finalisation, array index = ID and air.</summary>
+    [Category(TestTiers.Smoke)]
     public class RegistryTests{
         private RegistryTestFixtures _fixtures;
         private readonly List<IDisposable> _disposables = new();

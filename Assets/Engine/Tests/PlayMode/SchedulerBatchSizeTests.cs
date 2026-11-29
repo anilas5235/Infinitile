@@ -13,6 +13,8 @@ namespace Engine.Tests.PlayMode{
     ///     batch. Each case builds the world anew with one of the batch sizes at 0 and waits until the world around
     ///     the focus is built; the tear-down builds it again with the sizes as they were.
     /// </summary>
+    [Category(PlayModeTestTiers.Gate)]
+    [Explicit(PlayModeTestTiers.GateReason)]
     public class SchedulerBatchSizeTests{
         private const float BuildTimeoutSeconds = 120f;
 

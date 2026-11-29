@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -77,6 +78,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The cover's own instruction (the max), −1 without a cover.</summary>
         public int CoverInstruction;
 
+        /// <summary>The geology outputs' lattice slots (§10.11, P1g); <see cref="GeologySlots.None" /> when the graph lacks them.</summary>
+        public GeologySlots Geology;
+
         public readonly bool HasCaves => CaveRegister >= 0;
 
         /// <summary>Lattice slot of climate parameter <paramref name="p" /> (0…4), −1 when the graph lacks it.</summary>
@@ -134,7 +138,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 CoverGuard = -1,
                 CoverTerm = -1,
                 CoverFar = -1,
-                CoverInstruction = -1
+                CoverInstruction = -1,
+                Geology = GeologySlots.Of(graph)
             };
             return Caves(graph, ref terrain, out error);
         }
