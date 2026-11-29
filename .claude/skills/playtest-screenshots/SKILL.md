@@ -15,6 +15,7 @@ in the game.
 ```bash
 cd "<worktree>"
 E() { unity cmd eval -- "$1" 2>&1 | grep -viE 'token|bearer|authorization' | tail -1 | cut -c1-200; }
+unity cmd scene open --path Assets/Scenes/SampleScene.unity > /dev/null 2>&1   # a fresh Editor may show an empty scene
 unity cmd editor.playmode start > /dev/null 2>&1      # also turns Run In Background on until Play mode ends
 sleep 25                                              # first chunks
 E 'var h = UnityEngine.GameObject.Find("HUD"); if (h != null) h.SetActive(false);

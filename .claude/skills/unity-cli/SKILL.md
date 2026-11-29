@@ -51,12 +51,17 @@ restart as a routine step, and never close an Editor the owner is working in. Te
 1. **Unity Hub must run first.** Without it, the Editor sits in "Package Manager (busy for N:NN)…" after a domain
    reload: `IPCStream (hubIPCService) … Timed out` in Editor.log, and the window title says busy. Check it:
    `Get-Process "Unity Hub"`. Start it: `& "C:\Program Files\Unity Hub\Unity Hub.exe" --headless`.
-2. Open: `unity open "<worktree>" --editor-version 6000.3.28f1`. The first start compiles (about 1.5–2 min).
-3. Wait until it is ready. Loop on an eval until it prints `idle`. The output ends with an empty line, so match it
+2. Open: `unity open "<worktree>" --editor-version 6000.3.28f1 --until-ready --args "-logFile <worktree>/Logs/editor.log"`.
+   The first start compiles (about 1.5–2 min). The own `-logFile` keeps your log apart when a second Editor is open
+   (otherwise both write `%LOCALAPPDATA%\Unity\Editor\Editor.log`). A worktree that is not in the Hub list gives a warning but opens.
+3. Wait until it is ready. `--until-ready` can return while imports still run, so loop on an eval until it
+   prints `idle`, then check `recompile_status` for `compilationFailed: false`. The output ends with an empty line, so match it
    with `grep -x`, never with `tail -1`:
    ```bash
    until unity cmd eval -- 'return UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ? "busy" : "idle";' 2>&1 | grep -q -x idle; do sleep 10; done
    ```
+   A freshly opened Editor can show an empty scene, and Play mode then finds no player. Open the game scene first:
+   `unity cmd scene open --path Assets/Scenes/SampleScene.unity`.
 4. Close: `unity close "<worktree>"`. It exits **without saving**. If the Editor still answers and the owner might
    have edits open, ask first. If `close` fails on a hung Editor, end the big `Unity.exe` whose PID `unity close`,
    `unity status` or `Get-Process Unity` shows: `Stop-Process -Id <pid> -Force`. Check afterwards that it is gone.

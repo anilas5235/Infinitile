@@ -65,9 +65,13 @@ ignored. Flora tests run with caves off (DEC-72).
 - **EditMode** (`--mode editor`) is synchronous. The command returns when the run ends and prints
   `N/M passed, … in Ns`. Editor.log shows `[TestResultCollector] Run finished: N total` too, but only the
   Editor opened last writes `Editor.log`, so with two Editors a wait loop on the log can miss your run's end.
-  "Run started: 966" is the whole tree, not the filtered count.
+  "Run started: 966" is the whole tree, not the filtered count. A wait loop on "Run finished" must count only
+  lines after your run's "Run started" line, or it exits at once on an old run's line.
+- A synchronous explicit run with `--timeout 900` hung again on #103 (the CLI printed nothing at 900 s while the
+  Editor kept running). Run explicit and other long runs async.
 - **PlayMode** must be async: `--mode playmode --async-tests true`. A synchronous PlayMode run is refused or
-  reports 0/0. `--detach` ran 0 PlayMode tests with 0.8.0. Then poll:
+  reports 0/0 ("cannot run synchronously over HTTP"). `--detach` ran 0 PlayMode tests with 0.8.0. The log says
+  "Run started: 104" but 80 finish, because the explicit ones are left out (80/80 in 316 s on #103). Then poll:
   ```bash
   sleep 15
   while unity cmd test status --detail summary 2>&1 | grep -q running; do sleep 15; done
