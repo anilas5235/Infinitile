@@ -7,6 +7,7 @@ using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
 
@@ -241,13 +242,17 @@ namespace Engine.Scripts.Jobs.Chunk{
         internal static unsafe void PlaceOres(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, byte* hard){
             ref readonly CaveConfig c = ref cfg.Caves;
             int bottom = CaveColumns.Floor + 1;
+            OreScratch scratch = default;
             for (int r = 0; r < c.Ores.Length; r++){
                 OreRuleDef def = c.Ores[r];
                 if (def.Shape != OreShape.Walk){
+                    // Blobs see the chunk only up to its highest host voxel: nothing above it is a host, so the voxels are the same.
+                    if (!scratch.Masks.IsCreated) scratch = OreScratch.Create(vox, c, topY, bottom);
+                    int top = scratch.HostTop;
                     int reach = OreVeins.BlobReach(def.VeinSize.y);
-                    if (def.MinY - reach > topY || def.MaxY + reach < bottom) continue;
+                    if (def.MinY - reach > top || def.MaxY + reach < bottom) continue;
                     PlaceBlobs(vox, origin, cfg, r, def, new int3(origin.x, bottom, origin.z),
-                        new int3(origin.x + ChunkWidth - 1, topY, origin.z + ChunkDepth - 1), hard);
+                        new int3(origin.x + ChunkWidth - 1, top, origin.z + ChunkDepth - 1), hard, scratch);
                     continue;
                 }
 
@@ -276,37 +281,114 @@ namespace Engine.Scripts.Jobs.Chunk{
                     }
                 }
             }
+
+            scratch.Dispose();
+        }
+
+        /// <summary>
+        ///     What the blob rules of a chunk share: the highest host voxel of every column and of the chunk, and one y mask
+        ///     per column for the union of a vein's spheres. An ore rule writes only where a host is, so the host tops stay
+        ///     an upper bound through the whole ore list.
+        /// </summary>
+        private unsafe struct OreScratch : IDisposable{
+            /// <summary>[x · ChunkDepth + z]: the column's highest voxel that is a host of some rule; below the floor where none is.</summary>
+            public NativeArray<short> ColumnTop;
+
+            /// <summary>[x · ChunkDepth + z]: the layers of the vein being placed (bit b: the vein's mask base + b).</summary>
+            public NativeArray<uint> Masks;
+
+            /// <summary>The chunk's highest host voxel; below the floor when the chunk has none.</summary>
+            public int HostTop;
+
+            public static OreScratch Create(NativeArray<ushort> vox, in CaveConfig c, int topY, int bottom){
+                int classes = c.HostClass.IsCreated ? c.HostClass.Length : 0, length = classes;
+                for (int r = 0; r < c.Ores.Length; r++)
+                    if (c.Ores[r].Hosts == OreHosts.Host)
+                        length = math.max(length, c.Ores[r].Host + 1);
+                NativeArray<byte> host = new(math.max(length, 1), Allocator.Temp);
+                for (int v = 0; v < classes; v++) host[v] = c.HostClass[v] != 0 ? (byte)1 : (byte)0;
+                for (int r = 0; r < c.Ores.Length; r++)
+                    if (c.Ores[r].Hosts == OreHosts.Host)
+                        host[c.Ores[r].Host] = 1;
+
+                OreScratch s = new(){
+                    ColumnTop = new NativeArray<short>(ChunkWidth * ChunkDepth, Allocator.Temp, NativeArrayOptions.UninitializedMemory),
+                    Masks = new NativeArray<uint>(ChunkWidth * ChunkDepth, Allocator.Temp),
+                    HostTop = bottom - 1
+                };
+                ushort* v0 = (ushort*)vox.GetUnsafeReadOnlyPtr();
+                byte* h = (byte*)host.GetUnsafeReadOnlyPtr();
+                int top = math.min(topY, ChunkHeight - 1);
+                for (int x = 0; x < ChunkWidth; x++)
+                for (int z = 0; z < ChunkDepth; z++){
+                    ushort* column = v0 + ChunkSize.Flatten(x, 0, z);
+                    int y = top;
+                    for (; y >= bottom; y--){
+                        ushort v = column[y];
+                        if (v < length && h[v] != 0) break;
+                    }
+
+                    y = math.max(y, bottom - 1);
+                    s.ColumnTop[x * ChunkDepth + z] = (short)y;
+                    s.HostTop = math.max(s.HostTop, y);
+                }
+
+                host.Dispose();
+                return s;
+            }
+
+            public void Dispose(){
+                if (ColumnTop.IsCreated) ColumnTop.Dispose();
+                if (Masks.IsCreated) Masks.Dispose();
+            }
         }
 
         /// <summary>
         ///     Rule <paramref name="r" />'s blob or cluster veins inside [lo, hi] that start in its y range: every host
         ///     voxel within a sample's sphere (the block corner for <see cref="OreShape.Blob" />, the block centre for
-        ///     <see cref="OreShape.Cluster" />, as Minecraft's OreFeature).
+        ///     <see cref="OreShape.Cluster" />, as Minecraft's OreFeature). A rule that keeps its own ores
+        ///     (<see cref="OreVeins.KeepsItsOres" />) places a vein as the union of its spheres, one y mask per column, so a
+        ///     voxel is replaced once however many spheres hold it; the voxels placed are the same.
         /// </summary>
         private static unsafe void PlaceBlobs(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int r, in OreRuleDef def, int3 lo, int3 hi,
-            byte* hard){
+            byte* hard, in OreScratch scratch){
             int reach = OreVeins.BlobReach(def.VeinSize.y);
             int3 first = OreVeins.Cell(new int3(lo.x - reach, math.max(lo.y - reach, def.MinY), lo.z - reach));
             int3 last = OreVeins.Cell(new int3(hi.x + reach, math.min(hi.y + reach, def.MaxY), hi.z + reach));
             bool cluster = def.Shape == OreShape.Cluster;
             float offset = cluster ? .5f : 0f;
+            bool union = OreVeins.KeepsItsOres(def, cfg.Caves.HostClass);
+            short* columnTop = (short*)scratch.ColumnTop.GetUnsafeReadOnlyPtr();
+            uint* masks = (uint*)scratch.Masks.GetUnsafePtr();
+            ushort* v0 = (ushort*)vox.GetUnsafePtr();
+            byte* hostClass = cfg.Caves.HostClass.IsCreated ? (byte*)cfg.Caves.HostClass.GetUnsafeReadOnlyPtr() : null;
+            int hostLength = cfg.Caves.HostClass.IsCreated ? cfg.Caves.HostClass.Length : 0;
             for (int cx = first.x; cx <= last.x; cx++)
             for (int cy = first.y; cy <= last.y; cy++)
             for (int cz = first.z; cz <= last.z; cz++){
                 int3 cell = new(cx, cy, cz);
-                int count = OreVeins.Count(cell, r, def, cfg);
+                uint cellHash = OreVeins.CellHash(cell, cfg);
+                int count = OreVeins.Count(cellHash, r, def);
                 for (int k = 0; k < count; k++){
-                    OreVein vein = OreVeins.Begin(cell, r, k, def, cfg);
+                    OreVein vein = OreVeins.Begin(cellHash, cell, r, k, def);
                     if (vein.Seed.y < def.MinY || vein.Seed.y > def.MaxY) continue;
                     int extent = OreVeins.BlobReach(vein.Size);
                     if (math.any(vein.Seed + extent < lo) || math.any(vein.Seed - extent > hi)) continue;
                     if (!Keeps(vein, def, origin, hard)) continue;
                     OreVeins.BlobSegment(vein, out float3 a, out float3 b);
                     int samples = cluster ? vein.Size : OreVeins.BlobSamples(vein.Size);
+                    // No sphere is wider than this (SphereRadius: ((sin + 1) · U(0, size / 16) + 1) / 2), so a sphere whose
+                    // centre lies farther outside [lo, hi] places nothing and is skipped before its radius is rolled.
+                    float widest = vein.Size / 16f + 1f;
+                    // The columns and the 32 layers the vein's masks cover; a voxel outside them is replaced at once.
+                    int2 maskLo = math.max(lo.xz, vein.Seed.xz - extent), maskHi = math.min(hi.xz, vein.Seed.xz + extent);
+                    int maskBase = vein.Seed.y - extent;
+                    bool masked = false;
                     for (int s = 0; s < samples; s++){
                         float t = cluster ? (float)s / samples : (s + .5f) / samples;
                         // The cluster tests the block centre: a centre shifted down by half a block against the corner.
                         float3 centre = math.lerp(a, b, t) - offset;
+                        if (math.any(centre - widest > hi) || math.any(centre + widest < lo)) continue;
                         float radius = OreVeins.SphereRadius(vein, s, t);
                         float r2 = radius * radius;
                         int3 from = math.max(lo, (int3)math.ceil(centre - radius)), to = math.min(hi, (int3)math.floor(centre + radius));
@@ -314,16 +396,77 @@ namespace Engine.Scripts.Jobs.Chunk{
                         for (int z = from.z; z <= to.z; z++){
                             float dxz = (x - centre.x) * (x - centre.x) + (z - centre.z) * (z - centre.z);
                             if (dxz > r2) continue;
-                            int column = ChunkSize.Flatten(x - origin.x, 0, z - origin.z);
-                            for (int y = from.y; y <= to.y; y++){
-                                float dy = y - centre.y;
-                                if (dxz + dy * dy > r2) continue;
-                                Replace(vox, new int3(x - origin.x, y - origin.y, z - origin.z), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                            int lx = x - origin.x, lz = z - origin.z;
+                            int column = ChunkSize.Flatten(lx, 0, lz);
+                            // Above the column's highest host nothing is replaced.
+                            int yTo = math.min(to.y, columnTop[lx * ChunkDepth + lz]);
+                            if (from.y > yTo) continue;
+                            if (!union){
+                                for (int y = from.y; y <= yTo; y++){
+                                    float dy = y - centre.y;
+                                    if (dxz + dy * dy > r2) continue;
+                                    Replace(v0, hostClass, hostLength, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                                }
+
+                                continue;
                             }
+
+                            if (!SphereSpan(dxz, r2, centre.y, from.y, yTo, out int y0, out int y1)) continue;
+                            if (x < maskLo.x || x > maskHi.x || z < maskLo.y || z > maskHi.y || y0 < maskBase || y1 > maskBase + 31){
+                                for (int y = y0; y <= y1; y++)
+                                    Replace(v0, hostClass, hostLength, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
+                                continue;
+                            }
+
+                            int bits = y1 - y0 + 1;
+                            masks[lx * ChunkDepth + lz] |= (bits >= 32 ? ~0u : (1u << bits) - 1u) << (y0 - maskBase);
+                            masked = true;
+                        }
+                    }
+
+                    if (!masked) continue;
+                    for (int x = maskLo.x; x <= maskHi.x; x++)
+                    for (int z = maskLo.y; z <= maskHi.y; z++){
+                        int lx = x - origin.x, lz = z - origin.z;
+                        uint m = masks[lx * ChunkDepth + lz];
+                        if (m == 0) continue;
+                        masks[lx * ChunkDepth + lz] = 0;
+                        int column = ChunkSize.Flatten(lx, 0, lz);
+                        while (m != 0){
+                            int y = maskBase + math.tzcnt(m);
+                            m &= m - 1;
+                            Replace(v0, hostClass, hostLength, new int3(lx, y - origin.y, lz), column + (y - origin.y), new int3(x, y, z), r, def, cfg);
                         }
                     }
                 }
             }
+        }
+
+        /// <summary>
+        ///     The layers <paramref name="y0" /> … <paramref name="y1" /> of [<paramref name="from" />, <paramref name="to" />]
+        ///     that the voxel by voxel test keeps in a sphere's column (<c>dxz + dy · dy &gt; r2</c> leaves a voxel out). In
+        ///     floats the test still holds on one run of layers around the centre, so the run is grown from its nearest layer;
+        ///     false when the test holds nowhere.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool SphereSpan(float dxz, float r2, float cy, int from, int to, out int y0, out int y1){
+            int yc = math.clamp((int)math.round(cy), from, to);
+            y0 = y1 = yc;
+            if (!InSphere(dxz, r2, cy, yc)) return false;
+            float h = math.sqrt(math.max(0f, r2 - dxz));
+            y0 = math.clamp((int)math.ceil(cy - h), from, yc);
+            while (y0 > from && InSphere(dxz, r2, cy, y0 - 1)) y0--;
+            while (!InSphere(dxz, r2, cy, y0)) y0++;
+            y1 = math.clamp((int)math.floor(cy + h), yc, to);
+            while (y1 < to && InSphere(dxz, r2, cy, y1 + 1)) y1++;
+            while (!InSphere(dxz, r2, cy, y1)) y1--;
+            return true;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool InSphere(float dxz, float r2, float cy, int y){
+            float dy = y - cy;
+            return !(dxz + dy * dy > r2);
         }
 
         /// <summary>
@@ -362,25 +505,46 @@ namespace Engine.Scripts.Jobs.Chunk{
                    || (l.z > 0 && vox[i - sz] == 0) || (l.z < ChunkDepth - 1 && vox[i + sz] == 0);
         }
 
+        /// <summary><see cref="Replace(NativeArray{ushort}, int3, int, int3, int, in OreRuleDef, in WorldGenConfig)" /> on the memory of the voxels and the host classes.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static unsafe void Replace(ushort* vox, byte* hostClass, int hostLength, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
+            ushort ore = OreVeins.OreFor(vox[i], def, hostClass, hostLength);
+            if (ore == 0) return;
+            if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)
+                && (def.AirExposureDiscard >= 1f || Hash.Hash01(p.x, p.y, p.z, cfg.Seed + (uint)r * 0x9E3779B9u, HashSalts.OreDiscard) < def.AirExposureDiscard))
+                return;
+            vox[i] = ore;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static unsafe bool NextToAir(ushort* vox, int3 l, int i){
+            int sx = ChunkSize.Flatten(1, 0, 0), sz = ChunkSize.Flatten(0, 0, 1), sy = ChunkSize.Flatten(0, 1, 0);
+            return (l.y > 0 && vox[i - sy] == 0) || (l.y < ChunkHeight - 1 && vox[i + sy] == 0)
+                   || (l.x > 0 && vox[i - sx] == 0) || (l.x < ChunkWidth - 1 && vox[i + sx] == 0)
+                   || (l.z > 0 && vox[i - sz] == 0) || (l.z < ChunkDepth - 1 && vox[i + sz] == 0);
+        }
+
         /// <summary>
         ///     The deep rock layer (§10.5, Minecraft's deepslate gradient): the host (stone) becomes deep slate at
         ///     y ≤ DeepSlateFull, and between there and DeepSlateTop with a share falling linearly to none, rolled per
         ///     voxel. Runs after the fill, before the ores, so the ores take their deep variants there.
         /// </summary>
-        internal static void PlaceDeepSlate(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
+        internal static unsafe void PlaceDeepSlate(NativeArray<ushort> voxels, int3 origin, in WorldGenConfig cfg, int topY){
             ref readonly CaveConfig c = ref cfg.Caves;
             if (c.DeepSlateVoxel == 0 || c.DeepSlateHost == 0) return;
             int top = math.min(c.DeepSlateTop - 1, topY);
             if (top < 0) return;
             float span = math.max(1, c.DeepSlateTop - c.DeepSlateFull);
+            ushort host = c.DeepSlateHost, slate = c.DeepSlateVoxel;
+            int full = c.DeepSlateFull, slateTop = c.DeepSlateTop;
+            ushort* vox = (ushort*)voxels.GetUnsafePtr();
             for (int x = 0; x < ChunkWidth; x++)
             for (int z = 0; z < ChunkDepth; z++){
-                int column = ChunkSize.Flatten(x, 0, z);
+                ushort* column = vox + ChunkSize.Flatten(x, 0, z);
                 for (int y = 0; y <= top; y++){
-                    int i = column + y;
-                    if (vox[i] != c.DeepSlateHost) continue;
-                    if (y > c.DeepSlateFull && !(Hash.Hash01(origin.x + x, y, origin.z + z, cfg.Seed, HashSalts.DeepSlate) < (c.DeepSlateTop - y) / span)) continue;
-                    vox[i] = c.DeepSlateVoxel;
+                    if (column[y] != host) continue;
+                    if (y > full && !(Hash.Hash01(origin.x + x, y, origin.z + z, cfg.Seed, HashSalts.DeepSlate) < (slateTop - y) / span)) continue;
+                    column[y] = slate;
                 }
             }
         }
