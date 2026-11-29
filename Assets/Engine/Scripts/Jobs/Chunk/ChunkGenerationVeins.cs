@@ -145,7 +145,10 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     per point; from the outside in, u passes the outer shell (basalt), the middle shell (calcite), the crystal
         ///     shell and the hollow. Most geodes are cracked: three crack points on one side open the shells where their
         ///     own sum is high. A geode replaces only rock (a host class); a hollow voxel next to water or lava stays crystal,
-        ///     so no fluid wall opens (lava fills carved voxels up to y 10, DEC-288, and the geodes reach down there). Runs after the large veins, before the deposits and ores.
+        ///     so no fluid wall opens (lava fills carved voxels up to y 10, DEC-288, and the geodes reach down there). The
+        ///     pass sees inside the chunk only, so a hollow voxel in a chunk-edge column at or below the lava level stays
+        ///     crystal too: the lava across the border may touch it (AD-58). Runs after the large veins, before the deposits
+        ///     and ores.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void PlaceGeodes(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
@@ -239,7 +242,9 @@ namespace Engine.Scripts.Jobs.Chunk{
 
                     if (hollow){
                         int3 l = new(wx - origin.x, y, wz - origin.z);
-                        put = NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel) ? crystal : (ushort)0;
+                        bool lavaSeam = c.LavaVoxel != 0 && y <= c.LavaLevel &&
+                                        (l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1);
+                        put = lavaSeam || NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel) ? crystal : (ushort)0;
                     }
                     else if (u >= inner) put = crystal;
                     else if (u >= middle) put = c.GeodeMiddle;
@@ -252,15 +257,16 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     Obsidian where lava meets water (§10.4, owner 2026-11-28): every water voxel with lava on one of its six
         ///     sides inside the chunk becomes <see cref="CaveConfig.ObsidianVoxel" />; the lava stays. Lava lies at y up to
-        ///     the lava level, and the sea rule floods only carved air, so water meets lava from above (a flooded cave over
-        ///     the lava floor) or beside it; across a chunk border the water stays water (AD-56).
+        ///     the lava level, and the sea rule floods only carved air above it, so water meets lava only from above (a
+        ///     flooded cave over the lava floor), inside one column and so inside the chunk (AD-56). Aquifers (V6a2 step 3)
+        ///     put water beside lava and need the seal's halo for this.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void PlaceObsidian(NativeArray<ushort> vox, in WorldGenConfig cfg){
             ref readonly CaveConfig c = ref cfg.Caves;
             ushort lava = c.LavaVoxel, water = cfg.WaterVoxel;
             if (c.ObsidianVoxel == 0 || lava == 0 || water == 0) return;
-            int top = math.min(math.max(c.LavaLevel, c.LavaPocketBandMax) + 1, ChunkHeight - 1);
+            int top = math.min(c.LavaLevel + 1, ChunkHeight - 1);
             int sy = ChunkSize.Flatten(0, 1, 0);
             for (int x = 0; x < ChunkWidth; x++)
             for (int z = 0; z < ChunkDepth; z++){
