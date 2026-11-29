@@ -389,7 +389,8 @@ namespace Engine.Tests.Performance{
         ///     Gives a config the cave settings of the shipped asset with its lava, ore rules and bedrock. The lava, every
         ///     ore and the bedrock take the ids <see cref="CaveLava" />, <see cref="CaveOre" /> and <see cref="CaveBedrock" />,
         ///     the shipped stone host becomes <see cref="Stone" />, and the other hosts an id no voxel has, so their veins
-        ///     are walked but write nothing. Rows that use it move with the shipped cave tuning.
+        ///     are walked but write nothing; any other voxel a pass places (deep slate, vein, geode, deep ore) becomes
+        ///     <see cref="Stone" />. Rows that use it move with the shipped cave tuning.
         /// </summary>
         internal static void UseShippedCaves(ref GeneratorConfig config, Allocator allocator){
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
@@ -407,10 +408,36 @@ namespace Engine.Tests.Performance{
                 return v.name == "Stone" ? Stone : UnusedHost;
             }
 
+            static ushort Placed(ushort id) => id == UnusedHost ? Stone : id;
+
             WorldGenConfig source = shipped.ToConfigWithVoxelIds(Seed, Id, allocator);
             try{
+                // Copy every container CaveConfig owns: source.Dispose() frees them with the rest of the source config.
                 CaveConfig c = source.Caves;
                 c.Ores = new NativeArray<OreRuleDef>(source.Caves.Ores, allocator);
+                c.HostClass = source.Caves.HostClass.IsCreated ? new NativeArray<byte>(source.Caves.HostClass, allocator) : default;
+                // The unused host id is no voxel: a pass that writes it (deep slate, the large veins, the geodes, deep ores)
+                // would leave voxels the meshers cannot look up, so every voxel a pass places becomes stone instead.
+                c.ObsidianVoxel = Placed(c.ObsidianVoxel);
+                c.DeepSlateVoxel = Placed(c.DeepSlateVoxel);
+                c.VeinPositive.Ore = Placed(c.VeinPositive.Ore);
+                c.VeinPositive.DeepOre = Placed(c.VeinPositive.DeepOre);
+                c.VeinPositive.Filler = Placed(c.VeinPositive.Filler);
+                c.VeinNegative.Ore = Placed(c.VeinNegative.Ore);
+                c.VeinNegative.DeepOre = Placed(c.VeinNegative.DeepOre);
+                c.VeinNegative.Filler = Placed(c.VeinNegative.Filler);
+                c.GeodeCrystals.X = Placed(c.GeodeCrystals.X);
+                c.GeodeCrystals.Y = Placed(c.GeodeCrystals.Y);
+                c.GeodeCrystals.Z = Placed(c.GeodeCrystals.Z);
+                c.GeodeCrystals.W = Placed(c.GeodeCrystals.W);
+                c.GeodeMiddle = Placed(c.GeodeMiddle);
+                c.GeodeOuter = Placed(c.GeodeOuter);
+                for (int i = 0; i < c.Ores.Length; i++){
+                    OreRuleDef rule = c.Ores[i];
+                    rule.Ore = Placed(rule.Ore);
+                    rule.DeepOre = Placed(rule.DeepOre);
+                    c.Ores[i] = rule;
+                }
                 config.WorldGen.Caves.Dispose();
                 config.WorldGen.Caves = c;
             }
