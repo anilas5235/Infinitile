@@ -3,17 +3,16 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace UI{
     /// <summary>
-    ///     The player's choices from the settings menu (draw distance, frame rate, VSync, texture filtering,
-    ///     anisotropic filtering, anti-aliasing), kept in PlayerPrefs between runs. The saved draw distance and texture
-    ///     filter are handed to the world before the first scene builds it; the frame cap and the anti-aliasing are
-    ///     applied when the HUD starts. A measurement run or a test (<see cref="AutomatedRun" />) ignores them all and
-    ///     keeps the shipped values. Nothing here changes a settings asset; MSAA, which only the render pipeline
-    ///     asset holds, is put back when the game quits.
+    ///     The player's choices from the settings menu (draw distance, frame rate, VSync, textures, anti-aliasing),
+    ///     kept in PlayerPrefs between runs. The saved draw distance and texture mode are handed to the world before
+    ///     the first scene builds it; the frame cap and the anti-aliasing are applied when the HUD starts. A
+    ///     measurement run or a test (<see cref="AutomatedRun" />) ignores them all and keeps the shipped values.
+    ///     Nothing here changes a settings asset: the anisotropic level stays the settings asset's, and the
+    ///     anti-aliasing is the camera's post-process mode only, without MSAA (DEC-XXX).
     /// </summary>
     public static class GameSettings{
         /// <summary>Draw distances the menu offers, in chunks.</summary>
@@ -22,42 +21,40 @@ namespace UI{
         /// <summary>Frame caps the menu offers, in frames per second; 0 is no cap.</summary>
         public static readonly int[] FrameRates = { 60, 90, 120, 300, 0 };
 
-        /// <summary>Texture filters the menu offers, as the player reads them.</summary>
-        public static readonly (string Label, VoxelTextureFilterMode Mode)[] TextureFilters ={
+        /// <summary>
+        ///     Texture modes the menu offers, as the player reads them. Trilinear without the sharp texel lookup stays
+        ///     an engine mode for the settings asset, not a player choice.
+        /// </summary>
+        public static readonly (string Label, VoxelTextureFilterMode Mode)[] TextureModes ={
             ("Sharp", VoxelTextureFilterMode.SharpTexels),
-            ("Smooth", VoxelTextureFilterMode.Trilinear),
             ("Pixel", VoxelTextureFilterMode.Point)
         };
 
-        /// <summary>Anisotropic levels the menu offers; 0 is off. Pixel (point) filtering uses none.</summary>
-        public static readonly int[] AnisoLevels = { 0, 4, 8, 16 };
-
-        /// <summary>Screen anti-aliasing modes the menu offers.</summary>
+        /// <summary>
+        ///     Screen anti-aliasing modes the menu offers. They are saved as ints: 3 (TAA) and 4 (MSAA 4x), which
+        ///     PR #97 offered, read as nothing saved.
+        /// </summary>
         public enum AntiAliasing{
-            Off,
-            Fxaa,
-            Smaa,
-            Taa,
-            Msaa4
+            Off = 0,
+            Fxaa = 1,
+            Smaa = 2
         }
 
         /// <summary>Anti-aliasing modes in menu order, with their labels.</summary>
         public static readonly (string Label, AntiAliasing Mode)[] AntiAliasingModes ={
             ("Off", AntiAliasing.Off),
             ("FXAA", AntiAliasing.Fxaa),
-            ("SMAA", AntiAliasing.Smaa),
-            ("TAA", AntiAliasing.Taa),
-            ("MSAA 4x", AntiAliasing.Msaa4)
+            ("SMAA", AntiAliasing.Smaa)
         };
 
         private const string DrawDistanceKey = "settings.drawDistance";
-        private const string TextureFilterKey = "settings.textureFilter";
-        private const string AnisoLevelKey = "settings.anisoLevel";
-        private const string AntiAliasingKey = "settings.antiAliasing";
-
-        private static int _shippedMsaa = -1;
         private const string FrameRateKey = "settings.frameRate";
         private const string VSyncKey = "settings.vSync";
+        private const string TextureModeKey = "settings.textureFilter";
+        private const string AntiAliasingKey = "settings.antiAliasing";
+
+        /// <summary>The anisotropic level PR #97 saved; the level is the settings asset's now, so it is deleted.</summary>
+        private const string ObsoleteAnisoLevelKey = "settings.anisoLevel";
 
         /// <summary>The saved draw distance in chunks; 0 when none is saved (the settings asset's applies).</summary>
         public static int DrawDistance{
@@ -87,35 +84,33 @@ namespace UI{
         }
 
         /// <summary>
-        ///     The saved texture filter (its mode and anisotropic level, saved together); null when none is saved
-        ///     (the settings asset's applies).
+        ///     The saved texture mode; null when none is saved (the settings asset's applies) or when the saved value
+        ///     is not one the menu offers (Smooth, which PR #97 offered, reads as nothing saved).
         /// </summary>
-        public static VoxelTextureFilter? TextureFilter{
+        public static VoxelTextureFilterMode? TextureMode{
             get{
-                int mode = PlayerPrefs.GetInt(TextureFilterKey, -1);
-                int aniso = PlayerPrefs.GetInt(AnisoLevelKey, -1);
-                if (mode < 0 || mode > (int)VoxelTextureFilterMode.SharpTexels || aniso < 0) return null;
-                return new VoxelTextureFilter((VoxelTextureFilterMode)mode, Mathf.Clamp(aniso, 0, 16));
+                int saved = PlayerPrefs.GetInt(TextureModeKey, -1);
+                foreach ((string _, VoxelTextureFilterMode mode) in TextureModes)
+                    if ((int)mode == saved) return mode;
+                return null;
             }
             set{
-                if (value is{ } filter){
-                    PlayerPrefs.SetInt(TextureFilterKey, (int)filter.mode);
-                    PlayerPrefs.SetInt(AnisoLevelKey, filter.anisoLevel);
-                }
-                else{
-                    PlayerPrefs.DeleteKey(TextureFilterKey);
-                    PlayerPrefs.DeleteKey(AnisoLevelKey);
-                }
-
+                if (value is{ } mode) PlayerPrefs.SetInt(TextureModeKey, (int)mode);
+                else PlayerPrefs.DeleteKey(TextureModeKey);
                 PlayerPrefs.Save();
             }
         }
 
-        /// <summary>The saved anti-aliasing; null when none is saved (the camera's own applies).</summary>
+        /// <summary>
+        ///     The saved anti-aliasing; null when none is saved (the camera's own applies) or when the saved value is
+        ///     not one the menu offers.
+        /// </summary>
         public static AntiAliasing? SavedAntiAliasing{
             get{
-                int mode = PlayerPrefs.GetInt(AntiAliasingKey, -1);
-                return mode >= 0 && mode <= (int)AntiAliasing.Msaa4 ? (AntiAliasing)mode : null;
+                int saved = PlayerPrefs.GetInt(AntiAliasingKey, -1);
+                foreach ((string _, AntiAliasing mode) in AntiAliasingModes)
+                    if ((int)mode == saved) return mode;
+                return null;
             }
             set{
                 if (value is{ } mode) PlayerPrefs.SetInt(AntiAliasingKey, (int)mode);
@@ -124,31 +119,27 @@ namespace UI{
             }
         }
 
-        /// <summary>The texture filter the running world uses; null before its registry is finalized.</summary>
-        public static VoxelTextureFilter? CurrentTextureFilter{
+        /// <summary>The texture mode the running world uses; null before its registry is finalized.</summary>
+        public static VoxelTextureFilterMode? CurrentTextureMode{
             get{
                 VoxelRegistry registry = DataImporter.Instance ? DataImporter.Instance.VoxelRegistry : null;
-                return registry is{ IsFinalized: true } ? registry.TextureFilter : null;
+                return registry is{ IsFinalized: true } ? registry.TextureFilter.mode : null;
             }
         }
 
-        /// <summary>Saves <paramref name="filter" /> and switches the running world to it at once.</summary>
-        public static void ChangeTextureFilter(VoxelTextureFilter filter){
-            TextureFilter = filter;
-            if (DataImporter.Instance) DataImporter.Instance.ChangeTextureFilter(filter);
-            else DataImporter.RequestedTextureFilter = filter;
+        /// <summary>Saves <paramref name="mode" /> and switches the running world to it at once.</summary>
+        public static void ChangeTextureMode(VoxelTextureFilterMode mode){
+            TextureMode = mode;
+            if (DataImporter.Instance) DataImporter.Instance.ChangeTextureFilterMode(mode);
+            else DataImporter.RequestedTextureFilterMode = mode;
         }
 
-        /// <summary>The anti-aliasing <paramref name="cam" /> draws with now (MSAA from the render pipeline asset).</summary>
+        /// <summary>The post-process anti-aliasing <paramref name="cam" /> draws with now; Off for any other mode.</summary>
         public static AntiAliasing CurrentAntiAliasing(Camera cam){
-            if (!cam) return AntiAliasing.Off;
-            if (cam.allowMSAA && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset asset &&
-                asset.msaaSampleCount > 1) return AntiAliasing.Msaa4;
-            if (!cam.TryGetComponent(out UniversalAdditionalCameraData data)) return AntiAliasing.Off;
+            if (!cam || !cam.TryGetComponent(out UniversalAdditionalCameraData data)) return AntiAliasing.Off;
             return data.antialiasing switch{
                 AntialiasingMode.FastApproximateAntialiasing => AntiAliasing.Fxaa,
                 AntialiasingMode.SubpixelMorphologicalAntiAliasing => AntiAliasing.Smaa,
-                AntialiasingMode.TemporalAntiAliasing => AntiAliasing.Taa,
                 _ => AntiAliasing.Off
             };
         }
@@ -160,39 +151,19 @@ namespace UI{
         }
 
         /// <summary>
-        ///     Sets the camera's post-process anti-aliasing (high quality) and MSAA. MSAA lives on the render pipeline
-        ///     asset only: the shipped sample count is remembered and put back when the game quits (in the Editor:
-        ///     when Play mode ends), so the asset is never saved with the player's choice.
+        ///     Sets the camera's post-process anti-aliasing (high quality). MSAA stays off for the camera; the render
+        ///     pipeline asset keeps its own sample count.
         /// </summary>
         public static void ApplyAntiAliasing(Camera cam, AntiAliasing mode){
             if (!cam) return;
-            if (cam.TryGetComponent(out UniversalAdditionalCameraData data)){
-                data.antialiasing = mode switch{
-                    AntiAliasing.Fxaa => AntialiasingMode.FastApproximateAntialiasing,
-                    AntiAliasing.Smaa => AntialiasingMode.SubpixelMorphologicalAntiAliasing,
-                    AntiAliasing.Taa => AntialiasingMode.TemporalAntiAliasing,
-                    _ => AntialiasingMode.None
-                };
-                data.antialiasingQuality = AntialiasingQuality.High;
-            }
-
-            int samples = mode == AntiAliasing.Msaa4 ? 4 : 1;
-            cam.allowMSAA = samples > 1;
-            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset asset ||
-                asset.msaaSampleCount == samples) return;
-            if (_shippedMsaa < 0){
-                _shippedMsaa = asset.msaaSampleCount;
-                Application.quitting += RestoreShippedMsaa;
-            }
-
-            asset.msaaSampleCount = samples;
-        }
-
-        private static void RestoreShippedMsaa(){
-            Application.quitting -= RestoreShippedMsaa;
-            if (_shippedMsaa > 0 && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset asset)
-                asset.msaaSampleCount = _shippedMsaa;
-            _shippedMsaa = -1;
+            cam.allowMSAA = false;
+            if (!cam.TryGetComponent(out UniversalAdditionalCameraData data)) return;
+            data.antialiasing = mode switch{
+                AntiAliasing.Fxaa => AntialiasingMode.FastApproximateAntialiasing,
+                AntiAliasing.Smaa => AntialiasingMode.SubpixelMorphologicalAntiAliasing,
+                _ => AntialiasingMode.None
+            };
+            data.antialiasingQuality = AntialiasingQuality.High;
         }
 
         /// <summary>The saved anti-aliasing on the main camera at start, unless a measurement run or a test runs.</summary>
@@ -213,15 +184,41 @@ namespace UI{
         }
 
         /// <summary>
-        ///     Before the first scene loads: the world builds itself with the saved draw distance and texture filter.
-        ///     The world and the importer skip them in a measurement run or a test, which may only say so later.
+        ///     Before the first scene loads: drops the saved video values the menu no longer offers, then the world
+        ///     builds itself with the saved draw distance and texture mode. The world and the importer skip them in a
+        ///     measurement run or a test, which may only say so later.
         /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void HandSavedDrawDistanceToWorld(){
+        private static void HandSavedSettingsToWorld(){
+            DropObsoleteVideoValues();
             int drawDistance = DrawDistance;
             if (drawDistance >= VoxelWorld.MinDrawDistance && drawDistance <= VoxelWorld.MaxDrawDistance)
                 VoxelWorld.RequestedDrawDistance = drawDistance;
-            if (TextureFilter is{ } filter) DataImporter.RequestedTextureFilter = filter; // the importer skips it in a run
+            if (TextureMode is{ } mode) DataImporter.RequestedTextureFilterMode = mode; // the importer skips it in a run
+        }
+
+        /// <summary>
+        ///     Deletes what PR #97 saved that the menu no longer offers: the anisotropic level, Smooth textures, TAA
+        ///     and MSAA 4x. The shipped values then apply.
+        /// </summary>
+        private static void DropObsoleteVideoValues(){
+            bool changed = false;
+            if (PlayerPrefs.HasKey(ObsoleteAnisoLevelKey)){
+                PlayerPrefs.DeleteKey(ObsoleteAnisoLevelKey);
+                changed = true;
+            }
+
+            if (PlayerPrefs.HasKey(TextureModeKey) && TextureMode == null){
+                PlayerPrefs.DeleteKey(TextureModeKey);
+                changed = true;
+            }
+
+            if (PlayerPrefs.HasKey(AntiAliasingKey) && SavedAntiAliasing == null){
+                PlayerPrefs.DeleteKey(AntiAliasingKey);
+                changed = true;
+            }
+
+            if (changed) PlayerPrefs.Save();
         }
     }
 }
