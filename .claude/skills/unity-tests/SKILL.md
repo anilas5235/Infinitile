@@ -60,6 +60,8 @@ ignored. Flora tests run with caves off (DEC-72).
 
 ## Running and waiting
 
+- **Start the watchdog with every run** (`unity-cli`, "Fail fast"): `watch-editor.ps1` in the background, so a
+  dead, stalled or crashed Editor shows up within 2–3 minutes, and its DONE line tells you an async run ended.
 - **Never run a long suite as a blocking foreground call.** Start the command in a background shell
   (`run_in_background`) and wait for its notification. Do not poll by sending other commands to the Editor
   meanwhile: any unknown command logs an error, and that fails the running test.

@@ -1,6 +1,6 @@
 ---
 name: unity-cli
-description: Load before you drive a Unity Editor of this project from the shell. That covers opening, closing or restarting it, recompiling, `unity cmd eval`, Refresh, Burst checks, and a dotnet syntax check when no Editor is free. Also load it when a `unity cmd` call hangs or times out, when Burst runs old code, when ScriptableObjects load as null after a Library copy, when the Editor shows "Package Manager (busy…)", or when Editor.log has `Crash!!!`. It lists the forbidden commands.
+description: Load before you drive a Unity Editor of this project from the shell. That covers opening, closing or restarting it, recompiling, `unity cmd eval`, Refresh, Burst checks, and a dotnet syntax check when no Editor is free. Also load it when a `unity cmd` call hangs or times out, when Burst runs old code, when ScriptableObjects load as null after a Library copy, when the Editor shows "Package Manager (busy…)", or when Editor.log has `Crash!!!`. It lists the forbidden commands, the per-command timeouts and the `watch-editor.ps1` watchdog that every long run starts at once.
 ---
 
 # Unity CLI with an open Editor
@@ -54,11 +54,14 @@ restart as a routine step, and never close an Editor the owner is working in. Te
 2. Open: `unity open "<worktree>" --editor-version 6000.3.28f1 --until-ready --args "-logFile <worktree>/Logs/editor.log"`.
    The first start compiles (about 1.5–2 min). The own `-logFile` keeps your log apart when a second Editor is open
    (otherwise both write `%LOCALAPPDATA%\Unity\Editor\Editor.log`). A worktree that is not in the Hub list gives a warning but opens.
-3. Wait until it is ready. `--until-ready` can return while imports still run, so loop on an eval until it
-   prints `idle`, then check `recompile_status` for `compilationFailed: false`. The output ends with an empty line, so match it
-   with `grep -x`, never with `tail -1`:
+3. Wait until it is ready, **5 min at most**. `--until-ready` can return while imports still run, so loop on an
+   eval until it prints `idle`, then check `recompile_status` for `compilationFailed: false`. The output ends with
+   an empty line, so match it with `grep -x`, never with `tail -1`. Start the watchdog (below) before the loop:
    ```bash
-   until unity cmd eval -- 'return UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ? "busy" : "idle";' 2>&1 | grep -q -x idle; do sleep 10; done
+   ready=no; for i in $(seq 30); do
+     timeout 20 unity cmd eval -- 'return UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating ? "busy" : "idle";' 2>&1 | grep -q -x idle && { ready=yes; break; }
+     sleep 10; done
+   echo "ready=$ready"   # "no" after 5 min: read the log tail and the watchdog line, never just wait longer
    ```
    A freshly opened Editor can show an empty scene, and Play mode then finds no player. Open the game scene first:
    `unity cmd scene open --path Assets/Scenes/SampleScene.unity`.
@@ -118,14 +121,69 @@ set-up, such as moving the camera, hiding the HUD or reading a column. World-sca
   `Allocator.Temp` inside a job lives until the whole job completes, so jobs that make a chunk per index run
   through `SlicedParallelFor`.
 
-## Crash and hang checklist
+## Fail fast: timeouts, the watchdog, hang signatures
 
-| Symptom | Look at | Do |
+The owner's worry: a command goes off, nothing happens or the Editor breaks, and nobody notices for 15 minutes.
+So every call has a short cap, and every long run has a watchdog that trips within 2–3 minutes.
+
+**1. Every CLI call gets a timeout.** Wrap it in `timeout <s>` (coreutils, in the Bash tool) so the shell never
+waits on a dead Editor. `unity cmd` also takes its own `--timeout <s>`. Numbers to use:
+
+| Call | Cap |
+|---|---|
+| `eval`, `recompile_status`, `test status`, `console get`, `editor status` | 20 s |
+| `recompile`, `editor invoke_menu`, `scene open`, `editor.playmode start` / `stop`, `capture game_view` | 60 s |
+| `unity close` | 60 s, then kill the PID (step 4 above) |
+| `unity open --until-ready` | `--timeout 300`, then the ready loop of step 3 (5 min at most) |
+| a recompile wait (`recompile_status` loop) | 5 min in total |
+| a synchronous EditMode `test run` | its tier's `--timeout`, only for runs under about 5 min. Run longer ones async (`unity-tests`) |
+
+**2. Every long run starts the watchdog at once.** Long means tests, imports, recompile waits, Play-mode shot
+loops, eval loops: anything you would wait on for more than a minute. Start it in the background in the same
+step, so its exit wakes you:
+
+```bash
+# Bash tool with run_in_background: true. It exits with one line "WATCH <REASON>: ...".
+powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/watch-editor.ps1 -Worktree "$(pwd -W)"
+```
+
+- It reads only process state, logs and `Temp/pipeline_test_status.json`, and sends nothing to the Editor, so
+  it is safe next to a running test. It never prints the command line or tokens.
+- Every 20 s it checks that the process is alive and `Responding`, the Unity Hub runs, the window title is not
+  stuck on "busy", the CPU time of the Editor **and its import workers** grows, the Editor's log grows, and the
+  new log lines show no failure signature.
+- `-Mode run` (default) expects work: **STALL** when neither log nor CPU moves for `-StallSeconds` (120).
+  Imports, Burst compiles and long single tests write little, but they burn CPU, so they do not trip it.
+  **SILENT** trips when the CPU is busy but no log line came for `-SilentSeconds` (600), the eval_file pattern.
+  `-Mode health` is for an Editor that should sit idle (a Play session between shots): only DEAD, NOT
+  RESPONDING, HUB and failure lines trip.
+- It exits 0 with **DONE** when the log says `Run finished` or the test status file says completed, so it
+  doubles as the end signal of an async run.
+- The log checks need the Editor's own log. Open with `--args "-logFile <worktree>/Logs/editor.log"` (step 2).
+  With the shared `%LOCALAPPDATA%\Unity\Editor\Editor.log` it uses the file only if your Editor started it. Otherwise it says
+  "log checks off, CPU only", and STALL, DEAD, NOT RESPONDING and HUB still work.
+- Exit codes: 0 DONE, 1 STALL, 2 DEAD, 3 NOT RESPONDING, 4 COMPILE ERROR, 5 SAFE MODE, 6 CRASH, 7 HUB,
+  8 BURST ERROR, 9 SILENT, 10 TEST ERROR, 11 BUSY TITLE, 20 no Editor found.
+- Tested read-only on 2026-11-29 against two open Editors: an idle one tripped STALL after 40 s
+  (`-StallSeconds 40`), a busy one ran clean, and a missing PID gave DEAD.
+
+**3. On a trip, act. Never just wait longer.** Read the log tail (filter tokens), match it with the table below,
+then fix, restart (step 4 of "Open, close, restart") or report to the coordinator with the watchdog line. Stop
+your own wait loop too. A tripped run is a failed run until you have shown otherwise.
+
+| Signature | Cause | Fix |
 |---|---|---|
-| Every `unity cmd` times out, Editor CPU near 0 | window title, Editor.log | Modal dialog or "Package Manager (busy…)": start the Hub. Otherwise restart |
-| Every `unity cmd` times out, ≈150 % CPU, after an eval_file | – | Restart. Then stop using eval_file |
-| `unity cmd` says no pipeline instance found | `grep -n "Crash!!!" Editor.log` | Crash (often `DomainUnloadAutoFree`). Restart, delete InitTestScene leftovers |
-| Main-thread commands hang after a long test run, unknown commands still answer 400 | – | The pipeline hung at its test timeout. Restart (see `unity-tests`) |
+| HUB, BUSY TITLE, "Package Manager (busy for N:NN)…", `IPCStream (hubIPCService) … Timed out` | Unity Hub not running at a domain reload | Start the Hub (step 1). If the title stays busy, restart the Editor |
+| Every `unity cmd` times out, ≈150 % CPU, SILENT, after `eval_file` or another file-based eval | the file-eval hang at the next Refresh or reload | Restart. Never use file-based eval (Forbidden) |
+| Every `unity cmd` times out, CPU near 0, STALL | a modal dialog, or the Hub hang above | Look at the window title and the log tail. Start the Hub, otherwise restart |
+| `unity cmd` finds no pipeline instance, DEAD or CRASH, `Crash!!!`, `DomainUnloadAutoFree` | Editor crash, often `Allocator.Domain` used inside a job | Restart, delete InitTestScene leftovers, read the crash log copy |
+| A synchronous `test run` prints nothing at its timeout (300–900 s), main-thread commands hang, unknown ones still answer 400 | the pipeline hung on a long sync run, for example the explicit tier | Restart. Run long runs async (`unity-tests`) |
+| `--mode playmode` refused, "cannot run synchronously over HTTP", or 0/0 | PlayMode needs `--async-tests true` | Rerun async and poll `test status` |
+| BURST ERROR, `Burst error BC…`, tests 25× slow but green | a Burst compile error, so jobs run managed | Fix the code. See Burst traps |
+| Garbage indices, `IndexOutOfRange` in jobs, `Failed to resolve field` | stale Burst after a struct change | The Burst traps steps: toggle, touch + recompile, restart |
+| COMPILE ERROR, `error CS…` | your code | Fix it, then Refresh + recompile |
+| SAFE MODE | compile errors at Editor start | Fix the code from a shell (no Editor commands work), then restart |
+| Every ScriptableObject is null after opening a copied Library | Library copy | The Library copy recipe below |
 
 ## Library copy: every ScriptableObject loads as null
 
