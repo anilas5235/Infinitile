@@ -6,7 +6,7 @@ namespace Engine.Tests.EditMode{
     ///         <item>No Unity run: a pull request that changes only spec or docs files.</item>
     ///         <item><see cref="Smoke" />: the voxel and asset fixtures, about 1 min; enough for a pull request that only
     ///         adds or changes voxels, tiles, textures or make_tiles.py. Code and shader changes take the PR tier.</item>
-    ///         <item>PR tier: every plain EditMode and PlayMode test, about 7 min with the Editor start.</item>
+    ///         <item>PR tier: every plain EditMode and PlayMode test, about 9 min with the Editor start.</item>
     ///         <item><see cref="Slow" />: EditMode tests of 5 s or more per method (world-scale comparisons,
     ///         statistics); the full tier adds them, with the PlayMode Gate tests and the Performance assembly.</item>
     ///         <item><see cref="Report" />: tests that print values for tuning and assert little, run on request.</item>

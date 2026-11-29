@@ -198,8 +198,8 @@ Copies built point data into the target render buffers and prepares page metadat
     Registry, TextureFilter, VoxelVariant, VoxelPlacement, BlockInventory, BiomeTint, BottomLayer, PointBuild).
     Enough for a pull request that only adds or changes voxels, tiles, textures or `make_tiles.py`; any
     code or shader change takes the PR tier.
-  - PR tier, before every pull request that changes code or shaders (about 7 min with the Editor start): the plain EditMode and PlayMode runs.
-  - Full tier, before a release, overnight or before a big merge (about 17 min): the PR tier, then the Slow, Gate
+  - PR tier, before every pull request that changes code or shaders (about 9 min with the Editor start): the plain EditMode and PlayMode runs.
+  - Full tier, before a release, overnight or before a big merge (about 19 min): the PR tier, then the Slow, Gate
     and Performance runs. Each run takes under 5 min; long runs go async.
   - Reports run on request, by category or by name.
 

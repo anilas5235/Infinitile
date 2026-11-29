@@ -38,10 +38,12 @@ and `Assets/Engine/Tests/PlayMode/PlayModeTestTiers.cs`; the commands are also i
 | Tier | When | Command(s) (run from your worktree) | Size, time |
 |---|---|---|---|
 | No run | spec, docs or skills only | – | – |
-| Smoke | assets only (voxels, tiles, textures, `make_tiles.py`) | `unity cmd test run --mode editor --filter Smoke --filter-type category --timeout 600` | SMOKE_SIZE |
-| PR | every code or shader PR | 1. `unity cmd test run --mode editor --filter Engine.Tests.EditMode --async-tests true --timeout 1800`, poll<br>2. `unity cmd test run --mode playmode --async-tests true --timeout 3000`, poll | PR_SIZE |
-| Full | before a release, overnight, a big merge, or on the owner's ask | the PR tier, then<br>3. `unity cmd test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true --timeout 1800`, poll<br>4. `unity cmd test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true --timeout 3000`, poll<br>5. Performance smoke: `unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800`, poll (timing numbers only in a timing window) | FULL_SIZE |
+| Smoke | assets only (voxels, tiles, textures, `make_tiles.py`) | `unity cmd test run --mode editor --filter Smoke --filter-type category --timeout 600` | 139 tests, 20 s |
+| PR | every code or shader PR | 1. `unity cmd test run --mode editor --filter Engine.Tests.EditMode --async-tests true --timeout 1800`, poll<br>2. `unity cmd test run --mode playmode --async-tests true --timeout 3000`, poll | 794 + 70 tests, 3.5 + 1.5 min; about 9 min with the Editor start (3 min) |
+| Full | before a release, overnight, a big merge, or on the owner's ask | the PR tier, then<br>3. `unity cmd test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true --timeout 1800`, poll<br>4. `unity cmd test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true --timeout 3000`, poll<br>5. Performance smoke: `unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800`, poll (timing numbers only in a timing window) | PR tier + 27 Slow (1.5 min) + 10 Gate (5 min) + 143 Performance (4 min); about 19 min with the Editor start |
 | Report | on request | `… --filter-type category --filter Report --include-explicit true` (EditMode and PlayMode both have the category), or a fixture name | – |
+
+Sizes and times measured on 2026-11-29 with a second Editor running; one Editor alone is a bit faster.
 
 Without `--filter Engine.Tests.EditMode`, an editor run also runs the Performance benchmarks, which takes longer
 and gives no usable timing. Do not use `--include-explicit true` with the assembly name filter: it re-runs every
@@ -143,10 +145,9 @@ completed. Where the results land decides what is safe:
 | `Found N leak(s) from callstack` after PlayMode | `LeakDetectionSetup` switches tracking off before the world frees its memory, so everything still alive is reported | Ignore it. To check for a real leak, comment out the restore line in `Assets/Engine/Tests/PlayMode/LeakDetectionSetup.cs` (do not commit), run the fixture, force a reload and expect 0 reports |
 | Leak reports printed at "Begin MonoManager ReloadAssembly" | They belong to the previous domain | Ignore them |
 | `Move called on inactive controller` | A teleport or capture script disabled the CharacterController | Ignore it in captures. A test that logs it fails |
-| `PipelineThroughputTests` frame count over its limit (887 > 860) | A second Editor or heavy CPU work ran at the same time | Re-run alone before you call it a regression |
+| `PipelineThroughputTests` frame count over its limit (887 > 860, 889 > 860) or flight mesh share under 0.5 (0.42) | A second Editor or heavy CPU work ran at the same time | Re-run alone before you call it a regression |
 | One test fails with "Unhandled log message" | Another command or session logged an Editor error during it | Re-run it, and stop sending commands during runs |
 | Dozens of unrelated failures, garbage indices, IndexOutOfRange in jobs | Stale Burst after a struct change | `unity-cli`, Burst traps |
-| 11 `Performance` failures on master: 8 "HostClass has been deallocated" (CaveCarving ×2, ChunkJob Caves ×4, CaveWorstCase ×2) and 3 `ObjectDisposedException` (ColliderMesh CavePartitions ×2, `LightJobBenchmark.LightJob_Run_LavaPockets_MsPerChunk`) | `BenchmarkFixtures.DisposeGeneratorConfig` / `UseShippedCaves`, a bug on master since #94; the fix rides in the P6 PR | Note it, do not chase it |
 | `NoiseGraphCodeTests.ShippedCode_IsUpToDate`, `TestCode_IsUpToDate`, `NoiseGraphBenchmark.GeneratedCode_IsUpToDate` fail with "… is out of date" | The Library-copy CRLF trick (`unity-cli`) added a line to the generated files | Strip the extra line from `ShippedNoiseGraphCode.cs`, `NoiseGraphTestCode.cs` and `NoiseGraphBenchmarkCode.cs` before the run |
 | Every world test fails, ScriptableObjects null | A copied Library with stale MonoScripts | `unity-cli`, Library copy |
 

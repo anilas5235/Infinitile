@@ -197,9 +197,9 @@ Tests and benchmarks
   while iterating; no Unity run for a PR that changes only spec or docs files; the smoke tier
   (`Smoke`, about 1 min) for a PR that only adds or changes voxels, tiles, textures or
   make_tiles.py (code or shader changes: PR tier);
-  the PR tier (plain EditMode + PlayMode, about 7 min with the Editor start)
+  the PR tier (plain EditMode + PlayMode, about 9 min with the Editor start)
   before every pull request that changes code or shaders; the full tier (PR tier + `Slow` + PlayMode `Gate` + Performance,
-  about 17 min, every run under 300 s) before a release, overnight or before a big merge.
+  about 19 min, every run under 300 s) before a release, overnight or before a big merge.
   Reports (`Report`) run on request. Flora tests run with caves off (DEC-72).
 - Timing runs (benchmarks, `PipelineMeasurementTests`, any frame-time recording) need the
   owner's go before EVERY run: name the runs and the total minutes. The owner sits with a
