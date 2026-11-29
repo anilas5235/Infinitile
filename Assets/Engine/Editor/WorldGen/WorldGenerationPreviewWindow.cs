@@ -560,7 +560,9 @@ namespace Engine.Editor.WorldGen{
                     : "Cave volume (needs one sample per block: extent 512 or less)",
                 PreviewView.CavernMask => $"Cavern mask (orange = halls may form, {pass.MaskShares.x:P1})",
                 PreviewView.EntranceMask => $"Entrance mask (green = worms may break the surface, {pass.MaskShares.y:P1})",
-                PreviewView.LavaMask => $"Lava mask (red = lava floor, {pass.MaskShares.z:P1})",
+                PreviewView.LavaMask => WorldGenSettings && WorldGenSettings.Generator == WorldGenerator.Density
+                    ? $"Lava mask (v1 only: the density generator has no lava mask, every carved voxel at y ≤ {WorldGenSettings.Caves.LavaLevel} is lava, DEC-288)"
+                    : $"Lava mask (red = lava floor, {pass.MaskShares.z:P1})",
                 _ => view.ToString()
             };
         }
