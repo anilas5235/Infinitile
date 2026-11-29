@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Mathematics;
 using UnityEditor;
@@ -36,6 +37,9 @@ namespace Engine.Editor.WorldGen{
             public Texture2D Texture;
             public float2 Observed;
             public int OutsideBound;
+
+            /// <summary>Set for a derived view (the geology classes): replaces the output's title.</summary>
+            public string Title;
         }
 
         private struct GraphViewKey{
@@ -118,6 +122,7 @@ namespace Engine.Editor.WorldGen{
         }
 
         private static string GraphViewTitle(GraphOutputView view){
+            if (view.Title != null) return view.Title;
             GraphOutputInfo o = view.Output;
             string outside = view.OutsideBound > 0 ? $" · {view.OutsideBound} outside the bound!" : "";
             return $"{o.Name}{(o.PerColumn ? " (per column)" : "")} · bound {o.Bounds.Min:0.###}..{o.Bounds.Max:0.###} · " +
@@ -189,6 +194,8 @@ namespace Engine.Editor.WorldGen{
                 _graphViews.Add(view);
             }
 
+            AddGeologyViews(graph, size, points.Length, lattice);
+
             // 3D outputs: an x–y slice through the centre of the view, one sample per block.
             if (graph.Outputs.Any(o => o.Is3D && !o.BoundOnly)){
                 int width = Mathf.Min(extent, ViewResolution) & ~3;
@@ -207,6 +214,55 @@ namespace Engine.Editor.WorldGen{
 
             BuildDensityView(graph, seed, origin, extent);
             _graphMilliseconds = watch.Elapsed.TotalMilliseconds;
+        }
+
+        /// <summary>
+        ///     The geology classes of V6g G1 (§10.10) from the lattice values, as the chunk derives them
+        ///     (<see cref="GeologyLayer" />): the provinces in the report sheet's colours with their borders in white, and the
+        ///     fault region (dark red) with the fault traces inside it in black.
+        /// </summary>
+        private void AddGeologyViews(CompiledNoiseGraph graph, int size, int count, float[] lattice){
+            GeologySlots slots = GeologySlots.Of(graph);
+            if (!slots.IsCreated || lattice == null) return;
+            float Value(int slot, int k) => lattice[slot * count + k];
+            int ProvinceAt(int k) => (int)GeologyLayer.ProvinceOf(Value(slots.ProvinceA, k), Value(slots.ProvinceB, k));
+            bool Inside(int k) => GeologyLayer.InFaultRegion(Value(slots.FaultRegion, k));
+            int Side(int k) => GeologyLayer.FaultSide(Value(slots.FaultField, k));
+            bool Border(int k, System.Func<int, int> value){
+                int x = k % size, z = k / size;
+                return (x + 1 < size && value(k + 1) != value(k)) || (z + 1 < size && value(k + size) != value(k));
+            }
+
+            Color32[] provinces = new Color32[count], faults = new Color32[count];
+            int[] seen = new int[GeologyLayer.ProvinceCount];
+            int inside = 0;
+            Color32 white = new(255, 255, 255, 255), black = new(0, 0, 0, 255), grey = new(225, 225, 225, 255), red = new(150, 40, 40, 255);
+            for (int k = 0; k < count; k++){
+                int p = ProvinceAt(k);
+                seen[p]++;
+                provinces[k] = Border(k, ProvinceAt) ? white : GeologyReport.ProvinceColors[p];
+                bool region = Inside(k);
+                if (region) inside++;
+                faults[k] = region ? Border(k, Side) ? black : red : grey;
+            }
+
+            GraphOutputInfo output = graph.Output(GraphOutputs.ProvinceA);
+            string shares = string.Join(" · ", Enumerable.Range(0, GeologyLayer.ProvinceCount).Select(p => $"{GeologyNames.Provinces[p]} {100.0 * seen[p] / count:0}%"));
+            _graphViews.Add(new GraphOutputView{ Output = output, Texture = Texture(size, provinces), Title = "geology provinces · " + shares });
+            _graphViews.Add(new GraphOutputView{
+                Output = output, Texture = Texture(size, faults), Title = $"geology fault region {100.0 * inside / count:0.0}% (red) · traces (black)"
+            });
+        }
+
+        private static Texture2D Texture(int size, Color32[] pixels){
+            Texture2D texture = new(size, size, TextureFormat.RGBA32, false){
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            return texture;
         }
 
         /// <summary>Paints a diverging ramp: row 0 is the bottom (smallest z or y).</summary>

@@ -20,6 +20,7 @@ namespace Engine.Editor.WorldGen{
         [SerializeField] private int _sliceYMin;
         [SerializeField] private int _sliceYMax = ChunkHeight - 1;
         [SerializeField] private bool _sliceFlora = true;
+        [SerializeField] private bool _sliceRock;
         private bool _sliceCoordinateSet;
 
         private PreviewSlice Slice => _builder?.Slice;
@@ -117,6 +118,10 @@ namespace Engine.Editor.WorldGen{
 
                 GUILayout.Space(16f);
                 _sliceFlora = EditorGUILayout.ToggleLeft("Flora", _sliceFlora, GUILayout.Width(60f));
+                bool changedBefore = GUI.changed;
+                _sliceRock = EditorGUILayout.ToggleLeft(new GUIContent("Rock", "Rock voxels in false colours, the rest grey (V6g)"), _sliceRock,
+                    GUILayout.Width(60f));
+                GUI.changed = changedBefore; // a recolour, not a new slice
                 EditorGUIUtility.labelWidth = 0f;
                 GUILayout.FlexibleSpace();
 
@@ -179,6 +184,7 @@ namespace Engine.Editor.WorldGen{
 
                 Rect area = GUILayoutUtility.GetRect(160f, 160f, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
                 EditorGUI.DrawRect(area, new Color(0.1f, 0.1f, 0.1f, 1f));
+                if (slice != null) slice.RockOnly = _sliceRock;
                 Texture2D texture = slice?.Texture;
                 if (slice != null && slice.HasResult && texture){
                     float scale = Mathf.Min(area.width / texture.width, area.height / texture.height);
@@ -190,8 +196,34 @@ namespace Engine.Editor.WorldGen{
                 else{
                     EditorGUILayout.LabelField(" ", EditorStyles.miniLabel);
                 }
+
+                if (slice != null && slice.HasResult && slice.RockOnly) DrawRockLegend(slice);
             }
             EditorGUILayout.EndVertical();
+        }
+
+        /// <summary>The rock mode's legend: a swatch, the voxel name and its share of the slice's rock voxels.</summary>
+        private static void DrawRockLegend(PreviewSlice slice){
+            int total = 0;
+            foreach ((string _, Color32 _, int count) in slice.RockLegend) total += count;
+            if (total == 0){
+                EditorGUILayout.LabelField("No rock voxels in the slice.", EditorStyles.miniLabel);
+                return;
+            }
+
+            const int perRow = 4;
+            for (int i = 0; i < slice.RockLegend.Count; i += perRow){
+                EditorGUILayout.BeginHorizontal();
+                for (int k = i; k < math.min(i + perRow, slice.RockLegend.Count); k++){
+                    (string name, Color32 color, int count) = slice.RockLegend[k];
+                    Rect swatch = GUILayoutUtility.GetRect(12f, 12f, GUILayout.Width(12f));
+                    EditorGUI.DrawRect(swatch, color);
+                    EditorGUILayout.LabelField($"{name} {100f * count / total:0.#}%", EditorStyles.miniLabel, GUILayout.Width(170f));
+                }
+
+                GUILayout.FlexibleSpace();
+                EditorGUILayout.EndHorizontal();
+            }
         }
 
         private static string HoverText(PreviewSlice slice, Rect drawn, float scale){
