@@ -15,15 +15,15 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ShippedNoiseGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x57444D9DAC778F8BUL;
-        public GraphTableSizes Sizes => new(320, 13, 81, 44, 74, 526, 8);
+        public ulong CodeHash => 0x59CC86FD62DB9917UL;
+        public GraphTableSizes Sizes => new(322, 13, 81, 44, 74, 526, 8);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
             switch (program){
                 case 0:
                     Voxel(registers, code.Points, lanes, seed);
-                    counters.Instructions += 43;
-                    counters.InstructionLanes += 43L * lanes;
+                    counters.Instructions += 45;
+                    counters.InstructionLanes += 45L * lanes;
                     break;
                 case 1:
                     Corner4(registers, code.Points, lanes, seed);
@@ -103,7 +103,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
         }
 
-        /// <summary>Voxel program: 43 instructions, 22 registers.</summary>
+        /// <summary>Voxel program: 45 instructions, 22 registers.</summary>
         private static void Voxel(float* r, SplinePoint* points, int lanes, uint seed){
             int quads = (lanes + 3) >> 2;
             for (int q = 0; q < quads; q++){
@@ -151,11 +151,13 @@ namespace Engine.Scripts.WorldGen.Graph{
                 r8 = math.clamp(r9, math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
                 r9 = GraphKernels.ClampedMap(r1, math.asfloat(0x42420000u), math.asfloat(0xBCB81703u), math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
                 r10 = r8 * r8;
-                r8 = r10 * math.asfloat(0x3F19999Au);
-                r10 = r8 + math.asfloat(0x3EE66666u);
-                r8 = r9 * r9;
-                r9 = r8 * math.asfloat(0xBE19999Au);
-                r8 = r10 + r9;
+                r11 = r10 * math.asfloat(0x3F19999Au);
+                r10 = r11 + math.asfloat(0x3EF5C28Fu);
+                r11 = r9 * r9;
+                r9 = r11 * math.asfloat(0xBE19999Au);
+                r11 = r10 + r9;
+                r9 = r8 * math.asfloat(0x3E19999Au);
+                r8 = r11 + r9;
                 r9 = r8 - r15;
                 r8 = math.asfloat(0x40800000u) - r1;
                 r10 = math.max(r6, r8);

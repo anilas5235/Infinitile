@@ -247,11 +247,22 @@
     },
     "cave_threshold": {
       "a": {
-        "a": 0.45,
-        "b": {
-          "a": 0.6,
+        "a": {
+          "a": 0.48,
           "b": {
-            "in": "cave_top_t",
+            "a": 0.6,
+            "b": {
+              "in": "cave_top_t",
+              "op": "square"
+            },
+            "op": "mul"
+          },
+          "op": "add"
+        },
+        "b": {
+          "a": -0.15,
+          "b": {
+            "in": "cave_floor_t",
             "op": "square"
           },
           "op": "mul"
@@ -259,11 +270,8 @@
         "op": "add"
       },
       "b": {
-        "a": -0.15,
-        "b": {
-          "in": "cave_floor_t",
-          "op": "square"
-        },
+        "a": 0.15,
+        "b": "cave_top_t",
         "op": "mul"
       },
       "op": "add"
