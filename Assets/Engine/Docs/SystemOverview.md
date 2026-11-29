@@ -204,8 +204,11 @@ Copies built point data into the target render buffers and prepares page metadat
   unity command --detach run_tests -- --mode EditMode --filter Slow --filter_type category --include_explicit true
   ```
 
-  The Editor log reports `[TestResultCollector] Run finished`; the results are in
-  `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`.
+  The Editor log reports `[TestResultCollector] Run finished`; the results are in the project's own
+  `Temp\TestResults.xml` (plus `Temp\PerformanceTestResults.json` when the run has performance samples), written by
+  `WorktreeTestResults` in the EditMode test assembly. Both are removed when a run starts. The performance package also
+  writes a copy to `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml`, but every worktree shares that
+  folder, so with two Editors running tests the last run to finish wins there; read the `Temp` copy.
 
 ## Important runtime entry points
 
