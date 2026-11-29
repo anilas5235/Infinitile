@@ -124,13 +124,28 @@ float2 sharp_texel_uv(const float2 uv)
     return (floor(t) + 0.5f + blend) * _VoxelTexFilter.z;
 }
 
-float2 voxel_tex_uv(const float2 uv)
+// The lookup uv for a uv that may run past the tile (the water's world-space lookup): the arrays wrap (Repeat), so the
+// lookup continues into the next copy of the tile.
+float2 voxel_tex_uv_wrap(const float2 uv)
 {
     return _VoxelTexFilter.x > 0.5f ? sharp_texel_uv(uv) : uv;
 }
 
-// A voxel texture lookup: the sharp lookup when it is on; gradients of the raw uv keep the mip level and the
-// anisotropic filter.
+// The lookup uv for a block face (uv inside 0..1), kept inside the tile: half a texel from its edge, or half the
+// pixel's footprint where that is larger (distance, so the filter footprint does not reach past the edge either).
+// With the wrap a filtered lookup on a face's edge blended in up to half of the tile's opposite edge: a thin line on
+// tiles whose edges differ (grass side, sandstone side; review of PR #96, fixed 2026-11-29). Point filtering never
+// blended, but a uv of exactly 1 wrapped to the first texel.
+float2 voxel_tex_uv(const float2 uv)
+{
+    const float2 t = voxel_tex_uv_wrap(uv);
+    const float2 margin = 0.5f * clamp(fwidth(uv) * _VoxelTexFilter.y, 1.0f, 0.5f * _VoxelTexFilter.y) *
+        _VoxelTexFilter.z;
+    return _VoxelTexFilter.y > 0.0f ? clamp(t, margin, 1.0f - margin) : t;
+}
+
+// A voxel texture lookup on a block face: the sharp lookup when it is on, kept inside the tile; gradients of the raw uv
+// keep the mip level and the anisotropic filter.
 #define SAMPLE_VOXEL_TEX(tex, smp, uv, index)     SAMPLE_TEXTURE2D_ARRAY_GRAD(tex, smp, voxel_tex_uv(uv), index, ddx(uv), ddy(uv))
 
 // ─────────────────────────────────────────────────────────────────────────────

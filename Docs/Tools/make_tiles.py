@@ -429,8 +429,10 @@ def _scaled(im, col):
 # brown-grey, beige moved towards the stone, then 55 % of the way to the ground's own pebble tone, then half way to that
 # tone); 40 % of the squares are dropped and leave plain ground. The pebbles' shadow edges (Kenney pixels darker than
 # the field) are a shade of the ground at half Kenney's depth, so the pebbles do not pop (owner pick C). Replaces the
-# Kenney gravel_stone (stone's colour).
-def gravel(calm=.5, keep=.6, shadow=.5):
+# Kenney gravel_stone (stone's colour). Fix 2026-11-29 (owner, after PR #96: "a bit too dark, more in the stone
+# direction", pick G2): the finished tile's mean colour moved 60 % of the way to the Kenney stone mean, every pixel
+# keeping its ratio to the mean (brightness 127 -> 145; cobblestone 149, stone 157).
+def gravel(calm=.5, keep=.6, shadow=.5, to_stone=.6):
     g = load('gravel_stone').convert('RGB'); n = g.width; field, top = (137, 164, 166), (161, 194, 196)
     k = Image.new('RGB', (n, n)); half = g.resize((n // 2, n // 2), Image.NEAREST)
     for a in (0, n // 2):
@@ -452,7 +454,7 @@ def gravel(calm=.5, keep=.6, shadow=.5):
             if sum(kp[x, y]) < sum(field):
                 op[x, y] = tuple(round(gc * (1 - (1 - v / m) * shadow)) for gc, v, m in zip(ground, kp[x, y], field)) + (255,)
             else: op[x, y] = tuple(min(255, round(cc * v / m)) for cc, v, m in zip(c, kp[x, y], top)) + (255,)
-    return o
+    return _scaled(o, lerp(tone(o, 1.0)[:3], tone(load('stone'), 1.0)[:3], to_stone))
 
 
 tiles['gravel'] = gravel()
@@ -591,8 +593,7 @@ def darken_field(im, f):
 
 
 # Owner pick B2 (in game, 2026-11-28): the joints .74, darker than both column tones; the flecks follow the new mean.
-_basalt = darken_field(spread_tones(recolour(load('greystone'), ALL, 220, sat_abs=.14, val=.3465), 1.6), .74)
-tiles['basalt'] = speckle(_basalt, 103, 6, [tone(_basalt, .70), tone(_basalt, 1.30)], 4.5, 8, (5, 6), True)
+# The tile itself is made after the crystals below, as its fix needs the greystone hexagons.
 _salt = recolour(load('stone'), ALL, 6, sat_abs=.14, val=1.32)
 tiles['rock_salt'] = inner_shapes(_salt, 107, 6, 9, 14, [(246, 232, 228, 255), (222, 196, 190, 255), (236, 214, 206, 255)], (4, 4), (1.0, 1.0))
 # Crystals (voxel review 2026-11-28). Round 1: the first tile (gem-coloured stone with small triangles) read as stone;
@@ -624,36 +625,63 @@ def _hexagons():
     return out, n
 
 
-def crystal(h, sa, bv, hexes, n, count=6):
+# Fix 2026-11-29 (owner, after PR #96): the six crystals read as a regular grid when the tile repeats, and crystals cut
+# by the tile edge joined into lines across blocks. Now every block is one cluster that stays 3 px off the edge (pick
+# C2 with less overlap plus three small crystals towards the edges): the greystone hexagons moved to new centres,
+# the big one in the middle, four around it, three small ones (scaled down) near the edges; each crystal's tones +-7 %.
+CLUSTER = [(7, 64, 15, .58), (7, 112, 62, .64), (7, 18, 111, .52),  # (size rank, centre x, centre y[, scale])
+           (4, 36, 40), (7, 92, 38), (6, 94, 92), (5, 36, 94), (0, 64, 66)]
+
+
+def crystal(h, sa, bv, hexes, n, layout=CLUSTER, jitter=.07, seed=5, pad=3):
     c = lambda s, v: tuple(round(q * 255) for q in colorsys.hsv_to_rgb(h / 360, min(1, s), min(1, v))) + (255,)
-    lit, side, dark, glint = c(sa * .80, bv * 1.22), c(sa, bv * 1.06), c(sa * 1.05, bv * .97), c(sa * .35, bv * 1.6)
     # the ground: the Kenney stone tile scaled to the gem colour at bv * .90 (its squares keep their relative tones)
     stone = recolour(load('stone'), ALL, h, sat_abs=sa, val=1.0); m = tone(stone, 1.0)[:3]; g = c(sa, bv * .90)[:3]
     im = stone.copy(); p = im.load()
     for y in range(n):
         for x in range(n):
             q = p[x, y]; p[x, y] = tuple(min(255, round(t * v / mm)) for t, v, mm in zip(g, q[:3], m)) + (255,)
-    # the `count` largest hexagons whose centre lies in the tile, with their copies across the tile edge (seamless)
+    # the hexagons whose centre lies in the tile, largest first; drawn in layout order (later ones in front)
     inside = sorted((hh for hh in hexes if n <= hh[1] < 2 * n and n <= hh[2] < 2 * n), key=lambda hh: -len(hh[0]))
-    keep = {(round(cx) % n, round(cy) % n) for _, cx, cy in inside[:count]}
-    for pts, cx, cy in hexes:
-        if (round(cx) % n, round(cy) % n) not in keep: continue
-        for x, y in pts:
-            if not (n <= x < 2 * n and n <= y < 2 * n): continue
-            a = math.degrees(math.atan2(y - cy, x - cx)) % 360  # 0 = right, 90 = down
-            p[x - n, y - n] = lit if 150 <= a < 290 else dark if (a >= 330 or a < 110) else side
-        r = math.sqrt(len(pts) / math.pi)
+    rnd = random.Random(seed)
+    for item in layout:
+        rank, nx, ny = item[:3]; sc = item[3] if len(item) > 3 else 1.0
+        pts, cx, cy = inside[rank]; k = 1 + rnd.uniform(-jitter, jitter)
+        moved = sorted({(round(nx + (x - cx) * sc), round(ny + (y - cy) * sc)) for x, y in pts})
+        assert all(pad <= x < n - pad and pad <= y < n - pad for x, y in moved), item
+        lit, side, dark, glint = c(sa * .80, bv * 1.22 * k), c(sa, bv * 1.06 * k), c(sa * 1.05, bv * .97 * k), c(sa * .35, bv * 1.6)
+        for x, y in moved:
+            a = math.degrees(math.atan2(y - ny, x - nx)) % 360  # 0 = right, 90 = down
+            p[x, y] = lit if 150 <= a < 290 else dark if (a >= 330 or a < 110) else side
+        r = math.sqrt(len(moved) / math.pi)
         if r > 9:  # glint: a 4 px light square near the lit corner
-            gx, gy = int(cx - r * .45), int(cy - r * .45)
+            gx, gy = int(nx - r * .45), int(ny - r * .45)
             for y in range(gy - 2, gy + 2):
-                for x in range(gx - 2, gx + 2):
-                    if n <= x < 2 * n and n <= y < 2 * n: p[x - n, y - n] = glint
+                for x in range(gx - 2, gx + 2): p[x, y] = glint
     return im
 
 
 _hexes, _hn = _hexagons()
 for n, (h, sa, bv) in CRYSTAL.items():
     tiles[f'crystal_{n}'] = crystal(h, sa, bv, _hexes, _hn)
+
+
+def per_hexagon(im, hexes, n, lo, hi, seed):
+    """Every greystone hexagon of the tile times its own random factor in [lo, hi] (seamless across the edge)."""
+    o = im.copy(); po = o.load(); rnd = random.Random(seed); f = {}
+    for pts, cx, cy in hexes:
+        k = f.setdefault((round(cx) % n, round(cy) % n), rnd.uniform(lo, hi))
+        for x, y in pts:
+            if n <= x < 2 * n and n <= y < 2 * n:
+                *c, a = po[x - n, y - n]; po[x - n, y - n] = tuple(min(255, round(v * k)) for v in c) + (a,)
+    return o
+
+
+# Basalt (see above). Fix 2026-11-29 (owner, after PR #96: the columns read as a regular lattice when the tile repeats;
+# pick B3): the tones pushed 1.3x apart instead of 1.6x, and each column times its own factor in [.82, 1.18].
+_basalt = darken_field(per_hexagon(spread_tones(recolour(load('greystone'), ALL, 220, sat_abs=.14, val=.3465), 1.3),
+                                   _hexes, _hn, .82, 1.18, 7), .74)
+tiles['basalt'] = speckle(_basalt, 103, 6, [tone(_basalt, .70), tone(_basalt, 1.30)], 4.5, 8, (5, 6), True)
 
 # Ore shapes: copper is the Kenney green iron tile (patina); tin the silver shards in pale blue-grey, lapis the diamond
 # gems in deep blue, sapphire the ruby shards in bright blue; ruby and emerald come off their greystone and red stone.
@@ -673,6 +701,9 @@ ORES = {
 }
 for n in ('tin', 'lapis', 'sapphire', 'ruby', 'emerald'):
     tiles[f'stone_{n}'] = ore_on(*ORES[n][:2], load('stone'), ORES[n][2])
+# Emerald in red sandstone (fix 2026-11-29): the Kenney redstone_emerald gems on the new sandstone_red tile; the
+# Kenney tile kept the old red stone and showed as a lighter square in the new red sandstone.
+tiles['sandstone_red_emerald'] = ore_on(*ORES['emerald'][:2], tiles['sandstone_red'], ORES['emerald'][2])
 # On the dark slate (voxel review 2026-11-28): coal near-black and grey (the half-dark coal, val .50, vanished), lapis
 # lighter in the same hue (the navy one vanished).
 DEEP_FACE = {'coal': lambda im: recolour(im, ALL, None, 0.0, .25),
