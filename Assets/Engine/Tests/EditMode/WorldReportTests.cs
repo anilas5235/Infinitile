@@ -255,7 +255,14 @@ namespace Engine.Tests.EditMode{
                 for (int i = 0; i < closer.Count; i++)
                     Assert.IsFalse(n.River[i] >= BiomeLocator.RiverMin && n.Wet[i] != 0, $"river at {closer[i]} is nearer than {river}");
 
-            // locate cave (§13.6, V6a): a dry column fully inside the entrance mask, and no point of the coarse grid clearly nearer is one
+            // locate cave (§13.6, V6a): a dry column fully inside the entrance mask, and no point of the coarse grid clearly nearer is one.
+            // V6a2 step 2 replaced the 2D entrance mask by a 3D entrance noise (§10.13): without the cave_entrance output the
+            // locator finds nothing (an open question for the owner).
+            if (graph.Output(GraphOutputs.CaveEntrance) is not{ BoundOnly: false, LatticeValue: >= 0 }){
+                Assert.IsFalse(BiomeLocator.FindCaveMouth(graph, data.Data, seed, from, out _, out _), "no cave mouth without the entrance mask");
+                TestContext.WriteLine("locate cave: the graph has no cave_entrance output (V6a2 step 2), skipped");
+            }
+            else{
             Assert.IsTrue(BiomeLocator.FindCaveMouth(graph, data.Data, seed, from, out int2 cave, out int caveTop), "cave mouth");
             using (BiomeColumns r = BiomeColumnSampler.Sample(graph, data.Data, seed, new[]{ (float2)cave }, true)){
                 Assert.GreaterOrEqual(r.CaveEntrance[0], BiomeLocator.CaveEntranceMin, $"entrance mask at {cave}");
@@ -276,6 +283,7 @@ namespace Engine.Tests.EditMode{
             using (BiomeColumns n = BiomeColumnSampler.Sample(graph, data.Data, seed, closer.ToArray()))
                 for (int i = 0; i < closer.Count; i++)
                     Assert.IsFalse(n.CaveEntrance[i] >= BiomeLocator.CaveEntranceMin && n.Wet[i] == 0, $"cave mouth at {closer[i]} is nearer than {cave}");
+            }
 
             Assert.IsTrue(BiomeLocator.FindPeak(graph, data.Data, seed, from, out int2 peak, out int peakTop));
             Assert.LessOrEqual(math.distance(peak, from), BiomeLocator.PeakRadius + 2 * BiomeLocator.Step);

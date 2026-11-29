@@ -242,8 +242,17 @@ namespace Engine.Tests.EditMode{
                     s.AppendLine($"  {band * 32,3}…{band * 32 + 31,3}: {(100.0 * totals[CarvedBand + band] / terrain).ToString("F2", inv)} % of {terrain} terrain voxels");
                 }
 
-                int mouths = Mouths(openings, columns, 4, out int mouthColumns);
+                List<(int size, float2 at)> mouthList = new();
+                int mouths = Mouths(openings, columns, 4, out int mouthColumns, mouthList);
                 s.AppendLine($"Cave mouths (4+ connected land columns with a carved top): {mouths} = {(mouths / km2).ToString("F1", inv)} per km²; {mouthColumns} columns");
+                // The largest mouths with a spot above each (preliminary surface + 30) for the shots.
+                (int size, float2 at)[] largest = mouthList.OrderByDescending(m => m.size).Take(8).ToArray();
+                if (largest.Length > 0){
+                    float[] tops = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, largest.Select(m => m.at).ToArray(), out _);
+                    GraphOutputInfo top = graph.Outputs.First(o => o.Name == GraphOutputs.PreliminarySurface);
+                    s.AppendLine("  largest: " + string.Join("; ", largest.Select((m, k) =>
+                        $"{m.size} columns at tp {m.at.x:F0} {(tops[top.LatticeValue * largest.Length + k] + 30f):F0} {m.at.y:F0}")));
+                }
                 s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, flooded by the sea rule {totals[Flooded]} ({(totals[Flooded] / km2).ToString("F0", inv)} per km²)");
                 s.AppendLine($"Water walls: water voxels over carved air {totals[WaterWalls]} ({(totals[WaterWalls] / km2).ToString("F0", inv)} per km²), carved air beside water {totals[SideWaterWalls]} ({(totals[SideWaterWalls] / km2).ToString("F0", inv)} per km², chunk inside only)");
                 s.AppendLine($"Connectivity (W2-CAV-07, target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
@@ -251,7 +260,7 @@ namespace Engine.Tests.EditMode{
                 for (int o = 0; o < oreIds.Length; o++) s.AppendLine($"  {ids.Name(oreIds[o]),-28} {(totals[Ore + o] / km2).ToString("F0", inv)}");
                 AppendRuns(s, "Runs per column (interval store)", totals, RunHistogram, inv);
                 AppendRuns(s, "Runs per column without the ores", totals, OreFreeRunHistogram, inv);
-                s.AppendLine($"Cave pass per chunk: blocks {(work.Blocks / (double)chunks).ToString("F0", inv)} → after the lattice bounds {(work.BlocksAfterBounds / (double)chunks).ToString("F0", inv)} → evaluated {(work.BlocksEvaluated / (double)chunks).ToString("F0", inv)}, corners {(work.Corners / (double)chunks).ToString("F0", inv)}");
+                s.AppendLine($"Cave pass per chunk: blocks {(work.Blocks / (double)chunks).ToString("F0", inv)} → after the lattice bounds {(work.BlocksAfterBounds / (double)chunks).ToString("F0", inv)} → evaluated {(work.BlocksEvaluated / (double)chunks).ToString("F0", inv)}, corners {(work.Corners / (double)chunks).ToString("F0", inv)} (terrain corners for the cover {(work.TerrainCorners / (double)chunks).ToString("F0", inv)})");
 
                 string text = s.ToString();
                 string dir = Path.Combine(Directory.GetCurrentDirectory(), "Temp", "tuning-captures");
@@ -272,6 +281,11 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private static void MaskShares(StringBuilder s, CultureInfo inv){
             string json = ShippedNoiseGraph.LoadJson();
+            if (!json.Contains("\"cave_mask_raise\":")){
+                s.AppendLine("Masks: none; the density cover and the entrance noise replace the cavern and entrance masks (V6a2 step 2, §10.13).");
+                return;
+            }
+
             const string outputs = "\"outputs\": {";
             json = json.Replace(outputs, outputs + " \"cave_mask\": \"cave_mask_raise\", \"tunnel_open\": \"tunnel_open\",");
             GraphCompileResult compile = GraphCompiler.Compile(json, "cave-report.json");
@@ -317,7 +331,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>The 4-connected pieces of at least <paramref name="min" /> opening columns.</summary>
-        private static int Mouths(byte[] open, int side, int min, out int total){
+        private static int Mouths(byte[] open, int side, int min, out int total, List<(int size, float2 at)> list = null){
             total = 0;
             int pieces = 0;
             bool[] seen = new bool[open.Length];
@@ -329,10 +343,13 @@ namespace Engine.Tests.EditMode{
                 seen[i] = true;
                 stack.Push(i);
                 int size = 0;
+                long sx = 0, sz = 0;
                 while (stack.Count > 0){
                     int j = stack.Pop();
                     size++;
                     int x = j % side, z = j / side;
+                    sx += x;
+                    sz += z;
                     foreach (int n in new[]{ x > 0 ? j - 1 : -1, x < side - 1 ? j + 1 : -1, z > 0 ? j - side : -1, z < side - 1 ? j + side : -1 }){
                         if (n < 0 || open[n] == 0 || seen[n]) continue;
                         seen[n] = true;
@@ -340,7 +357,10 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                if (size >= min) pieces++;
+                if (size < min) continue;
+                pieces++;
+                // World columns: the window starts at −side / 2 on both axes.
+                list?.Add((size, new float2(sx / (float)size - side / 2, sz / (float)size - side / 2)));
             }
 
             return pieces;
