@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Engine.Scripts.Diagnostics;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
@@ -32,6 +33,23 @@ namespace Engine.Scripts.VoxelConfig{
         public VoxelRegistry VoxelRegistry{ get; } = new();
 
         public BiomeRegistry BiomeRegistry{ get; } = new();
+
+        /// <summary>
+        ///     The voxel texture filter the player picked (the game's video settings), used instead of the settings
+        ///     asset's <see cref="RendererSettings.textureFilter" /> when the render data is set up; null keeps the
+        ///     asset's. A measurement run or a test (<see cref="AutomatedRun" />) ignores it. Set before the world
+        ///     loads, or through <see cref="ChangeTextureFilter" />.
+        /// </summary>
+        public static VoxelTextureFilter? RequestedTextureFilter{ get; set; }
+
+        /// <summary>
+        ///     Switches the voxel texture filter of the running world at once and keeps it as
+        ///     <see cref="RequestedTextureFilter" /> for a world built later.
+        /// </summary>
+        public void ChangeTextureFilter(VoxelTextureFilter filter){
+            RequestedTextureFilter = filter;
+            if (VoxelRegistry.IsFinalized) VoxelRegistry.SetTextureFilter(filter);
+        }
 
         public VoxelStructureRegistry VoxelStructureRegistry{ get; } = new();
 
@@ -142,6 +160,9 @@ namespace Engine.Scripts.VoxelConfig{
             VoxelRegistry.ApplyToMaterial(materials.transparentMaterial, MeshLayer.Transparent);
             VoxelRegistry.ApplyToMaterial(materials.cutoutMaterial, MeshLayer.Transparent);
             VoxelRegistry.ApplyToMaterial(materials.foliageMaterial, MeshLayer.Foliage);
+            VoxelRegistry.SetTextureFilter(!AutomatedRun.Active && RequestedTextureFilter is{ } picked
+                ? picked
+                : materials.textureFilter);
         }
 
         private void SetUpGenerationData(){
