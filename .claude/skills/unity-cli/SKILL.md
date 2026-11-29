@@ -145,8 +145,10 @@ dotnet builds during a timing window.**
 | What | Where |
 |---|---|
 | Editor log (compile, Burst, crashes, test start/finish) | `%LOCALAPPDATA%\Unity\Editor\Editor.log` |
-| Latest test results (one run only) | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml` |
-| Latest performance results | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\PerformanceTestResults.json` |
+| Async test status and results, per worktree | `<worktree>\Temp\pipeline_test_status.json` (read with `unity cmd test status`) |
+| Latest test results of ANY Editor (one run only) | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml` |
+| Latest performance results of ANY Editor | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\PerformanceTestResults.json` |
 | Crash dumps | `%LOCALAPPDATA%\Temp\Unity\Editor\Crashes\Crash_<date>\` |
 
-With two Editors open, these files are shared by both. See `unity-tests`.
+Every Editor on the machine writes the same `TestResults.xml` and `PerformanceTestResults.json`, so with two
+Editors open the other one's run overwrites yours. `unity-tests` says how to read results safely.

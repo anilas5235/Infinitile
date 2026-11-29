@@ -55,8 +55,8 @@ ignored. Flora tests run with caves off (DEC-72).
   while unity cmd test status --detail summary 2>&1 | grep -q running; do sleep 15; done
   ```
   `test status` keeps showing the **previous** run until the new one has started. Trust it only after you have
-  seen "running", and until then do not read TestResults.xml either. The state is also in
-  `Temp/pipeline_test_status.json`.
+  seen "running". The state is in your worktree's `Temp/pipeline_test_status.json`, which is where the
+  results come from too (see "Reading the results").
 - **Runs over about 300 s hang the pipeline.** The pipeline cancels its own wait ("Test execution timed out,
   cancelling…", later "Ignoring RunFinished from cancelled run"). The run itself finishes green into
   TestResults.xml, but afterwards every main-thread command times out until a restart. A larger `--timeout` has
@@ -67,21 +67,43 @@ ignored. Flora tests run with caves off (DEC-72).
 
 ## Reading the results
 
-Read every result from `TestResults.xml`. Do not trust `test status` alone, a log line alone, or "Ignoring
-RunFinished from cancelled run", which also appears for runs that completed.
+Do not trust a log line alone, or "Ignoring RunFinished from cancelled run", which also appears for runs that
+completed. Where the results land decides what is safe:
 
-```bash
-R="$USERPROFILE/AppData/LocalLow/anilas5235/Infinitile/TestResults.xml"
-cp "$R" "<scratchpad>/editmode.xml"     # copy at once: the next run overwrites it
-PYTHONIOENCODING=utf-8 python -c "
-import re; t=open(r'<scratchpad>/editmode.xml',encoding='utf-8').read()
-m=re.search(r'<test-run [^>]*',t).group(0)
-print(' '.join(re.findall(r'(?:total|passed|failed|skipped|start-time|duration)=\"[^\"]*\"',m)))
-for f in re.finditer(r'<test-case [^>]*fullname=\"([^\"]*)\"[^>]*result=\"Failed\".*?<message><!\[CDATA\[(.*?)\]\]>',t,re.S): print('FAIL',f.group(1),'|',f.group(2)[:300])"
-```
+| Source | Where | Per worktree? |
+|---|---|---|
+| `test status` (async runs) | `<worktree>/Temp/pipeline_test_status.json`, read by `unity cmd test status` | **yes**: each Editor has its own |
+| `test run` output (sync EditMode runs) | the command's own stdout: one record per test, then `editor: N/M passed, F failed, S skipped …` | **yes**: it is your call's output |
+| `TestResults.xml` | `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml` (`Application.persistentDataPath`, written by the Performance Testing package at every run's end) | **no**: one file for every Editor and worktree |
+| `PerformanceTestResults.json` | the same folder | **no** |
 
-- The file holds only the latest run, and with two Editors open both write the same file. Copy it right after
-  your run, and check `start-time` and `total` against your run before you report it.
+**With two Editors open, `TestResults.xml` is not yours.** The other Editor's next run replaces it at once. On
+2026-11-29 a 4-test run replaced a 1419-test result. So:
+
+- **Async runs:** take the counts and failures from `test status`. When the run has ended, save the full status
+  file and the failures:
+  ```bash
+  cp "<worktree>/Temp/pipeline_test_status.json" "<scratchpad>/playmode-status.json"
+  unity cmd test status --detail failures > "<scratchpad>/playmode-failures.txt" 2>&1
+  ```
+  `--detail summary` gives the counts only, `failures` the failed tests with messages, and `full` every test.
+  A long EditMode run can go async the same way (`--mode editor --async-tests true`).
+- **Sync EditMode runs:** redirect the command's output to a file in your scratchpad
+  (`unity cmd test run … > "<scratchpad>/editmode.txt" 2>&1`) and read the summary line and the failed records
+  from it.
+- **TestResults.xml** is safe only while yours is the only Editor (for example in a timing window, which allows
+  one Editor). Even then, copy it at once and check `start-time` and `total` against your run:
+  ```bash
+  R="$USERPROFILE/AppData/LocalLow/anilas5235/Infinitile/TestResults.xml"
+  cp "$R" "<scratchpad>/editmode.xml"
+  PYTHONIOENCODING=utf-8 python -c "
+  import re; t=open(r'<scratchpad>/editmode.xml',encoding='utf-8').read()
+  m=re.search(r'<test-run [^>]*',t).group(0)
+  print(' '.join(re.findall(r'(?:total|passed|failed|skipped|start-time|duration)=\"[^\"]*\"',m)))
+  for f in re.finditer(r'<test-case [^>]*fullname=\"([^\"]*)\"[^>]*result=\"Failed\".*?<message><!\[CDATA\[(.*?)\]\]>',t,re.S): print('FAIL',f.group(1),'|',f.group(2)[:300])"
+  ```
+  A count that does not match your filter (for example 4 tests when you ran 1419) means another Editor wrote the
+  file.
 - Report counts as total / passed / failed / skipped, with the duration and the head commit, in the PR body.
 - After the run, grep Editor.log for `Burst error`, `error CS` and `Crash!!!`. Filter token lines (`unity-cli`).
 - Undo the churn a test run leaves in the worktree before you commit: `git checkout -- ProjectSettings/`. See
