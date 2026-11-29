@@ -79,8 +79,8 @@ close it with one sentence.
    section 5): background (what exists, which decisions bind, house rules) and prompt (the
    task, files to read first, deliverables, proofs, what is forbidden, "done means").
 5. **Relay**: read the full wrap-up, then verify yourself: PR state and diff stat, a spot check
-   of the critical change, `TestResults.xml` for the run the session claims (count, duration,
-   failures), `Editor.log` for Burst errors, the baseline JSON if a benchmark was recorded.
+   of the critical change, the worktree's `Temp\TestResults.xml` for the run the session claims
+   (count, duration, failures), `Editor.log` for Burst errors, the baseline JSON if a benchmark was recorded.
    Report to the owner: outcome, what you verified, what is not verified, the session's
    questions with your recommendation first, the next step.
 6. **Owner answers**: forward them to the SAME session with `SendMessage`; it has the context.
@@ -190,9 +190,10 @@ Tests and benchmarks
 - EditMode runs start detached (`unity cmd --detach run_tests -- --mode …`); wait in a
   background shell for `Run finished` in `Editor.log`. PlayMode runs use
   `--async_tests true` instead (`--detach` runs 0 PlayMode tests); their state is in
-  `Temp/pipeline_test_status.json`. Read every result from `TestResults.xml`
-  (`<test-run total passed failed skipped>`), never from `test_status` (it times out while a
-  run blocks the main thread) or a log line alone.
+  `Temp/pipeline_test_status.json`. Read every final result from the worktree's own
+  `Temp/TestResults.xml` (`<test-run total passed failed skipped>`; since PR #109, deleted at
+  each run start), never from the shared LocalLow copy (the last run of any Editor wins there)
+  or a log line alone. `unity cmd test status` stays the source for live counts.
 - Tiers (2026-11-29, commands in `Assets/Engine/Docs/SystemOverview.md`): the plain EditMode run
   while iterating; no Unity run for a PR that changes only spec or docs files; the smoke tier
   (`Smoke`, about 1 min) for a PR that only adds or changes voxels, tiles, textures or
@@ -270,8 +271,11 @@ memory, the spec and the repository alone.
   `PYTHONIOENCODING`, so call `sys.stdout.reconfigure(encoding='utf-8')` in the script; write
   files with `newline='\n'`.
 - Logs and results: `%LOCALAPPDATA%\Unity\Editor\Editor.log` (run finished, Burst errors,
-  crashes), `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\TestResults.xml` (latest
-  run only), `Temp\pipeline_test_status.json` for async PlayMode runs.
+  crashes), `<worktree>\Temp\TestResults.xml` (final results of that worktree's last run) and
+  `Temp\PerformanceTestResults.json` (when the run has perf samples; not proven in a live run
+  yet), `Temp\pipeline_test_status.json` for live async status. The LocalLow copies in
+  `%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\` are shared by all Editors: do not
+  read them.
 - Syntax check without the Editor: `dotnet build Engine.Runtime.csproj -v:q -clp:ErrorsOnly
   -o <scratchpad>\build` (3–4 s, no Burst, no tests).
 - `gh pr view <n> --json state,mergeCommit` is the merge check; `gh pr list --state all` the
