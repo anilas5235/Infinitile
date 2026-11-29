@@ -2,14 +2,20 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>]
-Tiles are looked up in <extra tile dir> (candidates from make_tiles.py), then KenneyDerived, then the Kenney pack.
-Writes one PNG per section to <out dir>; edit SECTIONS for a new voxel batch."""
-import sys, os, random
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g]
+                                              [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
+Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
+Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
+--options adds the candidate sheets (needs the candidate dir with the *_L1, *_G1, ... tiles)."""
+import sys, os, random, math
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT, OUT = sys.argv[1], sys.argv[2]
-EXTRA = sys.argv[3] if len(sys.argv) > 3 else None
+_args = sys.argv[1:]
+_opt = lambda k, d=None: _args[_args.index(k) + 1] if k in _args else d
+BATCH = _opt('--batch', 'v6g'); PICK_ARG = _opt('--pick', ''); OPTIONS = '--options' in _args
+_pos = [a for i, a in enumerate(_args) if not a.startswith('--') and (i == 0 or _args[i - 1] not in ('--batch', '--pick'))]
+ROOT, OUT = _pos[0], _pos[1]
+EXTRA = _pos[2] if len(_pos) > 2 else None
 DIRS = [d for d in (EXTRA, os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/KenneyDerived'),
                     os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/kenney_voxel-pack/PNG/Tiles'),
                     os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/Placeholder')) if d]
@@ -163,4 +169,181 @@ def geode_sheet():
     s.save('5_geodes.png')
 
 
-ore_sheet(); ore_lineup(); rock_sheet(); rock_family(); geode_sheet()
+# --- Sections for the V6g strata batch (voxel session, 2026-11-29) --------------------------------------------------
+# The strata are seen as large walls in caves, canyons and cliffs (DEC-312), next to Stone, StoneGrey, Granite, Marble,
+# DeepSlate, Tuff, the terracottas, SandStone and RockSalt. PICK maps each new voxel to its tile (the shipped names;
+# --pick swaps them for candidates while the owner chooses). Owner picks: L1, G5 (round 2), T1, P1; fossils round 3.
+PICK = {'limestone': 'limestone', 'gypsum': 'gypsum', 'laterite': 'laterite', 'petrified': 'petrified_wood_side'}
+FOSSILS = {h: [f'fossil_{h}_{k}' for k in ks] for h, ks in (('limestone', ('ammonite', 'trilobite', 'brachiopod', 'belemnite')),
+                                                           ('sandstone', ('fern', 'fish', 'bone', 'tooth')),
+                                                           ('stone', ('coral', 'urchin', 'crinoid', 'snail')))}
+PICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv))
+NEIGHBOURS = ['stone', 'greystone', 'granite', 'marble', 'deepslate', 'tuff', 'terracotta_orange', 'terracotta_white',
+              'terracotta_brown', 'sandstone', 'rock_salt', 'calcite']
+GRASS = 'dirt_grass'  # the Kenney grass side (the game tints a grey copy per biome)
+
+
+def band(host, new, w=5, h=6, top=2, thick=2):
+    """A host wall with a flat layer of the new block `thick` high, `top` rows down."""
+    return [[new if top <= y < top + thick else host for _ in range(w)] for y in range(h)]
+
+
+def _hcat(ims, gap):
+    w = sum(i.width for i in ims) + gap * (len(ims) - 1)
+    out = Image.new('RGBA', (w, max(i.height for i in ims)), BG + (255,)); x = 0
+    for i in ims: out.paste(i, (x, 0)); x += i.width + gap
+    return out
+
+
+def candidates_sheet():
+    groups = [
+        ('Limestone', ['limestone_L1', 'limestone_L2', 'limestone_L3'], ['calcite', 'diorite', 'marble', 'stone'],
+         'L1 cream-grey | L2 buff | L3 grey\nmixed up with? calcite, diorite,\nmarble, stone (right)'),
+        ('Gypsum', ['gypsum_G1', 'gypsum_G2', 'gypsum_G3'], ['rock_salt', 'terracotta_white', 'calcite'],
+         'G1 white, glassy blades\nG2 pink-white | G3 grey + pores\nvs rock salt, white terracotta,\ncalcite'),
+        ('Laterite', ['laterite_T1', 'laterite_T2', 'laterite_T3'], ['terracotta_brown', 'terracotta_orange', 'sandstone_red', 'redsand'],
+         'T1 rust red | T2 maroon\nT3 rust + ochre mottles\ndark iron nodules on all\nvs terracottas, red sandstone, red sand'),
+        ('FossilLimestone', ['fossil_L1_F1', 'fossil_L1_F2', 'fossil_L2_F1', 'fossil_L3_F2'], ['stone_gold', 'stone_coal'],
+         'round 1, rejected (too small);\nnow 12 fossil voxels, see\nfossil_sheet'),
+        ('PetrifiedWood', ['petrified_P1_side', 'petrified_P2_side', 'petrified_P3_side', 'petrified_P1_top', 'petrified_P2_top', 'petrified_P3_top'],
+         ['trunk_side', 'trunk_acacia_side', 'trunk_spruce_side'],
+         'side x3, then top (rings) x3\nP1 stone grey | P2 warm grey\nP3 dark; Kenney trunk tile\nvs oak, acacia, spruce logs'),
+    ]
+    s = Sheet('V6g strata candidates: each option at 1x | 3x3 at 48 px (repeats?) | right: the blocks it may be mixed '
+              'up with, at 64 px', 2150)
+    for name, opts, risks, note in groups:
+        ims = [at(o, 128) for o in opts] + [tiled(o, 3, 48) for o in opts[:3]] + [wall([risks], 64)]
+        s.row(name, ims, note)
+    s.save('v6g_1_candidates.png')
+
+
+def neighbour_sheet(options):
+    """Every candidate as a 2-block layer in each neighbour rock, at 16 px (~60 blocks), day and cave light."""
+    rows = options or [PICK[k] for k in ('limestone', 'gypsum', 'laterite', 'petrified')] + [FOSSILS['limestone'][0]]
+    s = Sheet('V6g strata as a 2-block layer in each neighbour, 16 px per block (~60 blocks away); left day, right cave '
+              'light x0.45. Columns: ' + ', '.join(NEIGHBOURS), 2230)
+    for new in rows:
+        s.row(new, [_hcat([wall(band(h, new), 16) for h in NEIGHBOURS], 4),
+                    _hcat([wall(band(h, new), 16, .45) for h in NEIGHBOURS], 4)])
+    s.save('v6g_2_neighbours_all.png' if options else 'v6g_2_neighbours.png')
+
+
+def strata_wall(layers, w=44, h=38, surface=4, tilt=.06, fold=0.0, fold_len=40, wave=.9, seed=1, sky=3,
+                bottom='deepslate', bottom_y=34):
+    """A mock cliff (G3 does not exist yet): the wall seen face on, `sky` rows of air above a gently curved land top,
+    then the layers top down as (tile, thickness) from `surface` rows under it, tilted by `tilt` blocks per column,
+    folded by `fold` blocks over `fold_len` columns, each boundary wavy by up to `wave`; deep slate below `bottom_y`.
+    The cover above `surface` is filled by _fill_top."""
+    rnd = random.Random(seed)
+    ph = [rnd.uniform(0, math.tau) for _ in range(len(layers) + 2)]
+    land = [sky + round(1.2 * math.sin(x / 9 + ph[0])) for x in range(w)]
+    g = [[None] * w for _ in range(h)]
+    for x in range(w):
+        off = tilt * (x - w / 2) + fold * math.sin(math.tau * x / fold_len); depth = surface; bounds = []
+        for i, (t, th) in enumerate(layers):
+            bounds.append((depth + off + wave * math.sin(x / 7 + ph[i + 1]), t)); depth += th
+        for y in range(land[x], h):
+            if y >= bottom_y + round(math.sin(x / 5 + ph[-1])): g[y][x] = bottom; continue
+            t = layers[0][0]
+            for top, tt in bounds:
+                if y - land[x] >= top: t = tt
+            g[y][x] = t
+    return g, land
+
+
+def _fill_top(g, land, tops):
+    """The soil or sand cover: tops = [(tile, rows)] from the surface down."""
+    for x, y0 in enumerate(land):
+        y = y0
+        for t, n in tops:
+            for _ in range(n):
+                if y < len(g): g[y][x] = t
+                y += 1
+
+
+def _blobs(g, tile, host, count, length, seed):
+    """`count` flat lenses `length` long of the tile (or of one tile of a list per lens) inside the host."""
+    rnd = random.Random(seed); h, w = len(g), len(g[0])
+    cells = [(x, y) for y in range(h) for x in range(w) if g[y][x] == host]
+    for _ in range(count):
+        if not cells: break
+        x, y = rnd.choice(cells); t = rnd.choice(tile) if isinstance(tile, list) else tile
+        for dx in range(length):
+            if 0 <= x + dx < w and g[y][x + dx] == host: g[y][x + dx] = t
+
+
+def stacks():
+    L, Gy, La, P = (PICK[k] for k in ('limestone', 'gypsum', 'laterite', 'petrified'))
+    F, FS, FT = FOSSILS['limestone'], FOSSILS['sandstone'], FOSSILS['stone']
+    out = []
+    # Badlands (Q4 a): a terracotta band stack 40-60 deep, then Stone; no skin; petrified logs as small finds (G4a).
+    tc = ['terracotta_orange', 'terracotta_white', 'terracotta_yellow', 'terracotta_brown', 'terracotta_orange',
+          'sandstone_red', 'terracotta_yellow', 'terracotta_white', 'terracotta_brown', 'terracotta_orange']
+    g, land = strata_wall([(t, th) for t, th in zip(tc, (3, 2, 3, 2, 4, 2, 3, 1, 3, 3))] + [('stone', 30)], surface=1,
+                          tilt=.10, seed=3)
+    _fill_top(g, land, [('redsand', 1)]); _blobs(g, P, 'terracotta_orange', 4, 3, 5); _blobs(g, P, 'terracotta_yellow', 2, 2, 6)
+    out.append(('Badlands', g, 'red sand, terracotta stack\n(Q4 a; 40-60 deep in game),\nthen Stone; PetrifiedWood\nlogs 2-3 long'))
+    # Desert: a sandstone stack with gypsum seams and a rock-salt bed (G4a), then Stone.
+    g, land = strata_wall([('sandstone', 7), (Gy, 2), ('sandstone', 5), ('rock_salt', 3), (Gy, 1), ('sandstone', 4),
+                           (Gy, 2), ('stone', 30)], surface=3, tilt=.04, seed=7)
+    _fill_top(g, land, [('sand', 3)]); _blobs(g, FS, 'sandstone', 4, 1, 8); _blobs(g, FT, 'stone', 2, 1, 9)
+    out.append(('Desert', g, 'sand, sandstone stack with\nGypsum seams + a RockSalt\nbed, then Stone; fossils'))
+    # Jungle: laterite 4-10 under the soil, a kaolin lens, then Stone with a limestone bed (old-sea province).
+    g, land = strata_wall([(La, 7), ('stone', 6), (L, 8), ('stone', 30)], surface=3, tilt=.05, seed=11)
+    _fill_top(g, land, [(GRASS, 1), ('dirt', 2)]); _blobs(g, 'terracotta_white', La, 2, 5, 12); _blobs(g, F, L, 6, 1, 13)
+    out.append(('Jungle (old sea)', g, 'soil, Laterite 4-10 with a\nkaolin lens (TerracottaWhite),\nStone, Limestone bed with\nlimestone fossils'))
+    # Savanna: a thin laterite crust, then Stone with granite lenses.
+    g, land = strata_wall([(La, 3), ('stone', 40)], surface=2, tilt=.02, seed=17)
+    _fill_top(g, land, [(GRASS, 1), ('dirt', 1)]); _blobs(g, 'granite', 'stone', 6, 4, 18)
+    out.append(('Savanna', g, 'soil, thin Laterite crust,\nStone with granite lenses'))
+    # Plains / Forest in the old-sea province: a limestone bed 6-15 thick at one datum depth with fossil specks.
+    g, land = strata_wall([('stone', 6), (L, 11), ('stone', 4), ('tuff', 2), ('stone', 30)], surface=4, tilt=.03, seed=19)
+    _fill_top(g, land, [(GRASS, 1), ('dirt', 3)]); _blobs(g, F, L, 6, 1, 20); _blobs(g, FT, 'stone', 3, 1, 21)
+    out.append(('Plains (old sea)', g, 'soil, Stone, Limestone bed\nwith limestone fossils, Stone\n(stone fossils), tuff, slate'))
+    # Mountain, folded stack (Q4 a): StoneGrey as thick layers between Stone; Limestone where the province is old sea.
+    g, land = strata_wall([('greystone', 6), ('stone', 5), (L, 5), ('greystone', 7), ('stone', 4), ('greystone', 6),
+                           ('marble', 2), ('stone', 30)], surface=1, tilt=.18, fold=4, fold_len=36, seed=23)
+    _fill_top(g, land, [('snow', 1)])
+    out.append(('Mountain (folded)', g, 'StoneGrey / Stone folded\n(Q4 a), a Limestone layer\n(old sea), marble'))
+    return out
+
+
+def walls_sheet():
+    s = Sheet('V6g mock strata walls per biome stack (G3 does not exist yet; a cliff or canyon face): 16 px (~60 blocks) '
+              '| 8 px (~120 blocks) | 16 px cave light x0.45.   ' + ', '.join(f'{k}={v}' for k, v in PICK.items()), 1950)
+    for name, g, note in stacks():
+        s.row(name, [wall(g, 16), wall(g, 8), wall(g, 16, .45)], note)
+    s.save('v6g_3_walls.png')
+
+
+def strata_family():
+    names = ['stone', 'greystone', PICK['limestone'], FOSSILS['limestone'][0], 'calcite', 'diorite', 'marble', PICK['gypsum'],
+             'rock_salt', 'terracotta_white', 'sandstone', PICK['laterite'], 'terracotta_brown', 'sandstone_red',
+             PICK['petrified'], 'trunk_acacia_side', 'tuff', 'deepslate']
+    s = Sheet('Rock family with the strata (52, 26, 13 px, 26 px cave light): ' + ', '.join(names), 1950)
+    spaced = [[c for n in names for c in (n, None)]]
+    for px, light in ((52, 1), (26, 1), (13, 1), (26, .45)):
+        s.row(f'{px} px x{light}', [wall(spaced, px, light)])
+    s.save('v6g_4_family.png')
+
+
+def fossil_sheet():
+    s = Sheet('Fossils: 4 voxels per host (2 big, 2 medium). 1x | a wall of the host with the four at 32 px (~30 blocks) '
+              '| 16 px (~60 blocks) | 32 px cave light', 2300)
+    for host, fs in FOSSILS.items():
+        g = [[host] * 10 for _ in range(4)]
+        for (x, y), f in zip(((1, 1), (4, 2), (7, 1), (2, 3), (8, 3), (5, 0)), fs + fs[:2]): g[y][x] = f
+        s.row(host, [at(f, 128) for f in fs] + [wall(g, 32), wall(g, 16), wall(g, 32, .45)],
+              ', '.join(f.split('_')[-1] for f in fs))
+    s.save('v6g_5_fossils.png')
+
+
+if BATCH == 'v6a':
+    ore_sheet(); ore_lineup(); rock_sheet(); rock_family(); geode_sheet()
+else:
+    if OPTIONS:
+        candidates_sheet()
+        neighbour_sheet(['limestone_L1', 'limestone_L2', 'limestone_L3', 'gypsum_G1', 'gypsum_G2', 'gypsum_G3', 'laterite_T1',
+                         'laterite_T2', 'laterite_T3', 'fossil_L1_F1', 'fossil_L1_F2', 'petrified_P1_side', 'petrified_P2_side',
+                         'petrified_P3_side'])
+    neighbour_sheet(None); walls_sheet(); strata_family(); fossil_sheet()
