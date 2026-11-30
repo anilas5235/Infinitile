@@ -10,6 +10,7 @@ using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEditor;
 
@@ -322,6 +323,39 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(160f, high.Min);
             Assert.AreEqual((20, 40), (f.Types[salt].RadiusMin, f.Types[salt].RadiusMax));
             Assert.AreEqual((60, 150), (f.Types[pluton].RadiusMin, f.Types[pluton].RadiusMax));
+        }
+
+        /// <summary>A job that only reads the feature conditions, as the chunk jobs do through the config.</summary>
+        private struct ReadConditionsJob : IJob{
+            [ReadOnly] public NativeArray<FeatureConditionDef> Conditions;
+            public NativeArray<int> Sum;
+
+            public void Execute(){
+                for (int i = 0; i < Conditions.Length; i++) Sum[0] += Conditions[i].Slot;
+            }
+        }
+
+        /// <summary>
+        ///     <c>locate</c> runs on the live config while chunk jobs read it: on a bound config the search must not write the
+        ///     conditions (review of #111: the safety system threw "locate failed" during streaming).
+        /// </summary>
+        [Test]
+        public void FindNearest_WhileAJobReadsTheConfig_DoesNotWrite(){
+            WorldGenConfig cfg = With(ConditionRow);
+            NativeArray<int> sum = new(1, Allocator.TempJob);
+            try{
+                JobHandle reading = new ReadConditionsJob{ Conditions = cfg.Features.Conditions, Sum = sum }.Schedule();
+                try{
+                    Assert.DoesNotThrow(() => FeatureList.FindNearest(_graph, cfg, 0, new int2(517, -263), 4000, out _));
+                }
+                finally{
+                    reading.Complete();
+                }
+            }
+            finally{
+                sum.Dispose();
+                cfg.Features.Dispose();
+            }
         }
 
         /// <summary><c>locate</c>'s search: the nearest feature of a type equals the nearest one in a large list around the start.</summary>

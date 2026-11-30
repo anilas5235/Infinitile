@@ -387,6 +387,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                     continue;
                 }
 
+                // Write only a changed slot: the live config is bound when it is built, and locate binds it again
+                // while chunk jobs read it, so a write there would race them (and trip the job safety system).
+                if (d.Slot == o.LatticeValue) continue;
                 d.Slot = o.LatticeValue;
                 conditions[c] = d;
             }
