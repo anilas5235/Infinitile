@@ -256,6 +256,11 @@ namespace Engine.Scripts.WorldGen.Settings{
                     if (rule.Biomes != null)
                         foreach (Biome b in rule.Biomes) biomes.Add(b ? b.name : null);
                     o["Biomes"] = biomes;
+                    List<object> prefer = new();
+                    if (rule.PreferHosts != null)
+                        foreach (VoxelConfig.Data.Voxel.Voxel v in rule.PreferHosts) prefer.Add(VoxelName(v));
+                    o["PreferHosts"] = prefer;
+                    o["PreferWeight"] = rule.PreferWeight;
                 }
 
                 ores.Add(o);

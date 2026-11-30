@@ -269,18 +269,23 @@ namespace Engine.Scripts.Jobs.Chunk{
             for (int c = 0; c < DensityLayout.Columns; c++) airFrom = math.max(airFrom, SurfacePass.AirFrom(b, c, waterLevel));
 
             // P6 (§10.5): the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
-            // so carved voxels stay open. Nothing above the chunk's highest non-air layer.
-            if (worldGen.Caves.Enabled){
-                int3 at = new(origin.x, 0, origin.y);
+            // so carved voxels stay open. Nothing above the chunk's highest non-air layer. The ores and deep rock need
+            // caves on; the strata (P6b) do not, so a caves-off world or fixture keeps its bands.
+            bool p6 = worldGen.Caves.Enabled;
+            int3 at = new(origin.x, 0, origin.y);
+            if (p6){
                 ChunkJob.PlaceObsidian(voxels, worldGen);
                 ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
-                // P6b (§10.10, V6g G3): the strata over the rock hosts, before the veins and ores that cut them.
-                Strata.OreFreeSkin oreFree = default;
-                if (layout && terrain.Geology.IsCreated){
-                    Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
-                    oreFree = Strata.SaveOreFree(voxels, worldGen, ref b, airFrom - 1);
-                }
+            }
 
+            // P6b (§10.10, V6g G3): the strata over the rock hosts, before the veins and ores that cut them.
+            Strata.OreFreeSkin oreFree = default;
+            if (layout && terrain.Geology.IsCreated){
+                Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
+                if (p6) oreFree = Strata.SaveOreFree(voxels, worldGen, ref b, airFrom - 1);
+            }
+
+            if (p6){
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);

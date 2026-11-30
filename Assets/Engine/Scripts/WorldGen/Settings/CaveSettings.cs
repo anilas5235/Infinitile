@@ -369,9 +369,14 @@ namespace Engine.Scripts.WorldGen.Settings{
             for (int i = 0; i < ores.Count; i++){
                 OreRule rule = ores[i];
                 if (rule == null) yield return ($"{list}[{i}]", "is empty");
-                else if (rule.VeinSize.Min < 1 || rule.VeinSize.Max < rule.VeinSize.Min)
-                    yield return ($"{list}[{i}].{nameof(OreRule.VeinSize)}",
-                        $"must be 1 ≤ min ≤ max, got {rule.VeinSize.Min}…{rule.VeinSize.Max}");
+                else{
+                    if (rule.VeinSize.Min < 1 || rule.VeinSize.Max < rule.VeinSize.Min)
+                        yield return ($"{list}[{i}].{nameof(OreRule.VeinSize)}",
+                            $"must be 1 ≤ min ≤ max, got {rule.VeinSize.Min}…{rule.VeinSize.Max}");
+                    if (rule.PreferHosts is{ Count: > 4 })
+                        yield return ($"{list}[{i}].{nameof(OreRule.PreferHosts)}", $"holds at most 4 hosts, got {rule.PreferHosts.Count}");
+                    if (!(rule.PreferWeight >= 1f)) yield return ($"{list}[{i}].{nameof(OreRule.PreferWeight)}", $"must be ≥ 1, got {rule.PreferWeight}");
+                }
             }
         }
     }

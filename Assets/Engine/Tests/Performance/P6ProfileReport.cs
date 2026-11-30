@@ -115,7 +115,13 @@ namespace Engine.Tests.Performance{
                         case PartObsidian: ChunkJob.PlaceObsidian(Work, WorldGen); break;
                         case PartDeepSlate: ChunkJob.PlaceDeepSlate(Work, Origin, WorldGen, TopY); break;
                         case PartStrata:
-                            if (WorldGen.Layout.HasBoxes && Terrain.Geology.IsCreated) Strata.Run(Work, WorldGen, Origin.xz, ref b, TopY);
+                            if (WorldGen.Layout.HasBoxes && Terrain.Geology.IsCreated){
+                                Strata.Run(Work, WorldGen, Origin.xz, ref b, TopY);
+                                // DEC-367: the chunk saves the ore-free skin before the ores and restores it after; both count here.
+                                Strata.OreFreeSkin skin = Strata.SaveOreFree(Work, WorldGen, ref b, TopY);
+                                Strata.RestoreOreFree(Work, ref skin);
+                            }
+
                             break;
                         case PartVeins: ChunkJob.PlaceLargeVeins(Work, Origin, WorldGen, TopY); break;
                         case PartGeodes: ChunkJob.PlaceGeodes(Work, Origin, WorldGen, TopY); break;

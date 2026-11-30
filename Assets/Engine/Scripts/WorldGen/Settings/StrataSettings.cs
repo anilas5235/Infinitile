@@ -160,6 +160,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (!salts.Add(r.Salt)) yield return $"{at}.Salt {r.Salt} is used twice";
                 if (!(r.ThicknessMin >= 0f && r.ThicknessMax >= r.ThicknessMin)) yield return $"{at} must have 0 ≤ ThicknessMin ≤ ThicknessMax";
                 if (r.Period > 0 && r.ThicknessMax >= r.Period) yield return $"{at}.ThicknessMax must be below the Period {r.Period}";
+                // The chunk drops a rule whose biomes are absent from it; a column with no weight must then fail the test too.
+                if (r.Biomes is{ Count: > 0 } && !(r.BiomeMinWeight > r.BiomeEdge))
+                    yield return $"{at}.BiomeMinWeight {r.BiomeMinWeight} must be above BiomeEdge {r.BiomeEdge} (the per-chunk cull assumes it)";
                 if (!(r.DepthMin >= 0f && r.DepthMax >= r.DepthMin)) yield return $"{at} must have 0 ≤ DepthMin ≤ DepthMax";
                 if (((int)r.Provinces & ~((1 << GeologyLayer.ProvinceCount) - 1)) != 0) yield return $"{at}.Provinces holds an unknown province";
                 if (r.Conditions != null){

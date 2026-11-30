@@ -119,7 +119,7 @@ namespace Engine.Tests.EditMode{
 
         #region P6b
 
-        /// <summary>The config with P6 but the deep slate switched off, with or without the strata; dispose its ore array.</summary>
+        /// <summary>The config with P6 reduced to the deep slate (no ores, veins, geodes or obsidian), with or without the strata; dispose its ore array.</summary>
         private WorldGenConfig OnlyDeepSlate(bool strata){
             WorldGenConfig w = _worldGen;
             w.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
@@ -296,10 +296,10 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     DEC-368: the Desert's sand on gentle ground open to the sky (dry or under water) is 1 to 9 voxels deep (the rule depth bound R ≤ 8, §7.6), varies (thin and deep
         ///     columns both occur), and is 1 voxel deep on a column whose direct in-chunk neighbour lies 3 or more lower (a
-        ///     cliff edge).
+        ///     cliff edge; a cliff across a chunk border is not seen, like <c>step_foot</c>).
         /// </summary>
         [Test]
-        public void DesertSand_DepthOneToTenThinAtEdges(){
+        public void DesertSand_DepthOneToNineThinAtInChunkEdges(){
             ushort sand = 0;
             for (int i = 1; i < _ids.Count; i++)
                 if (_ids.VoxelOf(i) && _ids.VoxelOf(i).name == "Sand")
