@@ -1041,7 +1041,7 @@ MonoBehaviour:
       Hosts: []
       UseCut: 0
       CutOffset: 0
-      Salt: 8
+      Salt: 9
     - Name: desert_sandstone
       Voxel: {fileID: 11400000, guid: bd6c07fa3ee8477dfd158d9587004716, type: 2}
       Reference: 1
