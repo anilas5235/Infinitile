@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
+using Engine.Scripts.WorldGen.Surface;
 using Unity.Collections;
 using Unity.Mathematics;
 
@@ -56,6 +58,30 @@ namespace Engine.Scripts.WorldGen.Biomes{
             }
 
             return FindNearest(graph, layout, seed, from, (c, i) => c.River[i] >= RiverMin && c.Wet[i] != 0, out at, out top, out wet, waterLevel);
+        }
+
+        /// <summary>
+        ///     The nearest frozen river water within <see cref="MaxBiomeRadius" />: a <see cref="FindRiver" /> column that is
+        ///     cold enough for river ice at the wetness layer (<see cref="SurfaceRules.RiverIceTemperature" />, DEC-207), the
+        ///     same temperature test the chunks' <c>frozen_river</c> flag makes (AD-48). False when none is found, or the graph
+        ///     has no river or temperature output, or the rules freeze no rivers.
+        /// </summary>
+        public static bool FindFrozenRiver(CompiledNoiseGraph graph, in BiomeLayoutData layout, uint seed, int2 from, in SurfaceRules rules, out int2 at,
+            out int top, out bool wet, int waterLevel = WorldGenSettings.DefaultWaterLevel){
+            if (rules.RiverIce < 0 || graph.Output(GraphOutputs.River) is not{ BoundOnly: false, LatticeValue: >= 0 } ||
+                graph.Output(GraphOutputs.Temperature) is not{ BoundOnly: false, LatticeValue: >= 0 }){
+                at = default;
+                top = -1;
+                wet = false;
+                return false;
+            }
+
+            SurfaceRules r = rules;
+            int y = DensityLayout.WetnessY(waterLevel);
+            // Climate parameter 0 is the temperature: the graph output the rules' temperature slot reads.
+            return FindNearest(graph, layout, seed, from,
+                (c, i) => c.River[i] >= RiverMin && c.Wet[i] != 0 && r.ColdAt(y, c.Climate[i], 0f, r.RiverIceTemperature), out at, out top, out wet,
+                waterLevel, true);
         }
 
         /// <summary>
@@ -115,7 +141,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
 
         /// <summary>The column nearest to <paramref name="from" /> that <paramref name="match" /> accepts.</summary>
         private static bool FindNearest(CompiledNoiseGraph graph, in BiomeLayoutData layout, uint seed, int2 from, Func<BiomeColumns, int, bool> match,
-            out int2 at, out int top, out bool wet, int waterLevel){
+            out int2 at, out int top, out bool wet, int waterLevel, bool climate = false){
             at = default;
             top = -1;
             wet = false;
@@ -129,7 +155,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
                 if (found && first * Step > bestDistance + Step) break;
                 List<float2> points = new();
                 for (int k = first; k < first + RingsPerRound && k <= rings; k++) Ring(origin, k, points);
-                using BiomeColumns c = BiomeColumnSampler.Sample(graph, layout, seed, points.ToArray(), waterLevel: waterLevel);
+                using BiomeColumns c = BiomeColumnSampler.Sample(graph, layout, seed, points.ToArray(), climate: climate, waterLevel: waterLevel);
                 for (int i = 0; i < points.Count; i++){
                     if (!match(c, i)) continue;
                     float d = math.distance(points[i], from);
@@ -147,7 +173,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
             for (int dz = -Step; dz <= Step; dz += 4)
             for (int dx = -Step; dx <= Step; dx += 4)
                 fine.Add(best + new int2(dx, dz));
-            using BiomeColumns f = BiomeColumnSampler.Sample(graph, layout, seed, fine.ToArray(), waterLevel: waterLevel);
+            using BiomeColumns f = BiomeColumnSampler.Sample(graph, layout, seed, fine.ToArray(), climate: climate, waterLevel: waterLevel);
             float fineDistance = float.MaxValue;
             int pick = -1;
             for (int i = 0; i < fine.Count; i++){

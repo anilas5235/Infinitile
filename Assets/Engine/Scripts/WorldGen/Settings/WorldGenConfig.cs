@@ -283,6 +283,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// </summary>
         public Geology.FeatureConfig Features;
 
+        /// <summary>
+        ///     The strata rules (§10.10, V6g G3). Owned; empty for v1. Bound to the noise graph like <see cref="Features" />
+        ///     (<see cref="Geology.Strata.Bind" />); unbound, P6b writes nothing.
+        /// </summary>
+        public Geology.StrataConfig Strata;
+
         /// <summary>True when at least one active biome has a flora rule.</summary>
         public bool HasFlora => FloraRules.IsCreated && FloraRules.Length > 0;
 
@@ -326,6 +332,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (VoxelClasses.IsCreated) VoxelClasses.Dispose();
             Caves.Dispose();
             Features.Dispose();
+            Strata.Dispose();
             Layout.Dispose();
             SurfaceRules.Dispose();
         }

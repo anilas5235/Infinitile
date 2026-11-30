@@ -49,38 +49,16 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         public const byte Block = 1;
 
-        /// <summary>Strata bands over <see cref="SurfaceAction.Block" />.</summary>
-        public const byte Bands = 2;
+        // 2 was the period-7 strata bands, gone with DEC-313: the rock layers are P6b's (§10.10).
     }
 
     public struct SurfaceAction{
         public byte Kind;
 
-        /// <summary>The block (bands: the block between the bands).</summary>
         public ushort Block;
 
         /// <summary>Block actions: the voxel placed on the open voxel above a run's top (a snow layer), 0 for none.</summary>
         public ushort Cover;
-
-        public int Period, Thickness;
-
-        /// <summary>Column int of the band shift, −1 for none.</summary>
-        public int Shift;
-
-        public ushort P0, P1, P2, P3;
-        public int PaletteCount;
-
-        public readonly ushort PaletteBlock(int band){
-            if (PaletteCount <= 1) return P0;
-            int i = band % PaletteCount;
-            if (i < 0) i += PaletteCount;
-            return i switch{
-                0 => P0,
-                1 => P1,
-                2 => P2,
-                _ => P3
-            };
-        }
     }
 
     public static class ColumnFlagKind{
@@ -132,11 +110,16 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>round(A · output[Output]): v1's beach band.</summary>
         public const byte BeachBound = 6;
+
+        /// <summary>
+        ///     The loose layer depth − 1 (DEC-368, <see cref="SandDepthCondition" />): A min, B max, C wavelength, D drop.
+        /// </summary>
+        public const byte SandDepth = 7;
     }
 
     public struct ColumnIntDef{
         public byte Kind;
-        public float A, B;
+        public float A, B, C, D;
         public int Output;
     }
 

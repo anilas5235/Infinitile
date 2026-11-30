@@ -82,6 +82,7 @@ namespace Engine.Editor.WorldGen{
             if (!rules.Succeeded) throw new InvalidOperationException("The shipped surface rules do not compile:\n" + rules.ErrorText());
             cfg.SurfaceRules = rules.TakeRules();
             UseShippedFeatures(ref cfg, graph, allocator);
+            UseShippedStrata(ref cfg, graph, ids, allocator);
             return ids;
         }
 
@@ -92,6 +93,16 @@ namespace Engine.Editor.WorldGen{
             cfg.Features.Dispose();
             cfg.Features = Engine.Scripts.WorldGen.Geology.FeatureConfig.Create(shipped.Features, AssetDatabase.LoadAssetAtPath<BiomeSet>(BiomeSetPath), allocator);
             string error = Engine.Scripts.WorldGen.Geology.FeatureList.Bind(cfg.Features, graph);
+            if (error != null) throw new InvalidOperationException(error);
+        }
+
+        /// <summary>The shipped strata rules (§10.10) with the fixture's voxel ids and the shipped BiomeSet, bound to <paramref name="graph" />.</summary>
+        public static void UseShippedStrata(ref WorldGenConfig cfg, CompiledNoiseGraph graph, FixtureVoxelIds ids, Allocator allocator = Allocator.Persistent){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(WorldGenSettingsPath);
+            if (!shipped) throw new InvalidOperationException("The shipped WorldGenSettings asset is missing.");
+            cfg.Strata.Dispose();
+            cfg.Strata = Engine.Scripts.WorldGen.Geology.StrataConfig.Create(shipped.Strata, AssetDatabase.LoadAssetAtPath<BiomeSet>(BiomeSetPath), ids.Id, allocator);
+            string error = Engine.Scripts.WorldGen.Geology.Strata.Bind(cfg.Strata, graph);
             if (error != null) throw new InvalidOperationException(error);
         }
 

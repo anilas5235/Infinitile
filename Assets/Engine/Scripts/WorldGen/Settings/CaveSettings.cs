@@ -369,9 +369,14 @@ namespace Engine.Scripts.WorldGen.Settings{
             for (int i = 0; i < ores.Count; i++){
                 OreRule rule = ores[i];
                 if (rule == null) yield return ($"{list}[{i}]", "is empty");
-                else if (rule.VeinSize.Min < 1 || rule.VeinSize.Max < rule.VeinSize.Min)
-                    yield return ($"{list}[{i}].{nameof(OreRule.VeinSize)}",
-                        $"must be 1 ≤ min ≤ max, got {rule.VeinSize.Min}…{rule.VeinSize.Max}");
+                else{
+                    if (rule.VeinSize.Min < 1 || rule.VeinSize.Max < rule.VeinSize.Min)
+                        yield return ($"{list}[{i}].{nameof(OreRule.VeinSize)}",
+                            $"must be 1 ≤ min ≤ max, got {rule.VeinSize.Min}…{rule.VeinSize.Max}");
+                    if (rule.PreferHosts is{ Count: > 4 })
+                        yield return ($"{list}[{i}].{nameof(OreRule.PreferHosts)}", $"holds at most 4 hosts, got {rule.PreferHosts.Count}");
+                    if (!(rule.PreferWeight >= 1f)) yield return ($"{list}[{i}].{nameof(OreRule.PreferWeight)}", $"must be ≥ 1, got {rule.PreferWeight}");
+                }
             }
         }
     }
@@ -439,6 +444,14 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("The biomes a vein may start in (the hard biome at its seed column); empty: all. Density generator only.")]
         public List<Biome> Biomes = new();
+
+        [Tooltip("Hosts the ore prefers (AD-70, at most 4): in any other host a vein voxel is kept with the chance 1 / PreferWeight. " +
+                 "Empty: no preference. Density generator only.")]
+        public List<Voxel> PreferHosts = new();
+
+        [Tooltip("How strongly the ore prefers PreferHosts: 1 is no preference.")]
+        [Min(1f)]
+        public float PreferWeight = 1f;
     }
 
     /// <summary>Which voxels an ore rule's veins replace (§10.5).</summary>
