@@ -675,6 +675,70 @@ namespace Engine.Tests.EditMode{
             Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow (DEC-229)");
         }
 
+        /// <summary>
+        ///     <c>locate frozen_river</c> (DEC-373): the found column is river water whose chunk column carries the bank
+        ///     rule's <c>frozen_river</c> flag, its chunk has river ice at the wetness layer, no point of the coarse grid
+        ///     clearly nearer is frozen river water, and the steep frozen banks around it are rock four deep.
+        /// </summary>
+        [Test]
+        public void LocateFrozenRiver_FindsRiverWaterTheChunksFreeze(){
+            WorldGenConfig cfg = _config.WorldGen;
+            int2 from = new(100, -50);
+            Assert.IsTrue(BiomeLocator.FindFrozenRiver(_graph, cfg.Layout, cfg.Seed, from, cfg.SurfaceRules, out int2 at, out int top, out bool wet, _waterLevel),
+                "no frozen river");
+            Assert.IsTrue(wet, $"frozen river at {at} is wet");
+            Assert.Less(top, WetY, $"frozen river at {at} has water above its bed");
+
+            int2 chunk = (int2)math.floor((float2)at / Size);
+            using DensityProbeResult r = DensityProbe.Run(_graph, cfg, chunk * Size);
+            int2 local = at - chunk * Size;
+            Assert.AreEqual(1, r.FrozenRiver[local.x * Size + local.y], $"frozen_river flag at {at}");
+            ushort iceId = cfg.IceVoxel;
+            int ice = 0;
+            for (int x = 0; x < Size; x++)
+            for (int z = 0; z < Size; z++)
+                if (VoxelAt(r, x, WetY, z) == iceId)
+                    ice++;
+            TestContext.WriteLine($"frozen river at {at}, {math.distance(at, from):F0} blocks away, {ice} ice voxels in its chunk");
+            Assert.Greater(ice, 0, $"no river ice in the chunk of the frozen river at {at}");
+
+            // Around the found river, every steep frozen bank (rise 3, the floor at most 3 above the wetness layer) has its
+            // biome's rock in the four voxels under its rock floor (frozen_bank_cliff): frozen_bank writes only the floor,
+            // and shore_cliff, which has the same conditions, writes the voxels under it.
+            int cliffs = 0;
+            for (int cz = -3; cz <= 3; cz++)
+            for (int cx = -3; cx <= 3; cx++){
+                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, (chunk + new int2(cx, cz)) * Size);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int c = x * Size + z, h = p.Heightmap[c];
+                    Biome.BiomeDef def = _defs[p.Surface[c]];
+                    if (p.Rise[c] < 3 || h - WetY < 0 || h - WetY >= 4 || def.rockBlock == 0 || !IsFrozenBank(p, x, z, h)) continue;
+                    cliffs++;
+                    for (int d = 1; d <= 4 && p.IsSolid(x, h - d, z); d++)
+                        Assert.IsTrue(Writes(def, def.rockBlock, VoxelAt(p, x, h - d, z)),
+                            $"steep frozen bank at chunk {p.Origin} ({x}, {z}), depth {d}: wants {Name(def.rockBlock)}, found {Name(VoxelAt(p, x, h - d, z))}");
+                }
+            }
+
+            TestContext.WriteLine($"{cliffs} steep frozen bank columns around it");
+
+            float distance = math.distance(at, from);
+            int2 origin = (int2)math.floor((float2)from / BiomeLocator.Step) * BiomeLocator.Step;
+            int reach = (int)distance / BiomeLocator.Step + 1;
+            List<float2> closer = new();
+            for (int z = -reach; z <= reach; z++)
+            for (int x = -reach; x <= reach; x++){
+                float2 p = origin + new float2(x, z) * BiomeLocator.Step;
+                if (math.distance(p, from) < distance - 24) closer.Add(p);
+            }
+
+            using BiomeColumns n = BiomeColumnSampler.Sample(_graph, cfg.Layout, cfg.Seed, closer.ToArray(), climate: true, waterLevel: _waterLevel);
+            for (int i = 0; i < closer.Count; i++)
+                Assert.IsFalse(n.River[i] >= BiomeLocator.RiverMin && n.Wet[i] != 0 && Rules.ColdAt(WetY, n.Climate[i], 0f, Rules.RiverIceTemperature),
+                    $"frozen river at {closer[i]} is nearer than {at}");
+        }
+
         [Test]
         public void NeverSnowBiomes_HaveNoSnowAndNoIce(){
             int columns = 0;
@@ -875,11 +939,16 @@ namespace Engine.Tests.EditMode{
                             underRule = "snow rock";
                             under = def.rockBlock;
                         }
-                        // Under a frozen bank the default rules go on: a shore cliff's rock where its rule holds there.
-                        else if ((rule == "shore_cliff" || rule == "frozen_bank" && r.Rise[c] >= 3 && h - WetY < 4 && def.rockBlock != 0 &&
-                                     WetWithin(r, x, z, 20) && VoxelAt(r, x, y, z) == def.rockBlock) && d <= 4){
+                        else if (rule == "shore_cliff" && d <= 4){
                             underRule = "shore_cliff";
                             under = def.rockBlock;
+                        }
+                        // A steep frozen bank's floor is rock (frozen_bank_cliff), and so are the four voxels under it:
+                        // frozen_bank writes only the floor, and shore_cliff (the same conditions) the voxels under it.
+                        else if (rule == "frozen_bank" && r.Rise[c] >= 3 && h - WetY >= 0 && h - WetY < 4 && def.rockBlock != 0 && d <= 4){
+                            underRule = "frozen_bank_cliff";
+                            under = def.rockBlock;
+                            if (d == 1) Count("frozen_bank_cliff (under)");
                         }
                         else if (dry && beachTop && d <= 2){
                             underRule = "beach";
