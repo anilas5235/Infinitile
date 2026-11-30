@@ -174,7 +174,7 @@
           },
           {
             "name": "desert_slope",
-            "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "biome": "Desert" }, { "steep": 2 }] },
+            "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "biome": "Desert" }, { "steep": 3 }] },
             "then": { "block": "@rock" }
           },
           {
@@ -220,7 +220,7 @@
           },
           {
             "name": "desert_sand",
-            "if": { "all": [{ "sand_depth": { "min": 1, "max": 9, "wavelength": 48, "drop": 3 } }, "sky_open", { "biome": "Desert" }, { "not": { "steep": 2 } }] },
+            "if": { "all": [{ "sand_depth": { "min": 1, "max": 9, "wavelength": 48, "drop": 3 } }, "sky_open", { "biome": "Desert" }, { "not": { "steep": 3 } }] },
             "then": { "block": "@top" }
           },
           {
