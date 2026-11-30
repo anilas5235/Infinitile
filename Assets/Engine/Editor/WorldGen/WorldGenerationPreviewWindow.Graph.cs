@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Linq;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -195,6 +197,7 @@ namespace Engine.Editor.WorldGen{
             }
 
             AddGeologyViews(graph, size, points.Length, lattice);
+            AddFeatureView(graph, seed, origin, size, stride, points.Length, lattice);
 
             // 3D outputs: an x–y slice through the centre of the view, one sample per block.
             if (graph.Outputs.Any(o => o.Is3D && !o.BoundOnly)){
@@ -252,6 +255,58 @@ namespace Engine.Editor.WorldGen{
             _graphViews.Add(new GraphOutputView{
                 Output = output, Texture = Texture(size, faults), Title = $"geology fault region {100.0 * inside / count:0.0}% (red) · traces (black)"
             });
+        }
+
+        /// <summary>
+        ///     The feature overlay of V6g G2 (§10.11): the provinces faded, every feature of the WorldGenSettings' rows as a
+        ///     ring of its radius in its type's colour (<see cref="GeologyReport.FeatureColors" />) with a black centre, from
+        ///     <see cref="FeatureList.Find" />, the chunk's own rule.
+        /// </summary>
+        private void AddFeatureView(CompiledNoiseGraph graph, uint seed, int2 origin, int size, int stride, int count, float[] lattice){
+            GeologySlots slots = GeologySlots.Of(graph);
+            WorldGenSettings settings = WorldGenSettings;
+            if (!slots.IsCreated || lattice == null || !settings || settings.Features == null || settings.Features.Count == 0) return;
+            Feature[] features;
+            string[] names;
+            WorldGenConfig config = default;
+            try{
+                config = settings.ToConfig(Seed, null, Allocator.TempJob);
+                config.Seed = seed;
+                features = FeatureList.Find(graph, config, origin, origin + (size - 1) * stride);
+                names = new string[config.Features.Count];
+                for (int i = 0; i < names.Length; i++) names[i] = config.Features.Types[i].Name.ToString();
+            }
+            catch (System.Exception e){
+                UnityEngine.Debug.LogWarning("Feature overlay: " + e.Message);
+                return;
+            }
+            finally{
+                if (config.IsCreated) config.Dispose();
+            }
+
+            Color32[] pixels = new Color32[count];
+            for (int k = 0; k < count; k++){
+                Color32 c = GeologyReport.ProvinceColors[(int)GeologyLayer.ProvinceOf(lattice[slots.ProvinceA * count + k], lattice[slots.ProvinceB * count + k])];
+                pixels[k] = new Color32((byte)((c.r + 3 * 235) / 4), (byte)((c.g + 3 * 235) / 4), (byte)((c.b + 3 * 235) / 4), 255);
+            }
+
+            int[] perType = new int[names.Length];
+            foreach (Feature f in features){
+                perType[f.Type]++;
+                Color32 colour = GeologyReport.FeatureColors[f.Type % GeologyReport.FeatureColors.Length];
+                float cx = (f.Centre.x - origin.x) / (float)stride, cz = (f.Centre.y - origin.y) / (float)stride, r = f.Radius / (float)stride;
+                int reach = Mathf.CeilToInt(r) + 1;
+                for (int z = Mathf.FloorToInt(cz) - reach; z <= Mathf.CeilToInt(cz) + reach; z++)
+                for (int x = Mathf.FloorToInt(cx) - reach; x <= Mathf.CeilToInt(cx) + reach; x++){
+                    if (x < 0 || z < 0 || x >= size || z >= size) continue;
+                    float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                    if (d <= 1.5f) pixels[z * size + x] = new Color32(0, 0, 0, 255);
+                    else if (Mathf.Abs(d - r) <= 0.75f || d < r && (x + z) % 3 == 0) pixels[z * size + x] = colour;
+                }
+            }
+
+            string counts = string.Join(" · ", Enumerable.Range(0, names.Length).Select(i => $"{names[i]} {perType[i]}"));
+            _graphViews.Add(new GraphOutputView{ Output = graph.Output(GraphOutputs.ProvinceA), Texture = Texture(size, pixels), Title = "geology features · " + counts });
         }
 
         private static Texture2D Texture(int size, Color32[] pixels){

@@ -764,6 +764,9 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 55555552d1154440aee24faf5f0361ca, type: 2}
     - {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
     - {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
+    - {fileID: 11400000, guid: 2a1844411e45fba40a1da565a805687e, type: 2}
+    - {fileID: 11400000, guid: bd6c07fa3ee8477dfd158d9587004716, type: 2}
+    - {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
     DeepRockHosts:
     - {fileID: 11400000, guid: 3cc8a77dadc44a559516e145348eb22f, type: 2}
     - {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
@@ -809,5 +812,270 @@ MonoBehaviour:
     BedrockVoxel: {fileID: 11400000, guid: 5f97ffa5334f41d5bd26f9b5015eba49, type: 2}
     BedrockChance1: 0.5
     BedrockChance2: 0.25
+  Features:
+  - Name: salt_dome
+    CellSize: 256
+    Rarity: 0.5
+    Spacing: 384
+    RadiusMin: 20
+    RadiusMax: 40
+    Salt: 1
+    Provinces: 2
+    Biomes:
+    - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+    Conditions:
+    - Output: preliminary_surface
+      Min: 127
+      Max: 160
+  - Name: pluton
+    CellSize: 512
+    Rarity: 1
+    Spacing: 1024
+    RadiusMin: 60
+    RadiusMax: 150
+    Salt: 2
+    Provinces: 1
+    Biomes: []
+    Conditions:
+    - Output: preliminary_surface
+      Min: 160
+      Max: 1000
+  Strata:
+    DatumStride: 64
+    DatumBase: 127
+    FoldAmplitude: 12
+    FoldWavelength: 320
+    FoldBiomes:
+    - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+    NoSkinBiomes:
+    - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+    SkinDepth: 2
+    OreFreeBiomes:
+    - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+    OreFreeDepth: 6
+    Rules:
+    - Name: badlands_stone
+      Voxel: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      Reference: 0
+      Top: -50
+      ThicknessMin: 512
+      ThicknessMax: 512
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 10
+      TiltWavelength: 96
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts:
+      - {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
+      UseCut: 0
+      CutOffset: 0
+      Salt: 1
+    - Name: badlands_white
+      Voxel: {fileID: 11400000, guid: 4fcceb7dbd423749516542b36c0a015d, type: 2}
+      Reference: 2
+      Top: 384
+      ThicknessMin: 2
+      ThicknessMax: 4
+      ThicknessWavelength: 80
+      Period: 23
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 6
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts:
+      - {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
+      UseCut: 0
+      CutOffset: 0
+      Salt: 2
+    - Name: badlands_yellow
+      Voxel: {fileID: 11400000, guid: 62834a213b1cf57d27e9a27a0c902a29, type: 2}
+      Reference: 2
+      Top: 384
+      ThicknessMin: 2
+      ThicknessMax: 5
+      ThicknessWavelength: 80
+      Period: 19
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 6
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts:
+      - {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
+      UseCut: 0
+      CutOffset: 0
+      Salt: 3
+    - Name: badlands_brown
+      Voxel: {fileID: 11400000, guid: d47e3da2e55678e694c98341f4038760, type: 2}
+      Reference: 2
+      Top: 384
+      ThicknessMin: 3
+      ThicknessMax: 6
+      ThicknessWavelength: 80
+      Period: 29
+      LensWavelength: 64
+      LensThreshold: -0.2
+      Tilt: 6
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts:
+      - {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
+      UseCut: 0
+      CutOffset: 0
+      Salt: 4
+    - Name: badlands_red_sandstone
+      Voxel: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+      Reference: 2
+      Top: 384
+      ThicknessMin: 2
+      ThicknessMax: 3
+      ThicknessWavelength: 80
+      Period: 17
+      LensWavelength: 48
+      LensThreshold: 0
+      Tilt: 6
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts:
+      - {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
+      UseCut: 0
+      CutOffset: 0
+      Salt: 5
+    - Name: desert_red_lens
+      Voxel: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+      Reference: 1
+      Top: -6
+      ThicknessMin: 3
+      ThicknessMax: 6
+      ThicknessWavelength: 64
+      Period: 0
+      LensWavelength: 80
+      LensThreshold: 0.35
+      Tilt: 4
+      TiltWavelength: 300
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 6
+    - Name: desert_red_bands
+      Voxel: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+      Reference: 1
+      Top: 48
+      ThicknessMin: 1
+      ThicknessMax: 3
+      ThicknessWavelength: 80
+      Period: 9
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 4
+      TiltWavelength: 300
+      DepthMin: 24
+      DepthMax: 34
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 9
+    - Name: desert_sandstone
+      Voxel: {fileID: 11400000, guid: bd6c07fa3ee8477dfd158d9587004716, type: 2}
+      Reference: 1
+      Top: 48
+      ThicknessMin: 60
+      ThicknessMax: 70
+      ThicknessWavelength: 128
+      Period: 0
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 4
+      TiltWavelength: 300
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 7
+    - Name: mountain_grey
+      Voxel: {fileID: 11400000, guid: 2a1844411e45fba40a1da565a805687e, type: 2}
+      Reference: 1
+      Top: 48
+      ThicknessMin: 5
+      ThicknessMax: 9
+      ThicknessWavelength: 96
+      Period: 16
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 8
+      TiltWavelength: 300
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 8
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

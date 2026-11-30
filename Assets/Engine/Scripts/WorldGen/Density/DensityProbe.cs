@@ -66,6 +66,16 @@ namespace Engine.Scripts.WorldGen.Density{
         public NativeArray<sbyte> FaultSide;
         public NativeArray<float> FaultDistance;
 
+        /// <summary>[x · 32 + z]: P1g's strata datum (AD-80); NaN without the geology outputs or strata rules.</summary>
+        public NativeArray<float> Datum;
+
+        /// <summary>P1g's feature list (§10.11): the first <see cref="FeatureCount" /> entries.</summary>
+        public NativeArray<Engine.Scripts.WorldGen.Geology.Feature> Features;
+
+        public NativeArray<int> FeatureCounts;
+
+        public int FeatureCount => FeatureCounts.IsCreated ? FeatureCounts[0] : 0;
+
         public DensityWorkCounters Counters;
 
         /// <summary>The hard biome of padded column (<paramref name="x" />, <paramref name="z" />) relative to the chunk origin (−16 … 47).</summary>
@@ -105,6 +115,9 @@ namespace Engine.Scripts.WorldGen.Density{
             if (ProvinceWeights.IsCreated) ProvinceWeights.Dispose();
             if (FaultSide.IsCreated) FaultSide.Dispose();
             if (FaultDistance.IsCreated) FaultDistance.Dispose();
+            if (Datum.IsCreated) Datum.Dispose();
+            if (Features.IsCreated) Features.Dispose();
+            if (FeatureCounts.IsCreated) FeatureCounts.Dispose();
         }
     }
 
@@ -155,6 +168,10 @@ namespace Engine.Scripts.WorldGen.Density{
             if (default(TPrograms).CodeHash != 0 && !GraphEvaluator.Fits<TPrograms>(graph))
                 throw new ArgumentException($"{typeof(TPrograms).Name} was generated from another graph; regenerate it.");
             if (!DensityTerrainGraph.TryCreate(graph, out DensityTerrainGraph terrain, out string error)) throw new ArgumentException(error);
+            string featureError = Engine.Scripts.WorldGen.Geology.FeatureList.Bind(worldGen.Features, graph);
+            if (featureError != null) throw new ArgumentException(featureError);
+            string strataError = Engine.Scripts.WorldGen.Geology.Strata.Bind(worldGen.Strata, graph);
+            if (strataError != null) throw new ArgumentException(strataError);
             result = new DensityProbeResult{
                 Origin = origin,
                 Solid = new NativeArray<byte>(DensityLayout.Voxels, Allocator.TempJob),
@@ -180,7 +197,10 @@ namespace Engine.Scripts.WorldGen.Density{
                 FaultRegion = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 ProvinceWeights = new NativeArray<float4>(DensityLayout.Columns, Allocator.TempJob),
                 FaultSide = new NativeArray<sbyte>(DensityLayout.Columns, Allocator.TempJob),
-                FaultDistance = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob)
+                FaultDistance = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
+                Datum = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
+                Features = new NativeArray<Engine.Scripts.WorldGen.Geology.Feature>(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity, Allocator.TempJob),
+                FeatureCounts = new NativeArray<int>(1, Allocator.TempJob)
             };
             return new DensityProbeJob<TPrograms>{
                 Terrain = terrain,
@@ -211,6 +231,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 ProvinceWeights = result.ProvinceWeights,
                 FaultSide = result.FaultSide,
                 FaultDistance = result.FaultDistance,
+                Datum = result.Datum,
+                Features = result.Features,
+                FeatureCounts = result.FeatureCounts,
                 Counters = new NativeArray<DensityWorkCounters>(1, Allocator.TempJob)
             };
         }

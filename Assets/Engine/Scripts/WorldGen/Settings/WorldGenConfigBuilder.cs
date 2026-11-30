@@ -166,6 +166,16 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, allocator, ref cfg.Caves);
 
+                // The feature rows (§10.11); their conditions are bound where the graph is compiled. v1 has none.
+                cfg.Features = settings.Generator == WorldGenerator.Density
+                    ? Geology.FeatureConfig.Create(settings.Features, settings.Biomes, allocator)
+                    : Geology.FeatureConfig.Empty(allocator);
+
+                // The strata rules (§10.10); bound with the features. A rule without a voxel id (no registry) is left out.
+                cfg.Strata = settings.Generator == WorldGenerator.Density
+                    ? Geology.StrataConfig.Create(settings.Strata, settings.Biomes, voxelId, allocator)
+                    : Geology.StrataConfig.Empty(allocator);
+
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
                 // Other generators get an empty layout, so the jobs that carry the config see valid containers.
                 cfg.Layout = settings.Generator == WorldGenerator.Density
@@ -187,6 +197,17 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>The sea rule's flood reach, clamped to the wet map (§9.1); −1 is off.</summary>
         private static int SeaFloodReach(WorldGenSettings settings){
             return math.clamp(settings.CaveSeaFloodReach, -1, Density.DensityLayout.BiomePadding);
+        }
+
+        /// <summary>The first four preferred hosts of <paramref name="rule" /> (AD-70).</summary>
+        private static VoxelIds4 PreferHosts(OreRule rule, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId){
+            ushort[] ids = new ushort[4];
+            int n = 0;
+            if (rule.PreferHosts != null)
+                foreach (VoxelConfig.Data.Voxel.Voxel v in rule.PreferHosts)
+                    if (v && n < 4) ids[n++] = Id(v, voxelId);
+            if (rule.PreferHosts is{ Count: > 4 }) throw new InvalidOperationException($"Ore rule {rule.Ore?.name}: at most 4 PreferHosts, got {rule.PreferHosts.Count}.");
+            return new VoxelIds4{ X = ids[0], Y = ids[1], Z = ids[2], W = ids[3] };
         }
 
         private static ushort Id(VoxelConfig.Data.Voxel.Voxel voxel, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId){
@@ -309,7 +330,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                         Hosts = density ? rule.Hosts : OreHosts.Host,
                         Distribution = density ? rule.Distribution : OreDistribution.Uniform,
                         AirExposureDiscard = density ? math.saturate(rule.AirExposureDiscard) : 0f,
-                        BiomeMask = density ? BiomeMask(rule, biomeSet) : uint.MaxValue
+                        BiomeMask = density ? BiomeMask(rule, biomeSet) : uint.MaxValue,
+                        PreferHosts = density ? PreferHosts(rule, voxelId) : default,
+                        PreferDrop = density && rule.PreferHosts is{ Count: > 0 } ? 1f - 1f / math.max(1f, rule.PreferWeight) : 0f
                     });
                 }
 

@@ -123,6 +123,14 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<sbyte> FaultSide;
         public NativeArray<float> FaultDistance;
 
+        /// <summary>[x · 32 + z]: P1g's strata datum (AD-80); NaN without the geology outputs or strata rules.</summary>
+        public NativeArray<float> Datum;
+
+        /// <summary>P1g's feature list (<see cref="FeatureList.ChunkCapacity" /> long) and its length.</summary>
+        public NativeArray<Feature> Features;
+
+        public NativeArray<int> FeatureCounts;
+
         public NativeArray<DensityWorkCounters> Counters;
 
         public unsafe void Execute(){
@@ -141,6 +149,16 @@ namespace Engine.Scripts.Jobs.Chunk{
                 UnsafeUtility.MemCpy(ProvinceWeights.GetUnsafePtr(), b.ProvinceWeights, DensityLayout.Columns * sizeof(float4));
                 UnsafeUtility.MemCpy(FaultSide.GetUnsafePtr(), b.FaultSide, DensityLayout.Columns);
                 UnsafeUtility.MemCpy(FaultDistance.GetUnsafePtr(), b.FaultDistance, DensityLayout.Columns * sizeof(float));
+            }
+
+            if (Datum.IsCreated){
+                bool datum = Terrain.Geology.IsCreated && WorldGen.Strata.Count > 0;
+                for (int c = 0; c < DensityLayout.Columns; c++) Datum[c] = datum ? b.Datum[c] : float.NaN;
+            }
+
+            if (Features.IsCreated){
+                UnsafeUtility.MemCpy(Features.GetUnsafePtr(), b.Features, b.FeatureCount * sizeof(Feature));
+                FeatureCounts[0] = b.FeatureCount;
             }
 
             if (Passes >= DensityChunk.PassTerrain){
@@ -219,8 +237,11 @@ namespace Engine.Scripts.Jobs.Chunk{
             where TPrograms : struct, IGraphPrograms{
             GraphCode code = GraphCode.Of(terrain.Graph);
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
-            // P1g (§10.11): the geology facts per column from P1's lattice; read by nothing before V6g G3.
+            // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80, V6g G3).
             GeologyPass.Run(terrain.Geology, ref b);
+            Strata.Datum(programs, code, terrain, worldGen, origin, ref b);
+            // The feature list (§10.11, V6g G2): read by nothing before G4.
+            FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
             if (worldGen.Caves.Enabled)
@@ -248,14 +269,28 @@ namespace Engine.Scripts.Jobs.Chunk{
             for (int c = 0; c < DensityLayout.Columns; c++) airFrom = math.max(airFrom, SurfacePass.AirFrom(b, c, waterLevel));
 
             // P6 (§10.5): the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
-            // so carved voxels stay open. Nothing above the chunk's highest non-air layer.
-            if (worldGen.Caves.Enabled){
-                int3 at = new(origin.x, 0, origin.y);
+            // so carved voxels stay open. Nothing above the chunk's highest non-air layer. The ores and deep rock need
+            // caves on; the strata (P6b) do not, so a caves-off world or fixture keeps its bands.
+            bool p6 = worldGen.Caves.Enabled;
+            int3 at = new(origin.x, 0, origin.y);
+            if (p6){
                 ChunkJob.PlaceObsidian(voxels, worldGen);
                 ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
+            }
+
+            // P6b (§10.10, V6g G3): the strata over the rock hosts, before the veins and ores that cut them.
+            Strata.OreFreeSkin oreFree = default;
+            if (layout && terrain.Geology.IsCreated){
+                Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
+                if (p6) oreFree = Strata.SaveOreFree(voxels, worldGen, ref b, airFrom - 1);
+            }
+
+            if (p6){
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
+                // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.
+                Strata.RestoreOreFree(voxels, ref oreFree);
             }
 
             ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);

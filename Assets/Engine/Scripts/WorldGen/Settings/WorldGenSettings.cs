@@ -323,6 +323,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Caves, lava, ores and the bedrock floor below the surface.")]
         public CaveSettings Caves = new();
 
+        [Header("Geology")]
+        [Tooltip("Feature types (§10.11): salt domes, plutons and later volcanoes, as data rows like the ore rules.")]
+        public List<FeatureType> Features = new();
+
+        [Tooltip("The rock layers (§10.10): the datum and the strata rules P6b writes over the rock hosts.")]
+        public StrataSettings Strata = new();
+
         [Header("Assets")]
         [Tooltip("Active biomes. Indices in jobs are indices into this set.")]
         public BiomeSet Biomes;
@@ -354,6 +361,10 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (Caves != null)
                 foreach ((string field, string problem) in Caves.InvalidRanges())
                     Debug.LogWarning($"{name}: Caves.{field} {problem}.", this);
+            foreach (string problem in FeatureRules.Errors(Features))
+                Debug.LogWarning($"{name}: {problem}.", this);
+            foreach (string problem in StrataRules.Errors(Strata, Geology.Strata.SurfaceTops(Biomes)))
+                Debug.LogWarning($"{name}: {problem}.", this);
         }
 
         /// <summary>

@@ -97,6 +97,11 @@ namespace Engine.Scripts.WorldGen.Settings{
                 tree["DensityStoneVoxel"] = VoxelName(s.DensityStoneVoxel);
             }
 
+            // V6g G2: written only when there are rows, so the manifests of earlier runs keep their hash.
+            if (s.Features is{ Count: > 0 }) tree["Features"] = FeatureTree(s.Features);
+            // V6g G3: likewise only with strata rules.
+            if (s.Strata?.Rules is{ Count: > 0 }) tree["Strata"] = StrataTree(s.Strata);
+
             if (seed.HasValue) tree["Seed"] = seed.Value;
             return tree;
         }
@@ -121,6 +126,106 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["WarpNoise"] = ProfileTree(l.warpNoise),
                 ["WarpStrength"] = l.warpStrength,
                 ["RedistributionCurve"] = curve
+            };
+        }
+
+        private static List<object> FeatureTree(List<FeatureType> rows){
+            List<object> list = new();
+            foreach (FeatureType t in rows){
+                if (t == null){
+                    list.Add(null);
+                    continue;
+                }
+
+                List<object> provinces = new(), biomes = new(), conditions = new();
+                for (int p = 0; p < Geology.GeologyLayer.ProvinceCount; p++)
+                    if (((int)t.Provinces & (1 << p)) != 0) provinces.Add(((Geology.Province)p).ToString());
+                if (t.Biomes != null)
+                    foreach (Biome b in t.Biomes) biomes.Add(b ? b.name : null);
+                if (t.Conditions != null)
+                    foreach (FeatureCondition c in t.Conditions)
+                        conditions.Add(c == null ? null : new Dictionary<string, object>{ ["Output"] = c.Output, ["Min"] = c.Min, ["Max"] = c.Max });
+                list.Add(new Dictionary<string, object>{
+                    ["Name"] = t.Name,
+                    ["CellSize"] = t.CellSize,
+                    ["Rarity"] = t.Rarity,
+                    ["Spacing"] = t.Spacing,
+                    ["RadiusMin"] = t.RadiusMin,
+                    ["RadiusMax"] = t.RadiusMax,
+                    ["Salt"] = t.Salt,
+                    ["Provinces"] = provinces,
+                    ["Biomes"] = biomes,
+                    ["Conditions"] = conditions
+                });
+            }
+
+            return list;
+        }
+
+        private static List<object> Provinces(ProvinceMask mask){
+            List<object> provinces = new();
+            for (int p = 0; p < Geology.GeologyLayer.ProvinceCount; p++)
+                if (((int)mask & (1 << p)) != 0) provinces.Add(((Geology.Province)p).ToString());
+            return provinces;
+        }
+
+        private static List<object> BiomeNames(List<Biome> biomes){
+            List<object> names = new();
+            if (biomes != null)
+                foreach (Biome b in biomes) names.Add(b ? b.name : null);
+            return names;
+        }
+
+        private static Dictionary<string, object> StrataTree(StrataSettings s){
+            List<object> rules = new();
+            foreach (StrataRule r in s.Rules){
+                if (r == null){
+                    rules.Add(null);
+                    continue;
+                }
+
+                List<object> conditions = new(), hosts = new();
+                if (r.Conditions != null)
+                    foreach (FeatureCondition c in r.Conditions)
+                        conditions.Add(c == null ? null : new Dictionary<string, object>{ ["Output"] = c.Output, ["Min"] = c.Min, ["Max"] = c.Max });
+                if (r.Hosts != null)
+                    foreach (VoxelConfig.Data.Voxel.Voxel h in r.Hosts) hosts.Add(VoxelName(h));
+                rules.Add(new Dictionary<string, object>{
+                    ["Name"] = r.Name,
+                    ["Voxel"] = VoxelName(r.Voxel),
+                    ["Reference"] = r.Reference.ToString(),
+                    ["Top"] = r.Top,
+                    ["Thickness"] = new[]{ r.ThicknessMin, r.ThicknessMax },
+                    ["ThicknessWavelength"] = r.ThicknessWavelength,
+                    ["Period"] = r.Period,
+                    ["LensWavelength"] = r.LensWavelength,
+                    ["LensThreshold"] = r.LensThreshold,
+                    ["Tilt"] = r.Tilt,
+                    ["TiltWavelength"] = r.TiltWavelength,
+                    ["Depth"] = new[]{ r.DepthMin, r.DepthMax },
+                    ["Provinces"] = Provinces(r.Provinces),
+                    ["Biomes"] = BiomeNames(r.Biomes),
+                    ["BiomeMinWeight"] = r.BiomeMinWeight,
+                    ["BiomeEdge"] = r.BiomeEdge,
+                    ["Conditions"] = conditions,
+                    ["Hosts"] = hosts,
+                    ["UseCut"] = r.UseCut,
+                    ["CutOffset"] = r.CutOffset,
+                    ["Salt"] = r.Salt
+                });
+            }
+
+            return new Dictionary<string, object>{
+                ["DatumStride"] = s.DatumStride,
+                ["DatumBase"] = s.DatumBase,
+                ["FoldAmplitude"] = s.FoldAmplitude,
+                ["FoldWavelength"] = s.FoldWavelength,
+                ["FoldBiomes"] = BiomeNames(s.FoldBiomes),
+                ["NoSkinBiomes"] = BiomeNames(s.NoSkinBiomes),
+                ["SkinDepth"] = s.SkinDepth,
+                ["OreFreeBiomes"] = BiomeNames(s.OreFreeBiomes),
+                ["OreFreeDepth"] = s.OreFreeDepth,
+                ["Rules"] = rules
             };
         }
 
@@ -151,6 +256,11 @@ namespace Engine.Scripts.WorldGen.Settings{
                     if (rule.Biomes != null)
                         foreach (Biome b in rule.Biomes) biomes.Add(b ? b.name : null);
                     o["Biomes"] = biomes;
+                    List<object> prefer = new();
+                    if (rule.PreferHosts != null)
+                        foreach (VoxelConfig.Data.Voxel.Voxel v in rule.PreferHosts) prefer.Add(VoxelName(v));
+                    o["PreferHosts"] = prefer;
+                    o["PreferWeight"] = rule.PreferWeight;
                 }
 
                 ores.Add(o);

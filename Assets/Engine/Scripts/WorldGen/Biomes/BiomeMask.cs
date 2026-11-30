@@ -35,6 +35,11 @@ namespace Engine.Scripts.WorldGen.Biomes{
 
         public readonly bool IsEmpty => (W0 | W1 | W2 | W3) == 0;
 
+        /// <summary>True when the two sets share a biome.</summary>
+        public readonly bool Overlaps(in BiomeMask o){
+            return ((W0 & o.W0) | (W1 & o.W1) | (W2 & o.W2) | (W3 & o.W3)) != 0;
+        }
+
         public readonly int Count => math.countbits(W0) + math.countbits(W1) + math.countbits(W2) + math.countbits(W3);
 
         public override string ToString(){

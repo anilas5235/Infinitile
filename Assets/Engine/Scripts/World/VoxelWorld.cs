@@ -447,6 +447,9 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest river water (§9.2).</summary>
         public const string RiverTarget = "river";
 
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest frozen river water (DEC-207, DEC-373).</summary>
+        public const string FrozenRiverTarget = "frozen_river";
+
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth (§10.2).</summary>
         public const string CaveTarget = "cave";
 
@@ -455,8 +458,8 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     What <see cref="TryLocate" /> finds: the biome names of the layout, the provinces and <see cref="FaultTarget" />
-        ///     when the graph has the geology outputs (§10.11), <see cref="RiverTarget" /> and
-        ///     <see cref="CaveTarget" /> when the graph has a river or cave_entrance output, and <see cref="PeakTarget" />; empty
+        ///     when the graph has the geology outputs (§10.11), the feature types (their centres, V6g G2), <see cref="RiverTarget" />, <see cref="FrozenRiverTarget" /> (when
+        ///     rivers freeze) and <see cref="CaveTarget" /> when the graph has a river or cave_entrance output, and <see cref="PeakTarget" />; empty
         ///     unless the density generator runs.
         /// </summary>
         public IReadOnlyList<string> LocateTargets{
@@ -466,12 +469,18 @@ namespace Engine.Scripts.World{
                 foreach (string name in _biomeNames)
                     if (!string.IsNullOrEmpty(name))
                         targets.Add(name);
-                if (_chunkScheduler.Graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 }) targets.Add(RiverTarget);
+                if (_chunkScheduler.Graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 }){
+                    targets.Add(RiverTarget);
+                    if (_chunkScheduler.WorldGen.SurfaceRules.RiverIce >= 0) targets.Add(FrozenRiverTarget);
+                }
                 if (_chunkScheduler.Graph.Output(GraphOutputs.CaveEntrance) is{ BoundOnly: false, LatticeValue: >= 0 }) targets.Add(CaveTarget);
                 if (GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
                     targets.AddRange(GeologyNames.Provinces);
                     targets.Add(FaultTarget);
                 }
+
+                FeatureConfig features = _chunkScheduler.WorldGen.Features;
+                for (int i = 0; i < features.Count; i++) targets.Add(features.Types[i].Name.ToString());
 
                 targets.Add(PeakTarget);
                 return targets;
@@ -479,7 +488,7 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     The nearest column of a biome, of river water or of a cave mouth, or the highest peak within <see cref="BiomeLocator.PeakRadius" />, from
+        ///     The nearest column of a biome, of (frozen) river water or of a cave mouth, or the highest peak within <see cref="BiomeLocator.PeakRadius" />, from
         ///     the density generator's 2D program and biome lookup without generating chunks (WorldGen v2 §13.6): x and
         ///     z of the column, y one block above its top terrain voxel (at least the water level for wet columns).
         /// </summary>
@@ -495,6 +504,7 @@ namespace Engine.Scripts.World{
             int2 at;
             int top;
             bool wet = false;
+            int feature = cfg.Features.TypeIndex(target);
             if (string.Equals(target, PeakTarget, StringComparison.OrdinalIgnoreCase)){
                 if (!BiomeLocator.FindPeak(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, cfg.WaterLevel)){
                     error = "No peak found.";
@@ -504,6 +514,12 @@ namespace Engine.Scripts.World{
             else if (string.Equals(target, RiverTarget, StringComparison.OrdinalIgnoreCase)){
                 if (!BiomeLocator.FindRiver(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, out wet, cfg.WaterLevel)){
                     error = $"No river within {BiomeLocator.MaxBiomeRadius} blocks.";
+                    return false;
+                }
+            }
+            else if (string.Equals(target, FrozenRiverTarget, StringComparison.OrdinalIgnoreCase)){
+                if (!BiomeLocator.FindFrozenRiver(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, cfg.SurfaceRules, out at, out top, out wet, cfg.WaterLevel)){
+                    error = $"No frozen river within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
             }
@@ -518,6 +534,15 @@ namespace Engine.Scripts.World{
                     error = $"No fault on land within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
+            }
+            else if (feature >= 0){
+                if (!FeatureList.FindNearest(_chunkScheduler.Graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature found)){
+                    error = $"No {cfg.Features.Types[feature].Name} within {BiomeLocator.MaxBiomeRadius} blocks.";
+                    return false;
+                }
+
+                at = found.Centre;
+                BiomeLocator.Top(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, at, out top, out wet, cfg.WaterLevel);
             }
             else if (GeologyNames.TryParseProvince(target, out Province province) && GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
                 if (!BiomeLocator.FindProvince(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, province, out at, out top, cfg.WaterLevel)){

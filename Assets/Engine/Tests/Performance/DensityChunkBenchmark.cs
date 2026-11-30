@@ -229,6 +229,55 @@ namespace Engine.Tests.Performance{
             MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config, caves {part} {c} ms/chunk", config);
         }
 
+        /// <summary>What <see cref="DensityChunkJob_Run_Game_V6gOff_MsPerChunk" /> switches off (V6g G2/G3).</summary>
+        public enum V6gOff{
+            /// <summary>Nothing: the game's job.</summary>
+            Nothing,
+
+            /// <summary>The feature list (P1g, G2; read by nothing before G4).</summary>
+            Features,
+
+            /// <summary>The strata rules: the datum (P1g) and P6b (G3).</summary>
+            Strata,
+
+            /// <summary>The ore-free skin's save and restore around the ore passes (DEC-367).</summary>
+            OreFree,
+
+            /// <summary>All three.</summary>
+            All
+        }
+
+        /// <summary>
+        ///     The game's job with V6g G2/G3 pieces switched off, to split their cost (DEC-374 timing): each row minus the
+        ///     <see cref="V6gOff.Nothing" /> row of the same class and caves part is that piece's cost.
+        /// </summary>
+        [Test]
+        [Performance]
+        [Explicit("Diagnostic: splits the V6g G2/G3 cost, run on request")]
+        public void DensityChunkJob_Run_Game_V6gOff_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values] GameCaves part, [Values] V6gOff off){
+            GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
+            using NativeArray<Engine.Scripts.WorldGen.Geology.FeatureTypeDef> noFeatures = new(0, Allocator.Persistent);
+            using NativeArray<Engine.Scripts.WorldGen.Geology.StrataRuleDef> noStrata = new(0, Allocator.Persistent);
+            switch (part){
+                case GameCaves.None:
+                    config.WorldGen.Caves.Enabled = false;
+                    break;
+                case GameCaves.WithoutOres:
+                    config.WorldGen.Caves.Ores = noOres;
+                    config.WorldGen.Caves.LargeVeins = false;
+                    config.WorldGen.Caves.Geodes = false;
+                    config.WorldGen.Caves.ObsidianVoxel = 0;
+                    config.WorldGen.Caves.DeepSlateVoxel = 0;
+                    break;
+            }
+
+            if (off is V6gOff.Features or V6gOff.All) config.WorldGen.Features.Types = noFeatures;
+            if (off is V6gOff.Strata or V6gOff.All) config.WorldGen.Strata.Rules = noStrata;
+            if (off is V6gOff.OreFree or V6gOff.All) config.WorldGen.Strata.OreFreeDepth = 0;
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config, caves {part}, V6g off {off} {c} ms/chunk", config);
+        }
+
         private void MeasureJob<TPrograms>(CompiledNoiseGraph graph, DensityChunkClass c, string sampleGroup, GeneratorConfig? config = null) where TPrograms : struct, IGraphPrograms{
             AssertFits<TPrograms>(graph);
             DensityTerrainGraph.TryCreate(graph, out DensityTerrainGraph terrain, out _);

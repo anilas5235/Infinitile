@@ -169,6 +169,97 @@ namespace Engine.Tests.EditMode{
             File.WriteAllText(Path.Combine(Dir, "geology.txt"), all.ToString());
         }
 
+        /// <summary>The feature rows (§13.5, V6g G2): per type and seed, features per 100 km² and the median nearest distance; writes <c>features.txt</c>.</summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(3600000)]
+        public void FeatureReport_FiveSeeds(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            using CompiledNoiseGraph graph = compile.Graph;
+            WorldGenSettings settings = UnityEditor.AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            StringBuilder all = new();
+            Stopwatch watch = Stopwatch.StartNew();
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                using WorldGenConfig config = settings.ToConfig(0, null, Unity.Collections.Allocator.TempJob);
+                WorldGenConfig seeded = config;
+                seeded.Seed = seed;
+                string text = FeatureReport.Text(seed, GeologyReport.DefaultExtent, FeatureReport.Run(graph, seeded));
+                Debug.Log(text);
+                all.AppendLine(text);
+            }
+
+            all.AppendLine(System.FormattableString.Invariant($"({watch.Elapsed.TotalSeconds:0.0} s)"));
+            File.WriteAllText(Path.Combine(Dir, "features.txt"), all.ToString());
+        }
+
+        /// <summary>The strata rows (§13.5, V6g G3) on the five seeds; writes <c>strata.txt</c>.</summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(3600000)]
+        public void StrataReport_FiveSeeds(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            using CompiledNoiseGraph graph = compile.Graph;
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            BiomeLayout layout = BiomeLayout.FromBiomeSet(Set);
+            StringBuilder all = new();
+            Stopwatch watch = Stopwatch.StartNew();
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                FixtureVoxelIds ids = new();
+                WorldGenConfig config = settings.ToConfigWithVoxelIds((int)seed, ids.Id, Allocator.Persistent);
+                try{
+                    config.Seed = seed;
+                    DensityFixture.UseShippedSurface(ref config, graph);
+                    string text = StrataReport.Text(seed, StrataReport.DefaultExtent, StrataReport.DefaultStep, StrataReport.Run(graph, config, layout));
+                    Debug.Log(text);
+                    all.AppendLine(text);
+                }
+                finally{
+                    config.Dispose();
+                }
+            }
+
+            all.AppendLine(System.FormattableString.Invariant($"({watch.Elapsed.TotalSeconds:0.0} s)"));
+            File.WriteAllText(Path.Combine(Dir, "strata.txt"), all.ToString());
+        }
+
+        /// <summary>
+        ///     The datum sheet (V6g G3, AD-80) on seed 1337: a 1024-block section through the Badlands, Desert and Mountain
+        ///     found nearest to the origin, with the datum for the strides 32 (red), 64 (blue) and 128 (green) over
+        ///     <c>strata_datum_source</c> (black); writes <c>datum-&lt;biome&gt;.png</c>.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        public void DatumSheet_ThreeStrides(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            using CompiledNoiseGraph graph = compile.Graph;
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            BiomeLayout layout = BiomeLayout.FromBiomeSet(Set);
+            const uint seed = 1337u;
+            const int length = 1024, height = 384;
+            FixtureVoxelIds ids = new();
+            WorldGenConfig config = settings.ToConfigWithVoxelIds((int)seed, ids.Id, Allocator.Persistent);
+            try{
+                config.Seed = seed;
+                DensityFixture.UseShippedSurface(ref config, graph);
+                foreach (string name in new[]{ "Badlands", "Desert", "Mountain" }){
+                    int id = layout.Biomes.FindIndex(b => b.Name == name);
+                    Assert.IsTrue(BiomeLocator.FindBiome(graph, config.Layout, seed, int2.zero, (byte)id, out int2 at, out _, out _), name);
+                    UnityEngine.Color32[] px = StrataReport.DatumSection(graph, config, at.x - length / 2, at.y, length, height, new[]{ 32, 64, 128 });
+                    GeologyReport.WritePng(px, length, height, Path.Combine(Dir, $"datum-{name}.png"));
+                    Debug.Log($"datum sheet {name}: section z {at.y}, x {at.x - length / 2}…{at.x + length / 2 - 1}");
+                }
+            }
+            finally{
+                config.Dispose();
+            }
+        }
+
         [Test]
         [Category(TestTiers.Report)]
         [Explicit(TestTiers.ReportReason)]

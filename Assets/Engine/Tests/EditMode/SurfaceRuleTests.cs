@@ -257,8 +257,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>Whether <paramref name="block" /> is one of the biome's own surface blocks (then it may lie there without snow).</summary>
         private static bool IsOwnBlock(in Biome.BiomeDef def, ushort block){
             return block == def.topBlock || block == def.underBlock || block == def.stoneBlock || block == def.underwaterTopBlock ||
-                   block == def.beachBlock || block == def.meadowBlock || block == def.forestFloorBlock || block == def.rockBlock ||
-                   block == def.strataBlock || block == def.strataBlock1 || block == def.strataBlock2 || block == def.strataBlock3;
+                   block == def.beachBlock || block == def.meadowBlock || block == def.forestFloorBlock || block == def.rockBlock;
         }
 
         #region Validator and merge
@@ -298,6 +297,44 @@ namespace Engine.Tests.EditMode{
             for (int b = 0; b < _names.Length; b++) Assert.IsTrue(r.Rules.HasRulesFor(b), $"{_names[b]} has no rules");
             Assert.LessOrEqual(r.Rules.Biomes.Max(x => math.max(x.RAbove, x.RBelow)), SurfaceRules.MaxDepthBound);
             Assert.AreEqual(1, r.Rules.Ice, "some biome snows, so water freezes");
+        }
+
+        /// <summary>
+        ///     DEC-374: a rule whose biome test excludes a biome does not raise that biome's depth bound. Only the Desert
+        ///     walks its run tops 8 deep for <c>desert_sand</c> (DEC-368); every other biome stays at the shore and slope
+        ///     rules' 4, so the sand costs nothing outside the Desert.
+        /// </summary>
+        [Test]
+        public void ShippedRules_DepthBoundIsPerBiome_DesertSandRaisesOnlyTheDesert(){
+            using SurfaceRuleCompileResult r = SurfaceRuleCompiler.CompileShipped(_layout, _defs, _graph, _ids.ByName, Allocator.Persistent);
+            Assert.IsTrue(r.Succeeded, r.ErrorText());
+            for (int b = 0; b < _names.Length; b++)
+                Assert.AreEqual(_names[b] == "Desert" ? 8 : 4, r.Rules.Biomes[b].RAbove, $"{_names[b]} R_above");
+        }
+
+        [Test]
+        public void DepthBound_SkipsRulesTheBiomeCanNeverMatch(){
+            SurfaceRuleSet set = WithDefault(
+                "{ 'name': 'deep', 'if': { 'all': [{ 'stone_depth_above': 7 }, { 'biome': 'Desert' }] }, 'then': { 'block': '@top' } }," +
+                "{ 'name': 'not_desert', 'if': { 'all': [{ 'stone_depth_above': 6 }, { 'not': { 'biome': ['Desert'] } }] }, 'then': { 'block': '@top' } }," +
+                "{ 'name': 'under', 'if': { 'stone_depth_above': 3 }, 'then': { 'block': '@under' } }");
+            using SurfaceRuleCompileResult r = Compile(set);
+            Assert.IsTrue(r.Succeeded, r.ErrorText());
+            for (int b = 0; b < _names.Length; b++)
+                Assert.AreEqual(_names[b] == "Desert" ? 7 : 6, r.Rules.Biomes[b].RAbove, $"{_names[b]} R_above");
+        }
+
+        /// <summary>
+        ///     DEC-313 (V6g G3): the period-7 bands left the surface rules for P6b's strata rules, so a rule file with a
+        ///     <c>"strata"</c> block or a <c>"bands"</c> action is refused, and <c>@strata</c> is no slot any more.
+        /// </summary>
+        [Test]
+        public void StrataBands_AreRefused(){
+            static bool Refused(SurfaceRuleSet set) => set.Messages.Any(m => m.Severity == LayoutSeverity.Error && m.Text.Contains("DEC-313"));
+            Assert.IsTrue(Refused(Parse("{ 'formatVersion': 1, " + Climate + ", 'strata': { 'period': 7, 'thickness': 2 }, 'default': [] }")), "the strata block");
+            Assert.IsTrue(Refused(WithDefault("{ 'name': 'a', 'if': 'floor', 'then': { 'bands': { 'palette': [ '@stone' ] } } }")), "the bands action");
+            using SurfaceRuleCompileResult r = Compile(WithDefault("{ 'name': 'a', 'if': 'floor', 'then': { 'block': '@strata' } }"));
+            AssertError(r, "block");
         }
 
         [Test]
@@ -663,6 +700,70 @@ namespace Engine.Tests.EditMode{
             Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow (DEC-229)");
         }
 
+        /// <summary>
+        ///     <c>locate frozen_river</c> (DEC-373): the found column is river water whose chunk column carries the bank
+        ///     rule's <c>frozen_river</c> flag, its chunk has river ice at the wetness layer, no point of the coarse grid
+        ///     clearly nearer is frozen river water, and the steep frozen banks around it are rock four deep.
+        /// </summary>
+        [Test]
+        public void LocateFrozenRiver_FindsRiverWaterTheChunksFreeze(){
+            WorldGenConfig cfg = _config.WorldGen;
+            int2 from = new(100, -50);
+            Assert.IsTrue(BiomeLocator.FindFrozenRiver(_graph, cfg.Layout, cfg.Seed, from, cfg.SurfaceRules, out int2 at, out int top, out bool wet, _waterLevel),
+                "no frozen river");
+            Assert.IsTrue(wet, $"frozen river at {at} is wet");
+            Assert.Less(top, WetY, $"frozen river at {at} has water above its bed");
+
+            int2 chunk = (int2)math.floor((float2)at / Size);
+            using DensityProbeResult r = DensityProbe.Run(_graph, cfg, chunk * Size);
+            int2 local = at - chunk * Size;
+            Assert.AreEqual(1, r.FrozenRiver[local.x * Size + local.y], $"frozen_river flag at {at}");
+            ushort iceId = cfg.IceVoxel;
+            int ice = 0;
+            for (int x = 0; x < Size; x++)
+            for (int z = 0; z < Size; z++)
+                if (VoxelAt(r, x, WetY, z) == iceId)
+                    ice++;
+            TestContext.WriteLine($"frozen river at {at}, {math.distance(at, from):F0} blocks away, {ice} ice voxels in its chunk");
+            Assert.Greater(ice, 0, $"no river ice in the chunk of the frozen river at {at}");
+
+            // Around the found river, every steep frozen bank (rise 3, the floor at most 3 above the wetness layer) has its
+            // biome's rock in the four voxels under its rock floor (frozen_bank_cliff): frozen_bank writes only the floor,
+            // and shore_cliff, which has the same conditions, writes the voxels under it.
+            int cliffs = 0;
+            for (int cz = -3; cz <= 3; cz++)
+            for (int cx = -3; cx <= 3; cx++){
+                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, (chunk + new int2(cx, cz)) * Size);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int c = x * Size + z, h = p.Heightmap[c];
+                    Biome.BiomeDef def = _defs[p.Surface[c]];
+                    if (p.Rise[c] < 3 || h - WetY < 0 || h - WetY >= 4 || def.rockBlock == 0 || !IsFrozenBank(p, x, z, h)) continue;
+                    cliffs++;
+                    for (int d = 1; d <= 4 && p.IsSolid(x, h - d, z); d++)
+                        Assert.IsTrue(Writes(def, def.rockBlock, VoxelAt(p, x, h - d, z)),
+                            $"steep frozen bank at chunk {p.Origin} ({x}, {z}), depth {d}: wants {Name(def.rockBlock)}, found {Name(VoxelAt(p, x, h - d, z))}");
+                }
+            }
+
+            TestContext.WriteLine($"{cliffs} steep frozen bank columns around it");
+
+            float distance = math.distance(at, from);
+            int2 origin = (int2)math.floor((float2)from / BiomeLocator.Step) * BiomeLocator.Step;
+            int reach = (int)distance / BiomeLocator.Step + 1;
+            List<float2> closer = new();
+            for (int z = -reach; z <= reach; z++)
+            for (int x = -reach; x <= reach; x++){
+                float2 p = origin + new float2(x, z) * BiomeLocator.Step;
+                if (math.distance(p, from) < distance - 24) closer.Add(p);
+            }
+
+            using BiomeColumns n = BiomeColumnSampler.Sample(_graph, cfg.Layout, cfg.Seed, closer.ToArray(), climate: true, waterLevel: _waterLevel);
+            for (int i = 0; i < closer.Count; i++)
+                Assert.IsFalse(n.River[i] >= BiomeLocator.RiverMin && n.Wet[i] != 0 && Rules.ColdAt(WetY, n.Climate[i], 0f, Rules.RiverIceTemperature),
+                    $"frozen river at {closer[i]} is nearer than {at}");
+        }
+
         [Test]
         public void NeverSnowBiomes_HaveNoSnowAndNoIce(){
             int columns = 0;
@@ -685,12 +786,13 @@ namespace Engine.Tests.EditMode{
             Kind("hot");
         }
 
-        /// <summary>A block a rule may write: the block itself, or any band block when it is the biome's banded stone.</summary>
+        /// <summary>
+        ///     A block a rule may write: the block itself, or the dark rock and rock deposits for the rock block. No strata:
+        ///     the rules write plain stone since DEC-313, and P6b's strata run with the caves, which these tests switch off.
+        /// </summary>
         private static bool Writes(in Biome.BiomeDef def, ushort expected, ushort actual){
             if (expected == actual) return true;
-            if (expected == def.rockBlock && (actual == _darkRock || RockVariety.Contains(actual))) return true;
-            if (expected != def.stoneBlock || def.strataCount == 0) return false;
-            return actual == def.stoneBlock || actual == def.strataBlock || actual == def.strataBlock1 || actual == def.strataBlock2 || actual == def.strataBlock3;
+            return expected == def.rockBlock && (actual == _darkRock || RockVariety.Contains(actual));
         }
 
         private static ushort Top(in Biome.BiomeDef def){
@@ -862,11 +964,16 @@ namespace Engine.Tests.EditMode{
                             underRule = "snow rock";
                             under = def.rockBlock;
                         }
-                        // Under a frozen bank the default rules go on: a shore cliff's rock where its rule holds there.
-                        else if ((rule == "shore_cliff" || rule == "frozen_bank" && r.Rise[c] >= 3 && h - WetY < 4 && def.rockBlock != 0 &&
-                                     WetWithin(r, x, z, 20) && VoxelAt(r, x, y, z) == def.rockBlock) && d <= 4){
+                        else if (rule == "shore_cliff" && d <= 4){
                             underRule = "shore_cliff";
                             under = def.rockBlock;
+                        }
+                        // A steep frozen bank's floor is rock (frozen_bank_cliff), and so are the four voxels under it:
+                        // frozen_bank writes only the floor, and shore_cliff (the same conditions) the voxels under it.
+                        else if (rule == "frozen_bank" && r.Rise[c] >= 3 && h - WetY >= 0 && h - WetY < 4 && def.rockBlock != 0 && d <= 4){
+                            underRule = "frozen_bank_cliff";
+                            under = def.rockBlock;
+                            if (d == 1) Count("frozen_bank_cliff (under)");
                         }
                         else if (dry && beachTop && d <= 2){
                             underRule = "beach";

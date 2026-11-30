@@ -172,6 +172,12 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Per-voxel roll of the air-exposure discard of an ore vein (§10.5).</summary>
         public const uint OreDiscard = 0xB3E50719u;
 
+        /// <summary>The keep roll of a vein voxel outside its ore's preferred hosts (V6g G3, AD-70).</summary>
+        public const uint OrePrefer = 0x6A1D3C47u;
+
+        /// <summary>The strata rules' noises (V6g G3): rule salt base, the shared edge noise and the fold noise.</summary>
+        public const uint StrataRule = 0x2B7E5F91u, StrataEdge = 0x9C4A1D63u, StrataFold = 0x3F8B6E25u;
+
         /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.5).</summary>
         public const uint DeepSlate = 0xC4F6182Au;
 
@@ -195,5 +201,12 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Shell noise of a geode (Minecraft's ±0.05 wobble).</summary>
         public const uint GeodeShell = 0x3B6D8F91u;
+
+        // --- Geology (V6g) ----------------------------------------------------------------------------------------
+        /// <summary>Feature cells (§10.11): mixed with each feature type's own salt, so the types never share candidates.</summary>
+        public const uint FeatureCell = 0x4C7E9A1Bu;
+
+        /// <summary>The rolls of a feature candidate from its cell hash: rarity, centre, priority, radius.</summary>
+        public const uint FeatureRoll = 0x5D8FAB2Cu;
     }
 }
