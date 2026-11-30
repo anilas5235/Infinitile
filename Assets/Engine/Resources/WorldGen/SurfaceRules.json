@@ -219,6 +219,11 @@
             "then": { "block": "@top" }
           },
           {
+            "name": "desert_sand",
+            "if": { "all": [{ "sand_depth": { "min": 1, "max": 9, "wavelength": 48, "drop": 3 } }, "sky_open", { "biome": "Desert" }, { "not": { "steep": 2 } }] },
+            "then": { "block": "@top" }
+          },
+          {
             "name": "under",
             "if": { "stone_depth_above": 4 },
             "then": { "block": "@under" }

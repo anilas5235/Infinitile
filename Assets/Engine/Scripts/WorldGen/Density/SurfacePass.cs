@@ -55,6 +55,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Per-column scratch: the lazily computed column tests, values and outputs.</summary>
         private struct Column{
             public int X, Z, WorldX, WorldZ, Biome;
+            public uint Seed;
             public float Temperature, Preliminary, DeltaDown;
             public byte* FlagState; // 0 unknown, 1 false, 2 true
             public int* Ints;
@@ -106,7 +107,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 counters.Columns++;
                 BiomeRules br = rules.Biomes[biome];
                 Column col = new(){
-                    X = x, Z = z, WorldX = origin.x + x, WorldZ = origin.y + z, Biome = biome,
+                    X = x, Z = z, WorldX = origin.x + x, WorldZ = origin.y + z, Biome = biome, Seed = worldGen.Seed,
                     FlagState = flagState, Ints = ints, IntKnown = intKnown, Outputs = outputs, OutputKnown = outputKnown,
                     RangeAction = rangeAction, RangeLow = rangeLow, RangeCount = -1
                 };
@@ -401,6 +402,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnIntKind.TreeLine:
                     value = rules.TreeLine(col.Temperature, o);
                     break;
+                case ColumnIntKind.SandDepth:
+                    value = SandDepth(ref b, col.X, col.Z, col.WorldX, col.WorldZ, col.Biome, col.Seed, (int)d.A, (int)d.B, d.C, (int)d.D) - 1;
+                    break;
                 default: // BeachBound
                     value = (int)math.round(d.A * o);
                     break;
@@ -500,6 +504,44 @@ namespace Engine.Scripts.WorldGen.Density{
             if (z > 0) top = math.max(top, h[x * N + z - 1]);
             if (z < N - 1) top = math.max(top, h[x * N + z + 1]);
             return top - self;
+        }
+
+        /// <summary>
+        ///     The loose layer depth of chunk column (x, z) (DEC-368, <see cref="SandDepthCondition" />): <paramref name="min" />
+        ///     … <paramref name="max" /> along a two-octave simplex noise of <paramref name="wavelength" /> blocks, scaled down to
+        ///     <paramref name="min" /> as the weight of <paramref name="biome" /> in the column's blend falls from .85 to .5, and
+        ///     at most <paramref name="min" /> − 1 + the distance (rings, inside the chunk) to the nearest column at least
+        ///     <paramref name="drop" /> lower. A column without terrain has <paramref name="min" />.
+        /// </summary>
+        internal static int SandDepth(ref DensityChunkBuffers b, int x, int z, int worldX, int worldZ, int biome, uint seed, int min, int max, float wavelength, int drop){
+            short* h = b.Heightmap;
+            int c = x * N + z, self = h[c];
+            if (self < 0 || max <= min) return min;
+            int4 ids = b.BlendBiomes[c];
+            float4 w = b.BlendWeights[c];
+            float weight = math.csum(math.select(float4.zero, w, ids == biome));
+            uint2 salt = math.hash(new uint3(seed, 0x5A4DD3u, 368u)) * new uint2(1u, 0x9E3779B9u);
+            float2 p = new float2(worldX, worldZ) / wavelength + (float2)(salt & 0xFFFFu) * (1f / 64f);
+            float n = (noise.snoise(p) + .5f * noise.snoise(p * 2f + 17.3f)) / 1.5f;
+            float t = math.saturate(.5f + .75f * n) * math.saturate((weight - .5f) / .35f);
+            int depth = min + (int)math.round((max - min) * t);
+
+            // The nearest drop: ring r around the column, out to the ring that could still cap the depth
+            int floor = self - drop;
+            for (int r = 1; r <= depth - min; r++){
+                int x0 = x - r, x1 = x + r, z0 = z - r, z1 = z + r;
+                for (int i = -r; i <= r; i++)
+                    if (Lower(h, x0, z + i, floor) || Lower(h, x1, z + i, floor) || Lower(h, x + i, z0, floor) || Lower(h, x + i, z1, floor))
+                        return min - 1 + r;
+            }
+
+            return depth;
+        }
+
+        private static bool Lower(short* h, int x, int z, int floor){
+            if ((uint)x >= N || (uint)z >= N) return false;
+            int t = h[x * N + z];
+            return t >= 0 && t <= floor;
         }
 
         /// <summary>Half the footprint of <see cref="Rise" />, in columns.</summary>

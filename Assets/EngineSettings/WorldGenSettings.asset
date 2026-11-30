@@ -867,6 +867,7 @@ MonoBehaviour:
     SkinDepth: 2
     OreFreeBiomes:
     - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
     OreFreeDepth: 6
     Rules:
     - Name: badlands_stone

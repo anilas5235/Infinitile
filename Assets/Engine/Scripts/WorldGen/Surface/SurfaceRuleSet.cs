@@ -65,6 +65,22 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
+    /// <summary>
+    ///     sand_depth (DEC-368): the voxel lies less than the column's loose layer depth below the top of its run. The
+    ///     depth runs from <see cref="Min" /> to <see cref="Max" /> along a smooth noise of <see cref="Wavelength" /> blocks,
+    ///     falls to <see cref="Min" /> toward the edge of the column's biome (its blend weight from .5 to .85) and is at most
+    ///     <see cref="Min" /> − 1 + the distance to the nearest column at least <see cref="Drop" /> lower (inside the chunk),
+    ///     so the layer thins out at cliff edges.
+    /// </summary>
+    public sealed class SandDepthCondition : RuleCondition{
+        public int Min, Max, Drop;
+        public float Wavelength;
+
+        public override RuleCondition Clone(){
+            return (SandDepthCondition)MemberwiseClone();
+        }
+    }
+
     /// <summary>y ≥ floor(<see cref="Y" /> + <see cref="Wobble" />).</summary>
     public sealed class YAboveCondition : RuleCondition{
         public float Y;
@@ -772,6 +788,13 @@ namespace Engine.Scripts.WorldGen.Surface{
 
                         if (d.Depth < 0) break;
                         return d;
+                    }
+                    case "sand_depth": {
+                        if (v is not Dictionary<string, object> f || !f.TryGetValue("min", out object mn) || mn is not double min ||
+                            !f.TryGetValue("max", out object mx) || mx is not double max || !f.TryGetValue("wavelength", out object wl) ||
+                            wl is not double wavelength || !f.TryGetValue("drop", out object dr) || dr is not double drop) break;
+                        if (min < 1 || max < min || wavelength <= 0 || drop < 1) break;
+                        return new SandDepthCondition{ Min = (int)min, Max = (int)max, Wavelength = (float)wavelength, Drop = (int)drop };
                     }
                     case "y_above": {
                         YAboveCondition y = new();

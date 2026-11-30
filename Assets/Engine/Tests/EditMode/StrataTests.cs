@@ -234,21 +234,24 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     DEC-367: in the ore-free biomes (the Badlands) the voxels from OreFreeDepth under the lowest top of a column
-        ///     and its in-chunk neighbours up to its top are the same as in the world without ores, large veins and
-        ///     geodes; deeper down the ores still come (the Badlands keep their ores, DEC-343).
+        ///     DEC-367: in the ore-free biomes (the Badlands and the Desert) the voxels from OreFreeDepth under the lowest top
+        ///     of a column and its in-chunk neighbours up to its top are the same as in the world without ores, large veins
+        ///     and geodes; deeper down the ores still come (the biomes keep their ores, DEC-343), but only in host rock, so
+        ///     the Desert's sand stays clean however deep it lies (DEC-368).
         /// </summary>
-        [Test]
-        public void OreFree_BadlandsSurfaceKeepsNoOres(){
+        [TestCase("Badlands")]
+        [TestCase("Desert")]
+        public void OreFree_SurfaceKeepsNoOres(string biome){
             StrataConfig s = _worldGen.Strata;
             Assert.IsFalse(s.OreFreeBiomes.IsEmpty, "the shipped settings name ore-free biomes");
             Assert.Greater(s.OreFreeDepth, 0);
-            Assert.IsTrue(s.OreFreeBiomes.Contains(BiomeId("Badlands")), "the Badlands are ore-free at the surface");
+            Assert.IsTrue(s.OreFreeBiomes.Contains(BiomeId(biome)), $"{biome} is ore-free at the surface");
+            CaveConfig caves = _worldGen.Caves;
             WorldGenConfig noOres = OnlyDeepSlate(true);
             long kept = 0, oresBelow = 0;
             List<string> failures = new();
             try{
-                foreach (int2 origin in ChunksOf("Badlands")){
+                foreach (int2 origin in ChunksOf(biome)){
                     using DensityProbeResult plain = DensityProbe.Run(_graph, noOres, origin);
                     using DensityProbeResult full = DensityProbe.Run(_graph, _worldGen, origin);
                     for (int x = 0; x < Size; x++)
@@ -270,9 +273,13 @@ namespace Engine.Tests.EditMode{
                                 failures.Add($"chunk {origin} ({x}, {z}) y {y} (top {top}, lowest {low}): {_ids.Name(plain.Voxels[column + y])} -> {_ids.Name(full.Voxels[column + y])}");
                         }
 
-                        for (int y = 0; y < lo; y++)
-                            if (plain.Voxels[column + y] != full.Voxels[column + y])
-                                oresBelow++;
+                        for (int y = 0; y < lo; y++){
+                            ushort before = plain.Voxels[column + y];
+                            if (before == full.Voxels[column + y]) continue;
+                            oresBelow++;
+                            if (!(before < caves.HostClass.Length && caves.HostClass[before] != 0) && failures.Count < 20)
+                                failures.Add($"chunk {origin} ({x}, {z}) y {y}: no host rock {_ids.Name(before)} -> {_ids.Name(full.Voxels[column + y])}");
+                        }
                     }
                 }
             }
@@ -280,10 +287,56 @@ namespace Engine.Tests.EditMode{
                 noOres.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"Badlands: {kept} voxels near the surface kept, {oresBelow} voxels below changed by ores, veins and geodes");
+            TestContext.WriteLine($"{biome}: {kept} voxels near the surface kept, {oresBelow} voxels below changed by ores, veins and geodes");
             Assert.IsEmpty(failures, string.Join("\n", failures));
-            Assert.Greater(kept, 0, "no ore-free columns in the Badlands chunks");
-            Assert.Greater(oresBelow, 0, "the Badlands lost their ores below the surface");
+            Assert.Greater(kept, 0, $"no ore-free columns in the {biome} chunks");
+            Assert.Greater(oresBelow, 0, $"{biome} lost its ores below the surface");
+        }
+
+        /// <summary>
+        ///     DEC-368: the Desert's sand on gentle ground open to the sky (dry or under water) is 1 to 9 voxels deep (the rule depth bound R ≤ 8, §7.6), varies (thin and deep
+        ///     columns both occur), and is 1 voxel deep on a column whose direct in-chunk neighbour lies 3 or more lower (a
+        ///     cliff edge).
+        /// </summary>
+        [Test]
+        public void DesertSand_DepthOneToTenThinAtEdges(){
+            ushort sand = 0;
+            for (int i = 1; i < _ids.Count; i++)
+                if (_ids.VoxelOf(i) && _ids.VoxelOf(i).name == "Sand")
+                    sand = (ushort)i;
+            Assert.AreNotEqual(0, sand, "the Sand voxel");
+            byte desert = BiomeId("Desert");
+            int[] histogram = new int[12];
+            int edges = 0;
+            List<string> failures = new();
+            foreach (int2 origin in ChunksOf("Desert")){
+                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int c = x * Size + z, top = r.Heightmap[c], column = c * Height;
+                    if (top < 0 || r.Surface[c] != desert || r.Voxels[column + top] != sand) continue;
+                    int depth = 0;
+                    while (top - depth >= 0 && r.Voxels[column + top - depth] == sand) depth++;
+                    histogram[math.min(depth, 11)]++;
+                    if (depth > 9 && failures.Count < 20) failures.Add($"chunk {origin} ({x}, {z}): sand {depth} deep");
+                    bool edge = false;
+                    for (int d = 0; d < 4; d++){
+                        int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                        if (nx < 0 || nz < 0 || nx >= Size || nz >= Size) continue;
+                        int t = r.Heightmap[nx * Size + nz];
+                        if (t >= 0 && t <= top - 3) edge = true;
+                    }
+
+                    if (!edge) continue;
+                    edges++;
+                    if (depth > 1 && failures.Count < 20) failures.Add($"chunk {origin} ({x}, {z}): cliff edge with sand {depth} deep");
+                }
+            }
+
+            TestContext.WriteLine($"sand depth histogram 1..10, >10: {string.Join(" ", histogram.Skip(1))}; cliff-edge columns {edges}");
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(histogram.Skip(1).Take(3).Sum(), 0, "no thin sand (1–3)");
+            Assert.Greater(histogram.Skip(6).Take(5).Sum(), 0, "no deep sand (6–9)");
         }
 
         /// <summary>

@@ -110,11 +110,16 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>round(A · output[Output]): v1's beach band.</summary>
         public const byte BeachBound = 6;
+
+        /// <summary>
+        ///     The loose layer depth − 1 (DEC-368, <see cref="SandDepthCondition" />): A min, B max, C wavelength, D drop.
+        /// </summary>
+        public const byte SandDepth = 7;
     }
 
     public struct ColumnIntDef{
         public byte Kind;
-        public float A, B;
+        public float A, B, C, D;
         public int Output;
     }
 
