@@ -275,10 +275,17 @@ namespace Engine.Scripts.Jobs.Chunk{
                 ChunkJob.PlaceObsidian(voxels, worldGen);
                 ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
                 // P6b (§10.10, V6g G3): the strata over the rock hosts, before the veins and ores that cut them.
-                if (layout && terrain.Geology.IsCreated) Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
+                Strata.OreFreeSkin oreFree = default;
+                if (layout && terrain.Geology.IsCreated){
+                    Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
+                    oreFree = Strata.SaveOreFree(voxels, worldGen, ref b, airFrom - 1);
+                }
+
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
+                // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.
+                Strata.RestoreOreFree(voxels, ref oreFree);
             }
 
             ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);

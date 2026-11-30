@@ -43,6 +43,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         public float FoldAmplitude, FoldFrequency;
         public BiomeMask FoldBiomes, NoSkinBiomes;
         public int SkinDepth;
+
+        /// <summary>DEC-367: biomes whose surface keeps no ores, large veins or geodes, and the depth under the lowest neighbouring surface.</summary>
+        public BiomeMask OreFreeBiomes;
+
+        public int OreFreeDepth;
         [ReadOnly] public NativeArray<StrataRuleDef> Rules;
         [ReadOnly] public NativeArray<FeatureConditionDef> Conditions;
         [ReadOnly] public NativeArray<ushort> Hosts;
@@ -110,6 +115,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return new StrataConfig{
                 DatumStride = s.DatumStride, DatumBase = s.DatumBase, FoldAmplitude = s.FoldAmplitude, FoldFrequency = 1f / math.max(16f, s.FoldWavelength),
                 FoldBiomes = Mask(s.FoldBiomes, set), NoSkinBiomes = Mask(s.NoSkinBiomes, set), SkinDepth = math.max(0, s.SkinDepth),
+                OreFreeBiomes = Mask(s.OreFreeBiomes, set), OreFreeDepth = math.max(0, s.OreFreeDepth),
                 Rules = new NativeArray<StrataRuleDef>(rules.ToArray(), allocator), Conditions = new NativeArray<FeatureConditionDef>(conditions.ToArray(), allocator),
                 Hosts = new NativeArray<ushort>(hosts.ToArray(), allocator)
             };
@@ -362,6 +368,92 @@ namespace Engine.Scripts.WorldGen.Geology{
                     }
                 }
             }
+        }
+
+        /// <summary>
+        ///     DEC-367: the voxels near the surface of the ore-free biomes (the Badlands) as P6b left them, so the large
+        ///     veins, geodes and ores that follow can be undone there (<see cref="RestoreOreFree" />). A column counts when
+        ///     its blend weight of those biomes is at least ½; it keeps the voxels from <see cref="StrataConfig.OreFreeDepth" />
+        ///     under the lowest top of itself and its in-chunk neighbours up to its own top, so a cliff face stays clean too.
+        /// </summary>
+        internal struct OreFreeSkin : IDisposable{
+            /// <summary>[column]: the lowest kept y; the column keeps nothing when it is above <see cref="Hi" />.</summary>
+            public NativeArray<short> Lo, Hi;
+
+            /// <summary>[column]: where the column's voxels start in <see cref="Saved" />.</summary>
+            public NativeArray<int> Start;
+
+            public NativeArray<ushort> Saved;
+
+            public readonly bool IsCreated => Saved.IsCreated;
+
+            public void Dispose(){
+                if (Lo.IsCreated) Lo.Dispose();
+                if (Hi.IsCreated) Hi.Dispose();
+                if (Start.IsCreated) Start.Dispose();
+                if (Saved.IsCreated) Saved.Dispose();
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static OreFreeSkin SaveOreFree(NativeArray<ushort> voxels, in WorldGenConfig cfg, ref DensityChunkBuffers b, int topY){
+            StrataConfig s = cfg.Strata;
+            OreFreeSkin k = default;
+            if (s.OreFreeDepth <= 0 || s.OreFreeBiomes.IsEmpty) return k;
+            const int n = DensityLayout.ChunkSize, h = Utils.VoxelConstants.ChunkHeight;
+            int total = 0;
+            for (int x = 0; x < n; x++)
+            for (int z = 0; z < n; z++){
+                int c = x * n + z, top = math.min(b.Heightmap[c], topY);
+                if (top < 0 || Weight(s.OreFreeBiomes, b.BlendBiomes[c], b.BlendWeights[c]) < .5f) continue;
+                int low = top;
+                for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++){
+                    int nx = x + dx, nz = z + dz;
+                    if (nx < 0 || nz < 0 || nx >= n || nz >= n) continue;
+                    int t = b.Heightmap[nx * n + nz];
+                    if (t >= 0) low = math.min(low, t);
+                }
+
+                int lo = math.max(0, low - s.OreFreeDepth);
+                if (!k.Lo.IsCreated){
+                    k.Lo = new NativeArray<short>(n * n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                    k.Hi = new NativeArray<short>(n * n, Allocator.Temp);
+                    k.Start = new NativeArray<int>(n * n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                    for (int i = 0; i < n * n; i++) k.Lo[i] = 1;
+                }
+
+                k.Lo[c] = (short)lo;
+                k.Hi[c] = (short)top;
+                k.Start[c] = total;
+                total += top - lo + 1;
+            }
+
+            if (total == 0) return k;
+            k.Saved = new NativeArray<ushort>(total, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            for (int c = 0; c < n * n; c++){
+                int lo = k.Lo[c], hi = k.Hi[c];
+                if (lo > hi) continue;
+                NativeArray<ushort>.Copy(voxels, c * h + lo, k.Saved, k.Start[c], hi - lo + 1);
+            }
+
+            return k;
+        }
+
+        /// <summary>DEC-367: writes back what <see cref="SaveOreFree" /> kept and frees it.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void RestoreOreFree(NativeArray<ushort> voxels, ref OreFreeSkin k){
+            if (k.IsCreated){
+                const int n = DensityLayout.ChunkSize, h = Utils.VoxelConstants.ChunkHeight;
+                for (int c = 0; c < n * n; c++){
+                    int lo = k.Lo[c], hi = k.Hi[c];
+                    if (lo > hi) continue;
+                    NativeArray<ushort>.Copy(k.Saved, k.Start[c], voxels, c * h + lo, hi - lo + 1);
+                }
+            }
+
+            k.Dispose();
+            k = default;
         }
 
         /// <summary>The deep slate layer as P6b's basement rules need it (<see cref="CaveConfig.DeepSlateHost" />; Host 0: none).</summary>

@@ -167,8 +167,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     DEC-312, AD-86: every voxel P6b changes held a host of its rule (an explicit host or the rock class) and no
         ///     surface-top voxel, and now holds a strata voxel; nothing changes below DeepSlateFull but the basement rule's
-        ///     Stone and its deep slate; the first 2 voxels of gentle bare rock keep the biome rock outside the Badlands
-        ///     (DEC-342); and each strata biome gets layers.
+        ///     Stone and its deep slate; the first 2 voxels of gentle bare rock keep the biome rock outside the no-skin
+        ///     biomes (DEC-342; the Badlands, and the Desert since DEC-365); and each strata biome gets layers.
         /// </summary>
         [Test]
         public void Strata_ReplaceOnlyTheirHosts_AndKeepTheSkin([ValueSource(nameof(StrataBiomes))] string biome){
@@ -178,7 +178,6 @@ namespace Engine.Tests.EditMode{
             for (int r = 0; r < s.Count; r++) ruleVoxels.Add(s.Rules[r].Voxel);
             for (int i = 0; i < s.Hosts.Length; i++) explicitHosts.Add(s.Hosts[i]);
             HashSet<ushort> tops = new(Strata.SurfaceTops(_set).Select(v => _ids.Id(v)));
-            byte noSkin = BiomeId("Badlands");
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(false);
             long changed = 0;
             List<string> failures = new();
@@ -206,8 +205,7 @@ namespace Engine.Tests.EditMode{
                         int c = x * Size + z, top = a.Heightmap[c];
                         int4 ids = a.BlendBiomes[c];
                         float4 w = a.BlendWeights[c];
-                        float badlands = math.dot(math.select(float4.zero, w, ids == noSkin), 1f);
-                        if (top < 1 || badlands >= .5f || a.Rise[c] >= Strata.GentleRise) continue;
+                        if (top < 1 || MaskWeight(s.NoSkinBiomes, ids, w) >= .5f || a.Rise[c] >= Strata.GentleRise) continue;
                         int column = c * Height;
                         ushort v = a.Voxels[column + top];
                         if (!(v < caves.HostClass.Length && caves.HostClass[v] == CaveConfig.RockHost)) continue;
@@ -225,6 +223,67 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{biome}: {changed} voxels changed by P6b in 3 chunks");
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(changed, 0, $"no strata in {biome}");
+        }
+
+        private static float MaskWeight(in BiomeMask mask, int4 ids, float4 w){
+            float s = 0f;
+            for (int k = 0; k < 4; k++)
+                if (ids[k] != 255 && mask.Contains(ids[k]))
+                    s += w[k];
+            return s;
+        }
+
+        /// <summary>
+        ///     DEC-367: in the ore-free biomes (the Badlands) the voxels from OreFreeDepth under the lowest top of a column
+        ///     and its in-chunk neighbours up to its top are the same as in the world without ores, large veins and
+        ///     geodes; deeper down the ores still come (the Badlands keep their ores, DEC-343).
+        /// </summary>
+        [Test]
+        public void OreFree_BadlandsSurfaceKeepsNoOres(){
+            StrataConfig s = _worldGen.Strata;
+            Assert.IsFalse(s.OreFreeBiomes.IsEmpty, "the shipped settings name ore-free biomes");
+            Assert.Greater(s.OreFreeDepth, 0);
+            Assert.IsTrue(s.OreFreeBiomes.Contains(BiomeId("Badlands")), "the Badlands are ore-free at the surface");
+            WorldGenConfig noOres = OnlyDeepSlate(true);
+            long kept = 0, oresBelow = 0;
+            List<string> failures = new();
+            try{
+                foreach (int2 origin in ChunksOf("Badlands")){
+                    using DensityProbeResult plain = DensityProbe.Run(_graph, noOres, origin);
+                    using DensityProbeResult full = DensityProbe.Run(_graph, _worldGen, origin);
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        int c = x * Size + z, top = plain.Heightmap[c];
+                        if (top < 0 || MaskWeight(s.OreFreeBiomes, plain.BlendBiomes[c], plain.BlendWeights[c]) < .5f) continue;
+                        int low = top;
+                        for (int dx = -1; dx <= 1; dx++)
+                        for (int dz = -1; dz <= 1; dz++){
+                            int nx = x + dx, nz = z + dz;
+                            if (nx < 0 || nz < 0 || nx >= Size || nz >= Size || plain.Heightmap[nx * Size + nz] < 0) continue;
+                            low = math.min(low, plain.Heightmap[nx * Size + nz]);
+                        }
+
+                        int lo = math.max(0, low - s.OreFreeDepth), column = c * Height;
+                        for (int y = lo; y <= top && failures.Count < 20; y++){
+                            kept++;
+                            if (plain.Voxels[column + y] != full.Voxels[column + y])
+                                failures.Add($"chunk {origin} ({x}, {z}) y {y} (top {top}, lowest {low}): {_ids.Name(plain.Voxels[column + y])} -> {_ids.Name(full.Voxels[column + y])}");
+                        }
+
+                        for (int y = 0; y < lo; y++)
+                            if (plain.Voxels[column + y] != full.Voxels[column + y])
+                                oresBelow++;
+                    }
+                }
+            }
+            finally{
+                noOres.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine($"Badlands: {kept} voxels near the surface kept, {oresBelow} voxels below changed by ores, veins and geodes");
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(kept, 0, "no ore-free columns in the Badlands chunks");
+            Assert.Greater(oresBelow, 0, "the Badlands lost their ores below the surface");
         }
 
         /// <summary>

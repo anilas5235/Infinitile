@@ -49,6 +49,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(0)]
         public int SkinDepth = 2;
 
+        [Tooltip("Biomes whose surface stays free of ores, large veins and geodes (Badlands, DEC-367).")]
+        public List<Biome> OreFreeBiomes = new();
+
+        [Tooltip("Blocks under the lowest surface of a column and its eight neighbours that stay free of ores, large veins and geodes in the ore-free biomes (DEC-367).")]
+        [Min(0)]
+        public int OreFreeDepth = 6;
+
         [Tooltip("The rules in list order: where two overlap, the first one wins.")]
         public List<StrataRule> Rules = new();
     }
@@ -136,6 +143,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (s.DatumStride < MinStride || s.DatumStride > MaxStride || s.DatumStride % GraphPoints.Stride != 0)
                 yield return $"Strata.DatumStride must be a multiple of {GraphPoints.Stride} in [{MinStride}, {MaxStride}], got {s.DatumStride}";
             if (s.SkinDepth > 16) yield return $"Strata.SkinDepth must be at most 16, got {s.SkinDepth}";
+            if (s.OreFreeDepth > 32) yield return $"Strata.OreFreeDepth must be at most 32, got {s.OreFreeDepth}";
             if (s.Rules == null) yield break;
             if (s.Rules.Count > MaxRules) yield return $"Strata.Rules: at most {MaxRules} rules, got {s.Rules.Count}";
             int conditions = 0, hosts = 0;

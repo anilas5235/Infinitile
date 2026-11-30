@@ -863,7 +863,11 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
     NoSkinBiomes:
     - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
     SkinDepth: 2
+    OreFreeBiomes:
+    - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    OreFreeDepth: 6
     Rules:
     - Name: badlands_stone
       Voxel: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
@@ -1014,12 +1018,36 @@ MonoBehaviour:
       UseCut: 0
       CutOffset: 0
       Salt: 6
+    - Name: desert_red_bands
+      Voxel: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+      Reference: 1
+      Top: 48
+      ThicknessMin: 1
+      ThicknessMax: 3
+      ThicknessWavelength: 80
+      Period: 9
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 4
+      TiltWavelength: 300
+      DepthMin: 24
+      DepthMax: 34
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 8
     - Name: desert_sandstone
       Voxel: {fileID: 11400000, guid: bd6c07fa3ee8477dfd158d9587004716, type: 2}
       Reference: 1
-      Top: 2
-      ThicknessMin: 14
-      ThicknessMax: 24
+      Top: 48
+      ThicknessMin: 60
+      ThicknessMax: 70
       ThicknessWavelength: 128
       Period: 0
       LensWavelength: 0

@@ -223,6 +223,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["FoldBiomes"] = BiomeNames(s.FoldBiomes),
                 ["NoSkinBiomes"] = BiomeNames(s.NoSkinBiomes),
                 ["SkinDepth"] = s.SkinDepth,
+                ["OreFreeBiomes"] = BiomeNames(s.OreFreeBiomes),
+                ["OreFreeDepth"] = s.OreFreeDepth,
                 ["Rules"] = rules
             };
         }
