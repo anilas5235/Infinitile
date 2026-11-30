@@ -192,7 +192,7 @@
             "if": { "all": ["floor", "dry", "below_tree_line"] },
             "then": {
               "sequence": [
-                { "name": "ground_steep_rock", "if": { "all": ["steep", { "biome": ["Forest", "Jungle", "Plains", "Savanna", "Swamp", "Taiga"] }, { "noise_threshold": { "name": "ground_mix", "min": -0.1 } }] }, "then": { "block": "@rock" } },
+                { "name": "ground_steep_rock", "if": { "all": ["steep", { "biome": ["Forest", "Jungle", "Plains", "Savanna", "Swamp", "Taiga"] }] }, "then": { "block": "@rock" } },
                 { "name": "ground_scree", "if": { "all": [{ "biome": "Mountain" }, { "steep": 2 }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@cobble" } },
                 { "name": "ground_moss_jungle", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "max": -0.72 } }] }, "then": { "block": "@moss" } },
                 { "name": "ground_moss", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "rock_mix", "max": -0.55 } }] }, "then": { "block": "@moss" } },
