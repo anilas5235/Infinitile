@@ -178,6 +178,16 @@
             "then": { "block": "@rock" }
           },
           {
+            "name": "mountain_slope",
+            "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "biome": "Mountain" }, { "steep": 3 }] },
+            "then": {
+              "sequence": [
+                { "name": "mountain_slope_dark", "if": { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }, "then": { "block": "@dark_rock" } },
+                { "name": "mountain_slope_rock", "then": { "block": "@rock" } }
+              ]
+            }
+          },
+          {
             "name": "alpine",
             "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "not": "below_tree_line" }] },
             "then": {
@@ -193,7 +203,6 @@
             "then": {
               "sequence": [
                 { "name": "ground_steep_rock", "if": { "all": ["steep", { "biome": ["Forest", "Jungle", "Plains", "Savanna", "Swamp", "Taiga"] }] }, "then": { "block": "@rock" } },
-                { "name": "ground_scree", "if": { "all": [{ "biome": "Mountain" }, { "steep": 2 }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@cobble" } },
                 { "name": "ground_moss_jungle", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "max": -0.72 } }] }, "then": { "block": "@moss" } },
                 { "name": "ground_moss", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "rock_mix", "max": -0.55 } }] }, "then": { "block": "@moss" } },
                 { "name": "ground_leaves", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "min": 0.44 } }] }, "then": { "block": "@leaf_litter" } },
