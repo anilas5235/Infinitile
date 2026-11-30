@@ -309,7 +309,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 224
-      VeinsPerCell: 1.04
+      VeinsPerCell: 0.52
       VeinSize:
         Min: 33
         Max: 33
@@ -323,7 +323,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
       MaxY: 383
-      VeinsPerCell: 0.86
+      VeinsPerCell: 0.43
       VeinSize:
         Min: 33
         Max: 33
@@ -337,7 +337,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 124
-      VeinsPerCell: 0.71
+      VeinsPerCell: 0.355
       VeinSize:
         Min: 64
         Max: 64
@@ -351,7 +351,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
       MaxY: 192
-      VeinsPerCell: 0.056
+      VeinsPerCell: 0.028
       VeinSize:
         Min: 64
         Max: 64
@@ -365,7 +365,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 124
-      VeinsPerCell: 0.71
+      VeinsPerCell: 0.355
       VeinSize:
         Min: 64
         Max: 64
@@ -379,7 +379,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
       MaxY: 192
-      VeinsPerCell: 0.056
+      VeinsPerCell: 0.028
       VeinSize:
         Min: 64
         Max: 64
@@ -393,7 +393,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 124
-      VeinsPerCell: 0.71
+      VeinsPerCell: 0.355
       VeinSize:
         Min: 64
         Max: 64
@@ -407,7 +407,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
       MaxY: 192
-      VeinsPerCell: 0.056
+      VeinsPerCell: 0.028
       VeinSize:
         Min: 64
         Max: 64
@@ -421,7 +421,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 124
-      VeinsPerCell: 0.41
+      VeinsPerCell: 0.205
       VeinSize:
         Min: 64
         Max: 64
@@ -435,7 +435,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
       MaxY: 192
-      VeinsPerCell: 0.032
+      VeinsPerCell: 0.016
       VeinSize:
         Min: 64
         Max: 64
@@ -449,7 +449,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
       MaxY: 64
-      VeinsPerCell: 0.67
+      VeinsPerCell: 0.335
       VeinSize:
         Min: 64
         Max: 64
@@ -463,7 +463,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 160
-      VeinsPerCell: 0.5
+      VeinsPerCell: 0.25
       VeinSize:
         Min: 33
         Max: 33
