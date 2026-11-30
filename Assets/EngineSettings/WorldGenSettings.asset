@@ -305,20 +305,6 @@ MonoBehaviour:
         Min: 2
         Max: 4
     DensityOres:
-    - Ore: {fileID: 11400000, guid: 6ee03e35bc53849489d1e199949d41c1, type: 2}
-      Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-      MinY: 64
-      MaxY: 224
-      VeinsPerCell: 0.52
-      VeinSize:
-        Min: 33
-        Max: 33
-      Shape: 1
-      Hosts: 2
-      DeepOre: {fileID: 0}
-      Distribution: 0
-      AirExposureDiscard: 0
-      Biomes: []
     - Ore: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
