@@ -300,6 +300,31 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     DEC-374: a rule whose biome test excludes a biome does not raise that biome's depth bound. Only the Desert
+        ///     walks its run tops 8 deep for <c>desert_sand</c> (DEC-368); every other biome stays at the shore and slope
+        ///     rules' 4, so the sand costs nothing outside the Desert.
+        /// </summary>
+        [Test]
+        public void ShippedRules_DepthBoundIsPerBiome_DesertSandRaisesOnlyTheDesert(){
+            using SurfaceRuleCompileResult r = SurfaceRuleCompiler.CompileShipped(_layout, _defs, _graph, _ids.ByName, Allocator.Persistent);
+            Assert.IsTrue(r.Succeeded, r.ErrorText());
+            for (int b = 0; b < _names.Length; b++)
+                Assert.AreEqual(_names[b] == "Desert" ? 8 : 4, r.Rules.Biomes[b].RAbove, $"{_names[b]} R_above");
+        }
+
+        [Test]
+        public void DepthBound_SkipsRulesTheBiomeCanNeverMatch(){
+            SurfaceRuleSet set = WithDefault(
+                "{ 'name': 'deep', 'if': { 'all': [{ 'stone_depth_above': 7 }, { 'biome': 'Desert' }] }, 'then': { 'block': '@top' } }," +
+                "{ 'name': 'not_desert', 'if': { 'all': [{ 'stone_depth_above': 6 }, { 'not': { 'biome': ['Desert'] } }] }, 'then': { 'block': '@top' } }," +
+                "{ 'name': 'under', 'if': { 'stone_depth_above': 3 }, 'then': { 'block': '@under' } }");
+            using SurfaceRuleCompileResult r = Compile(set);
+            Assert.IsTrue(r.Succeeded, r.ErrorText());
+            for (int b = 0; b < _names.Length; b++)
+                Assert.AreEqual(_names[b] == "Desert" ? 7 : 6, r.Rules.Biomes[b].RAbove, $"{_names[b]} R_above");
+        }
+
+        /// <summary>
         ///     DEC-313 (V6g G3): the period-7 bands left the surface rules for P6b's strata rules, so a rule file with a
         ///     <c>"strata"</c> block or a <c>"bands"</c> action is refused, and <c>@strata</c> is no slot any more.
         /// </summary>

@@ -466,7 +466,12 @@ namespace Engine.Scripts.WorldGen.Surface{
                 }
             }
 
-            /// <summary>R_above and R_below: the largest bound of any stone depth test in the list (with the noise's bound), −1 for none.</summary>
+            /// <summary>
+            ///     R_above and R_below: the largest bound of any stone depth test in the list (with the noise's bound), −1 for
+            ///     none. Rules that can never match the biome being compiled (a biome test that excludes it) are skipped: their
+            ///     bound would make every run top of this biome walk the full graph deeper, and widen its delta_down margin,
+            ///     for nothing (DEC-374: the Desert sand raised every biome from 4 to 8, +0.7 ms per chunk).
+            /// </summary>
             private (int above, int below) DepthBounds(List<SurfaceRule> list){
                 int above = -1, below = -1;
 
@@ -497,6 +502,7 @@ namespace Engine.Scripts.WorldGen.Surface{
 
                 void Visit(List<SurfaceRule> rules){
                     foreach (SurfaceRule r in rules){
+                        if (r.Condition != null && Static(r.Condition) == 0) continue;
                         VisitCondition(r.Condition);
                         if (r.Action is SequenceAction s) Visit(s.Rules);
                     }
@@ -504,6 +510,35 @@ namespace Engine.Scripts.WorldGen.Surface{
 
                 Visit(list);
                 return (above, below);
+            }
+
+            /// <summary>
+            ///     The value of <paramref name="c" /> known at compile time for the biome being compiled: 1 true, 0 false, −1
+            ///     only known per voxel. Biome and never-snow tests fold the same way <see cref="Cond" /> folds them.
+            /// </summary>
+            private int Static(RuleCondition c){
+                switch (c){
+                    case NotCondition n: {
+                        int v = Static(n.Inner);
+                        return v < 0 ? -1 : 1 - v;
+                    }
+                    case ListCondition l: {
+                        int known = l.Any ? 0 : 1;
+                        foreach (RuleCondition i in l.Items){
+                            int v = Static(i);
+                            if (l.Any && v == 1 || !l.Any && v == 0) return v;
+                            if (v < 0) known = -1;
+                        }
+
+                        return known;
+                    }
+                    case BiomeCondition b:
+                        return b.Names.Contains(_biomeName) ? 1 : 0;
+                    case NeverSnowsCondition:
+                        return _def.neverSnows != 0 ? 1 : 0;
+                    default:
+                        return -1;
+                }
             }
 
             /// <summary>The interior graph may hold column tests and y tests only, and few distinct thresholds (§7.6).</summary>
