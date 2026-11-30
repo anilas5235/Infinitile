@@ -166,6 +166,11 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, allocator, ref cfg.Caves);
 
+                // The feature rows (§10.11); their conditions are bound where the graph is compiled. v1 has none.
+                cfg.Features = settings.Generator == WorldGenerator.Density
+                    ? Geology.FeatureConfig.Create(settings.Features, settings.Biomes, allocator)
+                    : Geology.FeatureConfig.Empty(allocator);
+
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
                 // Other generators get an empty layout, so the jobs that carry the config see valid containers.
                 cfg.Layout = settings.Generator == WorldGenerator.Density

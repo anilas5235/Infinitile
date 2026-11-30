@@ -277,6 +277,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>Caves, lava, ores and the bedrock floor. Owns its ore rules.</summary>
         public CaveConfig Caves;
 
+        /// <summary>
+        ///     The feature rows (§10.11, V6g G2). Owned; empty for v1. Their conditions are bound to the noise graph by the
+        ///     chunk scheduler (or a tool) with <see cref="Geology.FeatureList.Bind" />; unbound, the chunks list no features.
+        /// </summary>
+        public Geology.FeatureConfig Features;
+
         /// <summary>True when at least one active biome has a flora rule.</summary>
         public bool HasFlora => FloraRules.IsCreated && FloraRules.Length > 0;
 
@@ -319,6 +325,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (FloraDenseMultiBlockBiomes.IsCreated) FloraDenseMultiBlockBiomes.Dispose();
             if (VoxelClasses.IsCreated) VoxelClasses.Dispose();
             Caves.Dispose();
+            Features.Dispose();
             Layout.Dispose();
             SurfaceRules.Dispose();
         }

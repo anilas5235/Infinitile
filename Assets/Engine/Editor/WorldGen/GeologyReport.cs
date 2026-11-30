@@ -156,6 +156,9 @@ namespace Engine.Editor.WorldGen{
         /// <summary>Colours of the provinces in the sheet, by <see cref="Province" /> value (shield, old sea, folded, volcanic).</summary>
         public static readonly Color32[] ProvinceColors ={ new(214, 170, 90, 255), new(80, 150, 210, 255), new(120, 190, 110, 255), new(200, 80, 80, 255) };
 
+        /// <summary>Colours of the feature types in the preview overlay, by row (repeating): magenta, dark orange, teal, purple.</summary>
+        public static readonly Color32[] FeatureColors ={ new(220, 40, 200, 255), new(200, 90, 0, 255), new(0, 140, 140, 255), new(110, 40, 170, 255) };
+
         /// <summary>
         ///     The owner's overlay sheet for one seed (V6g G1 look check): two panels side by side over
         ///     <paramref name="extent" />² blocks around <paramref name="center" /> at <paramref name="stride" />. Left: the hard

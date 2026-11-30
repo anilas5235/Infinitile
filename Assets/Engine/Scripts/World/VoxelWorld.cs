@@ -455,7 +455,7 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     What <see cref="TryLocate" /> finds: the biome names of the layout, the provinces and <see cref="FaultTarget" />
-        ///     when the graph has the geology outputs (§10.11), <see cref="RiverTarget" /> and
+        ///     when the graph has the geology outputs (§10.11), the feature types (their centres, V6g G2), <see cref="RiverTarget" /> and
         ///     <see cref="CaveTarget" /> when the graph has a river or cave_entrance output, and <see cref="PeakTarget" />; empty
         ///     unless the density generator runs.
         /// </summary>
@@ -472,6 +472,9 @@ namespace Engine.Scripts.World{
                     targets.AddRange(GeologyNames.Provinces);
                     targets.Add(FaultTarget);
                 }
+
+                FeatureConfig features = _chunkScheduler.WorldGen.Features;
+                for (int i = 0; i < features.Count; i++) targets.Add(features.Types[i].Name.ToString());
 
                 targets.Add(PeakTarget);
                 return targets;
@@ -495,6 +498,7 @@ namespace Engine.Scripts.World{
             int2 at;
             int top;
             bool wet = false;
+            int feature = cfg.Features.TypeIndex(target);
             if (string.Equals(target, PeakTarget, StringComparison.OrdinalIgnoreCase)){
                 if (!BiomeLocator.FindPeak(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, cfg.WaterLevel)){
                     error = "No peak found.";
@@ -518,6 +522,15 @@ namespace Engine.Scripts.World{
                     error = $"No fault on land within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
+            }
+            else if (feature >= 0){
+                if (!FeatureList.FindNearest(_chunkScheduler.Graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature found)){
+                    error = $"No {cfg.Features.Types[feature].Name} within {BiomeLocator.MaxBiomeRadius} blocks.";
+                    return false;
+                }
+
+                at = found.Centre;
+                BiomeLocator.Top(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, at, out top, out wet, cfg.WaterLevel);
             }
             else if (GeologyNames.TryParseProvince(target, out Province province) && GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
                 if (!BiomeLocator.FindProvince(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, province, out at, out top, cfg.WaterLevel)){

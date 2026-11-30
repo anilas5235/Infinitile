@@ -823,5 +823,33 @@ MonoBehaviour:
     BedrockVoxel: {fileID: 11400000, guid: 5f97ffa5334f41d5bd26f9b5015eba49, type: 2}
     BedrockChance1: 0.5
     BedrockChance2: 0.25
+  Features:
+  - Name: salt_dome
+    CellSize: 256
+    Rarity: 0.5
+    Spacing: 384
+    RadiusMin: 20
+    RadiusMax: 40
+    Salt: 1
+    Provinces: 2
+    Biomes:
+    - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+    Conditions:
+    - Output: preliminary_surface
+      Min: 127
+      Max: 160
+  - Name: pluton
+    CellSize: 512
+    Rarity: 1
+    Spacing: 1024
+    RadiusMin: 60
+    RadiusMax: 150
+    Salt: 2
+    Provinces: 1
+    Biomes: []
+    Conditions:
+    - Output: preliminary_surface
+      Min: 160
+      Max: 1000
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}
