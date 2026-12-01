@@ -475,6 +475,7 @@ namespace Engine.Tests.EditMode{
             without.Strata = StrataWith(false, true);
             List<string> failures = new();
             int bodyVoxels = 0, haloVoxels = 0;
+            int[] rows = new int[Height];
             try{
                 int2 centre = (int2)math.floor((float2)f.Centre / Size) * Size;
                 foreach (int2 origin in new[]{ centre, centre + new int2(Size, 0), centre - new int2(0, Size) }){
@@ -488,6 +489,7 @@ namespace Engine.Tests.EditMode{
                             if (a.Voxels[i] == b.Voxels[i]) continue;
                             if (b.Voxels[i] == body.Voxel){
                                 bodyVoxels++;
+                                rows[y]++;
                                 highest = math.max(highest, y);
                                 lowest = math.min(lowest, y);
                             }
@@ -505,10 +507,25 @@ namespace Engine.Tests.EditMode{
                 without.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"{feature} at {f.Centre} r {f.Radius}: {bodyVoxels} body and {haloVoxels} halo voxels in 3 chunks");
+            // The taper: a plug is narrower low (its stem) than high (its head), a dome wider low than high.
+            int yLo = System.Array.FindIndex(rows, n => n > 0), yHi = System.Array.FindLastIndex(rows, n => n > 0);
+            float low = yLo < 0 ? 0f : Band(rows, yLo, yHi, .2f), high = yLo < 0 ? 0f : Band(rows, yLo, yHi, .7f);
+            TestContext.WriteLine($"{feature} at {f.Centre} r {f.Radius}: {bodyVoxels} body and {haloVoxels} halo voxels in 3 chunks; y {yLo}…{yHi}, " +
+                                  $"{low:0} voxels per row at 20 %, {high:0} at 70 %");
+            if (yLo >= 0 && body.Taper > 0f && body.Shape == StrataBodyShape.Plug && low >= high)
+                failures.Add($"the plug has no stem: {low:0} voxels per row low, {high:0} high");
+            if (yLo >= 0 && body.Taper > 0f && body.Shape == StrataBodyShape.Dome && low <= high)
+                failures.Add($"the dome is not wider low: {low:0} voxels per row low, {high:0} high");
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(bodyVoxels, 1000, $"the {feature} body is (nearly) missing");
             if (body.Halo != 0) Assert.Greater(haloVoxels, 0, $"the {feature} has no halo");
+        }
+
+        /// <summary>The mean body voxels per row over 5 rows from <paramref name="share" /> of the way up y [lo, hi].</summary>
+        private static float Band(int[] rows, int lo, int hi, float share){
+            int y0 = lo + (int)((hi - lo) * share), sum = 0;
+            for (int y = y0; y < y0 + 5; y++) sum += rows[math.min(y, rows.Length - 1)];
+            return sum / 5f;
         }
 
         /// <summary>

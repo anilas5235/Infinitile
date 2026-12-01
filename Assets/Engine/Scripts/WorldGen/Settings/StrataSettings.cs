@@ -109,6 +109,10 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Min(16f)] public float WobbleWavelength = 32f;
 
+        [Tooltip("The share of the wall the body loses at its narrow end: a plug narrows towards its bottom (a stem under a wide head), a dome towards its top (wider with depth). 0: straight walls.")]
+        [Range(0f, .9f)]
+        public float Taper;
+
         [Tooltip("The halo voxel around the body (a marble rim); none: no halo.")]
         public VoxelAsset Halo;
 

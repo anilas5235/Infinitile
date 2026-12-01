@@ -40,7 +40,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public StrataBodyShape Shape;
         public ushort Voxel, Halo;
-        public float Bottom, TopMin, TopMax, Drop, Wobble, WobbleFrequency, HaloMin, HaloMax, DatumBend;
+        public float Bottom, TopMin, TopMax, Drop, Wobble, WobbleFrequency, HaloMin, HaloMax, DatumBend, Taper;
         public int HostStart, HostCount;
         public uint Salt;
 
@@ -175,7 +175,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     StrataBodyDef d = new(){
                         FeatureType = type, Shape = r.Shape, Voxel = voxel, Halo = Id(r.Halo, voxelId), Bottom = r.Bottom, TopMin = r.TopMin, TopMax = r.TopMax,
                         Drop = r.Drop, Wobble = r.Wobble, WobbleFrequency = 1f / math.max(16f, r.WobbleWavelength), HaloMin = r.HaloMin, HaloMax = r.HaloMax,
-                        DatumBend = r.DatumBend, HostStart = hosts.Count, Salt = Hash.Mix(HashSalts.StrataBody + (uint)r.Salt * 0x9E3779B9u)
+                        DatumBend = r.DatumBend, Taper = math.clamp(r.Taper, 0f, .9f), HostStart = hosts.Count, Salt = Hash.Mix(HashSalts.StrataBody + (uint)r.Salt * 0x9E3779B9u)
                     };
                     if (r.Hosts != null)
                         foreach (VoxelAsset h in r.Hosts){
@@ -582,21 +582,35 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (dist >= wall + halo) continue;
                 float level = math.lerp(d.TopMin, d.TopMax, (Hash.Mix(f.Hash ^ d.Salt) & 0xFFFFFF) * (1f / 16777216f));
                 bool plug = d.Shape == StrataBodyShape.Plug;
-                float baseTop = plug ? top - level : level, bottom = plug ? d.Bottom : 0f;
+                float baseTop = plug ? top - level : level, bottom = plug ? d.Bottom : 0f, span = baseTop - bottom;
                 if (dist < wall){
-                    float t = dist / wall;
-                    WriteBody(voxels, column, math.max(0, (int)math.ceil(bottom)), math.min(yMax, (int)math.floor(baseTop - d.Drop * t * t)), d.Voxel, d, s.Hosts,
-                        hostClass, written);
+                    float t = dist / wall, h = TaperHeight(t, d.Taper, plug);
+                    float lo = plug ? bottom + h * span : bottom, hi = plug ? baseTop - d.Drop * t * t : math.min(baseTop - d.Drop * t * t, bottom + h * span);
+                    WriteBody(voxels, column, math.max(0, (int)math.ceil(lo)), math.min(yMax, (int)math.floor(hi)), d.Voxel, d, s.Hosts, hostClass, written);
                 }
 
                 if (halo > 0f){
-                    float t = math.min(1f, dist / (wall + halo));
-                    WriteBody(voxels, column, math.max(0, (int)math.ceil(bottom - (plug ? halo : 0f))),
-                        math.min(yMax, (int)math.floor(baseTop - d.Drop * t * t + halo)), d.Halo, d, s.Hosts, hostClass, written);
+                    float t = math.min(1f, dist / (wall + halo)), h = TaperHeight((dist - halo) / wall, d.Taper, plug);
+                    float lo = plug ? bottom + h * span - halo : bottom, top2 = baseTop - d.Drop * t * t + halo;
+                    float hi = plug ? top2 : math.min(top2, bottom + h * span + halo);
+                    WriteBody(voxels, column, math.max(0, (int)math.ceil(lo)), math.min(yMax, (int)math.floor(hi)), d.Halo, d, s.Hosts, hostClass, written);
                 }
             }
 
             return bend;
+        }
+
+        /// <summary>
+        ///     The taper's height bound for a column at <paramref name="r" /> = distance / wall, as a share of the body's
+        ///     height from its bottom. The wall at relative height h is wall · (1 − taper · (1 − h²)) for a plug (a narrow
+        ///     stem under a wide head), and wall · (1 − taper · h²) for a dome (wider with depth). A plug holds the column from
+        ///     the returned share up, a dome up to it. Without a taper a plug starts at 0 and a dome reaches 1.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float TaperHeight(float r, float taper, bool plug){
+            if (taper <= 0f) return plug ? 0f : 1f;
+            float q = (1f - r) / taper;
+            return plug ? math.sqrt(math.max(0f, 1f - q)) : math.sqrt(math.clamp(q, 0f, 1f));
         }
 
         /// <summary>A body's voxel over its hosts at y in [<paramref name="lo" />, <paramref name="hi" />] not yet written.</summary>

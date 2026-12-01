@@ -206,6 +206,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                             ["Halo"] = VoxelName(b.Halo),
                             ["HaloThickness"] = new[]{ b.HaloMin, b.HaloMax },
                             ["DatumBend"] = b.DatumBend,
+                            ["Taper"] = b.Taper,
                             ["Hosts"] = VoxelNames(b.Hosts),
                             ["Salt"] = b.Salt
                         });

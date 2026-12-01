@@ -1161,6 +1161,7 @@ MonoBehaviour:
       Drop: 6
       Wobble: 0.25
       WobbleWavelength: 24
+      Taper: 0.5
       Halo: {fileID: 0}
       HaloMin: 0
       HaloMax: 0
@@ -1177,6 +1178,7 @@ MonoBehaviour:
       Drop: 40
       Wobble: 0.2
       WobbleWavelength: 48
+      Taper: 0.4
       Halo: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
       HaloMin: 3
       HaloMax: 8
