@@ -443,7 +443,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             int* ribbonActive = stackalloc int[StrataRules.MaxRibbons];
             int ribbonCount = 0;
-            for (int r = 0; r < s.RibbonCount; r++){
+            for (int r = 0; r < math.min(s.RibbonCount, StrataRules.MaxRibbons); r++){
                 StrataRibbonDef d = s.Ribbons[r];
                 if (d.Provinces != 0 && (d.Provinces & provinces) == 0) continue;
                 if (!d.Biomes.IsEmpty && !d.Biomes.Overlaps(present)) continue;

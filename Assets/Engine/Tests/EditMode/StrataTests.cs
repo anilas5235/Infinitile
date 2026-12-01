@@ -7,6 +7,7 @@ using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Collections;
@@ -519,12 +520,13 @@ namespace Engine.Tests.EditMode{
         [TestCase(Province.Shield, "std:Quartz")]
         public void Ribbons_AreThinWalls_AndLeaveTheLandscape(Province province, string voxel){
             ushort id = (ushort)_ids.ByName(voxel);
-            Assert.IsTrue(BiomeLocator.FindProvince(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, province, out int2 at, out _), $"no {province} province");
+            Assert.IsTrue(BiomeLocator.FindProvince(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, province, out int2 found, out _), $"no {province} province");
+            int2 at = RibbonSpot(id, province, found);
             HashSet<ushort> rock = RockLike();
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(true);
             without.Strata = StrataWith(true, false);
             List<string> failures = new();
-            int chunks = 0, ribbonVoxels = 0;
+            int chunks = 0, ribbonVoxels = 0, inProvince = 0, anyVoxel = 0;
             try{
                 int2 o = (int2)math.floor((float2)at / Size) * Size;
                 for (int i = -2; i <= 2; i++)
@@ -547,6 +549,11 @@ namespace Engine.Tests.EditMode{
                     }
 
                     if (columns > 0) chunks++;
+                    for (int c = 0; c < DensityLayout.Columns; c++){
+                        if (b.Province[c] == (byte)province) inProvince++;
+                        for (int y = 0; y < Height; y++)
+                            if (b.Voxels[c * Height + y] == id) anyVoxel++;
+                    }
                     if (columns > DensityLayout.Columns / 4) failures.Add($"chunk {origin}: {columns} ribbon columns, not a thin wall");
                 }
             }
@@ -555,9 +562,51 @@ namespace Engine.Tests.EditMode{
                 without.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"{province} near {at}: {voxel} ribbons in {chunks} of 25 chunks, {ribbonVoxels} voxels");
+            TestContext.WriteLine($"{province} (first column {found}), ribbon spot {at}: {voxel} ribbons in {chunks} of 25 chunks, {ribbonVoxels} voxels");
             Assert.IsEmpty(failures, string.Join("\n", failures));
-            Assert.Greater(chunks, 0, $"no {voxel} ribbon in the 25 chunks");
+            Assert.Greater(chunks, 0, $"no {voxel} ribbon in the 25 chunks around {at} (from {found}; {inProvince} province columns, {anyVoxel} {voxel} voxels in all)");
+        }
+
+        /// <summary>
+        ///     A column near <paramref name="from" /> where the province's ribbon of <paramref name="voxel" /> should run: its
+        ///     line noise changes sign within 8 blocks and its piece noise passes, and the column lies in the province. A
+        ///     ribbon at wavelength 700…900 crosses a 5 × 5 chunk window only now and then, so the window goes where the
+        ///     noise says.
+        /// </summary>
+        private int2 RibbonSpot(ushort voxel, Province province, int2 from){
+            StrataRibbonDef d = default;
+            bool any = false;
+            for (int r = 0; r < _worldGen.Strata.RibbonCount && !any; r++){
+                d = _worldGen.Strata.Ribbons[r];
+                any = d.Voxel == voxel && ((d.Provinces >> (int)province) & 1) != 0;
+            }
+
+            Assert.IsTrue(any, $"no ribbon of voxel {voxel} in province {province}");
+            uint seed = _worldGen.Seed;
+            List<int2> spots = new();
+            const int step = 8, reach = 1024;
+            for (int z = -reach; z <= reach; z += step)
+            for (int x = -reach; x <= reach; x += step){
+                int2 p = from + new int2(x, z);
+                float n = SeededSimplex.Noise((float2)p * d.Frequency, seed, d.Salt);
+                float nx = SeededSimplex.Noise((float2)(p + new int2(step, 0)) * d.Frequency, seed, d.Salt);
+                float nz = SeededSimplex.Noise((float2)(p + new int2(0, step)) * d.Frequency, seed, d.Salt);
+                if (n * nx > 0f && n * nz > 0f) continue;
+                if (d.HasPieces && SeededSimplex.Noise((float2)p * d.PieceFrequency, seed, d.Salt + 2) < d.PieceThreshold + .1f) continue;
+                spots.Add(p);
+            }
+
+            spots.Sort((a, b) => math.lengthsq((float2)(a - from)).CompareTo(math.lengthsq((float2)(b - from))));
+            int tries = 0;
+            foreach (int2 p in spots){
+                if (++tries > 40) break;
+                int2 co = (int2)math.floor((float2)p / Size) * Size;
+                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, co);
+                if (r.Province[(p.x - co.x) * Size + p.y - co.y] == (byte)province) return p;
+            }
+
+            Assert.Fail($"no ribbon spot of {province} within {reach} blocks of {from} ({spots.Count} sign changes, {tries} tried)");
+            return from;
         }
 
         #endregion
