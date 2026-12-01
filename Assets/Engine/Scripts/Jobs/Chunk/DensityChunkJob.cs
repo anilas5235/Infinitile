@@ -240,7 +240,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80, V6g G3).
             GeologyPass.Run(terrain.Geology, ref b);
             Strata.Datum(programs, code, terrain, worldGen, origin, ref b);
-            // The feature list (§10.11, V6g G2): read by nothing before G4.
+            // The feature list (§10.11, V6g G2): the strata bodies of P6b read it (G4).
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);

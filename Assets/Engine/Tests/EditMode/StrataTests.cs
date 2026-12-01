@@ -34,6 +34,11 @@ namespace Engine.Tests.EditMode{
         /// <summary>The strata switched off: an empty rule list (a default config cannot be scheduled).</summary>
         private StrataConfig _noStrata;
 
+        /// <summary>Empty body and ribbon lists, to switch the G4 parts off one by one.</summary>
+        private NativeArray<StrataBodyDef> _noBodies;
+
+        private NativeArray<StrataRibbonDef> _noRibbons;
+
         [OneTimeSetUp]
         public void SetUp(){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
@@ -50,6 +55,10 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(_worldGen.Strata.Count, 0, "the shipped settings have strata rules");
             Assert.IsTrue(_worldGen.Strata.IsBound, "the strata conditions are bound");
             _noStrata = StrataConfig.Empty(Allocator.Persistent);
+            _noBodies = new NativeArray<StrataBodyDef>(0, Allocator.Persistent);
+            _noRibbons = new NativeArray<StrataRibbonDef>(0, Allocator.Persistent);
+            Assert.Greater(_worldGen.Strata.BodyCount, 0, "the shipped settings have strata bodies");
+            Assert.Greater(_worldGen.Strata.RibbonCount, 0, "the shipped settings have strata ribbons");
         }
 
         [OneTimeTearDown]
@@ -57,6 +66,16 @@ namespace Engine.Tests.EditMode{
             _graph?.Dispose();
             _worldGen.Dispose();
             _noStrata.Dispose();
+            _noBodies.Dispose();
+            _noRibbons.Dispose();
+        }
+
+        /// <summary>The shipped strata with or without the G4 bodies and ribbons.</summary>
+        private StrataConfig StrataWith(bool bodies, bool ribbons){
+            StrataConfig s = _worldGen.Strata;
+            if (!bodies) s.Bodies = _noBodies;
+            if (!ribbons) s.Ribbons = _noRibbons;
+            return s;
         }
 
         #region Datum
@@ -179,6 +198,8 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < s.Hosts.Length; i++) explicitHosts.Add(s.Hosts[i]);
             HashSet<ushort> tops = new(Strata.SurfaceTops(_set).Select(v => _ids.Id(v)));
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(false);
+            // The G3 rules alone: the bodies and ribbons (G4) cut the deep slate and have their own tests below.
+            with.Strata = StrataWith(false, false);
             long changed = 0;
             List<string> failures = new();
             try{
@@ -377,6 +398,170 @@ namespace Engine.Tests.EditMode{
 
         #endregion
 
+        #region G4 bodies and ribbons
+
+        /// <summary>Every voxel P6b may write or overwrite: the rock and deep-rock hosts and the voxels of every rule, body, halo and ribbon.</summary>
+        private HashSet<ushort> RockLike(){
+            StrataConfig s = _worldGen.Strata;
+            CaveConfig caves = _worldGen.Caves;
+            HashSet<ushort> rock = new();
+            for (int v = 1; v < caves.HostClass.Length; v++)
+                if (caves.HostClass[v] == CaveConfig.RockHost || caves.HostClass[v] == CaveConfig.DeepRockHost)
+                    rock.Add((ushort)v);
+            for (int i = 0; i < s.Count; i++) rock.Add(s.Rules[i].Voxel);
+            for (int i = 0; i < s.BodyCount; i++){
+                rock.Add(s.Bodies[i].Voxel);
+                if (s.Bodies[i].Halo != 0) rock.Add(s.Bodies[i].Halo);
+            }
+
+            for (int i = 0; i < s.RibbonCount; i++) rock.Add(s.Ribbons[i].Voxel);
+            for (int i = 0; i < s.Hosts.Length; i++) rock.Add(s.Hosts[i]);
+            return rock;
+        }
+
+        /// <summary>
+        ///     The landscape check of G4 (the owner's "careful review"): between <paramref name="a" /> and <paramref name="b" />
+        ///     only rock changes into rock, so air, water, lava, soil, sand, snow and ice stay where they are and the surface
+        ///     keeps its shape; the first SkinDepth voxels of gentle bare rock keep the biome rock outside the no-skin biomes.
+        /// </summary>
+        private void LandscapeUnchanged(DensityProbeResult a, DensityProbeResult b, HashSet<ushort> rock, List<string> failures){
+            StrataConfig s = _worldGen.Strata;
+            CaveConfig caves = _worldGen.Caves;
+            for (int i = 0; i < a.Voxels.Length && failures.Count < 20; i++){
+                ushort before = a.Voxels[i], after = b.Voxels[i];
+                if (before != after && (!rock.Contains(before) || !rock.Contains(after)))
+                    failures.Add($"chunk {a.Origin} column {i / Height} y {i % Height}: {_ids.Name(before)} -> {_ids.Name(after)} (not rock to rock)");
+            }
+
+            for (int c = 0; c < DensityLayout.Columns && failures.Count < 20; c++){
+                int top = a.Heightmap[c];
+                if (top != b.Heightmap[c]) failures.Add($"chunk {a.Origin} column {c}: the top moved {top} -> {b.Heightmap[c]}");
+                if (top < 1 || MaskWeight(s.NoSkinBiomes, a.BlendBiomes[c], a.BlendWeights[c]) >= .5f || a.Rise[c] >= Strata.GentleRise) continue;
+                ushort v = a.Voxels[c * Height + top];
+                if (!(v < caves.HostClass.Length && caves.HostClass[v] == CaveConfig.RockHost)) continue;
+                for (int d = 0; d < s.SkinDepth; d++)
+                    if (a.Voxels[c * Height + top - d] != b.Voxels[c * Height + top - d])
+                        failures.Add($"chunk {a.Origin} column {c}: the skin voxel {d} under the gentle bare-rock top {top} became {_ids.Name(b.Voxels[c * Height + top - d])}");
+            }
+        }
+
+        private int FeatureType(string name){
+            for (int i = 0; i < _worldGen.Features.Count; i++)
+                if (_worldGen.Features.Types[i].Name == name)
+                    return i;
+            Assert.Fail($"no feature type {name}");
+            return -1;
+        }
+
+        /// <summary>
+        ///     §10.10 bodies (G4): the nearest salt dome is a RockSalt plug from y 30 up to at least 10 blocks under the
+        ///     surface, the nearest pluton a granite dome with a marble halo; around both only rock turns into rock (the
+        ///     landscape keeps its shape, AD-86) and the gentle bare rock keeps its skin. The bodies' chunk is compared with
+        ///     the same chunk without the bodies.
+        /// </summary>
+        [TestCase("salt_dome")]
+        [TestCase("pluton")]
+        public void Bodies_FillTheirFeature_AndLeaveTheLandscape(string feature){
+            int type = FeatureType(feature);
+            Assert.IsTrue(FeatureList.FindNearest(_graph, _worldGen, type, int2.zero, 20000, out Feature f), $"no {feature} within 20 km");
+            StrataBodyDef body = default;
+            for (int i = 0; i < _worldGen.Strata.BodyCount; i++)
+                if (_worldGen.Strata.Bodies[i].FeatureType == type)
+                    body = _worldGen.Strata.Bodies[i];
+            Assert.AreNotEqual(0, body.Voxel, $"no body on {feature}");
+            HashSet<ushort> rock = RockLike();
+            WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(true);
+            without.Strata = StrataWith(false, true);
+            List<string> failures = new();
+            int bodyVoxels = 0, haloVoxels = 0;
+            try{
+                int2 centre = (int2)math.floor((float2)f.Centre / Size) * Size;
+                foreach (int2 origin in new[]{ centre, centre + new int2(Size, 0), centre - new int2(0, Size) }){
+                    using DensityProbeResult a = DensityProbe.Run(_graph, without, origin);
+                    using DensityProbeResult b = DensityProbe.Run(_graph, with, origin);
+                    LandscapeUnchanged(a, b, rock, failures);
+                    for (int c = 0; c < DensityLayout.Columns; c++){
+                        int top = b.Heightmap[c], highest = -1, lowest = int.MaxValue;
+                        for (int y = 0; y < Height; y++){
+                            int i = c * Height + y;
+                            if (a.Voxels[i] == b.Voxels[i]) continue;
+                            if (b.Voxels[i] == body.Voxel){
+                                bodyVoxels++;
+                                highest = math.max(highest, y);
+                                lowest = math.min(lowest, y);
+                            }
+                            else if (body.Halo != 0 && b.Voxels[i] == body.Halo) haloVoxels++;
+                        }
+
+                        if (highest < 0 || body.Shape != StrataBodyShape.Plug) continue;
+                        if (highest > top - body.TopMin) failures.Add($"chunk {origin} column {c}: the plug reaches y {highest}, {top - highest} under the top {top}");
+                        if (lowest < body.Bottom) failures.Add($"chunk {origin} column {c}: the plug starts at y {lowest}, under its bottom {body.Bottom}");
+                    }
+                }
+            }
+            finally{
+                with.Caves.Ores.Dispose();
+                without.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine($"{feature} at {f.Centre} r {f.Radius}: {bodyVoxels} body and {haloVoxels} halo voxels in 3 chunks");
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(bodyVoxels, 1000, $"the {feature} body is (nearly) missing");
+            if (body.Halo != 0) Assert.Greater(haloVoxels, 0, $"the {feature} has no halo");
+        }
+
+        /// <summary>
+        ///     §10.10 ribbons (G4): in the volcanic province the basalt dykes, in the shield the quartz veins: some of the
+        ///     5 × 5 chunks around the province's nearest column get one, each is a thin wall (at most a quarter of a chunk's
+        ///     columns), and only rock turns into rock. The chunks are compared with the same chunks without the ribbons.
+        /// </summary>
+        [TestCase(Province.Volcanic, "std:Basalt")]
+        [TestCase(Province.Shield, "std:Quartz")]
+        public void Ribbons_AreThinWalls_AndLeaveTheLandscape(Province province, string voxel){
+            ushort id = (ushort)_ids.ByName(voxel);
+            Assert.IsTrue(BiomeLocator.FindProvince(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, province, out int2 at, out _), $"no {province} province");
+            HashSet<ushort> rock = RockLike();
+            WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(true);
+            without.Strata = StrataWith(true, false);
+            List<string> failures = new();
+            int chunks = 0, ribbonVoxels = 0;
+            try{
+                int2 o = (int2)math.floor((float2)at / Size) * Size;
+                for (int i = -2; i <= 2; i++)
+                for (int j = -2; j <= 2; j++){
+                    int2 origin = o + new int2(i, j) * Size;
+                    using DensityProbeResult a = DensityProbe.Run(_graph, without, origin);
+                    using DensityProbeResult b = DensityProbe.Run(_graph, with, origin);
+                    LandscapeUnchanged(a, b, rock, failures);
+                    int columns = 0;
+                    for (int c = 0; c < DensityLayout.Columns; c++){
+                        bool hit = false;
+                        for (int y = 0; y < Height; y++){
+                            int k = c * Height + y;
+                            if (a.Voxels[k] == b.Voxels[k] || b.Voxels[k] != id) continue;
+                            hit = true;
+                            ribbonVoxels++;
+                        }
+
+                        if (hit) columns++;
+                    }
+
+                    if (columns > 0) chunks++;
+                    if (columns > DensityLayout.Columns / 4) failures.Add($"chunk {origin}: {columns} ribbon columns, not a thin wall");
+                }
+            }
+            finally{
+                with.Caves.Ores.Dispose();
+                without.Caves.Ores.Dispose();
+            }
+
+            TestContext.WriteLine($"{province} near {at}: {voxel} ribbons in {chunks} of 25 chunks, {ribbonVoxels} voxels");
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(chunks, 0, $"no {voxel} ribbon in the 25 chunks");
+        }
+
+        #endregion
+
         #region Validator
 
         private static VoxelAsset Voxel(string name){
@@ -431,6 +616,35 @@ namespace Engine.Tests.EditMode{
             }
             finally{
                 Object.DestroyImmediate(band);
+            }
+        }
+
+        /// <summary>G4: a body names a feature type and keeps its halo inside the feature's smallest radius; a ribbon stays at most 8 wide.</summary>
+        [Test]
+        public void Validator_RefusesUnknownFeatureWideHaloAndWideRibbon(){
+            VoxelAsset salt = Voxel("TestSalt"), rim = Voxel("TestRim"), dyke = Voxel("TestDyke");
+            try{
+                List<FeatureType> features = new(){ new FeatureType{ Name = "dome", RadiusMin = 10, RadiusMax = 20 } };
+                StrataSettings s = new(){
+                    Bodies = new List<StrataBody>{
+                        new(){ Feature = "dome", Voxel = salt, Halo = rim, HaloMin = 2, HaloMax = 4, Salt = 1 },
+                        new(){ Feature = "nowhere", Voxel = salt, Salt = 2 }
+                    },
+                    Ribbons = new List<StrataRibbon>{ new(){ Voxel = dyke, WidthMin = 1, WidthMax = 3, Salt = 1 } }
+                };
+                List<string> errors = StrataRules.Errors(s, null, features).ToList();
+                Assert.AreEqual(1, errors.Count, string.Join("\n", errors));
+                Assert.IsTrue(errors[0].Contains("\"nowhere\" is no feature type"), errors[0]);
+                s.Bodies.RemoveAt(1);
+                s.Bodies[0].HaloMax = 10;
+                s.Ribbons[0].WidthMax = 9;
+                errors = StrataRules.Errors(s, null, features).ToList();
+                string text = string.Join("\n", errors);
+                Assert.IsTrue(errors.Any(e => e.Contains("HaloMax 10 must be below the radius 10")), text);
+                Assert.IsTrue(errors.Any(e => e.Contains("WidthMax")), text);
+            }
+            finally{
+                foreach (VoxelAsset v in new[]{ salt, rim, dyke }) Object.DestroyImmediate(v);
             }
         }
 
