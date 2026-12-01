@@ -115,19 +115,6 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// </summary>
         public int WaterLevel;
 
-        /// <summary>
-        ///     Density generator (§9.1): in a column whose terrain surface lies under the water level, caves do not carve
-        ///     the top <c>CaveWaterMargin</c> blocks of the terrain (0: they may open the bed; water is never carved).
-        /// </summary>
-        public int CaveWaterMargin;
-
-        /// <summary>
-        ///     The sea rule (§9.1): below the water level, carved voxels of a column at most <c>CaveSeaFloodReach</c>
-        ///     columns from a wet column flood (−1: off), those of the next <c>CaveSeaBarrier</c> columns stay rock.
-        ///     Flood reach + barrier ≤ <see cref="Density.DensityLayout.BiomePadding" /> (the wet map's reach).
-        /// </summary>
-        public int CaveSeaFloodReach, CaveSeaBarrier;
-
         /// <summary>Voxel id of the water that fills the columns up to <see cref="WaterLevel" />.</summary>
         public ushort WaterVoxel;
 

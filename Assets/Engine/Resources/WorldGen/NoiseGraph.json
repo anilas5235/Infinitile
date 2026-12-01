@@ -4368,6 +4368,38 @@
     }
   },
   "noises": {
+    "aquifer_barrier": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 48
+    },
+    "aquifer_floodedness": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 2,
+      "wavelength": 128
+    },
+    "aquifer_lava": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 64
+    },
+    "aquifer_spread": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 64
+    },
     "beach": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4737,6 +4769,50 @@
     }
   },
   "outputs": {
+    "aquifer_barrier": {
+      "node": {
+        "in": {
+          "noise": "aquifer_barrier",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": -2711,
+        "z": 1597
+      }
+    },
+    "aquifer_floodedness": {
+      "node": {
+        "in": {
+          "noise": "aquifer_floodedness",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": 3089,
+        "z": -1213
+      }
+    },
+    "aquifer_lava": {
+      "node": {
+        "in": {
+          "noise": "aquifer_lava",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": -947,
+        "z": -3331
+      }
+    },
+    "aquifer_spread": {
+      "node": {
+        "in": {
+          "noise": "aquifer_spread",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": 1423,
+        "z": 2753
+      }
+    },
     "beach_shape": {
       "node": {
         "from": 0.2,

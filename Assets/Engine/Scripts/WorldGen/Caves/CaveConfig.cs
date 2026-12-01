@@ -100,6 +100,18 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int LavaPocketBandMin;
         public int LavaPocketBandMax;
 
+        // --- Aquifers (§10.8) ------------------------------------------------------------------------------------------
+        /// <summary>Carved voxels take their aquifer cell's state (<see cref="Density.AquiferPass" />); needs the graph's aquifer outputs.</summary>
+        [MarshalAs(UnmanagedType.U1)] public bool Aquifers;
+
+        public float AquiferFloodThreshold;
+
+        /// <summary>Sea cells: a surface sample under the sea at most this far above the cell's top; −1: no sea cells.</summary>
+        public int AquiferSeaReach;
+
+        public int AquiferLavaMaxLevel;
+        public float AquiferLavaThreshold;
+
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
         [ReadOnly] public NativeArray<OreRuleDef> Ores;

@@ -335,7 +335,8 @@ namespace Engine.Tests.EditMode{
             // + the V6a cave values tunnel_radius and tunnel_slip 1 each (rock_kind went with DEC-264, lava_mask with DEC-288; cave_entrance and cavern_mask left the lattice in V6a2 step 2), tunnel_region 1 (the regional tunnel scale)
             // + the V6g G1 geology outputs: province_a and province_b 2 + edge 1 each, fault_field 2, fault_region 1, rock_age 1
             // + the V6a2 tunnels (step 2, second term): 2 more, measured; tunnel_slip went, the 2D tunnel thickness and the two family gates read tunnel_radius and tunnel_region.
-            const int samplesPerPoint = 53;
+            // + the V6a2 aquifers (step 3, §10.8): aquifer_floodedness 2, aquifer_spread, aquifer_lava and aquifer_barrier 1 each.
+            const int samplesPerPoint = 58;
             Assert.AreEqual(points.Length, counters.LatticePoints);
             Assert.AreEqual((long)samplesPerPoint * points.Length, counters.NoiseSamples2D);
             Assert.AreEqual(0, counters.NoiseSamples3D);

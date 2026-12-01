@@ -206,6 +206,28 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Highest y a lava pocket may carve.")]
         public int LavaPocketBandMax = 10;
 
+        [Header("Aquifers")]
+        [Tooltip("Density generator (§10.8, V6a2 step 3): carved voxels take the state of the nearest aquifer cell (dry, water or " +
+                 "lava), with rock barriers between cells of different states and a seal, so no water or lava stands beside air. " +
+                 "Needs the graph's aquifer outputs.")]
+        public bool Aquifers = true;
+
+        [Tooltip("An aquifer cell deeper than 8 under its surface floods when its floodedness noise (−1…1) lies above this (DEC-336).")]
+        [Range(-1f, 1f)]
+        public float AquiferFloodThreshold = .4f;
+
+        [Tooltip("A cell is a sea cell (water up to the sea level) when one of its 5 surface samples lies under the sea and the cell's " +
+                 "top lies at most this many blocks under that sample (DEC-335); −1 turns sea cells off.")]
+        [Range(-1, 64)]
+        public int AquiferSeaReach = 12;
+
+        [Tooltip("A flooded cell with its level at or below this y holds lava instead of water when |lava noise| exceeds the threshold.")]
+        public int AquiferLavaMaxLevel = 54;
+
+        [Tooltip("|Lava noise| above which a deep flooded cell holds lava (DEC-336).")]
+        [Range(0f, 1f)]
+        public float AquiferLavaThreshold = .3f;
+
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
         public List<OreRule> Ores = new();

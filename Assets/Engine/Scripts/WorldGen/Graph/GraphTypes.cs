@@ -374,6 +374,21 @@ namespace Engine.Scripts.WorldGen.Graph{
         public static readonly string[] Geology ={ ProvinceA, ProvinceB, FaultField, FaultRegion, RockAge, StrataDatumSource };
 
         /// <summary>
+        ///     The aquifer noises (§10.8, V6a2 step 3), optional 2D lattice outputs read at the aquifer cells' centres: the
+        ///     floodedness (a deep cell floods above the threshold), the spread of the fluid level (−1…1 → −10…+10 blocks),
+        ///     the lava noise (a deep flooded cell holds lava where its magnitude passes the threshold) and the barrier noise
+        ///     (walls 2…5 thick between cells of different states). Read by <see cref="Engine.Scripts.WorldGen.Density.AquiferPass" />.
+        /// </summary>
+        public const string AquiferFloodedness = "aquifer_floodedness";
+
+        public const string AquiferSpread = "aquifer_spread";
+        public const string AquiferLava = "aquifer_lava";
+        public const string AquiferBarrier = "aquifer_barrier";
+
+        /// <summary>The aquifer outputs; a graph has all of them or the aquifers are off.</summary>
+        public static readonly string[] Aquifer ={ AquiferFloodedness, AquiferSpread, AquiferLava, AquiferBarrier };
+
+        /// <summary>
         ///     How far preliminary_surface's bound may pass the graph's generation top (<see cref="TopSlideEnd" />):
         ///     half a block for the interval rules' margins (their sum over a chain of additions reaches a few
         ///     hundredths at this size).

@@ -1,0 +1,581 @@
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Graph;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Mathematics;
+
+namespace Engine.Scripts.WorldGen.Density{
+    /// <summary>The lattice slots of the graph's aquifer outputs (§10.8, <see cref="GraphOutputs.Aquifer" />).</summary>
+    public struct AquiferSlots{
+        public int Floodedness, Spread, Lava, Barrier;
+
+        public readonly bool IsCreated => Floodedness >= 0;
+
+        public static AquiferSlots None => new(){ Floodedness = -1, Spread = -1, Lava = -1, Barrier = -1 };
+
+        /// <summary>The slots of <paramref name="graph" />'s aquifer outputs; <see cref="None" /> unless it has all of them as 2D lattice outputs.</summary>
+        public static AquiferSlots Of(CompiledNoiseGraph graph){
+            int[] s = new int[GraphOutputs.Aquifer.Length];
+            for (int k = 0; k < s.Length; k++){
+                GraphOutputInfo o = graph.Output(GraphOutputs.Aquifer[k]);
+                if (o is not{ BoundOnly: false, Is3D: false, LatticeValue: >= 0 }) return None;
+                s[k] = o.LatticeValue;
+            }
+
+            return new AquiferSlots{ Floodedness = s[0], Spread = s[1], Lava = s[2], Barrier = s[3] };
+        }
+    }
+
+    /// <summary>
+    ///     P4c and P4d (§10.8, V6a2 step 3): the aquifer state of every carved voxel above the lava level, and the seal.
+    ///     <list type="bullet">
+    ///         <item>
+    ///             Cells of 16 × 12 × 16 with a hashed centre (x and z on the lattice), each dry, sea (water to the sea
+    ///             level), flooded (water to its own level) or lava, from <see cref="GraphOutputs.PreliminarySurface" /> at
+    ///             the centre and ±16 in x and z and the aquifer noises at the centre: all lattice values (AD-77).
+    ///         </item>
+    ///         <item>
+    ///             A voxel's substance: the nearest centre c1 of its block's window (2 × 4 × 2 cells, AD-75) gives air,
+    ///             water or lava at its y; the voxel is a barrier (rock) where a cell k of another substance has its
+    ///             bisector with c1 closer than b / 4, b = 4…10 from the barrier noise: walls b / 2 = 2…5 thick (DEC-337). The
+    ///             substance is a pure function of the position (<see cref="Block" />, AD-76), so every chunk agrees on it.
+    ///         </item>
+    ///         <item>
+    ///             A carved voxel takes it: a barrier is rock; a fluid stays out of a voxel beside terrain air above the
+    ///             sea (AD-66); lava beside predicted water or the sea is rock; air whose upper or side neighbour is
+    ///             predicted fluid or terrain water is rock (the seal). "Predicted" is the neighbour's substance whether
+    ///             it is carved or not, so the seal needs no neighbour's caves and is leak-free across chunk borders.
+    ///         </item>
+    ///         <item>
+    ///             The only fact of another chunk it reads is the terrain class of the voxels just outside the chunk,
+    ///             which the halo computes exactly as that chunk's terrain pass does, lazily per 4 × 8 × 4 block where
+    ///             a border voxel needs it (DEC-311).
+    ///         </item>
+    ///     </list>
+    /// </summary>
+    public static unsafe class AquiferPass{
+        /// <summary>Cell size in x and z, and in y.</summary>
+        public const int CellXZ = 16, CellY = 12;
+
+        /// <summary>The barrier width b (half-thickness b / 4 per side) is clamped to this range.</summary>
+        public const int BarrierMin = 4, BarrierMax = 10;
+
+        /// <summary>A cell whose centre lies above its local surface − this is dry.</summary>
+        public const int DryDepth = 8;
+
+        /// <summary>A flooded cell's level: <see cref="LevelStep" /> · floor(y / step) + <see cref="LevelOffset" /> + spread · <see cref="SpreadRange" />.</summary>
+        public const int LevelStep = 40, LevelOffset = 20, SpreadRange = 10;
+
+        /// <summary>A flooded cell's level stays this far under its lowest surface sample.</summary>
+        public const int LevelUnderSurface = 4;
+
+        /// <summary>Substances: air, water, lava and the barrier (rock).</summary>
+        public const byte Air = 0, Water = 1, Lava = 2, Barrier = 3;
+
+        /// <summary>Cells along x and z of a chunk's table (cell −1 … 2 from the chunk's first cell).</summary>
+        public const int TableXZ = 4;
+
+        /// <summary>Lowest cell y (j) of the table and its layers: j −1 … 44.</summary>
+        public const int MinJ = -1, TableLayers = 46;
+
+        public const int TableCells = TableXZ * TableXZ * TableLayers;
+
+        /// <summary>Blocks along x and z of the region the substance is computed on: the chunk's 8 and one on each side.</summary>
+        public const int RegionXZ = DensityLayout.CellColumns + 2;
+
+        public const int RegionBlocks = RegionXZ * RegionXZ * DensityLayout.BlocksPerColumn;
+
+        /// <summary>ulongs per region block: water, lava and barrier lanes, two words each.</summary>
+        public const int MaskWords = 6;
+
+        /// <summary>Halo cell columns: 8 on each side of the chunk (x −1, x 32, z −1, z 32).</summary>
+        public const int HaloColumns = 4 * DensityLayout.CellColumns;
+
+        public const int HaloBlocks = HaloColumns * DensityLayout.BlocksPerColumn;
+
+        private const int Window = 16;
+        private const int Blocks = DensityLayout.BlocksPerColumn;
+        private const int Height = DensityLayout.Height;
+        private const int N = DensityLayout.ChunkSize;
+
+        /// <summary>
+        ///     Runs after <see cref="CavePass" />: every carved air voxel (<see cref="DensityChunkBuffers.Solid" /> 2) above
+        ///     <paramref name="lavaLevel" /> becomes water (<see cref="CavePass.Flooded" />), lava (3), rock (1) or stays air.
+        /// </summary>
+        internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in CaveConfig caves, uint seed, int2 chunk,
+            int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if (!terrain.HasCaves || !terrain.Aquifer.IsCreated || !caves.Aquifers) return;
+            int lavaLevel = caves.LavaLevel;
+            int byLo = Blocks, byHi = -1;
+            for (int i = 0; i < DensityLayout.CellColumns * DensityLayout.CellColumns * Blocks; i++)
+                if (b.CarvedBlocks[i] != 0){
+                    int k = i % Blocks;
+                    byLo = math.min(byLo, k);
+                    byHi = math.max(byHi, k);
+                }
+
+            if (byHi < 0) return;
+            int jjLo = math.max(0, FloorDiv(8 * math.max(0, byLo - 1), CellY)), jjHi = math.min(TableLayers - 1, FloorDiv(8 * math.min(Blocks - 1, byHi + 1), CellY) + 3);
+            Cells(terrain, caves, seed, chunk, waterLevel, jjLo, jjHi, ref b);
+            UnsafeUtility.MemClear(b.AquiferBlockDone, RegionBlocks);
+            UnsafeUtility.MemClear(b.HaloDone, HaloBlocks);
+            for (int h = 0; h < HaloColumns; h++) b.HaloFirst[h] = int.MinValue;
+
+            Context ctx = new(){ WaterLevel = waterLevel, LavaLevel = lavaLevel, Chunk = chunk, Seed = seed };
+            for (int cell = 0; cell < DensityLayout.CellColumns * DensityLayout.CellColumns; cell++){
+                int bx = cell % DensityLayout.CellColumns, bz = cell / DensityLayout.CellColumns;
+                for (int k = byLo; k <= byHi; k++){
+                    if (b.CarvedBlocks[cell * Blocks + k] == 0) continue;
+                    counters.Caves.AquiferBlocks++;
+                    for (int vx = 0; vx < 4; vx++)
+                    for (int vz = 0; vz < 4; vz++){
+                        int x = bx * 4 + vx, z = bz * 4 + vz;
+                        byte* column = b.Solid + (x * N + z) * Height;
+                        for (int ly = 0; ly < DensityLayout.BlockHeight; ly++){
+                            int y = k * DensityLayout.BlockHeight + ly;
+                            if (y <= lavaLevel || column[y] != 2) continue;
+                            column[y] = Decide(programs, terrain, code, ref ctx, x, y, z, ref b, ref counters);
+                        }
+                    }
+                }
+            }
+        }
+
+        private struct Context{
+            public int WaterLevel, LavaLevel;
+            public int2 Chunk;
+            public uint Seed;
+        }
+
+        /// <summary>The class of the carved air voxel (x, y, z) after the aquifer and the seal.</summary>
+        private static byte Decide<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, ref Context ctx, int x, int y, int z,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            byte s = Sub(x, y, z, ref ctx, ref b, ref counters);
+            if (s == Barrier){
+                counters.Caves.BarrierVoxels++;
+                return 1;
+            }
+
+            if (s != Air){
+                // AD-66: no fluid beside terrain air above the sea.
+                bool dry = false;
+                for (int d = 0; d < 6 && !dry; d++){
+                    int3 q = Neighbour(x, y, z, d);
+                    if (q.y >= ctx.WaterLevel && q.y < Height && Open(programs, terrain, code, ref ctx, q, ref b, ref counters)) dry = true;
+                }
+
+                if (!dry){
+                    if (s == Lava)
+                        for (int d = 0; d < 6; d++){
+                            int3 q = Neighbour(x, y, z, d);
+                            if (q.y < 0 || q.y >= Height) continue;
+                            if (Pred(q, ref ctx, ref b, ref counters) == Water ||
+                                q.y < ctx.WaterLevel && Open(programs, terrain, code, ref ctx, q, ref b, ref counters)){
+                                counters.Caves.LavaSealedVoxels++;
+                                return 1;
+                            }
+                        }
+
+                    if (s == Water){
+                        counters.Caves.FloodedVoxels++;
+                        return CavePass.Flooded;
+                    }
+
+                    counters.Caves.AquiferLavaVoxels++;
+                    return 3;
+                }
+
+                counters.Caves.DriedVoxels++;
+            }
+
+            // The seal: air under or beside predicted fluid or terrain water is rock.
+            for (int d = 1; d < 6; d++){
+                int3 q = Neighbour(x, y, z, d);
+                if (q.y >= Height) continue;
+                if (Pred(q, ref ctx, ref b, ref counters) != Air ||
+                    q.y < ctx.WaterLevel && Open(programs, terrain, code, ref ctx, q, ref b, ref counters)){
+                    counters.Caves.SealedVoxels++;
+                    return 1;
+                }
+            }
+
+            return 2;
+        }
+
+        /// <summary>Neighbour d of (x, y, z): 0 below, 1 above, 2…5 the sides.</summary>
+        private static int3 Neighbour(int x, int y, int z, int d){
+            return d switch{
+                0 => new int3(x, y - 1, z),
+                1 => new int3(x, y + 1, z),
+                2 => new int3(x - 1, y, z),
+                3 => new int3(x + 1, y, z),
+                4 => new int3(x, y, z - 1),
+                _ => new int3(x, y, z + 1)
+            };
+        }
+
+        /// <summary>The predicted fluid of q: its substance above the lava level, barriers and air as <see cref="Air" />.</summary>
+        private static byte Pred(int3 q, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            if (q.y <= ctx.LavaLevel) return Air;
+            byte s = Sub(q.x, q.y, q.z, ref ctx, ref b, ref counters);
+            return s == Barrier ? Air : s;
+        }
+
+        /// <summary>Whether q (inside the chunk or one voxel outside it) is terrain air or water: <see cref="DensityChunkBuffers.Solid" /> 0.</summary>
+        private static bool Open<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, ref Context ctx, int3 q, ref DensityChunkBuffers b,
+            ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if (q.y < 0) return false;
+            if (q.x >= 0 && q.x < N && q.z >= 0 && q.z < N) return b.Solid[(q.x * N + q.z) * Height + q.y] == 0;
+            int side, along, hx, hz;
+            if (q.x < 0){
+                side = 0;
+                along = q.z >> 2;
+                hx = -1;
+                hz = along;
+            }
+            else if (q.x >= N){
+                side = 1;
+                along = q.z >> 2;
+                hx = DensityLayout.CellColumns;
+                hz = along;
+            }
+            else if (q.z < 0){
+                side = 2;
+                along = q.x >> 2;
+                hx = along;
+                hz = -1;
+            }
+            else{
+                side = 3;
+                along = q.x >> 2;
+                hx = along;
+                hz = DensityLayout.CellColumns;
+            }
+
+            int h = side * DensityLayout.CellColumns + along;
+            if (b.HaloFirst[h] == int.MinValue) HaloRange(terrain, hx, hz, h, ref b);
+            int k = q.y >> 3;
+            if (k < b.HaloFirst[h]) return false;
+            if (k > b.HaloLast[h]) return true;
+            int hb = h * Blocks + k;
+            if (b.HaloDone[hb] == 0){
+                HaloBlock(programs, terrain, code, ctx.Seed, ctx.Chunk, hx, hz, k, b.HaloMasks + 2 * hb, ref b, ref counters);
+                b.HaloDone[hb] = 1;
+            }
+
+            int lane = (q.y & 7) * 16 + (q.z & 3) * 4 + (q.x & 3);
+            return (b.HaloMasks[2 * hb + (lane >> 6)] & (1ul << (lane & 63))) == 0;
+        }
+
+        /// <summary>The open blocks of halo cell column (hx, hz), as <see cref="DensityPasses.Terrain{TPrograms}" /> finds them for its own chunk.</summary>
+        private static void HaloRange(in DensityTerrainGraph terrain, int hx, int hz, int h, ref DensityChunkBuffers b){
+            int perBlock = DensityLayout.BlockHeight / terrain.CellHeight;
+            int topBlock = math.min(Blocks - 1, (int)math.floor(terrain.SlideEnd / DensityLayout.BlockHeight));
+            int minLow = int.MaxValue, maxHigh = int.MinValue;
+            for (int dz = 0; dz <= 1; dz++)
+            for (int dx = 0; dx <= 1; dx++){
+                int l = (DensityLayout.ChunkLatticeOffset + hz + dz) * DensityLayout.LatticeSize + DensityLayout.ChunkLatticeOffset + hx + dx;
+                int2 own = DensityPasses.OwnRange(terrain, ref b, l);
+                minLow = math.min(minLow, own.x);
+                maxHigh = math.max(maxHigh, own.y);
+            }
+
+            b.HaloFirst[h] = math.max(0, DensityPasses.CeilDiv(minLow - perBlock, perBlock));
+            b.HaloLast[h] = math.min(topBlock, DensityPasses.FloorDiv(maxHigh, perBlock));
+        }
+
+        /// <summary>
+        ///     The terrain class of open block <paramref name="k" /> of halo cell column (hx, hz) into <paramref name="mask" />
+        ///     (bit set: terrain), with the corner program, the sign test and the interpolation of
+        ///     <see cref="DensityPasses" />' Classify, so it equals the owning chunk's class bit for bit.
+        /// </summary>
+        private static void HaloBlock<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int hx, int hz, int k,
+            ulong* mask, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            const int stride = DensityLayout.MaxLayers;
+            const int size = DensityLayout.LatticeSize;
+            const int offset = DensityLayout.ChunkLatticeOffset;
+            int h = terrain.CellHeight;
+            int perBlock = DensityLayout.BlockHeight / h;
+            int j0 = k * perBlock, n = perBlock + 1;
+            GraphProgram program = code.Programs[terrain.CornerProgram];
+            int markerRegister = -1;
+            for (int o = 0; o < program.OutputCount; o++){
+                GraphSlot s = code.Slots[program.OutputStart + o];
+                if (s.Slot == terrain.Marker) markerRegister = s.Register;
+            }
+
+            float* registers = b.Registers;
+            for (int c = 0; c < 4; c++){
+                int cx = hx + (c & 1), cz = hz + (c >> 1);
+                int l = (offset + cz) * size + offset + cx;
+                int padded = (n + 3) & ~3;
+                for (int i = 0; i < padded; i++){
+                    registers[i] = chunk.x + 4 * cx;
+                    registers[GraphLimits.MaxLanes + i] = (j0 + math.min(i, n - 1)) * h;
+                    registers[2 * GraphLimits.MaxLanes + i] = chunk.y + 4 * cz;
+                }
+
+                for (int i = 0; i < program.InputCount; i++){
+                    GraphSlot s = code.Slots[program.InputStart + i];
+                    float v = b.Lattice[s.Slot * size * size + l];
+                    float* row = registers + s.Register * GraphLimits.MaxLanes;
+                    for (int q = 0; q < padded; q++) row[q] = v;
+                }
+
+                programs.Run(terrain.CornerProgram, code, registers, b.Scratch, n, seed, ref counters.Graph);
+                float* from = registers + markerRegister * GraphLimits.MaxLanes;
+                float* to = b.HaloCorners + c * stride + j0;
+                for (int i = 0; i < n; i++) to[i] = from[i];
+                counters.Graph.Corners += n;
+                counters.Caves.HaloCorners += n;
+            }
+
+            counters.Caves.HaloBlocks++;
+            float* c00 = b.HaloCorners, c10 = c00 + stride, c01 = c00 + 2 * stride, c11 = c00 + 3 * stride;
+            bool anySolid = false, anyAir = false;
+            for (int j = j0; j <= j0 + perBlock; j++){
+                bool4 above = new float4(c00[j], c10[j], c01[j], c11[j]) > 0f;
+                anySolid |= math.any(above);
+                anyAir |= !math.all(above);
+            }
+
+            if (!anyAir || !anySolid){
+                ulong all = anyAir ? 0ul : ~0ul;
+                mask[0] = all;
+                mask[1] = all;
+                return;
+            }
+
+            int baseY = k * DensityLayout.BlockHeight;
+            if (h == 4) GraphInterpolation.Trilinear(c00, c10, c01, c11, 4, baseY, b.Block);
+            else GraphInterpolation.Trilinear(c00, c10, c01, c11, 8, baseY, b.Block);
+            ulong m0 = 0, m1 = 0;
+            for (int lane = 0; lane < 64; lane++){
+                if (b.Block[lane] > 0f) m0 |= 1ul << lane;
+                if (b.Block[64 + lane] > 0f) m1 |= 1ul << lane;
+            }
+
+            mask[0] = m0;
+            mask[1] = m1;
+        }
+
+        /// <summary>The substance at (x, y, z), chunk-relative, x and z in −4 … 35: from its block's masks, computed on first use.</summary>
+        private static byte Sub(int x, int y, int z, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            int bx = x >> 2, by = y >> 3, bz = z >> 2;
+            int r = ((bz + 1) * RegionXZ + bx + 1) * Blocks + by;
+            ulong* m = b.AquiferMasks + r * MaskWords;
+            if (b.AquiferBlockDone[r] == 0){
+                Block(bx, by, bz, m, ref b, ref counters);
+                b.AquiferBlockDone[r] = 1;
+            }
+
+            int lane = (y & 7) * 16 + (z & 3) * 4 + (x & 3);
+            int w = lane >> 6;
+            ulong bit = 1ul << (lane & 63);
+            if ((m[4 + w] & bit) != 0) return Barrier;
+            if ((m[w] & bit) != 0) return Water;
+            return (m[2 + w] & bit) != 0 ? Lava : Air;
+        }
+
+        /// <summary>The substance of cell <paramref name="c" /> of the table at y.</summary>
+        private static byte CellSub(ref DensityChunkBuffers b, int c, int y){
+            int kind = b.AquiferCells[c].w;
+            return kind != 0 && y < b.AquiferLevels[c] ? (byte)kind : Air;
+        }
+
+        /// <summary>
+        ///     The substance of every lane of block (bx, by, bz) (chunk-relative, bx and bz in −1 … 8) into
+        ///     <paramref name="m" />: water, lava and barrier lanes. A pure function of the block's world position.
+        /// </summary>
+        public static void Block(int bx, int by, int bz, ulong* m, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            counters.Caves.AquiferMaskBlocks++;
+            int x0 = 4 * bx, y0 = 8 * by, z0 = 4 * bz;
+            int ii0 = FloorDiv(x0 - 8, CellXZ) + 1, kk0 = FloorDiv(z0 - 8, CellXZ) + 1, jj0 = FloorDiv(y0, CellY);
+            int* cells = stackalloc int[Window];
+            int n = 0;
+            for (int dj = 0; dj < 4; dj++)
+            for (int dk = 0; dk < 2; dk++)
+            for (int di = 0; di < 2; di++)
+                cells[n++] = ((jj0 + dj) * TableXZ + kk0 + dk) * TableXZ + ii0 + di;
+
+            for (int w = 0; w < MaskWords; w++) m[w] = 0;
+
+            // Uniform: every window cell has the same substance at every y of the block, so no barrier and no search.
+            byte* profile = stackalloc byte[Window * 8];
+            bool uniform = true;
+            for (int c = 0; c < Window; c++)
+            for (int ly = 0; ly < 8; ly++){
+                profile[c * 8 + ly] = CellSub(ref b, cells[c], y0 + ly);
+                uniform &= profile[c * 8 + ly] == profile[ly];
+            }
+
+            if (uniform){
+                counters.Caves.AquiferUniformBlocks++;
+                FillByY(m, profile);
+                return;
+            }
+
+            // Candidates: a cell that some other cell beats everywhere in the block is never the nearest.
+            // f_nm(p) = |p − c_m|² − |p − c_n|² = 2 p · (c_n − c_m) + |c_m|² − |c_n|², linear, so its extremes are at the corners.
+            int3 lo = new(x0, y0, z0), hi = lo + new int3(3, 7, 3);
+            bool* candidate = stackalloc bool[Window];
+            int only = -1, candidates = 0;
+            for (int c = 0; c < Window; c++){
+                bool cand = true, everywhere = true;
+                int3 cc = b.AquiferCells[cells[c]].xyz;
+                for (int o = 0; o < Window && cand; o++){
+                    if (o == c) continue;
+                    int3 co = b.AquiferCells[cells[o]].xyz;
+                    int2 f = FRange(cc, co, lo, hi);
+                    if (f.y < 0) cand = false;
+                    if (f.x <= 0) everywhere = false;
+                }
+
+                candidate[c] = cand;
+                if (!cand) continue;
+                candidates++;
+                if (everywhere) only = c;
+            }
+
+            // The exact skip (AD-63): one cell nearest everywhere, and no cell of another substance closes to a barrier.
+            if (only >= 0){
+                bool clear = true;
+                int3 cn = b.AquiferCells[cells[only]].xyz;
+                for (int o = 0; o < Window && clear; o++){
+                    if (o == only || !Differs(profile, only, o)) continue;
+                    int3 co = b.AquiferCells[cells[o]].xyz;
+                    long minF = FRange(cn, co, lo, hi).x;
+                    int3 dc = co - cn;
+                    long width = Width(ref b, cells[only], cells[o]);
+                    if (4 * minF * minF <= (long)math.dot(dc, dc) * width * width) clear = false;
+                }
+
+                if (clear){
+                    counters.Caves.AquiferSkippedBlocks++;
+                    FillByY(m, profile + only * 8);
+                    return;
+                }
+            }
+
+            // Per voxel.
+            counters.Caves.AquiferVoxelBlocks++;
+            for (int lane = 0; lane < GraphLimits.MaxLanes; lane++){
+                int ly = lane >> 4;
+                int3 p = new(x0 + (lane & 3), y0 + ly, z0 + ((lane >> 2) & 3));
+                int best = -1, bestD = int.MaxValue;
+                for (int c = 0; c < Window; c++){
+                    if (!candidate[c]) continue;
+                    int3 d = b.AquiferCells[cells[c]].xyz - p;
+                    int d2 = math.dot(d, d);
+                    if (d2 < bestD){
+                        bestD = d2;
+                        best = c;
+                    }
+                }
+
+                byte s = profile[best * 8 + ly];
+                int3 c1 = b.AquiferCells[cells[best]].xyz;
+                bool barrier = false;
+                for (int o = 0; o < Window && !barrier; o++){
+                    if (profile[o * 8 + ly] == s) continue;
+                    int3 co = b.AquiferCells[cells[o]].xyz;
+                    int3 d = co - p, dc = co - c1;
+                    long f = math.dot(d, d) - bestD;
+                    long width = Width(ref b, cells[best], cells[o]);
+                    barrier = 4 * f * f <= (long)math.dot(dc, dc) * width * width;
+                }
+
+                int w = lane >> 6;
+                ulong bit = 1ul << (lane & 63);
+                if (barrier) m[4 + w] |= bit;
+                else if (s == Water) m[w] |= bit;
+                else if (s == Lava) m[2 + w] |= bit;
+            }
+        }
+
+        /// <summary>Lanes by y from one substance per layer (<paramref name="byY" />[ly]).</summary>
+        private static void FillByY(ulong* m, byte* byY){
+            for (int ly = 0; ly < 8; ly++){
+                byte s = byY[ly];
+                if (s == Air) continue;
+                int w = ly >> 2;
+                ulong bits = 0xFFFFul << ((ly & 3) * 16);
+                m[s == Water ? w : 2 + w] |= bits;
+            }
+        }
+
+        private static bool Differs(byte* profile, int a, int c){
+            for (int ly = 0; ly < 8; ly++)
+                if (profile[a * 8 + ly] != profile[c * 8 + ly])
+                    return true;
+            return false;
+        }
+
+        /// <summary>Min and max over the box lo…hi of f(p) = |p − co|² − |p − cn|².</summary>
+        private static int2 FRange(int3 cn, int3 co, int3 lo, int3 hi){
+            int3 g = 2 * (cn - co);
+            int3 a = g * lo, c = g * hi;
+            int k = math.dot(co, co) - math.dot(cn, cn);
+            return new int2(math.csum(math.min(a, c)) + k, math.csum(math.max(a, c)) + k);
+        }
+
+        /// <summary>The barrier width b between cells a and c (symmetric): 7 + 3 · their mean barrier noise, clamped to 4…10.</summary>
+        private static int Width(ref DensityChunkBuffers b, int a, int c){
+            float noise = 0.5f * (b.AquiferBarrierNoise[a] + b.AquiferBarrierNoise[c]);
+            return math.clamp((int)math.round(7f + 3f * noise), BarrierMin, BarrierMax);
+        }
+
+        /// <summary>
+        ///     The table's cells of layers <paramref name="jjLo" /> … <paramref name="jjHi" />: the hashed centre
+        ///     (chunk-relative), the kind (0 dry, 1 water, 2 lava), the level and the barrier noise (§10.8).
+        /// </summary>
+        private static void Cells(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, int jjLo, int jjHi,
+            ref DensityChunkBuffers b){
+            const int size = DensityLayout.LatticeSize;
+            const int offset = DensityLayout.ChunkLatticeOffset;
+            float* surface = b.Lattice + terrain.PreliminarySurface * size * size;
+            float* flood = b.Lattice + terrain.Aquifer.Floodedness * size * size;
+            float* spread = b.Lattice + terrain.Aquifer.Spread * size * size;
+            float* lava = b.Lattice + terrain.Aquifer.Lava * size * size;
+            float* barrier = b.Lattice + terrain.Aquifer.Barrier * size * size;
+            int i0 = (chunk.x >> 4) - 1, k0 = (chunk.y >> 4) - 1;
+            for (int jj = jjLo; jj <= jjHi; jj++)
+            for (int kk = 0; kk < TableXZ; kk++)
+            for (int ii = 0; ii < TableXZ; ii++){
+                int j = MinJ + jj;
+                uint h = math.hash(new int4(i0 + ii, j, k0 + kk, (int)seed));
+                int x = CellXZ * (ii - 1) + 4 * (1 + (int)(h % 3u));
+                int z = CellXZ * (kk - 1) + 4 * (1 + (int)(h / 3u % 3u));
+                int y = CellY * j + 2 + (int)(h / 9u % 8u);
+                int l = (offset + z / 4) * size + offset + x / 4;
+                float s0 = surface[l];
+                float4 s = new(surface[l - 4], surface[l + 4], surface[l - 4 * size], surface[l + 4 * size]);
+                int kind = 0, level = 0;
+                int top = CellY * j + CellY - 1;
+                if (caves.AquiferSeaReach >= 0 && (Sea(s0, waterLevel, top, caves.AquiferSeaReach) || math.any(s < waterLevel & top >= s - caves.AquiferSeaReach))){
+                    kind = Water;
+                    level = waterLevel;
+                }
+                else if (y <= s0 - DryDepth && flood[l] > caves.AquiferFloodThreshold){
+                    float lowest = math.min(s0, math.cmin(s));
+                    level = LevelStep * FloorDiv(y, LevelStep) + LevelOffset + (int)math.round(spread[l] * SpreadRange);
+                    level = math.min(level, (int)math.floor(lowest) - LevelUnderSurface);
+                    kind = level <= caves.AquiferLavaMaxLevel && math.abs(lava[l]) > caves.AquiferLavaThreshold ? Lava : Water;
+                }
+
+                int c = (jj * TableXZ + kk) * TableXZ + ii;
+                b.AquiferCells[c] = new int4(x, y, z, kind);
+                b.AquiferLevels[c] = level;
+                b.AquiferBarrierNoise[c] = barrier[l];
+            }
+        }
+
+        private static bool Sea(float sample, int waterLevel, int top, int reach){
+            return sample < waterLevel && top >= sample - reach;
+        }
+
+        private static int FloorDiv(int a, int b){
+            int q = a / b;
+            return q * b > a ? q - 1 : q;
+        }
+    }
+}
