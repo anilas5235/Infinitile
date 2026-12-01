@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4]
                                               [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -29,6 +29,8 @@ _cache = {}
 
 
 def tile(name):
+    if name not in _cache and '@' in name:  # 'tile@90': the tile turned by 90 degrees (a log lying on its side)
+        base, deg = name.split('@'); _cache[name] = tile(base).rotate(int(deg))
     if name not in _cache:
         for d in DIRS:
             p = os.path.join(d, name + '.png')
@@ -344,8 +346,130 @@ def fossil_sheet():
     s.save('v6g_5_fossils.png')
 
 
+# --- Sections for the V6g G4 batch (voxel session, 2026-12-01) -----------------------------------------------------
+# The "recent history" soils and a small find: Loess (2-20 blocks under the Plains/Forest soil), Till (under the
+# Plains/Forest/Taiga soil) and BogOak (small log blobs in the Swamp peat). G4 does not exist yet, so the profiles are
+# mock cliff faces. G4PICK maps each voxel to its tile(s); --pick loess=<tile>,till=<tile>,bogoak=<side tile>,
+# bogoak_top=<top tile> swaps them for candidates.
+G4PICK = {'loess': 'loess', 'till': 'till', 'bogoak': 'bog_oak_side', 'bogoak_top': 'bog_oak_top'}
+G4PICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in G4PICK))
+G4_RISKS = {'loess': ['sand', 'sandstone', 'terracotta_yellow', 'kaolin', 'dirt', 'limestone'],
+            'till': ['gravel_dirt', 'gravel', 'clay_grey', 'cobblestone', 'coarse_dirt', 'mud', 'andesite'],
+            'bogoak': ['peat', 'mud', 'trunk_side', 'trunk_spruce_side', 'petrified_wood_side', 'basalt']}
+G4_HOSTS = {'loess': ['dirt', 'sand', 'sandstone', 'terracotta_yellow', 'kaolin', 'limestone', 'stone'],
+            'till': ['dirt', 'gravel_dirt', 'gravel', 'clay_grey', 'cobblestone', 'stone'],
+            'bogoak': ['peat', 'mud', 'clay_grey', 'dirt']}
+
+
+def g4_candidates():
+    groups = [
+        ('Loess', ['loess_LO1', 'loess_LO2', 'loess_LO3'],
+         'LO1 buff dirt (plain)\nLO2 + 5 pale lime nodules\nLO3 deeper ochre buff\nright: mixed up with?'),
+        ('Till', ['till_TI1', 'till_TI2', 'till_TI3'],
+         'TI1 grey-brown clay, round\nstones of mixed size\nTI2 angular, + pink erratic\nTI3 blue-grey clay'),
+        ('BogOak', ['bogoak_BO1_side', 'bogoak_BO2_side', 'bogoak_BO3', 'bogoak_BO1_top', 'bogoak_BO2_top'],
+         'side x3, then top (rings) x2\nBO1 blue-black log (axis)\nBO2 black-brown log (axis)\nBO3 = BO1 side, plain cube'),
+    ]
+    s = Sheet('V6g G4 voxel candidates: each option at 1x | 3x3 at 48 px (repeats?) | right: the blocks it may be '
+              'mixed up with, at 64 px', 1800)
+    for name, opts, note in groups:
+        risks = G4_RISKS[name.lower()]
+        s.row(name, [at(o, 128) for o in opts] + [tiled(o, 3, 48) for o in opts[:3]] + [wall([risks], 64)],
+              note + '\n' + _lines(risks))
+    s.save('g4_1_candidates.png')
+
+
+def _lines(names, k=3):
+    """Names k per line, so a note fits the label column."""
+    return '\n'.join(', '.join(names[i:i + k]) for i in range(0, len(names), k))
+
+
+def _log(g, side, top, x, y, length, along=True):
+    """A buried log in the wall: `length` blocks lying along x (bark grain turned flat), or seen end-on (rings)."""
+    for dx in range(length if along else 1):
+        if 0 <= y < len(g) and 0 <= x + dx < len(g[0]): g[y][x + dx] = side + '@90' if along else top
+
+
+def g4_profiles(loess, till, side, top, cube=False):
+    """Mock cliff faces: Plains/Forest soil over loess, Taiga soil over till, Swamp peat with bog oak logs."""
+    out = []
+    g, land = strata_wall([(loess, 12), ('stone', 40)], h=24, surface=4, tilt=.04, seed=41, bottom_y=22)
+    _fill_top(g, land, [(GRASS, 1), ('dirt', 3)])
+    out.append(('Plains: loess', g, f'grass, dirt 3, {loess}\n~12 thick, Stone'))
+    g, land = strata_wall([(till, 7), ('gravel', 2), (till, 3), ('stone', 40)], h=24, surface=3, tilt=.05, seed=43, bottom_y=22)
+    _fill_top(g, land, [('dirt_litter', 1), ('dirt', 2)])
+    out.append(('Taiga: till', g, f'litter, dirt 2, {till} 7,\na buried gravel channel,\n{till} 3, Stone'))
+    g, land = strata_wall([(loess, 5), (till, 6), ('stone', 40)], h=24, surface=4, tilt=.03, seed=47, bottom_y=22)
+    _fill_top(g, land, [(GRASS, 1), ('dirt', 3)])
+    out.append(('Forest: loess on till', g, f'grass, dirt 3, {loess} 5,\n{till} 6, Stone'))
+    g, land = strata_wall([('peat', 8), ('clay_grey', 4), ('stone', 40)], h=20, surface=1, tilt=.02, seed=53, bottom_y=19)
+    _fill_top(g, land, [('mud', 1)])
+    for x, y, n, along in ((4, 6, 4, True), (17, 8, 3, True), (28, 6, 1, False), (33, 7, 5, True), (11, 9, 1, False)):
+        if cube: _log(g, side, side, x, y, n if along else 1, True)
+        else: _log(g, side, top, x, y, n, along)
+    for gg in g:  # a cube has no grain turn
+        for i, c in enumerate(gg):
+            if cube and c == side + '@90': gg[i] = side
+    out.append(('Swamp: bog oak in peat', g, f'mud, peat 8 with logs\n({"plain cubes" if cube else "lying along x, two end-on"}),\nclay, Stone'))
+    return out
+
+
+def g4_profiles_sheet(sets):
+    s = Sheet('V6g G4 mock cliff faces (G4 does not exist yet): 16 px (~60 blocks) | 8 px (~120 blocks) | 16 px cave '
+              'light x0.45 | 32 px crop (~30 blocks)', 2500)
+    for tag, args in sets:
+        for name, g, note in g4_profiles(*args):
+            crop = [row[2:16] for row in g[:14]]
+            s.row(f'{tag} {name}', [wall(g, 16), wall(g, 8), wall(g, 16, .45), wall(crop, 32)], note)
+    return s
+
+
+def g4_neighbours(options):
+    """Each candidate as a 2-block layer (loess, till) or a lying log (bog oak) in each neighbour block, 32 and 16 px, day
+    and cave light."""
+    s = Sheet('V6g G4 voxels inside their neighbours: 32 px day | 16 px day | 16 px cave light x0.45', 2620)
+    for key, new in options:
+        hosts = G4_HOSTS[key]
+        if key == 'bogoak':
+            side, top = new
+            grids = []
+            for h in hosts:
+                g = [[h] * 6 for _ in range(5)]; _log(g, side, top, 1, 1, 4); _log(g, side, top, 3, 3, 1, False); grids.append(g)
+            label = side.replace('_side', '')
+        else:
+            grids = [band(h, new, 5, 5, 2, 2) for h in hosts]; label = new
+        s.row(label, [_hcat([wall(g, 32) for g in grids], 4), _hcat([wall(g, 16) for g in grids], 4),
+                      _hcat([wall(g, 16, .45) for g in grids], 4)], _lines(hosts))
+    return s
+
+
+def g4_family():
+    p = G4PICK
+    names = ['dirt', 'coarse_dirt', 'gravel_dirt', p['loess'], 'sand', 'sandstone', 'terracotta_yellow', 'kaolin',
+             'limestone', p['till'], 'gravel', 'clay_grey', 'cobblestone', 'mud', 'peat', p['bogoak'], p['bogoak_top'],
+             'trunk_side', 'trunk_spruce_side', 'petrified_wood_side', 'basalt']
+    s = Sheet('Soil and wood family with the G4 voxels (52, 26, 13 px, 26 px cave light): ' + ', '.join(names), 2400)
+    spaced = [[c for n in names for c in (n, None)]]
+    for px, light in ((52, 1), (26, 1), (13, 1), (26, .45)):
+        s.row(f'{px} px x{light}', [wall(spaced, px, light)])
+    s.save('g4_4_family.png')
+
+
 if BATCH == 'v6a':
     ore_sheet(); ore_lineup(); rock_sheet(); rock_family(); geode_sheet()
+elif BATCH == 'v6g-g4':
+    if OPTIONS:
+        g4_candidates()
+        g4_neighbours([('loess', f'loess_LO{i}') for i in (1, 2, 3)] + [('till', f'till_TI{i}') for i in (1, 2, 3)]
+                      + [('bogoak', (f'bogoak_BO{i}_side', f'bogoak_BO{i}_top')) for i in (1, 2)]).save('g4_2_neighbours_all.png')
+        g4_profiles_sheet([('LO1/TI1/BO1', ('loess_LO1', 'till_TI1', 'bogoak_BO1_side', 'bogoak_BO1_top')),
+                           ('LO2/TI2/BO2', ('loess_LO2', 'till_TI2', 'bogoak_BO2_side', 'bogoak_BO2_top')),
+                           ('LO3/TI3/BO3', ('loess_LO3', 'till_TI3', 'bogoak_BO3', 'bogoak_BO3', True))]).save('g4_3_profiles_all.png')
+    else:
+        g4_neighbours([('loess', G4PICK['loess']), ('till', G4PICK['till']),
+                       ('bogoak', (G4PICK['bogoak'], G4PICK['bogoak_top']))]).save('g4_2_neighbours.png')
+        g4_profiles_sheet([('pick', (G4PICK['loess'], G4PICK['till'], G4PICK['bogoak'], G4PICK['bogoak_top']))]).save('g4_3_profiles.png')
+    g4_family()
 else:
     if OPTIONS:
         candidates_sheet()

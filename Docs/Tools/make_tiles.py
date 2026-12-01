@@ -939,6 +939,39 @@ tiles['fossil_stone_crinoid'] = fossil_medium(_st, f_crinoid, 9, _ft, 3, 28)
 tiles['fossil_stone_snail'] = fossil_medium(_st, f_snail, 12, _ft, 3, 22)
 
 
+# --- Recent-history soils and a small find (WorldGen v2 V6g G4, voxel session 2026-12-01) -------------------------
+# Owner picks from the review sheets (voxel_review_sheet.py --batch v6g-g4): Loess LO1, Till TI1, BogOak BO1.
+# Loess (LO1): wind-blown silt 2-20 blocks under the Plains/Forest soil; the Kenney dirt (the soil above it) in a
+# yellow-buff, squares calmed to .8, plain, so it reads as a fine soil, not as sand (grains) or terracotta (stone squares).
+tiles['loess'] = spread_tones(recolour(load('dirt'), ALL, 41, sat_abs=.40, val=1.00), .80)
+
+
+def mixed_stones(base, seed, big, small, cols, sides, jitter=(.8, 1.0)):
+    """inner_shapes with mixed sizes: `big` stones of radius 11-15, then `small` pebbles (half r 6-8, half r 4.5-5.5),
+    all kept 4 px inside the tile edges (unsorted glacial till)."""
+    rnd = random.Random(seed)
+    radii = ([rnd.uniform(11, 15) for _ in range(big)] + [rnd.uniform(6, 8) for _ in range(small // 2)]
+             + [rnd.uniform(4.5, 5.5) for _ in range(small - small // 2)])
+    shapes = []
+    for i, ((x, y), r) in enumerate(zip(inside(rnd, base.width, radii, pad=4), radii)):
+        k = rnd.randint(*sides); a0 = rnd.uniform(0, math.tau)
+        pts = [(x + r * rnd.uniform(*jitter) * math.cos(a0 + j * math.tau / k), y + r * rnd.uniform(*jitter) * math.sin(a0 + j * math.tau / k))
+               for j in range(k)]
+        shapes.append(([pts], cols[i % len(cols)]))
+    return flat_shapes(base, shapes)
+
+
+# Till (TI1): glacial boulder clay under the Plains/Forest/Taiga soil; the Kenney dirt in a grey-brown clay with two big and
+# six small rounded stones in three greys.
+tiles['till'] = mixed_stones(spread_tones(recolour(load('dirt'), ALL, 30, sat_abs=.18, val=.68), .85), 411, 2, 6,
+                             [(162, 160, 154, 255), (100, 98, 96, 255), (186, 180, 168, 255)], (6, 8))
+# Bog oak (BO1): a buried oak trunk preserved in the Swamp peat, on the Kenney trunk like the logs (facing Axis): the side
+# blue-black with the grain pushed 1.2x apart, the rings in the same blue-black (mean-colour dE 10.6 to Peat, so a log
+# shows in the peat; the warm black-brown BO2 was 4.1 and vanished).
+tiles['bog_oak_side'] = spread_tones(recolour(load('trunk_side'), ALL, 220, sat_abs=.10, val=.38), 1.2)
+tiles['bog_oak_top'] = recolour(load('trunk_top'), ALL, 220, sat_abs=.08, val=.46)
+
+
 # --- Leaves (opaque and cutout) and trunks -------------------------------------------------------------------------
 LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06)}
 for n, (h, s, v) in LEAVES.items():
