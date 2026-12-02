@@ -241,10 +241,12 @@ namespace Engine.Scripts.Jobs.Chunk{
                     }
 
                     if (hollow){
+                        // On the chunk's edge the fluid next door is unknown (the lava floor, or the neighbour's
+                        // aquifer water or lava), so the hollow stays crystal there.
                         int3 l = new(wx - origin.x, y, wz - origin.z);
-                        bool lavaSeam = c.LavaVoxel != 0 && y <= c.LavaLevel &&
-                                        (l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1);
-                        put = lavaSeam || NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel) ? crystal : (ushort)0;
+                        bool edge = l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1;
+                        bool seam = edge && (c.Aquifers || c.LavaVoxel != 0 && y <= c.LavaLevel);
+                        put = seam || NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel) ? crystal : (ushort)0;
                     }
                     else if (u >= inner) put = crystal;
                     else if (u >= middle) put = c.GeodeMiddle;
@@ -257,9 +259,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     Obsidian where lava meets water (§10.4, owner 2026-11-28): every water voxel with lava on one of its six
         ///     sides inside the chunk becomes <see cref="CaveConfig.ObsidianVoxel" />; the lava stays. Lava lies at y up to
-        ///     the lava level, and the sea rule floods only carved air above it, so water meets lava only from above (a
-        ///     flooded cave over the lava floor), inside one column and so inside the chunk (AD-56). Aquifers (V6a2 step 3)
-        ///     put water beside lava and need the seal's halo for this.
+        ///     the lava level, and the aquifer decides only carved air above it, so water meets the lava floor only from
+        ///     above (a flooded cave over the lava floor), inside one column and so inside the chunk. Aquifer lava
+        ///     next to water becomes rock in the aquifer pass, so it never reaches this method.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void PlaceObsidian(NativeArray<ushort> vox, in WorldGenConfig cfg){

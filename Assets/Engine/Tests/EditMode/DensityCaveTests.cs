@@ -65,6 +65,13 @@ namespace Engine.Tests.EditMode{
             return w;
         }
 
+        /// <summary>Caves without the aquifer (§10.8), so every carved voxel keeps the cave pass's class.</summary>
+        private WorldGenConfig WithoutAquifers(){
+            WorldGenConfig w = _worldGen;
+            w.Caves.Aquifers = false;
+            return w;
+        }
+
         private static int Index(int x, int y, int z){
             return (x * Size + z) * Height + y;
         }
@@ -73,7 +80,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Every voxel of the chunk carved exactly where the full lattice says (W2-DEN-03): terrain of the uncarved
-        ///     chunk, above y 2, below the water margin and with cave density ≤ 0, lava at y ≤ LavaLevel, everything else
+        ///     chunk, above y 2 and with cave density ≤ 0, lava at y ≤ LavaLevel, everything else
         ///     unchanged. The full lattice computes every corner and every voxel, so the interval skip of the cave pass
         ///     (AD-57) must drop only blocks that carve nothing.
         /// </summary>
@@ -115,22 +122,21 @@ namespace Engine.Tests.EditMode{
 
         private void AssertExact(CompiledNoiseGraph graph, int2 origin, bool requireCaves = true){
             using DensityProbeResult plain = DensityProbe.Run(graph, WithoutCaves(), origin, DensityChunk.PassTerrain);
-            using DensityProbeResult carved = DensityProbe.Run(graph, _worldGen, origin, DensityChunk.PassTerrain);
+            using DensityProbeResult carved = DensityProbe.Run(graph, WithoutAquifers(), origin, DensityChunk.PassTerrain);
             using GraphRegionResult full = GraphEvaluator.EvaluateRegion(graph, _worldGen.Seed, origin, new int2(Size, Size), true, false, true);
             int output = graph.Output(GraphOutputs.CaveDensity).VoxelOutput;
             Assert.GreaterOrEqual(output, 0, "cave_density is a voxel output");
-            int waterLevel = math.clamp(_worldGen.WaterLevel, 0, Height), margin = _worldGen.CaveWaterMargin, lavaLevel = _worldGen.Caves.LavaLevel;
+            int lavaLevel = _worldGen.Caves.LavaLevel;
             long carvedVoxels = 0;
             for (int x = 0; x < Size; x++)
             for (int z = 0; z < Size; z++){
                 int top = plain.Heightmap[x * Size + z];
                 Assert.AreEqual(top, carved.Heightmap[x * Size + z], "the heightmap is taken before the carve");
-                int keepFrom = margin > 0 && top < waterLevel - 1 ? top - margin + 1 : Height;
                 for (int y = 0; y < Height; y++){
                     byte before = plain.Solid[Index(x, y, z)];
                     Assert.LessOrEqual(before, 1, "without caves nothing is carved");
                     float d = full.Voxel(output, x, y, z);
-                    bool carve = before == 1 && y > CavePass.FloorY && y < keepFrom && d <= 0f;
+                    bool carve = before == 1 && y > CavePass.FloorY && d <= 0f;
                     byte expected = carve ? (byte)(y <= lavaLevel ? 3 : 2) : before;
                     byte actual = carved.Solid[Index(x, y, z)];
                     if (actual != expected)
@@ -151,9 +157,10 @@ namespace Engine.Tests.EditMode{
         #region Rules
 
         /// <summary>
-        ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes (W2-FLD-02), nothing is
-        ///     carved at y ≤ 2 (W2-CAV-01), every carved voxel at y ≤ LavaLevel (10, DEC-288) is lava, lava lies nowhere else and carved
-        ///     voxels above it are air, so no pocket remains (W2-FLD-03), y 0 is bedrock (W2-CAV-06), and the chunks hold caves and lava.
+        ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes, nothing is
+        ///     carved at y ≤ 2, every carved voxel at y ≤ LavaLevel (10) is lava, lava above it only in an
+        ///     aquifer (§10.8) and carved voxels above it air or the aquifer's water, so no pocket remains, y 0 is
+        ///     bedrock, and the chunks hold caves and lava.
         /// </summary>
         [Test]
         public void Caves_KeepTheFluidAndBedrockRules(){
@@ -178,20 +185,23 @@ namespace Engine.Tests.EditMode{
                         if (before == water || (ice != 0 && before == ice)) Assert.AreEqual(before, after, $"{where} y {y}: water is never carved");
                         if (after == lava){
                             lavaVoxels++;
-                            Assert.LessOrEqual(y, lavaLevel, $"{where}: lava at y {y}");
+                            if (y > lavaLevel) Assert.AreEqual(3, cls, $"{where}: lava at y {y} outside an aquifer");
                         }
 
                         if (cls < 2) continue;
                         carvedVoxels++;
                         Assert.Greater(y, CavePass.FloorY, $"{where}: carved at y {y}");
                         if (cls == CavePass.Flooded){
-                            // The sea rule (§9.1): flooded voxels are water, below the water level and above the lava; water next to lava
-                            // is obsidian (section 10.4).
+                            // The aquifer (§10.8): flooded voxels are water above the lava; water next to lava is obsidian (section 10.4).
                             flooded++;
                             if (after != _worldGen.Caves.ObsidianVoxel)
                                 Assert.AreEqual(water, after, $"{where} y {y}: a flooded voxel is water, not {_ids.Name(after)}");
-                            Assert.Less(y, _worldGen.WaterLevel, $"{where}: flooded at y {y}");
                             Assert.Greater(y, lavaLevel, $"{where}: flooded at y {y}");
+                            continue;
+                        }
+
+                        if (cls == 3 && y > lavaLevel){
+                            Assert.AreEqual(lava, after, $"{where} y {y}: an aquifer lava voxel is lava, not {_ids.Name(after)}");
                             continue;
                         }
 
@@ -208,7 +218,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{carvedVoxels} carved voxels ({lavaVoxels} lava), {openings} columns open at their surface, {waterWalls} water voxels over carved air, {sideWalls} carved air voxels beside water, {flooded} flooded by the sea rule");
+            TestContext.WriteLine($"{carvedVoxels} carved voxels ({lavaVoxels} lava), {openings} columns open at their surface, {waterWalls} water voxels over carved air, {sideWalls} carved air voxels beside water, {flooded} flooded by the aquifer");
             Assert.Greater(carvedVoxels, 100000, "the chunks hold caves");
             Assert.Greater(lavaVoxels, 100, "the chunks hold lava");
             // Openings: with tunnels off only the rare entrances open halls to the sky; the cave report counts them per km².
@@ -450,22 +460,23 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     No lava voxel has water on one of its six sides inside a chunk: that water is obsidian, the lava stays (section 10.4).
-        ///     The shipped settings turn the sea rule off (DEC-328), so no water reaches the lava in the fixture chunks; a copy with
-        ///     the sea rule of DEC-272 (reach 4, barrier 4) floods caves down to the lava and keeps the obsidian path checked.
+        ///     A copy whose aquifers flood every cell that is not dry (threshold −1) floods caves down to the lava floor and
+        ///     holds lava aquifers next to water ones, so the obsidian path and the aquifer's lava-to-rock rule are checked.
+        ///     It also allows water at every level (the shipped settings keep water aquifers above level 30).
         /// </summary>
         [Test]
         public void Lava_NeverTouchesWater(){
             CaveConfig c = _worldGen.Caves;
             Assert.AreNotEqual(0, c.ObsidianVoxel, "the shipped settings turn water next to lava into obsidian");
-            WorldGenConfig seaRule = _worldGen;
-            seaRule.CaveSeaFloodReach = 4;
-            seaRule.CaveSeaBarrier = 4;
+            WorldGenConfig floodAll = _worldGen;
+            floodAll.Caves.AquiferFloodThreshold = -1f;
+            floodAll.Caves.AquiferWaterMinLevel = int.MinValue;
             CountLavaAndObsidian(_worldGen, out long lavaShipped, out _);
-            CountLavaAndObsidian(seaRule, out long lavaSea, out long obsidian);
-            TestContext.WriteLine($"shipped: {lavaShipped} lava voxels; sea rule on: {lavaSea} lava voxels, {obsidian} obsidian");
+            CountLavaAndObsidian(floodAll, out long lavaFlooded, out long obsidian);
+            TestContext.WriteLine($"shipped: {lavaShipped} lava voxels; every aquifer flooded: {lavaFlooded} lava voxels, {obsidian} obsidian");
             Assert.Greater(lavaShipped, 0);
-            Assert.Greater(lavaSea, 0);
-            Assert.Greater(obsidian, 0, "with the sea rule on the chunks hold a lava and water boundary");
+            Assert.Greater(lavaFlooded, 0);
+            Assert.Greater(obsidian, 0, "with every aquifer flooded the chunks hold a lava and water boundary");
         }
 
         private void CountLavaAndObsidian(WorldGenConfig worldGen, out long lavaVoxels, out long obsidian){
@@ -491,8 +502,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The chunk seams, which the in-chunk passes cannot see (PR #95 review): across the +x and +z border of every
-        ///     fixture chunk, no lava voxel has water or air beside it in the other chunk. Lava lies only at y ≤ LavaLevel and
-        ///     the sea rule floods only above it, so water meets lava inside one column (AD-56); a geode hollow on a chunk
+        ///     fixture chunk, no lava voxel has water or air beside it in the other chunk. The lava floor lies at y ≤ LavaLevel
+        ///     and the aquifer decides only above it, so water meets it inside one column; aquifer lava keeps rock
+        ///     beside water and air through its predicted neighbours (§10.8); a geode hollow on a chunk
         ///     edge at or below the lava level stays crystal (AD-58).
         /// </summary>
         [Test]
@@ -637,7 +649,7 @@ namespace Engine.Tests.EditMode{
             long inCube = 0;
             air = 0;
             foreach (int2 origin in AllChunks().Where((_, k) => k % 2 == 0)){
-                using DensityProbeResult carved = DensityProbe.Run(graph, _worldGen, origin, DensityChunk.PassTerrain);
+                using DensityProbeResult carved = DensityProbe.Run(graph, WithoutAquifers(), origin, DensityChunk.PassTerrain);
                 NativeArray<byte> s = carved.Solid;
                 bool Open(int x, int y, int z){
                     return x >= 0 && z >= 0 && x < Size && z < Size && y >= 0 && y < Height && s[Index(x, y, z)] >= 2;

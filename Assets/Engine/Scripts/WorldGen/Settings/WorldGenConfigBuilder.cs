@@ -94,9 +94,6 @@ namespace Engine.Scripts.WorldGen.Settings{
                 HeightSoftBand = settings.HeightSoftBand,
                 PeakWavelength = settings.PeakWavelength,
                 WaterLevel = settings.Generator == WorldGenerator.Density ? settings.WaterLevel : WorldGenSettings.LegacyWaterLevel,
-                CaveWaterMargin = math.max(0, settings.CaveWaterMargin),
-                CaveSeaFloodReach = SeaFloodReach(settings),
-                CaveSeaBarrier = math.clamp(settings.CaveSeaBarrier, 0, Density.DensityLayout.BiomePadding - math.max(0, SeaFloodReach(settings))),
                 WaterVoxel = Id(settings.WaterVoxel, voxelId),
                 IceVoxel = Id(settings.IceVoxel, voxelId),
                 EnableClimateOverrides = settings.EnableClimateOverrides,
@@ -193,12 +190,6 @@ namespace Engine.Scripts.WorldGen.Settings{
             return cfg;
         }
 
-        /// <summary>Voxel id of <paramref name="voxel" />; 0 without a voxel or an id table.</summary>
-        /// <summary>The sea rule's flood reach, clamped to the wet map (§9.1); −1 is off.</summary>
-        private static int SeaFloodReach(WorldGenSettings settings){
-            return math.clamp(settings.CaveSeaFloodReach, -1, Density.DensityLayout.BiomePadding);
-        }
-
         /// <summary>The first four preferred hosts of <paramref name="rule" /> (AD-70).</summary>
         private static VoxelIds4 PreferHosts(OreRule rule, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId){
             ushort[] ids = new ushort[4];
@@ -275,6 +266,12 @@ namespace Engine.Scripts.WorldGen.Settings{
                 LavaPocketEdgeRise = math.max(s.LavaPocketEdgeRise, 0f),
                 LavaPocketBandMin = math.max(s.LavaPocketBandMin, BottomLayer.Height),
                 LavaPocketBandMax = s.LavaPocketBandMax,
+                Aquifers = density && s.Aquifers,
+                AquiferFloodThreshold = s.AquiferFloodThreshold,
+                AquiferSeaReach = math.max(s.AquiferSeaReach, -1),
+                AquiferLavaMaxLevel = s.AquiferLavaMaxLevel,
+                AquiferLavaThreshold = math.max(s.AquiferLavaThreshold, 0f),
+                AquiferWaterMinLevel = s.AquiferWaterMinLevel,
                 BedrockVoxel = Id(s.BedrockVoxel, voxelId),
                 BedrockChance1 = math.saturate(s.BedrockChance1),
                 BedrockChance2 = math.saturate(s.BedrockChance2),

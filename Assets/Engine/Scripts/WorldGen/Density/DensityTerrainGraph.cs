@@ -81,6 +81,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The geology outputs' lattice slots (§10.11, P1g); <see cref="GeologySlots.None" /> when the graph lacks them.</summary>
         public GeologySlots Geology;
 
+        /// <summary>The aquifer outputs' lattice slots (§10.8); <see cref="AquiferSlots.None" /> when the graph lacks them.</summary>
+        public AquiferSlots Aquifer;
+
         public readonly bool HasCaves => CaveRegister >= 0;
 
         /// <summary>Lattice slot of climate parameter <paramref name="p" /> (0…4), −1 when the graph lacks it.</summary>
@@ -139,7 +142,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 CoverTerm = -1,
                 CoverFar = -1,
                 CoverInstruction = -1,
-                Geology = GeologySlots.Of(graph)
+                Geology = GeologySlots.Of(graph),
+                Aquifer = AquiferSlots.Of(graph)
             };
             return Caves(graph, ref terrain, out error);
         }
