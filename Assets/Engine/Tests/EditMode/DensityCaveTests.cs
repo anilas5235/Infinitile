@@ -342,7 +342,7 @@ namespace Engine.Tests.EditMode{
         ///     The large ore veins (section 10.5): against the same chunks without them, every changed voxel was rock and is
         ///     the ore, deep ore, raw block or filler of a vein type, within that type's y range; both toggle sides' types
         ///     appear, and ore stays the smaller part of a vein (richness 10 to 30 percent of the filled voxels, the third
-        ///     type its own).
+        ///     type its own), and each type's raw block replaces about its share of the ore.
         /// </summary>
         [Test]
         public void LargeVeins_FillRockWithTheirTypes(){
@@ -354,8 +354,9 @@ namespace Engine.Tests.EditMode{
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.LargeVeins = true;
-            long positiveOre = 0, positiveFill = 0, negativeOre = 0, negativeFill = 0, thirdOre = 0, thirdFill = 0;
+            long positiveOre = 0, positiveFill = 0, negativeOre = 0, negativeFill = 0, thirdOre = 0, thirdFill = 0, raw = 0;
             LargeVeinDef third = c.VeinThird;
+            Dictionary<ushort, string> rawSpots = new();
             try{
                 foreach (int2 origin in AllChunks()){
                     using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
@@ -369,6 +370,11 @@ namespace Engine.Tests.EditMode{
                         bool inPositive = y >= c.VeinPositive.MinY && y <= c.VeinPositive.MaxY;
                         bool inNegative = y >= c.VeinNegative.MinY && y <= c.VeinNegative.MaxY;
                         bool inThird = third.Active && y >= third.MinY && y <= third.MaxY;
+                        if (after != 0 && (after == c.VeinPositive.Raw || after == c.VeinNegative.Raw || after == third.Raw)){
+                            raw++;
+                            int column = i / Height;
+                            rawSpots.TryAdd(after, $"{_ids.Name(after)} at ({origin.x + column / Size}, {y}, {origin.y + column % Size})");
+                        }
                         if (inThird && (after == third.Ore || after == third.DeepOre || (after == third.Raw && after != 0))) thirdOre++;
                         else if (inThird && after == third.Filler) thirdFill++;
                         else if (inPositive && (after == c.VeinPositive.Ore || after == c.VeinPositive.DeepOre || (after == c.VeinPositive.Raw && after != 0))) positiveOre++;
@@ -384,13 +390,18 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"positive: {positiveOre} ore, {positiveFill} filler; negative: {negativeOre} ore, {negativeFill} filler; " +
-                                  $"third: {thirdOre} ore, {thirdFill} filler");
+                                  $"third: {thirdOre} ore, {thirdFill} filler; raw blocks: {raw}; " +
+                                  string.Join(", ", rawSpots.Values));
             Assert.Greater(positiveOre, 0, "the positive vein type places ore");
             Assert.Greater(negativeOre, 0, "the negative vein type places ore");
             Assert.Less(positiveOre, positiveFill, "ore is the smaller part of a vein");
             Assert.Less(negativeOre, negativeFill, "ore is the smaller part of a vein");
             if (third.Active && thirdFill > 0)
                 Assert.LessOrEqual(thirdOre, (long)math.ceil(thirdFill * third.Richness.y * 1.5f), "the third type keeps to its own richness");
+            if (c.VeinPositive.Raw == 0 || c.VeinNegative.Raw == 0) return;
+            double expected = (positiveOre + negativeOre + thirdOre) * c.VeinRawChance;
+            Assert.Greater(raw, (long)(expected * .5), "raw blocks replace about their share of the ore");
+            Assert.Less(raw, (long)math.ceil(expected * 2), "raw blocks replace about their share of the ore");
         }
 
         /// <summary>
@@ -412,7 +423,8 @@ namespace Engine.Tests.EditMode{
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.LargeVeins = true;
-            long ore = 0, filler = 0, outside = 0;
+            long ore = 0, filler = 0, outside = 0, raw = 0;
+            string rawSpot = "none";
             List<string> failures = new();
             try{
                 foreach (int2 centre in new[]{ shield, new int2(760, -138), new int2(-662, 738) }){
@@ -432,6 +444,8 @@ namespace Engine.Tests.EditMode{
                                 if (!isOre && after != third.Filler) continue;
                                 if (isOre) ore++;
                                 else filler++;
+                                if (third.Raw != 0 && after == third.Raw && raw++ == 0)
+                                    rawSpot = $"{_ids.Name(after)} at ({origin.x + col / Size}, {y}, {origin.y + col % Size})";
                                 if (presence > 0f) continue;
                                 outside++;
                                 if (failures.Count < 10) failures.Add($"chunk {origin} column {col} y {y}: {_ids.Name(after)} outside its biomes and provinces");
@@ -444,7 +458,7 @@ namespace Engine.Tests.EditMode{
                 without.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"third vein around the shield {shield} and two hill spots: {ore} ore, {filler} filler, {outside} outside");
+            TestContext.WriteLine($"third vein around the shield {shield} and two hill spots: {ore} ore ({raw} raw, first {rawSpot}), {filler} filler, {outside} outside");
             Assert.IsEmpty(failures, $"{outside} voxels outside:\n" + string.Join("\n", failures));
             Assert.Greater(filler, 0, "the windows hold the third vein type");
             Assert.Less(ore, filler, "ore is the smaller part of a vein");

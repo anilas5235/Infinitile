@@ -790,7 +790,7 @@ MonoBehaviour:
       Filler: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
       MinY: 64
       MaxY: 114
-      Raw: {fileID: 0}
+      Raw: {fileID: 11400000, guid: eb07e2627f41448fac317cd38c476fdb, type: 2}
       Richness: {x: 0, y: 0}
       Biomes: []
       Provinces: 0
@@ -800,7 +800,7 @@ MonoBehaviour:
       Filler: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
       MinY: 4
       MaxY: 56
-      Raw: {fileID: 0}
+      Raw: {fileID: 11400000, guid: b18d58bdb3fd4b43a2562a65f0e1dbe2, type: 2}
       Richness: {x: 0, y: 0}
       Biomes: []
       Provinces: 0
@@ -810,7 +810,7 @@ MonoBehaviour:
       Filler: {fileID: 11400000, guid: ef8264426734420ebbb53acca6bf38b1, type: 2}
       MinY: 130
       MaxY: 220
-      Raw: {fileID: 0}
+      Raw: {fileID: 11400000, guid: 9f09e31fe3d247de90ac8f1121fd1449, type: 2}
       Richness: {x: 0.03, y: 0.08}
       Biomes:
       - {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
