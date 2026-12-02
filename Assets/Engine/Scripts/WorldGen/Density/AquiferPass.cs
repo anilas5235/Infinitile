@@ -36,7 +36,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         <item>
     ///             A voxel's substance: the nearest centre c1 of its block's window (2 × 4 × 2 cells, AD-75) gives air,
     ///             water or lava at its y; the voxel is a barrier (rock) where a cell k of another substance has its
-    ///             bisector with c1 closer than b / 4, b = 4…6 from the barrier noise: walls b / 2 = 2…3 thick (DEC-426). The
+    ///             bisector with c1 closer than b / 4, b = 2…4 from the barrier noise: walls b / 2 = 1…2 thick (DEC-426, DEC-430). The
     ///             substance is a pure function of the position (<see cref="Block" />, AD-76), so every chunk agrees on it.
     ///         </item>
     ///         <item>
@@ -58,10 +58,10 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The barrier width b (half-thickness b / 4 per side): <see cref="BarrierBase" /> + <see cref="BarrierScale" /> ·
-        ///     the mean barrier noise, clamped to <see cref="BarrierMin" /> … <see cref="BarrierMax" />, so walls are 2…3
-        ///     thick (DEC-426).
+        ///     the mean barrier noise, clamped to <see cref="BarrierMin" /> … <see cref="BarrierMax" />, so walls are 1…2
+        ///     thick (DEC-426, DEC-430).
         /// </summary>
-        public const int BarrierMin = 4, BarrierMax = 6, BarrierBase = 5, BarrierScale = 2;
+        public const int BarrierMin = 2, BarrierMax = 4, BarrierBase = 3, BarrierScale = 2;
 
         /// <summary>A cell whose centre lies above its local surface − this is dry.</summary>
         public const int DryDepth = 8;
@@ -522,7 +522,7 @@ namespace Engine.Scripts.WorldGen.Density{
             return new int2(math.csum(math.min(a, c)) + k, math.csum(math.max(a, c)) + k);
         }
 
-        /// <summary>The barrier width b between cells a and c (symmetric): base + scale · their mean barrier noise, clamped (DEC-426).</summary>
+        /// <summary>The barrier width b between cells a and c (symmetric): base + scale · their mean barrier noise, clamped (DEC-426, DEC-430).</summary>
         private static int Width(ref DensityChunkBuffers b, int a, int c){
             float noise = 0.5f * (b.AquiferBarrierNoise[a] + b.AquiferBarrierNoise[c]);
             return math.clamp((int)math.round(BarrierBase + BarrierScale * noise), BarrierMin, BarrierMax);

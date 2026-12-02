@@ -212,9 +212,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                  "Needs the graph's aquifer outputs.")]
         public bool Aquifers = true;
 
-        [Tooltip("An aquifer cell deeper than 8 under its surface floods when its floodedness noise (−1…1) lies above this (DEC-336; 0.5 since DEC-425).")]
+        [Tooltip("An aquifer cell deeper than 8 under its surface floods when its floodedness noise (−1…1) lies above this (DEC-336; 0.55 since DEC-429).")]
         [Range(-1f, 1f)]
-        public float AquiferFloodThreshold = .5f;
+        public float AquiferFloodThreshold = .55f;
 
         [Tooltip("A cell is a sea cell (water up to the sea level) when one of its 5 surface samples lies under the sea and the cell's " +
                  "top lies at most this many blocks under that sample (DEC-335); −1 turns sea cells off.")]
