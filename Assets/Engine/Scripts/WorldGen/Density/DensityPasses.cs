@@ -69,8 +69,8 @@ namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     Scratch of the density passes for one chunk, allocated once per chunk (W2-ARC-03) and reused by every
     ///     pass. <see cref="Solid" /> is [x][z][y] (y contiguous, as the chunk's voxel buffer): 0 open (water or air),
-    ///     1 terrain, and after the cave pass 2 carved air, 3 carved lava, after the sea rule 4 flooded (water,
-    ///     <see cref="CavePass" />); non-zero is
+    ///     1 terrain, and after the cave pass 2 carved air, 3 carved lava, after the aquifer 4 flooded (water,
+    ///     <see cref="AquiferPass" />); non-zero is
     ///     where the terrain density is above 0.
     /// </summary>
     public unsafe struct DensityChunkBuffers : IDisposable{
@@ -147,6 +147,25 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The blocks of one interval run (lane → block).</summary>
         public int* CaveLanes;
+
+        /// <summary>[cell column][block]: 1 where the cave pass carved air (<see cref="CavePass" />), the aquifer's work list.</summary>
+        public byte* CarvedBlocks;
+
+        /// <summary>
+        ///     The aquifer (<see cref="AquiferPass" />): its cell table (centre and kind, level, barrier noise), the substance
+        ///     masks of the blocks around the chunk with their done flags, and the halo's open blocks, done flags, terrain
+        ///     masks and corners.
+        /// </summary>
+        public int4* AquiferCells;
+
+        public int* AquiferLevels;
+        public float* AquiferBarrierNoise;
+        public ulong* AquiferMasks;
+        public byte* AquiferBlockDone;
+        public int* HaloFirst, HaloLast;
+        public byte* HaloDone;
+        public ulong* HaloMasks;
+        public float* HaloCorners;
 
         /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
@@ -231,6 +250,17 @@ namespace Engine.Scripts.WorldGen.Density{
                 IntervalHi = Floats(GraphInterpreter.RegisterFloats, allocator),
                 Watched = Floats((DensityTerrainGraph.MaxTerms + 2) * GraphLimits.MaxLanes, allocator),
                 CaveLanes = Ints(GraphLimits.MaxLanes, allocator),
+                CarvedBlocks = (byte*)UnsafeUtility.Malloc(cellColumns * DensityLayout.BlocksPerColumn, 64, allocator),
+                AquiferCells = (int4*)UnsafeUtility.Malloc(AquiferPass.TableCells * sizeof(int4), 64, allocator),
+                AquiferLevels = Ints(AquiferPass.TableCells, allocator),
+                AquiferBarrierNoise = Floats(AquiferPass.TableCells, allocator),
+                AquiferMasks = (ulong*)UnsafeUtility.Malloc(AquiferPass.RegionBlocks * AquiferPass.MaskWords * sizeof(ulong), 64, allocator),
+                AquiferBlockDone = (byte*)UnsafeUtility.Malloc(AquiferPass.RegionBlocks, 64, allocator),
+                HaloFirst = Ints(AquiferPass.HaloColumns, allocator),
+                HaloLast = Ints(AquiferPass.HaloColumns, allocator),
+                HaloDone = (byte*)UnsafeUtility.Malloc(AquiferPass.HaloBlocks, 64, allocator),
+                HaloMasks = (ulong*)UnsafeUtility.Malloc(AquiferPass.HaloBlocks * 2 * sizeof(ulong), 64, allocator),
+                HaloCorners = Floats(4 * DensityLayout.MaxLayers, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
@@ -301,6 +331,17 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(IntervalHi, _allocator);
             UnsafeUtility.Free(Watched, _allocator);
             UnsafeUtility.Free(CaveLanes, _allocator);
+            UnsafeUtility.Free(CarvedBlocks, _allocator);
+            UnsafeUtility.Free(AquiferCells, _allocator);
+            UnsafeUtility.Free(AquiferLevels, _allocator);
+            UnsafeUtility.Free(AquiferBarrierNoise, _allocator);
+            UnsafeUtility.Free(AquiferMasks, _allocator);
+            UnsafeUtility.Free(AquiferBlockDone, _allocator);
+            UnsafeUtility.Free(HaloFirst, _allocator);
+            UnsafeUtility.Free(HaloLast, _allocator);
+            UnsafeUtility.Free(HaloDone, _allocator);
+            UnsafeUtility.Free(HaloMasks, _allocator);
+            UnsafeUtility.Free(HaloCorners, _allocator);
             UnsafeUtility.Free(Province, _allocator);
             UnsafeUtility.Free(ProvinceWeights, _allocator);
             UnsafeUtility.Free(FaultSide, _allocator);
@@ -410,10 +451,7 @@ namespace Engine.Scripts.WorldGen.Density{
             const int cells = DensityLayout.CellColumns;
             const int size = DensityLayout.LatticeSize;
             const int offset = DensityLayout.ChunkLatticeOffset;
-            int h = terrain.CellHeight;
-            int layers = terrain.Layers;
-            int perBlock = DensityLayout.BlockHeight / h;
-            float* surface = b.Lattice + terrain.PreliminarySurface * size * size;
+            int perBlock = DensityLayout.BlockHeight / terrain.CellHeight;
             // The generation top (top_slide_end, AD-45): blocks that start above it stay air by range, so the world above
             // it costs no corners (with the top at 255 the open blocks are exactly those of the 256-high world).
             int topBlock = math.min(DensityLayout.BlocksPerColumn - 1, (int)math.floor(terrain.SlideEnd / DensityLayout.BlockHeight));
@@ -424,14 +462,11 @@ namespace Engine.Scripts.WorldGen.Density{
             // starts at the slide at the latest.
             for (int cz = 0; cz < corners; cz++)
             for (int cx = 0; cx < corners; cx++){
-                int l = (offset + cz) * size + offset + cx;
-                float p = surface[l];
-                float low = p - b.DeltaDown[l], high = p + b.DeltaUp[l];
-                if (high >= terrain.SlideStart) low = math.min(low, terrain.SlideStart);
                 int c = cz * corners + cx;
-                b.OwnLow[c] = (int)math.clamp(math.ceil(low / h) - 1f, 0f, layers);
-                b.OwnHigh[c] = (int)math.clamp(math.floor(high / h) + 1f, -1f, layers - 1);
-                b.NeedLow[c] = layers;
+                int2 own = OwnRange(terrain, ref b, (offset + cz) * size + offset + cx);
+                b.OwnLow[c] = own.x;
+                b.OwnHigh[c] = own.y;
+                b.NeedLow[c] = terrain.Layers;
                 b.NeedHigh[c] = -1;
             }
 
@@ -459,6 +494,20 @@ namespace Engine.Scripts.WorldGen.Density{
 
             RunCorners(programs, terrain, code, seed, chunk, ref b, ref counters);
             Classify(terrain, ref b, ref counters);
+        }
+
+        /// <summary>
+        ///     The own corner-layer range (§5.4) of the corner column at lattice index <paramref name="l" />: (low, high). Shared
+        ///     with the aquifer's halo (<see cref="AquiferPass" />), so a neighbour chunk's ranges come out bit for bit.
+        /// </summary>
+        internal static int2 OwnRange(in DensityTerrainGraph terrain, ref DensityChunkBuffers b, int l){
+            const int size = DensityLayout.LatticeSize;
+            int h = terrain.CellHeight;
+            int layers = terrain.Layers;
+            float p = b.Lattice[terrain.PreliminarySurface * size * size + l];
+            float low = p - b.DeltaDown[l], high = p + b.DeltaUp[l];
+            if (high >= terrain.SlideStart) low = math.min(low, terrain.SlideStart);
+            return new int2((int)math.clamp(math.ceil(low / h) - 1f, 0f, layers), (int)math.clamp(math.floor(high / h) + 1f, -1f, layers - 1));
         }
 
         private static void Need(ref DensityChunkBuffers b, int c, int lo, int hi){
@@ -621,12 +670,12 @@ namespace Engine.Scripts.WorldGen.Density{
             counters.Chunks++;
         }
 
-        private static int FloorDiv(int a, int b){
+        internal static int FloorDiv(int a, int b){
             int q = a / b;
             return q * b > a ? q - 1 : q;
         }
 
-        private static int CeilDiv(int a, int b){
+        internal static int CeilDiv(int a, int b){
             return -FloorDiv(-a, b);
         }
     }

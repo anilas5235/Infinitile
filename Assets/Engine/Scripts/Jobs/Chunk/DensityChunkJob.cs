@@ -244,16 +244,15 @@ namespace Engine.Scripts.Jobs.Chunk{
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
-            if (worldGen.Caves.Enabled)
-                CavePass.Run(programs, terrain, code, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), worldGen.CaveWaterMargin,
-                    worldGen.Caves.LavaLevel, ref b, ref counters);
+            if (worldGen.Caves.Enabled){
+                CavePass.Run(programs, terrain, code, worldGen.Seed, origin, worldGen.Caves.LavaLevel, ref b, ref counters);
+                // P4c/P4d (§10.8): the aquifer state of the carved air and the seal.
+                AquiferPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
+            }
+
             bool layout = worldGen.Layout.HasBoxes;
             if (passes < PassBiomes) return ChunkHeight;
             if (layout) BiomePasses.Biomes(programs, terrain, code, worldGen.Seed, origin, worldGen.Layout, worldGen.WaterLevel, ref b, ref counters);
-            // The sea rule needs the wet map of the biome pass (§9.1).
-            if (layout && worldGen.Caves.Enabled && terrain.HasCaves)
-                CavePass.SeaRule(ref b, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), worldGen.Caves.LavaLevel, worldGen.CaveSeaFloodReach,
-                    worldGen.CaveSeaBarrier, ref counters.Caves);
             if (passes < PassBlend) return ChunkHeight;
             if (layout){
                 DensityPasses.ColumnOutputs(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters.Graph);

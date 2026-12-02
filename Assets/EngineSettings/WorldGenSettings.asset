@@ -36,9 +36,6 @@ MonoBehaviour:
   HeightMax: 240
   HeightSoftBand: 32
   WaterLevel: 127
-  CaveWaterMargin: 0
-  CaveSeaFloodReach: -1
-  CaveSeaBarrier: 4
   WaterVoxel: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}
   OctaveWavelengths:
   - 512
@@ -239,6 +236,12 @@ MonoBehaviour:
     LavaPocketEdgeRise: 0.6
     LavaPocketBandMin: 3
     LavaPocketBandMax: 10
+    Aquifers: 1
+    AquiferFloodThreshold: 0.56
+    AquiferSeaReach: 12
+    AquiferLavaMaxLevel: 54
+    AquiferLavaThreshold: 0.3
+    AquiferWaterMinLevel: 30
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

@@ -14,8 +14,18 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Terrain voxels carved to air, and to lava.</summary>
         public long CarvedVoxels, LavaVoxels;
 
-        /// <summary>Carved voxels the sea rule flooded, and those it gave back to the rock (the barrier).</summary>
-        public long FloodedVoxels, SealedVoxels;
+        /// <summary>
+        ///     The aquifer (<see cref="AquiferPass" />): carved blocks it visited; blocks whose substance it computed, of
+        ///     them uniform and per voxel; halo blocks classified and their corners; cells of the cell table that are sea
+        ///     cells; carved blocks that stay air as a whole (no voxel decided one by one).
+        /// </summary>
+        public long AquiferBlocks, AquiferMaskBlocks, AquiferUniformBlocks, AquiferVoxelBlocks, HaloBlocks, HaloCorners, AquiferSeaCells, AquiferQuietBlocks;
+
+        /// <summary>
+        ///     Carved voxels the aquifer made water and lava, barrier rock, kept dry beside terrain air, lava
+        ///     made rock beside water, and the seal's rock.
+        /// </summary>
+        public long FloodedVoxels, AquiferLavaVoxels, BarrierVoxels, DriedVoxels, LavaSealedVoxels, SealedVoxels;
 
         public void Add(in CaveWorkCounters o){
             Blocks += o.Blocks;
@@ -25,19 +35,34 @@ namespace Engine.Scripts.WorldGen.Density{
             TerrainCorners += o.TerrainCorners;
             CarvedVoxels += o.CarvedVoxels;
             LavaVoxels += o.LavaVoxels;
+            AquiferBlocks += o.AquiferBlocks;
+            AquiferMaskBlocks += o.AquiferMaskBlocks;
+            AquiferUniformBlocks += o.AquiferUniformBlocks;
+            AquiferVoxelBlocks += o.AquiferVoxelBlocks;
+            HaloBlocks += o.HaloBlocks;
+            HaloCorners += o.HaloCorners;
+            AquiferSeaCells += o.AquiferSeaCells;
+            AquiferQuietBlocks += o.AquiferQuietBlocks;
             FloodedVoxels += o.FloodedVoxels;
+            AquiferLavaVoxels += o.AquiferLavaVoxels;
+            BarrierVoxels += o.BarrierVoxels;
+            DriedVoxels += o.DriedVoxels;
+            LavaSealedVoxels += o.LavaSealedVoxels;
             SealedVoxels += o.SealedVoxels;
         }
 
         public override string ToString(){
-            return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}), sea rule flooded {FloodedVoxels} sealed {SealedVoxels}";
+            return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}); " +
+                   $"aquifer: blocks {AquiferBlocks} (quiet {AquiferQuietBlocks}), substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, " +
+                   $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners, sea cells {AquiferSeaCells}; water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
+                   $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}";
         }
     }
 
     /// <summary>
     ///     P4's caves (§10): carves cave_density ≤ 0 out of the terrain the terrain pass classified, as
     ///     <see cref="DensityChunkBuffers.Solid" /> 2 (air) and 3 (lava at y ≤ the lava level), never at y ≤ 2 and never
-    ///     water (AD-03). Work is skipped block by block (AD-57): a first interval run of the voxel program per cell
+    ///     water; the aquifer (<see cref="AquiferPass" />) then decides the carved air above the lava level. Work is skipped block by block: a first interval run of the voxel program per cell
     ///     column (markers at their global bounds) drops the blocks no cave term can carve and names the markers each
     ///     remaining block needs; only those markers' corners are computed, in the blocks' layers; a second interval
     ///     run with the corner ranges drops more; the voxel program runs on the rest. A marker a block does not need
@@ -57,59 +82,13 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Caves never carve at or below this y (the bedrock layers, §10.1).</summary>
         public const int FloorY = 2;
 
-        /// <summary><see cref="DensityChunkBuffers.Solid" /> class of a carved voxel the sea rule flooded: water.</summary>
+        /// <summary><see cref="DensityChunkBuffers.Solid" /> class of a carved voxel the aquifer flooded: water (<see cref="AquiferPass" />).</summary>
         public const byte Flooded = 4;
 
-        /// <summary>
-        ///     The sea rule (§9.1, aquifer-lite; our water is static, so caves near the sea flood or stay sealed, never
-        ///     show water walls): below the water level and above the lava level, the carved air of a column at most
-        ///     <paramref name="floodReach" /> columns (Chebyshev) from a wet column (<see cref="DensityChunkBuffers.Wet" />,
-        ///     water at the top water layer) becomes <see cref="Flooded" />, that of the next <paramref name="barrier" />
-        ///     columns rock again, so a flooded cave and a dry one never touch. Runs after the biome passes (the wet map);
-        ///     flood reach + barrier ≤ <see cref="DensityLayout.BiomePadding" />. A negative flood reach turns it off.
-        /// </summary>
-        internal static void SeaRule(ref DensityChunkBuffers b, int waterLevel, int lavaLevel, int floodReach, int barrier, ref CaveWorkCounters counters){
-            if (floodReach < 0) return;
-            const int n = DensityLayout.ChunkSize, span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding, height = DensityLayout.Height;
-            int reach = math.min(floodReach + barrier, pad), far = reach + 1;
-            int rows = n + 2 * reach;
-            int yFrom = math.max(lavaLevel, FloorY) + 1, yTo = math.min(waterLevel, height);
-            if (yFrom >= yTo) return;
-
-            // Rows: per wet-map row z (chunk z − reach … chunk z + 31 + reach) and chunk x, the x distance to the nearest wet column.
-            byte* rowDistance = stackalloc byte[(n + 2 * pad) * n];
-            bool any = false;
-            for (int r = 0; r < rows; r++){
-                byte* wet = b.Wet + (r - reach + pad) * span + pad;
-                for (int x = 0; x < n; x++){
-                    int d = far;
-                    for (int dx = 0; dx <= reach && dx < d; dx++)
-                        if (wet[x - dx] != 0 || wet[x + dx] != 0) d = dx;
-                    rowDistance[r * n + x] = (byte)d;
-                    any |= d <= reach;
-                }
-            }
-
-            if (!any) return;
-            for (int x = 0; x < n; x++)
-            for (int z = 0; z < n; z++){
-                int d = far;
-                for (int dz = -reach; dz <= reach; dz++) d = math.min(d, math.max(math.abs(dz), rowDistance[(z + dz + reach) * n + x]));
-                if (d > reach) continue;
-                bool flood = d <= floodReach;
-                byte* column = b.Solid + (x * n + z) * height;
-                for (int y = yFrom; y < yTo; y++){
-                    if (column[y] != 2) continue;
-                    column[y] = flood ? Flooded : (byte)1;
-                    if (flood) counters.FloodedVoxels++;
-                    else counters.SealedVoxels++;
-                }
-            }
-        }
-
-        internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int waterLevel,
-            int waterMargin, int lavaLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+        internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int lavaLevel,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             if (!terrain.HasCaves) return;
+            UnsafeUtility.MemClear(b.CarvedBlocks, DensityLayout.CellColumns * DensityLayout.CellColumns * Blocks);
             const int cells = DensityLayout.CellColumns;
             const int corners = DensityLayout.CornerColumns;
             GraphData graph = terrain.Graph;
@@ -233,7 +212,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     if (output[i] <= 0f)
                         b.CaveLanes[kept++] = b.CaveLanes[i];
                 if (kept == 0) continue;
-                Voxels(programs, terrain, code, program, seed, chunk, cell, kept, waterLevel, waterMargin, lavaLevel, ref b, ref counters);
+                Voxels(programs, terrain, code, program, seed, chunk, cell, kept, lavaLevel, ref b, ref counters);
             }
         }
 
@@ -415,7 +394,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The voxel program on the kept blocks of one cell column, then the carving (§9.1).</summary>
         private static void Voxels<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in GraphProgram program, uint seed,
-            int2 chunk, int cell, int n, int waterLevel, int waterMargin, int lavaLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
+            int2 chunk, int cell, int n, int lavaLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
             const int cells = DensityLayout.CellColumns;
             const int corners = DensityLayout.CornerColumns;
@@ -432,14 +411,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 registers[2 * Lanes + lane] = chunk.y + bz * 4 + ((lane >> 2) & 3);
             }
 
-            // Columns in a cell with a water bed: the top waterMargin blocks of their terrain stay uncarved.
-            int* keepFrom = stackalloc int[16];
-            for (int vz = 0; vz < 4; vz++)
-            for (int vx = 0; vx < 4; vx++){
-                int top = b.Heightmap[(bx * 4 + vx) * DensityLayout.ChunkSize + bz * 4 + vz];
-                keepFrom[vz * 4 + vx] = waterMargin > 0 && top < waterLevel - 1 ? top - waterMargin + 1 : height;
-            }
-
+            byte* carved = b.CarvedBlocks + cell * Blocks;
             for (int i = 0; i < n; i++){
                 int k = b.CaveLanes[i];
                 int baseY = k * DensityLayout.BlockHeight;
@@ -478,19 +450,24 @@ namespace Engine.Scripts.WorldGen.Density{
                 counters.Caves.BlocksEvaluated++;
 
                 float* cave = registers + terrain.CaveRegister * Lanes;
+                bool any = false;
                 for (int vz = 0; vz < 4; vz++)
                 for (int vx = 0; vx < 4; vx++){
                     byte* column = b.Solid + ((bx * 4 + vx) * DensityLayout.ChunkSize + bz * 4 + vz) * height;
-                    int keep = keepFrom[vz * 4 + vx];
                     for (int ly = 0; ly < DensityLayout.BlockHeight; ly++){
                         int y = baseY + ly;
-                        if (y <= FloorY || y >= keep || column[y] != 1 || cave[ly * 16 + vz * 4 + vx] > 0f) continue;
+                        if (y <= FloorY || column[y] != 1 || cave[ly * 16 + vz * 4 + vx] > 0f) continue;
                         bool lava = y <= lavaLevel;
                         column[y] = lava ? (byte)3 : (byte)2;
                         if (lava) counters.Caves.LavaVoxels++;
-                        else counters.Caves.CarvedVoxels++;
+                        else{
+                            counters.Caves.CarvedVoxels++;
+                            any = true;
+                        }
                     }
                 }
+
+                if (any) carved[k] = 1;
             }
         }
     }

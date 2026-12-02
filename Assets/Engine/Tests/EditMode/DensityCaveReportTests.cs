@@ -253,7 +253,7 @@ namespace Engine.Tests.EditMode{
                     s.AppendLine("  largest: " + string.Join("; ", largest.Select((m, k) =>
                         $"{m.size} columns at tp {m.at.x:F0} {(tops[top.LatticeValue * largest.Length + k] + 30f):F0} {m.at.y:F0}")));
                 }
-                s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, flooded by the sea rule {totals[Flooded]} ({(totals[Flooded] / km2).ToString("F0", inv)} per km²)");
+                s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, flooded by the aquifer {totals[Flooded]} ({(totals[Flooded] / km2).ToString("F0", inv)} per km²)");
                 s.AppendLine($"Water walls: water voxels over carved air {totals[WaterWalls]} ({(totals[WaterWalls] / km2).ToString("F0", inv)} per km²), carved air beside water {totals[SideWaterWalls]} ({(totals[SideWaterWalls] / km2).ToString("F0", inv)} per km², chunk inside only)");
                 s.AppendLine($"Connectivity (W2-CAV-07, target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
                 s.AppendLine("Ore and deposit voxels per km²:");

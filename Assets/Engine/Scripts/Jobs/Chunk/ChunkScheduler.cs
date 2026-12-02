@@ -87,6 +87,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 _graph = CompileDensityGraph(out _terrain, out _generatedCode);
                 try{
                     CheckLayout(settings.WorldGen, config.WorldGen, _graph);
+                    if (config.WorldGen.Caves.Aquifers && !_terrain.Aquifer.IsCreated)
+                        UnityEngine.Debug.LogWarning("Aquifers are on, but the noise graph has no aquifer outputs (" +
+                                                     string.Join(", ", GraphOutputs.Aquifer) + "): caves get no aquifers and no seal.");
                     string featureError = Engine.Scripts.WorldGen.Geology.FeatureList.Bind(config.WorldGen.Features, _graph);
                     if (featureError != null) throw new InvalidOperationException("The feature rows have errors: " + featureError);
                     string strataError = Engine.Scripts.WorldGen.Geology.Strata.Bind(config.WorldGen.Strata, _graph);
