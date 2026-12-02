@@ -75,12 +75,14 @@ namespace Engine.Scripts.WorldGen.Density{
         public const int LevelStep = 40, LevelOffset = 20, SpreadRange = 10, LevelSnap = 5;
 
         /// <summary>
-        ///     The wall warp (DEC-431): the substance geometry (nearest centre and barrier) is read at p + warp(p), a
-        ///     smoothed integer value noise on a lattice of <see cref="WarpSpacing" /> blocks, at most
-        ///     <see cref="WarpAmplitude" /> blocks per axis, so walls bend instead of lying on the flat bisector. The
+        ///     The wall warp (DEC-431, DEC-433): the substance geometry (nearest centre and barrier) is read at p + warp(p),
+        ///     so walls bend instead of lying on the flat bisector. Two octaves of smoothed integer value noise: a bend of
+        ///     up to <see cref="WarpBend" /> blocks on a lattice of <see cref="WarpSpacing" /> whose values are mostly near
+        ///     the extremes, plus a wiggle of up to <see cref="WarpWiggle" /> on a lattice of <see cref="WiggleSpacing" />.
+        ///     Together at most <see cref="WarpAmplitude" /> blocks per axis, the most the 2 × 2 cell window allows. The
         ///     levels stay at the true y. Exact integer math, so the job and the managed reference agree bit for bit.
         /// </summary>
-        public const int WarpSpacing = 16, WarpAmplitude = 4;
+        public const int WarpSpacing = 16, WarpBend = 3, WiggleSpacing = 8, WarpWiggle = 1, WarpAmplitude = WarpBend + WarpWiggle;
 
         /// <summary>The warp's unit: 1 / 64 block.</summary>
         public const int WarpUnit = 64;
@@ -584,29 +586,45 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     The warp at a block corner (x, z multiples of 4, y of 8): value noise on a lattice of
-        ///     <see cref="WarpSpacing" />, hashed values −255…255 per axis, smoothstep weights in 1 / 64, scaled to at most
-        ///     <see cref="WarpAmplitude" /> blocks.
+        ///     The warp at a block corner (x, z multiples of 4, y of 8), in 1 / <see cref="WarpUnit" /> blocks: the bend
+        ///     octave plus the wiggle octave (DEC-433).
         /// </summary>
         public static int3 Corner(int3 p, uint seed){
-            int3 g = new(FloorDiv(p.x, WarpSpacing), FloorDiv(p.y, WarpSpacing), FloorDiv(p.z, WarpSpacing));
-            int3 t = p - g * WarpSpacing;
-            int sx = Smooth(t.x), sy = Smooth(t.y), sz = Smooth(t.z);
+            return Octave(p, WarpSpacing, seed ^ 0x5F3759DFu, WarpBend, true) + Octave(p, WiggleSpacing, seed ^ 0x2545F491u, WarpWiggle, false);
+        }
+
+        /// <summary>
+        ///     One octave of value noise on a lattice of <paramref name="spacing" /> (16 or 8): hashed values per axis,
+        ///     either −255…255 or, when <paramref name="extreme" />, ±192…255 with a random sign so most places bend near
+        ///     the full amount; smoothstep weights in 1 / 64; scaled to at most <paramref name="amplitude" /> blocks.
+        /// </summary>
+        private static int3 Octave(int3 p, int spacing, uint salt, int amplitude, bool extreme){
+            int3 g = new(FloorDiv(p.x, spacing), FloorDiv(p.y, spacing), FloorDiv(p.z, spacing));
+            int3 t = p - g * spacing;
+            int sx = Smooth(t.x, spacing), sy = Smooth(t.y, spacing), sz = Smooth(t.z, spacing);
             int3 n = int3.zero;
             for (int c = 0; c < 8; c++){
                 int dx = c & 1, dy = (c >> 1) & 1, dz = c >> 2;
                 int w = (dx == 0 ? 64 - sx : sx) * (dy == 0 ? 64 - sy : sy) * (dz == 0 ? 64 - sz : sz);
-                uint h = math.hash(new int4(g.x + dx, g.y + dy, g.z + dz, (int)(seed ^ 0x5F3759DFu)));
-                int3 v = 2 * new int3((int)(h & 255u), (int)((h >> 8) & 255u), (int)((h >> 16) & 255u)) - 255;
+                uint h = math.hash(new int4(g.x + dx, g.y + dy, g.z + dz, (int)salt));
+                int3 v = new((int)(h & 255u), (int)((h >> 8) & 255u), (int)((h >> 16) & 255u));
+                if (extreme){
+                    int3 sign = new int3((int)((h >> 24) & 1u), (int)((h >> 25) & 1u), (int)((h >> 26) & 1u)) * 2 - 1;
+                    v = sign * (192 + (v & 63));
+                }
+                else v = 2 * v - 255;
+
                 n += v * w;
             }
 
-            const long scale = WarpAmplitude * WarpUnit, range = 255L * 64 * 64 * 64;
+            long scale = amplitude * WarpUnit;
+            const long range = 255L * 64 * 64 * 64;
             return new int3(FloorDiv(n.x * scale, range), FloorDiv(n.y * scale, range), FloorDiv(n.z * scale, range));
         }
 
-        /// <summary>Smoothstep 3t² − 2t³ in 1 / 64 at t = <paramref name="offset" /> / <see cref="WarpSpacing" />, offset a multiple of 4.</summary>
-        private static int Smooth(int offset){
+        /// <summary>Smoothstep 3t² − 2t³ in 1 / 64 at t = <paramref name="offset" /> / <paramref name="spacing" />, offset a multiple of 4.</summary>
+        private static int Smooth(int offset, int spacing){
+            if (spacing == WiggleSpacing) return offset == 0 ? 0 : 32;
             return (offset >> 2) switch{ 0 => 0, 1 => 10, 2 => 32, _ => 54 };
         }
 
