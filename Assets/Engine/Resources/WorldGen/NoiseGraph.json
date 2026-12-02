@@ -240,17 +240,9 @@
       "op": "mul"
     },
     "cave_rock_depth_sea": {
-      "a": {
-        "a": "cave_rock_depth",
-        "b": {
-          "a": 1,
-          "b": "cave_sea",
-          "op": "add"
-        },
-        "op": "mul"
-      },
+      "a": "cave_rock_depth",
       "b": {
-        "a": 2,
+        "a": 18,
         "b": "cave_sea",
         "op": "mul"
       },
