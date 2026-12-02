@@ -113,7 +113,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(0f, .4f)]
         public float Drift;
 
-        [Tooltip("The wall dips inward by up to this share between one or two bulges (lobes) per body, which turn with height. 0: a round outline.")]
+        [Tooltip("The wall dips inward by up to this share between one to three bulges (lobes) per body, which turn with height. 0: a round outline.")]
         [Range(0f, .5f)]
         public float Lobe;
 

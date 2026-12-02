@@ -604,7 +604,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     G4: the bodies at one column (<see cref="StrataBody" />), in pair order; returns the datum bend. At each height
         ///     the body's axis sits at the shape table's offset from the feature centre, and the wall lies at
         ///     (radius − halo) · (1 − drift) · (1 − wobble · noise) · lobe, where the noise blends two wobble noises by height
-        ///     and the lobe factor dips the wall between one or two bulges that turn with height. Axis offset plus wall stay
+        ///     and the lobe factor dips the wall between one to three bulges that turn with height. Axis offset plus wall stay
         ///     within radius − halo. A plug's top follows the column top at the feature's depth, a dome's top is a world y;
         ///     both sink by Drop · (d / wall)² towards the wall, and the taper narrows one end. The halo is the body grown by
         ///     its thickness, sideways and up (and down for a plug). Both keep under <paramref name="yMax" /> (the skin) and
@@ -628,7 +628,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (dist0 >= radius + halo) continue;
                 float level = math.lerp(d.TopMin, d.TopMax, (Hash.Mix(f.Hash ^ d.Salt) & 0xFFFFFF) * (1f / 16777216f));
                 bool plug = d.Shape == StrataBodyShape.Plug;
-                bool twoLobes = (Hash.Mix(f.Hash ^ d.Salt ^ 0x27D4EB2Fu) & 1) != 0;
+                uint lobes = 1u + Hash.Mix(f.Hash ^ d.Salt ^ 0x27D4EB2Fu) % 3u;
                 float baseTop = plug ? top - level : level, bottom = plug ? d.Bottom : 0f, span = baseTop - bottom;
                 int lo = math.max(0, plug ? (int)math.ceil(bottom - halo) : 0), hi = math.min(yMax, (int)math.floor(baseTop + halo));
                 float* table = shapes + p * ShapeSamples * ShapeValues;
@@ -644,7 +644,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     float lobe = 1f;
                     if (d.Lobe > 0f && dist > 0f){
                         float c = at.x / dist, sn = at.y / dist;
-                        float ck = twoLobes ? c * c - sn * sn : c, sk = twoLobes ? 2f * c * sn : sn;
+                        float ck = lobes == 1u ? c : lobes == 2u ? c * c - sn * sn : c * (4f * c * c - 3f),
+                            sk = lobes == 1u ? sn : lobes == 2u ? 2f * c * sn : sn * (3f - 4f * sn * sn);
                         lobe = 1f - d.Lobe * (.5f + .5f * (ck * math.lerp(e0[3], e1[3], u) - sk * math.lerp(e0[4], e1[4], u)));
                     }
 

@@ -1184,11 +1184,11 @@ MonoBehaviour:
       TopMin: 10
       TopMax: 30
       Drop: 6
-      Wobble: 0.45
+      Wobble: 0.5
       WobbleWavelength: 16
-      Drift: 0.15
-      Lobe: 0.3
-      ShapeWavelength: 48
+      Drift: 0.3
+      Lobe: 0.5
+      ShapeWavelength: 32
       Taper: 0.5
       Halo: {fileID: 0}
       HaloMin: 0
@@ -1204,11 +1204,11 @@ MonoBehaviour:
       TopMin: 120
       TopMax: 165
       Drop: 20
-      Wobble: 0.45
-      WobbleWavelength: 32
-      Drift: 0.2
-      Lobe: 0.3
-      ShapeWavelength: 96
+      Wobble: 0.5
+      WobbleWavelength: 24
+      Drift: 0.3
+      Lobe: 0.5
+      ShapeWavelength: 48
       Taper: 0.4
       Halo: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
       HaloMin: 3
