@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Engine.Scripts.Commands;
+using Engine.Scripts.Render;
 using Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -49,8 +50,9 @@ namespace UI{
             _conField.textSelection.selectAllOnMouseUp = false;
 
             _console ??= new CommandConsole(CommandRegistry.Default, () => Time.unscaledTime){
-                World = new VoxelWorldCommands()
+                World = new VoxelWorldCommands(), Storage = new ConsoleStore()
             };
+            _console.SetService<ICommandInventory>(this);
             _console.LinesChanged += OnConsoleLinesChanged;
 
             _conLog.Clear();
@@ -115,6 +117,11 @@ namespace UI{
                 if (_console.Player == null){
                     PlayerManager player = FindFirstObjectByType<PlayerManager>();
                     if (player) _console.Player = new PlayerCommands(player);
+                }
+
+                if (_console.GetService<ICommandClock>() == null){
+                    DayNightCycle cycle = FindFirstObjectByType<DayNightCycle>();
+                    if (cycle) _console.SetService<ICommandClock>(new DayNightClock(cycle));
                 }
 
                 _console.ResetCompletion();
@@ -245,7 +252,7 @@ namespace UI{
             Completion completion = active ?? _console.Suggest(text);
             int on = active != null ? _console.CompletionIndex : -1;
 
-            CommandLine line = CommandLine.Parse(text);
+            CommandLine line = CommandLine.ParseLast(text, out _); // the last command of a ";" chain
             bool usage = _console.Registry.TryGet(line.CommandName, out ConsoleCommand command);
             if (usage){
                 // the parameter being typed: the completion's, or, on the name, none

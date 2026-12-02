@@ -3,16 +3,19 @@ using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Noise;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
 namespace Engine.Scripts.Commands{
     /// <summary>
-    ///     <see cref="ICommandWorld" /> over the running <see cref="VoxelWorld" /> and the voxel registry: the base
-    ///     voxels by full id (turned variants are placed from their base), and <see cref="VoxelWorld.SetVoxel" />.
+    ///     The console's view of the running <see cref="VoxelWorld" /> and the voxel registry: the base voxels by full
+    ///     id (turned variants are placed from their base), reading and setting voxels, locating places, what the
+    ///     generator put in a column, and building the world again.
     /// </summary>
-    public sealed class VoxelWorldCommands : ICommandWorld, ICommandLocator{
+    public sealed class VoxelWorldCommands : ICommandWorld, ICommandLocator, ICommandWorldInfo, ICommandWorldControl{
         private int _indexedCount = -1;
         private VoxelNameIndex _voxels = new(System.Array.Empty<(ushort, string)>());
 
@@ -42,6 +45,23 @@ namespace Engine.Scripts.Commands{
             return world && world.SetVoxel(id, position);
         }
 
+        public bool TryGetVoxel(Vector3Int position, out ushort id){
+            id = 0;
+            VoxelWorld world = VoxelWorld.Instance;
+            return world && world.TryGetVoxel(new int3(position.x, position.y, position.z), out id);
+        }
+
+        public int SetVoxels(IReadOnlyList<VoxelWrite> writes){
+            VoxelWorld world = VoxelWorld.Instance;
+            if (!world || writes == null) return 0;
+            List<(int3, ushort)> cells = new(writes.Count);
+            foreach (VoxelWrite write in writes)
+                cells.Add((new int3(write.Position.x, write.Position.y, write.Position.z), write.Id));
+            return world.SetVoxels(cells);
+        }
+
+        // ── Locate ───────────────────────────────────────────────────────────
+
         public IReadOnlyList<string> LocateTargets{
             get{
                 VoxelWorld world = VoxelWorld.Instance;
@@ -55,6 +75,58 @@ namespace Engine.Scripts.Commands{
             position = default;
             error = "There is no world.";
             return false;
+        }
+
+        public bool Locate(string target, Vector3 from, int count, List<Vector3Int> into, out string error){
+            VoxelWorld world = VoxelWorld.Instance;
+            if (world) return world.TryLocate(target, from, count, into, out error);
+            error = "There is no world.";
+            return false;
+        }
+
+        // ── Info ─────────────────────────────────────────────────────────────
+
+        public int Seed{
+            get{
+                VoxelWorld world = VoxelWorld.Instance;
+                return world ? world.Settings.Seed : 0;
+            }
+        }
+
+        public bool TryGetColumn(int x, int z, out CommandColumnInfo info){
+            info = new CommandColumnInfo{ Top = -1 };
+            VoxelWorld world = VoxelWorld.Instance;
+            if (!world || !world.TrySampleColumn(x, z, out ColumnSample sample)) return false;
+            WorldFields f = sample.Fields;
+            info.Biome = world.BiomeName(sample.HardBiome);
+            info.Top = sample.ColumnHeight;
+            info.Climate = new[]{ f.T, f.F, f.C, f.E, f.W };
+            if (world.TryGetProvince(x, z, out string province)) info.Province = province;
+            return true;
+        }
+
+        // ── Control ──────────────────────────────────────────────────────────
+
+        public int DrawDistance{
+            get{
+                VoxelWorld world = VoxelWorld.Instance;
+                return world ? world.DrawDistance : 0;
+            }
+        }
+
+        public int MinDrawDistance => VoxelWorld.MinDrawDistance;
+        public int MaxDrawDistance => VoxelWorld.MaxDrawDistance;
+
+        public bool SetDrawDistance(int chunks){
+            VoxelWorld world = VoxelWorld.Instance;
+            return world && world.ChangeDrawDistance(chunks);
+        }
+
+        public bool Regenerate(){
+            VoxelWorld world = VoxelWorld.Instance;
+            if (!world) return false;
+            world.Regenerate();
+            return true;
         }
 
         private static IEnumerable<(ushort, string)> BaseVoxels(VoxelRegistry registry){

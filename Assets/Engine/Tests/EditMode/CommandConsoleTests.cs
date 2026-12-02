@@ -73,7 +73,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(registry.TryGet("Teleport", out ConsoleCommand teleport));
             Assert.AreSame(tp, teleport);
             Assert.IsFalse(registry.TryGet("fly", out _));
-            CollectionAssert.AreEqual(new[]{ "clear", "goto", "help", "locate", "setvoxel", "teleport" },
+            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "locate", "mark", "marks", "mode", "regen", "replace", "setvoxel", "speed", "teleport", "time", "undo", "unmark", "where" },
                 registry.Commands.Select(c => c.Name).ToArray());
         }
 
@@ -209,8 +209,8 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Complete_CommandNamesThenAliases(){
             CommandConsole console = NewConsole();
-            CollectionAssert.AreEqual(new[]{ "clear", "goto", "help", "locate", "setvoxel", "teleport" }, Items(console, ""));
-            CollectionAssert.AreEqual(new[]{ "teleport", "tp" }, Items(console, "/t"));
+            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "locate", "mark", "marks", "mode", "regen", "replace", "setvoxel", "speed", "teleport", "time", "undo", "unmark", "where" }, Items(console, ""));
+            CollectionAssert.AreEqual(new[]{ "teleport", "time", "tp" }, Items(console, "/t"));
             CollectionAssert.AreEqual(new[]{ "help" }, Items(console, "HE"));
             Assert.AreEqual(0, Items(console, "fly").Length);
         }
@@ -224,7 +224,7 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEqual(new[]{ "std:Sand", "std:Stone" }, Items(console, "setvoxel 0 0 0 std:s"));
             // by the name after the package
             CollectionAssert.AreEqual(new[]{ "mod:Stone", "std:Stone" }, Items(console, "setvoxel 0 0 0 sto"));
-            CollectionAssert.AreEqual(new[]{ "teleport", "tp" }, Items(console, "help t"));
+            CollectionAssert.AreEqual(new[]{ "teleport", "time", "tp" }, Items(console, "help t"));
             Assert.AreEqual(0, Items(console, "tp 1 2 3 ").Length, "nothing past the last parameter");
             Assert.AreEqual(0, Items(console, "fly ").Length, "nothing for an unknown command");
         }
@@ -339,11 +339,16 @@ namespace Engine.Tests.EditMode{
             CommandConsole console = NewConsole();
             console.Submit("help");
             string[] lines = console.Lines.Skip(1).Select(l => l.Text).ToArray();
-            Assert.AreEqual(6, lines.Length);
-            Assert.AreEqual("teleport <x> <y> <z>  ·  Moves the player to x y z.", lines[5]);
-            Assert.AreEqual("locate <target>  ·  Finds the nearest biome, river, frozen river or cave mouth, or the highest peak nearby.", lines[3]);
-            Assert.AreEqual("help [command]  ·  Lists the commands, or shows how to use one.", lines[2]);
-            Assert.AreEqual("goto <target>  ·  Teleports to the nearest biome, river, frozen river or cave mouth, or the highest peak nearby.", lines[1]);
+            Assert.AreEqual(console.Registry.Commands.Count, lines.Length, "one line per command");
+            CollectionAssert.Contains(lines, "teleport <x> <y> <z>  ·  Moves the player to x y z.");
+            CollectionAssert.Contains(lines,
+                "locate <target> [count]  ·  Finds the nearest biome, river, frozen river or cave mouth, or the highest peak nearby; a count lists more.");
+            CollectionAssert.Contains(lines, "help [command]  ·  Lists the commands, or shows how to use one.");
+            CollectionAssert.Contains(lines,
+                "goto <target>  ·  Teleports to a mark, or to the nearest biome, river, frozen river or cave mouth, or the highest peak nearby.");
+            CollectionAssert.Contains(lines, "fill <x1> <y1> <z1> <x2> <y2> <z2> <voxel>  ·  Fills the box between two corners with a voxel.");
+            CollectionAssert.Contains(lines, "time [hour|freeze|run]  ·  Shows or sets the time of day (e.g. 12 or 6:30), or freezes and runs the clock.");
+            Assert.AreEqual("back  ·  Returns to where you were before the last teleport.", lines[0]);
 
             console.Clear();
             console.Submit("help TP");
@@ -475,7 +480,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsNull(_player.Teleported);
             console.World = _world;
             Assert.IsFalse(console.Submit("goto Desert"));
-            Assert.AreEqual("This world cannot locate places.", LastLine(console));
+            Assert.AreEqual("This world cannot locate places, and there are no marks.", LastLine(console));
         }
 
         // ── Fakes ────────────────────────────────────────────────────────────
@@ -496,6 +501,21 @@ namespace Engine.Tests.EditMode{
                 Set[position] = id;
                 return true;
             }
+
+            public bool TryGetVoxel(Vector3Int position, out ushort id){
+                id = 0;
+                if (!IsLoaded(position)) return false;
+                Set.TryGetValue(position, out id);
+                return true;
+            }
+
+            public int SetVoxels(IReadOnlyList<VoxelWrite> writes){
+                int set = 0;
+                foreach (VoxelWrite write in writes)
+                    if (SetVoxel(write.Id, write.Position))
+                        set++;
+                return set;
+            }
         }
 
         /// <summary>A world with Desert 300 blocks east of the player, no Ocean, and a peak.</summary>
@@ -510,6 +530,26 @@ namespace Engine.Tests.EditMode{
 
             public bool SetVoxel(ushort id, Vector3Int position){
                 return false;
+            }
+
+            public bool TryGetVoxel(Vector3Int position, out ushort id){
+                id = 0;
+                return false;
+            }
+
+            public int SetVoxels(IReadOnlyList<VoxelWrite> writes){
+                return 0;
+            }
+
+            public bool Locate(string target, Vector3 from, int count, List<Vector3Int> into, out string error){
+                for (int i = 0; i < count; i++){
+                    if (!Locate(target, from, out Vector3Int position, out error)) return i > 0;
+                    into.Add(position);
+                    from = position + new Vector3(1f, 0f, 0f);
+                }
+
+                error = null;
+                return true;
             }
 
             public bool Locate(string target, Vector3 from, out Vector3Int position, out string error){

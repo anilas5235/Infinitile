@@ -452,6 +452,67 @@ namespace Engine.Tests.PlayMode{
             Assert.IsEmpty(_problems, "warnings or errors while the console ran");
         }
 
+        /// <summary>
+        ///     A console fill of 125 blocks (more than <see cref="ChunkManager.BulkEditLightThreshold" />) goes the bulk
+        ///     path: every cell gets the voxel, the chunk is lit again, and undo puts every cell back; nothing logs a
+        ///     warning or an error. The cells are put back in any case.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Console_FillAndUndo_RelightTheChunk(){
+            VisualElement hud = FindHud(out UIDocument document);
+            Assert.IsNotNull(hud, "no UIDocument with a \"hud\" element in the scene");
+            MonoBehaviour editor = null, player = null;
+            foreach (MonoBehaviour behaviour in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)){
+                if (behaviour.GetType().Name == "VoxelEditor") editor = behaviour;
+                if (behaviour.GetType().Name == "PlayerManager") player = behaviour;
+            }
+
+            Assert.IsNotNull(editor, "VoxelEditor in the scene");
+            Assert.IsNotNull(player, "PlayerManager in the scene");
+            float deadline = Time.realtimeSinceStartup + 60f;
+            while (!editor.isActiveAndEnabled && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(editor.isActiveAndEnabled, "the player did not spawn");
+
+            VoxelWorld world = VoxelWorld.Instance;
+            Assert.IsTrue(DataImporter.Instance.VoxelRegistry.TryGetId("std:Stone", out ushort stone));
+            Vector3Int min = Vector3Int.FloorToInt(player.transform.position) + new Vector3Int(2, 4, 2), max = min + new Vector3Int(4, 4, 4);
+            List<(int3 position, ushort id)> originals = new();
+            for (int y = min.y; y <= max.y; y++)
+            for (int z = min.z; z <= max.z; z++)
+            for (int x = min.x; x <= max.x; x++)
+                originals.Add((new int3(x, y, z), world.GetVoxel(new int3(x, y, z))));
+            Assert.Greater(originals.Count, ChunkManager.BulkEditLightThreshold, "a bulk edit");
+            int3 probe = new(min.x, max.y + 1, min.z);
+            bool restored = false;
+            try{
+                document.gameObject.SendMessage("SetConsole", true);
+                document.gameObject.SendMessage("SubmitConsole", $"fill {min.x} {min.y} {min.z} {max.x} {max.y} {max.z} std:Stone");
+                foreach ((int3 position, ushort _) in originals) Assert.AreEqual(stone, world.GetVoxel(position), $"stone at {position}");
+                StringAssert.StartsWith("Filled ", LastShownLine(hud).text);
+
+                deadline = Time.realtimeSinceStartup + 20f;
+                while (!world.TryGetLight(probe, out _) && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.IsTrue(world.TryGetLight(probe, out _), "the chunk is lit again after the fill");
+
+                document.gameObject.SendMessage("SetConsole", true);
+                document.gameObject.SendMessage("SubmitConsole", "undo");
+                restored = true;
+                foreach ((int3 position, ushort id) in originals) Assert.AreEqual(id, world.GetVoxel(position), $"undo puts back {position}");
+                StringAssert.StartsWith("Undid fill ", LastShownLine(hud).text);
+
+                deadline = Time.realtimeSinceStartup + 20f;
+                while (!world.TryGetLight(probe, out _) && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.IsTrue(world.TryGetLight(probe, out _), "the chunk is lit again after the undo");
+            }
+            finally{
+                document.gameObject.SendMessage("SetConsole", false);
+                if (!restored) world.SetVoxels(originals);
+            }
+
+            yield return null;
+            Assert.IsEmpty(_problems, "warnings or errors while the fill ran");
+        }
+
         private static List<string> LabelTexts(VisualElement parent){
             List<string> texts = new();
             foreach (VisualElement child in parent.Children())

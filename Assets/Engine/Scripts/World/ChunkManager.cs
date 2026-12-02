@@ -465,6 +465,63 @@ namespace Engine.Scripts.World{
             return result;
         }
 
+        /// <summary>Edits up to this many voxels one by one, with the incremental light edit; more relight their chunks.</summary>
+        internal const int BulkEditLightThreshold = 64;
+
+        /// <summary>
+        ///     The voxel at a world position; false when its chunk is not loaded or Y is outside the chunk (no
+        ///     warning, unlike <see cref="GetVoxel" />).
+        /// </summary>
+        internal bool TryGetVoxel(int3 position, out ushort voxelId){
+            voxelId = 0;
+            int3 blockPos = GetLocalVoxelCoords(position);
+            if (blockPos.y < 0 || blockPos.y >= ChunkHeight) return false;
+            if (!_chunks.TryGetValue(GetChunkCoords(position), out Chunk chunk)) return false;
+            voxelId = chunk.VoxelData.GetVoxel(blockPos);
+            return true;
+        }
+
+        /// <summary>
+        ///     Sets many voxels, e.g. a console fill. Up to <see cref="BulkEditLightThreshold" /> go through
+        ///     <see cref="SetVoxel" /> (incremental light per voxel); a bigger edit writes the voxels, flags their
+        ///     partitions for remeshing and invalidates the light of the edited chunks and their neighbours, so the
+        ///     light job lights them again once instead of one light edit per voxel. Cells in chunks that are not
+        ///     loaded, or with Y outside the chunk, are skipped.
+        /// </summary>
+        /// <returns>The number of voxels set.</returns>
+        internal int SetVoxels(IReadOnlyList<(int3 position, ushort id)> writes){
+            int set = 0;
+            if (writes.Count <= BulkEditLightThreshold){
+                foreach ((int3 position, ushort id) in writes)
+                    if (TryGetVoxel(position, out _) && SetVoxel(id, position))
+                        set++;
+                return set;
+            }
+
+            HashSet<int2> edited = new();
+            foreach ((int3 position, ushort id) in writes){
+                int3 blockPos = GetLocalVoxelCoords(position);
+                if (blockPos.y < 0 || blockPos.y >= ChunkHeight) continue;
+                int2 chunkPos = GetChunkCoords(position);
+                if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)) continue;
+                // the readers of a chunk are completed before its first write
+                if (edited.Add(chunkPos)) CompleteReadersOf(chunkPos);
+                if (!chunk.VoxelData.SetVoxel(blockPos, id)) continue;
+                ReMeshPartitions(position);
+                set++;
+            }
+
+            foreach (int2 chunkPos in edited){
+                if (_chunks.TryGetValue(chunkPos, out Chunk chunk)) OnChunkChange?.Invoke(chunk);
+                // light crosses chunk borders: the neighbours are lit again too
+                for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++)
+                    InvalidateLight(chunkPos + new int2(x, z));
+            }
+
+            return set;
+        }
+
         /// <summary>
         ///     Reads the light (sky and block channels, see <see cref="VoxelLight" />) at a world position. False when
         ///     the chunk is not loaded or not lit yet, or Y is outside the chunk.

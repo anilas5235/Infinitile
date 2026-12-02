@@ -61,5 +61,15 @@ namespace Engine.Scripts.Commands{
         public static CommandLine Parse(string text){
             return new CommandLine(text);
         }
+
+        /// <summary>
+        ///     The last command of a line of several separated by ";" (the whole line when it has none);
+        ///     <paramref name="offset" /> is where it starts in <paramref name="text" />.
+        /// </summary>
+        public static CommandLine ParseLast(string text, out int offset){
+            text ??= "";
+            offset = text.LastIndexOf(CommandConsole.ChainSeparator) + 1;
+            return new CommandLine(text[offset..]);
+        }
     }
 }

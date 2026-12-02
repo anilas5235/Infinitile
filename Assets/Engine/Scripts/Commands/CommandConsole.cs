@@ -29,9 +29,10 @@ namespace Engine.Scripts.Commands{
     }
 
     /// <summary>
-    ///     The command console without its UI: runs entered lines through a <see cref="CommandRegistry" />, keeps the
-    ///     output and the history of entered lines, and completes the line with Tab (repeated Tabs step through the
-    ///     items).
+    ///     The command console without its UI: runs entered lines through a <see cref="CommandRegistry" /> (several
+    ///     commands on one line are separated by ";"), keeps the output and the history of entered lines (saved in
+    ///     <see cref="Storage" />), and completes the line with Tab (repeated Tabs step through the items). It also
+    ///     holds what commands keep between calls: the place before the last teleport, the undo steps and the marks.
     /// </summary>
     public sealed class CommandConsole{
         /// <summary>Lines of output kept; older ones are dropped.</summary>
@@ -40,9 +41,17 @@ namespace Engine.Scripts.Commands{
         /// <summary>Entered lines kept for the history.</summary>
         public const int MaxHistory = 50;
 
+        /// <summary>Separates the commands of one line.</summary>
+        public const char ChainSeparator = ';';
+
+        /// <summary>The <see cref="Storage" /> key of the history.</summary>
+        public const string HistoryKey = "console.history";
+
         private readonly Func<float> _clock;
         private readonly List<string> _history = new();
         private readonly List<ConsoleLine> _lines = new();
+        private readonly Dictionary<Type, object> _services = new();
+        private ICommandStorage _storage;
 
         private Completion _cycle;
         private int _cycleIndex = -1;
@@ -65,6 +74,28 @@ namespace Engine.Scripts.Commands{
         /// <summary>The player commands act on; may be null.</summary>
         public ICommandPlayer Player{ get; set; }
 
+        /// <summary>
+        ///     Where the history and the marks are kept between runs; may be null. Setting it loads the saved
+        ///     history in place of the current one.
+        /// </summary>
+        public ICommandStorage Storage{
+            get => _storage;
+            set{
+                _storage = value;
+                LoadHistory();
+                Marks.Storage = value;
+            }
+        }
+
+        /// <summary>The player's feet before the last teleport of a command, for <c>back</c>; null before one.</summary>
+        public Vector3? BackPosition{ get; set; }
+
+        /// <summary>The voxel edits of commands that <c>undo</c> takes back.</summary>
+        public VoxelUndo Undo{ get; } = new();
+
+        /// <summary>The named places of <c>mark</c>.</summary>
+        public CommandMarks Marks{ get; } = new();
+
         /// <summary>The output, oldest first.</summary>
         public IReadOnlyList<ConsoleLine> Lines => _lines;
 
@@ -78,6 +109,17 @@ namespace Engine.Scripts.Commands{
         public event Action LinesChanged;
 
         public CommandContext Context => new(Registry, this, World, Player);
+
+        /// <summary>Hands commands a service, e.g. the clock or the inventory; null removes it.</summary>
+        public void SetService<T>(T service) where T : class{
+            if (service == null) _services.Remove(typeof(T));
+            else _services[typeof(T)] = service;
+        }
+
+        /// <summary>The service set with <see cref="SetService{T}" />; null when there is none.</summary>
+        public T GetService<T>() where T : class{
+            return _services.TryGetValue(typeof(T), out object service) ? (T)service : null;
+        }
 
         // ── Output ───────────────────────────────────────────────────────────
 
@@ -119,6 +161,7 @@ namespace Engine.Scripts.Commands{
             if (_history.Count == 0 || _history[^1] != trimmed){
                 _history.Add(trimmed);
                 if (_history.Count > MaxHistory) _history.RemoveAt(0);
+                SaveHistory();
             }
 
             _historyIndex = _history.Count;
@@ -127,8 +170,20 @@ namespace Engine.Scripts.Commands{
             return Execute(trimmed);
         }
 
-        /// <summary>Runs a line without the history or the echo; errors are printed.</summary>
+        /// <summary>
+        ///     Runs a line without the history or the echo; errors are printed. Commands separated by ";" run in
+        ///     order until one fails.
+        /// </summary>
         public bool Execute(string text){
+            if (text == null || text.IndexOf(ChainSeparator) < 0) return ExecuteOne(text);
+            foreach (string part in text.Split(ChainSeparator))
+                if (!ExecuteOne(part))
+                    return false;
+            return true;
+        }
+
+        /// <summary>Runs one command (no ";").</summary>
+        private bool ExecuteOne(string text){
             CommandLine line = CommandLine.Parse(text);
             IReadOnlyList<CommandToken> tokens = line.Tokens;
             if (tokens.Count == 0) return true;
@@ -218,6 +273,22 @@ namespace Engine.Scripts.Commands{
         }
 
         // ── History ──────────────────────────────────────────────────────────
+
+        private void LoadHistory(){
+            string saved = _storage?.Load(HistoryKey);
+            if (saved == null) return;
+            _history.Clear();
+            foreach (string entry in saved.Split('\n'))
+                if (entry.Trim().Length > 0)
+                    _history.Add(entry.Trim());
+            if (_history.Count > MaxHistory) _history.RemoveRange(0, _history.Count - MaxHistory);
+            _historyIndex = _history.Count;
+            _draft = "";
+        }
+
+        private void SaveHistory(){
+            _storage?.Save(HistoryKey, string.Join("\n", _history));
+        }
 
         /// <summary>
         ///     The entered line before the one shown (Up); the first step keeps <paramref name="current" /> as the

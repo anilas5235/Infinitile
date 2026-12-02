@@ -37,19 +37,23 @@ namespace Engine.Scripts.Commands{
         }
     }
 
-    /// <summary>Completion of a command line: command names first, then each parameter's own suggestions.</summary>
+    /// <summary>
+    ///     Completion of a command line: command names first, then each parameter's own suggestions. In a line of
+    ///     several commands (separated by ";") the last one is completed.
+    /// </summary>
     public static class CommandCompleter{
         public static Completion Complete(string text, CommandContext context){
             text ??= "";
             CommandRegistry registry = context?.Registry;
             if (registry == null) return Completion.None;
-            CommandLine line = CommandLine.Parse(text);
+            // the last command of a chain starts after the last ";"
+            CommandLine line = CommandLine.ParseLast(text, out int offset);
             IReadOnlyList<CommandToken> tokens = line.Tokens;
 
             // the word being typed: a new one after a space (or in an empty line), else the last
             bool newWord = tokens.Count == 0 || line.EndsWithSpace;
             int index = newWord ? tokens.Count : tokens.Count - 1;
-            int start = newWord ? text.Length : tokens[index].Start;
+            int start = newWord ? text.Length : offset + tokens[index].Start;
             string prefix = newWord ? "" : tokens[index].Text;
             List<string> items = new();
 

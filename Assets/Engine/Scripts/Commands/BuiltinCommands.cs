@@ -38,7 +38,7 @@ namespace Engine.Scripts.Commands{
 
     /// <summary>
     ///     teleport x y z (alias tp): moves the player's feet there; "~" is the player's own coordinate. A whole x or z
-    ///     goes to the middle of its block.
+    ///     goes to the middle of its block. <c>back</c> returns to where the player was.
     /// </summary>
     public sealed class TeleportCommand : ConsoleCommand{
         /// <summary>Highest feet height a teleport goes to.</summary>
@@ -56,18 +56,18 @@ namespace Engine.Scripts.Commands{
             if (target.y is < 0f or > MaxY)
                 return CommandResult.Fail(
                     $"y {CoordinateParameter.Format(target.y)} is outside 0 to {CoordinateParameter.Format(MaxY)}.");
-            context.Player.Teleport(target);
+            context.Teleport(target);
             return CommandResult.Ok($"Teleported to {Format(target)}.");
         }
 
-        private static string Format(Vector3 p){
+        internal static string Format(Vector3 p){
             return $"{CoordinateParameter.Format(p.x)} {CoordinateParameter.Format(p.y)} {CoordinateParameter.Format(p.z)}";
         }
     }
 
     /// <summary>
     ///     setvoxel x y z voxel: puts a base voxel (by full id, e.g. std:Stone; std:air removes) into a cell of a
-    ///     loaded chunk, the way block placing does.
+    ///     loaded chunk, the way block placing does; <c>undo</c> takes it back.
     /// </summary>
     public sealed class SetVoxelCommand : ConsoleCommand{
         public SetVoxelCommand() : base("setvoxel", "Puts a voxel at x y z, e.g. std:Stone.", null,
@@ -85,7 +85,9 @@ namespace Engine.Scripts.Commands{
             if (cell.y < 0 || cell.y >= world.Height)
                 return CommandResult.Fail($"y {cell.y} is outside the world (0 to {world.Height - 1}).");
             if (!world.IsLoaded(cell)) return CommandResult.Fail($"The chunk at {at} is not loaded.");
+            bool known = world.TryGetVoxel(cell, out ushort old);
             if (!world.SetVoxel(id, cell)) return CommandResult.Fail($"Could not set the voxel at {at}.");
+            if (known && old != id) context.Console?.Undo.Record("setvoxel", new[]{ new VoxelWrite(cell, old) });
             world.Voxels.TryGetName(id, out string name);
             return CommandResult.Ok($"Set {name} at {at}.");
         }
