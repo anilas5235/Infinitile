@@ -321,8 +321,8 @@ namespace Engine.Tests.EditMode{
             FeatureConditionDef high = f.Conditions[f.Types[pluton].ConditionStart];
             Assert.AreEqual(GraphOutputs.PreliminarySurface, high.Output.ToString());
             Assert.AreEqual(160f, high.Min);
-            Assert.AreEqual((20, 40), (f.Types[salt].RadiusMin, f.Types[salt].RadiusMax));
-            Assert.AreEqual((60, 150), (f.Types[pluton].RadiusMin, f.Types[pluton].RadiusMax));
+            Assert.AreEqual((10, 20), (f.Types[salt].RadiusMin, f.Types[salt].RadiusMax));
+            Assert.AreEqual((30, 75), (f.Types[pluton].RadiusMin, f.Types[pluton].RadiusMax));
         }
 
         /// <summary>A job that only reads the feature conditions, as the chunk jobs do through the config.</summary>

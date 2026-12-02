@@ -240,7 +240,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80, V6g G3).
             GeologyPass.Run(terrain.Geology, ref b);
             Strata.Datum(programs, code, terrain, worldGen, origin, ref b);
-            // The feature list (§10.11, V6g G2): read by nothing before G4.
+            // The feature list (§10.11, V6g G2): the strata bodies of P6b read it (G4).
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
@@ -285,7 +285,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             }
 
             if (p6){
-                ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1, layout ? b.BlendBiomes : null, layout ? b.BlendWeights : null,
+                    layout && terrain.Geology.IsCreated ? b.ProvinceWeights : null);
                 ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
                 // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.

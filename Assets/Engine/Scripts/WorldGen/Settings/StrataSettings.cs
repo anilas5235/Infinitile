@@ -58,6 +58,141 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("The rules in list order: where two overlap, the first one wins.")]
         public List<StrataRule> Rules = new();
+
+        [Tooltip("Rock bodies carried by feature types (G4): written before the rules, so the layers wrap around them.")]
+        public List<StrataBody> Bodies = new();
+
+        [Tooltip("Thin vertical ribbons along one noise's zero line (dykes, veins; G4): written after the rules, through the layers.")]
+        public List<StrataRibbon> Ribbons = new();
+    }
+
+    /// <summary>The shape of a <see cref="StrataBody" />.</summary>
+    public enum StrataBodyShape : byte{
+        /// <summary>A column from a world-y bottom up to a depth under the column top (a salt dome).</summary>
+        Plug = 0,
+
+        /// <summary>A dome whose top lies at a world y over the centre and sinks towards the rim; it reaches down to y 0 (a pluton).</summary>
+        Dome = 1
+    }
+
+    /// <summary>
+    ///     A rock body of a feature type (§10.10 bodies, V6g G4): every feature of <see cref="Feature" /> gets the body
+    ///     inside its radius (minus the halo), an optional halo around it and an optional upward bend of the datum. The
+    ///     feature radius is the outer edge, halo included, and the bend fades within <see cref="StrataRules.BendFade" />
+    ///     blocks outside it, so a body never reaches past the feature list's margin (AD-67).
+    /// </summary>
+    [Serializable]
+    public class StrataBody{
+        public string Name = "body";
+
+        [Tooltip("The feature type (Features[].Name) whose features carry the body.")]
+        public string Feature = "";
+
+        public StrataBodyShape Shape = StrataBodyShape.Plug;
+        public VoxelAsset Voxel;
+
+        [Tooltip("Plug: world y of the bottom. Dome: unused (the dome reaches down to y 0).")]
+        public float Bottom = 30f;
+
+        [Tooltip("Plug: depth of the top under the column top. Dome: world y of the top over the centre. Per feature between min and max.")]
+        public float TopMin = 10f;
+
+        public float TopMax = 30f;
+
+        [Tooltip("How far the top sinks from the centre to the wall, in blocks.")]
+        [Min(0f)]
+        public float Drop = 6f;
+
+        [Tooltip("The wall moves inward by up to this share of the radius, by a noise that changes with height (a noisy wall).")]
+        [Range(0f, .5f)]
+        public float Wobble = .2f;
+
+        [Min(16f)] public float WobbleWavelength = 32f;
+
+        [Tooltip("The body's axis wanders sideways with height by up to this share of the radius; the wall shrinks by the same share, so the body stays inside the feature.")]
+        [Range(0f, .4f)]
+        public float Drift;
+
+        [Tooltip("The wall dips inward by up to this share between one to three bulges (lobes) per body, which turn with height. 0: a round outline.")]
+        [Range(0f, .5f)]
+        public float Lobe;
+
+        [Tooltip("The vertical wavelength of the drift, the lobes' turn and the wobble's change with height, in blocks.")]
+        [Min(16f)]
+        public float ShapeWavelength = 64f;
+
+        [Tooltip("The share of the wall the body loses at its narrow end: a plug narrows towards its bottom (a stem under a wide head), a dome towards its top (wider with depth). 0: straight walls.")]
+        [Range(0f, .9f)]
+        public float Taper;
+
+        [Tooltip("The halo voxel around the body (a marble rim); none: no halo.")]
+        public VoxelAsset Halo;
+
+        [Min(0f)] public float HaloMin = 3f;
+        [Min(0f)] public float HaloMax = 8f;
+
+        [Tooltip("The datum rises by this much over the body and falls back within BendFade blocks outside it (salt domes drag the layers up).")]
+        [Min(0f)]
+        public float DatumBend;
+
+        [Tooltip("Voxels the body and its halo may replace; empty: the rock and the deep-rock hosts (it cuts the deep slate, AD-88).")]
+        public List<VoxelAsset> Hosts = new();
+
+        [Tooltip("Hash salt of the body's noises: distinct per body.")]
+        public int Salt = 1;
+    }
+
+    /// <summary>
+    ///     A thin vertical ribbon of rock (§10.10, V6g G4): the voxels within half the width of the zero line of one 2D
+    ///     noise, a single ribbon like the rivers, never periodic bands. Dykes and quartz veins.
+    /// </summary>
+    [Serializable]
+    public class StrataRibbon{
+        public string Name = "ribbon";
+        public VoxelAsset Voxel;
+
+        [Tooltip("Wavelength of the noise whose zero line the ribbon follows, in blocks.")]
+        [Min(64f)]
+        public float Wavelength = 600f;
+
+        [Tooltip("Width of the ribbon in blocks, between min and max by a slow noise.")]
+        [Min(.5f)]
+        public float WidthMin = 1f;
+
+        [Min(.5f)] public float WidthMax = 3f;
+        [Min(8f)] public float WidthWavelength = 96f;
+
+        [Tooltip("0: unbroken. Otherwise the ribbon is cut into pieces where the piece noise lies below PieceThreshold.")]
+        [Min(0f)]
+        public float PieceWavelength;
+
+        [Range(-1f, 1f)] public float PieceThreshold;
+
+        [Tooltip("World y of the ribbon's bottom.")]
+        [Min(0f)]
+        public float Bottom;
+
+        [Tooltip("The ribbon stops this many blocks under the column top (0: up to the rock under the skin).")]
+        [Min(0f)]
+        public float TopDepth;
+
+        [Tooltip("Provinces of the ribbon; none: any.")]
+        public ProvinceMask Provinces;
+
+        [Tooltip("Biomes whose summed blend weight (plus the edge noise) must reach BiomeMinWeight; empty: any.")]
+        public List<Biome> Biomes = new();
+
+        [Range(0f, 1f)] public float BiomeMinWeight = .5f;
+        [Range(0f, .5f)] public float BiomeEdge = .15f;
+
+        [Tooltip("Ranges of lattice outputs at the column.")]
+        public List<FeatureCondition> Conditions = new();
+
+        [Tooltip("Voxels the ribbon may replace; empty: the rock and deep-rock hosts and every strata or body voxel.")]
+        public List<VoxelAsset> Hosts = new();
+
+        [Tooltip("Hash salt of the ribbon's noises: distinct per ribbon.")]
+        public int Salt = 1;
     }
 
     /// <summary>
@@ -132,21 +267,38 @@ namespace Engine.Scripts.WorldGen.Settings{
 
     /// <summary>The checks of the strata settings (§10.10, AD-86): the builder refuses them, the asset warns.</summary>
     internal static class StrataRules{
-        public const int MinStride = 16, MaxStride = 256, MaxRules = 32, MaxConditions = 16, MaxHosts = 64;
+        public const int MinStride = 16, MaxStride = 256, MaxRules = 32, MaxConditions = 16, MaxHosts = 64, MaxBodies = 8, MaxRibbons = 8;
+
+        /// <summary>Blocks outside a body's feature radius over which its datum bend falls back.</summary>
+        public const float BendFade = 24f;
+
+        /// <summary>The widest ribbon in blocks.</summary>
+        public const float MaxRibbonWidth = 8f;
 
         /// <summary>
         ///     Every problem, as "Strata.Field: problem". <paramref name="surfaceTops" /> are the voxels a surface rule or a
         ///     biome puts on top (soil, sand, snow, ice): no rule may host them (DEC-312).
         /// </summary>
-        public static IEnumerable<string> Errors(StrataSettings s, ICollection<VoxelAsset> surfaceTops){
+        public static IEnumerable<string> Errors(StrataSettings s, ICollection<VoxelAsset> surfaceTops, IReadOnlyList<FeatureType> features = null){
             if (s == null) yield break;
             if (s.DatumStride < MinStride || s.DatumStride > MaxStride || s.DatumStride % GraphPoints.Stride != 0)
                 yield return $"Strata.DatumStride must be a multiple of {GraphPoints.Stride} in [{MinStride}, {MaxStride}], got {s.DatumStride}";
             if (s.SkinDepth > 16) yield return $"Strata.SkinDepth must be at most 16, got {s.SkinDepth}";
             if (s.OreFreeDepth > 32) yield return $"Strata.OreFreeDepth must be at most 32, got {s.OreFreeDepth}";
+            int conditions = 0, hosts = 0;
+            foreach (string e in BodyErrors(s.Bodies, surfaceTops, features)) yield return e;
+            foreach (string e in RibbonErrors(s.Ribbons, surfaceTops)) yield return e;
+            if (s.Bodies != null)
+                foreach (StrataBody b in s.Bodies)
+                    hosts += b?.Hosts?.Count ?? 0;
+            if (s.Ribbons != null)
+                foreach (StrataRibbon r in s.Ribbons){
+                    conditions += r?.Conditions?.Count ?? 0;
+                    hosts += r?.Hosts?.Count ?? 0;
+                }
+
             if (s.Rules == null) yield break;
             if (s.Rules.Count > MaxRules) yield return $"Strata.Rules: at most {MaxRules} rules, got {s.Rules.Count}";
-            int conditions = 0, hosts = 0;
             HashSet<int> salts = new();
             for (int i = 0; i < s.Rules.Count; i++){
                 StrataRule r = s.Rules[i];
@@ -187,6 +339,81 @@ namespace Engine.Scripts.WorldGen.Settings{
 
             if (conditions > MaxConditions) yield return $"Strata.Rules: at most {MaxConditions} conditions in all, got {conditions}";
             if (hosts > MaxHosts) yield return $"Strata.Rules: at most {MaxHosts} explicit hosts in all, got {hosts}";
+        }
+
+        private static IEnumerable<string> HostErrors(string at, List<VoxelAsset> hosts, ICollection<VoxelAsset> surfaceTops){
+            if (hosts == null || surfaceTops == null) yield break;
+            foreach (VoxelAsset h in hosts)
+                if (h && surfaceTops.Contains(h))
+                    yield return $"{at}.Hosts holds {h.name}, a surface-top voxel: strata never replace soil, sand, snow or ice (AD-86)";
+        }
+
+        private static IEnumerable<string> BodyErrors(List<StrataBody> bodies, ICollection<VoxelAsset> surfaceTops, IReadOnlyList<FeatureType> features){
+            if (bodies == null) yield break;
+            if (bodies.Count > MaxBodies) yield return $"Strata.Bodies: at most {MaxBodies} bodies, got {bodies.Count}";
+            HashSet<int> salts = new();
+            for (int i = 0; i < bodies.Count; i++){
+                StrataBody b = bodies[i];
+                string at = $"Strata.Bodies[{i}]";
+                if (b == null){
+                    yield return at + " is empty";
+                    continue;
+                }
+
+                if (!b.Voxel) yield return at + ".Voxel is missing";
+                if (!salts.Add(b.Salt)) yield return $"{at}.Salt {b.Salt} is used twice";
+                if (string.IsNullOrEmpty(b.Feature)) yield return at + ".Feature is empty";
+                else if (features != null){
+                    FeatureType type = null;
+                    foreach (FeatureType t in features)
+                        if (t != null && t.Name == b.Feature){
+                            type = t;
+                            break;
+                        }
+
+                    if (type == null) yield return $"{at}.Feature \"{b.Feature}\" is no feature type";
+                    else if (b.Halo && !(b.HaloMax < type.RadiusMin))
+                        yield return $"{at}.HaloMax {b.HaloMax} must be below the radius {type.RadiusMin} of \"{b.Feature}\" (the halo lies inside the feature radius)";
+                }
+
+                if (!(b.TopMax >= b.TopMin)) yield return $"{at} must have TopMin ≤ TopMax";
+                if (b.Shape == StrataBodyShape.Plug && !(b.TopMin >= 0f)) yield return $"{at}: a plug's top depth must not be negative";
+                if (!(b.HaloMin >= 0f && b.HaloMax >= b.HaloMin)) yield return $"{at} must have 0 ≤ HaloMin ≤ HaloMax";
+                if (!(b.Wobble >= 0f && b.Wobble <= .5f)) yield return $"{at}.Wobble must be in [0, 0.5]";
+                foreach (string e in HostErrors(at, b.Hosts, surfaceTops)) yield return e;
+            }
+        }
+
+        private static IEnumerable<string> RibbonErrors(List<StrataRibbon> ribbons, ICollection<VoxelAsset> surfaceTops){
+            if (ribbons == null) yield break;
+            if (ribbons.Count > MaxRibbons) yield return $"Strata.Ribbons: at most {MaxRibbons} ribbons, got {ribbons.Count}";
+            HashSet<int> salts = new();
+            for (int i = 0; i < ribbons.Count; i++){
+                StrataRibbon r = ribbons[i];
+                string at = $"Strata.Ribbons[{i}]";
+                if (r == null){
+                    yield return at + " is empty";
+                    continue;
+                }
+
+                if (!r.Voxel) yield return at + ".Voxel is missing";
+                if (!salts.Add(r.Salt)) yield return $"{at}.Salt {r.Salt} is used twice";
+                if (!(r.WidthMin > 0f && r.WidthMax >= r.WidthMin && r.WidthMax <= MaxRibbonWidth))
+                    yield return $"{at} must have 0 < WidthMin ≤ WidthMax ≤ {MaxRibbonWidth}";
+                if (r.Biomes is{ Count: > 0 } && !(r.BiomeMinWeight > r.BiomeEdge))
+                    yield return $"{at}.BiomeMinWeight {r.BiomeMinWeight} must be above BiomeEdge {r.BiomeEdge} (the per-chunk cull assumes it)";
+                if (((int)r.Provinces & ~((1 << GeologyLayer.ProvinceCount) - 1)) != 0) yield return $"{at}.Provinces holds an unknown province";
+                if (r.Conditions != null)
+                    for (int c = 0; c < r.Conditions.Count; c++){
+                        FeatureCondition cond = r.Conditions[c];
+                        if (cond == null || string.IsNullOrEmpty(cond.Output)) yield return $"{at}.Conditions[{c}].Output is empty";
+                        else if (FeatureRules.IsFeatureOutput(cond.Output))
+                            yield return $"{at}.Conditions[{c}].Output \"{cond.Output}\" is a feature output (AD-68)";
+                        else if (!(cond.Min <= cond.Max)) yield return $"{at}.Conditions[{c}] must have Min ≤ Max";
+                    }
+
+                foreach (string e in HostErrors(at, r.Hosts, surfaceTops)) yield return e;
+            }
         }
     }
 }
