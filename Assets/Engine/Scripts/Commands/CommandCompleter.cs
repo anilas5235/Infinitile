@@ -65,9 +65,22 @@ namespace Engine.Scripts.Commands{
             if (!registry.TryGet(tokens[0].Text, out ConsoleCommand command))
                 return new Completion(text, start, items, null, -1);
             int parameter = index - 1;
-            if (parameter >= command.Parameters.Count) return new Completion(text, start, items, command, -1);
-            command.Parameters[parameter].Suggest(prefix, context, items);
+            IReadOnlyList<CommandParameter> parameters = command.ParametersFor(WordsUpTo(tokens, index, prefix));
+            if (parameter >= parameters.Count) return new Completion(text, start, items, command, -1);
+            parameters[parameter].Suggest(prefix, context, items);
             return new Completion(text, start, items, command, parameter);
+        }
+
+        /// <summary>
+        ///     The words after the command name up to the one being typed (<paramref name="index" />, given as
+        ///     <paramref name="prefix" />, left out while it is empty), as <see cref="ConsoleCommand.ParametersFor" />
+        ///     takes them.
+        /// </summary>
+        public static List<string> WordsUpTo(IReadOnlyList<CommandToken> tokens, int index, string prefix){
+            List<string> words = new();
+            for (int i = 1; i < index && i < tokens.Count; i++) words.Add(tokens[i].Text);
+            if (!string.IsNullOrEmpty(prefix)) words.Add(prefix);
+            return words;
         }
     }
 }

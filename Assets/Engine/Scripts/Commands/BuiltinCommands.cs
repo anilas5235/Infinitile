@@ -11,7 +11,7 @@ namespace Engine.Scripts.Commands{
             if (arguments.Has(0)){
                 ConsoleCommand command = arguments.Get<ConsoleCommand>(0);
                 StringBuilder text = new();
-                text.Append(command.Usage).Append('\n').Append(command.Description);
+                text.Append(string.Join("\n", command.Forms)).Append('\n').Append(command.Description);
                 if (command.Aliases.Count > 0) text.Append("\nAlso: ").Append(string.Join(", ", command.Aliases));
                 return CommandResult.Ok(text.ToString());
             }

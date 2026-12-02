@@ -219,6 +219,86 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void Fill_Shapes_CountTheirCells(){
+            CommandConsole console = NewConsole();
+            Assert.IsTrue(console.Submit("fill sphere 10 20 10 2 std:sand"), LastLine(console));
+            Assert.AreEqual("Filled 81 blocks with std:Sand (sphere at 10 20 10, radius 2).", LastLine(console));
+            Assert.AreEqual(2, _world.Get(new Vector3Int(12, 20, 10)), "the radius reaches the axis cell");
+            Assert.AreEqual(0, _world.Get(new Vector3Int(12, 22, 10)), "not the corner");
+
+            Assert.IsTrue(console.Submit("fill Dome 30 20 10 2 std:sand"), LastLine(console));
+            Assert.AreEqual("Filled 51 blocks with std:Sand (dome at 30 20 10, radius 2).", LastLine(console));
+            Assert.AreEqual(0, _world.Get(new Vector3Int(30, 19, 10)), "nothing under the centre");
+
+            Assert.IsTrue(console.Submit("fill cylinder 50 20 10 2 4 std:sand"), LastLine(console));
+            Assert.AreEqual("Filled 84 blocks with std:Sand (cylinder at 50 20 10, radius 2, height 4).", LastLine(console));
+            Assert.IsTrue(console.Submit("fill cone 70 30 10 2 -3 std:sand"), LastLine(console));
+            Assert.AreEqual("Filled 35 blocks with std:Sand (cone at 70 30 10, radius 2, height -3).", LastLine(console));
+            Assert.AreEqual(2, _world.Get(new Vector3Int(70, 28, 10)), "a negative height goes down");
+            Assert.AreEqual(0, _world.Get(new Vector3Int(70, 31, 10)));
+            Assert.IsTrue(console.Submit("fill pyramid 90 20 10 2 3 std:sand"), LastLine(console));
+            Assert.AreEqual("Filled 35 blocks with std:Sand (pyramid at 90 20 10, radius 2, height 3).", LastLine(console));
+            Assert.AreEqual(2, _world.Get(new Vector3Int(90, 22, 10)), "the tip");
+
+            console.Submit("undo");
+            Assert.AreEqual(0, _world.Get(new Vector3Int(90, 22, 10)), "undo takes a shape back");
+        }
+
+        [Test]
+        public void Fill_Hollow_KeepsTheShell(){
+            CommandConsole console = NewConsole();
+            Assert.IsTrue(console.Submit("fill sphere 10 20 10 3 std:sand hollow"), LastLine(console));
+            Assert.AreEqual("Filled 98 blocks with std:Sand (hollow, sphere at 10 20 10, radius 3).", LastLine(console));
+            Assert.AreEqual(0, _world.Get(new Vector3Int(10, 20, 10)), "the inside stays empty");
+            Assert.IsTrue(console.Submit("fill cylinder 30 20 10 2 4 std:sand hollow"), LastLine(console));
+            Assert.AreEqual("Filled 66 blocks with std:Sand (hollow, cylinder at 30 20 10, radius 2, height 4).", LastLine(console));
+            Assert.IsTrue(console.Submit("fill box 50 10 0 52 12 2 std:sand hollow"), LastLine(console));
+            Assert.AreEqual("Filled 26 blocks with std:Sand (hollow, 50 10 0 to 52 12 2).", LastLine(console));
+            Assert.AreEqual(0, _world.Get(new Vector3Int(51, 11, 1)));
+            Assert.IsTrue(console.Submit("fill 60 10 0 62 12 2 std:sand hollow"), LastLine(console));
+            Assert.AreEqual("Filled 26 blocks with std:Sand (hollow, 60 10 0 to 62 12 2).", LastLine(console));
+        }
+
+        [Test]
+        public void Fill_Shapes_Refuse(){
+            CommandConsole console = NewConsole();
+            Assert.IsFalse(console.Submit("fill ball 1 2 3 std:sand"));
+            Assert.AreEqual("<shape> must be one of box, sphere, dome, cylinder, cone, pyramid, not 'ball'.", LastLine(console));
+            Assert.IsFalse(console.Submit("fill sphere 1 20 3"));
+            Assert.AreEqual("Missing <radius>. Usage: fill <shape> <x> <y> <z> <radius> <voxel> [hollow]", LastLine(console));
+            Assert.IsFalse(console.Submit("fill cone 30 20 30 2 0 std:sand"));
+            Assert.AreEqual("<height> must not be 0.", LastLine(console));
+            Assert.IsFalse(console.Submit("fill sphere 40 100 40 20 std:sand"));
+            Assert.AreEqual("The sphere has more than 32768 blocks; at most 32768 at once.", LastLine(console));
+            Assert.IsTrue(console.Submit("fill sphere 40 100 40 20 std:sand hollow"), "a hollow one fits");
+            Assert.IsFalse(console.Submit("fill sphere 1 20 1 2 std:sand"));
+            Assert.AreEqual("The chunk at -1 18 -1 is not loaded.", LastLine(console));
+            Assert.IsFalse(console.Submit("fill dome 30 510 30 3 std:sand"));
+            Assert.AreEqual("The dome reaches outside the world (y 0 to 511).", LastLine(console));
+            Assert.IsFalse(console.Submit("fill sphere 30 20 30 65 std:sand"));
+            Assert.AreEqual("<radius> must be 1 to 64, not 65.", LastLine(console));
+        }
+
+        [Test]
+        public void Fill_CompletesAndHelpsPerShape(){
+            CommandConsole console = NewConsole();
+            CollectionAssert.AreEqual(FillCommand.Shapes, Items(console, "fill "));
+            CollectionAssert.AreEqual(new[]{ "sphere" }, Items(console, "fill sp"));
+            CollectionAssert.AreEqual(new[]{ "hollow" }, Items(console, "fill cone 1 2 3 4 5 std:sand "));
+            Completion c = console.Suggest("fill cylinder 1 2 3 4 ");
+            Assert.AreEqual("height", c.Command.ParametersFor(new[]{ "cylinder", "1", "2", "3", "4" })[c.ParameterIndex].Name);
+
+            console.Submit("help fill");
+            CollectionAssert.AreEqual(new[]{
+                "fill <x1> <y1> <z1> <x2> <y2> <z2> <voxel> [hollow]",
+                "fill <shape> <x1> <y1> <z1> <x2> <y2> <z2> <voxel> [hollow]",
+                "fill sphere|dome <x> <y> <z> <radius> <voxel> [hollow]",
+                "fill cylinder|cone|pyramid <x> <y> <z> <radius> <height> <voxel> [hollow]",
+                "Fills a box, sphere, dome, cylinder, cone or pyramid with a voxel; hollow leaves a shell."
+            }, Output(console));
+        }
+
+        [Test]
         public void Replace_SwapsOnlyTheOneVoxel(){
             CommandConsole console = NewConsole();
             _world.Put(new Vector3Int(0, 2, 0), 2);

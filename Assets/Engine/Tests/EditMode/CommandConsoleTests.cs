@@ -346,7 +346,8 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.Contains(lines, "help [command]  ·  Lists the commands, or shows how to use one.");
             CollectionAssert.Contains(lines,
                 "goto <target>  ·  Teleports to a mark, or to the nearest biome, river, frozen river or cave mouth, or the highest peak nearby.");
-            CollectionAssert.Contains(lines, "fill <x1> <y1> <z1> <x2> <y2> <z2> <voxel>  ·  Fills the box between two corners with a voxel.");
+            CollectionAssert.Contains(lines,
+                "fill <shape> ... <voxel> [hollow]  ·  Fills a box, sphere, dome, cylinder, cone or pyramid with a voxel; hollow leaves a shell.");
             CollectionAssert.Contains(lines, "time [hour|freeze|run]  ·  Shows or sets the time of day (e.g. 12 or 6:30), or freezes and runs the clock.");
             Assert.AreEqual("back  ·  Returns to where you were before the last teleport.", lines[0]);
 
@@ -418,6 +419,8 @@ namespace Engine.Tests.EditMode{
             StringAssert.StartsWith("Unknown voxel 'stone'.", LastLine(console));
             Assert.IsFalse(console.Submit("setvoxel 1 2.5 3 std:Stone"));
             Assert.IsFalse(console.Submit("setvoxel 1 2 std:Stone"));
+            Assert.AreEqual("<z> must be a number or ~, not 'std:Stone'.", LastLine(console), "a wrong word before a wrong count");
+            Assert.IsFalse(console.Submit("setvoxel 1 2 3"));
             Assert.AreEqual("Missing <voxel>. Usage: setvoxel <x> <y> <z> <voxel>", LastLine(console));
             _world.Refuse = true;
             Assert.IsFalse(console.Submit("setvoxel 1 2 3 std:Stone"));

@@ -194,22 +194,26 @@ namespace Engine.Scripts.Commands{
             }
 
             CommandContext context = Context;
-            IReadOnlyList<CommandParameter> parameters = command.Parameters;
             int given = tokens.Count - 1;
-            if (given < command.RequiredCount){
-                PrintError($"Missing {parameters[given].Signature}. Usage: {command.Usage}");
+            string[] words = new string[given];
+            for (int i = 0; i < given; i++) words[i] = tokens[i + 1].Text;
+            IReadOnlyList<CommandParameter> parameters = command.ParametersFor(words);
+
+            // a wrong word says more than a wrong count, so the words are parsed first
+            object[] values = new object[Math.Min(given, parameters.Count)];
+            for (int i = 0; i < values.Length; i++){
+                if (parameters[i].TryParse(words[i], context, out values[i], out string error)) continue;
+                PrintError(error);
+                return false;
+            }
+
+            if (given < ConsoleCommand.RequiredOf(parameters)){
+                PrintError($"Missing {parameters[given].Signature}. Usage: {ConsoleCommand.UsageOf(command.Name, parameters)}");
                 return false;
             }
 
             if (given > parameters.Count){
-                PrintError($"Too many arguments. Usage: {command.Usage}");
-                return false;
-            }
-
-            object[] values = new object[given];
-            for (int i = 0; i < given; i++){
-                if (parameters[i].TryParse(tokens[i + 1].Text, context, out values[i], out string error)) continue;
-                PrintError(error);
+                PrintError($"Too many arguments. Usage: {ConsoleCommand.UsageOf(command.Name, parameters)}");
                 return false;
             }
 

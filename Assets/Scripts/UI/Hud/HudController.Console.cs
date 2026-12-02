@@ -9,10 +9,11 @@ using UnityEngine.UIElements;
 
 namespace UI{
     /// <summary>
-    ///     The command console (Console key, T; typing "/" opens it with the "/" in the line): an input line with the
-    ///     usage of the command being typed and a completion list while typing, and the output above it. Tab completes
-    ///     the word being typed (again: the next item), Up and Down step through the entered lines, Enter runs the line
-    ///     and closes the console unless the command failed, Menu (Esc) closes it. Keys typed into the line never
+    ///     The command console (Console key, T; typing "/" opens it with the "/" in the line): an input line that shows
+    ///     the completion inline, as grey text after what is typed, a one-line hint under it (the usage of the command
+    ///     being typed, the parameter being typed marked, and what the command does), and the output above it. Tab, or
+    ///     Right at the end of the line, puts the grey text in (Tab again: the next item), Up and Down step through the
+    ///     entered lines, Enter runs the line and closes the console unless the command failed, Menu (Esc) closes it. Keys typed into the line never
     ///     trigger game actions. Closed, the newest output lines stay for a few seconds and fade out. The commands come
     ///     from <see cref="CommandRegistry.Default" />.
     /// </summary>
@@ -20,14 +21,12 @@ namespace UI{
         /// <summary>Output lines shown above the input line.</summary>
         private const int ConsoleShownLines = 10;
 
-        /// <summary>Completion items shown at once.</summary>
-        private const int ConsoleShownItems = 8;
-
         /// <summary>Seconds a closed console keeps a new line fully shown, and when it is gone.</summary>
         private const float ConsoleFadeStart = 7f, ConsoleFadeEnd = 8f;
 
         private readonly List<Label> _conLines = new();
-        private VisualElement _con, _conBar, _conItems, _conLog, _conSuggest, _conUsage;
+        private VisualElement _con, _conBar, _conGhost, _conHint, _conLog, _conUsage;
+        private Label _conAbout, _conCount, _conGhostRest, _conGhostTyped;
         private CommandConsole _console;
         private InputAction _consoleAction;
         private bool _consoleOpen, _conFading, _slashTyped;
@@ -41,13 +40,15 @@ namespace UI{
             _con = Root.Q("console");
             if (_con == null) return;
             _conLog = Root.Q("con-log");
-            _conSuggest = Root.Q("con-suggest");
+            _conHint = Root.Q("con-hint");
             _conUsage = Root.Q("con-usage");
-            _conItems = Root.Q("con-items");
+            _conAbout = Root.Q<Label>("con-about");
+            _conCount = Root.Q<Label>("con-count");
             _conBar = Root.Q("con-bar");
             _conField = Root.Q<TextField>("con-field");
             _conField.textSelection.selectAllOnFocus = false;
             _conField.textSelection.selectAllOnMouseUp = false;
+            BuildConsoleGhost();
 
             _console ??= new CommandConsole(CommandRegistry.Default, () => Time.unscaledTime){
                 World = new VoxelWorldCommands(), Storage = new ConsoleStore()
@@ -73,8 +74,36 @@ namespace UI{
 
             _consoleOpen = false;
             Show(_conBar, false);
-            Show(_conSuggest, false);
+            Show(_conHint, false);
             RefreshConsoleLog();
+        }
+
+        /// <summary>
+        ///     The inline completion: a row over the field's text, in its input box (so it has the text's font), of an
+        ///     invisible copy of the typed text and the rest of the item in grey.
+        /// </summary>
+        private void BuildConsoleGhost(){
+            // beside the text element in the input box, not in it: a text element with children is sized by them, not
+            // by its text, and the text is cut away
+            VisualElement input = _conField.Q(className: TextField.inputUssClassName);
+            TextElement text = input.Q<TextElement>();
+            input.Q("con-ghost")?.RemoveFromHierarchy();
+            _conGhost = new VisualElement{ name = "con-ghost", pickingMode = PickingMode.Ignore };
+            _conGhost.AddToClassList("con__ghost");
+            _conGhostTyped = new Label{ name = "con-ghost-typed", pickingMode = PickingMode.Ignore, enableRichText = false };
+            _conGhostTyped.AddToClassList("con__ghost-typed");
+            _conGhostRest = new Label{ name = "con-ghost-rest", pickingMode = PickingMode.Ignore, enableRichText = false };
+            _conGhostRest.AddToClassList("con__ghost-rest");
+            _conGhost.Add(_conGhostTyped);
+            _conGhost.Add(_conGhostRest);
+            input.Add(_conGhost);
+            // over the text, which is drawn inside the element's border and padding
+            text.RegisterCallback<GeometryChangedEvent>(_ => {
+                IResolvedStyle s = text.resolvedStyle;
+                _conGhost.style.left = text.layout.x + s.borderLeftWidth + s.paddingLeft;
+                _conGhost.style.top = text.layout.y + s.borderTopWidth + s.paddingTop;
+            });
+            Show(_conGhost, false);
         }
 
         private void UnbindConsole(){
@@ -179,6 +208,11 @@ namespace UI{
                 case KeyCode.DownArrow:
                     SetConsoleText(_console.HistoryNext(_conField.value));
                     break;
+                case KeyCode.RightArrow:
+                    // at the end of the line Right takes the grey text, elsewhere it moves the caret
+                    if (_conGhostRest.text.Length == 0 || _conField.cursorIndex < _conField.value.Length) return;
+                    SetConsoleText(_console.Tab(_conField.value));
+                    break;
                 default:
                     if (evt.character is not ('\t' or '\n' or '\r')) return;
                     break;
@@ -211,7 +245,9 @@ namespace UI{
             if (_consoleOpen) SetConsoleText(_console.Tab(_conField.value));
         }
 
-        private void OnConsoleChanged(ChangeEvent<string> _){
+        private void OnConsoleChanged(ChangeEvent<string> evt){
+            // the grey text's labels are inside the field, and their text changes bubble up to it
+            if (evt.target != _conField) return;
             _console.ResetCompletion();
             RefreshSuggestions();
         }
@@ -230,64 +266,78 @@ namespace UI{
             _conField.schedule.Execute(() => _conField.SelectRange(_conField.value.Length, _conField.value.Length));
         }
 
-        // ── Suggestions ──────────────────────────────────────────────────────
+        // ── Inline completion and hint ───────────────────────────────────────
 
         /// <summary>
-        ///     The usage of the typed command (the parameter being typed marked) and the completion items (the one the
-        ///     last Tab put in marked); hidden when there is neither.
+        ///     The grey text after the line (the rest of the item Tab puts in; none while Tab steps through items) and
+        ///     the hint under it: the usage of the command being typed (or of the name Tab would complete), the parameter
+        ///     being typed marked, what the command does, and which item Tab put in. The hint is hidden on an empty line.
         /// </summary>
         private void RefreshSuggestions(){
-            if (_conSuggest == null) return;
+            if (_conHint == null) return;
             _conUsage.Clear();
-            _conItems.Clear();
             if (!_consoleOpen){
-                Show(_conSuggest, false);
+                Show(_conHint, false);
+                Show(_conGhost, false);
                 return;
             }
 
             string text = _conField.value;
+            Show(_conHint, true);
+            if (text.Trim().Length == 0 || text.Trim() == "/"){
+                SetGhost(text, "");
+                _conHint.style.visibility = Visibility.Hidden;
+                return;
+            }
+
             Completion active = _console.ActiveCompletion(text);
-            // a single item was put in with a space after it: show what comes next
+            // a single item was put in with a space after it: go on with what comes next
             if (active != null && active.Items.Count <= 1) active = null;
             Completion completion = active ?? _console.Suggest(text);
+            IReadOnlyList<string> items = completion.Items;
             int on = active != null ? _console.CompletionIndex : -1;
 
+            string ghost = "";
+            if (active == null && items.Count > 0){
+                string typed = text[completion.ReplaceStart..];
+                if (items[0].Length > typed.Length && items[0].StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                    ghost = items[0][typed.Length..];
+            }
+
+            SetGhost(text, ghost);
+
             CommandLine line = CommandLine.ParseLast(text, out _); // the last command of a ";" chain
-            bool usage = _console.Registry.TryGet(line.CommandName, out ConsoleCommand command);
-            if (usage){
-                // the parameter being typed: the completion's, or, on the name, none
-                int marked = completion.Command == command ? completion.ParameterIndex : -1;
-                AddUsageWord(command.Name, "con__word--name");
-                for (int i = 0; i < command.Parameters.Count; i++)
-                    AddUsageWord(command.Parameters[i].Signature, i == marked ? "con__word--on" : null);
+            int marked = -1;
+            if (_console.Registry.TryGet(line.CommandName, out ConsoleCommand command))
+                marked = completion.Command == command ? completion.ParameterIndex : -1;
+            else if (completion.Command != null || items.Count == 0 ||
+                     !_console.Registry.TryGet(items[Math.Max(on, 0)], out command))
+                command = null;
+
+            _conHint.style.visibility = Visibility.Visible;
+            _conAbout.EnableInClassList("con__about--error", command == null);
+            if (command == null){
+                _conAbout.text = $"Unknown command '{line.CommandName}'.";
+                _conCount.text = "";
+                Show(_conCount, false);
+                return;
             }
 
-            IReadOnlyList<string> items = completion.Items;
-            string typed = text[completion.ReplaceStart..];
-            bool nothingToAdd = items.Count == 1 && on < 0 &&
-                                string.Equals(items[0], typed, StringComparison.OrdinalIgnoreCase);
-            int shown = 0;
-            if (!nothingToAdd && items.Count > 0){
-                int first = on >= ConsoleShownItems ? on - ConsoleShownItems + 1 : 0;
-                for (int i = first; i < items.Count && shown < ConsoleShownItems; i++, shown++){
-                    Label item = new(items[i]){ pickingMode = PickingMode.Ignore, enableRichText = false };
-                    item.AddToClassList("con__item");
-                    item.EnableInClassList("con__item--on", i == on);
-                    _conItems.Add(item);
-                }
+            // the form of the words typed so far (fill's shape)
+            IReadOnlyList<CommandParameter> parameters =
+                command.ParametersFor(CommandCompleter.WordsUpTo(line.Tokens, line.Tokens.Count, ""));
+            AddUsageWord(command.Name, "con__word--name");
+            for (int i = 0; i < parameters.Count; i++)
+                AddUsageWord(parameters[i].Signature, i == marked ? "con__word--on" : null);
+            _conAbout.text = command.Description.Length > 0 ? "\u00b7  " + command.Description : "";
+            _conCount.text = items.Count > 1 ? $"{Math.Max(on, 0) + 1}/{items.Count}" : "";
+            Show(_conCount, items.Count > 1);
+        }
 
-                int more = items.Count - shown;
-                if (more > 0){
-                    Label rest = new($"{more} more"){ pickingMode = PickingMode.Ignore };
-                    rest.AddToClassList("con__item");
-                    rest.AddToClassList("con__more");
-                    _conItems.Add(rest);
-                }
-            }
-
-            Show(_conUsage, usage);
-            Show(_conItems, shown > 0);
-            Show(_conSuggest, usage || shown > 0);
+        private void SetGhost(string typed, string rest){
+            _conGhostTyped.text = typed;
+            _conGhostRest.text = rest;
+            Show(_conGhost, rest.Length > 0);
         }
 
         private void AddUsageWord(string word, string modifier){

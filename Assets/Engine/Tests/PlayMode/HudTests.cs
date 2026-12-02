@@ -376,7 +376,7 @@ namespace Engine.Tests.PlayMode{
             while (!editor.isActiveAndEnabled && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.IsTrue(editor.isActiveAndEnabled, "the player did not spawn");
 
-            VisualElement bar = hud.Q("con-bar"), suggest = hud.Q("con-suggest");
+            VisualElement bar = hud.Q("con-bar"), hint = hud.Q("con-hint");
             TextField field = hud.Q<TextField>("con-field");
             Assert.IsNotNull(field, "console line");
             Assert.AreEqual(DisplayStyle.None, bar.resolvedStyle.display, "the console starts closed");
@@ -396,17 +396,26 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(DisplayStyle.None, hud.Q("crosshair").resolvedStyle.display, "crosshair hidden");
                 Assert.IsFalse(editor.enabled, "no block editing while typing");
 
-                // the commands that fit, then Tab: the name, the usage with <x> marked, "~ ~ ~" offered
+                // an empty line has no hint; typing shows the rest of the name in grey and the usage under the line;
+                // Tab puts it in, then <x> is marked and "~ ~ ~" is the grey text
+                Label ghost = hud.Q<Label>("con-ghost-rest");
+                Assert.AreEqual(Visibility.Hidden, hint.resolvedStyle.visibility, "no hint on an empty line");
                 field.value = "tele";
                 yield return null;
-                Assert.AreEqual(DisplayStyle.Flex, suggest.resolvedStyle.display, "suggestions shown");
-                CollectionAssert.AreEqual(new[]{ "teleport" }, LabelTexts(hud.Q("con-items")));
+                Assert.AreEqual(Visibility.Visible, hint.resolvedStyle.visibility, "hint shown");
+                Assert.AreEqual("port", ghost.text, "the rest of the name in grey");
+                CollectionAssert.AreEqual(new[]{ "teleport", "<x>", "<y>", "<z>" }, LabelTexts(hud.Q("con-usage")));
+                StringAssert.Contains("Moves the player to x y z.", hud.Q<Label>("con-about").text);
                 document.gameObject.SendMessage("ConsoleTab");
                 yield return null;
                 Assert.AreEqual("teleport ", field.value);
                 CollectionAssert.AreEqual(new[]{ "teleport", "<x>", "<y>", "<z>" }, LabelTexts(hud.Q("con-usage")));
                 Assert.IsTrue(hud.Q("con-usage")[1].ClassListContains("con__word--on"), "<x> is being typed");
-                CollectionAssert.AreEqual(new[]{ "~ ~ ~" }, LabelTexts(hud.Q("con-items")));
+                Assert.AreEqual("~ ~ ~", ghost.text);
+                field.value = "tleport";
+                yield return null;
+                Assert.AreEqual("Unknown command 'tleport'.", hud.Q<Label>("con-about").text);
+                Assert.AreEqual(DisplayStyle.None, ghost.parent.resolvedStyle.display, "no grey text");
 
                 // "~" is where the player is now; the spawn is under water, where it may still drift
                 Vector3 before = player.transform.position;
@@ -445,7 +454,7 @@ namespace Engine.Tests.PlayMode{
 
             yield return null;
             Assert.AreEqual(DisplayStyle.None, bar.resolvedStyle.display, "the console closes");
-            Assert.AreEqual(DisplayStyle.None, suggest.resolvedStyle.display, "suggestions hidden");
+            Assert.AreEqual(DisplayStyle.None, hint.resolvedStyle.display, "hint hidden");
             Assert.AreEqual(DisplayStyle.Flex, hud.Q("crosshair").resolvedStyle.display, "crosshair back");
             Assert.AreEqual("y 999 is outside the world (0 to 511).", LastShownLine(hud).text,
                 "the newest lines stay a while after closing");
