@@ -189,7 +189,7 @@ namespace Engine.Tests.EditMode{
                 }
                 else if (y <= s0 - 8 && _plain.LatticeAt(_flood, li, lj) > _c.AquiferFloodThreshold){
                     float lowest = math.min(s0, math.min(math.min(s[0], s[1]), math.min(s[2], s[3])));
-                    level = 40 * FloorDiv(y, 40) + 20 + (int)math.round(_plain.LatticeAt(_spread, li, lj) * 10);
+                    level = 40 * FloorDiv(y, 40) + 20 + (int)math.round(_plain.LatticeAt(_spread, li, lj) * 2) * 5;
                     level = math.min(level, (int)math.floor(lowest) - 4);
                     float lavaNoise = _plain.LatticeAt(_lava, li, lj);
                     kind = level < _c.AquiferWaterMinLevel || level <= _c.AquiferLavaMaxLevel && math.abs(lavaNoise) > _c.AquiferLavaThreshold ? 2 : 1;
@@ -215,10 +215,12 @@ namespace Engine.Tests.EditMode{
                 for (int dk = 0; dk < 2; dk++)
                 for (int di = 0; di < 2; di++)
                     cells.Add(CellAt(i0 + di, j0 + dj, k0 + dk));
-                int best = 0, bestD = int.MaxValue;
+                // DEC-431: the geometry at the warped position (exact integers, 1 / 64 block).
+                int3 warp = AquiferPass.WarpBox.Of(new int3(_origin.x + x0, y0, _origin.y + z0), _seed).At(x - x0, y - y0, z - z0);
+                int best = 0;
+                long bestD = long.MaxValue;
                 for (int c = 0; c < cells.Count; c++){
-                    int3 d = cells[c].Centre - p;
-                    int d2 = math.dot(d, d);
+                    long d2 = AquiferPass.WarpedD2(cells[c].Centre - p, warp);
                     if (d2 < bestD){
                         bestD = d2;
                         best = c;
@@ -228,11 +230,11 @@ namespace Engine.Tests.EditMode{
                 byte s = Sub(cells[best], y);
                 foreach (Cell o in cells){
                     if (Sub(o, y) == s) continue;
-                    int3 d = o.Centre - p, dc = o.Centre - cells[best].Centre;
-                    long f = math.dot(d, d) - bestD;
+                    int3 dc = o.Centre - cells[best].Centre;
+                    long f = AquiferPass.WarpedD2(o.Centre - p, warp) - bestD;
                     long w = math.clamp((int)math.round(AquiferPass.BarrierBase + AquiferPass.BarrierScale * (0.5f * (cells[best].Barrier + o.Barrier))),
                         AquiferPass.BarrierMin, AquiferPass.BarrierMax);
-                    if (4 * f * f > (long)math.dot(dc, dc) * w * w) continue;
+                    if (!AquiferPass.IsBarrier(f, dc, w)) continue;
                     s = 3;
                     break;
                 }

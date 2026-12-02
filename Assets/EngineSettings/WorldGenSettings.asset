@@ -237,7 +237,7 @@ MonoBehaviour:
     LavaPocketBandMin: 3
     LavaPocketBandMax: 10
     Aquifers: 1
-    AquiferFloodThreshold: 0.55
+    AquiferFloodThreshold: 0.56
     AquiferSeaReach: 12
     AquiferLavaMaxLevel: 54
     AquiferLavaThreshold: 0.3

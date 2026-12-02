@@ -36,7 +36,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         <item>
     ///             A voxel's substance: the nearest centre c1 of its block's window (2 × 4 × 2 cells, AD-75) gives air,
     ///             water or lava at its y; the voxel is a barrier (rock) where a cell k of another substance has its
-    ///             bisector with c1 closer than b / 4, b = 2…4 from the barrier noise: walls b / 2 = 1…2 thick (DEC-426, DEC-430). The
+    ///             bisector with c1 closer than b / 4, b = 2…4 from the barrier noise: walls b / 2 = 1…2 thick (DEC-426, DEC-430).
+    ///             Both are read at the warped position (<see cref="WarpBox" />, DEC-431), so the walls bend. The
     ///             substance is a pure function of the position (<see cref="Block" />, AD-76), so every chunk agrees on it.
     ///         </item>
     ///         <item>
@@ -66,8 +67,23 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>A cell whose centre lies above its local surface − this is dry.</summary>
         public const int DryDepth = 8;
 
-        /// <summary>A flooded cell's level: <see cref="LevelStep" /> · floor(y / step) + <see cref="LevelOffset" /> + spread · <see cref="SpreadRange" />.</summary>
-        public const int LevelStep = 40, LevelOffset = 20, SpreadRange = 10;
+        /// <summary>
+        ///     A flooded cell's level: <see cref="LevelStep" /> · floor(y / step) + <see cref="LevelOffset" /> + spread ·
+        ///     <see cref="SpreadRange" />, snapped to multiples of <see cref="LevelSnap" /> so neighbouring pools share a
+        ///     surface more often (DEC-432).
+        /// </summary>
+        public const int LevelStep = 40, LevelOffset = 20, SpreadRange = 10, LevelSnap = 5;
+
+        /// <summary>
+        ///     The wall warp (DEC-431): the substance geometry (nearest centre and barrier) is read at p + warp(p), a
+        ///     smoothed integer value noise on a lattice of <see cref="WarpSpacing" /> blocks, at most
+        ///     <see cref="WarpAmplitude" /> blocks per axis, so walls bend instead of lying on the flat bisector. The
+        ///     levels stay at the true y. Exact integer math, so the job and the managed reference agree bit for bit.
+        /// </summary>
+        public const int WarpSpacing = 16, WarpAmplitude = 4;
+
+        /// <summary>The warp's unit: 1 / 64 block.</summary>
+        public const int WarpUnit = 64;
 
         /// <summary>A flooded cell's level stays this far under its lowest surface sample.</summary>
         public const int LevelUnderSurface = 4;
@@ -368,7 +384,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int r = ((bz + 1) * RegionXZ + bx + 1) * Blocks + by;
             ulong* m = b.AquiferMasks + r * MaskWords;
             if (b.AquiferBlockDone[r] == 0){
-                Block(bx, by, bz, m, ref b, ref counters);
+                Block(bx, by, bz, ctx.Chunk, ctx.Seed, m, ref b, ref counters);
                 b.AquiferBlockDone[r] = 1;
             }
 
@@ -390,7 +406,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     The substance of every lane of block (bx, by, bz) (chunk-relative, bx and bz in −1 … 8) into
         ///     <paramref name="m" />: water, lava and barrier lanes. A pure function of the block's world position.
         /// </summary>
-        public static void Block(int bx, int by, int bz, ulong* m, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+        public static void Block(int bx, int by, int bz, int2 chunk, uint seed, ulong* m, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             counters.Caves.AquiferMaskBlocks++;
             int x0 = 4 * bx, y0 = 8 * by, z0 = 4 * bz;
             int ii0 = FloorDiv(x0 - 8, CellXZ) + 1, kk0 = FloorDiv(z0 - 8, CellXZ) + 1, jj0 = FloorDiv(y0, CellY);
@@ -420,7 +436,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
             // Candidates: a cell that some other cell beats everywhere in the block is never the nearest.
             // f_nm(p) = |p − c_m|² − |p − c_n|² = 2 p · (c_n − c_m) + |c_m|² − |c_n|², linear, so its extremes are at the corners.
-            int3 lo = new(x0, y0, z0), hi = lo + new int3(3, 7, 3);
+            // The geometry is read at the warped p, which stays within WarpAmplitude of the block (DEC-431).
+            int3 lo = new int3(x0, y0, z0) - WarpAmplitude, hi = new int3(x0 + 3, y0 + 7, z0 + 3) + WarpAmplitude;
             bool* candidate = stackalloc bool[Window];
             int only = -1, candidates = 0;
             for (int c = 0; c < Window; c++){
@@ -460,16 +477,18 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
             }
 
-            // Per voxel.
+            // Per voxel, at the warped position (in 1 / WarpUnit blocks).
             counters.Caves.AquiferVoxelBlocks++;
+            WarpBox warp = WarpBox.Of(new int3(chunk.x + x0, y0, chunk.y + z0), seed);
             for (int lane = 0; lane < GraphLimits.MaxLanes; lane++){
-                int ly = lane >> 4;
-                int3 p = new(x0 + (lane & 3), y0 + ly, z0 + ((lane >> 2) & 3));
-                int best = -1, bestD = int.MaxValue;
+                int ly = lane >> 4, lx = lane & 3, lz = (lane >> 2) & 3;
+                int3 p = new(x0 + lx, y0 + ly, z0 + lz);
+                int3 wp = warp.At(lx, ly, lz);
+                int best = -1;
+                long bestD = long.MaxValue;
                 for (int c = 0; c < Window; c++){
                     if (!candidate[c]) continue;
-                    int3 d = b.AquiferCells[cells[c]].xyz - p;
-                    int d2 = math.dot(d, d);
+                    long d2 = WarpedD2(b.AquiferCells[cells[c]].xyz - p, wp);
                     if (d2 < bestD){
                         bestD = d2;
                         best = c;
@@ -482,10 +501,10 @@ namespace Engine.Scripts.WorldGen.Density{
                 for (int o = 0; o < Window && !barrier; o++){
                     if (profile[o * 8 + ly] == s) continue;
                     int3 co = b.AquiferCells[cells[o]].xyz;
-                    int3 d = co - p, dc = co - c1;
-                    long f = math.dot(d, d) - bestD;
+                    int3 dc = co - c1;
+                    long f = WarpedD2(co - p, wp) - bestD;
                     long width = Width(ref b, cells[best], cells[o]);
-                    barrier = 4 * f * f <= (long)math.dot(dc, dc) * width * width;
+                    barrier = IsBarrier(f, dc, width);
                 }
 
                 int w = lane >> 6;
@@ -520,6 +539,80 @@ namespace Engine.Scripts.WorldGen.Density{
             int3 a = g * lo, c = g * hi;
             int k = math.dot(co, co) - math.dot(cn, cn);
             return new int2(math.csum(math.min(a, c)) + k, math.csum(math.max(a, c)) + k);
+        }
+
+        /// <summary>|c − p'|² in 1 / WarpUnit² blocks², with <paramref name="toCentre" /> = c − p and the warp <paramref name="warp" /> (1 / WarpUnit blocks): p' = p + warp.</summary>
+        public static long WarpedD2(int3 toCentre, int3 warp){
+            int3 d = toCentre * WarpUnit - warp;
+            return (long)d.x * d.x + (long)d.y * d.y + (long)d.z * d.z;
+        }
+
+        /// <summary>
+        ///     Whether the warped point lies within b / 4 of the bisector of two centres <paramref name="dc" /> apart:
+        ///     4 f² ≤ |dc|² · b², f = <see cref="WarpedD2" /> of the other centre − that of the nearest (DEC-426, DEC-430).
+        /// </summary>
+        public static bool IsBarrier(long f, int3 dc, long width){
+            const long unit2 = (long)WarpUnit * WarpUnit;
+            return 4 * f * f <= (long)math.dot(dc, dc) * width * width * unit2 * unit2;
+        }
+
+        /// <summary>
+        ///     The warp at the 8 corners of a 4 × 8 × 4 block, in 1 / <see cref="WarpUnit" /> blocks, and its trilinear
+        ///     value at a voxel of the block (DEC-431). Corners are shared with the neighbour blocks, so the warp is
+        ///     continuous.
+        /// </summary>
+        public struct WarpBox{
+            public int3 C000, C100, C010, C110, C001, C101, C011, C111;
+
+            /// <summary>The corners of the block whose lowest voxel is at world position <paramref name="o" />.</summary>
+            public static WarpBox Of(int3 o, uint seed){
+                return new WarpBox{
+                    C000 = Corner(o, seed), C100 = Corner(o + new int3(4, 0, 0), seed),
+                    C010 = Corner(o + new int3(0, 8, 0), seed), C110 = Corner(o + new int3(4, 8, 0), seed),
+                    C001 = Corner(o + new int3(0, 0, 4), seed), C101 = Corner(o + new int3(4, 0, 4), seed),
+                    C011 = Corner(o + new int3(0, 8, 4), seed), C111 = Corner(o + new int3(4, 8, 4), seed)
+                };
+            }
+
+            /// <summary>The warp at voxel (lx, ly, lz) of the block, floored to 1 / <see cref="WarpUnit" /> blocks.</summary>
+            public readonly int3 At(int lx, int ly, int lz){
+                int ax = 4 - lx, ay = 8 - ly, az = 4 - lz;
+                int3 sum = C000 * (ax * ay * az) + C100 * (lx * ay * az) + C010 * (ax * ly * az) + C110 * (lx * ly * az)
+                           + C001 * (ax * ay * lz) + C101 * (lx * ay * lz) + C011 * (ax * ly * lz) + C111 * (lx * ly * lz);
+                return sum >> 7;
+            }
+        }
+
+        /// <summary>
+        ///     The warp at a block corner (x, z multiples of 4, y of 8): value noise on a lattice of
+        ///     <see cref="WarpSpacing" />, hashed values −255…255 per axis, smoothstep weights in 1 / 64, scaled to at most
+        ///     <see cref="WarpAmplitude" /> blocks.
+        /// </summary>
+        public static int3 Corner(int3 p, uint seed){
+            int3 g = new(FloorDiv(p.x, WarpSpacing), FloorDiv(p.y, WarpSpacing), FloorDiv(p.z, WarpSpacing));
+            int3 t = p - g * WarpSpacing;
+            int sx = Smooth(t.x), sy = Smooth(t.y), sz = Smooth(t.z);
+            int3 n = int3.zero;
+            for (int c = 0; c < 8; c++){
+                int dx = c & 1, dy = (c >> 1) & 1, dz = c >> 2;
+                int w = (dx == 0 ? 64 - sx : sx) * (dy == 0 ? 64 - sy : sy) * (dz == 0 ? 64 - sz : sz);
+                uint h = math.hash(new int4(g.x + dx, g.y + dy, g.z + dz, (int)(seed ^ 0x5F3759DFu)));
+                int3 v = 2 * new int3((int)(h & 255u), (int)((h >> 8) & 255u), (int)((h >> 16) & 255u)) - 255;
+                n += v * w;
+            }
+
+            const long scale = WarpAmplitude * WarpUnit, range = 255L * 64 * 64 * 64;
+            return new int3(FloorDiv(n.x * scale, range), FloorDiv(n.y * scale, range), FloorDiv(n.z * scale, range));
+        }
+
+        /// <summary>Smoothstep 3t² − 2t³ in 1 / 64 at t = <paramref name="offset" /> / <see cref="WarpSpacing" />, offset a multiple of 4.</summary>
+        private static int Smooth(int offset){
+            return (offset >> 2) switch{ 0 => 0, 1 => 10, 2 => 32, _ => 54 };
+        }
+
+        private static int FloorDiv(long a, long b){
+            long q = a / b;
+            return (int)(q * b > a ? q - 1 : q);
         }
 
         /// <summary>The barrier width b between cells a and c (symmetric): base + scale · their mean barrier noise, clamped (DEC-426, DEC-430).</summary>
@@ -561,7 +654,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
                 else if (y <= s0 - DryDepth && flood[l] > caves.AquiferFloodThreshold){
                     float lowest = math.min(s0, math.cmin(s));
-                    level = LevelStep * FloorDiv(y, LevelStep) + LevelOffset + (int)math.round(spread[l] * SpreadRange);
+                    level = LevelStep * FloorDiv(y, LevelStep) + LevelOffset + (int)math.round(spread[l] * (SpreadRange / LevelSnap)) * LevelSnap;
                     level = math.min(level, (int)math.floor(lowest) - LevelUnderSurface);
                     kind = IsLava(caves, level, lava[l]) ? Lava : Water;
                 }
