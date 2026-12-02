@@ -29,26 +29,40 @@ namespace Engine.Scripts.Commands{
     }
 
     /// <summary>
-    ///     The command console without its UI: runs entered lines through a <see cref="CommandRegistry" />, keeps the
-    ///     output and the history of entered lines, and completes the line with Tab (repeated Tabs step through the
-    ///     items).
+    ///     The command console without its UI: runs entered lines through a <see cref="CommandRegistry" /> (several
+    ///     commands on one line are separated by ";"), keeps the output and the history of entered lines (saved in
+    ///     <see cref="Storage" />), and completes the line with Tab (repeated Tabs step through the items). It also
+    ///     holds what commands keep between calls: the place before the last teleport, the undo steps and the marks.
     /// </summary>
     public sealed class CommandConsole{
         /// <summary>Lines of output kept; older ones are dropped.</summary>
-        public const int MaxLines = 100;
+        public const int MaxLines = 200;
 
         /// <summary>Entered lines kept for the history.</summary>
         public const int MaxHistory = 50;
 
+        /// <summary>Separates the commands of one line.</summary>
+        public const char ChainSeparator = ';';
+
+        /// <summary>The <see cref="Storage" /> key of the history.</summary>
+        public const string HistoryKey = "console.history";
+
         private readonly Func<float> _clock;
         private readonly List<string> _history = new();
         private readonly List<ConsoleLine> _lines = new();
+        private readonly Dictionary<Type, object> _services = new();
+        private ICommandStorage _storage;
 
         private Completion _cycle;
         private int _cycleIndex = -1;
         private string _cycleText;
         private string _draft = "";
         private int _historyIndex;
+
+        /// <summary>"(2/3) " before the errors of a part of a ";" chain; empty otherwise.</summary>
+        private string _errorPrefix = "";
+
+        private bool _suggestFailed;
 
         /// <param name="registry">The commands.</param>
         /// <param name="clock">Time stamp of new lines, in seconds; 0 when null.</param>
@@ -65,6 +79,34 @@ namespace Engine.Scripts.Commands{
         /// <summary>The player commands act on; may be null.</summary>
         public ICommandPlayer Player{ get; set; }
 
+        /// <summary>
+        ///     Where the history and the marks are kept between runs; may be null. Setting it loads the saved
+        ///     history in place of the current one.
+        /// </summary>
+        public ICommandStorage Storage{
+            get => _storage;
+            set{
+                _storage = value;
+                LoadHistory();
+                Marks.Storage = value;
+            }
+        }
+
+        /// <summary>The player's feet before the last teleport of a command, for <c>back</c>; null before one.</summary>
+        public Vector3? BackPosition{ get; set; }
+
+        /// <summary>The voxel edits of commands that <c>undo</c> takes back.</summary>
+        public VoxelUndo Undo{ get; } = new();
+
+        /// <summary>The named places of <c>mark</c>.</summary>
+        public CommandMarks Marks{ get; } = new();
+
+        /// <summary>
+        ///     After a failed <see cref="Execute" /> or <see cref="Submit" />: the part of the line that failed and the
+        ///     parts after it, for the line to be fixed without running again what already ran. Null after a success.
+        /// </summary>
+        public string Unrun{ get; private set; }
+
         /// <summary>The output, oldest first.</summary>
         public IReadOnlyList<ConsoleLine> Lines => _lines;
 
@@ -78,6 +120,17 @@ namespace Engine.Scripts.Commands{
         public event Action LinesChanged;
 
         public CommandContext Context => new(Registry, this, World, Player);
+
+        /// <summary>Hands commands a service, e.g. the clock or the inventory; null removes it.</summary>
+        public void SetService<T>(T service) where T : class{
+            if (service == null) _services.Remove(typeof(T));
+            else _services[typeof(T)] = service;
+        }
+
+        /// <summary>The service set with <see cref="SetService{T}" />; null when there is none.</summary>
+        public T GetService<T>() where T : class{
+            return _services.TryGetValue(typeof(T), out object service) ? (T)service : null;
+        }
 
         // ── Output ───────────────────────────────────────────────────────────
 
@@ -114,11 +167,13 @@ namespace Engine.Scripts.Commands{
             ResetCompletion();
             string trimmed = text?.Trim() ?? "";
             _historyIndex = _history.Count;
+            Unrun = null;
             if (trimmed.Length == 0 || trimmed == "/") return true;
 
             if (_history.Count == 0 || _history[^1] != trimmed){
                 _history.Add(trimmed);
                 if (_history.Count > MaxHistory) _history.RemoveAt(0);
+                SaveHistory();
             }
 
             _historyIndex = _history.Count;
@@ -127,49 +182,93 @@ namespace Engine.Scripts.Commands{
             return Execute(trimmed);
         }
 
-        /// <summary>Runs a line without the history or the echo; errors are printed.</summary>
+        /// <summary>
+        ///     Runs a line without the history or the echo; errors are printed. Commands separated by ";" run in
+        ///     order until one fails; its errors start with which part it is ("(2/3) "), and <see cref="Unrun" /> holds
+        ///     it and the parts after it.
+        /// </summary>
         public bool Execute(string text){
+            Unrun = null;
+            if (text == null || text.IndexOf(ChainSeparator) < 0){
+                if (ExecuteOne(text)) return true;
+                Unrun = text?.Trim();
+                return false;
+            }
+
+            string[] parts = text.Split(ChainSeparator);
+            for (int i = 0; i < parts.Length; i++){
+                _errorPrefix = $"({i + 1}/{parts.Length}) ";
+                bool ok;
+                try{
+                    ok = ExecuteOne(parts[i]);
+                }
+                finally{
+                    _errorPrefix = "";
+                }
+
+                if (ok) continue;
+                List<string> rest = new();
+                for (int j = i; j < parts.Length; j++)
+                    if (parts[j].Trim().Length > 0)
+                        rest.Add(parts[j].Trim());
+                Unrun = string.Join(ChainSeparator + " ", rest);
+                return false;
+            }
+
+            return true;
+        }
+
+        private void Fail(string error){
+            PrintError(_errorPrefix + error);
+        }
+
+        /// <summary>Runs one command (no ";").</summary>
+        private bool ExecuteOne(string text){
             CommandLine line = CommandLine.Parse(text);
             IReadOnlyList<CommandToken> tokens = line.Tokens;
             if (tokens.Count == 0) return true;
 
             if (!Registry.TryGet(line.CommandName, out ConsoleCommand command)){
-                PrintError($"Unknown command '{line.CommandName}'. Type help for the list of commands.");
-                return false;
-            }
-
-            CommandContext context = Context;
-            IReadOnlyList<CommandParameter> parameters = command.Parameters;
-            int given = tokens.Count - 1;
-            if (given < command.RequiredCount){
-                PrintError($"Missing {parameters[given].Signature}. Usage: {command.Usage}");
-                return false;
-            }
-
-            if (given > parameters.Count){
-                PrintError($"Too many arguments. Usage: {command.Usage}");
-                return false;
-            }
-
-            object[] values = new object[given];
-            for (int i = 0; i < given; i++){
-                if (parameters[i].TryParse(tokens[i + 1].Text, context, out values[i], out string error)) continue;
-                PrintError(error);
+                Fail($"Unknown command '{line.CommandName}'. Type help for the list of commands.");
                 return false;
             }
 
             CommandResult result;
             try{
+                CommandContext context = Context;
+                int given = tokens.Count - 1;
+                string[] words = new string[given];
+                for (int i = 0; i < given; i++) words[i] = tokens[i + 1].Text;
+                IReadOnlyList<CommandParameter> parameters = command.ParametersFor(words);
+
+                // a wrong word says more than a wrong count, so the words are parsed first
+                object[] values = new object[Math.Min(given, parameters.Count)];
+                for (int i = 0; i < values.Length; i++){
+                    if (parameters[i].TryParse(words[i], context, out values[i], out string error)) continue;
+                    Fail(error);
+                    return false;
+                }
+
+                if (given < ConsoleCommand.RequiredOf(parameters)){
+                    Fail($"Missing {parameters[given].Signature}. Usage: {command.UsageFor(parameters)}");
+                    return false;
+                }
+
+                if (given > parameters.Count){
+                    Fail($"Too many arguments. Usage: {command.UsageFor(parameters)}");
+                    return false;
+                }
+
                 result = command.Execute(context, new CommandArguments(values));
             }
             catch (Exception e){
-                PrintError($"{command.Name} failed: {e.Message}");
+                Fail($"{command.Name} failed: {e.Message}");
                 Debug.LogException(e);
                 return false;
             }
 
             if (result.Success) Print(result.Message);
-            else PrintError(result.Message ?? $"{command.Name} failed.");
+            else Fail(result.Message ?? $"{command.Name} failed.");
             return result.Success;
         }
 
@@ -177,7 +276,15 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>What completion offers for the line, for the list shown while typing.</summary>
         public Completion Suggest(string text){
-            return CommandCompleter.Complete(text, Context);
+            try{
+                return CommandCompleter.Complete(text, Context);
+            }
+            catch (Exception e){
+                // completion runs on every key: a broken parameter is reported once and completes nothing
+                if (!_suggestFailed) Debug.LogException(e);
+                _suggestFailed = true;
+                return new Completion(text ?? "", (text ?? "").Length, new List<string>(), null, -1);
+            }
         }
 
         /// <summary>
@@ -218,6 +325,22 @@ namespace Engine.Scripts.Commands{
         }
 
         // ── History ──────────────────────────────────────────────────────────
+
+        private void LoadHistory(){
+            string saved = _storage?.Load(HistoryKey);
+            if (saved == null) return;
+            _history.Clear();
+            foreach (string entry in saved.Split('\n'))
+                if (entry.Trim().Length > 0)
+                    _history.Add(entry.Trim());
+            if (_history.Count > MaxHistory) _history.RemoveRange(0, _history.Count - MaxHistory);
+            _historyIndex = _history.Count;
+            _draft = "";
+        }
+
+        private void SaveHistory(){
+            _storage?.Save(HistoryKey, string.Join("\n", _history));
+        }
 
         /// <summary>
         ///     The entered line before the one shown (Up); the first step keeps <paramref name="current" /> as the
