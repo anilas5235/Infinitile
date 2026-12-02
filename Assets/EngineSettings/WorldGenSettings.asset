@@ -808,12 +808,34 @@ MonoBehaviour:
       Filler: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
       MinY: 64
       MaxY: 114
+      Raw: {fileID: 11400000, guid: eb07e2627f41448fac317cd38c476fdb, type: 2}
+      Richness: {x: 0, y: 0}
+      Biomes: []
+      Provinces: 0
     NegativeVein:
       Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
       DeepOre: {fileID: 11400000, guid: 3cefa9511733435a9ee024a27fabf99c, type: 2}
       Filler: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
       MinY: 4
       MaxY: 56
+      Raw: {fileID: 11400000, guid: b18d58bdb3fd4b43a2562a65f0e1dbe2, type: 2}
+      Richness: {x: 0, y: 0}
+      Biomes: []
+      Provinces: 0
+    ThirdVein:
+      Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
+      DeepOre: {fileID: 11400000, guid: 2bd21719ce984023a400dda34841a2f1, type: 2}
+      Filler: {fileID: 11400000, guid: ef8264426734420ebbb53acca6bf38b1, type: 2}
+      MinY: 130
+      MaxY: 220
+      Raw: {fileID: 11400000, guid: 9f09e31fe3d247de90ac8f1121fd1449, type: 2}
+      Richness: {x: 0.1, y: 0.2}
+      Biomes:
+      - {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
+      - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+      Provinces: 1
+    ThirdVeinPositive: 0
+    VeinRawChance: 0.02
     Geodes: 1
     GeodeChance: 0.042
     GeodeCellSize: 32
@@ -835,8 +857,8 @@ MonoBehaviour:
     CellSize: 256
     Rarity: 0.5
     Spacing: 384
-    RadiusMin: 20
-    RadiusMax: 40
+    RadiusMin: 10
+    RadiusMax: 20
     Salt: 1
     Provinces: 2
     Biomes:
@@ -849,8 +871,8 @@ MonoBehaviour:
     CellSize: 512
     Rarity: 1
     Spacing: 1024
-    RadiusMin: 60
-    RadiusMax: 150
+    RadiusMin: 30
+    RadiusMax: 75
     Salt: 2
     Provinces: 1
     Biomes: []
@@ -1071,6 +1093,33 @@ MonoBehaviour:
       UseCut: 0
       CutOffset: 0
       Salt: 7
+    - Name: volcanic_andesite_cap
+      Voxel: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
+      Reference: 0
+      Top: 0
+      ThicknessMin: 4
+      ThicknessMax: 8
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 200
+      LensThreshold: 0.2
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 8
+      Biomes:
+      - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions:
+      - Output: preliminary_surface
+        Min: 200
+        Max: 1000
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 10
     - Name: mountain_grey
       Voxel: {fileID: 11400000, guid: 2a1844411e45fba40a1da565a805687e, type: 2}
       Reference: 1
@@ -1095,5 +1144,93 @@ MonoBehaviour:
       UseCut: 0
       CutOffset: 0
       Salt: 8
+    - Name: volcanic_tuff
+      Voxel: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
+      Reference: 1
+      Top: -6
+      ThicknessMin: 2
+      ThicknessMax: 4
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 200
+      LensThreshold: 0.2
+      Tilt: 6
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 8
+      Biomes: []
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 11
+    - Name: volcanic_sill
+      Voxel: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
+      Reference: 1
+      Top: -24
+      ThicknessMin: 2
+      ThicknessMax: 4
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 160
+      LensThreshold: -0.2
+      Tilt: 4
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 8
+      Biomes: []
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 12
+    Bodies:
+    - Name: salt_dome_plug
+      Feature: salt_dome
+      Shape: 0
+      Voxel: {fileID: 11400000, guid: ca0797d71edf493f92224f7bb545a398, type: 2}
+      Bottom: 30
+      TopMin: 10
+      TopMax: 30
+      Drop: 6
+      Wobble: 0.5
+      WobbleWavelength: 16
+      Drift: 0.3
+      Lobe: 0.5
+      ShapeWavelength: 32
+      Taper: 0.5
+      Halo: {fileID: 0}
+      HaloMin: 0
+      HaloMax: 0
+      DatumBend: 12
+      Hosts: []
+      Salt: 1
+    - Name: pluton_granite
+      Feature: pluton
+      Shape: 1
+      Voxel: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}
+      Bottom: 0
+      TopMin: 120
+      TopMax: 165
+      Drop: 20
+      Wobble: 0.5
+      WobbleWavelength: 24
+      Drift: 0.3
+      Lobe: 0.5
+      ShapeWavelength: 48
+      Taper: 0.4
+      Halo: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
+      HaloMin: 3
+      HaloMax: 8
+      DatumBend: 0
+      Hosts: []
+      Salt: 2
+    Ribbons: []
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}
