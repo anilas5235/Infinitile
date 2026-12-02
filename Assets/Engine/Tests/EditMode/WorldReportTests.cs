@@ -8,6 +8,7 @@ using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
@@ -15,6 +16,7 @@ using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEditor;
+using Color32 = UnityEngine.Color32;
 using Debug = UnityEngine.Debug;
 
 namespace Engine.Tests.EditMode{
@@ -224,6 +226,168 @@ namespace Engine.Tests.EditMode{
 
             all.AppendLine(System.FormattableString.Invariant($"({watch.Elapsed.TotalSeconds:0.0} s)"));
             File.WriteAllText(Path.Combine(Dir, "strata.txt"), all.ToString());
+        }
+
+        /// <summary>
+        ///     The G4 section sheet (V6g G4a, §10.10) on the fixture seed: vertical cuts along x through the nearest salt
+        ///     dome and pluton and 512 blocks through the volcanic and the shield province nearest the origin, each with the
+        ///     G4 bodies and ribbons (upper half) and without them (lower half), y 0…319 at 2 px per block. Writes
+        ///     <c>g4-&lt;cut&gt;.png</c> and <c>g4-sections.txt</c> (positions and the colour key).
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        public void StrataG4Sections(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            using CompiledNoiseGraph graph = compile.Graph;
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            FixtureVoxelIds ids = new();
+            WorldGenConfig config = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            NativeArray<StrataBodyDef> noBodies = new(0, Allocator.Persistent);
+            NativeArray<StrataRibbonDef> noRibbons = new(0, Allocator.Persistent);
+            try{
+                config.Seed = DensityFixture.Seed;
+                ids = DensityFixture.UseShippedSurface(ref config, graph);
+                WorldGenConfig without = config;
+                without.Strata.Bodies = noBodies;
+                without.Strata.Ribbons = noRibbons;
+                StringBuilder text = new();
+                List<(string name, int2 from, int length)> cuts = new();
+                foreach (string feature in new[]{ "salt_dome", "pluton" }){
+                    int type = -1;
+                    for (int i = 0; i < config.Features.Count; i++)
+                        if (config.Features.Types[i].Name == feature)
+                            type = i;
+                    Assert.IsTrue(FeatureList.FindNearest(graph, config, type, int2.zero, 20000, out Feature f), feature);
+                    int half = f.Radius + 64;
+                    cuts.Add((feature, new int2(f.Centre.x - half, f.Centre.y), 2 * half));
+                    text.AppendLine($"{feature}: centre {f.Centre}, radius {f.Radius}; cut along x at z {f.Centre.y}, x {f.Centre.x - half}…{f.Centre.x + half - 1}");
+                }
+
+                foreach ((Province p, string name) in new[]{ (Province.Volcanic, "volcanic"), (Province.Shield, "shield") }){
+                    Assert.IsTrue(BiomeLocator.FindProvince(graph, config.Layout, config.Seed, int2.zero, p, out int2 at, out _), name);
+                    cuts.Add((name, new int2(at.x - 256, at.y), 512));
+                    text.AppendLine($"{name} province nearest the origin at {at}; cut along x at z {at.y}, x {at.x - 256}…{at.x + 255}");
+                }
+
+                const int height = 320, scale = 2, gap = 6;
+                foreach ((string name, int2 from, int length) in cuts){
+                    int width = length * scale, rows = 2 * height * scale + gap;
+                    Color32[] px = new Color32[width * rows];
+                    for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, 255);
+                    Section(graph, config, ids, from, length, height, scale, px, width, height * scale + gap);
+                    Section(graph, without, ids, from, length, height, scale, px, width, 0);
+                    GeologyReport.WritePng(px, width, rows, Path.Combine(Dir, $"g4-{name}.png"));
+                }
+
+                foreach ((Province p, string name, string voxel) in new[]{ (Province.Volcanic, "volcanic", "std:Basalt") }){
+                    Assert.IsTrue(BiomeLocator.FindProvince(graph, config.Layout, config.Seed, int2.zero, p, out int2 at, out _), name);
+                    Plan(graph, config, without, ids, (ushort)ids.ByName(voxel), at, name, text);
+                }
+
+                text.AppendLine("Sections: upper half with the G4 bodies and ribbons, lower half without. Colours:");
+                foreach (KeyValuePair<string, Color32> k in SectionColours) text.AppendLine($"  {k.Key}: rgb({k.Value.r}, {k.Value.g}, {k.Value.b})");
+                text.AppendLine("  sky (air above the top), cave (air below), other voxels: a muted colour from the name");
+                Debug.Log(text.ToString());
+                File.WriteAllText(Path.Combine(Dir, "g4-sections.txt"), text.ToString());
+            }
+            finally{
+                config.Dispose();
+                noBodies.Dispose();
+                noRibbons.Dispose();
+            }
+        }
+
+        private static readonly Dictionary<string, Color32> SectionColours = new(){
+            ["std:RockSalt"] = new Color32(255, 170, 200, 255),
+            ["std:Granite"] = new Color32(200, 90, 70, 255),
+            ["std:Marble"] = new Color32(240, 240, 215, 255),
+            ["std:Basalt"] = new Color32(25, 25, 30, 255),
+            ["std:Quartz"] = new Color32(120, 255, 255, 255),
+            ["std:Tuff"] = new Color32(215, 175, 90, 255),
+            ["std:Andesite"] = new Color32(90, 120, 200, 255),
+            ["std:Stone"] = new Color32(130, 130, 130, 255),
+            ["std:DeepSlate"] = new Color32(75, 75, 85, 255),
+            ["std:StoneGrey"] = new Color32(160, 160, 165, 255),
+            ["std:Water"] = new Color32(40, 90, 220, 255),
+            ["std:Lava"] = new Color32(255, 110, 0, 255)
+        };
+
+        private static Color32 SectionColour(string name){
+            if (SectionColours.TryGetValue(name, out Color32 c)) return c;
+            uint h = 2166136261u;
+            foreach (char ch in name) h = (h ^ ch) * 16777619u;
+            return new Color32((byte)(110 + h % 70), (byte)(100 + (h >> 8) % 70), (byte)(80 + (h >> 16) % 60), 255);
+        }
+
+        /// <summary>
+        ///     A 512 × 512 plan around <paramref name="at" />: grey by height (blue under water), the ribbon's columns dark red
+        ///     where it stays buried and bright where it reaches within 2 blocks of the top (seen on a slope or bare rock).
+        ///     Writes <c>g4-plan-&lt;name&gt;.png</c> (north up) and lists up to eight exposed columns as shot spots.
+        /// </summary>
+        private static void Plan(CompiledNoiseGraph graph, in WorldGenConfig with, in WorldGenConfig without, FixtureVoxelIds ids, ushort voxel, int2 at,
+            string name, StringBuilder text){
+            const int size = DensityLayout.ChunkSize, h = DensityLayout.Height, side = 512;
+            int2 o = (int2)math.floor((float2)(at - side / 2) / size) * size;
+            Color32[] px = new Color32[side * side];
+            List<int3> exposed = new();
+            int ribbonColumns = 0;
+            ushort water = (ushort)ids.ByName("std:Water");
+            for (int cz = 0; cz < side; cz += size)
+            for (int cx = 0; cx < side; cx += size){
+                int2 origin = o + new int2(cx, cz);
+                using DensityProbeResult a = DensityProbe.Run(graph, with, origin);
+                using DensityProbeResult b = DensityProbe.Run(graph, without, origin);
+                for (int lx = 0; lx < size; lx++)
+                for (int lz = 0; lz < size; lz++){
+                    int c = lx * size + lz, top = a.Heightmap[c], highest = -1;
+                    for (int y = 0; y < h; y++){
+                        int k = c * h + y;
+                        if (a.Voxels[k] == voxel && b.Voxels[k] != voxel) highest = y;
+                    }
+
+                    bool wet = top + 1 < h && a.Voxels[c * h + top + 1] == water;
+                    byte g = (byte)math.clamp(40 + (top - 60) * 1.2f, 30, 230);
+                    Color32 col = wet ? new Color32(40, 70, (byte)math.clamp(g + 60, 90, 220), 255) : new Color32(g, g, g, 255);
+                    if (highest >= 0){
+                        ribbonColumns++;
+                        bool seen = highest >= top - 2;
+                        col = seen ? new Color32(255, 40, 40, 255) : new Color32(120, 20, 20, 255);
+                        if (seen && !wet && exposed.Count < 8 && (exposed.Count == 0 || math.distance(exposed[^1].xz, origin + new int2(lx, lz)) > 48))
+                            exposed.Add(new int3(origin.x + lx, top, origin.y + lz));
+                    }
+
+                    px[(cz + lz) * side + cx + lx] = col;
+                }
+            }
+
+            GeologyReport.WritePng(px, side, side, Path.Combine(Dir, $"g4-plan-{name}.png"));
+            text.AppendLine($"plan {name}: x {o.x}…{o.x + side - 1}, z {o.y}…{o.y + side - 1} (north up), {ribbonColumns} ribbon columns; exposed spots (x top z):");
+            foreach (int3 e in exposed) text.AppendLine($"  {e.x} {e.y} {e.z}");
+        }
+
+        /// <summary>One cut along x at z = <paramref name="from" />.y into <paramref name="px" /> from row <paramref name="row0" />, chunk by chunk through the probe.</summary>
+        private static void Section(CompiledNoiseGraph graph, in WorldGenConfig cfg, FixtureVoxelIds ids, int2 from, int length, int height, int scale, Color32[] px,
+            int width, int row0){
+            const int size = DensityLayout.ChunkSize, h = DensityLayout.Height;
+            Color32 sky = new(150, 190, 235, 255), cave = new(10, 10, 10, 255);
+            int oz = (int)math.floor(from.y / (float)size) * size, lz = from.y - oz;
+            for (int ox = (int)math.floor(from.x / (float)size) * size; ox < from.x + length; ox += size){
+                using DensityProbeResult r = DensityProbe.Run(graph, cfg, new int2(ox, oz));
+                for (int lx = 0; lx < size; lx++){
+                    int i = ox + lx - from.x;
+                    if (i < 0 || i >= length) continue;
+                    int c = lx * size + lz, top = r.Heightmap[c];
+                    for (int y = 0; y < height && y < h; y++){
+                        ushort v = r.Voxels[c * h + y];
+                        Color32 col = v == 0 ? y <= top ? cave : sky : SectionColour(ids.Name(v));
+                        for (int dy = 0; dy < scale; dy++)
+                        for (int dx = 0; dx < scale; dx++)
+                            px[(row0 + y * scale + dy) * width + i * scale + dx] = col;
+                    }
+                }
+            }
         }
 
         /// <summary>
