@@ -1,4 +1,5 @@
 using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Graph;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Density{
@@ -7,20 +8,25 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     <see cref="CanyonPath.ReplayChunks" /> chunks is replayed, and the ellipsoids along its path carve this chunk's
     ///     terrain voxels. Canyon air is carved air like the caves', so the aquifer and the seal treat it alike. Under a
     ///     column whose top lies below the water level the canyon keeps <see cref="CaveConfig.CanyonRoofUnderWater" />
-    ///     blocks of rock.
+    ///     blocks of rock (0: it opens the seabed). A ground start lies below the preliminary surface at its column, read
+    ///     through the point program, so every chunk that replays it finds the same height.
     /// </summary>
     internal static unsafe class CanyonPass{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
         private const int Blocks = DensityLayout.BlocksPerColumn;
 
-        /// <summary>The start height: a canyon starts between these y.</summary>
-        public const int StartYMin = 74, StartYMax = 131;
+        /// <summary>Start chunks a chunk replays: (2 · <see cref="CanyonPath.ReplayChunks" /> + 1)².</summary>
+        private const int MaxStarts = (2 * CanyonPath.ReplayChunks + 1) * (2 * CanyonPath.ReplayChunks + 1);
 
-        internal static void Run(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, ref DensityChunkBuffers b,
-            ref DensityWorkCounters counters){
+        internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in CaveConfig caves, uint seed, int2 chunk,
+            int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             if (!terrain.HasCaves || !caves.Canyons) return;
+            CanyonPath.Start* starts = stackalloc CanyonPath.Start[MaxStarts];
+            int2* points = stackalloc int2[MaxStarts];
+            float* surfaces = stackalloc float[MaxStarts];
             int2 home = chunk >> 5;
+            int count = 0, grounds = 0;
             const int r = CanyonPath.ReplayChunks;
             for (int dz = -r; dz <= r; dz++)
             for (int dx = -r; dx <= r; dx++){
@@ -29,14 +35,25 @@ namespace Engine.Scripts.WorldGen.Density{
                 float reach = start.Length + caves.CanyonMaxRadius * (1f + caves.CanyonWidthJitter) + 1f;
                 int2 lo = chunk, hi = chunk + N;
                 if (start.Column.x + reach < lo.x || start.Column.x - reach > hi.x || start.Column.y + reach < lo.y || start.Column.y - reach > hi.y) continue;
-                counters.Caves.CanyonStarts++;
-                Carve(start, StartY(start), caves, seed, chunk, waterLevel, ref b, ref counters);
+                starts[count++] = start;
+                if (start.FromGround) points[grounds++] = CanyonPath.SurfaceColumn(start);
             }
-        }
 
-        /// <summary>The start's y from its depth roll.</summary>
-        public static int StartY(in CanyonPath.Start start){
-            return StartYMin + (int)(start.DepthRoll * (StartYMax - StartYMin + 1));
+            if (count == 0) return;
+            // The ground starts' heights: the preliminary surface through the point program, bit-equal in every chunk.
+            if (grounds > 0){
+                int slot = terrain.PreliminarySurface;
+                GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, points, grounds, &slot, 1, surfaces, b.Registers, b.Scratch,
+                    ref counters.Graph);
+            }
+
+            int g = 0;
+            for (int i = 0; i < count; i++){
+                float surface = starts[i].FromGround ? surfaces[g++] : 0f;
+                if (math.isnan(surface)) continue;
+                counters.Caves.CanyonStarts++;
+                Carve(starts[i], CanyonPath.StartY(starts[i], surface, caves), caves, seed, chunk, waterLevel, ref b, ref counters);
+            }
         }
 
         /// <summary>Walks the path of <paramref name="start" /> and carves the ellipsoid of every step that reaches the chunk.</summary>

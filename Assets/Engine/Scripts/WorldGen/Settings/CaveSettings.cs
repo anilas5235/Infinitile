@@ -262,8 +262,22 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(0f, .5f)]
         public float CanyonMaxTurn = .05f;
 
+        [Tooltip("Share of the canyon starts placed below the ground (the preliminary surface at the start); the rest start at an absolute height.")]
+        [Range(0f, 1f)]
+        public float CanyonGroundShare = .5f;
+
+        [Tooltip("Depth of a ground start below the preliminary surface, in blocks: smallest and largest.")]
+        public int CanyonDepthMin = 10;
+
+        public int CanyonDepthMax = 45;
+
+        [Tooltip("Height of an absolute start (world y): lowest and highest.")]
+        public int CanyonStartYMin = 74;
+
+        public int CanyonStartYMax = 131;
+
         [Tooltip("Blocks of rock a canyon leaves under a water column (the top below the water level); 0 lets it open the seabed.")]
-        public int CanyonRoofUnderWater = 2;
+        public int CanyonRoofUnderWater;
 
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]

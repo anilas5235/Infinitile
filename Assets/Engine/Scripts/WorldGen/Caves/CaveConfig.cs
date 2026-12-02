@@ -130,6 +130,15 @@ namespace Engine.Scripts.WorldGen.Caves{
         public float CanyonMaxPitch;
         public float CanyonMaxTurn;
 
+        /// <summary>Share of the starts placed below the preliminary surface; the rest start at an absolute height.</summary>
+        public float CanyonGroundShare;
+
+        /// <summary>Depth of a ground start below the preliminary surface: smallest and largest.</summary>
+        public int2 CanyonDepth;
+
+        /// <summary>World y of an absolute start: lowest and highest.</summary>
+        public int2 CanyonStartY;
+
         /// <summary>Rock kept under the top of a column whose top lies below the water level.</summary>
         public int CanyonRoofUnderWater;
 

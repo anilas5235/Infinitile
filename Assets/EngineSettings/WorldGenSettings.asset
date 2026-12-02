@@ -251,7 +251,12 @@ MonoBehaviour:
     CanyonWidthJitter: 0.15
     CanyonMaxPitch: 0.1
     CanyonMaxTurn: 0.05
-    CanyonRoofUnderWater: 2
+    CanyonGroundShare: 0.5
+    CanyonDepthMin: 10
+    CanyonDepthMax: 45
+    CanyonStartYMin: 74
+    CanyonStartYMax: 131
+    CanyonRoofUnderWater: 0
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

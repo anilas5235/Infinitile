@@ -32,12 +32,12 @@ namespace Engine.Tests.EditMode{
             _graph?.Dispose();
         }
 
-        /// <summary>The shipped config with canyons on (every chunk a start with <paramref name="chance" /> 1) and the aquifer off.</summary>
-        private WorldGenConfig Forced(float chance = 1f, bool canyons = true){
+        /// <summary>The shipped config with canyons on (every chunk a start with <paramref name="chance" /> 1), the aquifer off unless asked.</summary>
+        private WorldGenConfig Forced(float chance = 1f, bool canyons = true, bool aquifers = false){
             WorldGenConfig c = _config;
             c.Caves.Canyons = canyons;
             c.Caves.CanyonChance = chance;
-            c.Caves.Aquifers = false;
+            c.Caves.Aquifers = aquifers;
             return c;
         }
 
@@ -72,6 +72,38 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void StartOf_SplitsGroundAndAbsoluteStarts(){
+            CaveConfig caves = Forced().Caves;
+            int ground = 0;
+            const int count = 2000;
+            for (int i = 0; i < count; i++){
+                Assert.IsTrue(CanyonPath.StartOf(new int2(i, -i), 1337u, caves, out CanyonPath.Start s));
+                if (s.FromGround){
+                    ground++;
+                    int depth = 150 - CanyonPath.StartY(s, 150.7f, caves);
+                    Assert.That(depth, Is.InRange(caves.CanyonDepth.x, caves.CanyonDepth.y), "a ground start lies its depth below the surface");
+                }
+                else{
+                    Assert.That(CanyonPath.StartY(s, 150.7f, caves), Is.InRange(caves.CanyonStartY.x, caves.CanyonStartY.y));
+                }
+            }
+
+            // The share of ground starts, ±5 standard deviations (about 0.056 for 2000 at 0.5).
+            Assert.AreEqual(caves.CanyonGroundShare, ground / (float)count, .06f);
+        }
+
+        [Test]
+        public void SurfaceColumn_LiesOnTheLatticeNearTheStart(){
+            CaveConfig caves = Forced().Caves;
+            for (int i = 0; i < 200; i++){
+                Assert.IsTrue(CanyonPath.StartOf(new int2(-i, 2 * i), 1337u, caves, out CanyonPath.Start s));
+                int2 column = CanyonPath.SurfaceColumn(s);
+                Assert.IsTrue(GraphPoints.IsSnapped(column));
+                Assert.LessOrEqual(math.cmax(math.abs(column - s.Column)), GraphPoints.Stride / 2);
+            }
+        }
+
+        [Test]
         public void Turn_KeepsAUnitDirectionWithinThePitch(){
             CaveConfig caves = Forced().Caves;
             Assert.IsTrue(CanyonPath.StartOf(new int2(3, 4), 1337u, caves, out CanyonPath.Start s));
@@ -92,8 +124,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Two probes that overlap by half a chunk carve the overlap alike: the path does not depend on the chunk.</summary>
         [Test]
-        public void Carving_IsTheSameFromOverlappingChunks([Values(0, 1)] int axis){
-            WorldGenConfig on = Forced();
+        public void Carving_IsTheSameFromOverlappingChunks([Values(0, 1)] int axis, [Values(false, true)] bool aquifers){
+            WorldGenConfig on = Forced(aquifers: aquifers);
             int2 origin = new(160, 96), shift = axis == 0 ? new int2(16, 0) : new int2(0, 16);
             using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
             using DensityProbeResult b = DensityProbe.Run(_graph, on, origin + shift, DensityChunk.PassTerrain);
@@ -123,14 +155,17 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, b.Counters.Caves.CanyonVoxels);
         }
 
-        /// <summary>Under a column whose top lies below the water level, canyons leave the roof: no voxel they carve lies within it.</summary>
+        /// <summary>Chunks whose columns lie mostly under the sea with the shipped settings.</summary>
+        private static readonly int2[] SeaChunks ={ new(192, -736), new(352, -640) };
+
+        /// <summary>With a roof set, canyons leave it under a column whose top lies below the water level: no voxel they carve lies within it.</summary>
         [Test]
-        public void Carving_KeepsTheRoofUnderWater(){
+        public void Carving_KeepsTheRoofUnderWaterWhenSet(){
             WorldGenConfig on = Forced(), off = Forced(1f, false);
+            on.Caves.CanyonRoofUnderWater = 2;
             int roof = on.Caves.CanyonRoofUnderWater, water = on.WaterLevel;
-            Assume.That(roof, Is.GreaterThan(0));
             long wet = 0;
-            foreach (int2 origin in new[]{ new int2(192, -736), new int2(352, -640) }){
+            foreach (int2 origin in SeaChunks){
                 using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
                 using DensityProbeResult b = DensityProbe.Run(_graph, off, origin, DensityChunk.PassTerrain);
                 const int n = DensityLayout.ChunkSize, h = DensityLayout.Height;
@@ -145,6 +180,29 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.Greater(wet, 0, "the chunks hold sea columns");
+        }
+
+        /// <summary>Without a roof (the shipped setting) canyons cut the seabed: a forced ground start carves the top voxel of some sea column.</summary>
+        [Test]
+        public void Carving_CutsTheSeabedWithoutARoof(){
+            WorldGenConfig on = Forced(), off = Forced(1f, false);
+            on.Caves.CanyonGroundShare = 1f;
+            Assume.That(on.Caves.CanyonRoofUnderWater, Is.EqualTo(0));
+            int water = on.WaterLevel;
+            long cut = 0;
+            foreach (int2 origin in SeaChunks){
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+                using DensityProbeResult b = DensityProbe.Run(_graph, off, origin, DensityChunk.PassTerrain);
+                const int n = DensityLayout.ChunkSize, h = DensityLayout.Height;
+                for (int c = 0; c < n * n; c++){
+                    int top = b.Heightmap[c];
+                    if (top < 0 || top >= water) continue;
+                    if (b.Solid[c * h + top] == 1 && a.Solid[c * h + top] != 1) cut++;
+                }
+            }
+
+            TestContext.WriteLine($"sea columns whose top a canyon carved: {cut}");
+            Assert.Greater(cut, 0);
         }
     }
 }

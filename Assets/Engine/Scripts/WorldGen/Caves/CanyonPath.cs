@@ -1,4 +1,5 @@
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Graph;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Caves{
@@ -29,8 +30,11 @@ namespace Engine.Scripts.WorldGen.Caves{
 
             public float Width;
 
-            /// <summary>A roll in [0, 1) for the start height, which the caller maps to y.</summary>
+            /// <summary>A roll in [0, 1) for the start height, which <see cref="StartY" /> maps to y.</summary>
             public float DepthRoll;
+
+            /// <summary>True when the start lies below the ground (the preliminary surface at the start), false for an absolute height.</summary>
+            public bool FromGround;
         }
 
         /// <summary>Whether chunk <paramref name="chunk" /> (in chunks) holds a canyon start, and its rolls.</summary>
@@ -49,7 +53,23 @@ namespace Engine.Scripts.WorldGen.Caves{
             start.Length = caves.CanyonLength.x + (int)(Roll(id, 5, seed) * (caves.CanyonLength.y - caves.CanyonLength.x + 1));
             start.Width = caves.CanyonMaxRadius * (.75f + .25f * Roll(id, 6, seed));
             start.DepthRoll = Roll(id, 7, seed);
+            start.FromGround = Roll(id, 8, seed) < caves.CanyonGroundShare;
             return true;
+        }
+
+        /// <summary>
+        ///     The start's y: <see cref="CaveConfig.CanyonDepth" /> below <paramref name="surface" /> (the preliminary
+        ///     surface at <see cref="SurfaceColumn" />) for a ground start, otherwise within <see cref="CaveConfig.CanyonStartY" />.
+        /// </summary>
+        public static int StartY(in Start start, float surface, in CaveConfig caves){
+            if (!start.FromGround) return caves.CanyonStartY.x + (int)(start.DepthRoll * (caves.CanyonStartY.y - caves.CanyonStartY.x + 1));
+            int depth = caves.CanyonDepth.x + (int)(start.DepthRoll * (caves.CanyonDepth.y - caves.CanyonDepth.x + 1));
+            return (int)math.floor(surface) - depth;
+        }
+
+        /// <summary>The lattice column whose preliminary surface sets a ground start's height: the start column snapped to the lattice.</summary>
+        public static int2 SurfaceColumn(in Start start){
+            return GraphPoints.Snap(start.Column);
         }
 
         private static float Roll(uint id, int i, uint seed){
