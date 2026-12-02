@@ -39,6 +39,16 @@ namespace Engine.Scripts.Commands{
         ///     voxel already does not count).
         /// </summary>
         int SetVoxels(IReadOnlyList<VoxelWrite> writes);
+
+        /// <summary>
+        ///     Writes voxels for an edit that runs over several frames: nothing is remeshed or lit again until
+        ///     <see cref="RefreshVoxels" />. Cells whose chunk is not loaded are skipped; returns the number of cells that
+        ///     changed.
+        /// </summary>
+        int WriteVoxels(IReadOnlyList<VoxelWrite> writes);
+
+        /// <summary>After <see cref="WriteVoxels" />: remeshes and lights again the loaded chunks of the box.</summary>
+        void RefreshVoxels(Vector3Int min, Vector3Int max);
     }
 
     /// <summary>

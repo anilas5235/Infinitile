@@ -140,6 +140,20 @@ namespace Engine.Scripts.World{
             return ChunkManager?.SetVoxels(writes) ?? 0;
         }
 
+        /// <summary>
+        ///     Writes voxels of an edit that runs over several frames, without remeshing or relighting; call
+        ///     <see cref="RefreshVoxels" /> once it is done (see <c>ChunkManager.WriteVoxels</c>).
+        /// </summary>
+        /// <returns>The number of voxels set.</returns>
+        public int WriteVoxels(IReadOnlyList<(int3 position, ushort id)> writes){
+            return ChunkManager?.WriteVoxels(writes) ?? 0;
+        }
+
+        /// <summary>Remeshes and relights the loaded chunks of a box after <see cref="WriteVoxels" />.</summary>
+        public void RefreshVoxels(int3 min, int3 max){
+            ChunkManager?.RefreshVoxels(min, max);
+        }
+
         /// <summary>True once the chunk column holding the world voxel position has its data generated.</summary>
         /// <param name="position">World voxel position; only x and z are used.</param>
         public bool IsChunkLoaded(int3 position){

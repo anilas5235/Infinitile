@@ -347,7 +347,7 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.Contains(lines,
                 "goto <target>  ·  Teleports to a mark, or to the nearest biome, river, frozen river or cave mouth, or the highest peak nearby.");
             CollectionAssert.Contains(lines,
-                "fill <shape> ... <voxel> [hollow]  ·  Fills a box, sphere, dome, cylinder, cone or pyramid with a voxel; hollow leaves a shell.");
+                "fill <shape> ... <voxel> [hollow]  ·  Fills a box, sphere, dome, cylinder, cone, pyramid or whole chunk with a voxel; hollow leaves a shell.");
             CollectionAssert.Contains(lines, "time [hour|freeze|run]  ·  Shows or sets the time of day (e.g. 12 or 6:30), or freezes and runs the clock.");
             Assert.AreEqual("back  ·  Returns to where you were before the last teleport.", lines[0]);
 
@@ -523,6 +523,12 @@ namespace Engine.Tests.EditMode{
                         set++;
                 return set;
             }
+
+            public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
+                return SetVoxels(writes);
+            }
+
+            public void RefreshVoxels(Vector3Int min, Vector3Int max){ }
         }
 
         /// <summary>A world with Desert 300 blocks east of the player, no Ocean, and a peak.</summary>
@@ -547,6 +553,12 @@ namespace Engine.Tests.EditMode{
             public int SetVoxels(IReadOnlyList<VoxelWrite> writes){
                 return 0;
             }
+
+            public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
+                return 0;
+            }
+
+            public void RefreshVoxels(Vector3Int min, Vector3Int max){ }
 
             public bool Locate(string target, Vector3 from, int count, List<Vector3Int> into, out string error){
                 for (int i = 0; i < count; i++){

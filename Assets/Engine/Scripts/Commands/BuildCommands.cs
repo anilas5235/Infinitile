@@ -1,16 +1,23 @@
 using System.Collections.Generic;
+using Engine.Scripts.Utils;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Engine.Scripts.Commands{
     /// <summary>
     ///     The voxel edits of commands that <c>undo</c> takes back, newest last: each step keeps the voxels the cells
-    ///     held before. At most <see cref="MaxSteps" /> are kept; a world built again clears them.
+    ///     held before. At most <see cref="MaxSteps" /> steps and <see cref="MaxCells" /> cells in all are kept (the
+    ///     newest step always); a world built again clears them.
     /// </summary>
     public sealed class VoxelUndo{
         /// <summary>Steps kept; older ones are dropped.</summary>
         public const int MaxSteps = 16;
 
+        /// <summary>Cells kept over all steps (four whole chunks); older steps are dropped.</summary>
+        public const int MaxCells = 4 * CellBox.MaxCells;
+
         private readonly List<(string label, VoxelWrite[] before)> _steps = new();
+        private long _cells;
 
         public int Count => _steps.Count;
 
@@ -20,7 +27,11 @@ namespace Engine.Scripts.Commands{
             VoxelWrite[] copy = new VoxelWrite[before.Count];
             for (int i = 0; i < copy.Length; i++) copy[i] = before[i];
             _steps.Add((label, copy));
-            if (_steps.Count > MaxSteps) _steps.RemoveAt(0);
+            _cells += copy.Length;
+            while (_steps.Count > 1 && (_steps.Count > MaxSteps || _cells > MaxCells)){
+                _cells -= _steps[0].before.Length;
+                _steps.RemoveAt(0);
+            }
         }
 
         /// <summary>Takes the newest step off.</summary>
@@ -30,18 +41,23 @@ namespace Engine.Scripts.Commands{
             if (_steps.Count == 0) return false;
             (label, before) = _steps[^1];
             _steps.RemoveAt(_steps.Count - 1);
+            _cells -= before.Length;
             return true;
         }
 
         public void Clear(){
             _steps.Clear();
+            _cells = 0;
         }
     }
 
     /// <summary>A box of voxel cells between two corners, as the box commands take it.</summary>
     internal readonly struct CellBox{
-        /// <summary>The most cells a box command changes at once.</summary>
-        public const int MaxCells = 32768;
+        /// <summary>
+        ///     The most cells a box command changes in one call: a whole chunk. An edit of more than
+        ///     <see cref="VoxelEditTask.ImmediateSteps" /> steps runs over several frames.
+        /// </summary>
+        public const int MaxCells = VoxelConstants.ChunkWidth * VoxelConstants.ChunkDepth * VoxelConstants.ChunkHeight;
 
         public readonly Vector3Int Min, Max;
 
@@ -83,35 +99,49 @@ namespace Engine.Scripts.Commands{
             return null;
         }
 
-        /// <summary>Every cell, x fastest, then z, then y.</summary>
+        /// <summary>
+        ///     Every cell, y fastest from the top down, then z, then x, all falling. Inside a chunk that is the stored
+        ///     voxel order backwards, so a fill joins each cell to the run above it instead of splitting runs.
+        /// </summary>
         public IEnumerable<Vector3Int> CellsInOrder(){
-            for (int y = Min.y; y <= Max.y; y++)
-            for (int z = Min.z; z <= Max.z; z++)
-            for (int x = Min.x; x <= Max.x; x++)
+            for (int x = Max.x; x >= Min.x; x--)
+            for (int z = Max.z; z >= Min.z; z--)
+            for (int y = Max.y; y >= Min.y; y--)
                 yield return new Vector3Int(x, y, z);
         }
     }
 
     /// <summary>Shared steps of the commands that edit voxels and can be undone.</summary>
     internal static class VoxelEdits{
+        /// <summary>Null when no edit is running; else why a new one has to wait.</summary>
+        public static string Busy(CommandContext context){
+            VoxelEditTask running = context.Console?.RunningEdit;
+            return running == null ? null : $"The {running.Label} is still running ({running.Percent} %); wait until it is done.";
+        }
+
         /// <summary>
-        ///     Writes the cells whose voxel changes, keeps what they held for <c>undo</c>, and returns how many were
-        ///     set.
+        ///     Runs an edit: at once when it is small or there is no console to run it, else over the next frames, with a
+        ///     line that says so (<paramref name="doing" />, e.g. "Filling 524288 blocks").
         /// </summary>
-        public static int Apply(CommandContext context, string label, List<VoxelWrite> writes){
-            ICommandWorld world = context.World;
-            List<VoxelWrite> changed = new(writes.Count);
-            List<VoxelWrite> before = new(writes.Count);
-            foreach (VoxelWrite write in writes){
-                if (!world.TryGetVoxel(write.Position, out ushort old) || old == write.Id) continue;
-                changed.Add(write);
-                before.Add(new VoxelWrite(write.Position, old));
+        public static CommandResult Run(CommandContext context, VoxelEditTask task, string doing){
+            if (task.TryRunAtOnce()) return CommandResult.Ok(task.Result);
+            if (context.Console == null){
+                task.Step(double.PositiveInfinity);
+                return CommandResult.Ok(task.Result);
             }
 
-            if (changed.Count == 0) return 0;
-            int set = world.SetVoxels(changed);
-            context.Console?.Undo.Record(label, before);
-            return set;
+            context.Console.StartEdit(task);
+            return CommandResult.Ok($"{doing} over the next frames …");
+        }
+
+        /// <summary>Every cell as a write of <paramref name="id" />.</summary>
+        public static IEnumerable<VoxelWrite?> Writes(IEnumerable<Vector3Int> cells, ushort id){
+            foreach (Vector3Int cell in cells) yield return new VoxelWrite(cell, id);
+        }
+
+        /// <summary>" 3 blocks not loaded, left as they are." when writes were skipped; else empty.</summary>
+        public static string NotLoaded(VoxelEditTask task){
+            return task.Missed > 0 ? $" {Blocks(task.Missed)} not loaded, left as they are." : "";
         }
 
         /// <summary>"1 block", "5 blocks".</summary>
@@ -128,12 +158,13 @@ namespace Engine.Scripts.Commands{
     ///     fill [shape] ... voxel [hollow]: puts a voxel into every cell of a shape (at most
     ///     <see cref="CellBox.MaxCells" />). The box takes two corners (the word "box" may be left out); sphere and
     ///     dome a centre and a radius (the dome stands on its centre); cylinder, cone and pyramid the centre of their
-    ///     base, a radius (the pyramid's half width) and a height, upwards, or downwards when it is negative. "hollow"
-    ///     keeps only the cells that touch the outside: a shell one block thick, closed at the ends.
+    ///     base, a radius (the pyramid's half width) and a height, upwards, or downwards when it is negative; chunk the
+    ///     whole chunk column (every height) under the player, or the one holding block x z. "hollow" keeps only the
+    ///     cells that touch the outside: a shell one block thick, closed at the ends (not for chunk).
     /// </summary>
     public sealed class FillCommand : ConsoleCommand{
         public const string Box = "box", Sphere = "sphere", Dome = "dome", Cylinder = "cylinder", Cone = "cone",
-            Pyramid = "pyramid", Hollow = "hollow";
+            Pyramid = "pyramid", Chunk = "chunk", Hollow = "hollow";
 
         /// <summary>The largest radius and height of a shape.</summary>
         public const int MaxRadius = 64, MaxHeight = 256;
@@ -141,13 +172,14 @@ namespace Engine.Scripts.Commands{
         /// <summary>The largest bounding box of a shape that is counted cell by cell (a full cylinder of the largest size).</summary>
         private const long MaxBounds = (2L * MaxRadius + 1) * (2L * MaxRadius + 1) * MaxHeight;
 
-        public static readonly string[] Shapes = { Box, Sphere, Dome, Cylinder, Cone, Pyramid };
+        public static readonly string[] Shapes = { Box, Sphere, Dome, Cylinder, Cone, Pyramid, Chunk };
 
         private static readonly CommandParameter ShapeWord = new ChoiceParameter("shape", Shapes);
 
-        private readonly CommandParameter[] _corners, _box, _round, _tall;
+        private readonly CommandParameter[] _corners, _box, _round, _tall, _chunk, _chunkAt;
 
-        public FillCommand() : base("fill", "Fills a box, sphere, dome, cylinder, cone or pyramid with a voxel; hollow leaves a shell.",
+        public FillCommand() : base("fill",
+            "Fills a box, sphere, dome, cylinder, cone, pyramid or whole chunk with a voxel; hollow leaves a shell.",
             null, BoxParameters(new VoxelParameter("voxel"), HollowWord())){
             _corners = new List<CommandParameter>(Parameters).ToArray();
             _box = Prepend(ShapeWord, _corners);
@@ -160,13 +192,15 @@ namespace Engine.Scripts.Commands{
                 _round[0], _round[1], _round[2], _round[3], _round[4], new NumberParameter("height", -MaxHeight, MaxHeight, true),
                 _round[5], _round[6]
             };
+            _chunk = new[]{ ShapeWord, new VoxelParameter("voxel") };
+            _chunkAt = new[]{ ShapeWord, _round[1], _round[3], _chunk[1] };
         }
 
         public override string Usage => "fill <shape> ... <voxel> [hollow]";
 
         public override IReadOnlyList<string> Forms => new[]{
             UsageOf(Name, _corners), UsageOf(Name, _box).Replace("<shape>", "box"), UsageOf(Name, _round).Replace("<shape>", "sphere|dome"),
-            UsageOf(Name, _tall).Replace("<shape>", "cylinder|cone|pyramid")
+            UsageOf(Name, _tall).Replace("<shape>", "cylinder|cone|pyramid"), "fill chunk [<x> <z>] <voxel>"
         };
 
         /// <summary>Before the shape is known (only the shape word), the usage of every form in one.</summary>
@@ -177,11 +211,17 @@ namespace Engine.Scripts.Commands{
         public override IReadOnlyList<CommandParameter> ParametersFor(IReadOnlyList<string> words){
             if (words.Count == 0) return new[]{ ShapeWord };
             string first = words[0];
-            if (first.Length > 0 && (char.IsDigit(first[0]) || first[0] is '~' or '-' or '+')) return _corners;
+            if (IsCoordinate(first)) return _corners;
             if (Is(first, Box)) return _box;
             if (Is(first, Sphere) || Is(first, Dome)) return _round;
             if (Is(first, Cylinder) || Is(first, Cone) || Is(first, Pyramid)) return _tall;
+            if (Is(first, Chunk)) return words.Count > 1 && IsCoordinate(words[1]) ? _chunkAt : _chunk;
             return new[]{ ShapeWord };
+        }
+
+        /// <summary>A word that starts like a coordinate (a number or "~"), not like a voxel name.</summary>
+        private static bool IsCoordinate(string word){
+            return word.Length > 0 && (char.IsDigit(word[0]) || word[0] is '~' or '-' or '+');
         }
 
         internal static CommandParameter[] BoxParameters(params CommandParameter[] more){
@@ -210,6 +250,15 @@ namespace Engine.Scripts.Commands{
                 body = VoxelShape.Box(box);
                 at += 6;
             }
+            else if (shape == Chunk){
+                Vector3Int cell = Vector3Int.FloorToInt(context.Origin);
+                if (arguments.Get<object>(at) is not ushort){
+                    cell = new Vector3Int(arguments.Get<int>(at), 0, arguments.Get<int>(at + 1));
+                    at += 2;
+                }
+
+                body = VoxelShape.ChunkAt(cell, world.Height);
+            }
             else{
                 Vector3Int centre = CellBox.Corner(arguments, at);
                 int radius = arguments.Get<int>(at + 3);
@@ -233,18 +282,30 @@ namespace Engine.Scripts.Commands{
             ushort id = arguments.Get<ushort>(at);
             bool hollow = arguments.Has(at + 1);
             // a solid box is counted at once; other shapes are counted cell by cell inside a bounded box
-            string problem = shape == Box && !hollow ? body.Bounds.Check(world)
+            bool solidBox = shape is Box or Chunk && !hollow;
+            string problem = VoxelEdits.Busy(context) ?? (solidBox ? body.Bounds.Check(world)
                 : body.Bounds.Cells > MaxBounds ? $"The {shape} is too big; at most {CellBox.MaxCells} blocks at once."
-                : body.Bounds.CheckWorld(world, shape);
+                : body.Bounds.CheckWorld(world, shape));
             if (problem != null) return CommandResult.Fail(problem);
-            List<Vector3Int> cells = body.Cells(hollow, CellBox.MaxCells + 1);
-            if (cells.Count > CellBox.MaxCells)
-                return CommandResult.Fail($"The {(hollow ? Hollow + " " : "")}{shape} has more than {CellBox.MaxCells} blocks; at most {CellBox.MaxCells} at once.");
+            IEnumerable<Vector3Int> cells;
+            long count;
+            if (solidBox){
+                cells = body.Bounds.CellsInOrder();
+                count = body.Bounds.Cells;
+            }
+            else{
+                List<Vector3Int> list = body.Cells(hollow, CellBox.MaxCells + 1);
+                if (list.Count > CellBox.MaxCells)
+                    return CommandResult.Fail(
+                        $"The {(hollow ? Hollow + " " : "")}{shape} has more than {CellBox.MaxCells} blocks; at most {CellBox.MaxCells} at once.");
+                cells = list;
+                count = list.Count;
+            }
 
-            List<VoxelWrite> writes = new(cells.Count);
-            foreach (Vector3Int cell in cells) writes.Add(new VoxelWrite(cell, id));
-            int set = VoxelEdits.Apply(context, "fill", writes);
-            return CommandResult.Ok($"Filled {VoxelEdits.Blocks(set)} with {VoxelEdits.Name(world, id)} ({body.Describe(hollow)}).");
+            string name = VoxelEdits.Name(world, id), text = body.Describe(hollow);
+            VoxelEditTask task = new(context, "fill", VoxelEdits.Writes(cells, id), count, true,
+                t => $"Filled {VoxelEdits.Blocks(t.Set)} with {name} ({text}).{VoxelEdits.NotLoaded(t)}");
+            return VoxelEdits.Run(context, task, $"Filling {VoxelEdits.Blocks((int)count)} with {name} ({text})");
         }
 
         private static CommandParameter HollowWord(){
@@ -280,6 +341,14 @@ namespace Engine.Scripts.Commands{
 
         public static VoxelShape Box(CellBox box){
             return new VoxelShape(box, _ => true, box.ToString());
+        }
+
+        /// <summary>The whole chunk column holding <paramref name="cell" />, from y 0 to <paramref name="height" /> - 1.</summary>
+        public static VoxelShape ChunkAt(Vector3Int cell, int height){
+            int2 chunk = VoxelUtils.GetChunkCoords(cell);
+            Vector3Int min = new(chunk.x * VoxelConstants.ChunkWidth, 0, chunk.y * VoxelConstants.ChunkDepth);
+            CellBox box = new(min, min + new Vector3Int(VoxelConstants.ChunkWidth - 1, height - 1, VoxelConstants.ChunkDepth - 1));
+            return new VoxelShape(box, _ => true, $"chunk {chunk.x} {chunk.y}, {box}");
         }
 
         public static VoxelShape Sphere(Vector3Int c, int r){
@@ -326,7 +395,8 @@ namespace Engine.Scripts.Commands{
         }
 
         /// <summary>
-        ///     The cells inside, x fastest, then z, then y; hollow: only those with a face on a cell outside. Stops after
+        ///     The cells inside, in the order of <see cref="CellBox.CellsInOrder" />; hollow: only those with a face on a
+        ///     cell outside. Stops after
         ///     <paramref name="limit" /> cells.
         /// </summary>
         public List<Vector3Int> Cells(bool hollow, int limit){
@@ -357,16 +427,20 @@ namespace Engine.Scripts.Commands{
             ICommandWorld world = context.World;
             if (world == null) return CommandResult.Fail("There is no world.");
             CellBox box = CellBox.From(arguments, 0);
-            string problem = box.Check(world);
+            string problem = VoxelEdits.Busy(context) ?? box.Check(world);
             if (problem != null) return CommandResult.Fail(problem);
             ushort from = arguments.Get<ushort>(6), to = arguments.Get<ushort>(7);
-            List<VoxelWrite> writes = new();
+            string fromName = VoxelEdits.Name(world, from), toName = VoxelEdits.Name(world, to);
+            VoxelEditTask task = new(context, "replace", Steps(world, box, from, to), box.Cells, true,
+                t => $"Replaced {VoxelEdits.Blocks(t.Set)} of {fromName} with {toName} ({box}).{VoxelEdits.NotLoaded(t)}");
+            return VoxelEdits.Run(context, task, $"Replacing {fromName} with {toName} in {VoxelEdits.Blocks((int)box.Cells)} ({box})");
+        }
+
+        /// <summary>A write for every cell that holds <paramref name="from" />, a step without one for the others.</summary>
+        private static IEnumerable<VoxelWrite?> Steps(ICommandWorld world, CellBox box, ushort from, ushort to){
             foreach (Vector3Int cell in box.CellsInOrder())
-                if (world.TryGetVoxel(cell, out ushort id) && id == from)
-                    writes.Add(new VoxelWrite(cell, to));
-            int set = VoxelEdits.Apply(context, "replace", writes);
-            return CommandResult.Ok(
-                $"Replaced {VoxelEdits.Blocks(set)} of {VoxelEdits.Name(world, from)} with {VoxelEdits.Name(world, to)} ({box}).");
+                if (world.TryGetVoxel(cell, out ushort id) && id == from) yield return new VoxelWrite(cell, to);
+                else yield return null;
         }
     }
 
@@ -385,20 +459,31 @@ namespace Engine.Scripts.Commands{
             ICommandWorld world = context.World;
             if (world == null) return CommandResult.Fail("There is no world.");
             CellBox source = CellBox.From(arguments, 0);
-            string problem = source.Check(world);
+            string problem = VoxelEdits.Busy(context) ?? source.Check(world);
             if (problem != null) return CommandResult.Fail(problem);
             Vector3Int offset = CellBox.Corner(arguments, 6) - source.Min;
             CellBox target = new(source.Min + offset, source.Max + offset);
             problem = target.Check(world);
             if (problem != null) return CommandResult.Fail(problem);
 
-            // read the whole source first, so an overlapping target does not copy cells it already changed
+            string to = $"{target.Min.x} {target.Min.y} {target.Min.z}";
+            VoxelEditTask task = new(context, "clone", Steps(world, source, offset), 2 * source.Cells, true,
+                t => $"Cloned {source} to {to} ({VoxelEdits.Blocks(t.Set)} changed).{VoxelEdits.NotLoaded(t)}");
+            return VoxelEdits.Run(context, task, $"Cloning {VoxelEdits.Blocks((int)source.Cells)} ({source}) to {to}");
+        }
+
+        /// <summary>
+        ///     A step per source cell read, then the writes: the whole source is read first, so an overlapping target
+        ///     does not copy cells it already changed.
+        /// </summary>
+        private static IEnumerable<VoxelWrite?> Steps(ICommandWorld world, CellBox source, Vector3Int offset){
             List<VoxelWrite> writes = new((int)source.Cells);
-            foreach (Vector3Int cell in source.CellsInOrder())
-                if (world.TryGetVoxel(cell, out ushort id))
-                    writes.Add(new VoxelWrite(cell + offset, id));
-            int set = VoxelEdits.Apply(context, "clone", writes);
-            return CommandResult.Ok($"Cloned {source} to {target.Min.x} {target.Min.y} {target.Min.z} ({VoxelEdits.Blocks(set)} changed).");
+            foreach (Vector3Int cell in source.CellsInOrder()){
+                if (world.TryGetVoxel(cell, out ushort id)) writes.Add(new VoxelWrite(cell + offset, id));
+                yield return null;
+            }
+
+            foreach (VoxelWrite write in writes) yield return write;
         }
     }
 
@@ -409,21 +494,25 @@ namespace Engine.Scripts.Commands{
         public override CommandResult Execute(CommandContext context, CommandArguments arguments){
             ICommandWorld world = context.World;
             if (world == null) return CommandResult.Fail("There is no world.");
+            string busy = VoxelEdits.Busy(context);
+            if (busy != null) return CommandResult.Fail(busy);
             VoxelUndo undo = context.Console?.Undo;
             if (undo == null || !undo.TryTake(out string label, out VoxelWrite[] before))
                 return CommandResult.Fail("Nothing to undo.");
-            int missed = 0;
-            foreach (VoxelWrite write in before)
-                if (!world.IsLoaded(write.Position))
-                    missed++;
-            int set = world.SetVoxels(before);
-            // the rest hold their old voxel already, e.g. a block mined by hand since, or a chunk built anew
-            int same = before.Length - missed - set;
-            string text = $"Undid {label} ({VoxelEdits.Blocks(set)}";
-            if (missed > 0) text += $"; {missed} not loaded, left as they are";
-            if (same > 0) text += $"; {same} already as before";
-            text += undo.Count == 0 ? "; nothing more to undo)." : $"; {undo.Count} more).";
-            return CommandResult.Ok(text);
+            VoxelEditTask task = new(context, "undo", Backwards(before), before.Length, false, t => {
+                // the rest hold their old voxel already, e.g. a block mined by hand since, or a chunk built anew
+                int same = t.Writes - t.Missed - t.Set;
+                string text = $"Undid {label} ({VoxelEdits.Blocks(t.Set)}";
+                if (t.Missed > 0) text += $"; {t.Missed} not loaded, left as they are";
+                if (same > 0) text += $"; {same} already as before";
+                return text + (undo.Count == 0 ? "; nothing more to undo)." : $"; {undo.Count} more).");
+            });
+            return VoxelEdits.Run(context, task, $"Undoing {label} ({VoxelEdits.Blocks(before.Length)})");
+        }
+
+        /// <summary>The cells in the reverse order of the edit, which puts them back in stored order inside a chunk.</summary>
+        private static IEnumerable<VoxelWrite?> Backwards(VoxelWrite[] before){
+            for (int i = before.Length - 1; i >= 0; i--) yield return before[i];
         }
     }
 }

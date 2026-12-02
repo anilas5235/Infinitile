@@ -79,6 +79,8 @@ namespace Engine.Scripts.Commands{
         public override CommandResult Execute(CommandContext context, CommandArguments arguments){
             ICommandWorld world = context.World;
             if (world == null) return CommandResult.Fail("There is no world.");
+            string busy = VoxelEdits.Busy(context);
+            if (busy != null) return CommandResult.Fail(busy);
             Vector3Int cell = new(arguments.Get<int>(0), arguments.Get<int>(1), arguments.Get<int>(2));
             ushort id = arguments.Get<ushort>(3);
             string at = $"{cell.x} {cell.y} {cell.z}";

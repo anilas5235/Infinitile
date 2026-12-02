@@ -60,6 +60,23 @@ namespace Engine.Scripts.Commands{
             return world.SetVoxels(cells);
         }
 
+        /// <summary>Reused for <see cref="WriteVoxels" />, which runs every frame while an edit runs.</summary>
+        private readonly List<(int3, ushort)> _writes = new();
+
+        public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
+            VoxelWorld world = VoxelWorld.Instance;
+            if (!world || writes == null) return 0;
+            _writes.Clear();
+            foreach (VoxelWrite write in writes)
+                _writes.Add((new int3(write.Position.x, write.Position.y, write.Position.z), write.Id));
+            return world.WriteVoxels(_writes);
+        }
+
+        public void RefreshVoxels(Vector3Int min, Vector3Int max){
+            VoxelWorld world = VoxelWorld.Instance;
+            if (world) world.RefreshVoxels(new int3(min.x, min.y, min.z), new int3(max.x, max.y, max.z));
+        }
+
         // ── Locate ───────────────────────────────────────────────────────────
 
         public IReadOnlyList<string> LocateTargets{

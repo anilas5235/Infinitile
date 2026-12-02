@@ -53,6 +53,17 @@ namespace Engine.Tests.EditMode{
             return console.Suggest(text).Items.ToArray();
         }
 
+        /// <summary>Ticks the running edit to its end, one batch per tick; returns the number of ticks.</summary>
+        private static int RunEdit(CommandConsole console){
+            int ticks = 0;
+            while (console.Tick(0)){
+                ticks++;
+                Assert.Less(ticks, 100_000, "the edit does not end");
+            }
+
+            return ticks;
+        }
+
         // ── Chains ───────────────────────────────────────────────────────────
 
         [Test]
@@ -235,8 +246,8 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Fill_RefusesBigOutsideAndUnloadedBoxes(){
             CommandConsole console = NewConsole();
-            Assert.IsFalse(console.Submit("fill 0 0 0 40 40 40 std:sand"));
-            Assert.AreEqual("The box has 68921 blocks; at most 32768 at once.", LastLine(console));
+            Assert.IsFalse(console.Submit("fill 0 0 0 100 100 100 std:sand"));
+            Assert.AreEqual("The box has 1030301 blocks; at most 524288 at once.", LastLine(console));
             Assert.IsFalse(console.Submit("fill 0 510 0 1 512 1 std:sand"));
             Assert.AreEqual("The box reaches outside the world (y 0 to 511).", LastLine(console));
             Assert.IsFalse(console.Submit("fill -1 0 0 1 0 0 std:sand"));
@@ -291,14 +302,15 @@ namespace Engine.Tests.EditMode{
         public void Fill_Shapes_Refuse(){
             CommandConsole console = NewConsole();
             Assert.IsFalse(console.Submit("fill ball 1 2 3 std:sand"));
-            Assert.AreEqual("<shape> must be one of box, sphere, dome, cylinder, cone, pyramid, not 'ball'.", LastLine(console));
+            Assert.AreEqual("<shape> must be one of box, sphere, dome, cylinder, cone, pyramid, chunk, not 'ball'.", LastLine(console));
             Assert.IsFalse(console.Submit("fill sphere 1 20 3"));
             Assert.AreEqual("Missing <radius>. Usage: fill <shape> <x> <y> <z> <radius> <voxel> [hollow]", LastLine(console));
             Assert.IsFalse(console.Submit("fill cone 30 20 30 2 0 std:sand"));
             Assert.AreEqual("<height> must not be 0.", LastLine(console));
-            Assert.IsFalse(console.Submit("fill sphere 40 100 40 20 std:sand"));
-            Assert.AreEqual("The sphere has more than 32768 blocks; at most 32768 at once.", LastLine(console));
-            Assert.IsTrue(console.Submit("fill sphere 40 100 40 20 std:sand hollow"), "a hollow one fits");
+            Assert.IsFalse(console.Submit("fill sphere 60 100 60 51 std:sand"));
+            Assert.AreEqual("The sphere has more than 524288 blocks; at most 524288 at once.", LastLine(console));
+            Assert.IsTrue(console.Submit("fill sphere 60 100 60 51 std:sand hollow"), "a hollow one fits");
+            RunEdit(console);
             Assert.IsFalse(console.Submit("fill sphere 1 20 1 2 std:sand"));
             Assert.AreEqual("The chunk at -1 18 -1 is not loaded.", LastLine(console));
             Assert.IsFalse(console.Submit("fill dome 30 510 30 3 std:sand"));
@@ -324,7 +336,8 @@ namespace Engine.Tests.EditMode{
                 "fill box <x1> <y1> <z1> <x2> <y2> <z2> <voxel> [hollow]",
                 "fill sphere|dome <x> <y> <z> <radius> <voxel> [hollow]",
                 "fill cylinder|cone|pyramid <x> <y> <z> <radius> <height> <voxel> [hollow]",
-                "Fills a box, sphere, dome, cylinder, cone or pyramid with a voxel; hollow leaves a shell."
+                "fill chunk [<x> <z>] <voxel>",
+                "Fills a box, sphere, dome, cylinder, cone, pyramid or whole chunk with a voxel; hollow leaves a shell."
             }, Output(console));
         }
 
@@ -355,6 +368,112 @@ namespace Engine.Tests.EditMode{
 
             Assert.IsFalse(console.Submit("clone 0 10 0 3 10 0 -2 10 0"));
             Assert.AreEqual("The chunk at -2 10 0 is not loaded.", LastLine(console), "the target is checked too");
+        }
+
+        [Test]
+        public void Fill_Chunk_DigsTheWholeColumnOverSeveralFrames(){
+            CommandConsole console = NewConsole(); // the player stands in chunk 0 -1
+            Assert.IsTrue(console.Submit("fill chunk std:air"), LastLine(console));
+            Assert.AreEqual("Filling 524288 blocks with std:air (chunk 0 -1, 0 0 -32 to 31 511 -1) over the next frames …",
+                LastLine(console));
+            Assert.IsNotNull(console.RunningEdit);
+            Assert.AreEqual(1, _world.Get(new Vector3Int(5, 2, -5)), "not yet");
+            Assert.AreEqual(0, _world.BulkCalls, "no remeshing write on the way");
+
+            Assert.Greater(RunEdit(console), 100, "over many frames");
+            Assert.IsNull(console.RunningEdit);
+            Assert.AreEqual("Filled 5120 blocks with std:air (chunk 0 -1, 0 0 -32 to 31 511 -1).", LastLine(console));
+            Assert.AreEqual(0, _world.Get(new Vector3Int(5, 2, -5)));
+            Assert.AreEqual(0, _world.Get(new Vector3Int(0, 0, -32)), "the lowest corner");
+            Assert.AreEqual(0, _world.Get(new Vector3Int(31, 0, -1)), "the other corner");
+            Assert.AreEqual(1, _world.Get(new Vector3Int(32, 0, -1)), "the next chunk stays");
+            Assert.AreEqual(1, _world.Get(new Vector3Int(31, 0, 0)), "the next chunk stays");
+            Assert.AreEqual(0, _world.BulkCalls);
+            CollectionAssert.AreEqual(new[]{ (new Vector3Int(0, 0, -32), new Vector3Int(31, 4, -1)) }, _world.Refreshed,
+                "one refresh, of the cells that changed");
+
+            Assert.IsTrue(console.Submit("undo"), LastLine(console));
+            Assert.AreEqual("Undid fill (5120 blocks; nothing more to undo).", LastLine(console));
+            Assert.AreEqual(1, _world.Get(new Vector3Int(5, 2, -5)), "the stone is back");
+        }
+
+        [Test]
+        public void Fill_ChunkAt_TakesTheChunkOfABlock(){
+            CommandConsole console = NewConsole();
+            Assert.IsTrue(console.Submit("fill chunk 40 ~ std:sand"), LastLine(console));
+            StringAssert.Contains("(chunk 1 -1, 32 0 -32 to 63 511 -1)", LastLine(console));
+            RunEdit(console);
+            Assert.AreEqual("Filled 524288 blocks with std:Sand (chunk 1 -1, 32 0 -32 to 63 511 -1).", LastLine(console));
+            Assert.AreEqual(2, _world.Get(new Vector3Int(63, 511, -32)));
+            Assert.AreEqual(0, _world.Get(new Vector3Int(31, 100, -32)), "the chunk west of it stays");
+
+            Assert.IsFalse(console.Submit("fill chunk -40 0 std:air"));
+            Assert.AreEqual("The chunk at -64 0 0 is not loaded.", LastLine(console));
+            Assert.IsFalse(console.Submit("fill chunk std:air hollow"));
+            StringAssert.StartsWith("Too many arguments.", LastLine(console));
+            CollectionAssert.Contains(Items(console, "fill chunk "), "std:air", "a voxel or x");
+        }
+
+        [Test]
+        public void BigEdit_WhileItRuns_OtherEditsWait(){
+            CommandConsole console = NewConsole();
+            Assert.IsTrue(console.Submit("fill chunk std:air"), LastLine(console));
+            Assert.IsFalse(console.Submit("fill 0 10 0 1 10 1 std:sand"));
+            Assert.AreEqual("The fill is still running (6 %); wait until it is done.", LastLine(console));
+            Assert.IsFalse(console.Submit("undo"));
+            Assert.IsFalse(console.Submit("setvoxel 0 20 0 std:stone"));
+            Assert.IsTrue(console.Submit("tp 1 70 1"), "other commands run");
+
+            Assert.IsTrue(console.Submit("regen"), LastLine(console));
+            Assert.IsNull(console.RunningEdit, "a world built again drops the edit");
+            Assert.AreEqual(0, console.Undo.Count);
+            Assert.IsTrue(console.Submit("fill 0 10 0 1 10 1 std:sand"), LastLine(console));
+        }
+
+        [Test]
+        public void Replace_BigBox_RunsOverSeveralFrames_UndoPutsItBack(){
+            CommandConsole console = NewConsole();
+            Assert.IsTrue(console.Submit("replace 0 0 0 63 9 63 std:stone std:grass"), LastLine(console));
+            Assert.AreEqual("Replacing std:Stone with std:Grass in 40960 blocks (0 0 0 to 63 9 63) over the next frames …",
+                LastLine(console));
+            Assert.Greater(RunEdit(console), 1);
+            Assert.AreEqual("Replaced 20480 blocks of std:Stone with std:Grass (0 0 0 to 63 9 63).", LastLine(console));
+            Assert.AreEqual(3, _world.Get(new Vector3Int(63, 4, 63)));
+            Assert.AreEqual(0, _world.Get(new Vector3Int(63, 5, 63)), "the air stays");
+
+            Assert.IsTrue(console.Submit("undo"), LastLine(console));
+            Assert.AreEqual("Undid replace (20480 blocks; nothing more to undo).", LastLine(console));
+            Assert.AreEqual(1, _world.Get(new Vector3Int(63, 4, 63)));
+        }
+
+        [Test]
+        public void Undo_BigStep_RunsOverSeveralFrames_SaysWhatWasNotLoaded(){
+            CommandConsole console = NewConsole();
+            console.Submit("fill 0 0 0 63 9 63 std:sand");
+            RunEdit(console);
+            Assert.AreEqual("Filled 40960 blocks with std:Sand (0 0 0 to 63 9 63).", LastLine(console));
+            _world.LoadedFromX = 32; // the chunks west of x 32 are unloaded since
+            Assert.IsTrue(console.Submit("undo"), LastLine(console));
+            StringAssert.StartsWith("Undoing fill (40960 blocks) over the next frames", LastLine(console));
+            RunEdit(console);
+            Assert.AreEqual("Undid fill (20480 blocks; 20480 not loaded, left as they are; nothing more to undo).", LastLine(console));
+            Assert.AreEqual(1, _world.Get(new Vector3Int(40, 2, 0)), "stone again");
+            Assert.AreEqual(0, _world.Get(new Vector3Int(40, 7, 0)), "air again");
+            Assert.AreEqual(2, _world.Get(new Vector3Int(10, 7, 0)), "the unloaded part keeps the sand");
+        }
+
+        [Test]
+        public void Undo_KeepsAtMostMaxCells(){
+            VoxelUndo undo = new();
+            undo.Record("a", new VoxelWrite[VoxelUndo.MaxCells / 2]);
+            undo.Record("b", new VoxelWrite[VoxelUndo.MaxCells / 2]);
+            Assert.AreEqual(2, undo.Count);
+            undo.Record("c", new VoxelWrite[1]);
+            Assert.AreEqual(2, undo.Count, "the oldest step is dropped");
+            Assert.IsTrue(undo.TryTake(out string label, out _));
+            Assert.AreEqual("c", label);
+            Assert.IsTrue(undo.TryTake(out label, out _));
+            Assert.AreEqual("b", label);
         }
 
         [Test]
@@ -575,7 +694,10 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private sealed class FakeWorld : ICommandWorld, ICommandLocator, ICommandWorldInfo, ICommandWorldControl{
             private readonly Dictionary<Vector3Int, ushort> _cells = new();
-            public int BulkCalls, Regenerated;
+            public int BulkCalls, WriteCalls, Regenerated;
+
+            /// <summary>The boxes <see cref="RefreshVoxels" /> was given.</summary>
+            public readonly List<(Vector3Int min, Vector3Int max)> Refreshed = new();
             public int LoadedFromX;
             public VoxelNameIndex Voxels{ get; } = new(ConsoleMoreCommandsTests.Voxels);
             public int Height => VoxelConstants.ChunkHeight;
@@ -600,6 +722,19 @@ namespace Engine.Tests.EditMode{
 
             public int SetVoxels(IReadOnlyList<VoxelWrite> writes){
                 BulkCalls++;
+                return Write(writes);
+            }
+
+            public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
+                WriteCalls++;
+                return Write(writes);
+            }
+
+            public void RefreshVoxels(Vector3Int min, Vector3Int max){
+                Refreshed.Add((min, max));
+            }
+
+            private int Write(IReadOnlyList<VoxelWrite> writes){
                 int set = 0;
                 foreach (VoxelWrite write in writes)
                     if (SetVoxel(write.Id, write.Position))
@@ -708,6 +843,12 @@ namespace Engine.Tests.EditMode{
             public int SetVoxels(IReadOnlyList<VoxelWrite> writes){
                 return writes.Count;
             }
+
+            public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
+                return writes.Count;
+            }
+
+            public void RefreshVoxels(Vector3Int min, Vector3Int max){ }
         }
 
         /// <summary>A player that walks, flies (10 blocks/s) and spectates (20); a held player cannot switch.</summary>
