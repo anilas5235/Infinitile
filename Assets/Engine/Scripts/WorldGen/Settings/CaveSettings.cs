@@ -231,6 +231,40 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("A flooded cell with its level below this y always holds lava: no water aquifers down there.")]
         public int AquiferWaterMinLevel = 30;
 
+        [Header("Canyons")]
+        [Tooltip("Carve canyons: long, deep slots that open the land (density generator only).")]
+        public bool Canyons;
+
+        [Tooltip("Chance that a chunk holds a canyon start.")]
+        [Range(0f, 1f)]
+        public float CanyonChance = .04f;
+
+        [Tooltip("Length of a canyon in blocks (one step per block): smallest and largest.")]
+        public int CanyonLengthMin = 85;
+
+        public int CanyonLengthMax = 127;
+
+        [Tooltip("Largest horizontal radius in the middle of a canyon; the radius bulges from the ends to the middle.")]
+        public float CanyonMaxRadius = 6f;
+
+        [Tooltip("Vertical radius as a multiple of the horizontal one.")]
+        public float CanyonVerticalFactor = 3f;
+
+        [Tooltip("Per-layer jitter of the horizontal radius, as a share of it: the walls step.")]
+        [Range(0f, 1f)]
+        public float CanyonWidthJitter = .15f;
+
+        [Tooltip("Largest slope of the canyon's direction (y over the horizontal).")]
+        [Range(0f, 1f)]
+        public float CanyonMaxPitch = .1f;
+
+        [Tooltip("Largest turn per step of the canyon's direction, in radians.")]
+        [Range(0f, .5f)]
+        public float CanyonMaxTurn = .05f;
+
+        [Tooltip("Blocks of rock a canyon leaves under a water column (the top below the water level); 0 lets it open the seabed.")]
+        public int CanyonRoofUnderWater = 2;
+
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
         public List<OreRule> Ores = new();

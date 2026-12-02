@@ -242,6 +242,16 @@ MonoBehaviour:
     AquiferLavaMaxLevel: 54
     AquiferLavaThreshold: 0.3
     AquiferWaterMinLevel: 30
+    Canyons: 0
+    CanyonChance: 0.04
+    CanyonLengthMin: 85
+    CanyonLengthMax: 127
+    CanyonMaxRadius: 6
+    CanyonVerticalFactor: 3
+    CanyonWidthJitter: 0.15
+    CanyonMaxPitch: 0.1
+    CanyonMaxTurn: 0.05
+    CanyonRoofUnderWater: 2
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

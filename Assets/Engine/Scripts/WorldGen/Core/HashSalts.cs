@@ -208,5 +208,15 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>The rolls of a feature candidate from its cell hash: rarity, centre, priority, radius.</summary>
         public const uint FeatureRoll = 0x5D8FAB2Cu;
+
+        // --- Canyons (V6a2) ---------------------------------------------------------------------------------------
+        /// <summary>Whether a chunk holds a canyon start, and the start's rolls (place, direction, length, width, depth).</summary>
+        public const uint CanyonStart = 0x6E90BC3Du;
+
+        /// <summary>The turn of a canyon's direction per step.</summary>
+        public const uint CanyonSteer = 0x7FA1CD4Eu;
+
+        /// <summary>The jitter of a canyon's horizontal radius per layer.</summary>
+        public const uint CanyonWidth = 0x80B2DE5Fu;
     }
 }

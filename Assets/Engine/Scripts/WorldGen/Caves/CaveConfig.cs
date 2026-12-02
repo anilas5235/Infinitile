@@ -115,6 +115,24 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Flooded cells with a level below this hold lava, never water.</summary>
         public int AquiferWaterMinLevel;
 
+        // --- Canyons ------------------------------------------------------------------------------------------------
+        /// <summary>Run the canyon pass (density generator only).</summary>
+        [MarshalAs(UnmanagedType.U1)] public bool Canyons;
+
+        public float CanyonChance;
+
+        /// <summary>Length in steps (blocks): smallest and largest.</summary>
+        public int2 CanyonLength;
+
+        public float CanyonMaxRadius;
+        public float CanyonVerticalFactor;
+        public float CanyonWidthJitter;
+        public float CanyonMaxPitch;
+        public float CanyonMaxTurn;
+
+        /// <summary>Rock kept under the top of a column whose top lies below the water level.</summary>
+        public int CanyonRoofUnderWater;
+
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
         [ReadOnly] public NativeArray<OreRuleDef> Ores;
