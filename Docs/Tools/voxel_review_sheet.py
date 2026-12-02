@@ -2,8 +2,8 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4]
-                                              [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore]
+                                         [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
 --options adds the candidate sheets (needs the candidate dir with the *_L1, *_G1, ... tiles)."""
@@ -455,8 +455,97 @@ def g4_family():
     s.save('g4_4_family.png')
 
 
+# --- Sections for the V6g raw-ore batch (voxel session, 2026-12-02) ------------------------------------------------
+# RawCopper, RawIron, RawGold: rare raw-ore blocks (about 2 % of the ore points) inside the large ore veins (§10.5,
+# ChunkGenerationVeins): copper ore in a granite filler, iron ore in a tuff filler (deep slate iron where the host is
+# deep rock), gold ore in a quartz filler (PR #116). RAWPICK maps each voxel to its tile; --pick raw_copper=<tile>,...
+# swaps them for candidates.
+RAWPICK = {'raw_copper': 'raw_copper', 'raw_iron': 'raw_iron', 'raw_gold': 'raw_gold'}
+RAWPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in RAWPICK))
+# per voxel: (filler, ores, host rocks around the vein, blocks it may be mixed up with)
+RAW_VEIN = {
+    'raw_copper': ('granite', ['stone_iron'], ['stone', 'deepslate'],
+                   ['stone_iron', 'granite', 'terracotta_brown', 'terracotta_orange', 'laterite', 'trunk_side', 'sandstone_red']),
+    'raw_iron': ('tuff', ['stone_browniron', 'deepslate_iron'], ['stone', 'deepslate'],
+                 ['stone_browniron', 'deepslate_iron', 'tuff', 'terracotta_brown', 'trunk_acacia_side', 'granite', 'mud']),
+    'raw_gold': ('crystal_quartz', ['stone_gold'], ['stone', 'granite', 'marble'],
+                 ['stone_gold', 'crystal_quartz', 'crystal_citrine', 'terracotta_yellow', 'sand', 'sandstone']),
+}
+RAW_TITLE = {'raw_copper': 'RawCopper', 'raw_iron': 'RawIron', 'raw_gold': 'RawGold'}
+# candidate styles by the number in the code (round 1: 1-3; 2: 4-6, linked to the ore's look; 3: 7-8; 4: 9-10)
+RAW_STYLE = {1: 'packed lumps', 2: 'nuggets on metal', 3: 'ore bits, half size', 4: 'lumps, ore colour',
+             5: 'lumps as ore faces', 6: 'heap of ore squares', 7: 'heap of the ore sprites', 8: 'heap, own drawn shape',
+             9: 'combined (see notes)', 10: 'combined, variant'}
+_code_no = lambda name: int(''.join(c for c in name.split('_')[-1] if c.isdigit()) or 0)
+RAW_ACCENT = {'raw_copper': 'accent: copper metal / patina', 'raw_iron': 'accent: steel grey',
+              'raw_gold': 'accent: white quartz'}
+
+
+def raw_vein(key, raw, host, w=14, h=9, seed=5):
+    """A vein seen face on: a band of filler through the host, a third of it ore, two raw blocks among the ore."""
+    filler, ores, _, _ = RAW_VEIN[key]; rnd = random.Random(seed)
+    g = [[host] * w for _ in range(h)]
+    cells = []
+    for x in range(w):
+        mid = 4 + 1.6 * math.sin(x * .55 + seed)
+        for y in range(h):
+            if abs(y - mid) <= 1.6: cells.append((x, y))
+    for x, y in cells:
+        g[y][x] = filler
+        if rnd.random() < .33: g[y][x] = ores[1] if len(ores) > 1 and host == 'deepslate' else ores[0]
+    for x, y in rnd.sample(cells, 2): g[y][x] = raw
+    return g
+
+
+def raw_candidates(opts):
+    s = Sheet('V6g raw-ore candidates: each option at 1x | 3x3 at 48 px (repeats?) | right: the blocks it may be mixed '
+              'up with, at 64 px (its ore and filler first, then RAW_VEIN\'s list)', 2150)
+    for key, os_ in opts:
+        risks = RAW_VEIN[key][3]
+        note = '\n'.join(f'{o.split("_")[-1]} {RAW_STYLE.get(_code_no(o), "")}' for o in os_) + '\n' + RAW_ACCENT[key]
+        s.row(RAW_TITLE[key], [at(o, 128) for o in os_] + [tiled(o, 3, 48) for o in os_] + [wall([risks[:4], risks[4:]], 64)],
+              note)
+    s.save('raw_1_candidates.png')
+
+
+def raw_veins(opts):
+    """Each option in a mock vein in each host rock: 32 px day, 16 px day, 16 px cave light."""
+    rows = []
+    for key, os_ in opts:
+        for o in os_:
+            grids = [raw_vein(key, o, h, seed=5 + i) for i, h in enumerate(RAW_VEIN[key][2])]
+            rows.append((o, [_hcat([wall(g, 32) for g in grids], 6), _hcat([wall(g, 16) for g in grids], 6),
+                             _hcat([wall(g, 16, .45) for g in grids], 6)], 'hosts:\n' + _lines(RAW_VEIN[key][2], 2)))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)  # no row wider than the sheet
+    s = Sheet('V6g raw ore in its vein (filler band, a third ore, two raw blocks): 32 px day (~30 blocks) | 16 px day '
+              '(~60 blocks) | 16 px cave light x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def raw_family(opts):
+    names = []
+    for key, os_ in opts:
+        filler, ores, _, _ = RAW_VEIN[key]
+        names += [filler] + ores + os_ + [None]
+    s = Sheet('Raw ore family: filler, ore(s), the raw options, per vein (52, 26, 13 px, 26 px cave light)', 2400)
+    spaced = [[c for n in names for c in (n, None)]]
+    for px, light in ((52, 1), (26, 1), (13, 1), (26, .45)):
+        s.row(f'{px} px x{light}', [wall(spaced, px, light)])
+    return s
+
+
 if BATCH == 'v6a':
     ore_sheet(); ore_lineup(); rock_sheet(); rock_family(); geode_sheet()
+elif BATCH == 'v6g-raw-ore':
+    if OPTIONS:
+        # every <voxel>_<code>.png in the candidate dir, in code order
+        _opts = [(k, sorted((f[:-4] for f in os.listdir(EXTRA) if f.startswith(k + '_') and f.endswith('.png')), key=_code_no))
+                 for k in RAWPICK]
+        raw_candidates(_opts); raw_veins(_opts).save('raw_2_veins_all.png'); raw_family(_opts).save('raw_3_family_all.png')
+    else:
+        _opts = [(k, [RAWPICK[k]]) for k in RAWPICK]
+        raw_veins(_opts).save('raw_2_veins.png'); raw_family(_opts).save('raw_3_family.png')
 elif BATCH == 'v6g-g4':
     if OPTIONS:
         g4_candidates()
