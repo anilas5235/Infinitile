@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using Engine.Scripts.Utils;
+using Engine.Scripts.World;
 using UnityEngine;
 
 namespace Engine.Scripts.Commands{
@@ -146,7 +147,7 @@ namespace Engine.Scripts.Commands{
     /// <summary>draw [chunks]: shows the draw distance, or builds the world again at another one (for this run).</summary>
     public sealed class DrawCommand : ConsoleCommand{
         public DrawCommand() : base("draw", "Shows or sets the draw distance in chunks (for this run).", null,
-            new NumberParameter("chunks", 1, 64, true, true)){ }
+            new NumberParameter("chunks", VoxelWorld.MinDrawDistance, VoxelWorld.MaxDrawDistance, true, true)){ }
 
         public override CommandResult Execute(CommandContext context, CommandArguments arguments){
             ICommandWorldControl control = context.Get<ICommandWorldControl>();

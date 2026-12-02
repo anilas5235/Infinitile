@@ -457,7 +457,7 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     The geological province (§10.10) of column (<paramref name="x" />, <paramref name="z" />), as
+        ///     The geological province of column (<paramref name="x" />, <paramref name="z" />), as
         ///     <c>locate</c> names it; false unless the density generator runs with the geology outputs.
         /// </summary>
         public bool TryGetProvince(int x, int z, out string province){
@@ -486,7 +486,7 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth (§10.2).</summary>
         public const string CaveTarget = "cave";
 
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region (§10.10).</summary>
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region.</summary>
         public const string FaultTarget = "fault";
 
         /// <summary>

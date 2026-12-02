@@ -445,6 +445,19 @@ namespace Engine.Tests.PlayMode{
                 Label error = LastShownLine(hud);
                 Assert.AreEqual("y 999 is outside the world (0 to 511).", error.text);
                 Assert.IsTrue(error.ClassListContains("con__line--error"), "the error line is marked");
+
+                // a failed chain keeps only what did not run; an empty last part has no hint
+                field.value = "where; setvoxel 0 999 0 std:Stone";
+                document.gameObject.SendMessage("SubmitConsole", field.value);
+                yield return null;
+                Assert.AreEqual("setvoxel 0 999 0 std:Stone", field.value, "where ran and is not run again");
+                Assert.AreEqual("(2/2) y 999 is outside the world (0 to 511).", LastShownLine(hud).text);
+                field.value = "where; ";
+                yield return null;
+                Assert.AreEqual(Visibility.Hidden, hint.resolvedStyle.visibility, "no hint after '; '");
+                Assert.AreEqual(DisplayStyle.None, ghost.parent.resolvedStyle.display, "no grey text after '; '");
+                field.value = "setvoxel 0 999 0 std:Stone";
+                document.gameObject.SendMessage("SubmitConsole", field.value);
             }
             finally{
                 document.gameObject.SendMessage("SetConsole", false);

@@ -59,6 +59,11 @@ namespace Engine.Scripts.Commands{
         private string _draft = "";
         private int _historyIndex;
 
+        /// <summary>"(2/3) " before the errors of a part of a ";" chain; empty otherwise.</summary>
+        private string _errorPrefix = "";
+
+        private bool _suggestFailed;
+
         /// <param name="registry">The commands.</param>
         /// <param name="clock">Time stamp of new lines, in seconds; 0 when null.</param>
         public CommandConsole(CommandRegistry registry, Func<float> clock = null){
@@ -95,6 +100,12 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>The named places of <c>mark</c>.</summary>
         public CommandMarks Marks{ get; } = new();
+
+        /// <summary>
+        ///     After a failed <see cref="Execute" /> or <see cref="Submit" />: the part of the line that failed and the
+        ///     parts after it, for the line to be fixed without running again what already ran. Null after a success.
+        /// </summary>
+        public string Unrun{ get; private set; }
 
         /// <summary>The output, oldest first.</summary>
         public IReadOnlyList<ConsoleLine> Lines => _lines;
@@ -156,6 +167,7 @@ namespace Engine.Scripts.Commands{
             ResetCompletion();
             string trimmed = text?.Trim() ?? "";
             _historyIndex = _history.Count;
+            Unrun = null;
             if (trimmed.Length == 0 || trimmed == "/") return true;
 
             if (_history.Count == 0 || _history[^1] != trimmed){
@@ -172,14 +184,42 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>
         ///     Runs a line without the history or the echo; errors are printed. Commands separated by ";" run in
-        ///     order until one fails.
+        ///     order until one fails; its errors start with which part it is ("(2/3) "), and <see cref="Unrun" /> holds
+        ///     it and the parts after it.
         /// </summary>
         public bool Execute(string text){
-            if (text == null || text.IndexOf(ChainSeparator) < 0) return ExecuteOne(text);
-            foreach (string part in text.Split(ChainSeparator))
-                if (!ExecuteOne(part))
-                    return false;
+            Unrun = null;
+            if (text == null || text.IndexOf(ChainSeparator) < 0){
+                if (ExecuteOne(text)) return true;
+                Unrun = text?.Trim();
+                return false;
+            }
+
+            string[] parts = text.Split(ChainSeparator);
+            for (int i = 0; i < parts.Length; i++){
+                _errorPrefix = $"({i + 1}/{parts.Length}) ";
+                bool ok;
+                try{
+                    ok = ExecuteOne(parts[i]);
+                }
+                finally{
+                    _errorPrefix = "";
+                }
+
+                if (ok) continue;
+                List<string> rest = new();
+                for (int j = i; j < parts.Length; j++)
+                    if (parts[j].Trim().Length > 0)
+                        rest.Add(parts[j].Trim());
+                Unrun = string.Join(ChainSeparator + " ", rest);
+                return false;
+            }
+
             return true;
+        }
+
+        private void Fail(string error){
+            PrintError(_errorPrefix + error);
         }
 
         /// <summary>Runs one command (no ";").</summary>
@@ -189,46 +229,46 @@ namespace Engine.Scripts.Commands{
             if (tokens.Count == 0) return true;
 
             if (!Registry.TryGet(line.CommandName, out ConsoleCommand command)){
-                PrintError($"Unknown command '{line.CommandName}'. Type help for the list of commands.");
-                return false;
-            }
-
-            CommandContext context = Context;
-            int given = tokens.Count - 1;
-            string[] words = new string[given];
-            for (int i = 0; i < given; i++) words[i] = tokens[i + 1].Text;
-            IReadOnlyList<CommandParameter> parameters = command.ParametersFor(words);
-
-            // a wrong word says more than a wrong count, so the words are parsed first
-            object[] values = new object[Math.Min(given, parameters.Count)];
-            for (int i = 0; i < values.Length; i++){
-                if (parameters[i].TryParse(words[i], context, out values[i], out string error)) continue;
-                PrintError(error);
-                return false;
-            }
-
-            if (given < ConsoleCommand.RequiredOf(parameters)){
-                PrintError($"Missing {parameters[given].Signature}. Usage: {ConsoleCommand.UsageOf(command.Name, parameters)}");
-                return false;
-            }
-
-            if (given > parameters.Count){
-                PrintError($"Too many arguments. Usage: {ConsoleCommand.UsageOf(command.Name, parameters)}");
+                Fail($"Unknown command '{line.CommandName}'. Type help for the list of commands.");
                 return false;
             }
 
             CommandResult result;
             try{
+                CommandContext context = Context;
+                int given = tokens.Count - 1;
+                string[] words = new string[given];
+                for (int i = 0; i < given; i++) words[i] = tokens[i + 1].Text;
+                IReadOnlyList<CommandParameter> parameters = command.ParametersFor(words);
+
+                // a wrong word says more than a wrong count, so the words are parsed first
+                object[] values = new object[Math.Min(given, parameters.Count)];
+                for (int i = 0; i < values.Length; i++){
+                    if (parameters[i].TryParse(words[i], context, out values[i], out string error)) continue;
+                    Fail(error);
+                    return false;
+                }
+
+                if (given < ConsoleCommand.RequiredOf(parameters)){
+                    Fail($"Missing {parameters[given].Signature}. Usage: {command.UsageFor(parameters)}");
+                    return false;
+                }
+
+                if (given > parameters.Count){
+                    Fail($"Too many arguments. Usage: {command.UsageFor(parameters)}");
+                    return false;
+                }
+
                 result = command.Execute(context, new CommandArguments(values));
             }
             catch (Exception e){
-                PrintError($"{command.Name} failed: {e.Message}");
+                Fail($"{command.Name} failed: {e.Message}");
                 Debug.LogException(e);
                 return false;
             }
 
             if (result.Success) Print(result.Message);
-            else PrintError(result.Message ?? $"{command.Name} failed.");
+            else Fail(result.Message ?? $"{command.Name} failed.");
             return result.Success;
         }
 
@@ -236,7 +276,15 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>What completion offers for the line, for the list shown while typing.</summary>
         public Completion Suggest(string text){
-            return CommandCompleter.Complete(text, Context);
+            try{
+                return CommandCompleter.Complete(text, Context);
+            }
+            catch (Exception e){
+                // completion runs on every key: a broken parameter is reported once and completes nothing
+                if (!_suggestFailed) Debug.LogException(e);
+                _suggestFailed = true;
+                return new Completion(text ?? "", (text ?? "").Length, new List<string>(), null, -1);
+            }
         }
 
         /// <summary>

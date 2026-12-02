@@ -24,7 +24,10 @@ namespace Engine.Scripts.Commands{
         /// <summary>True once the chunk column holding the position has its voxel data.</summary>
         bool IsLoaded(Vector3Int position);
 
-        /// <summary>Sets one voxel the way block placing does (light and meshes follow); false when it could not.</summary>
+        /// <summary>
+        ///     Sets one voxel the way block placing does (light and meshes follow); false when it could not, or when the
+        ///     cell holds that voxel already.
+        /// </summary>
         bool SetVoxel(ushort id, Vector3Int position);
 
         /// <summary>The voxel in a cell; false when its chunk is not loaded or y is outside the world.</summary>
@@ -32,13 +35,14 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>
         ///     Sets many voxels at once, e.g. a fill: light is worked out again per chunk instead of per voxel. Cells
-        ///     whose chunk is not loaded are skipped; returns the number of cells set.
+        ///     whose chunk is not loaded are skipped; returns the number of cells that changed (a cell that holds its
+        ///     voxel already does not count).
         /// </summary>
         int SetVoxels(IReadOnlyList<VoxelWrite> writes);
     }
 
     /// <summary>
-    ///     Finding places in the generated world without generating chunks (WorldGen v2 §13.6): implemented by
+    ///     Finding places in the generated world without generating chunks: implemented by
     ///     worlds that can (the density generator); <see cref="LocateCommand" /> looks for it on the world.
     /// </summary>
     public interface ICommandLocator{
@@ -68,7 +72,7 @@ namespace Engine.Scripts.Commands{
         /// <summary>The top terrain voxel the generator puts there; -1 when unknown.</summary>
         public int Top;
 
-        /// <summary>The geological province (§10.10); null when the generator has none.</summary>
+        /// <summary>The geological province; null when the generator has none.</summary>
         public string Province;
 
         /// <summary>The climate values T, F, C, E, W; null when unknown.</summary>

@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Engine.Scripts.WorldGen.Biomes;
 using UnityEngine;
 
 namespace Engine.Scripts.Commands{
     /// <summary>
     ///     locate &lt;target&gt; [count]: prints the coordinates of the nearest column of a biome, of (frozen) river water or of a cave
-    ///     mouth, or of the highest peak nearby, computed from the world generator without generating chunks (WorldGen v2 §13.6,
-    ///     DEC-160). With a count, up to that many places, nearest first, at least <see cref="Separation" /> blocks apart. The
+    ///     mouth, or of the highest peak nearby, computed from the world generator without generating chunks. With a count, up
+    ///     to that many places, nearest first, at least <see cref="Separation" /> blocks apart. The
     ///     coordinates go to <c>teleport</c>.
     /// </summary>
     public sealed class LocateCommand : ConsoleCommand{
@@ -15,7 +16,7 @@ namespace Engine.Scripts.Commands{
         public const int MaxCount = 10;
 
         /// <summary>How far apart the listed places of an area target (a biome, a river, …) lie at least, in blocks.</summary>
-        public const int Separation = 256;
+        public const int Separation = BiomeLocator.PlaceSeparation;
 
         public LocateCommand() : base("locate", "Finds the nearest biome, river, frozen river or cave mouth, or the highest peak nearby; a count lists more.",
             null, new LocateTargetParameter("target"), new NumberParameter("count", 1, MaxCount, true, true)){ }

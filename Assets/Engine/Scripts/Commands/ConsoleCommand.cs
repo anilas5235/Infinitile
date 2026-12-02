@@ -89,6 +89,11 @@ namespace Engine.Scripts.Commands{
             return _parameters;
         }
 
+        /// <summary>The usage line of a form from <see cref="ParametersFor" />, for errors and the hint.</summary>
+        public virtual string UsageFor(IReadOnlyList<CommandParameter> parameters){
+            return UsageOf(Name, parameters);
+        }
+
         public static string UsageOf(string name, IReadOnlyList<CommandParameter> parameters){
             return parameters.Count == 0 ? name : name + " " + string.Join(" ", parameters.Select(p => p.Signature));
         }

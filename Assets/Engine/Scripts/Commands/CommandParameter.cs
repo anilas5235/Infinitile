@@ -194,7 +194,9 @@ namespace Engine.Scripts.Commands{
                 }
 
             value = null;
-            error = $"<{Name}> must be one of {string.Join(", ", choices)}, not '{word}'.";
+            error = choices.Count == 0
+                ? $"<{Name}> is not available now."
+                : $"<{Name}> must be one of {string.Join(", ", choices)}, not '{word}'.";
             return false;
         }
 

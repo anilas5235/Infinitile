@@ -39,6 +39,8 @@ namespace UI{
 
         [SerializeField] private VoxelEditor voxelEditor;
 
+        private PlayerManager _playerManager;
+
         private readonly List<HintChip> _hints = new();
 
         private InputAction _confirm, _hotbarNext, _hotbarPrevious, _hotbarScroll, _hotbarSlot,
@@ -230,8 +232,14 @@ namespace UI{
             Cursor.visible = free;
             if (_look) _look.enabled = !free;
             if (!voxelEditor) return;
-            voxelEditor.enabled = !free;
+            // a held player (after a teleport) gets its editor back from the PlayerManager when it lets go
+            voxelEditor.enabled = !free && !PlayerHeld();
             voxelEditor.destruct = voxelEditor.place = false;
+        }
+
+        private bool PlayerHeld(){
+            if (!_playerManager) _playerManager = FindFirstObjectByType<PlayerManager>();
+            return _playerManager && !_playerManager.PlayerEnabled;
         }
 
         /// <summary>Turns the player's input off while the inventory, the console or the menu is open, and on again.</summary>

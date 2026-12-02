@@ -400,8 +400,11 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(console.Submit("setvoxel 1 2 3 std:stone"));
             Assert.AreEqual((ushort)1, _world.Set[new Vector3Int(1, 2, 3)]);
             Assert.AreEqual("Set std:Stone at 1 2 3.", LastLine(console));
+            Assert.IsTrue(console.Submit("setvoxel ~ ~-1 ~ std:stone"));
             Assert.IsTrue(console.Submit("setvoxel ~ ~-1 ~ std:air"));
             Assert.AreEqual((ushort)0, _world.Set[new Vector3Int(10, 63, -4)]);
+            Assert.IsTrue(console.Submit("setvoxel ~ ~-1 ~ std:air"), "the voxel that is there already");
+            Assert.AreEqual("std:air is already at 10 63 -4.", LastLine(console));
             Assert.IsTrue(console.Submit("setvoxel 1 0 3 std:stone"), "the bottom block");
             Assert.IsTrue(console.Submit("setvoxel 1 511 3 std:stone"), "the top block since H1 (512 high)");
             Assert.AreEqual((ushort)1, _world.Set[new Vector3Int(1, 511, 3)]);
@@ -499,8 +502,9 @@ namespace Engine.Tests.EditMode{
                 return position.x >= 0;
             }
 
+            /// <summary>False when refusing or when the cell holds the voxel already, as in the engine.</summary>
             public bool SetVoxel(ushort id, Vector3Int position){
-                if (Refuse) return false;
+                if (Refuse || (TryGetVoxel(position, out ushort old) && old == id)) return false;
                 Set[position] = id;
                 return true;
             }

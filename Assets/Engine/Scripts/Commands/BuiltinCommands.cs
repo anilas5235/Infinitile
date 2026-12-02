@@ -86,9 +86,10 @@ namespace Engine.Scripts.Commands{
                 return CommandResult.Fail($"y {cell.y} is outside the world (0 to {world.Height - 1}).");
             if (!world.IsLoaded(cell)) return CommandResult.Fail($"The chunk at {at} is not loaded.");
             bool known = world.TryGetVoxel(cell, out ushort old);
+            string name = VoxelEdits.Name(world, id);
+            if (known && old == id) return CommandResult.Ok($"{name} is already at {at}.");
             if (!world.SetVoxel(id, cell)) return CommandResult.Fail($"Could not set the voxel at {at}.");
-            if (known && old != id) context.Console?.Undo.Record("setvoxel", new[]{ new VoxelWrite(cell, old) });
-            world.Voxels.TryGetName(id, out string name);
+            if (known) context.Console?.Undo.Record("setvoxel", new[]{ new VoxelWrite(cell, old) });
             return CommandResult.Ok($"Set {name} at {at}.");
         }
     }

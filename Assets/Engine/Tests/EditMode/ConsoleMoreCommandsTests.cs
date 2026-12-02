@@ -1,9 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Engine.Scripts.Commands;
 using Engine.Scripts.Utils;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -61,8 +64,33 @@ namespace Engine.Tests.EditMode{
 
             Assert.IsFalse(console.Submit("tp 1 70 1;fly; tp 3 70 3"));
             Assert.AreEqual(new Vector3(1.5f, 70f, 1.5f), _player.Position, "the third command did not run");
-            Assert.AreEqual("Unknown command 'fly'. Type help for the list of commands.", LastLine(console));
+            Assert.AreEqual("(2/3) Unknown command 'fly'. Type help for the list of commands.", LastLine(console));
+            Assert.AreEqual("fly; tp 3 70 3", console.Unrun, "the part that ran is not run again");
             Assert.IsTrue(console.Submit("tp 4 70 4;;"), "empty parts do nothing");
+            Assert.IsNull(console.Unrun);
+
+            Assert.IsFalse(console.Submit("tp 1 70 1; tp 2 70 2; nope 3"));
+            Assert.AreEqual("nope 3", console.Unrun);
+            Assert.AreEqual("(3/3) Unknown command 'nope'. Type help for the list of commands.", LastLine(console));
+            Assert.IsFalse(console.Submit("  fly  "));
+            Assert.AreEqual("fly", console.Unrun, "a single command stays as it is");
+            Assert.AreEqual("Unknown command 'fly'. Type help for the list of commands.", LastLine(console), "no part number");
+        }
+
+        [Test]
+        public void BrokenParameter_GivesAnErrorLine_AndNoCompletion(){
+            CommandRegistry registry = CommandRegistry.CreateWithBuiltins();
+            registry.Register(new BrokenCommand());
+            CommandConsole console = new(registry){ World = _world, Player = _player };
+            LogAssert.Expect(LogType.Exception, new Regex("broken parameter"));
+            Assert.IsFalse(console.Submit("broken 1"));
+            Assert.AreEqual("broken failed: broken parameter", LastLine(console));
+            Assert.AreEqual(ConsoleLineKind.Error, console.Lines[^1].Kind);
+
+            LogAssert.Expect(LogType.Exception, new Regex("broken parameter"));
+            Assert.AreEqual(0, console.Suggest("broken ").Items.Count, "completion fails quietly");
+            Assert.AreEqual(0, console.Suggest("broken 2").Items.Count, "and is reported only once");
+            Assert.AreEqual("broken 2", console.Tab("broken 2"));
         }
 
         [Test]
@@ -282,6 +310,8 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Fill_CompletesAndHelpsPerShape(){
             CommandConsole console = NewConsole();
+            Assert.IsFalse(console.Submit("fill"));
+            Assert.AreEqual("Missing <shape>. Usage: fill <shape> ... <voxel> [hollow]", LastLine(console), "every form, not only the shape");
             CollectionAssert.AreEqual(FillCommand.Shapes, Items(console, "fill "));
             CollectionAssert.AreEqual(new[]{ "sphere" }, Items(console, "fill sp"));
             CollectionAssert.AreEqual(new[]{ "hollow" }, Items(console, "fill cone 1 2 3 4 5 std:sand "));
@@ -291,7 +321,7 @@ namespace Engine.Tests.EditMode{
             console.Submit("help fill");
             CollectionAssert.AreEqual(new[]{
                 "fill <x1> <y1> <z1> <x2> <y2> <z2> <voxel> [hollow]",
-                "fill <shape> <x1> <y1> <z1> <x2> <y2> <z2> <voxel> [hollow]",
+                "fill box <x1> <y1> <z1> <x2> <y2> <z2> <voxel> [hollow]",
                 "fill sphere|dome <x> <y> <z> <radius> <voxel> [hollow]",
                 "fill cylinder|cone|pyramid <x> <y> <z> <radius> <height> <voxel> [hollow]",
                 "Fills a box, sphere, dome, cylinder, cone or pyramid with a voxel; hollow leaves a shell."
@@ -339,6 +369,29 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(VoxelUndo.MaxSteps, console.Undo.Count);
             console.Submit("undo");
             Assert.AreEqual($"Undid setvoxel (1 block; {VoxelUndo.MaxSteps - 1} more).", LastLine(console));
+        }
+
+        [Test]
+        public void SetVoxel_TheVoxelThatIsThere_IsNoFailure(){
+            CommandConsole console = NewConsole();
+            Assert.IsTrue(console.Submit("setvoxel 0 2 0 std:stone; tp 1 70 1"), LastLine(console));
+            Assert.AreEqual(new Vector3(1.5f, 70f, 1.5f), _player.Position, "the chain goes on");
+            Assert.Contains("std:Stone is already at 0 2 0.", console.Lines.Select(l => l.Text).ToArray());
+            Assert.AreEqual(0, console.Undo.Count, "nothing to undo");
+        }
+
+        [Test]
+        public void Undo_CountsCellsAlreadyAsBefore(){
+            CommandConsole console = NewConsole();
+            console.Submit("fill 0 10 0 1 10 1 std:sand");
+            _world.Put(new Vector3Int(0, 10, 0), 0); // mined by hand since
+            Assert.IsTrue(console.Submit("undo"), LastLine(console));
+            Assert.AreEqual("Undid fill (3 blocks; 1 already as before; nothing more to undo).", LastLine(console));
+
+            console.Submit("setvoxel 5 20 0 std:stone");
+            _world.Put(new Vector3Int(5, 20, 0), 0);
+            Assert.IsTrue(console.Submit("undo"), LastLine(console));
+            Assert.AreEqual("Undid setvoxel (0 blocks; 1 already as before; nothing more to undo).", LastLine(console));
         }
 
         [Test]
@@ -402,7 +455,9 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(console.Submit("draw 12"), LastLine(console));
             Assert.AreEqual("Draw distance is 12 chunks already.", LastLine(console));
             Assert.IsFalse(console.Submit("draw 40"));
-            Assert.AreEqual("<chunks> must be 2 to 32, not 40.", LastLine(console));
+            Assert.AreEqual("<chunks> must be 1 to 32, not 40.", LastLine(console));
+            Assert.IsFalse(console.Submit("draw 1"));
+            Assert.AreEqual("<chunks> must be 2 to 32, not 1.", LastLine(console));
             Assert.IsFalse(console.Submit("draw 2.5"));
             Assert.AreEqual("<chunks> must be a whole number, not '2.5'.", LastLine(console));
 
@@ -437,7 +492,11 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(clock.Frozen);
             Assert.AreEqual("Time runs from 18:15.", LastLine(console));
 
-            foreach (string bad in new[]{ "25", "-1", "6:7", "6:60", "abc", "NaN" }){
+            Assert.IsTrue(console.Submit("time 24"), LastLine(console));
+            Assert.AreEqual("Time set to 0:00.", LastLine(console));
+            Assert.IsTrue(console.Submit("time 0:05"), LastLine(console));
+            Assert.AreEqual("Time set to 0:05.", LastLine(console));
+            foreach (string bad in new[]{ "25", "-1", "6:7", "6:5", "6:60", "24:30", "24.5", "abc", "NaN" }){
                 Assert.IsFalse(console.Submit($"time {bad}"), bad);
                 Assert.AreEqual($"The time must be an hour from 0 to 24 (e.g. 12 or 6:30), freeze or run, not '{bad}'.",
                     LastLine(console));
@@ -468,6 +527,8 @@ namespace Engine.Tests.EditMode{
             console.Player = new PlainPlayer();
             Assert.IsFalse(console.Submit("mode"));
             Assert.AreEqual("There is no player to move.", LastLine(console));
+            Assert.IsFalse(console.Submit("mode fly"));
+            Assert.AreEqual("<mode> is not available now.", LastLine(console));
         }
 
         [Test]
@@ -523,8 +584,9 @@ namespace Engine.Tests.EditMode{
                 return position.x >= LoadedFromX;
             }
 
+            /// <summary>False when not loaded or when the cell holds the voxel already, as in the engine.</summary>
             public bool SetVoxel(ushort id, Vector3Int position){
-                if (!IsLoaded(position)) return false;
+                if (!IsLoaded(position) || Get(position) == id) return false;
                 _cells[position] = id;
                 return true;
             }
@@ -601,6 +663,27 @@ namespace Engine.Tests.EditMode{
             public bool Regenerate(){
                 Regenerated++;
                 return true;
+            }
+        }
+
+        /// <summary>A command whose parameter throws, when parsing and when completing.</summary>
+        private sealed class BrokenCommand : ConsoleCommand{
+            public BrokenCommand() : base("broken", "Throws.", null, new BrokenParameter()){ }
+
+            public override CommandResult Execute(CommandContext context, CommandArguments arguments){
+                return CommandResult.Ok("ran");
+            }
+        }
+
+        private sealed class BrokenParameter : CommandParameter{
+            public BrokenParameter() : base("thing"){ }
+
+            public override bool TryParse(string word, CommandContext context, out object value, out string error){
+                throw new InvalidOperationException("broken parameter");
+            }
+
+            public override void Suggest(string prefix, CommandContext context, List<string> into){
+                throw new InvalidOperationException("broken parameter");
             }
         }
 

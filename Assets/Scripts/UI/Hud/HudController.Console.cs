@@ -39,6 +39,13 @@ namespace UI{
 
         /// <summary>Output lines the open console is scrolled up from the newest.</summary>
         private int _conScroll;
+
+        /// <summary>Wheel movement not yet scrolled, in notches.</summary>
+        private float _conWheel;
+
+        private TextElement _conText;
+        private EventCallback<GeometryChangedEvent> _conGhostLayout;
+        private bool _conHintFailed;
         private Keyboard _conKeyboard;
 
         // ── Build ────────────────────────────────────────────────────────────
@@ -101,7 +108,7 @@ namespace UI{
             // beside the text element in the input box, not in it: a text element with children is sized by them, not
             // by its text, and the text is cut away
             VisualElement input = _conField.Q(className: TextField.inputUssClassName);
-            TextElement text = input.Q<TextElement>();
+            TextElement text = _conText = input.Q<TextElement>();
             input.Q("con-ghost")?.RemoveFromHierarchy();
             _conGhost = new VisualElement{ name = "con-ghost", pickingMode = PickingMode.Ignore };
             _conGhost.AddToClassList("con__ghost");
@@ -113,11 +120,12 @@ namespace UI{
             _conGhost.Add(_conGhostRest);
             input.Add(_conGhost);
             // over the text, which is drawn inside the element's border and padding
-            text.RegisterCallback<GeometryChangedEvent>(_ => {
+            _conGhostLayout = _ => {
                 IResolvedStyle s = text.resolvedStyle;
                 _conGhost.style.left = text.layout.x + s.borderLeftWidth + s.paddingLeft;
                 _conGhost.style.top = text.layout.y + s.borderTopWidth + s.paddingTop;
-            });
+            };
+            text.RegisterCallback(_conGhostLayout);
             Show(_conGhost, false);
         }
 
@@ -129,6 +137,8 @@ namespace UI{
             _conField.UnregisterCallback<KeyDownEvent>(OnConsoleKeyDown, TrickleDown.TrickleDown);
             _conField.UnregisterCallback<NavigationMoveEvent>(OnConsoleNavigate, TrickleDown.TrickleDown);
             _conField.UnregisterCallback<FocusOutEvent>(OnConsoleFocusOut);
+            if (_conGhostLayout != null) _conText?.UnregisterCallback(_conGhostLayout);
+            _conGhostLayout = null;
             if (_conKeyboard != null) _conKeyboard.onTextInput -= OnConsoleTextInput;
             _conKeyboard = null;
         }
@@ -156,6 +166,7 @@ namespace UI{
             if (_con == null || open == _consoleOpen) return;
             _consoleOpen = open;
             _conScroll = 0;
+            _conWheel = 0f;
             SetPlayerInput(!open);
             Show(_conBar, open);
             if (open){
@@ -196,8 +207,15 @@ namespace UI{
 
             if (!_consoleOpen && _conFading) RefreshConsoleLog();
             if (_consoleOpen && Mouse.current != null){
-                float wheel = Mouse.current.scroll.ReadValue().y;
-                if (wheel != 0f) ScrollConsole(wheel > 0f ? ConsoleWheelLines : -ConsoleWheelLines);
+                // one step per notch: touchpads and smooth wheels send small steps over many frames
+                float notch = InputSystem.settings.scrollDeltaBehavior ==
+                              InputSettings.ScrollDeltaBehavior.UniformAcrossAllPlatforms ? 1f : 120f;
+                _conWheel += Mouse.current.scroll.ReadValue().y / notch;
+                int notches = (int)_conWheel;
+                if (notches != 0){
+                    _conWheel -= notches;
+                    ScrollConsole(notches * ConsoleWheelLines);
+                }
             }
         }
 
@@ -260,8 +278,9 @@ namespace UI{
         }
 
         /// <summary>
-        ///     Runs a line as Enter does: the console closes unless the command failed; then the line stays to be
-        ///     fixed.
+        ///     Runs a line as Enter does: the console closes unless the command failed; then what did not run stays in
+        ///     the line to be fixed (of a ";" chain the failed part and the parts after it, so the parts that ran do not
+        ///     run again).
         /// </summary>
         private void SubmitConsole(string text){
             if (!_consoleOpen) return;
@@ -271,7 +290,9 @@ namespace UI{
                 return;
             }
 
-            RefreshSuggestions();
+            string unrun = _console.Unrun;
+            if (unrun != null && unrun != (text ?? "").Trim()) SetConsoleText(unrun);
+            else RefreshSuggestions();
         }
 
         /// <summary>The Tab key, by message (tests).</summary>
@@ -318,12 +339,27 @@ namespace UI{
 
             string text = _conField.value;
             Show(_conHint, true);
-            if (text.Trim().Length == 0 || text.Trim() == "/"){
+            // the last command of a ";" chain
+            CommandLine line = CommandLine.ParseLast(text, out _);
+            if (text.Trim() == "/" || line.Tokens.Count == 0){
                 SetGhost(text, "");
                 _conHint.style.visibility = Visibility.Hidden;
                 return;
             }
 
+            try{
+                RefreshHint(text, line);
+            }
+            catch (Exception e){
+                // a broken parameter must not break typing: no hint, reported once
+                SetGhost(text, "");
+                _conHint.style.visibility = Visibility.Hidden;
+                if (!_conHintFailed) Debug.LogException(e);
+                _conHintFailed = true;
+            }
+        }
+
+        private void RefreshHint(string text, CommandLine line){
             Completion active = _console.ActiveCompletion(text);
             // a single item was put in with a space after it: go on with what comes next
             if (active != null && active.Items.Count <= 1) active = null;
@@ -340,7 +376,6 @@ namespace UI{
 
             SetGhost(text, ghost);
 
-            CommandLine line = CommandLine.ParseLast(text, out _); // the last command of a ";" chain
             int marked = -1;
             if (_console.Registry.TryGet(line.CommandName, out ConsoleCommand command))
                 marked = completion.Command == command ? completion.ParameterIndex : -1;
@@ -360,9 +395,10 @@ namespace UI{
             // the form of the words typed so far (fill's shape)
             IReadOnlyList<CommandParameter> parameters =
                 command.ParametersFor(CommandCompleter.WordsUpTo(line.Tokens, line.Tokens.Count, ""));
-            AddUsageWord(command.Name, "con__word--name");
-            for (int i = 0; i < parameters.Count; i++)
-                AddUsageWord(parameters[i].Signature, i == marked ? "con__word--on" : null);
+            string[] usage = command.UsageFor(parameters).Split(' ');
+            AddUsageWord(usage[0], "con__word--name");
+            for (int i = 1; i < usage.Length; i++)
+                AddUsageWord(usage[i], i - 1 == marked ? "con__word--on" : null);
             _conAbout.text = command.Description.Length > 0 ? "\u00b7  " + command.Description : "";
             _conCount.text = items.Count > 1 ? $"{Math.Max(on, 0) + 1}/{items.Count}" : "";
             Show(_conCount, items.Count > 1);

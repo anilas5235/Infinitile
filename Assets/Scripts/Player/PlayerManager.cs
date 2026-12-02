@@ -135,6 +135,9 @@ namespace Player{
             return !_voxelRegistry.TryGet(voxelId, out Voxel voxelDef) || voxelDef.collision;
         }
 
+        /// <summary>False while the player is held, e.g. after a teleport until the ground is back.</summary>
+        public bool PlayerEnabled => _playerEnabled;
+
         public void DisablePlayer(){
             if (!_playerEnabled) return;
             _playerEnabled = false;

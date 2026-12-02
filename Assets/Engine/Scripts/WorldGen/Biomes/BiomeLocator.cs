@@ -24,7 +24,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
     }
 
     /// <summary>
-    ///     Finds places from the 2D program and the biome lookup without generating chunks (§13.6, DEC-160): the nearest
+    ///     Finds places from the 2D program and the biome lookup without generating chunks: the nearest
     ///     column of a biome, the nearest river water, the nearest cave mouth, and the highest peak nearby. Searches square rings on a 16-block grid outwards, then
     ///     refines on the 4-block lattice, where <see cref="BiomeColumnSampler" /> gives the chunk's own values. Pass the
     ///     world's water level so the wetness test runs where the chunks run it (AD-40).

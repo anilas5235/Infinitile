@@ -165,9 +165,14 @@ namespace Engine.Scripts.Commands{
         public override string Usage => "fill <shape> ... <voxel> [hollow]";
 
         public override IReadOnlyList<string> Forms => new[]{
-            UsageOf(Name, _corners), UsageOf(Name, _box), UsageOf(Name, _round).Replace("<shape>", "sphere|dome"),
+            UsageOf(Name, _corners), UsageOf(Name, _box).Replace("<shape>", "box"), UsageOf(Name, _round).Replace("<shape>", "sphere|dome"),
             UsageOf(Name, _tall).Replace("<shape>", "cylinder|cone|pyramid")
         };
+
+        /// <summary>Before the shape is known (only the shape word), the usage of every form in one.</summary>
+        public override string UsageFor(IReadOnlyList<CommandParameter> parameters){
+            return parameters.Count == 1 ? Usage : base.UsageFor(parameters);
+        }
 
         public override IReadOnlyList<CommandParameter> ParametersFor(IReadOnlyList<string> words){
             if (words.Count == 0) return new[]{ ShapeWord };
@@ -407,12 +412,18 @@ namespace Engine.Scripts.Commands{
             VoxelUndo undo = context.Console?.Undo;
             if (undo == null || !undo.TryTake(out string label, out VoxelWrite[] before))
                 return CommandResult.Fail("Nothing to undo.");
+            int missed = 0;
+            foreach (VoxelWrite write in before)
+                if (!world.IsLoaded(write.Position))
+                    missed++;
             int set = world.SetVoxels(before);
-            int missed = before.Length - set;
-            string rest = undo.Count == 0 ? "nothing more to undo" : $"{undo.Count} more";
-            return missed == 0
-                ? CommandResult.Ok($"Undid {label} ({VoxelEdits.Blocks(set)}; {rest}).")
-                : CommandResult.Ok($"Undid {label} ({VoxelEdits.Blocks(set)}; {missed} not loaded, left as they are; {rest}).");
+            // the rest hold their old voxel already, e.g. a block mined by hand since, or a chunk built anew
+            int same = before.Length - missed - set;
+            string text = $"Undid {label} ({VoxelEdits.Blocks(set)}";
+            if (missed > 0) text += $"; {missed} not loaded, left as they are";
+            if (same > 0) text += $"; {same} already as before";
+            text += undo.Count == 0 ? "; nothing more to undo)." : $"; {undo.Count} more).";
+            return CommandResult.Ok(text);
         }
     }
 }
