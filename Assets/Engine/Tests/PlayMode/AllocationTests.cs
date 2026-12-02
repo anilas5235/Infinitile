@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Engine.Scripts.Jobs.Core;
 using Engine.Scripts.Render;
 using Engine.Scripts.World;
@@ -55,11 +56,26 @@ namespace Engine.Tests.PlayMode{
         [UnityTest]
         [Timeout(120000)]
         public IEnumerator SampleScene_GeneratesAndMeshesAroundFocus_WithoutErrors(){
-            // The game scene reaches a playable state within 30 s and logs no errors on the way.
-            VoxelWorld world = VoxelWorld.Instance;
-            yield return WaitForFocusColumn(world, 30f, true);
-            Assert.Greater(world.ChunkManager.ChunkCount(), 0);
-            LogAssert.NoUnexpectedReceived();
+            // The game scene reaches a playable state within 30 s and logs no warnings or errors on the way. Plain
+            // log lines do not count: the renderer may still build the partitions an earlier test left queued (the
+            // scheduler sleeps before the GPU builds are done) and reports the growth of its render buffers.
+            List<string> problems = new();
+
+            void CollectProblem(string condition, string stackTrace, LogType type){
+                if (type != LogType.Log) problems.Add($"[{type}] {condition}");
+            }
+
+            Application.logMessageReceived += CollectProblem;
+            try{
+                VoxelWorld world = VoxelWorld.Instance;
+                yield return WaitForFocusColumn(world, 30f, true);
+                Assert.Greater(world.ChunkManager.ChunkCount(), 0);
+            }
+            finally{
+                Application.logMessageReceived -= CollectProblem;
+            }
+
+            Assert.IsEmpty(problems, string.Join("\n", problems));
         }
 
         internal static IEnumerator WaitForSteadyState(VoxelEngineScheduler scheduler, float timeoutSeconds){
