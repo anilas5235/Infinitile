@@ -17,9 +17,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     The aquifer (<see cref="AquiferPass" />): carved blocks it visited; blocks whose substance it computed, of
         ///     them uniform and per voxel; halo blocks classified and their corners; cells of the cell table that are sea
-        ///     cells.
+        ///     cells; carved blocks that stay air as a whole (no voxel decided one by one).
         /// </summary>
-        public long AquiferBlocks, AquiferMaskBlocks, AquiferUniformBlocks, AquiferVoxelBlocks, HaloBlocks, HaloCorners, AquiferSeaCells;
+        public long AquiferBlocks, AquiferMaskBlocks, AquiferUniformBlocks, AquiferVoxelBlocks, HaloBlocks, HaloCorners, AquiferSeaCells, AquiferQuietBlocks;
 
         /// <summary>
         ///     Carved voxels the aquifer made water and lava, barrier rock, kept dry beside terrain air, lava
@@ -42,6 +42,7 @@ namespace Engine.Scripts.WorldGen.Density{
             HaloBlocks += o.HaloBlocks;
             HaloCorners += o.HaloCorners;
             AquiferSeaCells += o.AquiferSeaCells;
+            AquiferQuietBlocks += o.AquiferQuietBlocks;
             FloodedVoxels += o.FloodedVoxels;
             AquiferLavaVoxels += o.AquiferLavaVoxels;
             BarrierVoxels += o.BarrierVoxels;
@@ -52,7 +53,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public override string ToString(){
             return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}); " +
-                   $"aquifer: blocks {AquiferBlocks}, substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, " +
+                   $"aquifer: blocks {AquiferBlocks} (quiet {AquiferQuietBlocks}), substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, " +
                    $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners, sea cells {AquiferSeaCells}; water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
                    $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}";
         }

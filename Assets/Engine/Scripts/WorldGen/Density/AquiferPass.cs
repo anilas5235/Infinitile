@@ -148,6 +148,11 @@ namespace Engine.Scripts.WorldGen.Density{
                 for (int k = byLo; k <= byHi; k++){
                     if (b.CarvedBlocks[cell * Blocks + k] == 0) continue;
                     counters.Caves.AquiferBlocks++;
+                    if (Quiet(terrain, bx, k, bz, ref ctx, ref b, ref counters)){
+                        counters.Caves.AquiferQuietBlocks++;
+                        continue;
+                    }
+
                     for (int vx = 0; vx < 4; vx++)
                     for (int vz = 0; vz < 4; vz++){
                         int x = bx * 4 + vx, z = bz * 4 + vz;
@@ -166,6 +171,70 @@ namespace Engine.Scripts.WorldGen.Density{
             public int WaterLevel, LavaLevel;
             public int2 Chunk;
             public uint Seed;
+        }
+
+        /// <summary>
+        ///     Whether <see cref="Decide{TPrograms}" /> keeps every carved voxel of block (bx, k, bz) above the lava level
+        ///     air: the block holds no water, lava or barrier; the blocks above and beside its carved voxels hold no water or
+        ///     lava; and below the sea no voxel next to them is terrain air or water (inside the chunk from the classes,
+        ///     outside from the halo's open range).
+        /// </summary>
+        private static bool Quiet(in DensityTerrainGraph terrain, int bx, int k, int bz, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            int y0 = k * DensityLayout.BlockHeight, yFrom = math.max(y0, ctx.LavaLevel + 1), yTop = y0 + DensityLayout.BlockHeight - 1;
+            bool any = false, west = false, east = false, south = false, north = false, top = false;
+            for (int lx = 0; lx < 4; lx++)
+            for (int lz = 0; lz < 4; lz++){
+                byte* column = b.Solid + ((4 * bx + lx) * N + 4 * bz + lz) * Height;
+                for (int y = yFrom; y <= yTop; y++){
+                    if (column[y] != 2) continue;
+                    any = true;
+                    west |= lx == 0;
+                    east |= lx == 3;
+                    south |= lz == 0;
+                    north |= lz == 3;
+                    top |= y == yTop;
+                }
+            }
+
+            if (!any) return true;
+            ulong* m = Masks(bx, k, bz, ref ctx, ref b, ref counters);
+            if ((m[0] | m[1] | m[2] | m[3] | m[4] | m[5]) != 0) return false;
+            if (west && HasFluid(bx - 1, k, bz, ref ctx, ref b, ref counters) || east && HasFluid(bx + 1, k, bz, ref ctx, ref b, ref counters) ||
+                south && HasFluid(bx, k, bz - 1, ref ctx, ref b, ref counters) || north && HasFluid(bx, k, bz + 1, ref ctx, ref b, ref counters) ||
+                top && k + 1 < Blocks && HasFluid(bx, k + 1, bz, ref ctx, ref b, ref counters))
+                return false;
+
+            if (y0 >= ctx.WaterLevel) return true;
+            // Outside the chunk: the side neighbours lie in halo block k, which is closed below the halo column's open range.
+            const int columns = DensityLayout.CellColumns;
+            if (west && bx == 0 && !ClosedHalo(terrain, 0, bz, -1, bz, k, ref b)) return false;
+            if (east && bx == columns - 1 && !ClosedHalo(terrain, 1, bz, columns, bz, k, ref b)) return false;
+            if (south && bz == 0 && !ClosedHalo(terrain, 2, bx, bx, -1, k, ref b)) return false;
+            if (north && bz == columns - 1 && !ClosedHalo(terrain, 3, bx, bx, columns, k, ref b)) return false;
+            // Inside the chunk: the seal's neighbours lie at y0 … y0 + 8 in the block's columns and the ring around them.
+            int yHi = math.min(y0 + DensityLayout.BlockHeight, ctx.WaterLevel - 1);
+            for (int x = math.max(0, 4 * bx - 1); x <= math.min(N - 1, 4 * bx + 4); x++)
+            for (int z = math.max(0, 4 * bz - 1); z <= math.min(N - 1, 4 * bz + 4); z++){
+                byte* column = b.Solid + (x * N + z) * Height;
+                for (int y = y0; y <= yHi; y++)
+                    if (column[y] == 0)
+                        return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether halo block k of halo cell column (hx, hz) on <paramref name="side" /> lies below its open range, so none of its voxels is open.</summary>
+        private static bool ClosedHalo(in DensityTerrainGraph terrain, int side, int along, int hx, int hz, int k, ref DensityChunkBuffers b){
+            int h = side * DensityLayout.CellColumns + along;
+            if (b.HaloFirst[h] == int.MinValue) HaloRange(terrain, hx, hz, h, ref b);
+            return k < b.HaloFirst[h];
+        }
+
+        /// <summary>Whether block (bx, by, bz) holds water or lava.</summary>
+        private static bool HasFluid(int bx, int by, int bz, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            ulong* m = Masks(bx, by, bz, ref ctx, ref b, ref counters);
+            return (m[0] | m[1] | m[2] | m[3]) != 0;
         }
 
         /// <summary>The class of the carved air voxel (x, y, z) after the aquifer and the seal.</summary>
@@ -382,14 +451,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The substance at (x, y, z), chunk-relative, x and z in −4 … 35: from its block's masks, computed on first use.</summary>
         private static byte Sub(int x, int y, int z, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
-            int bx = x >> 2, by = y >> 3, bz = z >> 2;
-            int r = ((bz + 1) * RegionXZ + bx + 1) * Blocks + by;
-            ulong* m = b.AquiferMasks + r * MaskWords;
-            if (b.AquiferBlockDone[r] == 0){
-                Block(bx, by, bz, ctx.Chunk, ctx.Seed, m, ref b, ref counters);
-                b.AquiferBlockDone[r] = 1;
-            }
-
+            ulong* m = Masks(x >> 2, y >> 3, z >> 2, ref ctx, ref b, ref counters);
             int lane = (y & 7) * 16 + (z & 3) * 4 + (x & 3);
             int w = lane >> 6;
             ulong bit = 1ul << (lane & 63);
@@ -398,10 +460,16 @@ namespace Engine.Scripts.WorldGen.Density{
             return (m[2 + w] & bit) != 0 ? Lava : Air;
         }
 
-        /// <summary>The substance of cell <paramref name="c" /> of the table at y.</summary>
-        private static byte CellSub(ref DensityChunkBuffers b, int c, int y){
-            int kind = b.AquiferCells[c].w;
-            return kind != 0 && y < b.AquiferLevels[c] ? (byte)kind : Air;
+        /// <summary>The masks of block (bx, by, bz) (bx and bz in −1 … 8), computed on first use.</summary>
+        private static ulong* Masks(int bx, int by, int bz, ref Context ctx, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            int r = ((bz + 1) * RegionXZ + bx + 1) * Blocks + by;
+            ulong* m = b.AquiferMasks + r * MaskWords;
+            if (b.AquiferBlockDone[r] == 0){
+                Block(bx, by, bz, ctx.Chunk, ctx.Seed, m, ref b, ref counters);
+                b.AquiferBlockDone[r] = 1;
+            }
+
+            return m;
         }
 
         /// <summary>
@@ -421,20 +489,29 @@ namespace Engine.Scripts.WorldGen.Density{
 
             for (int w = 0; w < MaskWords; w++) m[w] = 0;
 
-            // Uniform: every window cell has the same substance at every y of the block, so no barrier and no search.
-            byte* profile = stackalloc byte[Window * 8];
+            // A cell's substance over the block's layers is a step: its kind on the layers below its level, air above.
+            byte* kinds = stackalloc byte[Window];
+            int* fills = stackalloc int[Window];
             bool uniform = true;
-            for (int c = 0; c < Window; c++)
-            for (int ly = 0; ly < 8; ly++){
-                profile[c * 8 + ly] = CellSub(ref b, cells[c], y0 + ly);
-                uniform &= profile[c * 8 + ly] == profile[ly];
+            for (int c = 0; c < Window; c++){
+                int kind = b.AquiferCells[cells[c]].w;
+                int fill = kind == 0 ? 0 : math.clamp(b.AquiferLevels[cells[c]] - y0, 0, 8);
+                kinds[c] = fill == 0 ? Air : (byte)kind;
+                fills[c] = fill;
+                uniform &= kinds[c] == kinds[0] && fill == fills[0];
             }
 
+            // Uniform: every window cell has the same substance at every y of the block, so no barrier and no search.
             if (uniform){
                 counters.Caves.AquiferUniformBlocks++;
-                FillByY(m, profile);
+                for (int ly = 0; ly < fills[0]; ly++) FillLayer(m, ly, kinds[0]);
                 return;
             }
+
+            byte* profile = stackalloc byte[Window * 8];
+            for (int c = 0; c < Window; c++)
+            for (int ly = 0; ly < 8; ly++)
+                profile[c * 8 + ly] = ly < fills[c] ? kinds[c] : Air;
 
             // Candidates: a cell that some other cell beats everywhere in the block is never the nearest.
             // f_nm(p) = |p − c_m|² − |p − c_n|² = 2 p · (c_n − c_m) + |c_m|² − |c_n|², linear, so its extremes are at the corners.
@@ -452,34 +529,52 @@ namespace Engine.Scripts.WorldGen.Density{
                 candidate[c] = cand;
             }
 
-            // Per voxel, at the warped position (in 1 / WarpUnit blocks).
+            // A layer where every window cell has one substance needs no search and has no barrier.
+            int mixed = 0;
+            for (int ly = 0; ly < 8; ly++){
+                bool same = true;
+                for (int c = 1; c < Window; c++) same &= profile[c * 8 + ly] == profile[ly];
+                if (same) FillLayer(m, ly, profile[ly]);
+                else mixed |= 1 << ly;
+            }
+
+            // Per voxel of the mixed layers, at the warped position (in 1 / WarpUnit blocks).
             counters.Caves.AquiferVoxelBlocks++;
             WarpBox warp = WarpBox.Of(new int3(chunk.x + x0, y0, chunk.y + z0), seed);
+            int3* centre = stackalloc int3[Window];
+            for (int c = 0; c < Window; c++) centre[c] = b.AquiferCells[cells[c]].xyz;
+            // Barrier widths per pair of window cells, on first use (0: not yet).
+            byte* widths = stackalloc byte[Window * Window];
+            UnsafeUtility.MemClear(widths, Window * Window);
+            long* d2 = stackalloc long[Window];
             for (int lane = 0; lane < GraphLimits.MaxLanes; lane++){
                 int ly = lane >> 4, lx = lane & 3, lz = (lane >> 2) & 3;
+                if ((mixed & (1 << ly)) == 0) continue;
                 int3 p = new(x0 + lx, y0 + ly, z0 + lz);
                 int3 wp = warp.At(lx, ly, lz);
                 int best = -1;
                 long bestD = long.MaxValue;
                 for (int c = 0; c < Window; c++){
-                    if (!candidate[c]) continue;
-                    long d2 = WarpedD2(b.AquiferCells[cells[c]].xyz - p, wp);
-                    if (d2 < bestD){
-                        bestD = d2;
+                    if (!candidate[c]){
+                        d2[c] = -1;
+                        continue;
+                    }
+
+                    d2[c] = WarpedD2(centre[c] - p, wp);
+                    if (d2[c] < bestD){
+                        bestD = d2[c];
                         best = c;
                     }
                 }
 
                 byte s = profile[best * 8 + ly];
-                int3 c1 = b.AquiferCells[cells[best]].xyz;
                 bool barrier = false;
                 for (int o = 0; o < Window && !barrier; o++){
                     if (profile[o * 8 + ly] == s) continue;
-                    int3 co = b.AquiferCells[cells[o]].xyz;
-                    int3 dc = co - c1;
-                    long f = WarpedD2(co - p, wp) - bestD;
-                    long width = Width(ref b, cells[best], cells[o]);
-                    barrier = IsBarrier(f, dc, width);
+                    long f = (d2[o] >= 0 ? d2[o] : WarpedD2(centre[o] - p, wp)) - bestD;
+                    byte* width = widths + best * Window + o;
+                    if (*width == 0) *width = (byte)Width(ref b, cells[best], cells[o]);
+                    barrier = IsBarrier(f, centre[o] - centre[best], *width);
                 }
 
                 int w = lane >> 6;
@@ -490,15 +585,11 @@ namespace Engine.Scripts.WorldGen.Density{
             }
         }
 
-        /// <summary>Lanes by y from one substance per layer (<paramref name="byY" />[ly]).</summary>
-        private static void FillByY(ulong* m, byte* byY){
-            for (int ly = 0; ly < 8; ly++){
-                byte s = byY[ly];
-                if (s == Air) continue;
-                int w = ly >> 2;
-                ulong bits = 0xFFFFul << ((ly & 3) * 16);
-                m[s == Water ? w : 2 + w] |= bits;
-            }
+        /// <summary>Every lane of layer <paramref name="ly" /> as substance <paramref name="s" />.</summary>
+        private static void FillLayer(ulong* m, int ly, byte s){
+            if (s == Air) return;
+            int w = ly >> 2;
+            m[s == Water ? w : 2 + w] |= 0xFFFFul << ((ly & 3) * 16);
         }
 
         /// <summary>Min and max over the box lo…hi of f(p) = |p − co|² − |p − cn|².</summary>
