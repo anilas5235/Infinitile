@@ -258,12 +258,28 @@ namespace Engine.Scripts.WorldGen.Settings{
                         foreach (VoxelConfig.Data.Voxel.Voxel v in rule.PreferHosts) prefer.Add(VoxelName(v));
                     o["PreferHosts"] = prefer;
                     o["PreferWeight"] = rule.PreferWeight;
+                    o["Region"] = rule.Region ?? "";
                 }
 
                 ores.Add(o);
             }
 
             return ores;
+        }
+
+        private static List<object> RegionTree(List<OreRegion> rows){
+            List<object> regions = new();
+            if (rows == null) return regions;
+            foreach (OreRegion row in rows)
+                regions.Add(row == null
+                    ? null
+                    : new Dictionary<string, object>{
+                        ["Name"] = row.Name ?? "",
+                        ["Wavelength"] = row.Wavelength,
+                        ["Strength"] = row.Strength,
+                        ["Spread"] = row.Spread
+                    });
+            return regions;
         }
 
         private static Dictionary<string, object> CaveTree(CaveSettings c){
@@ -329,6 +345,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["AquiferWaterMinLevel"] = c.AquiferWaterMinLevel,
                 ["Ores"] = ores,
                 ["DensityOres"] = densityOres,
+                ["OreRegions"] = RegionTree(c.OreRegions),
                 ["RockHosts"] = VoxelNames(c.RockHosts),
                 ["DeepRockHosts"] = VoxelNames(c.DeepRockHosts),
                 ["DeepSlateVoxel"] = VoxelName(c.DeepSlateVoxel),
