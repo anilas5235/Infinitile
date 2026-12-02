@@ -974,6 +974,139 @@ tiles['bog_oak_side'] = spread_tones(recolour(load('trunk_side'), ALL, 220, sat_
 tiles['bog_oak_top'] = recolour(load('trunk_top'), ALL, 220, sat_abs=.08, val=.46)
 
 
+# --- Raw ore blocks (WorldGen v2 V6g large veins, voxel session 2026-12-02) -----------------------------------------
+# Rare raw-ore blocks among the ore points of the large veins: copper in granite, iron in tuff, gold in quartz. Owner
+# picks after four rounds (voxel_review_sheet.py --batch v6g-raw-ore): a heap of nuggets drawn like the Kenney ore
+# shapes (flat ore colour, a lighter top band, a drop shadow), each metal in its own shapes and spread so the three do
+# not look alike. Rejected: packed rounded lumps, nuggets on metal, half-size ore clusters (round 1), lumps in the ore
+# colour (round 2), the plain heaps RC6/RC7, RI6/RI8, RG6/RG8 (round 3, combined into the picks).
+def raw_ground(col):
+    """The dark ground between the nuggets: the Kenney stone tile, squares calmed to .6, its mean moved to col."""
+    return _scaled(spread_tones(load('stone'), .6), col)
+
+
+def ore_faced(base, shapes, body, top, seed, band, shadow=(.62, 2, 3), tones=(.94, 1.0, 1.06)):
+    """Shapes drawn like the Kenney ore squares, in order: each in the flat body colour times its own tone, a lighter
+    top band `band` x its height (top colour) and a drop shadow (shifted down-right, times shadow[0])."""
+    n = base.width; rnd = random.Random(seed)
+    img = base.convert('RGBA').resize((n * SS, n * SS), Image.NEAREST)
+    for polys in shapes:
+        ys = [y for p in polys for _, y in p]; h = (max(ys) - min(ys)) * band
+        m = _mask(n, polys); f, sx, sy = shadow
+        dark = img.point(lambda v, f=f: int(v * f)); dark.putalpha(255)
+        img = Image.composite(dark, img, ImageChops.subtract(_mask(n, polys, sx, sy), m))
+        k = rnd.choice(tones)
+        img.paste(tuple(min(255, round(c * k)) for c in top) + (255,), mask=m)
+        img.paste(tuple(min(255, round(c * k)) for c in body) + (255,), mask=ImageChops.darker(m, _mask(n, polys, 0, h)))
+    return img.resize((n, n), Image.BOX)
+
+
+def ore_sprites(ore):
+    """The Kenney ore tile's shapes as sprites (connected pixels that differ from the stone, 20+ px), pixel -> kind:
+    ('s', f) shaded side or drop shadow (the stone's hue, darker: re-shade what lies under it by f), ('s', 1.0) the light
+    antialias fringe, ('g', f) a grey lower face (copper: drawn as the body colour x .72 x f), ('f', rgb) a face."""
+    o, b = load(ore).load(), load('stone').load(); n = 128
+    diff = [[sum(abs(o[x, y][i] - b[x, y][i]) for i in range(3)) > 10 for x in range(n)] for y in range(n)]
+    seen = [[False] * n for _ in range(n)]; out = []
+    for y0 in range(n):
+        for x0 in range(n):
+            if not diff[y0][x0] or seen[y0][x0]: continue
+            st = [(x0, y0)]; seen[y0][x0] = True; pts = []
+            while st:
+                x, y = st.pop(); pts.append((x, y))
+                for x2, y2 in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= x2 < n and 0 <= y2 < n and diff[y2][x2] and not seen[y2][x2]: seen[y2][x2] = True; st.append((x2, y2))
+            if len(pts) < 20: continue
+            x1, y1 = min(p[0] for p in pts), min(p[1] for p in pts); px = {}
+            for x, y in pts:
+                co, cb = o[x, y], b[x, y]
+                ho, so, vo = colorsys.rgb_to_hsv(*[c / 255 for c in co[:3]])
+                hb, sb, vb = colorsys.rgb_to_hsv(*[c / 255 for c in cb[:3]])
+                dh = min(abs(ho - hb), 1 - abs(ho - hb)) * 360
+                if dh < 15 and abs(so - sb) < .07 and vo <= vb + .01: px[(x - x1, y - y1)] = ('s', vo / max(vb, 1e-3))
+                elif dh < 25 and abs(so - sb) < .12 and vo > vb: px[(x - x1, y - y1)] = ('s', 1.0)
+                elif so < .25: px[(x - x1, y - y1)] = ('g', vo / max(vb, 1e-3))
+                else: px[(x - x1, y - y1)] = ('f', co[:3])
+            out.append(px)
+    return out
+
+
+def _sprite_scaled(sp, k):
+    if k == 1: return sp
+    w = max(x for x, _ in sp) + 1; h = max(y for _, y in sp) + 1; out = {}
+    for y in range(int(h * k)):
+        for x in range(int(w * k)):
+            q = sp.get((int(x / k), int(y / k)))
+            if q: out[(x, y)] = q
+    return out
+
+
+def stamp_sprite(base, sp, cx, cy, body):
+    """Draw a sprite centred at (cx, cy) on the wrapping tile (in place)."""
+    p = base.load(); n = base.width
+    w = max(x for x, _ in sp) + 1; h = max(y for _, y in sp) + 1
+    for (x, y), (k, v) in sp.items():
+        X, Y = int(cx - w / 2 + x) % n, int(cy - h / 2 + y) % n
+        if k == 'f': p[X, Y] = v + (255,)
+        elif k == 'g': p[X, Y] = tuple(round(c * .72 * v) for c in body) + (255,)
+        else: p[X, Y] = tuple(min(255, round(c * v)) for c in p[X, Y][:3]) + (255,)
+
+
+def ore_square(rnd, x, y, r, lo=5, hi=35, squash=True):
+    """A square turned lo..hi degrees (squashed sideways by .85-1.0 unless squash is off), like the Kenney ore shapes."""
+    a = math.radians(rnd.uniform(lo, hi)); k = rnd.uniform(.85, 1.0) if squash else 1.0
+    return [[(x + r * k * math.cos(a + j * math.pi / 2), y + r * math.sin(a + j * math.pi / 2)) for j in range(4)]]
+
+
+def ore_nugget(rnd, x, y, r):
+    """A near-upright square with cut corners (an octagon), turned at most 8 degrees."""
+    a = math.radians(rnd.uniform(-8, 8)); c = .62
+    pts = [(1, c), (c, 1), (-c, 1), (-1, c), (-1, -c), (-c, -1), (c, -1), (1, -c)]
+    return [[(x + r * (u * math.cos(a) - v * math.sin(a)), y + r * (u * math.sin(a) + v * math.cos(a))) for u, v in pts]]
+
+
+def ore_heap(ground, body, top, accent, count, rmin, rmax, seed, kind, band):
+    """A heap of `count` nuggets of radius rmin..rmax, biggest first, at spread() spots; kind(i, rnd, x, y, r) gives
+    ('poly', polys), drawn with ore_faced, or ('sprite', sprite), stamped over them; then two accent nuggets inside the
+    edges."""
+    rnd = random.Random(seed)
+    radii = sorted((rnd.uniform(rmin, rmax) for _ in range(count)), reverse=True)
+    pts = spread(rnd, 128, [r * .8 for r in radii], tries=200)
+    polys, sps = [], []
+    for i, ((x, y), r) in enumerate(zip(pts, radii)):
+        k, v = kind(i, rnd, x, y, r)
+        if k == 'poly': polys.append(v)
+        else: sps.append((v, x, y))
+    img = ore_faced(raw_ground(ground), polys, body, top, seed, band)
+    for sp, x, y in sps: stamp_sprite(img, sp, x, y, body)
+    return inner_shapes(img, seed + 1, 2, 4.5, 6, [accent], (6, 8))
+
+
+# RawCopper (RC9: RC6 + RC7): 24 nuggets r 7-16 in the copper ore's green on a dark green ground, every other one a
+# turned square, the rest the copper ore's own wedge sprites (scaled .75-1.25), two copper-orange metal accents.
+_cu_sprites = ore_sprites('stone_iron')
+
+
+def _cu_kind(i, rnd, x, y, r):
+    if i % 2 == 0: return 'poly', ore_square(rnd, x, y, r)
+    sp = rnd.choice(_cu_sprites); half = max(max(q for q, _ in sp), max(q for _, q in sp)) / 2
+    return 'sprite', _sprite_scaled(sp, max(.75, min(1.25, round(r / half * 4) / 4)))
+
+
+tiles['raw_copper'] = ore_heap((22, 92, 76), (39, 174, 140), (66, 196, 160), (214, 128, 84), 24, 7, 16, 714, _cu_kind, .45)
+# RawIron (RI9: RI8's shapes in RI6's colours): 22 small (r 5-9) and 6 big (r 11-16) squares turned 15-35 degrees, a step
+# lighter than the iron ore's tan (its own tones matched the oak log, dE 1.1), on a brown ground, two steel-grey accents.
+_rnd = random.Random(714)
+_radii = sorted([_rnd.uniform(5, 9) for _ in range(22)] + [_rnd.uniform(11, 16) for _ in range(6)], reverse=True)
+_pts = spread(_rnd, 128, [q * .8 for q in _radii], tries=200)
+tiles['raw_iron'] = inner_shapes(ore_faced(raw_ground((146, 102, 64)), [ore_square(_rnd, x, y, q, 15, 35, False) for (x, y), q in zip(_pts, _radii)],
+                                           (214, 164, 112), (236, 198, 152), 714, .40), 715, 2, 4.5, 6, [(96, 98, 108)], (6, 8))
+# RawGold (RG10: RG6 + RG8): 24 nuggets r 7-16 in the gold ore's yellow on a dark gold ground, every other one a turned
+# square, the rest cut-corner nuggets, two white quartz accents (its vein filler).
+tiles['raw_gold'] = ore_heap((168, 120, 16), (255, 196, 0), (255, 222, 110), (232, 234, 240), 24, 7, 16, 720,
+                             lambda i, rnd, x, y, r: ('poly', ore_square(rnd, x, y, r) if i % 2 == 0 else ore_nugget(rnd, x, y, r)), .45)
+
+
 # --- Leaves (opaque and cutout) and trunks -------------------------------------------------------------------------
 LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06)}
 for n, (h, s, v) in LEAVES.items():
