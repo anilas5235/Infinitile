@@ -15,6 +15,7 @@ using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
@@ -486,6 +487,9 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth (§10.2).</summary>
         public const string CaveTarget = "cave";
 
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest canyon (the middle of its path, §10.9).</summary>
+        public const string CanyonTarget = "canyon";
+
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region.</summary>
         public const string FaultTarget = "fault";
 
@@ -507,6 +511,7 @@ namespace Engine.Scripts.World{
                     if (_chunkScheduler.WorldGen.SurfaceRules.RiverIce >= 0) targets.Add(FrozenRiverTarget);
                 }
                 if (_chunkScheduler.Graph.Output(GraphOutputs.CaveEntrance) is{ BoundOnly: false, LatticeValue: >= 0 }) targets.Add(CaveTarget);
+                if (_chunkScheduler.WorldGen.Caves.Canyons) targets.Add(CanyonTarget);
                 if (GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
                     targets.AddRange(GeologyNames.Provinces);
                     targets.Add(FaultTarget);
@@ -579,6 +584,12 @@ namespace Engine.Scripts.World{
             else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase)){
                 if (!BiomeLocator.FindCaveMouth(graph, cfg.Layout, cfg.Seed, start, out _, out _, cfg.WaterLevel, count, places)){
                     error = $"No cave mouth within {BiomeLocator.MaxBiomeRadius} blocks.";
+                    return false;
+                }
+            }
+            else if (string.Equals(target, CanyonTarget, StringComparison.OrdinalIgnoreCase)){
+                if (!CanyonLocator.Find(graph, cfg, start, count, places)){
+                    error = cfg.Caves.Canyons ? $"No canyon within {CanyonLocator.MaxRadius} blocks." : "Canyons are off.";
                     return false;
                 }
             }

@@ -242,7 +242,7 @@ MonoBehaviour:
     AquiferLavaMaxLevel: 54
     AquiferLavaThreshold: 0.3
     AquiferWaterMinLevel: 30
-    Canyons: 0
+    Canyons: 1
     CanyonChance: 0.04
     CanyonLengthMin: 85
     CanyonLengthMax: 127

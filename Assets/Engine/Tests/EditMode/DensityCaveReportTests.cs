@@ -262,6 +262,8 @@ namespace Engine.Tests.EditMode{
                 AppendRuns(s, "Runs per column without the ores", totals, OreFreeRunHistogram, inv);
                 s.AppendLine($"Cave pass per chunk: blocks {(work.Blocks / (double)chunks).ToString("F0", inv)} → after the lattice bounds {(work.BlocksAfterBounds / (double)chunks).ToString("F0", inv)} → evaluated {(work.BlocksEvaluated / (double)chunks).ToString("F0", inv)}, corners {(work.Corners / (double)chunks).ToString("F0", inv)} (terrain corners for the cover {(work.TerrainCorners / (double)chunks).ToString("F0", inv)})");
 
+                AppendCanyons(s, graph, config, chunks, km2, work, inv);
+
                 string text = s.ToString();
                 string dir = Path.Combine(Directory.GetCurrentDirectory(), "Temp", "tuning-captures");
                 Directory.CreateDirectory(dir);
@@ -328,6 +330,33 @@ namespace Engine.Tests.EditMode{
             s.AppendLine($"Masks: caverns {(100.0 * caverns / p.Length).ToString("F1", inv)} % of the area (target about 28; lava fills every carved voxel at y ≤ LavaLevel, DEC-288), " +
                          $"entrances {(100.0 * entrances / math.max(1, land)).ToString("F1", inv)} % of the land (about 3), tunnels open to the surface on " +
                          $"{(100.0 * opens / math.max(1, land)).ToString("F1", inv)} % of the land (slip mask or entrance)");
+        }
+
+        /// <summary>
+        ///     The canyon row: starts in the area (below the ground or absolute), carved canyon voxels, replays per chunk, and
+        ///     the canyons nearest the origin with a spot over the middle of each (preliminary surface + 30).
+        /// </summary>
+        private static void AppendCanyons(StringBuilder s, CompiledNoiseGraph graph, in WorldGenConfig config, long chunks, double km2, in CaveWorkCounters work,
+            CultureInfo inv){
+            if (!config.Caves.Canyons){
+                s.AppendLine("Canyons: off");
+                return;
+            }
+
+            List<(float2 middle, int length, bool ground)> canyons = new();
+            for (int cz = -Chunks / 2; cz < Chunks / 2; cz++)
+            for (int cx = -Chunks / 2; cx < Chunks / 2; cx++)
+                if (CanyonPath.StartOf(new int2(cx, cz), config.Seed, config.Caves, out CanyonPath.Start c))
+                    canyons.Add((CanyonLocator.Middle(c, config.Seed, config.Caves), c.Length, c.FromGround));
+            int ground = canyons.Count(c => c.ground);
+            s.AppendLine($"Canyons: {canyons.Count} starts = {(canyons.Count / km2).ToString("F1", inv)} per km² ({ground} below the ground, {canyons.Count - ground} absolute); " +
+                         $"carved {work.CanyonVoxels} voxels ({(work.CanyonVoxels / km2).ToString("F0", inv)} per km²); {(work.CanyonStarts / (double)chunks).ToString("F1", inv)} starts replayed per chunk");
+            (float2 middle, int length, bool ground)[] near = canyons.OrderBy(c => math.lengthsq(c.middle)).Take(8).ToArray();
+            if (near.Length == 0) return;
+            float[] tops = GraphEvaluator.SampleLattice(graph, config.Seed, near.Select(c => c.middle).ToArray(), out _);
+            GraphOutputInfo top = graph.Outputs.First(o => o.Name == GraphOutputs.PreliminarySurface);
+            s.AppendLine("  nearest the origin: " + string.Join("; ", near.Select((c, k) =>
+                $"{c.length} long, {(c.ground ? "ground" : "absolute")}, middle at tp {c.middle.x:F0} {(tops[top.LatticeValue * near.Length + k] + 30f):F0} {c.middle.y:F0}")));
         }
 
         /// <summary>The 4-connected pieces of at least <paramref name="min" /> opening columns.</summary>

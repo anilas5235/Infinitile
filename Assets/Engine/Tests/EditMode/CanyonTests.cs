@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Caves;
@@ -203,6 +204,34 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"sea columns whose top a canyon carved: {cut}");
             Assert.Greater(cut, 0);
+        }
+
+        [Test]
+        public void Locator_FindsTheNearestCanyonsInOrder(){
+            CaveConfig caves = Forced(.04f).Caves;
+            List<CanyonLocator.Found> found = new();
+            int2 from = new(500, -300);
+            Assert.IsTrue(CanyonLocator.Find(caves, 1337u, from, 5, found));
+            Assert.AreEqual(5, found.Count);
+            for (int i = 0; i < found.Count; i++){
+                Assert.LessOrEqual(found[i].Distance, CanyonLocator.MaxRadius);
+                if (i > 0) Assert.GreaterOrEqual(found[i].Distance, found[i - 1].Distance);
+                Assert.AreEqual(found[i].Middle, CanyonLocator.Middle(found[i].Start, 1337u, caves), "the place is the path's middle");
+            }
+
+            caves.Canyons = false;
+            Assert.IsFalse(CanyonLocator.Find(caves, 1337u, from, 5, found), "nothing when canyons are off");
+        }
+
+        /// <summary>The chunk under a located canyon's middle is carved by canyons: the locator and the pass agree on the path.</summary>
+        [Test]
+        public void Locator_PointsAtACarvedChunk(){
+            WorldGenConfig on = Forced(.04f);
+            List<CanyonLocator.Found> found = new();
+            Assert.IsTrue(CanyonLocator.Find(on.Caves, on.Seed, new int2(0, 0), 1, found));
+            int2 origin = (found[0].Middle >> 5) * DensityLayout.ChunkSize;
+            using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+            Assert.Greater(a.Counters.Caves.CanyonVoxels, 0, $"canyon voxels in the chunk at {origin}");
         }
     }
 }
