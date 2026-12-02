@@ -157,10 +157,10 @@ namespace Engine.Tests.EditMode{
         #region Rules
 
         /// <summary>
-        ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes (W2-FLD-02), nothing is
-        ///     carved at y ≤ 2 (W2-CAV-01), every carved voxel at y ≤ LavaLevel (10) is lava, lava above it only in an
-        ///     aquifer (§10.8) and carved voxels above it air or the aquifer's water, so no pocket remains (W2-FLD-03), y 0 is
-        ///     bedrock (W2-CAV-06), and the chunks hold caves and lava.
+        ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes, nothing is
+        ///     carved at y ≤ 2, every carved voxel at y ≤ LavaLevel (10) is lava, lava above it only in an
+        ///     aquifer (§10.8) and carved voxels above it air or the aquifer's water, so no pocket remains, y 0 is
+        ///     bedrock, and the chunks hold caves and lava.
         /// </summary>
         [Test]
         public void Caves_KeepTheFluidAndBedrockRules(){

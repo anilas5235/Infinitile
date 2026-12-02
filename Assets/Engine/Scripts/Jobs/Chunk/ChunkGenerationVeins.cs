@@ -241,10 +241,12 @@ namespace Engine.Scripts.Jobs.Chunk{
                     }
 
                     if (hollow){
+                        // On the chunk's edge the fluid next door is unknown (the lava floor, or the neighbour's
+                        // aquifer water or lava), so the hollow stays crystal there.
                         int3 l = new(wx - origin.x, y, wz - origin.z);
-                        bool lavaSeam = c.LavaVoxel != 0 && y <= c.LavaLevel &&
-                                        (l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1);
-                        put = lavaSeam || NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel) ? crystal : (ushort)0;
+                        bool edge = l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1;
+                        bool seam = edge && (c.Aquifers || c.LavaVoxel != 0 && y <= c.LavaLevel);
+                        put = seam || NextTo(vox, l, i, cfg.WaterVoxel) || NextTo(vox, l, i, c.LavaVoxel) ? crystal : (ushort)0;
                     }
                     else if (u >= inner) put = crystal;
                     else if (u >= middle) put = c.GeodeMiddle;

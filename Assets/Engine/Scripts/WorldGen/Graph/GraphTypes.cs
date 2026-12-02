@@ -374,10 +374,10 @@ namespace Engine.Scripts.WorldGen.Graph{
         public static readonly string[] Geology ={ ProvinceA, ProvinceB, FaultField, FaultRegion, RockAge, StrataDatumSource };
 
         /// <summary>
-        ///     The aquifer noises (§10.8, V6a2 step 3), optional 2D lattice outputs read at the aquifer cells' centres: the
-        ///     floodedness (a deep cell floods above the threshold), the spread of the fluid level (−1…1 → −10…+10 blocks),
+        ///     The aquifer noises (§10.8), optional 2D lattice outputs read at the aquifer cells' centres: the
+        ///     floodedness (a deep cell floods above the threshold), the spread of the fluid level (−1…1 → −10, −5, 0, 5 or 10 blocks),
         ///     the lava noise (a deep flooded cell holds lava where its magnitude passes the threshold) and the barrier noise
-        ///     (walls 2…5 thick between cells of different states). Read by <see cref="Engine.Scripts.WorldGen.Density.AquiferPass" />.
+        ///     (walls 1…2 thick between cells of different states). Read by <see cref="Engine.Scripts.WorldGen.Density.AquiferPass" />.
         /// </summary>
         public const string AquiferFloodedness = "aquifer_floodedness";
 

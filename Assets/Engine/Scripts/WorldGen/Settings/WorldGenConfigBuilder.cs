@@ -190,7 +190,6 @@ namespace Engine.Scripts.WorldGen.Settings{
             return cfg;
         }
 
-        /// <summary>Voxel id of <paramref name="voxel" />; 0 without a voxel or an id table.</summary>
         /// <summary>The first four preferred hosts of <paramref name="rule" /> (AD-70).</summary>
         private static VoxelIds4 PreferHosts(OreRule rule, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId){
             ushort[] ids = new ushort[4];

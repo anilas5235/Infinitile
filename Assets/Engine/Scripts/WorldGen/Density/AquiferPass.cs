@@ -26,7 +26,7 @@ namespace Engine.Scripts.WorldGen.Density{
     }
 
     /// <summary>
-    ///     P4c and P4d (§10.8, V6a2 step 3): the aquifer state of every carved voxel above the lava level, and the seal.
+    ///     P4c and P4d (§10.8): the aquifer state of every carved voxel above the lava level, and the seal.
     ///     <list type="bullet">
     ///         <item>
     ///             Cells of 16 × 12 × 16 with a hashed centre (x and z on the lattice), each dry, sea (water to the sea
@@ -137,7 +137,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
             if (byHi < 0) return;
             int jjLo = math.max(0, FloorDiv(8 * math.max(0, byLo - 1), CellY)), jjHi = math.min(TableLayers - 1, FloorDiv(8 * math.min(Blocks - 1, byHi + 1), CellY) + 3);
-            Cells(terrain, caves, seed, chunk, waterLevel, jjLo, jjHi, ref b);
+            Cells(terrain, caves, seed, chunk, waterLevel, jjLo, jjHi, ref b, ref counters);
             UnsafeUtility.MemClear(b.AquiferBlockDone, RegionBlocks);
             UnsafeUtility.MemClear(b.HaloDone, HaloBlocks);
             for (int h = 0; h < HaloColumns; h++) b.HaloFirst[h] = int.MinValue;
@@ -610,7 +610,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     (chunk-relative), the kind (0 dry, 1 water, 2 lava), the level and the barrier noise (§10.8).
         /// </summary>
         private static void Cells(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, int jjLo, int jjHi,
-            ref DensityChunkBuffers b){
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             const int size = DensityLayout.LatticeSize;
             const int offset = DensityLayout.ChunkLatticeOffset;
             float* surface = b.Lattice + terrain.PreliminarySurface * size * size;
@@ -635,6 +635,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (caves.AquiferSeaReach >= 0 && (Sea(s0, waterLevel, top, caves.AquiferSeaReach) || math.any(s < waterLevel & top >= s - caves.AquiferSeaReach))){
                     kind = Water;
                     level = waterLevel;
+                    counters.Caves.AquiferSeaCells++;
                 }
                 else if (y <= s0 - DryDepth && flood[l] > caves.AquiferFloodThreshold){
                     float lowest = math.min(s0, math.cmin(s));

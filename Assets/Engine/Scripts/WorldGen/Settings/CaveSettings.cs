@@ -207,7 +207,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public int LavaPocketBandMax = 10;
 
         [Header("Aquifers")]
-        [Tooltip("Density generator (§10.8, V6a2 step 3): carved voxels take the state of the nearest aquifer cell (dry, water or " +
+        [Tooltip("Density generator (§10.8): carved voxels take the state of the nearest aquifer cell (dry, water or " +
                  "lava), with rock barriers between cells of different states and a seal, so no water or lava stands beside air. " +
                  "Needs the graph's aquifer outputs.")]
         public bool Aquifers = true;

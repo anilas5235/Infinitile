@@ -14,7 +14,7 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The aquifers and the seal of WorldGen v2 (§10.8, V6a2 step 3) on the shipped graph and settings: every carved voxel
+    ///     The aquifers and the seal of WorldGen v2 (§10.8) on the shipped graph and settings: every carved voxel
     ///     gets the class a brute-force reference gives (the window of 2 × 4 × 2 cells, the barrier, the dry rule beside terrain air, the lava rule
     ///     and the seal, with the neighbour chunks' terrain for the halo), so the fast paths and the halo are exact; no
     ///     fluid leaks into carved air or terrain air, inside a chunk or across its seams; and a report of the flooded
@@ -76,45 +76,14 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Every carved voxel above the lava level gets the class of <see cref="Reference" />, every other voxel keeps its
-        ///     class: the uniform and skip paths of the substance, the candidate pruning and the halo change nothing.
+        ///     class: the uniform path of the substance, the candidate pruning and the halo change nothing.
         /// </summary>
         [Test]
         public void Aquifer_EqualsTheReference([Values(false, true)] bool floodAll){
             WorldGenConfig on = Config(floodAll), off = Config(floodAll, false);
-            int lavaLevel = _worldGen.Caves.LavaLevel;
             long[] classes = new long[5];
             CaveWorkCounters counters = default;
-            foreach (int2 origin in TestChunks()){
-                using DensityProbeResult plain = Probe(off, origin);
-                using DensityProbeResult carved = Probe(on, origin);
-                DensityProbeResult[] sides ={
-                    Probe(off, origin + new int2(-Size, 0)), Probe(off, origin + new int2(Size, 0)),
-                    Probe(off, origin + new int2(0, -Size)), Probe(off, origin + new int2(0, Size))
-                };
-                try{
-                    Reference r = new(_graph, on, origin, plain, sides);
-                    for (int x = 0; x < Size; x++)
-                    for (int z = 0; z < Size; z++)
-                    for (int y = 0; y < Height; y++){
-                        int i = Index(x, y, z);
-                        byte before = plain.Solid[i], after = carved.Solid[i];
-                        if (before != 2 || y <= lavaLevel){
-                            if (after != before) Assert.Fail($"chunk {origin} ({x}, {y}, {z}): class {before} became {after} outside the aquifer's voxels");
-                            continue;
-                        }
-
-                        byte expected = r.Decide(x, y, z);
-                        if (after != expected)
-                            Assert.Fail($"chunk {origin} ({x}, {y}, {z}): class {after}, the reference gives {expected} (substance {r.Substance(x, y, z)})");
-                        classes[after]++;
-                    }
-
-                    counters.Add(carved.Counters.Caves);
-                }
-                finally{
-                    foreach (DensityProbeResult s in sides) s.Dispose();
-                }
-            }
+            foreach (int2 origin in TestChunks()) AgainstTheReference(on, off, origin, classes, ref counters);
 
             TestContext.WriteLine($"{(floodAll ? "every aquifer flooded" : "shipped")}: air {classes[2]}, water {classes[CavePass.Flooded]}, lava {classes[3]}, rock {classes[1]}");
             TestContext.WriteLine(counters.ToString());
@@ -125,6 +94,44 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(counters.AquiferVoxelBlocks, 0, "some blocks need the per-voxel substance");
             Assert.Greater(counters.AquiferUniformBlocks, 0, "some blocks take the uniform fast path");
             Assert.Greater(counters.HaloBlocks, 0, "border voxels read the halo");
+        }
+
+        /// <summary>
+        ///     Checks every voxel of the chunk at <paramref name="origin" /> against <see cref="Reference" />, adds the
+        ///     carved classes and the cave counters, and returns the reference.
+        /// </summary>
+        private Reference AgainstTheReference(in WorldGenConfig on, in WorldGenConfig off, int2 origin, long[] classes, ref CaveWorkCounters counters){
+            int lavaLevel = on.Caves.LavaLevel;
+            using DensityProbeResult plain = Probe(off, origin);
+            using DensityProbeResult carved = Probe(on, origin);
+            DensityProbeResult[] sides ={
+                Probe(off, origin + new int2(-Size, 0)), Probe(off, origin + new int2(Size, 0)),
+                Probe(off, origin + new int2(0, -Size)), Probe(off, origin + new int2(0, Size))
+            };
+            try{
+                Reference r = new(_graph, on, origin, plain, sides);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 0; y < Height; y++){
+                    int i = Index(x, y, z);
+                    byte before = plain.Solid[i], after = carved.Solid[i];
+                    if (before != 2 || y <= lavaLevel){
+                        if (after != before) Assert.Fail($"chunk {origin} ({x}, {y}, {z}): class {before} became {after} outside the aquifer's voxels");
+                        continue;
+                    }
+
+                    byte expected = r.Decide(x, y, z);
+                    if (after != expected)
+                        Assert.Fail($"chunk {origin} ({x}, {y}, {z}): class {after}, the reference gives {expected} (substance {r.Substance(x, y, z)})");
+                    classes[after]++;
+                }
+
+                counters.Add(carved.Counters.Caves);
+                return r;
+            }
+            finally{
+                foreach (DensityProbeResult s in sides) s.Dispose();
+            }
         }
 
         /// <summary>
@@ -142,12 +149,19 @@ namespace Engine.Tests.EditMode{
             private readonly int _surface, _flood, _spread, _lava, _barrier;
             private readonly Dictionary<int3, Cell> _cells = new();
             private readonly Dictionary<int3, byte> _substance = new();
+            private readonly Dictionary<int3, (List<Cell> Cells, AquiferPass.WarpBox Warp)> _blocks = new();
 
-            private struct Cell{
+            public struct Cell{
+                /// <summary>Chunk-relative.</summary>
                 public int3 Centre;
+
                 public int Kind, Level;
                 public float Barrier;
+                public bool Sea;
             }
+
+            /// <summary>The cells the reference has built so far.</summary>
+            public IEnumerable<Cell> KnownCells => _cells.Values;
 
             public Reference(CompiledNoiseGraph graph, in WorldGenConfig w, int2 origin, DensityProbeResult plain, DensityProbeResult[] sides){
                 _plain = plain;
@@ -168,7 +182,8 @@ namespace Engine.Tests.EditMode{
                 return (int)math.floor(a / (double)b);
             }
 
-            private Cell CellAt(int i, int j, int k){
+            /// <summary>World cell (i, j, k), from this chunk's lattice.</summary>
+            public Cell CellAt(int i, int j, int k){
                 int3 key = new(i, j, k);
                 if (_cells.TryGetValue(key, out Cell cell)) return cell;
                 uint h = math.hash(new int4(i, j, k, (int)_seed));
@@ -195,7 +210,7 @@ namespace Engine.Tests.EditMode{
                     kind = level < _c.AquiferWaterMinLevel || level <= _c.AquiferLavaMaxLevel && math.abs(lavaNoise) > _c.AquiferLavaThreshold ? 2 : 1;
                 }
 
-                cell = new Cell{ Centre = new int3(x, y, z), Kind = kind, Level = level, Barrier = _plain.LatticeAt(_barrier, li, lj) };
+                cell = new Cell{ Centre = new int3(x, y, z), Kind = kind, Level = level, Barrier = _plain.LatticeAt(_barrier, li, lj), Sea = sea };
                 _cells[key] = cell;
                 return cell;
             }
@@ -209,32 +224,43 @@ namespace Engine.Tests.EditMode{
                 int3 p = new(x, y, z);
                 if (_substance.TryGetValue(p, out byte known)) return known;
                 int x0 = 4 * FloorDiv(x, 4), z0 = 4 * FloorDiv(z, 4), y0 = 8 * (y / 8);
-                int i0 = FloorDiv(_origin.x + x0 - 8, 16), k0 = FloorDiv(_origin.y + z0 - 8, 16), j0 = FloorDiv(y0, 12) - 1;
-                List<Cell> cells = new(16);
-                for (int dj = 0; dj < 4; dj++)
-                for (int dk = 0; dk < 2; dk++)
-                for (int di = 0; di < 2; di++)
-                    cells.Add(CellAt(i0 + di, j0 + dj, k0 + dk));
-                // The geometry at the warped position (exact integers, 1 / 64 block).
-                int3 warp = AquiferPass.WarpBox.Of(new int3(_origin.x + x0, y0, _origin.y + z0), _seed).At(x - x0, y - y0, z - z0);
+                int3 block = new(x0, y0, z0);
+                if (!_blocks.TryGetValue(block, out (List<Cell> Cells, AquiferPass.WarpBox Warp) entry)){
+                    int i0 = FloorDiv(_origin.x + x0 - 8, 16), k0 = FloorDiv(_origin.y + z0 - 8, 16), j0 = FloorDiv(y0, 12) - 1;
+                    List<Cell> window = new(16);
+                    for (int dj = 0; dj < 4; dj++)
+                    for (int dk = 0; dk < 2; dk++)
+                    for (int di = 0; di < 2; di++)
+                        window.Add(CellAt(i0 + di, j0 + dj, k0 + dk));
+                    entry = (window, AquiferPass.WarpBox.Of(new int3(_origin.x + x0, y0, _origin.y + z0), _seed));
+                    _blocks[block] = entry;
+                }
+
+                List<Cell> cells = entry.Cells;
+                // The geometry at the warped position q = p + warp, in doubles: the warp is in 1 / 64 block, so every
+                // distance here is exact and the order of the cells is the job's.
+                int3 warp = entry.Warp.At(x - x0, y - y0, z - z0);
+                double3 q = new double3(p) + new double3(warp) / AquiferPass.WarpUnit;
                 int best = 0;
-                long bestD = long.MaxValue;
+                double bestD = double.MaxValue;
                 for (int c = 0; c < cells.Count; c++){
-                    long d2 = AquiferPass.WarpedD2(cells[c].Centre - p, warp);
+                    double d2 = math.lengthsq(new double3(cells[c].Centre) - q);
                     if (d2 < bestD){
                         bestD = d2;
                         best = c;
                     }
                 }
 
+                // A barrier where q lies within b / 4 of the bisector of the nearest centre and a centre of another
+                // substance: (|o − q|² − |n − q|²) / (2 |o − n|) ≤ b / 4, squared.
                 byte s = Sub(cells[best], y);
                 foreach (Cell o in cells){
                     if (Sub(o, y) == s) continue;
-                    int3 dc = o.Centre - cells[best].Centre;
-                    long f = AquiferPass.WarpedD2(o.Centre - p, warp) - bestD;
-                    long w = math.clamp((int)math.round(AquiferPass.BarrierBase + AquiferPass.BarrierScale * (0.5f * (cells[best].Barrier + o.Barrier))),
+                    double f = math.lengthsq(new double3(o.Centre) - q) - bestD;
+                    double dc2 = math.lengthsq(new double3(o.Centre - cells[best].Centre));
+                    int w = math.clamp((int)math.round(AquiferPass.BarrierBase + AquiferPass.BarrierScale * (0.5f * (cells[best].Barrier + o.Barrier))),
                         AquiferPass.BarrierMin, AquiferPass.BarrierMax);
-                    if (!AquiferPass.IsBarrier(f, dc, w)) continue;
+                    if (4 * f * f > dc2 * w * w) continue;
                     s = 3;
                     break;
                 }
@@ -366,6 +392,232 @@ namespace Engine.Tests.EditMode{
             if (floodAll){
                 Assert.Greater(fluid, 0, "the chunks hold aquifer fluid");
                 Assert.Greater(seamFluid, 0, "aquifer fluid reaches the seams");
+            }
+        }
+
+        #endregion
+
+        #region Across the seam
+
+        /// <summary>
+        ///     One substance per world position (§10.8): the reference built from a chunk's lattice and the one built from
+        ///     its +x or +z neighbour's give bit-equal shared cells (centre, kind, level, barrier noise) and the same
+        ///     substance on both sides of the seam, so both chunks' seals predict the same fluid there.
+        /// </summary>
+        [Test]
+        public void Aquifer_SameOnBothSidesOfASeam([Values(false, true)] bool floodAll){
+            WorldGenConfig on = Config(floodAll), off = Config(floodAll, false);
+            int lavaLevel = _worldGen.Caves.LavaLevel;
+            long cells = 0, voxels = 0, fluid = 0;
+            foreach (int2 origin in TestChunks()){
+                using DensityProbeResult a = Probe(off, origin);
+                Reference ra = new(_graph, on, origin, a, null);
+                foreach (bool alongX in new[]{ true, false }){
+                    int2 step = alongX ? new int2(Size, 0) : new int2(0, Size);
+                    using DensityProbeResult b = Probe(off, origin + step);
+                    Reference rb = new(_graph, on, origin + step, b, null);
+                    // The world cells both tables hold: the two cell columns next to the seam.
+                    int i0 = (origin.x >> 4) + (alongX ? 1 : -1), k0 = (origin.y >> 4) + (alongX ? -1 : 1);
+                    for (int j = AquiferPass.MinJ; j < AquiferPass.MinJ + AquiferPass.TableLayers; j++)
+                    for (int dk = 0; dk < (alongX ? 4 : 2); dk++)
+                    for (int di = 0; di < (alongX ? 2 : 4); di++){
+                        Reference.Cell ca = ra.CellAt(i0 + di, j, k0 + dk), cb = rb.CellAt(i0 + di, j, k0 + dk);
+                        int3 wa = ca.Centre + new int3(origin.x, 0, origin.y), wb = cb.Centre + new int3(origin.x + step.x, 0, origin.y + step.y);
+                        if (!wa.Equals(wb) || ca.Kind != cb.Kind || ca.Level != cb.Level || ca.Sea != cb.Sea || math.asint(ca.Barrier) != math.asint(cb.Barrier))
+                            Assert.Fail($"chunk {origin}, cell ({i0 + di}, {j}, {k0 + dk}): centre {wa} / {wb}, kind {ca.Kind} / {cb.Kind}, level {ca.Level} / {cb.Level}, " +
+                                        $"barrier {ca.Barrier:R} / {cb.Barrier:R} from the two chunks");
+                        cells++;
+                    }
+
+                    // The voxels on both sides of the seam, which each chunk's seal reads from the other.
+                    for (int k = 0; k < Size; k++)
+                    for (int side = Size - 1; side <= Size; side++)
+                    for (int y = lavaLevel + 1; y < Height; y++){
+                        byte sa = alongX ? ra.Substance(side, y, k) : ra.Substance(k, y, side);
+                        byte sb = alongX ? rb.Substance(side - Size, y, k) : rb.Substance(k, y, side - Size);
+                        if (sa != sb) Assert.Fail($"chunk {origin}, {(alongX ? "+x" : "+z")} seam, k {k}, y {y}, side {side}: substance {sa} from this chunk, {sb} from the neighbour");
+                        voxels++;
+                        if (sa == 1 || sa == 2) fluid++;
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{(floodAll ? "every aquifer flooded" : "shipped")}: {cells} shared cells, {voxels} seam voxels, {fluid} of them fluid");
+            Assert.Greater(fluid, 0, "fluid reaches the seams");
+        }
+
+        #endregion
+
+        #region The warp and the constants
+
+        /// <summary>
+        ///     The warp stays within ±<see cref="AquiferPass.WarpAmplitude" /> blocks per axis at block corners and inside
+        ///     blocks, over many positions and seeds; the candidate pruning is exact only under this bound. The bend octave
+        ///     reaches near its full amount.
+        /// </summary>
+        [Test]
+        public void Warp_StaysWithinItsAmplitude(){
+            System.Random rng = new(1234);
+            int limit = AquiferPass.WarpAmplitude * AquiferPass.WarpUnit, max = 0;
+            for (int n = 0; n < 20000; n++){
+                uint seed = (uint)rng.Next();
+                int3 o = new(4 * rng.Next(-250000, 250000), 8 * rng.Next(0, Height / 8), 4 * rng.Next(-250000, 250000));
+                int3 corner = AquiferPass.Corner(o, seed);
+                int3 inside = AquiferPass.WarpBox.Of(o, seed).At(rng.Next(0, 4), rng.Next(0, 8), rng.Next(0, 4));
+                max = math.max(max, math.cmax(math.abs(corner)));
+                if (math.cmax(math.abs(corner)) > limit) Assert.Fail($"corner {o}, seed {seed}: warp {corner}");
+                if (math.cmax(math.abs(inside)) > limit) Assert.Fail($"block {o}, seed {seed}: warp {inside}");
+            }
+
+            TestContext.WriteLine($"largest warp component {max} / {AquiferPass.WarpUnit} blocks, limit {limit}");
+            Assert.Greater(max, (AquiferPass.WarpBend - 1) * AquiferPass.WarpUnit, "the bend reaches near its full amount");
+        }
+
+        /// <summary>
+        ///     <see cref="AquiferPass.IsBarrier" /> is the geometric rule: the warped point lies within b / 4 of the bisector
+        ///     of the nearer centre and the other one, measured in doubles on random points, centres, warps and widths.
+        /// </summary>
+        [Test]
+        public void IsBarrier_IsTheDistanceToTheBisector(){
+            System.Random rng = new(4321);
+            int walls = 0, open = 0;
+            for (int n = 0; n < 100000; n++){
+                int3 p = new(rng.Next(-20, 20), rng.Next(-20, 20), rng.Next(-20, 20));
+                int3 warp = new(rng.Next(-256, 257), rng.Next(-256, 257), rng.Next(-256, 257));
+                int3 a = new(rng.Next(-16, 16), rng.Next(-16, 16), rng.Next(-16, 16)), c = new(rng.Next(-16, 16), rng.Next(-16, 16), rng.Next(-16, 16));
+                if (a.Equals(c)) continue;
+                int width = rng.Next(AquiferPass.BarrierMin, AquiferPass.BarrierMax + 1);
+                long da = AquiferPass.WarpedD2(a - p, warp), dc = AquiferPass.WarpedD2(c - p, warp);
+                if (dc < da) (a, c, da, dc) = (c, a, dc, da);
+                bool barrier = AquiferPass.IsBarrier(dc - da, c - a, width);
+
+                double3 q = new double3(p) + new double3(warp) / AquiferPass.WarpUnit;
+                double3 normal = math.normalize(new double3(c - a));
+                double distance = math.dot(0.5 * (new double3(a) + new double3(c)) - q, normal);
+                if (math.abs(distance - width / 4.0) < 1e-9) continue;
+                if (distance <= width / 4.0 != barrier)
+                    Assert.Fail($"point {p} + {warp} / 64, centres {a} and {c}, width {width}: {distance} from the bisector, IsBarrier {barrier}");
+                if (barrier) walls++;
+                else open++;
+            }
+
+            TestContext.WriteLine($"{walls} points in a wall, {open} outside");
+            Assert.Greater(walls, 1000);
+            Assert.Greater(open, 1000);
+        }
+
+        /// <summary>The tables and margins that are written out for the current constants still match them.</summary>
+        [Test]
+        public void Constants_MatchTheirTables(){
+            Assert.AreEqual(0, AquiferPass.SpreadRange % AquiferPass.LevelSnap, "the spread is a whole number of level snaps");
+            Assert.AreEqual(16, AquiferPass.WarpSpacing, "the smoothstep table of the bend is written for spacing 16");
+            Assert.AreEqual(8, AquiferPass.WiggleSpacing, "the smoothstep table of the wiggle is written for spacing 8");
+            Assert.AreEqual(AquiferPass.WarpBend + AquiferPass.WarpWiggle, AquiferPass.WarpAmplitude);
+            Assert.LessOrEqual(AquiferPass.WarpAmplitude, 4, "the 2 × 2 cell window and the lattice padding hold the warp to ±4 blocks");
+            // Cell centres lie at chunk-relative −12 … 44; the sea test samples the surface 16 blocks to each side.
+            int lowest = -AquiferPass.CellXZ + 4, highest = AquiferPass.CellXZ * (AquiferPass.TableXZ - 2) + 12, reach = 4 * DensityLayout.CellXZ;
+            Assert.GreaterOrEqual(lowest - reach, -DensityLayout.Padding, "the sea samples stay on the padded lattice (low side)");
+            Assert.LessOrEqual(highest + reach, Size + DensityLayout.Padding, "the sea samples stay on the padded lattice (high side)");
+            Assert.GreaterOrEqual(AquiferPass.CellY * (AquiferPass.MinJ + AquiferPass.TableLayers), Height, "the table's layers reach the top of the world");
+        }
+
+        #endregion
+
+        #region Final voxels and the sea
+
+        /// <summary>
+        ///     No leak on the final voxel ids, after the fill and every pass that rewrites voxels (geodes, veins, deposits):
+        ///     no water or lava has air (id 0) beside or under it where the fluid is an aquifer's or the air is not terrain
+        ///     air (carved air, a geode hollow), inside a chunk or across its +x and +z seams.
+        /// </summary>
+        [Test]
+        public void FinalVoxels_NeverLeak([Values(false, true)] bool floodAll){
+            WorldGenConfig w = Config(floodAll);
+            ushort water = w.WaterVoxel, lava = w.Caves.LavaVoxel;
+            int lavaLevel = w.Caves.LavaLevel;
+            long fluid = 0, seams = 0;
+            List<string> failures = new();
+
+            // Fluid at (pa, ia) with (pb, ib) beside or under it; ia is [x][z][y].
+            void Check(DensityProbeResult pa, int ia, int y, DensityProbeResult pb, int ib){
+                ushort id = pa.Voxels[ia];
+                if (id != water && id != lava || pb.Voxels[ib] != 0) return;
+                byte cls = pa.Solid[ia];
+                bool aquifer = cls == CavePass.Flooded || cls == 3 && y > lavaLevel;
+                if (!aquifer && pb.Solid[ib] == 0) return;
+                int column = ia / Height;
+                int2 at = pa.Origin + new int2(column / Size, column % Size), next = pb.Origin + new int2(ib / Height / Size, ib / Height % Size);
+                failures.Add($"{(id == water ? "water" : "lava")} (class {cls}) at ({at.x}, {y}, {at.y}) next to air of class {pb.Solid[ib]} at ({next.x}, {ib % Height}, {next.y})");
+            }
+
+            foreach (int2 origin in TestChunks()){
+                using DensityProbeResult c = DensityProbe.Run(_graph, w, origin);
+                using DensityProbeResult east = DensityProbe.Run(_graph, w, origin + new int2(Size, 0));
+                using DensityProbeResult north = DensityProbe.Run(_graph, w, origin + new int2(0, Size));
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 1; y < Height; y++){
+                    int i = Index(x, y, z);
+                    ushort id = c.Voxels[i];
+                    if (id == water || id == lava) fluid++;
+                    Check(c, i, y, c, Index(x, y - 1, z));
+                    if (x + 1 < Size){
+                        Check(c, i, y, c, Index(x + 1, y, z));
+                        Check(c, Index(x + 1, y, z), y, c, i);
+                    }
+
+                    if (z + 1 < Size){
+                        Check(c, i, y, c, Index(x, y, z + 1));
+                        Check(c, Index(x, y, z + 1), y, c, i);
+                    }
+                }
+
+                for (int k = 0; k < Size; k++)
+                for (int y = 0; y < Height; y++){
+                    int ia = Index(Size - 1, y, k), ib = Index(0, y, k);
+                    Check(c, ia, y, east, ib);
+                    Check(east, ib, y, c, ia);
+                    ia = Index(k, y, Size - 1);
+                    ib = Index(k, y, 0);
+                    Check(c, ia, y, north, ib);
+                    Check(north, ib, y, c, ia);
+                    seams += 2;
+                }
+            }
+
+            TestContext.WriteLine($"{(floodAll ? "every aquifer flooded" : "shipped")}: {fluid} fluid voxels, {seams} seam pairs, {failures.Count} leaks");
+            Assert.IsEmpty(failures, string.Join("\n", failures.Take(10)));
+            Assert.Greater(fluid, 0);
+        }
+
+        /// <summary>
+        ///     Sea cells (§10.8) on ocean and coast chunks: the shipped reach makes some, reach −1 none, and both agree with
+        ///     the reference.
+        /// </summary>
+        [Test]
+        public void Aquifer_SeaCellsFollowTheReach([Values(false, true)] bool reachOff){
+            WorldGenConfig on = Config(false), off = Config(false, false);
+            if (reachOff){
+                on.Caves.AquiferSeaReach = -1;
+                off.Caves.AquiferSeaReach = -1;
+            }
+
+            IEnumerable<int2> chunks = new[]{ DensityChunkClass.Ocean, DensityChunkClass.Coast }.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size);
+            long[] classes = new long[5];
+            CaveWorkCounters counters = default;
+            long referenceSea = 0;
+            foreach (int2 origin in chunks)
+                referenceSea += AgainstTheReference(on, off, origin, classes, ref counters).KnownCells.Count(c => c.Sea);
+
+            TestContext.WriteLine($"reach {on.Caves.AquiferSeaReach}: {counters.AquiferSeaCells} sea cells in the job's tables, {referenceSea} in the reference; " +
+                                  $"water {classes[CavePass.Flooded]}");
+            if (reachOff){
+                Assert.AreEqual(0, counters.AquiferSeaCells, "reach −1 makes no sea cells");
+                Assert.AreEqual(0, referenceSea);
+            }
+            else{
+                Assert.Greater(counters.AquiferSeaCells, 0, "the ocean and coast chunks have sea cells");
+                Assert.Greater(referenceSea, 0);
             }
         }
 
