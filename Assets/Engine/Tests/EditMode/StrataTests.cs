@@ -40,6 +40,12 @@ namespace Engine.Tests.EditMode{
 
         private NativeArray<StrataRibbonDef> _noRibbons;
 
+        /// <summary>
+        ///     The shipped settings have no ribbon since the owner removed the basalt dyke; the ribbon tests run the former
+        ///     dyke row (4…8 wide, wavelength 1400, pieces, 3 under the top, volcanic province).
+        /// </summary>
+        private StrataConfig _testRibbons;
+
         [OneTimeSetUp]
         public void SetUp(){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
@@ -59,7 +65,17 @@ namespace Engine.Tests.EditMode{
             _noBodies = new NativeArray<StrataBodyDef>(0, Allocator.Persistent);
             _noRibbons = new NativeArray<StrataRibbonDef>(0, Allocator.Persistent);
             Assert.Greater(_worldGen.Strata.BodyCount, 0, "the shipped settings have strata bodies");
-            Assert.Greater(_worldGen.Strata.RibbonCount, 0, "the shipped settings have strata ribbons");
+            StrataSettings ribbonOnly = new(){
+                Ribbons = new List<StrataRibbon>{
+                    new(){
+                        Name = "test_dyke", Voxel = AssetDatabase.LoadAssetAtPath<VoxelAsset>(AssetDatabase.GUIDToAssetPath("3b29abe32f694b70b78b037e7e386227")),
+                        Wavelength = 1400f, WidthMin = 4f, WidthMax = 8f, WidthWavelength = 24f, PieceWavelength = 300f, PieceThreshold = 0f, TopDepth = 3f,
+                        Provinces = (ProvinceMask)(1 << (int)Province.Volcanic), Salt = 1
+                    }
+                }
+            };
+            _testRibbons = StrataConfig.Create(ribbonOnly, _set, _ids.Id, Allocator.Persistent, shipped.Features);
+            Assert.AreEqual(1, _testRibbons.RibbonCount, "the test ribbon row converts");
         }
 
         [OneTimeTearDown]
@@ -69,13 +85,14 @@ namespace Engine.Tests.EditMode{
             _noStrata.Dispose();
             _noBodies.Dispose();
             _noRibbons.Dispose();
+            _testRibbons.Dispose();
         }
 
-        /// <summary>The shipped strata with or without the G4 bodies and ribbons.</summary>
+        /// <summary>The shipped strata with or without the G4 bodies, and with the test ribbon or none.</summary>
         private StrataConfig StrataWith(bool bodies, bool ribbons){
             StrataConfig s = _worldGen.Strata;
             if (!bodies) s.Bodies = _noBodies;
-            if (!ribbons) s.Ribbons = _noRibbons;
+            s.Ribbons = ribbons ? _testRibbons.Ribbons : _noRibbons;
             return s;
         }
 
@@ -416,6 +433,7 @@ namespace Engine.Tests.EditMode{
             }
 
             for (int i = 0; i < s.RibbonCount; i++) rock.Add(s.Ribbons[i].Voxel);
+            for (int i = 0; i < _testRibbons.RibbonCount; i++) rock.Add(_testRibbons.Ribbons[i].Voxel);
             for (int i = 0; i < s.Hosts.Length; i++) rock.Add(s.Hosts[i]);
             return rock;
         }
@@ -476,6 +494,7 @@ namespace Engine.Tests.EditMode{
             List<string> failures = new();
             int bodyVoxels = 0, haloVoxels = 0;
             int[] rows = new int[Height];
+            HashSet<int3> cells = new();
             try{
                 int2 centre = (int2)math.floor((float2)f.Centre / Size) * Size;
                 foreach (int2 origin in new[]{ centre, centre + new int2(Size, 0), centre - new int2(0, Size) }){
@@ -490,6 +509,7 @@ namespace Engine.Tests.EditMode{
                             if (b.Voxels[i] == body.Voxel){
                                 bodyVoxels++;
                                 rows[y]++;
+                                cells.Add(new int3(origin.x + c / Size, y, origin.y + c % Size));
                                 highest = math.max(highest, y);
                                 lowest = math.min(lowest, y);
                             }
@@ -510,8 +530,23 @@ namespace Engine.Tests.EditMode{
             // The taper: a plug is narrower low (its stem) than high (its head), a dome wider low than high.
             int yLo = System.Array.FindIndex(rows, n => n > 0), yHi = System.Array.FindLastIndex(rows, n => n > 0);
             float low = yLo < 0 ? 0f : Band(rows, yLo, yHi, .2f), high = yLo < 0 ? 0f : Band(rows, yLo, yHi, .7f);
+            // The outline changes with height: part of the narrow end's row lies outside the wide end's row (a straight,
+            // only tapered body would hold its narrow rows inside its wide ones).
+            int outside = 0, narrowRow = 0;
+            if (yLo >= 0){
+                bool plugShape = body.Shape == StrataBodyShape.Plug;
+                int yNarrow = yLo + (int)((yHi - yLo) * (plugShape ? .2f : .7f)), yWide = yLo + (int)((yHi - yLo) * (plugShape ? .7f : .2f));
+                foreach (int3 cell in cells){
+                    if (cell.y != yNarrow) continue;
+                    narrowRow++;
+                    if (!cells.Contains(new int3(cell.x, yWide, cell.z))) outside++;
+                }
+            }
+
             TestContext.WriteLine($"{feature} at {f.Centre} r {f.Radius}: {bodyVoxels} body and {haloVoxels} halo voxels in 3 chunks; y {yLo}…{yHi}, " +
-                                  $"{low:0} voxels per row at 20 %, {high:0} at 70 %");
+                                  $"{low:0} voxels per row at 20 %, {high:0} at 70 %; {outside} of {narrowRow} narrow-end columns outside the wide end");
+            if (yLo >= 0 && (body.Drift > 0f || body.Lobe > 0f) && outside == 0)
+                failures.Add($"the {feature} keeps one outline at every height: its narrow end lies inside its wide end");
             if (yLo >= 0 && body.Taper > 0f && body.Shape == StrataBodyShape.Plug && low >= high)
                 failures.Add($"the plug has no stem: {low:0} voxels per row low, {high:0} high");
             if (yLo >= 0 && body.Taper > 0f && body.Shape == StrataBodyShape.Dome && low <= high)
@@ -542,6 +577,7 @@ namespace Engine.Tests.EditMode{
             int maxColumns = (int)((def.WidthMax + 2f) * Size * 1.5f);
             HashSet<ushort> rock = RockLike();
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(true);
+            with.Strata = StrataWith(true, true);
             without.Strata = StrataWith(true, false);
             List<string> failures = new();
             int chunks = 0, ribbonVoxels = 0, inProvince = 0, anyVoxel = 0;
@@ -597,8 +633,8 @@ namespace Engine.Tests.EditMode{
         private int2 RibbonSpot(ushort voxel, Province province, int2 from, out StrataRibbonDef d){
             d = default;
             bool any = false;
-            for (int r = 0; r < _worldGen.Strata.RibbonCount && !any; r++){
-                d = _worldGen.Strata.Ribbons[r];
+            for (int r = 0; r < _testRibbons.RibbonCount && !any; r++){
+                d = _testRibbons.Ribbons[r];
                 any = d.Voxel == voxel && ((d.Provinces >> (int)province) & 1) != 0;
             }
 

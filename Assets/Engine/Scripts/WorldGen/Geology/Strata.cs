@@ -40,7 +40,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public StrataBodyShape Shape;
         public ushort Voxel, Halo;
-        public float Bottom, TopMin, TopMax, Drop, Wobble, WobbleFrequency, HaloMin, HaloMax, DatumBend, Taper;
+        public float Bottom, TopMin, TopMax, Drop, Wobble, WobbleFrequency, HaloMin, HaloMax, DatumBend, Taper, Drift, Lobe, ShapeFrequency;
         public int HostStart, HostCount;
         public uint Salt;
 
@@ -175,7 +175,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                     StrataBodyDef d = new(){
                         FeatureType = type, Shape = r.Shape, Voxel = voxel, Halo = Id(r.Halo, voxelId), Bottom = r.Bottom, TopMin = r.TopMin, TopMax = r.TopMax,
                         Drop = r.Drop, Wobble = r.Wobble, WobbleFrequency = 1f / math.max(16f, r.WobbleWavelength), HaloMin = r.HaloMin, HaloMax = r.HaloMax,
-                        DatumBend = r.DatumBend, Taper = math.clamp(r.Taper, 0f, .9f), HostStart = hosts.Count, Salt = Hash.Mix(HashSalts.StrataBody + (uint)r.Salt * 0x9E3779B9u)
+                        DatumBend = r.DatumBend, Taper = math.clamp(r.Taper, 0f, .9f), Drift = math.clamp(r.Drift, 0f, .4f), Lobe = math.clamp(r.Lobe, 0f, .5f),
+                        ShapeFrequency = 2f * math.PI / math.max(16f, r.ShapeWavelength), HostStart = hosts.Count,
+                        Salt = Hash.Mix(HashSalts.StrataBody + (uint)r.Salt * 0x9E3779B9u)
                     };
                     if (r.Hosts != null)
                         foreach (VoxelAsset h in r.Hosts){
@@ -265,11 +267,21 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Bodies per chunk (a body of one feature): far more than the shipped spacings allow.</summary>
         public const int MaxBodyPairs = 8;
 
-        /// <summary>Noises per body on the lattice (wobble, halo) and per ribbon (line, width, pieces).</summary>
-        public const int BodyNoises = 2, RibbonNoises = 3;
+        /// <summary>Noises per body on the lattice (two wobbles, halo) and per ribbon (line, width, pieces).</summary>
+        public const int BodyNoises = 3, RibbonNoises = 3;
 
-        /// <summary>Floats of the strata noise scratch: the rules' noises, the edge and the fold noise, the bodies' and the ribbons' noises.</summary>
-        public const int NoiseFloats = (StrataRules.MaxRules * RuleNoises + 2 + MaxBodyPairs * BodyNoises + StrataRules.MaxRibbons * RibbonNoises) * LatticePoints;
+        /// <summary>
+        ///     A body's shape over height is sampled every <see cref="ShapeStep" /> blocks and interpolated: the axis offset
+        ///     (x, z), the blend of the two wobbles and the lobes' turn (cos, sin).
+        /// </summary>
+        public const int ShapeStep = 4, ShapeValues = 5, ShapeSamples = Utils.VoxelConstants.ChunkHeight / ShapeStep + 2;
+
+        /// <summary>
+        ///     Floats of the strata noise scratch: the rules' noises, the edge and the fold noise, the bodies' and the ribbons'
+        ///     noises, then the bodies' shape tables.
+        /// </summary>
+        public const int NoiseFloats = (StrataRules.MaxRules * RuleNoises + 2 + MaxBodyPairs * BodyNoises + StrataRules.MaxRibbons * RibbonNoises) * LatticePoints +
+                                       MaxBodyPairs * ShapeSamples * ShapeValues;
 
         /// <summary>The steepness from which the surface rules call a column steep (their default <c>steep</c>, Rise ≥ 4).</summary>
         public const int GentleRise = 4;
@@ -456,11 +468,15 @@ namespace Engine.Scripts.WorldGen.Geology{
             float* bodyNoise = fold + LatticePoints, ribbonNoise = bodyNoise + MaxBodyPairs * BodyNoises * LatticePoints;
             LatticeNoise(edge, origin, 1f / 48f, cfg.Seed, HashSalts.StrataEdge);
             LatticeNoise(fold, origin, s.FoldFrequency, cfg.Seed, HashSalts.StrataFold);
+            float* shapes = ribbonNoise + StrataRules.MaxRibbons * RibbonNoises * LatticePoints;
             for (int p = 0; p < pairCount; p++){
                 StrataBodyDef bd = s.Bodies[pairs[p].x];
                 float* bn = bodyNoise + p * BodyNoises * LatticePoints;
                 LatticeNoise(bn, origin, bd.WobbleFrequency, cfg.Seed, bd.Salt);
                 if (bd.Halo != 0) LatticeNoise(bn + LatticePoints, origin, bd.WobbleFrequency, cfg.Seed, bd.Salt + 1);
+                LatticeNoise(bn + 2 * LatticePoints, origin, bd.WobbleFrequency, cfg.Seed, bd.Salt + 2);
+                Feature ft = b.Features[pairs[p].y];
+                ShapeTable(shapes + p * ShapeSamples * ShapeValues, bd, ft);
             }
 
             for (int k = 0; k < ribbonCount; k++){
@@ -503,7 +519,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float datum = b.Datum[c] + s.FoldAmplitude * math.saturate(b.ProvinceWeights[c][(int)Province.Folded] + Weight(s.FoldBiomes, ids, w)) * At(fold, x, z);
                 int column = x * n * h + z * h;
                 for (int i = 0; i < (h + 31) / 32; i++) written[i] = 0;
-                if (pairCount > 0) datum += Bodies(voxels, column, s, b.Features, pairs, pairCount, bodyNoise, x, z, origin + new int2(x, z), top, yMax, hostClass, written);
+                if (pairCount > 0)
+                    datum += Bodies(voxels, column, s, b.Features, pairs, pairCount, bodyNoise, shapes, x, z, origin + new int2(x, z), top, yMax, hostClass, written);
                 for (int k = 0; k < count; k++){
                     StrataRuleDef d = s.Rules[active[k]];
                     if (d.Provinces != 0 && ((d.Provinces >> b.Province[c]) & 1) == 0) continue;
@@ -560,40 +577,96 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     G4: the bodies at one column (<see cref="StrataBody" />), in pair order; returns the datum bend. The wall lies
-        ///     at (radius − halo) · (1 − wobble · noise); a plug's top follows the column top at the feature's depth, a dome's
-        ///     top is a world y; both sink by Drop · (d / wall)² towards the wall. The halo is the body grown by its
-        ///     thickness, sideways and up (and down for a plug). Both keep under <paramref name="yMax" /> (the skin) and
+        ///     A body's shape over height, one entry per <see cref="ShapeStep" /> blocks: the axis offset, which circles the
+        ///     feature centre at up to Drift · radius, the blend between the two wobble noises and the lobes' turn (cos, sin).
+        ///     The phases come from the feature, so every body differs.
+        /// </summary>
+        private static void ShapeTable(float* table, in StrataBodyDef d, in Feature f){
+            uint hash = Hash.Mix(f.Hash ^ d.Salt ^ 0x5BD1E995u);
+            const float turn = 2f * math.PI / 256f;
+            float p1 = (hash & 0xFF) * turn, p2 = ((hash >> 8) & 0xFF) * turn, p3 = ((hash >> 16) & 0xFF) * turn, p4 = (hash >> 24) * turn;
+            float drift = d.Drift * (f.Radius - d.HaloReach);
+            for (int i = 0; i < ShapeSamples; i++){
+                float a = i * ShapeStep * d.ShapeFrequency;
+                float amount = drift * (.5f + .5f * math.sin(.6f * a + p2));
+                math.sincos(a + p1, out float sa, out float ca);
+                math.sincos(.5f * a + p4, out float sl, out float cl);
+                float* e = table + i * ShapeValues;
+                e[0] = amount * ca;
+                e[1] = amount * sa;
+                e[2] = .5f + .5f * math.sin(.8f * a + p3);
+                e[3] = cl;
+                e[4] = sl;
+            }
+        }
+
+        /// <summary>
+        ///     G4: the bodies at one column (<see cref="StrataBody" />), in pair order; returns the datum bend. At each height
+        ///     the body's axis sits at the shape table's offset from the feature centre, and the wall lies at
+        ///     (radius − halo) · (1 − drift) · (1 − wobble · noise) · lobe, where the noise blends two wobble noises by height
+        ///     and the lobe factor dips the wall between one or two bulges that turn with height. Axis offset plus wall stay
+        ///     within radius − halo. A plug's top follows the column top at the feature's depth, a dome's top is a world y;
+        ///     both sink by Drop · (d / wall)² towards the wall, and the taper narrows one end. The halo is the body grown by
+        ///     its thickness, sideways and up (and down for a plug). Both keep under <paramref name="yMax" /> (the skin) and
         ///     mark what they write, so the rules that follow wrap around them.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float Bodies(NativeArray<ushort> voxels, int column, in StrataConfig s, Feature* features, int2* pairs, int pairCount, float* bodyNoise,
-            int x, int z, int2 world, int top, int yMax, in NativeArray<byte> hostClass, uint* written){
+            float* shapes, int x, int z, int2 world, int top, int yMax, in NativeArray<byte> hostClass, uint* written){
             float bend = 0f;
             for (int p = 0; p < pairCount; p++){
                 StrataBodyDef d = s.Bodies[pairs[p].x];
                 Feature f = features[pairs[p].y];
-                float dist = math.length((float2)(world - f.Centre));
+                float2 rel = world - f.Centre;
+                float dist0 = math.length(rel);
                 float* bn = bodyNoise + p * BodyNoises * LatticePoints;
-                float wall = (f.Radius - d.HaloReach) * (1f - d.Wobble * (At(bn, x, z) * .5f + .5f));
-                if (wall <= 0f) continue;
-                if (d.DatumBend > 0f) bend = math.max(bend, d.DatumBend * (1f - math.smoothstep(wall, f.Radius + StrataRules.BendFade, dist)));
+                float radius = f.Radius - d.HaloReach, inner = radius * (1f - d.Drift);
+                if (inner <= 0f) continue;
+                float wobbleA = At(bn, x, z) * .5f + .5f, wobbleB = At(bn + 2 * LatticePoints, x, z) * .5f + .5f;
+                if (d.DatumBend > 0f) bend = math.max(bend, d.DatumBend * (1f - math.smoothstep(inner * (1f - d.Wobble * wobbleA), f.Radius + StrataRules.BendFade, dist0)));
                 float halo = d.Halo != 0 ? math.lerp(d.HaloMin, d.HaloMax, At(bn + LatticePoints, x, z) * .5f + .5f) : 0f;
-                if (dist >= wall + halo) continue;
+                if (dist0 >= radius + halo) continue;
                 float level = math.lerp(d.TopMin, d.TopMax, (Hash.Mix(f.Hash ^ d.Salt) & 0xFFFFFF) * (1f / 16777216f));
                 bool plug = d.Shape == StrataBodyShape.Plug;
+                bool twoLobes = (Hash.Mix(f.Hash ^ d.Salt ^ 0x27D4EB2Fu) & 1) != 0;
                 float baseTop = plug ? top - level : level, bottom = plug ? d.Bottom : 0f, span = baseTop - bottom;
-                if (dist < wall){
-                    float t = dist / wall, h = TaperHeight(t, d.Taper, plug);
-                    float lo = plug ? bottom + h * span : bottom, hi = plug ? baseTop - d.Drop * t * t : math.min(baseTop - d.Drop * t * t, bottom + h * span);
-                    WriteBody(voxels, column, math.max(0, (int)math.ceil(lo)), math.min(yMax, (int)math.floor(hi)), d.Voxel, d, s.Hosts, hostClass, written);
-                }
+                int lo = math.max(0, plug ? (int)math.ceil(bottom - halo) : 0), hi = math.min(yMax, (int)math.floor(baseTop + halo));
+                float* table = shapes + p * ShapeSamples * ShapeValues;
+                for (int y = lo; y <= hi; y++){
+                    uint bit = 1u << (y & 31);
+                    if ((written[y >> 5] & bit) != 0) continue;
+                    int i = y / ShapeStep;
+                    float u = (y - i * ShapeStep) * (1f / ShapeStep);
+                    float* e0 = table + i * ShapeValues, e1 = e0 + ShapeValues;
+                    float2 at = rel - math.lerp(new float2(e0[0], e0[1]), new float2(e1[0], e1[1]), u);
+                    float dist = math.length(at);
+                    if (dist >= inner + halo) continue;
+                    float lobe = 1f;
+                    if (d.Lobe > 0f && dist > 0f){
+                        float c = at.x / dist, sn = at.y / dist;
+                        float ck = twoLobes ? c * c - sn * sn : c, sk = twoLobes ? 2f * c * sn : sn;
+                        lobe = 1f - d.Lobe * (.5f + .5f * (ck * math.lerp(e0[3], e1[3], u) - sk * math.lerp(e0[4], e1[4], u)));
+                    }
 
-                if (halo > 0f){
-                    float t = math.min(1f, dist / (wall + halo)), h = TaperHeight((dist - halo) / wall, d.Taper, plug);
-                    float lo = plug ? bottom + h * span - halo : bottom, top2 = baseTop - d.Drop * t * t + halo;
-                    float hi = plug ? top2 : math.min(top2, bottom + h * span + halo);
-                    WriteBody(voxels, column, math.max(0, (int)math.ceil(lo)), math.min(yMax, (int)math.floor(hi)), d.Halo, d, s.Hosts, hostClass, written);
+                    float wall = inner * (1f - d.Wobble * math.lerp(wobbleA, wobbleB, math.lerp(e0[2], e1[2], u))) * lobe;
+                    if (wall <= 0f || dist >= wall + halo) continue;
+                    ushort v = 0;
+                    if (dist < wall){
+                        float t = dist / wall, h = TaperHeight(t, d.Taper, plug);
+                        float bodyLo = plug ? bottom + h * span : bottom, bodyHi = plug ? baseTop - d.Drop * t * t : math.min(baseTop - d.Drop * t * t, bottom + h * span);
+                        if (y >= bodyLo && y <= bodyHi) v = d.Voxel;
+                    }
+
+                    if (v == 0 && halo > 0f){
+                        float t = math.min(1f, dist / (wall + halo)), h = TaperHeight((dist - halo) / wall, d.Taper, plug);
+                        float haloLo = plug ? bottom + h * span - halo : bottom, top2 = baseTop - d.Drop * t * t + halo;
+                        float haloHi = plug ? top2 : math.min(top2, bottom + h * span + halo);
+                        if (y >= haloLo && y <= haloHi) v = d.Halo;
+                    }
+
+                    if (v == 0 || !Accepts(voxels[column + y], d.HostStart, d.HostCount, s.Hosts, hostClass)) continue;
+                    voxels[column + y] = v;
+                    written[y >> 5] |= bit;
                 }
             }
 
@@ -611,18 +684,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (taper <= 0f) return plug ? 0f : 1f;
             float q = (1f - r) / taper;
             return plug ? math.sqrt(math.max(0f, 1f - q)) : math.sqrt(math.clamp(q, 0f, 1f));
-        }
-
-        /// <summary>A body's voxel over its hosts at y in [<paramref name="lo" />, <paramref name="hi" />] not yet written.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void WriteBody(NativeArray<ushort> voxels, int column, int lo, int hi, ushort voxel, in StrataBodyDef d, in NativeArray<ushort> hosts,
-            in NativeArray<byte> hostClass, uint* written){
-            for (int y = lo; y <= hi; y++){
-                uint bit = 1u << (y & 31);
-                if ((written[y >> 5] & bit) != 0 || !Accepts(voxels[column + y], d.HostStart, d.HostCount, hosts, hostClass)) continue;
-                voxels[column + y] = voxel;
-                written[y >> 5] |= bit;
-            }
         }
 
         /// <summary>The explicit hosts [start, start + count), or with none the rock and the deep rock (bodies and ribbons cut the deep slate, AD-88).</summary>

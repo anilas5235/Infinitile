@@ -103,11 +103,23 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(0f)]
         public float Drop = 6f;
 
-        [Tooltip("The wall moves inward by up to this share of the radius, by a 2D noise (a noisy wall).")]
+        [Tooltip("The wall moves inward by up to this share of the radius, by a noise that changes with height (a noisy wall).")]
         [Range(0f, .5f)]
         public float Wobble = .2f;
 
         [Min(16f)] public float WobbleWavelength = 32f;
+
+        [Tooltip("The body's axis wanders sideways with height by up to this share of the radius; the wall shrinks by the same share, so the body stays inside the feature.")]
+        [Range(0f, .4f)]
+        public float Drift;
+
+        [Tooltip("The wall dips inward by up to this share between one or two bulges (lobes) per body, which turn with height. 0: a round outline.")]
+        [Range(0f, .5f)]
+        public float Lobe;
+
+        [Tooltip("The vertical wavelength of the drift, the lobes' turn and the wobble's change with height, in blocks.")]
+        [Min(16f)]
+        public float ShapeWavelength = 64f;
 
         [Tooltip("The share of the wall the body loses at its narrow end: a plug narrows towards its bottom (a stem under a wide head), a dome towards its top (wider with depth). 0: straight walls.")]
         [Range(0f, .9f)]

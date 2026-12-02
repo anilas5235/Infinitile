@@ -814,7 +814,7 @@ MonoBehaviour:
       MinY: 130
       MaxY: 220
       Raw: {fileID: 11400000, guid: 9f09e31fe3d247de90ac8f1121fd1449, type: 2}
-      Richness: {x: 0.03, y: 0.08}
+      Richness: {x: 0.1, y: 0.2}
       Biomes:
       - {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
       - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
@@ -842,8 +842,8 @@ MonoBehaviour:
     CellSize: 256
     Rarity: 0.5
     Spacing: 384
-    RadiusMin: 20
-    RadiusMax: 40
+    RadiusMin: 10
+    RadiusMax: 20
     Salt: 1
     Provinces: 2
     Biomes:
@@ -856,8 +856,8 @@ MonoBehaviour:
     CellSize: 512
     Rarity: 1
     Spacing: 1024
-    RadiusMin: 60
-    RadiusMax: 150
+    RadiusMin: 30
+    RadiusMax: 75
     Salt: 2
     Provinces: 1
     Biomes: []
@@ -1082,12 +1082,12 @@ MonoBehaviour:
       Voxel: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
       Reference: 0
       Top: 0
-      ThicknessMin: 8
-      ThicknessMax: 16
+      ThicknessMin: 4
+      ThicknessMax: 8
       ThicknessWavelength: 96
       Period: 0
       LensWavelength: 200
-      LensThreshold: -0.3
+      LensThreshold: 0.2
       Tilt: 0
       TiltWavelength: 400
       DepthMin: 0
@@ -1133,12 +1133,12 @@ MonoBehaviour:
       Voxel: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
       Reference: 1
       Top: -6
-      ThicknessMin: 3
-      ThicknessMax: 6
+      ThicknessMin: 2
+      ThicknessMax: 4
       ThicknessWavelength: 96
       Period: 0
       LensWavelength: 200
-      LensThreshold: 0.1
+      LensThreshold: 0.2
       Tilt: 6
       TiltWavelength: 400
       DepthMin: 0
@@ -1184,8 +1184,11 @@ MonoBehaviour:
       TopMin: 10
       TopMax: 30
       Drop: 6
-      Wobble: 0.25
-      WobbleWavelength: 24
+      Wobble: 0.45
+      WobbleWavelength: 16
+      Drift: 0.15
+      Lobe: 0.3
+      ShapeWavelength: 48
       Taper: 0.5
       Halo: {fileID: 0}
       HaloMin: 0
@@ -1200,9 +1203,12 @@ MonoBehaviour:
       Bottom: 0
       TopMin: 120
       TopMax: 165
-      Drop: 40
-      Wobble: 0.2
-      WobbleWavelength: 48
+      Drop: 20
+      Wobble: 0.45
+      WobbleWavelength: 32
+      Drift: 0.2
+      Lobe: 0.3
+      ShapeWavelength: 96
       Taper: 0.4
       Halo: {fileID: 11400000, guid: 11644b07c6be4203ad53b84dc3d65822, type: 2}
       HaloMin: 3
@@ -1210,23 +1216,6 @@ MonoBehaviour:
       DatumBend: 0
       Hosts: []
       Salt: 2
-    Ribbons:
-    - Name: basalt_dyke
-      Voxel: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
-      Wavelength: 1400
-      WidthMin: 4
-      WidthMax: 8
-      WidthWavelength: 24
-      PieceWavelength: 300
-      PieceThreshold: 0
-      Bottom: 0
-      TopDepth: 3
-      Provinces: 8
-      Biomes: []
-      BiomeMinWeight: 0.5
-      BiomeEdge: 0.15
-      Conditions: []
-      Hosts: []
-      Salt: 1
+    Ribbons: []
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}
