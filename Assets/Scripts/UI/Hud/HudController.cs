@@ -111,6 +111,7 @@ namespace UI{
             if (!_blocksLoaded) LoadBlocks(); // the registry fills in the DataImporter's Awake
             HandleInput();
             UpdateConsole();
+            _console?.Tick(); // a big voxel edit runs on over several frames
 
             if (Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + refreshInterval;

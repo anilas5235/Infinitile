@@ -1,7 +1,9 @@
 using System.Collections;
 using System.Collections.Generic;
+using Engine.Scripts.Commands;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.Render;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -540,6 +542,103 @@ namespace Engine.Tests.PlayMode{
                 restored = true;
                 foreach ((int3 position, ushort id) in originals) Assert.AreEqual(id, world.GetVoxel(position), $"undo puts back {position}");
                 StringAssert.StartsWith("Undid fill ", LastShownLine(hud).text);
+
+                deadline = Time.realtimeSinceStartup + 20f;
+                while (!world.TryGetLight(probe, out _) && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.IsTrue(world.TryGetLight(probe, out _), "the chunk is lit again after the undo");
+            }
+            finally{
+                document.gameObject.SendMessage("SetConsole", false);
+                if (!restored) world.SetVoxels(originals);
+            }
+
+            yield return null;
+            Assert.IsEmpty(_problems, "warnings or errors while the fill ran");
+        }
+
+        /// <summary>
+        ///     "fill chunk x z std:air" two chunks east of the player empties the whole chunk column over several frames,
+        ///     the chunk is lit again, and undo (over several frames too) puts every cell back; nothing logs a warning or
+        ///     an error. The cells are put back in any case.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Console_FillChunk_RunsOverFrames_UndoPutsItBack(){
+            VisualElement hud = FindHud(out UIDocument document);
+            Assert.IsNotNull(hud, "no UIDocument with a \"hud\" element in the scene");
+            MonoBehaviour editor = null, player = null;
+            foreach (MonoBehaviour behaviour in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)){
+                if (behaviour.GetType().Name == "VoxelEditor") editor = behaviour;
+                if (behaviour.GetType().Name == "PlayerManager") player = behaviour;
+            }
+
+            Assert.IsNotNull(editor, "VoxelEditor in the scene");
+            Assert.IsNotNull(player, "PlayerManager in the scene");
+            float deadline = Time.realtimeSinceStartup + 60f;
+            while (!editor.isActiveAndEnabled && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(editor.isActiveAndEnabled, "the player did not spawn");
+
+            VoxelWorld world = VoxelWorld.Instance;
+            Vector3Int feet = Vector3Int.FloorToInt(player.transform.position);
+            int2 chunk = VoxelUtils.GetChunkCoords(feet) + new int2(2, 0);
+            int3 origin = new(chunk.x * VoxelConstants.ChunkWidth, 0, chunk.y * VoxelConstants.ChunkDepth);
+            Assert.IsTrue(world.IsChunkLoaded(origin), "the chunk two east of the player is loaded");
+            List<(int3 position, ushort id)> originals = new();
+            for (int x = 0; x < VoxelConstants.ChunkWidth; x++)
+            for (int z = 0; z < VoxelConstants.ChunkDepth; z++)
+            for (int y = 0; y < VoxelConstants.ChunkHeight; y++){
+                int3 cell = origin + new int3(x, y, z);
+                ushort id = world.GetVoxel(cell);
+                if (id != 0) originals.Add((cell, id));
+            }
+
+            Assert.Greater(originals.Count, VoxelEditTask.ImmediateCells, "the undo runs over several frames too");
+            int3 probe = origin + new int3(16, 200, 16);
+            bool restored = false;
+            try{
+                document.gameObject.SendMessage("SetConsole", true);
+                System.Diagnostics.Stopwatch submit = System.Diagnostics.Stopwatch.StartNew();
+                document.gameObject.SendMessage("SubmitConsole", $"fill chunk {origin.x + 5} {origin.z + 5} std:air");
+                double submitMs = submit.Elapsed.TotalMilliseconds;
+                StringAssert.StartsWith("Filling 524288 blocks", LastShownLine(hud).text);
+                int frames = 0;
+                float started = Time.realtimeSinceStartup, slowest = 0f;
+                yield return null; // the frame of the submit (and of the reads above) is timed on its own
+                deadline = Time.realtimeSinceStartup + 60f;
+                while (!LastShownLine(hud).text.StartsWith("Filled ") && Time.realtimeSinceStartup < deadline){
+                    frames++;
+                    yield return null;
+                    slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
+                }
+
+                Assert.AreEqual($"Filled {originals.Count} blocks with std:air (chunk {chunk.x} {chunk.y}, {origin.x} 0 {origin.z} to " +
+                                $"{origin.x + 31} 511 {origin.z + 31}).", LastShownLine(hud).text);
+                TestContext.WriteLine($"fill chunk: submit {submitMs:F1} ms, then {frames} frames, {Time.realtimeSinceStartup - started:F2} s, slowest frame {slowest * 1000f:F1} ms");
+                foreach ((int3 position, ushort _) in originals) Assert.AreEqual(0, world.GetVoxel(position), $"air at {position}");
+
+                deadline = Time.realtimeSinceStartup + 20f;
+                while (!world.TryGetLight(probe, out _) && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.IsTrue(world.TryGetLight(probe, out _), "the chunk is lit again after the fill");
+
+                document.gameObject.SendMessage("SetConsole", true);
+                submit.Restart();
+                document.gameObject.SendMessage("SubmitConsole", "undo");
+                submitMs = submit.Elapsed.TotalMilliseconds;
+                restored = true;
+                StringAssert.StartsWith("Undoing fill ", LastShownLine(hud).text);
+                frames = 0;
+                started = Time.realtimeSinceStartup;
+                slowest = 0f;
+                yield return null;
+                deadline = Time.realtimeSinceStartup + 60f;
+                while (!LastShownLine(hud).text.StartsWith("Undid fill ") && Time.realtimeSinceStartup < deadline){
+                    frames++;
+                    yield return null;
+                    slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
+                }
+
+                TestContext.WriteLine($"undo: submit {submitMs:F1} ms, then {frames} frames, {Time.realtimeSinceStartup - started:F2} s, slowest frame {slowest * 1000f:F1} ms");
+                StringAssert.StartsWith($"Undid fill ({originals.Count} blocks", LastShownLine(hud).text);
+                foreach ((int3 position, ushort id) in originals) Assert.AreEqual(id, world.GetVoxel(position), $"undo puts back {position}");
 
                 deadline = Time.realtimeSinceStartup + 20f;
                 while (!world.TryGetLight(probe, out _) && Time.realtimeSinceStartup < deadline) yield return null;

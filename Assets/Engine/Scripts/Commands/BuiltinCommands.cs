@@ -79,6 +79,8 @@ namespace Engine.Scripts.Commands{
         public override CommandResult Execute(CommandContext context, CommandArguments arguments){
             ICommandWorld world = context.World;
             if (world == null) return CommandResult.Fail("There is no world.");
+            string busy = VoxelEdits.Busy(context);
+            if (busy != null) return CommandResult.Fail(busy);
             Vector3Int cell = new(arguments.Get<int>(0), arguments.Get<int>(1), arguments.Get<int>(2));
             ushort id = arguments.Get<ushort>(3);
             string at = $"{cell.x} {cell.y} {cell.z}";
@@ -89,7 +91,7 @@ namespace Engine.Scripts.Commands{
             string name = VoxelEdits.Name(world, id);
             if (known && old == id) return CommandResult.Ok($"{name} is already at {at}.");
             if (!world.SetVoxel(id, cell)) return CommandResult.Fail($"Could not set the voxel at {at}.");
-            if (known) context.Console?.Undo.Record("setvoxel", new[]{ new VoxelWrite(cell, old) });
+            if (known) context.Console?.Undo.Record("setvoxel", new[]{ new VoxelRun(cell, 1, old) });
             return CommandResult.Ok($"Set {name} at {at}.");
         }
     }
