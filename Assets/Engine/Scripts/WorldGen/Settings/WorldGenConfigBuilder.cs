@@ -272,6 +272,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 AquiferSeaReach = math.max(s.AquiferSeaReach, -1),
                 AquiferLavaMaxLevel = s.AquiferLavaMaxLevel,
                 AquiferLavaThreshold = math.max(s.AquiferLavaThreshold, 0f),
+                AquiferWaterMinLevel = s.AquiferWaterMinLevel,
                 BedrockVoxel = Id(s.BedrockVoxel, voxelId),
                 BedrockChance1 = math.saturate(s.BedrockChance1),
                 BedrockChance2 = math.saturate(s.BedrockChance2),

@@ -112,6 +112,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int AquiferLavaMaxLevel;
         public float AquiferLavaThreshold;
 
+        /// <summary>Flooded cells with a level below this hold lava, never water (DEC-428).</summary>
+        public int AquiferWaterMinLevel;
+
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
         [ReadOnly] public NativeArray<OreRuleDef> Ores;

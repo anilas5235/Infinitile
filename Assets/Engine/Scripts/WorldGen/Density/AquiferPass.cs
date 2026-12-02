@@ -36,7 +36,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         <item>
     ///             A voxel's substance: the nearest centre c1 of its block's window (2 × 4 × 2 cells, AD-75) gives air,
     ///             water or lava at its y; the voxel is a barrier (rock) where a cell k of another substance has its
-    ///             bisector with c1 closer than b / 4, b = 4…10 from the barrier noise: walls b / 2 = 2…5 thick (DEC-337). The
+    ///             bisector with c1 closer than b / 4, b = 4…6 from the barrier noise: walls b / 2 = 2…3 thick (DEC-426). The
     ///             substance is a pure function of the position (<see cref="Block" />, AD-76), so every chunk agrees on it.
     ///         </item>
     ///         <item>
@@ -56,8 +56,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Cell size in x and z, and in y.</summary>
         public const int CellXZ = 16, CellY = 12;
 
-        /// <summary>The barrier width b (half-thickness b / 4 per side) is clamped to this range.</summary>
-        public const int BarrierMin = 4, BarrierMax = 10;
+        /// <summary>
+        ///     The barrier width b (half-thickness b / 4 per side): <see cref="BarrierBase" /> + <see cref="BarrierScale" /> ·
+        ///     the mean barrier noise, clamped to <see cref="BarrierMin" /> … <see cref="BarrierMax" />, so walls are 2…3
+        ///     thick (DEC-426).
+        /// </summary>
+        public const int BarrierMin = 4, BarrierMax = 6, BarrierBase = 5, BarrierScale = 2;
 
         /// <summary>A cell whose centre lies above its local surface − this is dry.</summary>
         public const int DryDepth = 8;
@@ -518,10 +522,10 @@ namespace Engine.Scripts.WorldGen.Density{
             return new int2(math.csum(math.min(a, c)) + k, math.csum(math.max(a, c)) + k);
         }
 
-        /// <summary>The barrier width b between cells a and c (symmetric): 7 + 3 · their mean barrier noise, clamped to 4…10.</summary>
+        /// <summary>The barrier width b between cells a and c (symmetric): base + scale · their mean barrier noise, clamped (DEC-426).</summary>
         private static int Width(ref DensityChunkBuffers b, int a, int c){
             float noise = 0.5f * (b.AquiferBarrierNoise[a] + b.AquiferBarrierNoise[c]);
-            return math.clamp((int)math.round(7f + 3f * noise), BarrierMin, BarrierMax);
+            return math.clamp((int)math.round(BarrierBase + BarrierScale * noise), BarrierMin, BarrierMax);
         }
 
         /// <summary>
@@ -559,7 +563,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     float lowest = math.min(s0, math.cmin(s));
                     level = LevelStep * FloorDiv(y, LevelStep) + LevelOffset + (int)math.round(spread[l] * SpreadRange);
                     level = math.min(level, (int)math.floor(lowest) - LevelUnderSurface);
-                    kind = level <= caves.AquiferLavaMaxLevel && math.abs(lava[l]) > caves.AquiferLavaThreshold ? Lava : Water;
+                    kind = IsLava(caves, level, lava[l]) ? Lava : Water;
                 }
 
                 int c = (jj * TableXZ + kk) * TableXZ + ii;
@@ -567,6 +571,15 @@ namespace Engine.Scripts.WorldGen.Density{
                 b.AquiferLevels[c] = level;
                 b.AquiferBarrierNoise[c] = barrier[l];
             }
+        }
+
+        /// <summary>
+        ///     A flooded cell holds lava when its level lies below <see cref="CaveConfig.AquiferWaterMinLevel" /> (no water
+        ///     aquifers down there, DEC-428), or at most <see cref="CaveConfig.AquiferLavaMaxLevel" /> with |lava noise| above
+        ///     the threshold (DEC-336).
+        /// </summary>
+        public static bool IsLava(in CaveConfig caves, int level, float lavaNoise){
+            return level < caves.AquiferWaterMinLevel || level <= caves.AquiferLavaMaxLevel && math.abs(lavaNoise) > caves.AquiferLavaThreshold;
         }
 
         private static bool Sea(float sample, int waterLevel, int top, int reach){

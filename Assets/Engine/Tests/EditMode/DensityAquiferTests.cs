@@ -191,7 +191,8 @@ namespace Engine.Tests.EditMode{
                     float lowest = math.min(s0, math.min(math.min(s[0], s[1]), math.min(s[2], s[3])));
                     level = 40 * FloorDiv(y, 40) + 20 + (int)math.round(_plain.LatticeAt(_spread, li, lj) * 10);
                     level = math.min(level, (int)math.floor(lowest) - 4);
-                    kind = level <= _c.AquiferLavaMaxLevel && math.abs(_plain.LatticeAt(_lava, li, lj)) > _c.AquiferLavaThreshold ? 2 : 1;
+                    float lavaNoise = _plain.LatticeAt(_lava, li, lj);
+                    kind = level < _c.AquiferWaterMinLevel || level <= _c.AquiferLavaMaxLevel && math.abs(lavaNoise) > _c.AquiferLavaThreshold ? 2 : 1;
                 }
 
                 cell = new Cell{ Centre = new int3(x, y, z), Kind = kind, Level = level, Barrier = _plain.LatticeAt(_barrier, li, lj) };
@@ -229,7 +230,8 @@ namespace Engine.Tests.EditMode{
                     if (Sub(o, y) == s) continue;
                     int3 d = o.Centre - p, dc = o.Centre - cells[best].Centre;
                     long f = math.dot(d, d) - bestD;
-                    long w = math.clamp((int)math.round(7f + 3f * (0.5f * (cells[best].Barrier + o.Barrier))), 4, 10);
+                    long w = math.clamp((int)math.round(AquiferPass.BarrierBase + AquiferPass.BarrierScale * (0.5f * (cells[best].Barrier + o.Barrier))),
+                        AquiferPass.BarrierMin, AquiferPass.BarrierMax);
                     if (4 * f * f > (long)math.dot(dc, dc) * w * w) continue;
                     s = 3;
                     break;
@@ -372,7 +374,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The aquifer per 32-block height band over <c>Temp/aquifer-report.size</c>² chunks (default 12²) around the
         ///     origin, seed 1337: carved voxels above the lava level and the shares the aquifer makes water, lava and rock
-        ///     (barrier, seal, AD-66), written to <c>Temp/aquifer-report.txt</c> (Q2 of step 3, DEC-336).
+        ///     (barrier, seal, AD-66), written to <c>Temp/aquifer-report.txt</c> (Q2 of step 3, DEC-336). Below the table it
+        ///     lists review spots (DEC-339): the chunks with the most aquifer water, barrier walls, caves under the sea and
+        ///     aquifer lava, each with a standing spot in carved air beside that feature.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
@@ -385,6 +389,8 @@ namespace Engine.Tests.EditMode{
             long[,] counts = new long[Height / band, 5];
             CaveWorkCounters counters = default;
             WorldGenConfig off = Config(false, false);
+            var spots = new System.Collections.Generic.List<(long score, string line)>[4];
+            for (int s = 0; s < 4; s++) spots[s] = new();
             for (int cz = 0; cz < n; cz++)
             for (int cx = 0; cx < n; cx++){
                 int2 origin = new int2(cx - n / 2, cz - n / 2) * Size;
@@ -398,11 +404,14 @@ namespace Engine.Tests.EditMode{
                     byte after = on.Solid[i];
                     counts[y / band, after == 2 ? 1 : after == CavePass.Flooded ? 2 : after == 3 ? 3 : 4]++;
                 }
+
+                AddSpots(plain, on, origin, lavaLevel, water, spots);
             }
 
             StringBuilder sb = new();
             sb.AppendLine($"{n}² chunks around the origin, seed {DensityFixture.Seed}, sea level {water}, flood threshold {_worldGen.Caves.AquiferFloodThreshold}, " +
-                          $"sea reach {_worldGen.Caves.AquiferSeaReach}, lava level ≤ {_worldGen.Caves.AquiferLavaMaxLevel} and |lava| > {_worldGen.Caves.AquiferLavaThreshold}");
+                          $"sea reach {_worldGen.Caves.AquiferSeaReach}, lava level ≤ {_worldGen.Caves.AquiferLavaMaxLevel} and |lava| > {_worldGen.Caves.AquiferLavaThreshold}, " +
+                          $"always lava below level {_worldGen.Caves.AquiferWaterMinLevel}");
             sb.AppendLine("band       carved      air    water     lava     rock");
             long[] total = new long[5];
             for (int b = 0; b < Height / band; b++){
@@ -415,9 +424,85 @@ namespace Engine.Tests.EditMode{
             double t = math.max(1, total[0]);
             sb.AppendLine($"all     {total[0],10} {total[1] / t,8:P1} {total[2] / t,8:P1} {total[3] / t,8:P1} {total[4] / t,8:P1}");
             sb.AppendLine(counters.ToString());
+            string[] titles = {
+                "aquifer water surfaces (stand in the air above the water)", "barrier walls (stand in the air, the wall holds water behind it)",
+                "caves under the sea (carved voxels under columns 8+ below sea level: air / water / rock)",
+                "aquifer lava above the lava floor (stand in the air above the lava)"
+            };
+            for (int s = 0; s < 4; s++){
+                sb.AppendLine();
+                sb.AppendLine($"Spots: {titles[s]}");
+                foreach ((long _, string line) in spots[s].OrderByDescending(p => p.score).Take(8)) sb.AppendLine("  " + line);
+            }
+
             System.IO.Directory.CreateDirectory("Temp");
             System.IO.File.WriteAllText("Temp/aquifer-report.txt", sb.ToString());
             TestContext.WriteLine(sb.ToString());
+        }
+
+        /// <summary>
+        ///     The review spots of one chunk for <see cref="Aquifer_Report" />: per kind the chunk's count and one standing
+        ///     spot (world x y z) in carved air next to the feature, or none.
+        /// </summary>
+        private static void AddSpots(DensityProbeResult plain, DensityProbeResult on, int2 origin, int lavaLevel, int water,
+            System.Collections.Generic.List<(long score, string line)>[] spots){
+            byte At(int x, int z, int y) =>
+                x < 0 || x >= Size || z < 0 || z >= Size || y < 0 || y >= Height ? (byte)255 : on.Solid[(x * Size + z) * Height + y];
+            long[] count = new long[4];
+            string[] spot = new string[4];
+            long seaAir = 0, seaWater = 0, seaRock = 0;
+            int2[] dirs = { new(1, 0), new(-1, 0), new(0, 1), new(0, -1) };
+            string[] look = { "+x (yaw 90)", "-x (yaw 270)", "+z (yaw 0)", "-z (yaw 180)" };
+            for (int x = 0; x < Size; x++)
+            for (int z = 0; z < Size; z++){
+                bool sea = plain.Heightmap[x * Size + z] < water - 8;
+                for (int y = lavaLevel + 1; y < Height - 2; y++){
+                    int i = (x * Size + z) * Height + y;
+                    if (plain.Solid[i] != 2) continue;
+                    byte after = on.Solid[i];
+                    int wx = origin.x + x, wz = origin.y + z;
+                    if (sea){
+                        if (after == 2) seaAir++;
+                        else if (after == CavePass.Flooded) seaWater++;
+                        else seaRock++;
+                        count[2]++;
+                        if (spot[2] == null && after == 2) spot[2] = $"air at {wx} {y} {wz}";
+                    }
+
+                    if (after == CavePass.Flooded){
+                        count[0]++;
+                        if (spot[0] == null && At(x, z, y + 1) == 2 && At(x, z, y + 2) == 2) spot[0] = $"tp {wx} {y + 2} {wz} (water top y {y})";
+                    }
+                    else if (after == 3){
+                        count[3]++;
+                        if (spot[3] == null && At(x, z, y + 1) == 2 && At(x, z, y + 2) == 2) spot[3] = $"tp {wx} {y + 2} {wz} (lava top y {y})";
+                    }
+                    else if (after == 1){
+                        count[1]++;
+                        if (spot[1] != null) continue;
+                        // A barrier voxel with carved air on one side and aquifer water within 6 blocks on the other.
+                        for (int d = 0; d < 4 && spot[1] == null; d++){
+                            int2 a = new int2(x, z) - dirs[d];
+                            if (At(a.x, a.y, y) != 2 || At(a.x, a.y, y + 1) != 2) continue;
+                            for (int k = 1; k <= 6; k++){
+                                int2 b = new int2(x, z) + dirs[d] * k;
+                                byte c = At(b.x, b.y, y);
+                                if (c == CavePass.Flooded){
+                                    spot[1] = $"tp {origin.x + a.x} {y} {origin.y + a.y}, look {look[d]}, wall {k} thick at y {y}";
+                                    break;
+                                }
+
+                                if (c == 2 || c == 255) break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (spot[2] != null) spot[2] += $" ({seaAir} air / {seaWater} water / {seaRock} rock)";
+            for (int s = 0; s < 4; s++)
+                if (spot[s] != null)
+                    spots[s].Add((count[s], $"chunk {origin.x} {origin.y}: {count[s]} voxels, {spot[s]}"));
         }
 
         #endregion

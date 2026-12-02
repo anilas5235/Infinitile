@@ -237,10 +237,11 @@ MonoBehaviour:
     LavaPocketBandMin: 3
     LavaPocketBandMax: 10
     Aquifers: 1
-    AquiferFloodThreshold: 0.4
+    AquiferFloodThreshold: 0.5
     AquiferSeaReach: 12
     AquiferLavaMaxLevel: 54
     AquiferLavaThreshold: 0.3
+    AquiferWaterMinLevel: 30
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

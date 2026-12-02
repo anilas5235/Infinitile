@@ -326,6 +326,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["AquiferSeaReach"] = c.AquiferSeaReach,
                 ["AquiferLavaMaxLevel"] = c.AquiferLavaMaxLevel,
                 ["AquiferLavaThreshold"] = c.AquiferLavaThreshold,
+                ["AquiferWaterMinLevel"] = c.AquiferWaterMinLevel,
                 ["Ores"] = ores,
                 ["DensityOres"] = densityOres,
                 ["RockHosts"] = VoxelNames(c.RockHosts),

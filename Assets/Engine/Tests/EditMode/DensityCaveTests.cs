@@ -462,6 +462,7 @@ namespace Engine.Tests.EditMode{
         ///     No lava voxel has water on one of its six sides inside a chunk: that water is obsidian, the lava stays (section 10.4).
         ///     A copy whose aquifers flood every cell that is not dry (threshold −1) floods caves down to the lava floor and
         ///     holds lava aquifers next to water ones, so the obsidian path and the aquifer's lava-to-rock rule (DEC-336) are checked.
+        ///     It also allows water at every level (the shipped settings keep water aquifers above level 30, DEC-428).
         /// </summary>
         [Test]
         public void Lava_NeverTouchesWater(){
@@ -469,6 +470,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreNotEqual(0, c.ObsidianVoxel, "the shipped settings turn water next to lava into obsidian");
             WorldGenConfig floodAll = _worldGen;
             floodAll.Caves.AquiferFloodThreshold = -1f;
+            floodAll.Caves.AquiferWaterMinLevel = int.MinValue;
             CountLavaAndObsidian(_worldGen, out long lavaShipped, out _);
             CountLavaAndObsidian(floodAll, out long lavaFlooded, out long obsidian);
             TestContext.WriteLine($"shipped: {lavaShipped} lava voxels; every aquifer flooded: {lavaFlooded} lava voxels, {obsidian} obsidian");

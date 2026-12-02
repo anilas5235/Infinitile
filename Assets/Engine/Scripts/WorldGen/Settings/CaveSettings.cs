@@ -212,9 +212,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                  "Needs the graph's aquifer outputs.")]
         public bool Aquifers = true;
 
-        [Tooltip("An aquifer cell deeper than 8 under its surface floods when its floodedness noise (−1…1) lies above this (DEC-336).")]
+        [Tooltip("An aquifer cell deeper than 8 under its surface floods when its floodedness noise (−1…1) lies above this (DEC-336; 0.5 since DEC-425).")]
         [Range(-1f, 1f)]
-        public float AquiferFloodThreshold = .4f;
+        public float AquiferFloodThreshold = .5f;
 
         [Tooltip("A cell is a sea cell (water up to the sea level) when one of its 5 surface samples lies under the sea and the cell's " +
                  "top lies at most this many blocks under that sample (DEC-335); −1 turns sea cells off.")]
@@ -227,6 +227,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("|Lava noise| above which a deep flooded cell holds lava (DEC-336).")]
         [Range(0f, 1f)]
         public float AquiferLavaThreshold = .3f;
+
+        [Tooltip("A flooded cell with its level below this y always holds lava: no water aquifers down there (DEC-428).")]
+        public int AquiferWaterMinLevel = 30;
 
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
