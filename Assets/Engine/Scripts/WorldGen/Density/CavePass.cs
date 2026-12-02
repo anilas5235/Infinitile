@@ -16,12 +16,12 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The aquifer (<see cref="AquiferPass" />): carved blocks it visited; blocks whose substance it computed, of
-        ///     them uniform, by the exact skip and per voxel; halo blocks classified and their corners.
+        ///     them uniform and per voxel; halo blocks classified and their corners.
         /// </summary>
-        public long AquiferBlocks, AquiferMaskBlocks, AquiferUniformBlocks, AquiferSkippedBlocks, AquiferVoxelBlocks, HaloBlocks, HaloCorners;
+        public long AquiferBlocks, AquiferMaskBlocks, AquiferUniformBlocks, AquiferVoxelBlocks, HaloBlocks, HaloCorners;
 
         /// <summary>
-        ///     Carved voxels the aquifer made water and lava, barrier rock, kept dry beside terrain air (AD-66), lava
+        ///     Carved voxels the aquifer made water and lava, barrier rock, kept dry beside terrain air, lava
         ///     made rock beside water, and the seal's rock.
         /// </summary>
         public long FloodedVoxels, AquiferLavaVoxels, BarrierVoxels, DriedVoxels, LavaSealedVoxels, SealedVoxels;
@@ -37,7 +37,6 @@ namespace Engine.Scripts.WorldGen.Density{
             AquiferBlocks += o.AquiferBlocks;
             AquiferMaskBlocks += o.AquiferMaskBlocks;
             AquiferUniformBlocks += o.AquiferUniformBlocks;
-            AquiferSkippedBlocks += o.AquiferSkippedBlocks;
             AquiferVoxelBlocks += o.AquiferVoxelBlocks;
             HaloBlocks += o.HaloBlocks;
             HaloCorners += o.HaloCorners;
@@ -51,7 +50,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public override string ToString(){
             return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}); " +
-                   $"aquifer: blocks {AquiferBlocks}, substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, skipped {AquiferSkippedBlocks}, " +
+                   $"aquifer: blocks {AquiferBlocks}, substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, " +
                    $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners; water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
                    $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}";
         }
@@ -60,7 +59,7 @@ namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     P4's caves (§10): carves cave_density ≤ 0 out of the terrain the terrain pass classified, as
     ///     <see cref="DensityChunkBuffers.Solid" /> 2 (air) and 3 (lava at y ≤ the lava level), never at y ≤ 2 and never
-    ///     water (AD-03); the aquifer (<see cref="AquiferPass" />) then decides the carved air above the lava level. Work is skipped block by block (AD-57): a first interval run of the voxel program per cell
+    ///     water; the aquifer (<see cref="AquiferPass" />) then decides the carved air above the lava level. Work is skipped block by block: a first interval run of the voxel program per cell
     ///     column (markers at their global bounds) drops the blocks no cave term can carve and names the markers each
     ///     remaining block needs; only those markers' corners are computed, in the blocks' layers; a second interval
     ///     run with the corner ranges drops more; the voxel program runs on the rest. A marker a block does not need

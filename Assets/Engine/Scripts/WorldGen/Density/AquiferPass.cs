@@ -31,25 +31,25 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         <item>
     ///             Cells of 16 × 12 × 16 with a hashed centre (x and z on the lattice), each dry, sea (water to the sea
     ///             level), flooded (water to its own level) or lava, from <see cref="GraphOutputs.PreliminarySurface" /> at
-    ///             the centre and ±16 in x and z and the aquifer noises at the centre: all lattice values (AD-77).
+    ///             the centre and ±16 in x and z and the aquifer noises at the centre: all lattice values.
     ///         </item>
     ///         <item>
-    ///             A voxel's substance: the nearest centre c1 of its block's window (2 × 4 × 2 cells, AD-75) gives air,
+    ///             A voxel's substance: the nearest centre c1 of its block's window (2 × 4 × 2 cells) gives air,
     ///             water or lava at its y; the voxel is a barrier (rock) where a cell k of another substance has its
-    ///             bisector with c1 closer than b / 4, b = 2…4 from the barrier noise: walls b / 2 = 1…2 thick (DEC-426, DEC-430).
-    ///             Both are read at the warped position (<see cref="WarpBox" />, DEC-431), so the walls bend. The
-    ///             substance is a pure function of the position (<see cref="Block" />, AD-76), so every chunk agrees on it.
+    ///             bisector with c1 closer than b / 4, b = 2…4 from the barrier noise: walls b / 2 = 1…2 thick.
+    ///             Both are read at the warped position (<see cref="WarpBox" />), so the walls bend. The
+    ///             substance is a pure function of the position (<see cref="Block" />), so every chunk agrees on it.
     ///         </item>
     ///         <item>
     ///             A carved voxel takes it: a barrier is rock; a fluid stays out of a voxel beside terrain air above the
-    ///             sea (AD-66); lava beside predicted water or the sea is rock; air whose upper or side neighbour is
+    ///             sea; lava beside predicted water or the sea is rock; air whose upper or side neighbour is
     ///             predicted fluid or terrain water is rock (the seal). "Predicted" is the neighbour's substance whether
     ///             it is carved or not, so the seal needs no neighbour's caves and is leak-free across chunk borders.
     ///         </item>
     ///         <item>
     ///             The only fact of another chunk it reads is the terrain class of the voxels just outside the chunk,
     ///             which the halo computes exactly as that chunk's terrain pass does, lazily per 4 × 8 × 4 block where
-    ///             a border voxel needs it (DEC-311).
+    ///             a border voxel needs it.
     ///         </item>
     ///     </list>
     /// </summary>
@@ -60,7 +60,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     The barrier width b (half-thickness b / 4 per side): <see cref="BarrierBase" /> + <see cref="BarrierScale" /> ·
         ///     the mean barrier noise, clamped to <see cref="BarrierMin" /> … <see cref="BarrierMax" />, so walls are 1…2
-        ///     thick (DEC-426, DEC-430).
+        ///     thick.
         /// </summary>
         public const int BarrierMin = 2, BarrierMax = 4, BarrierBase = 3, BarrierScale = 2;
 
@@ -70,12 +70,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     A flooded cell's level: <see cref="LevelStep" /> · floor(y / step) + <see cref="LevelOffset" /> + spread ·
         ///     <see cref="SpreadRange" />, snapped to multiples of <see cref="LevelSnap" /> so neighbouring pools share a
-        ///     surface more often (DEC-432).
+        ///     surface more often.
         /// </summary>
         public const int LevelStep = 40, LevelOffset = 20, SpreadRange = 10, LevelSnap = 5;
 
         /// <summary>
-        ///     The wall warp (DEC-431, DEC-433): the substance geometry (nearest centre and barrier) is read at p + warp(p),
+        ///     The wall warp: the substance geometry (nearest centre and barrier) is read at p + warp(p),
         ///     so walls bend instead of lying on the flat bisector. Two octaves of smoothed integer value noise: a bend of
         ///     up to <see cref="WarpBend" /> blocks on a lattice of <see cref="WarpSpacing" /> whose values are mostly near
         ///     the extremes, plus a wiggle of up to <see cref="WarpWiggle" /> on a lattice of <see cref="WiggleSpacing" />.
@@ -178,7 +178,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if (s != Air){
-                // AD-66: no fluid beside terrain air above the sea.
+                // No fluid beside terrain air above the sea.
                 bool dry = false;
                 for (int d = 0; d < 6 && !dry; d++){
                     int3 q = Neighbour(x, y, z, d);
@@ -438,45 +438,18 @@ namespace Engine.Scripts.WorldGen.Density{
 
             // Candidates: a cell that some other cell beats everywhere in the block is never the nearest.
             // f_nm(p) = |p − c_m|² − |p − c_n|² = 2 p · (c_n − c_m) + |c_m|² − |c_n|², linear, so its extremes are at the corners.
-            // The geometry is read at the warped p, which stays within WarpAmplitude of the block (DEC-431).
+            // The geometry is read at the warped p, which stays within WarpAmplitude of the block.
             int3 lo = new int3(x0, y0, z0) - WarpAmplitude, hi = new int3(x0 + 3, y0 + 7, z0 + 3) + WarpAmplitude;
             bool* candidate = stackalloc bool[Window];
-            int only = -1, candidates = 0;
             for (int c = 0; c < Window; c++){
-                bool cand = true, everywhere = true;
+                bool cand = true;
                 int3 cc = b.AquiferCells[cells[c]].xyz;
                 for (int o = 0; o < Window && cand; o++){
                     if (o == c) continue;
-                    int3 co = b.AquiferCells[cells[o]].xyz;
-                    int2 f = FRange(cc, co, lo, hi);
-                    if (f.y < 0) cand = false;
-                    if (f.x <= 0) everywhere = false;
+                    if (FRange(cc, b.AquiferCells[cells[o]].xyz, lo, hi).y < 0) cand = false;
                 }
 
                 candidate[c] = cand;
-                if (!cand) continue;
-                candidates++;
-                if (everywhere) only = c;
-            }
-
-            // The exact skip (AD-63): one cell nearest everywhere, and no cell of another substance closes to a barrier.
-            if (only >= 0){
-                bool clear = true;
-                int3 cn = b.AquiferCells[cells[only]].xyz;
-                for (int o = 0; o < Window && clear; o++){
-                    if (o == only || !Differs(profile, only, o)) continue;
-                    int3 co = b.AquiferCells[cells[o]].xyz;
-                    long minF = FRange(cn, co, lo, hi).x;
-                    int3 dc = co - cn;
-                    long width = Width(ref b, cells[only], cells[o]);
-                    if (4 * minF * minF <= (long)math.dot(dc, dc) * width * width) clear = false;
-                }
-
-                if (clear){
-                    counters.Caves.AquiferSkippedBlocks++;
-                    FillByY(m, profile + only * 8);
-                    return;
-                }
             }
 
             // Per voxel, at the warped position (in 1 / WarpUnit blocks).
@@ -528,13 +501,6 @@ namespace Engine.Scripts.WorldGen.Density{
             }
         }
 
-        private static bool Differs(byte* profile, int a, int c){
-            for (int ly = 0; ly < 8; ly++)
-                if (profile[a * 8 + ly] != profile[c * 8 + ly])
-                    return true;
-            return false;
-        }
-
         /// <summary>Min and max over the box lo…hi of f(p) = |p − co|² − |p − cn|².</summary>
         private static int2 FRange(int3 cn, int3 co, int3 lo, int3 hi){
             int3 g = 2 * (cn - co);
@@ -551,7 +517,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Whether the warped point lies within b / 4 of the bisector of two centres <paramref name="dc" /> apart:
-        ///     4 f² ≤ |dc|² · b², f = <see cref="WarpedD2" /> of the other centre − that of the nearest (DEC-426, DEC-430).
+        ///     4 f² ≤ |dc|² · b², f = <see cref="WarpedD2" /> of the other centre − that of the nearest.
         /// </summary>
         public static bool IsBarrier(long f, int3 dc, long width){
             const long unit2 = (long)WarpUnit * WarpUnit;
@@ -560,7 +526,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The warp at the 8 corners of a 4 × 8 × 4 block, in 1 / <see cref="WarpUnit" /> blocks, and its trilinear
-        ///     value at a voxel of the block (DEC-431). Corners are shared with the neighbour blocks, so the warp is
+        ///     value at a voxel of the block. Corners are shared with the neighbour blocks, so the warp is
         ///     continuous.
         /// </summary>
         public struct WarpBox{
@@ -587,7 +553,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The warp at a block corner (x, z multiples of 4, y of 8), in 1 / <see cref="WarpUnit" /> blocks: the bend
-        ///     octave plus the wiggle octave (DEC-433).
+        ///     octave plus the wiggle octave.
         /// </summary>
         public static int3 Corner(int3 p, uint seed){
             return Octave(p, WarpSpacing, seed ^ 0x5F3759DFu, WarpBend, true) + Octave(p, WiggleSpacing, seed ^ 0x2545F491u, WarpWiggle, false);
@@ -633,7 +599,7 @@ namespace Engine.Scripts.WorldGen.Density{
             return (int)(q * b > a ? q - 1 : q);
         }
 
-        /// <summary>The barrier width b between cells a and c (symmetric): base + scale · their mean barrier noise, clamped (DEC-426, DEC-430).</summary>
+        /// <summary>The barrier width b between cells a and c (symmetric): base + scale · their mean barrier noise, clamped.</summary>
         private static int Width(ref DensityChunkBuffers b, int a, int c){
             float noise = 0.5f * (b.AquiferBarrierNoise[a] + b.AquiferBarrierNoise[c]);
             return math.clamp((int)math.round(BarrierBase + BarrierScale * noise), BarrierMin, BarrierMax);
@@ -686,8 +652,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     A flooded cell holds lava when its level lies below <see cref="CaveConfig.AquiferWaterMinLevel" /> (no water
-        ///     aquifers down there, DEC-428), or at most <see cref="CaveConfig.AquiferLavaMaxLevel" /> with |lava noise| above
-        ///     the threshold (DEC-336).
+        ///     aquifers down there), or at most <see cref="CaveConfig.AquiferLavaMaxLevel" /> with |lava noise| above
+        ///     the threshold.
         /// </summary>
         public static bool IsLava(in CaveConfig caves, int level, float lavaNoise){
             return level < caves.AquiferWaterMinLevel || level <= caves.AquiferLavaMaxLevel && math.abs(lavaNoise) > caves.AquiferLavaThreshold;

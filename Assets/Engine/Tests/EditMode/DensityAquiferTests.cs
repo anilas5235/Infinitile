@@ -15,10 +15,10 @@ using UnityEditor;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The aquifers and the seal of WorldGen v2 (§10.8, V6a2 step 3) on the shipped graph and settings: every carved voxel
-    ///     gets the class a brute-force reference gives (the window of 2 × 4 × 2 cells, the barrier, AD-66, the lava rule
+    ///     gets the class a brute-force reference gives (the window of 2 × 4 × 2 cells, the barrier, the dry rule beside terrain air, the lava rule
     ///     and the seal, with the neighbour chunks' terrain for the halo), so the fast paths and the halo are exact; no
     ///     fluid leaks into carved air or terrain air, inside a chunk or across its seams; and a report of the flooded
-    ///     shares per height band (DEC-336).
+    ///     shares per height band.
     /// </summary>
     public class DensityAquiferTests{
         private const int Height = DensityLayout.Height;
@@ -123,7 +123,7 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(classes[CavePass.Flooded], 0, "the chunks hold flooded caves");
             Assert.Greater(classes[1], 0, "barriers and the seal turn carved air into rock");
             Assert.Greater(counters.AquiferVoxelBlocks, 0, "some blocks need the per-voxel substance");
-            Assert.Greater(counters.AquiferUniformBlocks + counters.AquiferSkippedBlocks, 0, "some blocks take a fast path");
+            Assert.Greater(counters.AquiferUniformBlocks, 0, "some blocks take the uniform fast path");
             Assert.Greater(counters.HaloBlocks, 0, "border voxels read the halo");
         }
 
@@ -215,7 +215,7 @@ namespace Engine.Tests.EditMode{
                 for (int dk = 0; dk < 2; dk++)
                 for (int di = 0; di < 2; di++)
                     cells.Add(CellAt(i0 + di, j0 + dj, k0 + dk));
-                // DEC-431: the geometry at the warped position (exact integers, 1 / 64 block).
+                // The geometry at the warped position (exact integers, 1 / 64 block).
                 int3 warp = AquiferPass.WarpBox.Of(new int3(_origin.x + x0, y0, _origin.y + z0), _seed).At(x - x0, y - y0, z - z0);
                 int best = 0;
                 long bestD = long.MaxValue;
@@ -376,8 +376,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The aquifer per 32-block height band over <c>Temp/aquifer-report.size</c>² chunks (default 12²) around the
         ///     origin, seed 1337: carved voxels above the lava level and the shares the aquifer makes water, lava and rock
-        ///     (barrier, seal, AD-66), written to <c>Temp/aquifer-report.txt</c> (Q2 of step 3, DEC-336). Below the table it
-        ///     lists review spots (DEC-339): the chunks with the most aquifer water, barrier walls, caves under the sea and
+        ///     (barrier, seal, the dry rule beside terrain air), written to <c>Temp/aquifer-report.txt</c>. Below the table it
+        ///     lists review spots: the chunks with the most aquifer water, barrier walls, caves under the sea and
         ///     aquifer lava, each with a standing spot in carved air beside that feature.
         /// </summary>
         [Test]

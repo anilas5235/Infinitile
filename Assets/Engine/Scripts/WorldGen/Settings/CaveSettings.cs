@@ -212,23 +212,23 @@ namespace Engine.Scripts.WorldGen.Settings{
                  "Needs the graph's aquifer outputs.")]
         public bool Aquifers = true;
 
-        [Tooltip("An aquifer cell deeper than 8 under its surface floods when its floodedness noise (−1…1) lies above this (DEC-336; 0.56 since DEC-432).")]
+        [Tooltip("An aquifer cell deeper than 8 under its surface floods when its floodedness noise (−1…1) lies above this.")]
         [Range(-1f, 1f)]
         public float AquiferFloodThreshold = .56f;
 
         [Tooltip("A cell is a sea cell (water up to the sea level) when one of its 5 surface samples lies under the sea and the cell's " +
-                 "top lies at most this many blocks under that sample (DEC-335); −1 turns sea cells off.")]
+                 "top lies at most this many blocks under that sample; −1 turns sea cells off.")]
         [Range(-1, 64)]
         public int AquiferSeaReach = 12;
 
         [Tooltip("A flooded cell with its level at or below this y holds lava instead of water when |lava noise| exceeds the threshold.")]
         public int AquiferLavaMaxLevel = 54;
 
-        [Tooltip("|Lava noise| above which a deep flooded cell holds lava (DEC-336).")]
+        [Tooltip("|Lava noise| above which a deep flooded cell holds lava.")]
         [Range(0f, 1f)]
         public float AquiferLavaThreshold = .3f;
 
-        [Tooltip("A flooded cell with its level below this y always holds lava: no water aquifers down there (DEC-428).")]
+        [Tooltip("A flooded cell with its level below this y always holds lava: no water aquifers down there.")]
         public int AquiferWaterMinLevel = 30;
 
         [Header("Ores")]

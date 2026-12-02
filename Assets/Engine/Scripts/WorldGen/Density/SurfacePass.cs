@@ -133,7 +133,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     int top = yy;
                     while (yy >= 0 && solid[yy] == 1) yy--;
                     int bottom = yy + 1;
-                    // Carved air, lava or aquifer water above: a cave floor (flooded floors too, DEC-338).
+                    // Carved air, lava or aquifer water above: a cave floor (flooded floors too).
                     bool underCave = top + 1 < H && solid[top + 1] >= 2;
                     int waterDepth = underCave ? 0 : math.max(0, math.min(waterLevel, nextSolidAbove) - (top + 1));
                     Voxel v = new(){ RunTop = top, Sky = sky, WaterDepth = waterDepth };

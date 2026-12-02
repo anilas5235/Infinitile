@@ -158,7 +158,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes (W2-FLD-02), nothing is
-        ///     carved at y ≤ 2 (W2-CAV-01), every carved voxel at y ≤ LavaLevel (10, DEC-288) is lava, lava above it only in an
+        ///     carved at y ≤ 2 (W2-CAV-01), every carved voxel at y ≤ LavaLevel (10) is lava, lava above it only in an
         ///     aquifer (§10.8) and carved voxels above it air or the aquifer's water, so no pocket remains (W2-FLD-03), y 0 is
         ///     bedrock (W2-CAV-06), and the chunks hold caves and lava.
         /// </summary>
@@ -461,8 +461,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     No lava voxel has water on one of its six sides inside a chunk: that water is obsidian, the lava stays (section 10.4).
         ///     A copy whose aquifers flood every cell that is not dry (threshold −1) floods caves down to the lava floor and
-        ///     holds lava aquifers next to water ones, so the obsidian path and the aquifer's lava-to-rock rule (DEC-336) are checked.
-        ///     It also allows water at every level (the shipped settings keep water aquifers above level 30, DEC-428).
+        ///     holds lava aquifers next to water ones, so the obsidian path and the aquifer's lava-to-rock rule are checked.
+        ///     It also allows water at every level (the shipped settings keep water aquifers above level 30).
         /// </summary>
         [Test]
         public void Lava_NeverTouchesWater(){
@@ -503,7 +503,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The chunk seams, which the in-chunk passes cannot see (PR #95 review): across the +x and +z border of every
         ///     fixture chunk, no lava voxel has water or air beside it in the other chunk. The lava floor lies at y ≤ LavaLevel
-        ///     and the aquifer decides only above it, so water meets it inside one column (AD-56); aquifer lava keeps rock
+        ///     and the aquifer decides only above it, so water meets it inside one column; aquifer lava keeps rock
         ///     beside water and air through its predicted neighbours (§10.8); a geode hollow on a chunk
         ///     edge at or below the lava level stays crystal (AD-58).
         /// </summary>

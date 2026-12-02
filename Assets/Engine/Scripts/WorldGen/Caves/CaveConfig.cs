@@ -112,7 +112,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int AquiferLavaMaxLevel;
         public float AquiferLavaThreshold;
 
-        /// <summary>Flooded cells with a level below this hold lava, never water (DEC-428).</summary>
+        /// <summary>Flooded cells with a level below this hold lava, never water.</summary>
         public int AquiferWaterMinLevel;
 
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
