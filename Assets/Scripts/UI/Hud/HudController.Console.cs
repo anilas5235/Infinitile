@@ -13,7 +13,8 @@ namespace UI{
     ///     the completion inline, as grey text after what is typed, a one-line hint under it (the usage of the command
     ///     being typed, the parameter being typed marked, and what the command does), and the output above it. Tab, or
     ///     Right at the end of the line, puts the grey text in (Tab again: the next item), Up and Down step through the
-    ///     entered lines, Enter runs the line and closes the console unless the command failed, Menu (Esc) closes it. Keys typed into the line never
+    ///     entered lines, the mouse wheel and Page Up and Page Down scroll the output, Enter runs the line and closes the
+    ///     console unless the command failed, Menu (Esc) closes it. Keys typed into the line never
     ///     trigger game actions. Closed, the newest output lines stay for a few seconds and fade out. The commands come
     ///     from <see cref="CommandRegistry.Default" />.
     /// </summary>
@@ -21,17 +22,23 @@ namespace UI{
         /// <summary>Output lines shown above the input line.</summary>
         private const int ConsoleShownLines = 10;
 
+        /// <summary>Output lines one step of the mouse wheel scrolls.</summary>
+        private const int ConsoleWheelLines = 3;
+
         /// <summary>Seconds a closed console keeps a new line fully shown, and when it is gone.</summary>
         private const float ConsoleFadeStart = 7f, ConsoleFadeEnd = 8f;
 
         private readonly List<Label> _conLines = new();
-        private VisualElement _con, _conBar, _conGhost, _conHint, _conLog, _conUsage;
+        private VisualElement _con, _conBar, _conGhost, _conHint, _conLog, _conThumb, _conTrack, _conUsage;
         private Label _conAbout, _conCount, _conGhostRest, _conGhostTyped;
         private CommandConsole _console;
         private InputAction _consoleAction;
         private bool _consoleOpen, _conFading, _slashTyped;
         private TextField _conField;
         private int _conFocusFrame = -1;
+
+        /// <summary>Output lines the open console is scrolled up from the newest.</summary>
+        private int _conScroll;
         private Keyboard _conKeyboard;
 
         // ── Build ────────────────────────────────────────────────────────────
@@ -64,6 +71,14 @@ namespace UI{
                 _conLog.Add(line);
                 _conLines.Add(line);
             }
+
+            // where the shown lines are among all lines, beside the log while there are more than fit
+            _conTrack = new VisualElement{ name = "con-track", pickingMode = PickingMode.Ignore };
+            _conTrack.AddToClassList("con__track");
+            _conThumb = new VisualElement{ name = "con-thumb", pickingMode = PickingMode.Ignore };
+            _conThumb.AddToClassList("con__thumb");
+            _conTrack.Add(_conThumb);
+            _conLog.Add(_conTrack);
 
             _conField.RegisterValueChangedCallback(OnConsoleChanged);
             _conField.RegisterCallback<KeyDownEvent>(OnConsoleKeyDown, TrickleDown.TrickleDown);
@@ -140,6 +155,7 @@ namespace UI{
         private void ShowConsole(bool open, string text){
             if (_con == null || open == _consoleOpen) return;
             _consoleOpen = open;
+            _conScroll = 0;
             SetPlayerInput(!open);
             Show(_conBar, open);
             if (open){
@@ -169,7 +185,7 @@ namespace UI{
             UpdateLayers();
         }
 
-        /// <summary>The focus a frame after opening, and the fading lines of the closed console.</summary>
+        /// <summary>The focus a frame after opening, the fading lines of the closed console, and the wheel of the open one.</summary>
         private void UpdateConsole(){
             if (_con == null) return;
             if (_consoleOpen && _conFocusFrame >= 0 && Time.frameCount >= _conFocusFrame){
@@ -179,6 +195,17 @@ namespace UI{
             }
 
             if (!_consoleOpen && _conFading) RefreshConsoleLog();
+            if (_consoleOpen && Mouse.current != null){
+                float wheel = Mouse.current.scroll.ReadValue().y;
+                if (wheel != 0f) ScrollConsole(wheel > 0f ? ConsoleWheelLines : -ConsoleWheelLines);
+            }
+        }
+
+        /// <summary>Scrolls the open console's output up (positive) or down by a number of lines (also by message, for tests).</summary>
+        private void ScrollConsole(int lines){
+            if (!_consoleOpen) return;
+            _conScroll += lines;
+            RefreshConsoleLog();
         }
 
         /// <summary>A click beside the line takes the focus away; it comes back a frame later.</summary>
@@ -208,6 +235,12 @@ namespace UI{
                 case KeyCode.DownArrow:
                     SetConsoleText(_console.HistoryNext(_conField.value));
                     break;
+                case KeyCode.PageUp:
+                    ScrollConsole(ConsoleShownLines - 1);
+                    break;
+                case KeyCode.PageDown:
+                    ScrollConsole(1 - ConsoleShownLines);
+                    break;
                 case KeyCode.RightArrow:
                     // at the end of the line Right takes the grey text, elsewhere it moves the caret
                     if (_conGhostRest.text.Length == 0 || _conField.cursorIndex < _conField.value.Length) return;
@@ -232,6 +265,7 @@ namespace UI{
         /// </summary>
         private void SubmitConsole(string text){
             if (!_consoleOpen) return;
+            _conScroll = 0;
             if (_console.Submit(text)){
                 SetConsole(false);
                 return;
@@ -354,13 +388,23 @@ namespace UI{
         }
 
         /// <summary>
-        ///     The newest lines, oldest on top. Open: all of them. Closed: the lines younger than
-        ///     <see cref="ConsoleFadeEnd" /> seconds, fading out after <see cref="ConsoleFadeStart" />.
+        ///     The newest lines, oldest on top. Open: all of them, or older ones while scrolled up, with the track
+        ///     beside them. Closed: the lines younger than <see cref="ConsoleFadeEnd" /> seconds, fading out after
+        ///     <see cref="ConsoleFadeStart" />.
         /// </summary>
         private void RefreshConsoleLog(){
             if (_conLog == null) return;
             IReadOnlyList<ConsoleLine> lines = _console.Lines;
-            int first = Mathf.Max(0, lines.Count - ConsoleShownLines);
+            if (!_consoleOpen) _conScroll = 0;
+            _conScroll = Mathf.Clamp(_conScroll, 0, Mathf.Max(0, lines.Count - ConsoleShownLines));
+            int first = Mathf.Max(0, lines.Count - ConsoleShownLines - _conScroll);
+            bool track = _consoleOpen && lines.Count > ConsoleShownLines;
+            Show(_conTrack, track);
+            if (track){
+                _conThumb.style.top = Length.Percent(100f * first / lines.Count);
+                _conThumb.style.height = Length.Percent(100f * ConsoleShownLines / lines.Count);
+            }
+
             float now = Time.unscaledTime;
             _conFading = false;
             for (int i = 0; i < _conLines.Count; i++){

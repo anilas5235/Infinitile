@@ -36,7 +36,7 @@ namespace Engine.Scripts.Commands{
     /// </summary>
     public sealed class CommandConsole{
         /// <summary>Lines of output kept; older ones are dropped.</summary>
-        public const int MaxLines = 100;
+        public const int MaxLines = 200;
 
         /// <summary>Entered lines kept for the history.</summary>
         public const int MaxHistory = 50;

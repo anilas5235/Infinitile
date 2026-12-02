@@ -1295,8 +1295,8 @@
 
 /* ── Command console (T, /) ──────────────────────────────────────────────
    Bottom left, above the hotbar: output lines, then the input line, a chunky block like the menu buttons, with the
-   completion as grey text after what is typed, then a small one-line hint for the command being typed. Closed, only
-   the newest lines show and fade out. */
+   completion as grey text after what is typed, then a small one-line hint for the command being typed. Open, a slim
+   track left of the lines shows where they are among all lines. Closed, only the newest lines show and fade out. */
 
 .con {
     position: absolute;
@@ -1308,6 +1308,25 @@
 
 .con__log {
     align-items: flex-start;
+}
+
+.con__track {
+    position: absolute;
+    left: -10px;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    border-radius: 2px;
+    background-color: rgba(14, 17, 22, 0.55);
+    display: none;
+}
+
+.con__thumb {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-radius: 2px;
+    background-color: rgb(242, 179, 61);
 }
 
 .con__line {

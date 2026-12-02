@@ -458,6 +458,25 @@ namespace Engine.Tests.PlayMode{
             Assert.AreEqual(DisplayStyle.Flex, hud.Q("crosshair").resolvedStyle.display, "crosshair back");
             Assert.AreEqual("y 999 is outside the world (0 to 511).", LastShownLine(hud).text,
                 "the newest lines stay a while after closing");
+
+            // help prints more lines than fit; the open console scrolls back through them and down again
+            VisualElement track = hud.Q("con-track");
+            document.gameObject.SendMessage("SetConsole", true);
+            try{
+                document.gameObject.SendMessage("SubmitConsole", "help");
+                document.gameObject.SendMessage("SetConsole", true);
+                string newest = LastShownLine(hud).text;
+                Assert.AreEqual(DisplayStyle.Flex, track.style.display.value, "the track shows there is more");
+                document.gameObject.SendMessage("ScrollConsole", 3);
+                Assert.AreNotEqual(newest, LastShownLine(hud).text, "scrolled up to older lines");
+                document.gameObject.SendMessage("ScrollConsole", -1000);
+                Assert.AreEqual(newest, LastShownLine(hud).text, "back down at the newest line");
+            }
+            finally{
+                document.gameObject.SendMessage("SetConsole", false);
+            }
+
+            Assert.AreEqual(DisplayStyle.None, track.style.display.value, "no track while closed");
             Assert.IsEmpty(_problems, "warnings or errors while the console ran");
         }
 
@@ -534,8 +553,8 @@ namespace Engine.Tests.PlayMode{
         private static Label LastShownLine(VisualElement hud){
             Label last = null;
             foreach (VisualElement child in hud.Q("con-log").Children())
-                if (child.style.display == DisplayStyle.Flex) // set at once, the resolved style a frame later
-                    last = (Label)child;
+                if (child is Label label && child.style.display == DisplayStyle.Flex) // set at once, resolved a frame later
+                    last = label;
             Assert.IsNotNull(last, "a console line is shown");
             return last;
         }
