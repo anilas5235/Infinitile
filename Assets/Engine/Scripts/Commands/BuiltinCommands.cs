@@ -91,7 +91,7 @@ namespace Engine.Scripts.Commands{
             string name = VoxelEdits.Name(world, id);
             if (known && old == id) return CommandResult.Ok($"{name} is already at {at}.");
             if (!world.SetVoxel(id, cell)) return CommandResult.Fail($"Could not set the voxel at {at}.");
-            if (known) context.Console?.Undo.Record("setvoxel", new[]{ new VoxelWrite(cell, old) });
+            if (known) context.Console?.Undo.Record("setvoxel", new[]{ new VoxelRun(cell, 1, old) });
             return CommandResult.Ok($"Set {name} at {at}.");
         }
     }

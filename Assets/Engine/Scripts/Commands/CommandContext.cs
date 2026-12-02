@@ -13,6 +13,93 @@ namespace Engine.Scripts.Commands{
         }
     }
 
+    /// <summary>
+    ///     A run of one voxel in one column: <see cref="Height" /> cells from <see cref="Bottom" /> upwards. Big edits
+    ///     read and write whole runs, since a column is one range of a chunk's stored voxels.
+    /// </summary>
+    public readonly struct VoxelRun{
+        public readonly Vector3Int Bottom;
+        public readonly int Height;
+        public readonly ushort Id;
+
+        public VoxelRun(Vector3Int bottom, int height, ushort id){
+            Bottom = bottom;
+            Height = height;
+            Id = id;
+        }
+
+        /// <summary>Y of its highest cell.</summary>
+        public int Top => Bottom.y + Height - 1;
+    }
+
+    /// <summary>
+    ///     <see cref="ICommandWorld.ReadColumn" /> and <see cref="ICommandWorld.WriteColumns" /> cell by cell, for worlds
+    ///     that keep no runs (test worlds), and joining cells into runs.
+    /// </summary>
+    public static class VoxelRuns{
+        /// <summary>Adds a cell to <paramref name="runs" />, joined to the last run when it lies just above or below it.</summary>
+        public static void Add(List<VoxelRun> runs, Vector3Int cell, ushort id){
+            if (runs.Count > 0){
+                VoxelRun last = runs[^1];
+                if (last.Id == id && last.Bottom.x == cell.x && last.Bottom.z == cell.z){
+                    if (cell.y == last.Top + 1){
+                        runs[^1] = new VoxelRun(last.Bottom, last.Height + 1, id);
+                        return;
+                    }
+
+                    if (cell.y == last.Bottom.y - 1){
+                        runs[^1] = new VoxelRun(cell, last.Height + 1, id);
+                        return;
+                    }
+                }
+            }
+
+            runs.Add(new VoxelRun(cell, 1, id));
+        }
+
+        /// <summary><see cref="ICommandWorld.ReadColumn" /> with <see cref="ICommandWorld.TryGetVoxel" />.</summary>
+        public static bool ReadCells(ICommandWorld world, Vector3Int bottom, int height, List<VoxelRun> into){
+            int count = into.Count;
+            for (int y = 0; y < height; y++){
+                Vector3Int cell = bottom + new Vector3Int(0, y, 0);
+                if (world.TryGetVoxel(cell, out ushort id)){
+                    Add(into, cell, id);
+                    continue;
+                }
+
+                into.RemoveRange(count, into.Count - count);
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     <see cref="ICommandWorld.WriteColumns" /> with <see cref="ICommandWorld.TryGetVoxel" />: every cell that
+        ///     holds another voxel is handed to <paramref name="set" />.
+        /// </summary>
+        public static int WriteCells(ICommandWorld world, IReadOnlyList<VoxelRun> runs, List<VoxelRun> changed, out int missed,
+            System.Action<Vector3Int, ushort> set){
+            int count = 0;
+            missed = 0;
+            foreach (VoxelRun run in runs)
+                for (int y = 0; y < run.Height; y++){
+                    Vector3Int cell = run.Bottom + new Vector3Int(0, y, 0);
+                    if (!world.TryGetVoxel(cell, out ushort old)){
+                        missed++;
+                        continue;
+                    }
+
+                    if (old == run.Id) continue;
+                    Add(changed, cell, old);
+                    set(cell, run.Id);
+                    count++;
+                }
+
+            return count;
+        }
+    }
+
     /// <summary>The world as commands see it: voxel names, and reading and setting voxels.</summary>
     public interface ICommandWorld{
         /// <summary>The base voxels by full id (package:Name), for parsing and completion.</summary>
@@ -41,13 +128,21 @@ namespace Engine.Scripts.Commands{
         int SetVoxels(IReadOnlyList<VoxelWrite> writes);
 
         /// <summary>
-        ///     Writes voxels for an edit that runs over several frames: nothing is remeshed or lit again until
-        ///     <see cref="RefreshVoxels" />. Cells whose chunk is not loaded are skipped; returns the number of cells that
-        ///     changed.
+        ///     Reads <paramref name="height" /> cells of one column from <paramref name="bottom" /> upwards into
+        ///     <paramref name="into" /> as runs, lowest first; false, adding nothing, when its chunk is not loaded or the
+        ///     cells leave the world.
         /// </summary>
-        int WriteVoxels(IReadOnlyList<VoxelWrite> writes);
+        bool ReadColumn(Vector3Int bottom, int height, List<VoxelRun> into);
 
-        /// <summary>After <see cref="WriteVoxels" />: remeshes and lights again the loaded chunks of the box.</summary>
+        /// <summary>
+        ///     Writes column runs for an edit that runs over several frames: nothing is remeshed or lit again until
+        ///     <see cref="RefreshVoxels" />. The parts of the runs that held another voxel go to
+        ///     <paramref name="changed" /> with the voxel they held; cells whose chunk is not loaded are skipped and
+        ///     counted in <paramref name="missed" />. Returns the number of cells that changed.
+        /// </summary>
+        int WriteColumns(IReadOnlyList<VoxelRun> runs, List<VoxelRun> changed, out int missed);
+
+        /// <summary>After <see cref="WriteColumns" />: remeshes and lights again the loaded chunks of the box.</summary>
         void RefreshVoxels(Vector3Int min, Vector3Int max);
     }
 

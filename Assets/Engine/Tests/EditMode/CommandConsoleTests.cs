@@ -524,8 +524,12 @@ namespace Engine.Tests.EditMode{
                 return set;
             }
 
-            public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
-                return SetVoxels(writes);
+            public bool ReadColumn(Vector3Int bottom, int height, List<VoxelRun> into){
+                return VoxelRuns.ReadCells(this, bottom, height, into);
+            }
+
+            public int WriteColumns(IReadOnlyList<VoxelRun> runs, List<VoxelRun> changed, out int missed){
+                return VoxelRuns.WriteCells(this, runs, changed, out missed, (cell, id) => Set[cell] = id);
             }
 
             public void RefreshVoxels(Vector3Int min, Vector3Int max){ }
@@ -554,7 +558,12 @@ namespace Engine.Tests.EditMode{
                 return 0;
             }
 
-            public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
+            public bool ReadColumn(Vector3Int bottom, int height, List<VoxelRun> into){
+                return false;
+            }
+
+            public int WriteColumns(IReadOnlyList<VoxelRun> runs, List<VoxelRun> changed, out int missed){
+                missed = 0;
                 return 0;
             }
 

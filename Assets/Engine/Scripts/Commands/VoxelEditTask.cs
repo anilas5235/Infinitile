@@ -5,69 +5,68 @@ using UnityEngine;
 
 namespace Engine.Scripts.Commands{
     /// <summary>
-    ///     The voxel edit of a command (fill, replace, clone, undo), given as steps: a write, or null for a step that
-    ///     writes nothing (a cell that was only read), so that reading counts as work too. An edit of at most
-    ///     <see cref="ImmediateSteps" /> steps runs at once with <see cref="ICommandWorld.SetVoxels" />. A bigger one
-    ///     is handed to the console (<see cref="CommandConsole.Tick" />) and written over several frames, about
-    ///     <see cref="FrameBudgetMs" /> each, with <see cref="ICommandWorld.WriteVoxels" />: nothing is remeshed or
-    ///     lit again on the way, and the box it changed is refreshed once at the end.
+    ///     The voxel edit of a command (fill, replace, clone, undo), given as steps: a run of one voxel in a column to
+    ///     write, or null where the command is done with a column (it may have read it and written nothing), which
+    ///     counts the progress. An edit of at most <see cref="ImmediateCells" /> cells runs at once, cell by cell, with
+    ///     <see cref="ICommandWorld.SetVoxels" />. A bigger one is handed to the console (<see cref="CommandConsole.Tick" />)
+    ///     without taking a step first, and written over the next frames, about <see cref="FrameBudgetMs" /> each, in
+    ///     whole runs with <see cref="ICommandWorld.WriteColumns" />: nothing is remeshed or lit again on the way, and the
+    ///     box it changed is refreshed once at the end.
     /// </summary>
     public sealed class VoxelEditTask{
-        /// <summary>Steps an edit may have and still run at once.</summary>
-        public const int ImmediateSteps = 32768;
+        /// <summary>Cells an edit may have and still run at once.</summary>
+        public const int ImmediateCells = 32768;
 
         /// <summary>Time a running edit takes per frame.</summary>
         public const double FrameBudgetMs = 1.0;
 
         /// <summary>Steps between two looks at the clock.</summary>
-        private const int Batch = 512;
+        private const int Batch = 32;
 
-        private readonly List<VoxelWrite> _batch = new(Batch);
-        private readonly List<VoxelWrite> _before = new();
-        private readonly List<VoxelWrite> _changed = new(Batch);
+        private readonly List<VoxelRun> _batch = new(Batch);
+        private readonly List<VoxelRun> _before = new();
+        private readonly long _cells;
+        private readonly List<VoxelRun> _changed = new();
         private readonly CommandContext _context;
         private readonly Func<VoxelEditTask, string> _result;
-        private readonly IEnumerator<VoxelWrite?> _steps;
+        private readonly IEnumerator<VoxelRun?> _steps;
         private readonly bool _undoable;
         private bool _any;
         private Vector3Int _min, _max;
 
-        /// <summary>Writes read by <see cref="TryRunAtOnce" /> that are still to be written; null when none are left.</summary>
-        private List<VoxelWrite> _pending;
-
-        private int _pendingAt;
-
         /// <param name="context">The world it writes to and the console that keeps the undo step.</param>
         /// <param name="label">What undo calls it, e.g. "fill".</param>
-        /// <param name="steps">The writes in order; null for a step without one.</param>
-        /// <param name="total">The number of steps, for the progress.</param>
+        /// <param name="steps">The runs to write in order; null where a column is done.</param>
+        /// <param name="cells">The most cells the runs hold; decides whether it runs at once.</param>
+        /// <param name="columns">The number of nulls in the steps, for the progress.</param>
         /// <param name="undoable">Keeps what the cells held as an undo step (not for undo itself).</param>
         /// <param name="result">The line printed when it is done.</param>
-        public VoxelEditTask(CommandContext context, string label, IEnumerable<VoxelWrite?> steps, long total, bool undoable,
-            Func<VoxelEditTask, string> result){
+        public VoxelEditTask(CommandContext context, string label, IEnumerable<VoxelRun?> steps, long cells, long columns,
+            bool undoable, Func<VoxelEditTask, string> result){
             _context = context;
             Label = label;
             _steps = steps.GetEnumerator();
-            Total = total;
+            _cells = cells;
+            Total = columns;
             _undoable = undoable;
             _result = result;
         }
 
         public string Label{ get; }
 
-        /// <summary>Steps it has (an estimate for the progress).</summary>
+        /// <summary>Columns it has (an estimate for the progress).</summary>
         public long Total{ get; }
 
-        /// <summary>Steps taken so far.</summary>
+        /// <summary>Columns done so far.</summary>
         public long Steps{ get; private set; }
 
-        /// <summary>Writes it had so far, whether they changed a cell or not.</summary>
+        /// <summary>Cells it wrote so far, whether that changed them or not.</summary>
         public int Writes{ get; private set; }
 
         /// <summary>Cells whose voxel changed.</summary>
         public int Set{ get; private set; }
 
-        /// <summary>Writes skipped because their chunk was not loaded (e.g. it was unloaded while the edit ran).</summary>
+        /// <summary>Cells skipped because their chunk was not loaded (e.g. it was unloaded while the edit ran).</summary>
         public int Missed{ get; private set; }
 
         /// <summary>True once every step is written; <see cref="Result" /> says what it did.</summary>
@@ -83,27 +82,16 @@ namespace Engine.Scripts.Commands{
         public string Result => _result(this);
 
         /// <summary>
-        ///     Runs the edit at once when it has at most <see cref="ImmediateSteps" /> steps and returns true. Otherwise
-        ///     it returns false having written nothing, and <see cref="Step" /> writes the steps read so far and the rest.
+        ///     Runs the edit at once when it has at most <see cref="ImmediateCells" /> cells and returns true. Otherwise
+        ///     it returns false having done nothing, and <see cref="Step" /> runs it.
         /// </summary>
         public bool TryRunAtOnce(){
-            List<VoxelWrite> writes = new();
-            bool more = true;
-            while (Steps < ImmediateSteps && (more = _steps.MoveNext())){
-                Steps++;
-                if (_steps.Current is{ } write) writes.Add(write);
-            }
-
-            if (more && _steps.MoveNext()){
-                Steps++;
-                if (_steps.Current is{ } write) writes.Add(write);
-                // the writes read so far are written by the next steps, not in this frame
+            if (_cells > ImmediateCells){
                 Staged = true;
-                _pending = writes;
                 return false;
             }
 
-            RunAtOnce(writes);
+            RunAtOnce();
             Done = true;
             return true;
         }
@@ -130,25 +118,31 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>Takes up to a batch of steps; false when there are no more.</summary>
         private bool Read(){
-            if (_pending != null){
-                int count = Math.Min(Batch, _pending.Count - _pendingAt);
-                for (int i = 0; i < count; i++) _batch.Add(_pending[_pendingAt + i]);
-                _pendingAt += count;
-                if (_pendingAt == _pending.Count) _pending = null;
-                return true;
-            }
-
             for (int i = 0; i < Batch; i++){
                 if (!_steps.MoveNext()) return false;
-                Steps++;
-                if (_steps.Current is{ } write) _batch.Add(write);
+                if (_steps.Current is{ } run) _batch.Add(run);
+                else Steps++;
             }
 
             return true;
         }
 
-        /// <summary>The edit as the commands always ran it: one <see cref="ICommandWorld.SetVoxels" />.</summary>
-        private void RunAtOnce(List<VoxelWrite> writes){
+        /// <summary>
+        ///     The edit as the commands always ran it: one <see cref="ICommandWorld.SetVoxels" /> of the cells, each run
+        ///     from the top down (inside a chunk that joins each cell to the run above it instead of splitting runs).
+        /// </summary>
+        private void RunAtOnce(){
+            List<VoxelWrite> writes = new();
+            while (_steps.MoveNext()){
+                if (_steps.Current is not{ } run){
+                    Steps++;
+                    continue;
+                }
+
+                for (int y = run.Top; y >= run.Bottom.y; y--)
+                    writes.Add(new VoxelWrite(new Vector3Int(run.Bottom.x, y, run.Bottom.z), run.Id));
+            }
+
             ICommandWorld world = _context.World;
             Writes = writes.Count;
             if (!_undoable){
@@ -159,31 +153,7 @@ namespace Engine.Scripts.Commands{
                 return;
             }
 
-            Collect(writes);
-            if (_changed.Count == 0) return;
-            Set = world.SetVoxels(_changed);
-            _context.Console?.Undo.Record(Label, _before);
-        }
-
-        /// <summary>Writes the batch, without remeshing or light.</summary>
-        private void Flush(){
-            if (_batch.Count == 0) return;
-            Writes += _batch.Count;
-            Collect(_batch);
-            _batch.Clear();
-            if (_changed.Count == 0) return;
-            Set += _context.World.WriteVoxels(_changed);
-            foreach (VoxelWrite write in _changed){
-                _min = _any ? Vector3Int.Min(_min, write.Position) : write.Position;
-                _max = _any ? Vector3Int.Max(_max, write.Position) : write.Position;
-                _any = true;
-            }
-        }
-
-        /// <summary>The writes that change their cell into <see cref="_changed" />, and what they held into the undo step.</summary>
-        private void Collect(List<VoxelWrite> writes){
-            ICommandWorld world = _context.World;
-            _changed.Clear();
+            List<VoxelWrite> changed = new(writes.Count);
             foreach (VoxelWrite write in writes){
                 if (!world.TryGetVoxel(write.Position, out ushort old)){
                     Missed++;
@@ -191,9 +161,33 @@ namespace Engine.Scripts.Commands{
                 }
 
                 if (old == write.Id) continue;
-                _changed.Add(write);
-                if (_undoable) _before.Add(new VoxelWrite(write.Position, old));
+                changed.Add(write);
+                VoxelRuns.Add(_before, write.Position, old);
             }
+
+            if (changed.Count == 0) return;
+            Set = world.SetVoxels(changed);
+            _context.Console?.Undo.Record(Label, _before);
+        }
+
+        /// <summary>Writes the batch, without remeshing or light; what it changed goes into the undo step.</summary>
+        private void Flush(){
+            if (_batch.Count == 0) return;
+            foreach (VoxelRun run in _batch) Writes += run.Height;
+            List<VoxelRun> changed = _undoable ? _before : _changed;
+            int from = changed.Count;
+            Set += _context.World.WriteColumns(_batch, changed, out int missed);
+            Missed += missed;
+            _batch.Clear();
+            for (int i = from; i < changed.Count; i++){
+                VoxelRun run = changed[i];
+                Vector3Int top = new(run.Bottom.x, run.Top, run.Bottom.z);
+                _min = _any ? Vector3Int.Min(_min, run.Bottom) : run.Bottom;
+                _max = _any ? Vector3Int.Max(_max, top) : top;
+                _any = true;
+            }
+
+            _changed.Clear();
         }
 
         private void Finish(){

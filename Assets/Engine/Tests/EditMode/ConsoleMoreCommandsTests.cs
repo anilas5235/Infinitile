@@ -299,6 +299,50 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void Fill_ShapeRuns_MatchTheCellsInside(){
+            Vector3Int c = new(40, 100, -20);
+            VoxelShape[] shapes = {
+                VoxelShape.Box(new CellBox(c, c + new Vector3Int(4, 6, 3))), VoxelShape.Box(new CellBox(c, c + new Vector3Int(4, 1, 3))),
+                VoxelShape.Sphere(c, 1), VoxelShape.Sphere(c, 7), VoxelShape.Dome(c, 6), VoxelShape.Cylinder(c, 5, 9),
+                VoxelShape.Cylinder(c, 3, -2), VoxelShape.Cone(c, 7, 11), VoxelShape.Cone(c, 4, -6), VoxelShape.Pyramid(c, 6, 8),
+                VoxelShape.Pyramid(c, 5, -13), VoxelShape.Pyramid(c, 1, 1)
+            };
+            foreach (VoxelShape shape in shapes)
+            foreach (bool hollow in new[]{ false, true }){
+                HashSet<Vector3Int> expected = new();
+                for (int x = shape.Bounds.Min.x; x <= shape.Bounds.Max.x; x++)
+                for (int y = shape.Bounds.Min.y; y <= shape.Bounds.Max.y; y++)
+                for (int z = shape.Bounds.Min.z; z <= shape.Bounds.Max.z; z++){
+                    Vector3Int p = new(x, y, z);
+                    if (!shape.Contains(p)) continue;
+                    if (hollow && shape.Contains(p + Vector3Int.left) && shape.Contains(p + Vector3Int.right) &&
+                        shape.Contains(p + Vector3Int.down) && shape.Contains(p + Vector3Int.up) &&
+                        shape.Contains(p + Vector3Int.forward) && shape.Contains(p + Vector3Int.back))
+                        continue;
+                    expected.Add(p);
+                }
+
+                HashSet<Vector3Int> got = new();
+                int columns = 0;
+                foreach (VoxelRun? step in shape.Runs(hollow, 7)){
+                    if (step is not{ } run){
+                        columns++;
+                        continue;
+                    }
+
+                    Assert.AreEqual(7, run.Id);
+                    for (int y = run.Bottom.y; y <= run.Top; y++)
+                        Assert.IsTrue(got.Add(new Vector3Int(run.Bottom.x, y, run.Bottom.z)), "no cell twice");
+                }
+
+                string name = shape.Describe(hollow);
+                Assert.AreEqual(shape.Bounds.Columns, columns, name);
+                Assert.AreEqual(expected.Count, shape.Count(hollow), name);
+                Assert.IsTrue(expected.SetEquals(got), name);
+            }
+        }
+
+        [Test]
         public void Fill_Shapes_Refuse(){
             CommandConsole console = NewConsole();
             Assert.IsFalse(console.Submit("fill ball 1 2 3 std:sand"));
@@ -308,7 +352,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(console.Submit("fill cone 30 20 30 2 0 std:sand"));
             Assert.AreEqual("<height> must not be 0.", LastLine(console));
             Assert.IsFalse(console.Submit("fill sphere 60 100 60 51 std:sand"));
-            Assert.AreEqual("The sphere has more than 524288 blocks; at most 524288 at once.", LastLine(console));
+            Assert.AreEqual("The sphere has 572363 blocks; at most 524288 at once.", LastLine(console));
             Assert.IsTrue(console.Submit("fill sphere 60 100 60 51 std:sand hollow"), "a hollow one fits");
             RunEdit(console);
             Assert.IsFalse(console.Submit("fill sphere 1 20 1 2 std:sand"));
@@ -378,9 +422,10 @@ namespace Engine.Tests.EditMode{
                 LastLine(console));
             Assert.IsNotNull(console.RunningEdit);
             Assert.AreEqual(1, _world.Get(new Vector3Int(5, 2, -5)), "not yet");
-            Assert.AreEqual(0, _world.BulkCalls, "no remeshing write on the way");
+            Assert.AreEqual(0, _world.WriteCalls, "nothing is read or written in the frame it is entered");
 
-            Assert.Greater(RunEdit(console), 100, "over many frames");
+            Assert.Greater(RunEdit(console), 10, "over many frames");
+            Assert.AreEqual(0, _world.BulkCalls, "no remeshing write on the way");
             Assert.IsNull(console.RunningEdit);
             Assert.AreEqual("Filled 5120 blocks with std:air (chunk 0 -1, 0 0 -32 to 31 511 -1).", LastLine(console));
             Assert.AreEqual(0, _world.Get(new Vector3Int(5, 2, -5)));
@@ -419,7 +464,10 @@ namespace Engine.Tests.EditMode{
             CommandConsole console = NewConsole();
             Assert.IsTrue(console.Submit("fill chunk std:air"), LastLine(console));
             Assert.IsFalse(console.Submit("fill 0 10 0 1 10 1 std:sand"));
-            Assert.AreEqual("The fill is still running (6 %); wait until it is done.", LastLine(console));
+            Assert.AreEqual("The fill is still running (0 %); wait until it is done.", LastLine(console));
+            console.Tick(0);
+            Assert.IsFalse(console.Submit("fill 0 10 0 1 10 1 std:sand"));
+            Assert.AreEqual("The fill is still running (1 %); wait until it is done.", LastLine(console));
             Assert.IsFalse(console.Submit("undo"));
             Assert.IsFalse(console.Submit("setvoxel 0 20 0 std:stone"));
             Assert.IsTrue(console.Submit("tp 1 70 1"), "other commands run");
@@ -463,12 +511,12 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Undo_KeepsAtMostMaxCells(){
+        public void Undo_KeepsAtMostMaxRuns(){
             VoxelUndo undo = new();
-            undo.Record("a", new VoxelWrite[VoxelUndo.MaxCells / 2]);
-            undo.Record("b", new VoxelWrite[VoxelUndo.MaxCells / 2]);
+            undo.Record("a", new VoxelRun[VoxelUndo.MaxRuns / 2]);
+            undo.Record("b", new VoxelRun[VoxelUndo.MaxRuns / 2]);
             Assert.AreEqual(2, undo.Count);
-            undo.Record("c", new VoxelWrite[1]);
+            undo.Record("c", new VoxelRun[1]);
             Assert.AreEqual(2, undo.Count, "the oldest step is dropped");
             Assert.IsTrue(undo.TryTake(out string label, out _));
             Assert.AreEqual("c", label);
@@ -725,9 +773,13 @@ namespace Engine.Tests.EditMode{
                 return Write(writes);
             }
 
-            public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
+            public bool ReadColumn(Vector3Int bottom, int height, List<VoxelRun> into){
+                return VoxelRuns.ReadCells(this, bottom, height, into);
+            }
+
+            public int WriteColumns(IReadOnlyList<VoxelRun> runs, List<VoxelRun> changed, out int missed){
                 WriteCalls++;
-                return Write(writes);
+                return VoxelRuns.WriteCells(this, runs, changed, out missed, (cell, id) => _cells[cell] = id);
             }
 
             public void RefreshVoxels(Vector3Int min, Vector3Int max){
@@ -844,8 +896,15 @@ namespace Engine.Tests.EditMode{
                 return writes.Count;
             }
 
-            public int WriteVoxels(IReadOnlyList<VoxelWrite> writes){
-                return writes.Count;
+            public bool ReadColumn(Vector3Int bottom, int height, List<VoxelRun> into){
+                return VoxelRuns.ReadCells(this, bottom, height, into);
+            }
+
+            public int WriteColumns(IReadOnlyList<VoxelRun> runs, List<VoxelRun> changed, out int missed){
+                missed = 0;
+                int count = 0;
+                foreach (VoxelRun run in runs) count += run.Height;
+                return count;
             }
 
             public void RefreshVoxels(Vector3Int min, Vector3Int max){ }

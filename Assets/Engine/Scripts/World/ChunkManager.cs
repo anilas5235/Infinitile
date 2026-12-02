@@ -522,34 +522,72 @@ namespace Engine.Scripts.World{
             return set;
         }
 
-        /// <summary>Chunks written by the current <see cref="WriteVoxels" /> call; reused.</summary>
+        /// <summary>Chunks written by the current <see cref="WriteColumns" /> call; reused.</summary>
         private readonly HashSet<int2> _written = new();
 
         /// <summary>
-        ///     Writes voxels of an edit that runs over several frames (a big console fill): only the data changes, with
-        ///     the readers of each chunk completed before its first write. Nothing is flagged for remeshing and no light
-        ///     is touched, so the many calls of one edit do not mesh or light the same chunks again and again;
-        ///     <see cref="RefreshVoxels" /> does both once at the end. Cells in chunks that are not loaded, or with Y
-        ///     outside the chunk, are skipped.
+        ///     Reads <paramref name="height" /> cells of one column from <paramref name="bottom" /> upwards as runs of
+        ///     one voxel each (bottom cell, height, voxel), lowest first. False when the chunk is not loaded or the
+        ///     range leaves the chunk's height.
         /// </summary>
-        /// <returns>The number of voxels set.</returns>
-        internal int WriteVoxels(IReadOnlyList<(int3 position, ushort id)> writes){
+        internal bool ReadColumn(int3 bottom, int height, List<(int3 bottom, int height, ushort id)> into){
+            int3 local = GetLocalVoxelCoords(bottom);
+            if (height <= 0 || local.y < 0 || local.y + height > ChunkHeight) return false;
+            if (!_chunks.TryGetValue(GetChunkCoords(bottom), out Chunk chunk)) return false;
+            for (int done = 0; done < height;){
+                int run = chunk.VoxelData.RunUp(local + new int3(0, done, 0), height - done, out ushort id);
+                into.Add((bottom + new int3(0, done, 0), run, id));
+                done += run;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     Writes column runs of an edit that runs over several frames (a big console fill): each run (bottom cell,
+        ///     height, voxel) is set as one range of the chunk's run list, after the readers of its chunk are completed.
+        ///     Nothing is flagged for remeshing and no light is touched, so the many calls of one edit do not mesh or
+        ///     light the same chunks again and again; <see cref="RefreshVoxels" /> does both once at the end. The parts
+        ///     of the runs that held another voxel go to <paramref name="changed" /> with the voxel they held. Runs in
+        ///     chunks that are not loaded, or outside the chunk's height, are skipped and counted in
+        ///     <paramref name="missed" />.
+        /// </summary>
+        /// <returns>The number of voxels that changed.</returns>
+        internal int WriteColumns(IReadOnlyList<(int3 bottom, int height, ushort id)> runs,
+            List<(int3 bottom, int height, ushort id)> changed, out int missed){
             int set = 0;
+            missed = 0;
             _written.Clear();
-            foreach ((int3 position, ushort id) in writes){
-                int3 blockPos = GetLocalVoxelCoords(position);
-                if (blockPos.y < 0 || blockPos.y >= ChunkHeight) continue;
-                int2 chunkPos = GetChunkCoords(position);
-                if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)) continue;
+            foreach ((int3 bottom, int height, ushort id) in runs){
+                if (height <= 0) continue;
+                int3 local = GetLocalVoxelCoords(bottom);
+                int2 chunkPos = GetChunkCoords(bottom);
+                if (local.y < 0 || local.y + height > ChunkHeight || !_chunks.TryGetValue(chunkPos, out Chunk chunk)){
+                    missed += height;
+                    continue;
+                }
+
                 if (_written.Add(chunkPos)) CompleteReadersOf(chunkPos);
-                if (chunk.VoxelData.SetVoxel(blockPos, id)) set++;
+                bool any = false;
+                for (int done = 0; done < height;){
+                    int run = chunk.VoxelData.RunUp(local + new int3(0, done, 0), height - done, out ushort old);
+                    if (old != id){
+                        changed.Add((bottom + new int3(0, done, 0), run, old));
+                        set += run;
+                        any = true;
+                    }
+
+                    done += run;
+                }
+
+                if (any) chunk.VoxelData.SetColumn(local, height, id);
             }
 
             return set;
         }
 
         /// <summary>
-        ///     After <see cref="WriteVoxels" />: flags the partitions of the box and those that touch it for remeshing
+        ///     After <see cref="WriteColumns" />: flags the partitions of the box and those that touch it for remeshing
         ///     (those with voxels), and invalidates the light of its chunks and their neighbours, as
         ///     <see cref="SetVoxels" /> does for a bulk edit.
         /// </summary>

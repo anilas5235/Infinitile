@@ -5,49 +5,50 @@ using UnityEngine;
 
 namespace Engine.Scripts.Commands{
     /// <summary>
-    ///     The voxel edits of commands that <c>undo</c> takes back, newest last: each step keeps the voxels the cells
-    ///     held before. At most <see cref="MaxSteps" /> steps and <see cref="MaxCells" /> cells in all are kept (the
-    ///     newest step always); a world built again clears them.
+    ///     The voxel edits of commands that <c>undo</c> takes back, newest last: each step keeps, as column runs, the
+    ///     voxels the cells held before. At most <see cref="MaxSteps" /> steps and <see cref="MaxRuns" /> runs in all
+    ///     are kept (the newest step always); a world built again clears them.
     /// </summary>
     public sealed class VoxelUndo{
         /// <summary>Steps kept; older ones are dropped.</summary>
         public const int MaxSteps = 16;
 
-        /// <summary>Cells kept over all steps (four whole chunks); older steps are dropped.</summary>
-        public const int MaxCells = 4 * CellBox.MaxCells;
+        /// <summary>Runs kept over all steps (four whole chunks of single cells); older steps are dropped.</summary>
+        public const int MaxRuns = 4 * CellBox.MaxCells;
 
-        private readonly List<(string label, VoxelWrite[] before)> _steps = new();
-        private long _cells;
+        private readonly List<(string label, IReadOnlyList<VoxelRun> before)> _steps = new();
+        private long _runs;
 
         public int Count => _steps.Count;
 
-        /// <summary>Keeps a step: what the edited cells held before; an empty one is not kept.</summary>
-        public void Record(string label, IReadOnlyList<VoxelWrite> before){
+        /// <summary>
+        ///     Keeps a step: what the edited cells held before; an empty one is not kept. The list is kept as it is, so
+        ///     the caller must not change it afterwards.
+        /// </summary>
+        public void Record(string label, IReadOnlyList<VoxelRun> before){
             if (before == null || before.Count == 0) return;
-            VoxelWrite[] copy = new VoxelWrite[before.Count];
-            for (int i = 0; i < copy.Length; i++) copy[i] = before[i];
-            _steps.Add((label, copy));
-            _cells += copy.Length;
-            while (_steps.Count > 1 && (_steps.Count > MaxSteps || _cells > MaxCells)){
-                _cells -= _steps[0].before.Length;
+            _steps.Add((label, before));
+            _runs += before.Count;
+            while (_steps.Count > 1 && (_steps.Count > MaxSteps || _runs > MaxRuns)){
+                _runs -= _steps[0].before.Count;
                 _steps.RemoveAt(0);
             }
         }
 
         /// <summary>Takes the newest step off.</summary>
-        public bool TryTake(out string label, out VoxelWrite[] before){
+        public bool TryTake(out string label, out IReadOnlyList<VoxelRun> before){
             label = null;
             before = null;
             if (_steps.Count == 0) return false;
             (label, before) = _steps[^1];
             _steps.RemoveAt(_steps.Count - 1);
-            _cells -= before.Length;
+            _runs -= before.Count;
             return true;
         }
 
         public void Clear(){
             _steps.Clear();
-            _cells = 0;
+            _runs = 0;
         }
     }
 
@@ -55,7 +56,7 @@ namespace Engine.Scripts.Commands{
     internal readonly struct CellBox{
         /// <summary>
         ///     The most cells a box command changes in one call: a whole chunk. An edit of more than
-        ///     <see cref="VoxelEditTask.ImmediateSteps" /> steps runs over several frames.
+        ///     <see cref="VoxelEditTask.ImmediateCells" /> cells runs over several frames.
         /// </summary>
         public const int MaxCells = VoxelConstants.ChunkWidth * VoxelConstants.ChunkDepth * VoxelConstants.ChunkHeight;
 
@@ -99,15 +100,17 @@ namespace Engine.Scripts.Commands{
             return null;
         }
 
+        /// <summary>Columns of the box.</summary>
+        public long Columns => (long)Size.x * Size.z;
+
         /// <summary>
-        ///     Every cell, y fastest from the top down, then z, then x, all falling. Inside a chunk that is the stored
-        ///     voxel order backwards, so a fill joins each cell to the run above it instead of splitting runs.
+        ///     The bottom cell of every column, z then x falling: inside a chunk the stored voxel order backwards, so
+        ///     edits that go cell by cell join each cell to the run above it instead of splitting runs.
         /// </summary>
-        public IEnumerable<Vector3Int> CellsInOrder(){
+        public IEnumerable<Vector3Int> ColumnsInOrder(){
             for (int x = Max.x; x >= Min.x; x--)
             for (int z = Max.z; z >= Min.z; z--)
-            for (int y = Max.y; y >= Min.y; y--)
-                yield return new Vector3Int(x, y, z);
+                yield return new Vector3Int(x, Min.y, z);
         }
     }
 
@@ -132,11 +135,6 @@ namespace Engine.Scripts.Commands{
 
             context.Console.StartEdit(task);
             return CommandResult.Ok($"{doing} over the next frames …");
-        }
-
-        /// <summary>Every cell as a write of <paramref name="id" />.</summary>
-        public static IEnumerable<VoxelWrite?> Writes(IEnumerable<Vector3Int> cells, ushort id){
-            foreach (Vector3Int cell in cells) yield return new VoxelWrite(cell, id);
         }
 
         /// <summary>" 3 blocks not loaded, left as they are." when writes were skipped; else empty.</summary>
@@ -168,9 +166,6 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>The largest radius and height of a shape.</summary>
         public const int MaxRadius = 64, MaxHeight = 256;
-
-        /// <summary>The largest bounding box of a shape that is counted cell by cell (a full cylinder of the largest size).</summary>
-        private const long MaxBounds = (2L * MaxRadius + 1) * (2L * MaxRadius + 1) * MaxHeight;
 
         public static readonly string[] Shapes = { Box, Sphere, Dome, Cylinder, Cone, Pyramid, Chunk };
 
@@ -281,29 +276,18 @@ namespace Engine.Scripts.Commands{
 
             ushort id = arguments.Get<ushort>(at);
             bool hollow = arguments.Has(at + 1);
-            // a solid box is counted at once; other shapes are counted cell by cell inside a bounded box
+            string what = hollow ? $"{Hollow} {shape}" : shape;
+            // a solid box is counted at once; other shapes column by column, each column one span of cells
             bool solidBox = shape is Box or Chunk && !hollow;
             string problem = VoxelEdits.Busy(context) ?? (solidBox ? body.Bounds.Check(world)
-                : body.Bounds.Cells > MaxBounds ? $"The {shape} is too big; at most {CellBox.MaxCells} blocks at once."
+                : body.Bounds.Columns > CellBox.MaxCells ? $"The {what} has more than {CellBox.MaxCells} blocks; at most {CellBox.MaxCells} at once."
                 : body.Bounds.CheckWorld(world, shape));
             if (problem != null) return CommandResult.Fail(problem);
-            IEnumerable<Vector3Int> cells;
-            long count;
-            if (solidBox){
-                cells = body.Bounds.CellsInOrder();
-                count = body.Bounds.Cells;
-            }
-            else{
-                List<Vector3Int> list = body.Cells(hollow, CellBox.MaxCells + 1);
-                if (list.Count > CellBox.MaxCells)
-                    return CommandResult.Fail(
-                        $"The {(hollow ? Hollow + " " : "")}{shape} has more than {CellBox.MaxCells} blocks; at most {CellBox.MaxCells} at once.");
-                cells = list;
-                count = list.Count;
-            }
+            long count = solidBox ? body.Bounds.Cells : body.Count(hollow);
+            if (count > CellBox.MaxCells) return CommandResult.Fail($"The {what} has {count} blocks; at most {CellBox.MaxCells} at once.");
 
             string name = VoxelEdits.Name(world, id), text = body.Describe(hollow);
-            VoxelEditTask task = new(context, "fill", VoxelEdits.Writes(cells, id), count, true,
+            VoxelEditTask task = new(context, "fill", body.Runs(hollow, id), count, body.Bounds.Columns, true,
                 t => $"Filled {VoxelEdits.Blocks(t.Set)} with {name} ({text}).{VoxelEdits.NotLoaded(t)}");
             return VoxelEdits.Run(context, task, $"Filling {VoxelEdits.Blocks((int)count)} with {name} ({text})");
         }
@@ -327,20 +311,29 @@ namespace Engine.Scripts.Commands{
     /// <summary>
     ///     A shape of voxel cells for <c>fill</c>: its bounding box and which cells of it are inside. Round shapes
     ///     take the cells whose centre lies within the radius plus half a block, so a radius of r spans 2r + 1 cells.
+    ///     The cells of every column form one span through the shape's anchor height (each shape is convex up and
+    ///     down), so a column is found with a few looks and written as one run.
     /// </summary>
     internal sealed class VoxelShape{
         public readonly CellBox Bounds;
+
+        /// <summary>Y of a cell that every column of the shape that is not empty holds.</summary>
+        private readonly int _anchor;
+
+        /// <summary>Which cells of the bounds are inside; null when all are.</summary>
         private readonly System.Func<Vector3Int, bool> _inside;
+
         private readonly string _text;
 
-        private VoxelShape(CellBox bounds, System.Func<Vector3Int, bool> inside, string text){
+        private VoxelShape(CellBox bounds, int anchor, System.Func<Vector3Int, bool> inside, string text){
             Bounds = bounds;
+            _anchor = anchor;
             _inside = inside;
             _text = text;
         }
 
         public static VoxelShape Box(CellBox box){
-            return new VoxelShape(box, _ => true, box.ToString());
+            return new VoxelShape(box, box.Min.y, null, box.ToString());
         }
 
         /// <summary>The whole chunk column holding <paramref name="cell" />, from y 0 to <paramref name="height" /> - 1.</summary>
@@ -348,16 +341,16 @@ namespace Engine.Scripts.Commands{
             int2 chunk = VoxelUtils.GetChunkCoords(cell);
             Vector3Int min = new(chunk.x * VoxelConstants.ChunkWidth, 0, chunk.y * VoxelConstants.ChunkDepth);
             CellBox box = new(min, min + new Vector3Int(VoxelConstants.ChunkWidth - 1, height - 1, VoxelConstants.ChunkDepth - 1));
-            return new VoxelShape(box, _ => true, $"chunk {chunk.x} {chunk.y}, {box}");
+            return new VoxelShape(box, 0, null, $"chunk {chunk.x} {chunk.y}, {box}");
         }
 
         public static VoxelShape Sphere(Vector3Int c, int r){
-            return new VoxelShape(new CellBox(c - Vector3Int.one * r, c + Vector3Int.one * r),
+            return new VoxelShape(new CellBox(c - Vector3Int.one * r, c + Vector3Int.one * r), c.y,
                 p => (p - c).sqrMagnitude <= r * r + r, $"sphere at {c.x} {c.y} {c.z}, radius {r}");
         }
 
         public static VoxelShape Dome(Vector3Int c, int r){
-            return new VoxelShape(new CellBox(c - new Vector3Int(r, 0, r), c + Vector3Int.one * r),
+            return new VoxelShape(new CellBox(c - new Vector3Int(r, 0, r), c + Vector3Int.one * r), c.y,
                 p => (p - c).sqrMagnitude <= r * r + r, $"dome at {c.x} {c.y} {c.z}, radius {r}");
         }
 
@@ -381,36 +374,107 @@ namespace Engine.Scripts.Commands{
                 "pyramid");
         }
 
-        /// <summary>A shape of |h| layers from the base centre c, up or down; inside(dx, dz, layer) per layer.</summary>
+        /// <summary>
+        ///     A shape of |h| layers from the base centre c, up or down; inside(dx, dz, layer) per layer, never wider
+        ///     than the layer below it.
+        /// </summary>
         private static VoxelShape Upright(Vector3Int c, int r, int h, System.Func<int, int, int, bool> inside, string name){
             int top = c.y + (h > 0 ? h - 1 : h + 1);
             CellBox bounds = new(new Vector3Int(c.x - r, c.y, c.z - r), new Vector3Int(c.x + r, top, c.z + r));
-            return new VoxelShape(bounds, p => inside(p.x - c.x, p.z - c.z, System.Math.Abs(p.y - c.y)),
+            return new VoxelShape(bounds, c.y, p => inside(p.x - c.x, p.z - c.z, System.Math.Abs(p.y - c.y)),
                 $"{name} at {c.x} {c.y} {c.z}, radius {r}, height {h}");
         }
 
         public bool Contains(Vector3Int p){
             return p.x >= Bounds.Min.x && p.y >= Bounds.Min.y && p.z >= Bounds.Min.z &&
-                   p.x <= Bounds.Max.x && p.y <= Bounds.Max.y && p.z <= Bounds.Max.z && _inside(p);
+                   p.x <= Bounds.Max.x && p.y <= Bounds.Max.y && p.z <= Bounds.Max.z && (_inside == null || _inside(p));
+        }
+
+        /// <summary>The cells of column x z that are inside, <paramref name="lo" /> to <paramref name="hi" />; false when none are.</summary>
+        public bool Span(int x, int z, out int lo, out int hi){
+            lo = Bounds.Min.y;
+            hi = Bounds.Max.y;
+            if (x < Bounds.Min.x || x > Bounds.Max.x || z < Bounds.Min.z || z > Bounds.Max.z) return false;
+            if (_inside == null) return true;
+            if (!_inside(new Vector3Int(x, _anchor, z))) return false;
+            int a = _anchor, b = Bounds.Max.y;
+            while (a < b){
+                int m = (a + b + 1) >> 1;
+                if (_inside(new Vector3Int(x, m, z))) a = m;
+                else b = m - 1;
+            }
+
+            hi = a;
+            a = Bounds.Min.y;
+            b = _anchor;
+            while (a < b){
+                int m = (a + b) >> 1;
+                if (_inside(new Vector3Int(x, m, z))) b = m;
+                else a = m + 1;
+            }
+
+            lo = b;
+            return true;
         }
 
         /// <summary>
-        ///     The cells inside, in the order of <see cref="CellBox.CellsInOrder" />; hollow: only those with a face on a
-        ///     cell outside. Stops after
-        ///     <paramref name="limit" /> cells.
+        ///     The runs of column x z, at most two, the upper first: its span, or when hollow the cells of it with a face
+        ///     on a cell outside (the span less the cells whose four side neighbours and the cells above and below are
+        ///     inside). Returns how many.
         /// </summary>
-        public List<Vector3Int> Cells(bool hollow, int limit){
-            List<Vector3Int> cells = new();
-            foreach (Vector3Int p in Bounds.CellsInOrder()){
-                if (!Contains(p)) continue;
-                if (hollow && Contains(p + Vector3Int.left) && Contains(p + Vector3Int.right) && Contains(p + Vector3Int.down) &&
-                    Contains(p + Vector3Int.up) && Contains(p + Vector3Int.forward) && Contains(p + Vector3Int.back))
-                    continue;
-                cells.Add(p);
-                if (cells.Count >= limit) break;
+        public int ColumnRuns(int x, int z, bool hollow, out int lo1, out int hi1, out int lo2, out int hi2){
+            lo2 = hi2 = 0;
+            if (!Span(x, z, out lo1, out hi1)) return 0;
+            if (!hollow || hi1 - lo1 < 2) return 1;
+            int a = lo1 + 1, b = hi1 - 1;
+            Narrow(x - 1, z, ref a, ref b);
+            Narrow(x + 1, z, ref a, ref b);
+            Narrow(x, z - 1, ref a, ref b);
+            Narrow(x, z + 1, ref a, ref b);
+            if (a > b) return 1;
+            lo2 = lo1;
+            hi2 = a - 1;
+            lo1 = b + 1;
+            return 2;
+        }
+
+        /// <summary>Narrows a..b to the cells the column x z holds too.</summary>
+        private void Narrow(int x, int z, ref int a, ref int b){
+            if (a > b) return;
+            if (!Span(x, z, out int lo, out int hi)){
+                b = a - 1;
+                return;
             }
 
-            return cells;
+            a = System.Math.Max(a, lo);
+            b = System.Math.Min(b, hi);
+        }
+
+        /// <summary>The cells inside; hollow: only those with a face on a cell outside.</summary>
+        public long Count(bool hollow){
+            long count = 0;
+            for (int x = Bounds.Min.x; x <= Bounds.Max.x; x++)
+            for (int z = Bounds.Min.z; z <= Bounds.Max.z; z++){
+                int runs = ColumnRuns(x, z, hollow, out int lo1, out int hi1, out int lo2, out int hi2);
+                if (runs > 0) count += hi1 - lo1 + 1;
+                if (runs > 1) count += hi2 - lo2 + 1;
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        ///     The runs of <paramref name="id" /> that fill the cells of <see cref="Count" />, column by column in the order
+        ///     of <see cref="CellBox.ColumnsInOrder" />, with a null after every column.
+        /// </summary>
+        public IEnumerable<VoxelRun?> Runs(bool hollow, ushort id){
+            for (int x = Bounds.Max.x; x >= Bounds.Min.x; x--)
+            for (int z = Bounds.Max.z; z >= Bounds.Min.z; z--){
+                int runs = ColumnRuns(x, z, hollow, out int lo1, out int hi1, out int lo2, out int hi2);
+                if (runs > 0) yield return new VoxelRun(new Vector3Int(x, lo1, z), hi1 - lo1 + 1, id);
+                if (runs > 1) yield return new VoxelRun(new Vector3Int(x, lo2, z), hi2 - lo2 + 1, id);
+                yield return null;
+            }
         }
 
         public string Describe(bool hollow){
@@ -431,16 +495,22 @@ namespace Engine.Scripts.Commands{
             if (problem != null) return CommandResult.Fail(problem);
             ushort from = arguments.Get<ushort>(6), to = arguments.Get<ushort>(7);
             string fromName = VoxelEdits.Name(world, from), toName = VoxelEdits.Name(world, to);
-            VoxelEditTask task = new(context, "replace", Steps(world, box, from, to), box.Cells, true,
+            VoxelEditTask task = new(context, "replace", Steps(world, box, from, to), box.Cells, box.Columns, true,
                 t => $"Replaced {VoxelEdits.Blocks(t.Set)} of {fromName} with {toName} ({box}).{VoxelEdits.NotLoaded(t)}");
             return VoxelEdits.Run(context, task, $"Replacing {fromName} with {toName} in {VoxelEdits.Blocks((int)box.Cells)} ({box})");
         }
 
-        /// <summary>A write for every cell that holds <paramref name="from" />, a step without one for the others.</summary>
-        private static IEnumerable<VoxelWrite?> Steps(ICommandWorld world, CellBox box, ushort from, ushort to){
-            foreach (Vector3Int cell in box.CellsInOrder())
-                if (world.TryGetVoxel(cell, out ushort id) && id == from) yield return new VoxelWrite(cell, to);
-                else yield return null;
+        /// <summary>Per column, read when its turn comes, a run of <paramref name="to" /> for every run of <paramref name="from" />.</summary>
+        private static IEnumerable<VoxelRun?> Steps(ICommandWorld world, CellBox box, ushort from, ushort to){
+            List<VoxelRun> column = new();
+            foreach (Vector3Int bottom in box.ColumnsInOrder()){
+                column.Clear();
+                if (world.ReadColumn(bottom, box.Size.y, column))
+                    for (int i = column.Count - 1; i >= 0; i--)
+                        if (column[i].Id == from)
+                            yield return new VoxelRun(column[i].Bottom, column[i].Height, to);
+                yield return null;
+            }
         }
     }
 
@@ -467,23 +537,30 @@ namespace Engine.Scripts.Commands{
             if (problem != null) return CommandResult.Fail(problem);
 
             string to = $"{target.Min.x} {target.Min.y} {target.Min.z}";
-            VoxelEditTask task = new(context, "clone", Steps(world, source, offset), 2 * source.Cells, true,
+            VoxelEditTask task = new(context, "clone", Steps(world, source, offset), source.Cells, 2 * source.Columns, true,
                 t => $"Cloned {source} to {to} ({VoxelEdits.Blocks(t.Set)} changed).{VoxelEdits.NotLoaded(t)}");
             return VoxelEdits.Run(context, task, $"Cloning {VoxelEdits.Blocks((int)source.Cells)} ({source}) to {to}");
         }
 
         /// <summary>
-        ///     A step per source cell read, then the writes: the whole source is read first, so an overlapping target
-        ///     does not copy cells it already changed.
+        ///     The source read column by column, then its runs written at the target, a column at a time: the whole
+        ///     source is read first, so an overlapping target does not copy cells it already changed.
         /// </summary>
-        private static IEnumerable<VoxelWrite?> Steps(ICommandWorld world, CellBox source, Vector3Int offset){
-            List<VoxelWrite> writes = new((int)source.Cells);
-            foreach (Vector3Int cell in source.CellsInOrder()){
-                if (world.TryGetVoxel(cell, out ushort id)) writes.Add(new VoxelWrite(cell + offset, id));
+        private static IEnumerable<VoxelRun?> Steps(ICommandWorld world, CellBox source, Vector3Int offset){
+            List<VoxelRun> runs = new(), column = new();
+            foreach (Vector3Int bottom in source.ColumnsInOrder()){
+                column.Clear();
+                if (world.ReadColumn(bottom, source.Size.y, column))
+                    for (int i = column.Count - 1; i >= 0; i--)
+                        runs.Add(new VoxelRun(column[i].Bottom + offset, column[i].Height, column[i].Id));
                 yield return null;
             }
 
-            foreach (VoxelWrite write in writes) yield return write;
+            for (int i = 0; i < runs.Count; i++){
+                yield return runs[i];
+                bool last = i + 1 == runs.Count || runs[i + 1].Bottom.x != runs[i].Bottom.x || runs[i + 1].Bottom.z != runs[i].Bottom.z;
+                if (last) yield return null;
+            }
         }
     }
 
@@ -497,9 +574,11 @@ namespace Engine.Scripts.Commands{
             string busy = VoxelEdits.Busy(context);
             if (busy != null) return CommandResult.Fail(busy);
             VoxelUndo undo = context.Console?.Undo;
-            if (undo == null || !undo.TryTake(out string label, out VoxelWrite[] before))
+            if (undo == null || !undo.TryTake(out string label, out IReadOnlyList<VoxelRun> before))
                 return CommandResult.Fail("Nothing to undo.");
-            VoxelEditTask task = new(context, "undo", Backwards(before), before.Length, false, t => {
+            long cells = 0;
+            foreach (VoxelRun run in before) cells += run.Height;
+            VoxelEditTask task = new(context, "undo", Backwards(before), cells, before.Count, false, t => {
                 // the rest hold their old voxel already, e.g. a block mined by hand since, or a chunk built anew
                 int same = t.Writes - t.Missed - t.Set;
                 string text = $"Undid {label} ({VoxelEdits.Blocks(t.Set)}";
@@ -507,12 +586,15 @@ namespace Engine.Scripts.Commands{
                 if (same > 0) text += $"; {same} already as before";
                 return text + (undo.Count == 0 ? "; nothing more to undo)." : $"; {undo.Count} more).");
             });
-            return VoxelEdits.Run(context, task, $"Undoing {label} ({VoxelEdits.Blocks(before.Length)})");
+            return VoxelEdits.Run(context, task, $"Undoing {label} ({VoxelEdits.Blocks((int)cells)})");
         }
 
-        /// <summary>The cells in the reverse order of the edit, which puts them back in stored order inside a chunk.</summary>
-        private static IEnumerable<VoxelWrite?> Backwards(VoxelWrite[] before){
-            for (int i = before.Length - 1; i >= 0; i--) yield return before[i];
+        /// <summary>The runs in the reverse order of the edit, each a step of its own for the progress.</summary>
+        private static IEnumerable<VoxelRun?> Backwards(IReadOnlyList<VoxelRun> before){
+            for (int i = before.Count - 1; i >= 0; i--){
+                yield return before[i];
+                yield return null;
+            }
         }
     }
 }
