@@ -193,10 +193,10 @@ namespace Engine.Tests.Performance{
 
         /// <summary>The parts of the game's job that <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> measures (V6a).</summary>
         public enum GameCaves{
-            /// <summary>Caves off: no cave pass, no sea rule, no P6.</summary>
+            /// <summary>Caves off: no cave pass, no aquifers, no P6.</summary>
             None,
 
-            /// <summary>The cave pass and the sea rule, no P6 (obsidian, deep slate, large veins, geodes, ores).</summary>
+            /// <summary>The cave pass and the aquifers, no P6 (obsidian, deep slate, large veins, geodes, ores).</summary>
             WithoutOres,
 
             /// <summary>Everything, as in the game.</summary>
@@ -227,6 +227,24 @@ namespace Engine.Tests.Performance{
             }
 
             MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config, caves {part} {c} ms/chunk", config);
+        }
+
+        /// <summary>
+        ///     The game's job with the caves and without P6, with and without the aquifers and the seal: the aquifers cost
+        ///     the difference of the two rows of a class.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Aquifers_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values] bool aquifers){
+            GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
+            config.WorldGen.Caves.Aquifers = aquifers;
+            config.WorldGen.Caves.Ores = noOres;
+            config.WorldGen.Caves.LargeVeins = false;
+            config.WorldGen.Caves.Geodes = false;
+            config.WorldGen.Caves.ObsidianVoxel = 0;
+            config.WorldGen.Caves.DeepSlateVoxel = 0;
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config without P6, aquifers {(aquifers ? "on" : "off")} {c} ms/chunk", config);
         }
 
         /// <summary>What <see cref="DensityChunkJob_Run_Game_V6gOff_MsPerChunk" /> switches off (V6g G2/G3).</summary>
