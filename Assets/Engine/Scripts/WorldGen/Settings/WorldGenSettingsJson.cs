@@ -401,6 +401,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["VeinEdgeFade"] = c.VeinEdgeFade,
                 ["PositiveVein"] = VeinTree(c.PositiveVein),
                 ["NegativeVein"] = VeinTree(c.NegativeVein),
+                ["ThirdVein"] = VeinTree(c.ThirdVein),
+                ["ThirdVeinPositive"] = c.ThirdVeinPositive,
+                ["VeinRawChance"] = c.VeinRawChance,
                 ["Geodes"] = c.Geodes,
                 ["GeodeChance"] = c.GeodeChance,
                 ["GeodeCellSize"] = c.GeodeCellSize,
@@ -419,7 +422,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         private static Dictionary<string, object> VeinTree(LargeVeinType v){
             if (v == null) return null;
             return new Dictionary<string, object>{
-                ["Ore"] = VoxelName(v.Ore), ["DeepOre"] = VoxelName(v.DeepOre), ["Filler"] = VoxelName(v.Filler), ["MinY"] = v.MinY, ["MaxY"] = v.MaxY
+                ["Ore"] = VoxelName(v.Ore), ["DeepOre"] = VoxelName(v.DeepOre), ["Filler"] = VoxelName(v.Filler), ["MinY"] = v.MinY, ["MaxY"] = v.MaxY,
+                ["Raw"] = VoxelName(v.Raw), ["Richness"] = new List<object>{ v.Richness.x, v.Richness.y }, ["Biomes"] = BiomeNames(v.Biomes),
+                ["Provinces"] = Provinces(v.Provinces)
             };
         }
 

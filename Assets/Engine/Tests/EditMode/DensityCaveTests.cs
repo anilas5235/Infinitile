@@ -340,8 +340,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The large ore veins (section 10.5): against the same chunks without them, every changed voxel was rock and is
-        ///     the ore, deep ore or filler of the toggle side's vein type, within that type's y range; both types appear,
-        ///     and ore stays the smaller part of a vein (richness 10 to 30 percent of the filled voxels).
+        ///     the ore, deep ore, raw block or filler of a vein type, within that type's y range; both toggle sides' types
+        ///     appear, and ore stays the smaller part of a vein (richness 10 to 30 percent of the filled voxels, the third
+        ///     type its own). The probe has no column maps, so the third type lies everywhere in its range here.
         /// </summary>
         [Test]
         public void LargeVeins_FillRockWithTheirTypes(){
@@ -353,7 +354,8 @@ namespace Engine.Tests.EditMode{
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.LargeVeins = true;
-            long positiveOre = 0, positiveFill = 0, negativeOre = 0, negativeFill = 0;
+            long positiveOre = 0, positiveFill = 0, negativeOre = 0, negativeFill = 0, thirdOre = 0, thirdFill = 0;
+            LargeVeinDef third = c.VeinThird;
             try{
                 foreach (int2 origin in AllChunks()){
                     using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
@@ -366,9 +368,12 @@ namespace Engine.Tests.EditMode{
                         Assert.IsTrue(before < c.HostClass.Length && c.HostClass[before] != 0, where + " (not rock)");
                         bool inPositive = y >= c.VeinPositive.MinY && y <= c.VeinPositive.MaxY;
                         bool inNegative = y >= c.VeinNegative.MinY && y <= c.VeinNegative.MaxY;
-                        if (inPositive && (after == c.VeinPositive.Ore || after == c.VeinPositive.DeepOre)) positiveOre++;
+                        bool inThird = third.Active && y >= third.MinY && y <= third.MaxY;
+                        if (inThird && (after == third.Ore || after == third.DeepOre || (after == third.Raw && after != 0))) thirdOre++;
+                        else if (inThird && after == third.Filler) thirdFill++;
+                        else if (inPositive && (after == c.VeinPositive.Ore || after == c.VeinPositive.DeepOre || (after == c.VeinPositive.Raw && after != 0))) positiveOre++;
                         else if (inPositive && after == c.VeinPositive.Filler) positiveFill++;
-                        else if (inNegative && (after == c.VeinNegative.Ore || after == c.VeinNegative.DeepOre)) negativeOre++;
+                        else if (inNegative && (after == c.VeinNegative.Ore || after == c.VeinNegative.DeepOre || (after == c.VeinNegative.Raw && after != 0))) negativeOre++;
                         else if (inNegative && after == c.VeinNegative.Filler) negativeFill++;
                         else Assert.Fail(where + " (not a vein voxel of its range)");
                     }
@@ -378,11 +383,14 @@ namespace Engine.Tests.EditMode{
                 without.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"positive: {positiveOre} ore, {positiveFill} filler; negative: {negativeOre} ore, {negativeFill} filler");
+            TestContext.WriteLine($"positive: {positiveOre} ore, {positiveFill} filler; negative: {negativeOre} ore, {negativeFill} filler; " +
+                                  $"third: {thirdOre} ore, {thirdFill} filler");
             Assert.Greater(positiveOre, 0, "the positive vein type places ore");
             Assert.Greater(negativeOre, 0, "the negative vein type places ore");
             Assert.Less(positiveOre, positiveFill, "ore is the smaller part of a vein");
             Assert.Less(negativeOre, negativeFill, "ore is the smaller part of a vein");
+            if (third.Active && thirdFill > 0)
+                Assert.LessOrEqual(thirdOre, (long)math.ceil(thirdFill * third.Richness.y * 1.5f), "the third type keeps to its own richness");
         }
 
         /// <summary>

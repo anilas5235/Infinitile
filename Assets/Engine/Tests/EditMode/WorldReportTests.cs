@@ -281,7 +281,7 @@ namespace Engine.Tests.EditMode{
                     GeologyReport.WritePng(px, width, rows, Path.Combine(Dir, $"g4-{name}.png"));
                 }
 
-                foreach ((Province p, string name, string voxel) in new[]{ (Province.Volcanic, "volcanic", "std:Basalt"), (Province.Shield, "shield", "std:Quartz") }){
+                foreach ((Province p, string name, string voxel) in new[]{ (Province.Volcanic, "volcanic", "std:Basalt") }){
                     Assert.IsTrue(BiomeLocator.FindProvince(graph, config.Layout, config.Seed, int2.zero, p, out int2 at, out _), name);
                     Plan(graph, config, without, ids, (ushort)ids.ByName(voxel), at, name, text);
                 }

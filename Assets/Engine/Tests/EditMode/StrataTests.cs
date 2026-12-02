@@ -529,16 +529,17 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     §10.10 ribbons (G4): in the volcanic province the basalt dykes, in the shield the quartz veins: some of the
-        ///     5 × 5 chunks around the province's nearest column get one, each is a thin wall (at most a quarter of a chunk's
-        ///     columns), and only rock turns into rock. The chunks are compared with the same chunks without the ribbons.
+        ///     §10.10 ribbons (G4): in the volcanic province the basalt dykes: some of the 5 × 5 chunks around the province's
+        ///     nearest column get one, each is a wall no wider than its WidthMax (columns per chunk at most (WidthMax + 2) ·
+        ///     1.5 chunk sides), it stays TopDepth under the column top, and only rock turns into rock. The chunks are
+        ///     compared with the same chunks without the ribbons.
         /// </summary>
         [TestCase(Province.Volcanic, "std:Basalt")]
-        [TestCase(Province.Shield, "std:Quartz")]
         public void Ribbons_AreThinWalls_AndLeaveTheLandscape(Province province, string voxel){
             ushort id = (ushort)_ids.ByName(voxel);
             Assert.IsTrue(BiomeLocator.FindProvince(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, province, out int2 found, out _), $"no {province} province");
-            int2 at = RibbonSpot(id, province, found);
+            int2 at = RibbonSpot(id, province, found, out StrataRibbonDef def);
+            int maxColumns = (int)((def.WidthMax + 2f) * Size * 1.5f);
             HashSet<ushort> rock = RockLike();
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(true);
             without.Strata = StrataWith(true, false);
@@ -554,15 +555,18 @@ namespace Engine.Tests.EditMode{
                     LandscapeUnchanged(a, b, rock, failures);
                     int columns = 0;
                     for (int c = 0; c < DensityLayout.Columns; c++){
-                        bool hit = false;
+                        int highest = -1;
                         for (int y = 0; y < Height; y++){
                             int k = c * Height + y;
                             if (a.Voxels[k] == b.Voxels[k] || b.Voxels[k] != id) continue;
-                            hit = true;
+                            highest = y;
                             ribbonVoxels++;
                         }
 
-                        if (hit) columns++;
+                        if (highest < 0) continue;
+                        columns++;
+                        if (highest > b.Heightmap[c] - def.TopDepth)
+                            failures.Add($"chunk {origin} column {c}: the ribbon reaches y {highest}, less than {def.TopDepth} under the top {b.Heightmap[c]}");
                     }
 
                     if (columns > 0) chunks++;
@@ -571,7 +575,7 @@ namespace Engine.Tests.EditMode{
                         for (int y = 0; y < Height; y++)
                             if (b.Voxels[c * Height + y] == id) anyVoxel++;
                     }
-                    if (columns > DensityLayout.Columns / 4) failures.Add($"chunk {origin}: {columns} ribbon columns, not a thin wall");
+                    if (columns > maxColumns) failures.Add($"chunk {origin}: {columns} ribbon columns, more than {maxColumns} for a wall of {def.WidthMax}");
                 }
             }
             finally{
@@ -590,8 +594,8 @@ namespace Engine.Tests.EditMode{
         ///     ribbon at wavelength 700…900 crosses a 5 × 5 chunk window only now and then, so the window goes where the
         ///     noise says.
         /// </summary>
-        private int2 RibbonSpot(ushort voxel, Province province, int2 from){
-            StrataRibbonDef d = default;
+        private int2 RibbonSpot(ushort voxel, Province province, int2 from, out StrataRibbonDef d){
+            d = default;
             bool any = false;
             for (int r = 0; r < _worldGen.Strata.RibbonCount && !any; r++){
                 d = _worldGen.Strata.Ribbons[r];

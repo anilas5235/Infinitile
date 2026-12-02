@@ -133,8 +133,13 @@ namespace Engine.Scripts.WorldGen.Caves{
         public float VeinGapThreshold;
         public int VeinEdgeFade;
 
-        /// <summary>The vein types of the positive (0) and negative (1) toggle side.</summary>
-        public LargeVeinDef VeinPositive, VeinNegative;
+        /// <summary>The vein types of the positive (0) and negative (1) toggle side, and a third one on the side <see cref="VeinThirdPositive" /> picks.</summary>
+        public LargeVeinDef VeinPositive, VeinNegative, VeinThird;
+
+        [MarshalAs(UnmanagedType.U1)] public bool VeinThirdPositive;
+
+        /// <summary>Share of a vein's ore voxels that become its raw block.</summary>
+        public float VeinRawChance;
 
         /// <summary>Geodes (§10.5, Minecraft GeodeFeature): off when false or without crystals.</summary>
         [MarshalAs(UnmanagedType.U1)] public bool Geodes;
@@ -168,9 +173,19 @@ namespace Engine.Scripts.WorldGen.Caves{
 
     /// <summary>One side of the large ore veins, as voxel ids (0: none).</summary>
     public struct LargeVeinDef{
-        public ushort Ore, DeepOre, Filler;
+        public ushort Ore, DeepOre, Filler, Raw;
         public int MinY, MaxY;
+
+        /// <summary>Share of filled voxels that are ore, at the region's edge (x) and in its core (y).</summary>
+        public float2 Richness;
+
+        /// <summary>The vein's biomes (bits of BiomeSet indices) and provinces (bits of <see cref="Geology.Province" />); both 0: everywhere.</summary>
+        public uint BiomeMask;
+
+        public uint Provinces;
+
         public bool Active => Ore != 0 && MaxY >= MinY;
+        public bool Filtered => BiomeMask != 0 || Provinces != 0;
     }
 
     /// <summary>Four voxel ids.</summary>

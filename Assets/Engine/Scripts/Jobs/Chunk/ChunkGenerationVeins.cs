@@ -21,17 +21,26 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     filled with a chance of VeinSolidness where both ridge noises are near zero (the ribbons): ore with the
         ///     richness share where the gap noise allows it, the filler rock otherwise. The toggle and ridge noises are
         ///     sampled on a 4 × 8 × 4 lattice and interpolated, like Minecraft; a cell whose toggle corners all lie below
-        ///     the threshold is skipped (the interpolation never exceeds its corners). No raw-ore blocks. Runs after the
-        ///     deep slate, before the deposits and ores.
+        ///     the threshold is skipped (the interpolation never exceeds its corners). An ore voxel becomes the type's raw
+        ///     block with VeinRawChance. A third type takes one side's toggle in its own y range; with biomes or provinces,
+        ///     its toggle drops by 1 − presence, where presence is the column's blend weight of its biomes or its
+        ///     provinces' border weight (the larger), so its regions shrink smoothly towards their edge. Without the
+        ///     column maps (<paramref name="blendBiomes" /> null) it lies everywhere. Runs after the strata, before the
+        ///     geodes and ores.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static unsafe void PlaceLargeVeins(NativeArray<ushort> voxels, int3 origin, in WorldGenConfig cfg, int topY){
+        internal static unsafe void PlaceLargeVeins(NativeArray<ushort> voxels, int3 origin, in WorldGenConfig cfg, int topY, int4* blendBiomes = null,
+            float4* blendWeights = null, float4* provinceWeights = null){
             ref readonly CaveConfig c = ref cfg.Caves;
             if (!c.LargeVeins || !c.HostClass.IsCreated) return;
-            LargeVeinDef pos = c.VeinPositive, neg = c.VeinNegative;
+            LargeVeinDef pos = c.VeinPositive, neg = c.VeinNegative, third = c.VeinThird;
+            bool thirdSide = c.VeinThirdPositive;
+            float* presence = stackalloc float[ChunkWidth * ChunkDepth];
+            bool thirdHere = third.Active && Presence(third, presence, blendBiomes, blendWeights, provinceWeights);
             int yMin = int.MaxValue, yMax = int.MinValue;
             if (pos.Active){ yMin = math.min(yMin, pos.MinY); yMax = math.max(yMax, pos.MaxY); }
             if (neg.Active){ yMin = math.min(yMin, neg.MinY); yMax = math.max(yMax, neg.MaxY); }
+            if (thirdHere){ yMin = math.min(yMin, third.MinY); yMax = math.max(yMax, third.MaxY); }
             yMin = math.max(yMin, CaveColumns.Floor + 1);
             yMax = math.min(yMax, math.min(topY, ChunkHeight - 1));
             if (yMax < yMin) return;
@@ -98,6 +107,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                     float bLow = math.lerp(math.lerp(b000, b100, fx), math.lerp(b010, b110, fx), fz);
                     float bHigh = math.lerp(math.lerp(b001, b101, fx), math.lerp(b011, b111, fx), fz);
                     int column = ChunkSize.Flatten(x, 0, z);
+                    float thirdDrop = thirdHere ? 1f - presence[x * ChunkDepth + z] : 1f;
                     for (int y = yFrom; y <= yTo; y++){
                         int i = column + y * sy;
                         ushort v = vox[i];
@@ -105,19 +115,27 @@ namespace Engine.Scripts.Jobs.Chunk{
                         if (kind == 0) continue;
                         float fy = (y - cellY) / (float)VeinCellY;
                         float t = math.lerp(tLow, tHigh, fy);
-                        LargeVeinDef type = t > 0f ? pos : neg;
-                        if (!type.Active || y < type.MinY || y > type.MaxY) continue;
+                        bool positive = t > 0f;
+                        LargeVeinDef type = positive ? pos : neg;
                         float at = math.abs(t);
+                        if (thirdHere && positive == thirdSide && y >= third.MinY && y <= third.MaxY){
+                            type = third;
+                            at -= thirdDrop;
+                        }
+
+                        if (!type.Active || y < type.MinY || y > type.MaxY) continue;
                         float fade = math.saturate(math.min(type.MaxY - y, y - type.MinY) / (float)c.VeinEdgeFade) * .2f - .2f;
                         if (at + fade < c.VeinToggleThreshold) continue;
                         int wx = origin.x + x, wz = origin.z + z;
                         if (Hash.Hash01(wx, y, wz, cfg.Seed, HashSalts.OreRibbon) >= c.VeinSolidness) continue;
                         float ridge = math.max(math.abs(math.lerp(aLow, aHigh, fy)), math.abs(math.lerp(bLow, bHigh, fy)));
                         if (ridge >= c.VeinRidgeWidth) continue;
-                        float richness = math.lerp(c.VeinRichness.x, c.VeinRichness.y, math.saturate((at - c.VeinToggleThreshold) / .2f));
+                        float richness = math.lerp(type.Richness.x, type.Richness.y, math.saturate((at - c.VeinToggleThreshold) / .2f));
                         bool ore = Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x9E3779B9u, HashSalts.OreRibbon) < richness
                                    && SeededSimplex.Noise(new float3(wx, y, wz) * c.VeinGapFrequency, cfg.Seed, HashSalts.VeinGap) > c.VeinGapThreshold;
-                        ushort put = ore ? kind == CaveConfig.DeepRockHost && type.DeepOre != 0 ? type.DeepOre : type.Ore : type.Filler;
+                        ushort put = !ore ? type.Filler
+                            : type.Raw != 0 && Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x85EBCA6Bu, HashSalts.OreRibbon) < c.VeinRawChance ? type.Raw
+                            : kind == CaveConfig.DeepRockHost && type.DeepOre != 0 ? type.DeepOre : type.Ore;
                         if (put != 0) vox[i] = put;
                     }
                 }
@@ -127,6 +145,45 @@ namespace Engine.Scripts.Jobs.Chunk{
             ridgeA.Dispose();
             ridgeB.Dispose();
             ridged.Dispose();
+        }
+
+        /// <summary>
+        ///     The third vein's presence per column ([x · 32 + z], the column maps' order): 1 without a filter or without the
+        ///     column maps, otherwise the larger of its biomes' blend weight and its provinces' border weight. False when no
+        ///     column of the chunk has any, so the chunk skips the third vein's y range.
+        /// </summary>
+        private static unsafe bool Presence(in LargeVeinDef type, float* presence, int4* blendBiomes, float4* blendWeights, float4* provinceWeights){
+            const int columns = ChunkWidth * ChunkDepth;
+            if (!type.Filtered || blendBiomes == null){
+                for (int i = 0; i < columns; i++) presence[i] = 1f;
+                return true;
+            }
+
+            bool any = false;
+            for (int i = 0; i < columns; i++){
+                float p = 0f;
+                if (type.BiomeMask != 0){
+                    int4 ids = blendBiomes[i];
+                    float4 w = blendWeights[i];
+                    for (int k = 0; k < 4; k++)
+                        if (ids[k] >= 0 && ids[k] < 32 && (type.BiomeMask & (1u << ids[k])) != 0)
+                            p += w[k];
+                }
+
+                if (type.Provinces != 0 && provinceWeights != null){
+                    float4 w = provinceWeights[i];
+                    float q = 0f;
+                    for (int k = 0; k < 4; k++)
+                        if ((type.Provinces & (1u << k)) != 0)
+                            q += w[k];
+                    p = math.max(p, q);
+                }
+
+                presence[i] = math.saturate(p);
+                any |= p > 0f;
+            }
+
+            return any;
         }
 
         /// <summary>

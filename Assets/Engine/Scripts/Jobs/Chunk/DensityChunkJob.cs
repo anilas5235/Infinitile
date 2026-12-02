@@ -286,7 +286,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             }
 
             if (p6){
-                ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1, layout ? b.BlendBiomes : null, layout ? b.BlendWeights : null,
+                    layout && terrain.Geology.IsCreated ? b.ProvinceWeights : null);
                 ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
                 // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.
