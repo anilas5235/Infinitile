@@ -20,8 +20,10 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     makes the first vein type and the negative side the second. Inside, a voxel of rock (a host class) is
         ///     filled with a chance of VeinSolidness where both ridge noises are near zero (the ribbons): ore with the
         ///     richness share where the gap noise allows it, the filler rock otherwise. The toggle and ridge noises are
-        ///     sampled on a 4 × 8 × 4 lattice and interpolated, like Minecraft; a cell whose toggle corners all lie below
-        ///     the threshold is skipped (the interpolation never exceeds its corners). An ore voxel becomes the type's raw
+        ///     sampled on a 4 × 8 × 4 lattice and interpolated, like Minecraft; a cell is skipped when no side's toggle
+        ///     corners reach the threshold within that side's type range (the interpolation never exceeds its corners; for
+        ///     the third type after the smallest presence drop of the cell's columns), so the output is the same as
+        ///     without the skip. An ore voxel becomes the type's raw
         ///     block with VeinRawChance. A third type takes one side's toggle in its own y range; with biomes or provinces,
         ///     its toggle drops by 1 − presence, where presence is the column's blend weight of its biomes or its
         ///     provinces' border weight (the larger), so its regions shrink smoothly towards their edge. Without the
@@ -60,6 +62,19 @@ namespace Engine.Scripts.Jobs.Chunk{
                 toggle[(i * nxz + j) * ny + k] = SeededSimplex.Noise(p * c.VeinToggleFrequency, cfg.Seed, HashSalts.VeinToggle);
             }
 
+            // The largest presence per cell column: a cell whose toggle stays below the threshold once the smallest drop is
+            // taken off places no third-type voxel.
+            float* cellPresence = stackalloc float[cellsXZ * cellsXZ];
+            for (int cx = 0; cx < cellsXZ; cx++)
+            for (int cz = 0; cz < cellsXZ; cz++){
+                float p = 0f;
+                if (thirdHere)
+                    for (int lx = 0; lx < VeinCellXZ; lx++)
+                    for (int lz = 0; lz < VeinCellXZ; lz++)
+                        p = math.max(p, presence[(cx * VeinCellXZ + lx) * ChunkDepth + cz * VeinCellXZ + lz]);
+                cellPresence[cx * cellsXZ + cz] = p;
+            }
+
             int sy = ChunkSize.Flatten(0, 1, 0);
             ushort* vox = (ushort*)voxels.GetUnsafePtr();
             byte* hostClass = (byte*)c.HostClass.GetUnsafeReadOnlyPtr();
@@ -69,10 +84,17 @@ namespace Engine.Scripts.Jobs.Chunk{
             for (int cy = 0; cy < cellsY; cy++){
                 int c000 = (cx * nxz + cz) * ny + cy;
                 int dx = nxz * ny, dz = ny;
-                float most = 0f;
-                for (int corner = 0; corner < 8; corner++)
-                    most = math.max(most, math.abs(toggle[c000 + ((corner & 1) != 0 ? dx : 0) + ((corner & 2) != 0 ? dz : 0) + ((corner & 4) != 0 ? 1 : 0)]));
-                if (most < c.VeinToggleThreshold) continue;
+                float high = 0f, low = 0f;
+                for (int corner = 0; corner < 8; corner++){
+                    float t = toggle[c000 + ((corner & 1) != 0 ? dx : 0) + ((corner & 2) != 0 ? dz : 0) + ((corner & 4) != 0 ? 1 : 0)];
+                    high = math.max(high, t);
+                    low = math.max(low, -t);
+                }
+
+                int cellLo = math.max(y0 + cy * VeinCellY, yMin), cellHi = math.min(y0 + cy * VeinCellY + VeinCellY - 1, yMax);
+                float cellP = cellPresence[cx * cellsXZ + cz];
+                if (!CellMayPlace(high, pos, thirdHere && thirdSide, third, cellP, cellLo, cellHi, c.VeinToggleThreshold) &&
+                    !CellMayPlace(low, neg, thirdHere && !thirdSide, third, cellP, cellLo, cellHi, c.VeinToggleThreshold)) continue;
                 for (int corner = 0; corner < 8; corner++){
                     int ci = c000 + ((corner & 1) != 0 ? dx : 0) + ((corner & 2) != 0 ? dz : 0) + ((corner & 4) != 0 ? 1 : 0);
                     if (ridged[ci]) continue;
@@ -184,6 +206,19 @@ namespace Engine.Scripts.Jobs.Chunk{
             }
 
             return any;
+        }
+
+        /// <summary>
+        ///     Whether a lattice cell may place a voxel on one toggle side: the side's largest corner toggle
+        ///     (<paramref name="side" />, the interpolation never exceeds its corners) reaches the threshold within the y range
+        ///     of the side's own type, or, where the third type takes this side, within the third type's y range after the
+        ///     smallest drop of the cell's columns (1 − <paramref name="cellPresence" />).
+        /// </summary>
+        private static bool CellMayPlace(float side, in LargeVeinDef type, bool third, in LargeVeinDef thirdType, float cellPresence, int lo, int hi,
+            float threshold){
+            if (side < threshold) return false;
+            if (type.Active && lo <= type.MaxY && hi >= type.MinY) return true;
+            return third && lo <= thirdType.MaxY && hi >= thirdType.MinY && side - (1f - cellPresence) + VeinColumnMargin >= threshold;
         }
 
         /// <summary>
