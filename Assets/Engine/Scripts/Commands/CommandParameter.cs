@@ -170,4 +170,104 @@ namespace Engine.Scripts.Commands{
             context?.Registry?.Complete(prefix, into);
         }
     }
+
+    /// <summary>One word of a fixed list (case ignored); the value is the word as the list spells it.</summary>
+    public sealed class ChoiceParameter : CommandParameter{
+        private readonly Func<CommandContext, IReadOnlyList<string>> _choices;
+
+        public ChoiceParameter(string name, IReadOnlyList<string> choices, bool optional = false)
+            : this(name, _ => choices, optional){ }
+
+        /// <param name="choices">The words, read when parsing and completing (they may depend on the world).</param>
+        public ChoiceParameter(string name, Func<CommandContext, IReadOnlyList<string>> choices, bool optional = false)
+            : base(name, optional){
+            _choices = choices ?? throw new ArgumentNullException(nameof(choices));
+        }
+
+        public override bool TryParse(string word, CommandContext context, out object value, out string error){
+            IReadOnlyList<string> choices = _choices(context) ?? Array.Empty<string>();
+            foreach (string choice in choices)
+                if (string.Equals(choice, word, StringComparison.OrdinalIgnoreCase)){
+                    value = choice;
+                    error = null;
+                    return true;
+                }
+
+            value = null;
+            error = choices.Count == 0
+                ? $"<{Name}> is not available now."
+                : $"<{Name}> must be one of {string.Join(", ", choices)}, not '{word}'.";
+            return false;
+        }
+
+        public override void Suggest(string prefix, CommandContext context, List<string> into){
+            foreach (string choice in _choices(context) ?? Array.Empty<string>())
+                if (choice.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    into.Add(choice);
+        }
+    }
+
+    /// <summary>A number from <see cref="Min" /> to <see cref="Max" />; the value is a <see cref="float" />, or an <see cref="int" /> when whole.</summary>
+    public sealed class NumberParameter : CommandParameter{
+        private readonly bool _whole;
+
+        public NumberParameter(string name, float min, float max, bool whole, bool optional = false) : base(name, optional){
+            Min = min;
+            Max = max;
+            _whole = whole;
+        }
+
+        public float Min{ get; }
+        public float Max{ get; }
+
+        public override bool TryParse(string word, CommandContext context, out object value, out string error){
+            value = null;
+            if (!float.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out float number) ||
+                float.IsNaN(number) || float.IsInfinity(number)){
+                error = $"<{Name}> must be a number, not '{word}'.";
+                return false;
+            }
+
+            if (_whole && number != Mathf.Floor(number)){
+                error = $"<{Name}> must be a whole number, not '{word}'.";
+                return false;
+            }
+
+            if (number < Min || number > Max){
+                error = $"<{Name}> must be {CoordinateParameter.Format(Min)} to {CoordinateParameter.Format(Max)}, not {word}.";
+                return false;
+            }
+
+            value = _whole ? (object)(int)number : number; // boxed as int, not promoted to float
+            error = null;
+            return true;
+        }
+    }
+
+    /// <summary>A name of letters, digits, "-" and "_" (e.g. a mark); the value is the word.</summary>
+    public sealed class NameParameter : CommandParameter{
+        private readonly Action<string, CommandContext, List<string>> _suggest;
+
+        /// <param name="suggest">Adds the known names that start with the prefix; may be null.</param>
+        public NameParameter(string name, Action<string, CommandContext, List<string>> suggest = null, bool optional = false)
+            : base(name, optional){
+            _suggest = suggest;
+        }
+
+        public override bool TryParse(string word, CommandContext context, out object value, out string error){
+            if (CommandMarks.IsValidName(word)){
+                value = word;
+                error = null;
+                return true;
+            }
+
+            value = null;
+            error = $"<{Name}> may only have letters, digits, - and _, not '{word}'.";
+            return false;
+        }
+
+        public override void Suggest(string prefix, CommandContext context, List<string> into){
+            _suggest?.Invoke(prefix, context, into);
+        }
+    }
 }
