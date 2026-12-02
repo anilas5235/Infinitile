@@ -97,7 +97,8 @@ namespace Engine.Scripts.WorldGen.Settings{
             // V6g G2: written only when there are rows, so the manifests of earlier runs keep their hash.
             if (s.Features is{ Count: > 0 }) tree["Features"] = FeatureTree(s.Features);
             // V6g G3: likewise only with strata rules.
-            if (s.Strata?.Rules is{ Count: > 0 }) tree["Strata"] = StrataTree(s.Strata);
+            if (s.Strata != null && (s.Strata.Rules is{ Count: > 0 } || s.Strata.Bodies is{ Count: > 0 } || s.Strata.Ribbons is{ Count: > 0 }))
+                tree["Strata"] = StrataTree(s.Strata);
 
             if (seed.HasValue) tree["Seed"] = seed.Value;
             return tree;
@@ -173,9 +174,66 @@ namespace Engine.Scripts.WorldGen.Settings{
             return names;
         }
 
+        private static List<object> Conditions(List<FeatureCondition> list){
+            List<object> conditions = new();
+            if (list != null)
+                foreach (FeatureCondition c in list)
+                    conditions.Add(c == null ? null : new Dictionary<string, object>{ ["Output"] = c.Output, ["Min"] = c.Min, ["Max"] = c.Max });
+            return conditions;
+        }
+
+
+
         private static Dictionary<string, object> StrataTree(StrataSettings s){
+            List<object> bodies = new(), ribbons = new();
+            if (s.Bodies != null)
+                foreach (StrataBody b in s.Bodies)
+                    bodies.Add(b == null
+                        ? null
+                        : new Dictionary<string, object>{
+                            ["Name"] = b.Name,
+                            ["Feature"] = b.Feature,
+                            ["Shape"] = b.Shape.ToString(),
+                            ["Voxel"] = VoxelName(b.Voxel),
+                            ["Bottom"] = b.Bottom,
+                            ["Top"] = new[]{ b.TopMin, b.TopMax },
+                            ["Drop"] = b.Drop,
+                            ["Wobble"] = b.Wobble,
+                            ["WobbleWavelength"] = b.WobbleWavelength,
+                            ["Drift"] = b.Drift,
+                            ["Lobe"] = b.Lobe,
+                            ["ShapeWavelength"] = b.ShapeWavelength,
+                            ["Halo"] = VoxelName(b.Halo),
+                            ["HaloThickness"] = new[]{ b.HaloMin, b.HaloMax },
+                            ["DatumBend"] = b.DatumBend,
+                            ["Taper"] = b.Taper,
+                            ["Hosts"] = VoxelNames(b.Hosts),
+                            ["Salt"] = b.Salt
+                        });
+            if (s.Ribbons != null)
+                foreach (StrataRibbon r in s.Ribbons)
+                    ribbons.Add(r == null
+                        ? null
+                        : new Dictionary<string, object>{
+                            ["Name"] = r.Name,
+                            ["Voxel"] = VoxelName(r.Voxel),
+                            ["Wavelength"] = r.Wavelength,
+                            ["Width"] = new[]{ r.WidthMin, r.WidthMax },
+                            ["WidthWavelength"] = r.WidthWavelength,
+                            ["PieceWavelength"] = r.PieceWavelength,
+                            ["PieceThreshold"] = r.PieceThreshold,
+                            ["Bottom"] = r.Bottom,
+                            ["TopDepth"] = r.TopDepth,
+                            ["Provinces"] = Provinces(r.Provinces),
+                            ["Biomes"] = BiomeNames(r.Biomes),
+                            ["BiomeMinWeight"] = r.BiomeMinWeight,
+                            ["BiomeEdge"] = r.BiomeEdge,
+                            ["Conditions"] = Conditions(r.Conditions),
+                            ["Hosts"] = VoxelNames(r.Hosts),
+                            ["Salt"] = r.Salt
+                        });
             List<object> rules = new();
-            foreach (StrataRule r in s.Rules){
+            foreach (StrataRule r in s.Rules ?? new List<StrataRule>()){
                 if (r == null){
                     rules.Add(null);
                     continue;
@@ -222,7 +280,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["SkinDepth"] = s.SkinDepth,
                 ["OreFreeBiomes"] = BiomeNames(s.OreFreeBiomes),
                 ["OreFreeDepth"] = s.OreFreeDepth,
-                ["Rules"] = rules
+                ["Rules"] = rules,
+                ["Bodies"] = bodies,
+                ["Ribbons"] = ribbons
             };
         }
 
@@ -364,6 +424,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["VeinEdgeFade"] = c.VeinEdgeFade,
                 ["PositiveVein"] = VeinTree(c.PositiveVein),
                 ["NegativeVein"] = VeinTree(c.NegativeVein),
+                ["ThirdVein"] = VeinTree(c.ThirdVein),
+                ["ThirdVeinPositive"] = c.ThirdVeinPositive,
+                ["VeinRawChance"] = c.VeinRawChance,
                 ["Geodes"] = c.Geodes,
                 ["GeodeChance"] = c.GeodeChance,
                 ["GeodeCellSize"] = c.GeodeCellSize,
@@ -382,7 +445,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         private static Dictionary<string, object> VeinTree(LargeVeinType v){
             if (v == null) return null;
             return new Dictionary<string, object>{
-                ["Ore"] = VoxelName(v.Ore), ["DeepOre"] = VoxelName(v.DeepOre), ["Filler"] = VoxelName(v.Filler), ["MinY"] = v.MinY, ["MaxY"] = v.MaxY
+                ["Ore"] = VoxelName(v.Ore), ["DeepOre"] = VoxelName(v.DeepOre), ["Filler"] = VoxelName(v.Filler), ["MinY"] = v.MinY, ["MaxY"] = v.MaxY,
+                ["Raw"] = VoxelName(v.Raw), ["Richness"] = new List<object>{ v.Richness.x, v.Richness.y }, ["Biomes"] = BiomeNames(v.Biomes),
+                ["Provinces"] = Provinces(v.Provinces)
             };
         }
 

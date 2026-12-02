@@ -306,6 +306,17 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The vein of the negative toggle side (Minecraft iron: y −60…−8, here 4…56).")]
         public LargeVeinType NegativeVein = new();
 
+        [Tooltip("A third vein type on one toggle side, in a y range apart from that side's own vein. Where it has Biomes or " +
+                 "Provinces, it lies only where their blend weight is high and fades out towards their edge. No ore: off.")]
+        public LargeVeinType ThirdVein = new();
+
+        [Tooltip("The toggle side of the third vein: on, the positive side (with PositiveVein); off, the negative side.")]
+        public bool ThirdVeinPositive;
+
+        [Tooltip("Share of a vein's ore voxels that become its raw block instead (Minecraft 0.02). Types without a raw block keep the ore.")]
+        [Range(0f, 1f)]
+        public float VeinRawChance = .02f;
+
         [Header("Geodes")]
         [Tooltip("Rare round geodes in the deep rock (Minecraft GeodeFeature, section 10.5): a crystal shell, calcite, then an " +
                  "outer basalt shell around a hollow, most of them cracked open on one side. Density generator only.")]
@@ -386,6 +397,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (WormRadiusPeriod < 1) yield return (nameof(WormRadiusPeriod), $"must be at least 1, got {WormRadiusPeriod}");
             if (WormReach < 1) yield return (nameof(WormReach), $"must be at least 1, got {WormReach}");
             if (VeinEdgeFade < 1) yield return (nameof(VeinEdgeFade), $"must be at least 1, got {VeinEdgeFade}");
+            foreach ((string field, string problem) in InvalidVeins()) yield return (field, problem);
             if (GeodeCellSize < 24) yield return (nameof(GeodeCellSize), $"must be at least 24 (a geode reaches 16 blocks from its cell), got {GeodeCellSize}");
             if (GeodeMaxY < GeodeMinY) yield return (nameof(GeodeMinY), $"must be min ≤ max, got {GeodeMinY}…{GeodeMaxY}");
             if (GeodeCrystals != null && GeodeCrystals.Count > 4) yield return (nameof(GeodeCrystals), $"holds at most 4 kinds, got {GeodeCrystals.Count}");
@@ -419,6 +431,22 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (!string.IsNullOrEmpty(region) && !names.Contains(region))
                     yield return ($"{nameof(DensityOres)}[{i}].{nameof(OreRule.Region)}", $"names no {nameof(OreRegions)} row: '{region}'");
             }
+        }
+
+        private IEnumerable<(string field, string problem)> InvalidVeins(){
+            foreach ((string name, LargeVeinType v) in new[]{ (nameof(PositiveVein), PositiveVein), (nameof(NegativeVein), NegativeVein), (nameof(ThirdVein), ThirdVein) }){
+                if (v == null || !v.Ore) continue;
+                if (v.MaxY < v.MinY) yield return ($"{name}.{nameof(LargeVeinType.MinY)}", $"must be min ≤ max, got {v.MinY}…{v.MaxY}");
+                if (v.Richness != Vector2.zero && !(v.Richness.x >= 0f && v.Richness.x <= v.Richness.y && v.Richness.y <= 1f))
+                    yield return ($"{name}.{nameof(LargeVeinType.Richness)}", $"must be 0 ≤ edge ≤ core ≤ 1, got {v.Richness.x}…{v.Richness.y}");
+                if (v != ThirdVein && (v.Biomes is{ Count: > 0 } || v.Provinces != 0))
+                    yield return ($"{name}.{nameof(LargeVeinType.Biomes)}", "only the third vein takes Biomes or Provinces");
+            }
+
+            LargeVeinType side = ThirdVeinPositive ? PositiveVein : NegativeVein;
+            if (ThirdVein != null && ThirdVein.Ore && side != null && side.Ore && ThirdVein.MinY <= side.MaxY && side.MinY <= ThirdVein.MaxY)
+                yield return ($"{nameof(ThirdVein)}.{nameof(LargeVeinType.MinY)}",
+                    $"y {ThirdVein.MinY}…{ThirdVein.MaxY} overlaps the {(ThirdVeinPositive ? "positive" : "negative")} vein's y {side.MinY}…{side.MaxY}");
         }
 
         private static IEnumerable<(string field, string problem)> InvalidOres(string list, List<OreRule> ores){
@@ -455,6 +483,18 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Highest y of the vein.")]
         public int MaxY;
+
+        [Tooltip("Raw-ore block among the ore, at VeinRawChance of the ore voxels (Minecraft's raw copper and raw iron blocks); none: no raw blocks.")]
+        public Voxel Raw;
+
+        [Tooltip("Share of filled voxels that are ore, at the region's edge and from |toggle| 0.6 in; (0, 0): the shared VeinRichness.")]
+        public Vector2 Richness;
+
+        [Tooltip("Biomes of the vein, by blend weight (third vein only); none: every biome. With Provinces, either one is enough.")]
+        public List<Biome> Biomes = new();
+
+        [Tooltip("Provinces of the vein, by border weight (third vein only); none: every province.")]
+        public ProvinceMask Provinces;
     }
 
     /// <summary>One ore: its veins replace the host voxel within the y range.</summary>

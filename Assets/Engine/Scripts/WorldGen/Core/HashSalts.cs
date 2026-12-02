@@ -181,6 +181,9 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The strata rules' noises (V6g G3): rule salt base, the shared edge noise and the fold noise.</summary>
         public const uint StrataRule = 0x2B7E5F91u, StrataEdge = 0x9C4A1D63u, StrataFold = 0x3F8B6E25u;
 
+        /// <summary>The strata bodies' and ribbons' noise salt bases (V6g G4).</summary>
+        public const uint StrataBody = 0x5E2C9A73u, StrataRibbon = 0x8D41B6E9u;
+
         /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.5).</summary>
         public const uint DeepSlate = 0xC4F6182Au;
 
