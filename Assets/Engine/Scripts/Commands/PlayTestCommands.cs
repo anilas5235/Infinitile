@@ -135,10 +135,11 @@ namespace Engine.Scripts.Commands{
         }
 
         /// <summary>
-        ///     After a rebuild: the undo steps point at cells that are gone, and a walking player is held until the
+        ///     After a rebuild: a running edit and the undo steps point at cells that are gone, and a walking player is held until the
         ///     ground is back (a teleport on the spot does that).
         /// </summary>
         internal static void WorldRebuilt(CommandContext context){
+            context.Console?.StopEdit();
             context.Console?.Undo.Clear();
             context.Player?.Teleport(context.Player.Position);
         }
@@ -159,6 +160,7 @@ namespace Engine.Scripts.Commands{
                 return CommandResult.Fail($"<chunks> must be {range}, not {chunks}.");
             if (chunks == control.DrawDistance) return CommandResult.Ok($"Draw distance is {chunks} chunks already.");
             if (!control.SetDrawDistance(chunks)) return CommandResult.Fail("The world could not be built again.");
+            context.Console?.StopEdit();
             context.Console?.Undo.Clear(); // the player holds itself until the ground is back
             return CommandResult.Ok($"Draw distance {chunks} chunks.");
         }

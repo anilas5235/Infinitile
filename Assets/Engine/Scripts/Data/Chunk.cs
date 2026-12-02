@@ -248,6 +248,25 @@ namespace Engine.Scripts.Data{
         }
 
         /// <summary>
+        ///     Sets <paramref name="height" /> voxels of one column, from <paramref name="bottom" /> upwards, to one voxel
+        ///     (in the stored order a column is one range).
+        /// </summary>
+        public void SetColumn(int3 bottom, int height, ushort voxelId){
+            int start = GetIndex(bottom);
+            Data.SetRange(start, height, voxelId);
+            if (voxelId != 0) MarkOccupied(start, height);
+        }
+
+        /// <summary>
+        ///     The voxel at <paramref name="pos" /> and how many cells upwards in its column (from it, at least 1) hold
+        ///     the same voxel, up to <paramref name="limit" />.
+        /// </summary>
+        public int RunUp(int3 pos, int limit, out ushort voxelId){
+            int start = GetIndex(pos);
+            return math.min(Data.RunEnd(start, out voxelId) - start, limit);
+        }
+
+        /// <summary>
         ///     Reads voxel at int3 position.
         /// </summary>
         public ushort GetVoxel(int3 pos){

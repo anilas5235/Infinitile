@@ -522,6 +522,95 @@ namespace Engine.Scripts.World{
             return set;
         }
 
+        /// <summary>Chunks written by the current <see cref="WriteColumns" /> call; reused.</summary>
+        private readonly HashSet<int2> _written = new();
+
+        /// <summary>
+        ///     Reads <paramref name="height" /> cells of one column from <paramref name="bottom" /> upwards as runs of
+        ///     one voxel each (bottom cell, height, voxel), lowest first. False when the chunk is not loaded or the
+        ///     range leaves the chunk's height.
+        /// </summary>
+        internal bool ReadColumn(int3 bottom, int height, List<(int3 bottom, int height, ushort id)> into){
+            int3 local = GetLocalVoxelCoords(bottom);
+            if (height <= 0 || local.y < 0 || local.y + height > ChunkHeight) return false;
+            if (!_chunks.TryGetValue(GetChunkCoords(bottom), out Chunk chunk)) return false;
+            for (int done = 0; done < height;){
+                int run = chunk.VoxelData.RunUp(local + new int3(0, done, 0), height - done, out ushort id);
+                into.Add((bottom + new int3(0, done, 0), run, id));
+                done += run;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     Writes column runs of an edit that runs over several frames (a big console fill): each run (bottom cell,
+        ///     height, voxel) is set as one range of the chunk's run list, after the readers of its chunk are completed.
+        ///     Nothing is flagged for remeshing and no light is touched, so the many calls of one edit do not mesh or
+        ///     light the same chunks again and again; <see cref="RefreshVoxels" /> does both once at the end. The parts
+        ///     of the runs that held another voxel go to <paramref name="changed" /> with the voxel they held. Runs in
+        ///     chunks that are not loaded, or outside the chunk's height, are skipped and counted in
+        ///     <paramref name="missed" />.
+        /// </summary>
+        /// <returns>The number of voxels that changed.</returns>
+        internal int WriteColumns(IReadOnlyList<(int3 bottom, int height, ushort id)> runs,
+            List<(int3 bottom, int height, ushort id)> changed, out int missed){
+            int set = 0;
+            missed = 0;
+            _written.Clear();
+            foreach ((int3 bottom, int height, ushort id) in runs){
+                if (height <= 0) continue;
+                int3 local = GetLocalVoxelCoords(bottom);
+                int2 chunkPos = GetChunkCoords(bottom);
+                if (local.y < 0 || local.y + height > ChunkHeight || !_chunks.TryGetValue(chunkPos, out Chunk chunk)){
+                    missed += height;
+                    continue;
+                }
+
+                if (_written.Add(chunkPos)) CompleteReadersOf(chunkPos);
+                bool any = false;
+                for (int done = 0; done < height;){
+                    int run = chunk.VoxelData.RunUp(local + new int3(0, done, 0), height - done, out ushort old);
+                    if (old != id){
+                        changed.Add((bottom + new int3(0, done, 0), run, old));
+                        set += run;
+                        any = true;
+                    }
+
+                    done += run;
+                }
+
+                if (any) chunk.VoxelData.SetColumn(local, height, id);
+            }
+
+            return set;
+        }
+
+        /// <summary>
+        ///     After <see cref="WriteColumns" />: flags the partitions of the box and those that touch it for remeshing
+        ///     (those with voxels), and invalidates the light of its chunks and their neighbours, as
+        ///     <see cref="SetVoxels" /> does for a bulk edit.
+        /// </summary>
+        internal void RefreshVoxels(int3 min, int3 max){
+            int3 low = GetPartitionCoords(min - 1), high = GetPartitionCoords(max + 1);
+            low.y = math.max(low.y, 0);
+            high.y = math.min(high.y, PartitionsPerChunk - 1);
+            for (int x = low.x; x <= high.x; x++)
+            for (int z = low.z; z <= high.z; z++)
+            for (int y = low.y; y <= high.y; y++)
+                ReMeshNeighbour(new int3(x, y, z));
+            OnRemeshRequested?.Invoke();
+
+            int2 first = GetChunkCoords(min), last = GetChunkCoords(max);
+            for (int x = first.x; x <= last.x; x++)
+            for (int z = first.y; z <= last.y; z++)
+                if (_chunks.TryGetValue(new int2(x, z), out Chunk chunk))
+                    OnChunkChange?.Invoke(chunk);
+            for (int x = first.x - 1; x <= last.x + 1; x++)
+            for (int z = first.y - 1; z <= last.y + 1; z++)
+                InvalidateLight(new int2(x, z));
+        }
+
         /// <summary>
         ///     Reads the light (sky and block channels, see <see cref="VoxelLight" />) at a world position. False when
         ///     the chunk is not loaded or not lit yet, or Y is outside the chunk.

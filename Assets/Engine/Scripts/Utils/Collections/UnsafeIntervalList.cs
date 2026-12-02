@@ -222,6 +222,92 @@ namespace Engine.Scripts.Utils.Collections{
         }
 
         /// <summary>
+        ///     The value at a decompressed position and the exclusive end of the run that holds it. Complexity: O(log n).
+        /// </summary>
+        public int RunEnd(int index, out T value){
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if ((uint)index >= (uint)Length)
+                throw new IndexOutOfRangeException($"{index} is out of range for the given data of length {Length}");
+#endif
+            Node node = _internal[BinarySearch(index)];
+            value = node.Value;
+            return node.Count;
+        }
+
+        /// <summary>
+        ///     Sets <paramref name="count" /> positions from <paramref name="start" /> to one value: the runs they cover
+        ///     are replaced by one run, joined with equal neighbours. Complexity: O(log n) plus moving the nodes after
+        ///     the range once.
+        /// </summary>
+        public void SetRange(int start, int count, T value){
+            if (count <= 0) return;
+            int end = start + count;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (start < 0 || end > Length)
+                throw new IndexOutOfRangeException($"{start}..{end} is out of range for the given data of length {Length}");
+#endif
+            int first = BinarySearch(start), last = BinarySearch(end - 1);
+            int firstStart = first > 0 ? _internal[first - 1].Count : 0;
+            Node lastNode = _internal[last];
+
+            // The new nodes in place of first..last: what is left of the first run, the range, what is left of the last
+            Node a = default, b = default, c = default;
+            int made = 0;
+            if (start > firstStart) Put(ref a, ref b, ref c, ref made, new Node(_internal[first].Value, start));
+            Put(ref a, ref b, ref c, ref made, new Node(value, end));
+            if (end < lastNode.Count) Put(ref a, ref b, ref c, ref made, new Node(lastNode.Value, lastNode.Count));
+
+            // Join the runs on either side when they hold the same value
+            int from = first, to = last;
+            if (from > 0 && _internal[from - 1].Value.Equals(a.Value)) from--;
+            if (to < _internal.Length - 1 && _internal[to + 1].Value.Equals(Last(a, b, c, made).Value)){
+                to++;
+                SetLast(ref a, ref b, ref c, made, _internal[to].Count);
+            }
+
+            int old = to - from + 1;
+            if (made < old) _internal.RemoveRange(from + made, old - made);
+            else if (made > old) _internal.InsertRange(from + old, made - old);
+            _internal[from] = a;
+            if (made > 1) _internal[from + 1] = b;
+            if (made > 2) _internal[from + 2] = c;
+        }
+
+        /// <summary>Appends a node to the up to three new nodes of <see cref="SetRange" />, joined with the one before when equal.</summary>
+        private static void Put(ref Node a, ref Node b, ref Node c, ref int made, Node node){
+            switch (made){
+                case 0:
+                    a = node;
+                    made = 1;
+                    return;
+                case 1 when a.Value.Equals(node.Value):
+                    a.Count = node.Count;
+                    return;
+                case 1:
+                    b = node;
+                    made = 2;
+                    return;
+                case 2 when b.Value.Equals(node.Value):
+                    b.Count = node.Count;
+                    return;
+                default:
+                    c = node;
+                    made = 3;
+                    return;
+            }
+        }
+
+        private static Node Last(Node a, Node b, Node c, int made){
+            return made == 1 ? a : made == 2 ? b : c;
+        }
+
+        private static void SetLast(ref Node a, ref Node b, ref Node c, int made, int end){
+            if (made == 1) a.Count = end;
+            else if (made == 2) b.Count = end;
+            else c.Count = end;
+        }
+
+        /// <summary>
         ///     Returns the left neighbor value relative to the specified index.
         /// </summary>
         /// <param name="index">The decompressed index.</param>

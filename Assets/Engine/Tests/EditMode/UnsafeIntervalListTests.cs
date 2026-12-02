@@ -124,6 +124,48 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(RunCount(RandomModel()), _list.CompressedLength);
         }
 
+        [Test]
+        public void RandomSetRanges_MatchModel_KeepInvariants_RunEndFindsTheRun(){
+            const int length = 1024;
+            Random rng = new(RandomSeed + 1);
+            ushort[] model = new ushort[length];
+            Create((0, length));
+            for (int op = 0; op < 3000; op++){
+                int start = rng.Next(0, length);
+                int count = rng.Next(100) < 30 ? 1 : rng.Next(1, Math.Min(length - start, 600) + 1);
+                ushort value = (ushort)rng.Next(0, 4);
+                if (rng.Next(4) == 0){
+                    _list.Set(start, value);
+                    model[start] = value;
+                }
+                else{
+                    _list.SetRange(start, count, value);
+                    for (int i = start; i < start + count; i++) model[i] = value;
+                }
+
+                string context = $"op {op}: SetRange({start}, {count}, {value})";
+                AssertInvariants(context);
+                AssertEqualsModel(model);
+                int probe = rng.Next(0, length), end = probe;
+                while (end < length && model[end] == model[probe]) end++;
+                Assert.AreEqual(end, _list.RunEnd(probe, out ushort runValue), $"{context}: RunEnd({probe})");
+                Assert.AreEqual(model[probe], runValue, $"{context}: RunEnd({probe}) value");
+            }
+        }
+
+        [Test]
+        public void SetRange_WholeListAndEdges(){
+            Create((1, 4), (2, 4), (3, 4));
+            _list.SetRange(0, 12, 5);
+            AssertNodes((5, 12));
+            _list.SetRange(4, 4, 7);
+            AssertNodes((5, 4), (7, 8), (5, 12));
+            _list.SetRange(0, 4, 7);
+            AssertNodes((7, 8), (5, 12));
+            _list.SetRange(8, 4, 7);
+            AssertNodes((7, 12));
+        }
+
         private static ushort[] RandomModel(){
             // Re-plays the same sequence so the final run count can be compared without keeping state.
             Random rng = new(RandomSeed);
