@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Engine.Scripts.Commands;
 using Engine.Scripts.Inventory;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
@@ -12,7 +13,7 @@ namespace UI{
     ///     The hotbar: nine block slots of the player's <see cref="BlockInventory" />; 1–9, the wheel or the shoulder
     ///     buttons select one, the chosen slot is lifted and its block is the one placed.
     /// </summary>
-    public partial class HudController{
+    public partial class HudController : ICommandInventory{
         private readonly List<VisualElement> _slots = new();
         private BlockInventory _blocks = new();
         private bool _blocksDirty, _blocksLoaded;
@@ -137,6 +138,20 @@ namespace UI{
             int existing = _blocks.IndexOf(BlockInventory.Area.Hotbar, id);
             if (existing >= 0) SelectSlot(existing);
             else _blocks.Set(BlockInventory.Area.Hotbar, _selected, id);
+        }
+
+        /// <summary>The console's give: the slot that holds the voxel is selected, else it goes into the selected slot.</summary>
+        int ICommandInventory.Give(ushort id, out string error){
+            error = null;
+            if (!_blocksLoaded || id == 0){
+                error = id == 0 ? "Air cannot go into the hotbar." : "The hotbar is not ready yet.";
+                return -1;
+            }
+
+            int existing = _blocks.IndexOf(BlockInventory.Area.Hotbar, id);
+            if (existing >= 0) SelectSlot(existing);
+            else _blocks.Set(BlockInventory.Area.Hotbar, _selected, id);
+            return (existing >= 0 ? existing : _selected) + 1;
         }
 
         private void ShowVoxelName(ushort id){

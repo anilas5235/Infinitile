@@ -21,15 +21,33 @@ namespace Engine.Scripts.Commands{
         /// <summary>The commands sorted by name.</summary>
         public IReadOnlyList<ConsoleCommand> Commands => _commands;
 
-        /// <summary>A registry with help, clear, teleport, setvoxel and locate.</summary>
+        /// <summary>
+        ///     A registry with the built-in commands: help, clear; teleport, back, locate, goto, mark, unmark, marks,
+        ///     where; setvoxel, fill, replace, clone, undo; regen, draw; time, mode, speed, give.
+        /// </summary>
         public static CommandRegistry CreateWithBuiltins(){
             CommandRegistry registry = new();
             registry.Register(new HelpCommand());
             registry.Register(new ClearCommand());
             registry.Register(new TeleportCommand());
-            registry.Register(new SetVoxelCommand());
+            registry.Register(new BackCommand());
             registry.Register(new LocateCommand());
             registry.Register(new GotoCommand());
+            registry.Register(new MarkCommand());
+            registry.Register(new UnmarkCommand());
+            registry.Register(new MarksCommand());
+            registry.Register(new WhereCommand());
+            registry.Register(new SetVoxelCommand());
+            registry.Register(new FillCommand());
+            registry.Register(new ReplaceCommand());
+            registry.Register(new CloneCommand());
+            registry.Register(new UndoCommand());
+            registry.Register(new RegenCommand());
+            registry.Register(new DrawCommand());
+            registry.Register(new TimeCommand());
+            registry.Register(new ModeCommand());
+            registry.Register(new SpeedCommand());
+            registry.Register(new GiveCommand());
             return registry;
         }
 

@@ -122,6 +122,24 @@ namespace Engine.Scripts.World{
             return ChunkManager.SetVoxel(voxelId, position.Int3(), remesh);
         }
 
+        /// <summary>
+        ///     The voxel at a world voxel position; false when its chunk is not loaded or Y is outside the world.
+        /// </summary>
+        public bool TryGetVoxel(int3 position, out ushort voxelId){
+            voxelId = 0;
+            return ChunkManager != null && ChunkManager.TryGetVoxel(position, out voxelId);
+        }
+
+        /// <summary>
+        ///     Sets many voxels at once (e.g. a console fill): a few go through <see cref="SetVoxel" /> one by one, more
+        ///     relight their chunks once instead of one light edit per voxel (see <c>ChunkManager.SetVoxels</c>). Cells
+        ///     whose chunk is not loaded are skipped.
+        /// </summary>
+        /// <returns>The number of voxels set.</returns>
+        public int SetVoxels(IReadOnlyList<(int3 position, ushort id)> writes){
+            return ChunkManager?.SetVoxels(writes) ?? 0;
+        }
+
         /// <summary>True once the chunk column holding the world voxel position has its data generated.</summary>
         /// <param name="position">World voxel position; only x and z are used.</param>
         public bool IsChunkLoaded(int3 position){
@@ -408,6 +426,7 @@ namespace Engine.Scripts.World{
         private CompiledNoiseGraph _densitySampleGraph;
         private int2 _densitySampleColumn;
         private ColumnSample _densitySample;
+        private int _densitySampleProvince = -1;
 
         /// <summary>
         ///     The density generator's column (WorldGen v2): hard biome, top terrain voxel and the five climate values
@@ -433,6 +452,20 @@ namespace Engine.Scripts.World{
             _densitySampleGraph = graph;
             _densitySampleColumn = column;
             _densitySample = sample;
+            _densitySampleProvince = c.Province.IsCreated && c.Province[0] < GeologyNames.Provinces.Length ? c.Province[0] : -1;
+            return true;
+        }
+
+        /// <summary>
+        ///     The geological province of column (<paramref name="x" />, <paramref name="z" />), as
+        ///     <c>locate</c> names it; false unless the density generator runs with the geology outputs.
+        /// </summary>
+        public bool TryGetProvince(int x, int z, out string province){
+            province = null;
+            if (!TrySampleColumn(x, z, out _) || _chunkScheduler?.Graph == null || !ReferenceEquals(_chunkScheduler.Graph, _densitySampleGraph) ||
+                _densitySampleProvince < 0)
+                return false;
+            province = GeologyNames.Provinces[_densitySampleProvince];
             return true;
         }
 
@@ -453,7 +486,7 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth (§10.2).</summary>
         public const string CaveTarget = "cave";
 
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region (§10.10).</summary>
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region.</summary>
         public const string FaultTarget = "fault";
 
         /// <summary>
@@ -493,59 +526,89 @@ namespace Engine.Scripts.World{
         ///     z of the column, y one block above its top terrain voxel (at least the water level for wet columns).
         /// </summary>
         public bool TryLocate(string target, Vector3 from, out Vector3Int position, out string error){
-            position = default;
+            List<Vector3Int> places = new(1);
+            bool found = TryLocate(target, from, 1, places, out error);
+            position = found ? places[0] : default;
+            return found;
+        }
+
+        /// <summary>
+        ///     Up to <paramref name="count" /> places of <paramref name="target" /> as <see cref="TryLocate(string,Vector3,out Vector3Int,out string)" />
+        ///     finds the nearest one, into <paramref name="into" />: nearest first and at least
+        ///     <see cref="BiomeLocator.PlaceSeparation" /> apart for areas (biomes, rivers, cave mouths, provinces, faults);
+        ///     the nearest feature centres; the highest peaks that far apart.
+        /// </summary>
+        public bool TryLocate(string target, Vector3 from, int count, List<Vector3Int> into, out string error){
+            count = Math.Max(1, count);
             if (_isShuttingDown || _chunkScheduler?.Graph == null || !_chunkScheduler.WorldGen.Layout.HasBoxes){
                 error = "Only the density generator can locate places.";
                 return false;
             }
 
             WorldGenConfig cfg = _chunkScheduler.WorldGen;
+            CompiledNoiseGraph graph = _chunkScheduler.Graph;
             int2 start = new(Mathf.FloorToInt(from.x), Mathf.FloorToInt(from.z));
-            int2 at;
-            int top;
-            bool wet = false;
+            List<LocatedColumn> places = new(count);
             int feature = cfg.Features.TypeIndex(target);
             if (string.Equals(target, PeakTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindPeak(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, cfg.WaterLevel)){
+                if (count == 1){
+                    if (BiomeLocator.FindPeak(graph, cfg.Layout, cfg.Seed, start, out int2 peak, out int peakTop, cfg.WaterLevel))
+                        places.Add(new LocatedColumn(peak, peakTop, false));
+                }
+                else{
+                    BiomeLocator.FindPeaks(graph, cfg.Layout, cfg.Seed, start, count, places, cfg.WaterLevel);
+                }
+
+                if (places.Count == 0){
                     error = "No peak found.";
                     return false;
                 }
             }
             else if (string.Equals(target, RiverTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindRiver(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, out wet, cfg.WaterLevel)){
+                if (!BiomeLocator.FindRiver(graph, cfg.Layout, cfg.Seed, start, out _, out _, out _, cfg.WaterLevel, count, places)){
                     error = $"No river within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
             }
             else if (string.Equals(target, FrozenRiverTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindFrozenRiver(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, cfg.SurfaceRules, out at, out top, out wet, cfg.WaterLevel)){
+                if (!BiomeLocator.FindFrozenRiver(graph, cfg.Layout, cfg.Seed, start, cfg.SurfaceRules, out _, out _, out _, cfg.WaterLevel, count, places)){
                     error = $"No frozen river within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
             }
             else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindCaveMouth(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, cfg.WaterLevel)){
+                if (!BiomeLocator.FindCaveMouth(graph, cfg.Layout, cfg.Seed, start, out _, out _, cfg.WaterLevel, count, places)){
                     error = $"No cave mouth within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
             }
             else if (string.Equals(target, FaultTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindFault(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, out at, out top, cfg.WaterLevel)){
+                if (!BiomeLocator.FindFault(graph, cfg.Layout, cfg.Seed, start, out _, out _, cfg.WaterLevel, count, places)){
                     error = $"No fault on land within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
             }
             else if (feature >= 0){
-                if (!FeatureList.FindNearest(_chunkScheduler.Graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature found)){
+                List<Feature> found = new(count);
+                if (count == 1){
+                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest)) found.Add(nearest);
+                }
+                else{
+                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found);
+                }
+
+                if (found.Count == 0){
                     error = $"No {cfg.Features.Types[feature].Name} within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
 
-                at = found.Centre;
-                BiomeLocator.Top(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, at, out top, out wet, cfg.WaterLevel);
+                foreach (Feature f in found){
+                    BiomeLocator.Top(graph, cfg.Layout, cfg.Seed, f.Centre, out int top, out bool wet, cfg.WaterLevel);
+                    places.Add(new LocatedColumn(f.Centre, top, wet));
+                }
             }
-            else if (GeologyNames.TryParseProvince(target, out Province province) && GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
-                if (!BiomeLocator.FindProvince(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, province, out at, out top, cfg.WaterLevel)){
+            else if (GeologyNames.TryParseProvince(target, out Province province) && GeologySlots.Of(graph).IsCreated){
+                if (!BiomeLocator.FindProvince(graph, cfg.Layout, cfg.Seed, start, province, out _, out _, cfg.WaterLevel, count, places)){
                     error = $"No {GeologyNames.Provinces[(int)province]} land within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
@@ -557,15 +620,18 @@ namespace Engine.Scripts.World{
                     return false;
                 }
 
-                if (!BiomeLocator.FindBiome(_chunkScheduler.Graph, cfg.Layout, cfg.Seed, start, (byte)biome, out at, out top, out wet, cfg.WaterLevel)){
+                if (!BiomeLocator.FindBiome(graph, cfg.Layout, cfg.Seed, start, (byte)biome, out _, out _, out _, cfg.WaterLevel, count, places)){
                     error = $"No {_biomeNames[biome]} within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
             }
 
-            int y = top + 1;
-            if (wet) y = Math.Max(y, cfg.WaterLevel + 1);
-            position = new Vector3Int(at.x, Math.Clamp(y, 0, ChunkHeight - 1), at.y);
+            foreach (LocatedColumn place in places){
+                int y = place.Top + 1;
+                if (place.Wet) y = Math.Max(y, cfg.WaterLevel + 1);
+                into.Add(new Vector3Int(place.At.x, Math.Clamp(y, 0, ChunkHeight - 1), place.At.y));
+            }
+
             error = null;
             return true;
         }

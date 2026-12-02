@@ -376,7 +376,7 @@ namespace Engine.Tests.PlayMode{
             while (!editor.isActiveAndEnabled && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.IsTrue(editor.isActiveAndEnabled, "the player did not spawn");
 
-            VisualElement bar = hud.Q("con-bar"), suggest = hud.Q("con-suggest");
+            VisualElement bar = hud.Q("con-bar"), hint = hud.Q("con-hint");
             TextField field = hud.Q<TextField>("con-field");
             Assert.IsNotNull(field, "console line");
             Assert.AreEqual(DisplayStyle.None, bar.resolvedStyle.display, "the console starts closed");
@@ -396,17 +396,26 @@ namespace Engine.Tests.PlayMode{
                 Assert.AreEqual(DisplayStyle.None, hud.Q("crosshair").resolvedStyle.display, "crosshair hidden");
                 Assert.IsFalse(editor.enabled, "no block editing while typing");
 
-                // the commands that fit, then Tab: the name, the usage with <x> marked, "~ ~ ~" offered
+                // an empty line has no hint; typing shows the rest of the name in grey and the usage under the line;
+                // Tab puts it in, then <x> is marked and "~ ~ ~" is the grey text
+                Label ghost = hud.Q<Label>("con-ghost-rest");
+                Assert.AreEqual(Visibility.Hidden, hint.resolvedStyle.visibility, "no hint on an empty line");
                 field.value = "tele";
                 yield return null;
-                Assert.AreEqual(DisplayStyle.Flex, suggest.resolvedStyle.display, "suggestions shown");
-                CollectionAssert.AreEqual(new[]{ "teleport" }, LabelTexts(hud.Q("con-items")));
+                Assert.AreEqual(Visibility.Visible, hint.resolvedStyle.visibility, "hint shown");
+                Assert.AreEqual("port", ghost.text, "the rest of the name in grey");
+                CollectionAssert.AreEqual(new[]{ "teleport", "<x>", "<y>", "<z>" }, LabelTexts(hud.Q("con-usage")));
+                StringAssert.Contains("Moves the player to x y z.", hud.Q<Label>("con-about").text);
                 document.gameObject.SendMessage("ConsoleTab");
                 yield return null;
                 Assert.AreEqual("teleport ", field.value);
                 CollectionAssert.AreEqual(new[]{ "teleport", "<x>", "<y>", "<z>" }, LabelTexts(hud.Q("con-usage")));
                 Assert.IsTrue(hud.Q("con-usage")[1].ClassListContains("con__word--on"), "<x> is being typed");
-                CollectionAssert.AreEqual(new[]{ "~ ~ ~" }, LabelTexts(hud.Q("con-items")));
+                Assert.AreEqual("~ ~ ~", ghost.text);
+                field.value = "tleport";
+                yield return null;
+                Assert.AreEqual("Unknown command 'tleport'.", hud.Q<Label>("con-about").text);
+                Assert.AreEqual(DisplayStyle.None, ghost.parent.resolvedStyle.display, "no grey text");
 
                 // "~" is where the player is now; the spawn is under water, where it may still drift
                 Vector3 before = player.transform.position;
@@ -436,6 +445,19 @@ namespace Engine.Tests.PlayMode{
                 Label error = LastShownLine(hud);
                 Assert.AreEqual("y 999 is outside the world (0 to 511).", error.text);
                 Assert.IsTrue(error.ClassListContains("con__line--error"), "the error line is marked");
+
+                // a failed chain keeps only what did not run; an empty last part has no hint
+                field.value = "where; setvoxel 0 999 0 std:Stone";
+                document.gameObject.SendMessage("SubmitConsole", field.value);
+                yield return null;
+                Assert.AreEqual("setvoxel 0 999 0 std:Stone", field.value, "where ran and is not run again");
+                Assert.AreEqual("(2/2) y 999 is outside the world (0 to 511).", LastShownLine(hud).text);
+                field.value = "where; ";
+                yield return null;
+                Assert.AreEqual(Visibility.Hidden, hint.resolvedStyle.visibility, "no hint after '; '");
+                Assert.AreEqual(DisplayStyle.None, ghost.parent.resolvedStyle.display, "no grey text after '; '");
+                field.value = "setvoxel 0 999 0 std:Stone";
+                document.gameObject.SendMessage("SubmitConsole", field.value);
             }
             finally{
                 document.gameObject.SendMessage("SetConsole", false);
@@ -445,11 +467,91 @@ namespace Engine.Tests.PlayMode{
 
             yield return null;
             Assert.AreEqual(DisplayStyle.None, bar.resolvedStyle.display, "the console closes");
-            Assert.AreEqual(DisplayStyle.None, suggest.resolvedStyle.display, "suggestions hidden");
+            Assert.AreEqual(DisplayStyle.None, hint.resolvedStyle.display, "hint hidden");
             Assert.AreEqual(DisplayStyle.Flex, hud.Q("crosshair").resolvedStyle.display, "crosshair back");
             Assert.AreEqual("y 999 is outside the world (0 to 511).", LastShownLine(hud).text,
                 "the newest lines stay a while after closing");
+
+            // help prints more lines than fit; the open console scrolls back through them and down again
+            VisualElement track = hud.Q("con-track");
+            document.gameObject.SendMessage("SetConsole", true);
+            try{
+                document.gameObject.SendMessage("SubmitConsole", "help");
+                document.gameObject.SendMessage("SetConsole", true);
+                string newest = LastShownLine(hud).text;
+                Assert.AreEqual(DisplayStyle.Flex, track.style.display.value, "the track shows there is more");
+                document.gameObject.SendMessage("ScrollConsole", 3);
+                Assert.AreNotEqual(newest, LastShownLine(hud).text, "scrolled up to older lines");
+                document.gameObject.SendMessage("ScrollConsole", -1000);
+                Assert.AreEqual(newest, LastShownLine(hud).text, "back down at the newest line");
+            }
+            finally{
+                document.gameObject.SendMessage("SetConsole", false);
+            }
+
+            Assert.AreEqual(DisplayStyle.None, track.style.display.value, "no track while closed");
             Assert.IsEmpty(_problems, "warnings or errors while the console ran");
+        }
+
+        /// <summary>
+        ///     A console fill of 125 blocks (more than <see cref="ChunkManager.BulkEditLightThreshold" />) goes the bulk
+        ///     path: every cell gets the voxel, the chunk is lit again, and undo puts every cell back; nothing logs a
+        ///     warning or an error. The cells are put back in any case.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Console_FillAndUndo_RelightTheChunk(){
+            VisualElement hud = FindHud(out UIDocument document);
+            Assert.IsNotNull(hud, "no UIDocument with a \"hud\" element in the scene");
+            MonoBehaviour editor = null, player = null;
+            foreach (MonoBehaviour behaviour in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)){
+                if (behaviour.GetType().Name == "VoxelEditor") editor = behaviour;
+                if (behaviour.GetType().Name == "PlayerManager") player = behaviour;
+            }
+
+            Assert.IsNotNull(editor, "VoxelEditor in the scene");
+            Assert.IsNotNull(player, "PlayerManager in the scene");
+            float deadline = Time.realtimeSinceStartup + 60f;
+            while (!editor.isActiveAndEnabled && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.IsTrue(editor.isActiveAndEnabled, "the player did not spawn");
+
+            VoxelWorld world = VoxelWorld.Instance;
+            Assert.IsTrue(DataImporter.Instance.VoxelRegistry.TryGetId("std:Stone", out ushort stone));
+            Vector3Int min = Vector3Int.FloorToInt(player.transform.position) + new Vector3Int(2, 4, 2), max = min + new Vector3Int(4, 4, 4);
+            List<(int3 position, ushort id)> originals = new();
+            for (int y = min.y; y <= max.y; y++)
+            for (int z = min.z; z <= max.z; z++)
+            for (int x = min.x; x <= max.x; x++)
+                originals.Add((new int3(x, y, z), world.GetVoxel(new int3(x, y, z))));
+            Assert.Greater(originals.Count, ChunkManager.BulkEditLightThreshold, "a bulk edit");
+            int3 probe = new(min.x, max.y + 1, min.z);
+            bool restored = false;
+            try{
+                document.gameObject.SendMessage("SetConsole", true);
+                document.gameObject.SendMessage("SubmitConsole", $"fill {min.x} {min.y} {min.z} {max.x} {max.y} {max.z} std:Stone");
+                foreach ((int3 position, ushort _) in originals) Assert.AreEqual(stone, world.GetVoxel(position), $"stone at {position}");
+                StringAssert.StartsWith("Filled ", LastShownLine(hud).text);
+
+                deadline = Time.realtimeSinceStartup + 20f;
+                while (!world.TryGetLight(probe, out _) && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.IsTrue(world.TryGetLight(probe, out _), "the chunk is lit again after the fill");
+
+                document.gameObject.SendMessage("SetConsole", true);
+                document.gameObject.SendMessage("SubmitConsole", "undo");
+                restored = true;
+                foreach ((int3 position, ushort id) in originals) Assert.AreEqual(id, world.GetVoxel(position), $"undo puts back {position}");
+                StringAssert.StartsWith("Undid fill ", LastShownLine(hud).text);
+
+                deadline = Time.realtimeSinceStartup + 20f;
+                while (!world.TryGetLight(probe, out _) && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.IsTrue(world.TryGetLight(probe, out _), "the chunk is lit again after the undo");
+            }
+            finally{
+                document.gameObject.SendMessage("SetConsole", false);
+                if (!restored) world.SetVoxels(originals);
+            }
+
+            yield return null;
+            Assert.IsEmpty(_problems, "warnings or errors while the fill ran");
         }
 
         private static List<string> LabelTexts(VisualElement parent){
@@ -464,8 +566,8 @@ namespace Engine.Tests.PlayMode{
         private static Label LastShownLine(VisualElement hud){
             Label last = null;
             foreach (VisualElement child in hud.Q("con-log").Children())
-                if (child.style.display == DisplayStyle.Flex) // set at once, the resolved style a frame later
-                    last = (Label)child;
+                if (child is Label label && child.style.display == DisplayStyle.Flex) // set at once, resolved a frame later
+                    last = label;
             Assert.IsNotNull(last, "a console line is shown");
             return last;
         }

@@ -445,6 +445,35 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
+        ///     Up to <paramref name="count" /> centres of feature type <paramref name="type" /> within
+        ///     <paramref name="radius" />, nearest first, into <paramref name="into" />; the search square doubles until the
+        ///     last of them is inside it. False when there is none.
+        /// </summary>
+        public static bool FindNearest(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int type, int2 from, int radius, int count,
+            List<Feature> into){
+            if (type < 0 || type >= worldGen.Features.Count || count < 1) return false;
+            int ownMargin = worldGen.Features.Types[type].ListMargin;
+            List<(long d, Feature feature)> found = new();
+            for (int r = math.min(2048, radius); ; r = math.min(r * 2, radius)){
+                found.Clear();
+                foreach (Feature x in Find(graph, worldGen, from - math.max(0, r - ownMargin), from + math.max(0, r - ownMargin))){
+                    if (x.Type != type) continue;
+                    long dx = x.Centre.x - from.x, dz = x.Centre.y - from.y;
+                    found.Add((dx * dx + dz * dz, x));
+                }
+
+                found.Sort((a, b) => a.d != b.d ? a.d.CompareTo(b.d)
+                    : a.feature.Centre.y != b.feature.Centre.y ? a.feature.Centre.y.CompareTo(b.feature.Centre.y)
+                    : a.feature.Centre.x.CompareTo(b.feature.Centre.x));
+                // the first count are the nearest once the last of them lies within r (all nearer ones are in the square)
+                if ((found.Count >= count && found[count - 1].d <= (long)r * r) || r >= radius){
+                    for (int i = 0; i < found.Count && i < count; i++) into.Add(found[i].feature);
+                    return found.Count > 0;
+                }
+            }
+        }
+
+        /// <summary>
         ///     The feature of type <paramref name="type" /> nearest to <paramref name="from" /> within <paramref name="radius" />
         ///     (Chebyshev rings that double from 2 km), for <c>locate</c>; false when none is found.
         /// </summary>
