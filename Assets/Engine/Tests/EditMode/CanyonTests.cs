@@ -183,27 +183,45 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(wet, 0, "the chunks hold sea columns");
         }
 
-        /// <summary>Without a roof (the shipped setting) canyons cut the seabed: a forced ground start carves the top voxel of some sea column.</summary>
+        /// <summary>
+        ///     Without a roof (the shipped setting) canyons cut the seabed: ground starts at depth 0 put each start's first
+        ///     ellipsoid on the surface, so the sea columns at the starts lose their top voxel.
+        /// </summary>
         [Test]
         public void Carving_CutsTheSeabedWithoutARoof(){
             WorldGenConfig on = Forced(), off = Forced(1f, false);
             on.Caves.CanyonGroundShare = 1f;
+            on.Caves.CanyonDepth = int2.zero;
             Assume.That(on.Caves.CanyonRoofUnderWater, Is.EqualTo(0));
             int water = on.WaterLevel;
             long cut = 0;
+            string diag = "";
             foreach (int2 origin in SeaChunks){
                 using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
                 using DensityProbeResult b = DensityProbe.Run(_graph, off, origin, DensityChunk.PassTerrain);
                 const int n = DensityLayout.ChunkSize, h = DensityLayout.Height;
+                int sea = 0, gap = int.MaxValue, topMin = int.MaxValue, topMax = int.MinValue, hiCut = -1;
                 for (int c = 0; c < n * n; c++){
                     int top = b.Heightmap[c];
+                    for (int y = 0; y < h; y++)
+                        if (a.Solid[c * h + y] != b.Solid[c * h + y]) hiCut = math.max(hiCut, y);
                     if (top < 0 || top >= water) continue;
+                    sea++;
+                    topMin = math.min(topMin, top);
+                    topMax = math.max(topMax, top);
+                    for (int y = top; y >= 0; y--)
+                        if (a.Solid[c * h + y] != b.Solid[c * h + y]){
+                            gap = math.min(gap, top - y);
+                            break;
+                        }
                     if (b.Solid[c * h + top] == 1 && a.Solid[c * h + top] != 1) cut++;
                 }
+
+                diag += $" | chunk {origin}: canyon voxels {a.Counters.Caves.CanyonVoxels}, starts {a.Counters.Caves.CanyonStarts}, sea columns {sea} (top {topMin}…{topMax}), highest change y {hiCut}, smallest gap under a sea top {gap}";
             }
 
-            TestContext.WriteLine($"sea columns whose top a canyon carved: {cut}");
-            Assert.Greater(cut, 0);
+            TestContext.WriteLine($"sea columns whose top a canyon carved: {cut}{diag}");
+            Assert.Greater(cut, 0, diag);
         }
 
         [Test]
