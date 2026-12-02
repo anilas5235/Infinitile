@@ -170,7 +170,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 // The strata rules (§10.10); bound with the features. A rule without a voxel id (no registry) is left out.
                 cfg.Strata = settings.Generator == WorldGenerator.Density
-                    ? Geology.StrataConfig.Create(settings.Strata, settings.Biomes, voxelId, allocator)
+                    ? Geology.StrataConfig.Create(settings.Strata, settings.Biomes, voxelId, allocator, settings.Features)
                     : Geology.StrataConfig.Empty(allocator);
 
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
@@ -205,10 +205,15 @@ namespace Engine.Scripts.WorldGen.Settings{
             return voxel && voxelId != null ? voxelId(voxel) : (ushort)0;
         }
 
-        private static LargeVeinDef Vein(LargeVeinType v, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId){
+        private static LargeVeinDef Vein(LargeVeinType v, CaveSettings s, BiomeSet biomeSet, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId){
             if (v == null) return default;
+            Vector2 richness = v.Richness == Vector2.zero ? s.VeinRichness : v.Richness;
+            bool filtered = biomeSet != null;
+            uint biomes = filtered ? BiomeMask(v.Biomes, biomeSet, "Large vein") : uint.MaxValue;
             return new LargeVeinDef{
-                Ore = Id(v.Ore, voxelId), DeepOre = Id(v.DeepOre, voxelId), Filler = Id(v.Filler, voxelId), MinY = v.MinY, MaxY = v.MaxY
+                Ore = Id(v.Ore, voxelId), DeepOre = Id(v.DeepOre, voxelId), Filler = Id(v.Filler, voxelId), Raw = Id(v.Raw, voxelId), MinY = v.MinY,
+                MaxY = v.MaxY, Richness = math.saturate(new float2(richness.x, richness.y)), BiomeMask = biomes == uint.MaxValue ? 0u : biomes,
+                Provinces = filtered ? (uint)v.Provinces : 0u
             };
         }
 
@@ -289,8 +294,11 @@ namespace Engine.Scripts.WorldGen.Settings{
                 VeinRichness = math.saturate(new float2(s.VeinRichness.x, s.VeinRichness.y)),
                 VeinGapThreshold = s.VeinGapThreshold,
                 VeinEdgeFade = math.max(s.VeinEdgeFade, 1),
-                VeinPositive = Vein(s.PositiveVein, voxelId),
-                VeinNegative = Vein(s.NegativeVein, voxelId),
+                VeinPositive = Vein(s.PositiveVein, s, null, voxelId),
+                VeinNegative = Vein(s.NegativeVein, s, null, voxelId),
+                VeinThird = Vein(s.ThirdVein, s, biomeSet, voxelId),
+                VeinThirdPositive = s.ThirdVeinPositive,
+                VeinRawChance = math.saturate(s.VeinRawChance),
                 GeodeChance = math.saturate(s.GeodeChance),
                 GeodeCellSize = math.max(s.GeodeCellSize, 24),
                 GeodeMinY = s.GeodeMinY,
@@ -367,13 +375,18 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     every bit when the list is empty. A listed biome that is not in the set is reported.
         /// </summary>
         private static uint BiomeMask(OreRule rule, BiomeSet set){
-            if (rule.Biomes == null || rule.Biomes.Count == 0) return uint.MaxValue;
+            return BiomeMask(rule.Biomes, set, $"Ore rule {(rule.Ore ? rule.Ore.name : "?")}");
+        }
+
+        /// <summary>The BiomeSet indices of <paramref name="biomes" /> as bits; none: every biome (all bits).</summary>
+        private static uint BiomeMask(List<Biome> biomes, BiomeSet set, string owner){
+            if (biomes == null || biomes.Count == 0) return uint.MaxValue;
             uint mask = 0;
-            foreach (Biome biome in rule.Biomes){
+            foreach (Biome biome in biomes){
                 if (!biome) continue;
                 int index = set && set.Biomes != null ? set.Biomes.IndexOf(biome) : -1;
                 if (index < 0 || index >= 32)
-                    throw new InvalidOperationException($"Ore rule {(rule.Ore ? rule.Ore.name : "?")}: biome {biome.name} is not in the BiomeSet.");
+                    throw new InvalidOperationException($"{owner}: biome {biome.name} is not in the BiomeSet.");
                 mask |= 1u << index;
             }
 

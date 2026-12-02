@@ -101,7 +101,7 @@ namespace Engine.Editor.WorldGen{
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(WorldGenSettingsPath);
             if (!shipped) throw new InvalidOperationException("The shipped WorldGenSettings asset is missing.");
             cfg.Strata.Dispose();
-            cfg.Strata = Engine.Scripts.WorldGen.Geology.StrataConfig.Create(shipped.Strata, AssetDatabase.LoadAssetAtPath<BiomeSet>(BiomeSetPath), ids.Id, allocator);
+            cfg.Strata = Engine.Scripts.WorldGen.Geology.StrataConfig.Create(shipped.Strata, AssetDatabase.LoadAssetAtPath<BiomeSet>(BiomeSetPath), ids.Id, allocator, shipped.Features);
             string error = Engine.Scripts.WorldGen.Geology.Strata.Bind(cfg.Strata, graph);
             if (error != null) throw new InvalidOperationException(error);
         }
