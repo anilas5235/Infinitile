@@ -36,9 +36,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
         /// <summary>The graph's <c>river</c> output (§9.2), 0 when the graph has none.</summary>
         public NativeArray<float> River;
 
-        /// <summary>The graph's <c>cave_entrance</c> output (§10.2), 0 when the graph has none.</summary>
-        public NativeArray<float> CaveEntrance;
-
         /// <summary>
         ///     The geology layer (§10.11) as P1g has it at the point (<see cref="GeologyLayer" />): the province (255 when the
         ///     graph has no geology outputs), the fault field and the fault-region gate (0 without them).
@@ -55,7 +52,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
             if (Climate.IsCreated) Climate.Dispose();
             if (Substituted.IsCreated) Substituted.Dispose();
             if (River.IsCreated) River.Dispose();
-            if (CaveEntrance.IsCreated) CaveEntrance.Dispose();
             if (Province.IsCreated) Province.Dispose();
             if (FaultField.IsCreated) FaultField.Dispose();
             if (FaultRegion.IsCreated) FaultRegion.Dispose();
@@ -94,7 +90,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
                 Climate = new NativeArray<float>(climate ? math.max(1, n * BiomeBox.Parameters) : 1, allocator),
                 Substituted = new NativeArray<byte>(math.max(1, n), allocator),
                 River = new NativeArray<float>(math.max(1, n), allocator),
-                CaveEntrance = new NativeArray<float>(math.max(1, n), allocator),
                 Province = new NativeArray<byte>(math.max(1, n), allocator),
                 FaultField = new NativeArray<float>(math.max(1, n), allocator),
                 FaultRegion = new NativeArray<float>(math.max(1, n), allocator)
@@ -116,8 +111,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
                 Substituted = r.Substituted,
                 River = r.River,
                 RiverSlot = Slot(graph, GraphOutputs.River),
-                CaveEntrance = r.CaveEntrance,
-                CaveEntranceSlot = Slot(graph, GraphOutputs.CaveEntrance),
                 Province = r.Province,
                 FaultField = r.FaultField,
                 FaultRegion = r.FaultRegion
@@ -146,11 +139,11 @@ namespace Engine.Scripts.WorldGen.Biomes{
             public uint Seed;
             public int WetnessY;
             public bool Heights, WithClimate;
-            public int RiverSlot, CaveEntranceSlot;
+            public int RiverSlot;
             [ReadOnly] public NativeArray<float2> Points;
 
             [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<byte> Biome, Wet, Substituted, Province;
-            [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<float> Surface, Climate, River, CaveEntrance, FaultField, FaultRegion;
+            [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<float> Surface, Climate, River, FaultField, FaultRegion;
             [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<short> Top;
 
             public int Offset{ get; set; }
@@ -259,7 +252,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
                     Wet[start + i] = wet;
                     Surface[start + i] = surface;
                     River[start + i] = RiverSlot < 0 ? 0f : lattice[RiverSlot * Batch + i];
-                    CaveEntrance[start + i] = CaveEntranceSlot < 0 ? 0f : lattice[CaveEntranceSlot * Batch + i];
                     GeologySlots geology = Terrain.Geology;
                     if (geology.IsCreated){
                         Province[start + i] = (byte)GeologyLayer.ProvinceOf(lattice[geology.ProvinceA * Batch + i], lattice[geology.ProvinceB * Batch + i]);

@@ -25,7 +25,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
 
     /// <summary>
     ///     Finds places from the 2D program and the biome lookup without generating chunks: the nearest
-    ///     column of a biome, the nearest river water, the nearest cave mouth, and the highest peak nearby. Searches square rings on a 16-block grid outwards, then
+    ///     column of a biome, the nearest river water, and the highest peak nearby (cave mouths: <see cref="CaveLocator" />). Searches square rings on a 16-block grid outwards, then
     ///     refines on the 4-block lattice, where <see cref="BiomeColumnSampler" /> gives the chunk's own values. Pass the
     ///     world's water level so the wetness test runs where the chunks run it (AD-40).
     /// </summary>
@@ -47,9 +47,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
         ///     <c>river_bed</c>), so the found column has the river's bed and water.
         /// </summary>
         public const float RiverMin = 0.3f;
-
-        /// <summary>The entrance mask a cave mouth column needs: fully inside, where the caverns' band reaches the surface (§10.2).</summary>
-        public const float CaveEntranceMin = 1f;
 
         /// <summary>
         ///     The column of biome <paramref name="biome" /> nearest to <paramref name="from" /> (x, z) within
@@ -99,23 +96,6 @@ namespace Engine.Scripts.WorldGen.Biomes{
             return FindNearest(graph, layout, seed, from,
                 (c, i) => c.River[i] >= RiverMin && c.Wet[i] != 0 && r.ColdAt(y, c.Climate[i], 0f, r.RiverIceTemperature), out at, out top, out wet,
                 waterLevel, true, count, places);
-        }
-
-        /// <summary>
-        ///     The nearest dry column inside the cave entrance mask (<see cref="CaveEntranceMin" />, §10.2, DEC-153) within
-        ///     <see cref="MaxBiomeRadius" />: there the halls rise to the surface, so a large cave mouth opens on it or
-        ///     close by; false when none is found or the graph has no cave_entrance output.
-        /// </summary>
-        public static bool FindCaveMouth(CompiledNoiseGraph graph, in BiomeLayoutData layout, uint seed, int2 from, out int2 at, out int top,
-            int waterLevel = WorldGenSettings.DefaultWaterLevel, int count = 1, List<LocatedColumn> places = null){
-            if (graph.Output(GraphOutputs.CaveEntrance) is not{ BoundOnly: false, LatticeValue: >= 0 }){
-                at = default;
-                top = -1;
-                return false;
-            }
-
-            return FindNearest(graph, layout, seed, from, (c, i) => c.CaveEntrance[i] >= CaveEntranceMin && c.Wet[i] == 0, out at, out top, out _, waterLevel,
-                false, count, places);
         }
 
         /// <summary>
