@@ -277,17 +277,19 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         /// <summary>
         ///     Every problem, as "Strata.Field: problem". <paramref name="surfaceTops" /> are the voxels a surface rule or a
-        ///     biome puts on top (soil, sand, snow, ice): no rule may host them (DEC-312).
+        ///     biome puts on top (soil, sand, snow, ice): no rule may host them (DEC-312). No rule, body or ribbon writes or
+        ///     hosts a liquid or <paramref name="bedrock" />.
         /// </summary>
-        public static IEnumerable<string> Errors(StrataSettings s, ICollection<VoxelAsset> surfaceTops, IReadOnlyList<FeatureType> features = null){
+        public static IEnumerable<string> Errors(StrataSettings s, ICollection<VoxelAsset> surfaceTops, IReadOnlyList<FeatureType> features = null,
+            VoxelAsset bedrock = null){
             if (s == null) yield break;
             if (s.DatumStride < MinStride || s.DatumStride > MaxStride || s.DatumStride % GraphPoints.Stride != 0)
                 yield return $"Strata.DatumStride must be a multiple of {GraphPoints.Stride} in [{MinStride}, {MaxStride}], got {s.DatumStride}";
             if (s.SkinDepth > 16) yield return $"Strata.SkinDepth must be at most 16, got {s.SkinDepth}";
             if (s.OreFreeDepth > 32) yield return $"Strata.OreFreeDepth must be at most 32, got {s.OreFreeDepth}";
             int conditions = 0, hosts = 0;
-            foreach (string e in BodyErrors(s.Bodies, surfaceTops, features)) yield return e;
-            foreach (string e in RibbonErrors(s.Ribbons, surfaceTops)) yield return e;
+            foreach (string e in BodyErrors(s.Bodies, surfaceTops, features, bedrock)) yield return e;
+            foreach (string e in RibbonErrors(s.Ribbons, surfaceTops, bedrock)) yield return e;
             if (s.Bodies != null)
                 foreach (StrataBody b in s.Bodies)
                     hosts += b?.Hosts?.Count ?? 0;
@@ -309,6 +311,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 }
 
                 if (!r.Voxel) yield return at + ".Voxel is missing";
+                else if (Unfit(r.Voxel, bedrock)) yield return $"{at}.Voxel {r.Voxel.name} is a liquid or the bedrock";
                 if (!salts.Add(r.Salt)) yield return $"{at}.Salt {r.Salt} is used twice";
                 if (!(r.ThicknessMin >= 0f && r.ThicknessMax >= r.ThicknessMin)) yield return $"{at} must have 0 ≤ ThicknessMin ≤ ThicknessMax";
                 if (r.Period > 0 && r.ThicknessMax >= r.Period) yield return $"{at}.ThicknessMax must be below the Period {r.Period}";
@@ -330,10 +333,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 if (r.Hosts != null){
                     hosts += r.Hosts.Count;
-                    if (surfaceTops != null)
-                        foreach (VoxelAsset h in r.Hosts)
-                            if (h && surfaceTops.Contains(h))
-                                yield return $"{at}.Hosts holds {h.name}, a surface-top voxel: strata never replace soil, sand, snow or ice (AD-86)";
+                    foreach (string e in HostErrors(at, r.Hosts, surfaceTops, bedrock)) yield return e;
                 }
             }
 
@@ -341,14 +341,23 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (hosts > MaxHosts) yield return $"Strata.Rules: at most {MaxHosts} explicit hosts in all, got {hosts}";
         }
 
-        private static IEnumerable<string> HostErrors(string at, List<VoxelAsset> hosts, ICollection<VoxelAsset> surfaceTops){
-            if (hosts == null || surfaceTops == null) yield break;
-            foreach (VoxelAsset h in hosts)
-                if (h && surfaceTops.Contains(h))
+        private static IEnumerable<string> HostErrors(string at, List<VoxelAsset> hosts, ICollection<VoxelAsset> surfaceTops, VoxelAsset bedrock){
+            if (hosts == null) yield break;
+            foreach (VoxelAsset h in hosts){
+                if (!h) continue;
+                if (surfaceTops != null && surfaceTops.Contains(h))
                     yield return $"{at}.Hosts holds {h.name}, a surface-top voxel: strata never replace soil, sand, snow or ice (AD-86)";
+                if (Unfit(h, bedrock)) yield return $"{at}.Hosts holds {h.name}, a liquid or the bedrock";
+            }
         }
 
-        private static IEnumerable<string> BodyErrors(List<StrataBody> bodies, ICollection<VoxelAsset> surfaceTops, IReadOnlyList<FeatureType> features){
+        /// <summary>A liquid or the bedrock: no strata row writes or replaces it.</summary>
+        private static bool Unfit(VoxelAsset v, VoxelAsset bedrock){
+            return v && (v.category == Engine.Scripts.VoxelConfig.Data.Voxel.VoxelCategory.Liquids || (bedrock && v == bedrock));
+        }
+
+        private static IEnumerable<string> BodyErrors(List<StrataBody> bodies, ICollection<VoxelAsset> surfaceTops, IReadOnlyList<FeatureType> features,
+            VoxelAsset bedrock){
             if (bodies == null) yield break;
             if (bodies.Count > MaxBodies) yield return $"Strata.Bodies: at most {MaxBodies} bodies, got {bodies.Count}";
             HashSet<int> salts = new();
@@ -361,6 +370,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 }
 
                 if (!b.Voxel) yield return at + ".Voxel is missing";
+                else if (Unfit(b.Voxel, bedrock)) yield return $"{at}.Voxel {b.Voxel.name} is a liquid or the bedrock";
                 if (!salts.Add(b.Salt)) yield return $"{at}.Salt {b.Salt} is used twice";
                 if (string.IsNullOrEmpty(b.Feature)) yield return at + ".Feature is empty";
                 else if (features != null){
@@ -372,6 +382,10 @@ namespace Engine.Scripts.WorldGen.Settings{
                         }
 
                     if (type == null) yield return $"{at}.Feature \"{b.Feature}\" is no feature type";
+                    // A chunk keeps at most MaxBodyPairs bodies; features this close could crowd one out at a chunk border.
+                    else if (type.Spacing < 2f * (type.RadiusMax + BendFade) / 3f)
+                        yield return $"{at}: the spacing {type.Spacing} of \"{b.Feature}\" must be at least 2 · (RadiusMax {type.RadiusMax} + {BendFade}) / 3, " +
+                                     "or a chunk may meet more bodies than it keeps";
                     else if (b.Halo && !(b.HaloMax < type.RadiusMin))
                         yield return $"{at}.HaloMax {b.HaloMax} must be below the radius {type.RadiusMin} of \"{b.Feature}\" (the halo lies inside the feature radius)";
                 }
@@ -380,11 +394,11 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (b.Shape == StrataBodyShape.Plug && !(b.TopMin >= 0f)) yield return $"{at}: a plug's top depth must not be negative";
                 if (!(b.HaloMin >= 0f && b.HaloMax >= b.HaloMin)) yield return $"{at} must have 0 ≤ HaloMin ≤ HaloMax";
                 if (!(b.Wobble >= 0f && b.Wobble <= .5f)) yield return $"{at}.Wobble must be in [0, 0.5]";
-                foreach (string e in HostErrors(at, b.Hosts, surfaceTops)) yield return e;
+                foreach (string e in HostErrors(at, b.Hosts, surfaceTops, bedrock)) yield return e;
             }
         }
 
-        private static IEnumerable<string> RibbonErrors(List<StrataRibbon> ribbons, ICollection<VoxelAsset> surfaceTops){
+        private static IEnumerable<string> RibbonErrors(List<StrataRibbon> ribbons, ICollection<VoxelAsset> surfaceTops, VoxelAsset bedrock){
             if (ribbons == null) yield break;
             if (ribbons.Count > MaxRibbons) yield return $"Strata.Ribbons: at most {MaxRibbons} ribbons, got {ribbons.Count}";
             HashSet<int> salts = new();
@@ -397,6 +411,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 }
 
                 if (!r.Voxel) yield return at + ".Voxel is missing";
+                else if (Unfit(r.Voxel, bedrock)) yield return $"{at}.Voxel {r.Voxel.name} is a liquid or the bedrock";
                 if (!salts.Add(r.Salt)) yield return $"{at}.Salt {r.Salt} is used twice";
                 if (!(r.WidthMin > 0f && r.WidthMax >= r.WidthMin && r.WidthMax <= MaxRibbonWidth))
                     yield return $"{at} must have 0 < WidthMin ≤ WidthMax ≤ {MaxRibbonWidth}";
@@ -412,7 +427,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         else if (!(cond.Min <= cond.Max)) yield return $"{at}.Conditions[{c}] must have Min ≤ Max";
                     }
 
-                foreach (string e in HostErrors(at, r.Hosts, surfaceTops)) yield return e;
+                foreach (string e in HostErrors(at, r.Hosts, surfaceTops, bedrock)) yield return e;
             }
         }
     }

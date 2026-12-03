@@ -422,8 +422,10 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     AD-70: per ore, the ore voxels stay within ±10 % of the same world without strata (no shipped row names
-        ///     PreferHosts yet), on two chunks per fixture class; ores with fewer than 200 voxels there are only printed.
+        ///     AD-70, AD-87: per ore, the ore voxels stay within ±10 % of the same world without strata (no shipped row names
+        ///     PreferHosts), on two chunks per fixture class; ores with fewer than 200 voxels there are only printed. The ores
+        ///     added on top in strata voxels (an ore rule hosted by a strata rule's voxel, or a strata rule that writes an ore,
+        ///     the coal seam) may only rise.
         /// </summary>
         [Test]
         public void Ores_StayWithinTenPercentOfTheWorldWithoutStrata(){
@@ -435,6 +437,17 @@ namespace Engine.Tests.EditMode{
                 if (d.DeepOre != 0) ores.Add(d.DeepOre);
             }
 
+            HashSet<ushort> layers = new(), onTop = new();
+            for (int r = 0; r < _worldGen.Strata.Count; r++) layers.Add(_worldGen.Strata.Rules[r].Voxel);
+            for (int r = 0; r < _worldGen.Caves.Ores.Length; r++){
+                OreRuleDef d = _worldGen.Caves.Ores[r];
+                if (d.Hosts == OreHosts.Host && layers.Contains(d.Host)) onTop.Add(d.Ore);
+            }
+
+            foreach (ushort v in layers)
+                if (ores.Contains(v))
+                    onTop.Add(v);
+            Assert.IsNotEmpty(onTop, "the shipped settings add ores on top in strata voxels");
             WorldGenConfig without = _worldGen;
             without.Strata = _noStrata;
             Dictionary<ushort, long> a = ores.ToDictionary(o => o, _ => 0L), b = ores.ToDictionary(o => o, _ => 0L);
@@ -450,11 +463,45 @@ namespace Engine.Tests.EditMode{
             List<string> failures = new();
             foreach (ushort ore in ores){
                 double ratio = b[ore] / (double)math.max(1, a[ore]);
-                TestContext.WriteLine($"{_ids.Name(ore)}: {a[ore]} without strata, {b[ore]} with ({ratio - 1:+0.0 %;-0.0 %})");
-                if (a[ore] >= 200 && math.abs(ratio - 1) > .1) failures.Add($"{_ids.Name(ore)}: {a[ore]} -> {b[ore]}");
+                bool added = onTop.Contains(ore);
+                TestContext.WriteLine($"{_ids.Name(ore)}: {a[ore]} without strata, {b[ore]} with ({ratio - 1:+0.0 %;-0.0 %}){(added ? ", added on top" : "")}");
+                if (a[ore] >= 200 && (added ? ratio < .9 : math.abs(ratio - 1) > .1)) failures.Add($"{_ids.Name(ore)}: {a[ore]} -> {b[ore]}");
             }
 
             Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        /// <summary>
+        ///     The deep ore variant by depth (§10.5): below the full deep slate for every host, below the deep-slate top for deep
+        ///     rock, so tuff near the surface keeps the plain ore; without a deep slate layer, by the host class alone; host
+        ///     mode Host and AnyRock never take it.
+        /// </summary>
+        [Test]
+        public void DeepOreVariant_FollowsTheDepth(){
+            const ushort stone = 1, tuff = 2, ore = 10, deep = 11;
+            CaveConfig caves = default;
+            caves.HostClass = new NativeArray<byte>(4, Allocator.Temp);
+            try{
+                caves.HostClass[stone] = CaveConfig.RockHost;
+                caves.HostClass[tuff] = CaveConfig.DeepRockHost;
+                caves.DeepSlateTop = 72;
+                caves.DeepSlateFull = 64;
+                OreRuleDef rule = new(){ Ore = ore, DeepOre = deep, Hosts = OreHosts.Rock };
+                Assert.AreEqual(ore, OreVeins.OreAt(tuff, 100, rule, caves), "tuff above the deep-slate top");
+                Assert.AreEqual(deep, OreVeins.OreAt(tuff, 70, rule, caves), "tuff in the deep-slate gradient");
+                Assert.AreEqual(ore, OreVeins.OreAt(stone, 70, rule, caves), "stone in the deep-slate gradient");
+                Assert.AreEqual(deep, OreVeins.OreAt(stone, 63, rule, caves), "stone below the full deep slate");
+                Assert.AreEqual(0, OreVeins.OreAt(3, 10, rule, caves), "no host");
+                caves.DeepSlateTop = 0;
+                Assert.AreEqual(deep, OreVeins.OreAt(tuff, 200, rule, caves), "no deep slate layer: by host");
+                Assert.AreEqual(ore, OreVeins.OreAt(stone, 10, rule, caves), "no deep slate layer: by host");
+                caves.DeepSlateTop = 72;
+                rule.Hosts = OreHosts.AnyRock;
+                Assert.AreEqual(ore, OreVeins.OreAt(tuff, 10, rule, caves), "AnyRock keeps the ore");
+            }
+            finally{
+                caves.HostClass.Dispose();
+            }
         }
 
         #endregion
@@ -771,9 +818,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>G4: a body names a feature type and keeps its halo inside the feature's smallest radius; a ribbon stays at most 8 wide.</summary>
         [Test]
         public void Validator_RefusesUnknownFeatureWideHaloAndWideRibbon(){
-            VoxelAsset salt = Voxel("TestSalt"), rim = Voxel("TestRim"), dyke = Voxel("TestDyke");
+            VoxelAsset salt = Voxel("TestSalt"), rim = Voxel("TestRim"), dyke = Voxel("TestDyke"), water = Voxel("TestWater"), bedrock = Voxel("TestBedrock");
             try{
-                List<FeatureType> features = new(){ new FeatureType{ Name = "dome", RadiusMin = 10, RadiusMax = 20 } };
+                List<FeatureType> features = new(){ new FeatureType{ Name = "dome", RadiusMin = 10, RadiusMax = 20, Spacing = 64 } };
                 StrataSettings s = new(){
                     Bodies = new List<StrataBody>{
                         new(){ Feature = "dome", Voxel = salt, Halo = rim, HaloMin = 2, HaloMax = 4, Salt = 1 },
@@ -791,9 +838,25 @@ namespace Engine.Tests.EditMode{
                 string text = string.Join("\n", errors);
                 Assert.IsTrue(errors.Any(e => e.Contains("HaloMax 10 must be below the radius 10")), text);
                 Assert.IsTrue(errors.Any(e => e.Contains("WidthMax")), text);
+
+                // A body feature spaced tighter than 2 · (RadiusMax + the bend fade) / 3, a liquid and the bedrock are refused.
+                s.Bodies[0].HaloMax = 4;
+                s.Ribbons[0].WidthMax = 3;
+                Assert.IsEmpty(StrataRules.Errors(s, null, features, bedrock).ToList(), "the fixed settings are valid");
+                features[0].Spacing = 20;
+                errors = StrataRules.Errors(s, null, features, bedrock).ToList();
+                Assert.IsTrue(errors.Any(e => e.Contains("the spacing 20")), string.Join("\n", errors));
+                features[0].Spacing = 64;
+                water.category = Engine.Scripts.VoxelConfig.Data.Voxel.VoxelCategory.Liquids;
+                s.Ribbons[0].Voxel = water;
+                s.Bodies[0].Hosts = new List<VoxelAsset>{ bedrock };
+                errors = StrataRules.Errors(s, null, features, bedrock).ToList();
+                text = string.Join("\n", errors);
+                Assert.IsTrue(errors.Any(e => e.Contains("Ribbons[0].Voxel TestWater is a liquid")), text);
+                Assert.IsTrue(errors.Any(e => e.Contains("Hosts holds TestBedrock, a liquid or the bedrock")), text);
             }
             finally{
-                foreach (VoxelAsset v in new[]{ salt, rim, dyke }) Object.DestroyImmediate(v);
+                foreach (VoxelAsset v in new[]{ salt, rim, dyke, water, bedrock }) Object.DestroyImmediate(v);
             }
         }
 
