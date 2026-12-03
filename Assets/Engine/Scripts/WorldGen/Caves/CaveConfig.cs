@@ -215,7 +215,10 @@ namespace Engine.Scripts.WorldGen.Caves{
         public ushort Host;
         public int MinY;
         public int MaxY;
+
+        /// <summary>Veins per cell; with an ore region the richest land's value, the rule's mean · (1 + <see cref="RegionStrength" />).</summary>
         public float VeinsPerCell;
+
         public int2 VeinSize;
         public OreShape Shape;
 
@@ -238,6 +241,20 @@ namespace Engine.Scripts.WorldGen.Caves{
         public VoxelIds4 PreferHosts;
 
         public float PreferDrop;
+
+        /// <summary>
+        ///     The ore region (§10.6): 0 for none; else a vein is kept with the share (1 + Strength · clamp(noise · InvSpread, −1, 1))
+        ///     / (1 + Strength) of the region noise at its cell's column (<see cref="OreVeins.RegionShare" />).
+        /// </summary>
+        public float RegionStrength;
+
+        public float RegionInvWavelength, RegionInvSpread;
+
+        /// <summary>Salt of the region noise: the same for every rule that names the same region row.</summary>
+        public uint RegionSalt;
+
+        /// <summary>The rule's veins vary by an ore region.</summary>
+        public readonly bool HasRegion => RegionStrength > 0f;
 
         /// <summary>True when a vein voxel over <paramref name="host" /> at world <paramref name="p" /> stays (<see cref="PreferHosts" />).</summary>
         public readonly bool KeepsOn(ushort host, int3 p, uint seed, int rule){
