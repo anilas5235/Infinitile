@@ -41,8 +41,15 @@ namespace Engine.Scripts.WorldGen.Density{
     ///             substance is a pure function of the position (<see cref="Block" />), so every chunk agrees on it.
     ///         </item>
     ///         <item>
-    ///             A carved voxel takes it: a barrier is rock; a fluid stays out of a voxel beside terrain air above the
-    ///             sea; lava beside predicted water or the sea is rock; air whose upper or side neighbour is
+    ///             Within <see cref="CaveConfig.AquiferSurfaceDepth" /> under the surface (the lowest preliminary surface at
+    ///             the corners of the voxel's 4 × 4 block column) only the sea level counts: water below it, air above, no
+    ///             barrier. So own levels never show near the land surface, and caves and canyons that cut a river or a
+    ///             shore fill to the sea level as the river does.
+    ///         </item>
+    ///         <item>
+    ///             A carved voxel takes it: a barrier is rock; a fluid stays out of a voxel beside or over terrain air above
+    ///             the sea (open sky right over the sea level is a water surface, not a leak); lava beside predicted water
+    ///             or the sea is rock; air whose upper or side neighbour is
     ///             predicted fluid or terrain water is rock (the seal). "Predicted" is the neighbour's substance whether
     ///             it is carved or not, so the seal needs no neighbour's caves and is leak-free across chunk borders.
     ///         </item>
@@ -86,9 +93,6 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The warp's unit: 1 / 64 block.</summary>
         public const int WarpUnit = 64;
-
-        /// <summary>A flooded cell's level stays this far under its lowest surface sample.</summary>
-        public const int LevelUnderSurface = 4;
 
         /// <summary>Substances: air, water, lava and the barrier (rock).</summary>
         public const byte Air = 0, Water = 1, Lava = 2, Barrier = 3;
@@ -251,7 +255,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 bool dry = false;
                 for (int d = 0; d < 6 && !dry; d++){
                     int3 q = Neighbour(x, y, z, d);
-                    if (q.y >= ctx.WaterLevel && q.y < Height && Open(programs, terrain, code, ref ctx, q, ref b, ref counters)) dry = true;
+                    // Open sky right over the sea level is the water's surface; anything else open above the sea dries it.
+                    if (q.y >= ctx.WaterLevel && q.y < Height && !(d == 1 && q.y == ctx.WaterLevel) &&
+                        Open(programs, terrain, code, ref ctx, q, ref b, ref counters)) dry = true;
                 }
 
                 if (!dry){
@@ -465,7 +471,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int r = ((bz + 1) * RegionXZ + bx + 1) * Blocks + by;
             ulong* m = b.AquiferMasks + r * MaskWords;
             if (b.AquiferBlockDone[r] == 0){
-                Block(bx, by, bz, ctx.Chunk, ctx.Seed, m, ref b, ref counters);
+                Block(bx, by, bz, ctx.Chunk, ctx.Seed, ctx.WaterLevel, m, ref b, ref counters);
                 b.AquiferBlockDone[r] = 1;
             }
 
@@ -474,11 +480,20 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The substance of every lane of block (bx, by, bz) (chunk-relative, bx and bz in −1 … 8) into
-        ///     <paramref name="m" />: water, lava and barrier lanes. A pure function of the block's world position.
+        ///     <paramref name="m" />: water, lava and barrier lanes. A pure function of the block's world position. The
+        ///     layers in the band under the surface take the sea level only.
         /// </summary>
-        public static void Block(int bx, int by, int bz, int2 chunk, uint seed, ulong* m, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+        public static void Block(int bx, int by, int bz, int2 chunk, uint seed, int waterLevel, ulong* m, ref DensityChunkBuffers b,
+            ref DensityWorkCounters counters){
             counters.Caves.AquiferMaskBlocks++;
             int x0 = 4 * bx, y0 = 8 * by, z0 = 4 * bz;
+            int cap = b.AquiferCaps[(bz + 1) * RegionXZ + bx + 1];
+            if (y0 >= cap){
+                for (int w = 0; w < MaskWords; w++) m[w] = 0;
+                SeaBand(m, y0, cap, waterLevel);
+                return;
+            }
+
             int ii0 = FloorDiv(x0 - 8, CellXZ) + 1, kk0 = FloorDiv(z0 - 8, CellXZ) + 1, jj0 = FloorDiv(y0, CellY);
             int* cells = stackalloc int[Window];
             int n = 0;
@@ -505,6 +520,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (uniform){
                 counters.Caves.AquiferUniformBlocks++;
                 for (int ly = 0; ly < fills[0]; ly++) FillLayer(m, ly, kinds[0]);
+                SeaBand(m, y0, cap, waterLevel);
                 return;
             }
 
@@ -582,6 +598,20 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (barrier) m[4 + w] |= bit;
                 else if (s == Water) m[w] |= bit;
                 else if (s == Lava) m[2 + w] |= bit;
+            }
+
+            SeaBand(m, y0, cap, waterLevel);
+        }
+
+        /// <summary>The layers of the block from y <paramref name="cap" /> up take the sea level only: water below it, air above.</summary>
+        private static void SeaBand(ulong* m, int y0, int cap, int waterLevel){
+            for (int ly = math.max(0, cap - y0); ly < 8; ly++){
+                int w = ly >> 2;
+                ulong layer = 0xFFFFul << ((ly & 3) * 16);
+                m[w] &= ~layer;
+                m[2 + w] &= ~layer;
+                m[4 + w] &= ~layer;
+                if (y0 + ly < waterLevel) m[w] |= layer;
             }
         }
 
@@ -731,7 +761,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 else if (y <= s0 - DryDepth && flood[l] > caves.AquiferFloodThreshold){
                     float lowest = math.min(s0, math.cmin(s));
                     level = LevelStep * FloorDiv(y, LevelStep) + LevelOffset + (int)math.round(spread[l] * (SpreadRange / LevelSnap)) * LevelSnap;
-                    level = math.min(level, (int)math.floor(lowest) - LevelUnderSurface);
+                    level = math.min(level, (int)math.floor(lowest) - math.max(caves.AquiferSurfaceDepth, 4));
                     kind = IsLava(caves, level, lava[l]) ? Lava : Water;
                 }
 
@@ -739,6 +769,19 @@ namespace Engine.Scripts.WorldGen.Density{
                 b.AquiferCells[c] = new int4(x, y, z, kind);
                 b.AquiferLevels[c] = level;
                 b.AquiferBarrierNoise[c] = barrier[l];
+            }
+
+            // The band under the surface per block column of the region: from the lowest corner of the block's lattice square.
+            for (int bz = -1; bz <= DensityLayout.CellColumns; bz++)
+            for (int bx = -1; bx <= DensityLayout.CellColumns; bx++){
+                int cap = int.MaxValue;
+                if (caves.AquiferSurfaceDepth > 0){
+                    int l = (offset + bz) * size + offset + bx;
+                    float lowest = math.min(math.min(surface[l], surface[l + 1]), math.min(surface[l + size], surface[l + size + 1]));
+                    if (!math.isnan(lowest)) cap = (int)math.floor(lowest) - caves.AquiferSurfaceDepth;
+                }
+
+                b.AquiferCaps[(bz + 1) * RegionXZ + bx + 1] = cap;
             }
         }
 

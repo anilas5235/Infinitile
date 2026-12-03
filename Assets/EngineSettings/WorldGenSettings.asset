@@ -239,6 +239,7 @@ MonoBehaviour:
     Aquifers: 1
     AquiferFloodThreshold: 0.56
     AquiferSeaReach: 12
+    AquiferSurfaceDepth: 10
     AquiferLavaMaxLevel: 54
     AquiferLavaThreshold: 0.3
     AquiferWaterMinLevel: 30

@@ -274,6 +274,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 Aquifers = density && s.Aquifers,
                 AquiferFloodThreshold = s.AquiferFloodThreshold,
                 AquiferSeaReach = math.max(s.AquiferSeaReach, -1),
+                AquiferSurfaceDepth = math.max(s.AquiferSurfaceDepth, 0),
                 AquiferLavaMaxLevel = s.AquiferLavaMaxLevel,
                 AquiferLavaThreshold = math.max(s.AquiferLavaThreshold, 0f),
                 AquiferWaterMinLevel = s.AquiferWaterMinLevel,

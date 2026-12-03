@@ -384,6 +384,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["Aquifers"] = c.Aquifers,
                 ["AquiferFloodThreshold"] = c.AquiferFloodThreshold,
                 ["AquiferSeaReach"] = c.AquiferSeaReach,
+                ["AquiferSurfaceDepth"] = c.AquiferSurfaceDepth,
                 ["AquiferLavaMaxLevel"] = c.AquiferLavaMaxLevel,
                 ["AquiferLavaThreshold"] = c.AquiferLavaThreshold,
                 ["AquiferWaterMinLevel"] = c.AquiferWaterMinLevel,

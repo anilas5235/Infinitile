@@ -221,6 +221,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(-1, 64)]
         public int AquiferSeaReach = 12;
 
+        [Tooltip("The band under the land surface where only the sea level counts: within this many blocks under the preliminary surface a carved voxel " +
+                 "holds water below the sea level and air above it, never an aquifer's own level, lava or a barrier. Own levels stay this far under " +
+                 "the surface too. 0 turns the band off.")]
+        [Range(0, 32)]
+        public int AquiferSurfaceDepth = 10;
+
         [Tooltip("A flooded cell with its level at or below this y holds lava instead of water when |lava noise| exceeds the threshold.")]
         public int AquiferLavaMaxLevel = 54;
 

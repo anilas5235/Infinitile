@@ -109,6 +109,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Sea cells: a surface sample under the sea at most this far above the cell's top; −1: no sea cells.</summary>
         public int AquiferSeaReach;
 
+        /// <summary>The band under the preliminary surface where carved voxels take the sea level only (water below it, air above); 0: none.</summary>
+        public int AquiferSurfaceDepth;
+
         public int AquiferLavaMaxLevel;
         public float AquiferLavaThreshold;
 
