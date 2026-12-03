@@ -351,12 +351,6 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string CaveCover = "cave_cover";
 
         /// <summary>
-        ///     The cave entrance mask (§10.2, DEC-153), optional, 2D in 0…1: at 1 the caverns' band reaches the surface, so
-        ///     a hall can open to the sky. Read by <c>locate cave</c>.
-        /// </summary>
-        public const string CaveEntrance = "cave_entrance";
-
-        /// <summary>
         ///     The geology layer (§10.11, V6g), optional lattice outputs: the two slow province noises whose signs give the
         ///     province class (AD-81), the fault field (its zero line is the fault trace) and the fault-region gate in 0…1
         ///     (inside at 0.5 and above, DEC-318), the rock age, and the strata datum's source (it names

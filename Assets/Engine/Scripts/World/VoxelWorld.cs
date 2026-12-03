@@ -16,6 +16,7 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Noise;
@@ -509,8 +510,11 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest frozen river water (DEC-207, DEC-373).</summary>
         public const string FrozenRiverTarget = "frozen_river";
 
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth (§10.2).</summary>
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth on land (§10.13).</summary>
         public const string CaveTarget = "cave";
+
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest place where a cave opens the seabed.</summary>
+        public const string SeaCaveTarget = "sea_cave";
 
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region.</summary>
         public const string FaultTarget = "fault";
@@ -518,7 +522,7 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     What <see cref="TryLocate" /> finds: the biome names of the layout, the provinces and <see cref="FaultTarget" />
         ///     when the graph has the geology outputs (§10.11), the feature types (their centres, V6g G2), <see cref="RiverTarget" />, <see cref="FrozenRiverTarget" /> (when
-        ///     rivers freeze) and <see cref="CaveTarget" /> when the graph has a river or cave_entrance output, and <see cref="PeakTarget" />; empty
+        ///     rivers freeze) when the graph has a river output, <see cref="CaveTarget" /> and <see cref="SeaCaveTarget" /> when the world has caves, and <see cref="PeakTarget" />; empty
         ///     unless the density generator runs.
         /// </summary>
         public IReadOnlyList<string> LocateTargets{
@@ -532,7 +536,11 @@ namespace Engine.Scripts.World{
                     targets.Add(RiverTarget);
                     if (_chunkScheduler.WorldGen.SurfaceRules.RiverIce >= 0) targets.Add(FrozenRiverTarget);
                 }
-                if (_chunkScheduler.Graph.Output(GraphOutputs.CaveEntrance) is{ BoundOnly: false, LatticeValue: >= 0 }) targets.Add(CaveTarget);
+                if (_chunkScheduler.WorldGen.Caves.Enabled){
+                    targets.Add(CaveTarget);
+                    targets.Add(SeaCaveTarget);
+                }
+
                 if (GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
                     targets.AddRange(GeologyNames.Provinces);
                     targets.Add(FaultTarget);
@@ -548,8 +556,9 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     The nearest column of a biome, of (frozen) river water or of a cave mouth, or the highest peak within <see cref="BiomeLocator.PeakRadius" />, from
-        ///     the density generator's 2D program and biome lookup without generating chunks (WorldGen v2 §13.6): x and
-        ///     z of the column, y one block above its top terrain voxel (at least the water level for wet columns).
+        ///     the density generator's 2D program and biome lookup without generating chunks (WorldGen v2 §13.6); cave mouths
+        ///     from chunks generated up to the caves (<see cref="CaveLocator" />): x and z of the column, y one block above its
+        ///     top terrain voxel (at least the water level for wet columns).
         /// </summary>
         public bool TryLocate(string target, Vector3 from, out Vector3Int position, out string error){
             List<Vector3Int> places = new(1);
@@ -602,9 +611,12 @@ namespace Engine.Scripts.World{
                     return false;
                 }
             }
-            else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase)){
-                if (!BiomeLocator.FindCaveMouth(graph, cfg.Layout, cfg.Seed, start, out _, out _, cfg.WaterLevel, count, places)){
-                    error = $"No cave mouth within {BiomeLocator.MaxBiomeRadius} blocks.";
+            else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase) || string.Equals(target, SeaCaveTarget, StringComparison.OrdinalIgnoreCase)){
+                bool seabed = string.Equals(target, SeaCaveTarget, StringComparison.OrdinalIgnoreCase);
+                if (!CaveLocator.Find(graph, cfg, start, seabed, count, places)){
+                    error = cfg.Caves.Enabled
+                        ? $"No {(seabed ? "seabed opening" : "cave mouth")} within {CaveLocator.RadiusFor(count)} blocks."
+                        : "This world has no caves.";
                     return false;
                 }
             }
