@@ -260,8 +260,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The rarity ladder of the shipped amounts (stone and deep variant together, the regions off so the fixture's
-        ///     spots do not decide it) over every fixture chunk: coal ≥ iron &gt; copper &gt; tin &gt; lapis and silver &gt;
-        ///     gold &gt; diamond. The amounts per km² are on the cave report.
+        ///     spots do not decide it) over every fixture chunk: coal ≥ iron &gt; copper &gt; tin &gt; silver &gt; gold &gt;
+        ///     lapis &gt; diamond. The amounts per km² are on the cave report.
         /// </summary>
         [Test]
         public void Shipped_OresFollowTheLadder(){
@@ -273,7 +273,7 @@ namespace Engine.Tests.EditMode{
             }
 
             flat.Caves.Ores = new NativeArray<OreRuleDef>(defs, Allocator.Persistent);
-            string[] ladder ={ "Coal", "IronBrown", "Copper", "Tin", "Lapis", "Silver", "Gold", "Diamond" };
+            string[] ladder ={ "Coal", "IronBrown", "Copper", "Tin", "Silver", "Gold", "Lapis", "Diamond" };
             Dictionary<ushort, int> ore = new();
             for (int k = 0; k < ladder.Length; k++){
                 ore[(ushort)_ids.ByName($"std:Stone{ladder[k]}Ore")] = k;
@@ -294,11 +294,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine(string.Join(", ", ladder.Select((o, k) => $"{o} {n[k]}")));
             Assert.GreaterOrEqual(n[0], n[1], "coal ≥ iron");
-            for (int k = 1; k <= 3; k++) Assert.Greater(n[k], n[k + 1], $"{ladder[k]} > {ladder[k + 1]}");
-            Assert.Greater(n[3], n[5], "tin > silver");
-            Assert.Greater(n[4], n[6], "lapis > gold");
-            Assert.Greater(n[5], n[6], "silver > gold");
-            Assert.Greater(n[6], n[7], "gold > diamond");
+            for (int k = 1; k < ladder.Length - 1; k++) Assert.Greater(n[k], n[k + 1], $"{ladder[k]} > {ladder[k + 1]}");
             Assert.Greater(n[7], 0, "diamonds exist");
         }
 

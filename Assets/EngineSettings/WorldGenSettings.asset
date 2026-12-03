@@ -726,9 +726,9 @@ MonoBehaviour:
       Region: Diamond
     - Ore: {fileID: 11400000, guid: 81b1fd1b30504ef09229884ed443d1d0, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
-      MinY: 32
-      MaxY: 96
-      VeinsPerCell: 0.897
+      MinY: 0
+      MaxY: 64
+      VeinsPerCell: 0.8014
       VeinSize:
         Min: 7
         Max: 7
@@ -742,8 +742,8 @@ MonoBehaviour:
     - Ore: {fileID: 11400000, guid: 81b1fd1b30504ef09229884ed443d1d0, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
-      MaxY: 128
-      VeinsPerCell: 0.4485
+      MaxY: 64
+      VeinsPerCell: 0.4007
       VeinSize:
         Min: 7
         Max: 7
