@@ -270,7 +270,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                         OreVein vein = OreVeins.Begin(cell, r, k, def, cfg);
                         int extent = vein.Size - 1;
                         if (math.any(vein.Seed + extent < lo) || math.any(vein.Seed - extent > hi)) continue;
-                        if (!Keeps(vein, def, origin, hard)) continue;
+                        if (!Keeps(vein, def, origin, hard, OreVeins.RegionShare(cell.xz, def, cfg.Seed))) continue;
                         int3 v = vein.Seed;
                         for (int s = 0; s < vein.Size; s++){
                             if (s > 0) v = OreVeins.Next(vein, s, v);
@@ -363,18 +363,29 @@ namespace Engine.Scripts.Jobs.Chunk{
             ushort* v0 = (ushort*)vox.GetUnsafePtr();
             byte* hostClass = cfg.Caves.HostClass.IsCreated ? (byte*)cfg.Caves.HostClass.GetUnsafeReadOnlyPtr() : null;
             int hostLength = cfg.Caves.HostClass.IsCreated ? cfg.Caves.HostClass.Length : 0;
+            // The ore region's share per cell column, once per column rather than per cell (MaxRegionColumns covers a chunk
+            // and the widest blob reach; a wider span rolls per cell).
+            int spanX = last.x - first.x + 1, spanZ = last.z - first.z + 1;
+            bool cached = def.HasRegion && spanX * spanZ <= MaxRegionColumns;
+            float* regionShare = stackalloc float[MaxRegionColumns];
+            if (cached)
+                for (int cx = first.x; cx <= last.x; cx++)
+                for (int cz = first.z; cz <= last.z; cz++)
+                    regionShare[(cx - first.x) * spanZ + cz - first.z] = OreVeins.RegionShare(new int2(cx, cz), def, cfg.Seed);
             for (int cx = first.x; cx <= last.x; cx++)
             for (int cy = first.y; cy <= last.y; cy++)
             for (int cz = first.z; cz <= last.z; cz++){
                 int3 cell = new(cx, cy, cz);
                 uint cellHash = OreVeins.CellHash(cell, cfg);
                 int count = OreVeins.Count(cellHash, r, def);
+                if (count == 0) continue;
+                float share = !def.HasRegion ? 1f : cached ? regionShare[(cx - first.x) * spanZ + cz - first.z] : OreVeins.RegionShare(cell.xz, def, cfg.Seed);
                 for (int k = 0; k < count; k++){
                     OreVein vein = OreVeins.Begin(cellHash, cell, r, k, def);
                     if (vein.Seed.y < def.MinY || vein.Seed.y > def.MaxY) continue;
                     int extent = OreVeins.BlobReach(vein.Size);
                     if (math.any(vein.Seed + extent < lo) || math.any(vein.Seed - extent > hi)) continue;
-                    if (!Keeps(vein, def, origin, hard)) continue;
+                    if (!Keeps(vein, def, origin, hard, share)) continue;
                     OreVeins.BlobSegment(vein, out float3 a, out float3 b);
                     int samples = cluster ? vein.Size : OreVeins.BlobSamples(vein.Size);
                     // No sphere is wider than this (SphereRadius: ((sin + 1) · U(0, size / 16) + 1) / 2), so a sphere whose
@@ -469,12 +480,17 @@ namespace Engine.Scripts.Jobs.Chunk{
             return !(dxz + dy * dy > r2);
         }
 
+        /// <summary>Cell columns whose region shares <see cref="PlaceBlobs" /> keeps at once (a chunk plus the widest blob reach is 6 × 6).</summary>
+        private const int MaxRegionColumns = 64;
+
         /// <summary>
-        ///     Whether a vein of <paramref name="def" /> forms: the triangle distribution keeps it with the share of its
-        ///     seed's y (one hash), the biome filter with the hard biome at its seed column.
+        ///     Whether a vein of <paramref name="def" /> forms: one roll of the vein's hash against the triangle distribution's share
+        ///     of its seed's y times the ore region's share of its cell column (<paramref name="regionShare" />), then the biome
+        ///     filter with the hard biome at its seed column.
         /// </summary>
-        private static unsafe bool Keeps(in OreVein vein, in OreRuleDef def, int3 origin, byte* hard){
-            if (def.Distribution == OreDistribution.Triangle && !(OreVeins.KeepRoll(vein) < OreVeins.TriangleShare(vein.Seed.y, def))) return false;
+        private static unsafe bool Keeps(in OreVein vein, in OreRuleDef def, int3 origin, byte* hard, float regionShare){
+            float share = def.Distribution == OreDistribution.Triangle ? OreVeins.TriangleShare(vein.Seed.y, def) * regionShare : regionShare;
+            if (share < 1f && !(OreVeins.KeepRoll(vein) < share)) return false;
             if (!def.FiltersBiomes || hard == null) return true;
             const int span = Engine.Scripts.WorldGen.Density.DensityLayout.BiomeSpan, pad = Engine.Scripts.WorldGen.Density.DensityLayout.BiomePadding;
             int bx = math.clamp(vein.Seed.x - origin.x + pad, 0, span - 1), bz = math.clamp(vein.Seed.z - origin.z + pad, 0, span - 1);

@@ -45,7 +45,7 @@
     },
     "cave_cover_depth": {
       "from": 10,
-      "in": "cave_rock_depth",
+      "in": "cave_rock_depth_sea",
       "op": "smoothstep",
       "to": 18
     },
@@ -238,6 +238,25 @@
       "a": "terrain_density",
       "b": "cave_inv_k",
       "op": "mul"
+    },
+    "cave_rock_depth_sea": {
+      "a": "cave_rock_depth",
+      "b": {
+        "a": 18,
+        "b": "cave_sea",
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "cave_sea": {
+      "a": 1,
+      "b": {
+        "from": 121,
+        "in": "preliminary_surface",
+        "op": "smoothstep",
+        "to": 127
+      },
+      "op": "sub"
     },
     "cave_t_noodles": {
       "a": 1,
