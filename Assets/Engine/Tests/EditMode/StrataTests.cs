@@ -167,6 +167,20 @@ namespace Engine.Tests.EditMode{
             return w;
         }
 
+        private ushort VoxelNamed(string name){
+            for (int i = 1; i < _ids.Count; i++)
+                if (_ids.VoxelOf(i) && _ids.VoxelOf(i).name == name)
+                    return (ushort)i;
+            Assert.Fail($"no voxel {name}");
+            return 0;
+        }
+
+        private static int OpenTop(DensityProbeResult r, int column, ushort water){
+            int top = Height - 1;
+            while (top >= 0 && (r.Voxels[column * Height + top] == 0 || r.Voxels[column * Height + top] == water)) top--;
+            return top;
+        }
+
         private byte BiomeId(string name){
             int id = _layout.Biomes.FindIndex(b => b.Name == name);
             Assert.GreaterOrEqual(id, 0, name);
@@ -215,6 +229,16 @@ namespace Engine.Tests.EditMode{
             for (int r = 0; r < s.Count; r++) ruleVoxels.Add(s.Rules[r].Voxel);
             for (int i = 0; i < s.Hosts.Length; i++) explicitHosts.Add(s.Hosts[i]);
             HashSet<ushort> tops = new(Strata.SurfaceTops(_set).Select(v => _ids.Id(v)));
+            ushort pan = VoxelNamed("RockSalt"), water = VoxelNamed("Water");
+            bool SaltToTheTop(DensityProbeResult r, int i){
+                int c = i / Height, top = OpenTop(r, c, water);
+                if (i % Height > top) return false;
+                for (int y = i % Height; y <= top; y++)
+                    if (r.Voxels[c * Height + y] != pan)
+                        return false;
+                return true;
+            }
+
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(false);
             // The G3 rules alone: the bodies and ribbons (G4) cut the deep slate and have their own tests below.
             with.Strata = StrataWith(false, false);
@@ -228,6 +252,9 @@ namespace Engine.Tests.EditMode{
                     for (int i = 0; i < a.Voxels.Length && failures.Count < 20; i++){
                         ushort before = a.Voxels[i], after = b.Voxels[i];
                         if (before == after) continue;
+                        // The salt pans belong to the surface rules and read the datum, which the world without strata
+                        // lacks: RockSalt that reaches the open top without a break.
+                        if (after == pan && SaltToTheTop(b, i)) continue;
                         changed++;
                         written[after] = written.TryGetValue(after, out long seen) ? seen + 1 : 1;
                         int y = i % Height;
@@ -387,11 +414,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void SaltPans_LieOnlyInDesertBasins(){
-            ushort salt = 0;
-            for (int i = 1; i < _ids.Count; i++)
-                if (_ids.VoxelOf(i) && _ids.VoxelOf(i).name == "RockSalt")
-                    salt = (ushort)i;
-            Assert.AreNotEqual(0, salt, "the RockSalt voxel");
+            ushort salt = VoxelNamed("RockSalt"), water = VoxelNamed("Water");
             byte desert = BiomeId("Desert");
             Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, desert, out int2 at, out _, out _));
             int2 o = (int2)math.floor((float2)at / Size) * Size;
@@ -402,10 +425,12 @@ namespace Engine.Tests.EditMode{
                 using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
                 bool any = false;
                 for (int c = 0; c < DensityLayout.Columns; c++){
-                    int top = r.Heightmap[c];
+                    // The open top: the river and lake valleys lie under the density heightmap.
+                    int top = OpenTop(r, c, water);
                     if (top < 0) continue;
                     if (r.Surface[c] == desert) desertTops++;
                     if (r.Voxels[c * Height + top] != salt) continue;
+
                     pans++;
                     any = true;
                     float datum = r.Datum[c];
