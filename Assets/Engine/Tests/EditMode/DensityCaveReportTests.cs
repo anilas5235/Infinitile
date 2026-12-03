@@ -51,7 +51,9 @@ namespace Engine.Tests.EditMode{
         private const int Connected = Carved + 1;
         private const int Pieces = Connected + 1;
         private const int Ore = Pieces + 1;
-        private const int RunHistogram = Ore + MaxOres;
+        private const int OreBand = Ore + MaxOres;
+        private const int OreExposed = OreBand + MaxOres * Bands;
+        private const int RunHistogram = OreExposed + MaxOres;
         private const int OreFreeRunHistogram = RunHistogram + MaxRuns + 1;
         private const int Stride = OreFreeRunHistogram + MaxRuns + 1;
 
@@ -99,6 +101,11 @@ namespace Engine.Tests.EditMode{
                         for (int o = 0; o < OreIds.Length; o++){
                             if (v != OreIds[o]) continue;
                             Counts[Ore + o]++;
+                            Counts[OreBand + o * Bands + y / 32]++;
+                            int ox = c / N, oz = c % N;
+                            if ((y > 0 && Voxels[i - 1] == 0) || (y + 1 < H && Voxels[i + 1] == 0) || (ox > 0 && Voxels[i - N * H] == 0) ||
+                                (ox < N - 1 && Voxels[i + N * H] == 0) || (oz > 0 && Voxels[i - H] == 0) || (oz < N - 1 && Voxels[i + H] == 0))
+                                Counts[OreExposed + o]++;
                             free = OreHosts[o];
                             break;
                         }
@@ -182,6 +189,7 @@ namespace Engine.Tests.EditMode{
             const int columns = Chunks * N;
             long[] totals = new long[Stride];
             byte[] openings = new byte[columns * columns];
+            long[] biomeColumns = new long[32];
             CaveWorkCounters work = default;
             DateTime start = DateTime.Now;
             try{
@@ -215,6 +223,9 @@ namespace Engine.Tests.EditMode{
                             for (int z = 0; z < N; z++)
                                 openings[(chunk.y * N + z) * columns + chunk.x * N + x] = open[k][x * N + z];
                             work.Add(counters[k][0].Caves);
+                            if (results[k].Biomes.IsCreated)
+                                foreach (byte biome in results[k].Biomes)
+                                    if (biome < biomeColumns.Length) biomeColumns[biome]++;
                         }
                     }
                     finally{
@@ -257,6 +268,12 @@ namespace Engine.Tests.EditMode{
                 s.AppendLine($"Connectivity (W2-CAV-07, target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
                 s.AppendLine("Ore and deposit voxels per km²:");
                 for (int o = 0; o < oreIds.Length; o++) s.AppendLine($"  {ids.Name(oreIds[o]),-28} {(totals[Ore + o] / km2).ToString("F0", inv)}");
+                AppendOreBands(s, ids, oreIds, totals, km2, inv);
+                AppendOreLadder(s, ids, oreIds, totals, km2, inv);
+                long allColumns = math.max(1L, biomeColumns.Sum());
+                s.AppendLine("Hard biome per column (the gem homes): " + string.Join(", ", Enumerable.Range(0, biomeColumns.Length).Where(b => biomeColumns[b] > 0)
+                    .Select(b => $"{(settings.Biomes != null && b < settings.Biomes.Biomes.Count ? settings.Biomes.Biomes[b].name : b.ToString())} {(biomeColumns[b] / (double)allColumns).ToString("P1", inv)}")));
+                AppendOreRegions(s, ids, rules, config.Seed, columns, inv);
                 AppendRuns(s, "Runs per column (interval store)", totals, RunHistogram, inv);
                 AppendRuns(s, "Runs per column without the ores", totals, OreFreeRunHistogram, inv);
                 s.AppendLine($"Cave pass per chunk: blocks {(work.Blocks / (double)chunks).ToString("F0", inv)} → after the lattice bounds {(work.BlocksAfterBounds / (double)chunks).ToString("F0", inv)} → evaluated {(work.BlocksEvaluated / (double)chunks).ToString("F0", inv)}, corners {(work.Corners / (double)chunks).ToString("F0", inv)} (terrain corners for the cover {(work.TerrainCorners / (double)chunks).ToString("F0", inv)})");
@@ -271,6 +288,70 @@ namespace Engine.Tests.EditMode{
                 oreIdArray.Dispose();
                 oreHostArray.Dispose();
                 config.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     Every ore and deposit per 32-block band (voxels per km², y from … to) and the share of its voxels with an air
+        ///     neighbour inside the chunk (open to a cave or the surface).
+        /// </summary>
+        private static void AppendOreBands(StringBuilder s, FixtureVoxelIds ids, ushort[] oreIds, long[] totals, double km2, CultureInfo inv){
+            s.AppendLine("Ore and deposit voxels per km² by 32-block band, and the share next to air:");
+            StringBuilder head = new($"  {"",-24}");
+            for (int band = 0; band < Bands; band++) head.Append($"{band * 32,9}");
+            head.Append("  exposed");
+            s.AppendLine(head.ToString());
+            for (int o = 0; o < oreIds.Length; o++){
+                long total = totals[Ore + o];
+                if (total == 0) continue;
+                StringBuilder row = new($"  {ids.Name(oreIds[o]),-24}");
+                for (int band = 0; band < Bands; band++){
+                    long n = totals[OreBand + o * Bands + band];
+                    row.Append(n == 0 ? $"{"·",9}" : $"{(n / km2).ToString("F0", inv),9}");
+                }
+
+                row.Append($"  {(100.0 * totals[OreExposed + o] / total).ToString("F1", inv),6} %");
+                s.AppendLine(row.ToString());
+            }
+        }
+
+        /// <summary>
+        ///     Every ore with its deep variant per 16 × 16 columns (one Minecraft chunk, a quarter of ours), the unit of the
+        ///     rarity ladder (§10.6): Stone…Ore and DeepSlate…Ore together, IronBrown with DeepSlateIron.
+        /// </summary>
+        private static void AppendOreLadder(StringBuilder s, FixtureVoxelIds ids, ushort[] oreIds, long[] totals, double km2, CultureInfo inv){
+            Dictionary<string, long> ores = new();
+            for (int o = 0; o < oreIds.Length; o++){
+                string name = ids.Name(oreIds[o]).Replace("std:", "");
+                if (!name.EndsWith("Ore")) continue;
+                string ore = name.Replace("DeepSlate", "").Replace("Stone", "").Replace("Brown", "");
+                ores.TryGetValue(ore, out long n);
+                ores[ore] = n + totals[Ore + o];
+            }
+
+            const double perKm2 = 1e6 / 256.0;
+            s.AppendLine("Ores per 16×16 columns (stone and deep variant; our chunk holds 4×):");
+            foreach (KeyValuePair<string, long> kv in ores.OrderByDescending(kv => kv.Value))
+                s.AppendLine($"  {kv.Key,-16} {(kv.Value / km2 / perKm2).ToString("F2", inv),8}");
+        }
+
+        /// <summary>
+        ///     Every ore region row the rules name (one per salt): its factor over the report's window every 64 blocks, the
+        ///     mean, the ends and the land at ≤ 0.7 and ≥ 1.3 of it, so the totals above can be read against the window's luck.
+        /// </summary>
+        private static void AppendOreRegions(StringBuilder s, FixtureVoxelIds ids, OreRuleDef[] rules, uint seed, int columns, CultureInfo inv){
+            HashSet<uint> seen = new();
+            s.AppendLine("Ore regions over the window (factor every 64 blocks):");
+            foreach (OreRuleDef r in rules){
+                if (!r.HasRegion || !seen.Add(r.RegionSalt)) continue;
+                List<float> f = new();
+                int cells = columns / OreVeins.CellSize;
+                for (int x = -cells / 2; x < cells / 2; x += 4)
+                for (int z = -cells / 2; z < cells / 2; z += 4)
+                    f.Add(OreVeins.RegionFactor(new int2(x, z), r, seed));
+                s.AppendLine($"  salt {r.RegionSalt:X8} ({ids.Name(r.Ore)} and its group): mean {f.Average().ToString("F3", inv)}, min {f.Min().ToString("F2", inv)}, " +
+                             $"max {f.Max().ToString("F2", inv)}, ≤ 0.7 {(f.Count(v => v <= .7f) / (double)f.Count).ToString("P0", inv)}, " +
+                             $"≥ 1.3 {(f.Count(v => v >= 1.3f) / (double)f.Count).ToString("P0", inv)}");
             }
         }
 
