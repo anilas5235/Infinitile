@@ -127,6 +127,13 @@ namespace Engine.Scripts.WorldGen.Caves{
         public float CanyonMaxRadius;
         public float CanyonVerticalFactor;
         public float CanyonWidthJitter;
+
+        /// <summary>Layers a width divisor holds on average.</summary>
+        public int CanyonWidthSmoothness;
+
+        /// <summary>The vertical term of the carve test is divided by this: 1 is an ellipsoid, larger values stand the walls up.</summary>
+        public float CanyonWallFlatness;
+
         public float CanyonMaxPitch;
         public float CanyonMaxTurn;
 

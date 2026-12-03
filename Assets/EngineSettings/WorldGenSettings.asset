@@ -248,7 +248,9 @@ MonoBehaviour:
     CanyonLengthMax: 127
     CanyonMaxRadius: 6
     CanyonVerticalFactor: 3
-    CanyonWidthJitter: 0.15
+    CanyonWidthJitter: 1
+    CanyonWidthSmoothness: 3
+    CanyonWallFlatness: 6
     CanyonMaxPitch: 0.1
     CanyonMaxTurn: 0.05
     CanyonGroundShare: 0.5

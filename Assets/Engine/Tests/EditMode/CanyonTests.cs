@@ -105,15 +105,39 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Turn_KeepsAUnitDirectionWithinThePitch(){
+        public void Steer_KeepsAUnitDirectionWithinThePitch(){
             CaveConfig caves = Forced().Caves;
             Assert.IsTrue(CanyonPath.StartOf(new int2(3, 4), 1337u, caves, out CanyonPath.Start s));
-            float3 d = s.Direction;
+            CanyonPath.Heading h = new(s.Direction);
+            float turned = 0f;
             for (int step = 0; step < 200; step++){
-                d = CanyonPath.Turn(d, s.Id, step, 1337u, caves);
-                Assert.AreEqual(1f, math.length(d), 1e-4f);
-                Assert.LessOrEqual(math.abs(d.y), caves.CanyonMaxPitch + 1e-4f);
+                float3 before = h.Direction;
+                CanyonPath.Steer(ref h, s.Id, step, 1337u, caves);
+                Assert.AreEqual(1f, math.length(h.Direction), 1e-4f);
+                Assert.LessOrEqual(math.abs(h.Direction.y), caves.CanyonMaxPitch + 1e-4f);
+                Assert.LessOrEqual(math.abs(h.YawRate), 8f);
+                Assert.LessOrEqual(math.abs(h.PitchRate), 10f);
+                turned += math.acos(math.clamp(math.dot(math.normalize(before.xz), math.normalize(h.Direction.xz)), -1f, 1f));
             }
+
+            Assert.Greater(turned, .5f, "the path winds");
+        }
+
+        [Test]
+        public void LayerDivisors_HoldForSomeLayersAndNarrowUpToTwice(){
+            CaveConfig caves = Forced().Caves;
+            float[] a = CanyonPath.LayerDivisors(77u, 1337u, caves, DensityLayout.Height);
+            int changes = 0;
+            for (int y = 0; y < a.Length; y++){
+                Assert.GreaterOrEqual(a[y], 1f);
+                Assert.LessOrEqual(a[y], 4f + 1e-4f);
+                if (y > 0 && a[y] != a[y - 1]) changes++;
+            }
+
+            float layers = a.Length / (float)math.max(1, changes);
+            Assert.That(layers, Is.InRange(2f, 4.5f), $"a divisor holds {layers:F2} layers on average");
+            caves.CanyonWidthJitter = 0f;
+            foreach (float k in CanyonPath.LayerDivisors(77u, 1337u, caves, DensityLayout.Height)) Assert.AreEqual(1f, k);
         }
 
         [Test]

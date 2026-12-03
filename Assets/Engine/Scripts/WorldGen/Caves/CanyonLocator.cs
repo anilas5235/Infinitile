@@ -29,11 +29,11 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>The column in the middle of the canyon's path: the path's x and z do not depend on its start height.</summary>
         public static int2 Middle(in CanyonPath.Start start, uint seed, in CaveConfig caves){
             float3 p = new(start.Column.x + .5f, 0f, start.Column.y + .5f);
-            float3 d = start.Direction;
+            CanyonPath.Heading h = new(start.Direction);
             int half = start.Length / 2;
             for (int step = 0; step < half; step++){
-                p += d;
-                d = CanyonPath.Turn(d, start.Id, step, seed, caves);
+                p += h.Direction;
+                CanyonPath.Steer(ref h, start.Id, step, seed, caves);
             }
 
             return (int2)math.floor(p.xz);

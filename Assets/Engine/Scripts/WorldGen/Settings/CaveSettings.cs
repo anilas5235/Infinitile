@@ -250,15 +250,23 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Vertical radius as a multiple of the horizontal one.")]
         public float CanyonVerticalFactor = 3f;
 
-        [Tooltip("Per-layer jitter of the horizontal radius, as a share of it: the walls step.")]
+        [Tooltip("How much a layer can narrow: its radius is divided by 1 + this · a · b for two rolls a and b, so 1 makes layers up to twice as narrow (ledges and overhangs in the walls).")]
         [Range(0f, 1f)]
-        public float CanyonWidthJitter = .15f;
+        public float CanyonWidthJitter = 1f;
+
+        [Tooltip("Layers a width holds on average before it is rolled again.")]
+        [Min(1)]
+        public int CanyonWidthSmoothness = 3;
+
+        [Tooltip("How straight the walls stand: the vertical term of the carve test is divided by this. 1 carves an ellipsoid; 6 carves steep walls with a flat top and floor.")]
+        [Range(1f, 16f)]
+        public float CanyonWallFlatness = 6f;
 
         [Tooltip("Largest slope of the canyon's direction (y over the horizontal).")]
         [Range(0f, 1f)]
         public float CanyonMaxPitch = .1f;
 
-        [Tooltip("Largest turn per step of the canyon's direction, in radians.")]
+        [Tooltip("Steering gain: each step the direction turns by the yaw rate times this, and the slope takes the pitch rate times this. The rates carry over from step to step.")]
         [Range(0f, .5f)]
         public float CanyonMaxTurn = .05f;
 

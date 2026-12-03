@@ -216,10 +216,10 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Whether a chunk holds a canyon start, and the start's rolls (place, direction, length, width, depth).</summary>
         public const uint CanyonStart = 0x6E90BC3Du;
 
-        /// <summary>The turn of a canyon's direction per step.</summary>
+        /// <summary>The pushes on a canyon's yaw and pitch rates per step.</summary>
         public const uint CanyonSteer = 0x7FA1CD4Eu;
 
-        /// <summary>The jitter of a canyon's horizontal radius per layer.</summary>
+        /// <summary>The width divisors of a canyon's layers: when a layer rolls a new one, and its two rolls.</summary>
         public const uint CanyonWidth = 0x80B2DE5Fu;
     }
 }

@@ -394,6 +394,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["CanyonMaxRadius"] = c.CanyonMaxRadius,
                 ["CanyonVerticalFactor"] = c.CanyonVerticalFactor,
                 ["CanyonWidthJitter"] = c.CanyonWidthJitter,
+                ["CanyonWidthSmoothness"] = c.CanyonWidthSmoothness,
+                ["CanyonWallFlatness"] = c.CanyonWallFlatness,
                 ["CanyonMaxPitch"] = c.CanyonMaxPitch,
                 ["CanyonMaxTurn"] = c.CanyonMaxTurn,
                 ["CanyonGroundShare"] = c.CanyonGroundShare,

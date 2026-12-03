@@ -32,7 +32,7 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int dx = -r; dx <= r; dx++){
                 if (!CanyonPath.StartOf(home + new int2(dx, dz), seed, caves, out CanyonPath.Start start)) continue;
                 // The path stays within its length of the start; skip it when that cannot reach the chunk.
-                float reach = start.Length + caves.CanyonMaxRadius * (1f + caves.CanyonWidthJitter) + 1f;
+                float reach = start.Length + caves.CanyonMaxRadius + 1f;
                 int2 lo = chunk, hi = chunk + N;
                 if (start.Column.x + reach < lo.x || start.Column.x - reach > hi.x || start.Column.y + reach < lo.y || start.Column.y - reach > hi.y) continue;
                 starts[count++] = start;
@@ -60,21 +60,23 @@ namespace Engine.Scripts.WorldGen.Density{
         private static void Carve(in CanyonPath.Start start, int y0, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters){
             float3 p = new(start.Column.x + .5f, y0 + .5f, start.Column.y + .5f);
-            float3 d = start.Direction;
+            CanyonPath.Heading h = new(start.Direction);
             int roof = caves.CanyonRoofUnderWater, lavaLevel = caves.LavaLevel;
+            float* divisors = stackalloc float[H];
+            CanyonPath.LayerDivisors(start.Id, seed, caves, divisors, H);
+            float flatness = 1f / math.max(1f, caves.CanyonWallFlatness);
             for (int step = 0; step < start.Length; step++){
                 float radius = CanyonPath.Radius(start.Width, step, start.Length);
-                float rh = radius * (1f + caves.CanyonWidthJitter), rv = radius * caves.CanyonVerticalFactor;
+                float rh = radius, rv = radius * caves.CanyonVerticalFactor;
                 int x0 = math.max(0, (int)math.floor(p.x - rh) - chunk.x), x1 = math.min(N - 1, (int)math.ceil(p.x + rh) - chunk.x);
                 int z0 = math.max(0, (int)math.floor(p.z - rh) - chunk.y), z1 = math.min(N - 1, (int)math.ceil(p.z + rh) - chunk.y);
                 if (x0 <= x1 && z0 <= z1){
                     int ya = math.max(CavePass.FloorY + 1, (int)math.floor(p.y - rv)), yb = math.min(H - 1, (int)math.ceil(p.y + rv));
                     for (int y = ya; y <= yb; y++){
                         float dy = (y + .5f - p.y) / rv;
-                        float share = 1f - dy * dy;
+                        float share = 1f - dy * dy * flatness;
                         if (share <= 0f) continue;
-                        float rr = radius * CanyonPath.LayerFactor(start.Id, y, seed, caves.CanyonWidthJitter);
-                        float r2 = rr * rr * share;
+                        float r2 = radius * radius * share / divisors[y];
                         for (int x = x0; x <= x1; x++)
                         for (int z = z0; z <= z1; z++){
                             float ex = chunk.x + x + .5f - p.x, ez = chunk.y + z + .5f - p.z;
@@ -97,8 +99,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     }
                 }
 
-                p += d;
-                d = CanyonPath.Turn(d, start.Id, step, seed, caves);
+                p += h.Direction;
+                CanyonPath.Steer(ref h, start.Id, step, seed, caves);
             }
         }
     }

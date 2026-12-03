@@ -5,8 +5,9 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Caves{
     /// <summary>
     ///     The path of a canyon as a pure function of its start: every chunk that replays a start walks the same steps, so
-    ///     the carving is bit-equal on both sides of a chunk border. The direction turns per step by a small-angle
-    ///     polynomial rotation and is normalised with <c>sqrt</c> again; no angle function is used.
+    ///     the carving is bit-equal on both sides of a chunk border. The direction steers with momentum: a yaw rate and a
+    ///     pitch rate carry over from step to step, decay and take a random push each step, and the direction turns by a
+    ///     small-angle polynomial rotation, normalised with <c>sqrt</c> again; no angle function is used.
     /// </summary>
     public static class CanyonPath{
         /// <summary>Upper bounds the settings are clamped to; the replay radius is sized for them.</summary>
@@ -35,6 +36,18 @@ namespace Engine.Scripts.WorldGen.Caves{
 
             /// <summary>True when the start lies below the ground (the preliminary surface at the start), false for an absolute height.</summary>
             public bool FromGround;
+        }
+
+        /// <summary>The steering state along a path: the unit direction and the yaw and pitch rates.</summary>
+        public struct Heading{
+            public float3 Direction;
+            public float YawRate, PitchRate;
+
+            public Heading(float3 direction){
+                Direction = direction;
+                YawRate = 0f;
+                PitchRate = 0f;
+            }
         }
 
         /// <summary>Whether chunk <paramref name="chunk" /> (in chunks) holds a canyon start, and its rolls.</summary>
@@ -82,19 +95,29 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     The direction after step <paramref name="step" />: turned about y by a small yaw and tilted by a small pitch,
-        ///     each the per-step roll times <see cref="CaveConfig.CanyonMaxTurn" />, then normalised; the slope stays
-        ///     within <see cref="CaveConfig.CanyonMaxPitch" />.
+        ///     The heading after step <paramref name="step" />: the direction turns about y by the yaw rate times
+        ///     <see cref="CaveConfig.CanyonMaxTurn" />, and its slope keeps 0.7 of itself plus the pitch rate times the same
+        ///     gain, within <see cref="CaveConfig.CanyonMaxPitch" />. Then the yaw rate keeps half of itself and the pitch
+        ///     rate 0.8, and each takes a push of (a − b) · c, up to 4 and 2.
         /// </summary>
-        public static float3 Turn(float3 d, uint id, int step, uint seed, in CaveConfig caves){
-            float yaw = (Hash.Hash01((int)id, step, seed, HashSalts.CanyonSteer) * 2f - 1f) * caves.CanyonMaxTurn;
-            float tilt = (Hash.Hash01((int)id, step, seed, HashSalts.CanyonSteer ^ 0x85EBCA77u) * 2f - 1f) * caves.CanyonMaxTurn * .5f;
+        public static void Steer(ref Heading h, uint id, int step, uint seed, in CaveConfig caves){
+            float3 d = h.Direction;
+            float yaw = h.YawRate * caves.CanyonMaxTurn;
             // cos and sin of a small angle as polynomials.
             float c = 1f - yaw * yaw * .5f, s = yaw - yaw * yaw * yaw * (1f / 6f);
-            float3 r = new(d.x * c - d.z * s, d.y + tilt, d.x * s + d.z * c);
-            float horizontal = math.sqrt(r.x * r.x + r.z * r.z);
-            r.y = math.clamp(r.y, -caves.CanyonMaxPitch * horizontal, caves.CanyonMaxPitch * horizontal);
-            return Normalise(r);
+            float horizontal = math.sqrt(d.x * d.x + d.z * d.z);
+            float slope = d.y / horizontal * .7f + h.PitchRate * caves.CanyonMaxTurn;
+            slope = math.clamp(slope, -caves.CanyonMaxPitch, caves.CanyonMaxPitch);
+            float2 x = new float2(d.x * c - d.z * s, d.x * s + d.z * c) / horizontal;
+            h.Direction = Normalise(new float3(x.x, slope, x.y));
+            h.YawRate = h.YawRate * .5f + Push(id, step, seed, HashSalts.CanyonSteer) * 4f;
+            h.PitchRate = h.PitchRate * .8f + Push(id, step, seed, HashSalts.CanyonSteer ^ 0x85EBCA77u) * 2f;
+        }
+
+        /// <summary>(a − b) · c of three rolls: a push in (−1, 1), most of them small.</summary>
+        private static float Push(uint id, int step, uint seed, uint salt){
+            return (Hash.Hash01((int)id, step, seed, salt) - Hash.Hash01((int)id, step, seed, salt ^ 0x27D4EB2Fu)) *
+                   Hash.Hash01((int)id, step, seed, salt ^ 0x165667B1u);
         }
 
         /// <summary>The horizontal radius at step <paramref name="step" /> of <paramref name="length" />: the bulge 4t(1 − t), at least 1.</summary>
@@ -103,9 +126,26 @@ namespace Engine.Scripts.WorldGen.Caves{
             return math.max(1f, width * 4f * t * (1f - t));
         }
 
-        /// <summary>The per-layer factor on the horizontal radius at y: 1 ± the jitter, so the walls step.</summary>
-        public static float LayerFactor(uint id, int y, uint seed, float jitter){
-            return 1f + (Hash.Hash01((int)id, y, seed, HashSalts.CanyonWidth) * 2f - 1f) * jitter;
+        /// <summary>
+        ///     The per-layer width divisors from y 0 up, into <paramref name="into" />: a divisor k = 1 + jitter · a · b holds
+        ///     for <see cref="CaveConfig.CanyonWidthSmoothness" /> layers on average, and the squared radius of a layer is
+        ///     divided by k². Layers up to twice as narrow as their neighbours make ledges and overhangs in the walls.
+        /// </summary>
+        public static unsafe void LayerDivisors(uint id, uint seed, in CaveConfig caves, float* into, int height){
+            float reset = 1f / math.max(1, caves.CanyonWidthSmoothness), k = 1f;
+            for (int y = 0; y < height; y++){
+                if (y == 0 || Hash.Hash01((int)id, y, seed, HashSalts.CanyonWidth) < reset)
+                    k = 1f + caves.CanyonWidthJitter * Hash.Hash01((int)id, y, seed, HashSalts.CanyonWidth ^ 0x27D4EB2Fu) *
+                        Hash.Hash01((int)id, y, seed, HashSalts.CanyonWidth ^ 0x165667B1u);
+                into[y] = k * k;
+            }
+        }
+
+        /// <summary><see cref="LayerDivisors(uint, uint, in CaveConfig, float*, int)" /> into a new array.</summary>
+        public static unsafe float[] LayerDivisors(uint id, uint seed, in CaveConfig caves, int height){
+            float[] a = new float[height];
+            fixed (float* p = a) LayerDivisors(id, seed, caves, p, height);
+            return a;
         }
     }
 }

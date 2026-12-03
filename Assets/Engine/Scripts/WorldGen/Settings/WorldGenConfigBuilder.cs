@@ -283,6 +283,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 CanyonMaxRadius = math.clamp(s.CanyonMaxRadius, 1f, CanyonPath.MaxRadiusLimit),
                 CanyonVerticalFactor = math.clamp(s.CanyonVerticalFactor, 1f, CanyonPath.MaxVerticalFactor),
                 CanyonWidthJitter = math.saturate(s.CanyonWidthJitter),
+                CanyonWidthSmoothness = math.max(1, s.CanyonWidthSmoothness),
+                CanyonWallFlatness = math.clamp(s.CanyonWallFlatness, 1f, 16f),
                 CanyonMaxPitch = math.saturate(s.CanyonMaxPitch),
                 CanyonMaxTurn = math.clamp(s.CanyonMaxTurn, 0f, .5f),
                 CanyonGroundShare = math.saturate(s.CanyonGroundShare),
