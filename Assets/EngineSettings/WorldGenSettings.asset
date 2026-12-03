@@ -900,6 +900,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Region: Coal
     - Ore: {fileID: 11400000, guid: f1dd5916a4ac94c4cbaf314b2e814339, type: 2}
       Host: {fileID: 11400000, guid: 45519c2f7e634c6abee96850ff8ef9fd, type: 2}
       MinY: 64
@@ -914,6 +915,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Region: Iron
     - Ore: {fileID: 11400000, guid: 0a2354c21d787ef4fa75b03a4fdecde4, type: 2}
       Host: {fileID: 11400000, guid: ef8264426734420ebbb53acca6bf38b1, type: 2}
       MinY: 120
@@ -928,6 +930,7 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
+      Region: CopperGold
     RockHosts:
     - {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
     - {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}

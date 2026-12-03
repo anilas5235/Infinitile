@@ -182,7 +182,7 @@ namespace Engine.Tests.EditMode{
                         int i = Index(x, y, z);
                         ushort before = plain.Voxels[i], after = carved.Voxels[i];
                         byte cls = carved.Solid[i];
-                        if (before == water || (ice != 0 && before == ice)) Assert.AreEqual(before, after, $"{where} y {y}: water is never carved");
+                        if (before == water || (ice != 0 && before == ice)) Assert.AreEqual(before, after, $"{where} y {y}: water is never carved, not {_ids.Name(after)}");
                         if (after == lava){
                             lavaVoxels++;
                             if (y > lavaLevel) Assert.AreEqual(3, cls, $"{where}: lava at y {y} outside an aquifer");
