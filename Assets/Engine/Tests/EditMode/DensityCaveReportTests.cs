@@ -66,7 +66,7 @@ namespace Engine.Tests.EditMode{
             public ushort Water;
             public int WaterLevel;
 
-            /// <summary>The counters (<see cref="Stride" />) and one byte per column: 1 when its top voxel is carved on land.</summary>
+            /// <summary>The counters (<see cref="Stride" />) and one byte per column: 1 when its top voxel is carved on land, 2 under the sea.</summary>
             public NativeArray<int> Counts;
 
             public NativeArray<byte> Openings;
@@ -75,7 +75,7 @@ namespace Engine.Tests.EditMode{
                 for (int c = 0; c < N * N; c++){
                     int top = Heightmap[c];
                     int col = c * H;
-                    Openings[c] = (byte)(top >= WaterLevel && top < H && Solid[col + top] >= 2 ? 1 : 0);
+                    Openings[c] = (byte)(top < 0 || top >= H || Solid[col + top] < 2 ? 0 : top >= WaterLevel ? 1 : 2);
                     int runs = 0, oreFree = 0;
                     ushort last = ushort.MaxValue, lastFree = ushort.MaxValue;
                     for (int y = 0; y < H; y++){
@@ -254,16 +254,15 @@ namespace Engine.Tests.EditMode{
                 }
 
                 List<(int size, float2 at)> mouthList = new();
-                int mouths = Mouths(openings, columns, 4, out int mouthColumns, mouthList);
+                int mouths = Mouths(openings, columns, 4, 1, out int mouthColumns, mouthList);
                 s.AppendLine($"Cave mouths (4+ connected land columns with a carved top): {mouths} = {(mouths / km2).ToString("F1", inv)} per km²; {mouthColumns} columns");
                 // The largest mouths with a spot above each (preliminary surface + 30) for the shots.
-                (int size, float2 at)[] largest = mouthList.OrderByDescending(m => m.size).Take(8).ToArray();
-                if (largest.Length > 0){
-                    float[] tops = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, largest.Select(m => m.at).ToArray(), out _);
-                    GraphOutputInfo top = graph.Outputs.First(o => o.Name == GraphOutputs.PreliminarySurface);
-                    s.AppendLine("  largest: " + string.Join("; ", largest.Select((m, k) =>
-                        $"{m.size} columns at tp {m.at.x:F0} {(tops[top.LatticeValue * largest.Length + k] + 30f):F0} {m.at.y:F0}")));
-                }
+                Largest(s, graph, mouthList, 30f);
+                List<(int size, float2 at)> seaList = new();
+                int seaMouths = Mouths(openings, columns, 4, 2, out int seaColumns, seaList);
+                s.AppendLine($"Seabed openings (4+ connected sea columns with a carved top): {seaMouths} = {(seaMouths / km2).ToString("F1", inv)} per km²; {seaColumns} columns");
+                // Under the sea the spot lies a few blocks over the seabed.
+                Largest(s, graph, seaList, 6f);
                 s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, flooded by the aquifer {totals[Flooded]} ({(totals[Flooded] / km2).ToString("F0", inv)} per km²)");
                 s.AppendLine($"Water walls: water voxels over carved air {totals[WaterWalls]} ({(totals[WaterWalls] / km2).ToString("F0", inv)} per km²), carved air beside water {totals[SideWaterWalls]} ({(totals[SideWaterWalls] / km2).ToString("F0", inv)} per km², chunk inside only)");
                 s.AppendLine($"Connectivity (W2-CAV-07, target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
@@ -440,14 +439,24 @@ namespace Engine.Tests.EditMode{
                 $"{c.length} long, {(c.ground ? "ground" : "absolute")}, middle at tp {c.middle.x:F0} {(tops[top.LatticeValue * near.Length + k] + 30f):F0} {c.middle.y:F0}")));
         }
 
-        /// <summary>The 4-connected pieces of at least <paramref name="min" /> opening columns.</summary>
-        private static int Mouths(byte[] open, int side, int min, out int total, List<(int size, float2 at)> list = null){
+        /// <summary>The eight largest pieces with a spot <paramref name="over" /> blocks above the preliminary surface at each.</summary>
+        private static void Largest(StringBuilder s, CompiledNoiseGraph graph, List<(int size, float2 at)> list, float over){
+            (int size, float2 at)[] largest = list.OrderByDescending(m => m.size).Take(8).ToArray();
+            if (largest.Length == 0) return;
+            float[] tops = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, largest.Select(m => m.at).ToArray(), out _);
+            GraphOutputInfo top = graph.Outputs.First(o => o.Name == GraphOutputs.PreliminarySurface);
+            s.AppendLine("  largest: " + string.Join("; ", largest.Select((m, k) =>
+                $"{m.size} columns at tp {m.at.x:F0} {(tops[top.LatticeValue * largest.Length + k] + over):F0} {m.at.y:F0}")));
+        }
+
+        /// <summary>The 4-connected pieces of at least <paramref name="min" /> opening columns of kind <paramref name="kind" />.</summary>
+        private static int Mouths(byte[] open, int side, int min, byte kind, out int total, List<(int size, float2 at)> list = null){
             total = 0;
             int pieces = 0;
             bool[] seen = new bool[open.Length];
             Stack<int> stack = new();
             for (int i = 0; i < open.Length; i++){
-                if (open[i] == 0) continue;
+                if (open[i] != kind) continue;
                 total++;
                 if (seen[i]) continue;
                 seen[i] = true;
@@ -461,7 +470,7 @@ namespace Engine.Tests.EditMode{
                     sx += x;
                     sz += z;
                     foreach (int n in new[]{ x > 0 ? j - 1 : -1, x < side - 1 ? j + 1 : -1, z > 0 ? j - side : -1, z < side - 1 ? j + side : -1 }){
-                        if (n < 0 || open[n] == 0 || seen[n]) continue;
+                        if (n < 0 || open[n] != kind || seen[n]) continue;
                         seen[n] = true;
                         stack.Push(n);
                     }
