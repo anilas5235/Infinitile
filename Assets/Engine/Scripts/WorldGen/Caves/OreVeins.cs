@@ -1,4 +1,5 @@
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -128,6 +129,27 @@ namespace Engine.Scripts.WorldGen.Caves{
         public static float TriangleShare(int y, in OreRuleDef def){
             float mid = (def.MinY + def.MaxY + 1) * .5f, half = (def.MaxY - def.MinY + 1) * .5f;
             return 1f - math.abs(y + .5f - mid) / half;
+        }
+
+        /// <summary>
+        ///     The ore region's scale of <paramref name="def" /> over cell column <paramref name="cellXZ" />:
+        ///     1 + Strength · clamp(noise / Spread, −1, 1) of the region noise at the column's centre, so 1 − Strength … 1 + Strength
+        ///     with the world mean 1; 1 without a region. One value per 16 × 16 cell column, so every chunk that sees a cell
+        ///     agrees on its veins.
+        /// </summary>
+        public static float RegionFactor(int2 cellXZ, in OreRuleDef def, uint seed){
+            if (!def.HasRegion) return 1f;
+            float2 centre = (float2)(cellXZ * CellSize) + CellSize * .5f;
+            float n = SeededSimplex.Noise(centre * def.RegionInvWavelength, seed, def.RegionSalt);
+            return 1f + def.RegionStrength * math.clamp(n * def.RegionInvSpread, -1f, 1f);
+        }
+
+        /// <summary>
+        ///     The share of the cells' veins the region keeps over cell column <paramref name="cellXZ" />: <see cref="RegionFactor" />
+        ///     / (1 + Strength), since the cells hold the richest land's count (<see cref="OreRuleDef.VeinsPerCell" />); 1 without a region.
+        /// </summary>
+        public static float RegionShare(int2 cellXZ, in OreRuleDef def, uint seed){
+            return def.HasRegion ? RegionFactor(cellXZ, def, seed) / (1f + def.RegionStrength) : 1f;
         }
 
         /// <summary>

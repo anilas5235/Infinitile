@@ -175,6 +175,9 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The keep roll of a vein voxel outside its ore's preferred hosts (V6g G3, AD-70).</summary>
         public const uint OrePrefer = 0x6A1D3C47u;
 
+        /// <summary>Ore region noises (§10.6), mixed with the hash of the region row's name.</summary>
+        public const uint OreRegion = 0x2F81C6E3u;
+
         /// <summary>The strata rules' noises (V6g G3): rule salt base, the shared edge noise and the fold noise.</summary>
         public const uint StrataRule = 0x2B7E5F91u, StrataEdge = 0x9C4A1D63u, StrataFold = 0x3F8B6E25u;
 

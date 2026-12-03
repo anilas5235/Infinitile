@@ -247,6 +247,10 @@ namespace Engine.Scripts.WorldGen.Settings{
                  "deposits of mode AnyRock replace it too.")]
         public List<Voxel> DeepRockHosts = new();
 
+        [Tooltip("Ore regions: slow 2D noises that make a DensityOres rule richer in some land and poorer in other land, the world " +
+                 "total unchanged. A rule names its row in Region; rules naming the same row vary together. Density generator only.")]
+        public List<OreRegion> OreRegions = new();
+
         [Header("Deep slate")]
         [Tooltip("Voxel of the deep rock layer (§10.5); none switches the layer off.")]
         public Voxel DeepSlateVoxel;
@@ -399,6 +403,34 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (GeodeCrystals != null && GeodeCrystals.Count > 4) yield return (nameof(GeodeCrystals), $"holds at most 4 kinds, got {GeodeCrystals.Count}");
             foreach ((string field, string problem) in InvalidOres(nameof(Ores), Ores)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidOres(nameof(DensityOres), DensityOres)) yield return (field, problem);
+            foreach ((string field, string problem) in InvalidRegions()) yield return (field, problem);
+        }
+
+        /// <summary>The ore region rows and the rules' names of them: unique names, a positive wavelength and spread, every name found.</summary>
+        private IEnumerable<(string field, string problem)> InvalidRegions(){
+            HashSet<string> names = new();
+            if (OreRegions != null)
+                for (int i = 0; i < OreRegions.Count; i++){
+                    OreRegion row = OreRegions[i];
+                    string field = $"{nameof(OreRegions)}[{i}]";
+                    if (row == null){
+                        yield return (field, "is empty");
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(row.Name)) yield return ($"{field}.{nameof(OreRegion.Name)}", "is empty");
+                    else if (!names.Add(row.Name)) yield return ($"{field}.{nameof(OreRegion.Name)}", $"'{row.Name}' is used twice");
+                    if (!(row.Wavelength > 0f) || float.IsPositiveInfinity(row.Wavelength))
+                        yield return ($"{field}.{nameof(OreRegion.Wavelength)}", $"must be positive and finite, got {row.Wavelength}");
+                    if (!(row.Spread > 0f)) yield return ($"{field}.{nameof(OreRegion.Spread)}", $"must be positive, got {row.Spread}");
+                }
+
+            if (DensityOres == null) yield break;
+            for (int i = 0; i < DensityOres.Count; i++){
+                string region = DensityOres[i]?.Region;
+                if (!string.IsNullOrEmpty(region) && !names.Contains(region))
+                    yield return ($"{nameof(DensityOres)}[{i}].{nameof(OreRule.Region)}", $"names no {nameof(OreRegions)} row: '{region}'");
+            }
         }
 
         private IEnumerable<(string field, string problem)> InvalidVeins(){
@@ -517,6 +549,32 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("How strongly the ore prefers PreferHosts: 1 is no preference.")]
         [Min(1f)]
         public float PreferWeight = 1f;
+
+        [Tooltip("Name of the OreRegions row whose noise makes this rule richer or poorer by land; VeinsPerCell stays the world " +
+                 "mean. Empty: the same everywhere. Density generator only.")]
+        public string Region = "";
+    }
+
+    /// <summary>
+    ///     One ore region noise (§10.6): a 2D simplex noise over the columns whose value scales the veins of the rules that
+    ///     name it by 1 + Strength · clamp(noise / Spread, −1, 1), so the land varies between 1 − Strength and 1 + Strength
+    ///     and the world mean stays 1.
+    /// </summary>
+    [Serializable]
+    public class OreRegion{
+        [Tooltip("The name the ore rules give in Region.")]
+        public string Name = "";
+
+        [Tooltip("Wavelength of the region noise in blocks.")]
+        public float Wavelength = 1024f;
+
+        [Tooltip("How far a region scales the veins up or down: 0.4 gives ×0.6 in the poorest land and ×1.4 in the richest.")]
+        [Range(0f, 1f)]
+        public float Strength = .4f;
+
+        [Tooltip("Noise value (0…1) at which the scale reaches its ends; smaller values give more land at the ends.")]
+        [Range(.05f, 1f)]
+        public float Spread = .5f;
     }
 
     /// <summary>Which voxels an ore rule's veins replace (§10.5).</summary>
