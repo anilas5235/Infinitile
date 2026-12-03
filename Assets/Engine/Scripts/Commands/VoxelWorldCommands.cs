@@ -60,6 +60,42 @@ namespace Engine.Scripts.Commands{
             return world.SetVoxels(cells);
         }
 
+        /// <summary>Reused by <see cref="ReadColumn" /> and <see cref="WriteColumns" />, which run every frame while an edit runs.</summary>
+        private readonly List<(int3 bottom, int height, ushort id)> _runs = new(), _changed = new();
+
+        public bool ReadColumn(Vector3Int bottom, int height, List<VoxelRun> into){
+            VoxelWorld world = VoxelWorld.Instance;
+            _runs.Clear();
+            if (!world || !world.ReadColumn(ToInt3(bottom), height, _runs)) return false;
+            foreach ((int3 b, int h, ushort id) in _runs) into.Add(new VoxelRun(new Vector3Int(b.x, b.y, b.z), h, id));
+            return true;
+        }
+
+        public int WriteColumns(IReadOnlyList<VoxelRun> runs, List<VoxelRun> changed, out int missed){
+            missed = 0;
+            VoxelWorld world = VoxelWorld.Instance;
+            if (!world){
+                foreach (VoxelRun run in runs) missed += run.Height;
+                return 0;
+            }
+
+            _runs.Clear();
+            foreach (VoxelRun run in runs) _runs.Add((ToInt3(run.Bottom), run.Height, run.Id));
+            _changed.Clear();
+            int set = world.WriteColumns(_runs, _changed, out missed);
+            foreach ((int3 b, int h, ushort id) in _changed) changed.Add(new VoxelRun(new Vector3Int(b.x, b.y, b.z), h, id));
+            return set;
+        }
+
+        private static int3 ToInt3(Vector3Int v){
+            return new int3(v.x, v.y, v.z);
+        }
+
+        public void RefreshVoxels(Vector3Int min, Vector3Int max){
+            VoxelWorld world = VoxelWorld.Instance;
+            if (world) world.RefreshVoxels(new int3(min.x, min.y, min.z), new int3(max.x, max.y, max.z));
+        }
+
         // ── Locate ───────────────────────────────────────────────────────────
 
         public IReadOnlyList<string> LocateTargets{

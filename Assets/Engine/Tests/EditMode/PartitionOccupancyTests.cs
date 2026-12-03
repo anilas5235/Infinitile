@@ -174,6 +174,35 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        [Test]
+        public void SetColumn_WritesOneColumnRange_MarksItsPartitions_RunUpReadsIt(){
+            ChunkVoxelData data = TestFixtures.CreateUniformChunk(TestFixtures.Air);
+            try{
+                int3 bottom = new(4, PartitionHeight - 2, 7);
+                data.SetColumn(bottom, PartitionHeight + 4, TestFixtures.Stone); // partitions 0, 1 and 2
+                Assert.AreEqual(0b0000_0111u, data.OccupiedPartitions);
+                Assert.AreEqual(TestFixtures.Air, data.GetVoxel(bottom - new int3(0, 1, 0)));
+                Assert.AreEqual(TestFixtures.Stone, data.GetVoxel(bottom));
+                Assert.AreEqual(TestFixtures.Stone, data.GetVoxel(bottom + new int3(0, PartitionHeight + 3, 0)));
+                Assert.AreEqual(TestFixtures.Air, data.GetVoxel(bottom + new int3(0, PartitionHeight + 4, 0)));
+                Assert.AreEqual(TestFixtures.Air, data.GetVoxel(bottom + new int3(0, 0, 1)), "the next column stays");
+
+                Assert.AreEqual(PartitionHeight + 4, data.RunUp(bottom, ChunkHeight, out ushort id));
+                Assert.AreEqual(TestFixtures.Stone, id);
+                Assert.AreEqual(5, data.RunUp(bottom + new int3(0, 3, 0), 5, out _), "up to the limit");
+                Assert.AreEqual(ChunkHeight - bottom.y - PartitionHeight - 4,
+                    data.RunUp(bottom + new int3(0, PartitionHeight + 4, 0), ChunkHeight - bottom.y - PartitionHeight - 4, out id));
+                Assert.AreEqual(TestFixtures.Air, id);
+
+                data.SetColumn(bottom, PartitionHeight + 4, TestFixtures.Air);
+                Assert.AreEqual(1, data.Data.CompressedLength, "air again joins into one run");
+                Assert.AreEqual(ScanOccupied(data) | 0b0000_0111u, data.OccupiedPartitions, "the marks stay");
+            }
+            finally{
+                data.Dispose();
+            }
+        }
+
         #endregion
 
         #region Remesh flags

@@ -98,6 +98,9 @@ namespace Engine.Scripts.Commands{
         /// <summary>The voxel edits of commands that <c>undo</c> takes back.</summary>
         public VoxelUndo Undo{ get; } = new();
 
+        /// <summary>A voxel edit that runs over several frames (<see cref="Tick" />); null when none runs.</summary>
+        public VoxelEditTask RunningEdit{ get; private set; }
+
         /// <summary>The named places of <c>mark</c>.</summary>
         public CommandMarks Marks{ get; } = new();
 
@@ -155,6 +158,41 @@ namespace Engine.Scripts.Commands{
             }
 
             LinesChanged?.Invoke();
+        }
+
+        // ── Edits over several frames ────────────────────────────────────────
+
+        /// <summary>Hands the console an edit to run on with <see cref="Tick" />; one at a time.</summary>
+        internal void StartEdit(VoxelEditTask task){
+            if (RunningEdit != null) throw new InvalidOperationException("A voxel edit is running already.");
+            RunningEdit = task;
+        }
+
+        /// <summary>
+        ///     Runs the running edit on for about <paramref name="budgetMs" /> milliseconds; call it once per frame.
+        ///     When the edit is done its line is printed. True while an edit is still running.
+        /// </summary>
+        public bool Tick(double budgetMs = VoxelEditTask.FrameBudgetMs){
+            VoxelEditTask task = RunningEdit;
+            if (task == null) return false;
+            try{
+                if (!task.Step(budgetMs)) return true;
+            }
+            catch (Exception e){
+                RunningEdit = null;
+                PrintError($"{task.Label} failed: {e.Message}");
+                Debug.LogException(e);
+                return false;
+            }
+
+            RunningEdit = null;
+            Print(task.Result);
+            return false;
+        }
+
+        /// <summary>Drops the running edit without finishing it, e.g. when the world is built again.</summary>
+        public void StopEdit(){
+            RunningEdit = null;
         }
 
         // ── Running ──────────────────────────────────────────────────────────

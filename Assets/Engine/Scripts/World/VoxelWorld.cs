@@ -141,6 +141,32 @@ namespace Engine.Scripts.World{
             return ChunkManager?.SetVoxels(writes) ?? 0;
         }
 
+        /// <summary>
+        ///     Reads cells of one column from <paramref name="bottom" /> upwards as runs of one voxel each (see
+        ///     <c>ChunkManager.ReadColumn</c>); false when its chunk is not loaded.
+        /// </summary>
+        public bool ReadColumn(int3 bottom, int height, List<(int3 bottom, int height, ushort id)> into){
+            return ChunkManager != null && ChunkManager.ReadColumn(bottom, height, into);
+        }
+
+        /// <summary>
+        ///     Writes column runs of an edit that runs over several frames, without remeshing or relighting; call
+        ///     <see cref="RefreshVoxels" /> once it is done (see <c>ChunkManager.WriteColumns</c>).
+        /// </summary>
+        /// <returns>The number of voxels that changed.</returns>
+        public int WriteColumns(IReadOnlyList<(int3 bottom, int height, ushort id)> runs,
+            List<(int3 bottom, int height, ushort id)> changed, out int missed){
+            missed = 0;
+            if (ChunkManager != null) return ChunkManager.WriteColumns(runs, changed, out missed);
+            foreach ((int3 _, int height, ushort _) in runs) missed += height;
+            return 0;
+        }
+
+        /// <summary>Remeshes and relights the loaded chunks of a box after <see cref="WriteColumns" />.</summary>
+        public void RefreshVoxels(int3 min, int3 max){
+            ChunkManager?.RefreshVoxels(min, max);
+        }
+
         /// <summary>True once the chunk column holding the world voxel position has its data generated.</summary>
         /// <param name="position">World voxel position; only x and z are used.</param>
         public bool IsChunkLoaded(int3 position){

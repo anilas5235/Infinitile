@@ -337,12 +337,15 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (rules != null)
                 foreach (OreRule rule in rules){
                     if (rule == null || !rule.Ore || (!rule.Host && (!density || rule.Hosts == OreHosts.Host))) continue;
+                    OreRegion region = density ? FindRegion(rule, s.OreRegions) : null;
+                    float strength = region != null ? math.saturate(region.Strength) : 0f;
                     ores.Add(new OreRuleDef{
                         Ore = Id(rule.Ore, voxelId),
                         Host = Id(rule.Host, voxelId),
                         MinY = rule.MinY,
                         MaxY = rule.MaxY,
-                        VeinsPerCell = math.max(rule.VeinsPerCell, 0f),
+                        // With a region the cells hold the richest land's count and the region keeps its share (OreVeins.RegionShare).
+                        VeinsPerCell = math.max(rule.VeinsPerCell, 0f) * (1f + strength),
                         VeinSize = new int2(rule.VeinSize.Min, rule.VeinSize.Max),
                         Shape = density ? rule.Shape : OreShape.Walk,
                         // The legacy generator keeps v1's single-host walks (AD-39).
@@ -352,7 +355,11 @@ namespace Engine.Scripts.WorldGen.Settings{
                         AirExposureDiscard = density ? math.saturate(rule.AirExposureDiscard) : 0f,
                         BiomeMask = density ? BiomeMask(rule, biomeSet) : uint.MaxValue,
                         PreferHosts = density ? PreferHosts(rule, voxelId) : default,
-                        PreferDrop = density && rule.PreferHosts is{ Count: > 0 } ? 1f - 1f / math.max(1f, rule.PreferWeight) : 0f
+                        PreferDrop = density && rule.PreferHosts is{ Count: > 0 } ? 1f - 1f / math.max(1f, rule.PreferWeight) : 0f,
+                        RegionStrength = strength,
+                        RegionInvWavelength = strength > 0f ? 1f / region.Wavelength : 0f,
+                        RegionInvSpread = strength > 0f ? 1f / math.max(region.Spread, .05f) : 0f,
+                        RegionSalt = strength > 0f ? RegionSalt(region.Name) : 0u
                     });
                 }
 
@@ -389,6 +396,27 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     The bits of the BiomeSet indices of <paramref name="rule" />'s biomes (the ids of the hard biome map);
         ///     every bit when the list is empty. A listed biome that is not in the set is reported.
         /// </summary>
+        /// <summary>The <see cref="CaveSettings.OreRegions" /> row <paramref name="rule" /> names; null for none or an empty name.</summary>
+        private static OreRegion FindRegion(OreRule rule, List<OreRegion> regions){
+            if (string.IsNullOrEmpty(rule.Region)) return null;
+            OreRegion row = regions?.Find(r => r != null && r.Name == rule.Region);
+            if (row == null) throw new InvalidOperationException($"Ore rule {(rule.Ore ? rule.Ore.name : "?")}: no ore region '{rule.Region}'.");
+            if (!(row.Wavelength > 0f) || float.IsPositiveInfinity(row.Wavelength))
+                throw new InvalidOperationException($"Ore region '{row.Name}': the wavelength must be positive and finite, got {row.Wavelength}.");
+            return row;
+        }
+
+        /// <summary>The noise salt of an ore region: its name's FNV-1a hash with <see cref="HashSalts.OreRegion" />, so it does not move with the row order.</summary>
+        internal static uint RegionSalt(string name){
+            uint h = 2166136261u;
+            foreach (char ch in name){
+                h ^= ch;
+                h *= 16777619u;
+            }
+
+            return h ^ HashSalts.OreRegion;
+        }
+
         private static uint BiomeMask(OreRule rule, BiomeSet set){
             return BiomeMask(rule.Biomes, set, $"Ore rule {(rule.Ore ? rule.Ore.name : "?")}");
         }
