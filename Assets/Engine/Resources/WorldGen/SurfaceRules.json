@@ -28,6 +28,7 @@
     "moss": "std:Moss",
     "leaf_litter": "std:LitterLeaves",
     "peat": "std:Peat",
+    "salt_pan": "std:RockSalt",
     "clay": "std:Clay",
     "gravel": "std:Gravel",
     "cobble": "std:Cobblestone",
@@ -196,6 +197,11 @@
                 { "name": "alpine_rock", "then": { "block": "@rock" } }
               ]
             }
+          },
+          {
+            "name": "salt_pan",
+            "if": { "all": ["floor", "dry", "sky_open", { "biome": "Desert" }, { "not": { "steep": 2 } }, { "basin_depth": 2 }, { "noise_threshold": { "name": "patch_mix", "min": 0.5 } }] },
+            "then": { "block": "@salt_pan" }
           },
           {
             "name": "ground",

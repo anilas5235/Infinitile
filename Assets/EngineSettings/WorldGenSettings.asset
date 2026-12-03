@@ -1006,6 +1006,54 @@ MonoBehaviour:
       UseCut: 0
       CutOffset: 0
       Salt: 5
+    - Name: desert_rock_salt
+      Voxel: {fileID: 11400000, guid: ca0797d71edf493f92224f7bb545a398, type: 2}
+      Reference: 1
+      Top: -14
+      ThicknessMin: 2
+      ThicknessMax: 5
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 240
+      LensThreshold: 0.1
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 13
+    - Name: desert_gypsum
+      Voxel: {fileID: 11400000, guid: 1f6e4b04990848ed90fc48843d297246, type: 2}
+      Reference: 1
+      Top: -8
+      ThicknessMin: 1
+      ThicknessMax: 3
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 200
+      LensThreshold: 0.2
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 14
     - Name: desert_red_lens
       Voxel: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
       Reference: 1
@@ -1175,6 +1223,350 @@ MonoBehaviour:
       UseCut: 0
       CutOffset: 0
       Salt: 12
+    - Name: taiga_ground_ice
+      Voxel: {fileID: 11400000, guid: a0254e99cf594614496c8d97c76c38f0, type: 2}
+      Reference: 0
+      Top: -6
+      ThicknessMin: 1
+      ThicknessMax: 3
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 64
+      LensThreshold: 0.45
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 15
+    - Name: taiga_peat
+      Voxel: {fileID: 11400000, guid: 4169b571b2d44cc3bc6d7bea183c2e08, type: 2}
+      Reference: 0
+      Top: -5
+      ThicknessMin: 2
+      ThicknessMax: 4
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 120
+      LensThreshold: 0
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 16
+    - Name: swamp_peat
+      Voxel: {fileID: 11400000, guid: 4169b571b2d44cc3bc6d7bea183c2e08, type: 2}
+      Reference: 0
+      Top: -5
+      ThicknessMin: 3
+      ThicknessMax: 6
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 160
+      LensThreshold: -0.3
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: 3dd60a266cbb81c4c856e8c7817b4bcb, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 17
+    - Name: swamp_coal_seam
+      Voxel: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
+      Reference: 1
+      Top: -12
+      ThicknessMin: 1
+      ThicknessMax: 2
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 200
+      LensThreshold: 0.2
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: 3dd60a266cbb81c4c856e8c7817b4bcb, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 18
+    - Name: buried_channel
+      Voxel: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
+      Reference: 0
+      Top: -6
+      ThicknessMin: 2
+      ThicknessMax: 3
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 48
+      LensThreshold: 0.55
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
+      - {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 19
+    - Name: plains_loess
+      Voxel: {fileID: 11400000, guid: fa1aeb247a1d4ab092c00790c33a96b4, type: 2}
+      Reference: 0
+      Top: -5
+      ThicknessMin: 4
+      ThicknessMax: 10
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 160
+      LensThreshold: -0.2
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
+      - {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 20
+    - Name: glacial_till
+      Voxel: {fileID: 11400000, guid: 04df186f463e4a14bc94ca74dae57d0d, type: 2}
+      Reference: 0
+      Top: -10
+      ThicknessMin: 3
+      ThicknessMax: 8
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 200
+      LensThreshold: 0
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 7
+      Biomes:
+      - {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
+      - {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+      - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 21
+    - Name: jungle_laterite
+      Voxel: {fileID: 11400000, guid: 45519c2f7e634c6abee96850ff8ef9fd, type: 2}
+      Reference: 0
+      Top: -5
+      ThicknessMin: 3
+      ThicknessMax: 8
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 160
+      LensThreshold: -0.3
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: f9eb6e4b66a0122498e5f50a097c76ca, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 22
+    - Name: jungle_kaolin
+      Voxel: {fileID: 11400000, guid: d7eaffa3f591434aa3da31cc92269cca, type: 2}
+      Reference: 0
+      Top: -11
+      ThicknessMin: 2
+      ThicknessMax: 5
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 200
+      LensThreshold: 0
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: f9eb6e4b66a0122498e5f50a097c76ca, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 23
+    - Name: oldsea_limestone
+      Voxel: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
+      Reference: 1
+      Top: -4
+      ThicknessMin: 8
+      ThicknessMax: 16
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 300
+      LensThreshold: -0.3
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 2
+      Biomes: []
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 24
+    - Name: ocean_marine_clay
+      Voxel: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
+      Reference: 0
+      Top: -5
+      ThicknessMin: 2
+      ThicknessMax: 5
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: 886a98ad0b541f948b98f13c79588a3f, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 25
+    - Name: deep_ocean_basalt
+      Voxel: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
+      Reference: 0
+      Top: -8
+      ThicknessMin: 6
+      ThicknessMax: 12
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 0
+      LensThreshold: 0
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: 886a98ad0b541f948b98f13c79588a3f, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions:
+      - Output: preliminary_surface
+        Min: -1000
+        Max: 90
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 26
+    - Name: ocean_chalk
+      Voxel: {fileID: 11400000, guid: e503315896934ad8aded418a1717e622, type: 2}
+      Reference: 0
+      Top: -9
+      ThicknessMin: 4
+      ThicknessMax: 10
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 300
+      LensThreshold: -0.2
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes:
+      - {fileID: 11400000, guid: 886a98ad0b541f948b98f13c79588a3f, type: 2}
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 27
+    - Name: coast_buried_sand
+      Voxel: {fileID: 11400000, guid: b5df436b2cc46cf419e666fccd2d96b3, type: 2}
+      Reference: 0
+      Top: -5
+      ThicknessMin: 2
+      ThicknessMax: 4
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 96
+      LensThreshold: 0
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      Provinces: 0
+      Biomes: []
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions:
+      - Output: preliminary_surface
+        Min: 122
+        Max: 132
+      Hosts: []
+      UseCut: 0
+      CutOffset: 0
+      Salt: 28
     Bodies:
     - Name: salt_dome_plug
       Feature: salt_dome

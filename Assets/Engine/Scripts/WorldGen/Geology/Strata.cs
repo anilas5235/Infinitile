@@ -341,16 +341,20 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     P1g's datum (AD-80) into <c>b.Datum</c>: <c>strata_datum_source</c> through the point program at the control
-        ///     points around the chunk, then the B-spline per column plus the datum base (world y). Unset without the geology outputs.
+        ///     points around the chunk, then the B-spline per column plus the datum base (world y). NaN without the geology outputs
+        ///     or strata rules.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Datum<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, in WorldGenConfig worldGen, int2 origin,
             ref DensityChunkBuffers b) where TPrograms : struct, IGraphPrograms{
-            if (!terrain.Geology.IsCreated || worldGen.Strata.Count == 0) return;
             int stride = worldGen.Strata.DatumStride;
             ControlRange(origin, origin + (DensityLayout.ChunkSize - 1), stride, out int2 first, out int2 last);
             int2 n = last - first + 1;
-            if (n.x * n.y > MaxDatumPoints) return;
+            if (!terrain.Geology.IsCreated || worldGen.Strata.Count == 0 || n.x * n.y > MaxDatumPoints){
+                for (int c = 0; c < DensityLayout.Columns; c++) b.Datum[c] = float.NaN;
+                return;
+            }
+
             for (int gz = 0; gz < n.y; gz++)
             for (int gx = 0; gx < n.x; gx++)
                 b.DatumPoints[gz * n.x + gx] = (first + new int2(gx, gz)) * stride;

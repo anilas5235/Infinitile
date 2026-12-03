@@ -406,6 +406,11 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnIntKind.SandDepth:
                     value = SandDepth(ref b, col.X, col.Z, col.WorldX, col.WorldZ, col.Biome, col.Seed, (int)d.A, (int)d.B, d.C, (int)d.D) - 1;
                     break;
+                case ColumnIntKind.BasinTop: {
+                    float datum = b.Datum[col.X * N + col.Z];
+                    value = math.isnan(datum) ? 0 : (int)math.floor(datum) - (int)d.A + 1;
+                    break;
+                }
                 default: // BeachBound
                     value = (int)math.round(d.A * o);
                     break;

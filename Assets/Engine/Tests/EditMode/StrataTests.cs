@@ -199,7 +199,7 @@ namespace Engine.Tests.EditMode{
             return best;
         }
 
-        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain" };
+        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain", "Plains", "Forest", "Taiga", "Swamp", "Jungle", "Ocean" };
 
         /// <summary>
         ///     DEC-312, AD-86: every voxel P6b changes held a host of its rule (an explicit host or the rock class) and no
@@ -219,6 +219,7 @@ namespace Engine.Tests.EditMode{
             // The G3 rules alone: the bodies and ribbons (G4) cut the deep slate and have their own tests below.
             with.Strata = StrataWith(false, false);
             long changed = 0;
+            Dictionary<ushort, long> written = new();
             List<string> failures = new();
             try{
                 foreach (int2 origin in ChunksOf(biome)){
@@ -228,6 +229,7 @@ namespace Engine.Tests.EditMode{
                         ushort before = a.Voxels[i], after = b.Voxels[i];
                         if (before == after) continue;
                         changed++;
+                        written[after] = written.TryGetValue(after, out long seen) ? seen + 1 : 1;
                         int y = i % Height;
                         string where = $"chunk {origin} column {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
                         bool basement = after == caves.DeepSlateHost || after == caves.DeepSlateVoxel;
@@ -259,7 +261,8 @@ namespace Engine.Tests.EditMode{
                 without.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"{biome}: {changed} voxels changed by P6b in 3 chunks");
+            TestContext.WriteLine($"{biome}: {changed} voxels changed by P6b in 3 chunks: " +
+                                  string.Join(", ", written.OrderByDescending(e => e.Value).Select(e => $"{_ids.Name(e.Key)} {e.Value}")));
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(changed, 0, $"no strata in {biome}");
         }
@@ -376,6 +379,46 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(histogram.Skip(1).Take(3).Sum(), 0, "no thin sand (1–3)");
             Assert.Greater(histogram.Skip(6).Take(5).Sum(), 0, "no deep sand (6–9)");
+        }
+
+        /// <summary>
+        ///     The salt pans (§10.10): a RockSalt top lies only on a column whose surface biome is the Desert and whose top is
+        ///     at least 2 under the strata datum (<c>basin_depth</c>), and the Desert chunks around its nearest spot hold some.
+        /// </summary>
+        [Test]
+        public void SaltPans_LieOnlyInDesertBasins(){
+            ushort salt = 0;
+            for (int i = 1; i < _ids.Count; i++)
+                if (_ids.VoxelOf(i) && _ids.VoxelOf(i).name == "RockSalt")
+                    salt = (ushort)i;
+            Assert.AreNotEqual(0, salt, "the RockSalt voxel");
+            byte desert = BiomeId("Desert");
+            Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, desert, out int2 at, out _, out _));
+            int2 o = (int2)math.floor((float2)at / Size) * Size;
+            int pans = 0, desertTops = 0, chunks = 0;
+            List<string> failures = new();
+            for (int i = -4; i <= 4; i++)
+            for (int j = -4; j <= 4; j++){
+                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
+                bool any = false;
+                for (int c = 0; c < DensityLayout.Columns; c++){
+                    int top = r.Heightmap[c];
+                    if (top < 0) continue;
+                    if (r.Surface[c] == desert) desertTops++;
+                    if (r.Voxels[c * Height + top] != salt) continue;
+                    pans++;
+                    any = true;
+                    float datum = r.Datum[c];
+                    if (r.Surface[c] != desert && failures.Count < 20) failures.Add($"chunk {r.Origin} column {c}: a salt pan outside the Desert");
+                    if (!(top <= math.floor(datum) - 2) && failures.Count < 20) failures.Add($"chunk {r.Origin} column {c}: a salt pan at {top}, datum {datum:0.0}");
+                }
+
+                if (any) chunks++;
+            }
+
+            TestContext.WriteLine($"salt pans: {pans} of {desertTops} Desert tops ({pans / (double)math.max(1, desertTops):0.0 %}) in {chunks} of 81 chunks around {at}");
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(pans, 0, "no salt pans around the nearest Desert");
         }
 
         /// <summary>

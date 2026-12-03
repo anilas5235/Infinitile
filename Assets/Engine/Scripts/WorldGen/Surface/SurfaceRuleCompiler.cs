@@ -239,6 +239,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                         int limit = Int(new ColumnIntDef{ Kind = ColumnIntKind.SandDepth, A = s.Min, B = s.Max, C = s.Wavelength, D = s.Drop, Output = -1 });
                         return Leaf(RuleNodeKind.DepthAbove, limit, 0, t, f, rule);
                     }
+                    case BasinDepthCondition basin:
+                        return Leaf(RuleNodeKind.YAtLeast, Int(new ColumnIntDef{ Kind = ColumnIntKind.BasinTop, A = basin.Depth, Output = -1 }), 0, f, t, rule);
                     case YAboveCondition y:
                         return Leaf(RuleNodeKind.YAtLeast, Int(new ColumnIntDef{ Kind = ColumnIntKind.YAbove, A = y.Y, Output = Output(y.Wobble, rule) }), 0, t, f, rule);
                     case AbovePreliminaryCondition p:

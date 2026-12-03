@@ -115,6 +115,12 @@ namespace Engine.Scripts.WorldGen.Surface{
         ///     The loose layer depth − 1 (DEC-368, <see cref="SandDepthCondition" />): A min, B max, C wavelength, D drop.
         /// </summary>
         public const byte SandDepth = 7;
+
+        /// <summary>
+        ///     floor(datum) − A + 1 (<see cref="BasinDepthCondition" />), so y below it lies at least A under the strata datum;
+        ///     0 where the column has no datum.
+        /// </summary>
+        public const byte BasinTop = 8;
     }
 
     public struct ColumnIntDef{
