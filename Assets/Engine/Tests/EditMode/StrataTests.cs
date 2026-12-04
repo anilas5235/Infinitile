@@ -306,7 +306,8 @@ namespace Engine.Tests.EditMode{
         ///     DEC-367: in the ore-free biomes (the Badlands and the Desert) the voxels from OreFreeDepth under the lowest top
         ///     of a column and its in-chunk neighbours up to its top are the same as in the world without ores, large veins
         ///     and geodes; deeper down the ores still come (the biomes keep their ores, DEC-343), but only in host rock, so
-        ///     the Desert's sand stays clean however deep it lies (DEC-368).
+        ///     the Desert's sand stays clean however deep it lies (DEC-368). The small finds of OreFreeKeep (petrified wood)
+        ///     may lie from OreFreeKeepBelow under the top, in their own host (DEC-403).
         /// </summary>
         [TestCase("Badlands")]
         [TestCase("Desert")]
@@ -317,8 +318,9 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(s.OreFreeBiomes.Contains(BiomeId(biome)), $"{biome} is ore-free at the surface");
             CaveConfig caves = _worldGen.Caves;
             WorldGenConfig noOres = OnlyDeepSlate(true);
-            long kept = 0, oresBelow = 0;
+            long kept = 0, oresBelow = 0, finds = 0;
             List<string> failures = new();
+            HashSet<ushort> keep = new(s.OreFreeKeep.ToArray());
             try{
                 foreach (int2 origin in ChunksOf(biome)){
                     using DensityProbeResult plain = DensityProbe.Run(_graph, noOres, origin);
@@ -338,6 +340,11 @@ namespace Engine.Tests.EditMode{
                         int lo = math.max(0, low - s.OreFreeDepth), column = c * Height;
                         for (int y = lo; y <= top && failures.Count < 20; y++){
                             kept++;
+                            if (keep.Contains(full.Voxels[column + y]) && y <= top - Strata.OreFreeKeepBelow){
+                                finds++;
+                                continue;
+                            }
+
                             if (plain.Voxels[column + y] != full.Voxels[column + y])
                                 failures.Add($"chunk {origin} ({x}, {z}) y {y} (top {top}, lowest {low}): {_ids.Name(plain.Voxels[column + y])} -> {_ids.Name(full.Voxels[column + y])}");
                         }
@@ -346,6 +353,11 @@ namespace Engine.Tests.EditMode{
                             ushort before = plain.Voxels[column + y];
                             if (before == full.Voxels[column + y]) continue;
                             oresBelow++;
+                            if (keep.Contains(full.Voxels[column + y])){
+                                finds++;
+                                continue;
+                            }
+
                             if (!(before < caves.HostClass.Length && caves.HostClass[before] != 0) && failures.Count < 20)
                                 failures.Add($"chunk {origin} ({x}, {z}) y {y}: no host rock {_ids.Name(before)} -> {_ids.Name(full.Voxels[column + y])}");
                         }
@@ -356,7 +368,7 @@ namespace Engine.Tests.EditMode{
                 noOres.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"{biome}: {kept} voxels near the surface kept, {oresBelow} voxels below changed by ores, veins and geodes");
+            TestContext.WriteLine($"{biome}: {kept} voxels near the surface kept, {oresBelow} voxels below changed by ores, veins and geodes, {finds} small finds");
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(kept, 0, $"no ore-free columns in the {biome} chunks");
             Assert.Greater(oresBelow, 0, $"{biome} lost its ores below the surface");
@@ -409,87 +421,61 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Report (P6c): the ponds per biome in 25 × 25 chunks around the nearest spot of each pond biome: pieces of
-        ///     4-connected columns whose open top is the biome's pond floor under at most two water voxels, sunk under every
-        ///     other neighbour, per km², and the largest.
+        ///     Report (P6c): per pond biome, the chunks whose pond roll passes in 41 × 41 chunks around the biome spots nearest
+        ///     to five starts and whose middle column lies in the biome; a chunk holds a pond when at least 8 of its biome columns have the
+        ///     biome's floor as their open top under at most two water voxels (dry: under air). Prints the share that fits,
+        ///     the ponds per km² that gives, the largest pond and up to four spots.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
         [Category(TestTiers.Report)]
         public void Ponds_Report(){
-            const int R = 25, Span = R * Size;
+            const int R = 41;
             ushort water = VoxelNamed("Water");
             PondSettings ponds = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath).Strata.Ponds;
+            float chance = _worldGen.Strata.Ponds.Chance;
             foreach (PondBiome pb in ponds.Biomes){
                 byte id = BiomeId(pb.Biome.name);
                 ushort floor = VoxelNamed(pb.Floor.name);
-                if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, id, out int2 at, out _, out _)){
-                    TestContext.WriteLine($"{pb.Biome.name}: not found");
-                    continue;
-                }
-
-                int2 o = (int2)math.floor((float2)at / Size) * Size - R / 2 * Size;
-                int[] level = new int[Span * Span], tops = new int[Span * Span];
-                byte[] biome = new byte[Span * Span];
-                int columns = 0;
-                for (int i = 0; i < R; i++)
-                for (int j = 0; j < R; j++){
-                    using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
-                    for (int x = 0; x < Size; x++)
-                    for (int z = 0; z < Size; z++){
-                        int c = x * Size + z, w = (i * Size + x) * Span + j * Size + z, top = OpenTop(r, c, water);
-                        tops[w] = top;
-                        biome[w] = r.Surface[c];
-                        level[w] = -1;
-                        if (r.Surface[c] == id) columns++;
-                        if (top < 0 || top + 3 >= Height || r.Voxels[c * Height + top] != floor) continue;
-                        int y = top + 1;
-                        while (y <= top + 2 && r.Voxels[c * Height + y] == water) y++;
-                        if (r.Voxels[c * Height + y] != 0) continue;
-                        level[w] = pb.Dry ? top + 1 : y - 1;
-                    }
-                }
-
-                int pieces = 0, largest = 0, inBiome = 0;
+                int rolled = 0, found = 0, largest = 0;
                 List<string> spots = new();
-                Stack<int> open = new();
-                for (int s = 0; s < level.Length; s++){
-                    if (level[s] < 0) continue;
-                    int size = 0, surface = level[s];
-                    bool sunk = true;
-                    List<int> piece = new();
-                    open.Push(s);
-                    level[s] = -2 - level[s];
-                    while (open.Count > 0){
-                        int q = open.Pop(), qx = q / Span, qz = q % Span;
-                        size++;
-                        piece.Add(q);
-                        foreach (int2 d in new[]{ new int2(-1, 0), new int2(1, 0), new int2(0, -1), new int2(0, 1) }){
-                            int nx = qx + d.x, nz = qz + d.y;
-                            if (nx < 0 || nz < 0 || nx >= Span || nz >= Span){
-                                sunk = false;
-                                continue;
+                HashSet<int2> seen = new();
+                foreach (int2 from in new[]{ int2.zero, new int2(8000, 0), new int2(0, 8000), new int2(-8000, 0), new int2(0, -8000) }){
+                    if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, id, out int2 at, out _, out _)) continue;
+                    int2 centre = (int2)math.floor((float2)at / Size) * Size;
+                    for (int i = -R / 2; i <= R / 2; i++)
+                    for (int j = -R / 2; j <= R / 2; j++){
+                        int2 origin = centre + new int2(i, j) * Size;
+                        if (!seen.Add(origin)) continue;
+                        if (Engine.Scripts.WorldGen.Core.Hash.Hash01(origin.x, origin.y, _worldGen.Seed, Engine.Scripts.WorldGen.Core.HashSalts.Pond) >= chance) continue;
+                        using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin);
+                        if (r.Surface[Size / 2 * Size + Size / 2] != id) continue;
+                        rolled++;
+                        int columns = 0, first = -1, surface = 0;
+                        for (int c = 0; c < Size * Size; c++){
+                            int top = OpenTop(r, c, water);
+                            if (r.Surface[c] != id || top < 0 || top + 3 >= Height || r.Voxels[c * Height + top] != floor) continue;
+                            int y = top + 1;
+                            if (!pb.Dry)
+                                while (y <= top + 2 && r.Voxels[c * Height + y] == water) y++;
+                            if (r.Voxels[c * Height + y] != 0 || (!pb.Dry && y == top + 1)) continue;
+                            columns++;
+                            if (first < 0){
+                                first = c;
+                                surface = y;
                             }
-
-                            int n = nx * Span + nz;
-                            if (level[n] == surface){
-                                level[n] = -2 - surface;
-                                open.Push(n);
-                            }
-                            else if (level[n] >= -1 && tops[n] < surface) sunk = false;
                         }
-                    }
 
-                    if (!sunk) continue;
-                    pieces++;
-                    largest = math.max(largest, size);
-                    if (biome[piece[0]] != id) continue;
-                    inBiome++;
-                    if (spots.Count < 3) spots.Add($"({o.x + piece[0] / Span}, {surface + 1}, {o.y + piece[0] % Span})");
+                        if (columns < 8) continue;
+                        found++;
+                        largest = math.max(largest, columns);
+                        if (spots.Count < 4) spots.Add($"({origin.x + first / Size}, {surface}, {origin.y + first % Size})");
+                    }
                 }
 
-                double km2 = columns / 1e6;
-                TestContext.WriteLine($"{pb.Biome.name} ({pb.Floor.name}{(pb.Dry ? ", dry" : "")}): {inBiome} ponds on {columns} biome columns ({inBiome / math.max(km2, 1e-9):0.0} per km²), {pieces} in the window, the largest {largest} columns; at {string.Join(" ", spots)}");
+                double fits = found / (double)math.max(1, rolled);
+                TestContext.WriteLine($"{pb.Biome.name} ({pb.Floor.name}{(pb.Dry ? ", dry" : "")}): {found} ponds in {rolled} rolled chunks of the biome ({fits:0 %} fit), " +
+                                      $"about {fits * chance * 1e6 / (Size * Size):0.0} per km², the largest {largest} columns; at {string.Join(" ", spots)}");
             }
         }
 

@@ -822,7 +822,52 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
       MinY: 72
       MaxY: 383
-      VeinsPerCell: 0.02
+      VeinsPerCell: 0.1
+      VeinSize:
+        Min: 12
+        Max: 12
+      Shape: 1
+      Hosts: 0
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - Ore: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
+      Host: {fileID: 11400000, guid: 62834a213b1cf57d27e9a27a0c902a29, type: 2}
+      MinY: 72
+      MaxY: 383
+      VeinsPerCell: 0.1
+      VeinSize:
+        Min: 12
+        Max: 12
+      Shape: 1
+      Hosts: 0
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - Ore: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
+      Host: {fileID: 11400000, guid: 4fcceb7dbd423749516542b36c0a015d, type: 2}
+      MinY: 72
+      MaxY: 383
+      VeinsPerCell: 0.1
+      VeinSize:
+        Min: 12
+        Max: 12
+      Shape: 1
+      Hosts: 0
+      DeepOre: {fileID: 0}
+      Distribution: 0
+      AirExposureDiscard: 0
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+    - Ore: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
+      Host: {fileID: 11400000, guid: d47e3da2e55678e694c98341f4038760, type: 2}
+      MinY: 72
+      MaxY: 383
+      VeinsPerCell: 0.1
       VeinSize:
         Min: 12
         Max: 12
@@ -837,7 +882,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: bd6c07fa3ee8477dfd158d9587004716, type: 2}
       MinY: 72
       MaxY: 383
-      VeinsPerCell: 0.02
+      VeinsPerCell: 0.16
       VeinSize:
         Min: 12
         Max: 12
@@ -1105,6 +1150,8 @@ MonoBehaviour:
     - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
     - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
     OreFreeDepth: 6
+    OreFreeKeep:
+    - {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
     Rules:
     - Name: badlands_stone
       Voxel: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
@@ -1385,12 +1432,12 @@ MonoBehaviour:
       Top: 48
       ThicknessMin: 5
       ThicknessMax: 9
-      ThicknessWavelength: 96
-      Period: 16
-      LensWavelength: 0
-      LensThreshold: 0
+      ThicknessWavelength: 48
+      Period: 24
+      LensWavelength: 120
+      LensThreshold: -0.2
       Tilt: 8
-      TiltWavelength: 300
+      TiltWavelength: 96
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1676,12 +1723,12 @@ MonoBehaviour:
       Top: -4
       ThicknessMin: 8
       ThicknessMax: 16
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 300
       LensThreshold: -0.3
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 4
+      TiltWavelength: 96
       DepthMin: 0
       DepthMax: 0
       Provinces: 2

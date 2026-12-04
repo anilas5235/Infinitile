@@ -82,6 +82,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         public BiomeMask OreFreeBiomes;
 
         public int OreFreeDepth;
+
+        /// <summary>The small finds the ore-free biomes keep from <see cref="Strata.OreFreeKeepBelow" /> under the top.</summary>
+        [ReadOnly] public NativeArray<ushort> OreFreeKeep;
+
         [ReadOnly] public NativeArray<StrataRuleDef> Rules;
         [ReadOnly] public NativeArray<FeatureConditionDef> Conditions;
         [ReadOnly] public NativeArray<ushort> Hosts;
@@ -120,7 +124,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             return new StrataConfig{
                 DatumStride = 64, DatumBase = 127f, Rules = new NativeArray<StrataRuleDef>(0, allocator), Conditions = new NativeArray<FeatureConditionDef>(0, allocator),
                 Hosts = new NativeArray<ushort>(0, allocator), Bodies = new NativeArray<StrataBodyDef>(0, allocator),
-                Ribbons = new NativeArray<StrataRibbonDef>(0, allocator), PondFloors = new NativeArray<ushort>(0, allocator)
+                Ribbons = new NativeArray<StrataRibbonDef>(0, allocator), PondFloors = new NativeArray<ushort>(0, allocator),
+                OreFreeKeep = new NativeArray<ushort>(0, allocator)
             };
         }
 
@@ -224,10 +229,18 @@ namespace Engine.Scripts.WorldGen.Geology{
                     ribbons.Add(d);
                 }
 
+            List<ushort> keep = new();
+            if (s.OreFreeKeep != null)
+                foreach (VoxelAsset v in s.OreFreeKeep){
+                    ushort id = Id(v, voxelId);
+                    if (id != 0 && !keep.Contains(id)) keep.Add(id);
+                }
+
             return new StrataConfig{
                 DatumStride = s.DatumStride, DatumBase = s.DatumBase, FoldAmplitude = s.FoldAmplitude, FoldFrequency = 1f / math.max(16f, s.FoldWavelength),
                 FoldBiomes = Mask(s.FoldBiomes, set), NoSkinBiomes = Mask(s.NoSkinBiomes, set), SkinDepth = math.max(0, s.SkinDepth),
                 OreFreeBiomes = Mask(s.OreFreeBiomes, set), OreFreeDepth = math.max(0, s.OreFreeDepth),
+                OreFreeKeep = new NativeArray<ushort>(keep.ToArray(), allocator),
                 Rules = new NativeArray<StrataRuleDef>(rules.ToArray(), allocator), Conditions = new NativeArray<FeatureConditionDef>(conditions.ToArray(), allocator),
                 Hosts = new NativeArray<ushort>(hosts.ToArray(), allocator), Bodies = new NativeArray<StrataBodyDef>(bodies.ToArray(), allocator),
                 Ribbons = new NativeArray<StrataRibbonDef>(ribbons.ToArray(), allocator), Ponds = PondDefOf(s.Ponds, set, voxelId, out NativeArray<ushort> pondFloors, allocator), PondFloors = pondFloors
@@ -277,6 +290,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (Bodies.IsCreated) Bodies.Dispose();
             if (Ribbons.IsCreated) Ribbons.Dispose();
             if (PondFloors.IsCreated) PondFloors.Dispose();
+            if (OreFreeKeep.IsCreated) OreFreeKeep.Dispose();
         }
     }
 
@@ -290,6 +304,12 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>Noises per rule on the chunk's 9 × 9 lattice: thickness, lens, tilt, depth.</summary>
         public const int RuleNoises = 4, LatticeSide = DensityLayout.CornerColumns, LatticePoints = LatticeSide * LatticeSide;
+
+        /// <summary>Salt offset of the per-band outline and tilt of a repeating rule with a lens.</summary>
+        private const uint BandSalt = 7u;
+
+        /// <summary>A find of <see cref="StrataConfig.OreFreeKeep" /> stays in the ore-free skin this far under the top or deeper.</summary>
+        public const int OreFreeKeepBelow = 2;
 
         /// <summary>Bodies per chunk (a body of one feature): far more than the shipped spacings allow.</summary>
         public const int MaxBodyPairs = 8;
@@ -561,11 +581,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                     if (!d.Biomes.IsEmpty && Weight(d.Biomes, ids, w) + d.BiomeEdge * edgeNoise < d.BiomeMinWeight) continue;
                     if (!Holds(d.ConditionStart, d.ConditionCount, s, b.Lattice, x, z)) continue;
                     float* rn = noise + k * RuleNoises * LatticePoints;
-                    float lensFade = 1f;
+                    float lensFade = 1f, lens = 0f;
+                    bool bandLens = d.HasLens && d.Period > 0;
                     if (d.HasLens){
-                        float lens = At(rn + LatticePoints, x, z);
-                        if (lens < d.LensThreshold) continue;
-                        lensFade = math.saturate((lens - d.LensThreshold) / LensTaper);
+                        lens = At(rn + LatticePoints, x, z);
+                        if (!bandLens){
+                            if (lens < d.LensThreshold) continue;
+                            lensFade = math.saturate((lens - d.LensThreshold) / LensTaper);
+                        }
                     }
 
                     float reference = d.Reference == StrataReference.Surface ? top : d.Reference == StrataReference.Datum ? datum : 0f;
@@ -584,10 +607,21 @@ namespace Engine.Scripts.WorldGen.Geology{
                     }
 
                     // Band k holds the depths [k · Period, k · Period + thick) under rTop: y in (rTop − k·P − thick, rTop − k·P].
-                    for (int band = math.max(0, (int)math.floor((rTop - hi) / d.Period)); ; band++){
-                        float bandTop = rTop - band * d.Period;
-                        if (bandTop < lo) break;
-                        Write(voxels, column, math.max(lo, (int)math.floor(bandTop - thick) + 1), math.min(hi, (int)math.floor(bandTop)), d, s.Hosts, hostClass,
+                    // With a lens every band gets its own outline, thickness and tilt, so the bands do not stack as copies.
+                    float slack = bandLens ? d.Tilt : 0f, thickNoise = At(rn, x, z), tiltNoise = d.Tilt > 0f ? At(rn + 2 * LatticePoints, x, z) : 0f;
+                    for (int band = math.max(0, (int)math.floor((rTop - slack - hi) / d.Period)); ; band++){
+                        float bandTop = rTop - band * d.Period, bandThick = thick;
+                        if (bandTop + slack < lo) break;
+                        if (bandLens){
+                            math.sincos(Hash.Hash01(band, 0, cfg.Seed, d.Salt + BandSalt) * 2f * math.PI, out float sin, out float cos);
+                            float bandLensValue = lens * cos + thickNoise * sin;
+                            if (bandLensValue < d.LensThreshold) continue;
+                            bandThick = math.lerp(d.ThicknessMin, d.ThicknessMax, (thickNoise * cos - lens * sin) * .5f + .5f) *
+                                        math.saturate((bandLensValue - d.LensThreshold) / LensTaper);
+                            bandTop += d.Tilt * tiltNoise * (Hash.Hash01(band, 1, cfg.Seed, d.Salt + BandSalt) * 2f - 1f);
+                        }
+
+                        Write(voxels, column, math.max(lo, (int)math.floor(bandTop - bandThick) + 1), math.min(hi, (int)math.floor(bandTop)), d, s.Hosts, hostClass,
                             written, basement, slate, origin + new int2(x, z));
                     }
                 }
@@ -758,6 +792,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             public NativeArray<ushort> Saved;
 
+            /// <summary>The finds to keep (<see cref="StrataConfig.OreFreeKeep" />); not owned, so not freed here.</summary>
+            public NativeArray<ushort> Keep;
+
             public readonly bool IsCreated => Saved.IsCreated;
 
             public void Dispose(){
@@ -803,6 +840,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             if (total == 0) return k;
+            k.Keep = s.OreFreeKeep;
             k.Saved = new NativeArray<ushort>(total, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int c = 0; c < n * n; c++){
                 int lo = k.Lo[c], hi = k.Hi[c];
@@ -813,7 +851,11 @@ namespace Engine.Scripts.WorldGen.Geology{
             return k;
         }
 
-        /// <summary>DEC-367: writes back what <see cref="SaveOreFree" /> kept and frees it.</summary>
+        /// <summary>
+        ///     DEC-367: writes back what <see cref="SaveOreFree" /> kept and frees it; a find of
+        ///     <see cref="StrataConfig.OreFreeKeep" /> stays where it lies <see cref="OreFreeKeepBelow" /> or more under the
+        ///     column's top.
+        /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void RestoreOreFree(NativeArray<ushort> voxels, ref OreFreeSkin k){
             if (k.IsCreated){
@@ -821,7 +863,16 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int c = 0; c < n * n; c++){
                     int lo = k.Lo[c], hi = k.Hi[c];
                     if (lo > hi) continue;
-                    NativeArray<ushort>.Copy(k.Saved, k.Start[c], voxels, c * h + lo, hi - lo + 1);
+                    if (!k.Keep.IsCreated || k.Keep.Length == 0){
+                        NativeArray<ushort>.Copy(k.Saved, k.Start[c], voxels, c * h + lo, hi - lo + 1);
+                        continue;
+                    }
+
+                    for (int y = lo; y <= hi; y++){
+                        int at = c * h + y;
+                        if (y <= hi - OreFreeKeepBelow && k.Keep.Contains(voxels[at])) continue;
+                        voxels[at] = k.Saved[k.Start[c] + y - lo];
+                    }
                 }
             }
 

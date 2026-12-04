@@ -56,6 +56,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(0)]
         public int OreFreeDepth = 6;
 
+        [Tooltip("Voxels (small finds) the ore-free biomes keep from 2 blocks under the top, so they show on slopes and cliffs.")]
+        public List<VoxelAsset> OreFreeKeep = new();
+
         [Tooltip("The rules in list order: where two overlap, the first one wins.")]
         public List<StrataRule> Rules = new();
 
