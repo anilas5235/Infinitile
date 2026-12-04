@@ -224,5 +224,9 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>The width divisors of a canyon's layers: when a layer rolls a new one, and its two rolls.</summary>
         public const uint CanyonWidth = 0x80B2DE5Fu;
+
+        // --- Cave carver (V6a2) -----------------------------------------------------------------------------------
+        /// <summary>Whether a cell holds carver caves, and the seed of the generator that draws its caves and tunnels.</summary>
+        public const uint CarverStart = 0x91C3EF60u;
     }
 }

@@ -293,6 +293,50 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Blocks of rock a canyon leaves under a water column (the top below the water level); 0 lets it open the seabed.")]
         public int CanyonRoofUnderWater;
 
+        [Header("Cave carver")]
+        [Tooltip("Carve Minecraft's carver caves: winding tunnels and rooms that ignore the surface, so they open hillsides (density generator only).")]
+        public bool Carver;
+
+        [Tooltip("Chance that a cell of 16 × 16 columns holds carver caves.")]
+        [Range(0f, 1f)]
+        public float CarverChance = .15f;
+
+        [Tooltip("Bound of the three nested rolls that give a cell's cave count: 0 up to this − 1, most cells only a few.")]
+        [Range(1, 32)]
+        public int CarverBound = 15;
+
+        [Tooltip("Height of a cave's start (world y): lowest and highest.")]
+        public int CarverYMin = 72;
+
+        public int CarverYMax = 244;
+
+        [Tooltip("Steps of a tunnel in blocks; each tunnel takes up to a quarter fewer.")]
+        [Range(8, 128)]
+        public int CarverRange = 112;
+
+        [Tooltip("Per-cave multiplier of the horizontal radius: smallest and largest.")]
+        public float CarverHorizontalMin = .7f;
+
+        public float CarverHorizontalMax = 1.4f;
+
+        [Tooltip("Per-cave multiplier of the vertical radius: smallest and largest.")]
+        public float CarverVerticalMin = .8f;
+
+        public float CarverVerticalMax = 1.3f;
+
+        [Tooltip("The floor of a cave as a share of the vertical radius below the centre (−1 carves the whole ellipsoid, nearer 0 flattens the floor): smallest and largest.")]
+        public float CarverFloorMin = -1f;
+
+        public float CarverFloorMax = -.4f;
+
+        [Tooltip("A room's vertical radius over its horizontal one: smallest and largest.")]
+        public float CarverRoomYScaleMin = .1f;
+
+        public float CarverRoomYScaleMax = .9f;
+
+        [Tooltip("Blocks of rock the carver leaves under a water column (the top below the water level); 0 lets it open the seabed.")]
+        public int CarverRoofUnderWater;
+
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
         public List<OreRule> Ores = new();

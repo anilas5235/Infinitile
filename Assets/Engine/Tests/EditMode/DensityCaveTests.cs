@@ -65,11 +65,12 @@ namespace Engine.Tests.EditMode{
             return w;
         }
 
-        /// <summary>Caves without the aquifer (§10.8) and without canyons, so every carved voxel keeps the cave pass's class.</summary>
+        /// <summary>Caves without the aquifer (§10.8) and without the canyons and the cave carver, so every carved voxel keeps the cave pass's class.</summary>
         private WorldGenConfig WithoutAquifers(){
             WorldGenConfig w = _worldGen;
             w.Caves.Aquifers = false;
             w.Caves.Canyons = false;
+            w.Caves.Carver = false;
             return w;
         }
 
@@ -817,22 +818,22 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the entrance blob on cells 4 high (the lava
         ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness on cells 8 high (O3, DEC-267);
-        ///     the noodles are off until a later term; no cave marker in the terrain. The terrain marker reaches the caves
-        ///     only through the density cover, whose guard the cave pass watches (AD-64). The terms are the blob, the narrow
-        ///     tunnels and the cover lerp, whose near operand is min(blob, narrow).
+        ///     the noodles' three noises on cells 8 high too; no cave marker in the terrain. The terrain marker reaches the
+        ///     caves only through the density cover, whose guard the cave pass watches (AD-64). The terms are the blob, the
+        ///     narrow tunnels, the cover lerp, whose near operand is min(blob, narrow), and the noodles outside the cover.
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8 }, heights,
-                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8 (V6a2 step 2); noodles are off until a later term");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8 }, heights,
+                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8 (V6a2 step 2), the noodles' two noises and toggle 8");
             Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker (§10.13)");
             Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
             Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");
             Assert.AreEqual(1f, terrain.CoverGuardScale, "guard smoothstep over 1 block");
-            Assert.AreEqual(3, terrain.TermInstructions.Length, "the terms: the entrance blob, the narrow tunnels and the cover lerp");
+            Assert.AreEqual(4, terrain.TermInstructions.Length, "the terms: the entrance blob, the narrow tunnels, the cover lerp and the noodles");
             Assert.GreaterOrEqual(terrain.CoverTerm, 0, "the cover lerp (entrances to halls and wide tunnels) is a term with its far operand watched");
         }
 

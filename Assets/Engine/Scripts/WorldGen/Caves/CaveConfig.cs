@@ -152,6 +152,34 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Rock kept under the top of a column whose top lies below the water level.</summary>
         public int CanyonRoofUnderWater;
 
+        // --- Cave carver (Minecraft's cave carver) -------------------------------------------------------------------
+        /// <summary>Run the cave carver pass (density generator only).</summary>
+        [MarshalAs(UnmanagedType.U1)] public bool Carver;
+
+        /// <summary>Chance that a start cell of <see cref="CaveCarver.CellSize" /> blocks holds caves.</summary>
+        public float CarverChance;
+
+        /// <summary>Bound of the three nested rolls that give a cell's cave count (0 … bound − 1, most of them few).</summary>
+        public int CarverBound;
+
+        /// <summary>World y of a cave's start: lowest and highest.</summary>
+        public int2 CarverY;
+
+        /// <summary>Steps of a tunnel (one block each), up to a quarter fewer.</summary>
+        public int CarverRange;
+
+        /// <summary>Per-cave multipliers of the horizontal and the vertical radius: smallest and largest.</summary>
+        public float2 CarverHorizontal, CarverVertical;
+
+        /// <summary>The floor as a share of the vertical radius below the centre (−1 … 0): smallest and largest.</summary>
+        public float2 CarverFloor;
+
+        /// <summary>A room's vertical radius over its horizontal one: smallest and largest.</summary>
+        public float2 CarverRoomYScale;
+
+        /// <summary>Rock kept under the top of a column whose top lies below the water level.</summary>
+        public int CarverRoofUnderWater;
+
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
         [ReadOnly] public NativeArray<OreRuleDef> Ores;

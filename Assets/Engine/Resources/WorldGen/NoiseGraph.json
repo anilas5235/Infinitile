@@ -115,17 +115,21 @@
       ]
     },
     "cave_density": {
-      "a": "cave_entrances",
-      "b": {
+      "a": {
         "a": "cave_entrances",
         "b": {
-          "a": "caverns",
-          "b": "tunnels",
-          "op": "min"
+          "a": "cave_entrances",
+          "b": {
+            "a": "caverns",
+            "b": "tunnels",
+            "op": "min"
+          },
+          "op": "lerp",
+          "t": "cave_cover"
         },
-        "op": "lerp",
-        "t": "cave_cover"
+        "op": "min"
       },
+      "b": "noodles",
       "op": "min"
     },
     "cave_entrance_noise": {
@@ -138,11 +142,7 @@
     },
     "cave_entrances": {
       "a": "cave_blob",
-      "b": {
-        "a": "tunnel_narrow",
-        "b": 0.09,
-        "op": "add"
-      },
+      "b": "tunnel_narrow",
       "op": "min"
     },
     "cave_floor_t": {
@@ -255,16 +255,6 @@
         "in": "preliminary_surface",
         "op": "smoothstep",
         "to": 127
-      },
-      "op": "sub"
-    },
-    "cave_t_noodles": {
-      "a": 1,
-      "b": {
-        "from": -0.4,
-        "in": "cave_region_value",
-        "op": "smoothstep",
-        "to": -0.3
       },
       "op": "sub"
     },
@@ -547,37 +537,30 @@
     "noodle_m": {
       "a": {
         "a": {
-          "a": {
-            "a": 1.5,
-            "b": {
-              "a": {
-                "in": "noodle_a_m",
-                "op": "abs"
-              },
-              "b": {
-                "in": "noodle_b_m",
-                "op": "abs"
-              },
-              "op": "max"
+          "a": 1.5,
+          "b": {
+            "a": {
+              "in": "noodle_a_m",
+              "op": "abs"
             },
-            "op": "mul"
+            "b": {
+              "in": "noodle_b_m",
+              "op": "abs"
+            },
+            "op": "max"
           },
-          "b": 0.075,
-          "op": "sub"
-        },
-        "b": {
-          "a": -10,
-          "b": "noodle_toggle_m",
           "op": "mul"
         },
-        "op": "max"
-      },
-      "b": {
-        "a": 1,
-        "b": "cave_t_noodles",
+        "b": 0.075,
         "op": "sub"
       },
-      "op": "add"
+      "b": {
+        "a": -10,
+        "b": "noodle_toggle_m",
+        "op": "mul"
+      },
+
+      "op": "max"
     },
     "noodle_toggle_m": {
       "cellHeight": 8,

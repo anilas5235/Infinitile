@@ -1,0 +1,165 @@
+using Engine.Scripts.WorldGen.Core;
+using Unity.Mathematics;
+using Random = Unity.Mathematics.Random;
+
+namespace Engine.Scripts.WorldGen.Caves{
+    /// <summary>
+    ///     Minecraft's cave carver (its <c>cave</c> carver) as a pure function of its start cell. A cell of
+    ///     <see cref="CellSize" /> blocks holds caves with <see cref="CaveConfig.CarverChance" />, their number biased low
+    ///     (three nested rolls). Each cave starts at a random column and height, sometimes with a room, and sends out one or
+    ///     more tunnels: a walk of up to <see cref="CaveConfig.CarverRange" /> steps whose yaw and pitch take random pushes
+    ///     that carry over, with a radius that bulges to the middle. A thick tunnel splits once into two thin branches.
+    ///     Every roll comes from a generator seeded by the cell or by the tunnel, drawn in a fixed order, so every chunk that
+    ///     replays a cell walks the same tunnels and the carving is bit-equal on both sides of a chunk border.
+    /// </summary>
+    public static class CaveCarver{
+        /// <summary>Edge of a start cell in blocks (a Minecraft chunk).</summary>
+        public const int CellSize = 16;
+
+        /// <summary>Upper bounds the settings are clamped to; the replay radius is sized for them.</summary>
+        public const int MaxRangeLimit = 128;
+
+        public const float MaxMultiplierLimit = 2f;
+
+        /// <summary>Largest tunnel thickness: (2 + 1) · (1 + 3).</summary>
+        public const float MaxThickness = 12f;
+
+        /// <summary>Largest horizontal radius of a room: 1.5 + 7.</summary>
+        public const float MaxRoomRadius = 8.5f;
+
+        /// <summary>What a replayed cave does with its tunnels and rooms.</summary>
+        public interface ISink{
+            /// <summary>
+            ///     Whether a tunnel at <paramref name="p" />, <paramref name="step" /> of <paramref name="steps" />, whose
+            ///     horizontal radius stays within <paramref name="width" />, can still reach the area; false ends the tunnel and
+            ///     its branches. The answer must never be false for a tunnel that would still carve the area, or the carving
+            ///     would differ between neighbouring chunks.
+            /// </summary>
+            bool Reaches(float3 p, int step, int steps, float width);
+
+            /// <summary>
+            ///     Carve the ellipsoid at <paramref name="centre" /> with the given radii, above <paramref name="floor" /> (a
+            ///     share of the vertical radius below the centre, −1…0).
+            /// </summary>
+            void Carve(float3 centre, float horizontal, float vertical, float floor);
+        }
+
+        /// <summary>A tunnel to walk: its generator seed, its point, thickness, yaw and pitch, and the step it starts at.</summary>
+        private struct Leg{
+            public uint Seed;
+            public float3 P;
+            public float Thickness, Yaw, Pitch;
+            public int From;
+        }
+
+        /// <summary>The largest horizontal radius a carving of these rows reaches.</summary>
+        public static float MaxRadius(in CaveConfig caves){
+            return math.max((1.5f + MaxThickness) * caves.CarverHorizontal.y, MaxRoomRadius + 1f);
+        }
+
+        /// <summary>Blocks from a cave's start column within which it can carve.</summary>
+        public static float Reach(in CaveConfig caves){
+            return caves.CarverRange + MaxRadius(caves) + 2f;
+        }
+
+        /// <summary>Whether cell <paramref name="cell" /> (in cells) holds caves.</summary>
+        public static bool IsStart(int2 cell, uint seed, in CaveConfig caves){
+            return Hash.Hash01(cell.x, cell.y, seed, HashSalts.CarverStart) < caves.CarverChance;
+        }
+
+        /// <summary>
+        ///     Replays the caves of a start cell into <paramref name="sink" />: the rooms and the tunnels of every cave whose
+        ///     start column lies within <see cref="Reach" /> plus <paramref name="nearRadius" /> of <paramref name="near" />.
+        ///     The rolls of the other caves are still drawn, so the result does not depend on the area.
+        /// </summary>
+        /// <returns>The caves replayed.</returns>
+        public static int Run<TSink>(int2 cell, uint seed, in CaveConfig caves, float2 near, float nearRadius, ref TSink sink) where TSink : struct, ISink{
+            if (!IsStart(cell, seed, caves)) return 0;
+            Random r = new(Hash.Hash32(cell.x, cell.y, seed, HashSalts.CarverStart ^ 0x9E3779B9u) | 1u);
+            int count = r.NextInt(r.NextInt(r.NextInt(math.max(1, caves.CarverBound)) + 1) + 1);
+            float reach = Reach(caves) + nearRadius;
+            int range = math.max(4, caves.CarverRange), replayed = 0;
+            for (int i = 0; i < count; i++){
+                float3 p = new(cell.x * CellSize + r.NextInt(CellSize), caves.CarverY.x + r.NextInt(caves.CarverY.y - caves.CarverY.x + 1),
+                    cell.y * CellSize + r.NextInt(CellSize));
+                float hMul = math.lerp(caves.CarverHorizontal.x, caves.CarverHorizontal.y, r.NextFloat());
+                float vMul = math.lerp(caves.CarverVertical.x, caves.CarverVertical.y, r.NextFloat());
+                float floor = math.lerp(caves.CarverFloor.x, caves.CarverFloor.y, r.NextFloat());
+                int tunnels = 1;
+                float roomScale = 0f, roomRadius = 0f;
+                bool room = r.NextInt(4) == 0;
+                if (room){
+                    roomScale = math.lerp(caves.CarverRoomYScale.x, caves.CarverRoomYScale.y, r.NextFloat());
+                    roomRadius = 1.5f + 1f + r.NextFloat() * 6f;
+                    tunnels += r.NextInt(4);
+                }
+
+                bool inside = math.lengthsq(p.xz - near) <= reach * reach;
+                if (inside){
+                    replayed++;
+                    if (room) sink.Carve(p + new float3(1f, 0f, 0f), roomRadius, roomRadius * roomScale, floor);
+                }
+
+                for (int j = 0; j < tunnels; j++){
+                    Leg leg = new(){ Yaw = r.NextFloat() * (2f * math.PI), Pitch = (r.NextFloat() - .5f) * .25f, Thickness = Thickness(ref r), P = p };
+                    int steps = range - r.NextInt(range / 4);
+                    leg.Seed = r.NextUInt();
+                    if (!inside) continue;
+                    if (Walk(leg, steps, hMul, vMul, floor, ref sink, out Leg left, out Leg right)){
+                        Walk(left, steps, hMul, vMul, floor, ref sink, out _, out _);
+                        Walk(right, steps, hMul, vMul, floor, ref sink, out _, out _);
+                    }
+                }
+            }
+
+            return replayed;
+        }
+
+        /// <summary>A tunnel's thickness: 2a + b, and one in ten times widened by up to four times.</summary>
+        private static float Thickness(ref Random r){
+            float f = r.NextFloat() * 2f + r.NextFloat();
+            if (r.NextInt(10) == 0) f *= r.NextFloat() * r.NextFloat() * 3f + 1f;
+            return f;
+        }
+
+        /// <summary>
+        ///     Walks one tunnel from step <see cref="Leg.From" /> to <paramref name="steps" />: each step moves one block along
+        ///     the yaw and pitch, the pitch decays (slower on a steep tunnel), and both take a push that carries over. Three
+        ///     steps in four carve. A tunnel thicker than 1 splits at a random step into two branches at right angles.
+        /// </summary>
+        /// <returns>True when it split; <paramref name="left" /> and <paramref name="right" /> are the branches then.</returns>
+        private static bool Walk<TSink>(in Leg leg, int steps, float hMul, float vMul, float floor, ref TSink sink, out Leg left, out Leg right)
+            where TSink : struct, ISink{
+            left = right = default;
+            Random r = new(leg.Seed | 1u);
+            int split = r.NextInt(math.max(1, steps / 2)) + steps / 4;
+            bool steep = r.NextInt(6) == 0;
+            float yaw = leg.Yaw, pitch = leg.Pitch, yawMod = 0f, pitchMod = 0f;
+            float3 p = leg.P;
+            for (int k = leg.From; k < steps; k++){
+                float hr = 1.5f + math.sin(math.PI * k / steps) * leg.Thickness;
+                math.sincos(yaw, out float sy, out float cy);
+                math.sincos(pitch, out float sp, out float cp);
+                p += new float3(cy * cp, sp, sy * cp);
+                pitch *= steep ? .92f : .7f;
+                pitch += pitchMod * .1f;
+                yaw += yawMod * .1f;
+                pitchMod *= .9f;
+                yawMod *= .75f;
+                pitchMod += (r.NextFloat() - r.NextFloat()) * r.NextFloat() * 2f;
+                yawMod += (r.NextFloat() - r.NextFloat()) * r.NextFloat() * 4f;
+                if (k == split && leg.Thickness > 1f){
+                    left = new Leg{ Seed = r.NextUInt(), P = p, Thickness = r.NextFloat() * .5f + .5f, Yaw = yaw - math.PI * .5f, Pitch = pitch / 3f, From = k };
+                    right = new Leg{ Seed = r.NextUInt(), P = p, Thickness = r.NextFloat() * .5f + .5f, Yaw = yaw + math.PI * .5f, Pitch = pitch / 3f, From = k };
+                    return true;
+                }
+
+                if (r.NextInt(4) == 0) continue;
+                if (!sink.Reaches(p, k, steps, (1.5f + leg.Thickness) * hMul)) return false;
+                sink.Carve(p, hr * hMul, hr * vMul, floor);
+            }
+
+            return false;
+        }
+    }
+}

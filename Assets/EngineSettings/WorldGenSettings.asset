@@ -260,6 +260,21 @@ MonoBehaviour:
     CanyonStartYMin: 74
     CanyonStartYMax: 131
     CanyonRoofUnderWater: 0
+    Carver: 1
+    CarverChance: 0.15
+    CarverBound: 15
+    CarverYMin: 72
+    CarverYMax: 244
+    CarverRange: 112
+    CarverHorizontalMin: 0.7
+    CarverHorizontalMax: 1.4
+    CarverVerticalMin: 0.8
+    CarverVerticalMax: 1.3
+    CarverFloorMin: -1
+    CarverFloorMax: -0.4
+    CarverRoomYScaleMin: 0.1
+    CarverRoomYScaleMax: 0.9
+    CarverRoofUnderWater: 0
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
