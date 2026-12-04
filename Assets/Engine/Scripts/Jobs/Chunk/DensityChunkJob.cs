@@ -253,6 +253,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             if (worldGen.Caves.Enabled){
                 CavePass.Run(programs, terrain, code, worldGen.Seed, origin, worldGen.Caves.LavaLevel, ref b, ref counters);
                 CanyonPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
+                // §10.17: rock between every carver's space and water, after all carvers.
+                WaterSkinPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
                 // P4c/P4d (§10.8): the aquifer state of the carved air and the seal.
                 AquiferPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
             }

@@ -65,11 +65,12 @@ namespace Engine.Tests.EditMode{
             return w;
         }
 
-        /// <summary>Caves without the aquifer (§10.8) and without canyons, so every carved voxel keeps the cave pass's class.</summary>
+        /// <summary>Caves without the aquifer (§10.8), canyons and the rock skin (§10.17), so every carved voxel keeps the cave pass's class.</summary>
         private WorldGenConfig WithoutAquifers(){
             WorldGenConfig w = _worldGen;
             w.Caves.Aquifers = false;
             w.Caves.Canyons = false;
+            w.Caves.WaterSkin = float2.zero;
             return w;
         }
 

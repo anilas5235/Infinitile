@@ -4,6 +4,7 @@ using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Blending;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Height;
 using Engine.Scripts.WorldGen.Noise;
@@ -291,6 +292,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 CanyonDepth = new int2(math.max(0, s.CanyonDepthMin), math.max(math.max(0, s.CanyonDepthMin), s.CanyonDepthMax)),
                 CanyonStartY = new int2(s.CanyonStartYMin, math.max(s.CanyonStartYMin, s.CanyonStartYMax)),
                 CanyonRoofUnderWater = math.max(s.CanyonRoofUnderWater, 0),
+                WaterSkin = new float2(math.clamp(s.WaterSkinMin, 0f, WaterSkinPass.MaxReach),
+                    math.clamp(math.max(s.WaterSkinMin, s.WaterSkinMax), 0f, WaterSkinPass.MaxReach)),
                 BedrockVoxel = Id(s.BedrockVoxel, voxelId),
                 BedrockChance1 = math.saturate(s.BedrockChance1),
                 BedrockChance2 = math.saturate(s.BedrockChance2),

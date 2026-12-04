@@ -420,6 +420,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["CanyonStartYMin"] = c.CanyonStartYMin,
                 ["CanyonStartYMax"] = c.CanyonStartYMax,
                 ["CanyonRoofUnderWater"] = c.CanyonRoofUnderWater,
+                ["WaterSkinMin"] = c.WaterSkinMin,
+                ["WaterSkinMax"] = c.WaterSkinMax,
                 ["Ores"] = ores,
                 ["DensityOres"] = densityOres,
                 ["OreRegions"] = RegionTree(c.OreRegions),

@@ -287,6 +287,15 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Blocks of rock a canyon leaves under a water column (the top below the water level); 0 lets it open the seabed.")]
         public int CanyonRoofUnderWater;
 
+        [Header("Water in carved space")]
+        [Tooltip("Rock every carver keeps between its carved space and water below the water level (the sea, lakes, rivers, the sea caves), " +
+                 "in blocks: smallest and largest, varied by a smooth noise so tunnels end at different distances. A largest of 0 turns it off.")]
+        [Range(0f, 8f)]
+        public float WaterSkinMin = 3f;
+
+        [Range(0f, 8f)]
+        public float WaterSkinMax = 6f;
+
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
         public List<OreRule> Ores = new();

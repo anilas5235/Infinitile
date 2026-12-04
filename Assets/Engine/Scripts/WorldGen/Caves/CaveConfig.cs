@@ -149,6 +149,13 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Rock kept under the top of a column whose top lies below the water level.</summary>
         public int CanyonRoofUnderWater;
 
+        // --- Water in carved space -----------------------------------------------------------------------------------
+        /// <summary>
+        ///     The rock skin: smallest and largest distance every carver keeps from water (terrain water below the water
+        ///     level, the sea caves), varied by a smooth noise; y 0: none. At most <c>WaterSkinPass.MaxReach</c>.
+        /// </summary>
+        public float2 WaterSkin;
+
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
         [ReadOnly] public NativeArray<OreRuleDef> Ores;

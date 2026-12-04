@@ -178,6 +178,15 @@ namespace Engine.Scripts.WorldGen.Density{
         public float* HaloCorners;
 
         /// <summary>
+        ///     The rock skin (<see cref="WaterSkinPass" />): the own and needed layers and the corners of the ring's corner
+        ///     columns, the open blocks of the ring's cell columns, the water grid of one slab and its distances along z.
+        /// </summary>
+        public int* SkinOwnLow, SkinOwnHigh, SkinNeedLow, SkinNeedHigh, SkinFirst, SkinLast;
+
+        public float* SkinCorners;
+        public byte* SkinWater, SkinDist;
+
+        /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
         ///     border weights (by province), the fault side (1 or −1), the distance to the fault trace in blocks and the
         ///     fault-region flag. Unset without the geology outputs.
@@ -273,6 +282,15 @@ namespace Engine.Scripts.WorldGen.Density{
                 HaloDone = (byte*)UnsafeUtility.Malloc(AquiferPass.HaloBlocks, 64, allocator),
                 HaloMasks = (ulong*)UnsafeUtility.Malloc(AquiferPass.HaloBlocks * 2 * sizeof(ulong), 64, allocator),
                 HaloCorners = Floats(4 * DensityLayout.MaxLayers, allocator),
+                SkinOwnLow = Ints(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide, allocator),
+                SkinOwnHigh = Ints(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide, allocator),
+                SkinNeedLow = Ints(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide, allocator),
+                SkinNeedHigh = Ints(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide, allocator),
+                SkinFirst = Ints(WaterSkinPass.RingCellSide * WaterSkinPass.RingCellSide, allocator),
+                SkinLast = Ints(WaterSkinPass.RingCellSide * WaterSkinPass.RingCellSide, allocator),
+                SkinCorners = Floats(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide * DensityLayout.MaxLayers, allocator),
+                SkinWater = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * WaterSkinPass.GridSide * WaterSkinPass.GridRows, 64, allocator),
+                SkinDist = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * DensityLayout.ChunkSize * WaterSkinPass.GridRows, 64, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
@@ -356,6 +374,15 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(HaloDone, _allocator);
             UnsafeUtility.Free(HaloMasks, _allocator);
             UnsafeUtility.Free(HaloCorners, _allocator);
+            UnsafeUtility.Free(SkinOwnLow, _allocator);
+            UnsafeUtility.Free(SkinOwnHigh, _allocator);
+            UnsafeUtility.Free(SkinNeedLow, _allocator);
+            UnsafeUtility.Free(SkinNeedHigh, _allocator);
+            UnsafeUtility.Free(SkinFirst, _allocator);
+            UnsafeUtility.Free(SkinLast, _allocator);
+            UnsafeUtility.Free(SkinCorners, _allocator);
+            UnsafeUtility.Free(SkinWater, _allocator);
+            UnsafeUtility.Free(SkinDist, _allocator);
             UnsafeUtility.Free(Province, _allocator);
             UnsafeUtility.Free(ProvinceWeights, _allocator);
             UnsafeUtility.Free(FaultSide, _allocator);

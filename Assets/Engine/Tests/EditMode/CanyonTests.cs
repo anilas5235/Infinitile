@@ -33,12 +33,16 @@ namespace Engine.Tests.EditMode{
             _graph?.Dispose();
         }
 
-        /// <summary>The shipped config with canyons on (every chunk a start with <paramref name="chance" /> 1), the aquifer off unless asked.</summary>
+        /// <summary>
+        ///     The shipped config with canyons on (every chunk a start with <paramref name="chance" /> 1), the aquifer off
+        ///     unless asked, and no rock skin, so the canyon carver is seen alone.
+        /// </summary>
         private WorldGenConfig Forced(float chance = 1f, bool canyons = true, bool aquifers = false){
             WorldGenConfig c = _config;
             c.Caves.Canyons = canyons;
             c.Caves.CanyonChance = chance;
             c.Caves.Aquifers = aquifers;
+            c.Caves.WaterSkin = float2.zero;
             return c;
         }
 

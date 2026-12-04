@@ -30,6 +30,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The canyon pass (<see cref="CanyonPass" />): starts replayed (their path reaches the chunk), and terrain voxels they carved.</summary>
         public long CanyonStarts, CanyonVoxels;
 
+        /// <summary>The rock skin (<see cref="WaterSkinPass" />): chunks it ran on, ring corners it computed, carved voxels it turned back into terrain.</summary>
+        public long SkinChunks, SkinCorners, SkinVoxels;
+
         public void Add(in CaveWorkCounters o){
             Blocks += o.Blocks;
             BlocksAfterBounds += o.BlocksAfterBounds;
@@ -53,13 +56,17 @@ namespace Engine.Scripts.WorldGen.Density{
             SealedVoxels += o.SealedVoxels;
             CanyonStarts += o.CanyonStarts;
             CanyonVoxels += o.CanyonVoxels;
+            SkinChunks += o.SkinChunks;
+            SkinCorners += o.SkinCorners;
+            SkinVoxels += o.SkinVoxels;
         }
 
         public override string ToString(){
             return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}); " +
                    $"aquifer: blocks {AquiferBlocks} (quiet {AquiferQuietBlocks}), substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, " +
                    $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners; water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
-                   $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}; canyons {CanyonStarts} carved {CanyonVoxels}";
+                   $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}; canyons {CanyonStarts} carved {CanyonVoxels}; " +
+                   $"skin: chunks {SkinChunks}, ring corners {SkinCorners}, voxels {SkinVoxels}";
         }
     }
 
