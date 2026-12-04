@@ -68,6 +68,9 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig w = _worldGen;
             if (floodAll) w.Caves.AquiferFloodThreshold = -1f;
             w.Caves.Aquifers = aquifers;
+            // The other water (sea caves, floor pools) has its own tests.
+            w.Caves.SeaCaves = false;
+            w.Caves.FloorPools = false;
             return w;
         }
 
@@ -613,10 +616,11 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The aquifer per 32-block height band over <c>Temp/aquifer-report.size</c>² chunks (default 12²) around the
-        ///     origin, seed 1337: carved voxels above the lava level and the shares the aquifer makes water, lava and rock
-        ///     (barrier, seal, the dry rule beside terrain air), written to <c>Temp/aquifer-report.txt</c>. Below the table it
-        ///     lists review spots: the chunks with the most aquifer water, barrier walls, caves under the sea and
-        ///     aquifer lava, each with a standing spot in carved air beside that feature.
+        ///     origin, seed 1337: carved voxels above the lava level and the shares the shipped settings leave air or make
+        ///     water, lava and rock (the rock skin, barrier, seal), written to <c>Temp/aquifer-report.txt</c>. The aquifer
+        ///     holds no water, so the water share must stay 0. Below the table it lists review spots: water in carved air
+        ///     (none expected), barrier walls, caves under the sea and aquifer lava, each with a standing spot in carved air
+        ///     beside that feature.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
@@ -665,7 +669,7 @@ namespace Engine.Tests.EditMode{
             sb.AppendLine($"all     {total[0],10} {total[1] / t,8:P1} {total[2] / t,8:P1} {total[3] / t,8:P1} {total[4] / t,8:P1}");
             sb.AppendLine(counters.ToString());
             string[] titles = {
-                "aquifer water surfaces (stand in the air above the water)", "barrier walls (stand in the air, the wall holds water behind it)",
+                "water in carved air (none expected: the aquifer holds no water)", "barrier walls (stand in the air, the wall holds water behind it)",
                 "caves under the sea (carved voxels under columns 8+ below sea level: air / water / rock)",
                 "aquifer lava above the lava floor (stand in the air above the lava)"
             };

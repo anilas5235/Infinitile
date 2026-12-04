@@ -263,7 +263,10 @@ namespace Engine.Tests.EditMode{
                 s.AppendLine($"Seabed openings (4+ connected sea columns with a carved top): {seaMouths} = {(seaMouths / km2).ToString("F1", inv)} per km²; {seaColumns} columns");
                 // Under the sea the spot lies a few blocks over the seabed.
                 Largest(s, graph, seaList, 6f);
-                s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, flooded by the aquifer {totals[Flooded]} ({(totals[Flooded] / km2).ToString("F0", inv)} per km²)");
+                s.AppendLine($"Carved voxels {totals[Carved]} ({(totals[Carved] / (double)chunks).ToString("F0", inv)} per chunk), lava {totals[Lava]}, flooded {totals[Flooded]} ({(totals[Flooded] / km2).ToString("F0", inv)} per km²: sea caves and floor pools)");
+                s.AppendLine($"Rock skin: {work.SkinVoxels} carved voxels back to terrain ({(work.SkinVoxels / km2).ToString("F0", inv)} per km²), ran on {work.SkinChunks} of {chunks} chunks");
+                s.AppendLine($"Sea caves: {work.SeaCaves} placements in chunks ({work.SeaCaveCandidates} candidates reached a chunk), {work.SeaCaveVoxels} water voxels ({(work.SeaCaveVoxels / km2).ToString("F0", inv)} per km²)");
+                s.AppendLine($"Floor pools: {work.Pools} pools ({work.LargePools} large) = {(work.Pools / km2).ToString("F1", inv)} per km² of {work.PoolCandidates} candidates, {work.PoolVoxels} water voxels ({(work.PoolVoxels / (double)math.max(1L, work.Pools)).ToString("F1", inv)} per pool)");
                 s.AppendLine($"Water walls: water voxels over carved air {totals[WaterWalls]} ({(totals[WaterWalls] / km2).ToString("F0", inv)} per km²), carved air beside water {totals[SideWaterWalls]} ({(totals[SideWaterWalls] / km2).ToString("F0", inv)} per km², chunk inside only)");
                 s.AppendLine($"Connectivity (W2-CAV-07, target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
                 s.AppendLine("Ore and deposit voxels per km²:");
@@ -423,14 +426,30 @@ namespace Engine.Tests.EditMode{
                 return;
             }
 
+            // Each start ends before water and is dropped when that leaves it too short, as in the chunks.
             List<(float2 middle, int length, bool ground)> canyons = new();
+            int starts = 0, shortened = 0, dropped = 0;
+            int minLength = config.Caves.CanyonWaterDistance > 0 ? math.max(1, config.Caves.CanyonMinLength) : 1;
             for (int cz = -Chunks / 2; cz < Chunks / 2; cz++)
-            for (int cx = -Chunks / 2; cx < Chunks / 2; cx++)
-                if (CanyonPath.StartOf(new int2(cx, cz), config.Seed, config.Caves, out CanyonPath.Start c))
-                    canyons.Add((CanyonLocator.Middle(c, config.Seed, config.Caves), c.Length, c.FromGround));
+            for (int cx = -Chunks / 2; cx < Chunks / 2; cx++){
+                if (!CanyonPath.StartOf(new int2(cx, cz), config.Seed, config.Caves, out CanyonPath.Start c)) continue;
+                starts++;
+                int full = math.min(c.Length, CanyonPath.MaxLength);
+                int length = CanyonPath.WaterEnd(graph, c, config.Seed, config.Caves, config.WaterLevel);
+                if (length < minLength){
+                    dropped++;
+                    continue;
+                }
+
+                if (length < full) shortened++;
+                canyons.Add((CanyonLocator.Middle(c, config.Seed, config.Caves, length), length, c.FromGround));
+            }
+
             int ground = canyons.Count(c => c.ground);
-            s.AppendLine($"Canyons: {canyons.Count} starts = {(canyons.Count / km2).ToString("F1", inv)} per km² ({ground} below the ground, {canyons.Count - ground} absolute); " +
-                         $"carved {work.CanyonVoxels} voxels ({(work.CanyonVoxels / km2).ToString("F0", inv)} per km²); {(work.CanyonStarts / (double)chunks).ToString("F1", inv)} starts replayed per chunk");
+            s.AppendLine($"Canyons: {starts} starts, {dropped} dropped before water, {shortened} shortened; {canyons.Count} canyons = {(canyons.Count / km2).ToString("F1", inv)} per km² " +
+                         $"({ground} below the ground, {canyons.Count - ground} absolute), mean length {(canyons.Count > 0 ? canyons.Average(c => c.length) : 0).ToString("F0", inv)}; " +
+                         $"carved {work.CanyonVoxels} voxels ({(work.CanyonVoxels / km2).ToString("F0", inv)} per km²); {(work.CanyonStarts / (double)chunks).ToString("F1", inv)} starts replayed per chunk; " +
+                         $"chunks: {work.CanyonShortened} shortened and {work.CanyonDropped} dropped of {work.CanyonWaterTests} water tests");
             (float2 middle, int length, bool ground)[] near = canyons.OrderBy(c => math.lengthsq(c.middle)).Take(8).ToArray();
             if (near.Length == 0) return;
             float[] tops = GraphEvaluator.SampleLattice(graph, config.Seed, near.Select(c => c.middle).ToArray(), out _);

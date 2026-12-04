@@ -11,7 +11,10 @@ using Unity.Mathematics;
 using UnityEditor;
 
 namespace Engine.Tests.EditMode{
-    /// <summary><c>locate cave</c> and <c>locate sea_cave</c> on the shipped world, seed 1337 (§13.6).</summary>
+    /// <summary>
+    ///     <c>locate cave</c> and the seabed search on the shipped world, seed 1337 (§13.6). The rock skin keeps carved air
+    ///     away from the sea (§10.17), so the only carved tops on the seabed are the sea caves' entrances.
+    /// </summary>
     public class CaveLocatorTests{
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _config;
@@ -47,7 +50,7 @@ namespace Engine.Tests.EditMode{
         }
 
         [TestCase(56, 244, false)]
-        [TestCase(208, -720, true)]
+        [TestCase(-678, -268, true)]
         public void Find_ReturnsACarvedTopNearAKnownMouth(int x, int z, bool seabed){
             List<LocatedColumn> places = new();
             Assert.IsTrue(CaveLocator.Find(_graph, _config, new int2(x, z), seabed, 1, places));
@@ -58,7 +61,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The ring search stops early; a full search to just inside the found distance finds nothing.</summary>
         [TestCase(600, 600, false)]
-        [TestCase(400, -500, true)]
+        [TestCase(-600, -200, true)]
         public void Find_NoMouthLiesNearerThanTheOneFound(int x, int z, bool seabed){
             int2 from = new(x, z);
             List<LocatedColumn> places = new();

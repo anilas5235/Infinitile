@@ -43,6 +43,7 @@ namespace Engine.Tests.EditMode{
             c.Caves.CanyonChance = chance;
             c.Caves.Aquifers = aquifers;
             c.Caves.WaterSkin = float2.zero;
+            c.Caves.FloorPools = false;
             return c;
         }
 

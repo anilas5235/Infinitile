@@ -42,6 +42,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The sea caves (<see cref="SeaCavePass" />): candidates tested, caves that reach the chunk, terrain voxels they flooded.</summary>
         public long SeaCaveCandidates, SeaCaves, SeaCaveVoxels;
 
+        /// <summary>The floor pools (<see cref="FloorPoolPass" />): candidates tested, pools dug (large ones among them), water voxels.</summary>
+        public long PoolCandidates, Pools, LargePools, PoolVoxels;
+
         public void Add(in CaveWorkCounters o){
             Blocks += o.Blocks;
             BlocksAfterBounds += o.BlocksAfterBounds;
@@ -75,6 +78,10 @@ namespace Engine.Scripts.WorldGen.Density{
             SeaCaveCandidates += o.SeaCaveCandidates;
             SeaCaves += o.SeaCaves;
             SeaCaveVoxels += o.SeaCaveVoxels;
+            PoolCandidates += o.PoolCandidates;
+            Pools += o.Pools;
+            LargePools += o.LargePools;
+            PoolVoxels += o.PoolVoxels;
         }
 
         public override string ToString(){
@@ -84,7 +91,8 @@ namespace Engine.Scripts.WorldGen.Density{
                    $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}; canyons {CanyonStarts} carved {CanyonVoxels} " +
                    $"(water tests {CanyonWaterTests}, shortened {CanyonShortened}, dropped {CanyonDropped}, probes {CanyonProbes}); " +
                    $"skin: chunks {SkinChunks}, ring corners {SkinCorners}, voxels {SkinVoxels}; " +
-                   $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}";
+                   $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}; " +
+                   $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}";
         }
     }
 

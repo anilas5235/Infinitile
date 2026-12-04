@@ -172,11 +172,20 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     Sea caves (<see cref="SeaCavePath" />): on or off, the chance of a candidate per region, the length and the
         ///     height range, and the water a node's column needs above its preliminary surface.
         /// </summary>
-        public bool SeaCaves;
+        [MarshalAs(UnmanagedType.U1)] public bool SeaCaves;
 
         public float SeaCaveChance;
         public int2 SeaCaveLength, SeaCaveHeight;
         public int SeaCaveMinWater;
+
+        /// <summary>
+        ///     Floor pools (<c>FloorPoolPass</c>): on or off, the chance of a small candidate per 16 × 16 cell and of a large
+        ///     one per chunk, and the lowest y a pool's water may reach.
+        /// </summary>
+        [MarshalAs(UnmanagedType.U1)] public bool FloorPools;
+
+        public float FloorPoolChance, FloorPoolLargeChance;
+        public int FloorPoolMinY;
 
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>

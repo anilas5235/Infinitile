@@ -261,6 +261,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 SeaCavePass.Carve(origin, sea, ref b, ref counters);
                 // P4c/P4d (§10.8): the aquifer state of the carved air and the seal.
                 AquiferPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
+                // §10.17: pools of water in flat cave and canyon floors, after the seal.
+                FloorPoolPass.Run(worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
             }
 
             bool layout = worldGen.Layout.HasBoxes;

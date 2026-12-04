@@ -271,6 +271,10 @@ MonoBehaviour:
     SeaCaveHeightMin: 4
     SeaCaveHeightMax: 10
     SeaCaveMinWater: 4
+    FloorPools: 1
+    FloorPoolChance: 0.35
+    FloorPoolLargeChance: 0.5
+    FloorPoolMinY: 30
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

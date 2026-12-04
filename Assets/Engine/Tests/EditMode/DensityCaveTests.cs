@@ -71,6 +71,7 @@ namespace Engine.Tests.EditMode{
             w.Caves.Aquifers = false;
             w.Caves.Canyons = false;
             w.Caves.WaterSkin = float2.zero;
+            w.Caves.FloorPools = false;
             return w;
         }
 
@@ -554,10 +555,10 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     No lava voxel has water on one of its six sides inside a chunk: that water is obsidian, the lava stays (section 10.4).
-        ///     A copy whose aquifers flood every cell that is not dry (threshold −1) floods caves down to the lava floor and
-        ///     holds lava aquifers next to water ones, so the obsidian path and the aquifer's lava-to-rock rule are checked.
-        ///     It also allows water at every level (the shipped settings keep water aquifers above level 30).
+        ///     No lava voxel has water on one of its six sides inside a chunk, with the shipped settings and with a copy whose
+        ///     aquifers flood every cell that is not dry (threshold −1, at every level), which holds the most aquifer lava. The
+        ///     aquifer holds no water (§10.17), and the rock skin, the sea caves' placement and the floor pools' rock rims keep
+        ///     the other water away from lava, so no obsidian is needed; the obsidian rule (section 10.4) stays as a guard.
         /// </summary>
         [Test]
         public void Lava_NeverTouchesWater(){
@@ -570,8 +571,7 @@ namespace Engine.Tests.EditMode{
             CountLavaAndObsidian(floodAll, out long lavaFlooded, out long obsidian);
             TestContext.WriteLine($"shipped: {lavaShipped} lava voxels; every aquifer flooded: {lavaFlooded} lava voxels, {obsidian} obsidian");
             Assert.Greater(lavaShipped, 0);
-            Assert.Greater(lavaFlooded, 0);
-            Assert.Greater(obsidian, 0, "with every aquifer flooded the chunks hold a lava and water boundary");
+            Assert.Greater(lavaFlooded, lavaShipped, "flooding every aquifer holds more lava");
         }
 
         private void CountLavaAndObsidian(WorldGenConfig worldGen, out long lavaVoxels, out long obsidian){

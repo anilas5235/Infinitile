@@ -66,6 +66,7 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig w = _worldGen;
             w.Caves.Aquifers = false;
             w.Caves.SeaCaves = false;
+            w.Caves.FloorPools = false;
             if (!skin) w.Caves.WaterSkin = float2.zero;
             return w;
         }
@@ -177,6 +178,7 @@ namespace Engine.Tests.EditMode{
         public void SeaCaves_FloodUnderTheSeaApartFromTheCaves(){
             WorldGenConfig w = _worldGen;
             Assume.That(w.Caves.SeaCaves, "the shipped settings have sea caves");
+            w.Caves.FloorPools = false;
             int water = math.clamp(w.WaterLevel, 0, Height);
             float minSkin = w.Caves.WaterSkin.x;
             List<Engine.Scripts.WorldGen.Biomes.LocatedColumn> places = new();
@@ -258,6 +260,122 @@ namespace Engine.Tests.EditMode{
         }
 
         #endregion
+
+        /// <summary>
+        ///     Floor pools on the benchmark fixture's chunks: they only turn terrain or carved air into water; every pool voxel rests on
+        ///     rock or water, has rock or water beside it and carved air or water above it, lies at or above the lowest y
+        ///     and away from the chunk's border; each pool fits the size ranges; a chunk shifted by half its width digs the
+        ///     same small pools.
+        /// </summary>
+        [Test]
+        public void FloorPools_RestOnRockFlushWithTheFloor(){
+            WorldGenConfig on = _worldGen, off = _worldGen;
+            Assume.That(on.Caves.FloorPools, "the shipped settings have floor pools");
+            off.Caves.FloorPools = false;
+            int minY = on.Caves.FloorPoolMinY;
+            List<string> failures = new();
+            long voxels = 0, counted = 0, candidates = 0, pools = 0, large = 0;
+            int widest = 0;
+            List<(int width, string spot)> spots = new();
+            int2 seamChunk = new(int.MinValue);
+            int3[] faces ={ new(0, 1, 0), new(0, -1, 0), new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1) };
+            IEnumerable<int2> chunks = System.Enum.GetValues(typeof(DensityChunkClass)).Cast<DensityChunkClass>()
+                .SelectMany(c => DensityFixture.Chunks(c)).Select(c => c * Size);
+            foreach (int2 origin in chunks){
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+                using DensityProbeResult b = DensityProbe.Run(_graph, off, origin, DensityChunk.PassTerrain);
+                counted += a.Counters.Caves.PoolVoxels;
+                candidates += a.Counters.Caves.PoolCandidates;
+                large += a.Counters.Caves.LargePools;
+                bool[] pool = new bool[Size * Size * Height];
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 0; y < Height; y++){
+                    int i = Index(x, y, z);
+                    byte sa = a.Solid[i], sb = b.Solid[i];
+                    if (sa == sb) continue;
+                    if (sb != 1 && sb != 2 || sa != CavePass.Flooded){
+                        failures.Add($"chunk {origin} ({x}, {y}, {z}): class {sb} became {sa}");
+                        continue;
+                    }
+
+                    pool[i] = true;
+                    voxels++;
+                    if (y < minY) failures.Add($"chunk {origin} ({x}, {y}, {z}): pool water below y {minY}");
+                }
+
+                bool[] seen = new bool[pool.Length];
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 0; y < Height; y++){
+                    int i = Index(x, y, z);
+                    if (!pool[i]) continue;
+                    foreach (int3 d in faces){
+                        int3 q = new int3(x, y, z) + d;
+                        if (q.x < 0 || q.x >= Size || q.z < 0 || q.z >= Size){
+                            failures.Add($"chunk {origin} ({x}, {y}, {z}): pool water on the chunk's border");
+                            continue;
+                        }
+
+                        byte n = a.Solid[Index(q.x, q.y, q.z)];
+                        bool ok = d.y > 0 ? n == 2 || n == CavePass.Flooded : n == 1 || n == CavePass.Flooded;
+                        if (!ok) failures.Add($"chunk {origin} ({x}, {y}, {z}): pool water beside class {n} at {d}");
+                    }
+
+                    if (seen[i]) continue;
+                    // One pool: its connected water, its width in x and z and its depth.
+                    Queue<int3> open = new();
+                    open.Enqueue(new int3(x, y, z));
+                    seen[i] = true;
+                    int3 lo = new(x, y, z), hi = lo;
+                    while (open.Count > 0){
+                        int3 p = open.Dequeue();
+                        lo = math.min(lo, p);
+                        hi = math.max(hi, p);
+                        foreach (int3 d in faces){
+                            int3 q = p + d;
+                            if (q.x < 0 || q.x >= Size || q.z < 0 || q.z >= Size || q.y < 0 || q.y >= Height) continue;
+                            int j = Index(q.x, q.y, q.z);
+                            if (!pool[j] || seen[j]) continue;
+                            seen[j] = true;
+                            open.Enqueue(q);
+                        }
+                    }
+
+                    int width = math.max(hi.x - lo.x, hi.z - lo.z) + 1, depth = hi.y - lo.y + 1;
+                    if (width > FloorPoolPass.LargeWidthMax || depth > FloorPoolPass.LargeDepthMax)
+                        failures.Add($"chunk {origin}: pool at {lo} is {width} wide and {depth} deep");
+                    pools++;
+                    widest = math.max(widest, width);
+                    int3 mid = (lo + hi) / 2;
+                    spots.Add((width, $"tp {origin.x + mid.x} {hi.y + 3} {origin.y + mid.z} ({width} wide, {depth} deep)"));
+                    if (seamChunk.x == int.MinValue && lo.x >= Size / 2) seamChunk = origin;
+                }
+            }
+
+            if (seamChunk.x != int.MinValue){
+                // The small pools' cells are 16 wide, so a chunk shifted by half its width holds the same ones; the large
+                // candidate belongs to the chunk itself, so it is off here.
+                WorldGenConfig small = on;
+                small.Caves.FloorPoolLargeChance = 0f;
+                using DensityProbeResult a = DensityProbe.Run(_graph, small, seamChunk, DensityChunk.PassTerrain);
+                using DensityProbeResult b = DensityProbe.Run(_graph, small, seamChunk + new int2(Size / 2, 0), DensityChunk.PassTerrain);
+                for (int x = 0; x < Size / 2; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 0; y < Height; y++){
+                    byte sa = a.Solid[Index(x + Size / 2, y, z)], sb = b.Solid[Index(x, y, z)];
+                    if ((sa == CavePass.Flooded) != (sb == CavePass.Flooded))
+                        failures.Add($"chunk {seamChunk}, voxel ({x + Size / 2}, {y}, {z}): {sa} from this chunk, {sb} from the shifted one");
+                }
+            }
+
+            TestContext.WriteLine($"floor pools: {candidates} candidates, {pools} pools ({large} large, widest {widest}), {voxels} water voxels; seam checked at {seamChunk}");
+            TestContext.WriteLine("widest pools: " + string.Join("; ", spots.OrderByDescending(s => s.width).Take(8).Select(s => s.spot)));
+            Assert.IsEmpty(failures, string.Join("\n", failures.Take(12)));
+            Assert.AreEqual(voxels, counted, "the counter matches the pool voxels");
+            Assert.Greater(pools, 0, "the fixture's chunks hold floor pools");
+            Assert.AreNotEqual(int.MinValue, seamChunk.x, "a pool to check across the seam");
+        }
 
         /// <summary>The ring and the grid fit the largest skin the settings allow.</summary>
         [Test]
