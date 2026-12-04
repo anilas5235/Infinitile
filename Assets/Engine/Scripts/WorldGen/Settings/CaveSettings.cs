@@ -338,13 +338,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Small pools of water dug into flat cave and canyon floors, filled flush with the floor and resting on rock.")]
         public bool FloorPools = true;
 
-        [Tooltip("Chance that a 16 × 16 cell holds a small floor pool candidate (2–6 wide, 1–2 deep); it becomes a pool where it finds a floor that holds it.")]
+        [Tooltip("Chance that a 16 × 16 cell holds a small floor pool candidate (3–7 wide, 1–2 deep); it becomes a pool where it finds a floor that holds it.")]
         [Range(0f, 1f)]
-        public float FloorPoolChance = .35f;
+        public float FloorPoolChance = .55f;
 
-        [Tooltip("Chance that a chunk holds a large floor pool candidate (7–12 wide, 2–3 deep); it tries several spots for a wide basin.")]
+        [Tooltip("Chance that a chunk holds a large floor pool candidate (8–14 wide, 2–3 deep); it tries several spots for a wide basin.")]
         [Range(0f, 1f)]
-        public float FloorPoolLargeChance = .5f;
+        public float FloorPoolLargeChance = .73f;
 
         [Tooltip("Lowest y a floor pool's water may reach.")]
         [Range(0, 511)]

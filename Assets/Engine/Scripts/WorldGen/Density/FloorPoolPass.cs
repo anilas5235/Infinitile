@@ -9,9 +9,9 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     <list type="bullet">
     ///         <item>
     ///             Candidates: each world cell of <see cref="Cell" />² columns holds a small one with
-    ///             <see cref="CaveConfig.FloorPoolChance" /> (2–6 wide, 1–2 deep), its centre placed so the pool and its rim
+    ///             <see cref="CaveConfig.FloorPoolChance" /> (3–7 wide, 1–2 deep), its centre placed so the pool and its rim
     ///             stay inside the cell; each chunk holds a large one with <see cref="CaveConfig.FloorPoolLargeChance" />
-    ///             (7–12 wide, 2–3 deep) that tries <see cref="LargeTries" /> centres in the chunk. The large one goes
+    ///             (8–14 wide, 2–3 deep) that tries <see cref="LargeTries" /> centres in the chunk. The large one goes
     ///             first; a small one cannot overlap its water.
     ///         </item>
     ///         <item>
@@ -37,12 +37,12 @@ namespace Engine.Scripts.WorldGen.Density{
         public const int Cell = 16;
 
         /// <summary>Width and depth ranges of small and large pools, in blocks (inclusive).</summary>
-        public const int SmallWidthMin = 2, SmallWidthMax = 6, SmallDepthMin = 1, SmallDepthMax = 2;
+        public const int SmallWidthMin = 3, SmallWidthMax = 7, SmallDepthMin = 1, SmallDepthMax = 2;
 
-        public const int LargeWidthMin = 7, LargeWidthMax = 12, LargeDepthMin = 2, LargeDepthMax = 3;
+        public const int LargeWidthMin = 8, LargeWidthMax = 14, LargeDepthMin = 2, LargeDepthMax = 3;
 
         /// <summary>The largest reach of a pool from its centre column: its radius and the rim.</summary>
-        public const int MaxReach = 7;
+        public const int MaxReach = 8;
 
         /// <summary>Positions a large candidate tries in its chunk before it gives up.</summary>
         public const int LargeTries = 8;
