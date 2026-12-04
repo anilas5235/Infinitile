@@ -205,7 +205,7 @@ namespace Engine.Tests.EditMode{
                 else if (y <= s0 - 8 && _plain.LatticeAt(_flood, li, lj) > _c.AquiferFloodThreshold){
                     float lowest = math.min(s0, math.min(math.min(s[0], s[1]), math.min(s[2], s[3])));
                     level = 40 * FloorDiv(y, 40) + 20 + (int)math.round(_plain.LatticeAt(_spread, li, lj) * 2) * 5;
-                    level = math.min(level, (int)math.floor(lowest) - 4);
+                    level = math.min(level, (int)math.floor(lowest) - math.max(_c.AquiferSurfaceDepth, 4));
                     float lavaNoise = _plain.LatticeAt(_lava, li, lj);
                     kind = level < _c.AquiferWaterMinLevel || level <= _c.AquiferLavaMaxLevel && math.abs(lavaNoise) > _c.AquiferLavaThreshold ? 2 : 1;
                 }
@@ -234,6 +234,18 @@ namespace Engine.Tests.EditMode{
                         window.Add(CellAt(i0 + di, j0 + dj, k0 + dk));
                     entry = (window, AquiferPass.WarpBox.Of(new int3(_origin.x + x0, y0, _origin.y + z0), _seed));
                     _blocks[block] = entry;
+                }
+
+                // The band under the surface: only the sea level counts.
+                if (_c.AquiferSurfaceDepth > 0){
+                    int li = DensityLayout.ChunkLatticeOffset + x0 / 4, lj = DensityLayout.ChunkLatticeOffset + z0 / 4;
+                    float lowest = math.min(math.min(_plain.LatticeAt(_surface, li, lj), _plain.LatticeAt(_surface, li + 1, lj)),
+                        math.min(_plain.LatticeAt(_surface, li, lj + 1), _plain.LatticeAt(_surface, li + 1, lj + 1)));
+                    if (!float.IsNaN(lowest) && y >= (int)math.floor(lowest) - _c.AquiferSurfaceDepth){
+                        byte band = y < _water ? (byte)1 : (byte)0;
+                        _substance[p] = band;
+                        return band;
+                    }
                 }
 
                 List<Cell> cells = entry.Cells;
@@ -292,7 +304,7 @@ namespace Engine.Tests.EditMode{
                 byte s = Substance(x, y, z);
                 if (s == 3) return 1;
                 if (s != 0){
-                    bool dry = Steps.Select(d => p + d).Any(q => q.y >= _water && q.y < Height && Open(q));
+                    bool dry = Steps.Where((d, i) => !(i == 1 && y + 1 == _water)).Select(d => p + d).Any(q => q.y >= _water && q.y < Height && Open(q));
                     if (!dry){
                         if (s == 2 && Steps.Select(d => p + d).Any(q => q.y >= 0 && q.y < Height && (Pred(q) == 1 || q.y < _water && Open(q)))) return 1;
                         return s == 1 ? CavePass.Flooded : (byte)3;
@@ -356,7 +368,7 @@ namespace Engine.Tests.EditMode{
                     Check(a, s[Index(x, y - 1, z)], y, -1, where);
                     if (y + 1 < Height){
                         byte up = s[Index(x, y + 1, z)];
-                        if (up == 0 && y + 1 >= water) failures.Add($"{where}: fluid {a} under terrain air above the sea");
+                        if (up == 0 && y + 1 >= water && !(a == CavePass.Flooded && y + 1 == water)) failures.Add($"{where}: fluid {a} under terrain air above the sea");
                         if (a == 3 && IsWater(up, y + 1)) failures.Add($"{where}: aquifer lava under water");
                     }
 

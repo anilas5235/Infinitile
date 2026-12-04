@@ -65,10 +65,11 @@ namespace Engine.Tests.EditMode{
             return w;
         }
 
-        /// <summary>Caves without the aquifer (§10.8), so every carved voxel keeps the cave pass's class.</summary>
+        /// <summary>Caves without the aquifer (§10.8) and without canyons, so every carved voxel keeps the cave pass's class.</summary>
         private WorldGenConfig WithoutAquifers(){
             WorldGenConfig w = _worldGen;
             w.Caves.Aquifers = false;
+            w.Caves.Canyons = false;
             return w;
         }
 
@@ -157,12 +158,6 @@ namespace Engine.Tests.EditMode{
         #region Rules
 
         /// <summary>
-        ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes, nothing is
-        ///     carved at y ≤ 2, every carved voxel at y ≤ LavaLevel (10) is lava, lava above it only in an
-        ///     aquifer (§10.8) and carved voxels above it air or the aquifer's water, so no pocket remains, y 0 is
-        ///     bedrock, and the chunks hold caves and lava.
-        /// </summary>
-        /// <summary>
         ///     Ice that reaches the open air through ice and water is frozen water; buried ice lenses are rock history (strata).
         /// </summary>
         private static bool FrozenWater(DensityProbeResult r, int x, int y, int z, ushort water, ushort ice){
@@ -170,6 +165,12 @@ namespace Engine.Tests.EditMode{
             return y >= Height || r.Solid[Index(x, y, z)] == 0;
         }
 
+        /// <summary>
+        ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes, nothing is
+        ///     carved at y ≤ 2, every carved voxel at y ≤ LavaLevel (10) is lava, lava above it only in an
+        ///     aquifer (§10.8) and carved voxels above it air or the aquifer's water, so no pocket remains, y 0 is
+        ///     bedrock, and the chunks hold caves and lava.
+        /// </summary>
         [Test]
         public void Caves_KeepTheFluidAndBedrockRules(){
             ushort water = _worldGen.WaterVoxel, ice = _worldGen.IceVoxel, lava = _worldGen.Caves.LavaVoxel, bedrock = _worldGen.Caves.BedrockVoxel;
