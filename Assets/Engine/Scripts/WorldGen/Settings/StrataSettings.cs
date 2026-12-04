@@ -79,19 +79,19 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The biomes with ponds and their floors; a biome not listed has none.")]
         public List<PondBiome> Biomes = new();
 
-        [Tooltip("Share of chunks that try to place ponds.")]
+        [Tooltip("Share of chunks that try to place a pond.")]
         [Range(0f, 1f)]
-        public float Chance = .1f;
+        public float Chance = .03f;
 
-        [Tooltip("Spots a chunk tries; each becomes a pond only on flat ground.")]
+        [Tooltip("Spots a chunk tries; the first on flat ground becomes its only pond.")]
         [Min(0)]
-        public int Attempts = 4;
+        public int Attempts = 8;
 
-        [Tooltip("Half axes of the pond's ellipse in voxels, rolled per pond.")]
+        [Tooltip("Half axes of the pond's ellipse in voxels, rolled per pond; RadiusMax at most 13, so a pond fits in its chunk.")]
         [Min(1)]
-        public int RadiusMin = 2;
+        public int RadiusMin = 4;
 
-        [Min(1)] public int RadiusMax = 5;
+        [Min(1)] public int RadiusMax = 9;
     }
 
     /// <summary>One biome's ponds: the floor voxel, and whether they are dry pans (no water).</summary>

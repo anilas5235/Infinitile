@@ -409,7 +409,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Report (P6c): the ponds per biome in 9 × 9 chunks around the nearest spot of each pond biome: pieces of
+        ///     Report (P6c): the ponds per biome in 25 × 25 chunks around the nearest spot of each pond biome: pieces of
         ///     4-connected columns whose open top is the biome's pond floor under at most two water voxels, sunk under every
         ///     other neighbour, per km², and the largest.
         /// </summary>
@@ -417,7 +417,7 @@ namespace Engine.Tests.EditMode{
         [Explicit(TestTiers.ReportReason)]
         [Category(TestTiers.Report)]
         public void Ponds_Report(){
-            const int R = 9, Span = R * Size;
+            const int R = 25, Span = R * Size;
             ushort water = VoxelNamed("Water");
             PondSettings ponds = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath).Strata.Ponds;
             foreach (PondBiome pb in ponds.Biomes){
@@ -496,7 +496,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The salt pans (§10.10, P6c): in 7 × 7 chunks around three Deserts, a RockSalt top open to the air lies only in
         ///     the Desert, sunk one voxel under every neighbour that is not part of the same pan (a hollow cut into flat
-        ///     ground), and no pan (4-connected columns) is larger than 100 columns.
+        ///     ground). The pans are rare, so their count and size come from the chunks whose pond roll passes in 31 × 31
+        ///     chunks around the same Deserts: there is at least one, each chunk holds at most one pan, and none is larger than
+        ///     300 columns.
         /// </summary>
         [Test]
         public void SaltPans_AreSmallHollowsInFlatDesert(){
@@ -558,11 +560,55 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"salt pans: {pans} of {desertTops} Desert tops ({pans / (double)math.max(1, desertTops):0.00 %}) in {seen.Count} windows of {R} × {R} chunks; {pieces} pans, the largest {largest} columns");
+            const int Rolled = 31;
+            int rolled = 0, rolledPans = 0;
+            float chance = _worldGen.Strata.Ponds.Chance;
+            foreach (int2 o in seen){
+                int2 centre = o + R / 2 * Size;
+                for (int i = -Rolled / 2; i <= Rolled / 2; i++)
+                for (int j = -Rolled / 2; j <= Rolled / 2; j++){
+                    int2 origin = centre + new int2(i, j) * Size;
+                    if (Engine.Scripts.WorldGen.Core.Hash.Hash01(origin.x, origin.y, _worldGen.Seed, Engine.Scripts.WorldGen.Core.HashSalts.Pond) >= chance) continue;
+                    rolled++;
+                    using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin);
+                    bool[] pan = new bool[Size * Size];
+                    for (int c = 0; c < Size * Size; c++){
+                        int top = OpenTop(r, c, water);
+                        pan[c] = top >= 0 && top + 1 < Height && r.Voxels[c * Height + top] == salt && r.Voxels[c * Height + top + 1] == 0;
+                    }
+
+                    int inChunk = 0;
+                    Stack<int> open = new();
+                    for (int s = 0; s < pan.Length; s++){
+                        if (!pan[s]) continue;
+                        int size = 0;
+                        pan[s] = false;
+                        open.Push(s);
+                        while (open.Count > 0){
+                            int q = open.Pop(), qx = q / Size, qz = q % Size;
+                            size++;
+                            if (qx > 0 && pan[q - Size]){ pan[q - Size] = false; open.Push(q - Size); }
+                            if (qx < Size - 1 && pan[q + Size]){ pan[q + Size] = false; open.Push(q + Size); }
+                            if (qz > 0 && pan[q - 1]){ pan[q - 1] = false; open.Push(q - 1); }
+                            if (qz < Size - 1 && pan[q + 1]){ pan[q + 1] = false; open.Push(q + 1); }
+                        }
+
+                        if (size < 4) continue;
+                        inChunk++;
+                        largest = math.max(largest, size);
+                    }
+
+                    rolledPans += inChunk;
+                    if (inChunk > 1 && failures.Count < 20) failures.Add($"chunk {origin}: {inChunk} salt pans in one chunk");
+                }
+            }
+
+            TestContext.WriteLine($"salt pans: {pans} of {desertTops} Desert tops ({pans / (double)math.max(1, desertTops):0.00 %}) in {seen.Count} windows of {R} × {R} chunks, {pieces} pieces; " +
+                                  $"{rolledPans} pans in {rolled} rolled chunks of {seen.Count} × {Rolled} × {Rolled}, the largest {largest} columns");
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(desertTops, 10000, "too few Desert tops to judge");
-            Assert.Greater(pans, 0, "no salt pans");
-            Assert.LessOrEqual(largest, 100, "a salt pan larger than 100 columns");
+            Assert.Greater(rolledPans, 0, "no salt pans");
+            Assert.LessOrEqual(largest, 300, "a salt pan larger than 300 columns");
         }
 
         /// <summary>
