@@ -75,6 +75,19 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The carver's own sine stays within 1e-5 of the library's over many turns either way.</summary>
+        [Test]
+        public void Sin_MatchesTheLibrary(){
+            float worst = 0f;
+            for (int i = -20000; i <= 20000; i++){
+                float x = i * 1.7e-3f;
+                worst = math.max(worst, math.abs(CaveCarver.Sin(x) - (float)System.Math.Sin(x)));
+            }
+
+            TestContext.WriteLine($"worst error {worst:E2}");
+            Assert.Less(worst, 1e-5f);
+        }
+
         [Test]
         public void Starts_HitAboutTheChanceAndMostCellsHoldFewCaves(){
             CaveConfig caves = Carver(.15f).Caves;

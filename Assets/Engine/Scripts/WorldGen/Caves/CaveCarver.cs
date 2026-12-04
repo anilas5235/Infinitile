@@ -27,6 +27,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Largest horizontal radius of a room: 1.5 + 7.</summary>
         public const float MaxRoomRadius = 8.5f;
 
+        private const float TwoPi = 2f * math.PI, HalfPi = .5f * math.PI;
+
         /// <summary>What a replayed cave does with its tunnels and rooms.</summary>
         public interface ISink{
             /// <summary>
@@ -137,9 +139,8 @@ namespace Engine.Scripts.WorldGen.Caves{
             float yaw = leg.Yaw, pitch = leg.Pitch, yawMod = 0f, pitchMod = 0f;
             float3 p = leg.P;
             for (int k = leg.From; k < steps; k++){
-                float hr = 1.5f + math.sin(math.PI * k / steps) * leg.Thickness;
-                math.sincos(yaw, out float sy, out float cy);
-                math.sincos(pitch, out float sp, out float cp);
+                float hr = 1.5f + Sin(math.PI * k / steps) * leg.Thickness;
+                float sy = Sin(yaw), cy = Sin(yaw + HalfPi), sp = Sin(pitch), cp = Sin(pitch + HalfPi);
                 p += new float3(cy * cp, sp, sy * cp);
                 pitch *= steep ? .92f : .7f;
                 pitch += pitchMod * .1f;
@@ -160,6 +161,18 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             return false;
+        }
+
+        /// <summary>
+        ///     sin x from add, mul and floor only, so a replay gives the same bits on every machine: x is folded into
+        ///     −π/2…π/2 and the Taylor series runs to x⁹ (error under 1e-5 for |x| up to 40).
+        /// </summary>
+        public static float Sin(float x){
+            x -= TwoPi * math.floor(x * (1f / TwoPi) + .5f);
+            if (x > HalfPi) x = math.PI - x;
+            else if (x < -HalfPi) x = -math.PI - x;
+            float x2 = x * x;
+            return x * (1f + x2 * (-1f / 6f + x2 * (1f / 120f + x2 * (-1f / 5040f + x2 * (1f / 362880f)))));
         }
     }
 }
