@@ -15,6 +15,7 @@ using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
@@ -513,6 +514,8 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest cave mouth on land (§10.13).</summary>
         public const string CaveTarget = "cave";
 
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest canyon (the middle of its path, §10.9).</summary>
+        public const string CanyonTarget = "canyon";
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest place where a cave opens the seabed.</summary>
         public const string SeaCaveTarget = "sea_cave";
 
@@ -540,6 +543,7 @@ namespace Engine.Scripts.World{
                     targets.Add(CaveTarget);
                     targets.Add(SeaCaveTarget);
                 }
+                if (_chunkScheduler.WorldGen.Caves.Canyons) targets.Add(CanyonTarget);
 
                 if (GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
                     targets.AddRange(GeologyNames.Provinces);
@@ -617,6 +621,12 @@ namespace Engine.Scripts.World{
                     error = cfg.Caves.Enabled
                         ? $"No {(seabed ? "seabed opening" : "cave mouth")} within {CaveLocator.RadiusFor(count)} blocks."
                         : "This world has no caves.";
+                    return false;
+                }
+            }
+            else if (string.Equals(target, CanyonTarget, StringComparison.OrdinalIgnoreCase)){
+                if (!CanyonLocator.Find(graph, cfg, start, count, places)){
+                    error = cfg.Caves.Canyons ? $"No canyon within {CanyonLocator.MaxRadius} blocks." : "Canyons are off.";
                     return false;
                 }
             }

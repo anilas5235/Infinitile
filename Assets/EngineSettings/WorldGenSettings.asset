@@ -239,9 +239,27 @@ MonoBehaviour:
     Aquifers: 1
     AquiferFloodThreshold: 0.56
     AquiferSeaReach: 12
+    AquiferSurfaceDepth: 10
     AquiferLavaMaxLevel: 54
     AquiferLavaThreshold: 0.3
     AquiferWaterMinLevel: 30
+    Canyons: 1
+    CanyonChance: 0.04
+    CanyonLengthMin: 85
+    CanyonLengthMax: 127
+    CanyonMaxRadius: 6
+    CanyonVerticalFactor: 3
+    CanyonWidthJitter: 1
+    CanyonWidthSmoothness: 3
+    CanyonWallFlatness: 6
+    CanyonMaxPitch: 0.1
+    CanyonMaxTurn: 0.05
+    CanyonGroundShare: 0.5
+    CanyonDepthMin: 10
+    CanyonDepthMax: 45
+    CanyonStartYMin: 74
+    CanyonStartYMax: 131
+    CanyonRoofUnderWater: 0
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

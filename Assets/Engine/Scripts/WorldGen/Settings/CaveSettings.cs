@@ -221,6 +221,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(-1, 64)]
         public int AquiferSeaReach = 12;
 
+        [Tooltip("The band under the land surface where only the sea level counts: within this many blocks under the preliminary surface a carved voxel " +
+                 "holds water below the sea level and air above it, never an aquifer's own level, lava or a barrier. Own levels stay this far under " +
+                 "the surface too. 0 turns the band off.")]
+        [Range(0, 32)]
+        public int AquiferSurfaceDepth = 10;
+
         [Tooltip("A flooded cell with its level at or below this y holds lava instead of water when |lava noise| exceeds the threshold.")]
         public int AquiferLavaMaxLevel = 54;
 
@@ -230,6 +236,62 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("A flooded cell with its level below this y always holds lava: no water aquifers down there.")]
         public int AquiferWaterMinLevel = 30;
+
+        [Header("Canyons")]
+        [Tooltip("Carve canyons: long, deep slots that open the land (density generator only).")]
+        public bool Canyons;
+
+        [Tooltip("Chance that a chunk holds a canyon start.")]
+        [Range(0f, 1f)]
+        public float CanyonChance = .04f;
+
+        [Tooltip("Length of a canyon in blocks (one step per block): smallest and largest.")]
+        public int CanyonLengthMin = 85;
+
+        public int CanyonLengthMax = 127;
+
+        [Tooltip("Largest horizontal radius in the middle of a canyon; the radius bulges from the ends to the middle.")]
+        public float CanyonMaxRadius = 6f;
+
+        [Tooltip("Vertical radius as a multiple of the horizontal one.")]
+        public float CanyonVerticalFactor = 3f;
+
+        [Tooltip("How much a layer can narrow: its radius is divided by 1 + this · a · b for two rolls a and b, so 1 makes layers up to twice as narrow (ledges and overhangs in the walls).")]
+        [Range(0f, 1f)]
+        public float CanyonWidthJitter = 1f;
+
+        [Tooltip("Layers a width holds on average before it is rolled again.")]
+        [Min(1)]
+        public int CanyonWidthSmoothness = 3;
+
+        [Tooltip("How straight the walls stand: the vertical term of the carve test is divided by this. 1 carves an ellipsoid; 6 carves steep walls with a flat top and floor.")]
+        [Range(1f, 16f)]
+        public float CanyonWallFlatness = 6f;
+
+        [Tooltip("Largest slope of the canyon's direction (y over the horizontal).")]
+        [Range(0f, 1f)]
+        public float CanyonMaxPitch = .1f;
+
+        [Tooltip("Steering gain: each step the direction turns by the yaw rate times this, and the slope takes the pitch rate times this. The rates carry over from step to step.")]
+        [Range(0f, .5f)]
+        public float CanyonMaxTurn = .05f;
+
+        [Tooltip("Share of the canyon starts placed below the ground (the preliminary surface at the start); the rest start at an absolute height.")]
+        [Range(0f, 1f)]
+        public float CanyonGroundShare = .5f;
+
+        [Tooltip("Depth of a ground start below the preliminary surface, in blocks: smallest and largest.")]
+        public int CanyonDepthMin = 10;
+
+        public int CanyonDepthMax = 45;
+
+        [Tooltip("Height of an absolute start (world y): lowest and highest.")]
+        public int CanyonStartYMin = 74;
+
+        public int CanyonStartYMax = 131;
+
+        [Tooltip("Blocks of rock a canyon leaves under a water column (the top below the water level); 0 lets it open the seabed.")]
+        public int CanyonRoofUnderWater;
 
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]

@@ -109,11 +109,48 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Sea cells: a surface sample under the sea at most this far above the cell's top; −1: no sea cells.</summary>
         public int AquiferSeaReach;
 
+        /// <summary>The band under the preliminary surface where carved voxels take the sea level only (water below it, air above); 0: none.</summary>
+        public int AquiferSurfaceDepth;
+
         public int AquiferLavaMaxLevel;
         public float AquiferLavaThreshold;
 
         /// <summary>Flooded cells with a level below this hold lava, never water.</summary>
         public int AquiferWaterMinLevel;
+
+        // --- Canyons ------------------------------------------------------------------------------------------------
+        /// <summary>Run the canyon pass (density generator only).</summary>
+        [MarshalAs(UnmanagedType.U1)] public bool Canyons;
+
+        public float CanyonChance;
+
+        /// <summary>Length in steps (blocks): smallest and largest.</summary>
+        public int2 CanyonLength;
+
+        public float CanyonMaxRadius;
+        public float CanyonVerticalFactor;
+        public float CanyonWidthJitter;
+
+        /// <summary>Layers a width divisor holds on average.</summary>
+        public int CanyonWidthSmoothness;
+
+        /// <summary>The vertical term of the carve test is divided by this: 1 is an ellipsoid, larger values stand the walls up.</summary>
+        public float CanyonWallFlatness;
+
+        public float CanyonMaxPitch;
+        public float CanyonMaxTurn;
+
+        /// <summary>Share of the starts placed below the preliminary surface; the rest start at an absolute height.</summary>
+        public float CanyonGroundShare;
+
+        /// <summary>Depth of a ground start below the preliminary surface: smallest and largest.</summary>
+        public int2 CanyonDepth;
+
+        /// <summary>World y of an absolute start: lowest and highest.</summary>
+        public int2 CanyonStartY;
+
+        /// <summary>Rock kept under the top of a column whose top lies below the water level.</summary>
+        public int CanyonRoofUnderWater;
 
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
