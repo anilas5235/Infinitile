@@ -587,66 +587,83 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The petrified logs (§10.10, P6d): in 5 × 5 chunks around the Badlands spots nearest to three starts, the log
-        ///     voxels lie in straight runs along x or z (no voxel has log neighbours along both), no run is longer than two
-        ///     logs end to end, some logs are buried at least two under the top and some lie on the ground.
+        ///     The petrified logs (§10.10, P6d): the shipped settings place them in the Badlands only. In 5 × 5 chunks around
+        ///     the Badlands spots nearest to three starts, run with the shipped settings (counts printed) and with denser logs
+        ///     (3 buried per chunk, one on the ground in every chunk), the log voxels lie in straight runs along x or z (no
+        ///     voxel has log neighbours along both), no run is longer than two logs end to end, and the denser run has logs
+        ///     buried at least two under the top and logs on the ground.
         /// </summary>
         [Test]
         public void PetrifiedLogs_LieStraightInTheRockAndOnTheGround(){
-            const int R = 5, Span = R * Size;
+            const int R = 5;
             ushort log = VoxelNamed("PetrifiedWood"), water = VoxelNamed("Water");
             byte badlands = BiomeId("Badlands");
             LogDef d = _worldGen.Strata.Logs;
             Assert.IsTrue(d.Any, "the shipped settings have petrified logs");
-            int voxels = 0, buried = 0, onGround = 0, exposed = 0;
-            List<string> failures = new(), spots = new(), cuts = new();
-            HashSet<int2> seen = new();
+            for (int b = 0; b < 256; b++)
+                Assert.AreEqual(b == badlands, d.Biomes.Contains(b), $"biome {b}: petrified logs belong to the Badlands only");
+            List<int2> windows = new();
             foreach (int2 from in new[]{ int2.zero, new int2(8000, 0), new int2(0, 8000) }){
                 if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, badlands, out int2 at, out _, out _)) continue;
                 int2 o = (int2)math.floor((float2)at / Size) * Size - R / 2 * Size;
-                if (!seen.Add(o)) continue;
-                for (int i = 0; i < R; i++)
-                for (int j = 0; j < R; j++){
-                    using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
-                    for (int x = 0; x < Size; x++)
-                    for (int z = 0; z < Size; z++){
-                        int c = x * Size + z, top = OpenTop(r, c, water);
-                        for (int y = 1; y < Height - 1; y++){
-                            if (r.Voxels[c * Height + y] != log) continue;
-                            voxels++;
-                            bool xs = (x > 0 && r.Voxels[(c - Size) * Height + y] == log) || (x < Size - 1 && r.Voxels[(c + Size) * Height + y] == log);
-                            bool zs = (z > 0 && r.Voxels[(c - 1) * Height + y] == log) || (z < Size - 1 && r.Voxels[(c + 1) * Height + y] == log);
-                            string where = $"chunk {r.Origin} ({x}, {z}) y {y}";
-                            if (xs && zs && failures.Count < 20) failures.Add(where + ": log neighbours along x and z");
-                            int run = 1;
-                            if (xs)
-                                for (int k = x + 1; k < Size && r.Voxels[(k * Size + z) * Height + y] == log; k++) run++;
-                            else if (zs)
-                                for (int k = z + 1; k < Size && r.Voxels[(x * Size + k) * Height + y] == log; k++) run++;
-                            if (run > 2 * d.LengthMax && failures.Count < 20) failures.Add(where + $": a run of {run} logs");
-                            if (y == top && r.Voxels[c * Height + y + 1] == 0){
-                                onGround++;
-                                if (spots.Count < 4) spots.Add($"({r.Origin.x + x}, {y}, {r.Origin.y + z})");
-                            }
-                            else if (top >= 0 && y <= top - 2){
-                                buried++;
-                                bool open = (x > 0 && r.Voxels[(c - Size) * Height + y] == 0) || (x < Size - 1 && r.Voxels[(c + Size) * Height + y] == 0) ||
-                                            (z > 0 && r.Voxels[(c - 1) * Height + y] == 0) || (z < Size - 1 && r.Voxels[(c + 1) * Height + y] == 0);
-                                if (open){
-                                    exposed++;
-                                    if (cuts.Count < 4) cuts.Add($"({r.Origin.x + x}, {y}, {r.Origin.y + z})");
+                if (!windows.Contains(o)) windows.Add(o);
+            }
+
+            List<string> failures = new();
+            WorldGenConfig dense = _worldGen;
+            dense.Strata.Logs.Buried = 3f;
+            dense.Strata.Logs.Surface = 1f;
+            Scan(_worldGen, "shipped", out _, out _);
+            Scan(dense, "denser", out int denseBuried, out int denseGround);
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(denseBuried, 0, "no buried logs");
+            Assert.Greater(denseGround, 0, "no logs on the ground");
+            return;
+
+            void Scan(in WorldGenConfig cfg, string name, out int buried, out int onGround){
+                int voxels = 0, exposed = 0;
+                buried = onGround = 0;
+                List<string> spots = new(), cuts = new();
+                foreach (int2 o in windows)
+                    for (int i = 0; i < R; i++)
+                    for (int j = 0; j < R; j++){
+                        using DensityProbeResult r = DensityProbe.Run(_graph, cfg, o + new int2(i, j) * Size);
+                        for (int x = 0; x < Size; x++)
+                        for (int z = 0; z < Size; z++){
+                            int c = x * Size + z, top = OpenTop(r, c, water);
+                            for (int y = 1; y < Height - 1; y++){
+                                if (r.Voxels[c * Height + y] != log) continue;
+                                voxels++;
+                                bool xs = (x > 0 && r.Voxels[(c - Size) * Height + y] == log) || (x < Size - 1 && r.Voxels[(c + Size) * Height + y] == log);
+                                bool zs = (z > 0 && r.Voxels[(c - 1) * Height + y] == log) || (z < Size - 1 && r.Voxels[(c + 1) * Height + y] == log);
+                                string where = $"{name}: chunk {r.Origin} ({x}, {z}) y {y}";
+                                if (xs && zs && failures.Count < 20) failures.Add(where + ": log neighbours along x and z");
+                                int run = 1;
+                                if (xs)
+                                    for (int k = x + 1; k < Size && r.Voxels[(k * Size + z) * Height + y] == log; k++) run++;
+                                else if (zs)
+                                    for (int k = z + 1; k < Size && r.Voxels[(x * Size + k) * Height + y] == log; k++) run++;
+                                if (run > 2 * d.LengthMax && failures.Count < 20) failures.Add(where + $": a run of {run} logs");
+                                if (y == top && r.Voxels[c * Height + y + 1] == 0){
+                                    onGround++;
+                                    if (spots.Count < 4) spots.Add($"({r.Origin.x + x}, {y}, {r.Origin.y + z})");
+                                }
+                                else if (top >= 0 && y <= top - 2){
+                                    buried++;
+                                    bool open = (x > 0 && r.Voxels[(c - Size) * Height + y] == 0) || (x < Size - 1 && r.Voxels[(c + Size) * Height + y] == 0) ||
+                                                (z > 0 && r.Voxels[(c - 1) * Height + y] == 0) || (z < Size - 1 && r.Voxels[(c + 1) * Height + y] == 0);
+                                    if (open){
+                                        exposed++;
+                                        if (cuts.Count < 4) cuts.Add($"({r.Origin.x + x}, {y}, {r.Origin.y + z})");
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            TestContext.WriteLine($"petrified logs: {voxels} voxels in {seen.Count} windows of {R} × {R} chunks, {buried} buried ({exposed} open to the air on a slope or cliff), {onGround} on the ground; " +
-                                  $"on the ground at {string.Join(" ", spots)}; in a slope at {string.Join(" ", cuts)}");
-            Assert.IsEmpty(failures, string.Join("\n", failures));
-            Assert.Greater(buried, 0, "no buried logs");
-            Assert.Greater(onGround, 0, "no logs on the ground");
+                TestContext.WriteLine($"petrified logs, {name}: {voxels} voxels in {windows.Count} windows of {R} × {R} chunks, {buried} buried ({exposed} open to the air on a slope or cliff), " +
+                                      $"{onGround} on the ground; on the ground at {string.Join(" ", spots)}; in a slope at {string.Join(" ", cuts)}");
+            }
         }
 
         /// <summary>

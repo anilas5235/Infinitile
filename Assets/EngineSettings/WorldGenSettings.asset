@@ -1843,7 +1843,6 @@ MonoBehaviour:
       Voxel: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
       Biomes:
       - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
-      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
       Hosts:
       - {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
       - {fileID: 11400000, guid: 62834a213b1cf57d27e9a27a0c902a29, type: 2}
@@ -1851,12 +1850,12 @@ MonoBehaviour:
       - {fileID: 11400000, guid: d47e3da2e55678e694c98341f4038760, type: 2}
       - {fileID: 11400000, guid: bd6c07fa3ee8477dfd158d9587004716, type: 2}
       - {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
-      Buried: 3
+      Buried: 0.75
       LengthMin: 4
       LengthMax: 10
       DepthMin: 2
       DepthMax: 12
-      Surface: 0.5
+      Surface: 0.05
       SurfaceLengthMin: 3
       SurfaceLengthMax: 7
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}

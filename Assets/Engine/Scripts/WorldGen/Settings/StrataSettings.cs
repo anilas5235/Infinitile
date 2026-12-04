@@ -89,7 +89,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Buried logs per chunk; the fraction is rolled per chunk.")]
         [Min(0f)]
-        public float Buried = 3f;
+        public float Buried = .75f;
 
         [Tooltip("Length of a buried log in voxels.")]
         [Min(1)]
@@ -105,7 +105,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Share of chunks with one log on level ground.")]
         [Range(0f, 1f)]
-        public float Surface = .5f;
+        public float Surface = .05f;
 
         [Tooltip("Length of a log on the ground in voxels.")]
         [Min(1)]
