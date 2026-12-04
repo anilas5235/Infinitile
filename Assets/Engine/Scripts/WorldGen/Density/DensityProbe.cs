@@ -59,14 +59,6 @@ namespace Engine.Scripts.WorldGen.Density{
             return Lattice[(value * DensityLayout.LatticeSize + j) * DensityLayout.LatticeSize + i];
         }
 
-        /// <summary>[lz][lx] over the padded lattice: the terrain's Δdown below preliminary_surface (§5.4).</summary>
-        public NativeArray<float> DeltaDown;
-
-        /// <summary>Δdown at padded lattice point (<paramref name="i" />, <paramref name="j" />).</summary>
-        public float DeltaDownAt(int i, int j){
-            return DeltaDown[j * DensityLayout.LatticeSize + i];
-        }
-
         /// <summary>[x · 32 + z], P1g (§10.11): the province, its border weights, the fault side, distance and region flag.</summary>
         public NativeArray<byte> Province, FaultRegion;
 
@@ -118,7 +110,6 @@ namespace Engine.Scripts.WorldGen.Density{
             if (IceCold.IsCreated) IceCold.Dispose();
             if (FrozenRiver.IsCreated) FrozenRiver.Dispose();
             if (Lattice.IsCreated) Lattice.Dispose();
-            if (DeltaDown.IsCreated) DeltaDown.Dispose();
             if (Province.IsCreated) Province.Dispose();
             if (FaultRegion.IsCreated) FaultRegion.Dispose();
             if (ProvinceWeights.IsCreated) ProvinceWeights.Dispose();
@@ -202,7 +193,6 @@ namespace Engine.Scripts.WorldGen.Density{
                 FrozenRiver = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 Lattice = new NativeArray<float>(math.max(1, graph.Tables.LatticeValueCount) * DensityLayout.LatticeSize * DensityLayout.LatticeSize,
                     Allocator.TempJob),
-                DeltaDown = new NativeArray<float>(DensityLayout.LatticeSize * DensityLayout.LatticeSize, Allocator.TempJob),
                 Province = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 FaultRegion = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 ProvinceWeights = new NativeArray<float4>(DensityLayout.Columns, Allocator.TempJob),
@@ -236,7 +226,6 @@ namespace Engine.Scripts.WorldGen.Density{
                 IceCold = result.IceCold,
                 FrozenRiver = result.FrozenRiver,
                 Lattice = result.Lattice,
-                DeltaDown = result.DeltaDown,
                 Province = result.Province,
                 FaultRegion = result.FaultRegion,
                 ProvinceWeights = result.ProvinceWeights,

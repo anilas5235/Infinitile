@@ -116,9 +116,6 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>[value][lz][lx] over the padded lattice: P1's values.</summary>
         public NativeArray<float> Lattice;
 
-        /// <summary>[lz][lx] over the padded lattice: P1's Δdown.</summary>
-        public NativeArray<float> DeltaDown;
-
         /// <summary>[x · 32 + z]: P1g's province, fault-region flag, border weights, fault side and distance (with the geology outputs).</summary>
         public NativeArray<byte> Province, FaultRegion;
 
@@ -146,7 +143,6 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             const int latticePoints = DensityLayout.LatticeSize * DensityLayout.LatticeSize;
             UnsafeUtility.MemCpy(Lattice.GetUnsafePtr(), b.Lattice, math.min(Lattice.Length, Terrain.Graph.LatticeValueCount * latticePoints) * sizeof(float));
-            if (DeltaDown.IsCreated) UnsafeUtility.MemCpy(DeltaDown.GetUnsafePtr(), b.DeltaDown, math.min(DeltaDown.Length, latticePoints) * sizeof(float));
             if (Terrain.Geology.IsCreated){
                 UnsafeUtility.MemCpy(Province.GetUnsafePtr(), b.Province, DensityLayout.Columns);
                 UnsafeUtility.MemCpy(FaultRegion.GetUnsafePtr(), b.FaultRegion, DensityLayout.Columns);

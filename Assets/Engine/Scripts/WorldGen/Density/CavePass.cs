@@ -16,13 +16,10 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The aquifer (<see cref="AquiferPass" />): carved blocks it visited; blocks whose substance it computed, of
-        ///     them uniform and per voxel; halo blocks classified and their corners; cells of the cell table that are sea
-        ///     cells; carved blocks that stay air as a whole (no voxel decided one by one).
+        ///     them uniform and per voxel; halo blocks classified and their corners; carved blocks that stay air as a whole
+        ///     (no voxel decided one by one).
         /// </summary>
-        public long AquiferBlocks, AquiferMaskBlocks, AquiferUniformBlocks, AquiferVoxelBlocks, HaloBlocks, HaloCorners, AquiferSeaCells, AquiferQuietBlocks;
-
-        /// <summary>Block columns of the aquifer region whose band the lake cap lowered (<see cref="AquiferPass" />).</summary>
-        public long LakeCapColumns;
+        public long AquiferBlocks, AquiferMaskBlocks, AquiferUniformBlocks, AquiferVoxelBlocks, HaloBlocks, HaloCorners, AquiferQuietBlocks;
 
         /// <summary>
         ///     Carved voxels the aquifer made water and lava, barrier rock, kept dry beside terrain air, lava
@@ -47,9 +44,7 @@ namespace Engine.Scripts.WorldGen.Density{
             AquiferVoxelBlocks += o.AquiferVoxelBlocks;
             HaloBlocks += o.HaloBlocks;
             HaloCorners += o.HaloCorners;
-            AquiferSeaCells += o.AquiferSeaCells;
             AquiferQuietBlocks += o.AquiferQuietBlocks;
-            LakeCapColumns += o.LakeCapColumns;
             FloodedVoxels += o.FloodedVoxels;
             AquiferLavaVoxels += o.AquiferLavaVoxels;
             BarrierVoxels += o.BarrierVoxels;
@@ -63,7 +58,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public override string ToString(){
             return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}); " +
                    $"aquifer: blocks {AquiferBlocks} (quiet {AquiferQuietBlocks}), substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, " +
-                   $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners, sea cells {AquiferSeaCells}, lake caps {LakeCapColumns};water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
+                   $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners; water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
                    $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}; canyons {CanyonStarts} carved {CanyonVoxels}";
         }
     }

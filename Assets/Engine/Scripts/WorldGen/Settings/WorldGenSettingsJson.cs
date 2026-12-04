@@ -399,7 +399,6 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["LavaPocketBandMax"] = c.LavaPocketBandMax,
                 ["Aquifers"] = c.Aquifers,
                 ["AquiferFloodThreshold"] = c.AquiferFloodThreshold,
-                ["AquiferSeaReach"] = c.AquiferSeaReach,
                 ["AquiferSurfaceDepth"] = c.AquiferSurfaceDepth,
                 ["AquiferLavaMaxLevel"] = c.AquiferLavaMaxLevel,
                 ["AquiferLavaThreshold"] = c.AquiferLavaThreshold,

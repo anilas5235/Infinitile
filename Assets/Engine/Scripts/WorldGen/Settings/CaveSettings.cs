@@ -207,8 +207,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         public int LavaPocketBandMax = 10;
 
         [Header("Aquifers")]
-        [Tooltip("Density generator (§10.8): carved voxels take the state of the nearest aquifer cell (dry, water or " +
-                 "lava), with rock barriers between cells of different states and a seal, so no water or lava stands beside air. " +
+        [Tooltip("Density generator (§10.8): carved voxels take the state of the nearest aquifer cell (dry or lava), " +
+                 "with rock barriers between cells of different states and a seal, so no lava stands beside air. " +
                  "Needs the graph's aquifer outputs.")]
         public bool Aquifers = true;
 
@@ -216,25 +216,19 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(-1f, 1f)]
         public float AquiferFloodThreshold = .56f;
 
-        [Tooltip("A cell is a sea cell (water up to the sea level) when one of its 5 surface samples lies under the sea and the cell's " +
-                 "top lies at most this many blocks under that sample; −1 turns sea cells off.")]
-        [Range(-1, 64)]
-        public int AquiferSeaReach = 12;
-
-        [Tooltip("The band under the land surface where only the sea level counts: within this many blocks under the preliminary surface a carved voxel " +
-                 "holds water below the sea level and air above it, never an aquifer's own level, lava or a barrier. Own levels stay this far under " +
-                 "the surface too. 0 turns the band off.")]
+        [Tooltip("The dry band under the land surface: within this many blocks under the preliminary surface a carved voxel holds no lava " +
+                 "and no barrier. Own levels stay this far under the surface too. 0 turns the band off.")]
         [Range(0, 32)]
         public int AquiferSurfaceDepth = 10;
 
-        [Tooltip("A flooded cell with its level at or below this y holds lava instead of water when |lava noise| exceeds the threshold.")]
+        [Tooltip("A flooded cell with its level at or below this y holds lava when |lava noise| exceeds the threshold; otherwise it stays dry.")]
         public int AquiferLavaMaxLevel = 54;
 
         [Tooltip("|Lava noise| above which a deep flooded cell holds lava.")]
         [Range(0f, 1f)]
         public float AquiferLavaThreshold = .3f;
 
-        [Tooltip("A flooded cell with its level below this y always holds lava: no water aquifers down there.")]
+        [Tooltip("A flooded cell with its level below this y always holds lava.")]
         public int AquiferWaterMinLevel = 30;
 
         [Header("Canyons")]
