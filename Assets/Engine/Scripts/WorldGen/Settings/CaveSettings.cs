@@ -287,6 +287,19 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Blocks of rock a canyon leaves under a water column (the top below the water level); 0 lets it open the seabed.")]
         public int CanyonRoofUnderWater;
 
+        [Tooltip("A canyon's path ends where it comes within this many blocks of water (the sea, a lake or a river, tested in 2D on " +
+                 "the preliminary surface and the river weight), and the canyon tapers out there; 0 lets canyons ignore water.")]
+        [Range(0, 32)]
+        public int CanyonWaterDistance = 16;
+
+        [Tooltip("River weight from which the canyons' water test counts a probe as river water (the river bed rule uses 0.3).")]
+        [Range(0f, 1f)]
+        public float CanyonRiverWet = .3f;
+
+        [Tooltip("A canyon whose path ends before this many steps (blocks) because of water is not carved at all.")]
+        [Range(0, 127)]
+        public int CanyonMinLength = 32;
+
         [Header("Water in carved space")]
         [Tooltip("Rock every carver keeps between its carved space and water below the water level (the sea, lakes, rivers, the sea caves), " +
                  "in blocks: smallest and largest, varied by a smooth noise so tunnels end at different distances. A largest of 0 turns it off.")]
@@ -295,6 +308,32 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Range(0f, 8f)]
         public float WaterSkinMax = 6f;
+
+        [Tooltip("Flooded sea caves right under the sea floor, open to the sea and apart from the dry caves (the skin keeps them apart).")]
+        public bool SeaCaves = true;
+
+        [Tooltip("Chance that a 512 × 512 region holds a sea cave candidate; a candidate becomes a cave when all of it lies under the sea " +
+                 "(0.25: about one per km² of sea).")]
+        [Range(0f, 1f)]
+        public float SeaCaveChance = .25f;
+
+        [Tooltip("Length of a sea cave from its entrance, in blocks: shortest and longest.")]
+        [Range(4, 48)]
+        public int SeaCaveLengthMin = 20;
+
+        [Range(4, 48)]
+        public int SeaCaveLengthMax = 40;
+
+        [Tooltip("Height of a sea cave's chambers, in blocks: lowest and highest.")]
+        [Range(2, 12)]
+        public int SeaCaveHeightMin = 4;
+
+        [Range(2, 12)]
+        public int SeaCaveHeightMax = 10;
+
+        [Tooltip("Water a sea cave's columns need above the sea floor (the preliminary surface), in blocks.")]
+        [Range(0, 32)]
+        public int SeaCaveMinWater = 4;
 
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]

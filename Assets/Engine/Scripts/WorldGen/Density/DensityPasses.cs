@@ -1,4 +1,5 @@
 using System;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -186,6 +187,11 @@ namespace Engine.Scripts.WorldGen.Density{
         public float* SkinCorners;
         public byte* SkinWater, SkinDist;
 
+        /// <summary>The sea caves (<see cref="SeaCavePass" />) whose volume reaches the chunk or the skin's reach around it.</summary>
+        public SeaCavePath.Segment* SeaCaveSegments;
+
+        public int SeaCaveSegmentCount;
+
         /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
         ///     border weights (by province), the fault side (1 or −1), the distance to the fault trace in blocks and the
@@ -291,6 +297,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 SkinCorners = Floats(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide * DensityLayout.MaxLayers, allocator),
                 SkinWater = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * WaterSkinPass.GridSide * WaterSkinPass.GridRows, 64, allocator),
                 SkinDist = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * DensityLayout.ChunkSize * WaterSkinPass.GridRows, 64, allocator),
+                SeaCaveSegments = (SeaCavePath.Segment*)UnsafeUtility.Malloc(SeaCavePass.MaxSegments * sizeof(SeaCavePath.Segment), 64, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
@@ -383,6 +390,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(SkinCorners, _allocator);
             UnsafeUtility.Free(SkinWater, _allocator);
             UnsafeUtility.Free(SkinDist, _allocator);
+            UnsafeUtility.Free(SeaCaveSegments, _allocator);
             UnsafeUtility.Free(Province, _allocator);
             UnsafeUtility.Free(ProvinceWeights, _allocator);
             UnsafeUtility.Free(FaultSide, _allocator);

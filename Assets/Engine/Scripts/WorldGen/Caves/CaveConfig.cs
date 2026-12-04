@@ -149,12 +149,34 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Rock kept under the top of a column whose top lies below the water level.</summary>
         public int CanyonRoofUnderWater;
 
+        /// <summary>
+        ///     A canyon's path ends at the first sampled step within this many blocks of water (the preliminary surface
+        ///     below the water level or a river weight of at least <see cref="CanyonRiverWet" />); 0: canyons ignore water.
+        /// </summary>
+        public int CanyonWaterDistance;
+
+        /// <summary>River weight from which a probe counts as river water.</summary>
+        public float CanyonRiverWet;
+
+        /// <summary>A canyon whose path ends before this many steps is not carved.</summary>
+        public int CanyonMinLength;
+
         // --- Water in carved space -----------------------------------------------------------------------------------
         /// <summary>
         ///     The rock skin: smallest and largest distance every carver keeps from water (terrain water below the water
         ///     level, the sea caves), varied by a smooth noise; y 0: none. At most <c>WaterSkinPass.MaxReach</c>.
         /// </summary>
         public float2 WaterSkin;
+
+        /// <summary>
+        ///     Sea caves (<see cref="SeaCavePath" />): on or off, the chance of a candidate per region, the length and the
+        ///     height range, and the water a node's column needs above its preliminary surface.
+        /// </summary>
+        public bool SeaCaves;
+
+        public float SeaCaveChance;
+        public int2 SeaCaveLength, SeaCaveHeight;
+        public int SeaCaveMinWater;
 
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>

@@ -259,8 +259,18 @@ MonoBehaviour:
     CanyonStartYMin: 74
     CanyonStartYMax: 131
     CanyonRoofUnderWater: 0
+    CanyonWaterDistance: 16
+    CanyonRiverWet: 0.3
+    CanyonMinLength: 32
     WaterSkinMin: 3
     WaterSkinMax: 6
+    SeaCaves: 1
+    SeaCaveChance: 0.25
+    SeaCaveLengthMin: 20
+    SeaCaveLengthMax: 40
+    SeaCaveHeightMin: 4
+    SeaCaveHeightMax: 10
+    SeaCaveMinWater: 4
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

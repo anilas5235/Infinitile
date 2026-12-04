@@ -30,8 +30,17 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The canyon pass (<see cref="CanyonPass" />): starts replayed (their path reaches the chunk), and terrain voxels they carved.</summary>
         public long CanyonStarts, CanyonVoxels;
 
+        /// <summary>
+        ///     Starts whose path reaches the chunk and that ran the water test, of them shortened and dropped by water,
+        ///     and the probes they read.
+        /// </summary>
+        public long CanyonWaterTests, CanyonShortened, CanyonDropped, CanyonProbes;
+
         /// <summary>The rock skin (<see cref="WaterSkinPass" />): chunks it ran on, ring corners it computed, carved voxels it turned back into terrain.</summary>
         public long SkinChunks, SkinCorners, SkinVoxels;
+
+        /// <summary>The sea caves (<see cref="SeaCavePass" />): candidates tested, caves that reach the chunk, terrain voxels they flooded.</summary>
+        public long SeaCaveCandidates, SeaCaves, SeaCaveVoxels;
 
         public void Add(in CaveWorkCounters o){
             Blocks += o.Blocks;
@@ -56,17 +65,26 @@ namespace Engine.Scripts.WorldGen.Density{
             SealedVoxels += o.SealedVoxels;
             CanyonStarts += o.CanyonStarts;
             CanyonVoxels += o.CanyonVoxels;
+            CanyonWaterTests += o.CanyonWaterTests;
+            CanyonShortened += o.CanyonShortened;
+            CanyonDropped += o.CanyonDropped;
+            CanyonProbes += o.CanyonProbes;
             SkinChunks += o.SkinChunks;
             SkinCorners += o.SkinCorners;
             SkinVoxels += o.SkinVoxels;
+            SeaCaveCandidates += o.SeaCaveCandidates;
+            SeaCaves += o.SeaCaves;
+            SeaCaveVoxels += o.SeaCaveVoxels;
         }
 
         public override string ToString(){
             return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}); " +
                    $"aquifer: blocks {AquiferBlocks} (quiet {AquiferQuietBlocks}), substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, " +
                    $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners; water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
-                   $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}; canyons {CanyonStarts} carved {CanyonVoxels}; " +
-                   $"skin: chunks {SkinChunks}, ring corners {SkinCorners}, voxels {SkinVoxels}";
+                   $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}; canyons {CanyonStarts} carved {CanyonVoxels} " +
+                   $"(water tests {CanyonWaterTests}, shortened {CanyonShortened}, dropped {CanyonDropped}, probes {CanyonProbes}); " +
+                   $"skin: chunks {SkinChunks}, ring corners {SkinCorners}, voxels {SkinVoxels}; " +
+                   $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}";
         }
     }
 

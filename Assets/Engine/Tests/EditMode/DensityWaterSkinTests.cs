@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
@@ -60,10 +61,11 @@ namespace Engine.Tests.EditMode{
                 .Concat(new[]{ new int2(1504, -768), new int2(1536, -768), new int2(192, 32), new int2(1376, 192) });
         }
 
-        /// <summary>The shipped settings without the aquifer, with or without the skin.</summary>
+        /// <summary>The shipped settings without the aquifer and the sea caves, with or without the skin.</summary>
         private WorldGenConfig Config(bool skin){
             WorldGenConfig w = _worldGen;
             w.Caves.Aquifers = false;
+            w.Caves.SeaCaves = false;
             if (!skin) w.Caves.WaterSkin = float2.zero;
             return w;
         }
@@ -163,6 +165,99 @@ namespace Engine.Tests.EditMode{
             Assert.LessOrEqual(hi, skin.y);
             Assert.Greater(hi - lo, .6f * (skin.y - skin.x), "the width varies over most of its range");
         }
+
+        #region Sea caves
+
+        /// <summary>
+        ///     The sea caves nearest the origin (§10.17): each floods terrain under sea columns in its entrance chunk, opens
+        ///     to the sea, holds no water beside carved air or terrain air above the sea, keeps every carved air voxel at
+        ///     least the smallest skin away, and two chunks that overlap by half a chunk agree on every shared voxel.
+        /// </summary>
+        [Test]
+        public void SeaCaves_FloodUnderTheSeaApartFromTheCaves(){
+            WorldGenConfig w = _worldGen;
+            Assume.That(w.Caves.SeaCaves, "the shipped settings have sea caves");
+            int water = math.clamp(w.WaterLevel, 0, Height);
+            float minSkin = w.Caves.WaterSkin.x;
+            List<Engine.Scripts.WorldGen.Biomes.LocatedColumn> places = new();
+            Assert.IsTrue(SeaCavePath.Find(_graph, w, int2.zero, 3, places), "sea caves within 2048 blocks of the origin");
+            List<string> failures = new();
+            long flooded = 0, open = 0, caves = 0;
+            foreach (Engine.Scripts.WorldGen.Biomes.LocatedColumn place in places){
+                int2 origin = (int2)math.floor((float2)place.At / Size) * Size;
+                using DensityProbeResult a = DensityProbe.Run(_graph, w, origin, DensityChunk.PassTerrain);
+                using DensityProbeResult b = DensityProbe.Run(_graph, w, origin + new int2(Size / 2, 0), DensityChunk.PassTerrain);
+                caves += a.Counters.Caves.SeaCaves;
+                List<int3> water4 = new(), air = new();
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 0; y < Height; y++){
+                    byte s = a.Solid[Index(x, y, z)];
+                    if (s == 2) air.Add(new int3(x, y, z));
+                    if (s != CavePass.Flooded) continue;
+                    water4.Add(new int3(x, y, z));
+                    if (y >= water || a.Heightmap[x * Size + z] >= water - 1)
+                        failures.Add($"chunk {origin} ({x}, {y}, {z}): flooded outside a sea column below the water level");
+                    foreach (int3 d in new[]{ new int3(0, 1, 0), new int3(0, -1, 0), new int3(1, 0, 0), new int3(-1, 0, 0), new int3(0, 0, 1), new int3(0, 0, -1) }){
+                        int3 q = new int3(x, y, z) + d;
+                        if (q.x < 0 || q.x >= Size || q.z < 0 || q.z >= Size || q.y < 0 || q.y >= Height) continue;
+                        byte n = a.Solid[Index(q.x, q.y, q.z)];
+                        if (n == 2 || n == 0 && q.y >= water) failures.Add($"chunk {origin} ({x}, {y}, {z}): flooded beside class {n} at y {q.y}");
+                        if (n == 0 && q.y < water) open++;
+                    }
+                }
+
+                flooded += water4.Count;
+                foreach (int3 p in air)
+                foreach (int3 q in water4)
+                    if (math.lengthsq(p - q) < minSkin * minSkin){
+                        failures.Add($"chunk {origin}: carved air {p} within {math.sqrt(math.lengthsq(p - q)):F1} of sea cave water {q}");
+                        break;
+                    }
+
+                for (int x = 0; x < Size / 2; x++)
+                for (int z = 0; z < Size; z++)
+                for (int y = 0; y < Height; y++){
+                    byte sa = a.Solid[Index(x + Size / 2, y, z)], sb = b.Solid[Index(x, y, z)];
+                    if (sa != sb) failures.Add($"chunk {origin}, voxel ({x + Size / 2}, {y}, {z}): {sa} from this chunk, {sb} from the shifted one");
+                }
+            }
+
+            TestContext.WriteLine($"{places.Count} sea caves at {string.Join(", ", places.Select(p => p.At))}: {caves} placed in their chunks, {flooded} flooded voxels, " +
+                                  $"{open} faces open to the sea");
+            Assert.IsEmpty(failures, string.Join("\n", failures.Take(12)));
+            Assert.Greater(flooded, 0, "the entrance chunks hold sea cave water");
+            Assert.Greater(open, 0, "the caves open to the sea");
+        }
+
+        /// <summary>Candidates: about the chance per region, nodes within the extent, the length and height within the settings.</summary>
+        [Test]
+        public unsafe void SeaCavePath_StaysWithinItsSettings(){
+            CaveConfig caves = _worldGen.Caves;
+            int candidates = 0, regions = 0;
+            for (int rz = -20; rz < 20; rz++)
+            for (int rx = -20; rx < 20; rx++){
+                regions++;
+                if (!SeaCavePath.Candidate(new int2(rx, rz), _worldGen.Seed, caves, out SeaCavePath.Cave cave)) continue;
+                candidates++;
+                Assert.That(cave.Count, Is.InRange(3, SeaCavePath.MaxNodes));
+                float2 entrance = new(cave.X[0], cave.Z[0]);
+                for (int i = 0; i < cave.Count; i++){
+                    Assert.LessOrEqual(math.distance(new float2(cave.X[i], cave.Z[i]), entrance) + cave.Rh[i], SeaCavePath.MaxExtent);
+                    Assert.That(2f * cave.Rv[i], Is.InRange((float)caves.SeaCaveHeight.x, caves.SeaCaveHeight.y + 1e-4f));
+                    Assert.LessOrEqual(cave.Rh[i], SeaCavePath.MaxRadius);
+                }
+
+                Assert.Less(cave.Depth[0], cave.Rv[0], "the entrance reaches above the floor");
+                for (int i = 1; i < cave.Count; i++) Assert.Greater(cave.Depth[i], cave.Rv[i], "the other nodes lie under the floor");
+            }
+
+            double share = candidates / (double)regions;
+            TestContext.WriteLine($"{candidates} candidates in {regions} regions ({share:P1}, chance {caves.SeaCaveChance:P0})");
+            Assert.That(share, Is.InRange(caves.SeaCaveChance * .7, caves.SeaCaveChance * 1.3));
+        }
+
+        #endregion
 
         /// <summary>The ring and the grid fit the largest skin the settings allow.</summary>
         [Test]

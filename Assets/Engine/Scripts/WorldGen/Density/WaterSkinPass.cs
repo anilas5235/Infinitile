@@ -1,4 +1,5 @@
 using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
@@ -50,8 +51,6 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Distances are capped at the reach plus one; this is the square of the cap at its largest.</summary>
         private const int FarD2 = (MaxReach + 1) * (MaxReach + 1);
 
-        private const uint NoiseSalt = 0x5C1A7E3Bu;
-
         internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in CaveConfig caves, uint seed, int2 chunk,
             int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             if (!terrain.HasCaves || caves.WaterSkin.y <= 0f || waterLevel < 1) return;
@@ -72,7 +71,7 @@ namespace Engine.Scripts.WorldGen.Density{
             // Water rows that can lie within the reach of a carved voxel.
             int wLo = math.max(0, cLo - reach), wHi = math.min(waterLevel - 1, cHi + reach);
             if (wLo > wHi) return;
-            if (!Ranges(terrain, wHi, ref b)) return;
+            if (!Ranges(terrain, wHi, ref b) && b.SeaCaveSegmentCount == 0) return;
             counters.Caves.SkinChunks++;
             RingCorners(programs, terrain, code, seed, chunk, reach, wLo, wHi, ref b, ref counters);
 
@@ -80,7 +79,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int e = math.min(cHi, s + SlabRows - 1);
                 int gLo = math.max(0, s - reach), gHi = math.min(H - 1, e + reach);
                 int rows = gHi - gLo + 1;
-                if (!WaterGrid(terrain, reach, gLo, rows, math.min(gHi, waterLevel - 1), ref b)) continue;
+                if (!WaterGrid(terrain, chunk, reach, gLo, rows, math.min(gHi, waterLevel - 1), ref b)) continue;
                 Distances(reach, rows, ref b);
                 Revert(caves, seed, chunk, reach, s, e, gLo, rows, ref b, ref counters);
             }
@@ -229,7 +228,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     The water grid of rows <paramref name="gLo" /> … gLo + rows − 1 over the chunk and the reach around it:
         ///     1 where a voxel at y ≤ <paramref name="wTop" /> is terrain water. Whether any voxel is.
         /// </summary>
-        private static bool WaterGrid(in DensityTerrainGraph terrain, int reach, int gLo, int rows, int wTop, ref DensityChunkBuffers b){
+        private static bool WaterGrid(in DensityTerrainGraph terrain, int2 chunk, int reach, int gLo, int rows, int wTop, ref DensityChunkBuffers b){
             byte* grid = b.SkinWater;
             for (int gx = -reach; gx < N + reach; gx++) UnsafeUtility.MemClear(grid + GridIndex(gx, -reach) * GridRows, (N + 2 * reach) * GridRows);
             if (wTop < gLo) return false;
@@ -295,6 +294,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
             }
 
+            // The sea caves' whole volume counts as water.
+            any |= SeaCavePass.MarkWater(ref b, chunk, reach, gLo, wTop, grid, GridSide, GridRows, MaxReach);
             return any;
         }
 
@@ -362,7 +363,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int3 c = p >> 3;
             float3 f = (new float3(p & (NoiseSpacing - 1)) + .5f) / NoiseSpacing;
             float3 t = f * f * (3f - 2f * f);
-            int sd = (int)(seed ^ NoiseSalt);
+            int sd = (int)(seed ^ HashSalts.WaterSkin);
             float v000 = Hash01(c, sd), v100 = Hash01(c + new int3(1, 0, 0), sd), v010 = Hash01(c + new int3(0, 1, 0), sd),
                 v110 = Hash01(c + new int3(1, 1, 0), sd), v001 = Hash01(c + new int3(0, 0, 1), sd), v101 = Hash01(c + new int3(1, 0, 1), sd),
                 v011 = Hash01(c + new int3(0, 1, 1), sd), v111 = Hash01(c + new int3(1, 1, 1), sd);
