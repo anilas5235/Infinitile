@@ -116,6 +116,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>[value][lz][lx] over the padded lattice: P1's values.</summary>
         public NativeArray<float> Lattice;
 
+        /// <summary>[lz][lx] over the padded lattice: P1's Δdown.</summary>
+        public NativeArray<float> DeltaDown;
+
         /// <summary>[x · 32 + z]: P1g's province, fault-region flag, border weights, fault side and distance (with the geology outputs).</summary>
         public NativeArray<byte> Province, FaultRegion;
 
@@ -143,6 +146,7 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             const int latticePoints = DensityLayout.LatticeSize * DensityLayout.LatticeSize;
             UnsafeUtility.MemCpy(Lattice.GetUnsafePtr(), b.Lattice, math.min(Lattice.Length, Terrain.Graph.LatticeValueCount * latticePoints) * sizeof(float));
+            if (DeltaDown.IsCreated) UnsafeUtility.MemCpy(DeltaDown.GetUnsafePtr(), b.DeltaDown, math.min(DeltaDown.Length, latticePoints) * sizeof(float));
             if (Terrain.Geology.IsCreated){
                 UnsafeUtility.MemCpy(Province.GetUnsafePtr(), b.Province, DensityLayout.Columns);
                 UnsafeUtility.MemCpy(FaultRegion.GetUnsafePtr(), b.FaultRegion, DensityLayout.Columns);
@@ -187,7 +191,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 for (int c = 0; c < DensityLayout.Columns; c++) Border[c] = border ? b.Border[c] : float.NaN;
             }
 
-            if (Passes >= DensityChunk.PassFill && WorldGen.Layout.HasBoxes && WorldGen.SurfaceRules.HasRules)
+            if (Passes >= DensityChunk.PassSurface && WorldGen.Layout.HasBoxes && WorldGen.SurfaceRules.HasRules)
                 for (int x = 0; x < DensityLayout.ChunkSize; x++)
                 for (int z = 0; z < DensityLayout.ChunkSize; z++){
                     int c = x * DensityLayout.ChunkSize + z;
@@ -207,8 +211,11 @@ namespace Engine.Scripts.Jobs.Chunk{
 
     /// <summary>The density generator's chunk as the jobs run it.</summary>
     internal static unsafe class DensityChunk{
-        /// <summary>Last pass to run: P1; P4's terrain; the biomes (P2); the blend (P3); the fill.</summary>
-        public const int PassP1 = 1, PassTerrain = 2, PassBiomes = 3, PassBlend = 4, PassFill = 5;
+        /// <summary>
+        ///     Last pass to run: P1; P4's terrain; the biomes (P2); the blend (P3); the surface fill with the cut (P5, no
+        ///     deep slate, strata, ores or bottom layer); the whole fill.
+        /// </summary>
+        public const int PassP1 = 1, PassTerrain = 2, PassBiomes = 3, PassBlend = 4, PassSurface = 5, PassFill = 6;
 
         /// <summary>
         ///     All passes for the chunk whose first column is <paramref name="origin" />, into <paramref name="voxels" />
@@ -244,6 +251,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
+            // The caves decide every carved voxel here (Solid 2, 3, 4, or 1 where sealed); the surface pass fills the
+            // uncut terrain and cuts them after its rules (§10.16).
+            UnsafeUtility.MemClear(b.CutCells, DensityLayout.CellColumns * DensityLayout.CellColumns);
             if (worldGen.Caves.Enabled){
                 CavePass.Run(programs, terrain, code, worldGen.Seed, origin, worldGen.Caves.LavaLevel, ref b, ref counters);
                 CanyonPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
@@ -261,12 +271,16 @@ namespace Engine.Scripts.Jobs.Chunk{
                     worldGen.MaterialTaps, ref b, ref counters);
             }
 
-            if (passes < PassFill) return ChunkHeight;
+            if (passes < PassSurface) return ChunkHeight;
             if (layout && worldGen.SurfaceRules.HasRules) SurfacePass.Run(worldGen.SurfaceRules, worldGen, origin, ref b, voxels, ref counters.Surface);
             else Fill(b.Solid, voxels, worldGen);
             int waterLevel = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
             int airFrom = 0;
             for (int c = 0; c < DensityLayout.Columns; c++) airFrom = math.max(airFrom, SurfacePass.AirFrom(b, c, waterLevel));
+            if (passes < PassFill){
+                if (biomes.IsCreated) WriteBiomes(b, biomes, layout);
+                return airFrom;
+            }
 
             // P6 (§10.5): the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
             // so carved voxels stay open. Nothing above the chunk's highest non-air layer. The ores and deep rock need

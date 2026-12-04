@@ -152,6 +152,12 @@ namespace Engine.Scripts.WorldGen.Density{
         public byte* CarvedBlocks;
 
         /// <summary>
+        ///     [cell column]: 1 where any pass carved a voxel (air, lava, later water or seal rock), so the surface pass's
+        ///     cut (<see cref="SurfacePass" />) visits only those columns. Cleared by <see cref="DensityChunk" /> before the caves.
+        /// </summary>
+        public byte* CutCells;
+
+        /// <summary>
         ///     The aquifer (<see cref="AquiferPass" />): its cell table (centre and kind, level, barrier noise), the substance
         ///     masks of the blocks around the chunk with their done flags, and the halo's open blocks, done flags, terrain
         ///     masks and corners.
@@ -254,6 +260,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Watched = Floats((DensityTerrainGraph.MaxTerms + 2) * GraphLimits.MaxLanes, allocator),
                 CaveLanes = Ints(GraphLimits.MaxLanes, allocator),
                 CarvedBlocks = (byte*)UnsafeUtility.Malloc(cellColumns * DensityLayout.BlocksPerColumn, 64, allocator),
+                CutCells = (byte*)UnsafeUtility.Malloc(cellColumns, 64, allocator),
                 AquiferCells = (int4*)UnsafeUtility.Malloc(AquiferPass.TableCells * sizeof(int4), 64, allocator),
                 AquiferLevels = Ints(AquiferPass.TableCells, allocator),
                 AquiferCaps = Ints(AquiferPass.RegionXZ * AquiferPass.RegionXZ, allocator),
@@ -336,6 +343,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(Watched, _allocator);
             UnsafeUtility.Free(CaveLanes, _allocator);
             UnsafeUtility.Free(CarvedBlocks, _allocator);
+            UnsafeUtility.Free(CutCells, _allocator);
             UnsafeUtility.Free(AquiferCells, _allocator);
             UnsafeUtility.Free(AquiferLevels, _allocator);
             UnsafeUtility.Free(AquiferCaps, _allocator);

@@ -87,13 +87,14 @@ namespace Engine.Scripts.WorldGen.Density{
                             int top = b.Heightmap[c];
                             if (roof > 0 && top < waterLevel && y > top - roof) continue;
                             counters.Caves.CanyonVoxels++;
+                            int cell = (z >> 2) * DensityLayout.CellColumns + (x >> 2);
+                            b.CutCells[cell] = 1;
                             if (y <= lavaLevel){
                                 column[y] = 3;
                                 continue;
                             }
 
                             column[y] = 2;
-                            int cell = (z >> 2) * DensityLayout.CellColumns + (x >> 2);
                             b.CarvedBlocks[cell * Blocks + y / DensityLayout.BlockHeight] = 1;
                         }
                     }

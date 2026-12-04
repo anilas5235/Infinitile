@@ -21,6 +21,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         public long AquiferBlocks, AquiferMaskBlocks, AquiferUniformBlocks, AquiferVoxelBlocks, HaloBlocks, HaloCorners, AquiferSeaCells, AquiferQuietBlocks;
 
+        /// <summary>Block columns of the aquifer region whose band the lake cap lowered (<see cref="AquiferPass" />).</summary>
+        public long LakeCapColumns;
+
         /// <summary>
         ///     Carved voxels the aquifer made water and lava, barrier rock, kept dry beside terrain air, lava
         ///     made rock beside water, and the seal's rock.
@@ -46,6 +49,7 @@ namespace Engine.Scripts.WorldGen.Density{
             HaloCorners += o.HaloCorners;
             AquiferSeaCells += o.AquiferSeaCells;
             AquiferQuietBlocks += o.AquiferQuietBlocks;
+            LakeCapColumns += o.LakeCapColumns;
             FloodedVoxels += o.FloodedVoxels;
             AquiferLavaVoxels += o.AquiferLavaVoxels;
             BarrierVoxels += o.BarrierVoxels;
@@ -59,7 +63,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public override string ToString(){
             return $"caves: blocks {Blocks} → {BlocksAfterBounds} → {BlocksEvaluated} evaluated, corners {Corners} (terrain {TerrainCorners}), carved {CarvedVoxels} (lava {LavaVoxels}); " +
                    $"aquifer: blocks {AquiferBlocks} (quiet {AquiferQuietBlocks}), substance blocks {AquiferMaskBlocks} (uniform {AquiferUniformBlocks}, " +
-                   $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners, sea cells {AquiferSeaCells}; water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
+                   $"per voxel {AquiferVoxelBlocks}), halo {HaloBlocks} blocks {HaloCorners} corners, sea cells {AquiferSeaCells}, lake caps {LakeCapColumns};water {FloodedVoxels}, lava {AquiferLavaVoxels}, " +
                    $"barrier {BarrierVoxels}, dried {DriedVoxels}, lava sealed {LavaSealedVoxels}, sealed {SealedVoxels}; canyons {CanyonStarts} carved {CanyonVoxels}";
         }
     }
@@ -464,6 +468,7 @@ namespace Engine.Scripts.WorldGen.Density{
                         if (y <= FloorY || column[y] != 1 || cave[ly * 16 + vz * 4 + vx] > 0f) continue;
                         bool lava = y <= lavaLevel;
                         column[y] = lava ? (byte)3 : (byte)2;
+                        b.CutCells[cell] = 1;
                         if (lava) counters.Caves.LavaVoxels++;
                         else{
                             counters.Caves.CarvedVoxels++;

@@ -54,10 +54,13 @@ namespace Engine.Tests.EditMode{
             return (x * Size + z) * Height + y;
         }
 
-        /// <summary>Two chunks per class of the benchmark fixture and the hall chunks of the cave tests, as block origins.</summary>
+        /// <summary>The Desert lake over a canyon (seed 1337): the lake and the canyon under and beside it.</summary>
+        private static readonly int2[] LakeChunks ={ new(1504, -768), new(1536, -768) };
+
+        /// <summary>Two chunks per class of the benchmark fixture, the hall chunks of the cave tests and the lake chunks, as block origins.</summary>
         private static IEnumerable<int2> TestChunks(){
             return DensityFixture.Classes.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size)
-                .Concat(new[]{ new int2(-128, -128), new int2(-160, -64), new int2(-320, 0) });
+                .Concat(new[]{ new int2(-128, -128), new int2(-160, -64), new int2(-320, 0) }).Concat(LakeChunks);
         }
 
         /// <summary>The shipped settings, or a copy whose aquifers flood every cell that is not dry (threshold −1).</summary>
@@ -215,6 +218,33 @@ namespace Engine.Tests.EditMode{
                 return cell;
             }
 
+            /// <summary>
+            ///     The lowest y of the band under the surface of the block column at (x0, z0): from its lowest preliminary
+            ///     surface corner, or, when one of its 16 columns is terrain water at the sea level and the column is not a
+            ///     corner of the region, from its lowest corner of preliminary − Δdown (the lake cap).
+            /// </summary>
+            public int Cap(int x0, int z0){
+                int li = DensityLayout.ChunkLatticeOffset + x0 / 4, lj = DensityLayout.ChunkLatticeOffset + z0 / 4;
+                float lowest = math.min(math.min(_plain.LatticeAt(_surface, li, lj), _plain.LatticeAt(_surface, li + 1, lj)),
+                    math.min(_plain.LatticeAt(_surface, li, lj + 1), _plain.LatticeAt(_surface, li + 1, lj + 1)));
+                if (float.IsNaN(lowest)) return int.MaxValue;
+                int cap = (int)math.floor(lowest) - _c.AquiferSurfaceDepth;
+                bool outX = x0 < 0 || x0 >= Size, outZ = z0 < 0 || z0 >= Size;
+                if (outX && outZ || _water < 1) return cap;
+                float bound = math.min(math.min(Bound(li, lj), Bound(li + 1, lj)), math.min(Bound(li, lj + 1), Bound(li + 1, lj + 1)));
+                int lake = (int)math.floor(bound) - _c.AquiferSurfaceDepth;
+                if (lake >= cap) return cap;
+                for (int vx = 0; vx < 4; vx++)
+                for (int vz = 0; vz < 4; vz++)
+                    if (Open(new int3(x0 + vx, _water - 1, z0 + vz)))
+                        return lake;
+                return cap;
+            }
+
+            private float Bound(int li, int lj){
+                return _plain.LatticeAt(_surface, li, lj) - _plain.DeltaDownAt(li, lj);
+            }
+
             private static byte Sub(in Cell c, int y){
                 return c.Kind != 0 && y < c.Level ? (byte)c.Kind : (byte)0;
             }
@@ -237,15 +267,10 @@ namespace Engine.Tests.EditMode{
                 }
 
                 // The band under the surface: only the sea level counts.
-                if (_c.AquiferSurfaceDepth > 0){
-                    int li = DensityLayout.ChunkLatticeOffset + x0 / 4, lj = DensityLayout.ChunkLatticeOffset + z0 / 4;
-                    float lowest = math.min(math.min(_plain.LatticeAt(_surface, li, lj), _plain.LatticeAt(_surface, li + 1, lj)),
-                        math.min(_plain.LatticeAt(_surface, li, lj + 1), _plain.LatticeAt(_surface, li + 1, lj + 1)));
-                    if (!float.IsNaN(lowest) && y >= (int)math.floor(lowest) - _c.AquiferSurfaceDepth){
-                        byte band = y < _water ? (byte)1 : (byte)0;
-                        _substance[p] = band;
-                        return band;
-                    }
+                if (_c.AquiferSurfaceDepth > 0 && y >= Cap(x0, z0)){
+                    byte band = y < _water ? (byte)1 : (byte)0;
+                    _substance[p] = band;
+                    return band;
                 }
 
                 List<Cell> cells = entry.Cells;
@@ -407,6 +432,44 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     Under a block column that holds terrain water at the sea level (a lake, a river, the sea), no carved voxel
+        ///     between its band's lowest y (the lake cap of <see cref="Reference.Cap" />) and the sea level stays air: caves
+        ///     and canyons there flood instead of leaving the water on a thin roof. The Desert lake chunks hold such voxels.
+        /// </summary>
+        [Test]
+        public void Aquifer_FloodsUnderLakes(){
+            WorldGenConfig on = Config(false), off = Config(false, false);
+            int water = math.clamp(_worldGen.WaterLevel, 0, Height), lavaLevel = _worldGen.Caves.LavaLevel;
+            long carved = 0, flooded = 0, lakeCarved = 0;
+            List<string> failures = new();
+            foreach (int2 origin in TestChunks()){
+                using DensityProbeResult plain = Probe(off, origin);
+                using DensityProbeResult c = Probe(on, origin);
+                Reference r = new(_graph, on, origin, plain, null);
+                for (int bx = 0; bx < Size / 4; bx++)
+                for (int bz = 0; bz < Size / 4; bz++){
+                    bool holds = false;
+                    for (int v = 0; v < 16 && !holds; v++) holds = plain.Solid[Index(4 * bx + (v & 3), water - 1, 4 * bz + (v >> 2))] == 0;
+                    if (!holds) continue;
+                    int cap = r.Cap(4 * bx, 4 * bz);
+                    for (int v = 0; v < 16; v++)
+                    for (int y = math.max(cap, lavaLevel + 1); y < water; y++){
+                        int x = 4 * bx + (v & 3), z = 4 * bz + (v >> 2), i = Index(x, y, z);
+                        if (plain.Solid[i] != 2) continue;
+                        carved++;
+                        if (LakeChunks.Contains(origin)) lakeCarved++;
+                        if (c.Solid[i] == CavePass.Flooded) flooded++;
+                        if (c.Solid[i] == 2) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): carved air under water at the sea level (band from y {cap})");
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{carved} carved voxels under water columns, {flooded} flooded, {lakeCarved} in the lake chunks");
+            Assert.IsEmpty(failures, $"{failures.Count} dry voxels:\n" + string.Join("\n", failures.Take(10)));
+            Assert.Greater(lakeCarved, 0, $"the canyon under the Desert lake lies in the band ({carved} carved, {flooded} flooded)");
+        }
+
         #endregion
 
         #region Across the seam
@@ -423,11 +486,12 @@ namespace Engine.Tests.EditMode{
             long cells = 0, voxels = 0, fluid = 0;
             foreach (int2 origin in TestChunks()){
                 using DensityProbeResult a = Probe(off, origin);
-                Reference ra = new(_graph, on, origin, a, null);
                 foreach (bool alongX in new[]{ true, false }){
                     int2 step = alongX ? new int2(Size, 0) : new int2(0, Size);
                     using DensityProbeResult b = Probe(off, origin + step);
-                    Reference rb = new(_graph, on, origin + step, b, null);
+                    // Each side reads the other's terrain for the lake cap of the block columns across the seam.
+                    Reference ra = new(_graph, on, origin, a, alongX ? new[]{ null, b, null, null } : new[]{ null, null, null, b });
+                    Reference rb = new(_graph, on, origin + step, b, alongX ? new[]{ a, null, null, null } : new[]{ null, null, a, null });
                     // The world cells both tables hold: the two cell columns next to the seam.
                     int i0 = (origin.x >> 4) + (alongX ? 1 : -1), k0 = (origin.y >> 4) + (alongX ? -1 : 1);
                     for (int j = AquiferPass.MinJ; j < AquiferPass.MinJ + AquiferPass.TableLayers; j++)
