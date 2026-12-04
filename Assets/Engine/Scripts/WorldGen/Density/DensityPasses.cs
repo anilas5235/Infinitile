@@ -168,6 +168,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>Per block column of the aquifer region: the lowest y of the band under the surface where only the sea level counts.</summary>
         public int* AquiferCaps;
+
+        /// <summary>Per block column of the aquifer region: 1 where its band holds sea-level water (terrain water at the sea level above it), else 0.</summary>
+        public byte* AquiferWet;
         public float* AquiferBarrierNoise;
         public ulong* AquiferMasks;
         public byte* AquiferBlockDone;
@@ -264,6 +267,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 AquiferCells = (int4*)UnsafeUtility.Malloc(AquiferPass.TableCells * sizeof(int4), 64, allocator),
                 AquiferLevels = Ints(AquiferPass.TableCells, allocator),
                 AquiferCaps = Ints(AquiferPass.RegionXZ * AquiferPass.RegionXZ, allocator),
+                AquiferWet = (byte*)UnsafeUtility.Malloc(AquiferPass.RegionXZ * AquiferPass.RegionXZ, 64, allocator),
                 AquiferBarrierNoise = Floats(AquiferPass.TableCells, allocator),
                 AquiferMasks = (ulong*)UnsafeUtility.Malloc(AquiferPass.RegionBlocks * AquiferPass.MaskWords * sizeof(ulong), 64, allocator),
                 AquiferBlockDone = (byte*)UnsafeUtility.Malloc(AquiferPass.RegionBlocks, 64, allocator),
@@ -347,6 +351,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(AquiferCells, _allocator);
             UnsafeUtility.Free(AquiferLevels, _allocator);
             UnsafeUtility.Free(AquiferCaps, _allocator);
+            UnsafeUtility.Free(AquiferWet, _allocator);
             UnsafeUtility.Free(AquiferBarrierNoise, _allocator);
             UnsafeUtility.Free(AquiferMasks, _allocator);
             UnsafeUtility.Free(AquiferBlockDone, _allocator);

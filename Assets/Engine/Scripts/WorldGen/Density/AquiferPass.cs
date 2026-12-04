@@ -42,11 +42,12 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         </item>
     ///         <item>
     ///             Within <see cref="CaveConfig.AquiferSurfaceDepth" /> under the surface (the lowest preliminary surface at
-    ///             the corners of the voxel's 4 × 4 block column) only the sea level counts: water below it, air above, no
-    ///             barrier. So own levels never show near the land surface, and caves and canyons that cut a river or a
-    ///             shore fill to the sea level as the river does. Under a block column that holds water at the sea level
-    ///             the band reaches down from the terrain's lower bound instead (<see cref="LakeCaps{TPrograms}" />), so a
-    ///             canyon under a lake floods rather than leaving the lake on a thin roof.
+    ///             the corners of the voxel's 4 × 4 block column) no own level and no barrier counts. Under a block column
+    ///             that holds water at the sea level (a lake, a river, the sea) the band holds water below the sea level and
+    ///             reaches down from the terrain's lower bound (<see cref="LakeCaps{TPrograms}" />), so caves and canyons
+    ///             that cut a river or a shore fill to the sea level as the river does, and a canyon under a lake floods
+    ///             rather than leaving the lake on a thin roof. Under every other column the band is dry: no sea-level
+    ///             water sheet ends in mid-air at the band's lowest y.
     ///         </item>
     ///         <item>
     ///             A carved voxel takes it: a barrier is rock; a fluid stays out of a voxel beside or over terrain air above
@@ -484,17 +485,19 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     The substance of every lane of block (bx, by, bz) (chunk-relative, bx and bz in −1 … 8) into
         ///     <paramref name="m" />: water, lava and barrier lanes. A pure function of the block's world position and the
-        ///     terrain class at the sea level (the lake cap, <see cref="LakeCaps{TPrograms}" />). The layers in the band
-        ///     under the surface take the sea level only.
+        ///     terrain class at the sea level (the wet band and the lake cap, <see cref="LakeCaps{TPrograms}" />). The layers
+        ///     in the band under the surface take the sea level only (wet) or stay air (dry).
         /// </summary>
         public static void Block(int bx, int by, int bz, int2 chunk, uint seed, int waterLevel, ulong* m, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters){
             counters.Caves.AquiferMaskBlocks++;
             int x0 = 4 * bx, y0 = 8 * by, z0 = 4 * bz;
-            int cap = b.AquiferCaps[(bz + 1) * RegionXZ + bx + 1];
+            int r = (bz + 1) * RegionXZ + bx + 1, cap = b.AquiferCaps[r];
+            // The band holds sea-level water only under terrain water at the sea level; elsewhere it is dry.
+            int band = b.AquiferWet[r] != 0 ? waterLevel : 0;
             if (y0 >= cap){
                 for (int w = 0; w < MaskWords; w++) m[w] = 0;
-                SeaBand(m, y0, cap, waterLevel);
+                SeaBand(m, y0, cap, band);
                 return;
             }
 
@@ -524,7 +527,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (uniform){
                 counters.Caves.AquiferUniformBlocks++;
                 for (int ly = 0; ly < fills[0]; ly++) FillLayer(m, ly, kinds[0]);
-                SeaBand(m, y0, cap, waterLevel);
+                SeaBand(m, y0, cap, band);
                 return;
             }
 
@@ -604,18 +607,21 @@ namespace Engine.Scripts.WorldGen.Density{
                 else if (s == Lava) m[2 + w] |= bit;
             }
 
-            SeaBand(m, y0, cap, waterLevel);
+            SeaBand(m, y0, cap, band);
         }
 
-        /// <summary>The layers of the block from y <paramref name="cap" /> up take the sea level only: water below it, air above.</summary>
-        private static void SeaBand(ulong* m, int y0, int cap, int waterLevel){
+        /// <summary>
+        ///     The layers of the block from y <paramref name="cap" /> up take <paramref name="level" /> only: water below it,
+        ///     air above (all air for level 0).
+        /// </summary>
+        private static void SeaBand(ulong* m, int y0, int cap, int level){
             for (int ly = math.max(0, cap - y0); ly < 8; ly++){
                 int w = ly >> 2;
                 ulong layer = 0xFFFFul << ((ly & 3) * 16);
                 m[w] &= ~layer;
                 m[2 + w] &= ~layer;
                 m[4 + w] &= ~layer;
-                if (y0 + ly < waterLevel) m[w] |= layer;
+                if (y0 + ly < level) m[w] |= layer;
             }
         }
 
@@ -786,18 +792,20 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
 
                 b.AquiferCaps[(bz + 1) * RegionXZ + bx + 1] = cap;
+                b.AquiferWet[(bz + 1) * RegionXZ + bx + 1] = 0;
             }
         }
 
         /// <summary>
-        ///     The lake cap: a block column of the region that holds water at the sea level (any of its 16 voxel columns is
-        ///     terrain water, <see cref="DensityChunkBuffers.Solid" /> 0, at y = water level − 1) takes its band from the
+        ///     The wet band and the lake cap: a block column of the region that holds water at the sea level (any of its 16
+        ///     voxel columns is terrain water, <see cref="DensityChunkBuffers.Solid" /> 0, at y = water level − 1) is wet
+        ///     (<see cref="DensityChunkBuffers.AquiferWet" />: its band holds sea-level water) and takes its band from the
         ///     lattice's lower bound of the terrain, floor(min over its 4 corners of (preliminary − Δdown)) − depth, where
         ///     that lies lower. The real floor never lies below that bound, so a cave or canyon under a lake, river or the sea
         ///     fills with water to the sea level at least <paramref name="depth" /> under the floor. Inside the chunk the
         ///     class is read from <see cref="DensityChunkBuffers.Solid" />, in the ring from the halo, whose class equals
         ///     the owning chunk's bit for bit, so the chunks on both sides of a border find the same cap. The region's
-        ///     corner block columns are never read by the seal and keep their cap.
+        ///     corner block columns are never read by the seal; they keep their cap and stay dry.
         /// </summary>
         private static void LakeCaps<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, int depth, ref Context ctx,
             ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
@@ -818,13 +826,13 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (math.isnan(lowest)) continue;
                 int r = (bz + 1) * RegionXZ + bx + 1;
                 int lake = (int)math.floor(lowest) - depth;
-                if (lake >= b.AquiferCaps[r]) continue;
                 bool water = false;
                 for (int vx = 0; vx < 4 && !water; vx++)
                 for (int vz = 0; vz < 4 && !water; vz++)
                     water = Open(programs, terrain, code, ref ctx, new int3(4 * bx + vx, y, 4 * bz + vz), ref b, ref counters);
                 if (!water) continue;
-                b.AquiferCaps[r] = lake;
+                b.AquiferWet[r] = 1;
+                b.AquiferCaps[r] = math.min(b.AquiferCaps[r], lake);
                 counters.Caves.LakeCapColumns++;
             }
         }

@@ -220,8 +220,8 @@ namespace Engine.Tests.EditMode{
 
             /// <summary>
             ///     The lowest y of the band under the surface of the block column at (x0, z0): from its lowest preliminary
-            ///     surface corner, or, when one of its 16 columns is terrain water at the sea level and the column is not a
-            ///     corner of the region, from its lowest corner of preliminary − Δdown (the lake cap).
+            ///     surface corner, or, when the column is wet (<see cref="Wet" />), from the lower of that and its lowest
+            ///     corner of preliminary − Δdown (the lake cap).
             /// </summary>
             public int Cap(int x0, int z0){
                 int li = DensityLayout.ChunkLatticeOffset + x0 / 4, lj = DensityLayout.ChunkLatticeOffset + z0 / 4;
@@ -229,16 +229,23 @@ namespace Engine.Tests.EditMode{
                     math.min(_plain.LatticeAt(_surface, li, lj + 1), _plain.LatticeAt(_surface, li + 1, lj + 1)));
                 if (float.IsNaN(lowest)) return int.MaxValue;
                 int cap = (int)math.floor(lowest) - _c.AquiferSurfaceDepth;
-                bool outX = x0 < 0 || x0 >= Size, outZ = z0 < 0 || z0 >= Size;
-                if (outX && outZ || _water < 1) return cap;
+                if (!Wet(x0, z0)) return cap;
                 float bound = math.min(math.min(Bound(li, lj), Bound(li + 1, lj)), math.min(Bound(li, lj + 1), Bound(li + 1, lj + 1)));
-                int lake = (int)math.floor(bound) - _c.AquiferSurfaceDepth;
-                if (lake >= cap) return cap;
+                return math.min(cap, (int)math.floor(bound) - _c.AquiferSurfaceDepth);
+            }
+
+            /// <summary>
+            ///     Whether the band of the block column at (x0, z0) holds sea-level water: one of its 16 columns is terrain
+            ///     water at the sea level and the column is not a corner of the region. Every other band is dry.
+            /// </summary>
+            public bool Wet(int x0, int z0){
+                bool outX = x0 < 0 || x0 >= Size, outZ = z0 < 0 || z0 >= Size;
+                if (outX && outZ || _water < 1) return false;
                 for (int vx = 0; vx < 4; vx++)
                 for (int vz = 0; vz < 4; vz++)
                     if (Open(new int3(x0 + vx, _water - 1, z0 + vz)))
-                        return lake;
-                return cap;
+                        return true;
+                return false;
             }
 
             private float Bound(int li, int lj){
@@ -266,9 +273,9 @@ namespace Engine.Tests.EditMode{
                     _blocks[block] = entry;
                 }
 
-                // The band under the surface: only the sea level counts.
+                // The band under the surface: only the sea level counts, and only under terrain water at the sea level.
                 if (_c.AquiferSurfaceDepth > 0 && y >= Cap(x0, z0)){
-                    byte band = y < _water ? (byte)1 : (byte)0;
+                    byte band = y < _water && Wet(x0, z0) ? (byte)1 : (byte)0;
                     _substance[p] = band;
                     return band;
                 }
@@ -468,6 +475,42 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{carved} carved voxels under water columns, {flooded} flooded, {lakeCarved} in the lake chunks");
             Assert.IsEmpty(failures, $"{failures.Count} dry voxels:\n" + string.Join("\n", failures.Take(10)));
             Assert.Greater(lakeCarved, 0, $"the canyon under the Desert lake lies in the band ({carved} carved, {flooded} flooded)");
+        }
+
+        /// <summary>
+        ///     Under a block column without terrain water at the sea level the band is dry: no carved voxel between its
+        ///     lowest y and the sea level holds water, so no sea-level sheet hangs in a canyon on land. The 3 × 3 chunks
+        ///     around the Forest canyon at (203, 126, 60) hold such voxels.
+        /// </summary>
+        [Test]
+        public void Aquifer_DryBandOnLand(){
+            WorldGenConfig on = Config(false), off = Config(false, false);
+            int water = math.clamp(_worldGen.WaterLevel, 0, Height), lavaLevel = _worldGen.Caves.LavaLevel;
+            long band = 0;
+            List<string> failures = new();
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++){
+                int2 origin = new(192 + Size * dx, 32 + Size * dz);
+                using DensityProbeResult plain = Probe(off, origin);
+                using DensityProbeResult c = Probe(on, origin);
+                Reference r = new(_graph, on, origin, plain, null);
+                for (int bx = 0; bx < Size / 4; bx++)
+                for (int bz = 0; bz < Size / 4; bz++){
+                    if (r.Wet(4 * bx, 4 * bz)) continue;
+                    int cap = r.Cap(4 * bx, 4 * bz);
+                    for (int v = 0; v < 16; v++)
+                    for (int y = math.max(cap, lavaLevel + 1); y < water; y++){
+                        int x = 4 * bx + (v & 3), z = 4 * bz + (v >> 2), i = Index(x, y, z);
+                        if (plain.Solid[i] != 2) continue;
+                        band++;
+                        if (c.Solid[i] == CavePass.Flooded) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): water in a dry band (band from y {cap})");
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{band} carved voxels in dry bands below the sea level");
+            Assert.IsEmpty(failures, $"{failures.Count} wet voxels:\n" + string.Join("\n", failures.Take(10)));
+            Assert.Greater(band, 0, "the Forest canyon cuts a dry band below the sea level");
         }
 
         #endregion
