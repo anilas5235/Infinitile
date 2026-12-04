@@ -88,9 +88,10 @@ namespace Engine.Tests.EditMode{
             _testRibbons.Dispose();
         }
 
-        /// <summary>The shipped strata with or without the G4 bodies, and with the test ribbon or none.</summary>
+        /// <summary>The shipped strata with or without the G4 bodies, and with the test ribbon or none; without the petrified logs (P6d, a pass of their own).</summary>
         private StrataConfig StrataWith(bool bodies, bool ribbons){
             StrataConfig s = _worldGen.Strata;
+            s.Logs = default;
             if (!bodies) s.Bodies = _noBodies;
             s.Ribbons = ribbons ? _testRibbons.Ribbons : _noRibbons;
             return s;
@@ -306,8 +307,7 @@ namespace Engine.Tests.EditMode{
         ///     DEC-367: in the ore-free biomes (the Badlands and the Desert) the voxels from OreFreeDepth under the lowest top
         ///     of a column and its in-chunk neighbours up to its top are the same as in the world without ores, large veins
         ///     and geodes; deeper down the ores still come (the biomes keep their ores, DEC-343), but only in host rock, so
-        ///     the Desert's sand stays clean however deep it lies (DEC-368). The small finds of OreFreeKeep (petrified wood)
-        ///     may lie from OreFreeKeepBelow under the top, in their own host (DEC-403).
+        ///     the Desert's sand stays clean however deep it lies (DEC-368).
         /// </summary>
         [TestCase("Badlands")]
         [TestCase("Desert")]
@@ -318,9 +318,8 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(s.OreFreeBiomes.Contains(BiomeId(biome)), $"{biome} is ore-free at the surface");
             CaveConfig caves = _worldGen.Caves;
             WorldGenConfig noOres = OnlyDeepSlate(true);
-            long kept = 0, oresBelow = 0, finds = 0;
+            long kept = 0, oresBelow = 0;
             List<string> failures = new();
-            HashSet<ushort> keep = new(s.OreFreeKeep.ToArray());
             try{
                 foreach (int2 origin in ChunksOf(biome)){
                     using DensityProbeResult plain = DensityProbe.Run(_graph, noOres, origin);
@@ -340,11 +339,6 @@ namespace Engine.Tests.EditMode{
                         int lo = math.max(0, low - s.OreFreeDepth), column = c * Height;
                         for (int y = lo; y <= top && failures.Count < 20; y++){
                             kept++;
-                            if (keep.Contains(full.Voxels[column + y]) && y <= top - Strata.OreFreeKeepBelow){
-                                finds++;
-                                continue;
-                            }
-
                             if (plain.Voxels[column + y] != full.Voxels[column + y])
                                 failures.Add($"chunk {origin} ({x}, {z}) y {y} (top {top}, lowest {low}): {_ids.Name(plain.Voxels[column + y])} -> {_ids.Name(full.Voxels[column + y])}");
                         }
@@ -353,11 +347,6 @@ namespace Engine.Tests.EditMode{
                             ushort before = plain.Voxels[column + y];
                             if (before == full.Voxels[column + y]) continue;
                             oresBelow++;
-                            if (keep.Contains(full.Voxels[column + y])){
-                                finds++;
-                                continue;
-                            }
-
                             if (!(before < caves.HostClass.Length && caves.HostClass[before] != 0) && failures.Count < 20)
                                 failures.Add($"chunk {origin} ({x}, {z}) y {y}: no host rock {_ids.Name(before)} -> {_ids.Name(full.Voxels[column + y])}");
                         }
@@ -368,7 +357,7 @@ namespace Engine.Tests.EditMode{
                 noOres.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"{biome}: {kept} voxels near the surface kept, {oresBelow} voxels below changed by ores, veins and geodes, {finds} small finds");
+            TestContext.WriteLine($"{biome}: {kept} voxels near the surface kept, {oresBelow} voxels below changed by ores, veins and geodes");
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(kept, 0, $"no ore-free columns in the {biome} chunks");
             Assert.Greater(oresBelow, 0, $"{biome} lost its ores below the surface");
@@ -598,6 +587,69 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The petrified logs (§10.10, P6d): in 5 × 5 chunks around the Badlands spots nearest to three starts, the log
+        ///     voxels lie in straight runs along x or z (no voxel has log neighbours along both), no run is longer than two
+        ///     logs end to end, some logs are buried at least two under the top and some lie on the ground.
+        /// </summary>
+        [Test]
+        public void PetrifiedLogs_LieStraightInTheRockAndOnTheGround(){
+            const int R = 5, Span = R * Size;
+            ushort log = VoxelNamed("PetrifiedWood"), water = VoxelNamed("Water");
+            byte badlands = BiomeId("Badlands");
+            LogDef d = _worldGen.Strata.Logs;
+            Assert.IsTrue(d.Any, "the shipped settings have petrified logs");
+            int voxels = 0, buried = 0, onGround = 0, exposed = 0;
+            List<string> failures = new(), spots = new(), cuts = new();
+            HashSet<int2> seen = new();
+            foreach (int2 from in new[]{ int2.zero, new int2(8000, 0), new int2(0, 8000) }){
+                if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, badlands, out int2 at, out _, out _)) continue;
+                int2 o = (int2)math.floor((float2)at / Size) * Size - R / 2 * Size;
+                if (!seen.Add(o)) continue;
+                for (int i = 0; i < R; i++)
+                for (int j = 0; j < R; j++){
+                    using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        int c = x * Size + z, top = OpenTop(r, c, water);
+                        for (int y = 1; y < Height - 1; y++){
+                            if (r.Voxels[c * Height + y] != log) continue;
+                            voxels++;
+                            bool xs = (x > 0 && r.Voxels[(c - Size) * Height + y] == log) || (x < Size - 1 && r.Voxels[(c + Size) * Height + y] == log);
+                            bool zs = (z > 0 && r.Voxels[(c - 1) * Height + y] == log) || (z < Size - 1 && r.Voxels[(c + 1) * Height + y] == log);
+                            string where = $"chunk {r.Origin} ({x}, {z}) y {y}";
+                            if (xs && zs && failures.Count < 20) failures.Add(where + ": log neighbours along x and z");
+                            int run = 1;
+                            if (xs)
+                                for (int k = x + 1; k < Size && r.Voxels[(k * Size + z) * Height + y] == log; k++) run++;
+                            else if (zs)
+                                for (int k = z + 1; k < Size && r.Voxels[(x * Size + k) * Height + y] == log; k++) run++;
+                            if (run > 2 * d.LengthMax && failures.Count < 20) failures.Add(where + $": a run of {run} logs");
+                            if (y == top && r.Voxels[c * Height + y + 1] == 0){
+                                onGround++;
+                                if (spots.Count < 4) spots.Add($"({r.Origin.x + x}, {y}, {r.Origin.y + z})");
+                            }
+                            else if (top >= 0 && y <= top - 2){
+                                buried++;
+                                bool open = (x > 0 && r.Voxels[(c - Size) * Height + y] == 0) || (x < Size - 1 && r.Voxels[(c + Size) * Height + y] == 0) ||
+                                            (z > 0 && r.Voxels[(c - 1) * Height + y] == 0) || (z < Size - 1 && r.Voxels[(c + 1) * Height + y] == 0);
+                                if (open){
+                                    exposed++;
+                                    if (cuts.Count < 4) cuts.Add($"({r.Origin.x + x}, {y}, {r.Origin.y + z})");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"petrified logs: {voxels} voxels in {seen.Count} windows of {R} × {R} chunks, {buried} buried ({exposed} open to the air on a slope or cliff), {onGround} on the ground; " +
+                                  $"on the ground at {string.Join(" ", spots)}; in a slope at {string.Join(" ", cuts)}");
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(buried, 0, "no buried logs");
+            Assert.Greater(onGround, 0, "no logs on the ground");
+        }
+
+        /// <summary>
         ///     AD-70, AD-87: per ore, the ore voxels stay within ±10 % of the same world without strata (no shipped row names
         ///     PreferHosts), on two chunks per fixture class; ores with fewer than 200 voxels there are only printed. The ores
         ///     added on top in strata voxels (an ore rule hosted by a strata rule's voxel, or a strata rule that writes an ore,
@@ -756,6 +808,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreNotEqual(0, body.Voxel, $"no body on {feature}");
             HashSet<ushort> rock = RockLike();
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(true);
+            with.Strata.Logs = default;
             without.Strata = StrataWith(false, true);
             List<string> failures = new();
             int bodyVoxels = 0, haloVoxels = 0;

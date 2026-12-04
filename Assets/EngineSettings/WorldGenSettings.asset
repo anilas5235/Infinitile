@@ -818,81 +818,6 @@ MonoBehaviour:
       Distribution: 0
       AirExposureDiscard: 0
       Biomes: []
-    - Ore: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
-      Host: {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
-      MinY: 72
-      MaxY: 383
-      VeinsPerCell: 0.1
-      VeinSize:
-        Min: 12
-        Max: 12
-      Shape: 1
-      Hosts: 0
-      DeepOre: {fileID: 0}
-      Distribution: 0
-      AirExposureDiscard: 0
-      Biomes:
-      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
-    - Ore: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
-      Host: {fileID: 11400000, guid: 62834a213b1cf57d27e9a27a0c902a29, type: 2}
-      MinY: 72
-      MaxY: 383
-      VeinsPerCell: 0.1
-      VeinSize:
-        Min: 12
-        Max: 12
-      Shape: 1
-      Hosts: 0
-      DeepOre: {fileID: 0}
-      Distribution: 0
-      AirExposureDiscard: 0
-      Biomes:
-      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
-    - Ore: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
-      Host: {fileID: 11400000, guid: 4fcceb7dbd423749516542b36c0a015d, type: 2}
-      MinY: 72
-      MaxY: 383
-      VeinsPerCell: 0.1
-      VeinSize:
-        Min: 12
-        Max: 12
-      Shape: 1
-      Hosts: 0
-      DeepOre: {fileID: 0}
-      Distribution: 0
-      AirExposureDiscard: 0
-      Biomes:
-      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
-    - Ore: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
-      Host: {fileID: 11400000, guid: d47e3da2e55678e694c98341f4038760, type: 2}
-      MinY: 72
-      MaxY: 383
-      VeinsPerCell: 0.1
-      VeinSize:
-        Min: 12
-        Max: 12
-      Shape: 1
-      Hosts: 0
-      DeepOre: {fileID: 0}
-      Distribution: 0
-      AirExposureDiscard: 0
-      Biomes:
-      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
-    - Ore: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
-      Host: {fileID: 11400000, guid: bd6c07fa3ee8477dfd158d9587004716, type: 2}
-      MinY: 72
-      MaxY: 383
-      VeinsPerCell: 0.16
-      VeinSize:
-        Min: 12
-        Max: 12
-      Shape: 1
-      Hosts: 0
-      DeepOre: {fileID: 0}
-      Distribution: 0
-      AirExposureDiscard: 0
-      Biomes:
-      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
     - Ore: {fileID: 11400000, guid: 4602c0257cca4e06a800a9d2f2debbf0, type: 2}
       Host: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
       MinY: 72
@@ -1150,8 +1075,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
     - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
     OreFreeDepth: 6
-    OreFreeKeep:
-    - {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
     Rules:
     - Name: badlands_stone
       Voxel: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
@@ -1916,5 +1839,25 @@ MonoBehaviour:
       Attempts: 8
       RadiusMin: 4
       RadiusMax: 13
+    Logs:
+      Voxel: {fileID: 11400000, guid: 41cd21d4fd8f4ac7b2630649d67ee2cd, type: 2}
+      Biomes:
+      - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+      - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+      Hosts:
+      - {fileID: 11400000, guid: 4b68ebaffc51483a003d9dd66e7c1219, type: 2}
+      - {fileID: 11400000, guid: 62834a213b1cf57d27e9a27a0c902a29, type: 2}
+      - {fileID: 11400000, guid: 4fcceb7dbd423749516542b36c0a015d, type: 2}
+      - {fileID: 11400000, guid: d47e3da2e55678e694c98341f4038760, type: 2}
+      - {fileID: 11400000, guid: bd6c07fa3ee8477dfd158d9587004716, type: 2}
+      - {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+      Buried: 3
+      LengthMin: 4
+      LengthMax: 10
+      DepthMin: 2
+      DepthMax: 12
+      Surface: 0.5
+      SurfaceLengthMin: 3
+      SurfaceLengthMax: 7
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

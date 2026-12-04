@@ -82,10 +82,6 @@ namespace Engine.Scripts.WorldGen.Geology{
         public BiomeMask OreFreeBiomes;
 
         public int OreFreeDepth;
-
-        /// <summary>The small finds the ore-free biomes keep from <see cref="Strata.OreFreeKeepBelow" /> under the top.</summary>
-        [ReadOnly] public NativeArray<ushort> OreFreeKeep;
-
         [ReadOnly] public NativeArray<StrataRuleDef> Rules;
         [ReadOnly] public NativeArray<FeatureConditionDef> Conditions;
         [ReadOnly] public NativeArray<ushort> Hosts;
@@ -101,6 +97,11 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>The pond floor voxel per biome id; 0: no ponds there.</summary>
         [ReadOnly] public NativeArray<ushort> PondFloors;
+
+        /// <summary>The petrified logs (P6d) and the rock a buried log may replace.</summary>
+        public LogDef Logs;
+
+        [ReadOnly] public NativeArray<ushort> LogHosts;
 
         public readonly bool IsCreated => Rules.IsCreated;
         public readonly int Count => Rules.IsCreated ? Rules.Length : 0;
@@ -125,7 +126,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 DatumStride = 64, DatumBase = 127f, Rules = new NativeArray<StrataRuleDef>(0, allocator), Conditions = new NativeArray<FeatureConditionDef>(0, allocator),
                 Hosts = new NativeArray<ushort>(0, allocator), Bodies = new NativeArray<StrataBodyDef>(0, allocator),
                 Ribbons = new NativeArray<StrataRibbonDef>(0, allocator), PondFloors = new NativeArray<ushort>(0, allocator),
-                OreFreeKeep = new NativeArray<ushort>(0, allocator)
+                LogHosts = new NativeArray<ushort>(0, allocator)
             };
         }
 
@@ -133,10 +134,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The settings with voxel ids from <paramref name="voxelId" /> and biome ids from <paramref name="set" />; a rule
         ///     whose voxel has no id (tests without a registry) is left out. A body needs its feature type in
         ///     <paramref name="features" /> (the rows of <see cref="FeatureConfig.Create" />, same order); without them the
-        ///     bodies are left out. Throws with every error of <see cref="StrataRules.Errors" />.
+        ///     bodies are left out. The lying petrified logs take their axis variants from <paramref name="variantOf" /> (base
+        ///     id, orientation → variant id); without it they stay upright. Throws with every error of
+        ///     <see cref="StrataRules.Errors" />.
         /// </summary>
         public static StrataConfig Create(StrataSettings s, BiomeSet set, Func<VoxelAsset, ushort> voxelId, Allocator allocator,
-            IReadOnlyList<FeatureType> features = null){
+            IReadOnlyList<FeatureType> features = null, Func<ushort, byte, ushort> variantOf = null){
             s ??= new StrataSettings();
             List<string> errors = new(StrataRules.Errors(s, Strata.SurfaceTops(set), features));
             if (errors.Count > 0) throw new InvalidOperationException("The strata settings have errors:\n" + string.Join("\n", errors));
@@ -229,22 +232,42 @@ namespace Engine.Scripts.WorldGen.Geology{
                     ribbons.Add(d);
                 }
 
-            List<ushort> keep = new();
-            if (s.OreFreeKeep != null)
-                foreach (VoxelAsset v in s.OreFreeKeep){
-                    ushort id = Id(v, voxelId);
-                    if (id != 0 && !keep.Contains(id)) keep.Add(id);
-                }
-
             return new StrataConfig{
                 DatumStride = s.DatumStride, DatumBase = s.DatumBase, FoldAmplitude = s.FoldAmplitude, FoldFrequency = 1f / math.max(16f, s.FoldWavelength),
                 FoldBiomes = Mask(s.FoldBiomes, set), NoSkinBiomes = Mask(s.NoSkinBiomes, set), SkinDepth = math.max(0, s.SkinDepth),
                 OreFreeBiomes = Mask(s.OreFreeBiomes, set), OreFreeDepth = math.max(0, s.OreFreeDepth),
-                OreFreeKeep = new NativeArray<ushort>(keep.ToArray(), allocator),
                 Rules = new NativeArray<StrataRuleDef>(rules.ToArray(), allocator), Conditions = new NativeArray<FeatureConditionDef>(conditions.ToArray(), allocator),
                 Hosts = new NativeArray<ushort>(hosts.ToArray(), allocator), Bodies = new NativeArray<StrataBodyDef>(bodies.ToArray(), allocator),
-                Ribbons = new NativeArray<StrataRibbonDef>(ribbons.ToArray(), allocator), Ponds = PondDefOf(s.Ponds, set, voxelId, out NativeArray<ushort> pondFloors, allocator), PondFloors = pondFloors
+                Ribbons = new NativeArray<StrataRibbonDef>(ribbons.ToArray(), allocator), Ponds = PondDefOf(s.Ponds, set, voxelId, out NativeArray<ushort> pondFloors, allocator), PondFloors = pondFloors,
+                Logs = LogDefOf(s.Logs, set, voxelId, variantOf, out NativeArray<ushort> logHosts, allocator), LogHosts = logHosts
             };
+        }
+
+        private static LogDef LogDefOf(PetrifiedLogSettings p, BiomeSet set, Func<VoxelAsset, ushort> voxelId, Func<ushort, byte, ushort> variantOf,
+            out NativeArray<ushort> hosts, Allocator allocator){
+            List<ushort> ids = new();
+            if (p?.Hosts != null)
+                foreach (VoxelAsset h in p.Hosts){
+                    ushort id = Id(h, voxelId);
+                    if (id != 0 && !ids.Contains(id)) ids.Add(id);
+                }
+
+            hosts = new NativeArray<ushort>(ids.ToArray(), allocator);
+            if (p == null) return default;
+            ushort voxel = Id(p.Voxel, voxelId);
+            bool axis = voxel != 0 && variantOf != null && p.Voxel.facing == VoxelConfig.Data.Voxel.VoxelFacing.Axis;
+            LogDef d = new(){
+                VoxelY = voxel, Biomes = Mask(p.Biomes, set), Buried = math.max(0f, p.Buried), Surface = math.saturate(p.Surface),
+                LengthMin = math.max(1, p.LengthMin), DepthMin = math.max(1, p.DepthMin), SurfaceLengthMin = math.max(1, p.SurfaceLengthMin),
+                VoxelX = axis ? variantOf(voxel, VoxelConfig.Data.Voxel.VoxelOrientation.Make(VoxelConfig.Data.Voxel.VoxelOrientation.AxisX, false)) : voxel,
+                VoxelZ = axis ? variantOf(voxel, VoxelConfig.Data.Voxel.VoxelOrientation.Make(VoxelConfig.Data.Voxel.VoxelOrientation.AxisZ, false)) : voxel
+            };
+            d.LengthMax = math.max(d.LengthMin, p.LengthMax);
+            d.DepthMax = math.max(d.DepthMin, p.DepthMax);
+            d.SurfaceLengthMax = math.max(d.SurfaceLengthMin, p.SurfaceLengthMax);
+            if (d.VoxelX == 0) d.VoxelX = voxel;
+            if (d.VoxelZ == 0) d.VoxelZ = voxel;
+            return d;
         }
 
         private static PondDef PondDefOf(PondSettings p, BiomeSet set, Func<VoxelAsset, ushort> voxelId, out NativeArray<ushort> floors, Allocator allocator){
@@ -290,7 +313,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (Bodies.IsCreated) Bodies.Dispose();
             if (Ribbons.IsCreated) Ribbons.Dispose();
             if (PondFloors.IsCreated) PondFloors.Dispose();
-            if (OreFreeKeep.IsCreated) OreFreeKeep.Dispose();
+            if (LogHosts.IsCreated) LogHosts.Dispose();
         }
     }
 
@@ -307,9 +330,6 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>Salt offset of the per-band outline and tilt of a repeating rule with a lens.</summary>
         private const uint BandSalt = 7u;
-
-        /// <summary>A find of <see cref="StrataConfig.OreFreeKeep" /> stays in the ore-free skin this far under the top or deeper.</summary>
-        public const int OreFreeKeepBelow = 2;
 
         /// <summary>Bodies per chunk (a body of one feature): far more than the shipped spacings allow.</summary>
         public const int MaxBodyPairs = 8;
@@ -792,9 +812,6 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             public NativeArray<ushort> Saved;
 
-            /// <summary>The finds to keep (<see cref="StrataConfig.OreFreeKeep" />); not owned, so not freed here.</summary>
-            public NativeArray<ushort> Keep;
-
             public readonly bool IsCreated => Saved.IsCreated;
 
             public void Dispose(){
@@ -840,7 +857,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             if (total == 0) return k;
-            k.Keep = s.OreFreeKeep;
             k.Saved = new NativeArray<ushort>(total, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int c = 0; c < n * n; c++){
                 int lo = k.Lo[c], hi = k.Hi[c];
@@ -851,11 +867,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return k;
         }
 
-        /// <summary>
-        ///     DEC-367: writes back what <see cref="SaveOreFree" /> kept and frees it; a find of
-        ///     <see cref="StrataConfig.OreFreeKeep" /> stays where it lies <see cref="OreFreeKeepBelow" /> or more under the
-        ///     column's top.
-        /// </summary>
+        /// <summary>DEC-367: writes back what <see cref="SaveOreFree" /> kept and frees it.</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void RestoreOreFree(NativeArray<ushort> voxels, ref OreFreeSkin k){
             if (k.IsCreated){
@@ -863,16 +875,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int c = 0; c < n * n; c++){
                     int lo = k.Lo[c], hi = k.Hi[c];
                     if (lo > hi) continue;
-                    if (!k.Keep.IsCreated || k.Keep.Length == 0){
-                        NativeArray<ushort>.Copy(k.Saved, k.Start[c], voxels, c * h + lo, hi - lo + 1);
-                        continue;
-                    }
-
-                    for (int y = lo; y <= hi; y++){
-                        int at = c * h + y;
-                        if (y <= hi - OreFreeKeepBelow && k.Keep.Contains(voxels[at])) continue;
-                        voxels[at] = k.Saved[k.Start[c] + y - lo];
-                    }
+                    NativeArray<ushort>.Copy(k.Saved, k.Start[c], voxels, c * h + lo, hi - lo + 1);
                 }
             }
 

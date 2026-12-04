@@ -227,5 +227,8 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>The ponds of a chunk: whether it has any, then each spot's place, axes, turn and edge.</summary>
         public const uint Pond = 0x91C3EF60u;
+
+        /// <summary>The petrified logs (P6d): the chunk's rolls, then 8 per log.</summary>
+        public const uint PetrifiedLog = 0xA4D27B19u;
     }
 }

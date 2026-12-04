@@ -56,9 +56,6 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(0)]
         public int OreFreeDepth = 6;
 
-        [Tooltip("Voxels (small finds) the ore-free biomes keep from 2 blocks under the top, so they show on slopes and cliffs.")]
-        public List<VoxelAsset> OreFreeKeep = new();
-
         [Tooltip("The rules in list order: where two overlap, the first one wins.")]
         public List<StrataRule> Rules = new();
 
@@ -70,6 +67,51 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Small shallow ponds cut into flat open ground, dry salt pans in the dry biomes (P6c).")]
         public PondSettings Ponds = new();
+
+        [Tooltip("Petrified tree trunks lying in the rock and on the ground (P6d).")]
+        public PetrifiedLogSettings Logs = new();
+    }
+
+    /// <summary>
+    ///     Petrified logs (§10.10): trunks lying along x or z, one voxel thick, buried level in host rock at a rolled depth,
+    ///     and now and then one on level ground.
+    /// </summary>
+    [Serializable]
+    public class PetrifiedLogSettings{
+        [Tooltip("The log voxel; lies along x or z when it has axis variants.")]
+        public VoxelAsset Voxel;
+
+        [Tooltip("The biomes with logs.")]
+        public List<Biome> Biomes = new();
+
+        [Tooltip("The rock a buried log may replace.")]
+        public List<VoxelAsset> Hosts = new();
+
+        [Tooltip("Buried logs per chunk; the fraction is rolled per chunk.")]
+        [Min(0f)]
+        public float Buried = 3f;
+
+        [Tooltip("Length of a buried log in voxels.")]
+        [Min(1)]
+        public int LengthMin = 4;
+
+        [Min(1)] public int LengthMax = 10;
+
+        [Tooltip("Depth of a buried log under the top of its middle column.")]
+        [Min(1)]
+        public int DepthMin = 2;
+
+        [Min(1)] public int DepthMax = 12;
+
+        [Tooltip("Share of chunks with one log on level ground.")]
+        [Range(0f, 1f)]
+        public float Surface = .5f;
+
+        [Tooltip("Length of a log on the ground in voxels.")]
+        [Min(1)]
+        public int SurfaceLengthMin = 3;
+
+        [Min(1)] public int SurfaceLengthMax = 7;
     }
 
     /// <summary>

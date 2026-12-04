@@ -170,7 +170,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 // The strata rules (§10.10); bound with the features. A rule without a voxel id (no registry) is left out.
                 cfg.Strata = settings.Generator == WorldGenerator.Density
-                    ? Geology.StrataConfig.Create(settings.Strata, settings.Biomes, voxelId, allocator, settings.Features)
+                    ? Geology.StrataConfig.Create(settings.Strata, settings.Biomes, voxelId, allocator, settings.Features, variantOf)
                     : Geology.StrataConfig.Empty(allocator);
 
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
