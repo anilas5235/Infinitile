@@ -64,6 +64,44 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Thin vertical ribbons along one noise's zero line (dykes, veins; G4): written after the rules, through the layers.")]
         public List<StrataRibbon> Ribbons = new();
+
+        [Tooltip("Small shallow ponds cut into flat open ground, dry salt pans in the dry biomes (P6c).")]
+        public PondSettings Ponds = new();
+    }
+
+    /// <summary>
+    ///     Ponds (§10.10): a shallow hollow cut into flat dry ground, filled with water over the biome's floor voxel, or a
+    ///     dry pan in the dry biomes. A chunk rolls whether it has any; then each attempt is a spot that becomes a pond only
+    ///     where the pond and its rim lie flat.
+    /// </summary>
+    [Serializable]
+    public class PondSettings{
+        [Tooltip("The biomes with ponds and their floors; a biome not listed has none.")]
+        public List<PondBiome> Biomes = new();
+
+        [Tooltip("Share of chunks that try to place ponds.")]
+        [Range(0f, 1f)]
+        public float Chance = .1f;
+
+        [Tooltip("Spots a chunk tries; each becomes a pond only on flat ground.")]
+        [Min(0)]
+        public int Attempts = 4;
+
+        [Tooltip("Half axes of the pond's ellipse in voxels, rolled per pond.")]
+        [Min(1)]
+        public int RadiusMin = 2;
+
+        [Min(1)] public int RadiusMax = 5;
+    }
+
+    /// <summary>One biome's ponds: the floor voxel, and whether they are dry pans (no water).</summary>
+    [Serializable]
+    public class PondBiome{
+        public Biome Biome;
+        public VoxelAsset Floor;
+
+        [Tooltip("A dry pan: the hollow stays open over the floor.")]
+        public bool Dry;
     }
 
     /// <summary>The shape of a <see cref="StrataBody" />.</summary>
@@ -237,6 +275,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         public float DepthMin;
 
         [Min(0f)] public float DepthMax;
+
+        [Tooltip("The layer stays at least this many voxels under the column top, so the soil and the voxels just under it keep their look.")]
+        [Min(0)]
+        public int KeepTop;
 
         [Tooltip("Provinces of the layer; none: any.")]
         public ProvinceMask Provinces;

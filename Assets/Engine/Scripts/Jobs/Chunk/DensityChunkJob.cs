@@ -294,6 +294,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 Strata.RestoreOreFree(voxels, ref oreFree);
             }
 
+            // P6c (§10.10): the ponds and salt pans, cut last so no later pass fills or covers them.
+            if (layout) Ponds.Run(voxels, worldGen, origin, ref b);
+
             ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
             if (biomes.IsCreated) WriteBiomes(b, biomes, layout);
             return airFrom;

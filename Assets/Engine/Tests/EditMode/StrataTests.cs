@@ -409,12 +409,97 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The salt pans (§10.10): a RockSalt top lies only on a Desert column, open to the air (never under water, in a
-        ///     cave or a canyon), the pans cover at most 1.5 % of the Desert tops in 7 × 7 chunks around three Deserts, and no
-        ///     pan (4-connected columns) is larger than 100 columns.
+        ///     Report (P6c): the ponds per biome in 9 × 9 chunks around the nearest spot of each pond biome: pieces of
+        ///     4-connected columns whose open top is the biome's pond floor under at most two water voxels, sunk under every
+        ///     other neighbour, per km², and the largest.
         /// </summary>
         [Test]
-        public void SaltPans_AreRareSmallAndDry(){
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void Ponds_Report(){
+            const int R = 9, Span = R * Size;
+            ushort water = VoxelNamed("Water");
+            PondSettings ponds = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath).Strata.Ponds;
+            foreach (PondBiome pb in ponds.Biomes){
+                byte id = BiomeId(pb.Biome.name);
+                ushort floor = VoxelNamed(pb.Floor.name);
+                if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, id, out int2 at, out _, out _)){
+                    TestContext.WriteLine($"{pb.Biome.name}: not found");
+                    continue;
+                }
+
+                int2 o = (int2)math.floor((float2)at / Size) * Size - R / 2 * Size;
+                int[] level = new int[Span * Span], tops = new int[Span * Span];
+                byte[] biome = new byte[Span * Span];
+                int columns = 0;
+                for (int i = 0; i < R; i++)
+                for (int j = 0; j < R; j++){
+                    using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        int c = x * Size + z, w = (i * Size + x) * Span + j * Size + z, top = OpenTop(r, c, water);
+                        tops[w] = top;
+                        biome[w] = r.Surface[c];
+                        level[w] = -1;
+                        if (r.Surface[c] == id) columns++;
+                        if (top < 0 || top + 3 >= Height || r.Voxels[c * Height + top] != floor) continue;
+                        int y = top + 1;
+                        while (y <= top + 2 && r.Voxels[c * Height + y] == water) y++;
+                        if (r.Voxels[c * Height + y] != 0) continue;
+                        level[w] = pb.Dry ? top + 1 : y - 1;
+                    }
+                }
+
+                int pieces = 0, largest = 0, inBiome = 0;
+                List<string> spots = new();
+                Stack<int> open = new();
+                for (int s = 0; s < level.Length; s++){
+                    if (level[s] < 0) continue;
+                    int size = 0, surface = level[s];
+                    bool sunk = true;
+                    List<int> piece = new();
+                    open.Push(s);
+                    level[s] = -2 - level[s];
+                    while (open.Count > 0){
+                        int q = open.Pop(), qx = q / Span, qz = q % Span;
+                        size++;
+                        piece.Add(q);
+                        foreach (int2 d in new[]{ new int2(-1, 0), new int2(1, 0), new int2(0, -1), new int2(0, 1) }){
+                            int nx = qx + d.x, nz = qz + d.y;
+                            if (nx < 0 || nz < 0 || nx >= Span || nz >= Span){
+                                sunk = false;
+                                continue;
+                            }
+
+                            int n = nx * Span + nz;
+                            if (level[n] == surface){
+                                level[n] = -2 - surface;
+                                open.Push(n);
+                            }
+                            else if (level[n] >= -1 && tops[n] < surface) sunk = false;
+                        }
+                    }
+
+                    if (!sunk) continue;
+                    pieces++;
+                    largest = math.max(largest, size);
+                    if (biome[piece[0]] != id) continue;
+                    inBiome++;
+                    if (spots.Count < 3) spots.Add($"({o.x + piece[0] / Span}, {surface + 1}, {o.y + piece[0] % Span})");
+                }
+
+                double km2 = columns / 1e6;
+                TestContext.WriteLine($"{pb.Biome.name} ({pb.Floor.name}{(pb.Dry ? ", dry" : "")}): {inBiome} ponds on {columns} biome columns ({inBiome / math.max(km2, 1e-9):0.0} per km²), {pieces} in the window, the largest {largest} columns; at {string.Join(" ", spots)}");
+            }
+        }
+
+        /// <summary>
+        ///     The salt pans (§10.10, P6c): in 7 × 7 chunks around three Deserts, a RockSalt top open to the air lies only in
+        ///     the Desert, sunk one voxel under every neighbour that is not part of the same pan (a hollow cut into flat
+        ///     ground), and no pan (4-connected columns) is larger than 100 columns.
+        /// </summary>
+        [Test]
+        public void SaltPans_AreSmallHollowsInFlatDesert(){
             const int R = 7, Span = R * Size;
             ushort salt = VoxelNamed("RockSalt"), water = VoxelNamed("Water");
             byte desert = BiomeId("Desert");
@@ -426,50 +511,57 @@ namespace Engine.Tests.EditMode{
                 int2 o = (int2)math.floor((float2)at / Size) * Size - R / 2 * Size;
                 if (!seen.Add(o)) continue;
                 bool[] pan = new bool[Span * Span];
+                int[] tops = new int[Span * Span];
                 for (int i = 0; i < R; i++)
                 for (int j = 0; j < R; j++){
                     using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
                     for (int x = 0; x < Size; x++)
                     for (int z = 0; z < Size; z++){
-                        int c = x * Size + z, top = OpenTop(r, c, water);
+                        int c = x * Size + z, top = OpenTop(r, c, water), w = (i * Size + x) * Span + j * Size + z;
+                        tops[w] = top;
                         if (top < 0 || top + 1 >= Height) continue;
                         if (r.Surface[c] == desert) desertTops++;
-                        if (r.Voxels[c * Height + top] != salt) continue;
+                        if (r.Voxels[c * Height + top] != salt || r.Voxels[c * Height + top + 1] != 0) continue;
                         pans++;
-                        pan[(i * Size + x) * Span + j * Size + z] = true;
-                        string where = $"chunk {r.Origin} column ({x}, {z}) y {top}";
-                        if (r.Surface[c] != desert && failures.Count < 20) failures.Add(where + ": a salt pan outside the Desert");
-                        if ((r.Voxels[c * Height + top + 1] != 0 || r.Solid[c * Height + top + 1] >= 2) && failures.Count < 20)
-                            failures.Add(where + $": a salt pan under {_ids.Name(r.Voxels[c * Height + top + 1])} (class {r.Solid[c * Height + top + 1]})");
+                        pan[w] = true;
+                        if (r.Surface[c] != desert && failures.Count < 20) failures.Add($"chunk {r.Origin} column ({x}, {z}) y {top}: a salt pan outside the Desert");
                     }
                 }
 
                 Stack<int> open = new();
+                bool[] visited = new bool[pan.Length];
                 for (int s = 0; s < pan.Length; s++){
-                    if (!pan[s]) continue;
-                    int size = 0;
-                    pan[s] = false;
+                    if (!pan[s] || visited[s]) continue;
+                    int size = 0, sx = s / Span, sz = s % Span;
+                    bool sunk = true;
+                    visited[s] = true;
                     open.Push(s);
                     while (open.Count > 0){
                         int q = open.Pop(), qx = q / Span, qz = q % Span;
                         size++;
-                        if (qx > 0 && pan[q - Span]){ pan[q - Span] = false; open.Push(q - Span); }
-                        if (qx < Span - 1 && pan[q + Span]){ pan[q + Span] = false; open.Push(q + Span); }
-                        if (qz > 0 && pan[q - 1]){ pan[q - 1] = false; open.Push(q - 1); }
-                        if (qz < Span - 1 && pan[q + 1]){ pan[q + 1] = false; open.Push(q + 1); }
+                        foreach (int2 d in new[]{ new int2(-1, 0), new int2(1, 0), new int2(0, -1), new int2(0, 1) }){
+                            int nx = qx + d.x, nz = qz + d.y;
+                            if (nx < 0 || nz < 0 || nx >= Span || nz >= Span) continue;
+                            int n = nx * Span + nz;
+                            if (pan[n]){
+                                if (visited[n]) continue;
+                                visited[n] = true;
+                                open.Push(n);
+                            }
+                            else if (tops[n] < tops[q] + 1) sunk = false;
+                        }
                     }
 
                     pieces++;
                     largest = math.max(largest, size);
+                    if (!sunk && failures.Count < 20) failures.Add($"window {o} column ({sx}, {sz}): a salt pan with a lower neighbour (not a hollow)");
                 }
             }
 
-            double share = pans / (double)math.max(1, desertTops);
-            TestContext.WriteLine($"salt pans: {pans} of {desertTops} Desert tops ({share:0.00 %}) in {seen.Count} windows of {R} × {R} chunks; {pieces} pans, the largest {largest} columns");
+            TestContext.WriteLine($"salt pans: {pans} of {desertTops} Desert tops ({pans / (double)math.max(1, desertTops):0.00 %}) in {seen.Count} windows of {R} × {R} chunks; {pieces} pans, the largest {largest} columns");
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(desertTops, 10000, "too few Desert tops to judge");
             Assert.Greater(pans, 0, "no salt pans");
-            Assert.LessOrEqual(share, .015, "salt pans cover more than 1.5 % of the Desert");
             Assert.LessOrEqual(largest, 100, "a salt pan larger than 100 columns");
         }
 

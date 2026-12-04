@@ -1245,6 +1245,7 @@ MonoBehaviour:
       TiltWavelength: 400
       DepthMin: 0
       DepthMax: 0
+      KeepTop: 4
       Provinces: 0
       Biomes:
       - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
@@ -1429,16 +1430,17 @@ MonoBehaviour:
       Voxel: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
       Reference: 1
       Top: -24
-      ThicknessMin: 2
-      ThicknessMax: 4
+      ThicknessMin: 1
+      ThicknessMax: 3
       ThicknessWavelength: 96
       Period: 0
       LensWavelength: 160
-      LensThreshold: -0.2
+      LensThreshold: 0.2
       Tilt: 4
       TiltWavelength: 400
       DepthMin: 0
       DepthMax: 0
+      KeepTop: 4
       Provinces: 8
       Biomes: []
       BiomeMinWeight: 0.5
@@ -1834,5 +1836,38 @@ MonoBehaviour:
       Hosts: []
       Salt: 2
     Ribbons: []
+    Ponds:
+      Biomes:
+      - Biome: {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
+        Floor: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+        Floor: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
+        Floor: {fileID: 11400000, guid: 4169b571b2d44cc3bc6d7bea183c2e08, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: 3dd60a266cbb81c4c856e8c7817b4bcb, type: 2}
+        Floor: {fileID: 11400000, guid: 4c5d16a533e33ceca25a4271e39d70aa, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: f9eb6e4b66a0122498e5f50a097c76ca, type: 2}
+        Floor: {fileID: 11400000, guid: 4c5d16a533e33ceca25a4271e39d70aa, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
+        Floor: {fileID: 11400000, guid: 4c5d16a533e33ceca25a4271e39d70aa, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+        Floor: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
+        Floor: {fileID: 11400000, guid: ca0797d71edf493f92224f7bb545a398, type: 2}
+        Dry: 1
+      - Biome: {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
+        Floor: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
+        Dry: 1
+      Chance: 0.04
+      Attempts: 4
+      RadiusMin: 2
+      RadiusMax: 5
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

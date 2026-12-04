@@ -21,6 +21,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public float Top, ThicknessMin, ThicknessMax, ThicknessFrequency;
         public int Period;
         public float LensFrequency, LensThreshold, Tilt, TiltFrequency, DepthMin, DepthMax;
+        public int KeepTop;
         public byte Provinces;
         public BiomeMask Biomes;
         public float BiomeMinWeight, BiomeEdge;
@@ -91,6 +92,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The ribbons (G4): written after the rules, through them.</summary>
         [ReadOnly] public NativeArray<StrataRibbonDef> Ribbons;
 
+        /// <summary>The ponds and salt pans (P6c), cut after the ores.</summary>
+        public PondDef Ponds;
+
+        /// <summary>The pond floor voxel per biome id; 0: no ponds there.</summary>
+        [ReadOnly] public NativeArray<ushort> PondFloors;
+
         public readonly bool IsCreated => Rules.IsCreated;
         public readonly int Count => Rules.IsCreated ? Rules.Length : 0;
         public readonly int BodyCount => Bodies.IsCreated ? Bodies.Length : 0;
@@ -113,7 +120,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return new StrataConfig{
                 DatumStride = 64, DatumBase = 127f, Rules = new NativeArray<StrataRuleDef>(0, allocator), Conditions = new NativeArray<FeatureConditionDef>(0, allocator),
                 Hosts = new NativeArray<ushort>(0, allocator), Bodies = new NativeArray<StrataBodyDef>(0, allocator),
-                Ribbons = new NativeArray<StrataRibbonDef>(0, allocator)
+                Ribbons = new NativeArray<StrataRibbonDef>(0, allocator), PondFloors = new NativeArray<ushort>(0, allocator)
             };
         }
 
@@ -140,7 +147,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         ThicknessFrequency = 1f / math.max(8f, r.ThicknessWavelength), Period = math.max(0, r.Period),
                         LensFrequency = r.LensWavelength > 0f ? 1f / math.max(8f, r.LensWavelength) : 0f, LensThreshold = r.LensThreshold,
                         Tilt = r.Tilt, TiltFrequency = 1f / math.max(16f, r.TiltWavelength), DepthMin = r.DepthMin, DepthMax = r.DepthMax,
-                        Provinces = (byte)r.Provinces, Biomes = Mask(r.Biomes, set), BiomeMinWeight = r.BiomeMinWeight, BiomeEdge = r.BiomeEdge,
+                        KeepTop = math.max(0, r.KeepTop), Provinces = (byte)r.Provinces, Biomes = Mask(r.Biomes, set), BiomeMinWeight = r.BiomeMinWeight, BiomeEdge = r.BiomeEdge,
                         ConditionStart = conditions.Count, HostStart = hosts.Count, UseCut = r.UseCut, CutOffset = r.CutOffset,
                         Salt = Hash.Mix(HashSalts.StrataRule + (uint)r.Salt * 0x9E3779B9u)
                     };
@@ -223,8 +230,27 @@ namespace Engine.Scripts.WorldGen.Geology{
                 OreFreeBiomes = Mask(s.OreFreeBiomes, set), OreFreeDepth = math.max(0, s.OreFreeDepth),
                 Rules = new NativeArray<StrataRuleDef>(rules.ToArray(), allocator), Conditions = new NativeArray<FeatureConditionDef>(conditions.ToArray(), allocator),
                 Hosts = new NativeArray<ushort>(hosts.ToArray(), allocator), Bodies = new NativeArray<StrataBodyDef>(bodies.ToArray(), allocator),
-                Ribbons = new NativeArray<StrataRibbonDef>(ribbons.ToArray(), allocator)
+                Ribbons = new NativeArray<StrataRibbonDef>(ribbons.ToArray(), allocator), Ponds = PondDefOf(s.Ponds, set, voxelId, out NativeArray<ushort> pondFloors, allocator), PondFloors = pondFloors
             };
+        }
+
+        private static PondDef PondDefOf(PondSettings p, BiomeSet set, Func<VoxelAsset, ushort> voxelId, out NativeArray<ushort> floors, Allocator allocator){
+            floors = new NativeArray<ushort>(byte.MaxValue + 1, allocator);
+            if (p == null) return default;
+            PondDef d = new(){ Chance = math.saturate(p.Chance), Attempts = math.max(0, p.Attempts), RadiusMin = math.max(1, p.RadiusMin) };
+            d.RadiusMax = math.max(d.RadiusMin, p.RadiusMax);
+            if (p.Biomes != null)
+                foreach (PondBiome pb in p.Biomes){
+                    ushort floor = Id(pb.Floor, voxelId);
+                    if (!pb.Biome || floor == 0) continue;
+                    int id = set && set.Biomes != null ? set.Biomes.IndexOf(pb.Biome) : -1;
+                    if (id < 0 || id > byte.MaxValue) throw new InvalidOperationException($"Ponds: {pb.Biome.name} is not in the BiomeSet");
+                    floors[id] = floor;
+                    d.Biomes.Add(id);
+                    if (pb.Dry) d.Dry.Add(id);
+                }
+
+            return d;
         }
 
         private static ushort Id(VoxelAsset v, Func<VoxelAsset, ushort> voxelId){
@@ -250,6 +276,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (Hosts.IsCreated) Hosts.Dispose();
             if (Bodies.IsCreated) Bodies.Dispose();
             if (Ribbons.IsCreated) Ribbons.Dispose();
+            if (PondFloors.IsCreated) PondFloors.Dispose();
         }
     }
 
@@ -548,6 +575,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     int lo = basement ? 0 : floor, hi = math.min(yMax, (int)math.floor(rTop));
                     if (d.HasDepth) lo = math.max(lo, top - (int)math.lerp(d.DepthMin, d.DepthMax, At(rn + 3 * LatticePoints, x, z) * .5f + .5f));
                     if (d.UseCut) hi = math.min(hi, (int)math.floor(datum + d.CutOffset));
+                    if (d.KeepTop > 0) hi = math.min(hi, top - d.KeepTop);
                     lo = math.max(lo, 0);
                     if (lo > hi) continue;
                     if (d.Period == 0){

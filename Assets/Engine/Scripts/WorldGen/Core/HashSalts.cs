@@ -224,5 +224,8 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>The width divisors of a canyon's layers: when a layer rolls a new one, and its two rolls.</summary>
         public const uint CanyonWidth = 0x80B2DE5Fu;
+
+        /// <summary>The ponds of a chunk: whether it has any, then each spot's place, axes, turn and edge.</summary>
+        public const uint Pond = 0x91C3EF60u;
     }
 }
