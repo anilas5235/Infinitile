@@ -1865,9 +1865,9 @@ MonoBehaviour:
       - Biome: {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
         Floor: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
         Dry: 1
-      Chance: 0.03
+      Chance: 0.025
       Attempts: 8
       RadiusMin: 4
-      RadiusMax: 9
+      RadiusMax: 13
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

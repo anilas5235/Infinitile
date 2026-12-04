@@ -498,7 +498,7 @@ namespace Engine.Tests.EditMode{
         ///     the Desert, sunk one voxel under every neighbour that is not part of the same pan (a hollow cut into flat
         ///     ground). The pans are rare, so their count and size come from the chunks whose pond roll passes in 31 × 31
         ///     chunks around the same Deserts: there is at least one, each chunk holds at most one pan, and none is larger than
-        ///     300 columns.
+        ///     650 columns (a pan with both half axes at the largest).
         /// </summary>
         [Test]
         public void SaltPans_AreSmallHollowsInFlatDesert(){
@@ -608,7 +608,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(desertTops, 10000, "too few Desert tops to judge");
             Assert.Greater(rolledPans, 0, "no salt pans");
-            Assert.LessOrEqual(largest, 300, "a salt pan larger than 300 columns");
+            Assert.LessOrEqual(largest, 650, "a salt pan larger than 650 columns");
         }
 
         /// <summary>

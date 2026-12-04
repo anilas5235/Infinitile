@@ -81,7 +81,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Share of chunks that try to place a pond.")]
         [Range(0f, 1f)]
-        public float Chance = .03f;
+        public float Chance = .025f;
 
         [Tooltip("Spots a chunk tries; the first on flat ground becomes its only pond.")]
         [Min(0)]
@@ -91,7 +91,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(1)]
         public int RadiusMin = 4;
 
-        [Min(1)] public int RadiusMax = 9;
+        [Min(1)] public int RadiusMax = 13;
     }
 
     /// <summary>One biome's ponds: the floor voxel, and whether they are dry pans (no water).</summary>
