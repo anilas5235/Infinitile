@@ -330,7 +330,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
       MaxY: 383
-      VeinsPerCell: 0.43
+      VeinsPerCell: 0.215
       VeinSize:
         Min: 33
         Max: 33
@@ -344,7 +344,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 124
-      VeinsPerCell: 0.355
+      VeinsPerCell: 0.1775
       VeinSize:
         Min: 64
         Max: 64
@@ -358,7 +358,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
       MaxY: 192
-      VeinsPerCell: 0.028
+      VeinsPerCell: 0.014
       VeinSize:
         Min: 64
         Max: 64
@@ -372,7 +372,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 124
-      VeinsPerCell: 0.355
+      VeinsPerCell: 0.1775
       VeinSize:
         Min: 64
         Max: 64
@@ -386,7 +386,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
       MaxY: 192
-      VeinsPerCell: 0.028
+      VeinsPerCell: 0.014
       VeinSize:
         Min: 64
         Max: 64
@@ -400,7 +400,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 124
-      VeinsPerCell: 0.355
+      VeinsPerCell: 0.1775
       VeinSize:
         Min: 64
         Max: 64
@@ -414,7 +414,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
       MaxY: 192
-      VeinsPerCell: 0.028
+      VeinsPerCell: 0.014
       VeinSize:
         Min: 64
         Max: 64
@@ -428,7 +428,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 124
-      VeinsPerCell: 0.205
+      VeinsPerCell: 0.1025
       VeinSize:
         Min: 64
         Max: 64
@@ -442,7 +442,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 128
       MaxY: 192
-      VeinsPerCell: 0.016
+      VeinsPerCell: 0.008
       VeinSize:
         Min: 64
         Max: 64
@@ -456,7 +456,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 0
       MaxY: 64
-      VeinsPerCell: 0.335
+      VeinsPerCell: 0.1675
       VeinSize:
         Min: 64
         Max: 64
@@ -470,7 +470,7 @@ MonoBehaviour:
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       MinY: 64
       MaxY: 160
-      VeinsPerCell: 0.25
+      VeinsPerCell: 0.125
       VeinSize:
         Min: 33
         Max: 33
@@ -1454,12 +1454,12 @@ MonoBehaviour:
       Top: -6
       ThicknessMin: 1
       ThicknessMax: 3
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 64
       LensThreshold: 0.45
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1478,12 +1478,12 @@ MonoBehaviour:
       Top: -5
       ThicknessMin: 2
       ThicknessMax: 4
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 120
       LensThreshold: 0
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1502,12 +1502,12 @@ MonoBehaviour:
       Top: -5
       ThicknessMin: 3
       ThicknessMax: 6
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 160
       LensThreshold: -0.3
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1550,12 +1550,12 @@ MonoBehaviour:
       Top: -6
       ThicknessMin: 2
       ThicknessMax: 3
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 48
       LensThreshold: 0.55
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1575,12 +1575,12 @@ MonoBehaviour:
       Top: -5
       ThicknessMin: 3
       ThicknessMax: 7
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 160
       LensThreshold: -0.2
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1600,12 +1600,12 @@ MonoBehaviour:
       Top: -10
       ThicknessMin: 2
       ThicknessMax: 6
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 200
       LensThreshold: 0
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 7
@@ -1626,12 +1626,12 @@ MonoBehaviour:
       Top: -5
       ThicknessMin: 3
       ThicknessMax: 8
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 160
       LensThreshold: -0.3
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1650,12 +1650,12 @@ MonoBehaviour:
       Top: -11
       ThicknessMin: 2
       ThicknessMax: 5
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 200
       LensThreshold: 0
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1697,12 +1697,12 @@ MonoBehaviour:
       Top: -5
       ThicknessMin: 2
       ThicknessMax: 5
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 0
       LensThreshold: 0
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1721,12 +1721,12 @@ MonoBehaviour:
       Top: -8
       ThicknessMin: 6
       ThicknessMax: 12
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 0
       LensThreshold: 0
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1748,12 +1748,12 @@ MonoBehaviour:
       Top: -9
       ThicknessMin: 4
       ThicknessMax: 10
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 300
       LensThreshold: -0.2
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0
@@ -1772,12 +1772,12 @@ MonoBehaviour:
       Top: -5
       ThicknessMin: 2
       ThicknessMax: 4
-      ThicknessWavelength: 96
+      ThicknessWavelength: 48
       Period: 0
       LensWavelength: 96
       LensThreshold: 0
-      Tilt: 0
-      TiltWavelength: 400
+      Tilt: 3
+      TiltWavelength: 64
       DepthMin: 0
       DepthMax: 0
       Provinces: 0

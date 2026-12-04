@@ -286,6 +286,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The steepness from which the surface rules call a column steep (their default <c>steep</c>, Rise ≥ 4).</summary>
         public const int GentleRise = 4;
 
+        /// <summary>The lens noise span over which a lens thins from its full thickness to nothing at its edge.</summary>
+        public const float LensTaper = .25f;
+
         /// <summary>The voxels the biomes put on top or under the top: no strata rule may host them (AD-86).</summary>
         public static HashSet<VoxelAsset> SurfaceTops(BiomeSet set){
             HashSet<VoxelAsset> tops = new();
@@ -531,10 +534,16 @@ namespace Engine.Scripts.WorldGen.Geology{
                     if (!d.Biomes.IsEmpty && Weight(d.Biomes, ids, w) + d.BiomeEdge * edgeNoise < d.BiomeMinWeight) continue;
                     if (!Holds(d.ConditionStart, d.ConditionCount, s, b.Lattice, x, z)) continue;
                     float* rn = noise + k * RuleNoises * LatticePoints;
-                    if (d.HasLens && At(rn + LatticePoints, x, z) < d.LensThreshold) continue;
+                    float lensFade = 1f;
+                    if (d.HasLens){
+                        float lens = At(rn + LatticePoints, x, z);
+                        if (lens < d.LensThreshold) continue;
+                        lensFade = math.saturate((lens - d.LensThreshold) / LensTaper);
+                    }
+
                     float reference = d.Reference == StrataReference.Surface ? top : d.Reference == StrataReference.Datum ? datum : 0f;
                     float rTop = reference + d.Top + (d.Tilt > 0f ? d.Tilt * At(rn + 2 * LatticePoints, x, z) : 0f);
-                    float thick = math.lerp(d.ThicknessMin, d.ThicknessMax, At(rn, x, z) * .5f + .5f);
+                    float thick = math.lerp(d.ThicknessMin, d.ThicknessMax, At(rn, x, z) * .5f + .5f) * lensFade;
                     bool basement = slate.Host != 0 && d.Voxel == slate.Host;
                     int lo = basement ? 0 : floor, hi = math.min(yMax, (int)math.floor(rTop));
                     if (d.HasDepth) lo = math.max(lo, top - (int)math.lerp(d.DepthMin, d.DepthMax, At(rn + 3 * LatticePoints, x, z) * .5f + .5f));

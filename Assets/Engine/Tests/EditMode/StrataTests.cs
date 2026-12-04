@@ -409,41 +409,68 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The salt pans (§10.10): a RockSalt top lies only on a column whose surface biome is the Desert and whose top is
-        ///     at least 2 under the strata datum (<c>basin_depth</c>), and the Desert chunks around its nearest spot hold some.
+        ///     The salt pans (§10.10): a RockSalt top lies only on a Desert column, open to the air (never under water, in a
+        ///     cave or a canyon), the pans cover at most 1.5 % of the Desert tops in 7 × 7 chunks around three Deserts, and no
+        ///     pan (4-connected columns) is larger than 100 columns.
         /// </summary>
         [Test]
-        public void SaltPans_LieOnlyInDesertBasins(){
+        public void SaltPans_AreRareSmallAndDry(){
+            const int R = 7, Span = R * Size;
             ushort salt = VoxelNamed("RockSalt"), water = VoxelNamed("Water");
             byte desert = BiomeId("Desert");
-            Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, desert, out int2 at, out _, out _));
-            int2 o = (int2)math.floor((float2)at / Size) * Size;
-            int pans = 0, desertTops = 0, chunks = 0;
+            int pans = 0, desertTops = 0, largest = 0, pieces = 0;
             List<string> failures = new();
-            for (int i = -4; i <= 4; i++)
-            for (int j = -4; j <= 4; j++){
-                using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
-                bool any = false;
-                for (int c = 0; c < DensityLayout.Columns; c++){
-                    // The open top: the river and lake valleys lie under the density heightmap.
-                    int top = OpenTop(r, c, water);
-                    if (top < 0) continue;
-                    if (r.Surface[c] == desert) desertTops++;
-                    if (r.Voxels[c * Height + top] != salt) continue;
-
-                    pans++;
-                    any = true;
-                    float datum = r.Datum[c];
-                    if (r.Surface[c] != desert && failures.Count < 20) failures.Add($"chunk {r.Origin} column {c}: a salt pan outside the Desert");
-                    if (!(top <= math.floor(datum) - 2) && failures.Count < 20) failures.Add($"chunk {r.Origin} column {c}: a salt pan at {top}, datum {datum:0.0}");
+            HashSet<int2> seen = new();
+            foreach (int2 from in new[]{ int2.zero, new int2(8000, 0), new int2(0, 8000) }){
+                if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, desert, out int2 at, out _, out _)) continue;
+                int2 o = (int2)math.floor((float2)at / Size) * Size - R / 2 * Size;
+                if (!seen.Add(o)) continue;
+                bool[] pan = new bool[Span * Span];
+                for (int i = 0; i < R; i++)
+                for (int j = 0; j < R; j++){
+                    using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        int c = x * Size + z, top = OpenTop(r, c, water);
+                        if (top < 0 || top + 1 >= Height) continue;
+                        if (r.Surface[c] == desert) desertTops++;
+                        if (r.Voxels[c * Height + top] != salt) continue;
+                        pans++;
+                        pan[(i * Size + x) * Span + j * Size + z] = true;
+                        string where = $"chunk {r.Origin} column ({x}, {z}) y {top}";
+                        if (r.Surface[c] != desert && failures.Count < 20) failures.Add(where + ": a salt pan outside the Desert");
+                        if ((r.Voxels[c * Height + top + 1] != 0 || r.Solid[c * Height + top + 1] >= 2) && failures.Count < 20)
+                            failures.Add(where + $": a salt pan under {_ids.Name(r.Voxels[c * Height + top + 1])} (class {r.Solid[c * Height + top + 1]})");
+                    }
                 }
 
-                if (any) chunks++;
+                Stack<int> open = new();
+                for (int s = 0; s < pan.Length; s++){
+                    if (!pan[s]) continue;
+                    int size = 0;
+                    pan[s] = false;
+                    open.Push(s);
+                    while (open.Count > 0){
+                        int q = open.Pop(), qx = q / Span, qz = q % Span;
+                        size++;
+                        if (qx > 0 && pan[q - Span]){ pan[q - Span] = false; open.Push(q - Span); }
+                        if (qx < Span - 1 && pan[q + Span]){ pan[q + Span] = false; open.Push(q + Span); }
+                        if (qz > 0 && pan[q - 1]){ pan[q - 1] = false; open.Push(q - 1); }
+                        if (qz < Span - 1 && pan[q + 1]){ pan[q + 1] = false; open.Push(q + 1); }
+                    }
+
+                    pieces++;
+                    largest = math.max(largest, size);
+                }
             }
 
-            TestContext.WriteLine($"salt pans: {pans} of {desertTops} Desert tops ({pans / (double)math.max(1, desertTops):0.0 %}) in {chunks} of 81 chunks around {at}");
+            double share = pans / (double)math.max(1, desertTops);
+            TestContext.WriteLine($"salt pans: {pans} of {desertTops} Desert tops ({share:0.00 %}) in {seen.Count} windows of {R} × {R} chunks; {pieces} pans, the largest {largest} columns");
             Assert.IsEmpty(failures, string.Join("\n", failures));
-            Assert.Greater(pans, 0, "no salt pans around the nearest Desert");
+            Assert.Greater(desertTops, 10000, "too few Desert tops to judge");
+            Assert.Greater(pans, 0, "no salt pans");
+            Assert.LessOrEqual(share, .015, "salt pans cover more than 1.5 % of the Desert");
+            Assert.LessOrEqual(largest, 100, "a salt pan larger than 100 columns");
         }
 
         /// <summary>

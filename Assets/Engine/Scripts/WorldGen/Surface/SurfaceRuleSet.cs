@@ -82,14 +82,12 @@ namespace Engine.Scripts.WorldGen.Surface{
     }
 
     /// <summary>
-    ///     basin_depth: the voxel lies at least <see cref="Depth" /> blocks below the column's strata datum (P1g, a smooth fit
-    ///     of the terrain over 64-block control points), so the column sits in a local basin. Never true without a datum.
+    ///     cave_floor: the voxel's run lies under carved air, lava or aquifer water (a cave, canyon or flooded floor), where
+    ///     <c>dry</c> holds even under water.
     /// </summary>
-    public sealed class BasinDepthCondition : RuleCondition{
-        public int Depth;
-
+    public sealed class CaveFloorCondition : RuleCondition{
         public override RuleCondition Clone(){
-            return (BasinDepthCondition)MemberwiseClone();
+            return new CaveFloorCondition();
         }
     }
 
@@ -731,6 +729,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                 "ceiling" => new DepthCondition{ Above = false, Depth = 0 },
                 "dry" => new WaterDepthCondition{ Min = 0, Max = 0 },
                 "sky_open" => new SkyOpenCondition(),
+                "cave_floor" => new CaveFloorCondition(),
                 "near_water" => new NearWaterCondition(),
                 "frozen_river" => new FrozenRiverCondition(),
                 "below_tree_line" => new TreeLineCondition(),
@@ -807,10 +806,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                             wl is not double wavelength || !f.TryGetValue("drop", out object dr) || dr is not double drop) break;
                         if (min < 1 || max < min || wavelength <= 0 || drop < 1) break;
                         return new SandDepthCondition{ Min = (int)min, Max = (int)max, Wavelength = (float)wavelength, Drop = (int)drop };
-                    }
-                    case "basin_depth": {
-                        if (v is not double depth || depth < 0) break;
-                        return new BasinDepthCondition{ Depth = (int)depth };
                     }
                     case "y_above": {
                         YAboveCondition y = new();

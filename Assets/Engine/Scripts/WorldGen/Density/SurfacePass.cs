@@ -70,7 +70,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>One voxel's run context for the leaf tests.</summary>
         private struct Voxel{
             public int Y, DepthAbove, DepthBelow, WaterDepth, RunTop;
-            public bool Sky;
+            public bool Sky, UnderCave;
         }
 
         public static void Run(in SurfaceRules rules, in WorldGenConfig worldGen, int2 origin, ref DensityChunkBuffers b, NativeArray<ushort> voxels,
@@ -136,7 +136,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     // Carved air, lava or aquifer water above: a cave floor (flooded floors too).
                     bool underCave = top + 1 < H && solid[top + 1] >= 2;
                     int waterDepth = underCave ? 0 : math.max(0, math.min(waterLevel, nextSolidAbove) - (top + 1));
-                    Voxel v = new(){ RunTop = top, Sky = sky, WaterDepth = waterDepth };
+                    Voxel v = new(){ RunTop = top, Sky = sky, WaterDepth = waterDepth, UnderCave = underCave };
                     Fill(rules, worldGen, br, ref col, ref b, v, top, bottom, column, keep, waterLevel, ref counters);
                     sky = false;
                     nextSolidAbove = bottom;
@@ -330,6 +330,9 @@ namespace Engine.Scripts.WorldGen.Density{
                     case RuleNodeKind.SkyOpen:
                         pass = v.Sky;
                         break;
+                    case RuleNodeKind.CaveFloor:
+                        pass = v.UnderCave;
+                        break;
                     default: { // TopAboveWater
                         int above = v.RunTop - (waterLevel - 1);
                         pass = above >= d.A && above < Int(rules, ref col, ref b, d.B);
@@ -406,11 +409,6 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnIntKind.SandDepth:
                     value = SandDepth(ref b, col.X, col.Z, col.WorldX, col.WorldZ, col.Biome, col.Seed, (int)d.A, (int)d.B, d.C, (int)d.D) - 1;
                     break;
-                case ColumnIntKind.BasinTop: {
-                    float datum = b.Datum[col.X * N + col.Z];
-                    value = math.isnan(datum) ? 0 : (int)math.floor(datum) - (int)d.A + 1;
-                    break;
-                }
                 default: // BeachBound
                     value = (int)math.round(d.A * o);
                     break;

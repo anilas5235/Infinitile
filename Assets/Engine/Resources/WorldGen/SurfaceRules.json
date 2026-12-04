@@ -200,7 +200,7 @@
           },
           {
             "name": "salt_pan",
-            "if": { "all": ["floor", "dry", "sky_open", { "biome": "Desert" }, { "not": { "steep": 2 } }, { "basin_depth": 2 }, { "noise_threshold": { "name": "patch_mix", "min": 0.5 } }] },
+            "if": { "all": ["floor", "dry", "sky_open", { "not": "cave_floor" }, { "not": "near_water" }, { "biome": "Desert" }, { "not": { "steep": 2 } }, { "not": { "above_preliminary_surface": 2 } }, { "noise_threshold": { "name": "patch_mix", "min": 0.5 } }] },
             "then": { "block": "@salt_pan" }
           },
           {

@@ -27,9 +27,12 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>A ≤ run top − (water level − 1) &lt; column int B.</summary>
         public const byte TopAboveWater = 6;
 
+        /// <summary>The run lies under carved air, lava or aquifer water (a cave, canyon or flooded floor).</summary>
+        public const byte CaveFloor = 7;
+
         /// <summary>Kinds that depend on the run rather than on y or the column: not allowed in the interior plan.</summary>
         public static bool IsRunLevel(byte kind){
-            return kind == WaterDepth || kind == SkyOpen || kind == TopAboveWater;
+            return kind == WaterDepth || kind == SkyOpen || kind == TopAboveWater || kind == CaveFloor;
         }
     }
 
@@ -115,12 +118,6 @@ namespace Engine.Scripts.WorldGen.Surface{
         ///     The loose layer depth − 1 (DEC-368, <see cref="SandDepthCondition" />): A min, B max, C wavelength, D drop.
         /// </summary>
         public const byte SandDepth = 7;
-
-        /// <summary>
-        ///     floor(datum) − A + 1 (<see cref="BasinDepthCondition" />), so y below it lies at least A under the strata datum;
-        ///     0 where the column has no datum.
-        /// </summary>
-        public const byte BasinTop = 8;
     }
 
     public struct ColumnIntDef{
