@@ -519,22 +519,10 @@
     "fault_scarp_fade": {
       "a": {
         "a": {
-          "a": 1,
-          "b": {
-            "a": "river_weight",
-            "b": {
-              "a": 1,
-              "b": {
-                "from": 0.05,
-                "in": "abs_weirdness",
-                "op": "smoothstep",
-                "to": 0.15
-              },
-              "op": "sub"
-            },
-            "op": "mul"
-          },
-          "op": "sub"
+          "from": 0.05,
+          "in": "abs_weirdness",
+          "op": "smoothstep",
+          "to": 0.15
         },
         "b": {
           "from": 0.03,

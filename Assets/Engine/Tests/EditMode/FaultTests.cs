@@ -92,22 +92,43 @@ namespace Engine.Tests.EditMode{
             return GraphEvaluator.SamplePoints(_graph, seed, points, Outputs, out _);
         }
 
+        /// <summary>The smallest fault-field gradient per block a crossing must have: the scarp's ramp is then at most 8 blocks wide.</summary>
+        private const float MinCrossingGradient = ScarpHalfWidth / 4f;
+
         /// <summary>
-        ///     Lattice columns on a fault trace where the scarp stands at full gate: |field| below a quarter of the
-        ///     smoothstep's half width, the region gate full and inland ground; nearest to <paramref name="from" /> first.
+        ///     Lattice columns on a fault trace where the scarp stands at full gate: within a block of the trace (|field| /
+        ///     |gradient|, the gradient from the lattice neighbours +4 in x and z), a steep field (no flat spot where the
+        ///     field only touches 0), the region gate full and some scarp; at least 256 blocks apart, nearest to
+        ///     <paramref name="from" /> first.
         /// </summary>
         private List<int2> Crossings(uint seed, int2 from, int count){
-            List<int2> found = new();
-            for (int ring = 0; ring < 4 && found.Count < count; ring++){
-                int2[] points = Grid(from + new int2(ring * 9000, -ring * 7000), 400, 16);
+            List<int2> candidates = new();
+            for (int ring = 0; ring < 4 && candidates.Count < count * 8; ring++){
+                int2[] grid = Grid(from + new int2(ring * 9000, -ring * 7000), 400, 16);
+                int2[] points = new int2[grid.Length * 3];
+                for (int p = 0; p < grid.Length; p++){
+                    points[p * 3] = grid[p];
+                    points[p * 3 + 1] = grid[p] + new int2(4, 0);
+                    points[p * 3 + 2] = grid[p] + new int2(0, 4);
+                }
+
                 float[] v = Sample(seed, points);
-                for (int p = 0; p < points.Length; p++){
-                    int k = p * Outputs.Length;
-                    if (math.abs(v[k + OField]) < ScarpHalfWidth / 4f && v[k + ORegion] > .99f && v[k + OScarp] > 1.4f) found.Add(points[p]);
+                for (int p = 0; p < grid.Length; p++){
+                    int k = p * 3 * Outputs.Length;
+                    float f = v[k + OField];
+                    float2 gradient = new float2(v[k + Outputs.Length + OField] - f, v[k + 2 * Outputs.Length + OField] - f) / 4f;
+                    float g = math.length(gradient);
+                    if (g >= MinCrossingGradient && math.abs(f) < g && v[k + ORegion] > .99f && v[k + OScarp] > 1.4f) candidates.Add(grid[p]);
                 }
             }
 
-            return found.OrderBy(p => math.lengthsq((float2)(p - from))).Take(count).ToList();
+            List<int2> found = new();
+            foreach (int2 c in candidates.OrderBy(p => math.lengthsq((float2)(p - from)))){
+                if (found.Count == count) break;
+                if (found.All(q => math.lengthsq((float2)(q - c)) >= 256f * 256f)) found.Add(c);
+            }
+
+            return found;
         }
 
         #region Scarp and throw values
@@ -186,8 +207,6 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(crossings.Count, which, "full-gate fault crossings found");
             int2 origin = (int2)math.floor((float2)(crossings[which] - Size / 2) / 4f) * 4;
             using DensityProbeResult probe = DensityProbe.Run(_graph, _worldGen, origin);
-            int up = 0, down = 0;
-            double upTop = 0, downTop = 0;
             for (int x = 0; x < Size; x++)
             for (int z = 0; z < Size; z++){
                 int c = x * Size + z;
@@ -197,16 +216,8 @@ namespace Engine.Tests.EditMode{
                 string at = $"column {origin + new int2(x, z)}";
                 Assert.AreEqual(GeologyLayer.DatumThrow(f, t), probe.FaultThrow[c], 1e-5f, at + " throw");
                 if (probe.FaultSide[c] < 0) Assert.AreEqual(0f, probe.FaultThrow[c], at + " no throw on the down side");
-                if (probe.Heightmap[c] < 0 || probe.FaultDistance[c] > 10f || probe.FaultDistance[c] < 3f) continue;
-                if (probe.FaultSide[c] > 0){
-                    up++;
-                    upTop += probe.Heightmap[c];
+                if (probe.FaultSide[c] > 0 && probe.Heightmap[c] >= 0 && probe.FaultDistance[c] is >= 3f and <= 10f)
                     Assert.Greater(probe.FaultThrow[c], 4f, at + " throw near the trace at full gate");
-                }
-                else{
-                    down++;
-                    downTop += probe.Heightmap[c];
-                }
             }
 
             int scarpSlot = _graph.Output(GraphOutputs.FaultScarp).LatticeValue;
@@ -217,10 +228,57 @@ namespace Engine.Tests.EditMode{
                 if (f <= -ScarpHalfWidth) Assert.AreEqual(0f, s, $"lattice ({i}, {j}): scarp on the down side");
             }
 
+            float step = SurfaceStep(probe, out float jump, out float meanUp, out int up, out int down);
             Assert.Greater(up, 0);
             Assert.Greater(down, 0);
-            TestContext.WriteLine($"crossing {crossings[which]}: mean top up side {upTop / up:0.0} ({up}), down side {downTop / down:0.0} ({down})");
-            Assert.Greater(upTop / up, downTop / down + 1f, "the up side stands higher");
+            TestContext.WriteLine($"crossing {crossings[which]}: surface step {step:0.0} (up {up}, down {down}, mean top up side {meanUp:0.0}), datum jump {jump:0.0}");
+            Assert.Greater(step, 1f, "the up side stands higher, the terrain's slope taken out");
+        }
+
+        /// <summary>
+        ///     The surface step across the trace in a probed chunk: a least-squares fit h = a + b·x + c·z + step·side over
+        ///     the land columns 3…10 blocks from the trace (side 1 up, 0 down), so the terrain's own slope across the fault
+        ///     does not count; NaN when a side has no column. <paramref name="jump" /> is the largest datum jump there.
+        /// </summary>
+        private static float SurfaceStep(DensityProbeResult probe, out float jump, out float meanUp, out int up, out int down){
+            double[,] m = new double[4, 5];
+            double sumUp = 0;
+            up = down = 0;
+            jump = 0f;
+            for (int x = 0; x < Size; x++)
+            for (int z = 0; z < Size; z++){
+                int c = x * Size + z;
+                float d = probe.FaultDistance[c];
+                if (probe.Heightmap[c] < 0 || d < 3f || d > 10f) continue;
+                double side = probe.FaultSide[c] > 0 ? 1 : 0;
+                if (side > 0){
+                    up++;
+                    sumUp += probe.Heightmap[c];
+                    jump = math.max(jump, probe.FaultThrow[c]);
+                }
+                else down++;
+                double[] row ={ 1, x - Size / 2, z - Size / 2, side, probe.Heightmap[c] };
+                for (int r = 0; r < 4; r++)
+                for (int k = 0; k < 5; k++)
+                    m[r, k] += row[r] * row[k];
+            }
+
+            meanUp = up > 0 ? (float)(sumUp / up) : float.NaN;
+            if (up == 0 || down == 0) return float.NaN;
+            for (int col = 0; col < 4; col++){
+                int pivot = col;
+                for (int r = col + 1; r < 4; r++)
+                    if (math.abs(m[r, col]) > math.abs(m[pivot, col])) pivot = r;
+                for (int k = 0; k < 5; k++) (m[col, k], m[pivot, k]) = (m[pivot, k], m[col, k]);
+                if (math.abs(m[col, col]) < 1e-9) return float.NaN;
+                for (int r = 0; r < 4; r++){
+                    if (r == col) continue;
+                    double f = m[r, col] / m[col, col];
+                    for (int k = col; k < 5; k++) m[r, k] -= f * m[col, k];
+                }
+            }
+
+            return (float)(m[3, 4] / m[3, 3]);
         }
 
         private static float Bilinear(DensityProbeResult p, int value, int i, int j, float tx, float tz){
@@ -401,7 +459,7 @@ namespace Engine.Tests.EditMode{
             foreach (uint seed in BiomeWorldReport.Seeds){
                 float[] v = Sample(seed, points);
                 using BiomeColumns c = BiomeColumnSampler.Sample(_graph, _worldGen.Layout, seed, columns, waterLevel: _worldGen.WaterLevel);
-                long land = 0, region = 0, scarped = 0, crossings = 0, riverCrossed = 0, mountainScarp = 0;
+                long land = 0, region = 0, scarped = 0, crossings = 0, riverCrossed = 0, riverBank = 0, mountainScarp = 0;
                 List<float> steps = new(), throws = new();
                 for (int j = 0; j < side; j++)
                 for (int i = 0; i < side; i++){
@@ -422,8 +480,9 @@ namespace Engine.Tests.EditMode{
                         crossings++;
                         steps.Add(step);
                         throws.Add(v[upK + OThrow]);
-                        bool river = (c.Wet[q] != 0 || c.Wet[p] != 0) && (v[k + ORiver] > 0f || v[kq + ORiver] > 0f);
-                        if (river) riverCrossed++;
+                        bool riverP = c.Wet[p] != 0 && v[k + ORiver] > 0f, riverQ = c.Wet[q] != 0 && v[kq + ORiver] > 0f;
+                        if ((riverP && v[k + OScarp] > .5f) || (riverQ && v[kq + OScarp] > .5f)) riverCrossed++;
+                        else if (riverP || riverQ) riverBank++;
                     }
                 }
 
@@ -435,42 +494,50 @@ namespace Engine.Tests.EditMode{
                 sb.AppendLine($"  scarp trace {lengthKm:0.0} km = {lengthKm / km2:0.000} km per km² of land ({lengthKm / (km2 * region / land):0.00} per km² of fault region)");
                 sb.AppendLine($"  step at the crossings p10/p50/p90/max {Pct(steps, .1):0.0}/{Pct(steps, .5):0.0}/{Pct(steps, .9):0.0}/{Pct(steps, 1):0.0} blocks; " +
                               $"throw {Pct(throws, .1):0.0}/{Pct(throws, .5):0.0}/{Pct(throws, .9):0.0}/{Pct(throws, 1):0.0}");
-                sb.AppendLine($"  rivers crossed by a scarp: {riverCrossed} (target 0); Mountain columns with a scarp: {mountainScarp} (target 0)");
+                sb.AppendLine($"  rivers crossed by a scarp (scarp on the river water): {riverCrossed} (target 0), scarps ending at a river bank: {riverBank}; Mountain columns with a scarp: {mountainScarp} (target 0)");
             }
 
             sb.AppendLine();
-            sb.AppendLine("Seed 1337, chunks at 20 crossings: surface step (mean top 3…10 blocks from the trace, up − down) and datum jump (throw on the up side)");
+            sb.AppendLine("Seed 1337, chunks at 20 crossings: surface step (fit over the tops 3…10 blocks from the trace, slope taken out) and datum jump (throw on the up side)");
             List<float> measured = new(), jumps = new();
             foreach (int2 at in Crossings(_worldGen.Seed, new int2(512, 512), 20)){
                 int2 origin = (int2)math.floor((float2)(at - Size / 2) / 4f) * 4;
                 using DensityProbeResult probe = DensityProbe.Run(_graph, _worldGen, origin);
-                double up = 0, down = 0;
-                int nu = 0, nd = 0;
-                float jump = 0f;
-                for (int col = 0; col < Size * Size; col++){
-                    float d = probe.FaultDistance[col];
-                    if (probe.Heightmap[col] < 0 || d < 3f || d > 10f) continue;
-                    if (probe.FaultSide[col] > 0){
-                        up += probe.Heightmap[col];
-                        nu++;
-                        jump = math.max(jump, probe.FaultThrow[col]);
-                    }
-                    else{
-                        down += probe.Heightmap[col];
-                        nd++;
-                    }
-                }
-
-                if (nu == 0 || nd == 0) continue;
-                float step = (float)(up / nu - down / nd);
+                float step = SurfaceStep(probe, out float jump, out float meanUp, out _, out _);
+                if (float.IsNaN(step)) continue;
                 measured.Add(step);
                 jumps.Add(jump);
-                sb.AppendLine($"  tp {at.x} {(int)(up / nu) + 3} {at.y}  · surface step {step:0.0}, datum jump {jump:0.0}");
+                sb.AppendLine($"  tp {at.x} {(int)meanUp + 3} {at.y}  · surface step {step:0.0}, datum jump {jump:0.0}");
             }
 
             measured.Sort();
             jumps.Sort();
             sb.AppendLine($"  surface step p10/p50/p90 {Pct(measured, .1):0.0}/{Pct(measured, .5):0.0}/{Pct(measured, .9):0.0}; datum jump {Pct(jumps, .1):0.0}/{Pct(jumps, .5):0.0}/{Pct(jumps, .9):0.0}");
+            sb.AppendLine();
+            sb.AppendLine("Seed 1337, folded inland chunks (the shipped fold on): surface, the cut (datum + throw − 12) at the centre, and old-band / young-cover voxels in the chunk");
+            ushort grey = VoxelNamed("StoneGrey"), red = VoxelNamed("SandStoneRed");
+            int2[] foldedPoints = Grid(new int2(-2000, 3000), 160, 128);
+            float[] fv = Sample(_worldGen.Seed, foldedPoints);
+            int listed = 0;
+            for (int p = 0; p < foldedPoints.Length && listed < 6; p += 7){
+                int k = p * Outputs.Length;
+                if (GeologyLayer.ProvinceOf(fv[k + OA], fv[k + OB]) != Province.Folded || fv[k + OC] < .15f) continue;
+                if (math.abs(fv[k + OA]) < .05f || math.abs(fv[k + OB]) < .05f) continue;
+                int2 origin = (int2)math.floor((float2)foldedPoints[p] / Size) * Size;
+                using DensityProbeResult probe = DensityProbe.Run(_graph, _worldGen, origin);
+                int centre = Size / 2 * Size + Size / 2;
+                if (probe.Heightmap[centre] < 0 || float.IsNaN(probe.Datum[centre])) continue;
+                int greys = 0, reds = 0;
+                for (int i = 0; i < probe.Voxels.Length; i++){
+                    if (probe.Voxels[i] == grey) greys++;
+                    else if (probe.Voxels[i] == red) reds++;
+                }
+
+                int cut = (int)math.floor(probe.Datum[centre] + probe.FaultThrow[centre] - 12f);
+                sb.AppendLine($"  tp {origin.x + Size / 2} {probe.Heightmap[centre] + 3} {origin.y + Size / 2}  · surface {probe.Heightmap[centre]}, cut y {cut}, StoneGrey {greys}, SandStoneRed {reds}");
+                listed++;
+            }
+
             string text = sb.ToString();
             System.IO.File.WriteAllText("Temp/fault-report.txt", text);
             TestContext.WriteLine(text);
