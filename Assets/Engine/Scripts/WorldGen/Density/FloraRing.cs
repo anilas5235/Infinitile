@@ -19,7 +19,7 @@ namespace Engine.Scripts.WorldGen.Density{
         private const int Lanes = GraphLimits.MaxLanes;
 
         /// <summary>Columns around the chunk with heights: the ring, the footprint of the rules' rise and sand depth, a crown.</summary>
-        public const int Reach = 24;
+        public const int Reach = 28;
 
         public const int Side = N + 2 * Reach;
         public const int CellSide = Side / DensityLayout.CellXZ;

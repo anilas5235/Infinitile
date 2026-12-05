@@ -244,5 +244,26 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>The petrified logs (P6d): the chunk's rolls, then 8 per log.</summary>
         public const uint PetrifiedLog = 0xA4D27B19u;
+
+        /// <summary>A template plant's template from its set, by weight.</summary>
+        public const uint TemplatePick = 0xC6E1A35Du;
+
+        /// <summary>A template plant's orientation, one of 8 (quarter turns × mirror).</summary>
+        public const uint TemplateOrientation = 0x9B3F72E4u;
+
+        /// <summary>A template plant's trunk band growth.</summary>
+        public const uint TemplateBand = 0xE2584DB7u;
+
+        /// <summary>A template plant's sink into the ground.</summary>
+        public const uint TemplateSink = 0x5DA9C10Fu;
+
+        /// <summary>A hole in a template plant's outer leaves, per voxel.</summary>
+        public const uint TemplateHole = 0x7F04E6A9u;
+
+        /// <summary>An extra leaf next to (bump) or under (hang) a template plant's leaves, per voxel.</summary>
+        public const uint TemplateExtra = 0x3AC8B952u;
+
+        /// <summary>A template plant's leaf swapped for its set's alternative leaf, per voxel.</summary>
+        public const uint TemplateAltLeaf = 0xD1B6F07Cu;
     }
 }

@@ -241,6 +241,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>Variants of every species in <see cref="TreeSpecies" />. Owned.</summary>
         [ReadOnly] public NativeArray<TreeVariantDef> TreeVariants;
 
+        /// <summary>The template plants (§11.5), indexed by <see cref="FloraRuleDef.TemplateSet" />; empty for v1. Owned.</summary>
+        public PlantTemplateConfig Templates;
+
         /// <summary>
         ///     [start, end) of every multi-block rule's species interval over the biomes without density noise: a
         ///     column whose species roll lies in none of them, and in no multi-block interval of a biome in
@@ -327,6 +330,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (FloraVoxels.IsCreated) FloraVoxels.Dispose();
             if (TreeSpecies.IsCreated) TreeSpecies.Dispose();
             if (TreeVariants.IsCreated) TreeVariants.Dispose();
+            Templates.Dispose();
             if (FloraMultiBlockIntervals.IsCreated) FloraMultiBlockIntervals.Dispose();
             if (FloraDenseMultiBlockBiomes.IsCreated) FloraDenseMultiBlockBiomes.Dispose();
             if (VoxelClasses.IsCreated) VoxelClasses.Dispose();

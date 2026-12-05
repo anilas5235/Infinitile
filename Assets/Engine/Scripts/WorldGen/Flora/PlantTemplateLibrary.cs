@@ -1,0 +1,445 @@
+using System;
+using System.Collections.Generic;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+using VoxelSo = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
+
+namespace Engine.Scripts.WorldGen.Flora{
+    /// <summary>
+    ///     The template files of every voxel data package: the text assets under
+    ///     <c>Resources/VoxelDataPackages/&lt;package&gt;/Templates</c>, by name (a set file <c>Oak.set.json</c> is named
+    ///     <c>Oak.set</c>), and the voxels of every package by full name. Loaded on first use; <see cref="Clear" /> drops the
+    ///     cache when the files change.
+    /// </summary>
+    public static class PlantTemplateLibrary{
+        public const string PackagesFolder = "VoxelDataPackages";
+        public const string TemplatesFolder = "Templates";
+        public const string SetSuffix = ".set";
+
+        /// <summary>Templates added in code (tests, the candidate tool): name → JSON. They win over the package files.</summary>
+        public static readonly Dictionary<string, string> Extra = new();
+
+        private static Dictionary<string, TextAsset> _files;
+        private static Dictionary<TextAsset, string> _packageOf;
+        private static Dictionary<string, VoxelSo> _voxels;
+
+        public static void Clear(){
+            _files = null;
+            _packageOf = null;
+            _voxels = null;
+        }
+
+        private static void Load(){
+            if (_files != null) return;
+            _files = new Dictionary<string, TextAsset>();
+            _packageOf = new Dictionary<TextAsset, string>();
+            _voxels = new Dictionary<string, VoxelSo>();
+            foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>(PackagesFolder)){
+                if (!package) continue;
+                if (package.voxel != null)
+                    foreach (VoxelSo v in package.voxel)
+                        if (v)
+                            _voxels[package.packagePrefix + ":" + v.name] = v;
+                foreach (TextAsset file in Resources.LoadAll<TextAsset>($"{PackagesFolder}/{package.name}/{TemplatesFolder}")){
+                    if (!file) continue;
+                    _files[Key(package.name, file.name)] = file;
+                    _packageOf[file] = package.name;
+                }
+            }
+        }
+
+        private static string Key(string package, string name){
+            return package + "/" + name;
+        }
+
+        /// <summary>The voxel with full name <paramref name="fullName" /> (<c>std:LogOak</c>), or null.</summary>
+        public static VoxelSo Voxel(string fullName){
+            Load();
+            return _voxels.TryGetValue(fullName, out VoxelSo v) ? v : null;
+        }
+
+        /// <summary>Every template (not set) name of every package, and from <see cref="Extra" />, sorted.</summary>
+        public static List<string> TemplateNames(){
+            Load();
+            SortedSet<string> names = new(Extra.Keys);
+            foreach (TextAsset file in _files.Values)
+                if (!file.name.EndsWith(SetSuffix, StringComparison.Ordinal))
+                    names.Add(file.name);
+            return new List<string>(names);
+        }
+
+        /// <summary>Every set file of every package, sorted by name.</summary>
+        public static List<TextAsset> SetFiles(){
+            Load();
+            List<TextAsset> sets = new();
+            foreach (TextAsset file in _files.Values)
+                if (file.name.EndsWith(SetSuffix, StringComparison.Ordinal))
+                    sets.Add(file);
+            sets.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            return sets;
+        }
+
+        /// <summary>
+        ///     The JSON of template <paramref name="name" />: from <see cref="Extra" />, else from the package of
+        ///     <paramref name="near" /> (a set file), else from the first package that has it. Null when none has it.
+        /// </summary>
+        public static string TemplateJson(string name, TextAsset near = null){
+            if (Extra.TryGetValue(name, out string json)) return json;
+            Load();
+            if (near && _packageOf.TryGetValue(near, out string package) && _files.TryGetValue(Key(package, name), out TextAsset own)) return own.text;
+            foreach (KeyValuePair<string, TextAsset> entry in _files)
+                if (entry.Value.name == name)
+                    return entry.Value.text;
+            return null;
+        }
+
+        /// <summary>Template <paramref name="name" /> parsed, or null with the reasons in <paramref name="errors" />.</summary>
+        public static PlantTemplate Template(string name, List<string> errors, TextAsset near = null){
+            string json = TemplateJson(name, near);
+            if (json != null) return PlantTemplate.Parse(json, name, errors);
+            errors.Add($"template \"{name}\" not found (Resources/{PackagesFolder}/<package>/{TemplatesFolder}).");
+            return null;
+        }
+
+        /// <summary>A set file with its templates, or null with the reasons in <paramref name="errors" />.</summary>
+        public static PlantTemplateSet Set(TextAsset file, List<PlantTemplate> templates, List<string> errors){
+            if (!file){
+                errors.Add("no set file.");
+                return null;
+            }
+
+            PlantTemplateSet set = PlantTemplateSet.Parse(file.text, file.name, errors);
+            if (set == null) return null;
+            foreach ((string name, float _) in set.Templates){
+                PlantTemplate t = Template(name, errors, file);
+                if (t != null) templates.Add(t);
+            }
+
+            return templates.Count == set.Templates.Count ? set : null;
+        }
+    }
+
+    /// <summary>The checks a template set must pass before the generator uses it (§11.5).</summary>
+    public static class PlantTemplateValidator{
+        public const int MaxSpacing = 5;
+
+        /// <summary>
+        ///     Appends every problem of the set and its templates to <paramref name="errors" />: a voxel further than
+        ///     <see cref="PlantTemplate.MaxExtent" /> from the anchor column (the same in every orientation), a plant
+        ///     higher than <see cref="PlantTemplate.MaxHeight" /> with the band's growth, a voxel name that
+        ///     <paramref name="resolve" /> does not know, an orientation suffix on a voxel that does not turn, spacing
+        ///     outside 0…<see cref="MaxSpacing" />, chances outside 0…1, and an anchor or trunk outside the grid.
+        /// </summary>
+        public static void Validate(PlantTemplateSet set, IReadOnlyList<PlantTemplate> templates, Func<string, VoxelSo> resolve, List<string> errors){
+            string file = set.Name;
+            if (set.Spacing < 0 || set.Spacing > MaxSpacing) errors.Add($"{file}: spacing {set.Spacing} is outside 0…{MaxSpacing}.");
+            Chance(set.HoleChance, "holeChance");
+            Chance(set.BumpChance, "bumpChance");
+            Chance(set.HangChance, "hangChance");
+            Chance(set.AltLeafChance, "altLeafChance");
+            float total = 0f;
+            foreach ((string _, float w) in set.Templates){
+                if (w < 0f) errors.Add($"{file}: a template weight is negative.");
+                total += math.max(w, 0f);
+            }
+
+            if (total <= 0f) errors.Add($"{file}: the template weights sum to 0.");
+            if (!string.IsNullOrEmpty(set.AltLeaf)) Entry(set.AltLeaf, file);
+
+            foreach (PlantTemplate t in templates){
+                string name = t.Name;
+                if (!t.InGrid(t.AnchorX, 0, t.AnchorZ)) errors.Add($"{name}: the anchor lies outside the grid.");
+                if (t.Ground < 0 || t.Ground >= t.SizeY) errors.Add($"{name}: the ground layer lies outside the grid.");
+                int extent = 0;
+                for (int y = 0; y < t.SizeY; y++)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++)
+                    if (t.Cells[t.Index(x, y, z)] != 0)
+                        extent = math.max(extent, math.max(math.abs(x - t.AnchorX), math.abs(z - t.AnchorZ)));
+                if (extent > PlantTemplate.MaxExtent)
+                    errors.Add($"{name}: a voxel lies {extent} blocks from the anchor column; at most {PlantTemplate.MaxExtent}.");
+                int height = t.SizeY + (t.HasBand ? math.max(set.BandMax, 0) : 0);
+                if (height > PlantTemplate.MaxHeight) errors.Add($"{name}: {height} layers high with the band's growth; at most {PlantTemplate.MaxHeight}.");
+                if (t.HasBand && t.BandTo > t.SizeY - 1 - t.Ground)
+                    errors.Add($"{name}: the trunk band lies outside the grid.");
+                foreach ((int x, int z) in t.Trunk)
+                    if (math.max(math.abs(x), math.abs(z)) > PlantTemplate.MaxExtent || !t.InGrid(t.AnchorX + x, 0, t.AnchorZ + z))
+                        errors.Add($"{name}: trunk column ({x}, {z}) lies outside the grid.");
+                foreach (string entry in t.Palette) Entry(entry, name);
+            }
+
+            return;
+
+            void Chance(float c, string key){
+                if (c < 0f || c > 1f) errors.Add($"{file}: {key} {c} is outside 0…1.");
+            }
+
+            void Entry(string entry, string where){
+                if (!PlantTemplatePalette.TrySplit(entry, out string fullName, out string suffix)){
+                    errors.Add($"{where}: palette entry \"{entry}\" is no voxel name.");
+                    return;
+                }
+
+                VoxelSo v = resolve(fullName);
+                if (!v){
+                    errors.Add($"{where}: voxel \"{fullName}\" is unknown.");
+                    return;
+                }
+
+                if (!PlantTemplatePalette.TryOrientation(v.facing, suffix, out byte _))
+                    errors.Add(v.facing == VoxelFacing.None
+                        ? $"{where}: \"{entry}\" turns a voxel that has no orientations, so it cannot be turned or mirrored."
+                        : $"{where}: \"{entry}\" has an orientation suffix the voxel does not have.");
+            }
+        }
+    }
+
+    /// <summary>Palette entries: a voxel full name with an optional orientation suffix, and how the 8 orientations turn it.</summary>
+    public static class PlantTemplatePalette{
+        /// <summary>Splits <c>std:LogOak#x</c> into the full name and the suffix after '#' (empty without one).</summary>
+        public static bool TrySplit(string entry, out string fullName, out string suffix){
+            int hash = entry.IndexOf('#');
+            fullName = hash < 0 ? entry : entry.Substring(0, hash);
+            suffix = hash < 0 ? "" : entry.Substring(hash + 1);
+            return fullName.IndexOf(':') > 0 && fullName.IndexOf(':') < fullName.Length - 1;
+        }
+
+        /// <summary>The orientation byte of a suffix as <see cref="VoxelOrientation.Suffix" /> writes it, without the '#'.</summary>
+        public static bool TryOrientation(VoxelFacing facing, string suffix, out byte orientation){
+            orientation = 0;
+            if (string.IsNullOrEmpty(suffix)) return true;
+            if (facing == VoxelFacing.None) return false;
+            bool up = suffix.EndsWith("u", StringComparison.Ordinal);
+            string f = up ? suffix.Substring(0, suffix.Length - 1) : suffix;
+            int index;
+            if (facing == VoxelFacing.Axis)
+                index = f switch{ "" or "y" => VoxelOrientation.AxisY, "x" => VoxelOrientation.AxisX, "z" => VoxelOrientation.AxisZ, _ => -1 };
+            else
+                index = f switch{
+                    "" or "+z" => VoxelOrientation.FrontPosZ,
+                    "+x" => VoxelOrientation.FrontPosX,
+                    "-z" => VoxelOrientation.FrontNegZ,
+                    "-x" => VoxelOrientation.FrontNegX,
+                    "+y" when facing == VoxelFacing.Full => VoxelOrientation.FrontPosY,
+                    "-y" when facing == VoxelFacing.Full => VoxelOrientation.FrontNegY,
+                    _ => -1
+                };
+            if (index < 0) return false;
+            orientation = VoxelOrientation.Make(index, up);
+            return true;
+        }
+
+        /// <summary>
+        ///     The orientation of a voxel placed in a template turned to <paramref name="o" /> (see
+        ///     <see cref="TemplateShape.Orient" />): a horizontal front turns with the template and mirrors across x, a
+        ///     lying axis swaps x and z on odd quarter turns; up, down and the upper half stay.
+        /// </summary>
+        public static byte Turn(VoxelFacing facing, byte orientation, int o){
+            int f = orientation & VoxelOrientation.FacingMask;
+            bool up = (orientation & VoxelOrientation.UpsideDown) != 0;
+            switch (facing){
+                case VoxelFacing.Axis:
+                    if ((o & 1) != 0 && f != VoxelOrientation.AxisY) f = f == VoxelOrientation.AxisX ? VoxelOrientation.AxisZ : VoxelOrientation.AxisX;
+                    break;
+                case VoxelFacing.Horizontal:
+                case VoxelFacing.Full:
+                    if (f < 4){
+                        if ((o & 4) != 0 && (f == VoxelOrientation.FrontPosX || f == VoxelOrientation.FrontNegX)) f = 4 - f;
+                        f = (f + (o & 3)) & 3;
+                    }
+
+                    break;
+                default:
+                    return orientation;
+            }
+
+            return VoxelOrientation.Make(f, up);
+        }
+
+        /// <summary>The template's inverse orientation: Orient(Orient(p, o), Inverse(o)) = p.</summary>
+        public static int Inverse(int o){
+            return (o & 4) != 0 ? o : (4 - (o & 3)) & 3;
+        }
+    }
+
+    /// <summary>Flattens template sets into a <see cref="PlantTemplateConfig" /> (managed, once per settings change).</summary>
+    internal sealed class PlantTemplateBuilder{
+        private readonly List<TemplateSetDef> _sets = new();
+        private readonly List<TemplateDef> _templates = new();
+        private readonly List<TemplateVoxel> _voxels = new();
+        private readonly List<TemplateNoiseCell> _noise = new();
+        private readonly List<int2> _columns = new();
+        private readonly List<ushort> _paletteIds = new();
+        private readonly Dictionary<string, int> _palette = new();
+        private readonly Dictionary<TextAsset, int> _setIndex = new();
+        private readonly Func<VoxelSo, ushort> _voxelId;
+        private readonly Func<ushort, byte, ushort> _variantOf;
+        private readonly Dictionary<ushort, byte> _classes;
+
+        public PlantTemplateBuilder(Func<VoxelSo, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Dictionary<ushort, byte> classes){
+            _voxelId = voxelId;
+            _variantOf = variantOf;
+            _classes = classes;
+        }
+
+        public IReadOnlyList<TemplateSetDef> Sets => _sets;
+
+        /// <summary>The index of set <paramref name="file" />, added on first use; -1 with the reasons in <paramref name="errors" />.</summary>
+        public int Add(TextAsset file, List<string> errors){
+            if (_setIndex.TryGetValue(file, out int index)) return index;
+            List<PlantTemplate> templates = new();
+            int before = errors.Count;
+            PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
+            if (set != null) PlantTemplateValidator.Validate(set, templates, PlantTemplateLibrary.Voxel, errors);
+            index = set != null && errors.Count == before ? Add(set, templates) : -1;
+            _setIndex[file] = index;
+            return index;
+        }
+
+        /// <summary>Adds a set whose voxel names resolve (validated by the caller); returns its index.</summary>
+        public int Add(PlantTemplateSet set, IReadOnlyList<PlantTemplate> templates){
+            TemplateSetDef def = new(){
+                TemplateStart = _templates.Count, TemplateCount = templates.Count,
+                Hole = math.saturate(set.HoleChance), Bump = math.saturate(set.BumpChance), Hang = math.saturate(set.HangChance),
+                AltLeafChance = math.saturate(set.AltLeafChance),
+                BandMin = set.BandMin, BandMax = set.BandMax, SinkMin = set.SinkMin, SinkMax = set.SinkMax,
+                Level = set.Level ? (byte)1 : (byte)0, SinkToLowestGround = set.SinkToLowestGround ? (byte)1 : (byte)0,
+                Spacing = math.clamp(set.Spacing, 0, PlantTemplateValidator.MaxSpacing)
+            };
+            if (!string.IsNullOrEmpty(set.AltLeaf)){
+                int alt = Palette(set.AltLeaf, out byte cls);
+                def.AltLeaf = _paletteIds[alt * TemplateShape.Orientations];
+                def.AltLeafClass = cls;
+            }
+
+            float total = 0f;
+            foreach ((string _, float w) in set.Templates) total += math.max(w, 0f);
+            float cumulative = 0f;
+            for (int i = 0; i < templates.Count; i++){
+                cumulative += total > 0f ? math.max(set.Templates[i].weight, 0f) / total : 1f / templates.Count;
+                TemplateDef d = AddTemplate(templates[i], set, ref def.Reach);
+                d.CumulativeEnd = i == templates.Count - 1 ? 1f : cumulative;
+                _templates.Add(d);
+            }
+
+            _sets.Add(def);
+            return _sets.Count - 1;
+        }
+
+        public PlantTemplateConfig ToConfig(Allocator allocator){
+            return PlantTemplateConfig.Create(_sets, _templates, _voxels, _noise, _columns, _paletteIds, allocator);
+        }
+
+        private TemplateDef AddTemplate(PlantTemplate t, PlantTemplateSet set, ref int reach){
+            TemplateDef d = new(){ VoxelStart = _voxels.Count, NoiseStart = _noise.Count, BandFrom = 0, BandTo = -1, Top = 0 };
+            if (t.HasBand){
+                d.BandFrom = t.BandFrom;
+                d.BandTo = t.BandTo;
+            }
+
+            int[] palette = new int[t.Palette.Count];
+            byte[] classes = new byte[t.Palette.Count];
+            for (int i = 0; i < palette.Length; i++) palette[i] = Palette(t.Palette[i], out classes[i]);
+
+            // The voxels; leaves with air on a side are outer leaves.
+            for (int y = 0; y < t.SizeY; y++)
+            for (int z = 0; z < t.SizeZ; z++)
+            for (int x = 0; x < t.SizeX; x++){
+                int c = t.CellAt(x, y, z);
+                if (c == 0) continue;
+                byte cls = classes[c - 1];
+                bool outer = cls == FloraVoxelClass.Leaves && (Air(t, classes, x - 1, y, z) || Air(t, classes, x + 1, y, z) ||
+                                                               Air(t, classes, x, y - 1, z) || Air(t, classes, x, y + 1, z) ||
+                                                               Air(t, classes, x, y, z - 1) || Air(t, classes, x, y, z + 1));
+                int3 offset = new(x - t.AnchorX, y - t.Ground, z - t.AnchorZ);
+                _voxels.Add(new TemplateVoxel{ Offset = offset, Palette = palette[c - 1], Class = cls, Outer = outer ? (byte)1 : (byte)0 });
+                reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
+                d.Top = math.max(d.Top, offset.y);
+            }
+
+            d.VoxelCount = _voxels.Count - d.VoxelStart;
+
+            // The noise cells: air under a leaf (hang), or beside or above one (bump), within the extent.
+            bool noise = set.BumpChance > 0f || set.HangChance > 0f;
+            for (int y = 0; y <= t.SizeY && noise; y++)
+            for (int z = -1; z <= t.SizeZ; z++)
+            for (int x = -1; x <= t.SizeX; x++){
+                if (t.CellAt(x, y, z) != 0) continue;
+                int3 offset = new(x - t.AnchorX, y - t.Ground, z - t.AnchorZ);
+                if (math.max(math.abs(offset.x), math.abs(offset.z)) > PlantTemplate.MaxExtent) continue;
+                int leaf = Leaf(t, classes, x, y + 1, z);
+                byte kind = TemplateNoiseCell.Hang;
+                if (leaf == 0 || set.HangChance <= 0f){
+                    kind = TemplateNoiseCell.Bump;
+                    leaf = set.BumpChance <= 0f ? 0 : Leaf(t, classes, x, y - 1, z);
+                    if (leaf == 0 && set.BumpChance > 0f) leaf = Leaf(t, classes, x - 1, y, z);
+                    if (leaf == 0 && set.BumpChance > 0f) leaf = Leaf(t, classes, x + 1, y, z);
+                    if (leaf == 0 && set.BumpChance > 0f) leaf = Leaf(t, classes, x, y, z - 1);
+                    if (leaf == 0 && set.BumpChance > 0f) leaf = Leaf(t, classes, x, y, z + 1);
+                }
+
+                if (leaf == 0) continue;
+                _noise.Add(new TemplateNoiseCell{ Offset = offset, Palette = palette[leaf - 1], Class = classes[leaf - 1], Kind = kind });
+                reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
+                d.Top = math.max(d.Top, offset.y);
+            }
+
+            d.NoiseCount = _noise.Count - d.NoiseStart;
+
+            // The contact columns: every column with a voxel in the ground layer, else the anchor column.
+            d.ContactStart = _columns.Count;
+            for (int z = 0; z < t.SizeZ; z++)
+            for (int x = 0; x < t.SizeX; x++)
+                if (t.CellAt(x, t.Ground, z) != 0)
+                    _columns.Add(new int2(x - t.AnchorX, z - t.AnchorZ));
+            if (_columns.Count == d.ContactStart) _columns.Add(int2.zero);
+            d.ContactCount = _columns.Count - d.ContactStart;
+
+            // The trunk columns, each with the palette entry of its ground-layer voxel (reached down over a pond).
+            d.TrunkStart = _columns.Count;
+            foreach ((int x, int z) in t.Trunk){
+                int c = t.CellAt(t.AnchorX + x, t.Ground, t.AnchorZ + z);
+                if (c == 0 || classes[c - 1] != FloraVoxelClass.Solid) continue;
+                _columns.Add(new int2(x, z));
+                _columns.Add(new int2(palette[c - 1], 0));
+            }
+
+            d.TrunkCount = (_columns.Count - d.TrunkStart) / 2;
+            return d;
+        }
+
+        private static bool Air(PlantTemplate t, byte[] classes, int x, int y, int z){
+            int c = t.CellAt(x, y, z);
+            return c == 0 || classes[c - 1] == FloraVoxelClass.Air;
+        }
+
+        /// <summary>The cell's palette index + 1 when it holds leaves, else 0.</summary>
+        private static int Leaf(PlantTemplate t, byte[] classes, int x, int y, int z){
+            int c = t.CellAt(x, y, z);
+            return c != 0 && classes[c - 1] == FloraVoxelClass.Leaves ? c : 0;
+        }
+
+        /// <summary>The global palette index of an entry, with its voxel ids in the 8 orientations; unknown voxels are air.</summary>
+        private int Palette(string entry, out byte cls){
+            PlantTemplatePalette.TrySplit(entry, out string fullName, out string suffix);
+            VoxelSo voxel = PlantTemplateLibrary.Voxel(fullName);
+            cls = voxel ? FloraVoxelClass.Of(voxel.meshLayer, voxel.collision) : FloraVoxelClass.Air;
+            if (_palette.TryGetValue(entry, out int index)) return index;
+            index = _palette.Count;
+            _palette[entry] = index;
+            ushort id = voxel ? _voxelId?.Invoke(voxel) ?? 0 : (ushort)0;
+            byte orientation = 0;
+            if (voxel) PlantTemplatePalette.TryOrientation(voxel.facing, suffix, out orientation);
+            for (int o = 0; o < TemplateShape.Orientations; o++){
+                byte turned = voxel ? PlantTemplatePalette.Turn(voxel.facing, orientation, o) : (byte)0;
+                ushort oid = id != 0 && turned != 0 && _variantOf != null ? _variantOf(id, turned) : id;
+                _paletteIds.Add(oid);
+                if (oid != 0) _classes[oid] = cls;
+            }
+
+            return index;
+        }
+    }
+}
