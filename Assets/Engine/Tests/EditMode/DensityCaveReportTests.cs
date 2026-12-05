@@ -282,6 +282,9 @@ namespace Engine.Tests.EditMode{
                 s.AppendLine($"Cave pass per chunk: blocks {(work.Blocks / (double)chunks).ToString("F0", inv)} → after the lattice bounds {(work.BlocksAfterBounds / (double)chunks).ToString("F0", inv)} → evaluated {(work.BlocksEvaluated / (double)chunks).ToString("F0", inv)}, corners {(work.Corners / (double)chunks).ToString("F0", inv)} (terrain corners for the cover {(work.TerrainCorners / (double)chunks).ToString("F0", inv)})");
 
                 AppendCanyons(s, graph, config, chunks, km2, work, inv);
+                s.AppendLine(config.Caves.Carver
+                    ? $"Cave carver: {(work.CarverCaves / (double)chunks).ToString("F1", inv)} caves replayed per chunk; carved {work.CarverVoxels} voxels ({(work.CarverVoxels / km2).ToString("F0", inv)} per km²)"
+                    : "Cave carver: off");
 
                 string text = s.ToString();
                 string dir = Path.Combine(Directory.GetCurrentDirectory(), "Temp", "tuning-captures");
