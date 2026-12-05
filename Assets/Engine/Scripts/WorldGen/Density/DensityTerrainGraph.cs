@@ -17,6 +17,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Lattice slots of preliminary_surface and factor.</summary>
         public int PreliminarySurface, Factor;
 
+        /// <summary>Lattice slot of the river weight (<see cref="GraphOutputs.River" />), −1 without it.</summary>
+        public int River;
+
         /// <summary>Marker slot of terrain_density and its cell height (4 or 8).</summary>
         public int Marker, CellHeight;
 
@@ -125,6 +128,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Graph = d,
                 PreliminarySurface = surface.LatticeValue,
                 Factor = factor.LatticeValue,
+                River = graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 } river ? river.LatticeValue : -1,
                 Marker = density.Marker,
                 CellHeight = cellHeight,
                 CornerProgram = d.MarkerPrograms.IsCreated && d.MarkerPrograms.Length > density.Marker

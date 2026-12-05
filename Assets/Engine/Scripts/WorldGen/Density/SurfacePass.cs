@@ -24,6 +24,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Water surface voxels that froze.</summary>
         public long IceVoxels;
 
+        /// <summary>Carved voxels the cut opened after the rules, and exposed floors that took the rules' floor block.</summary>
+        public long CutVoxels, ExposedFloors;
+
         public void Add(in SurfaceWorkCounters o){
             Columns += o.Columns;
             FallbackColumns += o.FallbackColumns;
@@ -32,11 +35,13 @@ namespace Engine.Scripts.WorldGen.Density{
             Nodes += o.Nodes;
             InteriorRanges += o.InteriorRanges;
             IceVoxels += o.IceVoxels;
+            CutVoxels += o.CutVoxels;
+            ExposedFloors += o.ExposedFloors;
         }
 
         public override string ToString(){
             return $"surface: columns {Columns} (fallback {FallbackColumns}), voxels full {FullVoxels} / interior {InteriorVoxels}, nodes {Nodes}, " +
-                   $"interior ranges {InteriorRanges}, ice {IceVoxels}";
+                   $"interior ranges {InteriorRanges}, ice {IceVoxels}, cut {CutVoxels}, exposed floors {ExposedFloors}";
         }
     }
 
@@ -46,7 +51,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     (y = water level − 1) of a column open to the sky freezes where T + ice wobble &lt; T_ice and the surface
     ///     biome does not refuse snow. Each solid run is walked from its top: voxels within the biome's stone depth
     ///     bounds of the run's top or bottom walk the full decision graph, the rest take the interior plan's action
-    ///     for their y range (§7.6). Both give the same block (W2-SRF tests compare them on every voxel).
+    ///     for their y range (§7.6). Both give the same block (W2-SRF tests compare them on every voxel). The rules see
+    ///     the uncut terrain: carved voxels count as terrain, and the cut after the fill opens them (§10.16).
     /// </summary>
     public static unsafe class SurfacePass{
         private const int N = DensityLayout.ChunkSize;
@@ -118,29 +124,30 @@ namespace Engine.Scripts.WorldGen.Density{
                 col.Preliminary = Lattice(b.Lattice, rules.PreliminarySurfaceSlot, x, z);
                 col.DeltaDown = Lattice(b.DeltaDown, 0, x, z);
 
-                // Runs from the top: open voxels are water below the water level, air above; carved voxels air or lava,
-                // flooded ones water (the aquifer, §10.8). A run under a cave has no water depth.
+                // Runs from the top on the uncut terrain: carved voxels (2, 3, 4) count as terrain, so the runs, their depths,
+                // floors, sky and water depth are those of the ground before the caves; the cut follows the fill.
+                // Open voxels are water below the water level, air above.
                 int nextSolidAbove = H;
                 bool sky = true;
                 int yy = airFrom - 1;
                 while (yy >= 0){
-                    if (solid[yy] != 1){
-                        column[yy] = Open(solid[yy], yy, waterLevel, water, lava);
+                    if (solid[yy] == 0){
+                        column[yy] = Open(0, yy, waterLevel, water, lava);
                         yy--;
                         continue;
                     }
 
                     int top = yy;
-                    while (yy >= 0 && solid[yy] == 1) yy--;
+                    while (yy >= 0 && solid[yy] != 0) yy--;
                     int bottom = yy + 1;
-                    // Carved air, lava or aquifer water above: a cave floor (flooded floors too).
-                    bool underCave = top + 1 < H && solid[top + 1] >= 2;
-                    int waterDepth = underCave ? 0 : math.max(0, math.min(waterLevel, nextSolidAbove) - (top + 1));
+                    int waterDepth = math.max(0, math.min(waterLevel, nextSolidAbove) - (top + 1));
                     Voxel v = new(){ RunTop = top, Sky = sky, WaterDepth = waterDepth };
                     Fill(rules, worldGen, br, ref col, ref b, v, top, bottom, column, keep, waterLevel, ref counters);
                     sky = false;
                     nextSolidAbove = bottom;
                 }
+
+                if (b.CutCells[(z >> 2) * DensityLayout.CellColumns + (x >> 2)] != 0) Cut(rules, worldGen, br, ref col, ref b, solid, column, airFrom, waterLevel, water, lava, ref counters);
 
                 // Ice (§8.2): the water surface of a column open to the sky, where it is cold enough.
                 int surface = waterLevel - 1;
@@ -156,6 +163,51 @@ namespace Engine.Scripts.WorldGen.Density{
                     }
                 }
             }
+        }
+
+        /// <summary>A floor this steep (<see cref="Rise" />) keeps what the cut revealed: the rules' <c>steep(3)</c>.</summary>
+        public const int ExposedSteep = 3;
+
+        /// <summary>
+        ///     The cut, after the rules filled the uncut column: carved voxels become air, lava or water (<see cref="Open" />),
+        ///     and a cover the rules put on a carved top goes with it. Then the exposed floor: the column's top terrain voxel,
+        ///     when carved air or water lies on it, open to the sky, not steep and in the surface band
+        ///     (<c>above_preliminary_surface</c> with Δdown), takes what the rules give a floor there (one voxel): a dry
+        ///     one the biome's top, one under water the underwater floor. Covered cave floors keep what the fill gave them.
+        /// </summary>
+        private static void Cut(in SurfaceRules rules, in WorldGenConfig worldGen, in BiomeRules br, ref Column col, ref DensityChunkBuffers b, byte* solid,
+            ushort* column, int airFrom, int waterLevel, ushort water, ushort lava, ref SurfaceWorkCounters counters){
+            int floor = -1;
+            for (int y = airFrom - 1; y >= 0; y--){
+                byte s = solid[y];
+                if (s < 2){
+                    if (s == 1 && floor < 0) floor = y;
+                    continue;
+                }
+
+                column[y] = Open(s, y, waterLevel, water, lava);
+                // Above the water level an open voxel holds air or the cover of the run top below it.
+                if (y + 1 < H && y + 1 >= waterLevel && solid[y + 1] == 0) column[y + 1] = 0;
+                counters.CutVoxels++;
+            }
+
+            if (floor < 0 || floor + 1 >= H) return;
+            byte above = solid[floor + 1];
+            if (above != 2 && above != CavePass.Flooded) return;
+            if (Rise(ref b, col.X, col.Z) >= ExposedSteep) return;
+            if (floor < (int)math.floor(col.Preliminary - (col.DeltaDown + math.max(0, br.RAbove)))) return;
+
+            // The water on the floor: flooded voxels and open water up to the first air.
+            int depth = 0;
+            for (int y = floor + 1; y < H && (solid[y] == CavePass.Flooded || solid[y] == 0 && y < waterLevel); y++) depth++;
+            int below = 0;
+            while (below <= br.RBelow && floor - below - 1 >= 0 && solid[floor - below - 1] == 1) below++;
+            Voxel v = new(){ Y = floor, RunTop = floor, DepthAbove = 0, DepthBelow = below, WaterDepth = depth, Sky = true };
+            SurfaceAction a = rules.Actions[Walk(rules, worldGen, br.Root, ref col, ref b, v, waterLevel, ref counters)];
+            if (a.Kind != RuleActionKind.Block) return;
+            column[floor] = a.Block;
+            if (a.Cover != 0 && column[floor + 1] == 0) column[floor + 1] = a.Cover;
+            counters.ExposedFloors++;
         }
 
         /// <summary>

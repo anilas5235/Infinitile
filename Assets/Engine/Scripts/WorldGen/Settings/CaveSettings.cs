@@ -207,8 +207,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         public int LavaPocketBandMax = 10;
 
         [Header("Aquifers")]
-        [Tooltip("Density generator (§10.8): carved voxels take the state of the nearest aquifer cell (dry, water or " +
-                 "lava), with rock barriers between cells of different states and a seal, so no water or lava stands beside air. " +
+        [Tooltip("Density generator (§10.8): carved voxels take the state of the nearest aquifer cell (dry or lava), " +
+                 "with rock barriers between cells of different states and a seal, so no lava stands beside air. " +
                  "Needs the graph's aquifer outputs.")]
         public bool Aquifers = true;
 
@@ -216,25 +216,19 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(-1f, 1f)]
         public float AquiferFloodThreshold = .56f;
 
-        [Tooltip("A cell is a sea cell (water up to the sea level) when one of its 5 surface samples lies under the sea and the cell's " +
-                 "top lies at most this many blocks under that sample; −1 turns sea cells off.")]
-        [Range(-1, 64)]
-        public int AquiferSeaReach = 12;
-
-        [Tooltip("The band under the land surface where only the sea level counts: within this many blocks under the preliminary surface a carved voxel " +
-                 "holds water below the sea level and air above it, never an aquifer's own level, lava or a barrier. Own levels stay this far under " +
-                 "the surface too. 0 turns the band off.")]
+        [Tooltip("The dry band under the land surface: within this many blocks under the preliminary surface a carved voxel holds no lava " +
+                 "and no barrier. Own levels stay this far under the surface too. 0 turns the band off.")]
         [Range(0, 32)]
         public int AquiferSurfaceDepth = 10;
 
-        [Tooltip("A flooded cell with its level at or below this y holds lava instead of water when |lava noise| exceeds the threshold.")]
+        [Tooltip("A flooded cell with its level at or below this y holds lava when |lava noise| exceeds the threshold; otherwise it stays dry.")]
         public int AquiferLavaMaxLevel = 54;
 
         [Tooltip("|Lava noise| above which a deep flooded cell holds lava.")]
         [Range(0f, 1f)]
         public float AquiferLavaThreshold = .3f;
 
-        [Tooltip("A flooded cell with its level below this y always holds lava: no water aquifers down there.")]
+        [Tooltip("A flooded cell with its level below this y always holds lava.")]
         public int AquiferWaterMinLevel = 30;
 
         [Header("Canyons")]
@@ -292,6 +286,69 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Blocks of rock a canyon leaves under a water column (the top below the water level); 0 lets it open the seabed.")]
         public int CanyonRoofUnderWater;
+
+        [Tooltip("A canyon's path ends where it comes within this many blocks of water (the sea, a lake or a river, tested in 2D on " +
+                 "the preliminary surface and the river weight), and the canyon tapers out there; 0 lets canyons ignore water.")]
+        [Range(0, 32)]
+        public int CanyonWaterDistance = 16;
+
+        [Tooltip("River weight from which the canyons' water test counts a probe as river water (the river bed rule uses 0.3).")]
+        [Range(0f, 1f)]
+        public float CanyonRiverWet = .3f;
+
+        [Tooltip("A canyon whose path ends before this many steps (blocks) because of water is not carved at all.")]
+        [Range(0, 127)]
+        public int CanyonMinLength = 32;
+
+        [Header("Water in carved space")]
+        [Tooltip("Rock every carver keeps between its carved space and water below the water level (the sea, lakes, rivers, the sea caves), " +
+                 "in blocks: smallest and largest, varied by a smooth noise so tunnels end at different distances. A largest of 0 turns it off.")]
+        [Range(0f, 8f)]
+        public float WaterSkinMin = 3f;
+
+        [Range(0f, 8f)]
+        public float WaterSkinMax = 6f;
+
+        [Tooltip("Flooded sea caves right under the sea floor, open to the sea and apart from the dry caves (the skin keeps them apart).")]
+        public bool SeaCaves = true;
+
+        [Tooltip("Chance that a 512 × 512 region holds a sea cave candidate; a candidate becomes a cave when all of it lies under the sea " +
+                 "(0.25: about one per km² of sea).")]
+        [Range(0f, 1f)]
+        public float SeaCaveChance = .25f;
+
+        [Tooltip("Length of a sea cave from its entrance, in blocks: shortest and longest.")]
+        [Range(4, 48)]
+        public int SeaCaveLengthMin = 20;
+
+        [Range(4, 48)]
+        public int SeaCaveLengthMax = 40;
+
+        [Tooltip("Height of a sea cave's chambers, in blocks: lowest and highest.")]
+        [Range(2, 12)]
+        public int SeaCaveHeightMin = 4;
+
+        [Range(2, 12)]
+        public int SeaCaveHeightMax = 10;
+
+        [Tooltip("Water a sea cave's columns need above the sea floor (the preliminary surface), in blocks.")]
+        [Range(0, 32)]
+        public int SeaCaveMinWater = 4;
+
+        [Tooltip("Small pools of water dug into flat cave and canyon floors, filled flush with the floor and resting on rock.")]
+        public bool FloorPools = true;
+
+        [Tooltip("Chance that a 16 × 16 cell holds a small floor pool candidate (3–7 wide, 1–2 deep); it becomes a pool where it finds a floor that holds it.")]
+        [Range(0f, 1f)]
+        public float FloorPoolChance = .49f;
+
+        [Tooltip("Chance that a chunk holds a large floor pool candidate (8–14 wide, 2–3 deep); it tries several spots for a wide basin.")]
+        [Range(0f, 1f)]
+        public float FloorPoolLargeChance = .65f;
+
+        [Tooltip("Lowest y a floor pool's water may reach.")]
+        [Range(0, 511)]
+        public int FloorPoolMinY = 30;
 
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]

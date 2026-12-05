@@ -54,10 +54,13 @@ namespace Engine.Tests.EditMode{
             return (x * Size + z) * Height + y;
         }
 
-        /// <summary>Two chunks per class of the benchmark fixture and the hall chunks of the cave tests, as block origins.</summary>
+        /// <summary>The Desert lake over a canyon (seed 1337): the lake and the canyon under and beside it.</summary>
+        private static readonly int2[] LakeChunks ={ new(1504, -768), new(1536, -768) };
+
+        /// <summary>Two chunks per class of the benchmark fixture, the hall chunks of the cave tests and the lake chunks, as block origins.</summary>
         private static IEnumerable<int2> TestChunks(){
             return DensityFixture.Classes.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size)
-                .Concat(new[]{ new int2(-128, -128), new int2(-160, -64), new int2(-320, 0) });
+                .Concat(new[]{ new int2(-128, -128), new int2(-160, -64), new int2(-320, 0) }).Concat(LakeChunks);
         }
 
         /// <summary>The shipped settings, or a copy whose aquifers flood every cell that is not dry (threshold −1).</summary>
@@ -65,6 +68,9 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig w = _worldGen;
             if (floodAll) w.Caves.AquiferFloodThreshold = -1f;
             w.Caves.Aquifers = aquifers;
+            // The other water (sea caves, floor pools) has its own tests.
+            w.Caves.SeaCaves = false;
+            w.Caves.FloorPools = false;
             return w;
         }
 
@@ -88,8 +94,9 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{(floodAll ? "every aquifer flooded" : "shipped")}: air {classes[2]}, water {classes[CavePass.Flooded]}, lava {classes[3]}, rock {classes[1]}");
             TestContext.WriteLine(counters.ToString());
             Assert.Greater(classes[2], 0, "the chunks keep dry caves");
+            Assert.AreEqual(0, classes[CavePass.Flooded], "the aquifer holds no water");
             if (!floodAll) return;
-            Assert.Greater(classes[CavePass.Flooded], 0, "the chunks hold flooded caves");
+            Assert.Greater(classes[3], 0, "the chunks hold aquifer lava");
             Assert.Greater(classes[1], 0, "barriers and the seal turn carved air into rock");
             Assert.Greater(counters.AquiferVoxelBlocks, 0, "some blocks need the per-voxel substance");
             Assert.Greater(counters.AquiferUniformBlocks, 0, "some blocks take the uniform fast path");
@@ -157,7 +164,6 @@ namespace Engine.Tests.EditMode{
 
                 public int Kind, Level;
                 public float Barrier;
-                public bool Sea;
             }
 
             /// <summary>The cells the reference has built so far.</summary>
@@ -196,30 +202,36 @@ namespace Engine.Tests.EditMode{
                     _plain.LatticeAt(_surface, li - 4, lj), _plain.LatticeAt(_surface, li + 4, lj),
                     _plain.LatticeAt(_surface, li, lj - 4), _plain.LatticeAt(_surface, li, lj + 4)
                 };
-                int top = 12 * j + 11, kind = 0, level = 0;
-                bool sea = _c.AquiferSeaReach >= 0 && new[]{ s0 }.Concat(s).Any(v => v < _water && top >= v - _c.AquiferSeaReach);
-                if (sea){
-                    kind = 1;
-                    level = _water;
-                }
-                else if (y <= s0 - 8 && _plain.LatticeAt(_flood, li, lj) > _c.AquiferFloodThreshold){
+                int kind = 0, level = 0;
+                if (y <= s0 - 8 && _plain.LatticeAt(_flood, li, lj) > _c.AquiferFloodThreshold){
                     float lowest = math.min(s0, math.min(math.min(s[0], s[1]), math.min(s[2], s[3])));
                     level = 40 * FloorDiv(y, 40) + 20 + (int)math.round(_plain.LatticeAt(_spread, li, lj) * 2) * 5;
                     level = math.min(level, (int)math.floor(lowest) - math.max(_c.AquiferSurfaceDepth, 4));
                     float lavaNoise = _plain.LatticeAt(_lava, li, lj);
-                    kind = level < _c.AquiferWaterMinLevel || level <= _c.AquiferLavaMaxLevel && math.abs(lavaNoise) > _c.AquiferLavaThreshold ? 2 : 1;
+                    // Lava or dry: the aquifer holds no water.
+                    if (level < _c.AquiferWaterMinLevel || level <= _c.AquiferLavaMaxLevel && math.abs(lavaNoise) > _c.AquiferLavaThreshold) kind = 2;
+                    else level = 0;
                 }
 
-                cell = new Cell{ Centre = new int3(x, y, z), Kind = kind, Level = level, Barrier = _plain.LatticeAt(_barrier, li, lj), Sea = sea };
+                cell = new Cell{ Centre = new int3(x, y, z), Kind = kind, Level = level, Barrier = _plain.LatticeAt(_barrier, li, lj) };
                 _cells[key] = cell;
                 return cell;
+            }
+
+            /// <summary>The lowest y of the dry band under the surface of the block column at (x0, z0): from its lowest preliminary surface corner.</summary>
+            public int Cap(int x0, int z0){
+                int li = DensityLayout.ChunkLatticeOffset + x0 / 4, lj = DensityLayout.ChunkLatticeOffset + z0 / 4;
+                float lowest = math.min(math.min(_plain.LatticeAt(_surface, li, lj), _plain.LatticeAt(_surface, li + 1, lj)),
+                    math.min(_plain.LatticeAt(_surface, li, lj + 1), _plain.LatticeAt(_surface, li + 1, lj + 1)));
+                if (float.IsNaN(lowest)) return int.MaxValue;
+                return (int)math.floor(lowest) - _c.AquiferSurfaceDepth;
             }
 
             private static byte Sub(in Cell c, int y){
                 return c.Kind != 0 && y < c.Level ? (byte)c.Kind : (byte)0;
             }
 
-            /// <summary>0 air, 1 water, 2 lava, 3 barrier at chunk-relative (x, y, z).</summary>
+            /// <summary>0 air, 2 lava, 3 barrier at chunk-relative (x, y, z).</summary>
             public byte Substance(int x, int y, int z){
                 int3 p = new(x, y, z);
                 if (_substance.TryGetValue(p, out byte known)) return known;
@@ -236,16 +248,10 @@ namespace Engine.Tests.EditMode{
                     _blocks[block] = entry;
                 }
 
-                // The band under the surface: only the sea level counts.
-                if (_c.AquiferSurfaceDepth > 0){
-                    int li = DensityLayout.ChunkLatticeOffset + x0 / 4, lj = DensityLayout.ChunkLatticeOffset + z0 / 4;
-                    float lowest = math.min(math.min(_plain.LatticeAt(_surface, li, lj), _plain.LatticeAt(_surface, li + 1, lj)),
-                        math.min(_plain.LatticeAt(_surface, li, lj + 1), _plain.LatticeAt(_surface, li + 1, lj + 1)));
-                    if (!float.IsNaN(lowest) && y >= (int)math.floor(lowest) - _c.AquiferSurfaceDepth){
-                        byte band = y < _water ? (byte)1 : (byte)0;
-                        _substance[p] = band;
-                        return band;
-                    }
+                // The band under the surface stays dry.
+                if (_c.AquiferSurfaceDepth > 0 && y >= Cap(x0, z0)){
+                    _substance[p] = 0;
+                    return 0;
                 }
 
                 List<Cell> cells = entry.Cells;
@@ -306,8 +312,8 @@ namespace Engine.Tests.EditMode{
                 if (s != 0){
                     bool dry = Steps.Where((d, i) => !(i == 1 && y + 1 == _water)).Select(d => p + d).Any(q => q.y >= _water && q.y < Height && Open(q));
                     if (!dry){
-                        if (s == 2 && Steps.Select(d => p + d).Any(q => q.y >= 0 && q.y < Height && (Pred(q) == 1 || q.y < _water && Open(q)))) return 1;
-                        return s == 1 ? CavePass.Flooded : (byte)3;
+                        if (Steps.Select(d => p + d).Any(q => q.y >= 0 && q.y < Height && q.y < _water && Open(q))) return 1;
+                        return 3;
                     }
                 }
 
@@ -407,6 +413,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+
         #endregion
 
         #region Across the seam
@@ -423,11 +430,11 @@ namespace Engine.Tests.EditMode{
             long cells = 0, voxels = 0, fluid = 0;
             foreach (int2 origin in TestChunks()){
                 using DensityProbeResult a = Probe(off, origin);
-                Reference ra = new(_graph, on, origin, a, null);
                 foreach (bool alongX in new[]{ true, false }){
                     int2 step = alongX ? new int2(Size, 0) : new int2(0, Size);
                     using DensityProbeResult b = Probe(off, origin + step);
-                    Reference rb = new(_graph, on, origin + step, b, null);
+                    Reference ra = new(_graph, on, origin, a, alongX ? new[]{ null, b, null, null } : new[]{ null, null, null, b });
+                    Reference rb = new(_graph, on, origin + step, b, alongX ? new[]{ a, null, null, null } : new[]{ null, null, a, null });
                     // The world cells both tables hold: the two cell columns next to the seam.
                     int i0 = (origin.x >> 4) + (alongX ? 1 : -1), k0 = (origin.y >> 4) + (alongX ? -1 : 1);
                     for (int j = AquiferPass.MinJ; j < AquiferPass.MinJ + AquiferPass.TableLayers; j++)
@@ -435,7 +442,7 @@ namespace Engine.Tests.EditMode{
                     for (int di = 0; di < (alongX ? 2 : 4); di++){
                         Reference.Cell ca = ra.CellAt(i0 + di, j, k0 + dk), cb = rb.CellAt(i0 + di, j, k0 + dk);
                         int3 wa = ca.Centre + new int3(origin.x, 0, origin.y), wb = cb.Centre + new int3(origin.x + step.x, 0, origin.y + step.y);
-                        if (!wa.Equals(wb) || ca.Kind != cb.Kind || ca.Level != cb.Level || ca.Sea != cb.Sea || math.asint(ca.Barrier) != math.asint(cb.Barrier))
+                        if (!wa.Equals(wb) || ca.Kind != cb.Kind || ca.Level != cb.Level || math.asint(ca.Barrier) != math.asint(cb.Barrier))
                             Assert.Fail($"chunk {origin}, cell ({i0 + di}, {j}, {k0 + dk}): centre {wa} / {wb}, kind {ca.Kind} / {cb.Kind}, level {ca.Level} / {cb.Level}, " +
                                         $"barrier {ca.Barrier:R} / {cb.Barrier:R} from the two chunks");
                         cells++;
@@ -455,7 +462,7 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{(floodAll ? "every aquifer flooded" : "shipped")}: {cells} shared cells, {voxels} seam voxels, {fluid} of them fluid");
-            Assert.Greater(fluid, 0, "fluid reaches the seams");
+            if (floodAll) Assert.Greater(fluid, 0, "fluid reaches the seams");
         }
 
         #endregion
@@ -526,10 +533,10 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(8, AquiferPass.WiggleSpacing, "the smoothstep table of the wiggle is written for spacing 8");
             Assert.AreEqual(AquiferPass.WarpBend + AquiferPass.WarpWiggle, AquiferPass.WarpAmplitude);
             Assert.LessOrEqual(AquiferPass.WarpAmplitude, 4, "the 2 × 2 cell window and the lattice padding hold the warp to ±4 blocks");
-            // Cell centres lie at chunk-relative −12 … 44; the sea test samples the surface 16 blocks to each side.
+            // Cell centres lie at chunk-relative −12 … 44; the level cap samples the surface 16 blocks to each side.
             int lowest = -AquiferPass.CellXZ + 4, highest = AquiferPass.CellXZ * (AquiferPass.TableXZ - 2) + 12, reach = 4 * DensityLayout.CellXZ;
-            Assert.GreaterOrEqual(lowest - reach, -DensityLayout.Padding, "the sea samples stay on the padded lattice (low side)");
-            Assert.LessOrEqual(highest + reach, Size + DensityLayout.Padding, "the sea samples stay on the padded lattice (high side)");
+            Assert.GreaterOrEqual(lowest - reach, -DensityLayout.Padding, "the cap samples stay on the padded lattice (low side)");
+            Assert.LessOrEqual(highest + reach, Size + DensityLayout.Padding, "the cap samples stay on the padded lattice (high side)");
             Assert.GreaterOrEqual(AquiferPass.CellY * (AquiferPass.MinJ + AquiferPass.TableLayers), Height, "the table's layers reach the top of the world");
         }
 
@@ -602,36 +609,6 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(fluid, 0);
         }
 
-        /// <summary>
-        ///     Sea cells (§10.8) on ocean and coast chunks: the shipped reach makes some, reach −1 none, and both agree with
-        ///     the reference.
-        /// </summary>
-        [Test]
-        public void Aquifer_SeaCellsFollowTheReach([Values(false, true)] bool reachOff){
-            WorldGenConfig on = Config(false), off = Config(false, false);
-            if (reachOff){
-                on.Caves.AquiferSeaReach = -1;
-                off.Caves.AquiferSeaReach = -1;
-            }
-
-            IEnumerable<int2> chunks = new[]{ DensityChunkClass.Ocean, DensityChunkClass.Coast }.SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size);
-            long[] classes = new long[5];
-            CaveWorkCounters counters = default;
-            long referenceSea = 0;
-            foreach (int2 origin in chunks)
-                referenceSea += AgainstTheReference(on, off, origin, classes, ref counters).KnownCells.Count(c => c.Sea);
-
-            TestContext.WriteLine($"reach {on.Caves.AquiferSeaReach}: {counters.AquiferSeaCells} sea cells in the job's tables, {referenceSea} in the reference; " +
-                                  $"water {classes[CavePass.Flooded]}");
-            if (reachOff){
-                Assert.AreEqual(0, counters.AquiferSeaCells, "reach −1 makes no sea cells");
-                Assert.AreEqual(0, referenceSea);
-            }
-            else{
-                Assert.Greater(counters.AquiferSeaCells, 0, "the ocean and coast chunks have sea cells");
-                Assert.Greater(referenceSea, 0);
-            }
-        }
 
         #endregion
 
@@ -639,10 +616,11 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The aquifer per 32-block height band over <c>Temp/aquifer-report.size</c>² chunks (default 12²) around the
-        ///     origin, seed 1337: carved voxels above the lava level and the shares the aquifer makes water, lava and rock
-        ///     (barrier, seal, the dry rule beside terrain air), written to <c>Temp/aquifer-report.txt</c>. Below the table it
-        ///     lists review spots: the chunks with the most aquifer water, barrier walls, caves under the sea and
-        ///     aquifer lava, each with a standing spot in carved air beside that feature.
+        ///     origin, seed 1337: carved voxels above the lava level and the shares the shipped settings leave air or make
+        ///     water, lava and rock (the rock skin, barrier, seal), written to <c>Temp/aquifer-report.txt</c>. The aquifer
+        ///     holds no water, so the water share must stay 0. Below the table it lists review spots: water in carved air
+        ///     (none expected), barrier walls, caves under the sea and aquifer lava, each with a standing spot in carved air
+        ///     beside that feature.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
@@ -676,7 +654,7 @@ namespace Engine.Tests.EditMode{
 
             StringBuilder sb = new();
             sb.AppendLine($"{n}² chunks around the origin, seed {DensityFixture.Seed}, sea level {water}, flood threshold {_worldGen.Caves.AquiferFloodThreshold}, " +
-                          $"sea reach {_worldGen.Caves.AquiferSeaReach}, lava level ≤ {_worldGen.Caves.AquiferLavaMaxLevel} and |lava| > {_worldGen.Caves.AquiferLavaThreshold}, " +
+                          $"lava level ≤ {_worldGen.Caves.AquiferLavaMaxLevel} and |lava| > {_worldGen.Caves.AquiferLavaThreshold}, " +
                           $"always lava below level {_worldGen.Caves.AquiferWaterMinLevel}");
             sb.AppendLine("band       carved      air    water     lava     rock");
             long[] total = new long[5];
@@ -691,7 +669,7 @@ namespace Engine.Tests.EditMode{
             sb.AppendLine($"all     {total[0],10} {total[1] / t,8:P1} {total[2] / t,8:P1} {total[3] / t,8:P1} {total[4] / t,8:P1}");
             sb.AppendLine(counters.ToString());
             string[] titles = {
-                "aquifer water surfaces (stand in the air above the water)", "barrier walls (stand in the air, the wall holds water behind it)",
+                "water in carved air (none expected: the aquifer holds no water)", "barrier walls (stand in the air, the wall holds water behind it)",
                 "caves under the sea (carved voxels under columns 8+ below sea level: air / water / rock)",
                 "aquifer lava above the lava floor (stand in the air above the lava)"
             };
