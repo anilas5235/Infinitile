@@ -340,11 +340,11 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Chance that a 16 × 16 cell holds a small floor pool candidate (3–7 wide, 1–2 deep); it becomes a pool where it finds a floor that holds it.")]
         [Range(0f, 1f)]
-        public float FloorPoolChance = .55f;
+        public float FloorPoolChance = .49f;
 
         [Tooltip("Chance that a chunk holds a large floor pool candidate (8–14 wide, 2–3 deep); it tries several spots for a wide basin.")]
         [Range(0f, 1f)]
-        public float FloorPoolLargeChance = .73f;
+        public float FloorPoolLargeChance = .65f;
 
         [Tooltip("Lowest y a floor pool's water may reach.")]
         [Range(0, 511)]
