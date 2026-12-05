@@ -4,6 +4,7 @@ using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Blending;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Height;
 using Engine.Scripts.WorldGen.Noise;
@@ -273,7 +274,6 @@ namespace Engine.Scripts.WorldGen.Settings{
                 LavaPocketBandMax = s.LavaPocketBandMax,
                 Aquifers = density && s.Aquifers,
                 AquiferFloodThreshold = s.AquiferFloodThreshold,
-                AquiferSeaReach = math.max(s.AquiferSeaReach, -1),
                 AquiferSurfaceDepth = math.max(s.AquiferSurfaceDepth, 0),
                 AquiferLavaMaxLevel = s.AquiferLavaMaxLevel,
                 AquiferLavaThreshold = math.max(s.AquiferLavaThreshold, 0f),
@@ -292,6 +292,22 @@ namespace Engine.Scripts.WorldGen.Settings{
                 CanyonDepth = new int2(math.max(0, s.CanyonDepthMin), math.max(math.max(0, s.CanyonDepthMin), s.CanyonDepthMax)),
                 CanyonStartY = new int2(s.CanyonStartYMin, math.max(s.CanyonStartYMin, s.CanyonStartYMax)),
                 CanyonRoofUnderWater = math.max(s.CanyonRoofUnderWater, 0),
+                CanyonWaterDistance = math.clamp(s.CanyonWaterDistance, 0, CanyonPass.MaxWaterDistance),
+                CanyonRiverWet = math.saturate(s.CanyonRiverWet),
+                CanyonMinLength = math.max(0, s.CanyonMinLength),
+                WaterSkin = new float2(math.clamp(s.WaterSkinMin, 0f, WaterSkinPass.MaxReach),
+                    math.clamp(math.max(s.WaterSkinMin, s.WaterSkinMax), 0f, WaterSkinPass.MaxReach)),
+                SeaCaves = density && s.SeaCaves,
+                SeaCaveChance = math.saturate(s.SeaCaveChance),
+                SeaCaveLength = new int2(math.clamp(s.SeaCaveLengthMin, 2, SeaCavePath.MaxLength),
+                    math.clamp(math.max(s.SeaCaveLengthMin, s.SeaCaveLengthMax), 2, SeaCavePath.MaxLength)),
+                SeaCaveHeight = new int2(math.clamp(s.SeaCaveHeightMin, 2, SeaCavePath.MaxHeight),
+                    math.clamp(math.max(s.SeaCaveHeightMin, s.SeaCaveHeightMax), 2, SeaCavePath.MaxHeight)),
+                SeaCaveMinWater = math.max(0, s.SeaCaveMinWater),
+                FloorPools = density && s.FloorPools,
+                FloorPoolChance = math.saturate(s.FloorPoolChance),
+                FloorPoolLargeChance = math.saturate(s.FloorPoolLargeChance),
+                FloorPoolMinY = math.max(0, s.FloorPoolMinY),
                 BedrockVoxel = Id(s.BedrockVoxel, voxelId),
                 BedrockChance1 = math.saturate(s.BedrockChance1),
                 BedrockChance2 = math.saturate(s.BedrockChance2),

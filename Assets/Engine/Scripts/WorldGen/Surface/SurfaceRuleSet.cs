@@ -81,16 +81,6 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>
-    ///     cave_floor: the voxel's run lies under carved air, lava or aquifer water (a cave, canyon or flooded floor), where
-    ///     <c>dry</c> holds even under water.
-    /// </summary>
-    public sealed class CaveFloorCondition : RuleCondition{
-        public override RuleCondition Clone(){
-            return new CaveFloorCondition();
-        }
-    }
-
     /// <summary>y ≥ floor(<see cref="Y" /> + <see cref="Wobble" />).</summary>
     public sealed class YAboveCondition : RuleCondition{
         public float Y;
@@ -729,7 +719,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                 "ceiling" => new DepthCondition{ Above = false, Depth = 0 },
                 "dry" => new WaterDepthCondition{ Min = 0, Max = 0 },
                 "sky_open" => new SkyOpenCondition(),
-                "cave_floor" => new CaveFloorCondition(),
                 "near_water" => new NearWaterCondition(),
                 "frozen_river" => new FrozenRiverCondition(),
                 "below_tree_line" => new TreeLineCondition(),

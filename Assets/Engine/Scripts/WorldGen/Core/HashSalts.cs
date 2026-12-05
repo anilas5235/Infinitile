@@ -225,8 +225,18 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The width divisors of a canyon's layers: when a layer rolls a new one, and its two rolls.</summary>
         public const uint CanyonWidth = 0x80B2DE5Fu;
 
+        // --- Water in carved space (V6a2) ------------------------------------------------------------------------
+        /// <summary>The rock skin's value noise (the width between carved space and water).</summary>
+        public const uint WaterSkin = 0x91C3EF60u;
+
+        /// <summary>Whether a region holds a sea cave, and the cave's rolls (place, direction, length, nodes).</summary>
+        public const uint SeaCave = 0xA2D4F071u;
+
+        /// <summary>The floor pools' rolls: a candidate per pool cell, its place and size.</summary>
+        public const uint FloorPool = 0xB3E50182u;
+
         /// <summary>The ponds of a chunk: whether it has any, then each spot's place, axes, turn and edge.</summary>
-        public const uint Pond = 0x91C3EF60u;
+        public const uint Pond = 0xD5A7C3E1u;
 
         /// <summary>The petrified logs (P6d): the chunk's rolls, then 8 per log.</summary>
         public const uint PetrifiedLog = 0xA4D27B19u;

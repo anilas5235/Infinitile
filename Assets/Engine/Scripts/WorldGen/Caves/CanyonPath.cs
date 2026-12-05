@@ -16,6 +16,15 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Start chunks a chunk replays on each side: a path of up to 127 steps plus its radius reaches 5 chunks.</summary>
         public const int ReplayChunks = 5;
 
+        /// <summary>The longest path the replay radius holds.</summary>
+        public const int MaxLength = 127;
+
+        /// <summary>
+        ///     The water test (§10.17): steps between two samples, probes per sample (the sample's column and the columns
+        ///     the water distance away along x and z) and samples of the longest path.
+        /// </summary>
+        public const int WaterSampleSteps = 4, WaterProbes = 5, MaxWaterSamples = MaxLength / WaterSampleSteps + 1;
+
         /// <summary>A canyon start: the rolls of its start chunk.</summary>
         public struct Start{
             /// <summary>Hash of the start, the seed of its per-step and per-layer rolls.</summary>
@@ -118,6 +127,66 @@ namespace Engine.Scripts.WorldGen.Caves{
         private static float Push(uint id, int step, uint seed, uint salt){
             return (Hash.Hash01((int)id, step, seed, salt) - Hash.Hash01((int)id, step, seed, salt ^ 0x27D4EB2Fu)) *
                    Hash.Hash01((int)id, step, seed, salt ^ 0x165667B1u);
+        }
+
+        /// <summary>
+        ///     The lattice columns of the water test of the first <paramref name="length" /> steps into
+        ///     <paramref name="points" /> (<see cref="WaterProbes" /> per sample, at most <see cref="MaxWaterSamples" />
+        ///     samples); returns the samples. The path's x and z do not depend on its start height.
+        /// </summary>
+        public static unsafe int WaterProbeColumns(in Start start, int length, uint seed, in CaveConfig caves, int2* points){
+            int d = caves.CanyonWaterDistance, samples = 0;
+            float3 p = new(start.Column.x + .5f, 0f, start.Column.y + .5f);
+            Heading h = new(start.Direction);
+            for (int step = 0; step < math.min(length, MaxLength); step++){
+                if (step % WaterSampleSteps == 0){
+                    float2 c = p.xz;
+                    int o = samples * WaterProbes;
+                    points[o] = GraphPoints.Snap(c);
+                    points[o + 1] = GraphPoints.Snap(c + new float2(d, 0f));
+                    points[o + 2] = GraphPoints.Snap(c - new float2(d, 0f));
+                    points[o + 3] = GraphPoints.Snap(c + new float2(0f, d));
+                    points[o + 4] = GraphPoints.Snap(c - new float2(0f, d));
+                    samples++;
+                }
+
+                p += h.Direction;
+                Steer(ref h, start.Id, step, seed, caves);
+            }
+
+            return samples;
+        }
+
+        /// <summary>
+        ///     The steps a path of <paramref name="length" /> keeps before water, from the probes' values
+        ///     (<c>values[probe · slotCount]</c> the preliminary surface, <c>+ 1</c> the river weight when slotCount is 2):
+        ///     the step of the first sample with a wet probe, or <paramref name="length" />.
+        /// </summary>
+        public static unsafe int WaterEnd(float* values, int slotCount, int samples, int length, int waterLevel, float riverWet){
+            for (int s = 0; s < samples; s++)
+            for (int k = 0; k < WaterProbes; k++){
+                int i = (s * WaterProbes + k) * slotCount;
+                if (values[i] < waterLevel || slotCount > 1 && values[i + 1] >= riverWet) return s * WaterSampleSteps;
+            }
+
+            return length;
+        }
+
+        /// <summary>
+        ///     The steps the canyon of <paramref name="start" /> keeps before water, with the graph's point program (tools,
+        ///     the locator, tests); its full length when the water test is off.
+        /// </summary>
+        public static unsafe int WaterEnd(CompiledNoiseGraph graph, in Start start, uint seed, in CaveConfig caves, int waterLevel){
+            int length = math.min(start.Length, MaxLength);
+            if (caves.CanyonWaterDistance <= 0) return length;
+            int2[] points = new int2[MaxWaterSamples * WaterProbes];
+            int samples;
+            fixed (int2* p = points) samples = WaterProbeColumns(start, length, seed, caves, p);
+            System.Array.Resize(ref points, samples * WaterProbes);
+            bool river = graph.Output(GraphOutputs.River) is{ BoundOnly: false, LatticeValue: >= 0 };
+            string[] outputs = river ? new[]{ GraphOutputs.PreliminarySurface, GraphOutputs.River } : new[]{ GraphOutputs.PreliminarySurface };
+            float[] values = GraphEvaluator.SamplePoints(graph, seed, points, outputs, out _);
+            fixed (float* v = values) return WaterEnd(v, outputs.Length, samples, length, waterLevel, caves.CanyonRiverWet);
         }
 
         /// <summary>The horizontal radius at step <paramref name="step" /> of <paramref name="length" />: the bulge 4t(1 − t), at least 1.</summary>

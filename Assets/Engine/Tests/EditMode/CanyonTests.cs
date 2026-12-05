@@ -33,12 +33,17 @@ namespace Engine.Tests.EditMode{
             _graph?.Dispose();
         }
 
-        /// <summary>The shipped config with canyons on (every chunk a start with <paramref name="chance" /> 1), the aquifer off unless asked.</summary>
+        /// <summary>
+        ///     The shipped config with canyons on (every chunk a start with <paramref name="chance" /> 1), the aquifer off
+        ///     unless asked, and no rock skin, so the canyon carver is seen alone.
+        /// </summary>
         private WorldGenConfig Forced(float chance = 1f, bool canyons = true, bool aquifers = false){
             WorldGenConfig c = _config;
             c.Caves.Canyons = canyons;
             c.Caves.CanyonChance = chance;
             c.Caves.Aquifers = aquifers;
+            c.Caves.WaterSkin = float2.zero;
+            c.Caves.FloorPools = false;
             return c;
         }
 
@@ -188,6 +193,7 @@ namespace Engine.Tests.EditMode{
         public void Carving_KeepsTheRoofUnderWaterWhenSet(){
             WorldGenConfig on = Forced(), off = Forced(1f, false);
             on.Caves.CanyonRoofUnderWater = 2;
+            on.Caves.CanyonWaterDistance = 0;
             int roof = on.Caves.CanyonRoofUnderWater, water = on.WaterLevel;
             long wet = 0;
             foreach (int2 origin in SeaChunks){
@@ -216,6 +222,7 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig on = Forced(), off = Forced(1f, false);
             on.Caves.CanyonGroundShare = 1f;
             on.Caves.CanyonDepth = int2.zero;
+            on.Caves.CanyonWaterDistance = 0;
             Assume.That(on.Caves.CanyonRoofUnderWater, Is.EqualTo(0));
             int water = on.WaterLevel;
             long cut = 0;
@@ -265,15 +272,101 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(CanyonLocator.Find(caves, 1337u, from, 5, found), "nothing when canyons are off");
         }
 
-        /// <summary>The chunk under a located canyon's middle is carved by canyons: the locator and the pass agree on the path.</summary>
+        /// <summary>
+        ///     The chunk under a located canyon's middle is carved by canyons: the locator and the pass agree on the path and
+        ///     on where water ends it.
+        /// </summary>
         [Test]
         public void Locator_PointsAtACarvedChunk(){
             WorldGenConfig on = Forced(.04f);
-            List<CanyonLocator.Found> found = new();
-            Assert.IsTrue(CanyonLocator.Find(on.Caves, on.Seed, new int2(0, 0), 1, found));
-            int2 origin = (found[0].Middle >> 5) * DensityLayout.ChunkSize;
-            using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
-            Assert.Greater(a.Counters.Caves.CanyonVoxels, 0, $"canyon voxels in the chunk at {origin}");
+            List<Engine.Scripts.WorldGen.Biomes.LocatedColumn> places = new();
+            Assert.IsTrue(CanyonLocator.Find(_graph, on, new int2(0, 0), 3, places));
+            foreach (Engine.Scripts.WorldGen.Biomes.LocatedColumn place in places){
+                int2 origin = (place.At >> 5) * DensityLayout.ChunkSize;
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+                Assert.Greater(a.Counters.Caves.CanyonVoxels, 0, $"canyon voxels in the chunk at {origin}");
+            }
+        }
+
+        /// <summary>
+        ///     The water test (§10.17) on starts around the sea chunks and on land, against a walk of its own: every sample before a
+        ///     path's end has five dry probes (the preliminary surface at or above the water level, the river weight under
+        ///     the threshold), the sample at a shortened end has a wet one, and some paths are shortened while others keep
+        ///     their length.
+        /// </summary>
+        [Test]
+        public void WaterEnd_EndsAtTheFirstWetSample(){
+            CaveConfig caves = Forced().Caves;
+            int water = _config.WaterLevel, d = caves.CanyonWaterDistance;
+            Assume.That(d, Is.GreaterThan(0), "the shipped settings test canyons against water");
+            string[] outputs ={ GraphOutputs.PreliminarySurface, GraphOutputs.River };
+            int shortened = 0, full = 0, tested = 0;
+            // Start chunks around the sea chunks and around the land chunk of the carving tests.
+            List<int2> chunks = new();
+            for (int cz = -26; cz <= -18; cz += 2)
+            for (int cx = 2; cx <= 14; cx += 2)
+                chunks.Add(new int2(cx, cz));
+            for (int cz = -4; cz <= 10; cz += 2)
+            for (int cx = -2; cx <= 12; cx += 2)
+                chunks.Add(new int2(cx, cz));
+            foreach (int2 chunk in chunks){
+                if (!CanyonPath.StartOf(chunk, _config.Seed, caves, out CanyonPath.Start start)) continue;
+                int length = math.min(start.Length, CanyonPath.MaxLength);
+                int end = CanyonPath.WaterEnd(_graph, start, _config.Seed, caves, water);
+                tested++;
+                if (end < length) shortened++;
+                else full++;
+                float3 p = new(start.Column.x + .5f, 0f, start.Column.y + .5f);
+                CanyonPath.Heading h = new(start.Direction);
+                for (int step = 0; step <= math.min(end, length - 1); step++){
+                    if (step % CanyonPath.WaterSampleSteps == 0){
+                        float2 c = p.xz;
+                        int2[] probes ={
+                            GraphPoints.Snap(c), GraphPoints.Snap(c + new float2(d, 0f)), GraphPoints.Snap(c - new float2(d, 0f)),
+                            GraphPoints.Snap(c + new float2(0f, d)), GraphPoints.Snap(c - new float2(0f, d))
+                        };
+                        float[] v = GraphEvaluator.SamplePoints(_graph, _config.Seed, probes, outputs, out _);
+                        bool wet = false;
+                        for (int k = 0; k < probes.Length; k++) wet |= v[2 * k] < water || v[2 * k + 1] >= caves.CanyonRiverWet;
+                        if (step < end) Assert.IsFalse(wet, $"start {start.Column}: sample at step {step} before the end {end} is wet");
+                        else Assert.IsTrue(wet, $"start {start.Column}: the end sample at step {step} is dry");
+                    }
+
+                    p += h.Direction;
+                    CanyonPath.Steer(ref h, start.Id, step, _config.Seed, caves);
+                }
+            }
+
+            TestContext.WriteLine($"{tested} starts: {shortened} shortened by water, {full} full length");
+            Assert.Greater(shortened, 0, "some paths reach water");
+            Assert.Greater(full, 0, "some paths stay dry");
+        }
+
+        /// <summary>
+        ///     The pass applies the water test: around the sea chunks with every chunk a start, some canyons are shortened
+        ///     and some dropped, and none is when the test is off.
+        /// </summary>
+        [Test]
+        public void Carving_EndsBeforeWater(){
+            WorldGenConfig on = Forced(), off = Forced();
+            off.Caves.CanyonWaterDistance = 0;
+            long shortened = 0, dropped = 0, tests = 0, offTests = 0, onVoxels = 0, offVoxels = 0;
+            foreach (int2 origin in SeaChunks){
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+                using DensityProbeResult b = DensityProbe.Run(_graph, off, origin, DensityChunk.PassTerrain);
+                shortened += a.Counters.Caves.CanyonShortened;
+                dropped += a.Counters.Caves.CanyonDropped;
+                tests += a.Counters.Caves.CanyonWaterTests;
+                offTests += b.Counters.Caves.CanyonWaterTests + b.Counters.Caves.CanyonShortened + b.Counters.Caves.CanyonDropped;
+                onVoxels += a.Counters.Caves.CanyonVoxels;
+                offVoxels += b.Counters.Caves.CanyonVoxels;
+            }
+
+            TestContext.WriteLine($"water tests {tests}: {shortened} shortened, {dropped} dropped; canyon voxels {onVoxels} with the test, {offVoxels} without");
+            Assert.Greater(shortened, 0);
+            Assert.Greater(dropped, 0);
+            Assert.AreEqual(0, offTests, "off, no start is tested");
+            Assert.Less(onVoxels, offVoxels, "under the sea the test removes canyon space");
         }
     }
 }

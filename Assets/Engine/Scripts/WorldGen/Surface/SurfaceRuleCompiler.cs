@@ -265,8 +265,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.NearWater, A = _set.Climate.NearWaterDistance }), 0, t, f, rule);
                     case SkyOpenCondition:
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);
-                    case CaveFloorCondition:
-                        return Leaf(RuleNodeKind.CaveFloor, 0, 0, t, f, rule);
                     case FrozenRiverCondition:
                         // Without river ice (riverIceTemperature unset) no column is in a frozen river.
                         if (float.IsNaN(_set.Climate.RiverIceTemperature)) return f;
@@ -551,7 +549,6 @@ namespace Engine.Scripts.WorldGen.Surface{
                         string what = node.Kind switch{
                             RuleNodeKind.WaterDepth => "water_depth / dry",
                             RuleNodeKind.SkyOpen => "sky_open",
-                            RuleNodeKind.CaveFloor => "cave_floor",
                             RuleNodeKind.TopAboveWater => "top_above_water / beach_band",
                             _ => "a stone depth"
                         };

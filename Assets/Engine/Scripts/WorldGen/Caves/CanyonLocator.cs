@@ -28,9 +28,14 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>The column in the middle of the canyon's path: the path's x and z do not depend on its start height.</summary>
         public static int2 Middle(in CanyonPath.Start start, uint seed, in CaveConfig caves){
+            return Middle(start, seed, caves, start.Length);
+        }
+
+        /// <summary>The column in the middle of the first <paramref name="length" /> steps of the canyon's path.</summary>
+        public static int2 Middle(in CanyonPath.Start start, uint seed, in CaveConfig caves, int length){
             float3 p = new(start.Column.x + .5f, 0f, start.Column.y + .5f);
             CanyonPath.Heading h = new(start.Direction);
-            int half = start.Length / 2;
+            int half = length / 2;
             for (int step = 0; step < half; step++){
                 p += h.Direction;
                 CanyonPath.Steer(ref h, start.Id, step, seed, caves);
@@ -62,18 +67,24 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     <see cref="Find" /> as located columns: the middle of each canyon with its top terrain voxel and wet flag
-        ///     from the density generator's 2D program.
+        ///     <see cref="Find" /> as located columns: the middle of each canyon the water test keeps (§10.17, the middle of
+        ///     its shortened path), with its top terrain voxel and wet flag from the density generator's 2D program.
         /// </summary>
         public static bool Find(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int2 from, int count, List<LocatedColumn> places, int radius = MaxRadius){
             List<Found> found = new(count);
-            if (!Find(worldGen.Caves, worldGen.Seed, from, count, found, radius)) return false;
+            if (!Find(worldGen.Caves, worldGen.Seed, from, math.max(4 * count, count + 8), found, radius)) return false;
+            int kept = 0;
             foreach (Found f in found){
-                BiomeLocator.Top(graph, worldGen.Layout, worldGen.Seed, f.Middle, out int top, out bool wet, worldGen.WaterLevel);
-                places.Add(new LocatedColumn(f.Middle, top, wet));
+                if (kept == count) break;
+                int length = CanyonPath.WaterEnd(graph, f.Start, worldGen.Seed, worldGen.Caves, worldGen.WaterLevel);
+                if (worldGen.Caves.CanyonWaterDistance > 0 && length < math.max(1, worldGen.Caves.CanyonMinLength)) continue;
+                int2 middle = Middle(f.Start, worldGen.Seed, worldGen.Caves, length);
+                BiomeLocator.Top(graph, worldGen.Layout, worldGen.Seed, middle, out int top, out bool wet, worldGen.WaterLevel);
+                places.Add(new LocatedColumn(middle, top, wet));
+                kept++;
             }
 
-            return true;
+            return kept > 0;
         }
     }
 }

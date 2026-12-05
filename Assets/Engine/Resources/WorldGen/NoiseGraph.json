@@ -13,7 +13,7 @@
           "a": "preliminary_surface",
           "b": {
             "a": "cave_delta_down",
-            "b": 8,
+            "b": 13,
             "op": "add"
           },
           "op": "sub"
@@ -26,7 +26,7 @@
     "cave_blob": {
       "a": {
         "a": "cave_entrance_noise",
-        "b": 0.55,
+        "b": 0.62,
         "op": "add"
       },
       "b": {
@@ -271,7 +271,7 @@
     "cave_threshold": {
       "a": {
         "a": {
-          "a": 0.48,
+          "a": 0.55,
           "b": {
             "a": 0.6,
             "b": {
@@ -322,7 +322,7 @@
         "noise": "cavern_warp_x",
         "op": "fbm"
       },
-      "b": 29,
+      "b": 25,
       "op": "mul"
     },
     "cave_warp_z": {
@@ -330,7 +330,7 @@
         "noise": "cavern_warp_z",
         "op": "fbm"
       },
-      "b": 29,
+      "b": 25,
       "op": "mul"
     },
     "caverns": {
@@ -4441,8 +4441,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 3,
-      "wavelength": 160,
-      "wavelengthY": 240
+      "wavelength": 120,
+      "wavelengthY": 180
     },
     "cave_layer": {
       "amplitude": 1,
@@ -4467,8 +4467,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 138,
-      "wavelengthY": 58
+      "wavelength": 121,
+      "wavelengthY": 51
     },
     "cavern_detail": {
       "amplitude": 1,
@@ -4476,8 +4476,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 41,
-      "wavelengthY": 17
+      "wavelength": 36,
+      "wavelengthY": 15
     },
     "cavern_warp_x": {
       "amplitude": 1,
@@ -4485,8 +4485,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 92,
-      "wavelengthY": 38
+      "wavelength": 81,
+      "wavelengthY": 33
     },
     "cavern_warp_z": {
       "amplitude": 1,
@@ -4494,8 +4494,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 92,
-      "wavelengthY": 38
+      "wavelength": 81,
+      "wavelengthY": 33
     },
     "continentalness": {
       "amplitude": 1,
