@@ -729,9 +729,9 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The caves are passable (W2-CAV-04): without the noodles, nearly every carved air voxel lies in a 2 × 2 × 2
-        ///     cube of carved air, so the interpolation leaves no beads and no slits in the halls and tunnels. The noodles
-        ///     are 1 to 2 blocks wide by design (Minecraft's), so with them the share only has a looser floor.
+        ///     The caves are passable (W2-CAV-04): in the halls and tunnels nearly every carved air voxel lies in a 2 × 2 × 2
+        ///     cube of carved air, so the interpolation leaves no beads and no slits. The shipped caves add the entrances,
+        ///     whose thin rims give them a looser floor.
         /// </summary>
         [Test]
         public void Caves_ArePassable(){
@@ -740,14 +740,14 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the test");
             json = json.Replace("\"nodes\": {", "\"nodes\": {\n    \"cave_density_wide\": {\"a\": \"caverns\", \"b\": \"tunnels\", \"op\": \"min\"},")
                 .Replace(output, "\"cave_density\": \"cave_density_wide\"");
-            GraphCompileResult wide = GraphCompiler.Compile(json, "caves-without-noodles.json");
+            GraphCompileResult wide = GraphCompiler.Compile(json, "caves-halls-and-tunnels.json");
             Assert.IsTrue(wide.Succeeded, string.Join("\n", wide.Messages));
             using CompiledNoiseGraph wideGraph = wide.Graph;
             double wideShare = Passable(wideGraph, out long wideAir), share = Passable(_graph, out long air);
-            TestContext.WriteLine($"halls and tunnels: {wideShare:P2} of {wideAir} carved air voxels in a 2 × 2 × 2 cube of carved air; with the noodles {share:P2} of {air}");
+            TestContext.WriteLine($"halls and tunnels: {wideShare:P2} of {wideAir} carved air voxels in a 2 × 2 × 2 cube of carved air; shipped {share:P2} of {air}");
             Assert.Greater(wideAir, 10000);
             Assert.GreaterOrEqual(wideShare, 0.95, "the halls and tunnels are at least 2 blocks wide");
-            Assert.GreaterOrEqual(share, 0.85, "the noodles stay a small part of the caves");
+            Assert.GreaterOrEqual(share, 0.85, "the entrances stay a small part of the caves");
         }
 
         private double Passable(CompiledNoiseGraph graph, out long air){
@@ -828,22 +828,22 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the entrance blob on cells 4 high (the lava
         ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness on cells 8 high (O3, DEC-267);
-        ///     the noodles' three noises on cells 8 high too; no cave marker in the terrain. The terrain marker reaches the
-        ///     caves only through the density cover, whose guard the cave pass watches (AD-64). The terms are the blob, the
-        ///     narrow tunnels, the cover lerp, whose near operand is min(blob, narrow), and the noodles outside the cover.
+        ///     no cave marker in the terrain. The terrain marker reaches the caves only through the density cover, whose guard
+        ///     the cave pass watches (AD-64). The terms are the blob, the narrow tunnels and the cover lerp, whose near
+        ///     operand is min(blob, narrow).
         /// </summary>
         [Test]
         public void ShippedCaves_UseTheirCells(){
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8, 8, 8, 8 }, heights,
-                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8 (V6a2 step 2), the noodles' two noises and toggle 8");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8 }, heights,
+                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8 (V6a2 step 2)");
             Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker (§10.13)");
             Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
             Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");
             Assert.AreEqual(1f, terrain.CoverGuardScale, "guard smoothstep over 1 block");
-            Assert.AreEqual(4, terrain.TermInstructions.Length, "the terms: the entrance blob, the narrow tunnels, the cover lerp and the noodles");
+            Assert.AreEqual(3, terrain.TermInstructions.Length, "the terms: the entrance blob, the narrow tunnels and the cover lerp");
             Assert.GreaterOrEqual(terrain.CoverTerm, 0, "the cover lerp (entrances to halls and wide tunnels) is a term with its far operand watched");
         }
 

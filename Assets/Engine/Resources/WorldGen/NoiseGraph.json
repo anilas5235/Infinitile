@@ -115,21 +115,17 @@
       ]
     },
     "cave_density": {
-      "a": {
+      "a": "cave_entrances",
+      "b": {
         "a": "cave_entrances",
         "b": {
-          "a": "cave_entrances",
-          "b": {
-            "a": "caverns",
-            "b": "tunnels",
-            "op": "min"
-          },
-          "op": "lerp",
-          "t": "cave_cover"
+          "a": "caverns",
+          "b": "tunnels",
+          "op": "min"
         },
-        "op": "min"
+        "op": "lerp",
+        "t": "cave_cover"
       },
-      "b": "noodles",
       "op": "min"
     },
     "cave_entrance_noise": {
@@ -517,74 +513,6 @@
         "to": 0.03
       },
       "op": "mul"
-    },
-    "noodle_a_m": {
-      "cellHeight": 8,
-      "in": {
-        "noise": "noodle_a",
-        "op": "fbm"
-      },
-      "op": "interpolated"
-    },
-    "noodle_b_m": {
-      "cellHeight": 8,
-      "in": {
-        "noise": "noodle_b",
-        "op": "fbm"
-      },
-      "op": "interpolated"
-    },
-    "noodle_m": {
-      "a": {
-        "a": {
-          "a": 1.5,
-          "b": {
-            "a": {
-              "in": "noodle_a_m",
-              "op": "abs"
-            },
-            "b": {
-              "in": "noodle_b_m",
-              "op": "abs"
-            },
-            "op": "max"
-          },
-          "op": "mul"
-        },
-        "b": 0.075,
-        "op": "sub"
-      },
-      "b": {
-        "a": -10,
-        "b": "noodle_toggle_m",
-        "op": "mul"
-      },
-      "op": "max"
-    },
-    "noodle_toggle_m": {
-      "cellHeight": 8,
-      "in": {
-        "noise": "noodle_toggle",
-        "op": "fbm"
-      },
-      "op": "interpolated"
-    },
-    "noodles": {
-      "a": "noodle_m",
-      "b": {
-        "a": {
-          "a": 4,
-          "b": "y",
-          "op": "sub"
-        },
-        "b": {
-          "a": "y",
-          "b": 384,
-          "op": "sub"
-        },
-        "op": "max"
-      },
-      "op": "max"
     },
     "offset_rows": {
       "coordinate": "continentalness_curve",
@@ -4590,33 +4518,6 @@
       "lacunarity": 4,
       "octaves": 2,
       "wavelength": 96
-    },
-    "noodle_a": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex3",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 48,
-      "wavelengthY": 48
-    },
-    "noodle_b": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex3",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 48,
-      "wavelengthY": 48
-    },
-    "noodle_toggle": {
-      "amplitude": 1,
-      "gain": 0.5,
-      "kind": "simplex3",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 256,
-      "wavelengthY": 128
     },
     "patch_mix": {
       "amplitude": 1,

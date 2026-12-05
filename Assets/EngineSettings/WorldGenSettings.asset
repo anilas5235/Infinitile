@@ -260,7 +260,7 @@ MonoBehaviour:
     CanyonStartYMax: 131
     CanyonRoofUnderWater: 0
     Carver: 1
-    CarverChance: 0.15
+    CarverChance: 0.08
     CarverBound: 15
     CarverYMin: 72
     CarverYMax: 244

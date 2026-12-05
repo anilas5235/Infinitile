@@ -117,7 +117,7 @@ namespace Engine.Tests.EditMode{
             string json = ShippedNoiseGraph.LoadJson().Replace("\r\n", "\n");
             const string output = "\"cave_density\": \"cave_density\"";
             Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the report");
-            // The term to look at: the halls (caverns), or another cave node named in Temp/hall-term.txt (tunnels, noodles, …).
+            // The term to look at: the halls (caverns), or another cave node named in Temp/hall-term.txt (tunnels, cave_entrances, …).
             string term = File.Exists("Temp/hall-term.txt") ? File.ReadAllText("Temp/hall-term.txt").Trim() : "caverns";
             // The halls have no mask since V6a2 step 2 (the density cover, §10.13); an older graph names it.
             bool masked = json.Contains("\"cave_mask_raise\":");

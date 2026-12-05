@@ -356,7 +356,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Chance that a cell of 16 × 16 columns holds carver caves.")]
         [Range(0f, 1f)]
-        public float CarverChance = .15f;
+        public float CarverChance = .08f;
 
         [Tooltip("Bound of the three nested rolls that give a cell's cave count: 0 up to this − 1, most cells only a few.")]
         [Range(1, 32)]
