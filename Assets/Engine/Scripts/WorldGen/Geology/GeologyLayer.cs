@@ -25,9 +25,12 @@ namespace Engine.Scripts.WorldGen.Geology{
     public struct GeologySlots{
         public int ProvinceA, ProvinceB, FaultField, FaultRegion, RockAge, DatumSource;
 
+        /// <summary>The optional <c>fault_throw</c> output (G5); −1 without it (no layer jump).</summary>
+        public int FaultThrow;
+
         public readonly bool IsCreated => ProvinceA >= 0;
 
-        public static GeologySlots None => new(){ ProvinceA = -1, ProvinceB = -1, FaultField = -1, FaultRegion = -1, RockAge = -1, DatumSource = -1 };
+        public static GeologySlots None => new(){ ProvinceA = -1, ProvinceB = -1, FaultField = -1, FaultRegion = -1, RockAge = -1, DatumSource = -1, FaultThrow = -1 };
 
         /// <summary>The slots of <paramref name="graph" />'s geology outputs; <see cref="None" /> unless it has all of them as lattice outputs.</summary>
         public static GeologySlots Of(CompiledNoiseGraph graph){
@@ -38,7 +41,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 s[k] = o.LatticeValue;
             }
 
-            return new GeologySlots{ ProvinceA = s[0], ProvinceB = s[1], FaultField = s[2], FaultRegion = s[3], RockAge = s[4], DatumSource = s[5] };
+            GraphOutputInfo t = graph.Output(GraphOutputs.FaultThrow);
+            int throwSlot = t is{ BoundOnly: false, Is3D: false, LatticeValue: >= 0 } ? t.LatticeValue : -1;
+            return new GeologySlots{
+                ProvinceA = s[0], ProvinceB = s[1], FaultField = s[2], FaultRegion = s[3], RockAge = s[4], DatumSource = s[5], FaultThrow = throwSlot
+            };
         }
     }
 
@@ -74,6 +81,18 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Largest fault distance kept, in blocks; farther columns read this.</summary>
         public const float MaxFaultDistance = 64f;
 
+        /// <summary>Blocks past a fault preference's reach (the quartz vein's FaultReach, G5) over which it fades out.</summary>
+        public const float FaultPreferenceFade = 16f;
+
+        /// <summary>
+        ///     The fault preference at a column (G5): 1 within <paramref name="reach" /> blocks of the trace, 0 from
+        ///     <paramref name="reach" /> + <see cref="FaultPreferenceFade" />; 0 for a reach of 0 and outside the fault region
+        ///     (whose distance reads <see cref="MaxFaultDistance" />).
+        /// </summary>
+        public static float FaultPreference(float distance, float reach){
+            return reach > 0f && distance < MaxFaultDistance ? 1f - math.smoothstep(reach, reach + FaultPreferenceFade, distance) : 0f;
+        }
+
         /// <summary>The province of a column from its two province values (AD-81).</summary>
         public static Province ProvinceOf(float a, float b){
             return (Province)((a >= 0f ? 0 : 2) + (b >= 0f ? 0 : 1));
@@ -95,6 +114,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The side of the fault trace (the zero line of <c>fault_field</c>): 1 up side, −1 down side (AD-83).</summary>
         public static sbyte FaultSide(float field){
             return field >= 0f ? (sbyte)1 : (sbyte)-1;
+        }
+
+        /// <summary>
+        ///     The datum's jump at a column (G5, AD-83): the bilinear <c>fault_throw</c> on the up side, 0 on the down side,
+        ///     so the layers break sharply where the scarp (the same field's smoothstep) rises.
+        /// </summary>
+        public static float DatumThrow(float field, float faultThrow){
+            return field >= 0f ? math.max(0f, faultThrow) : 0f;
         }
 
         /// <summary>

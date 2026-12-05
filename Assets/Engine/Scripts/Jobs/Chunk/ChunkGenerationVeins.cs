@@ -26,19 +26,19 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     without the skip. An ore voxel becomes the type's raw
         ///     block with VeinRawChance. A third type takes one side's toggle in its own y range; with biomes or provinces,
         ///     its toggle drops by 1 − presence, where presence is the column's blend weight of its biomes or its
-        ///     provinces' border weight (the larger), so its regions shrink smoothly towards their edge. Without the
-        ///     column maps (<paramref name="blendBiomes" /> null) it lies everywhere. Runs after the strata, before the
-        ///     geodes and ores.
+        ///     provinces' border weight (the larger), so its regions shrink smoothly towards their edge; near a fault
+        ///     (<paramref name="faultDistance" />, G5) its FaultReach makes it fully present. Without the column maps
+        ///     (<paramref name="blendBiomes" /> null) it lies everywhere. Runs after the strata, before the geodes and ores.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static unsafe void PlaceLargeVeins(NativeArray<ushort> voxels, int3 origin, in WorldGenConfig cfg, int topY, int4* blendBiomes = null,
-            float4* blendWeights = null, float4* provinceWeights = null){
+            float4* blendWeights = null, float4* provinceWeights = null, float* faultDistance = null){
             ref readonly CaveConfig c = ref cfg.Caves;
             if (!c.LargeVeins || !c.HostClass.IsCreated) return;
             LargeVeinDef pos = c.VeinPositive, neg = c.VeinNegative, third = c.VeinThird;
             bool thirdSide = c.VeinThirdPositive;
             float* presence = stackalloc float[ChunkWidth * ChunkDepth];
-            bool thirdHere = third.Active && Presence(third, presence, blendBiomes, blendWeights, provinceWeights);
+            bool thirdHere = third.Active && Presence(third, presence, blendBiomes, blendWeights, provinceWeights, faultDistance);
             int yMin = int.MaxValue, yMax = int.MinValue;
             if (pos.Active){ yMin = math.min(yMin, pos.MinY); yMax = math.max(yMax, pos.MaxY); }
             if (neg.Active){ yMin = math.min(yMin, neg.MinY); yMax = math.max(yMax, neg.MaxY); }
@@ -171,10 +171,11 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>
         ///     The third vein's presence per column ([x · 32 + z], the column maps' order): 1 without a filter or without the
-        ///     column maps, otherwise the larger of its biomes' blend weight and its provinces' border weight. False when no
-        ///     column of the chunk has any, so the chunk skips the third vein's y range.
+        ///     column maps, otherwise the largest of its biomes' blend weight, its provinces' border weight and its fault
+        ///     preference (G5). False when no column of the chunk has any, so the chunk skips the third vein's y range.
         /// </summary>
-        private static unsafe bool Presence(in LargeVeinDef type, float* presence, int4* blendBiomes, float4* blendWeights, float4* provinceWeights){
+        private static unsafe bool Presence(in LargeVeinDef type, float* presence, int4* blendBiomes, float4* blendWeights, float4* provinceWeights,
+            float* faultDistance){
             const int columns = ChunkWidth * ChunkDepth;
             if (!type.Filtered || blendBiomes == null){
                 for (int i = 0; i < columns; i++) presence[i] = 1f;
@@ -201,6 +202,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                     p = math.max(p, q);
                 }
 
+                if (type.FaultReach > 0f && faultDistance != null) p = math.max(p, Engine.Scripts.WorldGen.Geology.GeologyLayer.FaultPreference(faultDistance[i], type.FaultReach));
                 presence[i] = math.saturate(p);
                 any |= p > 0f;
             }

@@ -153,7 +153,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["Salt"] = t.Salt,
                     ["Provinces"] = provinces,
                     ["Biomes"] = biomes,
-                    ["Conditions"] = conditions
+                    ["Conditions"] = conditions,
+                    ["NearFault"] = t.NearFault
                 });
             }
 
@@ -265,6 +266,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["Conditions"] = conditions,
                     ["Hosts"] = hosts,
                     ["UseCut"] = r.UseCut,
+                    ["CutAbove"] = r.CutAbove,
                     ["CutOffset"] = r.CutOffset,
                     ["Salt"] = r.Salt
                 });
@@ -495,7 +497,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             return new Dictionary<string, object>{
                 ["Ore"] = VoxelName(v.Ore), ["DeepOre"] = VoxelName(v.DeepOre), ["Filler"] = VoxelName(v.Filler), ["MinY"] = v.MinY, ["MaxY"] = v.MaxY,
                 ["Raw"] = VoxelName(v.Raw), ["Richness"] = new List<object>{ v.Richness.x, v.Richness.y }, ["Biomes"] = BiomeNames(v.Biomes),
-                ["Provinces"] = Provinces(v.Provinces)
+                ["Provinces"] = Provinces(v.Provinces), ["FaultReach"] = v.FaultReach
             };
         }
 
