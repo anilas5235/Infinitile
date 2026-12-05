@@ -560,6 +560,10 @@ namespace Engine.Scripts.WorldGen.Settings{
                     yield return ($"{name}.{nameof(LargeVeinType.Richness)}", $"must be 0 ≤ edge ≤ core ≤ 1, got {v.Richness.x}…{v.Richness.y}");
                 if (v != ThirdVein && (v.Biomes is{ Count: > 0 } || v.Provinces != 0))
                     yield return ($"{name}.{nameof(LargeVeinType.Biomes)}", "only the third vein takes Biomes or Provinces");
+                if (v != ThirdVein && v.FaultReach > 0f) yield return ($"{name}.{nameof(LargeVeinType.FaultReach)}", "only the third vein takes FaultReach");
+                const float maxReach = Geology.GeologyLayer.MaxFaultDistance - Geology.GeologyLayer.FaultPreferenceFade;
+                if (!(v.FaultReach >= 0f && v.FaultReach <= maxReach))
+                    yield return ($"{name}.{nameof(LargeVeinType.FaultReach)}", $"must lie in [0, {maxReach}], got {v.FaultReach}");
             }
 
             LargeVeinType side = ThirdVeinPositive ? PositiveVein : NegativeVein;
@@ -614,6 +618,11 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Provinces of the vein, by border weight (third vein only); none: every province.")]
         public ProvinceMask Provinces;
+
+        [Tooltip("Third vein only (G5): within this many blocks of a fault trace inside the fault region the vein is fully present, " +
+                 "also outside its biomes and provinces, fading out over the next FaultFade blocks; 0: no fault preference.")]
+        [Min(0f)]
+        public float FaultReach;
     }
 
     /// <summary>One ore: its veins replace the host voxel within the y range.</summary>

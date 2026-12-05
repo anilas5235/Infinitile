@@ -331,11 +331,12 @@ namespace Engine.Tests.EditMode{
             float2[] points = GoldenColumns();
             GraphEvaluator.SampleLattice(graph, Seed, points, out GraphWorkCounters counters);
             // Octaves: continentalness 5 + warp 2 × 2 + erosion 4 + humidity 3 + temperature 3 + weirdness 3 + peak 3 (re-tune 2026-11-22) + blend border 1 (the detail noise went with DEC-171)
-            // + the V4 rule outputs beach_shape, snow_wobble, strata_shift and tree_line_wobble 1 each, ice_wobble 2 (DEC-260), rock_mix 2 (DEC-182), ground_mix 2 (DEC-187), patch_mix 1 + its warp 2 × 2 (DEC-206)
+            // + the V4 rule outputs beach_shape, snow_wobble and tree_line_wobble 1 each (strata_shift went with V6g G5), ice_wobble 2 (DEC-260), rock_mix 2 (DEC-182), ground_mix 2 (DEC-187), patch_mix 1 + its warp 2 × 2 (DEC-206)
             // + the V6a cave values tunnel_radius and tunnel_slip 1 each (rock_kind went with DEC-264, lava_mask with DEC-288; cave_entrance and cavern_mask left the lattice in V6a2 step 2), tunnel_region 1 (the regional tunnel scale)
             // + the V6g G1 geology outputs: province_a and province_b 2 + edge 1 each, fault_field 2, fault_region 1, rock_age 1
             // + the V6a2 tunnels (step 2, second term): 2 more, measured; tunnel_slip went, the 2D tunnel thickness and the two family gates read tunnel_radius and tunnel_region.
             // + the aquifers (§10.8): aquifer_floodedness 2, aquifer_spread, aquifer_lava and aquifer_barrier 1 each.
+            // + V6g G5: the fault size noise 1 (scarp height and throw).
             const int samplesPerPoint = 58;
             Assert.AreEqual(points.Length, counters.LatticePoints);
             Assert.AreEqual((long)samplesPerPoint * points.Length, counters.NoiseSamples2D);
@@ -343,8 +344,8 @@ namespace Engine.Tests.EditMode{
 
             using GraphRegionResult region = GraphEvaluator.EvaluateRegion(graph, Seed, new int2(-64, 32), new int2(32, 32), true);
             Assert.AreEqual(9 * 9, region.Counters.LatticePoints, "a chunk's lattice is 9 × 9 points");
-            // The per-column outputs (blend_border and the five V4 rule outputs, ice_wobble, rock_mix and ground_mix with two octaves each, patch_mix with its two warp noises) add their noise samples on each of the chunk's 32 × 32 columns.
-            const int columnSamples = 16;
+            // The per-column outputs (blend_border and the four V4 rule outputs left after G5, ice_wobble, rock_mix and ground_mix with two octaves each, patch_mix with its two warp noises) add their noise samples on each of the chunk's 32 × 32 columns.
+            const int columnSamples = 15;
             Assert.AreEqual(samplesPerPoint * 81 + columnSamples * 32 * 32, region.Counters.NoiseSamples2D);
             Assert.Greater(region.Counters.NoiseSamples3D, 0, "the terrain density is 3D (N3)");
         }

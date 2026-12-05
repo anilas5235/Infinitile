@@ -1029,6 +1029,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
       - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
       Provinces: 1
+      FaultReach: 32
     ThirdVeinPositive: 0
     VeinRawChance: 0.02
     Geodes: 1
@@ -1779,6 +1780,55 @@ MonoBehaviour:
       UseCut: 0
       CutOffset: 0
       Salt: 28
+    - Name: folded_young_cap
+      Voxel: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+      Reference: 1
+      Top: -3
+      ThicknessMin: 24
+      ThicknessMax: 24
+      ThicknessWavelength: 96
+      Period: 0
+      LensWavelength: 300
+      LensThreshold: -0.5
+      Tilt: 0
+      TiltWavelength: 400
+      DepthMin: 0
+      DepthMax: 0
+      KeepTop: 0
+      Provinces: 4
+      Biomes: []
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 1
+      CutOffset: -12
+      CutAbove: 1
+      Salt: 29
+    - Name: folded_old_bands
+      Voxel: {fileID: 11400000, guid: 2a1844411e45fba40a1da565a805687e, type: 2}
+      Reference: 1
+      Top: 0
+      ThicknessMin: 4
+      ThicknessMax: 8
+      ThicknessWavelength: 48
+      Period: 14
+      LensWavelength: 160
+      LensThreshold: -0.5
+      Tilt: 32
+      TiltWavelength: 96
+      DepthMin: 0
+      DepthMax: 0
+      KeepTop: 0
+      Provinces: 4
+      Biomes: []
+      BiomeMinWeight: 0.5
+      BiomeEdge: 0.15
+      Conditions: []
+      Hosts: []
+      UseCut: 1
+      CutOffset: -12
+      Salt: 30
     Bodies:
     - Name: salt_dome_plug
       Feature: salt_dome

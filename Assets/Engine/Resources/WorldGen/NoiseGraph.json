@@ -466,6 +466,136 @@
         }
       ]
     },
+    "fault_field_value": {
+      "in": {
+        "noise": "geology_fault",
+        "op": "fbm"
+      },
+      "op": "shift",
+      "x": 2549,
+      "z": 3187
+    },
+    "fault_gate": {
+      "from": 0.5,
+      "in": "fault_region_value",
+      "op": "smoothstep",
+      "to": 0.9
+    },
+    "fault_region_value": {
+      "from": 0.54,
+      "in": {
+        "noise": "geology_fault_region",
+        "op": "fbm"
+      },
+      "op": "smoothstep",
+      "to": 0.69
+    },
+    "fault_scarp": {
+      "a": {
+        "a": {
+          "a": "fault_gate",
+          "b": {
+            "a": 3,
+            "b": {
+              "a": 7,
+              "b": "fault_size",
+              "op": "mul"
+            },
+            "op": "add"
+          },
+          "op": "mul"
+        },
+        "b": "fault_scarp_fade",
+        "op": "mul"
+      },
+      "b": {
+        "from": -0.008,
+        "in": "fault_field_value",
+        "op": "smoothstep",
+        "to": 0.008
+      },
+      "op": "mul"
+    },
+    "fault_scarp_fade": {
+      "a": {
+        "a": {
+          "a": 1,
+          "b": {
+            "a": "river_weight",
+            "b": {
+              "a": 1,
+              "b": {
+                "from": 0.05,
+                "in": "abs_weirdness",
+                "op": "smoothstep",
+                "to": 0.15
+              },
+              "op": "sub"
+            },
+            "op": "mul"
+          },
+          "op": "sub"
+        },
+        "b": {
+          "from": 0.03,
+          "in": "continentalness_curve",
+          "op": "smoothstep",
+          "to": 0.12
+        },
+        "op": "mul"
+      },
+      "b": {
+        "a": 1,
+        "b": {
+          "a": {
+            "a": 1,
+            "b": {
+              "from": -0.375,
+              "in": "erosion_value",
+              "op": "smoothstep",
+              "to": -0.3
+            },
+            "op": "sub"
+          },
+          "b": {
+            "from": 0.19,
+            "in": "abs_weirdness",
+            "op": "smoothstep",
+            "to": 0.2667
+          },
+          "op": "mul"
+        },
+        "op": "sub"
+      },
+      "op": "mul"
+    },
+    "fault_size": {
+      "from": -0.5,
+      "in": {
+        "in": {
+          "noise": "geology_fault_throw",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": -2083,
+        "z": 2741
+      },
+      "op": "smoothstep",
+      "to": 0.5
+    },
+    "fault_throw": {
+      "a": "fault_gate",
+      "b": {
+        "a": 8,
+        "b": {
+          "a": 16,
+          "b": "fault_size",
+          "op": "mul"
+        },
+        "op": "add"
+      },
+      "op": "mul"
+    },
     "hall_base": {
       "a": {
         "in": {
@@ -4068,6 +4198,11 @@
       "to": -16
     },
     "terrain_offset": {
+      "a": "terrain_offset_base",
+      "b": "fault_scarp",
+      "op": "add"
+    },
+    "terrain_offset_base": {
       "a": "river_bed_input",
       "b": {
         "a": {
@@ -4545,6 +4680,14 @@
       "octaves": 1,
       "wavelength": 4000
     },
+    "geology_fault_throw": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 900
+    },
     "geology_province_a": {
       "amplitude": 1,
       "gain": 0.5,
@@ -4683,14 +4826,6 @@
       "lacunarity": 2,
       "octaves": 1,
       "wavelength": 48
-    },
-    "strata_shift": {
-      "amplitude": 4,
-      "gain": 0.5,
-      "kind": "simplex2",
-      "lacunarity": 2,
-      "octaves": 1,
-      "wavelength": 64
     },
     "temperature": {
       "amplitude": 1,
@@ -4873,28 +5008,10 @@
     "continentalness": "continentalness_curve",
     "erosion": "erosion_value",
     "factor": "terrain_factor",
-    "fault_field": {
-      "node": {
-        "in": {
-          "noise": "geology_fault",
-          "op": "fbm"
-        },
-        "op": "shift",
-        "x": 2549,
-        "z": 3187
-      }
-    },
-    "fault_region": {
-      "node": {
-        "from": 0.54,
-        "in": {
-          "noise": "geology_fault_region",
-          "op": "fbm"
-        },
-        "op": "smoothstep",
-        "to": 0.69
-      }
-    },
+    "fault_field": "fault_field_value",
+    "fault_region": "fault_region_value",
+    "fault_scarp": "fault_scarp",
+    "fault_throw": "fault_throw",
     "ground_mix": {
       "node": {
         "noise": "ground_mix",
@@ -5010,14 +5127,7 @@
       },
       "perColumn": true
     },
-    "strata_datum_source": "terrain_offset",
-    "strata_shift": {
-      "node": {
-        "noise": "strata_shift",
-        "op": "fbm"
-      },
-      "perColumn": true
-    },
+    "strata_datum_source": "terrain_offset_base",
     "temperature": "temperature_value",
     "terrain_density": "terrain_density",
     "terrain_noise": {
