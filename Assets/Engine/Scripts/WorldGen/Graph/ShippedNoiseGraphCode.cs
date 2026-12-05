@@ -15,15 +15,15 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ShippedNoiseGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x2388AD1A9F9AB4A2UL;
-        public GraphTableSizes Sizes => new(340, 13, 87, 48, 79, 526, 8);
+        public ulong CodeHash => 0x1D4F0107A060A058UL;
+        public GraphTableSizes Sizes => new(339, 13, 87, 45, 76, 526, 8);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
             switch (program){
                 case 0:
                     Voxel(registers, code.Points, lanes, seed);
-                    counters.Instructions += 48;
-                    counters.InstructionLanes += 48L * lanes;
+                    counters.Instructions += 47;
+                    counters.InstructionLanes += 47L * lanes;
                     break;
                 case 1:
                     Corner4(registers, code.Points, lanes, seed);
@@ -103,7 +103,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
         }
 
-        /// <summary>Voxel program: 48 instructions, 23 registers.</summary>
+        /// <summary>Voxel program: 47 instructions, 23 registers.</summary>
         private static void Voxel(float* r, SplinePoint* points, int lanes, uint seed){
             int quads = (lanes + 3) >> 2;
             for (int q = 0; q < quads; q++){
@@ -146,10 +146,9 @@ namespace Engine.Scripts.WorldGen.Graph{
                 r6 = r8 - r14;
                 r7 = r5 + r6;
                 r6 = r9 + r7;
-                r7 = r6 + math.asfloat(0x3DB851ECu);
-                r8 = math.min(r22, r7);
-                r7 = r1 - r15;
-                r9 = r7 + math.asfloat(0x42320000u);
+                r7 = math.min(r22, r6);
+                r8 = r1 - r15;
+                r9 = r8 + math.asfloat(0x42320000u);
                 r10 = r9 * math.asfloat(0x3CB81703u);
                 r9 = math.clamp(r10, math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
                 r10 = GraphKernels.ClampedMap(r1, math.asfloat(0x42420000u), math.asfloat(0xBCB81703u), math.asfloat(0x00000000u), math.asfloat(0x3F800000u));
@@ -163,8 +162,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                 r9 = r12 + r10;
                 r10 = r9 - r16;
                 r9 = math.asfloat(0x40800000u) - r1;
-                r11 = math.max(r7, r9);
-                r7 = math.max(r10, r11);
+                r11 = math.max(r8, r9);
+                r8 = math.max(r10, r11);
                 r9 = math.abs(r18);
                 r10 = math.abs(r19);
                 r11 = math.max(r9, r10);
@@ -172,9 +171,9 @@ namespace Engine.Scripts.WorldGen.Graph{
                 r10 = r5 + r9;
                 r5 = r17 + r10;
                 r9 = math.min(r6, r5);
-                r5 = math.min(r7, r9);
-                r6 = GraphKernels.Lerp(r4, r8, r5);
-                r5 = math.min(r8, r6);
+                r5 = math.min(r8, r9);
+                r6 = GraphKernels.Lerp(r4, r7, r5);
+                r5 = math.min(r7, r6);
                 ((float4*)(r + 512))[q] = r4;
                 ((float4*)(r + 640))[q] = r5;
                 ((float4*)(r + 384))[q] = r3;

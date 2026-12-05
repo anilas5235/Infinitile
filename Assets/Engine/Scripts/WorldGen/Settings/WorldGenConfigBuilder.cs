@@ -292,6 +292,16 @@ namespace Engine.Scripts.WorldGen.Settings{
                 CanyonDepth = new int2(math.max(0, s.CanyonDepthMin), math.max(math.max(0, s.CanyonDepthMin), s.CanyonDepthMax)),
                 CanyonStartY = new int2(s.CanyonStartYMin, math.max(s.CanyonStartYMin, s.CanyonStartYMax)),
                 CanyonRoofUnderWater = math.max(s.CanyonRoofUnderWater, 0),
+                Carver = density && s.Carver,
+                CarverChance = math.saturate(s.CarverChance),
+                CarverBound = math.clamp(s.CarverBound, 1, 32),
+                CarverY = new int2(math.max(CavePass.FloorY + 1, s.CarverYMin), math.max(math.max(CavePass.FloorY + 1, s.CarverYMin), s.CarverYMax)),
+                CarverRange = math.clamp(s.CarverRange, 8, CaveCarver.MaxRangeLimit),
+                CarverHorizontal = Ordered(s.CarverHorizontalMin, s.CarverHorizontalMax, .1f, CaveCarver.MaxMultiplierLimit),
+                CarverVertical = Ordered(s.CarverVerticalMin, s.CarverVerticalMax, .1f, CaveCarver.MaxMultiplierLimit),
+                CarverFloor = Ordered(s.CarverFloorMin, s.CarverFloorMax, -1f, 0f),
+                CarverRoomYScale = Ordered(s.CarverRoomYScaleMin, s.CarverRoomYScaleMax, .05f, 1f),
+                CarverRoofUnderWater = math.max(s.CarverRoofUnderWater, 0),
                 CanyonWaterDistance = math.clamp(s.CanyonWaterDistance, 0, CanyonPass.MaxWaterDistance),
                 CanyonRiverWet = math.saturate(s.CanyonRiverWet),
                 CanyonMinLength = math.max(0, s.CanyonMinLength),
@@ -412,6 +422,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     The bits of the BiomeSet indices of <paramref name="rule" />'s biomes (the ids of the hard biome map);
         ///     every bit when the list is empty. A listed biome that is not in the set is reported.
         /// </summary>
+        /// <summary>A smallest and largest value, each clamped to [<paramref name="lo" />, <paramref name="hi" />], the largest at least the smallest.</summary>
+        private static float2 Ordered(float min, float max, float lo, float hi){
+            float a = math.clamp(min, lo, hi);
+            return new float2(a, math.clamp(math.max(a, max), lo, hi));
+        }
+
         /// <summary>The <see cref="CaveSettings.OreRegions" /> row <paramref name="rule" /> names; null for none or an empty name.</summary>
         private static OreRegion FindRegion(OreRule rule, List<OreRegion> regions){
             if (string.IsNullOrEmpty(rule.Region)) return null;
