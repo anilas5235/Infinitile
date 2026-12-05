@@ -234,5 +234,11 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>The floor pools' rolls: a candidate per pool cell, its place and size.</summary>
         public const uint FloorPool = 0xB3E50182u;
+
+        /// <summary>The ponds of a chunk: whether it has any, then each spot's place, axes, turn and edge.</summary>
+        public const uint Pond = 0xD5A7C3E1u;
+
+        /// <summary>The petrified logs (P6d): the chunk's rolls, then 8 per log.</summary>
+        public const uint PetrifiedLog = 0xA4D27B19u;
     }
 }

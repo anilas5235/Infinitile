@@ -88,9 +88,10 @@ namespace Engine.Tests.EditMode{
             _testRibbons.Dispose();
         }
 
-        /// <summary>The shipped strata with or without the G4 bodies, and with the test ribbon or none.</summary>
+        /// <summary>The shipped strata with or without the G4 bodies, and with the test ribbon or none; without the petrified logs (P6d, a pass of their own).</summary>
         private StrataConfig StrataWith(bool bodies, bool ribbons){
             StrataConfig s = _worldGen.Strata;
+            s.Logs = default;
             if (!bodies) s.Bodies = _noBodies;
             s.Ribbons = ribbons ? _testRibbons.Ribbons : _noRibbons;
             return s;
@@ -167,6 +168,20 @@ namespace Engine.Tests.EditMode{
             return w;
         }
 
+        private ushort VoxelNamed(string name){
+            for (int i = 1; i < _ids.Count; i++)
+                if (_ids.VoxelOf(i) && _ids.VoxelOf(i).name == name)
+                    return (ushort)i;
+            Assert.Fail($"no voxel {name}");
+            return 0;
+        }
+
+        private static int OpenTop(DensityProbeResult r, int column, ushort water){
+            int top = Height - 1;
+            while (top >= 0 && (r.Voxels[column * Height + top] == 0 || r.Voxels[column * Height + top] == water)) top--;
+            return top;
+        }
+
         private byte BiomeId(string name){
             int id = _layout.Biomes.FindIndex(b => b.Name == name);
             Assert.GreaterOrEqual(id, 0, name);
@@ -199,7 +214,7 @@ namespace Engine.Tests.EditMode{
             return best;
         }
 
-        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain" };
+        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain", "Plains", "Forest", "Taiga", "Swamp", "Jungle", "Ocean" };
 
         /// <summary>
         ///     DEC-312, AD-86: every voxel P6b changes held a host of its rule (an explicit host or the rock class) and no
@@ -215,10 +230,21 @@ namespace Engine.Tests.EditMode{
             for (int r = 0; r < s.Count; r++) ruleVoxels.Add(s.Rules[r].Voxel);
             for (int i = 0; i < s.Hosts.Length; i++) explicitHosts.Add(s.Hosts[i]);
             HashSet<ushort> tops = new(Strata.SurfaceTops(_set).Select(v => _ids.Id(v)));
+            ushort pan = VoxelNamed("RockSalt"), water = VoxelNamed("Water");
+            bool SaltToTheTop(DensityProbeResult r, int i){
+                int c = i / Height, top = OpenTop(r, c, water);
+                if (i % Height > top) return false;
+                for (int y = i % Height; y <= top; y++)
+                    if (r.Voxels[c * Height + y] != pan)
+                        return false;
+                return true;
+            }
+
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(false);
             // The G3 rules alone: the bodies and ribbons (G4) cut the deep slate and have their own tests below.
             with.Strata = StrataWith(false, false);
             long changed = 0;
+            Dictionary<ushort, long> written = new();
             List<string> failures = new();
             try{
                 foreach (int2 origin in ChunksOf(biome)){
@@ -227,7 +253,11 @@ namespace Engine.Tests.EditMode{
                     for (int i = 0; i < a.Voxels.Length && failures.Count < 20; i++){
                         ushort before = a.Voxels[i], after = b.Voxels[i];
                         if (before == after) continue;
+                        // The salt pans belong to the surface rules and read the datum, which the world without strata
+                        // lacks: RockSalt that reaches the open top without a break.
+                        if (after == pan && SaltToTheTop(b, i)) continue;
                         changed++;
+                        written[after] = written.TryGetValue(after, out long seen) ? seen + 1 : 1;
                         int y = i % Height;
                         string where = $"chunk {origin} column {i / Height} y {y}: {_ids.Name(before)} -> {_ids.Name(after)}";
                         bool basement = after == caves.DeepSlateHost || after == caves.DeepSlateVoxel;
@@ -259,7 +289,8 @@ namespace Engine.Tests.EditMode{
                 without.Caves.Ores.Dispose();
             }
 
-            TestContext.WriteLine($"{biome}: {changed} voxels changed by P6b in 3 chunks");
+            TestContext.WriteLine($"{biome}: {changed} voxels changed by P6b in 3 chunks: " +
+                                  string.Join(", ", written.OrderByDescending(e => e.Value).Select(e => $"{_ids.Name(e.Key)} {e.Value}")));
             Assert.IsEmpty(failures, string.Join("\n", failures));
             Assert.Greater(changed, 0, $"no strata in {biome}");
         }
@@ -379,8 +410,267 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     AD-70: per ore, the ore voxels stay within ±10 % of the same world without strata (no shipped row names
-        ///     PreferHosts yet), on two chunks per fixture class; ores with fewer than 200 voxels there are only printed.
+        ///     Report (P6c): per pond biome, the chunks whose pond roll passes in 41 × 41 chunks around the biome spots nearest
+        ///     to five starts and whose middle column lies in the biome; a chunk holds a pond when at least 8 of its biome columns have the
+        ///     biome's floor as their open top under at most two water voxels (dry: under air). Prints the share that fits,
+        ///     the ponds per km² that gives, the largest pond and up to four spots.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void Ponds_Report(){
+            const int R = 41;
+            ushort water = VoxelNamed("Water");
+            PondSettings ponds = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath).Strata.Ponds;
+            float chance = _worldGen.Strata.Ponds.Chance;
+            foreach (PondBiome pb in ponds.Biomes){
+                byte id = BiomeId(pb.Biome.name);
+                ushort floor = VoxelNamed(pb.Floor.name);
+                int rolled = 0, found = 0, largest = 0;
+                List<string> spots = new();
+                HashSet<int2> seen = new();
+                foreach (int2 from in new[]{ int2.zero, new int2(8000, 0), new int2(0, 8000), new int2(-8000, 0), new int2(0, -8000) }){
+                    if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, id, out int2 at, out _, out _)) continue;
+                    int2 centre = (int2)math.floor((float2)at / Size) * Size;
+                    for (int i = -R / 2; i <= R / 2; i++)
+                    for (int j = -R / 2; j <= R / 2; j++){
+                        int2 origin = centre + new int2(i, j) * Size;
+                        if (!seen.Add(origin)) continue;
+                        if (Engine.Scripts.WorldGen.Core.Hash.Hash01(origin.x, origin.y, _worldGen.Seed, Engine.Scripts.WorldGen.Core.HashSalts.Pond) >= chance) continue;
+                        using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin);
+                        if (r.Surface[Size / 2 * Size + Size / 2] != id) continue;
+                        rolled++;
+                        int columns = 0, first = -1, surface = 0;
+                        for (int c = 0; c < Size * Size; c++){
+                            int top = OpenTop(r, c, water);
+                            if (r.Surface[c] != id || top < 0 || top + 3 >= Height || r.Voxels[c * Height + top] != floor) continue;
+                            int y = top + 1;
+                            if (!pb.Dry)
+                                while (y <= top + 2 && r.Voxels[c * Height + y] == water) y++;
+                            if (r.Voxels[c * Height + y] != 0 || (!pb.Dry && y == top + 1)) continue;
+                            columns++;
+                            if (first < 0){
+                                first = c;
+                                surface = y;
+                            }
+                        }
+
+                        if (columns < 8) continue;
+                        found++;
+                        largest = math.max(largest, columns);
+                        if (spots.Count < 4) spots.Add($"({origin.x + first / Size}, {surface}, {origin.y + first % Size})");
+                    }
+                }
+
+                double fits = found / (double)math.max(1, rolled);
+                TestContext.WriteLine($"{pb.Biome.name} ({pb.Floor.name}{(pb.Dry ? ", dry" : "")}): {found} ponds in {rolled} rolled chunks of the biome ({fits:0 %} fit), " +
+                                      $"about {fits * chance * 1e6 / (Size * Size):0.0} per km², the largest {largest} columns; at {string.Join(" ", spots)}");
+            }
+        }
+
+        /// <summary>
+        ///     The salt pans (§10.10, P6c): in 7 × 7 chunks around three Deserts, a RockSalt top open to the air lies only in
+        ///     the Desert, sunk one voxel under every neighbour that is not part of the same pan (a hollow cut into flat
+        ///     ground). The pans are rare, so their count and size come from the chunks whose pond roll passes in 31 × 31
+        ///     chunks around the same Deserts: there is at least one, each chunk holds at most one pan, and none is larger than
+        ///     650 columns (a pan with both half axes at the largest).
+        /// </summary>
+        [Test]
+        public void SaltPans_AreSmallHollowsInFlatDesert(){
+            const int R = 7, Span = R * Size;
+            ushort salt = VoxelNamed("RockSalt"), water = VoxelNamed("Water");
+            byte desert = BiomeId("Desert");
+            int pans = 0, desertTops = 0, largest = 0, pieces = 0;
+            List<string> failures = new();
+            HashSet<int2> seen = new();
+            foreach (int2 from in new[]{ int2.zero, new int2(8000, 0), new int2(0, 8000) }){
+                if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, desert, out int2 at, out _, out _)) continue;
+                int2 o = (int2)math.floor((float2)at / Size) * Size - R / 2 * Size;
+                if (!seen.Add(o)) continue;
+                bool[] pan = new bool[Span * Span];
+                int[] tops = new int[Span * Span];
+                for (int i = 0; i < R; i++)
+                for (int j = 0; j < R; j++){
+                    using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, o + new int2(i, j) * Size);
+                    for (int x = 0; x < Size; x++)
+                    for (int z = 0; z < Size; z++){
+                        int c = x * Size + z, top = OpenTop(r, c, water), w = (i * Size + x) * Span + j * Size + z;
+                        tops[w] = top;
+                        if (top < 0 || top + 1 >= Height) continue;
+                        if (r.Surface[c] == desert) desertTops++;
+                        if (r.Voxels[c * Height + top] != salt || r.Voxels[c * Height + top + 1] != 0) continue;
+                        pans++;
+                        pan[w] = true;
+                        if (r.Surface[c] != desert && failures.Count < 20) failures.Add($"chunk {r.Origin} column ({x}, {z}) y {top}: a salt pan outside the Desert");
+                    }
+                }
+
+                Stack<int> open = new();
+                bool[] visited = new bool[pan.Length];
+                for (int s = 0; s < pan.Length; s++){
+                    if (!pan[s] || visited[s]) continue;
+                    int size = 0, sx = s / Span, sz = s % Span;
+                    bool sunk = true;
+                    visited[s] = true;
+                    open.Push(s);
+                    while (open.Count > 0){
+                        int q = open.Pop(), qx = q / Span, qz = q % Span;
+                        size++;
+                        foreach (int2 d in new[]{ new int2(-1, 0), new int2(1, 0), new int2(0, -1), new int2(0, 1) }){
+                            int nx = qx + d.x, nz = qz + d.y;
+                            if (nx < 0 || nz < 0 || nx >= Span || nz >= Span) continue;
+                            int n = nx * Span + nz;
+                            if (pan[n]){
+                                if (visited[n]) continue;
+                                visited[n] = true;
+                                open.Push(n);
+                            }
+                            else if (tops[n] < tops[q] + 1) sunk = false;
+                        }
+                    }
+
+                    pieces++;
+                    largest = math.max(largest, size);
+                    if (!sunk && failures.Count < 20) failures.Add($"window {o} column ({sx}, {sz}): a salt pan with a lower neighbour (not a hollow)");
+                }
+            }
+
+            const int Rolled = 31;
+            int rolled = 0, rolledPans = 0;
+            float chance = _worldGen.Strata.Ponds.Chance;
+            foreach (int2 o in seen){
+                int2 centre = o + R / 2 * Size;
+                for (int i = -Rolled / 2; i <= Rolled / 2; i++)
+                for (int j = -Rolled / 2; j <= Rolled / 2; j++){
+                    int2 origin = centre + new int2(i, j) * Size;
+                    if (Engine.Scripts.WorldGen.Core.Hash.Hash01(origin.x, origin.y, _worldGen.Seed, Engine.Scripts.WorldGen.Core.HashSalts.Pond) >= chance) continue;
+                    rolled++;
+                    using DensityProbeResult r = DensityProbe.Run(_graph, _worldGen, origin);
+                    bool[] pan = new bool[Size * Size];
+                    for (int c = 0; c < Size * Size; c++){
+                        int top = OpenTop(r, c, water);
+                        pan[c] = top >= 0 && top + 1 < Height && r.Voxels[c * Height + top] == salt && r.Voxels[c * Height + top + 1] == 0;
+                    }
+
+                    int inChunk = 0;
+                    Stack<int> open = new();
+                    for (int s = 0; s < pan.Length; s++){
+                        if (!pan[s]) continue;
+                        int size = 0;
+                        pan[s] = false;
+                        open.Push(s);
+                        while (open.Count > 0){
+                            int q = open.Pop(), qx = q / Size, qz = q % Size;
+                            size++;
+                            if (qx > 0 && pan[q - Size]){ pan[q - Size] = false; open.Push(q - Size); }
+                            if (qx < Size - 1 && pan[q + Size]){ pan[q + Size] = false; open.Push(q + Size); }
+                            if (qz > 0 && pan[q - 1]){ pan[q - 1] = false; open.Push(q - 1); }
+                            if (qz < Size - 1 && pan[q + 1]){ pan[q + 1] = false; open.Push(q + 1); }
+                        }
+
+                        if (size < 4) continue;
+                        inChunk++;
+                        largest = math.max(largest, size);
+                    }
+
+                    rolledPans += inChunk;
+                    if (inChunk > 1 && failures.Count < 20) failures.Add($"chunk {origin}: {inChunk} salt pans in one chunk");
+                }
+            }
+
+            TestContext.WriteLine($"salt pans: {pans} of {desertTops} Desert tops ({pans / (double)math.max(1, desertTops):0.00 %}) in {seen.Count} windows of {R} × {R} chunks, {pieces} pieces; " +
+                                  $"{rolledPans} pans in {rolled} rolled chunks of {seen.Count} × {Rolled} × {Rolled}, the largest {largest} columns");
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(desertTops, 10000, "too few Desert tops to judge");
+            Assert.Greater(rolledPans, 0, "no salt pans");
+            Assert.LessOrEqual(largest, 650, "a salt pan larger than 650 columns");
+        }
+
+        /// <summary>
+        ///     The petrified logs (§10.10, P6d): the shipped settings place them in the Badlands only. In 5 × 5 chunks around
+        ///     the Badlands spots nearest to three starts, run with the shipped settings (counts printed) and with denser logs
+        ///     (3 buried per chunk, one on the ground in every chunk), the log voxels lie in straight runs along x or z (no
+        ///     voxel has log neighbours along both), no run is longer than two logs end to end, and the denser run has logs
+        ///     buried at least two under the top and logs on the ground.
+        /// </summary>
+        [Test]
+        public void PetrifiedLogs_LieStraightInTheRockAndOnTheGround(){
+            const int R = 5;
+            ushort log = VoxelNamed("PetrifiedWood"), water = VoxelNamed("Water");
+            byte badlands = BiomeId("Badlands");
+            LogDef d = _worldGen.Strata.Logs;
+            Assert.IsTrue(d.Any, "the shipped settings have petrified logs");
+            for (int b = 0; b < 256; b++)
+                Assert.AreEqual(b == badlands, d.Biomes.Contains(b), $"biome {b}: petrified logs belong to the Badlands only");
+            List<int2> windows = new();
+            foreach (int2 from in new[]{ int2.zero, new int2(8000, 0), new int2(0, 8000) }){
+                if (!BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, badlands, out int2 at, out _, out _)) continue;
+                int2 o = (int2)math.floor((float2)at / Size) * Size - R / 2 * Size;
+                if (!windows.Contains(o)) windows.Add(o);
+            }
+
+            List<string> failures = new();
+            WorldGenConfig dense = _worldGen;
+            dense.Strata.Logs.Buried = 3f;
+            dense.Strata.Logs.Surface = 1f;
+            Scan(_worldGen, "shipped", out _, out _);
+            Scan(dense, "denser", out int denseBuried, out int denseGround);
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.Greater(denseBuried, 0, "no buried logs");
+            Assert.Greater(denseGround, 0, "no logs on the ground");
+            return;
+
+            void Scan(in WorldGenConfig cfg, string name, out int buried, out int onGround){
+                int voxels = 0, exposed = 0;
+                buried = onGround = 0;
+                List<string> spots = new(), cuts = new();
+                foreach (int2 o in windows)
+                    for (int i = 0; i < R; i++)
+                    for (int j = 0; j < R; j++){
+                        using DensityProbeResult r = DensityProbe.Run(_graph, cfg, o + new int2(i, j) * Size);
+                        for (int x = 0; x < Size; x++)
+                        for (int z = 0; z < Size; z++){
+                            int c = x * Size + z, top = OpenTop(r, c, water);
+                            for (int y = 1; y < Height - 1; y++){
+                                if (r.Voxels[c * Height + y] != log) continue;
+                                voxels++;
+                                bool xs = (x > 0 && r.Voxels[(c - Size) * Height + y] == log) || (x < Size - 1 && r.Voxels[(c + Size) * Height + y] == log);
+                                bool zs = (z > 0 && r.Voxels[(c - 1) * Height + y] == log) || (z < Size - 1 && r.Voxels[(c + 1) * Height + y] == log);
+                                string where = $"{name}: chunk {r.Origin} ({x}, {z}) y {y}";
+                                if (xs && zs && failures.Count < 20) failures.Add(where + ": log neighbours along x and z");
+                                int run = 1;
+                                if (xs)
+                                    for (int k = x + 1; k < Size && r.Voxels[(k * Size + z) * Height + y] == log; k++) run++;
+                                else if (zs)
+                                    for (int k = z + 1; k < Size && r.Voxels[(x * Size + k) * Height + y] == log; k++) run++;
+                                if (run > 2 * d.LengthMax && failures.Count < 20) failures.Add(where + $": a run of {run} logs");
+                                if (y == top && r.Voxels[c * Height + y + 1] == 0){
+                                    onGround++;
+                                    if (spots.Count < 4) spots.Add($"({r.Origin.x + x}, {y}, {r.Origin.y + z})");
+                                }
+                                else if (top >= 0 && y <= top - 2){
+                                    buried++;
+                                    bool open = (x > 0 && r.Voxels[(c - Size) * Height + y] == 0) || (x < Size - 1 && r.Voxels[(c + Size) * Height + y] == 0) ||
+                                                (z > 0 && r.Voxels[(c - 1) * Height + y] == 0) || (z < Size - 1 && r.Voxels[(c + 1) * Height + y] == 0);
+                                    if (open){
+                                        exposed++;
+                                        if (cuts.Count < 4) cuts.Add($"({r.Origin.x + x}, {y}, {r.Origin.y + z})");
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                TestContext.WriteLine($"petrified logs, {name}: {voxels} voxels in {windows.Count} windows of {R} × {R} chunks, {buried} buried ({exposed} open to the air on a slope or cliff), " +
+                                      $"{onGround} on the ground; on the ground at {string.Join(" ", spots)}; in a slope at {string.Join(" ", cuts)}");
+            }
+        }
+
+        /// <summary>
+        ///     AD-70, AD-87: per ore, the ore voxels stay within ±10 % of the same world without strata (no shipped row names
+        ///     PreferHosts), on two chunks per fixture class; ores with fewer than 200 voxels there are only printed. The ores
+        ///     added on top in strata voxels (an ore rule hosted by a strata rule's voxel, or a strata rule that writes an ore,
+        ///     the coal seam) may only rise.
         /// </summary>
         [Test]
         public void Ores_StayWithinTenPercentOfTheWorldWithoutStrata(){
@@ -392,6 +682,17 @@ namespace Engine.Tests.EditMode{
                 if (d.DeepOre != 0) ores.Add(d.DeepOre);
             }
 
+            HashSet<ushort> layers = new(), onTop = new();
+            for (int r = 0; r < _worldGen.Strata.Count; r++) layers.Add(_worldGen.Strata.Rules[r].Voxel);
+            for (int r = 0; r < _worldGen.Caves.Ores.Length; r++){
+                OreRuleDef d = _worldGen.Caves.Ores[r];
+                if (d.Hosts == OreHosts.Host && layers.Contains(d.Host)) onTop.Add(d.Ore);
+            }
+
+            foreach (ushort v in layers)
+                if (ores.Contains(v))
+                    onTop.Add(v);
+            Assert.IsNotEmpty(onTop, "the shipped settings add ores on top in strata voxels");
             WorldGenConfig without = _worldGen;
             without.Strata = _noStrata;
             Dictionary<ushort, long> a = ores.ToDictionary(o => o, _ => 0L), b = ores.ToDictionary(o => o, _ => 0L);
@@ -407,11 +708,45 @@ namespace Engine.Tests.EditMode{
             List<string> failures = new();
             foreach (ushort ore in ores){
                 double ratio = b[ore] / (double)math.max(1, a[ore]);
-                TestContext.WriteLine($"{_ids.Name(ore)}: {a[ore]} without strata, {b[ore]} with ({ratio - 1:+0.0 %;-0.0 %})");
-                if (a[ore] >= 200 && math.abs(ratio - 1) > .1) failures.Add($"{_ids.Name(ore)}: {a[ore]} -> {b[ore]}");
+                bool added = onTop.Contains(ore);
+                TestContext.WriteLine($"{_ids.Name(ore)}: {a[ore]} without strata, {b[ore]} with ({ratio - 1:+0.0 %;-0.0 %}){(added ? ", added on top" : "")}");
+                if (a[ore] >= 200 && (added ? ratio < .9 : math.abs(ratio - 1) > .1)) failures.Add($"{_ids.Name(ore)}: {a[ore]} -> {b[ore]}");
             }
 
             Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        /// <summary>
+        ///     The deep ore variant by depth (§10.5): below the full deep slate for every host, below the deep-slate top for deep
+        ///     rock, so tuff near the surface keeps the plain ore; without a deep slate layer, by the host class alone; host
+        ///     mode Host and AnyRock never take it.
+        /// </summary>
+        [Test]
+        public void DeepOreVariant_FollowsTheDepth(){
+            const ushort stone = 1, tuff = 2, ore = 10, deep = 11;
+            CaveConfig caves = default;
+            caves.HostClass = new NativeArray<byte>(4, Allocator.Temp);
+            try{
+                caves.HostClass[stone] = CaveConfig.RockHost;
+                caves.HostClass[tuff] = CaveConfig.DeepRockHost;
+                caves.DeepSlateTop = 72;
+                caves.DeepSlateFull = 64;
+                OreRuleDef rule = new(){ Ore = ore, DeepOre = deep, Hosts = OreHosts.Rock };
+                Assert.AreEqual(ore, OreVeins.OreAt(tuff, 100, rule, caves), "tuff above the deep-slate top");
+                Assert.AreEqual(deep, OreVeins.OreAt(tuff, 70, rule, caves), "tuff in the deep-slate gradient");
+                Assert.AreEqual(ore, OreVeins.OreAt(stone, 70, rule, caves), "stone in the deep-slate gradient");
+                Assert.AreEqual(deep, OreVeins.OreAt(stone, 63, rule, caves), "stone below the full deep slate");
+                Assert.AreEqual(0, OreVeins.OreAt(3, 10, rule, caves), "no host");
+                caves.DeepSlateTop = 0;
+                Assert.AreEqual(deep, OreVeins.OreAt(tuff, 200, rule, caves), "no deep slate layer: by host");
+                Assert.AreEqual(ore, OreVeins.OreAt(stone, 10, rule, caves), "no deep slate layer: by host");
+                caves.DeepSlateTop = 72;
+                rule.Hosts = OreHosts.AnyRock;
+                Assert.AreEqual(ore, OreVeins.OreAt(tuff, 10, rule, caves), "AnyRock keeps the ore");
+            }
+            finally{
+                caves.HostClass.Dispose();
+            }
         }
 
         #endregion
@@ -490,6 +825,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreNotEqual(0, body.Voxel, $"no body on {feature}");
             HashSet<ushort> rock = RockLike();
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(true);
+            with.Strata.Logs = default;
             without.Strata = StrataWith(false, true);
             List<string> failures = new();
             int bodyVoxels = 0, haloVoxels = 0;
@@ -728,9 +1064,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>G4: a body names a feature type and keeps its halo inside the feature's smallest radius; a ribbon stays at most 8 wide.</summary>
         [Test]
         public void Validator_RefusesUnknownFeatureWideHaloAndWideRibbon(){
-            VoxelAsset salt = Voxel("TestSalt"), rim = Voxel("TestRim"), dyke = Voxel("TestDyke");
+            VoxelAsset salt = Voxel("TestSalt"), rim = Voxel("TestRim"), dyke = Voxel("TestDyke"), water = Voxel("TestWater"), bedrock = Voxel("TestBedrock");
             try{
-                List<FeatureType> features = new(){ new FeatureType{ Name = "dome", RadiusMin = 10, RadiusMax = 20 } };
+                List<FeatureType> features = new(){ new FeatureType{ Name = "dome", RadiusMin = 10, RadiusMax = 20, Spacing = 64 } };
                 StrataSettings s = new(){
                     Bodies = new List<StrataBody>{
                         new(){ Feature = "dome", Voxel = salt, Halo = rim, HaloMin = 2, HaloMax = 4, Salt = 1 },
@@ -748,9 +1084,25 @@ namespace Engine.Tests.EditMode{
                 string text = string.Join("\n", errors);
                 Assert.IsTrue(errors.Any(e => e.Contains("HaloMax 10 must be below the radius 10")), text);
                 Assert.IsTrue(errors.Any(e => e.Contains("WidthMax")), text);
+
+                // A body feature spaced tighter than 2 · (RadiusMax + the bend fade) / 3, a liquid and the bedrock are refused.
+                s.Bodies[0].HaloMax = 4;
+                s.Ribbons[0].WidthMax = 3;
+                Assert.IsEmpty(StrataRules.Errors(s, null, features, bedrock).ToList(), "the fixed settings are valid");
+                features[0].Spacing = 20;
+                errors = StrataRules.Errors(s, null, features, bedrock).ToList();
+                Assert.IsTrue(errors.Any(e => e.Contains("the spacing 20")), string.Join("\n", errors));
+                features[0].Spacing = 64;
+                water.category = Engine.Scripts.VoxelConfig.Data.Voxel.VoxelCategory.Liquids;
+                s.Ribbons[0].Voxel = water;
+                s.Bodies[0].Hosts = new List<VoxelAsset>{ bedrock };
+                errors = StrataRules.Errors(s, null, features, bedrock).ToList();
+                text = string.Join("\n", errors);
+                Assert.IsTrue(errors.Any(e => e.Contains("Ribbons[0].Voxel TestWater is a liquid")), text);
+                Assert.IsTrue(errors.Any(e => e.Contains("Hosts holds TestBedrock, a liquid or the bedrock")), text);
             }
             finally{
-                foreach (VoxelAsset v in new[]{ salt, rim, dyke }) Object.DestroyImmediate(v);
+                foreach (VoxelAsset v in new[]{ salt, rim, dyke, water, bedrock }) Object.DestroyImmediate(v);
             }
         }
 

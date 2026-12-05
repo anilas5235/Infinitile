@@ -504,7 +504,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Replace(NativeArray<ushort> vox, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
-            ushort ore = OreVeins.OreFor(vox[i], def, cfg.Caves.HostClass);
+            ushort ore = OreVeins.OreAt(vox[i], p.y, def, cfg.Caves);
             if (ore == 0) return;
             if (!def.KeepsOn(vox[i], p, cfg.Seed, r)) return;
             if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)
@@ -525,7 +525,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary><see cref="Replace(NativeArray{ushort}, int3, int, int3, int, in OreRuleDef, in WorldGenConfig)" /> on the memory of the voxels and the host classes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static unsafe void Replace(ushort* vox, byte* hostClass, int hostLength, int3 l, int i, int3 p, int r, in OreRuleDef def, in WorldGenConfig cfg){
-            ushort ore = OreVeins.OreFor(vox[i], def, hostClass, hostLength);
+            ushort ore = OreVeins.OreAt(vox[i], p.y, def, cfg.Caves, hostClass, hostLength);
             if (ore == 0) return;
             if (!def.KeepsOn(vox[i], p, cfg.Seed, r)) return;
             if (def.AirExposureDiscard > 0f && NextToAir(vox, l, i)

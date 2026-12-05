@@ -157,7 +157,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                                    && SeededSimplex.Noise(new float3(wx, y, wz) * c.VeinGapFrequency, cfg.Seed, HashSalts.VeinGap) > c.VeinGapThreshold;
                         ushort put = !ore ? type.Filler
                             : type.Raw != 0 && Hash.Hash01(wx, y, wz, cfg.Seed ^ 0x85EBCA6Bu, HashSalts.OreRibbon) < c.VeinRawChance ? type.Raw
-                            : kind == CaveConfig.DeepRockHost && type.DeepOre != 0 ? type.DeepOre : type.Ore;
+                            : type.DeepOre != 0 && OreVeins.Deep(kind, y, c) ? type.DeepOre : type.Ore;
                         if (put != 0) vox[i] = put;
                     }
                 }
