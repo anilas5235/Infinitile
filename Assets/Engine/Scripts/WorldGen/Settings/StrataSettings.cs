@@ -343,10 +343,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Voxels the layer may replace; empty: the rock hosts of the caves settings.")]
         public List<VoxelAsset> Hosts = new();
 
-        [Tooltip("The unconformity cut (G5): the layer only below datum + CutOffset.")]
+        [Tooltip("The unconformity cut (G5): the layer only below datum + CutOffset (the old tilted layers), or only above it with CutAbove (the young cover).")]
         public bool UseCut;
 
         public float CutOffset;
+
+        [Tooltip("With UseCut: the layer lies only above the cut instead of below it, so the young cover ends flat on the old layers.")]
+        public bool CutAbove;
 
         [Tooltip("Hash salt of the rule's noises: distinct per rule.")]
         public int Salt = 1;

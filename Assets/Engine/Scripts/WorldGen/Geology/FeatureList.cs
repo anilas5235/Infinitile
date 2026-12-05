@@ -31,6 +31,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The type's rows in <see cref="FeatureConfig.Conditions" />.</summary>
         public int ConditionStart, ConditionCount;
 
+        /// <summary>G5: the largest distance in blocks from the candidate to a fault trace inside the fault region; 0: no fault condition.</summary>
+        public float NearFault;
+
         /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 27 (the padded lattice).</summary>
         public readonly int ListMargin => RadiusMax + FeatureList.Padding;
 
@@ -110,7 +113,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 FeatureType t = rows[i];
                 FeatureTypeDef d = new(){
                     Name = new FixedString32Bytes(t.Name), CellSize = t.CellSize, Spacing = t.Spacing, RadiusMin = t.RadiusMin, RadiusMax = t.RadiusMax,
-                    Rarity = t.Rarity, Salt = FeatureList.TypeSalt(t.Salt), Provinces = (byte)t.Provinces, ConditionStart = conditions.Count
+                    Rarity = t.Rarity, Salt = FeatureList.TypeSalt(t.Salt), Provinces = (byte)t.Provinces, ConditionStart = conditions.Count,
+                    NearFault = t.NearFault
                 };
                 if (t.Biomes != null)
                     foreach (VoxelConfig.Data.Generation.Biome b in t.Biomes){
@@ -179,8 +183,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Limits of the rows (checked by <see cref="FeatureRules" />).</summary>
         public const int MaxTypes = 32, MaxConditions = 16, MinCellSize = 16, MaxReach = 4096;
 
-        /// <summary>The values per candidate: province a and b, the five climate parameters, then every condition's output.</summary>
-        public const int FixedSlots = 7, MaxSlots = FixedSlots + MaxConditions;
+        /// <summary>
+        ///     The values per candidate: province a and b, the five climate parameters, the fault field and region (G5), then
+        ///     every condition's output.
+        /// </summary>
+        public const int FixedSlots = 9, MaxSlots = FixedSlots + MaxConditions;
+
+        private const int SlotFaultField = 7, SlotFaultRegion = 8;
 
         /// <summary>A chunk's working memory: the candidate cells of one type, and the features of all types.</summary>
         public const int ChunkRawCells = 1024, ChunkCapacity = 128;
@@ -298,22 +307,78 @@ namespace Engine.Scripts.WorldGen.Geology{
             slots[0] = terrain.Geology.IsCreated ? terrain.Geology.ProvinceA : -1;
             slots[1] = terrain.Geology.IsCreated ? terrain.Geology.ProvinceB : -1;
             for (int p = 0; p < BiomeBox.Parameters; p++) slots[2 + p] = terrain.ClimateSlot(p);
+            slots[SlotFaultField] = terrain.Geology.IsCreated ? terrain.Geology.FaultField : -1;
+            slots[SlotFaultRegion] = terrain.Geology.IsCreated ? terrain.Geology.FaultRegion : -1;
             for (int c = 0; c < features.Conditions.Length; c++) slots[FixedSlots + c] = features.Conditions[c].Slot;
             for (int i = 0; i < count; i++) s.Points[i] = s.List[i].Centre;
             GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, s.Points, count, slots, slotCount, s.Values, registers, scratchFloats,
                 ref counters);
 
             float* climate = stackalloc float[BiomeBox.Parameters];
-            int kept = 0;
+            // G5: the candidates that still need the near-fault test keep their fault field; its gradient comes from the
+            // lattice neighbours (+4, 0) and (0, +4), as P1g measures a column on a lattice point (GeologyPass).
+            // The chunk's list fits the stack; the tools' larger lists (locate, the report) take Temp memory.
+            float* fieldStack = stackalloc float[ChunkCapacity];
+            byte* stateStack = stackalloc byte[ChunkCapacity];
+            bool heap = count > ChunkCapacity;
+            float* field = heap ? (float*)UnsafeUtility.Malloc(count * sizeof(float), 16, Allocator.Temp) : fieldStack;
+            byte* state = heap ? (byte*)UnsafeUtility.Malloc(count, 16, Allocator.Temp) : stateStack;
+            int pending = 0;
             for (int i = 0; i < count; i++){
-                Feature f = s.List[i];
-                FeatureTypeDef t = features.Types[f.Type];
+                FeatureTypeDef t = features.Types[s.List[i].Type];
                 float* v = s.Values + (long)i * slotCount;
+                state[i] = 0;
                 if (!Passes(t, features, layout, v, climate)) continue;
-                s.List[kept++] = f;
+                if (t.NearFault <= 0f){
+                    state[i] = 1;
+                    continue;
+                }
+
+                if (math.isnan(v[SlotFaultField]) || !GeologyLayer.InFaultRegion(v[SlotFaultRegion])) continue;
+                field[i] = v[SlotFaultField];
+                state[i] = 2;
+                pending++;
+            }
+
+            if (pending > 0) NearFault(programs, code, terrain, seed, features, s, count, field, state, registers, scratchFloats, ref counters);
+            int kept = 0;
+            for (int i = 0; i < count; i++)
+                if (state[i] == 1)
+                    s.List[kept++] = s.List[i];
+            if (heap){
+                UnsafeUtility.Free(field, Allocator.Temp);
+                UnsafeUtility.Free(state, Allocator.Temp);
             }
 
             return kept;
+        }
+
+        /// <summary>The near-fault test (G5) of the entries in state 2: state 1 when the fault trace lies within the type's NearFault, else 0.</summary>
+        private static void NearFault<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in FeatureScratch s, int count, float* field, byte* state, float* registers, float* scratchFloats, ref GraphWorkCounters counters)
+            where TPrograms : struct, IGraphPrograms{
+            int slot = terrain.Geology.FaultField;
+            int batch = math.max(1, math.min(s.ListCapacity, ChunkCapacity) / 2);
+            int* index = stackalloc int[ChunkCapacity];
+            for (int start = 0; start < count;){
+                int n = 0;
+                for (; start < count && n < batch; start++){
+                    if (state[start] != 2) continue;
+                    int2 c = s.List[start].Centre;
+                    s.Points[2 * n] = c + new int2(GraphPoints.Stride, 0);
+                    s.Points[2 * n + 1] = c + new int2(0, GraphPoints.Stride);
+                    index[n++] = start;
+                }
+
+                if (n == 0) break;
+                GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, s.Points, 2 * n, &slot, 1, s.Values, registers, scratchFloats, ref counters);
+                for (int k = 0; k < n; k++){
+                    int i = index[k];
+                    float f = field[i];
+                    float2 gradient = GeologyLayer.CellGradient(f, s.Values[2 * k], s.Values[2 * k + 1], 0f, 0f, 0f);
+                    state[i] = GeologyLayer.FaultDistance(f, gradient) <= features.Types[s.List[i].Type].NearFault ? (byte)1 : (byte)0;
+                }
+            }
         }
 
         private static bool Passes(in FeatureTypeDef t, in FeatureConfig features, in BiomeLayoutData layout, float* v, float* climate){

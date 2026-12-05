@@ -26,7 +26,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public BiomeMask Biomes;
         public float BiomeMinWeight, BiomeEdge;
         public int ConditionStart, ConditionCount, HostStart, HostCount;
-        public bool UseCut;
+        public bool UseCut, CutAbove;
         public float CutOffset;
         public uint Salt;
 
@@ -156,7 +156,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         LensFrequency = r.LensWavelength > 0f ? 1f / math.max(8f, r.LensWavelength) : 0f, LensThreshold = r.LensThreshold,
                         Tilt = r.Tilt, TiltFrequency = 1f / math.max(16f, r.TiltWavelength), DepthMin = r.DepthMin, DepthMax = r.DepthMax,
                         KeepTop = math.max(0, r.KeepTop), Provinces = (byte)r.Provinces, Biomes = Mask(r.Biomes, set), BiomeMinWeight = r.BiomeMinWeight, BiomeEdge = r.BiomeEdge,
-                        ConditionStart = conditions.Count, HostStart = hosts.Count, UseCut = r.UseCut, CutOffset = r.CutOffset,
+                        ConditionStart = conditions.Count, HostStart = hosts.Count, UseCut = r.UseCut, CutAbove = r.CutAbove, CutOffset = r.CutOffset,
                         Salt = Hash.Mix(HashSalts.StrataRule + (uint)r.Salt * 0x9E3779B9u)
                     };
                     if (r.Conditions != null)
@@ -590,7 +590,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (bareRock && s.SkinDepth > 0 && SurfacePass.Rise(ref b, x, z) < GentleRise && Weight(s.NoSkinBiomes, ids, w) < .5f) yMax = top - s.SkinDepth;
                 if (yMax < 0) continue;
                 float edgeNoise = At(edge, x, z);
-                float datum = b.Datum[c] + s.FoldAmplitude * math.saturate(b.ProvinceWeights[c][(int)Province.Folded] + Weight(s.FoldBiomes, ids, w)) * At(fold, x, z);
+                // G5 (AD-83): the layers jump up by the throw on the fault's up side.
+                float datum = b.Datum[c] + b.FaultThrow[c] + s.FoldAmplitude * math.saturate(b.ProvinceWeights[c][(int)Province.Folded] + Weight(s.FoldBiomes, ids, w)) * At(fold, x, z);
                 int column = x * n * h + z * h;
                 for (int i = 0; i < (h + 31) / 32; i++) written[i] = 0;
                 if (pairCount > 0)
@@ -617,7 +618,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                     bool basement = slate.Host != 0 && d.Voxel == slate.Host;
                     int lo = basement ? 0 : floor, hi = math.min(yMax, (int)math.floor(rTop));
                     if (d.HasDepth) lo = math.max(lo, top - (int)math.lerp(d.DepthMin, d.DepthMax, At(rn + 3 * LatticePoints, x, z) * .5f + .5f));
-                    if (d.UseCut) hi = math.min(hi, (int)math.floor(datum + d.CutOffset));
+                    // G5's unconformity: the old layers end at the cut, the young cover starts right above it.
+                    if (d.UseCut){
+                        int cut = (int)math.floor(datum + d.CutOffset);
+                        if (d.CutAbove) lo = math.max(lo, cut + 1);
+                        else hi = math.min(hi, cut);
+                    }
                     if (d.KeepTop > 0) hi = math.min(hi, top - d.KeepTop);
                     lo = math.max(lo, 0);
                     if (lo > hi) continue;

@@ -123,6 +123,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<sbyte> FaultSide;
         public NativeArray<float> FaultDistance;
 
+        /// <summary>[x · 32 + z]: P1g's datum jump on the fault's up side (G5); 0 elsewhere.</summary>
+        public NativeArray<float> FaultThrow;
+
         /// <summary>[x · 32 + z]: P1g's strata datum (AD-80); NaN without the geology outputs or strata rules.</summary>
         public NativeArray<float> Datum;
 
@@ -159,6 +162,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 UnsafeUtility.MemCpy(ProvinceWeights.GetUnsafePtr(), b.ProvinceWeights, DensityLayout.Columns * sizeof(float4));
                 UnsafeUtility.MemCpy(FaultSide.GetUnsafePtr(), b.FaultSide, DensityLayout.Columns);
                 UnsafeUtility.MemCpy(FaultDistance.GetUnsafePtr(), b.FaultDistance, DensityLayout.Columns * sizeof(float));
+                if (FaultThrow.IsCreated) UnsafeUtility.MemCpy(FaultThrow.GetUnsafePtr(), b.FaultThrow, DensityLayout.Columns * sizeof(float));
             }
 
             if (Datum.IsCreated){
@@ -324,7 +328,7 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             if (p6){
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1, layout ? b.BlendBiomes : null, layout ? b.BlendWeights : null,
-                    layout && terrain.Geology.IsCreated ? b.ProvinceWeights : null);
+                    layout && terrain.Geology.IsCreated ? b.ProvinceWeights : null, layout && terrain.Geology.IsCreated ? b.FaultDistance : null);
                 ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
                 // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.

@@ -59,12 +59,12 @@ namespace Engine.Scripts.WorldGen.Density{
             return Lattice[(value * DensityLayout.LatticeSize + j) * DensityLayout.LatticeSize + i];
         }
 
-        /// <summary>[x · 32 + z], P1g (§10.11): the province, its border weights, the fault side, distance and region flag.</summary>
+        /// <summary>[x · 32 + z], P1g (§10.11): the province, its border weights, the fault side, distance and region flag, and the datum's jump (G5).</summary>
         public NativeArray<byte> Province, FaultRegion;
 
         public NativeArray<float4> ProvinceWeights;
         public NativeArray<sbyte> FaultSide;
-        public NativeArray<float> FaultDistance;
+        public NativeArray<float> FaultDistance, FaultThrow;
 
         /// <summary>[x · 32 + z]: P1g's strata datum (AD-80); NaN without the geology outputs or strata rules.</summary>
         public NativeArray<float> Datum;
@@ -129,6 +129,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (ProvinceWeights.IsCreated) ProvinceWeights.Dispose();
             if (FaultSide.IsCreated) FaultSide.Dispose();
             if (FaultDistance.IsCreated) FaultDistance.Dispose();
+            if (FaultThrow.IsCreated) FaultThrow.Dispose();
             if (Datum.IsCreated) Datum.Dispose();
             if (Features.IsCreated) Features.Dispose();
             if (FeatureCounts.IsCreated) FeatureCounts.Dispose();
@@ -228,6 +229,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 ProvinceWeights = new NativeArray<float4>(DensityLayout.Columns, Allocator.TempJob),
                 FaultSide = new NativeArray<sbyte>(DensityLayout.Columns, Allocator.TempJob),
                 FaultDistance = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
+                FaultThrow = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
                 Datum = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
                 Features = new NativeArray<Engine.Scripts.WorldGen.Geology.Feature>(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity, Allocator.TempJob),
                 FeatureCounts = new NativeArray<int>(1, Allocator.TempJob),
@@ -270,6 +272,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 ProvinceWeights = result.ProvinceWeights,
                 FaultSide = result.FaultSide,
                 FaultDistance = result.FaultDistance,
+                FaultThrow = result.FaultThrow,
                 Datum = result.Datum,
                 Features = result.Features,
                 FeatureCounts = result.FeatureCounts,

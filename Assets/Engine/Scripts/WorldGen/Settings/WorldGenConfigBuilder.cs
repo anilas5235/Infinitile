@@ -216,7 +216,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             return new LargeVeinDef{
                 Ore = Id(v.Ore, voxelId), DeepOre = Id(v.DeepOre, voxelId), Filler = Id(v.Filler, voxelId), Raw = Id(v.Raw, voxelId), MinY = v.MinY,
                 MaxY = v.MaxY, Richness = math.saturate(new float2(richness.x, richness.y)), BiomeMask = biomes == uint.MaxValue ? 0u : biomes,
-                Provinces = filtered ? (uint)v.Provinces : 0u
+                Provinces = filtered ? (uint)v.Provinces : 0u, FaultReach = filtered ? math.max(0f, v.FaultReach) : 0f
             };
         }
 
