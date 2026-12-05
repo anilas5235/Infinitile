@@ -170,7 +170,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     For the tests: the decisions <see cref="Run{TPrograms}" /> makes, after it ran on <paramref name="b" />. The grid
-        ///     outputs ([(x + 12) · 56 + z + 12]) take each column's rule (-1 none; ring columns only multi-block ones), anchor
+        ///     outputs ([(x + 12) · 56 + z + 12]) take each column's rule (-1 none; ring columns only multi-block ones, or
+        ///     <see cref="Undecided" />), anchor
         ///     code and top terrain voxel; the ring outputs ([(x + 24) · 80 + z + 24]) the ring's heights and solid run below
         ///     the top; <paramref name="ownRaw" /> ([column · 9 + k]) the raw carve of the chunk's voxels top − k, and
         ///     <paramref name="ringCarved" /> ([((x + 8) · 48 + z + 8) · 9 + k]) the carved test's answer for ring voxels top − k
@@ -291,53 +292,146 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     Steps 1 and 2 for the ring columns that may hold a multi-block candidate, as the chunk that owns each column
-        ///     decides it: its column outputs, its blend, its heights and rules clipped to the owning chunk.
+        ///     Steps 1 and 2 for the ring columns, as the chunk that owns each column decides it: its column outputs, its
+        ///     blend, its heights and rules clipped to the owning chunk. Every column within reach of the chunk is decided;
+        ///     a column further out matters only to the spacing test of a candidate within reach that it outranks
+        ///     (<see cref="IsAnchor" />), so only those are decided, and the others keep <see cref="Undecided" />.
         /// </summary>
         private static void DecideRing<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            int pad = grid.Pad;
+            int pad = grid.Pad, near = math.min(cfg.FloraReach, pad);
             int capacity = grid.Side * grid.Side - DensityLayout.Columns;
             int2* columns = (int2*)UnsafeUtility.Malloc(capacity * sizeof(int2), 16, Allocator.Persistent);
+            int4* ids = (int4*)UnsafeUtility.Malloc(capacity * sizeof(int4), 16, Allocator.Persistent);
+            float4* weights = (float4*)UnsafeUtility.Malloc(capacity * sizeof(float4), 16, Allocator.Persistent);
+            bool distanceBlend = cfg.MaterialMethod == BlendMethod.DistanceBlend;
+            float* reach = stackalloc float[math.max(1, cfg.BiomeCount)];
+            for (int i = 0; i < cfg.BiomeCount; i++) reach[i] = -1f;
+
+            // Within reach: every column.
             int count = 0;
             for (int x = -pad; x < N + pad; x++)
             for (int z = -pad; z < N + pad; z++){
                 if ((uint)x < N && (uint)z < N) continue;
-                if (FloraPlacement.MayBeMultiBlock(ctx.Origin.x + x, ctx.Origin.y + z, cfg)) columns[count++] = new int2(x, z);
+                if (x < -near || x >= N + near || z < -near || z >= N + near){
+                    grid.Rule[grid.Index(x, z)] = Undecided;
+                    continue;
+                }
+
+                if (MayBeCandidate(ctx.Origin, cfg, ref b, x, z, distanceBlend, reach, out ids[count], out weights[count])) columns[count++] = new int2(x, z);
             }
 
-            if (count == 0){
-                UnsafeUtility.Free(columns, Allocator.Persistent);
-                return;
+            DecideColumns(ref ctx, cfg, ref grid, ref ring, columns, ids, weights, count, ref b, ref counters);
+
+            // Further out: the columns that outrank a candidate within reach whose spacing disc holds them.
+            count = 0;
+            int s = cfg.FloraSpacingMax;
+            for (int x = -near; x < N + near; x++)
+            for (int z = -near; z < N + near; z++){
+                if (!FloraPlacement.IsMultiBlock(grid.Rule[grid.Index(x, z)], cfg)) continue;
+                int2 self = ctx.Origin + new int2(x, z);
+                uint priority = FloraPlacement.Priority(self.x, self.y, cfg);
+                for (int dx = -s; dx <= s; dx++)
+                for (int dz = -s; dz <= s; dz++){
+                    int nx = x + dx, nz = z + dz;
+                    if (nx < -pad || nx >= N + pad || nz < -pad || nz >= N + pad || !FloraPlacement.InSpacingDisc(dx, dz, s)) continue;
+                    int n = grid.Index(nx, nz);
+                    if (grid.Rule[n] != Undecided) continue;
+                    int2 other = self + new int2(dx, dz);
+                    if (!FloraPlacement.Outranks(other, FloraPlacement.Priority(other.x, other.y, cfg), self, priority)) continue;
+                    grid.Rule[n] = -1;
+                    if (MayBeCandidate(ctx.Origin, cfg, ref b, nx, nz, distanceBlend, reach, out ids[count], out weights[count])) columns[count++] = new int2(nx, nz);
+                }
             }
 
+            DecideColumns(ref ctx, cfg, ref grid, ref ring, columns, ids, weights, count, ref b, ref counters);
+            UnsafeUtility.Free(columns, Allocator.Persistent);
+            UnsafeUtility.Free(ids, Allocator.Persistent);
+            UnsafeUtility.Free(weights, Allocator.Persistent);
+        }
+
+        /// <summary>The rule of a ring column whose decision no anchor needs (<see cref="DecideRing{TPrograms}" />).</summary>
+        internal const int Undecided = -2;
+
+        /// <summary>Steps 1 and 2 for <paramref name="count" /> ring columns that passed the pre-filter, with their blends.</summary>
+        private static void DecideColumns<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, int2* columns, int4* ids,
+            float4* weights, int count, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if (count == 0) return;
             counters.Flora.RingColumns += count;
             int outputs = math.max(1, ctx.Terrain.Graph.ColumnOutputCount);
             float* values = (float*)UnsafeUtility.Malloc(outputs * count * sizeof(float), 16, Allocator.Persistent);
             FloraRing.ColumnValues(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, columns, count, values, ref b, ref counters);
-            bool distanceBlend = cfg.MaterialMethod == BlendMethod.DistanceBlend;
             int border = ctx.Terrain.BorderColumn;
             for (int i = 0; i < count; i++){
                 int x = columns[i].x, z = columns[i].y;
                 int g = grid.Index(x, z);
-                byte surface = BiomePasses.BlendAt(ref b, x, z, ctx.Origin, distanceBlend, cfg.MaterialKernel, cfg.MaterialTaps,
-                    border >= 0 ? values[border * count + i] : .5f, out int4 ids, out float4 w);
+                byte surface = BiomePasses.SurfaceOf(ids[i], weights[i], border >= 0 ? values[border * count + i] : .5f);
                 int top = HeightAt(ref ctx, ref ring, x, z, ref b, ref counters);
                 grid.Top[g] = (short)top;
-                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids, w, top, cfg);
+                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids[i], weights[i], top, cfg);
                 if (r < 0 || cfg.FloraRules[r].MultiBlock == 0) continue;
 
                 SurfacePass.HeightView view = ring.View(x, z);
                 ring.Ensure(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, math.max(view.X0, x - RuleReach), math.max(view.Z0, z - RuleReach),
                     math.min(view.X1, x + RuleReach), math.min(view.Z1, z + RuleReach), ref b, ref counters);
                 SurfacePass.ColumnInputs at = new(){
-                    X = x, Z = z, Biome = surface, Heights = view, Values = values, Stride = count, Index = i, BlendIds = ids, BlendWeights = w
+                    X = x, Z = z, Biome = surface, Heights = view, Values = values, Stride = count, Index = i, BlendIds = ids[i], BlendWeights = weights[i]
                 };
                 if (GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, cfg, ref b)) grid.Rule[g] = r;
             }
 
             UnsafeUtility.Free(values, Allocator.Persistent);
-            UnsafeUtility.Free(columns, Allocator.Persistent);
+        }
+
+        /// <summary>
+        ///     Pre-filter of the ring columns: false only where <see cref="Roll" /> gives no multi-block rule. Where the blend
+        ///     holds one biome, the flora biome and the surface biome are that biome; elsewhere the flora biome is the pick
+        ///     from the blend, whose biomes and weights do not depend on the border threshold. That biome's own roll decides,
+        ///     and a biome with density noise needs its noise only below the highest roll its multi-block rules can reach
+        ///     (<paramref name="reach" />[biome], filled on first use, −1 before). Gives the column's blend (P3's, for any
+        ///     border threshold).
+        /// </summary>
+        private static bool MayBeCandidate(int2 origin, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z, bool distanceBlend, float* reach,
+            out int4 ids, out float4 w){
+            int wx = origin.x + x, wz = origin.y + z;
+            int biome;
+            if (BiomePasses.OneHotAt(ref b, x, z, distanceBlend, cfg.MaterialKernel, out byte own)){
+                ids = new int4(own, 255, 255, 255);
+                w = new float4(1f, 0f, 0f, 0f);
+                if (own >= cfg.BiomeCount || cfg.Biomes[own].floraGround == 0) return false;
+                biome = own;
+            }
+            else{
+                BiomePasses.BlendAt(ref b, x, z, origin, distanceBlend, cfg.MaterialKernel, cfg.MaterialTaps, .5f, out ids, out w);
+                biome = Pick(wx, wz, cfg.Seed, ids, w);
+                if (biome < 0 || biome >= cfg.BiomeCount) return false;
+            }
+
+            Biome.BiomeDef def = cfg.Biomes[biome];
+            if (def.floraRuleCount == 0) return false;
+            float u = Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraSpecies);
+            if (def.floraDensity != 0){
+                if (reach[biome] < 0f) reach[biome] = MultiBlockReach(def, cfg);
+                if (u >= reach[biome]) return false;
+            }
+
+            return FloraPlacement.IsMultiBlock(FloraPlacement.PickRule(wx, wz, u, def, cfg), cfg);
+        }
+
+        /// <summary>
+        ///     A roll at or above this value picks no multi-block rule of a biome with density noise, whatever the noise: a
+        ///     rule's interval ends at the scaled running sum of the column probabilities, and a probability p with influence
+        ///     k is at most p · (1 + k) for a noise factor in 0 … 2. Rounded up, so the bound never cuts a real interval.
+        /// </summary>
+        private static float MultiBlockReach(in Biome.BiomeDef def, in WorldGenConfig cfg){
+            float sum = 0f, reach = 0f;
+            for (int r = def.floraRuleStart; r < def.floraRuleStart + def.floraRuleCount; r++){
+                FloraRuleDef d = cfg.FloraRules[r];
+                sum += math.abs(d.Probability) * (1f + math.abs(d.Influence));
+                if (d.MultiBlock != 0) reach = sum;
+            }
+
+            return reach * 1.001f + 1e-5f;
         }
 
         /// <summary>Step 3: spacing radii, then the anchors within reach of the chunk and their fit (<see cref="Fit{TPrograms}" />).</summary>

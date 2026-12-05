@@ -114,7 +114,7 @@ namespace Engine.Tests.EditMode{
         public void Ring_DecisionsEqualTheOwningChunks(){
             List<string> failures = new();
             int pad = _worldGen.FloraPadding, reach = _worldGen.FloraReach, side = FloraPass.ProbeGridSide, off = DensityLayout.FloraRing;
-            long candidates = 0, anchors = 0;
+            long candidates = 0, anchors = 0, undecided = 0;
             foreach (int2 centre in Centres()){
                 DensityProbeResult a = Probe(centre);
                 for (int x = -pad; x < Size + pad; x++)
@@ -125,13 +125,21 @@ namespace Engine.Tests.EditMode{
                     int ia = (x + off) * side + z + off, ib = (lx + off) * side + lz + off;
                     int ruleA = a.FloraRule[ia], ruleB = FloraPlacement.IsMultiBlock(b.FloraRule[ib], _worldGen) ? b.FloraRule[ib] : -1;
                     string where = $"chunk {centre}, column ({x}, {z})";
+                    bool near = x >= -reach && x < Size + reach && z >= -reach && z < Size + reach;
+                    if (ruleA == FloraPass.Undecided){
+                        // Left out: it outranks no candidate within reach whose spacing disc holds it.
+                        if (near) failures.Add($"{where}: undecided within reach");
+                        undecided++;
+                        continue;
+                    }
+
                     if (ruleA != ruleB) failures.Add($"{where}: ring rule {ruleA}, owner rule {ruleB}");
                     else if (ruleA >= 0){
                         candidates++;
                         if (a.FloraTop[ia] != b.FloraTop[ib]) failures.Add($"{where}: ring top {a.FloraTop[ia]}, owner top {b.FloraTop[ib]}");
                     }
 
-                    if (x < -reach || x >= Size + reach || z < -reach || z >= Size + reach) continue;
+                    if (!near) continue;
                     if (a.FloraAnchor[ia] != b.FloraAnchor[ib]) failures.Add($"{where}: ring anchor {a.FloraAnchor[ia]}, owner anchor {b.FloraAnchor[ib]}");
                     else if (a.FloraAnchor[ia] != 0) anchors++;
                 }
@@ -140,6 +148,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(candidates, 0, "the rings hold multi-block candidates");
             Assert.Greater(anchors, 0, "the rings hold anchors");
+            TestContext.WriteLine($"{candidates} ring candidates, {anchors} ring anchors, {undecided} columns left undecided");
         }
 
         [Test]

@@ -15,7 +15,8 @@ namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The flora of the shipped world (P8) over a square of chunks around the origin: per surface biome the columns,
     ///     the trees, multi-block plants and single-block plants per 1000 columns, and look spots (the first trees per biome
-    ///     whose crown crosses a chunk border, as <c>tp</c> lines). Prints values and sets no limits.
+    ///     whose crown crosses a chunk border, as <c>tp</c> lines), and a hash of every voxel of the chunks, so a change that
+    ///     must keep the flora bit for bit can show it. Prints values and sets no limits.
     /// </summary>
     [Category(TestTiers.Report)]
     [Explicit(TestTiers.ReportReason)]
@@ -51,12 +52,14 @@ namespace Engine.Tests.EditMode{
                 FloraWorkCounters total = default;
                 int side = FloraPass.ProbeGridSide, off = DensityLayout.FloraRing;
                 int chunks = 0;
+                ulong hash = 14695981039346656037UL;
                 for (int cx = -Radius; cx <= Radius; cx += Step)
                 for (int cz = -Radius; cz <= Radius; cz += Step){
                     int2 origin = new int2(cx, cz) * Size;
                     using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, origin);
                     chunks++;
                     total.Add(p.Counters.Flora);
+                    for (int i = 0; i < DensityLayout.Voxels; i++) hash = (hash ^ p.Voxels[i]) * 1099511628211UL;
                     for (int x = 0; x < Size; x++)
                     for (int z = 0; z < Size; z++){
                         int c = x * Size + z, b = p.Surface[c];
@@ -97,6 +100,7 @@ namespace Engine.Tests.EditMode{
                 }
 
                 sb.AppendLine(total.ToString());
+                sb.AppendLine($"flora voxel hash over {chunks} chunks: 0x{hash:X16}");
                 TestContext.WriteLine(sb.ToString());
                 UnityEngine.Debug.Log(sb.ToString());
             }

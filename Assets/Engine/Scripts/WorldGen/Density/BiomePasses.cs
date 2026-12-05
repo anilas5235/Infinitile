@@ -391,12 +391,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         internal static byte BlendAt(ref DensityChunkBuffers b, int x, int z, int2 chunk, bool distanceBlend, in KernelSet kernel, in NativeArray<KernelTap> taps,
             float border, out int4 ids, out float4 w){
-            const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding;
-            int px = x + pad, pz = z + pad;
-            byte own = b.Hard[pz * span + px];
-            int reach = kernel.IsCreated ? kernel.Reach : 0;
-            if (!distanceBlend || !kernel.IsCreated || b.BlendOneBiome != 0 || reach > DensityLayout.BlendPadding ||
-                WindowIsUniform(ref b, px - reach, pz - reach, px + reach, pz + reach)){
+            if (OneHotAt(ref b, x, z, distanceBlend, kernel, out byte own)){
                 ids = new int4(own, 255, 255, 255);
                 w = new float4(1f, 0f, 0f, 0f);
                 return own;
@@ -404,7 +399,28 @@ namespace Engine.Scripts.WorldGen.Density{
 
             byte* kept = stackalloc byte[4];
             float* keptSum = stackalloc float[4];
-            return Kernel(ref b, px, pz, chunk.x + x, chunk.y + z, kernel, taps, border, kept, keptSum, out ids, out w);
+            return Kernel(ref b, x + DensityLayout.BiomePadding, z + DensityLayout.BiomePadding, chunk.x + x, chunk.y + z, kernel, taps, border, kept, keptSum,
+                out ids, out w);
+        }
+
+        /// <summary>The biome <see cref="BlendAt" /> returns for the blend <paramref name="ids" />, <paramref name="w" /> it gave and border threshold <paramref name="border" />.</summary>
+        internal static byte SurfaceOf(int4 ids, float4 w, float border){
+            int keep = 0;
+            while (keep < 4 && ids[keep] != 255) keep++;
+            return keep <= 1 ? (byte)ids.x : Pick(ids, w, keep, border);
+        }
+
+        /// <summary>
+        ///     Whether <see cref="BlendAt" /> gives chunk-relative column (x, z) one biome, <paramref name="own" /> (the padded
+        ///     map's biome there), without the kernel: no distance blend, one biome in the map, or one in the kernel window.
+        /// </summary>
+        internal static bool OneHotAt(ref DensityChunkBuffers b, int x, int z, bool distanceBlend, in KernelSet kernel, out byte own){
+            const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding;
+            int px = x + pad, pz = z + pad;
+            own = b.Hard[pz * span + px];
+            int reach = kernel.IsCreated ? kernel.Reach : 0;
+            return !distanceBlend || !kernel.IsCreated || b.BlendOneBiome != 0 || reach > DensityLayout.BlendPadding ||
+                   WindowIsUniform(ref b, px - reach, pz - reach, px + reach, pz + reach);
         }
 
         /// <summary>
