@@ -1796,7 +1796,7 @@ MonoBehaviour:
       CutOffset: 0
       Salt: 28
     - Name: folded_young_cap
-      Voxel: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+      Voxel: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
       Reference: 1
       Top: -3
       ThicknessMin: 24

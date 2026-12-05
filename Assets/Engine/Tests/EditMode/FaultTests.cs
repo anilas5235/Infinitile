@@ -291,13 +291,13 @@ namespace Engine.Tests.EditMode{
         #region Unconformity
 
         /// <summary>
-        ///     In folded-province chunks away from Mountain, the Desert and the Badlands (the other StoneGrey and SandStoneRed
+        ///     In folded-province chunks away from Mountain, the Desert and the Badlands (their own rock
         ///     rows), with the fold term off so the test knows the datum: the old StoneGrey bands lie at or under the cut
-        ///     (datum − 12, the throw included) and the young SandStoneRed cover only above it; both show.
+        ///     (datum − 12, the throw included) and the young Limestone cover only above it; both show.
         /// </summary>
         [Test]
         public void Unconformity_CutsTheOldBandsUnderTheYoungCover(){
-            ushort grey = VoxelNamed("StoneGrey"), red = VoxelNamed("SandStoneRed");
+            ushort grey = VoxelNamed("StoneGrey"), cover = VoxelNamed("Limestone");
             byte mountain = BiomeId("Mountain"), desert = BiomeId("Desert"), badlands = BiomeId("Badlands");
             WorldGenConfig cfg = _worldGen;
             cfg.Strata.FoldAmplitude = 0f;
@@ -313,7 +313,7 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.Greater(chunks.Count, 0, "folded inland chunks found");
-            int greySeen = 0, redSeen = 0;
+            int greySeen = 0, coverSeen = 0;
             foreach (int2 origin in chunks){
                 using DensityProbeResult probe = DensityProbe.Run(_graph, cfg, origin);
                 for (int x = 0; x < Size; x++)
@@ -332,17 +332,17 @@ namespace Engine.Tests.EditMode{
                             greySeen++;
                             Assert.LessOrEqual(y, cut, $"old band above the cut at {origin + new int2(x, z)}, y {y}");
                         }
-                        else if (voxel == red){
-                            redSeen++;
+                        else if (voxel == cover){
+                            coverSeen++;
                             Assert.Greater(y, cut, $"young cover under the cut at {origin + new int2(x, z)}, y {y}");
                         }
                     }
                 }
             }
 
-            TestContext.WriteLine($"{chunks.Count} chunks: old band voxels {greySeen}, young cover voxels {redSeen}");
+            TestContext.WriteLine($"{chunks.Count} chunks: old band voxels {greySeen}, young cover voxels {coverSeen}");
             Assert.Greater(greySeen, 0, "the old bands show");
-            Assert.Greater(redSeen, 0, "the young cover shows");
+            Assert.Greater(coverSeen, 0, "the young cover shows");
         }
 
         #endregion
@@ -515,7 +515,7 @@ namespace Engine.Tests.EditMode{
             sb.AppendLine($"  surface step p10/p50/p90 {Pct(measured, .1):0.0}/{Pct(measured, .5):0.0}/{Pct(measured, .9):0.0}; datum jump {Pct(jumps, .1):0.0}/{Pct(jumps, .5):0.0}/{Pct(jumps, .9):0.0}");
             sb.AppendLine();
             sb.AppendLine("Seed 1337, folded inland chunks (the shipped fold on): surface, the cut (datum + throw − 12) at the centre, and old-band / young-cover voxels in the chunk");
-            ushort grey = VoxelNamed("StoneGrey"), red = VoxelNamed("SandStoneRed");
+            ushort grey = VoxelNamed("StoneGrey"), cover = VoxelNamed("Limestone");
             int2[] foldedPoints = Grid(new int2(-2000, 3000), 160, 128);
             float[] fv = Sample(_worldGen.Seed, foldedPoints);
             int listed = 0;
@@ -530,11 +530,11 @@ namespace Engine.Tests.EditMode{
                 int greys = 0, reds = 0;
                 for (int i = 0; i < probe.Voxels.Length; i++){
                     if (probe.Voxels[i] == grey) greys++;
-                    else if (probe.Voxels[i] == red) reds++;
+                    else if (probe.Voxels[i] == cover) reds++;
                 }
 
                 int cut = (int)math.floor(probe.Datum[centre] + probe.FaultThrow[centre] - 12f);
-                sb.AppendLine($"  tp {origin.x + Size / 2} {probe.Heightmap[centre] + 3} {origin.y + Size / 2}  · surface {probe.Heightmap[centre]}, cut y {cut}, StoneGrey {greys}, SandStoneRed {reds}");
+                sb.AppendLine($"  tp {origin.x + Size / 2} {probe.Heightmap[centre] + 3} {origin.y + Size / 2}  · surface {probe.Heightmap[centre]}, cut y {cut}, StoneGrey {greys}, Limestone {reds}");
                 listed++;
             }
 
