@@ -195,7 +195,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
         ///     border weights (by province), the fault side (1 or −1), the distance to the fault trace in blocks and the
-        ///     fault-region flag. Unset without the geology outputs.
+        ///     fault-region flag, and the datum's jump on the up side (G5, 0 elsewhere). Unset without the geology outputs.
         /// </summary>
         public byte* Province;
 
@@ -203,6 +203,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public sbyte* FaultSide;
         public float* FaultDistance;
         public byte* FaultRegion;
+        public float* FaultThrow;
 
         /// <summary>
         ///     P1g's feature list (§10.11, <see cref="Engine.Scripts.WorldGen.Geology.FeatureList" />): <see cref="FeatureCount" />
@@ -303,6 +304,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 FaultDistance = Floats(DensityLayout.Columns, allocator),
                 FaultRegion = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
+                FaultThrow = Floats(DensityLayout.Columns, allocator),
                 Features = (Engine.Scripts.WorldGen.Geology.Feature*)UnsafeUtility.Malloc(
                     Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * sizeof(Engine.Scripts.WorldGen.Geology.Feature), 64, allocator),
                 FeatureCells = (Engine.Scripts.WorldGen.Geology.FeatureCell*)UnsafeUtility.Malloc(
@@ -396,6 +398,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(FaultSide, _allocator);
             UnsafeUtility.Free(FaultDistance, _allocator);
             UnsafeUtility.Free(FaultRegion, _allocator);
+            UnsafeUtility.Free(FaultThrow, _allocator);
             UnsafeUtility.Free(Features, _allocator);
             UnsafeUtility.Free(FeatureCells, _allocator);
             UnsafeUtility.Free(FeaturePoints, _allocator);
