@@ -81,6 +81,23 @@ namespace Engine.Scripts.WorldGen.Flora{
         }
 
         /// <summary>
+        ///     The species roll of step 2 alone: the rule of <paramref name="def" /> whose interval holds
+        ///     <paramref name="u" /> (Hash01 with <see cref="HashSalts.FloraSpecies" />), or -1. The same intervals as
+        ///     <see cref="RollRule" />, for generators that do their own condition checks.
+        /// </summary>
+        public static int PickRule(int x, int z, float u, in Biome.BiomeDef def, in WorldGenConfig cfg){
+            if (def.floraRuleCount == 0) return -1;
+            if (def.floraDensity != 0) return DenseRule(x, z, u, def, cfg);
+            int end = def.floraRuleStart + def.floraRuleCount;
+            for (int r = def.floraRuleStart; r < end; r++){
+                FloraRuleDef candidate = cfg.FloraRules[r];
+                if (u >= candidate.CumulativeStart && u < candidate.CumulativeEnd) return r;
+            }
+
+            return -1;
+        }
+
+        /// <summary>
         ///     The rule of a biome with density noise whose interval holds <paramref name="u" />, or -1: the intervals
         ///     follow from the column's probabilities p' = p · lerp(1, m, k), scaled to a sum of 1 when they exceed it.
         ///     Each density noise is evaluated at most once. A separate method, so the even roll stays small.
@@ -284,6 +301,16 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static bool FitsBelowWorldTop(int x, int z, int rule, int columnHeight, in WorldGenConfig cfg){
+            // Offsets count from the block above the top block.
+            return columnHeight + 1 + TopOffset(x, z, rule, cfg) < VoxelConstants.LegacyChunkHeight;
+        }
+
+        /// <summary>
+        ///     The highest voxel of the multi-block plant of rule <paramref name="rule" /> anchored at (x, z), above the
+        ///     block over the anchor's top block: a tree's <see cref="TreeShape.TopOffset" />, a structure's highest
+        ///     voxel, a stack's rolled height − 1.
+        /// </summary>
+        public static int TopOffset(int x, int z, int rule, in WorldGenConfig cfg){
             FloraRuleDef d = cfg.FloraRules[rule];
             int top;
             if (d.Tree >= 0){
@@ -299,8 +326,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             }
             else top = StackHeight(x, z, cfg, d) - 1;
 
-            // Offsets count from the block above the top block.
-            return columnHeight + 1 + top < VoxelConstants.LegacyChunkHeight;
+            return top;
         }
 
         /// <summary>False for an anchor whose lying trunk fits nowhere (<see cref="LyingFit" /> 0); other trees always fit.</summary>

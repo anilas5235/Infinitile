@@ -53,6 +53,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("The kind of block: the inventory's category chips and its sort by kind")]
         public VoxelCategory category;
 
+        /// <summary>What the voxel is to the plants on top of it (soil, sand, rock); <see cref="PlantGround" /> resolves Auto.</summary>
+        [Tooltip("Ground for plants: soil carries trees and plants, sand desert plants, rock only rocks; Auto = rock if solid")]
+        public VoxelPlantGround plantGround;
+
+        /// <summary>The plant ground with <see cref="VoxelPlantGround.Auto" /> resolved: rock for a solid voxel with collision.</summary>
+        public VoxelPlantGround PlantGround => plantGround != VoxelPlantGround.Auto ? plantGround :
+            collision && WorldGen.Flora.FloraVoxelClass.Of(meshLayer, collision) == WorldGen.Flora.FloraVoxelClass.Solid ? VoxelPlantGround.Rock : VoxelPlantGround.None;
+
         /// <summary>
         ///     If true, all faces are always rendered even when hidden by neighbors.
         /// </summary>

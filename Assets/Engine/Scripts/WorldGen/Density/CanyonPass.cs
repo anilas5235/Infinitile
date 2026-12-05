@@ -78,6 +78,98 @@ namespace Engine.Scripts.WorldGen.Density{
             }
         }
 
+        /// <summary>
+        ///     The flora's carved test (§11.4): marks the <paramref name="count" /> queries (chunk-relative terrain voxels with
+        ///     their columns' top terrain voxels) that a canyon carves, as <see cref="Run{TPrograms}" /> carves them in the chunk
+        ///     that owns them: the same starts, lengths, radii and roof rule.
+        /// </summary>
+        internal static void Queries<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in CaveConfig caves, uint seed, int2 chunk,
+            int waterLevel, int3* queries, short* tops, byte* carved, int count, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
+            where TPrograms : struct, IGraphPrograms{
+            if (!terrain.HasCaves || !caves.Canyons || count == 0) return;
+            int3 qLo = int.MaxValue, qHi = int.MinValue;
+            for (int i = 0; i < count; i++){
+                qLo = math.min(qLo, queries[i]);
+                qHi = math.max(qHi, queries[i]);
+            }
+
+            int2 lo = chunk + qLo.xz, hi = chunk + qHi.xz + 1;
+            // Every start chunk that may reach a query: the replay window of each query's own chunk.
+            int2 homeLo = lo >> 5, homeHi = (hi - 1) >> 5;
+            const int r = CanyonPath.ReplayChunks;
+            float* divisors = stackalloc float[H];
+            for (int sz = homeLo.y - r; sz <= homeHi.y + r; sz++)
+            for (int sx = homeLo.x - r; sx <= homeHi.x + r; sx++){
+                if (!CanyonPath.StartOf(new int2(sx, sz), seed, caves, out CanyonPath.Start start)) continue;
+                float reach = start.Length + caves.CanyonMaxRadius + 1f;
+                if (start.Column.x + reach < lo.x || start.Column.x - reach > hi.x || start.Column.y + reach < lo.y || start.Column.y - reach > hi.y) continue;
+                float surface = 0f;
+                if (start.FromGround){
+                    int2 point = CanyonPath.SurfaceColumn(start);
+                    int slot = terrain.PreliminarySurface;
+                    GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, &point, 1, &slot, 1, &surface, b.Registers, b.Scratch, ref counters.Graph);
+                }
+
+                if (math.isnan(surface)) continue;
+                int length = math.min(start.Length, CanyonPath.MaxLength);
+                if (!ReachesBox(start, length, caves, seed, lo, hi)) continue;
+                if (caves.CanyonWaterDistance > 0){
+                    length = WaterEnd(programs, terrain, code, start, length, caves, seed, waterLevel, ref b, ref counters);
+                    if (length < math.max(1, caves.CanyonMinLength)) continue;
+                }
+
+                CanyonPath.LayerDivisors(start.Id, seed, caves, divisors, H);
+                CarveQueries(start, length, CanyonPath.StartY(start, surface, caves), caves, seed, chunk, waterLevel, divisors, queries, tops, carved, count);
+            }
+        }
+
+        /// <summary>Whether a step of the path, with the start's largest radius, reaches the columns <paramref name="lo" /> … <paramref name="hi" />.</summary>
+        private static bool ReachesBox(in CanyonPath.Start start, int length, in CaveConfig caves, uint seed, int2 lo, int2 hi){
+            float3 p = new(start.Column.x + .5f, 0f, start.Column.y + .5f);
+            CanyonPath.Heading h = new(start.Direction);
+            float rh = start.Width;
+            for (int step = 0; step < length; step++){
+                if (p.x + rh >= lo.x && p.x - rh <= hi.x && p.z + rh >= lo.y && p.z - rh <= hi.y) return true;
+                p += h.Direction;
+                CanyonPath.Steer(ref h, start.Id, step, seed, caves);
+            }
+
+            return false;
+        }
+
+        /// <summary><see cref="Carve" />'s steps tested against the queries instead of carving the chunk.</summary>
+        private static void CarveQueries(in CanyonPath.Start start, int length, int y0, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, float* divisors,
+            int3* queries, short* tops, byte* carved, int count){
+            float3 p = new(start.Column.x + .5f, y0 + .5f, start.Column.y + .5f);
+            CanyonPath.Heading h = new(start.Direction);
+            int roof = caves.CanyonRoofUnderWater;
+            float flatness = 1f / math.max(1f, caves.CanyonWallFlatness);
+            for (int step = 0; step < length; step++){
+                float radius = CanyonPath.Radius(start.Width, step, length);
+                float rh = radius, rv = radius * caves.CanyonVerticalFactor;
+                int x0 = (int)math.floor(p.x - rh), x1 = (int)math.ceil(p.x + rh), z0 = (int)math.floor(p.z - rh), z1 = (int)math.ceil(p.z + rh);
+                int ya = math.max(CavePass.FloorY + 1, (int)math.floor(p.y - rv)), yb = math.min(H - 1, (int)math.ceil(p.y + rv));
+                for (int i = 0; i < count; i++){
+                    if (carved[i] != 0) continue;
+                    int3 q = queries[i];
+                    int wx = chunk.x + q.x, wz = chunk.y + q.z, y = q.y;
+                    if (wx < x0 || wx > x1 || wz < z0 || wz > z1 || y < ya || y > yb) continue;
+                    float dy = (y + .5f - p.y) / rv;
+                    float share = 1f - dy * dy * flatness;
+                    if (share <= 0f) continue;
+                    float r2 = radius * radius * share / divisors[y];
+                    float ex = wx + .5f - p.x, ez = wz + .5f - p.z;
+                    if (ex * ex + ez * ez >= r2) continue;
+                    int top = tops[i];
+                    if (roof > 0 && top < waterLevel && y > top - roof) continue;
+                    carved[i] = 1;
+                }
+
+                p += h.Direction;
+                CanyonPath.Steer(ref h, start.Id, step, seed, caves);
+            }
+        }
+
         /// <summary>Whether a step of the path, with the start's largest radius, reaches the chunk's columns.</summary>
         private static bool Reaches(in CanyonPath.Start start, int length, in CaveConfig caves, uint seed, int2 chunk){
             float3 p = new(start.Column.x + .5f, 0f, start.Column.y + .5f);

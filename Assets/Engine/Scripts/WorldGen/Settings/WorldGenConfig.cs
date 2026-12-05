@@ -261,6 +261,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// </summary>
         [ReadOnly] public NativeArray<byte> VoxelClasses;
 
+        /// <summary>
+        ///     The plant ground (<see cref="VoxelConfig.Data.Voxel.VoxelPlantGround" />, Auto resolved) per voxel id, for the
+        ///     density generator's flora (§11.4); empty or not created: every block counts as soil. Owned; set by the chunk scheduler
+        ///     or a fixture with <see cref="PlantGroundTable.Create" />.
+        /// </summary>
+        [ReadOnly] public NativeArray<byte> PlantGround;
+
         /// <summary>Caves, lava, ores and the bedrock floor. Owns its ore rules.</summary>
         public CaveConfig Caves;
 
@@ -283,6 +290,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         public byte VoxelClassOf(ushort id){
             if (id == 0) return FloraVoxelClass.Air;
             return id < VoxelClasses.Length ? VoxelClasses[id] : FloraVoxelClass.Solid;
+        }
+
+        /// <summary>The plant ground of the voxel <paramref name="id" />: soil when the table is missing or empty, none for air and unknown ids.</summary>
+        public byte PlantGroundOf(ushort id){
+            if (!PlantGround.IsCreated || PlantGround.Length == 0) return (byte)VoxelConfig.Data.Voxel.VoxelPlantGround.Soil;
+            return id != 0 && id < PlantGround.Length ? PlantGround[id] : (byte)VoxelConfig.Data.Voxel.VoxelPlantGround.None;
         }
 
         /// <summary>Number of detail octaves K.</summary>
@@ -317,6 +330,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (FloraMultiBlockIntervals.IsCreated) FloraMultiBlockIntervals.Dispose();
             if (FloraDenseMultiBlockBiomes.IsCreated) FloraDenseMultiBlockBiomes.Dispose();
             if (VoxelClasses.IsCreated) VoxelClasses.Dispose();
+            if (PlantGround.IsCreated) PlantGround.Dispose();
             Caves.Dispose();
             Features.Dispose();
             Strata.Dispose();

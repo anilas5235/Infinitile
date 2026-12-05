@@ -58,11 +58,50 @@ namespace Engine.Scripts.WorldGen.Density{
         private const int N = DensityLayout.ChunkSize;
         private const int H = DensityLayout.Height;
 
+        /// <summary>
+        ///     The heights the rules read around a column: the top terrain voxel of chunk-relative column (x, z) at
+        ///     <see cref="At" />, and the owning chunk's columns <see cref="X0" /> … <see cref="X1" />, <see cref="Z0" /> …
+        ///     <see cref="Z1" />, outside which the rise, the step foot and the sand depth see nothing.
+        /// </summary>
+        internal struct HeightView{
+            public short* Heights;
+            public int Stride, Origin;
+            public int X0, Z0, X1, Z1;
+
+            public readonly int At(int x, int z){
+                return Heights[(x - Origin) * Stride + z - Origin];
+            }
+
+            /// <summary>The chunk's own heightmap ([x · 32 + z]) clipped to the chunk.</summary>
+            public static HeightView Chunk(short* heightmap){
+                return new HeightView{ Heights = heightmap, Stride = N, Origin = 0, X0 = 0, Z0 = 0, X1 = N - 1, Z1 = N - 1 };
+            }
+        }
+
+        /// <summary>
+        ///     What the rules read of one column besides the lattice and the wet map: its chunk-relative position, its heights,
+        ///     its per-column outputs (<paramref name="values" />[output · <paramref name="stride" /> + <paramref name="index" />]),
+        ///     its blend and its surface-source biome.
+        /// </summary>
+        internal struct ColumnInputs{
+            public int X, Z, Biome;
+            public HeightView Heights;
+            public float* Values;
+            public int Stride, Index;
+            public int4 BlendIds;
+            public float4 BlendWeights;
+        }
+
         /// <summary>Per-column scratch: the lazily computed column tests, values and outputs.</summary>
         private struct Column{
             public int X, Z, WorldX, WorldZ, Biome;
             public uint Seed;
             public float Temperature, Preliminary, DeltaDown;
+            public HeightView Heights;
+            public float* Values;
+            public int ValueStride, ValueIndex;
+            public int4 BlendIds;
+            public float4 BlendWeights;
             public byte* FlagState; // 0 unknown, 1 false, 2 true
             public int* Ints;
             public byte* IntKnown;
@@ -114,6 +153,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 BiomeRules br = rules.Biomes[biome];
                 Column col = new(){
                     X = x, Z = z, WorldX = origin.x + x, WorldZ = origin.y + z, Biome = biome, Seed = worldGen.Seed,
+                    Heights = HeightView.Chunk(b.Heightmap), Values = b.ColumnValues, ValueStride = DensityLayout.Columns, ValueIndex = z * N + x,
+                    BlendIds = b.BlendBiomes[c], BlendWeights = b.BlendWeights[c],
                     FlagState = flagState, Ints = ints, IntKnown = intKnown, Outputs = outputs, OutputKnown = outputKnown,
                     RangeAction = rangeAction, RangeLow = rangeLow, RangeCount = -1
                 };
@@ -165,6 +206,55 @@ namespace Engine.Scripts.WorldGen.Density{
             }
         }
 
+        /// <summary>
+        ///     The action the rules give the top terrain voxel <paramref name="top" /> of one column (the uncut terrain, open
+        ///     to the sky), as <see cref="Run" /> walks it for the column's own chunk: <paramref name="runBelow" /> solid voxels
+        ///     lie under it in its run (more than <see cref="SurfaceRules.MaxDepthBound" /> + 1 need not be counted). The flora
+        ///     reads the block and its cover for the chunk's columns and for columns of the ring around it (§11.4); a
+        ///     biome without rules gives <see cref="RuleActionKind.Keep" />.
+        /// </summary>
+        internal static SurfaceAction TopAction(in SurfaceRules rules, in WorldGenConfig worldGen, ref DensityChunkBuffers b, in ColumnInputs at, int2 origin,
+            int top, int runBelow){
+            if (!rules.HasRulesFor(at.Biome)) return new SurfaceAction{ Kind = RuleActionKind.Keep };
+            byte* flagState = stackalloc byte[SurfaceRules.MaxColumnFlags];
+            int* ints = stackalloc int[SurfaceRules.MaxColumnInts];
+            byte* intKnown = stackalloc byte[SurfaceRules.MaxColumnInts];
+            float* outputs = stackalloc float[SurfaceRules.MaxOutputs];
+            byte* outputKnown = stackalloc byte[SurfaceRules.MaxOutputs];
+            UnsafeUtility.MemClear(flagState, SurfaceRules.MaxColumnFlags);
+            UnsafeUtility.MemClear(intKnown, SurfaceRules.MaxColumnInts);
+            UnsafeUtility.MemClear(outputKnown, SurfaceRules.MaxOutputs);
+            Column col = new(){
+                X = at.X, Z = at.Z, WorldX = origin.x + at.X, WorldZ = origin.y + at.Z, Biome = at.Biome, Seed = worldGen.Seed,
+                Heights = at.Heights, Values = at.Values, ValueStride = at.Stride, ValueIndex = at.Index, BlendIds = at.BlendIds, BlendWeights = at.BlendWeights,
+                FlagState = flagState, Ints = ints, IntKnown = intKnown, Outputs = outputs, OutputKnown = outputKnown, RangeCount = -1
+            };
+            col.Temperature = rules.TemperatureSlot >= 0 ? Lattice(b.Lattice, rules.TemperatureSlot, at.X, at.Z) : 0f;
+            col.Preliminary = Lattice(b.Lattice, rules.PreliminarySurfaceSlot, at.X, at.Z);
+            col.DeltaDown = Lattice(b.DeltaDown, 0, at.X, at.Z);
+            int waterLevel = math.clamp(worldGen.WaterLevel, 0, H);
+            Voxel v = new(){
+                Y = top, RunTop = top, DepthAbove = 0, DepthBelow = runBelow, WaterDepth = math.max(0, waterLevel - (top + 1)), Sky = true
+            };
+            SurfaceWorkCounters counters = default;
+            return rules.Actions[Walk(rules, worldGen, rules.Biomes[at.Biome].Root, ref col, ref b, v, waterLevel, ref counters)];
+        }
+
+        /// <summary>
+        ///     The tree line of a column as the rules' <c>tree_line</c> sees it (y at and above it lies above the line), from
+        ///     the lattice T and the tree-line wobble of <paramref name="at" />.
+        /// </summary>
+        internal static int TreeLineAt(in SurfaceRules rules, ref DensityChunkBuffers b, in ColumnInputs at){
+            float t = rules.TemperatureSlot >= 0 ? Lattice(b.Lattice, rules.TemperatureSlot, at.X, at.Z) : 0f;
+            float wobble = 0f;
+            if (rules.TreeLineWobble >= 0){
+                RuleOutput o = rules.Outputs[rules.TreeLineWobble];
+                wobble = o.Column >= 0 ? at.Values[o.Column * at.Stride + at.Index] : Lattice(b.Lattice, o.Lattice, at.X, at.Z);
+            }
+
+            return rules.TreeLine(t, wobble);
+        }
+
         /// <summary>A floor this steep (<see cref="Rise" />) keeps what the cut revealed: the rules' <c>steep(3)</c>.</summary>
         public const int ExposedSteep = 3;
 
@@ -194,7 +284,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (floor < 0 || floor + 1 >= H) return;
             byte above = solid[floor + 1];
             if (above != 2 && above != CavePass.Flooded) return;
-            if (Rise(ref b, col.X, col.Z) >= ExposedSteep) return;
+            if (Rise(col.Heights, col.X, col.Z) >= ExposedSteep) return;
             if (floor < (int)math.floor(col.Preliminary - (col.DeltaDown + math.max(0, br.RAbove)))) return;
 
             // The water on the floor: flooded voxels and open water up to the first air.
@@ -402,13 +492,13 @@ namespace Engine.Scripts.WorldGen.Density{
             bool value;
             switch (d.Kind){
                 case ColumnFlagKind.Steep:
-                    value = Rise(ref b, col.X, col.Z) >= d.A;
+                    value = Rise(col.Heights, col.X, col.Z) >= d.A;
                     break;
                 case ColumnFlagKind.NearWater:
                     value = NearWater(ref b, col.X, col.Z, (int)d.A);
                     break;
                 case ColumnFlagKind.StepFoot:
-                    value = StepUp(ref b, col.X, col.Z) >= d.A;
+                    value = StepUp(col.Heights, col.X, col.Z) >= d.A;
                     break;
                 case ColumnFlagKind.FrozenRiver:
                     value = RiverIceCold(rules, ref col, ref b, DensityLayout.WetnessY(worldGen.WaterLevel));
@@ -456,7 +546,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     value = rules.TreeLine(col.Temperature, o);
                     break;
                 case ColumnIntKind.SandDepth:
-                    value = SandDepth(ref b, col.X, col.Z, col.WorldX, col.WorldZ, col.Biome, col.Seed, (int)d.A, (int)d.B, d.C, (int)d.D) - 1;
+                    value = SandDepth(col.Heights, col.BlendIds, col.BlendWeights, col.X, col.Z, col.WorldX, col.WorldZ, col.Biome, col.Seed, (int)d.A, (int)d.B, d.C,
+                        (int)d.D) - 1;
                     break;
                 default: // BeachBound
                     value = (int)math.round(d.A * o);
@@ -472,7 +563,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (col.OutputKnown[i] != 0) return col.Outputs[i];
             RuleOutput o = rules.Outputs[i];
             float value = o.Column >= 0
-                ? b.ColumnValues[o.Column * DensityLayout.Columns + col.Z * N + col.X]
+                ? col.Values[o.Column * col.ValueStride + col.ValueIndex]
                 : Lattice(b.Lattice, o.Lattice, col.X, col.Z);
             col.Outputs[i] = value;
             col.OutputKnown[i] = 1;
@@ -537,8 +628,12 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     column to column (DEC-181). A column without terrain is never steep.
         /// </summary>
         internal static int Rise(ref DensityChunkBuffers b, int x, int z){
-            short* h = b.Heightmap;
-            int self = h[x * N + z];
+            return Rise(HeightView.Chunk(b.Heightmap), x, z);
+        }
+
+        /// <summary><see cref="Rise(ref DensityChunkBuffers,int,int)" /> on any heights, with the footprint clipped to the view's owning chunk.</summary>
+        internal static int Rise(in HeightView h, int x, int z){
+            int self = h.At(x, z);
             if (self < 0) return 0;
             return math.max(Across(h, x, z, RiseReach, 0), Across(h, x, z, 0, RiseReach));
         }
@@ -548,14 +643,18 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     inside the chunk count, so a step across the chunk border is not seen (DEC-205). A column without terrain has 0.
         /// </summary>
         internal static int StepUp(ref DensityChunkBuffers b, int x, int z){
-            short* h = b.Heightmap;
-            int self = h[x * N + z];
+            return StepUp(HeightView.Chunk(b.Heightmap), x, z);
+        }
+
+        /// <summary><see cref="StepUp(ref DensityChunkBuffers,int,int)" /> on any heights; only the view's owning chunk counts.</summary>
+        internal static int StepUp(in HeightView h, int x, int z){
+            int self = h.At(x, z);
             if (self < 0) return 0;
             int top = self;
-            if (x > 0) top = math.max(top, h[(x - 1) * N + z]);
-            if (x < N - 1) top = math.max(top, h[(x + 1) * N + z]);
-            if (z > 0) top = math.max(top, h[x * N + z - 1]);
-            if (z < N - 1) top = math.max(top, h[x * N + z + 1]);
+            if (x > h.X0) top = math.max(top, h.At(x - 1, z));
+            if (x < h.X1) top = math.max(top, h.At(x + 1, z));
+            if (z > h.Z0) top = math.max(top, h.At(x, z - 1));
+            if (z < h.Z1) top = math.max(top, h.At(x, z + 1));
             return top - self;
         }
 
@@ -567,11 +666,18 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     <paramref name="drop" /> lower. A column without terrain has <paramref name="min" />.
         /// </summary>
         internal static int SandDepth(ref DensityChunkBuffers b, int x, int z, int worldX, int worldZ, int biome, uint seed, int min, int max, float wavelength, int drop){
-            short* h = b.Heightmap;
-            int c = x * N + z, self = h[c];
+            int c = x * N + z;
+            return SandDepth(HeightView.Chunk(b.Heightmap), b.BlendBiomes[c], b.BlendWeights[c], x, z, worldX, worldZ, biome, seed, min, max, wavelength, drop);
+        }
+
+        /// <summary>
+        ///     <see cref="SandDepth(ref DensityChunkBuffers,int,int,int,int,int,uint,int,int,float,int)" /> on any heights and
+        ///     blend; the drop rings see only the view's owning chunk.
+        /// </summary>
+        internal static int SandDepth(in HeightView h, int4 ids, float4 w, int x, int z, int worldX, int worldZ, int biome, uint seed, int min, int max,
+            float wavelength, int drop){
+            int self = h.At(x, z);
             if (self < 0 || max <= min) return min;
-            int4 ids = b.BlendBiomes[c];
-            float4 w = b.BlendWeights[c];
             float weight = math.csum(math.select(float4.zero, w, ids == biome));
             uint2 salt = math.hash(new uint3(seed, 0x5A4DD3u, 368u)) * new uint2(1u, 0x9E3779B9u);
             float2 p = new float2(worldX, worldZ) / wavelength + (float2)(salt & 0xFFFFu) * (1f / 64f);
@@ -591,18 +697,18 @@ namespace Engine.Scripts.WorldGen.Density{
             return depth;
         }
 
-        private static bool Lower(short* h, int x, int z, int floor){
-            if ((uint)x >= N || (uint)z >= N) return false;
-            int t = h[x * N + z];
+        private static bool Lower(in HeightView h, int x, int z, int floor){
+            if (x < h.X0 || x > h.X1 || z < h.Z0 || z > h.Z1) return false;
+            int t = h.At(x, z);
             return t >= 0 && t <= floor;
         }
 
         /// <summary>Half the footprint of <see cref="Rise" />, in columns.</summary>
         private const int RiseReach = 2;
 
-        private static int Across(short* h, int x, int z, int dx, int dz){
-            int x0 = math.max(0, x - dx), z0 = math.max(0, z - dz), x1 = math.min(N - 1, x + dx), z1 = math.min(N - 1, z + dz);
-            int a = h[x0 * N + z0], c = h[x1 * N + z1];
+        private static int Across(in HeightView h, int x, int z, int dx, int dz){
+            int x0 = math.max(h.X0, x - dx), z0 = math.max(h.Z0, z - dz), x1 = math.min(h.X1, x + dx), z1 = math.min(h.Z1, z + dz);
+            int a = h.At(x0, z0), c = h.At(x1, z1);
             if (a < 0 || c < 0) return 0;
             int span = (x1 - x0) + (z1 - z0);
             int rise = math.abs(c - a);

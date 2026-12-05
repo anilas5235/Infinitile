@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
@@ -247,6 +248,21 @@ namespace Engine.Tests.Performance{
             MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config without P6, aquifers {(aquifers ? "on" : "off")} {c} ms/chunk", config);
         }
 
+        /// <summary>The flora rows: the six classes and the forest class (AD-99, outside the mean).</summary>
+        private static IEnumerable<string> FloraRows => Classes.Select(c => c.ToString()).Append("Forest");
+
+        /// <summary>The game's job with and without the flora (P8): the flora costs the difference of the two rows of a class.</summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Flora_MsPerChunk([ValueSource(nameof(FloraRows))] string row, [Values] bool flora){
+            GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            // An empty rule list, not default: the job safety check refuses an unassigned container.
+            using NativeArray<Engine.Scripts.WorldGen.Flora.FloraRuleDef> noFlora = new(0, Allocator.Persistent);
+            if (!flora) config.WorldGen.FloraRules = noFlora;
+            IReadOnlyList<int2> chunks = row == "Forest" ? DensityFixture.Forest : DensityFixture.Chunks(Enum.Parse<DensityChunkClass>(row));
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config, flora {(flora ? "on" : "off")} {row} ms/chunk", config);
+        }
+
         /// <summary>What <see cref="DensityChunkJob_Run_Game_V6gOff_MsPerChunk" /> switches off (V6g G2/G3).</summary>
         public enum V6gOff{
             /// <summary>Nothing: the game's job.</summary>
@@ -297,12 +313,17 @@ namespace Engine.Tests.Performance{
         }
 
         private void MeasureJob<TPrograms>(CompiledNoiseGraph graph, DensityChunkClass c, string sampleGroup, GeneratorConfig? config = null) where TPrograms : struct, IGraphPrograms{
+            MeasureJob<TPrograms>(graph, DensityFixture.Chunks(c), sampleGroup, config);
+        }
+
+        private void MeasureJob<TPrograms>(CompiledNoiseGraph graph, IReadOnlyList<int2> chunks, string sampleGroup, GeneratorConfig? config = null)
+            where TPrograms : struct, IGraphPrograms{
             AssertFits<TPrograms>(graph);
             DensityTerrainGraph.TryCreate(graph, out DensityTerrainGraph terrain, out _);
             NativeList<int2> jobs = new(8, Allocator.Persistent);
             NativeParallelHashMap<int2, ChunkVoxelData> results = new(8, Allocator.Persistent);
             try{
-                foreach (int2 chunk in DensityFixture.Chunks(c)) jobs.Add(chunk);
+                foreach (int2 chunk in chunks) jobs.Add(chunk);
                 DensityChunkJob<TPrograms> job = new(){ Jobs = jobs, Results = results.AsParallelWriter(), Config = config ?? _config, Terrain = terrain };
                 SampleGroup group = new(sampleGroup, SampleUnit.Millisecond);
                 for (int i = 0; i < WarmupCount + MeasurementCount; i++){

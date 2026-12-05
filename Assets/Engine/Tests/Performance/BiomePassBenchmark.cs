@@ -17,7 +17,7 @@ using Unity.PerformanceTesting;
 namespace Engine.Tests.Performance{
     /// <summary>
     ///     The parts of P2 that §2.4 lists apart (WorldGen v2 V3): the compiled biome lookup alone, on every column of the
-    ///     padded 64 × 64 biome map as if no cell were uniform (the pass itself looks up far fewer), and the 256-bit
+    ///     padded 88 × 88 biome map as if no cell were uniform (the pass itself looks up far fewer), and the 256-bit
     ///     biome masks of DEC-144 against a 64-bit mask, one test per padded column. The pass rows themselves (P2, P3)
     ///     are in <see cref="DensityChunkBenchmark" />.
     /// </summary>
@@ -43,7 +43,7 @@ namespace Engine.Tests.Performance{
                     using DensityProbeResult probe = DensityProbe.Run(graph, scope.Config.WorldGen, chunk * DensityLayout.ChunkSize, DensityChunk.PassBiomes);
                     for (int z = 0; z < DensityLayout.BiomeSpan; z++)
                     for (int x = 0; x < DensityLayout.BiomeSpan; x++){
-                        // bilinear over the 17 × 17 lattice, as P2 interpolates (the exact offset does not matter for the cost)
+                        // bilinear over the 23 × 23 lattice, as P2 interpolates (the exact offset does not matter for the cost)
                         float fx = math.min(x / 4f, DensityLayout.BiomeLattice - 1.001f), fz = math.min(z / 4f, DensityLayout.BiomeLattice - 1.001f);
                         int i = (int)fx, j = (int)fz;
                         float tx = fx - i, tz = fz - j;

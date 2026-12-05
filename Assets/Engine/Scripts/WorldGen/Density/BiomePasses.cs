@@ -42,7 +42,7 @@ namespace Engine.Scripts.WorldGen.Density{
     }
 
     /// <summary>
-    ///     The biome passes of one chunk (§6, §12): P2 gives every column of the padded biome map (chunk ± 16) its hard
+    ///     The biome passes of one chunk (§6, §12): P2 gives every column of the padded biome map (chunk ± 28) its hard
     ///     biome from the interpolated climate (W2-BIO-01, -06), with the wetness test one block below the water level (AD-40) and the dry-column rule;
     ///     P3 blends the hard biomes with DistanceBlend into the surface-source biome and the 4 largest weights per chunk
     ///     column. Burst only (FloatMode.Strict).
@@ -53,8 +53,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     P2 for the chunk whose first column is <paramref name="chunk" />, from P1's padded lattice: writes
-        ///     <see cref="DensityChunkBuffers.Hard" /> and <see cref="DensityChunkBuffers.Wet" /> over the 64² columns from
-        ///     chunk − 16.
+        ///     <see cref="DensityChunkBuffers.Hard" /> and <see cref="DensityChunkBuffers.Wet" /> over the 88² columns from
+        ///     chunk − 28.
         /// </summary>
         internal static void Biomes<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk,
             in BiomeLayoutData layout, int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
@@ -280,6 +280,7 @@ namespace Engine.Scripts.WorldGen.Density{
             bool oneBiome = true;
             byte first = b.Hard[0];
             for (int i = 1; i < span * span && oneBiome; i++) oneBiome = b.Hard[i] == first;
+            b.BlendOneBiome = oneBiome ? 1 : 0;
             if (!distanceBlend || !kernel.IsCreated || oneBiome){
                 for (int x = 0; x < n; x++)
                 for (int z = 0; z < n; z++)
@@ -316,61 +317,110 @@ namespace Engine.Scripts.WorldGen.Density{
                     continue;
                 }
 
-                int phase = kernel.Phase(chunk.x + x, chunk.y + z);
-                int start = kernel.PhaseStart[phase], end = start + kernel.PhaseCount[phase];
-                int touched = 0;
-                for (int t = start; t < end; t++){
-                    KernelTap tap = taps[t];
-                    byte id = b.Hard[(pz + tap.Offset.y) * span + px + tap.Offset.x];
-                    if (b.BlendSums[id] == 0f) b.Touched[touched++] = id;
-                    b.BlendSums[id] += tap.K;
-                }
-
-                // The 4 largest sums (ties: the lower id), then by id, so the pick walks them in biome order as v1 did.
-                int keep = math.min(4, touched);
-                for (int k = 0; k < keep; k++){
-                    int best = -1;
-                    for (int j = 0; j < touched; j++){
-                        byte id = b.Touched[j];
-                        float sum = b.BlendSums[id];
-                        if (sum < 0f) continue; // taken
-                        if (best < 0 || sum > b.BlendSums[b.Touched[best]] || sum == b.BlendSums[b.Touched[best]] && id < b.Touched[best]) best = j;
-                    }
-
-                    kept[k] = b.Touched[best];
-                    keptSum[k] = b.BlendSums[kept[k]];
-                    b.BlendSums[kept[k]] = -1f;
-                }
-
-                for (int j = 0; j < touched; j++) b.BlendSums[b.Touched[j]] = 0f;
-                for (int k = 1; k < keep; k++){
-                    byte id = kept[k];
-                    float s = keptSum[k];
-                    int m = k - 1;
-                    while (m >= 0 && kept[m] > id){
-                        kept[m + 1] = kept[m];
-                        keptSum[m + 1] = keptSum[m];
-                        m--;
-                    }
-
-                    kept[m + 1] = id;
-                    keptSum[m + 1] = s;
-                }
-
-                float total = 0f;
-                for (int k = 0; k < keep; k++) total += keptSum[k];
-                float4 w = 0f;
-                int4 ids = 255;
-                for (int k = 0; k < keep; k++){
-                    w[k] = keptSum[k] / total;
-                    ids[k] = kept[k];
-                }
-
-                b.BlendBiomes[c] = ids;
-                b.BlendWeights[c] = w;
-                b.Surface[c] = keep == 1 ? kept[0] : Pick(ids, w, keep, terrain.BorderColumn >= 0 ? b.Border[z * n + x] : 0.5f);
+                b.Surface[c] = Kernel(ref b, px, pz, chunk.x + x, chunk.y + z, kernel, taps, terrain.BorderColumn >= 0 ? b.Border[z * n + x] : 0.5f, kept, keptSum,
+                    out b.BlendBiomes[c], out b.BlendWeights[c]);
                 counters.Biomes.BlendKernelColumns++;
             }
+        }
+
+        /// <summary>
+        ///     The kernel sum of padded column (px, pz) (world (wx, wz)): its 4 largest weights by id and the patchy pick with
+        ///     <paramref name="border" />. <paramref name="kept" /> and <paramref name="keptSum" /> are scratch for 4.
+        /// </summary>
+        private static byte Kernel(ref DensityChunkBuffers b, int px, int pz, int wx, int wz, in KernelSet kernel, in NativeArray<KernelTap> taps, float border,
+            byte* kept, float* keptSum, out int4 ids, out float4 w){
+            const int span = DensityLayout.BiomeSpan;
+            int phase = kernel.Phase(wx, wz);
+            int start = kernel.PhaseStart[phase], end = start + kernel.PhaseCount[phase];
+            int touched = 0;
+            for (int t = start; t < end; t++){
+                KernelTap tap = taps[t];
+                byte id = b.Hard[(pz + tap.Offset.y) * span + px + tap.Offset.x];
+                if (b.BlendSums[id] == 0f) b.Touched[touched++] = id;
+                b.BlendSums[id] += tap.K;
+            }
+
+            // The 4 largest sums (ties: the lower id), then by id, so the pick walks them in biome order as v1 did.
+            int keep = math.min(4, touched);
+            for (int k = 0; k < keep; k++){
+                int best = -1;
+                for (int j = 0; j < touched; j++){
+                    byte id = b.Touched[j];
+                    float sum = b.BlendSums[id];
+                    if (sum < 0f) continue; // taken
+                    if (best < 0 || sum > b.BlendSums[b.Touched[best]] || sum == b.BlendSums[b.Touched[best]] && id < b.Touched[best]) best = j;
+                }
+
+                kept[k] = b.Touched[best];
+                keptSum[k] = b.BlendSums[kept[k]];
+                b.BlendSums[kept[k]] = -1f;
+            }
+
+            for (int j = 0; j < touched; j++) b.BlendSums[b.Touched[j]] = 0f;
+            for (int k = 1; k < keep; k++){
+                byte id = kept[k];
+                float s = keptSum[k];
+                int m = k - 1;
+                while (m >= 0 && kept[m] > id){
+                    kept[m + 1] = kept[m];
+                    keptSum[m + 1] = keptSum[m];
+                    m--;
+                }
+
+                kept[m + 1] = id;
+                keptSum[m + 1] = s;
+            }
+
+            float total = 0f;
+            for (int k = 0; k < keep; k++) total += keptSum[k];
+            w = 0f;
+            ids = 255;
+            for (int k = 0; k < keep; k++){
+                w[k] = keptSum[k] / total;
+                ids[k] = kept[k];
+            }
+
+            return keep == 1 ? kept[0] : Pick(ids, w, keep, border);
+        }
+
+        /// <summary>
+        ///     The blend of chunk-relative column (x, z), which may lie in the flora ring (chunk ± <see cref="DensityLayout.FloraRing" />),
+        ///     as P3 gives it to the chunk that owns the column: one-hot where the padded map or the kernel window holds one
+        ///     biome, else the kernel with the border threshold <paramref name="border" /> (the column's <c>blend_border</c>,
+        ///     0.5 without it). Needs P2's maps and, when the map holds more than one biome, the edge tables P3 built.
+        /// </summary>
+        internal static byte BlendAt(ref DensityChunkBuffers b, int x, int z, int2 chunk, bool distanceBlend, in KernelSet kernel, in NativeArray<KernelTap> taps,
+            float border, out int4 ids, out float4 w){
+            if (OneHotAt(ref b, x, z, distanceBlend, kernel, out byte own)){
+                ids = new int4(own, 255, 255, 255);
+                w = new float4(1f, 0f, 0f, 0f);
+                return own;
+            }
+
+            byte* kept = stackalloc byte[4];
+            float* keptSum = stackalloc float[4];
+            return Kernel(ref b, x + DensityLayout.BiomePadding, z + DensityLayout.BiomePadding, chunk.x + x, chunk.y + z, kernel, taps, border, kept, keptSum,
+                out ids, out w);
+        }
+
+        /// <summary>The biome <see cref="BlendAt" /> returns for the blend <paramref name="ids" />, <paramref name="w" /> it gave and border threshold <paramref name="border" />.</summary>
+        internal static byte SurfaceOf(int4 ids, float4 w, float border){
+            int keep = 0;
+            while (keep < 4 && ids[keep] != 255) keep++;
+            return keep <= 1 ? (byte)ids.x : Pick(ids, w, keep, border);
+        }
+
+        /// <summary>
+        ///     Whether <see cref="BlendAt" /> gives chunk-relative column (x, z) one biome, <paramref name="own" /> (the padded
+        ///     map's biome there), without the kernel: no distance blend, one biome in the map, or one in the kernel window.
+        /// </summary>
+        internal static bool OneHotAt(ref DensityChunkBuffers b, int x, int z, bool distanceBlend, in KernelSet kernel, out byte own){
+            const int span = DensityLayout.BiomeSpan, pad = DensityLayout.BiomePadding;
+            int px = x + pad, pz = z + pad;
+            own = b.Hard[pz * span + px];
+            int reach = kernel.IsCreated ? kernel.Reach : 0;
+            return !distanceBlend || !kernel.IsCreated || b.BlendOneBiome != 0 || reach > DensityLayout.BlendPadding ||
+                   WindowIsUniform(ref b, px - reach, pz - reach, px + reach, pz + reach);
         }
 
         /// <summary>

@@ -154,7 +154,11 @@ namespace Engine.Scripts.WorldGen.Density{
                 int x = px + dx, z = pz + dz;
                 byte* column = b.Solid + (x * N + z) * H;
                 if (column[y + 1] == 1) continue;
-                for (int yy = y - k + 1; yy <= y; yy++) column[yy] = CavePass.Flooded;
+                for (int yy = y - k + 1; yy <= y; yy++){
+                    b.TrackCarve(x, yy, z, column[yy], CavePass.Flooded);
+                    column[yy] = CavePass.Flooded;
+                }
+
                 counters.Caves.PoolVoxels += k;
                 b.CutCells[(z >> 2) * DensityLayout.CellColumns + (x >> 2)] = 1;
             }

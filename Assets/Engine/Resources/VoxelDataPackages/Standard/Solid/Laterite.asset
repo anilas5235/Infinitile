@@ -16,6 +16,7 @@ MonoBehaviour:
   textureMode: 0
   meshLayer: 0
   category: 2
+  plantGround: 2
   alwaysRenderAllFaces: 0
   depthFadeDistance: -1
   surfaceAlpha: 1

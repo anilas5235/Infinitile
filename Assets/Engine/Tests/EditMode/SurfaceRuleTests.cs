@@ -207,7 +207,7 @@ namespace Engine.Tests.EditMode{
             ushort top = VoxelAt(r, x, h, z);
             if (VoxelAt(r, x, h + 1, z) != SnowLayer || !(Writes(def, Under(def), top) || top == def.beachBlock || top == def.rockBlock)) return false;
             if (r.FrozenRiver[c] == 0) return false;
-            // The probes of near_water: every fourth column of the padded biome map, 16 blocks around the chunk.
+            // The probes of near_water: every fourth column of the padded biome map around the chunk.
             const int pad = DensityLayout.BiomePadding;
             int reach = Rules.RiverIceReach;
             for (int qx = (x + pad - reach + 3) & ~3; qx <= x + pad + reach; qx += 4)

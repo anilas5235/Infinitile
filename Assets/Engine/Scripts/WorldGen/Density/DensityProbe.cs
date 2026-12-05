@@ -26,10 +26,10 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>[x · 32 + z]: the surface-source biome (from <see cref="DensityChunk.PassBlend" />).</summary>
         public NativeArray<byte> Surface;
 
-        /// <summary>[z][x] over the padded biome map (64², chunk − 16): hard biomes and wet flags (from <see cref="DensityChunk.PassBiomes" />).</summary>
+        /// <summary>[z][x] over the padded biome map (88², chunk − 28): hard biomes and wet flags (from <see cref="DensityChunk.PassBiomes" />).</summary>
         public NativeArray<byte> PaddedHard, PaddedWet;
 
-        /// <summary>[parameter][z][x] over the biome lattice (17², chunk − 16, step 4): the climate P2 read (from <see cref="DensityChunk.PassBiomes" />).</summary>
+        /// <summary>[parameter][z][x] over the biome lattice (23², chunk − 28, step 4): the climate P2 read (from <see cref="DensityChunk.PassBiomes" />).</summary>
         public NativeArray<float> BiomeClimate;
 
         /// <summary>Parameter <paramref name="p" /> (T, F, C, E, W) at biome lattice point (<paramref name="i" />, <paramref name="j" />), i and j in 0 … 16.</summary>
@@ -76,9 +76,23 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public int FeatureCount => FeatureCounts.IsCreated ? FeatureCounts[0] : 0;
 
+        /// <summary>
+        ///     With <see cref="DensityProbe.RunFlora" />: the flora decisions and the ring around the chunk as the flora pass
+        ///     sees them (<see cref="FloraPass.Probe{TPrograms}" /> gives the layouts).
+        /// </summary>
+        public NativeArray<int> FloraRule;
+
+        public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved;
+        public NativeArray<short> FloraTop, RingHeights;
+
+        /// <summary>[0]: what the chunk job takes as the air layer (<see cref="DensityChunk.Run{TPrograms}" />'s result).</summary>
+        public NativeArray<int> AirFromStore;
+
+        public int AirFrom => AirFromStore[0];
+
         public DensityWorkCounters Counters;
 
-        /// <summary>The hard biome of padded column (<paramref name="x" />, <paramref name="z" />) relative to the chunk origin (−16 … 47).</summary>
+        /// <summary>The hard biome of padded column (<paramref name="x" />, <paramref name="z" />) relative to the chunk origin (−28 … 59).</summary>
         public byte PaddedHardAt(int x, int z){
             return PaddedHard[(z + DensityLayout.BiomePadding) * DensityLayout.BiomeSpan + x + DensityLayout.BiomePadding];
         }
@@ -119,6 +133,14 @@ namespace Engine.Scripts.WorldGen.Density{
             if (Datum.IsCreated) Datum.Dispose();
             if (Features.IsCreated) Features.Dispose();
             if (FeatureCounts.IsCreated) FeatureCounts.Dispose();
+            if (FloraRule.IsCreated) FloraRule.Dispose();
+            if (FloraAnchor.IsCreated) FloraAnchor.Dispose();
+            if (FloraTop.IsCreated) FloraTop.Dispose();
+            if (RingHeights.IsCreated) RingHeights.Dispose();
+            if (RingRunBelow.IsCreated) RingRunBelow.Dispose();
+            if (OwnRaw.IsCreated) OwnRaw.Dispose();
+            if (RingCarved.IsCreated) RingCarved.Dispose();
+            if (AirFromStore.IsCreated) AirFromStore.Dispose();
         }
     }
 
@@ -138,10 +160,18 @@ namespace Engine.Scripts.WorldGen.Density{
                 : Run<InterpretedPrograms>(graph, worldGen, origin, passes);
         }
 
+        /// <summary>The whole chunk with the flora pass's decisions and ring (<see cref="DensityProbeResult.FloraRule" /> and the rest).</summary>
+        public static DensityProbeResult RunFlora(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int2 origin){
+            return GraphEvaluator.HasGeneratedCode(graph)
+                ? Run<ShippedNoiseGraphCode>(graph, worldGen, origin, DensityChunk.PassFill, true)
+                : Run<InterpretedPrograms>(graph, worldGen, origin, DensityChunk.PassFill, true);
+        }
+
         /// <summary>The chunk with the programs <typeparamref name="TPrograms" />, which must fit <paramref name="graph" />.</summary>
-        public static DensityProbeResult Run<TPrograms>(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int2 origin, int passes = DensityChunk.PassFill)
-            where TPrograms : struct, IGraphPrograms{
+        public static DensityProbeResult Run<TPrograms>(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int2 origin, int passes = DensityChunk.PassFill,
+            bool flora = false) where TPrograms : struct, IGraphPrograms{
             DensityProbeJob<TPrograms> job = Create<TPrograms>(graph, worldGen, origin, passes, out DensityProbeResult result);
+            job.ProbeFlora = flora;
             NativeArray<DensityWorkCounters> counters = job.Counters;
             try{
                 job.Run();
@@ -202,7 +232,16 @@ namespace Engine.Scripts.WorldGen.Density{
                 FaultThrow = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
                 Datum = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
                 Features = new NativeArray<Engine.Scripts.WorldGen.Geology.Feature>(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity, Allocator.TempJob),
-                FeatureCounts = new NativeArray<int>(1, Allocator.TempJob)
+                FeatureCounts = new NativeArray<int>(1, Allocator.TempJob),
+                AirFromStore = new NativeArray<int>(1, Allocator.TempJob),
+                FloraRule = new NativeArray<int>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
+                FloraAnchor = new NativeArray<byte>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
+                FloraTop = new NativeArray<short>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
+                RingHeights = new NativeArray<short>(FloraRing.Side * FloraRing.Side, Allocator.TempJob),
+                RingRunBelow = new NativeArray<byte>(FloraRing.Side * FloraRing.Side, Allocator.TempJob),
+                OwnRaw = new NativeArray<byte>(DensityLayout.Columns * FloraPass.ProbeDepth, Allocator.TempJob),
+                RingCarved = new NativeArray<byte>((DensityLayout.ChunkSize + 2 * FloraPass.ProbeReach) * (DensityLayout.ChunkSize + 2 * FloraPass.ProbeReach) *
+                                                   FloraPass.ProbeDepth, Allocator.TempJob)
             };
             return new DensityProbeJob<TPrograms>{
                 Terrain = terrain,
@@ -237,6 +276,14 @@ namespace Engine.Scripts.WorldGen.Density{
                 Datum = result.Datum,
                 Features = result.Features,
                 FeatureCounts = result.FeatureCounts,
+                AirFrom = result.AirFromStore,
+                FloraRule = result.FloraRule,
+                FloraAnchor = result.FloraAnchor,
+                FloraTop = result.FloraTop,
+                RingHeights = result.RingHeights,
+                RingRunBelow = result.RingRunBelow,
+                OwnRaw = result.OwnRaw,
+                RingCarved = result.RingCarved,
                 Counters = new NativeArray<DensityWorkCounters>(1, Allocator.TempJob)
             };
         }

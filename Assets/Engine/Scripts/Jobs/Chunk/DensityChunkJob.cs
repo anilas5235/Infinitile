@@ -89,10 +89,10 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>[x · 32 + z]: the surface-source biome (§12).</summary>
         public NativeArray<byte> Surface;
 
-        /// <summary>[z][x] over the padded biome map (64², from the chunk − 16): the hard biome and the wet flag.</summary>
+        /// <summary>[z][x] over the padded biome map (88², from the chunk − 28): the hard biome and the wet flag.</summary>
         public NativeArray<byte> PaddedHard, PaddedWet;
 
-        /// <summary>[parameter][z][x] over the biome lattice (17², from the chunk − 16, step 4): T, F, C, E, W as P2 read them.</summary>
+        /// <summary>[parameter][z][x] over the biome lattice (23², from the chunk − 28, step 4): T, F, C, E, W as P2 read them.</summary>
         public NativeArray<float> BiomeClimate;
 
         /// <summary>[x · 32 + z]: the blend's 4 largest weights, their biomes (255 unused) and the weights.</summary>
@@ -134,6 +134,16 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         public NativeArray<int> FeatureCounts;
 
+        /// <summary>When set, the flora pass's decisions and ring after the run (<see cref="FloraPass.Probe{TPrograms}" />).</summary>
+        public bool ProbeFlora;
+
+        public NativeArray<int> FloraRule;
+        public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved;
+        public NativeArray<short> FloraTop, RingHeights;
+
+        /// <summary>[0]: the air layer the run returned.</summary>
+        public NativeArray<int> AirFrom;
+
         public NativeArray<DensityWorkCounters> Counters;
 
         public unsafe void Execute(){
@@ -141,7 +151,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             DensityChunkBuffers b = DensityChunkBuffers.Allocate(Terrain.Graph, Allocator.Temp);
             for (int r = 0; r < math.max(1, Repeat); r++){
                 counters = default;
-                DensityChunk.Run(default(TPrograms), Terrain, WorldGen, Origin, Passes, Voxels, Biomes, ref b, ref counters);
+                AirFrom[0] = DensityChunk.Run(default(TPrograms), Terrain, WorldGen, Origin, Passes, Voxels, Biomes, ref b, ref counters);
             }
 
             const int latticePoints = DensityLayout.LatticeSize * DensityLayout.LatticeSize;
@@ -204,6 +214,13 @@ namespace Engine.Scripts.Jobs.Chunk{
                     FrozenRiver[c] = SurfacePass.FrozenRiverAt(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel) ? (byte)1 : (byte)0;
                 }
 
+            if (ProbeFlora && Passes >= DensityChunk.PassFill){
+                DensityWorkCounters probe = default;
+                FloraPass.Probe(default(TPrograms), Terrain, GraphCode.Of(Terrain.Graph), WorldGen, Origin, ref b, ref probe, (int*)FloraRule.GetUnsafePtr(),
+                    (byte*)FloraAnchor.GetUnsafePtr(), (short*)FloraTop.GetUnsafePtr(), (short*)RingHeights.GetUnsafePtr(), (byte*)RingRunBelow.GetUnsafePtr(),
+                    (byte*)OwnRaw.GetUnsafePtr(), (byte*)RingCarved.GetUnsafePtr());
+            }
+
             b.Dispose();
             Counters[0] = counters;
         }
@@ -237,7 +254,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// </summary>
         /// <returns>
         ///     After the fill, the layer from which on every voxel of the chunk is air: the highest
-        ///     <see cref="SurfacePass.AirFrom" /> of its columns (DEC-232). The chunk height when the fill did not run.
+        ///     <see cref="SurfacePass.AirFrom" /> of its columns (DEC-232), raised over the flora. The chunk height when the fill did not run.
         /// </returns>
         public static int Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in WorldGenConfig worldGen, int2 origin, int passes,
             NativeArray<ushort> voxels, NativeArray<byte> biomes, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
@@ -254,6 +271,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             // The caves decide every carved voxel here (Solid 2, 3, 4, or 1 where sealed); the surface pass fills the
             // uncut terrain and cuts them after its rules (§10.16).
             UnsafeUtility.MemClear(b.CutCells, DensityLayout.CellColumns * DensityLayout.CellColumns);
+            b.CarveFlipAny = 0;
             if (worldGen.Caves.Enabled){
                 CavePass.Run(programs, terrain, code, worldGen.Seed, origin, worldGen.Caves.LavaLevel, ref b, ref counters);
                 CanyonPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
@@ -322,6 +340,9 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             // P6d (§10.10): the petrified logs, after the ores and the ore-free skin, so nothing undoes them.
             if (layout) PetrifiedLogs.Run(voxels, worldGen, origin, ref b);
+
+            // P8 (§11.4): the flora, last, on the final ground; the ring around the chunk decides as its owners do.
+            if (layout) airFrom = math.max(airFrom, FloraPass.Run(programs, terrain, code, worldGen, origin, voxels, ref b, ref counters));
 
             ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
             if (biomes.IsCreated) WriteBiomes(b, biomes, layout);

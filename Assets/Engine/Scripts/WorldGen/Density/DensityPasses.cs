@@ -41,21 +41,30 @@ namespace Engine.Scripts.WorldGen.Density{
         public const int Columns = ChunkSize * ChunkSize;
 
         /// <summary>
-        ///     Columns the biome passes reach before the chunk on x and z (P2, §6): the blend kernel's radius (R = 16,
-        ///     §12), so P3 reads the hard biome of every tap. V6b's flora ring widens it.
+        ///     Columns the biome passes reach before the chunk on x and z (P2, §6): the whole padded lattice, so the flora
+        ///     ring's columns (chunk ± <see cref="FloraRing" />) read the hard biome of every tap of their blend kernel.
         /// </summary>
-        public const int BiomePadding = 16;
+        public const int BiomePadding = Padding;
 
-        /// <summary>Columns along x and z of the padded biome map: 64.</summary>
+        /// <summary>Columns of the flora ring around the chunk whose blend and ground the flora decisions read (§11.4).</summary>
+        public const int FloraRing = 12;
+
+        /// <summary>
+        ///     The blend kernel's largest radius plus one (R = 16, §12): a ring column's kernel stays inside the padded biome
+        ///     map, so the scheduler refuses wider kernels.
+        /// </summary>
+        public const int BlendPadding = BiomePadding - FloraRing;
+
+        /// <summary>Columns along x and z of the padded biome map: 88.</summary>
         public const int BiomeSpan = ChunkSize + 2 * BiomePadding;
 
-        /// <summary>Lattice points along x and z of the padded biome map: 17.</summary>
+        /// <summary>Lattice points along x and z of the padded biome map: 23.</summary>
         public const int BiomeLattice = BiomeSpan / CellXZ + 1;
 
         /// <summary>Lattice index of the biome map's first corner column.</summary>
         public const int BiomeLatticeOffset = (Padding - BiomePadding) / CellXZ;
 
-        /// <summary>Cells along x and z of the padded biome map: 16.</summary>
+        /// <summary>Cells along x and z of the padded biome map: 22.</summary>
         public const int BiomeCells = BiomeSpan / CellXZ;
 
         /// <summary>
@@ -100,10 +109,13 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>128 interpolated values of one block.</summary>
         public float* Block;
 
-        /// <summary>[z][x] over the padded biome map (64²): the hard biome (after the dry-column rule) and the wet flag.</summary>
+        /// <summary>[z][x] over the padded biome map (88²): the hard biome (after the dry-column rule) and the wet flag.</summary>
         public byte* Hard, Wet;
 
-        /// <summary>[lz][lx] over the biome lattice (17²): 0 surely dry, 1 surely wet, 2 undecided; 3 when its layers are computed.</summary>
+        /// <summary>1 when P3 found one biome on the whole padded map (and built no edge tables).</summary>
+        public int BlendOneBiome;
+
+        /// <summary>[lz][lx] over the biome lattice (23²): 0 surely dry, 1 surely wet, 2 undecided; 3 when its layers are computed.</summary>
         public byte* PointState;
 
         /// <summary>[lz][lx][2]: the terrain marker at the two corner layers around the wetness y.</summary>
@@ -157,6 +169,42 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     cut (<see cref="SurfacePass" />) visits only those columns. Cleared by <see cref="DensityChunk" /> before the caves.
         /// </summary>
         public byte* CutCells;
+
+        /// <summary>
+        ///     [column (x · 32 + z)][y / 64]: a bit per voxel where its carve state (<see cref="Solid" /> 2, 3 or 4) differs from
+        ///     the raw carve of the carvers (the cave density, the cave carver, the canyons, the sea caves), because the rock
+        ///     skin or the seal refilled it or a floor pool dug into rock. The flora's carved test reads the raw carve
+        ///     (<see cref="RawCarved" />). Valid only while <see cref="CarveFlipAny" /> is set; cleared on the first flip.
+        /// </summary>
+        public ulong* CarveFlip;
+
+        public int CarveFlipAny;
+
+        /// <summary>Words of <see cref="CarveFlip" /> per column.</summary>
+        public const int CarveFlipWords = DensityLayout.Height / 64;
+
+        /// <summary>Records that voxel (x, y, z) of the chunk changes from <paramref name="old" /> to <paramref name="now" />.</summary>
+        public void TrackCarve(int x, int y, int z, byte old, byte now){
+            if (old >= 2 == now >= 2) return;
+            if (CarveFlipAny == 0){
+                UnsafeUtility.MemClear(CarveFlip, DensityLayout.Columns * CarveFlipWords * sizeof(ulong));
+                CarveFlipAny = 1;
+            }
+
+            CarveFlip[(x * DensityLayout.ChunkSize + z) * CarveFlipWords + (y >> 6)] ^= 1ul << (y & 63);
+        }
+
+        /// <summary>Records that voxel (x, y, z) of the chunk has the carve state of the raw carve again.</summary>
+        public void ClearCarveFlip(int x, int y, int z){
+            if (CarveFlipAny != 0) CarveFlip[(x * DensityLayout.ChunkSize + z) * CarveFlipWords + (y >> 6)] &= ~(1ul << (y & 63));
+        }
+
+        /// <summary>Whether the carvers carved voxel (x, y, z) of the chunk, before the skin, the seal and the pools.</summary>
+        public readonly bool RawCarved(int x, int y, int z){
+            bool carved = Solid[(x * DensityLayout.ChunkSize + z) * DensityLayout.Height + y] >= 2;
+            if (CarveFlipAny == 0) return carved;
+            return carved != ((CarveFlip[(x * DensityLayout.ChunkSize + z) * CarveFlipWords + (y >> 6)] >> (y & 63) & 1ul) != 0);
+        }
 
         /// <summary>
         ///     The aquifer (<see cref="AquiferPass" />): its cell table (centre and kind, level, barrier noise), the substance
@@ -278,6 +326,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 CaveLanes = Ints(GraphLimits.MaxLanes, allocator),
                 CarvedBlocks = (byte*)UnsafeUtility.Malloc(cellColumns * DensityLayout.BlocksPerColumn, 64, allocator),
                 CutCells = (byte*)UnsafeUtility.Malloc(cellColumns, 64, allocator),
+                CarveFlip = (ulong*)UnsafeUtility.Malloc(DensityLayout.Columns * CarveFlipWords * sizeof(ulong), 64, allocator),
                 AquiferCells = (int4*)UnsafeUtility.Malloc(AquiferPass.TableCells * sizeof(int4), 64, allocator),
                 AquiferLevels = Ints(AquiferPass.TableCells, allocator),
                 AquiferCaps = Ints(AquiferPass.RegionXZ * AquiferPass.RegionXZ, allocator),
@@ -372,6 +421,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(CaveLanes, _allocator);
             UnsafeUtility.Free(CarvedBlocks, _allocator);
             UnsafeUtility.Free(CutCells, _allocator);
+            UnsafeUtility.Free(CarveFlip, _allocator);
             UnsafeUtility.Free(AquiferCells, _allocator);
             UnsafeUtility.Free(AquiferLevels, _allocator);
             UnsafeUtility.Free(AquiferCaps, _allocator);
