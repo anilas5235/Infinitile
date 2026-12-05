@@ -1108,7 +1108,9 @@ tiles['raw_gold'] = ore_heap((168, 120, 16), (255, 196, 0), (255, 222, 110), (23
 
 
 # --- Leaves (opaque and cutout) and trunks -------------------------------------------------------------------------
-LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06)}
+LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06),
+          # autumn leaves (V6b, DEC-517; owner picks AR1, AB1, AL1): red-orange broadleaf, golden birch, golden larch
+          'autumn': (12, 1.15, 1.18), 'birch_gold': (50, 1.15, 1.32), 'larch': (36, 1.10, 1.12)}
 for n, (h, s, v) in LEAVES.items():
     tiles[f'leaves_{n}'] = recolour(load('leaves'), GREEN, h, s, v)
     tiles[f'leaves_{n}_transparent'] = recolour(load('leaves_transparent'), GREEN, h, s, v)
@@ -1150,6 +1152,224 @@ def torch():
 
 
 tiles['torch'] = torch()
+
+
+# --- Flora for WorldGen v2 V6b (voxel session 2026-12-05, DEC-515...521) -------------------------------------------
+# Owner picks from the review sheets (Docs/Tools/voxel_review_sheet.py --batch v6b): seagrass SG6, kelp KP4 (round 2,
+# shapes after Minecraft's), coral blocks CB2, coral fan CF4, coral branch CT4, autumn leaves AR1 / AB1 / AL1 (in
+# LEAVES above), the flat flora vines VN2, wall moss WM1, bracket fungus BF2, lichen LI4 (round 3), hanging moss HM3
+# (round 3). Plants are flat sprites drawn at 4x and box-filtered like the Kenney sprites (alpha in 16 steps).
+N = 128
+
+
+def hsv(h, s, v, a=255):
+    return tuple(round(c * 255) for c in colorsys.hsv_to_rgb((h % 360) / 360, max(0, min(1, s)), max(0, min(1, v)))) + (a,)
+
+
+def sprite(shapes, wrap_y=False, holes=()):
+    """Flat sprite: shapes = [(kind, data, colour)], kind 'poly' (points) or 'ell' (cx, cy, rx, ry); drawn at 4x and
+    box-filtered (premultiplied) like the Kenney sprites' soft alpha edge. wrap_y draws every shape also one tile up
+    and down, so a column plant tiles seamlessly. holes: ellipses cut out afterwards."""
+    k = 4; im = Image.new('RGBA', (N * k, N * k), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    offs = (-N, 0, N) if wrap_y else (0,)
+    for kind, data, col in shapes:
+        for oy in offs:
+            if kind == 'poly':
+                d.polygon([(x * k, (y + oy) * k) for x, y in data], fill=col)
+            else:
+                cx, cy, rx, ry = data
+                d.ellipse([(cx - rx) * k, (cy + oy - ry) * k, (cx + rx) * k, (cy + oy + ry) * k], fill=col)
+    for cx, cy, rx, ry in holes:
+        d.ellipse([(cx - rx) * k, (cy - ry) * k, (cx + rx) * k, (cy + ry) * k], fill=(0, 0, 0, 0))
+    out = im.convert('RGBa').resize((N, N), Image.BOX).convert('RGBA')
+    px = out.load()  # Kenney alpha comes in 16 steps
+    for y in range(N):
+        for x in range(N):
+            r, g, b, a = px[x, y]
+            px[x, y] = (r, g, b, min(255, round(a / 16) * 16) if a < 248 else 255) if a else (0, 0, 0, 0)
+    return out
+
+
+def ribbon(x0, top, width, amp, wl, phase, base=N + 2, tip=.25, steps=40):
+    """A seagrass ribbon from the bottom edge up to row `top`: its centre sways amp * sin, its width tapers to a
+    rounded tip over the last `tip` of its length."""
+    left, right = [], []
+    for i in range(steps + 1):
+        t = i / steps; y = base + (top - base) * t
+        x = x0 + amp * math.sin(math.tau * (base - y) / wl + phase) * min(1, t * 3)
+        w = width / 2 * (1 if t < 1 - tip else math.sqrt(max(0, (1 - t) / tip)))
+        left.append((x - w, y)); right.append((x + w, y))
+    return left + right[::-1]
+
+
+def wavy_blade(x0, y0, ang, length, width, ripples=4, depth=.22, steps=30, droop=0.0):
+    """A broad kelp blade with a rippled edge, from (x0, y0) along ang (degrees, 0 = up)."""
+    a = math.radians(ang); ux, uy = math.sin(a), -math.cos(a); nx, ny = -uy, ux
+    left, right = [], []
+    for i in range(steps + 1):
+        t = i / steps
+        w = width / 2 * math.sin(math.pi * min(1, t ** .7)) * (1 + depth * math.sin(t * math.pi * 2 * ripples))
+        bend = droop * t * t * length
+        px, py = x0 + ux * length * t + nx * bend, y0 + uy * length * t + ny * bend + abs(droop) * t * t * 6
+        left.append((px - nx * w, py - ny * w)); right.append((px + nx * w, py + ny * w))
+    return left + right[::-1]
+
+
+def stroke(x0, y0, x1, y1, w, col):
+    """A straight branch of width w with a round end at (x1, y1)."""
+    dx, dy = x1 - x0, y1 - y0; l = math.hypot(dx, dy); nx, ny = -dy / l * w / 2, dx / l * w / 2
+    return [('poly', [(x0 - nx, y0 - ny), (x1 - nx, y1 - ny), (x1 + nx, y1 + ny), (x0 + nx, y0 + ny)], col), ('ell', (x1, y1, w / 2, w / 2), col)]
+
+
+# Seagrass (SG6): eight thin swaying ribbons over the block height in three greens (dark back, mid, light front).
+SGC = [hsv(140, .70, .40), hsv(132, .66, .52), hsv(118, .58, .64)]
+tiles['seagrass'] = sprite([('poly', ribbon(*b[:6]), SGC[b[6]]) for b in (
+    (22, 30, 6, 5, 80, 0.0, 0), (46, 8, 6, 6, 96, 1.2, 0), (90, 14, 6, 6, 92, 2.4, 0), (108, 36, 6, 5, 76, 3.6, 0),
+    (34, 18, 7, 6, 88, 4.8, 1), (64, 2, 7, 7, 104, .6, 1), (80, 26, 7, 6, 86, 1.8, 2), (56, 34, 7, 5, 80, 3.0, 2))])
+
+
+# Kelp (KP4): broad rippled blades alternate every 21 px up a thin swaying stem, the back ones darker, small gas
+# bladders; the body tiles seamlessly up and down, the top ends in a pointed blade.
+KD, KM, KL, KS, KB = hsv(66, .66, .42), hsv(70, .62, .55), hsv(74, .55, .66), hsv(58, .70, .34), hsv(56, .55, .72)
+def kelp(top=False):
+    sh = []; xs = lambda y: 62 + 4 * math.sin(math.tau * y / N)
+    y_end = 12 if top else -4
+    sh.append(('poly', [(xs(y) - 3, y) for y in range(N + 4, y_end - 1, -4)] + [(xs(y) + 3, y) for y in range(y_end, N + 5, 4)], KS))
+    for i, y in enumerate([124, 103, 82, 61, 40, 19] if not top else [124, 103, 82, 61, 40]):
+        side = 1 if i % 2 == 0 else -1
+        sh.append(('poly', wavy_blade(xs(y), y, side * 52, 46, 20), KD if i % 3 == 2 else KM))
+        sh.append(('ell', (xs(y) + side * 3, y - 1, 4, 4), KB))
+    if top:
+        x = xs(14)
+        sh.append(('poly', wavy_blade(x, 16, -8, 16, 12, ripples=1, depth=.1), KL))
+        sh.append(('poly', wavy_blade(x, 26, 30, 30, 15, ripples=2, depth=.2), KM))
+    return sprite(sh, wrap_y=not top)
+tiles['kelp'] = kelp(); tiles['kelp_top'] = kelp(True)
+
+
+# Coral blocks (CB2, polyp cells): the greystone hexagons in the coral colour, each its own tone, a dark polyp at
+# the centre of every large one.
+CORAL = {'pink': (346, .48, 1.0), 'yellow': (46, .70, 1.0), 'blue': (222, .55, .95)}
+for _name, (h, s, v) in CORAL.items():
+    _hx = per_hexagon(spread_tones(recolour(load('greystone'), ALL, h, sat_abs=s, val=v * 1.45), 1.2), _hexes, _hn, .92, 1.08, 11)
+    _dots = [([[(cx % N + 3.2 * math.cos(j * math.tau / 7), cy % N + 3.2 * math.sin(j * math.tau / 7)) for j in range(7)]], tone(_hx, .70))
+             for pts, cx, cy in _hexes if len(pts) > 120]
+    tiles[f'coral_{_name}'] = flat_shapes(_hx, _dots)
+
+
+# Coral fan (CF4, violet): radiating branches from the bottom edge that fork once, gaps between (a sea fan, simplified).
+FV, FD = hsv(300, .55, .78), hsv(296, .60, .62)
+def coral_fan():
+    sh = []
+    for a in range(-70, 71, 20):
+        r = math.radians(a); mx, my = 64 + 46 * math.sin(r), 126 - 46 * math.cos(r)
+        sh += stroke(64, 126, mx, my, 8, FV)
+        for da in (-9, 9):
+            r2 = math.radians(a + da); sh += stroke(mx, my, 64 + 84 * math.sin(r2), 126 - 84 * math.cos(r2), 6, FV)
+    sh.append(('ell', (64, 126, 12, 8), FD))
+    return sprite(sh)
+tiles['coral_fan'] = coral_fan()
+
+
+# Coral branch (CT4, orange): a dense staghorn from two stems, thick to thin, light rounded tips.
+BO, BL, BD = hsv(20, .72, .94), hsv(30, .48, 1.0), hsv(16, .78, .78)
+def coral_branch():
+    sh = []
+    segs = [(52, 128, 46, 96, 12), (78, 128, 82, 98, 12), (46, 96, 26, 70, 10), (46, 96, 50, 62, 10), (82, 98, 74, 64, 10),
+            (82, 98, 104, 72, 10), (26, 70, 14, 46, 8), (26, 70, 34, 40, 8), (50, 62, 44, 30, 8), (50, 62, 62, 34, 8),
+            (74, 64, 70, 22, 8), (74, 64, 88, 36, 8), (104, 72, 114, 46, 8), (104, 72, 96, 48, 7)]
+    for x0, y0, x1, y1, w in segs: sh += stroke(x0, y0, x1, y1, w, BD if w >= 12 else BO)
+    for x0, y0, x1, y1, w in segs:
+        if w <= 8: sh.append(('ell', (x1, y1, 4.5, 4.5), BL))
+    return sprite(sh)
+tiles['coral_branch'] = coral_branch()
+
+
+# --- Flat flora (V6b, cloud forest and more; DEC-518...520): tiles for a quad that lies flat on a block face (shape
+# Flat). The owner asked for this kind instead of a mossy log; ivy and an epiphyte were tried and dropped.
+LG, LM, ST = hsv(118, .62, .62), hsv(128, .68, .48), hsv(90, .55, .38)
+def _small_leaf(x, y, r, ang, col):
+    a = math.radians(ang)
+    return ('poly', [(x + r * math.cos(a + t) * (1.4 if t == 0 else .8), y + r * math.sin(a + t) * (1.4 if t == 0 else .8))
+                     for t in (0, 2.1, 3.14, 4.2)], col)
+# Vines (VN2): three swaying strands with larger leaves; tiles up and down, so vines run down a wall.
+def vines():
+    rnd = random.Random(32); sh = []
+    for j, x0 in enumerate((26, 64, 100)):
+        xs = lambda y, x0=x0, j=j: x0 + 5 * math.sin(math.tau * y / N + j * 1.7)
+        sh.append(('poly', [(xs(y) - 2, y) for y in range(N + 4, -5, -4)] + [(xs(y) + 2, y) for y in range(-4, N + 5, 4)], ST))
+        for y in range(6 + j * 9, N, 16):
+            side = 1 if (y // 11 + j) % 2 else -1; r = rnd.uniform(8, 10)
+            sh.append(_small_leaf(xs(y) + side * r, y, r, 90 + side * 70 + rnd.uniform(-15, 15), LM if (y + j) % 3 else LG))
+    return sprite(sh, wrap_y=True)
+tiles['vines'] = vines()
+
+
+# Wall moss (WM1): soft lobed moss patches in the moss_top olive, two with a lighter cushion, inside the tile.
+MO, MOL = hsv(74, .66, .52), hsv(70, .58, .66)
+def wall_moss():
+    rnd = random.Random(5); sh = []
+    for (x, y, r), col in zip([(44, 46, 34), (88, 84, 30), (30, 96, 18), (96, 30, 16), (44, 46, 14), (88, 84, 12)],
+                              [MO, MO, MO, MO, MOL, MOL]):
+        ph = [rnd.uniform(0, math.tau) for _ in range(3)]; pts = []
+        for i in range(24):
+            a = i / 24 * math.tau; rr = r * (1 + .16 * math.sin(7 * a + ph[0]) + .08 * math.sin(3 * a + ph[1]))
+            pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
+        sh.append(('poly', pts, col))
+    return sprite(sh)
+tiles['wall_moss'] = wall_moss()
+
+
+# Bracket fungus (BF2): three tinder-fungus shelves in tan with a light rim and a dark underside.
+FU, FUL, FUD = hsv(32, .45, .66), hsv(38, .30, .88), hsv(26, .55, .44)
+def bracket_fungus():
+    sh = []
+    for x, y, w, h in ((56, 40, 56, 18), (78, 74, 64, 20), (46, 106, 44, 14)):
+        top = [(x - w / 2 + w * i / 20, y - h * math.sin(math.pi * i / 20)) for i in range(21)]
+        sh.append(('poly', top + [(x + w / 2, y + 4), (x - w / 2, y + 4)], FU))
+        sh.append(('poly', [(x - w / 2, y), (x + w / 2, y), (x + w / 2, y + 5), (x - w / 2, y + 5)], FUL))
+        sh.append(('poly', [(x - w / 2 + 4, y + 5), (x + w / 2 - 4, y + 5), (x + w / 2 - 8, y + 9), (x - w / 2 + 8, y + 9)], FUD))
+    return sprite(sh)
+tiles['bracket_fungus'] = bracket_fungus()
+
+
+# Lichen (LI4, round 3: in the Kenney stone's language): three small clusters of rotated squares in two grey-greens.
+LIG = [hsv(86, .26, .72), hsv(90, .20, .82)]
+def lichen():
+    rnd = random.Random(4); sh = []
+    for cx, cy, n, r in ((36, 38, 5, 11), (92, 54, 4, 9), (52, 96, 5, 12)):
+        for i in range(n):
+            a = rnd.uniform(0, math.tau); d = 0 if i == 0 else rnd.uniform(r * .9, r * 1.7)
+            x, y = cx + d * math.cos(a), cy + d * math.sin(a); s = (r if i == 0 else rnd.uniform(.45, .7) * r)
+            rot = rnd.uniform(0, math.pi / 2)
+            sh.append(('poly', [(x + s * math.cos(rot + k * math.pi / 2), y + s * math.sin(rot + k * math.pi / 2)) for k in range(4)],
+                       LIG[i % 2]))
+    return sprite(sh)
+tiles['lichen'] = lichen()
+
+
+# Hanging moss (HM3, round 3): the Kenney leaves' triangle field in grey-green, cut to six rounded tongues of mixed
+# length hanging from the top edge, with a darker lip along the edge like Kenney's grass on the dirt side. A Cross
+# plant placed under leaves; the tongues meet across the left and right edges.
+def hanging_moss():
+    im = load('leaves_transparent'); px = im.load()
+    for y in range(N):
+        for x in range(N):
+            if px[x, y][3] < 255: px[x, y] = (39, 174, 96, 255)  # the triangle field without the square holes
+    im = recolour(im, GREEN, 88, .30, .80); px = im.load()
+    rnd = random.Random(3); xs = [(i + .5) * N / 6 for i in range(6)]; ls = [rnd.uniform(50, 116) for _ in range(6)]; half = N / 12
+    for x in range(N):
+        e = 6
+        for cx, l in zip(xs, ls):
+            for c in (cx - N, cx, cx + N):
+                d = abs(x - c) / half
+                if d < 1: e = max(e, 6 + (l - 6) * (1 - d * d) ** .5)
+        for y in range(N):
+            r, g, b, a = px[x, y]
+            if y > e: px[x, y] = (0, 0, 0, 0)
+            elif y > e - 3 and a: px[x, y] = (round(r * .80), round(g * .80), round(b * .80), a)
+    return im
+tiles['hanging_moss'] = hanging_moss()
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))

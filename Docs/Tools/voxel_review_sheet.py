@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -29,6 +29,8 @@ _cache = {}
 
 
 def tile(name):
+    if name not in _cache and '+' in name:  # 'host+flat': a flat plant lying on the host block's face
+        host, over = name.split('+'); _cache[name] = Image.alpha_composite(tile(host), tile(over))
     if name not in _cache and '@' in name:  # 'tile@90': the tile turned by 90 degrees (a log lying on its side)
         base, deg = name.split('@'); _cache[name] = tile(base).rotate(int(deg))
     if name not in _cache:
@@ -535,7 +537,209 @@ def raw_family(opts):
     return s
 
 
-if BATCH == 'v6a':
+# --- Sections for the V6b flora batch (voxel session, 2026-12-05) --------------------------------------------------
+# Sea flora (seagrass, kelp body and top, two coral plants: water plants, DEC-495/496), three coral blocks for shallow
+# warm reefs, and autumn leaves (DEC-501): a red-orange broadleaf on oak, a golden birch, a golden larch among spruce.
+# Plants are cut-out sprites, so they are shown against the sea or the sky. V6BPICK maps each voxel to its tile;
+# --pick seagrass=<tile>,... swaps them for candidates.
+V6BPICK = {'seagrass': 'seagrass', 'kelp': 'kelp', 'kelp_top': 'kelp_top', 'coral_pink': 'coral_pink',
+           'coral_yellow': 'coral_yellow', 'coral_blue': 'coral_blue', 'coral_fan': 'coral_fan',
+           'coral_branch': 'coral_branch', 'leaves_autumn': 'leaves_autumn_transparent',
+           'leaves_birch_gold': 'leaves_birch_gold_transparent',
+           'leaves_larch': 'leaves_larch_transparent', 'vines': 'vines', 'wall_moss': 'wall_moss', 'lichen': 'lichen',
+           'bracket_fungus': 'bracket_fungus', 'hanging_moss': 'hanging_moss'}
+V6BPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in V6BPICK))
+SEA = (46, 104, 150); SKY = (150, 196, 236); WATER_TINT = (38, 120, 168)
+V6B_RISKS = {
+    'seagrass': ['grass4', 'grass3', 'grass2'], 'kelp': ['grass4', 'leaves_swamp_transparent', 'trunk_jungle_side'],
+    'coral_pink': ['kaolin', 'terracotta_orange', 'cotton_red', 'granite'],
+    'coral_yellow': ['sand', 'terracotta_yellow', 'crystal_citrine', 'sandstone'],
+    'coral_blue': ['cotton_blue', 'crystal_celestine', 'stone_lapis', 'ice'],
+    'coral_fan': ['Flowers', 'flowers_red', 'mushroom_red'], 'coral_branch': ['mushroom_red', 'dead_bush', 'flowers_red'],
+    'leaves_autumn': ['leaves_orange_transparent', 'leaves_acacia_transparent', 'leaves_transparent'],
+    'leaves_birch_gold': ['leaves_birch_transparent', 'leaves_orange_transparent', 'leaves_acacia_transparent'],
+    'leaves_larch': ['leaves_spruce_transparent', 'leaves_orange_transparent', 'leaves_birch_transparent'],
+    'vines': ['leaves_jungle_transparent', 'grass2', 'leaves_transparent'],
+    'wall_moss': ['moss_top', 'leaves_bush_swamp_transparent', 'leaves_acacia_transparent'],
+    'lichen': ['rock_moss', 'calcite', 'terracotta_orange'], 'bracket_fungus': ['mushroom_tan', 'mushroom_brown', 'trunk_side'],
+
+    'hanging_moss': ['grass_tan', 'grass_brown', 'dead_bush']}
+# The flat flora lies flat on a block face (shape Flat, facing Horizontal or Full): shown on the hosts it grows on.
+FLAT = ('vines', 'wall_moss', 'lichen', 'bracket_fungus')
+FLAT_HOSTS = {'vines': ['trunk_jungle_side', 'stone', 'leaves_jungle'], 'wall_moss': ['trunk_jungle_side', 'stone', 'trunk_side'],
+              'lichen': ['stone', 'greystone', 'trunk_spruce_side', 'granite'], 'bracket_fungus': ['trunk_side', 'trunk_white_side', 'trunk_spruce_side']}
+
+
+def scene(grid, px, bg, light=1.0, water=0.0):
+    """Blocks and cut-out sprites over a background colour; water > 0 blends the whole view toward the sea tint, a
+    rough stand-in for looking through a few blocks of water (the engine draws water plants only from slice S2)."""
+    h, w = len(grid), max(len(r) for r in grid)
+    im = Image.new('RGBA', (w * px, h * px), bg + (255,))
+    for y, row in enumerate(grid):
+        for x, n in enumerate(row):
+            if n: t = at(n, px); im.paste(t, (x * px, y * px), t)
+    if water: im = Image.blend(im, Image.new('RGBA', im.size, WATER_TINT + (255,)), water)
+    if light != 1.0: im = im.point(lambda v: int(v * light)); im.putalpha(255)
+    return im
+
+
+def reef(p, w=18):
+    """A sea-floor cross-section seen face on: sand floor, a reef of the three coral blocks with coral plants and
+    seagrass on it, a kelp column of body blocks under its top on the left (kelp grows in cooler water; it stands here
+    only to compare)."""
+    g = [[None] * w for _ in range(9)]
+    for x in range(w): g[8][x] = 'sand'; g[7][x] = 'sand'
+    for x, y, k in ((7, 6, 'coral_pink'), (8, 6, 'coral_pink'), (8, 5, 'coral_yellow'), (9, 6, 'coral_yellow'),
+                    (10, 6, 'coral_blue'), (11, 6, 'coral_blue'), (11, 5, 'coral_pink'), (13, 6, 'coral_yellow'),
+                    (14, 6, 'coral_blue')):
+        g[y][x] = p[k]
+    for x, y, k in ((7, 5, 'coral_fan'), (9, 5, 'coral_branch'), (10, 5, 'coral_fan'), (8, 4, 'coral_branch'),
+                    (12, 6, 'coral_branch'), (13, 5, 'coral_fan'), (14, 5, 'coral_branch'), (15, 6, 'coral_fan')):
+        g[y][x] = p[k]
+    for x in (0, 3, 4, 5, 16, 17): g[6][x] = p['seagrass']
+    for y in range(2, 7): g[y][1] = p['kelp']
+    g[1][1] = p['kelp_top']
+    for y in range(3, 7): g[y][2] = p['kelp']
+    g[2][2] = p['kelp_top']
+    return g
+
+
+def tree(log, leaves, x0, h=5, base=10):
+    """A small tree: a trunk of h blocks standing on row `base`, a leaf blob of 5, 5, 3 and 1 wide around its top."""
+    cells = {}
+    top = base - h
+    for dy, half in ((1, 2), (0, 2), (-1, 1), (-2, 0)):
+        for dx in range(-half, half + 1): cells[(x0 + dx, top + dy)] = leaves
+    for i in range(h - 1): cells[(x0, base - 1 - i)] = log
+    return cells
+
+
+def forest(trees, w=27):
+    g = [[None] * w for _ in range(12)]
+    for x in range(w): g[11][x] = 'dirt_grass'
+    for log, leaves, x0, h in trees:
+        for (x, y), n in tree(log, leaves, x0, h, 11).items():
+            if 0 <= x < w and 0 <= y < 11: g[y][x] = n
+    return g
+
+
+def v6b_candidates(opts):
+    rows = []
+    for key, os_ in opts:
+        if not os_: continue
+        risks = V6B_RISKS.get(key, [])
+        bg = SEA if key in ('seagrass', 'kelp', 'kelp_top', 'coral_fan', 'coral_branch') else SKY
+        ims = [scene([[o]], 128, bg) for o in os_]
+        if key == 'kelp':  # a column of 3 body blocks under the top, the way kelp grows
+            ims += [scene([[o.replace('kelp_', 'kelp_top_')], [o], [o], [o]], 48, bg) for o in os_]
+        elif key.startswith('leaves'):
+            ims += [scene([[o] * 3 for _ in range(3)], 48, bg) for o in os_]
+        elif key in FLAT:  # on its hosts: 2 x 2 blocks each, a 3 x 3 repeat of the plain host + plant
+            ims += [scene([[f'{h}+{o}'] * 2 for _ in range(2)], 32, bg) for o in os_ for h in FLAT_HOSTS[key][:2]]
+        elif key == 'hanging_moss':
+            ims += [scene([['leaves_jungle_transparent'] * 3, [o] * 3], 48, bg) for o in os_]
+        elif not key.startswith('coral_') or key in ('coral_pink', 'coral_yellow', 'coral_blue'):
+            ims += [tiled(o, 3, 48) for o in os_] if key.startswith('coral_') else []
+        if risks: ims.append(scene([risks], 64, bg))
+        rows.append((key, ims, '\n'.join(o.split('_')[-1] for o in os_) + ('\nright: mixed up with?\n' + _lines(risks, 1) if risks else '')))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b voxel candidates: each option at 1x | repeats (kelp: a column of 3 bodies under the top; '
+              'blocks and leaves: 3x3 at 48 px) | right: the blocks it may be mixed up with, at 64 px', width)
+    for r in rows: s.row(*r)
+    s.save('v6b_1_candidates.png')
+
+
+def v6b_reef(sets):
+    rows = []
+    for tag, p in sets:
+        g = reef(p)
+        rows.append((f'{tag}', [scene(g, 32, SEA), scene(g, 32, SEA, water=.35), scene(g, 16, SEA, water=.35),
+                                scene(g, 8, SEA, water=.35)], 'clear | under water\n(~35 % sea tint)\n32, 32, 16, 8 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b reef mock-up (sea floor seen face on): seagrass, kelp column, coral blocks and plants; 32 px ~30 '
+              'blocks, 16 px ~60, 8 px ~120', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def v6b_forest(sets):
+    rows = []
+    for tag, p in sets:
+        g = forest([('trunk_side', 'leaves_transparent', 2, 6), ('trunk_side', p['leaves_autumn'], 8, 7),
+                    ('trunk_white_side', 'leaves_birch_transparent', 13, 6), ('trunk_white_side', p['leaves_birch_gold'], 18, 7),
+                    ('trunk_side', 'leaves_orange_transparent', 24, 6)])
+        g2 = forest([('trunk_spruce_side', 'leaves_spruce_transparent', 2, 7), ('trunk_spruce_side', p['leaves_larch'], 8, 7),
+                     ('trunk_spruce_side', 'leaves_spruce_transparent', 13, 6), ('trunk_spruce_side', p['leaves_larch'], 18, 6),
+                     ('trunk_spruce_side', 'leaves_spruce_transparent', 24, 7)])
+        rows.append((f'{tag} Forest', [scene(g, 32, SKY), scene(g, 16, SKY), scene(g, 8, SKY)],
+                     'oak green | autumn | birch\ngreen | birch gold | old\nLeavesOrange (Kenney)'))
+        rows.append((f'{tag} Taiga', [scene(g2, 32, SKY), scene(g2, 16, SKY), scene(g2, 8, SKY)],
+                     'spruce | larch | spruce |\nlarch | spruce'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b colourful forests mock-up: the new leaves next to the shipped ones; 32, 16, 8 px per block', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def cloud_forest(p, w=22):
+    """Cloud forest mock-up seen face on: short jungle trees with wall moss, vines and lichen on the trunks,
+    hanging moss under the crowns, a rock face with lichen and moss, a trunk with bracket fungus (Forest look, to
+    compare)."""
+    g = [[None] * w for _ in range(12)]
+    for x in range(w): g[11][x] = 'moss_top'
+    def put(x, y, n):
+        if 0 <= x < w and 0 <= y < 11: g[y][x] = n
+    for x0, h in ((3, 7), (10, 6)):
+        for dy, half in ((1, 2), (0, 2), (-1, 1)):
+            for dx in range(-half, half + 1): put(x0 + dx, 11 - h + dy, 'leaves_jungle_transparent')
+        for i in range(h - 1): put(x0, 10 - i, 'trunk_jungle_side')
+        for dx in (-2, -1, 1, 2): put(x0 + dx, 13 - h, p['hanging_moss'])
+    put(3, 9, f"trunk_jungle_side+{p['wall_moss']}"); put(3, 8, f"trunk_jungle_side+{p['lichen']}"); put(3, 6, f"trunk_jungle_side+{p['vines']}")
+    put(10, 9, f"trunk_jungle_side+{p['vines']}"); put(10, 8, f"trunk_jungle_side+{p['vines']}"); put(10, 7, f"trunk_jungle_side+{p['wall_moss']}")
+    for y in range(5, 11):
+        for x in (14, 15, 16):
+            put(x, y, 'stone')
+    for x, y, k in ((14, 8, 'lichen'), (16, 9, 'lichen'), (15, 6, 'wall_moss'), (16, 7, 'wall_moss')):
+        put(x, y, f"stone+{p[k]}")
+    for i in range(6): put(19, 10 - i, 'trunk_side')
+    for dy, half in ((0, 2), (-1, 1)):
+        for dx in range(-half, half + 1): put(19 + dx, 4 + dy, 'leaves_transparent')
+    put(19, 8, f"trunk_side+{p['bracket_fungus']}"); put(19, 9, f"trunk_side+{p['lichen']}")
+    return g
+
+
+def v6b_cloud(sets):
+    rows = []
+    for tag, p in sets:
+        g = cloud_forest(p)
+        rows.append((tag, [scene(g, 32, SKY), scene(g, 16, SKY), scene(g, 16, SKY, .45)], '32 px | 16 px | 16 px\ncave light x0.45'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b flat flora mock-up: jungle trunks with wall moss, lichen and vines, hanging moss under the crowns, '
+              'a rock face with lichen and moss, an oak with bracket fungus and lichen', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'v6b':
+    _keys = list(V6BPICK)
+    if OPTIONS:
+        _code = lambda f: f[:-4].split('_')[-1]
+        _files = sorted(f for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _opts = [(k, [f[:-4] for f in _files if f[:-4].rsplit('_', 1)[0] == k and not (k == 'kelp' and 'top' in f)]) for k in _keys]
+        v6b_candidates([(k, o) for k, o in _opts if k != 'kelp_top'])
+        _by = dict(_opts)
+        _n = max(len(o) for o in _by.values())
+        _sets = []
+        for i in range(_n):  # option i of every voxel together (the recommended first)
+            p = {k: (o[i] if i < len(o) else o[0]) for k, o in _by.items() if o}
+            p['kelp_top'] = p['kelp'].replace('kelp_', 'kelp_top_')
+            _sets.append((f'set {i + 1}', p))
+        v6b_reef(_sets).save('v6b_2_reef_all.png'); v6b_forest(_sets).save('v6b_3_forest_all.png')
+        v6b_cloud(_sets).save('v6b_4_flat_flora_all.png')
+    else:
+        v6b_reef([('pick', V6BPICK)]).save('v6b_2_reef.png'); v6b_forest([('pick', V6BPICK)]).save('v6b_3_forest.png')
+        v6b_cloud([('pick', V6BPICK)]).save('v6b_4_flat_flora.png')
+elif BATCH == 'v6a':
     ore_sheet(); ore_lineup(); rock_sheet(); rock_family(); geode_sheet()
 elif BATCH == 'v6g-raw-ore':
     if OPTIONS:
