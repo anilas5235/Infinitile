@@ -81,6 +81,8 @@ namespace Engine.Editor.WorldGen{
             using SurfaceRuleCompileResult rules = SurfaceRuleCompiler.CompileShipped(layout, cfg.Layout.Defs.ToArray(), graph, ids.ByName, allocator);
             if (!rules.Succeeded) throw new InvalidOperationException("The shipped surface rules do not compile:\n" + rules.ErrorText());
             cfg.SurfaceRules = rules.TakeRules();
+            if (cfg.PlantGround.IsCreated) cfg.PlantGround.Dispose();
+            cfg.PlantGround = Engine.Scripts.WorldGen.Flora.PlantGroundTable.Create(ids.Count, ids.VoxelOf, allocator);
             UseShippedFeatures(ref cfg, graph, allocator);
             UseShippedStrata(ref cfg, graph, ids, allocator);
             return ids;

@@ -98,6 +98,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                         SurfaceRules rules = CompileSurfaceRules(settings.WorldGen, config.WorldGen, _graph);
                         _config.WorldGen.SurfaceRules.Dispose(); // the builder's empty set; this scheduler owns the config
                         _config.WorldGen.SurfaceRules = rules;
+                        _config.WorldGen.PlantGround = PlantGround(Allocator.Persistent);
                     }
                 }
                 catch{
@@ -154,14 +155,24 @@ namespace Engine.Scripts.Jobs.Chunk{
             return result.TakeRules();
         }
 
+        /// <summary>The plant ground per voxel id from the registry's assets; not created without a registry.</summary>
+        private static NativeArray<byte> PlantGround(Allocator allocator){
+            VoxelConfig.Registry.VoxelRegistry registry = VoxelConfig.DataImporter.Instance != null ? VoxelConfig.DataImporter.Instance.VoxelRegistry : null;
+            if (registry == null) return default;
+            int count = 0;
+            foreach (KeyValuePair<ushort, FixedString32Bytes> entry in registry.GetAllEntries()) count = math.max(count, entry.Key + 1);
+            return Engine.Scripts.WorldGen.Flora.PlantGroundTable.Create(count, id => registry.TryGet((ushort)id, out VoxelConfig.Data.Voxel.Voxel v) ? v : null,
+                allocator);
+        }
+
         /// <summary>
         ///     The refusal of a blend kernel that reaches past the biome padding; null when the kernel fits or the
         ///     method has no kernel.
         /// </summary>
         internal static string BlendWidthError(BlendMethod method, int reach, float width){
-            if (method != BlendMethod.DistanceBlend || reach <= DensityLayout.BiomePadding - 1) return null;
+            if (method != BlendMethod.DistanceBlend || reach <= DensityLayout.BlendPadding - 1) return null;
             return $"MaterialBlendWidth {width} reaches {reach} columns; the biome padding allows " +
-                   $"{DensityLayout.BiomePadding - 1} (a width of at most 32).";
+                   $"{DensityLayout.BlendPadding - 1} (a width of at most 32).";
         }
 
         /// <summary>The world-generation config the chunk jobs read; released with this scheduler.</summary>

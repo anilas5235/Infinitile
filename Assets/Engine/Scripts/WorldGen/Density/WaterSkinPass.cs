@@ -353,6 +353,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     float w = Width(new int3(chunk.x + x, y, chunk.y + z), seed, skin);
                     if (d2 >= w * w) continue;
                     column[y] = 1;
+                    b.TrackCarve(x, y, z, 2, 1);
                     counters.Caves.SkinVoxels++;
                 }
             }
