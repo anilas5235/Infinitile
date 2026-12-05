@@ -163,7 +163,9 @@ namespace Engine.Scripts.WorldGen.Density{
                         for (int ly = 0; ly < DensityLayout.BlockHeight; ly++){
                             int y = k * DensityLayout.BlockHeight + ly;
                             if (y <= lavaLevel || column[y] != 2) continue;
-                            column[y] = Decide(programs, terrain, code, ref ctx, x, y, z, ref b, ref counters);
+                            byte state = Decide(programs, terrain, code, ref ctx, x, y, z, ref b, ref counters);
+                            column[y] = state;
+                            b.TrackCarve(x, y, z, 2, state);
                         }
                     }
                 }
