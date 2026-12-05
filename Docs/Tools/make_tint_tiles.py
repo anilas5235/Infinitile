@@ -59,11 +59,12 @@ def tiles(root):
     t = {}
     t['grass_top_tint'], _ = grey(load('grass_top'), ANY)  # Grass tops
     t['dirt_grass_tint'], t['dirt_grass_tint_overlay'] = grey(load('dirt_grass'), GREEN)  # Grass sides
-    t['grass1_tint'], _ = grey(load('grass1'), ANY)  # GrassFSwamp
-    t['grass2_tint'], _ = grey(load('grass2'), ANY)  # Fern
-    t['grass3_tint'], _ = grey(load('grass3'), ANY)  # GrassFTall
-    t['grass4_tint'], _ = grey(load('grass4'), ANY)  # GrassF, Reeds
-    t['grass_tan_tint'], _ = grey(load('grass_tan'), ANY)  # GrassFDry
+    # The grass-like plants are drawn grey from geometric shapes (flora_shapes.py): GrassF (grass4), GrassFTall in two
+    # voxels (grass3 below, grass_tall_top above), GrassFSwamp (grass1), Fern (grass2), GrassFDry (grass_tan), Reeds.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import flora_shapes
+    for name, im in flora_shapes.draw().items():
+        if name.endswith('_tint'): t[name], _ = grey(im, ANY)
     return t
 
 

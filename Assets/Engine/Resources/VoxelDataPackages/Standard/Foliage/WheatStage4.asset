@@ -35,5 +35,5 @@ MonoBehaviour:
   right: {fileID: 0}
   left: {fileID: 0}
   side: {fileID: 2800000, guid: 01c57e2b15ccc9c44b82dd86de44e2ca, type: 3}
-  all: {fileID: 2800000, guid: 74b5f07ab1328bd4daea8edfbfcabf42, type: 3}
+  all: {fileID: 2800000, guid: f005bddd28ef44d6ab5eec75d992028a, type: 3}
   collision: 0
