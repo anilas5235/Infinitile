@@ -3,11 +3,12 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
-    ///     The cave carver pass: after the canyons and before the aquifer, every start cell of <see cref="CaveCarver" />
-    ///     within its reach is replayed, and the rooms and tunnels carve this chunk's terrain voxels. Like Minecraft's carvers
-    ///     they ignore the surface, so they open hillsides and drop from the plains. The air is carved air like the caves',
-    ///     so the aquifer and the seal treat it alike. Under a column whose top lies below the water level the carver keeps
-    ///     <see cref="CaveConfig.CarverRoofUnderWater" /> blocks of rock (0: it opens the seabed).
+    ///     The cave carver pass: after the canyons and before the rock skin and the aquifer, every start cell of
+    ///     <see cref="CaveCarver" /> within its reach is replayed, and the rooms and tunnels carve this chunk's terrain voxels.
+    ///     Like Minecraft's carvers they ignore the surface, so they open hillsides and drop from the plains. The air is carved
+    ///     air like the caves', so the rock skin, the aquifer and the seal treat it alike, and the surface pass cuts it after
+    ///     its rules. Under a column whose top lies below the water level the carver keeps
+    ///     <see cref="CaveConfig.CarverRoofUnderWater" /> blocks of rock (0: only the rock skin keeps it from the water).
     /// </summary>
     internal static unsafe class CaveCarverPass{
         private const int N = DensityLayout.ChunkSize;
@@ -21,7 +22,7 @@ namespace Engine.Scripts.WorldGen.Density{
             ref DensityWorkCounters counters){
             if (!terrain.HasCaves || !caves.Carver) return;
             ChunkSink sink = new(){
-                Solid = b.Solid, Heightmap = b.Heightmap, CarvedBlocks = b.CarvedBlocks, Chunk = chunk, Middle = new float2(chunk) + N * .5f,
+                Solid = b.Solid, Heightmap = b.Heightmap, CarvedBlocks = b.CarvedBlocks, CutCells = b.CutCells, Chunk = chunk, Middle = new float2(chunk) + N * .5f,
                 Roof = caves.CarverRoofUnderWater, Water = waterLevel, Lava = caves.LavaLevel
             };
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
@@ -39,6 +40,7 @@ namespace Engine.Scripts.WorldGen.Density{
             public byte* Solid;
             public short* Heightmap;
             public byte* CarvedBlocks;
+            public byte* CutCells;
             public int2 Chunk;
             public float2 Middle;
             public int Roof, Water, Lava;
@@ -74,6 +76,7 @@ namespace Engine.Scripts.WorldGen.Density{
                         if (ey <= floor || flat + ey * ey >= 1f || column[y] != 1) continue;
                         if (Roof > 0 && top < Water && y > top - Roof) continue;
                         Voxels++;
+                        CutCells[cell] = 1;
                         if (y <= Lava){
                             column[y] = 3;
                             continue;

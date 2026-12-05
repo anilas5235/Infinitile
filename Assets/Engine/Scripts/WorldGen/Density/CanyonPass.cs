@@ -10,6 +10,14 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     column whose top lies below the water level the canyon keeps <see cref="CaveConfig.CanyonRoofUnderWater" />
     ///     blocks of rock (0: it opens the seabed). A ground start lies below the preliminary surface at its column, read
     ///     through the point program, so every chunk that replays it finds the same height.
+    ///     <para>
+    ///         Water (§10.17): a path that reaches the chunk is tested every <see cref="CanyonPath.WaterSampleSteps" /> steps with five
+    ///         probes, its column and the columns <see cref="CaveConfig.CanyonWaterDistance" /> away along x and z, through
+    ///         the point program. A probe is wet where the preliminary surface lies below the water level or the river
+    ///         weight reaches <see cref="CaveConfig.CanyonRiverWet" />. The path ends at the first wet sample, and the
+    ///         radius tapers to that end; a path that ends before <see cref="CaveConfig.CanyonMinLength" /> steps is not
+    ///         carved. The test reads only the start, so every chunk finds the same end.
+    ///     </para>
     /// </summary>
     internal static unsafe class CanyonPass{
         private const int N = DensityLayout.ChunkSize;
@@ -18,6 +26,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>Start chunks a chunk replays: (2 · <see cref="CanyonPath.ReplayChunks" /> + 1)².</summary>
         private const int MaxStarts = (2 * CanyonPath.ReplayChunks + 1) * (2 * CanyonPath.ReplayChunks + 1);
+
+        /// <summary>The largest water distance the settings allow (the replay radius holds the probes' reach).</summary>
+        public const int MaxWaterDistance = 32;
 
         internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in CaveConfig caves, uint seed, int2 chunk,
             int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
@@ -52,21 +63,67 @@ namespace Engine.Scripts.WorldGen.Density{
                 float surface = starts[i].FromGround ? surfaces[g++] : 0f;
                 if (math.isnan(surface)) continue;
                 counters.Caves.CanyonStarts++;
-                Carve(starts[i], CanyonPath.StartY(starts[i], surface, caves), caves, seed, chunk, waterLevel, ref b, ref counters);
+                int length = math.min(starts[i].Length, CanyonPath.MaxLength);
+                if (!Reaches(starts[i], length, caves, seed, chunk)) continue;
+                if (caves.CanyonWaterDistance > 0){
+                    length = WaterEnd(programs, terrain, code, starts[i], length, caves, seed, waterLevel, ref b, ref counters);
+                    if (length < math.min(starts[i].Length, CanyonPath.MaxLength)) counters.Caves.CanyonShortened++;
+                    if (length < math.max(1, caves.CanyonMinLength)){
+                        counters.Caves.CanyonDropped++;
+                        continue;
+                    }
+                }
+
+                Carve(starts[i], length, CanyonPath.StartY(starts[i], surface, caves), caves, seed, chunk, waterLevel, ref b, ref counters);
             }
         }
 
-        /// <summary>Walks the path of <paramref name="start" /> and carves the ellipsoid of every step that reaches the chunk.</summary>
-        private static void Carve(in CanyonPath.Start start, int y0, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, ref DensityChunkBuffers b,
-            ref DensityWorkCounters counters){
+        /// <summary>Whether a step of the path, with the start's largest radius, reaches the chunk's columns.</summary>
+        private static bool Reaches(in CanyonPath.Start start, int length, in CaveConfig caves, uint seed, int2 chunk){
+            float3 p = new(start.Column.x + .5f, 0f, start.Column.y + .5f);
+            CanyonPath.Heading h = new(start.Direction);
+            float rh = start.Width;
+            for (int step = 0; step < length; step++){
+                if (p.x + rh >= chunk.x && p.x - rh <= chunk.x + N && p.z + rh >= chunk.y && p.z - rh <= chunk.y + N) return true;
+                p += h.Direction;
+                CanyonPath.Steer(ref h, start.Id, step, seed, caves);
+            }
+
+            return false;
+        }
+
+        /// <summary>The steps the path keeps before water (<see cref="CanyonPath.WaterEnd(float*, int, int, int, int, float)" />).</summary>
+        private static int WaterEnd<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in CanyonPath.Start start, int length,
+            in CaveConfig caves, uint seed, int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int2* points = stackalloc int2[CanyonPath.MaxWaterSamples * CanyonPath.WaterProbes];
+            float* values = stackalloc float[CanyonPath.MaxWaterSamples * CanyonPath.WaterProbes * 2];
+            int* slots = stackalloc int[2];
+            slots[0] = terrain.PreliminarySurface;
+            slots[1] = terrain.River;
+            int slotCount = terrain.River >= 0 ? 2 : 1;
+            int samples = CanyonPath.WaterProbeColumns(start, length, seed, caves, points);
+            int count = samples * CanyonPath.WaterProbes;
+            GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, points, count, slots, slotCount, values, b.Registers, b.Scratch,
+                ref counters.Graph);
+            counters.Caves.CanyonWaterTests++;
+            counters.Caves.CanyonProbes += count;
+            return CanyonPath.WaterEnd(values, slotCount, samples, length, waterLevel, caves.CanyonRiverWet);
+        }
+
+        /// <summary>
+        ///     Walks the first <paramref name="length" /> steps of the path of <paramref name="start" /> and carves the
+        ///     ellipsoid of every step that reaches the chunk; the radius bulges over those steps.
+        /// </summary>
+        private static void Carve(in CanyonPath.Start start, int length, int y0, in CaveConfig caves, uint seed, int2 chunk, int waterLevel,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             float3 p = new(start.Column.x + .5f, y0 + .5f, start.Column.y + .5f);
             CanyonPath.Heading h = new(start.Direction);
             int roof = caves.CanyonRoofUnderWater, lavaLevel = caves.LavaLevel;
             float* divisors = stackalloc float[H];
             CanyonPath.LayerDivisors(start.Id, seed, caves, divisors, H);
             float flatness = 1f / math.max(1f, caves.CanyonWallFlatness);
-            for (int step = 0; step < start.Length; step++){
-                float radius = CanyonPath.Radius(start.Width, step, start.Length);
+            for (int step = 0; step < length; step++){
+                float radius = CanyonPath.Radius(start.Width, step, length);
                 float rh = radius, rv = radius * caves.CanyonVerticalFactor;
                 int x0 = math.max(0, (int)math.floor(p.x - rh) - chunk.x), x1 = math.min(N - 1, (int)math.ceil(p.x + rh) - chunk.x);
                 int z0 = math.max(0, (int)math.floor(p.z - rh) - chunk.y), z1 = math.min(N - 1, (int)math.ceil(p.z + rh) - chunk.y);
@@ -87,13 +144,14 @@ namespace Engine.Scripts.WorldGen.Density{
                             int top = b.Heightmap[c];
                             if (roof > 0 && top < waterLevel && y > top - roof) continue;
                             counters.Caves.CanyonVoxels++;
+                            int cell = (z >> 2) * DensityLayout.CellColumns + (x >> 2);
+                            b.CutCells[cell] = 1;
                             if (y <= lavaLevel){
                                 column[y] = 3;
                                 continue;
                             }
 
                             column[y] = 2;
-                            int cell = (z >> 2) * DensityLayout.CellColumns + (x >> 2);
                             b.CarvedBlocks[cell * Blocks + y / DensityLayout.BlockHeight] = 1;
                         }
                     }

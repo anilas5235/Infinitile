@@ -238,7 +238,6 @@ MonoBehaviour:
     LavaPocketBandMax: 10
     Aquifers: 1
     AquiferFloodThreshold: 0.56
-    AquiferSeaReach: 12
     AquiferSurfaceDepth: 10
     AquiferLavaMaxLevel: 54
     AquiferLavaThreshold: 0.3
@@ -275,6 +274,22 @@ MonoBehaviour:
     CarverRoomYScaleMin: 0.1
     CarverRoomYScaleMax: 0.9
     CarverRoofUnderWater: 0
+    CanyonWaterDistance: 16
+    CanyonRiverWet: 0.3
+    CanyonMinLength: 32
+    WaterSkinMin: 3
+    WaterSkinMax: 6
+    SeaCaves: 1
+    SeaCaveChance: 0.25
+    SeaCaveLengthMin: 20
+    SeaCaveLengthMax: 40
+    SeaCaveHeightMin: 4
+    SeaCaveHeightMax: 10
+    SeaCaveMinWater: 4
+    FloorPools: 1
+    FloorPoolChance: 0.49
+    FloorPoolLargeChance: 0.65
+    FloorPoolMinY: 30
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}

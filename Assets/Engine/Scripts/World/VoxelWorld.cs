@@ -516,7 +516,7 @@ namespace Engine.Scripts.World{
 
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest canyon (the middle of its path, §10.9).</summary>
         public const string CanyonTarget = "canyon";
-        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest place where a cave opens the seabed.</summary>
+        /// <summary>The target of <see cref="TryLocate" /> that finds the nearest sea cave's entrance (§10.17).</summary>
         public const string SeaCaveTarget = "sea_cave";
 
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region.</summary>
@@ -615,12 +615,15 @@ namespace Engine.Scripts.World{
                     return false;
                 }
             }
-            else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase) || string.Equals(target, SeaCaveTarget, StringComparison.OrdinalIgnoreCase)){
-                bool seabed = string.Equals(target, SeaCaveTarget, StringComparison.OrdinalIgnoreCase);
-                if (!CaveLocator.Find(graph, cfg, start, seabed, count, places)){
-                    error = cfg.Caves.Enabled
-                        ? $"No {(seabed ? "seabed opening" : "cave mouth")} within {CaveLocator.RadiusFor(count)} blocks."
-                        : "This world has no caves.";
+            else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase)){
+                if (!CaveLocator.Find(graph, cfg, start, false, count, places)){
+                    error = cfg.Caves.Enabled ? $"No cave mouth within {CaveLocator.RadiusFor(count)} blocks." : "This world has no caves.";
+                    return false;
+                }
+            }
+            else if (string.Equals(target, SeaCaveTarget, StringComparison.OrdinalIgnoreCase)){
+                if (!SeaCavePath.Find(graph, cfg, start, count, places)){
+                    error = cfg.Caves.Enabled && cfg.Caves.SeaCaves ? "No sea cave within 2048 blocks." : "This world has no sea caves.";
                     return false;
                 }
             }

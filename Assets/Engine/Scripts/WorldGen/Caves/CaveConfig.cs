@@ -106,16 +106,13 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         public float AquiferFloodThreshold;
 
-        /// <summary>Sea cells: a surface sample under the sea at most this far above the cell's top; −1: no sea cells.</summary>
-        public int AquiferSeaReach;
-
-        /// <summary>The band under the preliminary surface where carved voxels take the sea level only (water below it, air above); 0: none.</summary>
+        /// <summary>The band under the preliminary surface where carved voxels stay dry (no lava, no barrier); 0: none.</summary>
         public int AquiferSurfaceDepth;
 
         public int AquiferLavaMaxLevel;
         public float AquiferLavaThreshold;
 
-        /// <summary>Flooded cells with a level below this hold lava, never water.</summary>
+        /// <summary>Flooded cells with a level below this always hold lava; above it only by the lava noise.</summary>
         public int AquiferWaterMinLevel;
 
         // --- Canyons ------------------------------------------------------------------------------------------------
@@ -179,6 +176,44 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>Rock kept under the top of a column whose top lies below the water level.</summary>
         public int CarverRoofUnderWater;
+
+        /// <summary>
+        ///     A canyon's path ends at the first sampled step within this many blocks of water (the preliminary surface
+        ///     below the water level or a river weight of at least <see cref="CanyonRiverWet" />); 0: canyons ignore water.
+        /// </summary>
+        public int CanyonWaterDistance;
+
+        /// <summary>River weight from which a probe counts as river water.</summary>
+        public float CanyonRiverWet;
+
+        /// <summary>A canyon whose path ends before this many steps is not carved.</summary>
+        public int CanyonMinLength;
+
+        // --- Water in carved space -----------------------------------------------------------------------------------
+        /// <summary>
+        ///     The rock skin: smallest and largest distance every carver keeps from water (terrain water below the water
+        ///     level, the sea caves), varied by a smooth noise; y 0: none. At most <c>WaterSkinPass.MaxReach</c>.
+        /// </summary>
+        public float2 WaterSkin;
+
+        /// <summary>
+        ///     Sea caves (<see cref="SeaCavePath" />): on or off, the chance of a candidate per region, the length and the
+        ///     height range, and the water a node's column needs above its preliminary surface.
+        /// </summary>
+        [MarshalAs(UnmanagedType.U1)] public bool SeaCaves;
+
+        public float SeaCaveChance;
+        public int2 SeaCaveLength, SeaCaveHeight;
+        public int SeaCaveMinWater;
+
+        /// <summary>
+        ///     Floor pools (<c>FloorPoolPass</c>): on or off, the chance of a small candidate per 16 × 16 cell and of a large
+        ///     one per chunk, and the lowest y a pool's water may reach.
+        /// </summary>
+        [MarshalAs(UnmanagedType.U1)] public bool FloorPools;
+
+        public float FloorPoolChance, FloorPoolLargeChance;
+        public int FloorPoolMinY;
 
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>

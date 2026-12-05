@@ -1,4 +1,5 @@
 using System;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -152,6 +153,12 @@ namespace Engine.Scripts.WorldGen.Density{
         public byte* CarvedBlocks;
 
         /// <summary>
+        ///     [cell column]: 1 where any pass carved a voxel (air, lava, later water or seal rock), so the surface pass's
+        ///     cut (<see cref="SurfacePass" />) visits only those columns. Cleared by <see cref="DensityChunk" /> before the caves.
+        /// </summary>
+        public byte* CutCells;
+
+        /// <summary>
         ///     The aquifer (<see cref="AquiferPass" />): its cell table (centre and kind, level, barrier noise), the substance
         ///     masks of the blocks around the chunk with their done flags, and the halo's open blocks, done flags, terrain
         ///     masks and corners.
@@ -160,8 +167,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public int* AquiferLevels;
 
-        /// <summary>Per block column of the aquifer region: the lowest y of the band under the surface where only the sea level counts.</summary>
+        /// <summary>Per block column of the aquifer region: the lowest y of the dry band under the surface.</summary>
         public int* AquiferCaps;
+
         public float* AquiferBarrierNoise;
         public ulong* AquiferMasks;
         public byte* AquiferBlockDone;
@@ -169,6 +177,20 @@ namespace Engine.Scripts.WorldGen.Density{
         public byte* HaloDone;
         public ulong* HaloMasks;
         public float* HaloCorners;
+
+        /// <summary>
+        ///     The rock skin (<see cref="WaterSkinPass" />): the own and needed layers and the corners of the ring's corner
+        ///     columns, the open blocks of the ring's cell columns, the water grid of one slab and its distances along z.
+        /// </summary>
+        public int* SkinOwnLow, SkinOwnHigh, SkinNeedLow, SkinNeedHigh, SkinFirst, SkinLast;
+
+        public float* SkinCorners;
+        public byte* SkinWater, SkinDist;
+
+        /// <summary>The sea caves (<see cref="SeaCavePass" />) whose volume reaches the chunk or the skin's reach around it.</summary>
+        public SeaCavePath.Segment* SeaCaveSegments;
+
+        public int SeaCaveSegmentCount;
 
         /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
@@ -254,6 +276,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Watched = Floats((DensityTerrainGraph.MaxTerms + 2) * GraphLimits.MaxLanes, allocator),
                 CaveLanes = Ints(GraphLimits.MaxLanes, allocator),
                 CarvedBlocks = (byte*)UnsafeUtility.Malloc(cellColumns * DensityLayout.BlocksPerColumn, 64, allocator),
+                CutCells = (byte*)UnsafeUtility.Malloc(cellColumns, 64, allocator),
                 AquiferCells = (int4*)UnsafeUtility.Malloc(AquiferPass.TableCells * sizeof(int4), 64, allocator),
                 AquiferLevels = Ints(AquiferPass.TableCells, allocator),
                 AquiferCaps = Ints(AquiferPass.RegionXZ * AquiferPass.RegionXZ, allocator),
@@ -265,6 +288,16 @@ namespace Engine.Scripts.WorldGen.Density{
                 HaloDone = (byte*)UnsafeUtility.Malloc(AquiferPass.HaloBlocks, 64, allocator),
                 HaloMasks = (ulong*)UnsafeUtility.Malloc(AquiferPass.HaloBlocks * 2 * sizeof(ulong), 64, allocator),
                 HaloCorners = Floats(4 * DensityLayout.MaxLayers, allocator),
+                SkinOwnLow = Ints(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide, allocator),
+                SkinOwnHigh = Ints(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide, allocator),
+                SkinNeedLow = Ints(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide, allocator),
+                SkinNeedHigh = Ints(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide, allocator),
+                SkinFirst = Ints(WaterSkinPass.RingCellSide * WaterSkinPass.RingCellSide, allocator),
+                SkinLast = Ints(WaterSkinPass.RingCellSide * WaterSkinPass.RingCellSide, allocator),
+                SkinCorners = Floats(WaterSkinPass.RingCornerSide * WaterSkinPass.RingCornerSide * DensityLayout.MaxLayers, allocator),
+                SkinWater = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * WaterSkinPass.GridSide * WaterSkinPass.GridRows, 64, allocator),
+                SkinDist = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * DensityLayout.ChunkSize * WaterSkinPass.GridRows, 64, allocator),
+                SeaCaveSegments = (SeaCavePath.Segment*)UnsafeUtility.Malloc(SeaCavePass.MaxSegments * sizeof(SeaCavePath.Segment), 64, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
@@ -336,6 +369,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(Watched, _allocator);
             UnsafeUtility.Free(CaveLanes, _allocator);
             UnsafeUtility.Free(CarvedBlocks, _allocator);
+            UnsafeUtility.Free(CutCells, _allocator);
             UnsafeUtility.Free(AquiferCells, _allocator);
             UnsafeUtility.Free(AquiferLevels, _allocator);
             UnsafeUtility.Free(AquiferCaps, _allocator);
@@ -347,6 +381,16 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(HaloDone, _allocator);
             UnsafeUtility.Free(HaloMasks, _allocator);
             UnsafeUtility.Free(HaloCorners, _allocator);
+            UnsafeUtility.Free(SkinOwnLow, _allocator);
+            UnsafeUtility.Free(SkinOwnHigh, _allocator);
+            UnsafeUtility.Free(SkinNeedLow, _allocator);
+            UnsafeUtility.Free(SkinNeedHigh, _allocator);
+            UnsafeUtility.Free(SkinFirst, _allocator);
+            UnsafeUtility.Free(SkinLast, _allocator);
+            UnsafeUtility.Free(SkinCorners, _allocator);
+            UnsafeUtility.Free(SkinWater, _allocator);
+            UnsafeUtility.Free(SkinDist, _allocator);
+            UnsafeUtility.Free(SeaCaveSegments, _allocator);
             UnsafeUtility.Free(Province, _allocator);
             UnsafeUtility.Free(ProvinceWeights, _allocator);
             UnsafeUtility.Free(FaultSide, _allocator);

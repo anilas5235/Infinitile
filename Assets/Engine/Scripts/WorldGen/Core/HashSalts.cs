@@ -227,6 +227,16 @@ namespace Engine.Scripts.WorldGen.Core{
 
         // --- Cave carver (V6a2) -----------------------------------------------------------------------------------
         /// <summary>Whether a cell holds carver caves, and the seed of the generator that draws its caves and tunnels.</summary>
-        public const uint CarverStart = 0x91C3EF60u;
+        public const uint CarverStart = 0xC4F61293u;
+
+        // --- Water in carved space (V6a2) ------------------------------------------------------------------------
+        /// <summary>The rock skin's value noise (the width between carved space and water).</summary>
+        public const uint WaterSkin = 0x91C3EF60u;
+
+        /// <summary>Whether a region holds a sea cave, and the cave's rolls (place, direction, length, nodes).</summary>
+        public const uint SeaCave = 0xA2D4F071u;
+
+        /// <summary>The floor pools' rolls: a candidate per pool cell, its place and size.</summary>
+        public const uint FloorPool = 0xB3E50182u;
     }
 }
