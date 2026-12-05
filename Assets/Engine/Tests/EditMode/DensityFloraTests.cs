@@ -209,7 +209,8 @@ namespace Engine.Tests.EditMode{
             flora.Remove(0);
 
             WorldGenConfig off = _worldGen;
-            off.FloraRules = default;
+            using NativeArray<FloraRuleDef> none = new(0, Allocator.Persistent);
+            off.FloraRules = none;
             List<string> failures = new();
             long changed = 0, trunkVoxels = 0;
             foreach (int2 centre in Centres()){

@@ -263,7 +263,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         /// <summary>
         ///     The plant ground (<see cref="VoxelConfig.Data.Voxel.VoxelPlantGround" />, Auto resolved) per voxel id, for the
-        ///     density generator's flora (§11.4); not created: every block counts as soil. Owned; set by the chunk scheduler
+        ///     density generator's flora (§11.4); empty or not created: every block counts as soil. Owned; set by the chunk scheduler
         ///     or a fixture with <see cref="PlantGroundTable.Create" />.
         /// </summary>
         [ReadOnly] public NativeArray<byte> PlantGround;
@@ -292,9 +292,9 @@ namespace Engine.Scripts.WorldGen.Settings{
             return id < VoxelClasses.Length ? VoxelClasses[id] : FloraVoxelClass.Solid;
         }
 
-        /// <summary>The plant ground of the voxel <paramref name="id" />: soil when the table is missing, none for air and unknown ids.</summary>
+        /// <summary>The plant ground of the voxel <paramref name="id" />: soil when the table is missing or empty, none for air and unknown ids.</summary>
         public byte PlantGroundOf(ushort id){
-            if (!PlantGround.IsCreated) return (byte)VoxelConfig.Data.Voxel.VoxelPlantGround.Soil;
+            if (!PlantGround.IsCreated || PlantGround.Length == 0) return (byte)VoxelConfig.Data.Voxel.VoxelPlantGround.Soil;
             return id != 0 && id < PlantGround.Length ? PlantGround[id] : (byte)VoxelConfig.Data.Voxel.VoxelPlantGround.None;
         }
 

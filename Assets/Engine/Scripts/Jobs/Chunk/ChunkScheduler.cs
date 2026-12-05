@@ -98,6 +98,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                         SurfaceRules rules = CompileSurfaceRules(settings.WorldGen, config.WorldGen, _graph);
                         _config.WorldGen.SurfaceRules.Dispose(); // the builder's empty set; this scheduler owns the config
                         _config.WorldGen.SurfaceRules = rules;
+                        if (_config.WorldGen.PlantGround.IsCreated) _config.WorldGen.PlantGround.Dispose(); // the builder's empty table
                         _config.WorldGen.PlantGround = PlantGround(Allocator.Persistent);
                     }
                 }

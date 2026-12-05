@@ -182,6 +182,8 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 // The surface rules need the compiled noise graph: the chunk scheduler (or a test) replaces this empty set.
                 cfg.SurfaceRules = Engine.Scripts.WorldGen.Surface.SurfaceRules.Empty(allocator);
+                // The plant ground needs the voxel registry: the chunk scheduler (or a fixture) replaces this empty table.
+                cfg.PlantGround = new NativeArray<byte>(0, allocator);
             }
             catch{
                 cfg.Dispose();
