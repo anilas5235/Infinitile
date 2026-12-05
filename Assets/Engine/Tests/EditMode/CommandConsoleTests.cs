@@ -73,7 +73,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(registry.TryGet("Teleport", out ConsoleCommand teleport));
             Assert.AreSame(tp, teleport);
             Assert.IsFalse(registry.TryGet("fly", out _));
-            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "locate", "mark", "marks", "mode", "regen", "replace", "setvoxel", "speed", "teleport", "time", "undo", "unmark", "where" },
+            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "locate", "mark", "marks", "mode", "regen", "replace", "setvoxel", "speed", "teleport", "template", "time", "undo", "unmark", "where" },
                 registry.Commands.Select(c => c.Name).ToArray());
         }
 
@@ -209,8 +209,8 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Complete_CommandNamesThenAliases(){
             CommandConsole console = NewConsole();
-            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "locate", "mark", "marks", "mode", "regen", "replace", "setvoxel", "speed", "teleport", "time", "undo", "unmark", "where" }, Items(console, ""));
-            CollectionAssert.AreEqual(new[]{ "teleport", "time", "tp" }, Items(console, "/t"));
+            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "locate", "mark", "marks", "mode", "regen", "replace", "setvoxel", "speed", "teleport", "template", "time", "undo", "unmark", "where" }, Items(console, ""));
+            CollectionAssert.AreEqual(new[]{ "teleport", "template", "time", "tp" }, Items(console, "/t"));
             CollectionAssert.AreEqual(new[]{ "help" }, Items(console, "HE"));
             Assert.AreEqual(0, Items(console, "fly").Length);
         }
@@ -224,7 +224,7 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEqual(new[]{ "std:Sand", "std:Stone" }, Items(console, "setvoxel 0 0 0 std:s"));
             // by the name after the package
             CollectionAssert.AreEqual(new[]{ "mod:Stone", "std:Stone" }, Items(console, "setvoxel 0 0 0 sto"));
-            CollectionAssert.AreEqual(new[]{ "teleport", "time", "tp" }, Items(console, "help t"));
+            CollectionAssert.AreEqual(new[]{ "teleport", "template", "time", "tp" }, Items(console, "help t"));
             Assert.AreEqual(0, Items(console, "tp 1 2 3 ").Length, "nothing past the last parameter");
             Assert.AreEqual(0, Items(console, "fly ").Length, "nothing for an unknown command");
         }

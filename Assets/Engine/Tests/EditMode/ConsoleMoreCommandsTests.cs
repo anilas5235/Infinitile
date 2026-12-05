@@ -107,7 +107,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Chain_CompletesTheLastCommand(){
             CommandConsole console = NewConsole();
-            CollectionAssert.AreEqual(new[]{ "teleport", "time", "tp" }, Items(console, "help; t"));
+            CollectionAssert.AreEqual(new[]{ "teleport", "template", "time", "tp" }, Items(console, "help; t"));
             Assert.AreEqual("help; tp ~ ~ ~ ", console.Tab("help; tp "));
             Completion completion = console.Suggest("tp 1 2 3;setvoxel 0 0 0 std:s");
             Assert.AreEqual("tp 1 2 3;setvoxel 0 0 0 ".Length, completion.ReplaceStart);

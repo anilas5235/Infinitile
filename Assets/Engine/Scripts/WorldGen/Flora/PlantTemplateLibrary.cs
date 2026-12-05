@@ -95,6 +95,15 @@ namespace Engine.Scripts.WorldGen.Flora{
             return null;
         }
 
+        /// <summary>The package file of template <paramref name="name" />, or null.</summary>
+        public static TextAsset TemplateAsset(string name){
+            Load();
+            foreach (KeyValuePair<string, TextAsset> entry in _files)
+                if (entry.Value.name == name)
+                    return entry.Value;
+            return null;
+        }
+
         /// <summary>Template <paramref name="name" /> parsed, or null with the reasons in <paramref name="errors" />.</summary>
         public static PlantTemplate Template(string name, List<string> errors, TextAsset near = null){
             string json = TemplateJson(name, near);
@@ -120,6 +129,32 @@ namespace Engine.Scripts.WorldGen.Flora{
             return templates.Count == set.Templates.Count ? set : null;
         }
     }
+
+#if UNITY_EDITOR
+    /// <summary>Writing template files in the Editor.</summary>
+    public static class PlantTemplateFiles{
+        /// <summary>Where a new template goes: the standard package, in a folder named after the part of its name before '_'.</summary>
+        public const string Root = "Assets/Engine/Resources/" + PlantTemplateLibrary.PackagesFolder + "/Standard/" + PlantTemplateLibrary.TemplatesFolder;
+
+        /// <summary>Writes a template over its package file, or as a new file under <see cref="Root" />; returns the path.</summary>
+        public static string Write(string name, string json){
+            TextAsset existing = PlantTemplateLibrary.TemplateAsset(name);
+            string path = existing ? UnityEditor.AssetDatabase.GetAssetPath(existing) : null;
+            if (string.IsNullOrEmpty(path)){
+                int cut = name.IndexOf('_');
+                string folder = Root + "/" + (cut > 0 ? name.Substring(0, cut) : name);
+                System.IO.Directory.CreateDirectory(folder);
+                path = folder + "/" + name + ".json";
+            }
+
+            System.IO.File.WriteAllText(path, json);
+            UnityEditor.AssetDatabase.ImportAsset(path);
+            PlantTemplateLibrary.Extra.Remove(name);
+            PlantTemplateLibrary.Clear();
+            return path;
+        }
+    }
+#endif
 
     /// <summary>The checks a template set must pass before the generator uses it (§11.5).</summary>
     public static class PlantTemplateValidator{
