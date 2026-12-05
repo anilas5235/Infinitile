@@ -21,6 +21,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public float Top, ThicknessMin, ThicknessMax, ThicknessFrequency;
         public int Period;
         public float LensFrequency, LensThreshold, Tilt, TiltFrequency, DepthMin, DepthMax;
+        public int KeepTop;
         public byte Provinces;
         public BiomeMask Biomes;
         public float BiomeMinWeight, BiomeEdge;
@@ -91,6 +92,17 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The ribbons (G4): written after the rules, through them.</summary>
         [ReadOnly] public NativeArray<StrataRibbonDef> Ribbons;
 
+        /// <summary>The ponds and salt pans (P6c), cut after the ores.</summary>
+        public PondDef Ponds;
+
+        /// <summary>The pond floor voxel per biome id; 0: no ponds there.</summary>
+        [ReadOnly] public NativeArray<ushort> PondFloors;
+
+        /// <summary>The petrified logs (P6d) and the rock a buried log may replace.</summary>
+        public LogDef Logs;
+
+        [ReadOnly] public NativeArray<ushort> LogHosts;
+
         public readonly bool IsCreated => Rules.IsCreated;
         public readonly int Count => Rules.IsCreated ? Rules.Length : 0;
         public readonly int BodyCount => Bodies.IsCreated ? Bodies.Length : 0;
@@ -113,7 +125,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             return new StrataConfig{
                 DatumStride = 64, DatumBase = 127f, Rules = new NativeArray<StrataRuleDef>(0, allocator), Conditions = new NativeArray<FeatureConditionDef>(0, allocator),
                 Hosts = new NativeArray<ushort>(0, allocator), Bodies = new NativeArray<StrataBodyDef>(0, allocator),
-                Ribbons = new NativeArray<StrataRibbonDef>(0, allocator)
+                Ribbons = new NativeArray<StrataRibbonDef>(0, allocator), PondFloors = new NativeArray<ushort>(0, allocator),
+                LogHosts = new NativeArray<ushort>(0, allocator)
             };
         }
 
@@ -121,10 +134,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The settings with voxel ids from <paramref name="voxelId" /> and biome ids from <paramref name="set" />; a rule
         ///     whose voxel has no id (tests without a registry) is left out. A body needs its feature type in
         ///     <paramref name="features" /> (the rows of <see cref="FeatureConfig.Create" />, same order); without them the
-        ///     bodies are left out. Throws with every error of <see cref="StrataRules.Errors" />.
+        ///     bodies are left out. The lying petrified logs take their axis variants from <paramref name="variantOf" /> (base
+        ///     id, orientation → variant id); without it they stay upright. Throws with every error of
+        ///     <see cref="StrataRules.Errors" />.
         /// </summary>
         public static StrataConfig Create(StrataSettings s, BiomeSet set, Func<VoxelAsset, ushort> voxelId, Allocator allocator,
-            IReadOnlyList<FeatureType> features = null){
+            IReadOnlyList<FeatureType> features = null, Func<ushort, byte, ushort> variantOf = null){
             s ??= new StrataSettings();
             List<string> errors = new(StrataRules.Errors(s, Strata.SurfaceTops(set), features));
             if (errors.Count > 0) throw new InvalidOperationException("The strata settings have errors:\n" + string.Join("\n", errors));
@@ -140,7 +155,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         ThicknessFrequency = 1f / math.max(8f, r.ThicknessWavelength), Period = math.max(0, r.Period),
                         LensFrequency = r.LensWavelength > 0f ? 1f / math.max(8f, r.LensWavelength) : 0f, LensThreshold = r.LensThreshold,
                         Tilt = r.Tilt, TiltFrequency = 1f / math.max(16f, r.TiltWavelength), DepthMin = r.DepthMin, DepthMax = r.DepthMax,
-                        Provinces = (byte)r.Provinces, Biomes = Mask(r.Biomes, set), BiomeMinWeight = r.BiomeMinWeight, BiomeEdge = r.BiomeEdge,
+                        KeepTop = math.max(0, r.KeepTop), Provinces = (byte)r.Provinces, Biomes = Mask(r.Biomes, set), BiomeMinWeight = r.BiomeMinWeight, BiomeEdge = r.BiomeEdge,
                         ConditionStart = conditions.Count, HostStart = hosts.Count, UseCut = r.UseCut, CutOffset = r.CutOffset,
                         Salt = Hash.Mix(HashSalts.StrataRule + (uint)r.Salt * 0x9E3779B9u)
                     };
@@ -223,8 +238,55 @@ namespace Engine.Scripts.WorldGen.Geology{
                 OreFreeBiomes = Mask(s.OreFreeBiomes, set), OreFreeDepth = math.max(0, s.OreFreeDepth),
                 Rules = new NativeArray<StrataRuleDef>(rules.ToArray(), allocator), Conditions = new NativeArray<FeatureConditionDef>(conditions.ToArray(), allocator),
                 Hosts = new NativeArray<ushort>(hosts.ToArray(), allocator), Bodies = new NativeArray<StrataBodyDef>(bodies.ToArray(), allocator),
-                Ribbons = new NativeArray<StrataRibbonDef>(ribbons.ToArray(), allocator)
+                Ribbons = new NativeArray<StrataRibbonDef>(ribbons.ToArray(), allocator), Ponds = PondDefOf(s.Ponds, set, voxelId, out NativeArray<ushort> pondFloors, allocator), PondFloors = pondFloors,
+                Logs = LogDefOf(s.Logs, set, voxelId, variantOf, out NativeArray<ushort> logHosts, allocator), LogHosts = logHosts
             };
+        }
+
+        private static LogDef LogDefOf(PetrifiedLogSettings p, BiomeSet set, Func<VoxelAsset, ushort> voxelId, Func<ushort, byte, ushort> variantOf,
+            out NativeArray<ushort> hosts, Allocator allocator){
+            List<ushort> ids = new();
+            if (p?.Hosts != null)
+                foreach (VoxelAsset h in p.Hosts){
+                    ushort id = Id(h, voxelId);
+                    if (id != 0 && !ids.Contains(id)) ids.Add(id);
+                }
+
+            hosts = new NativeArray<ushort>(ids.ToArray(), allocator);
+            if (p == null) return default;
+            ushort voxel = Id(p.Voxel, voxelId);
+            bool axis = voxel != 0 && variantOf != null && p.Voxel.facing == VoxelConfig.Data.Voxel.VoxelFacing.Axis;
+            LogDef d = new(){
+                VoxelY = voxel, Biomes = Mask(p.Biomes, set), Buried = math.max(0f, p.Buried), Surface = math.saturate(p.Surface),
+                LengthMin = math.max(1, p.LengthMin), DepthMin = math.max(1, p.DepthMin), SurfaceLengthMin = math.max(1, p.SurfaceLengthMin),
+                VoxelX = axis ? variantOf(voxel, VoxelConfig.Data.Voxel.VoxelOrientation.Make(VoxelConfig.Data.Voxel.VoxelOrientation.AxisX, false)) : voxel,
+                VoxelZ = axis ? variantOf(voxel, VoxelConfig.Data.Voxel.VoxelOrientation.Make(VoxelConfig.Data.Voxel.VoxelOrientation.AxisZ, false)) : voxel
+            };
+            d.LengthMax = math.max(d.LengthMin, p.LengthMax);
+            d.DepthMax = math.max(d.DepthMin, p.DepthMax);
+            d.SurfaceLengthMax = math.max(d.SurfaceLengthMin, p.SurfaceLengthMax);
+            if (d.VoxelX == 0) d.VoxelX = voxel;
+            if (d.VoxelZ == 0) d.VoxelZ = voxel;
+            return d;
+        }
+
+        private static PondDef PondDefOf(PondSettings p, BiomeSet set, Func<VoxelAsset, ushort> voxelId, out NativeArray<ushort> floors, Allocator allocator){
+            floors = new NativeArray<ushort>(byte.MaxValue + 1, allocator);
+            if (p == null) return default;
+            PondDef d = new(){ Chance = math.saturate(p.Chance), Attempts = math.max(0, p.Attempts), RadiusMin = math.max(1, p.RadiusMin) };
+            d.RadiusMax = math.max(d.RadiusMin, p.RadiusMax);
+            if (p.Biomes != null)
+                foreach (PondBiome pb in p.Biomes){
+                    ushort floor = Id(pb.Floor, voxelId);
+                    if (!pb.Biome || floor == 0) continue;
+                    int id = set && set.Biomes != null ? set.Biomes.IndexOf(pb.Biome) : -1;
+                    if (id < 0 || id > byte.MaxValue) throw new InvalidOperationException($"Ponds: {pb.Biome.name} is not in the BiomeSet");
+                    floors[id] = floor;
+                    d.Biomes.Add(id);
+                    if (pb.Dry) d.Dry.Add(id);
+                }
+
+            return d;
         }
 
         private static ushort Id(VoxelAsset v, Func<VoxelAsset, ushort> voxelId){
@@ -250,6 +312,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (Hosts.IsCreated) Hosts.Dispose();
             if (Bodies.IsCreated) Bodies.Dispose();
             if (Ribbons.IsCreated) Ribbons.Dispose();
+            if (PondFloors.IsCreated) PondFloors.Dispose();
+            if (LogHosts.IsCreated) LogHosts.Dispose();
         }
     }
 
@@ -263,6 +327,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>Noises per rule on the chunk's 9 × 9 lattice: thickness, lens, tilt, depth.</summary>
         public const int RuleNoises = 4, LatticeSide = DensityLayout.CornerColumns, LatticePoints = LatticeSide * LatticeSide;
+
+        /// <summary>Salt offset of the per-band outline and tilt of a repeating rule with a lens.</summary>
+        private const uint BandSalt = 7u;
 
         /// <summary>Bodies per chunk (a body of one feature): far more than the shipped spacings allow.</summary>
         public const int MaxBodyPairs = 8;
@@ -285,6 +352,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>The steepness from which the surface rules call a column steep (their default <c>steep</c>, Rise ≥ 4).</summary>
         public const int GentleRise = 4;
+
+        /// <summary>The lens noise span over which a lens thins from its full thickness to nothing at its edge.</summary>
+        public const float LensTaper = .25f;
 
         /// <summary>The voxels the biomes put on top or under the top: no strata rule may host them (AD-86).</summary>
         public static HashSet<VoxelAsset> SurfaceTops(BiomeSet set){
@@ -341,16 +411,20 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     P1g's datum (AD-80) into <c>b.Datum</c>: <c>strata_datum_source</c> through the point program at the control
-        ///     points around the chunk, then the B-spline per column plus the datum base (world y). Unset without the geology outputs.
+        ///     points around the chunk, then the B-spline per column plus the datum base (world y). NaN without the geology outputs
+        ///     or strata rules.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Datum<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, in WorldGenConfig worldGen, int2 origin,
             ref DensityChunkBuffers b) where TPrograms : struct, IGraphPrograms{
-            if (!terrain.Geology.IsCreated || worldGen.Strata.Count == 0) return;
             int stride = worldGen.Strata.DatumStride;
             ControlRange(origin, origin + (DensityLayout.ChunkSize - 1), stride, out int2 first, out int2 last);
             int2 n = last - first + 1;
-            if (n.x * n.y > MaxDatumPoints) return;
+            if (!terrain.Geology.IsCreated || worldGen.Strata.Count == 0 || n.x * n.y > MaxDatumPoints){
+                for (int c = 0; c < DensityLayout.Columns; c++) b.Datum[c] = float.NaN;
+                return;
+            }
+
             for (int gz = 0; gz < n.y; gz++)
             for (int gx = 0; gx < n.x; gx++)
                 b.DatumPoints[gz * n.x + gx] = (first + new int2(gx, gz)) * stride;
@@ -527,14 +601,24 @@ namespace Engine.Scripts.WorldGen.Geology{
                     if (!d.Biomes.IsEmpty && Weight(d.Biomes, ids, w) + d.BiomeEdge * edgeNoise < d.BiomeMinWeight) continue;
                     if (!Holds(d.ConditionStart, d.ConditionCount, s, b.Lattice, x, z)) continue;
                     float* rn = noise + k * RuleNoises * LatticePoints;
-                    if (d.HasLens && At(rn + LatticePoints, x, z) < d.LensThreshold) continue;
+                    float lensFade = 1f, lens = 0f;
+                    bool bandLens = d.HasLens && d.Period > 0;
+                    if (d.HasLens){
+                        lens = At(rn + LatticePoints, x, z);
+                        if (!bandLens){
+                            if (lens < d.LensThreshold) continue;
+                            lensFade = math.saturate((lens - d.LensThreshold) / LensTaper);
+                        }
+                    }
+
                     float reference = d.Reference == StrataReference.Surface ? top : d.Reference == StrataReference.Datum ? datum : 0f;
                     float rTop = reference + d.Top + (d.Tilt > 0f ? d.Tilt * At(rn + 2 * LatticePoints, x, z) : 0f);
-                    float thick = math.lerp(d.ThicknessMin, d.ThicknessMax, At(rn, x, z) * .5f + .5f);
+                    float thick = math.lerp(d.ThicknessMin, d.ThicknessMax, At(rn, x, z) * .5f + .5f) * lensFade;
                     bool basement = slate.Host != 0 && d.Voxel == slate.Host;
                     int lo = basement ? 0 : floor, hi = math.min(yMax, (int)math.floor(rTop));
                     if (d.HasDepth) lo = math.max(lo, top - (int)math.lerp(d.DepthMin, d.DepthMax, At(rn + 3 * LatticePoints, x, z) * .5f + .5f));
                     if (d.UseCut) hi = math.min(hi, (int)math.floor(datum + d.CutOffset));
+                    if (d.KeepTop > 0) hi = math.min(hi, top - d.KeepTop);
                     lo = math.max(lo, 0);
                     if (lo > hi) continue;
                     if (d.Period == 0){
@@ -543,10 +627,21 @@ namespace Engine.Scripts.WorldGen.Geology{
                     }
 
                     // Band k holds the depths [k · Period, k · Period + thick) under rTop: y in (rTop − k·P − thick, rTop − k·P].
-                    for (int band = math.max(0, (int)math.floor((rTop - hi) / d.Period)); ; band++){
-                        float bandTop = rTop - band * d.Period;
-                        if (bandTop < lo) break;
-                        Write(voxels, column, math.max(lo, (int)math.floor(bandTop - thick) + 1), math.min(hi, (int)math.floor(bandTop)), d, s.Hosts, hostClass,
+                    // With a lens every band gets its own outline, thickness and tilt, so the bands do not stack as copies.
+                    float slack = bandLens ? d.Tilt : 0f, thickNoise = At(rn, x, z), tiltNoise = d.Tilt > 0f ? At(rn + 2 * LatticePoints, x, z) : 0f;
+                    for (int band = math.max(0, (int)math.floor((rTop - slack - hi) / d.Period)); ; band++){
+                        float bandTop = rTop - band * d.Period, bandThick = thick;
+                        if (bandTop + slack < lo) break;
+                        if (bandLens){
+                            math.sincos(Hash.Hash01(band, 0, cfg.Seed, d.Salt + BandSalt) * 2f * math.PI, out float sin, out float cos);
+                            float bandLensValue = lens * cos + thickNoise * sin;
+                            if (bandLensValue < d.LensThreshold) continue;
+                            bandThick = math.lerp(d.ThicknessMin, d.ThicknessMax, (thickNoise * cos - lens * sin) * .5f + .5f) *
+                                        math.saturate((bandLensValue - d.LensThreshold) / LensTaper);
+                            bandTop += d.Tilt * tiltNoise * (Hash.Hash01(band, 1, cfg.Seed, d.Salt + BandSalt) * 2f - 1f);
+                        }
+
+                        Write(voxels, column, math.max(lo, (int)math.floor(bandTop - bandThick) + 1), math.min(hi, (int)math.floor(bandTop)), d, s.Hosts, hostClass,
                             written, basement, slate, origin + new int2(x, z));
                     }
                 }

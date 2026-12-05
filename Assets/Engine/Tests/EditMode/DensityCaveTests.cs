@@ -161,6 +161,14 @@ namespace Engine.Tests.EditMode{
         #region Rules
 
         /// <summary>
+        ///     Ice that reaches the open air through ice and water is frozen water; buried ice lenses are rock history (strata).
+        /// </summary>
+        private static bool FrozenWater(DensityProbeResult r, int x, int y, int z, ushort water, ushort ice){
+            while (y < Height && (r.Voxels[Index(x, y, z)] == ice || r.Voxels[Index(x, y, z)] == water)) y++;
+            return y >= Height || r.Solid[Index(x, y, z)] == 0;
+        }
+
+        /// <summary>
         ///     Over the fixture's 48 chunks: no water or ice voxel of the uncarved chunk changes, nothing is
         ///     carved at y ≤ 2, every carved voxel at y ≤ LavaLevel (10) is lava, lava above it only in an
         ///     aquifer (§10.8) and carved voxels above it air or the aquifer's water, so no pocket remains, y 0 is
@@ -186,7 +194,8 @@ namespace Engine.Tests.EditMode{
                         int i = Index(x, y, z);
                         ushort before = plain.Voxels[i], after = carved.Voxels[i];
                         byte cls = carved.Solid[i];
-                        if (before == water || (ice != 0 && before == ice)) Assert.AreEqual(before, after, $"{where} y {y}: water is never carved");
+                        if (before == water || (ice != 0 && before == ice && FrozenWater(plain, x, y, z, water, ice)))
+                            Assert.AreEqual(before, after, $"{where} y {y}: water is never carved, not {_ids.Name(after)}");
                         if (after == lava){
                             lavaVoxels++;
                             if (y > lavaLevel) Assert.AreEqual(3, cls, $"{where}: lava at y {y} outside an aquifer");

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
@@ -163,12 +164,35 @@ namespace Engine.Scripts.WorldGen.Caves{
             return kind == CaveConfig.DeepRockHost && def.Hosts == OreHosts.Rock && def.DeepOre != 0 ? def.DeepOre : def.Ore;
         }
 
-        /// <summary><see cref="OreFor(ushort, in OreRuleDef, in NativeArray{byte})" /> on the host classes' memory (<paramref name="length" /> entries).</summary>
-        public static unsafe ushort OreFor(ushort v, in OreRuleDef def, byte* hostClass, int length){
+        /// <summary>
+        ///     Whether an ore over a host of class <paramref name="kind" /> at <paramref name="y" /> takes its deep variant: below
+        ///     the full deep slate whatever the host, and below the deep-slate top in deep rock, so deep rock near the surface
+        ///     (tuff) keeps the plain ore. Without a deep slate layer, by the host class alone.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool Deep(byte kind, int y, in CaveConfig caves){
+            if (caves.DeepSlateTop <= 0) return kind == CaveConfig.DeepRockHost;
+            return y < caves.DeepSlateFull || (kind == CaveConfig.DeepRockHost && y < caves.DeepSlateTop);
+        }
+
+        /// <summary>
+        ///     The voxel rule <paramref name="def" /> leaves where its vein passes <paramref name="v" /> at height
+        ///     <paramref name="y" />: as <see cref="OreFor(ushort, in OreRuleDef, in NativeArray{byte})" />, with the deep ore
+        ///     chosen by <see cref="Deep" />.
+        /// </summary>
+        public static ushort OreAt(ushort v, int y, in OreRuleDef def, in CaveConfig caves){
+            if (def.Hosts == OreHosts.Host) return v == def.Host ? def.Ore : (ushort)0;
+            byte kind = v < caves.HostClass.Length ? caves.HostClass[v] : (byte)0;
+            if (kind == 0) return 0;
+            return def.Hosts == OreHosts.Rock && def.DeepOre != 0 && Deep(kind, y, caves) ? def.DeepOre : def.Ore;
+        }
+
+        /// <summary><see cref="OreAt(ushort, int, in OreRuleDef, in CaveConfig)" /> on the host classes' memory (<paramref name="length" /> entries).</summary>
+        public static unsafe ushort OreAt(ushort v, int y, in OreRuleDef def, in CaveConfig caves, byte* hostClass, int length){
             if (def.Hosts == OreHosts.Host) return v == def.Host ? def.Ore : (ushort)0;
             byte kind = v < length ? hostClass[v] : (byte)0;
             if (kind == 0) return 0;
-            return kind == CaveConfig.DeepRockHost && def.Hosts == OreHosts.Rock && def.DeepOre != 0 ? def.DeepOre : def.Ore;
+            return def.Hosts == OreHosts.Rock && def.DeepOre != 0 && Deep(kind, y, caves) ? def.DeepOre : def.Ore;
         }
 
         /// <summary>

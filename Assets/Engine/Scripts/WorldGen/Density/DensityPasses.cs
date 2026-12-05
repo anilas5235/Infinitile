@@ -218,7 +218,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     P1g's datum per column (x · 32 + z, AD-80, <see cref="Engine.Scripts.WorldGen.Geology.Strata.Datum{TPrograms}" />),
         ///     with its control points and their values; P6b's noises (<see cref="Engine.Scripts.WorldGen.Geology.Strata.NoiseFloats" />).
-        ///     Unset without the geology outputs or strata rules.
+        ///     NaN without the geology outputs or strata rules.
         /// </summary>
         public float* Datum;
 
