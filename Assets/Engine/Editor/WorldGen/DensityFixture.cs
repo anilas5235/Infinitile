@@ -119,6 +119,12 @@ namespace Engine.Editor.WorldGen{
         private static readonly int2[] TallMassif ={ new int2(-120, -40), new int2(200, 144), new int2(48, 248), new int2(208, 144), new int2(216, 296), new int2(-352, 216), new int2(168, 400), new int2(-56, -432) };
         private static readonly int2[] CoastalCliff ={ new int2(-24, 48), new int2(-16, -104), new int2(-112, 0), new int2(-112, 24), new int2(-96, -80), new int2(-40, 120), new int2(48, 120), new int2(24, -128) };
 
+        /// <summary>
+        ///     The flora rows' extra class (AD-99): chunks with trees in Forest, Jungle and Taiga, from the flora report on the
+        ///     shipped graph with Seed (2026-12-05). Outside the six-class mean.
+        /// </summary>
+        public static readonly int2[] Forest ={ new int2(-6, 15), new int2(9, -12), new int2(-24, 3) };
+
         /// <summary>The chunks of <paramref name="c" />, in chunk coordinates.</summary>
         public static IReadOnlyList<int2> Chunks(DensityChunkClass c){
             return c switch{
