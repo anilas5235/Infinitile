@@ -1,0 +1,233 @@
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEditor;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The flora pass (P8) on the shipped graph and settings, caves on: what a chunk computes for the ring around it
+    ///     (heights, run below the top, flora decisions, anchors, the carved test) equals what the neighbour that owns each
+    ///     column computes for it, so plants crossing a chunk border match on both sides; and the pass writes flora voxels only.
+    /// </summary>
+    public class DensityFloraTests{
+        private const int Size = DensityLayout.ChunkSize;
+        private const int Height = DensityLayout.Height;
+        private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
+
+        private CompiledNoiseGraph _graph;
+        private WorldGenConfig _worldGen;
+        private FixtureVoxelIds _ids;
+        private readonly Dictionary<int2, DensityProbeResult> _probes = new();
+
+        [OneTimeSetUp]
+        public void SetUp(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            _graph = r.Graph;
+            _ids = new FixtureVoxelIds();
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            _worldGen = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _worldGen.Seed = DensityFixture.Seed;
+            _ids = DensityFixture.UseShippedSurface(ref _worldGen, _graph);
+            Assert.IsTrue(_worldGen.Caves.Enabled, "the shipped settings carve caves");
+            Assert.IsTrue(_worldGen.HasFlora, "the shipped settings have flora rules");
+            Assert.LessOrEqual(_worldGen.FloraPadding, DensityLayout.FloraRing, "the flora padding fits the ring");
+        }
+
+        [OneTimeTearDown]
+        public void TearDown(){
+            foreach (DensityProbeResult p in _probes.Values) p.Dispose();
+            _probes.Clear();
+            _graph?.Dispose();
+            _worldGen.Dispose();
+        }
+
+        /// <summary>
+        ///     Centre chunks (chunk coordinates): one per land class of the benchmark fixture, the hall chunks of the cave
+        ///     tests and the Desert lake over a canyon.
+        /// </summary>
+        private static IEnumerable<int2> Centres(){
+            return new[]{ DensityChunkClass.Coast, DensityChunkClass.Lowland, DensityChunkClass.Massif, DensityChunkClass.CoastalCliff }
+                .Select(c => DensityFixture.Chunks(c)[0])
+                .Concat(new[]{ new int2(-4, -4), new int2(-5, -2), new int2(47, -24) });
+        }
+
+        private static readonly int2[] Neighbours ={
+            new(-1, -1), new(-1, 0), new(-1, 1), new(0, -1), new(0, 1), new(1, -1), new(1, 0), new(1, 1)
+        };
+
+        private DensityProbeResult Probe(int2 chunk){
+            if (!_probes.TryGetValue(chunk, out DensityProbeResult p)){
+                p = DensityProbe.RunFlora(_graph, _worldGen, chunk * Size);
+                _probes[chunk] = p;
+            }
+
+            return p;
+        }
+
+        /// <summary>The chunk offset of chunk-relative column (x, z) (−1, 0 or 1 per axis) and its column in that chunk.</summary>
+        private static int2 Owner(int x, int z, out int lx, out int lz){
+            int2 d = new(x < 0 ? -1 : x >= Size ? 1 : 0, z < 0 ? -1 : z >= Size ? 1 : 0);
+            lx = x - d.x * Size;
+            lz = z - d.y * Size;
+            return d;
+        }
+
+        private static int RunBelow(DensityProbeResult p, int lx, int lz){
+            int top = p.Heightmap[lx * Size + lz], below = 0;
+            while (below < FloraRing.MaxRunBelow && top - below - 1 >= 0 && p.Solid[(lx * Size + lz) * Height + top - below - 1] != 0) below++;
+            return below;
+        }
+
+        [Test]
+        public void Ring_HeightsEqualTheOwningChunks(){
+            List<string> failures = new();
+            long compared = 0;
+            foreach (int2 centre in Centres()){
+                DensityProbeResult a = Probe(centre);
+                for (int x = -FloraRing.Reach; x < Size + FloraRing.Reach; x++)
+                for (int z = -FloraRing.Reach; z < Size + FloraRing.Reach; z++){
+                    int2 d = Owner(x, z, out int lx, out int lz);
+                    if (d.Equals(int2.zero)) continue;
+                    DensityProbeResult b = Probe(centre + d);
+                    int i = (x + FloraRing.Reach) * FloraRing.Side + z + FloraRing.Reach;
+                    int expected = b.Heightmap[lx * Size + lz], got = a.RingHeights[i];
+                    int expectedBelow = expected < 0 ? 0 : RunBelow(b, lx, lz), gotBelow = a.RingRunBelow[i];
+                    compared++;
+                    if (got != expected || expected >= 0 && gotBelow != expectedBelow)
+                        failures.Add($"chunk {centre}, column ({x}, {z}): ring top {got} below {gotBelow}, owner top {expected} below {expectedBelow}");
+                }
+            }
+
+            Assert.IsEmpty(failures, $"{failures.Count} of {compared} ring columns differ:\n" + string.Join("\n", failures.Take(12)));
+        }
+
+        [Test]
+        public void Ring_DecisionsEqualTheOwningChunks(){
+            List<string> failures = new();
+            int pad = _worldGen.FloraPadding, reach = _worldGen.FloraReach, side = FloraPass.ProbeGridSide, off = DensityLayout.FloraRing;
+            long candidates = 0, anchors = 0;
+            foreach (int2 centre in Centres()){
+                DensityProbeResult a = Probe(centre);
+                for (int x = -pad; x < Size + pad; x++)
+                for (int z = -pad; z < Size + pad; z++){
+                    int2 d = Owner(x, z, out int lx, out int lz);
+                    if (d.Equals(int2.zero)) continue;
+                    DensityProbeResult b = Probe(centre + d);
+                    int ia = (x + off) * side + z + off, ib = (lx + off) * side + lz + off;
+                    int ruleA = a.FloraRule[ia], ruleB = FloraPlacement.IsMultiBlock(b.FloraRule[ib], _worldGen) ? b.FloraRule[ib] : -1;
+                    string where = $"chunk {centre}, column ({x}, {z})";
+                    if (ruleA != ruleB) failures.Add($"{where}: ring rule {ruleA}, owner rule {ruleB}");
+                    else if (ruleA >= 0){
+                        candidates++;
+                        if (a.FloraTop[ia] != b.FloraTop[ib]) failures.Add($"{where}: ring top {a.FloraTop[ia]}, owner top {b.FloraTop[ib]}");
+                    }
+
+                    if (x < -reach || x >= Size + reach || z < -reach || z >= Size + reach) continue;
+                    if (a.FloraAnchor[ia] != b.FloraAnchor[ib]) failures.Add($"{where}: ring anchor {a.FloraAnchor[ia]}, owner anchor {b.FloraAnchor[ib]}");
+                    else if (a.FloraAnchor[ia] != 0) anchors++;
+                }
+            }
+
+            Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(candidates, 0, "the rings hold multi-block candidates");
+            Assert.Greater(anchors, 0, "the rings hold anchors");
+        }
+
+        [Test]
+        public void Ring_CarvedTestEqualsTheOwningChunks(){
+            List<string> failures = new();
+            int reach = FloraPass.ProbeReach, depth = FloraPass.ProbeDepth, side = Size + 2 * reach;
+            long terrain = 0, carved = 0;
+            foreach (int2 centre in Centres()){
+                DensityProbeResult a = Probe(centre);
+                for (int x = -reach; x < Size + reach; x++)
+                for (int z = -reach; z < Size + reach; z++){
+                    int2 d = Owner(x, z, out int lx, out int lz);
+                    if (d.Equals(int2.zero)) continue;
+                    DensityProbeResult b = Probe(centre + d);
+                    for (int k = 0; k < depth; k++){
+                        byte got = a.RingCarved[((x + reach) * side + z + reach) * depth + k];
+                        byte owner = b.OwnRaw[(lx * Size + lz) * depth + k];
+                        bool expected = owner == 1;
+                        if (got == 255){
+                            if (expected) failures.Add($"chunk {centre}, voxel ({x}, top − {k}, {z}): no terrain in the ring, the owner carved it");
+                            continue;
+                        }
+
+                        terrain++;
+                        if (got == 1) carved++;
+                        if (got == 1 != expected)
+                            failures.Add($"chunk {centre}, voxel ({x}, top − {k}, {z}): ring carved {got}, owner raw carve {expected}");
+                    }
+                }
+            }
+
+            Assert.IsEmpty(failures, $"{failures.Count} of {terrain} voxels differ:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(carved, 0, "the rings hold carved voxels near the surface");
+        }
+
+        /// <summary>The air layer the chunk job writes without reading (DEC-232) lies above every plant.</summary>
+        [Test]
+        public void AirLayer_LiesAboveTheFlora(){
+            foreach (int2 centre in Centres()){
+                DensityProbeResult p = Probe(centre);
+                int airFrom = p.AirFrom;
+                for (int column = 0; column < Size * Size; column++)
+                for (int y = airFrom; y < Height; y++)
+                    if (p.Voxels[column * Height + y] != 0)
+                        Assert.Fail($"chunk {centre}: {_ids.Name(p.Voxels[column * Height + y])} at y {y} in column {column}, air from {airFrom}");
+            }
+        }
+
+        /// <summary>Every voxel the pass changes becomes a flora voxel (a plant, a trunk, leaves, a structure's block, a snow layer), and trees grow.</summary>
+        [Test]
+        public void Flora_WritesOnlyFloraVoxels(){
+            HashSet<ushort> flora = new();
+            for (int i = 0; i < _worldGen.FloraRules.Length; i++) flora.Add(_worldGen.FloraRules[i].Voxel);
+            for (int i = 0; i < _worldGen.FloraVoxels.Length; i++) flora.Add(_worldGen.FloraVoxels[i].Voxel);
+            HashSet<ushort> trunks = new();
+            for (int i = 0; i < _worldGen.TreeVariants.Length; i++){
+                TreeVariantDef v = _worldGen.TreeVariants[i];
+                trunks.Add(v.TrunkVoxel);
+                trunks.Add(v.TrunkVoxelX);
+                trunks.Add(v.TrunkVoxelZ);
+                flora.Add(v.LeafVoxel);
+                flora.Add(v.AltLeafVoxel);
+            }
+
+            flora.UnionWith(trunks);
+            for (int i = 0; i < _worldGen.SurfaceRules.Actions.Length; i++) flora.Add(_worldGen.SurfaceRules.Actions[i].Cover);
+            flora.Remove(0);
+
+            WorldGenConfig off = _worldGen;
+            using NativeArray<FloraRuleDef> none = new(0, Allocator.Persistent);
+            off.FloraRules = none;
+            List<string> failures = new();
+            long changed = 0, trunkVoxels = 0;
+            foreach (int2 centre in Centres()){
+                DensityProbeResult on = Probe(centre);
+                using DensityProbeResult plain = DensityProbe.Run(_graph, off, centre * Size);
+                for (int i = 0; i < DensityLayout.Voxels; i++){
+                    ushort got = on.Voxels[i], before = plain.Voxels[i];
+                    if (got == before) continue;
+                    changed++;
+                    if (trunks.Contains(got)) trunkVoxels++;
+                    if (!flora.Contains(got)) failures.Add($"chunk {centre}, voxel {i}: {_ids.Name(before)} became {_ids.Name(got)}");
+                }
+            }
+
+            Assert.IsEmpty(failures, $"{failures.Count} voxels are no flora:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(changed, 0, "the pass places flora");
+            Assert.Greater(trunkVoxels, 0, "trees grow");
+        }
+    }
+}

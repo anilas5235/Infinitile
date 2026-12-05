@@ -1,0 +1,710 @@
+using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.WorldGen.Blending;
+using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using Engine.Scripts.WorldGen.Surface;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Mathematics;
+
+namespace Engine.Scripts.WorldGen.Density{
+    /// <summary>The flora pass's own counts (P8).</summary>
+    public struct FloraWorkCounters{
+        /// <summary>Chunk columns rolled, and ring columns that passed the multi-block pre-filter and were rolled.</summary>
+        public long Columns, RingColumns;
+
+        /// <summary>Ring cell columns whose terrain heights were computed, and the corners the ring's corner program computed.</summary>
+        public long RingCells, RingCorners;
+
+        /// <summary>Blocks the carved test evaluated with the cave program, and the marker corners it computed.</summary>
+        public long CaveBlocks, CaveCorners;
+
+        /// <summary>Ring voxels whose raw carve the carved test answered.</summary>
+        public long CarveQueries;
+
+        /// <summary>Multi-block anchors within reach of the chunk, of them stamped (ground not carved), and single-block plants placed.</summary>
+        public long Anchors, MultiBlockPlants, Plants;
+
+        public void Add(in FloraWorkCounters o){
+            Columns += o.Columns;
+            RingColumns += o.RingColumns;
+            RingCells += o.RingCells;
+            RingCorners += o.RingCorners;
+            CaveBlocks += o.CaveBlocks;
+            CaveCorners += o.CaveCorners;
+            CarveQueries += o.CarveQueries;
+            Anchors += o.Anchors;
+            MultiBlockPlants += o.MultiBlockPlants;
+            Plants += o.Plants;
+        }
+
+        public override string ToString(){
+            return $"flora: columns {Columns}, ring columns {RingColumns}, ring cells {RingCells} ({RingCorners} corners), " +
+                   $"carve queries {CarveQueries} (cave blocks {CaveBlocks}, corners {CaveCorners}), anchors {Anchors}, " +
+                   $"multi-block {MultiBlockPlants}, plants {Plants}";
+        }
+    }
+
+    /// <summary>
+    ///     P8, the flora (§11.4): v1's flora rules and shapes on the v2 terrain. Every chunk decides the multi-block
+    ///     candidates of its columns and of the ring around it (chunk ± <c>FloraPadding</c>) the same way, from the
+    ///     uncut terrain (<see cref="FloraRing" />), the blend and the surface rules' top block, so the anchors and the
+    ///     plants that cross a chunk border are the same on both sides. Single-block plants stay in their column and read
+    ///     the chunk's final voxels. Runs after the ponds and petrified logs, before the bottom layer.
+    ///     <list type="number">
+    ///         <item>
+    ///             Roll: the flora biome (a pick from the column's blend), the species, the same-biome, ground-biome and
+    ///             water-height conditions.
+    ///         </item>
+    ///         <item>
+    ///             Ground: the plant ground class of the block the rules give the top voxel (<see cref="VoxelPlantGround" />)
+    ///             fits the rule, and a rule that stops at the tree line ends there.
+    ///         </item>
+    ///         <item>Spacing and fit as v1: anchor priority, flat footprints, lying trunks, the plant's top below <see cref="GenerationTop" />.</item>
+    ///         <item>
+    ///             Stamp in world order; a multi-block plant whose ground the carvers carved is left out (the raw carve,
+    ///             before the rock skin and the seal). A solid flora voxel replaces water, ice and a snow layer; a standing
+    ///             trunk reaches down at most <see cref="TrunkReachDown" /> voxels of air or water in its own columns; the
+    ///             top leaves of a snowy column take its snow layer.
+    ///         </item>
+    ///     </list>
+    /// </summary>
+    internal static unsafe class FloraPass{
+        private const int N = DensityLayout.ChunkSize;
+        private const int H = DensityLayout.Height;
+
+        /// <summary>The highest voxel a multi-block plant may reach.</summary>
+        public const int GenerationTop = 383;
+
+        /// <summary>Voxels of air or water a standing trunk reaches down under its base in its own columns.</summary>
+        public const int TrunkReachDown = 3;
+
+        /// <summary>Columns around a column whose heights its rules read: the rise, the step foot and the sand depth's drop rings.</summary>
+        private const int RuleReach = SurfaceRules.MaxDepthBound + 1;
+
+        private const int MaxGridSide = N + 2 * DensityLayout.FloraRing;
+        private const int MaxCovers = 8;
+
+        private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
+
+        /// <summary>Chunk columns ± the padding: the rule each passes (-1 none), its spacing radius, anchor code and top terrain voxel.</summary>
+        private struct Grid{
+            public int Pad, Side;
+            public int* Rule;
+            public byte* Radius, Anchor;
+            public short* Top;
+
+            public readonly int Index(int x, int z){
+                return (x + Pad) * Side + z + Pad;
+            }
+        }
+
+        /// <summary>What the ring and the carved test need besides the chunk buffers.</summary>
+        private struct Context<TPrograms> where TPrograms : struct, IGraphPrograms{
+            public TPrograms Programs;
+            public DensityTerrainGraph Terrain;
+            public GraphCode Code;
+            public uint Seed;
+            public int2 Origin;
+            public int WaterLevel;
+        }
+
+        /// <summary>A multi-block anchor in world order, with the ring voxels under it the carved test answers.</summary>
+        private struct Plant{
+            public int X, Z, Rule, Variant, BaseY, QueryStart, QueryCount;
+            public TreeRoll Roll;
+            public bool Carved;
+        }
+
+        /// <returns>The layer from which on the pass wrote nothing (0 when it wrote nothing).</returns>
+        public static int Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in WorldGenConfig cfg, int2 origin,
+            NativeArray<ushort> voxels, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if (!cfg.HasFlora || !cfg.Layout.HasBoxes || !cfg.SurfaceRules.HasRules || cfg.BiomeCount != cfg.Layout.Defs.Length) return 0;
+            // The ring of biome maps and lattice values holds FloraRing columns; a wider padding has no exact ring.
+            int pad = cfg.FloraPadding;
+            if (pad > DensityLayout.FloraRing) return 0;
+
+            Context<TPrograms> ctx = new(){
+                Programs = programs, Terrain = terrain, Code = code, Seed = cfg.Seed, Origin = origin, WaterLevel = math.clamp(cfg.WaterLevel, 0, H)
+            };
+            FloraRing ring = FloraRing.Allocate(Allocator.Persistent);
+            ring.Reset(terrain, code, ref b);
+
+            int side = N + 2 * pad;
+            Grid grid = new(){ Pad = pad, Side = side };
+            int* rule = stackalloc int[MaxGridSide * MaxGridSide];
+            byte* radius = stackalloc byte[MaxGridSide * MaxGridSide];
+            byte* anchor = stackalloc byte[MaxGridSide * MaxGridSide];
+            short* top = stackalloc short[MaxGridSide * MaxGridSide];
+            grid.Rule = rule;
+            grid.Radius = radius;
+            grid.Anchor = anchor;
+            grid.Top = top;
+            for (int i = 0; i < side * side; i++){
+                rule[i] = -1;
+                top[i] = -1;
+            }
+
+            UnsafeUtility.MemClear(radius, side * side);
+            UnsafeUtility.MemClear(anchor, side * side);
+
+            DecideChunk(ref ctx, cfg, ref grid, ref ring, ref b, ref counters);
+            if (pad > 0){
+                DecideRing(ref ctx, cfg, ref grid, ref ring, ref b, ref counters);
+                Anchors(ref ctx, cfg, ref grid, ref ring, ref b, ref counters);
+            }
+
+            int airFrom = Stamp(ref ctx, cfg, ref grid, ref ring, voxels, ref b, ref counters);
+            ring.Dispose();
+            return airFrom;
+        }
+
+        /// <summary>Ring columns around the chunk, and voxels from each top down, that <see cref="Probe{TPrograms}" /> asks the carved test about.</summary>
+        internal const int ProbeReach = 8, ProbeDepth = 9;
+
+        /// <summary>Side of the <see cref="Probe{TPrograms}" /> grid outputs (the chunk ± <see cref="DensityLayout.FloraRing" />).</summary>
+        internal const int ProbeGridSide = MaxGridSide;
+
+        /// <summary>
+        ///     For the tests: the decisions <see cref="Run{TPrograms}" /> makes, after it ran on <paramref name="b" />. The grid
+        ///     outputs ([(x + 12) · 56 + z + 12]) take each column's rule (-1 none; ring columns only multi-block ones), anchor
+        ///     code and top terrain voxel; the ring outputs ([(x + 24) · 80 + z + 24]) the ring's heights and solid run below
+        ///     the top; <paramref name="ownRaw" /> ([column · 9 + k]) the raw carve of the chunk's voxels top − k, and
+        ///     <paramref name="ringCarved" /> ([((x + 8) · 48 + z + 8) · 9 + k]) the carved test's answer for ring voxels top − k
+        ///     (255 where the voxel is no terrain).
+        /// </summary>
+        internal static void Probe<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in WorldGenConfig cfg, int2 origin,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters, int* rule, byte* anchor, short* top, short* ringHeights, byte* ringRunBelow,
+            byte* ownRaw, byte* ringCarved) where TPrograms : struct, IGraphPrograms{
+            const int side = MaxGridSide, probeSide = N + 2 * ProbeReach;
+            for (int i = 0; i < side * side; i++){
+                rule[i] = -1;
+                anchor[i] = 0;
+                top[i] = -1;
+            }
+
+            Context<TPrograms> ctx = new(){
+                Programs = programs, Terrain = terrain, Code = code, Seed = cfg.Seed, Origin = origin, WaterLevel = math.clamp(cfg.WaterLevel, 0, H)
+            };
+            FloraRing ring = FloraRing.Allocate(Allocator.Persistent);
+            ring.Reset(terrain, code, ref b);
+            int pad = cfg.FloraPadding;
+            if (cfg.HasFlora && cfg.Layout.HasBoxes && cfg.SurfaceRules.HasRules && cfg.BiomeCount == cfg.Layout.Defs.Length && pad <= DensityLayout.FloraRing){
+                int gridSide = N + 2 * pad;
+                Grid grid = new(){ Pad = pad, Side = gridSide };
+                int* gr = stackalloc int[MaxGridSide * MaxGridSide];
+                byte* gradius = stackalloc byte[MaxGridSide * MaxGridSide];
+                byte* ganchor = stackalloc byte[MaxGridSide * MaxGridSide];
+                short* gtop = stackalloc short[MaxGridSide * MaxGridSide];
+                grid.Rule = gr;
+                grid.Radius = gradius;
+                grid.Anchor = ganchor;
+                grid.Top = gtop;
+                for (int i = 0; i < gridSide * gridSide; i++){
+                    gr[i] = -1;
+                    gtop[i] = -1;
+                }
+
+                UnsafeUtility.MemClear(gradius, gridSide * gridSide);
+                UnsafeUtility.MemClear(ganchor, gridSide * gridSide);
+                DecideChunk(ref ctx, cfg, ref grid, ref ring, ref b, ref counters);
+                if (pad > 0){
+                    DecideRing(ref ctx, cfg, ref grid, ref ring, ref b, ref counters);
+                    Anchors(ref ctx, cfg, ref grid, ref ring, ref b, ref counters);
+                }
+
+                for (int x = -pad; x < N + pad; x++)
+                for (int z = -pad; z < N + pad; z++){
+                    int g = grid.Index(x, z), o = (x + DensityLayout.FloraRing) * side + z + DensityLayout.FloraRing;
+                    rule[o] = grid.Rule[g];
+                    anchor[o] = grid.Anchor[g];
+                    top[o] = grid.Top[g];
+                }
+            }
+
+            ring.Ensure(programs, terrain, code, cfg.Seed, origin, -FloraRing.Reach, -FloraRing.Reach, N + FloraRing.Reach - 1, N + FloraRing.Reach - 1, ref b,
+                ref counters);
+            UnsafeUtility.MemCpy(ringHeights, ring.Heights, FloraRing.Side * FloraRing.Side * sizeof(short));
+            UnsafeUtility.MemCpy(ringRunBelow, ring.RunBelow, FloraRing.Side * FloraRing.Side);
+
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                int c = x * N + z, t = b.Heightmap[c];
+                for (int k = 0; k < ProbeDepth; k++){
+                    int y = t - k;
+                    ownRaw[c * ProbeDepth + k] = t < 0 || y < 0 ? (byte)255 : b.RawCarved(x, y, z) ? (byte)1 : (byte)0;
+                }
+            }
+
+            UnsafeUtility.MemSet(ringCarved, 255, probeSide * probeSide * ProbeDepth);
+            UnsafeList<int3> queries = new(1024, Allocator.Persistent);
+            UnsafeList<short> tops = new(1024, Allocator.Persistent);
+            UnsafeList<int> slots = new(1024, Allocator.Persistent);
+            for (int x = -ProbeReach; x < N + ProbeReach; x++)
+            for (int z = -ProbeReach; z < N + ProbeReach; z++){
+                if ((uint)x < N && (uint)z < N) continue;
+                int t = ring.Heights[FloraRing.Index(x, z)];
+                for (int k = 0; k < ProbeDepth; k++){
+                    int y = t - k;
+                    if (t < 0 || y < 0 || !ring.Solid(programs, terrain, code, cfg.Seed, origin, x, y, z, ref b, ref counters)) continue;
+                    queries.Add(new int3(x, y, z));
+                    tops.Add((short)t);
+                    slots.Add(((x + ProbeReach) * probeSide + z + ProbeReach) * ProbeDepth + k);
+                }
+            }
+
+            byte* carved = (byte*)UnsafeUtility.Malloc(math.max(1, queries.Length), 16, Allocator.Persistent);
+            FloraCarve.Answer(programs, terrain, code, cfg.Caves, cfg.Seed, origin, ctx.WaterLevel, queries.Ptr, tops.Ptr, carved, queries.Length, ref b,
+                ref counters);
+            for (int i = 0; i < queries.Length; i++) ringCarved[slots[i]] = carved[i];
+            UnsafeUtility.Free(carved, Allocator.Persistent);
+            queries.Dispose();
+            tops.Dispose();
+            slots.Dispose();
+            ring.Dispose();
+        }
+
+        /// <summary>Steps 1 and 2 for the chunk's columns: single-block rules pass on the roll, multi-block ones also on the ground.</summary>
+        private static void DecideChunk<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ref DensityChunkBuffers b,
+            ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                int c = x * N + z, g = grid.Index(x, z);
+                int top = b.Heightmap[c];
+                grid.Top[g] = (short)top;
+                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, cfg);
+                if (r >= 0 && cfg.FloraRules[r].MultiBlock != 0){
+                    SurfacePass.ColumnInputs at = new(){
+                        X = x, Z = z, Biome = b.Surface[c], Heights = SurfacePass.HeightView.Chunk(b.Heightmap), Values = b.ColumnValues,
+                        Stride = DensityLayout.Columns, Index = z * N + x, BlendIds = b.BlendBiomes[c], BlendWeights = b.BlendWeights[c]
+                    };
+                    if (!GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, cfg, ref b)) r = -1;
+                }
+
+                grid.Rule[g] = r;
+            }
+
+            counters.Flora.Columns += DensityLayout.Columns;
+        }
+
+        /// <summary>
+        ///     Steps 1 and 2 for the ring columns that may hold a multi-block candidate, as the chunk that owns each column
+        ///     decides it: its column outputs, its blend, its heights and rules clipped to the owning chunk.
+        /// </summary>
+        private static void DecideRing<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ref DensityChunkBuffers b,
+            ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int pad = grid.Pad;
+            int capacity = grid.Side * grid.Side - DensityLayout.Columns;
+            int2* columns = (int2*)UnsafeUtility.Malloc(capacity * sizeof(int2), 16, Allocator.Persistent);
+            int count = 0;
+            for (int x = -pad; x < N + pad; x++)
+            for (int z = -pad; z < N + pad; z++){
+                if ((uint)x < N && (uint)z < N) continue;
+                if (FloraPlacement.MayBeMultiBlock(ctx.Origin.x + x, ctx.Origin.y + z, cfg)) columns[count++] = new int2(x, z);
+            }
+
+            if (count == 0){
+                UnsafeUtility.Free(columns, Allocator.Persistent);
+                return;
+            }
+
+            counters.Flora.RingColumns += count;
+            int outputs = math.max(1, ctx.Terrain.Graph.ColumnOutputCount);
+            float* values = (float*)UnsafeUtility.Malloc(outputs * count * sizeof(float), 16, Allocator.Persistent);
+            FloraRing.ColumnValues(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, columns, count, values, ref b, ref counters);
+            bool distanceBlend = cfg.MaterialMethod == BlendMethod.DistanceBlend;
+            int border = ctx.Terrain.BorderColumn;
+            for (int i = 0; i < count; i++){
+                int x = columns[i].x, z = columns[i].y;
+                int g = grid.Index(x, z);
+                byte surface = BiomePasses.BlendAt(ref b, x, z, ctx.Origin, distanceBlend, cfg.MaterialKernel, cfg.MaterialTaps,
+                    border >= 0 ? values[border * count + i] : .5f, out int4 ids, out float4 w);
+                int top = HeightAt(ref ctx, ref ring, x, z, ref b, ref counters);
+                grid.Top[g] = (short)top;
+                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids, w, top, cfg);
+                if (r < 0 || cfg.FloraRules[r].MultiBlock == 0) continue;
+
+                SurfacePass.HeightView view = ring.View(x, z);
+                ring.Ensure(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, math.max(view.X0, x - RuleReach), math.max(view.Z0, z - RuleReach),
+                    math.min(view.X1, x + RuleReach), math.min(view.Z1, z + RuleReach), ref b, ref counters);
+                SurfacePass.ColumnInputs at = new(){
+                    X = x, Z = z, Biome = surface, Heights = view, Values = values, Stride = count, Index = i, BlendIds = ids, BlendWeights = w
+                };
+                if (GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, cfg, ref b)) grid.Rule[g] = r;
+            }
+
+            UnsafeUtility.Free(values, Allocator.Persistent);
+            UnsafeUtility.Free(columns, Allocator.Persistent);
+        }
+
+        /// <summary>Step 3: spacing radii, then the anchors within reach of the chunk and their fit (<see cref="Fit{TPrograms}" />).</summary>
+        private static void Anchors<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ref DensityChunkBuffers b,
+            ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int pad = grid.Pad;
+            for (int x = -pad; x < N + pad; x++)
+            for (int z = -pad; z < N + pad; z++){
+                int g = grid.Index(x, z);
+                int r = grid.Rule[g];
+                grid.Radius[g] = FloraPlacement.IsMultiBlock(r, cfg)
+                    ? (byte)math.min(FloraPlacement.SpacingRadius(ctx.Origin.x + x, ctx.Origin.y + z, r, cfg), 255)
+                    : (byte)0;
+            }
+
+            int reach = cfg.FloraReach;
+            for (int x = -reach; x < N + reach; x++)
+            for (int z = -reach; z < N + reach; z++){
+                if (!IsAnchor(grid, x, z, ctx.Origin, cfg)) continue;
+                grid.Anchor[grid.Index(x, z)] = Fit(ref ctx, cfg, grid, ref ring, x, z, ref b, ref counters);
+                counters.Flora.Anchors++;
+            }
+        }
+
+        /// <summary>Column (x, z) is a multi-block candidate and no candidate it conflicts with outranks it.</summary>
+        private static bool IsAnchor(in Grid grid, int x, int z, int2 origin, in WorldGenConfig cfg){
+            int g = grid.Index(x, z);
+            if (!FloraPlacement.IsMultiBlock(grid.Rule[g], cfg)) return false;
+            int own = grid.Radius[g];
+            int r = cfg.FloraSpacingMax;
+            int2 self = origin + new int2(x, z);
+            uint priority = FloraPlacement.Priority(self.x, self.y, cfg);
+            for (int dx = -r; dx <= r; dx++)
+            for (int dz = -r; dz <= r; dz++){
+                if (!FloraPlacement.InSpacingDisc(dx, dz, r)) continue;
+                int n = grid.Index(x + dx, z + dz);
+                if (!FloraPlacement.IsMultiBlock(grid.Rule[n], cfg)) continue;
+                if (!FloraPlacement.Conflict(dx * dx + dz * dz, own, grid.Radius[n])) continue;
+                int2 other = self + new int2(dx, dz);
+                if (FloraPlacement.Outranks(other, FloraPlacement.Priority(other.x, other.y, cfg), self, priority)) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     Anchor code: 0 when the plant would reach above <see cref="GenerationTop" /> or its lying trunk fits nowhere,
+        ///     2 when a wide or leaning trunk stands on ground not flat within 1 block (built 1 wide and straight) or a lying
+        ///     one fits only 2 long, 1 otherwise. The heights are the uncut terrain's, the same in every chunk.
+        /// </summary>
+        private static byte Fit<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, in Grid grid, ref FloraRing ring, int x, int z,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int g = grid.Index(x, z);
+            int r = grid.Rule[g], top = grid.Top[g];
+            int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
+            if (top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop) return 0;
+            int variant = FloraPlacement.Variant(wx, wz, r, cfg);
+            if (variant < 0) return 1;
+            TreeRoll roll = TreeShape.Roll(wx, wz, cfg.Seed, variant, cfg.TreeVariants[variant]);
+            if (!roll.NeedsFlatFootprint) return 1;
+            if (roll.Lying){
+                int run = 1;
+                for (; run < roll.TrunkHeight; run++){
+                    int2 c = new int2(x, z) + roll.LeanDirection * run;
+                    if (HeightAt(ref ctx, ref ring, c.x, c.y, ref b, ref counters) != top) break;
+                }
+
+                return run >= roll.TrunkHeight ? (byte)1 : run >= 2 ? (byte)2 : (byte)0;
+            }
+
+            int4 box = TreeShape.Footprint(roll);
+            int min = int.MaxValue, max = int.MinValue;
+            for (int fx = x + box.x; fx <= x + box.z; fx++)
+            for (int fz = z + box.y; fz <= z + box.w; fz++){
+                int h = HeightAt(ref ctx, ref ring, fx, fz, ref b, ref counters);
+                min = math.min(min, h);
+                max = math.max(max, h);
+            }
+
+            return max - min <= 1 ? (byte)1 : (byte)2;
+        }
+
+        /// <summary>
+        ///     Step 4: single-block plants on the chunk's columns, then every anchor within reach in world order, then the
+        ///     snow layer on the top leaves of the snowy columns.
+        /// </summary>
+        private static int Stamp<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, NativeArray<ushort> voxels,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            ushort* vox = (ushort*)voxels.GetUnsafePtr();
+            SurfaceRules rules = cfg.SurfaceRules;
+
+            // The snow layers the rules put on a top, and the one of every chunk column (0 none).
+            ushort* covers = stackalloc ushort[MaxCovers];
+            int coverCount = 0;
+            for (int a = 0; a < rules.Actions.Length; a++){
+                ushort cover = rules.Actions[a].Cover;
+                if (cover == 0 || IsCover(cover, covers, coverCount)) continue;
+                if (coverCount < MaxCovers) covers[coverCount++] = cover;
+            }
+
+            ushort* snow = stackalloc ushort[DensityLayout.Columns];
+            short* stampTop = stackalloc short[DensityLayout.Columns];
+            for (int c = 0; c < DensityLayout.Columns; c++){
+                int t = b.Heightmap[c];
+                ushort above = t >= 0 && t + 1 < H ? vox[c * H + t + 1] : (ushort)0;
+                snow[c] = IsCover(above, covers, coverCount) ? above : (ushort)0;
+                stampTop[c] = -1;
+            }
+
+            // Single-block plants: their own column only, on the final ground voxel, never on a snow layer.
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                int c = x * N + z;
+                int r = grid.Rule[grid.Index(x, z)];
+                if (r < 0 || snow[c] != 0) continue;
+                FloraRuleDef d = cfg.FloraRules[r];
+                if (d.MultiBlock != 0) continue;
+                int t = b.Heightmap[c];
+                if (t < 0 || t + 1 >= H) continue;
+                if ((Need(d, b.Surface[c], cfg) & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
+                if (Put(vox, x, math.max(t + 1, ctx.WaterLevel), z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
+            }
+
+            if (grid.Pad > 0) StampAnchors(ref ctx, cfg, ref grid, ref ring, vox, covers, coverCount, stampTop, ref b, ref counters);
+
+            // The top leaves of a snowy column take its snow layer.
+            int airFrom = 0;
+            for (int c = 0; c < DensityLayout.Columns; c++){
+                int y = stampTop[c];
+                airFrom = math.max(airFrom, y + 1);
+                if (snow[c] == 0 || y <= b.Heightmap[c] || y + 1 >= H) continue;
+                if (cfg.VoxelClassOf(vox[c * H + y]) != FloraVoxelClass.Leaves || vox[c * H + y + 1] != 0) continue;
+                vox[c * H + y + 1] = snow[c];
+                airFrom = math.max(airFrom, y + 2);
+            }
+
+            return airFrom;
+        }
+
+        private static void StampAnchors<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ushort* vox,
+            ushort* covers, int coverCount, short* stampTop, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int reach = cfg.FloraReach;
+            bool caves = cfg.Caves.Enabled;
+            UnsafeList<Plant> plants = new(64, Allocator.Persistent);
+            UnsafeList<int3> queries = new(64, Allocator.Persistent);
+            UnsafeList<short> tops = new(64, Allocator.Persistent);
+
+            // The anchors, their shapes and the voxels under them: the chunk's from the raw carve, the ring's queried at once.
+            for (int x = -reach; x < N + reach; x++)
+            for (int z = -reach; z < N + reach; z++){
+                int g = grid.Index(x, z);
+                if (grid.Anchor[g] == 0) continue;
+                FloraRuleDef d = cfg.FloraRules[grid.Rule[g]];
+                Plant p = new(){ X = x, Z = z, Rule = grid.Rule[g], Variant = -1, BaseY = grid.Top[g] + 1, QueryStart = queries.Length };
+                int4 box = int4.zero;
+                int y = p.BaseY - 1;
+                if (d.Tree >= 0){
+                    int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
+                    p.Variant = TreeShape.PickVariant(wx, wz, cfg, d.Tree);
+                    p.Roll = TreeShape.Roll(wx, wz, cfg.Seed, p.Variant, cfg.TreeVariants[p.Variant]);
+                    if (grid.Anchor[g] == 2) p.Roll.Narrow();
+                    SinkToLowestGround(ref ctx, ref ring, ref p.Roll, x, z, grid.Top[g], ref b, ref counters);
+                    box = p.Roll.Lying ? TreeShape.Footprint(p.Roll) : new int4(0, 0, p.Roll.Width - 1, p.Roll.Width - 1);
+                    y -= p.Roll.Sink;
+                }
+
+                if (caves && y >= 0 && y < H)
+                    for (int fx = x + box.x; fx <= x + box.z && !p.Carved; fx++)
+                    for (int fz = z + box.y; fz <= z + box.w; fz++){
+                        if ((uint)fx < N && (uint)fz < N){
+                            if (!b.RawCarved(fx, y, fz)) continue;
+                            p.Carved = true;
+                            break;
+                        }
+
+                        if (!FloraRing.Covers(fx, fz) ||
+                            !ring.Solid(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, fx, y, fz, ref b, ref counters)) continue;
+                        queries.Add(new int3(fx, y, fz));
+                        tops.Add(ring.Heights[FloraRing.Index(fx, fz)]);
+                    }
+
+                p.QueryCount = queries.Length - p.QueryStart;
+                plants.Add(p);
+            }
+
+            byte* carved = (byte*)UnsafeUtility.Malloc(math.max(1, queries.Length), 16, Allocator.Persistent);
+            FloraCarve.Answer(ctx.Programs, ctx.Terrain, ctx.Code, cfg.Caves, ctx.Seed, ctx.Origin, ctx.WaterLevel, queries.Ptr, tops.Ptr, carved, queries.Length,
+                ref b, ref counters);
+
+            NativeList<FloraVoxel> tree = new(256, Allocator.Persistent);
+            for (int i = 0; i < plants.Length; i++){
+                Plant p = plants[i];
+                bool skip = p.Carved;
+                for (int q = p.QueryStart; q < p.QueryStart + p.QueryCount && !skip; q++) skip = carved[q] != 0;
+                if (skip) continue;
+                FloraRuleDef d = cfg.FloraRules[p.Rule];
+                int x = p.X, z = p.Z, baseY = p.BaseY;
+                int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
+                bool any = false;
+                if (p.Variant >= 0){
+                    TreeVariantDef v = cfg.TreeVariants[p.Variant];
+                    tree.Clear();
+                    TreeShape.Build(new int3(wx, baseY, wz), p.Roll, v, cfg.Seed, ref tree);
+                    for (int k = 0; k < tree.Length; k++){
+                        FloraVoxel fv = tree[k];
+                        any |= Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, fv.Class, cfg, covers, coverCount, stampTop);
+                    }
+
+                    if (!p.Roll.Lying) ReachDown(vox, x, z, baseY - 1 - p.Roll.Sink, p.Roll.Width, v.TrunkVoxel, cfg);
+                }
+                else if (d.Structure >= 0){
+                    FloraStructureDef structure = cfg.FloraStructures[d.Structure];
+                    for (int k = structure.Start; k < structure.Start + structure.Count; k++){
+                        FloraVoxel fv = cfg.FloraVoxels[k];
+                        any |= Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, fv.Class, cfg, covers, coverCount, stampTop);
+                    }
+                }
+                else{
+                    // A stacked voxel (cactus) stays on its column; one that is not solid starts above the water.
+                    int height = FloraPlacement.StackHeight(wx, wz, cfg, d);
+                    if (d.VoxelClass != FloraVoxelClass.Solid) baseY = math.max(baseY, ctx.WaterLevel);
+                    for (int k = 0; k < height; k++) any |= Put(vox, x, baseY + k, z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop);
+                }
+
+                if (any) counters.Flora.MultiBlockPlants++;
+            }
+
+            tree.Dispose();
+            UnsafeUtility.Free(carved, Allocator.Persistent);
+            plants.Dispose();
+            queries.Dispose();
+            tops.Dispose();
+        }
+
+        /// <summary>
+        ///     The flora rule column (wx, wz) passes on the roll (step 1), or -1: the flora biome picked from its blend, the
+        ///     species, then the same-biome, ground-biome and water-height conditions. <paramref name="top" /> is its top
+        ///     terrain voxel (−1 none).
+        /// </summary>
+        private static int Roll(int wx, int wz, int surface, int4 ids, float4 w, int top, in WorldGenConfig cfg){
+            if (top < 0 || surface >= cfg.BiomeCount) return -1;
+            int biome = Pick(wx, wz, cfg.Seed, ids, w);
+            if (biome < 0 || biome >= cfg.BiomeCount) return -1;
+            float u = Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraSpecies);
+            int rule = FloraPlacement.PickRule(wx, wz, u, cfg.Biomes[biome], cfg);
+            if (rule < 0) return -1;
+            FloraRuleDef d = cfg.FloraRules[rule];
+            if (d.RequiresSurfaceFromSameBiome != 0 && surface != biome) return -1;
+            if (cfg.Biomes[surface].floraGround == 0) return -1;
+            // Water fills y < WaterLevel: the top face of the top voxel lies top + 1 − WaterLevel above the surface.
+            int aboveWater = top + 1 - cfg.WaterLevel;
+            return aboveWater >= d.MinHeightAboveWater && (d.WaterGround == 0 || aboveWater < 0) ? rule : -1;
+        }
+
+        /// <summary>
+        ///     The flora biome: v1's dithered pick (<see cref="SurfacePick.Pick" />) over the column's blend, whose biomes
+        ///     come in id order, so the sums and the pick are the same.
+        /// </summary>
+        private static int Pick(int x, int z, uint seed, int4 ids, float4 w){
+            float sum = 0f;
+            for (int k = 0; k < 4; k++) sum += w[k];
+            float threshold = Hash.Hash01(x, z, seed, HashSalts.FloraBiome) * sum;
+            float cumulative = 0f;
+            int last = -1;
+            for (int k = 0; k < 4; k++){
+                float wk = w[k];
+                if (!(wk > 0f)) continue;
+                cumulative += wk;
+                last = ids[k];
+                if (cumulative > threshold) return ids[k];
+            }
+
+            return last;
+        }
+
+        /// <summary>
+        ///     Step 2 for a multi-block candidate: the block the rules give its top voxel has a plant ground class the rule
+        ///     takes (<see cref="Need" />; a biome without rules keeps the generator's stone), and a rule that stops at the
+        ///     tree line stands below it.
+        /// </summary>
+        private static bool GroundAllows(int rule, in SurfacePass.ColumnInputs at, int top, int runBelow, int2 origin, in WorldGenConfig cfg,
+            ref DensityChunkBuffers b){
+            FloraRuleDef d = cfg.FloraRules[rule];
+            SurfaceAction action = SurfacePass.TopAction(cfg.SurfaceRules, cfg, ref b, at, origin, top, runBelow);
+            ushort block = action.Kind == RuleActionKind.Keep ? cfg.DensityStoneVoxel : action.Block;
+            if ((Need(d, at.Biome, cfg) & (1 << cfg.PlantGroundOf(block))) == 0) return false;
+            return d.TreeLine == 0 || top < SurfacePass.TreeLineAt(cfg.SurfaceRules, ref b, at);
+        }
+
+        /// <summary>
+        ///     The plant ground classes a rule takes, as bits: soil where it needs soil, sand for beach plants, any solid
+        ///     ground for structures (rocks) and plants on the water, otherwise soil, and sand too where the surface biome's
+        ///     own top block is sand (desert plants).
+        /// </summary>
+        private static int Need(in FloraRuleDef d, int surface, in WorldGenConfig cfg){
+            if (d.Soil != 0) return SoilBit;
+            if (d.BeachGround != 0) return SandBit;
+            if (d.Structure >= 0 || d.WaterGround != 0) return SoilBit | SandBit | RockBit;
+            if (surface < cfg.BiomeCount && cfg.PlantGroundOf(cfg.Biomes[surface].topBlock) == (byte)VoxelPlantGround.Sand) return SoilBit | SandBit;
+            return SoilBit;
+        }
+
+        /// <summary>The top terrain voxel of chunk-relative column (x, z) inside the ring's reach, −1 for none or outside it.</summary>
+        private static int HeightAt<TPrograms>(ref Context<TPrograms> ctx, ref FloraRing ring, int x, int z, ref DensityChunkBuffers b,
+            ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if (!FloraRing.Covers(x, z)) return -1;
+            ring.Ensure(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, x, z, x, z, ref b, ref counters);
+            return ring.Heights[FloraRing.Index(x, z)];
+        }
+
+        /// <summary>
+        ///     A sunk shape (a boulder) on a slope sinks further, by the drop from the anchor's top voxel to the lowest top
+        ///     voxel under its body, so its downhill side lies as deep as on flat ground.
+        /// </summary>
+        private static void SinkToLowestGround<TPrograms>(ref Context<TPrograms> ctx, ref FloraRing ring, ref TreeRoll roll, int x, int z, int anchor,
+            ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if (!TreeShape.SinksToLowestGround(roll)) return;
+            int lowest = anchor, r = roll.CrownRadius;
+            for (int dx = -r; dx <= r; dx++)
+            for (int dz = -r; dz <= r; dz++){
+                if ((dx == 0 && dz == 0) || !TreeShape.UnderBody(roll, dx, dz)) continue;
+                int h = HeightAt(ref ctx, ref ring, x + dx, z + dz, ref b, ref counters);
+                if (h >= 0) lowest = math.min(lowest, h);
+            }
+
+            roll.Sink += anchor - lowest;
+        }
+
+        /// <summary>
+        ///     A standing trunk whose base square lies over air or water in the chunk (a pond) reaches down by up to
+        ///     <see cref="TrunkReachDown" /> trunk voxels there.
+        /// </summary>
+        private static void ReachDown(ushort* vox, int x, int z, int y, int width, ushort trunk, in WorldGenConfig cfg){
+            if (trunk == 0) return;
+            for (int fx = x; fx < x + width; fx++)
+            for (int fz = z; fz < z + width; fz++){
+                if ((uint)fx >= N || (uint)fz >= N) continue;
+                ushort* column = vox + (fx * N + fz) * H;
+                for (int k = 0, yy = y; k < TrunkReachDown && yy >= 0 && yy < H; k++, yy--){
+                    ushort current = column[yy];
+                    if (current != 0 && current != cfg.WaterVoxel) break;
+                    column[yy] = trunk;
+                }
+            }
+        }
+
+        /// <summary>
+        ///     Writes a flora voxel at chunk-relative (x, y, z) if it lies in the chunk and outranks the voxel there. A solid
+        ///     flora voxel also takes the place of water, ice and a snow layer; leaves and plants replace none of them.
+        /// </summary>
+        private static bool Put(ushort* vox, int x, int y, int z, ushort voxel, byte cls, in WorldGenConfig cfg, ushort* covers, int coverCount, short* stampTop){
+            if ((uint)x >= N || (uint)y >= H || (uint)z >= N) return false;
+            int c = x * N + z;
+            ushort current = vox[c * H + y];
+            if (cfg.VoxelClassOf(current) >= cls &&
+                !(cls == FloraVoxelClass.Solid && current != 0 && (current == cfg.WaterVoxel || current == cfg.IceVoxel || IsCover(current, covers, coverCount))))
+                return false;
+            vox[c * H + y] = voxel;
+            if (y > stampTop[c]) stampTop[c] = (short)y;
+            return true;
+        }
+
+        private static bool IsCover(ushort id, ushort* covers, int count){
+            if (id == 0) return false;
+            for (int i = 0; i < count; i++)
+                if (covers[i] == id) return true;
+            return false;
+        }
+    }
+}

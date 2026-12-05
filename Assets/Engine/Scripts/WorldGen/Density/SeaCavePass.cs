@@ -85,6 +85,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     for (int y = lo.y; y <= hi.y; y++){
                         if (column[y] != 1 || !seg.Contains(new int3(x, y, z))) continue;
                         column[y] = CavePass.Flooded;
+                        // The sea caves are part of the raw carve: a voxel the skin refilled is carved again.
+                        b.ClearCarveFlip(x - chunk.x, y, z - chunk.y);
                         counters.Caves.SeaCaveVoxels++;
                         any = true;
                     }

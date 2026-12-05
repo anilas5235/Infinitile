@@ -386,6 +386,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The cave pass's own counts (P4's caves).</summary>
         public CaveWorkCounters Caves;
 
+        /// <summary>The flora pass's own counts (P8, §11.4).</summary>
+        public FloraWorkCounters Flora;
+
         public long Chunks;
 
         /// <summary>Corner columns the corner program ran on, and the corners it computed.</summary>
@@ -408,6 +411,7 @@ namespace Engine.Scripts.WorldGen.Density{
             Biomes.Add(o.Biomes);
             Surface.Add(o.Surface);
             Caves.Add(o.Caves);
+            Flora.Add(o.Flora);
             Chunks += o.Chunks;
             CornerColumns += o.CornerColumns;
             Corners += o.Corners;
@@ -421,7 +425,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public override string ToString(){
             return $"{Chunks} chunks: corner columns {CornerColumns}, corners {Corners}, blocks by range {BlocksByRange} / by sign {BlocksBySign} / mixed {BlocksMixed}, " +
                    $"interpolated {InterpolatedVoxels}, solid {SolidVoxels}; {(Caves.Blocks > 0 ? Caves + "; " : "")}{(Biomes.Columns > 0 ? Biomes + "; " : "")}" +
-                   $"{(Surface.Columns > 0 ? Surface + "; " : "")}graph: {Graph}";
+                   $"{(Surface.Columns > 0 ? Surface + "; " : "")}{(Flora.Columns > 0 ? Flora + "; " : "")}graph: {Graph}";
         }
     }
 }

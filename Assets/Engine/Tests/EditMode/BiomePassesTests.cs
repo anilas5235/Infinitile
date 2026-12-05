@@ -347,12 +347,12 @@ namespace Engine.Tests.EditMode{
         public void Scheduler_RefusesABlendWidthPastThePadding(){
             KernelSet wide = KernelSet.Build(40f, Allocator.Temp, out NativeArray<KernelTap> taps);
             taps.Dispose();
-            Assert.Greater(wide.Reach, Pad - 1, "a width of 40 does not fit the padding");
+            Assert.Greater(wide.Reach, DensityLayout.BlendPadding - 1, "a width of 40 does not fit the padding");
             StringAssert.Contains("biome padding allows", ChunkScheduler.BlendWidthError(BlendMethod.DistanceBlend, wide.Reach, 40f));
             Assert.IsNull(ChunkScheduler.BlendWidthError(BlendMethod.None, wide.Reach, 40f), "None has no kernel");
             KernelSet shipped = KernelSet.Build(32f, Allocator.Temp, out taps);
             taps.Dispose();
-            Assert.LessOrEqual(shipped.Reach, Pad - 1, "the shipped width 32 fits");
+            Assert.LessOrEqual(shipped.Reach, DensityLayout.BlendPadding - 1, "the shipped width 32 fits");
             Assert.IsNull(ChunkScheduler.BlendWidthError(BlendMethod.DistanceBlend, shipped.Reach, 32f));
         }
 
