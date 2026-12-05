@@ -259,6 +259,21 @@ MonoBehaviour:
     CanyonStartYMin: 74
     CanyonStartYMax: 131
     CanyonRoofUnderWater: 0
+    Carver: 1
+    CarverChance: 0.08
+    CarverBound: 15
+    CarverYMin: 72
+    CarverYMax: 244
+    CarverRange: 112
+    CarverHorizontalMin: 0.7
+    CarverHorizontalMax: 1.4
+    CarverVerticalMin: 0.8
+    CarverVerticalMax: 1.3
+    CarverFloorMin: -1
+    CarverFloorMax: -0.4
+    CarverRoomYScaleMin: 0.1
+    CarverRoomYScaleMax: 0.9
+    CarverRoofUnderWater: 0
     CanyonWaterDistance: 16
     CanyonRiverWet: 0.3
     CanyonMinLength: 32

@@ -30,6 +30,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The canyon pass (<see cref="CanyonPass" />): starts replayed (their path reaches the chunk), and terrain voxels they carved.</summary>
         public long CanyonStarts, CanyonVoxels;
 
+        /// <summary>The cave carver pass (<see cref="CaveCarverPass" />): caves replayed (their start lies within reach), and terrain voxels they carved.</summary>
+        public long CarverCaves, CarverVoxels;
+
         /// <summary>
         ///     Starts whose path reaches the chunk and that ran the water test, of them shortened and dropped by water,
         ///     and the probes they read.
@@ -68,6 +71,8 @@ namespace Engine.Scripts.WorldGen.Density{
             SealedVoxels += o.SealedVoxels;
             CanyonStarts += o.CanyonStarts;
             CanyonVoxels += o.CanyonVoxels;
+            CarverCaves += o.CarverCaves;
+            CarverVoxels += o.CarverVoxels;
             CanyonWaterTests += o.CanyonWaterTests;
             CanyonShortened += o.CanyonShortened;
             CanyonDropped += o.CanyonDropped;
@@ -92,7 +97,7 @@ namespace Engine.Scripts.WorldGen.Density{
                    $"(water tests {CanyonWaterTests}, shortened {CanyonShortened}, dropped {CanyonDropped}, probes {CanyonProbes}); " +
                    $"skin: chunks {SkinChunks}, ring corners {SkinCorners}, voxels {SkinVoxels}; " +
                    $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}; " +
-                   $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}";
+                   $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}; carver caves {CarverCaves} carved {CarverVoxels}";
         }
     }
 
