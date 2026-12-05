@@ -315,6 +315,21 @@ namespace Engine.Tests.EditMode{
             cfg.Dispose();
         }
 
+        /// <summary>Every set file of the packages loads and passes the validator.</summary>
+        [Test]
+        public void PackageTemplateSets_Validate(){
+            PlantTemplateLibrary.Clear();
+            List<TextAsset> sets = PlantTemplateLibrary.SetFiles();
+            Assert.IsNotEmpty(sets, "the standard package has template sets");
+            foreach (TextAsset file in sets){
+                List<PlantTemplate> templates = new();
+                List<string> errors = new();
+                PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
+                if (set != null) PlantTemplateValidator.Validate(set, templates, PlantTemplateLibrary.Voxel, errors);
+                Assert.IsEmpty(errors, $"{file.name}:\n" + string.Join("\n", errors));
+            }
+        }
+
         // ── candidates ───────────────────────────────────────────────────────
 
         [Test]
