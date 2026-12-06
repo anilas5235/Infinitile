@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: WallFanDown
   m_EditorClassIdentifier: Assembly-CSharp::Runtime.Engine.VoxelConfig.Data.QuadDefinition
   position00: {x: 0, y: 0.5, z: 0.0625}
-  position01: {x: 0, y: 0.11167, z: 1}
+  position01: {x: 0, y: 0.42, z: 0.5}
   position02: {x: 1, y: 0.5, z: 0.0625}
-  position03: {x: 1, y: 0.11167, z: 1}
+  position03: {x: 1, y: 0.42, z: 0.5}
   uv00: {x: 0, y: 0}
   uv01: {x: 0, y: 1}
   uv02: {x: 1, y: 0}
