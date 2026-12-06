@@ -493,7 +493,7 @@ namespace Engine.Tests.EditMode{
 
         private static readonly string[] Tinted ={
             "Solid/Grass", "Foliage/GrassF", "Foliage/GrassFDry", "Foliage/GrassFSwamp",
-            "Foliage/GrassFTall", "Foliage/Fern", "Foliage/Reeds", "Solid/LitterLeaves"
+            "Foliage/GrassFTall", "Foliage/GrassFTallTop", "Foliage/Fern", "Foliage/Reeds", "Solid/LitterLeaves"
         };
 
         [Test]

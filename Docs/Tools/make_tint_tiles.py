@@ -42,12 +42,23 @@ def grey(im, mask):
             h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
             if mask(h * 360, s, v): sel.append((x, y))
     mean = sum(luminance(*px[x, y][:3]) for x, y in sel) / len(sel)
+    # Light pixels clip at white, which pulls the mean under TINT_GREY_MEAN; scale the rest up until it holds again
+    # (k stays 1 for a tile without clipping).
+    ratio = [luminance(*px[x, y][:3]) / mean * TINT_GREY_MEAN for x, y in sel]
+    clipped_mean = lambda k: sum(min(1.0, k * q) for q in ratio) / len(ratio)
+    k = 1.0
+    if clipped_mean(1.0) < TINT_GREY_MEAN - 1e-3:
+        lo, hi = 1.0, 2.0
+        for _ in range(40):
+            k = (lo + hi) / 2
+            lo, hi = (k, hi) if clipped_mean(k) < TINT_GREY_MEAN else (lo, k)
+        k = hi
     out = im.copy(); opx = out.load()
     g = srgb(TINT_GREY_MEAN)
     m = Image.new('RGBA', im.size, (g, g, g, 0)); mpx = m.load()
     for x, y in sel:
         r, g, b, a = px[x, y]
-        v = srgb(luminance(r, g, b) / mean * TINT_GREY_MEAN)
+        v = srgb(k * luminance(r, g, b) / mean * TINT_GREY_MEAN)
         opx[x, y] = (v, v, v, a)
         mpx[x, y] = (v, v, v, 255)
     return out, m
