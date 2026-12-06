@@ -1108,7 +1108,9 @@ tiles['raw_gold'] = ore_heap((168, 120, 16), (255, 196, 0), (255, 222, 110), (23
 
 
 # --- Leaves (opaque and cutout) and trunks -------------------------------------------------------------------------
-LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06)}
+LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06),
+          # autumn leaves (V6b, DEC-517; owner picks AR1, AB1, AL1): red-orange broadleaf, golden birch, golden larch
+          'autumn': (12, 1.15, 1.18), 'birch_gold': (50, 1.15, 1.32), 'larch': (36, 1.10, 1.12)}
 for n, (h, s, v) in LEAVES.items():
     tiles[f'leaves_{n}'] = recolour(load('leaves'), GREEN, h, s, v)
     tiles[f'leaves_{n}_transparent'] = recolour(load('leaves_transparent'), GREEN, h, s, v)
@@ -1118,10 +1120,11 @@ tiles['trunk_acacia_side'] = recolour(load('trunk_side'), ALL, 28, .30, .82)
 tiles['trunk_acacia_top'] = recolour(load('trunk_top'), ALL, 14, 1.15, .95)
 
 # --- Plants (cutout sprites) ---------------------------------------------------------------------------------------
-tiles['flowers_red'] = recolour(load('Flowers'), WHITE, 2, val=.92, sat_abs=.72)
-tiles['flowers_blue'] = recolour(load('Flowers'), WHITE, 215, val=.95, sat_abs=.62)
-tiles['flowers_yellow'] = recolour(recolour(load('Flowers'), lambda h, s, v: 30 <= h <= 60 and s > .5, 22, 1.0, .85),
-                                   WHITE, 50, val=1.0, sat_abs=.70)
+# The cross plants (grass, flowers, mushrooms, rocks, wheat, sea plants and hanging moss) are drawn from
+# geometric shapes in Docs/Tools/flora_shapes.py; the biome-tinted ones (*_tint) go through make_tint_tiles.py.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import flora_shapes
+tiles.update({k: v for k, v in flora_shapes.draw().items() if not k.endswith('_tint')})
 # Swamp (round 2): its own bush leaves (yellow moss green, lighter than the willow's leaves_swamp).
 tiles['leaves_bush_swamp_transparent'] = recolour(load('leaves_transparent'), GREEN, 72, .92, .90)
 
@@ -1150,6 +1153,120 @@ def torch():
 
 
 tiles['torch'] = torch()
+
+
+# --- Flora for WorldGen v2 V6b (voxel session 2026-12-05, DEC-515...521) -------------------------------------------
+# Owner picks from the review sheets (Docs/Tools/voxel_review_sheet.py --batch v6b): coral blocks CB2, autumn leaves
+# AR1 / AB1 / AL1 (in LEAVES above), the flat flora vines VN2, wall moss WM1, bracket fungus BF2, lichen LI4. The sea
+# plants and the hanging moss are cross plants from flora_shapes.py. Flat sprites are drawn at 4x and
+# box-filtered like the Kenney sprites (alpha in 16 steps).
+N = 128
+
+
+def hsv(h, s, v, a=255):
+    return tuple(round(c * 255) for c in colorsys.hsv_to_rgb((h % 360) / 360, max(0, min(1, s)), max(0, min(1, v)))) + (a,)
+
+
+def sprite(shapes, wrap_y=False, holes=()):
+    """Flat sprite: shapes = [(kind, data, colour)], kind 'poly' (points) or 'ell' (cx, cy, rx, ry); drawn at 4x and
+    box-filtered (premultiplied) like the Kenney sprites' soft alpha edge. wrap_y draws every shape also one tile up
+    and down, so a column plant tiles seamlessly. holes: ellipses cut out afterwards."""
+    k = 4; im = Image.new('RGBA', (N * k, N * k), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    offs = (-N, 0, N) if wrap_y else (0,)
+    for kind, data, col in shapes:
+        for oy in offs:
+            if kind == 'poly':
+                d.polygon([(x * k, (y + oy) * k) for x, y in data], fill=col)
+            else:
+                cx, cy, rx, ry = data
+                d.ellipse([(cx - rx) * k, (cy + oy - ry) * k, (cx + rx) * k, (cy + oy + ry) * k], fill=col)
+    for cx, cy, rx, ry in holes:
+        d.ellipse([(cx - rx) * k, (cy - ry) * k, (cx + rx) * k, (cy + ry) * k], fill=(0, 0, 0, 0))
+    out = im.convert('RGBa').resize((N, N), Image.BOX).convert('RGBA')
+    px = out.load()  # Kenney alpha comes in 16 steps
+    for y in range(N):
+        for x in range(N):
+            r, g, b, a = px[x, y]
+            px[x, y] = (r, g, b, min(255, round(a / 16) * 16) if a < 248 else 255) if a else (0, 0, 0, 0)
+    return out
+
+
+# Coral blocks (CB2, polyp cells): the greystone hexagons in the coral colour, each its own tone, a dark polyp at
+# the centre of every large one. Vivid like a reef; the families' colours come from flora_shapes.CORAL_HSV.
+def coral_block(h, sat, val):
+    hx = per_hexagon(spread_tones(recolour(load('greystone'), ALL, h, sat_abs=sat, val=val), 1.2), _hexes, _hn, .92, 1.08, 11)
+    dots = [([[(cx % N + 3.2 * math.cos(j * math.tau / 7), cy % N + 3.2 * math.sin(j * math.tau / 7)) for j in range(7)]], tone(hx, .70))
+            for pts, cx, cy in _hexes if len(pts) > 120]
+    return flat_shapes(hx, dots)
+
+
+for _name, (h, s, v) in flora_shapes.CORAL_HSV.items():
+    tiles[f'coral_{_name}'] = coral_block(h, min(1, s * 1.25), v * 1.62)
+
+
+# --- Flat flora (V6b, cloud forest and more; DEC-518...520): tiles for a quad that lies flat on a block face (shape
+# Flat). The owner asked for this kind instead of a mossy log; ivy and an epiphyte were tried and dropped.
+LG, LM, ST = hsv(118, .62, .62), hsv(128, .68, .48), hsv(90, .55, .38)
+def _small_leaf(x, y, r, ang, col):
+    a = math.radians(ang)
+    return ('poly', [(x + r * math.cos(a + t) * (1.4 if t == 0 else .8), y + r * math.sin(a + t) * (1.4 if t == 0 else .8))
+                     for t in (0, 2.1, 3.14, 4.2)], col)
+# Vines (VN2): three swaying strands with larger leaves; tiles up and down, so vines run down a wall.
+def vines():
+    rnd = random.Random(32); sh = []
+    for j, x0 in enumerate((26, 64, 100)):
+        xs = lambda y, x0=x0, j=j: x0 + 5 * math.sin(math.tau * y / N + j * 1.7)
+        sh.append(('poly', [(xs(y) - 2, y) for y in range(N + 4, -5, -4)] + [(xs(y) + 2, y) for y in range(-4, N + 5, 4)], ST))
+        for y in range(6 + j * 9, N, 16):
+            side = 1 if (y // 11 + j) % 2 else -1; r = rnd.uniform(8, 10)
+            sh.append(_small_leaf(xs(y) + side * r, y, r, 90 + side * 70 + rnd.uniform(-15, 15), LM if (y + j) % 3 else LG))
+    return sprite(sh, wrap_y=True)
+tiles['vines'] = vines()
+
+
+# Wall moss (WM1): soft lobed moss patches in the moss_top olive, two with a lighter cushion, inside the tile.
+MO, MOL = hsv(74, .66, .52), hsv(70, .58, .66)
+def wall_moss():
+    rnd = random.Random(5); sh = []
+    for (x, y, r), col in zip([(44, 46, 34), (88, 84, 30), (30, 96, 18), (96, 30, 16), (44, 46, 14), (88, 84, 12)],
+                              [MO, MO, MO, MO, MOL, MOL]):
+        ph = [rnd.uniform(0, math.tau) for _ in range(3)]; pts = []
+        for i in range(24):
+            a = i / 24 * math.tau; rr = r * (1 + .16 * math.sin(7 * a + ph[0]) + .08 * math.sin(3 * a + ph[1]))
+            pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
+        sh.append(('poly', pts, col))
+    return sprite(sh)
+tiles['wall_moss'] = wall_moss()
+
+
+# Bracket fungus (BF2): three tinder-fungus shelves in tan with a light rim and a dark underside.
+FU, FUL, FUD = hsv(32, .45, .66), hsv(38, .30, .88), hsv(26, .55, .44)
+def bracket_fungus():
+    sh = []
+    for x, y, w, h in ((56, 40, 56, 18), (78, 74, 64, 20), (46, 106, 44, 14)):
+        top = [(x - w / 2 + w * i / 20, y - h * math.sin(math.pi * i / 20)) for i in range(21)]
+        sh.append(('poly', top + [(x + w / 2, y + 4), (x - w / 2, y + 4)], FU))
+        sh.append(('poly', [(x - w / 2, y), (x + w / 2, y), (x + w / 2, y + 5), (x - w / 2, y + 5)], FUL))
+        sh.append(('poly', [(x - w / 2 + 4, y + 5), (x + w / 2 - 4, y + 5), (x + w / 2 - 8, y + 9), (x - w / 2 + 8, y + 9)], FUD))
+    return sprite(sh)
+tiles['bracket_fungus'] = bracket_fungus()
+
+
+# Lichen (LI4, round 3: in the Kenney stone's language): three small clusters of rotated squares in two grey-greens.
+LIG = [hsv(86, .26, .72), hsv(90, .20, .82)]
+def lichen():
+    rnd = random.Random(4); sh = []
+    for cx, cy, n, r in ((36, 38, 5, 11), (92, 54, 4, 9), (52, 96, 5, 12)):
+        for i in range(n):
+            a = rnd.uniform(0, math.tau); d = 0 if i == 0 else rnd.uniform(r * .9, r * 1.7)
+            x, y = cx + d * math.cos(a), cy + d * math.sin(a); s = (r if i == 0 else rnd.uniform(.45, .7) * r)
+            rot = rnd.uniform(0, math.pi / 2)
+            sh.append(('poly', [(x + s * math.cos(rot + k * math.pi / 2), y + s * math.sin(rot + k * math.pi / 2)) for k in range(4)],
+                       LIG[i % 2]))
+    return sprite(sh)
+tiles['lichen'] = lichen()
+
+
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
