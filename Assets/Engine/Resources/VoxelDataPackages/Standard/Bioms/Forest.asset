@@ -267,7 +267,7 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: dca061bd895b4c2c87359a9e323624d7, type: 2}
-    TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
+    TemplateSet: {fileID: 4900000, guid: e8a09e7a4f034206b9b4dd9497679adb, type: 3}
     TemplateSwaps: []
     Probability: 0.00002
     RequiresSurfaceFromSameBiome: 0

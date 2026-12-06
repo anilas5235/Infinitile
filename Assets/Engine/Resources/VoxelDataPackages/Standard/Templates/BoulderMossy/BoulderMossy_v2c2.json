@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "BoulderMossy_v2c2",
+  "size": [
+    3,
+    3,
+    4
+  ],
+  "anchor": [
+    1,
+    2
+  ],
+  "ground": 0,
+  "trunk": [
+    [
+      0,
+      0
+    ]
+  ],
+  "palette": [
+    "std:Stone",
+    "std:Lichen"
+  ],
+  "layers": [
+    [
+      "..0",
+      "000",
+      "000",
+      "000"
+    ],
+    [
+      "..1",
+      ".01",
+      "000",
+      "100"
+    ],
+    [
+      "...",
+      "...",
+      ".11",
+      ".1."
+    ]
+  ]
+}
