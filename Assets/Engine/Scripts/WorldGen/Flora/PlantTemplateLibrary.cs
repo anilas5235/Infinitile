@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -233,6 +234,11 @@ namespace Engine.Scripts.WorldGen.Flora{
 
     /// <summary>Palette entries: a voxel full name with an optional orientation suffix, and how the 8 orientations turn it.</summary>
     public static class PlantTemplatePalette{
+        /// <summary>The full name of a voxel asset: its package prefix (std without a package), a colon and its name.</summary>
+        public static string FullName(VoxelSo voxel){
+            return (voxel.package ? voxel.package.packagePrefix : "std") + ":" + voxel.name;
+        }
+
         /// <summary>Splits <c>std:LogOak#x</c> into the full name and the suffix after '#' (empty without one).</summary>
         public static bool TrySplit(string entry, out string fullName, out string suffix){
             int hash = entry.IndexOf('#');
@@ -308,7 +314,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         private readonly List<int2> _columns = new();
         private readonly List<ushort> _paletteIds = new();
         private readonly Dictionary<string, int> _palette = new();
-        private readonly Dictionary<TextAsset, int> _setIndex = new();
+        private readonly Dictionary<(TextAsset, string), int> _setIndex = new();
         private readonly Func<VoxelSo, ushort> _voxelId;
         private readonly Func<ushort, byte, ushort> _variantOf;
         private readonly Dictionary<ushort, byte> _classes;
@@ -321,20 +327,50 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         public IReadOnlyList<TemplateSetDef> Sets => _sets;
 
-        /// <summary>The index of set <paramref name="file" />, added on first use; -1 with the reasons in <paramref name="errors" />.</summary>
-        public int Add(TextAsset file, List<string> errors){
-            if (_setIndex.TryGetValue(file, out int index)) return index;
+        /// <summary>
+        ///     The index of set <paramref name="file" /> with the palette swaps <paramref name="swaps" /> (full names, from →
+        ///     to), added on first use; -1 with the reasons in <paramref name="errors" />. Each set and swap list is added once.
+        /// </summary>
+        public int Add(TextAsset file, List<string> errors, IReadOnlyList<(string from, string to)> swaps = null){
+            string key = swaps == null ? "" : string.Join(";", swaps.Select(s => s.from + ">" + s.to));
+            if (_setIndex.TryGetValue((file, key), out int index)) return index;
             List<PlantTemplate> templates = new();
             int before = errors.Count;
             PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
             if (set != null) PlantTemplateValidator.Validate(set, templates, PlantTemplateLibrary.Voxel, errors);
-            index = set != null && errors.Count == before ? Add(set, templates) : -1;
-            _setIndex[file] = index;
+            if (set != null && swaps is{ Count: > 0 }) ValidateSwaps(templates, swaps, errors);
+            index = set != null && errors.Count == before ? Add(set, templates, swaps) : -1;
+            _setIndex[(file, key)] = index;
             return index;
         }
 
-        /// <summary>Adds a set whose voxel names resolve (validated by the caller); returns its index.</summary>
-        public int Add(PlantTemplateSet set, IReadOnlyList<PlantTemplate> templates){
+        /// <summary>A swap's target must resolve and take every orientation suffix the swapped voxel has in the set.</summary>
+        private static void ValidateSwaps(IReadOnlyList<PlantTemplate> templates, IReadOnlyList<(string from, string to)> swaps, List<string> errors){
+            foreach ((string from, string to) in swaps){
+                VoxelSo target = PlantTemplateLibrary.Voxel(to);
+                if (!target){
+                    errors.Add($"swap {from} → {to}: unknown voxel {to}.");
+                    continue;
+                }
+
+                foreach (PlantTemplate t in templates)
+                foreach (string entry in t.Palette)
+                    if (PlantTemplatePalette.TrySplit(entry, out string name, out string suffix) && name == from &&
+                        !PlantTemplatePalette.TryOrientation(target.facing, suffix, out byte _))
+                        errors.Add($"swap {from} → {to}: {t.Name} uses {entry}, which {to} cannot take.");
+            }
+        }
+
+        /// <summary>A palette entry after the swaps: the voxel replaced, the orientation suffix kept.</summary>
+        private static string Swapped(string entry, IReadOnlyList<(string from, string to)> swaps){
+            if (swaps == null || !PlantTemplatePalette.TrySplit(entry, out string name, out string suffix)) return entry;
+            foreach ((string from, string to) in swaps)
+                if (name == from) return string.IsNullOrEmpty(suffix) ? to : to + "#" + suffix;
+            return entry;
+        }
+
+        /// <summary>Adds a set whose voxel names resolve (validated by the caller), with optional palette swaps; returns its index.</summary>
+        public int Add(PlantTemplateSet set, IReadOnlyList<PlantTemplate> templates, IReadOnlyList<(string from, string to)> swaps = null){
             TemplateSetDef def = new(){
                 TemplateStart = _templates.Count, TemplateCount = templates.Count,
                 Hole = math.saturate(set.HoleChance), Bump = math.saturate(set.BumpChance), Hang = math.saturate(set.HangChance),
@@ -344,7 +380,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                 Spacing = math.clamp(set.Spacing, 0, PlantTemplateValidator.MaxSpacing)
             };
             if (!string.IsNullOrEmpty(set.AltLeaf)){
-                int alt = Palette(set.AltLeaf, out byte cls);
+                int alt = Palette(Swapped(set.AltLeaf, swaps), out byte cls);
                 def.AltLeaf = _paletteIds[alt * TemplateShape.Orientations];
                 def.AltLeafClass = cls;
             }
@@ -354,7 +390,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             float cumulative = 0f;
             for (int i = 0; i < templates.Count; i++){
                 cumulative += total > 0f ? math.max(set.Templates[i].weight, 0f) / total : 1f / templates.Count;
-                TemplateDef d = AddTemplate(templates[i], set, ref def.Reach);
+                TemplateDef d = AddTemplate(templates[i], set, swaps, ref def.Reach);
                 d.CumulativeEnd = i == templates.Count - 1 ? 1f : cumulative;
                 _templates.Add(d);
             }
@@ -367,7 +403,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             return PlantTemplateConfig.Create(_sets, _templates, _voxels, _noise, _columns, _paletteIds, allocator);
         }
 
-        private TemplateDef AddTemplate(PlantTemplate t, PlantTemplateSet set, ref int reach){
+        private TemplateDef AddTemplate(PlantTemplate t, PlantTemplateSet set, IReadOnlyList<(string from, string to)> swaps, ref int reach){
             TemplateDef d = new(){ VoxelStart = _voxels.Count, NoiseStart = _noise.Count, BandFrom = 0, BandTo = -1, Top = 0 };
             if (t.HasBand){
                 d.BandFrom = t.BandFrom;
@@ -376,7 +412,7 @@ namespace Engine.Scripts.WorldGen.Flora{
 
             int[] palette = new int[t.Palette.Count];
             byte[] classes = new byte[t.Palette.Count];
-            for (int i = 0; i < palette.Length; i++) palette[i] = Palette(t.Palette[i], out classes[i]);
+            for (int i = 0; i < palette.Length; i++) palette[i] = Palette(Swapped(t.Palette[i], swaps), out classes[i]);
 
             // The voxels; leaves with air on a side are outer leaves.
             for (int y = 0; y < t.SizeY; y++)

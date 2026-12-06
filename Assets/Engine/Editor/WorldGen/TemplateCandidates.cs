@@ -18,7 +18,10 @@ namespace Engine.Editor.WorldGen{
     /// </summary>
     public static class TemplateCandidates{
         public const string Folder = PlantTemplateFiles.Root + "/_Candidates";
+        /// <summary>Seeds per variant at least; a kind with few variants gets more, so it has <see cref="MinPerKind" />.</summary>
         public const int SeedsPerVariant = 4;
+
+        public const int MinPerKind = 12;
 
         [MenuItem("Infinitile/Flora/Generate Template Candidates")]
         public static void GenerateAll(){
@@ -28,8 +31,9 @@ namespace Engine.Editor.WorldGen{
                 if (!species || species.Variants == null) continue;
                 List<(string, float)> entries = new();
                 string folder = $"{Folder}/{species.name}";
+                int seeds = math.max(SeedsPerVariant, (MinPerKind + species.Variants.Count - 1) / math.max(1, species.Variants.Count));
                 for (int v = 0; v < species.Variants.Count; v++)
-                for (int k = 0; k < SeedsPerVariant; k++){
+                for (int k = 0; k < seeds; k++){
                     string name = $"{species.name}_v{v}c{k}";
                     PlantTemplate t = FromTree(species, v, (uint)(1 + k * 7919), name, out string why);
                     if (t == null){
@@ -165,15 +169,21 @@ namespace Engine.Editor.WorldGen{
         }
 
         /// <summary>
-        ///     Trims bare branch ends until none is left: a log above the ground layer, outside the trunk columns, with no
-        ///     leaf and at most one other log among its 26 neighbours. Trunks (leaning ones too) keep a log above and below.
+        ///     Trims bare wood until none is left: a branch log (above the ground layer, outside the trunk columns) with no
+        ///     leaf and at most one other log among its 26 neighbours, and a bare trunk tip (a
+        ///     trunk-column log with nothing in the nine cells above it and no leaf in the eight beside it). Trunks (leaning ones too) keep a log above and below.
         /// </summary>
         public static void TrimBareBranches(Dictionary<int3, FloraVoxel> voxels, HashSet<int2> trunk){
             List<int3> remove = new();
             do{
                 remove.Clear();
                 foreach (KeyValuePair<int3, FloraVoxel> e in voxels){
-                    if (e.Value.Class != FloraVoxelClass.Solid || e.Key.y <= 0 || trunk.Contains(e.Key.xz)) continue;
+                    if (e.Value.Class != FloraVoxelClass.Solid || e.Key.y <= 0) continue;
+                    if (trunk.Contains(e.Key.xz)){
+                        if (BareTip(voxels, e.Key)) remove.Add(e.Key);
+                        continue;
+                    }
+
                     bool leaf = false;
                     int logs = 0;
                     for (int dx = -1; dx <= 1 && !leaf; dx++)
@@ -191,9 +201,19 @@ namespace Engine.Editor.WorldGen{
             } while (remove.Count > 0);
         }
 
+        /// <summary>Nothing in the nine cells above <paramref name="p" /> and no leaf in the eight cells around it.</summary>
+        private static bool BareTip(Dictionary<int3, FloraVoxel> voxels, int3 p){
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++){
+                if (voxels.ContainsKey(p + new int3(dx, 1, dz))) return false;
+                if ((dx != 0 || dz != 0) && voxels.TryGetValue(p + new int3(dx, 0, dz), out FloraVoxel n) && n.Class == FloraVoxelClass.Leaves) return false;
+            }
+
+            return true;
+        }
+
         private static string FullName(VoxelSo voxel){
-            string prefix = voxel.package ? voxel.package.packagePrefix : "std";
-            return prefix + ":" + voxel.name;
+            return PlantTemplatePalette.FullName(voxel);
         }
     }
 

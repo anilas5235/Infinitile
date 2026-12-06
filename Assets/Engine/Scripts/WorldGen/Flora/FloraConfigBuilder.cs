@@ -110,7 +110,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                             MaxStackHeight = math.max(1, math.max(rule.MinStackHeight, rule.MaxStackHeight))
                         };
 
-                        if (templates && rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule.TemplateSet, templateBuilder, templateErrors, biome, r, owner)) >= 0){
+                        if (templates && rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule, templateBuilder, templateErrors, biome, r, owner)) >= 0){
                             TemplateSetDef set = templateBuilder.Sets[d.TemplateSet];
                             d.MultiBlock = 1;
                             reach = math.max(reach, set.Reach);
@@ -185,14 +185,22 @@ namespace Engine.Scripts.WorldGen.Flora{
             foreach (KeyValuePair<ushort, byte> entry in classes) cfg.VoxelClasses[entry.Key] = entry.Value;
         }
 
-        /// <summary>The index of a rule's template set in <paramref name="builder" />, or -1 after logging why it cannot be used.</summary>
-        private static int AddTemplateSet(TextAsset file, PlantTemplateBuilder builder, List<string> errors, Biome biome, int rule, Object owner){
+        /// <summary>
+        ///     The index of a rule's template set with its palette swaps in <paramref name="builder" />, or -1 after logging
+        ///     why it cannot be used.
+        /// </summary>
+        private static int AddTemplateSet(FloraRule rule, PlantTemplateBuilder builder, List<string> errors, Biome biome, int index, Object owner){
             errors.Clear();
-            int index = builder.Add(file, errors);
-            if (index < 0 && errors.Count > 0)
-                Debug.LogError($"{biome.name}: flora rule {rule}'s template set {file.name} is not used; the rule keeps its species.\n" + string.Join("\n", errors),
-                    owner);
-            return index;
+            List<(string, string)> swaps = null;
+            if (rule.TemplateSwaps != null)
+                foreach (TemplateSwap s in rule.TemplateSwaps)
+                    if (s.From && s.To)
+                        (swaps ??= new List<(string, string)>()).Add((PlantTemplatePalette.FullName(s.From), PlantTemplatePalette.FullName(s.To)));
+            int set = builder.Add(rule.TemplateSet, errors, swaps);
+            if (set < 0 && errors.Count > 0)
+                Debug.LogError($"{biome.name}: flora rule {index}'s template set {rule.TemplateSet.name} is not used; the rule keeps its species.\n" +
+                               string.Join("\n", errors), owner);
+            return set;
         }
 
         /// <summary>
