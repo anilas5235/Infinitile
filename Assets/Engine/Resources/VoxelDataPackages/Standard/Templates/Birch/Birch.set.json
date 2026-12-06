@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "Birch",
+  "templates": [
+    {"file": "Birch_01", "weight": 1}
+  ],
+  "holeChance": 0.2,
+  "bumpChance": 0.1,
+  "hangChance": 0.05,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [-1, 2],
+  "ground": "near",
+  "sink": [0, 0],
+  "sinkToLowestGround": false,
+  "spacing": 2
+}

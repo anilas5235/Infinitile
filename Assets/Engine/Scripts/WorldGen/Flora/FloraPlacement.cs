@@ -265,8 +265,10 @@ namespace Engine.Scripts.WorldGen.Flora{
             return tree < 0 ? -1 : TreeShape.PickVariant(x, z, cfg, tree);
         }
 
-        /// <summary>Spacing radius of a multi-block candidate: its tree variant's, or r_tree for structures and stacks.</summary>
+        /// <summary>Spacing radius of a multi-block candidate: its template set's, its tree variant's, or r_tree for structures and stacks.</summary>
         public static int SpacingRadius(int x, int z, int rule, in WorldGenConfig cfg){
+            int set = cfg.FloraRules[rule].TemplateSet;
+            if (set >= 0) return cfg.Templates.Sets[set].Spacing;
             int variant = Variant(x, z, rule, cfg);
             return variant < 0 ? cfg.TreeSpacingRadius : cfg.TreeVariants[variant].SpacingRadius;
         }
@@ -313,7 +315,9 @@ namespace Engine.Scripts.WorldGen.Flora{
         public static int TopOffset(int x, int z, int rule, in WorldGenConfig cfg){
             FloraRuleDef d = cfg.FloraRules[rule];
             int top;
-            if (d.Tree >= 0){
+            if (d.TemplateSet >= 0)
+                top = TemplateShape.TopOffset(TemplateShape.Pick(x, z, cfg.Seed, cfg.Templates.Sets[d.TemplateSet], cfg.Templates), cfg.Templates);
+            else if (d.Tree >= 0){
                 int variant = TreeShape.PickVariant(x, z, cfg, d.Tree);
                 TreeVariantDef v = cfg.TreeVariants[variant];
                 top = TreeShape.TopOffset(x, z, TreeShape.Roll(x, z, cfg.Seed, variant, v), v, cfg.Seed);

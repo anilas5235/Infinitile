@@ -20,6 +20,9 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("Parametric tree species with variants. Set exactly one of the three species fields.")]
         public TreeSpecies SpeciesTree;
 
+        [Tooltip("Optional template set (a <name>.set.json file under Resources/VoxelDataPackages/<package>/Templates). The density generator places its templates instead of the species above; the v1 generator keeps the species.")]
+        public TextAsset TemplateSet;
+
         [Tooltip("Probability per column that this species is rolled, in [0,1]. The rules of one biome are cumulative.")]
         [Range(0f, 1f)]
         public float Probability = 0.05f;
@@ -135,6 +138,12 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>Index into <c>WorldGenConfig.TreeSpecies</c>, or -1.</summary>
         public int Tree;
+
+        /// <summary>Index into <c>WorldGenConfig.Templates.Sets</c>, or -1; the plant is a template plant and Tree and Structure are -1.</summary>
+        public int TemplateSet;
+
+        /// <summary>1 when the plant takes any solid ground (structures such as rocks, also as templates).</summary>
+        public byte AnyGround;
 
         /// <summary>Voxel id of a voxel species; 0 for structures and trees (and without a registry).</summary>
         public ushort Voxel;

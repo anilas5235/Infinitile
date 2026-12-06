@@ -1,0 +1,349 @@
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.WorldGen.Flora;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>The template plants (§11.5): the file format, the validator, the flattening and the Burst shape.</summary>
+    public class PlantTemplateTests{
+        /// <summary>A small oak: a trunk 5 high, a crown of 5 × 5, a lying branch along x, a trunk band of layers 1–2.</summary>
+        internal const string OakJson = @"{
+  ""formatVersion"": 1, ""kind"": ""template"", ""name"": ""TestOak_A"",
+  ""size"": [5, 7, 5], ""anchor"": [2, 2], ""ground"": 0, ""band"": [1, 2], ""trunk"": [[0, 0]],
+  ""palette"": [""std:LogOak"", ""std:Leaves"", ""std:LogOak#x""],
+  ""layers"": [
+    [""....."", ""....."", ""..0.."", ""....."", "".....""],
+    [""....."", ""....."", ""..0.."", ""....."", "".....""],
+    [""....."", ""....."", ""..0.."", ""....."", "".....""],
+    [""11111"", ""11111"", ""11021"", ""11111"", ""11111""],
+    [""11111"", ""11111"", ""11011"", ""11111"", ""11111""],
+    [""....."", "".111."", "".111."", "".111."", "".....""],
+    [""....."", ""....."", ""..1.."", ""....."", "".....""]
+  ]
+}";
+
+        internal const string OakSetJson = @"{
+  ""formatVersion"": 1, ""kind"": ""set"", ""name"": ""TestOak"",
+  ""templates"": [{""file"": ""TestOak_A"", ""weight"": 1}],
+  ""holeChance"": 0.2, ""bumpChance"": 0.1, ""hangChance"": 0.05,
+  ""band"": [-1, 2], ""ground"": ""near"", ""spacing"": 3
+}";
+
+        private static PlantTemplate Oak(){
+            List<string> errors = new();
+            PlantTemplate t = PlantTemplate.Parse(OakJson, "TestOak_A", errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            return t;
+        }
+
+        private static PlantTemplateSet OakSet(){
+            List<string> errors = new();
+            PlantTemplateSet s = PlantTemplateSet.Parse(OakSetJson, "TestOak.set", errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            return s;
+        }
+
+        // ── format ───────────────────────────────────────────────────────────
+
+        [Test]
+        public void Template_RoundTripsThroughJson(){
+            PlantTemplate a = Oak();
+            string json = a.ToJson();
+            List<string> errors = new();
+            PlantTemplate b = PlantTemplate.Parse(json, "again", errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.AreEqual((a.Name, a.SizeX, a.SizeY, a.SizeZ, a.AnchorX, a.AnchorZ, a.Ground, a.BandFrom, a.BandTo),
+                (b.Name, b.SizeX, b.SizeY, b.SizeZ, b.AnchorX, b.AnchorZ, b.Ground, b.BandFrom, b.BandTo));
+            CollectionAssert.AreEqual(a.Palette, b.Palette);
+            CollectionAssert.AreEqual(a.Cells, b.Cells);
+            CollectionAssert.AreEqual(a.Trunk, b.Trunk);
+            Assert.AreEqual(json, b.ToJson(), "writing is stable");
+            Assert.AreEqual(5, Enumerable.Range(0, a.SizeY).Count(y => a.CellAt(2, y, 2) == 1), "the trunk column holds 5 logs");
+        }
+
+        [Test]
+        public void Set_RoundTripsThroughJson(){
+            PlantTemplateSet a = OakSet();
+            List<string> errors = new();
+            PlantTemplateSet b = PlantTemplateSet.Parse(a.ToJson(), "again", errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.AreEqual(a.ToJson(), b.ToJson());
+            Assert.AreEqual((-1, 2, 3, false), (b.BandMin, b.BandMax, b.Spacing, b.Level));
+            Assert.AreEqual(1, b.Templates.Count);
+        }
+
+        [Test]
+        public void Parse_ReportsBadFiles(){
+            List<string> errors = new();
+            Assert.IsNull(PlantTemplate.Parse(OakJson.Replace("\"..0..\", \".....\", \".....\"]", "\"..0.\", \".....\", \".....\"]"), "short", errors));
+            Assert.IsNotEmpty(errors, "a short row");
+            errors.Clear();
+            Assert.IsNull(PlantTemplate.Parse(OakJson.Replace("\"11021\"", "\"11091\""), "index", errors));
+            StringAssert.Contains("not a palette index", string.Join("\n", errors));
+            errors.Clear();
+            Assert.IsNull(PlantTemplate.Parse(OakJson.Replace("\"formatVersion\": 1", "\"formatVersion\": 2"), "version", errors));
+            Assert.IsNotEmpty(errors, "a newer format");
+            errors.Clear();
+            Assert.IsNull(PlantTemplateSet.Parse(OakSetJson.Replace("\"near\"", "\"steep\""), "ground", errors));
+            Assert.IsNotEmpty(errors, "an unknown ground rule");
+        }
+
+        // ── orientations ─────────────────────────────────────────────────────
+
+        [Test]
+        public void Orient_GivesEightOrientationsAndUndoes(){
+            int2 p = new(1, 2);
+            HashSet<int2> seen = new();
+            for (int o = 0; o < TemplateShape.Orientations; o++){
+                int2 q = TemplateShape.Orient(p, o);
+                seen.Add(q);
+                Assert.AreEqual(p, TemplateShape.Orient(q, PlantTemplatePalette.Inverse(o)), $"orientation {o} undone");
+                Assert.AreEqual(math.max(math.abs(p.x), math.abs(p.y)), math.max(math.abs(q.x), math.abs(q.y)), "the reach stays");
+            }
+
+            Assert.AreEqual(8, seen.Count);
+            Assert.AreEqual(new int2(1, 0), TemplateShape.Orient(new int2(0, 1), 1), "a quarter turn takes +z to +x");
+            Assert.AreEqual(new int2(-1, 0), TemplateShape.Orient(new int2(1, 0), 4), "the mirror flips x");
+        }
+
+        [Test]
+        public void Turn_FollowsTheOffsets(){
+            int2[] front ={ new(0, 1), new(1, 0), new(0, -1), new(-1, 0) };
+            for (int o = 0; o < TemplateShape.Orientations; o++){
+                for (int f = 0; f < 4; f++){
+                    byte turned = PlantTemplatePalette.Turn(VoxelFacing.Horizontal, VoxelOrientation.Make(f, false), o);
+                    Assert.AreEqual(TemplateShape.Orient(front[f], o), front[turned & VoxelOrientation.FacingMask], $"front {f}, orientation {o}");
+                    byte back = PlantTemplatePalette.Turn(VoxelFacing.Horizontal, turned, PlantTemplatePalette.Inverse(o));
+                    Assert.AreEqual(f, back & VoxelOrientation.FacingMask, "the turn is undone");
+                }
+
+                byte x = PlantTemplatePalette.Turn(VoxelFacing.Axis, VoxelOrientation.AxisX, o);
+                Assert.AreEqual((o & 1) != 0 ? VoxelOrientation.AxisZ : VoxelOrientation.AxisX, x, $"a lying log, orientation {o}");
+                Assert.AreEqual(VoxelOrientation.AxisY, PlantTemplatePalette.Turn(VoxelFacing.Axis, VoxelOrientation.AxisY, o), "an upright log stays");
+                Assert.AreEqual(VoxelOrientation.FrontPosY, PlantTemplatePalette.Turn(VoxelFacing.Full, VoxelOrientation.FrontPosY, o), "up stays");
+            }
+
+            Assert.IsTrue(PlantTemplatePalette.TryOrientation(VoxelFacing.Axis, "x", out byte axis) && axis == VoxelOrientation.AxisX);
+            Assert.IsTrue(PlantTemplatePalette.TryOrientation(VoxelFacing.Horizontal, "-z", out byte front2) && front2 == VoxelOrientation.FrontNegZ);
+            Assert.IsFalse(PlantTemplatePalette.TryOrientation(VoxelFacing.None, "x", out _), "a voxel without orientations cannot turn");
+            Assert.IsFalse(PlantTemplatePalette.TryOrientation(VoxelFacing.Horizontal, "+y", out _), "a horizontal voxel cannot face up");
+        }
+
+        // ── validator ────────────────────────────────────────────────────────
+
+        private static Voxel Fake(string name, VoxelFacing facing){
+            Voxel v = ScriptableObject.CreateInstance<Voxel>();
+            v.name = name;
+            v.facing = facing;
+            return v;
+        }
+
+        [Test]
+        public void Validator_AcceptsTheOakAndRefusesBadSets(){
+            Voxel log = Fake("LogOak", VoxelFacing.Axis), leaves = Fake("Leaves", VoxelFacing.None);
+            Voxel Resolve(string n) => n == "std:LogOak" ? log : n == "std:Leaves" ? leaves : null;
+            List<string> errors = new();
+            PlantTemplateValidator.Validate(OakSet(), new[]{ Oak() }, Resolve, errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+
+            PlantTemplate wide = PlantTemplate.Create("Wide", 10, 1, 1, 0, 0, 0);
+            wide.Palette.Add("std:Leaves");
+            wide.Cells[wide.Index(9, 0, 0)] = 1;
+            PlantTemplate high = PlantTemplate.Create("High", 1, 40, 1, 0, 0, 0);
+            high.Palette.Add("std:LogOak");
+            high.BandFrom = 1;
+            high.BandTo = 2;
+            PlantTemplate unknown = PlantTemplate.Create("Unknown", 1, 1, 1, 0, 0, 0);
+            unknown.Palette.Add("std:NoSuchVoxel");
+            PlantTemplate turned = PlantTemplate.Create("Turned", 1, 1, 1, 0, 0, 0);
+            turned.Palette.Add("std:Leaves#x");
+            PlantTemplateSet set = OakSet();
+            set.Spacing = 6;
+            errors.Clear();
+            PlantTemplateValidator.Validate(set, new[]{ wide, high, unknown, turned }, Resolve, errors);
+            string all = string.Join("\n", errors);
+            StringAssert.Contains("spacing 6", all);
+            StringAssert.Contains("Wide: a voxel lies 9 blocks", all);
+            StringAssert.Contains("High: 42 layers high", all);
+            StringAssert.Contains("std:NoSuchVoxel", all);
+            StringAssert.Contains("cannot be turned or mirrored", all);
+        }
+
+        // ── flattening and the Burst shape ───────────────────────────────────
+
+        /// <summary>Local ids: every voxel by first use from 1; a turned variant is 1000 + 16 · id + orientation.</summary>
+        private sealed class Ids{
+            private readonly Dictionary<Voxel, ushort> _ids = new();
+            public ushort Id(Voxel v) => _ids.TryGetValue(v, out ushort id) ? id : _ids[v] = (ushort)(_ids.Count + 1);
+            public static ushort VariantOf(ushort id, byte o) => (ushort)(1000 + 16 * id + o);
+        }
+
+        private static PlantTemplateConfig Flatten(PlantTemplateSet set, Ids ids, out TemplateSetDef def, params PlantTemplate[] templates){
+            PlantTemplateBuilder builder = new(ids.Id, Ids.VariantOf, new Dictionary<ushort, byte>());
+            int index = builder.Add(set, templates);
+            def = builder.Sets[index];
+            return builder.ToConfig(Allocator.Temp);
+        }
+
+        private static List<FloraVoxel> Build(int wx, int wz, TemplatePick pick, in TemplateSetDef set, in PlantTemplateConfig cfg){
+            NativeList<FloraVoxel> list = new(256, Allocator.Temp);
+            TemplateShape.Build(wx, wz, 7u, pick, set, cfg, ref list);
+            List<FloraVoxel> r = new();
+            foreach (FloraVoxel v in list) r.Add(v);
+            list.Dispose();
+            return r;
+        }
+
+        [Test]
+        public void Builder_ReachIncludesBumpsWithinTheExtent(){
+            Ids ids = new();
+            PlantTemplateSet set = OakSet();
+            PlantTemplateConfig cfg = Flatten(set, ids, out TemplateSetDef def, Oak());
+            Assert.AreEqual(3, def.Reach, "the crown reaches 2, its bumps 3");
+            Assert.AreEqual(1, cfg.Templates[0].TrunkCount);
+            Assert.AreEqual(1, cfg.Templates[0].ContactCount, "the trunk is the only ground contact");
+            Assert.AreEqual(7, cfg.Templates[0].Top, "the top leaf lies at 6, the bump cell above it at 7");
+            cfg.Dispose();
+
+            set.BumpChance = 0f;
+            cfg = Flatten(set, ids, out def, Oak());
+            Assert.AreEqual(2, def.Reach, "without bumps the crown's reach");
+            cfg.Dispose();
+
+            PlantTemplate wide = PlantTemplate.Create("Wide", 17, 1, 1, 8, 0, 0);
+            wide.Palette.Add("std:Leaves");
+            wide.Cells[wide.Index(16, 0, 0)] = 1;
+            set.BumpChance = 1f;
+            cfg = Flatten(set, ids, out def, wide);
+            Assert.AreEqual(PlantTemplate.MaxExtent, def.Reach, "bumps beyond the extent are left out");
+            cfg.Dispose();
+        }
+
+        [Test]
+        public void Build_IsDeterministicAndTurnsWithTheOrientation(){
+            Ids ids = new();
+            PlantTemplateSet set = OakSet();
+            PlantTemplateConfig cfg = Flatten(set, ids, out TemplateSetDef def, Oak());
+            TemplatePick pick = TemplateShape.Pick(120, -45, 7u, def, cfg);
+            CollectionAssert.AreEqual(Build(120, -45, pick, def, cfg), Build(120, -45, pick, def, cfg), "the same anchor builds the same plant");
+            Assert.AreEqual(pick, TemplateShape.Pick(120, -45, 7u, def, cfg));
+
+            TemplateSetDef plain = def;
+            plain.Hole = plain.Bump = plain.Hang = 0f;
+            ushort log = ids.Id(PlantTemplateLibrary.Voxel("std:LogOak"));
+            List<FloraVoxel> upright = Build(0, 0, new TemplatePick{ Orientation = 0 }, plain, cfg);
+            Assert.AreEqual(Oak().Cells.Count(c => c != 0), upright.Count, "no noise: every voxel once");
+            HashSet<int3> seen = new();
+            for (int o = 0; o < TemplateShape.Orientations; o++){
+                List<FloraVoxel> turned = Build(0, 0, new TemplatePick{ Orientation = o }, plain, cfg);
+                Dictionary<int3, ushort> at = turned.ToDictionary(v => v.Offset, v => v.Voxel);
+                foreach (FloraVoxel v in upright){
+                    int2 xz = TemplateShape.Orient(v.Offset.xz, o);
+                    Assert.IsTrue(at.TryGetValue(new int3(xz.x, v.Offset.y, xz.y), out ushort id), $"orientation {o}: voxel {v.Offset} moved");
+                    if (v.Voxel == Ids.VariantOf(log, VoxelOrientation.AxisX))
+                        Assert.AreEqual(Ids.VariantOf(log, (o & 1) != 0 ? VoxelOrientation.AxisZ : VoxelOrientation.AxisX), id, "the branch log turns");
+                    else Assert.AreEqual(v.Voxel, id);
+                }
+
+                seen.Add(turned.First(v => v.Voxel != log && v.Offset.y == 3 && math.abs(v.Offset.x) + math.abs(v.Offset.z) == 1 &&
+                                         v.Voxel >= 1000).Offset);
+            }
+
+            Assert.AreEqual(4, seen.Count, "the branch points four ways");
+            cfg.Dispose();
+        }
+
+        [Test]
+        public void Build_NoiseFollowsItsChances(){
+            Ids ids = new();
+            PlantTemplateConfig cfg = Flatten(OakSet(), ids, out TemplateSetDef def, Oak());
+            ushort leaves = ids.Id(PlantTemplateLibrary.Voxel("std:Leaves"));
+            TemplateSetDef holes = def;
+            holes.Hole = 1f;
+            holes.Bump = holes.Hang = 0f;
+            int leafCount = Oak().Cells.Count(c => c == 2);
+            int outer = 0;
+            for (int i = 0; i < cfg.Templates[0].VoxelCount; i++) outer += cfg.Voxels[i].Outer;
+            Assert.Greater(outer, 0);
+            Assert.Less(outer, leafCount, "the crown has inner leaves");
+            Assert.AreEqual(leafCount - outer, Build(0, 0, default, holes, cfg).Count(v => v.Voxel == leaves), "every outer leaf is a hole");
+
+            TemplateSetDef extra = def;
+            extra.Hole = 0f;
+            extra.Bump = extra.Hang = 1f;
+            Assert.AreEqual(leafCount + cfg.Templates[0].NoiseCount, Build(0, 0, default, extra, cfg).Count(v => v.Voxel == leaves),
+                "every bump and hang cell gets a leaf");
+
+            // Over many anchors the holes come near their chance.
+            int kept = 0, total = 0;
+            for (int a = 0; a < 200; a++){
+                kept += Build(a * 31, a * 17, default, new TemplateSetDef{ Hole = def.Hole }, cfg).Count(v => v.Voxel == leaves);
+                total += leafCount;
+            }
+
+            float holeShare = 1f - (float)kept / total;
+            Assert.AreEqual(def.Hole * outer / leafCount, holeShare, .03f, "holes come with their chance among the outer leaves");
+            cfg.Dispose();
+        }
+
+        [Test]
+        public void Build_TrunkBandGrowsAndShrinks(){
+            Ids ids = new();
+            PlantTemplateConfig cfg = Flatten(OakSet(), ids, out TemplateSetDef def, Oak());
+            ushort log = ids.Id(PlantTemplateLibrary.Voxel("std:LogOak"));
+            TemplateSetDef plain = def;
+            plain.Hole = plain.Bump = plain.Hang = 0f;
+            foreach ((int band, int logs, int top) in new[]{ (0, 5, 6), (2, 7, 8), (-1, 4, 5) }){
+                List<FloraVoxel> v = Build(0, 0, new TemplatePick{ Band = band }, plain, cfg);
+                Assert.AreEqual(logs, v.Count(x => x.Voxel == log && x.Offset.x == 0 && x.Offset.z == 0), $"band {band}: logs in the trunk");
+                Assert.AreEqual(top, v.Max(x => x.Offset.y), $"band {band}: the top");
+                Assert.AreEqual(v.Count, v.Select(x => x.Offset).Distinct().Count(), $"band {band}: no cell twice");
+                Assert.AreEqual(top + 1, TemplateShape.TopOffset(new TemplatePick{ Band = band }, cfg), $"band {band}: the top offset holds the bump above");
+            }
+
+            for (int a = 0; a < 64; a++){
+                TemplatePick pick = TemplateShape.Pick(a * 13, a * 7, 7u, def, cfg);
+                Assert.That(pick.Band, Is.InRange(-1, 2), "the band stays in the set's range");
+                Assert.That(pick.Orientation, Is.InRange(0, 7));
+            }
+
+            cfg.Dispose();
+        }
+
+        /// <summary>Every set file of the packages loads and passes the validator.</summary>
+        [Test]
+        public void PackageTemplateSets_Validate(){
+            PlantTemplateLibrary.Clear();
+            List<TextAsset> sets = PlantTemplateLibrary.SetFiles();
+            Assert.IsNotEmpty(sets, "the standard package has template sets");
+            foreach (TextAsset file in sets){
+                List<PlantTemplate> templates = new();
+                List<string> errors = new();
+                PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
+                if (set != null) PlantTemplateValidator.Validate(set, templates, PlantTemplateLibrary.Voxel, errors);
+                Assert.IsEmpty(errors, $"{file.name}:\n" + string.Join("\n", errors));
+            }
+        }
+
+        // ── candidates ───────────────────────────────────────────────────────
+
+        [Test]
+        public void TrimBareBranches_KeepsLeaningTrunksAndLeafyBranches(){
+            Dictionary<int3, FloraVoxel> v = new();
+            void Put(int x, int y, int z, byte cls) => v[new int3(x, y, z)] = new FloraVoxel{ Offset = new int3(x, y, z), Voxel = 1, Class = cls };
+            for (int y = 0; y < 6; y++) Put(y / 2, y, 0, FloraVoxelClass.Solid); // a leaning trunk
+            Put(3, 6, 0, FloraVoxelClass.Leaves);
+            Put(3, 3, 0, FloraVoxelClass.Solid); // a bare stub of two logs
+            Put(4, 3, 0, FloraVoxelClass.Solid);
+            TemplateCandidates.TrimBareBranches(v, new HashSet<int2>{ int2.zero });
+            Assert.IsFalse(v.ContainsKey(new int3(4, 3, 0)), "the stub's end goes");
+            Assert.IsFalse(v.ContainsKey(new int3(3, 3, 0)), "then the rest of the stub");
+            Assert.AreEqual(7, v.Count, "the leaning trunk and its leaf stay");
+        }
+    }
+}
