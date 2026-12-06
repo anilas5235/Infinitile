@@ -20,7 +20,11 @@
       "weight": 0.35
     },
     {
-      "file": "Oak_FancyA",
+      "file": "Oak_FancyB",
+      "weight": 0.35
+    },
+    {
+      "file": "Oak_FancyC",
       "weight": 0.35
     }
   ],

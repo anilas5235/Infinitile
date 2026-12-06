@@ -2,20 +2,13 @@
   "formatVersion": 1,
   "kind": "template",
   "name": "Birch_v0c0",
-  "size": [5, 8, 5],
+  "size": [5, 7, 5],
   "anchor": [2, 2],
   "ground": 0,
   "band": [1, 1],
   "trunk": [[0, 0]],
   "palette": ["std:LogBirch", "std:LeavesBirch"],
   "layers": [
-    [
-      ".....",
-      ".....",
-      "..0..",
-      ".....",
-      "....."
-    ],
     [
       ".....",
       ".....",
