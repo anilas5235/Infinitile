@@ -221,8 +221,8 @@ namespace Engine.Tests.EditMode{
         public void GpuVoxelDefs_CarryTheBaseVoxel(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             GraphicsBuffer buffer = registry.VoxelRenderDefBuffer;
-            Assert.AreEqual(100, buffer.stride, "GPUVoxelDef stride");
-            const int words = 25, baseIdWord = 24;
+            Assert.AreEqual(104, buffer.stride, "GPUVoxelDef stride");
+            const int words = 26, baseIdWord = 24;
             uint[] data = new uint[buffer.count * words];
             buffer.GetData(data);
             Assert.Greater(buffer.count, registry.BaseCount, "the package has turned variants");
@@ -231,10 +231,78 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The always-drawn quads of a random-offset plant shift sideways by up to <see cref="PlantOffsetMax" />
+        ///     along x and z, and with <see cref="VoxelRandomOffset.SidewaysAndDown" /> down by up to
+        ///     <see cref="PlantOffsetDownMax" />: the same for every block of one column, different between columns. A
+        ///     voxel without an offset stays on the block grid.
+        /// </summary>
+        [TestCase(VoxelRandomOffset.Sideways)]
+        [TestCase(VoxelRandomOffset.SidewaysAndDown)]
+        public void BuildPoints_RandomOffsetShiftsPlants(VoxelRandomOffset mode){
+            NativeArray<Voxel.VoxelDef> defs = _importer.VoxelRegistry.GetVoxelGenData().VoxelRenderDefs;
+            ushort[] plants = Ids(defs, d => d.RandomOffset == mode);
+            ushort[] steady = Ids(defs, d => d.RandomOffset == VoxelRandomOffset.None &&
+                                             d.MeshLayer == MeshLayer.Foliage && d.Always.y > 0);
+            Assert.IsNotEmpty(plants, $"a voxel with the offset {mode}");
+            Assert.IsNotEmpty(steady, "an always-drawn foliage voxel without one");
+            ushort plant = plants[0];
+            Assert.Greater(defs[plant].Always.y, 0u, "the plant has always-drawn quads");
+            bool down = mode == VoxelRandomOffset.SidewaysAndDown;
+
+            // An 8 × 8 field, and a second plant block on top of column (0, 0)
+            List<(int, int, int, ushort)> field = new(){ (0, 1, 0, plant) };
+            for (int x = 0; x < 8; x++)
+            for (int z = 0; z < 8; z++)
+                field.Add((x, 0, z, plant));
+            RawPoint[] points = BuildBlocks((int)defs[plant].MeshLayer, field.ToArray());
+            Assert.AreEqual(65 * (int)defs[plant].Always.y, points.Length, "always-drawn quads of every plant block");
+
+            HashSet<int2> shifts = new();
+            HashSet<int> drops = new();
+            foreach (IGrouping<int2, RawPoint> column in points.GroupBy(p => new int2(Round(p.X), Round(p.Z)))){
+                RawPoint first = column.First();
+                float dx = first.X - column.Key.x, dz = first.Z - column.Key.y;
+                // The block's own y is the next integer at or above the point's y (the drop is under one block)
+                float dy = first.Y - math.ceil(first.Y);
+                Assert.LessOrEqual(math.abs(dx), PlantOffsetMax + 1e-4f, $"x shift of column {column.Key}");
+                Assert.LessOrEqual(math.abs(dz), PlantOffsetMax + 1e-4f, $"z shift of column {column.Key}");
+                Assert.IsTrue(column.All(p => p.X == first.X && p.Z == first.Z), $"one shift in column {column.Key}");
+                Assert.IsTrue(column.All(p => math.abs(p.Y - math.ceil(p.Y) - dy) < 1e-4f),
+                    $"one drop in column {column.Key}");
+                if (down) Assert.LessOrEqual(-dy, PlantOffsetDownMax + 1e-4f, $"drop of column {column.Key}");
+                else Assert.AreEqual(0f, dy, $"no drop in column {column.Key}");
+                shifts.Add(new int2(Round(dx * 1000f), Round(dz * 1000f)));
+                drops.Add(Round(dy * 1000f));
+            }
+
+            Assert.AreEqual(64, points.Select(p => new int2(Round(p.X), Round(p.Z))).Distinct().Count(), "64 columns");
+            Assert.Greater(shifts.Count, 32, "the columns' shifts differ");
+            if (down) Assert.Greater(drops.Count, 8, "the columns' drops differ");
+
+            ushort other = steady[0];
+            RawPoint[] still = BuildBlocks((int)defs[other].MeshLayer, (0, 0, 0, other), (3, 0, 5, other));
+            Assert.IsNotEmpty(still);
+            Assert.IsTrue(still.All(p => p.X == math.round(p.X) && p.Y == math.round(p.Y) && p.Z == math.round(p.Z)),
+                "a voxel without an offset stays on the grid");
+        }
+
+        private static int Round(float value){
+            return (int)math.round(value);
+        }
+
+        /// <summary>
         ///     The transparent points of partition 3 of an air world holding only <paramref name="blocks" />, given
         ///     relative to a position inside the main chunk.
         /// </summary>
         private RawPoint[] BuildBlocks(params (int x, int y, int z, ushort id)[] blocks){
+            return BuildBlocks((int)MeshLayer.Transparent, blocks);
+        }
+
+        /// <summary>
+        ///     The points of mesh layer <paramref name="layer" /> (0 solid, 1 transparent, 2 foliage) of partition 3 of
+        ///     an air world holding only <paramref name="blocks" />, given relative to a position inside the main chunk.
+        /// </summary>
+        private RawPoint[] BuildBlocks(int layer, params (int x, int y, int z, ushort id)[] blocks){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
                 "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
@@ -271,8 +339,9 @@ namespace Engine.Tests.EditMode{
                 AsyncGPUReadback.WaitAllRequests();
                 Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
 
-                RawPoint[] points = new RawPoint[counts[1]];
-                if (counts[1] > 0) handler.TransparentPointsOut.GetData(points, 0, 0, counts[1]);
+                GraphicsBuffer[] outputs = { handler.SolidPointsOut, handler.TransparentPointsOut, handler.FoliagePointsOut };
+                RawPoint[] points = new RawPoint[counts[layer]];
+                if (counts[layer] > 0) outputs[layer].GetData(points, 0, 0, counts[layer]);
                 return points;
             }
             finally{
@@ -357,8 +426,14 @@ namespace Engine.Tests.EditMode{
         private struct RawPoint : IComparable<RawPoint>{
             public uint A, B, C, D, E, F, G;
 
+            /// <summary>The point's world x (PointData.position.x).</summary>
+            public float X => math.asfloat(A);
+
             /// <summary>The voxel's y in the partition (PointData.position.y).</summary>
             public float Y => math.asfloat(B);
+
+            /// <summary>The point's world z (PointData.position.z).</summary>
+            public float Z => math.asfloat(C);
 
             /// <summary>packed.z bit 14 (VoxelCommon.hlsl).</summary>
             public bool Cutout => (F >> 14 & 1u) != 0;
