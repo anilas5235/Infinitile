@@ -20,7 +20,7 @@ MonoBehaviour:
   randomOffset: 2
   depthFadeDistance: -1
   surfaceAlpha: 1
-  biomeTint: 2
+  biomeTint: 1
   biomeTintMask: {fileID: 0}
   glow: 0
   lightAttenuation: 0
