@@ -23,12 +23,17 @@ from flora_shapes import CORAL_HSV
 N = 128
 K = 4                                     # supersampling
 DEAD_HSV = (30, .10, .84)                 # the dead (grey) twins, D1 warm grey
+# In-game review 1 (owner picks 2026-12-06): the living shade sits well below the coral block colour (about 0.7 x the
+# block), or the shade melts into the block and the plant reads white on it; the yellow lit side is warmer, or the
+# lettuce coral vanishes on sand. The dead twins keep K3 as picked.
+LIVING_DARK = .57
+LIT_SAT = {'yellow': .70}
 
 
-def colours(h, s, v):
+def colours(h, s, v, lit_sat=.42, dark_val=.74):
     """Lit and shaded tone of a family (pick K3): a pale lit side, a saturated darker shade."""
     def hsv(h_, s_, v_): return tuple(round(c * 255) for c in colorsys.hsv_to_rgb(h_ / 360, min(1, s_), min(1, v_))) + (255,)
-    return hsv(h, s * .42, v), hsv(h, s * 1.3, v * .74)
+    return hsv(h, s * lit_sat, v), hsv(h, s * 1.3, v * dark_val)
 
 
 # --- drawing -------------------------------------------------------------------------------------------------------
@@ -152,8 +157,8 @@ FAN_FINGERS = [
     ((119, 86), (121, 76), (119, 67))]
 
 
-def sea_fan(light, dark):
-    return shade_layers([capsule_field(tree(FAN_TRUNK, FAN_LIMBS, FAN_FINGERS, 1, 3.8, 7.0, 4.8))], light, dark)
+def sea_fan(light, dark):  # fingers 1 px thicker than the HD1 pick (review 1: they broke into hatching at 25+ blocks)
+    return shade_layers([capsule_field(tree(FAN_TRUNK, FAN_LIMBS, FAN_FINGERS, 1, 4.3, 7.0, 5.3))], light, dark)
 
 
 # --- pink: gorgonian bush (BR2, standing) -----------------------------------------------------------------------------
@@ -204,9 +209,11 @@ def plate_mask(cx, cy, R, waves, amp, phase, spread=(-100, 100), squash=1.0):
 
 def lettuce_coral(light, dark):
     """Four ruffled plates stacked from the foot, each in front of the one before; a dark rim band where a plate lies
-    over the one behind, so the layers read; curved growth ridges on the two back plates."""
+    over the one behind, so the layers read; curved growth ridges on the two back plates. The back plate spreads to
+    the full width at the foot and the foot band is lit (review 1): the four Fan quads cross at the block centre, so
+    empty lower corners left diagonal gaps there and a shaded foot a dark square."""
     from scipy.ndimage import binary_erosion
-    plates = [plate_mask(64, 128, 66, 7, .12, .4, (-64, 64), .92),
+    plates = [plate_mask(64, 128, 66, 7, .12, .4, (-90, 90), .92),
               plate_mask(56, 128, 50, 6, .14, 1.3, (-66, 44), .95),
               plate_mask(74, 128, 40, 5, .16, .2, (-30, 68), .95),
               plate_mask(62, 128, 26, 4, .18, .9, (-62, 62), 1.0)]
@@ -221,7 +228,11 @@ def lettuce_coral(light, dark):
             ridge = (np.abs(r - R0 * f) < .8) & plates[layer]
             for j in range(layer + 1, len(plates)): ridge &= ~plates[j]
             lines.append((ridge, dark))
+    lines.append((yy > 128 - FOOT, light))
     return shade_layers(plates, light, dark, lines)
+
+
+FOOT = 10                                 # lit foot band of the lettuce coral, px
 
 
 # --- blue: sea whips (BW1, standing) ----------------------------------------------------------------------------------
@@ -267,7 +278,7 @@ def draw():
     grey dead twins coral_branch_dead_<family> / coral_fan_dead_<family>: {name: RGBA}."""
     t = {}
     for fam, (standing, fan) in KINDS.items():
-        c = colours(*CORAL_HSV[fam]); t[f'coral_branch_{fam}'] = standing(*c); t[f'coral_fan_{fam}'] = fan(*c)
+        c = colours(*CORAL_HSV[fam], lit_sat=LIT_SAT.get(fam, .42), dark_val=LIVING_DARK); t[f'coral_branch_{fam}'] = standing(*c); t[f'coral_fan_{fam}'] = fan(*c)
     dead = colours(*DEAD_HSV)
     for fam, (standing, fan) in KINDS.items():
         t[f'coral_branch_dead_{fam}'] = standing(*dead); t[f'coral_fan_dead_{fam}'] = fan(*dead)
