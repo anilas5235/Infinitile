@@ -3,6 +3,7 @@ using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
 using static Engine.Scripts.Utils.VoxelConstants;
+using static Engine.Scripts.Utils.VoxelRenderConstants;
 using FrustumPlanes = Engine.Scripts.Render.FrustumPlanes;
 
 namespace Engine.Tests.EditMode{
@@ -193,9 +194,12 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void PageBounds_FromPartition_IsOnePartitionWide(){
+            // One partition, grown by the largest plant offset: along x and z on either side, down below it
             PageBounds bounds = PageBounds.FromPartition(new int3(-1, 2, 3));
-            Assert.AreEqual(new float3(PartitionSize), bounds.Max - bounds.Min);
-            Assert.AreEqual((float3)(new int3(-1, 2, 3) * PartitionSize), bounds.Min);
+            float3 low = new(PlantOffsetMax, PlantOffsetDownMax, PlantOffsetMax);
+            float3 high = new(PlantOffsetMax, 0f, PlantOffsetMax);
+            Assert.AreEqual(new float3(PartitionSize) + low + high, bounds.Max - bounds.Min);
+            Assert.AreEqual((float3)(new int3(-1, 2, 3) * PartitionSize) - low, bounds.Min);
         }
 
         #endregion

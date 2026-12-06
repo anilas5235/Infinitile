@@ -74,6 +74,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public bool alphaCutout;
 
         /// <summary>
+        ///     Shifts the voxel's always-drawn quads inside the block by a hash of the block's column (see
+        ///     <see cref="VoxelRandomOffset" />). The shift is stable across reloads and rebuilds, and the blocks of one
+        ///     column share it. For small plants, so a field of them does not stand on the block grid.
+        /// </summary>
+        [Tooltip("Shift the plant inside its block by a fixed random amount per column (small plants)")]
+        public VoxelRandomOffset randomOffset;
+
+        /// <summary>
         ///     Depth (blocks of scene behind the surface) over which a liquid's alpha rises from the surface alpha to
         ///     <see cref="VoxelLiquidSurface.depthAlpha" />, so deep liquid reads darker; zero or negative disables it.
         /// </summary>
@@ -361,6 +369,9 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             /// <summary>Drawn with a hard alpha edge in the cut-out pass (leaves); transparent layer only.</summary>
             public bool AlphaCutout;
 
+            /// <summary>How the always-drawn quads shift by a hash of the block's column (small plants).</summary>
+            public VoxelRandomOffset RandomOffset;
+
             /// <summary>A liquid (category Liquids): the surface of its top layer sits a little below the block's top.</summary>
             public bool Liquid;
 
@@ -395,6 +406,26 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
 
         /// <summary>The biome's leaf litter colour (DEC-206).</summary>
         Litter = 3
+    }
+
+    /// <summary>
+    ///     How a voxel's always-drawn quads shift inside the block by a hash of its column (<see cref="Voxel.randomOffset" />).
+    ///     The value is the <c>RandomOffset</c> word of the GPU voxel definition (PointBuilder.compute).
+    /// </summary>
+    public enum VoxelRandomOffset : byte{
+        /// <summary>The quads stay where the shape puts them.</summary>
+        None = 0,
+
+        /// <summary>
+        ///     Up to <see cref="Utils.VoxelRenderConstants.PlantOffsetMax" /> along x and along z (flowers, mushrooms).
+        /// </summary>
+        Sideways = 1,
+
+        /// <summary>
+        ///     Sideways, and also down by up to <see cref="Utils.VoxelRenderConstants.PlantOffsetDownMax" /> (short grass,
+        ///     ferns).
+        /// </summary>
+        SidewaysAndDown = 2
     }
 
     /// <summary>Value range of the voxel light properties.</summary>

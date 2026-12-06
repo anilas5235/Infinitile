@@ -16,6 +16,7 @@ MonoBehaviour:
   meshLayer: 2
   category: 2
   alwaysRenderAllFaces: 0
+  randomOffset: 1
   depthFadeDistance: -1
   glow: 0
   lightAttenuation: 0

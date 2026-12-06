@@ -17,6 +17,7 @@ MonoBehaviour:
   meshLayer: 2
   category: 4
   alwaysRenderAllFaces: 0
+  randomOffset: 1
   depthFadeDistance: -1
   surfaceAlpha: 1
   biomeTint: 2
