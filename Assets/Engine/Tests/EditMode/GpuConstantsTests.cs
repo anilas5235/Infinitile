@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Engine.Scripts.Render;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Extensions;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using NUnit.Framework;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
@@ -64,6 +65,24 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(m.Success, "LIQUID_SURFACE_DROP not found");
             Assert.AreEqual(LiquidSurfaceDrop, float.Parse(m.Groups[1].Value,
                 System.Globalization.CultureInfo.InvariantCulture), 1e-6f);
+        }
+
+        [Test]
+        public void PlantOffsets_MatchTheShader(){
+            // The point builder shifts random-offset plants by up to these; the page bounds grow by the C# values
+            string shader = File.ReadAllText("Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
+            foreach ((string name, float value) in new[]{
+                         ("PLANT_OFFSET_MAX", PlantOffsetMax), ("PLANT_OFFSET_DOWN_MAX", PlantOffsetDownMax)
+                     }){
+                Match m = Regex.Match(shader, $@"static const float {name} = ([\d.]+)f;");
+                Assert.IsTrue(m.Success, $"{name} not found");
+                Assert.AreEqual(value, float.Parse(m.Groups[1].Value,
+                    System.Globalization.CultureInfo.InvariantCulture), 1e-6f, name);
+            }
+
+            Match mode = Regex.Match(shader, @"#define RANDOM_OFFSET_SIDEWAYS_AND_DOWN (\d+)u");
+            Assert.IsTrue(mode.Success, "RANDOM_OFFSET_SIDEWAYS_AND_DOWN not found");
+            Assert.AreEqual((int)VoxelRandomOffset.SidewaysAndDown, int.Parse(mode.Groups[1].Value));
         }
 
         [Test]

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Engine.Scripts.Utils;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
 
@@ -20,11 +21,15 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Bounds of every point a partition can produce: the points are built in world space from the partition
-        ///     origin, and a quad corner reaches at most one voxel past the partition's last voxel.
+        ///     origin, a quad corner reaches at most one voxel past the partition's last voxel, and a plant with a
+        ///     random offset reaches up to <see cref="VoxelRenderConstants.PlantOffsetMax" /> further along x and z and
+        ///     up to <see cref="VoxelRenderConstants.PlantOffsetDownMax" /> lower.
         /// </summary>
         public static PageBounds FromPartition(int3 partitionPos){
             float3 min = PartitionToWorldPos(partitionPos);
-            return new PageBounds(min, min + (float3)PartitionSize);
+            const float side = VoxelRenderConstants.PlantOffsetMax;
+            return new PageBounds(min - new float3(side, VoxelRenderConstants.PlantOffsetDownMax, side),
+                min + (float3)PartitionSize + new float3(side, 0f, side));
         }
 
         /// <summary>

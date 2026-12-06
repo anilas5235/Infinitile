@@ -1142,3 +1142,33 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   0.13 ms longer standing (3.11 → 3.24 ms on average). The tint upload (`Voxel.GpuUpload.BiomeTint`, under the GPU
   build dispatch, outside the scheduler budget) is about five times the water-only upload: in the 80 u/s flight
   0.080 ms per frame on average, p95 0.46 ms, max 1.9 ms (master 0.016 / 0.10 / 0.47 ms).
+
+# Version 1.14 (Random Plant Offset)
+
+## Description
+
+A field of small plants stood on the block grid: every tuft in the middle of its block, in straight rows. The owner
+agreed (2026-12-06) to shift small plants inside their block by a fixed random amount per block column, as Minecraft
+does with short grass, flowers and ferns. The tiles stay as they are; only where the point sits changes.
+
+- **Voxel field** `Voxel.randomOffset` (`VoxelRandomOffset`: `None`, `Sideways`, `SidewaysAndDown`), copied into
+  `VoxelDef.RandomOffset` and the GPU definition (`GPUVoxelDef.RandomOffset`, the last word; the struct grows from
+  100 to 104 bytes).
+- **Point build** (`PointBuilder.compute`, `plant_offset`). For a voxel with an offset, the points of its always-drawn
+  quads (the Cross shape) move by a hash of the world column (x, z): 16 steps per axis from −0.25 to +0.25 blocks
+  along x and z (`PLANT_OFFSET_MAX`, `VoxelRenderConstants.PlantOffsetMax`), and for `SidewaysAndDown` 16 steps
+  from 0 down to −0.2 blocks (`PLANT_OFFSET_DOWN_MAX`, `PlantOffsetDownMax`). The hash has no y, so every block of a
+  column shares the shift and stacked plant blocks stay on top of each other. Face quads, light and AO are
+  unchanged (the light is still the voxel's own). The shift is part of the point position, so it is the same after a
+  reload or a rebuild and costs nothing in the vertex shader.
+- **Which voxels** (owner's picks, 2026-12-06): `SidewaysAndDown` on GrassF, GrassFDry, GrassFSwamp, GrassFDead and
+  Fern; `Sideways` on the four Flowers, the three Mushrooms, DeadBush, GrassFTall, Rock and RockMossy. Wheat, Reeds,
+  the torch and every block shape keep none.
+- **Page bounds.** `PageBounds.FromPartition` grows by 0.25 along x and z on both sides and by 0.2 below, so a shifted
+  plant on a partition's edge is never culled with its page.
+- **Tests.** `PointBuildTests.BuildPoints_RandomOffsetShiftsPlants` (both modes: an 8 × 8 field and a stacked block,
+  shifts within the limits, one shift per column, different shifts between columns, the drop only for
+  `SidewaysAndDown`, a voxel without an offset on the grid), `GpuConstantsTests.PlantOffsets_MatchTheShader`,
+  `RenderDataTests.GpuVoxelDef_Is104Bytes`, `GpuVoxelDefs_CarryTheBaseVoxel` (stride 104), the page bounds in
+  `FrustumCullingTests` and `RenderDataTests`. The recorded surface case of `BuildPoints_MatchesRecordedPoints`
+  (partition 3, which holds every voxel type) was re-recorded, because its plant points now carry the shift.

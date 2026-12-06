@@ -25,6 +25,7 @@ struct VoxelDef
     uint AlphaCutout; // drawn with a hard alpha edge in the cut-out pass (leaves)
     uint Liquid; // its top layer sits LIQUID_SURFACE_DROP lower
     uint BaseId; // the base voxel: turned variants of one block count as the same block
+    uint RandomOffset; // VoxelRandomOffset: 0 none, 1 sideways, 2 sideways and down, by a hash of the column
 };
 
 struct VoxelQuad
@@ -309,17 +310,41 @@ uint inner_light(int3 in_chunk_pos, uint own_cell)
     return pack_light(brightest);
 }
 
+// Largest shift of a RandomOffset voxel, in blocks: sideways along x and along z, and down for
+// SidewaysAndDown (VoxelRenderConstants.PlantOffsetMax, PlantOffsetDownMax; the page bounds grow by them).
+static const float PLANT_OFFSET_MAX = 0.25f;
+static const float PLANT_OFFSET_DOWN_MAX = 0.2f;
+#define RANDOM_OFFSET_SIDEWAYS_AND_DOWN 2u
+
+// Shift of a RandomOffset voxel in world column (x, z), in 16 steps per axis from a hash of the column, so the blocks
+// of one column (a two-block plant) share it: x and z from -PLANT_OFFSET_MAX to +PLANT_OFFSET_MAX, y from 0 down to
+// -PLANT_OFFSET_DOWN_MAX for SidewaysAndDown.
+float3 plant_offset(int world_x, int world_z, uint mode)
+{
+    uint h = (uint)world_x * 0x8DA6B343u ^ (uint)world_z * 0xCB1AB31Fu;
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    h *= 0x846CA68Bu;
+    h ^= h >> 16;
+    float3 steps = float3(h & 15u, (h >> 4) & 15u, (h >> 8) & 15u) / 15.0f;
+    float2 side = (steps.xy * 2.0f - 1.0f) * PLANT_OFFSET_MAX;
+    float down = mode == RANDOM_OFFSET_SIDEWAYS_AND_DOWN ? -steps.z * PLANT_OFFSET_DOWN_MAX : 0.0f;
+    return float3(side.x, down, side.y);
+}
+
 // inner_light_value: light of quads inside the voxel, or NO_INNER_LIGHT for face quads (smooth light)
 // liquid_top: the voxel is the top layer of a liquid (is_liquid_top)
+// offset: added to the point position (plant_offset for the always-drawn quads of a RandomOffset voxel, else 0)
 void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uint2 quadRange, uint inner_light_value,
-               bool liquid_top)
+               bool liquid_top, float3 offset)
 {
     for (uint i = 0u; i < quadRange.y; i++)
     {
         uint quad_tex_pair = get_quad_tex_pair(quadRange.x + i);
         // Generate point in world voxel space.
         PointData p;
-        p.position = (float3)in_chunk_pos + float3(partitionPos.x, 0, partitionPos.z);
+        p.position = (float3)in_chunk_pos + float3(partitionPos.x, 0, partitionPos.z) + offset;
 
         uint4 packed = uint4(quad_tex_pair, 0, 0, 0);
 
@@ -386,8 +411,13 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
     bool liquid_top = is_liquid_top(myDef, in_chunk_pos);
 
     if (myDef.ShapeQuadIndicesAlwaysRender.y > 0)
+    {
+        float3 offset = myDef.RandomOffset != 0u
+            ? plant_offset(in_chunk_pos.x + (int)partitionWS.x, in_chunk_pos.z + (int)partitionWS.z, myDef.RandomOffset)
+            : 0;
         add_quads(in_chunk_pos, partitionWS, myDef, myDef.ShapeQuadIndicesAlwaysRender, inner_light(in_chunk_pos, cell),
-                  liquid_top);
+                  liquid_top, offset);
+    }
 
     // Check 6 neighbors for face exposure
     for (uint dir = 0; dir < 6; dir++)
@@ -399,7 +429,7 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
         if (!should_render_face(myDef, otherDef, dir)) continue;
 
         uint2 quadData = get_voxel_quad_indices(myDef, dir);
-        add_quads(in_chunk_pos, partitionWS, myDef, quadData, NO_INNER_LIGHT, liquid_top);
+        add_quads(in_chunk_pos, partitionWS, myDef, quadData, NO_INNER_LIGHT, liquid_top, 0);
     }
 }
 

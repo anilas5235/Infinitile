@@ -127,6 +127,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     math.clamp(so.lightEmission.z, 0, VoxelLightLimits.MaxLevel)),
                 HidesNeighbourFaces = IsFullCube(so.shape),
                 AlphaCutout = so.alphaCutout && so.meshLayer == MeshLayer.Transparent,
+                RandomOffset = so.randomOffset,
                 Liquid = so.category == VoxelCategory.Liquids,
                 Always = RegisterFaces(so, QuadDrawCondition.Always),
                 Right = RegisterFaces(so, QuadDrawCondition.Right),
@@ -614,6 +615,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             private uint AlphaCutout; // hard alpha edge, cut-out pass
             private uint Liquid; // the top layer's surface sits lower
             private uint BaseId; // the base voxel: turned variants of one block count as the same block
+            private uint RandomOffset; // VoxelRandomOffset: the always-drawn quads shift by a hash of the column
 
             public GPUVoxelDef(Voxel.VoxelDef def, byte lightAttenuation, ushort baseId){
                 MeshLayer = (uint)def.MeshLayer;
@@ -634,6 +636,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 AlphaCutout = def.AlphaCutout ? 1u : 0u;
                 Liquid = def.Liquid ? 1u : 0u;
                 BaseId = baseId;
+                RandomOffset = (uint)def.RandomOffset;
             }
         }
     }
