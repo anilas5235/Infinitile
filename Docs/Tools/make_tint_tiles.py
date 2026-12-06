@@ -70,8 +70,8 @@ def tiles(root):
     t = {}
     t['grass_top_tint'], _ = grey(load('grass_top'), ANY)  # Grass tops
     t['dirt_grass_tint'], t['dirt_grass_tint_overlay'] = grey(load('dirt_grass'), GREEN)  # Grass sides
-    # The grass-like plants are drawn grey from geometric shapes (flora_shapes.py): GrassF (grass4), GrassFTall in two
-    # voxels (grass3 below, grass_tall_top above), GrassFSwamp (grass1), Fern (grass2), GrassFDry (grass_tan), Reeds.
+    # The grass-like plants are drawn grey from geometric shapes (flora_shapes.py): GrassF (grass4), GrassFTall (grass3,
+    # one voxel on the tall cross), GrassFSwamp (grass1), Fern (grass2), GrassFDry (grass_tan), Reeds.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import flora_shapes
     for name, im in flora_shapes.draw().items():

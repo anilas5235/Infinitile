@@ -14,19 +14,38 @@ N = 128
 # --- drawing -------------------------------------------------------------------------------------------------------
 
 
-def sprite(shapes):
+def sprite(shapes, h=N):
     """[(kind, data, colour)], 'poly' points or 'ell' (cx, cy, rx, ry); 4x supersampled, box-filtered, 16 alpha steps.
-    A fully transparent colour cuts a hole into what is drawn before it."""
-    k = 4; im = Image.new('RGBA', (N * k, N * k), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    A fully transparent colour cuts a hole into what is drawn before it. h: the canvas height."""
+    k = 4; im = Image.new('RGBA', (N * k, h * k), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
     for kind, data, col in shapes:
         if kind == 'poly': d.polygon([(x * k, y * k) for x, y in data], fill=col)
         else:
             cx, cy, rx, ry = data; d.ellipse([(cx - rx) * k, (cy - ry) * k, (cx + rx) * k, (cy + ry) * k], fill=col)
-    out = im.convert('RGBa').resize((N, N), Image.BOX).convert('RGBA'); px = out.load()
-    for y in range(N):
+    out = im.convert('RGBa').resize((N, h), Image.BOX).convert('RGBA'); px = out.load()
+    for y in range(h):
         for x in range(N):
             r, g, b, a = px[x, y]
             px[x, y] = (r, g, b, min(255, round(a / 16) * 16) if a < 248 else 255) if a else (0, 0, 0, 0)
+    return out
+
+
+def sprite_tall(shapes):
+    """A plant on the tall cross (two blocks high, one voxel): drawn on a 128 x 256 canvas and squeezed to 128 x 128,
+    the quads stretch it back."""
+    return sprite(shapes, 2 * N).resize((N, N), Image.BOX)
+
+
+def shade_base(im, f0=.86, reach=.45):
+    """The plant a little darker towards the ground: RGB times f0 at the bottom row, easing to 1 at reach (a share of
+    the tile height from the bottom), so it grows out of shade like a clump of grass."""
+    out = im.copy(); px = out.load(); h = im.height
+    for y in range(h):
+        t = min(1.0, (h - 1 - y) / (reach * h)); f = f0 + (1 - f0) * t * t * (3 - 2 * t)
+        if f >= 1: continue
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if a: px[x, y] = (round(r * f), round(g * f), round(b * f), a)
     return out
 
 
@@ -134,6 +153,15 @@ def hex_ear(x, top, l, w, light, dark):
     return [('poly', p, dark), ('poly', clip_left(p, x), light)]
 
 
+def grain_ear(x, top, r, light, dark):
+    """An ear of six hexagon grains in three pairs (the lobed outline of the Kenney wheat); top = its top edge, r = the
+    grain radius."""
+    dx, dy = r * .95, r * 1.55; s = []
+    for i in range(3):
+        for sd in (-1, 1): s += gon(x + sd * dx, top + r + i * dy, r, 6, light, dark)
+    return s
+
+
 def mush(x, base, w, h, sw, shh, f, cap, spots=(), cone=False):
     """A mushroom: a two-tone stem, a trapezoid (or cone) cap with a lit, a mid and a shaded part, square spots."""
     c, cl, cd = cap; s = []
@@ -155,7 +183,7 @@ def mush(x, base, w, h, sw, shh, f, cap, spots=(), cone=False):
 
 
 # --- colours -------------------------------------------------------------------------------------------------------
-G = {'l': grey(212), 'm': grey(180), 'd': grey(146), 'b': grey(118)}  # tinted plants: the biome colours the grey
+G = {'l': grey(222), 'm': grey(210), 'd': grey(198), 'b': grey(188)}  # tinted plants, low contrast: the biome colours
 STEM, STEM_D = (46, 168, 88, 255), (32, 126, 66, 255)
 CAP, CAP_L, CAP_D = (228, 92, 44, 255), (246, 132, 76, 255), (180, 64, 30, 255)
 SPOT = (252, 234, 214, 255); WHITE_STEM, WHITE_STEM_D = (240, 230, 212, 255), (204, 192, 174, 255)
@@ -172,58 +200,65 @@ WH_L, WH_D = (248, 216, 124, 255), (190, 148, 58, 255)
 
 
 # --- plants --------------------------------------------------------------------------------------------------------
-def _grass():
+def _straps(spec, h, light, dark):
+    """Strap blades (x0, x1, x2, mid, top, w) on a canvas h high; mid and top are given for a 128 high canvas."""
+    s = []; B = h + 1; k = h / N
+    for x0, x1, x2, mid, top, w in spec: s += strap(x0, B, x1, B - (N - mid) * k, x2, B - (N - top) * k, w, light, dark)
+    return s
+
+
+_THIN_BACK = ((24, 20, 10, 84, 62, 10), (104, 108, 118, 80, 58, 10))
+_THIN_FRONT = ((44, 40, 30, 72, 34, 12), (66, 66, 70, 62, 20, 12), (88, 92, 102, 74, 40, 12), (58, 56, 48, 100, 78, 10))
+_THIN_OUTER = ((12, 6, -2, 104, 92, 9), (116, 122, 130, 104, 90, 9))  # fill the block width
+
+
+def _grass(): return shade_base(sprite(_straps(_THIN_BACK + _THIN_OUTER, N, G['d'], G['b']) + _straps(_THIN_FRONT, N, G['l'], G['m'])))
+
+
+def _tall_grass():  # one voxel on the tall cross
+    s = []; B = 2 * N + 1
+    for x0, x1, x2, mid, top, w in ((20, 16, 6, 130, 80, 12), (108, 112, 122, 120, 72, 12), (64, 60, 52, 120, 52, 12),
+                                   (14, 8, 0, 226, 200, 10), (114, 120, 128, 226, 196, 10), (30, 26, 16, 214, 178, 10),
+                                   (98, 102, 112, 214, 174, 10)):  # three tall back blades, four short ones round the base
+        s += strap(x0, B, x1, mid, x2, top, w, G['d'], G['b'])
+    for x0, x1, x2, mid, top, w in ((38, 34, 22, 110, 40, 14), (62, 64, 70, 90, 14, 14), (86, 90, 104, 104, 32, 14),
+                                   (50, 46, 36, 170, 118, 12), (78, 82, 92, 176, 128, 12)):
+        s += strap(x0, B, x1, mid, x2, top, w, G['l'], G['m'])
+    return shade_base(sprite_tall(s), reach=.3)
+
+
+def _swamp_grass():  # sedge straps arching outward, two rush stems with blunt dark tips
     s = []
-    for b in ((20, N + 1, 16, 84, 6, 60, 14), (104, N + 1, 110, 80, 122, 56, 14)): s += strap(*b, G['d'], G['b'])
-    for b in ((40, N + 1, 34, 70, 24, 34, 18), (66, N + 1, 66, 60, 70, 18, 18), (90, N + 1, 94, 74, 106, 40, 18),
-              (54, N + 1, 50, 100, 42, 76, 14), (78, N + 1, 82, 102, 90, 82, 14)):
-        s += strap(*b, G['l'], G['m'])
-    return sprite(s)
+    for x0, x1, x2, mid, top, w in ((52, 40, 14, 64, 74, 11), (76, 88, 116, 62, 72, 11)): s += strap(x0, N + 1, x1, mid, x2, top, w, G['d'], G['b'])
+    for x, top in ((50, 16), (80, 24)):
+        s += facet_bar(x, N + 1, x, top + 14, 5, G['m'], G['d'])
+        s += [('poly', [(x - 3, top), (x + 3, top), (x + 3, top + 16), (x - 3, top + 16)], grey(round(G['b'][0] * .8)))]
+    for x0, x1, x2, mid, top, w in ((60, 46, 24, 66, 54, 12), (68, 82, 104, 62, 50, 12), (64, 62, 70, 52, 28, 11), (40, 30, 10, 94, 100, 10),
+                                   (88, 98, 118, 94, 98, 10)):
+        s += strap(x0, N + 1, x1, mid, x2, top, w, G['l'], G['m'])
+    return shade_base(sprite(s))
 
 
-def _tall_grass():
-    """Two voxels high: drawn on a 128 x 256 canvas, returned as (top, bottom)."""
-    s = []; h2 = 2 * N
-    for b in ((18, h2 + 1, 14, 120, 4, 78, 16), (110, h2 + 1, 114, 110, 124, 70, 16), (62, h2 + 1, 58, 120, 48, 50, 16)):
-        s += strap(*b, G['d'], G['b'])
-    for b in ((34, h2 + 1, 30, 110, 16, 40, 20), (60, h2 + 1, 62, 90, 68, 14, 20), (86, h2 + 1, 90, 100, 104, 30, 20),
-              (46, h2 + 1, 42, 160, 30, 110, 16), (98, h2 + 1, 100, 150, 114, 120, 16), (72, h2 + 1, 76, 170, 84, 136, 14)):
-        s += strap(*b, G['l'], G['m'])
-    return sprite(s), sprite([(k, [(x, y - N) for x, y in d], c) for k, d, c in s])
-
-
-def _swamp_grass():  # sedge arching outward, two rush stems with dark tips
-    s = []
-    for x0, kink, tip, w in (((54, N + 1), (40, 58), (10, 72), 14), ((74, N + 1), (88, 56), (120, 70), 14)):
-        s += pblade([x0, kink, tip], w, G['d'], G['b'])
-    for x, top in ((50, 14), (80, 22)):
-        s += facet_bar(x, N + 1, x, top + 14, 5, G['m'], G['d']) + blade(x, top, 6, 0, G['b'], G['b'], top + 16)
-    for x0, kink, tip, w in (((60, N + 1), (46, 64), (22, 54), 16), ((68, N + 1), (82, 60), (106, 50), 16),
-                             ((64, N + 1), (62, 50), (70, 26), 14), ((40, N + 1), (30, 92), (8, 100), 12), ((88, N + 1), (98, 92), (120, 98), 12)):
-        s += pblade([x0, kink, tip], w, G['l'], G['m'])
-    return sprite(s)
-
-
-def _reeds():  # straight stems with dark cattail heads, long leaves
-    s = []
-    for x, top, w, lean in ((22, 44, 10, -12), (104, 40, 10, 12)): s += blade(x, top, w, lean, G['d'], G['b'])
-    for x, top in ((40, 10), (64, 4), (88, 16)):
+def _reeds():  # straight stems with dark cattail heads, strap leaves with short points
+    s = []; b = G['b'][0]
+    for x0, x1, x2, mid, top, w in ((24, 20, 12, 84, 46, 10), (104, 108, 116, 80, 42, 10)): s += strap(x0, N + 1, x1, mid, x2, top, w, G['d'], G['b'])
+    for x, top in ((40, 12), (64, 6), (88, 18)):
         s += facet_bar(x, N + 1, x, top + 34, 5, G['m'], G['d']) + facet_bar(x, top, x, top + 8, 2, G['b'], G['b'])
-        s += [('poly', [(x - 6, top + 8), (x, top + 8), (x, top + 34), (x - 6, top + 34)], grey(104)),
-              ('poly', [(x, top + 8), (x + 6, top + 8), (x + 6, top + 34), (x, top + 34)], grey(82))]
-    for x, top, w, lean in ((50, 30, 10, -10), (76, 40, 10, 12), (30, 64, 10, -8), (98, 70, 10, 8)): s += blade(x, top, w, lean, G['l'], G['m'])
-    return sprite(s)
+        s += [('poly', [(x - 6, top + 8), (x, top + 8), (x, top + 34), (x - 6, top + 34)], grey(round(b * .62))),
+              ('poly', [(x, top + 8), (x + 6, top + 8), (x + 6, top + 34), (x, top + 34)], grey(round(b * .5)))]
+    for x0, x1, x2, mid, top, w in ((52, 48, 40, 80, 32, 10), (76, 80, 88, 84, 42, 10), (32, 28, 20, 100, 66, 10), (96, 100, 108, 100, 70, 10)):
+        s += strap(x0, N + 1, x1, mid, x2, top, w, G['l'], G['m'])
+    return shade_base(sprite(s))
 
 
-def _dry_grass():  # strap blades and three seed stalks with small hexagon heads
+def _dry_grass():  # thin strap blades and three seed stalks with small hexagon heads
     s = []
-    for b in ((22, N + 1, 18, 100, 8, 74, 10), (106, N + 1, 110, 96, 120, 70, 10)): s += strap(*b, G['d'], G['b'])
+    for x0, x1, x2, mid, top, w in ((24, 20, 10, 100, 76, 9), (104, 108, 118, 96, 72, 9)): s += strap(x0, N + 1, x1, mid, x2, top, w, G['d'], G['b'])
     for x, top in ((40, 18), (72, 10), (98, 26)):
         s += stem([(x, N + 1), (x + 2, top + 40), (x, top + 18)], 3, G['m'], G['d']) + hex_ear(x, top, 22, 9, G['l'], G['m'])
-    for b in ((34, N + 1, 30, 92, 18, 56, 12), (58, N + 1, 58, 84, 62, 44, 12), (84, N + 1, 88, 90, 100, 54, 12),
-              (50, N + 1, 46, 108, 36, 90, 10), (90, N + 1, 94, 110, 106, 94, 10)):
-        s += strap(*b, G['l'], G['m'])
-    return sprite(s)
+    for x0, x1, x2, mid, top, w in ((36, 32, 20, 92, 58, 10), (58, 58, 62, 84, 46, 10), (84, 88, 100, 90, 56, 10), (52, 48, 38, 108, 90, 9)):
+        s += strap(x0, N + 1, x1, mid, x2, top, w, G['l'], G['m'])
+    return shade_base(sprite(s))
 
 
 def blunt(x, y, ang, l, w, light, dark):
@@ -244,13 +279,9 @@ def _fern():  # three fronds, blunt leaflets in pairs, smaller towards the tip
     return sprite(s)
 
 
-def _dead_grass():  # brown strap blades like the other grasses, two broken over
-    s = []
-    for b in ((22, N + 1, 18, 96, 8, 74, 12), (106, N + 1, 110, 92, 120, 70, 12)): s += strap(*b, sh(BROWN_D, .95), sh(BROWN_D, .75))
-    for b in ((40, N + 1, 36, 64, 18, 80, 16), (64, N + 1, 64, 58, 70, 34, 16), (88, N + 1, 92, 60, 112, 74, 16),
-              (52, N + 1, 48, 100, 38, 84, 12), (78, N + 1, 82, 98, 92, 78, 12)):
-        s += strap(*b, BROWN_L, BROWN)
-    return sprite(s)
+def _dead_grass():  # brown thin straps like the green grass, the same low contrast
+    c = lambda k: sh(BROWN_L, G[k][0] / 222)
+    return shade_base(sprite(_straps(_THIN_BACK, N, c('d'), c('b')) + _straps(_THIN_FRONT, N, c('l'), c('m'))))
 
 
 def _dead_bush():
@@ -278,11 +309,12 @@ def _rock_moss():  # the rock with a moss cap that ends in the zigzag lip of the
         ('poly', [(92, 104), (110, 98), (114, 108), (108, 104), (102, 110), (96, 106), (90, 112)], MOSS)])
 
 
-def _poppy():  # one tall bent stem, a big hexagon, a dark square centre, two low leaves
-    s = sleaf(64, 116, -1, 34, 10, STEM, STEM_D) + sleaf(65, 104, 1, 30, 10, STEM, STEM_D)
-    s += stem([(64, N + 1), (66, 80), (58, 34)], 5, STEM, STEM_D)
-    s += gon(58, 32, 23, 6, (238, 74, 58, 255), (190, 40, 36, 255), 0) + gon(58, 32, 9, 4, (70, 40, 46, 255), (40, 24, 30, 255), 0)
-    return sprite(s)
+def _leaf_pair(y, l, w): return sleaf(64, y, -1, l, w, STEM, STEM_D, .5) + sleaf(64, y, 1, l, w, STEM, STEM_D, .5)
+
+
+def _poppy():  # centred for the cross: a straight stem, a hexagon with a dark square centre, a pair of low leaves
+    s = _leaf_pair(118, 32, 10) + stem([(64, N + 1), (64, 36)], 5, STEM, STEM_D)
+    return sprite(s + gon(64, 34, 23, 6, (238, 74, 58, 255), (190, 40, 36, 255), 0) + gon(64, 34, 9, 4, (70, 40, 46, 255), (40, 24, 30, 255), 0))
 
 
 def _daisy():  # two thin stems, octagons with a yellow pentagon, a low rosette of short leaves
@@ -294,12 +326,9 @@ def _daisy():  # two thin stems, octagons with a yellow pentagon, a low rosette 
     return sprite(s)
 
 
-def _cornflower():  # a pentagon with a pale square centre, a smaller one on its own stem, two broad leaves
-    s = sleaf(62, 114, -1, 40, 16, STEM, STEM_D, .5) + sleaf(63, 104, 1, 36, 15, STEM, STEM_D, .5)
-    s += stem([(60, N + 1), (60, 80), (56, 46)], 5, STEM, STEM_D) + stem([(68, N + 1), (80, 100), (92, 74)], 5, STEM, STEM_D)
-    s += gon(94, 70, 12, 5, BLUE_L, BLUE_D, -70) + gon(94, 71, 4, 4, *BLUE_EYE, 0)
-    s += gon(56, 44, 20, 5, BLUE_L, BLUE_D) + gon(56, 46, 7, 4, *BLUE_EYE, 0)
-    return sprite(s)
+def _cornflower():  # centred for the cross: a straight stem, a pentagon with a pale square centre, two broad leaves
+    s = _leaf_pair(112, 38, 15) + stem([(64, N + 1), (64, 44)], 5, STEM, STEM_D)
+    return sprite(s + gon(64, 42, 21, 5, BLUE_L, BLUE_D) + gon(64, 44, 7, 4, *BLUE_EYE, 0))
 
 
 def _sunflower():  # thick straight stem, three alternating leaves, a big heptagon, a brown hexagon
@@ -309,53 +338,53 @@ def _sunflower():  # thick straight stem, three alternating leaves, a big heptag
     return sprite(s)
 
 
-_RED_SPOTS = ((-.22, .45, .07), (.12, .62, .06), (.26, .3, .05))
+_RED_SPOTS = ((-.24, .45, .07), (.0, .66, .065), (.24, .45, .07))
 
 
 def _mushrooms():
     red = (CAP, CAP_L, CAP_D)
     brown = ((150, 100, 60, 255), (186, 134, 86, 255), (110, 72, 42, 255))
     tan = ((214, 190, 150, 255), (238, 218, 180, 255), (174, 150, 112, 255))
-    return {'mushroom_red': sprite(mush(36, N, 40, 22, 12, 30, .82, red, _RED_SPOTS) + mush(74, N, 72, 34, 20, 48, 1.0, red, _RED_SPOTS)),
-            'mushroom_brown': sprite(mush(30, N, 46, 12, 10, 20, .82, brown) + mush(76, N, 86, 18, 18, 34, 1.0, brown)),
+    return {'mushroom_red': sprite(mush(64, N, 84, 40, 22, 54, 1.0, red, _RED_SPOTS)),  # single and centred for the cross
+            'mushroom_brown': sprite(mush(64, N, 100, 20, 20, 40, 1.0, brown)),
             'mushroom_tan': sprite(mush(32, N, 28, 16, 7, 44, .84, tan) + mush(96, N, 26, 14, 7, 34, .84, tan)
                                    + mush(64, N, 38, 22, 9, 62, 1.0, tan))}
 
 
+_WHEAT_X = (24, 52, 78, 104); _WHEAT_SIDE = (-1, -1, 1, 1); _WHEAT_LEAF = (1, .68, .68, 1)  # outward, the inner ones shorter
+
+
+def _wheat_foot_leaf(x, side, l, light, dark):
+    return sleaf(x, N + 1, side, l * _WHEAT_LEAF[_WHEAT_X.index(x)], 9, light, dark, rise=1.1)
+
+
 def _wheat():
+    """One plant through four stages: the same four stems in every stage (after the Kenney wheat), tallest at the
+    ends, each with a leaf at its foot; ears of hexagon grain pairs."""
     out = {}
-    s = []
-    for x in (22, 64, 106):
-        s += strap(x, N + 1, x - 3, 118, x - 12, 104, 8, WG_L, WG) + strap(x, N + 1, x + 3, 116, x + 12, 100, 8, WG_L, WG)
+    s = []  # stage 1: four sprouts, heights in the order of the grown stems
+    for x, sd, h in zip(_WHEAT_X, _WHEAT_SIDE, (34, 20, 28, 32)):
+        s += strap(x, N + 1, x - sd * 2, N - h * .45, x - sd * 9, N - h * .8, 8, WG_L, WG)
+        s += strap(x, N + 1, x + sd * 2, N - h * .5, x + sd * 7, N - h, 8, WG_L, WG)
     out['wheat_stage1'] = sprite(s)
-    s = []
-    for x, side, top in ((16, -1, 70), (40, 1, 60), (64, -1, 54), (88, 1, 62), (112, -1, 72)):
-        s += strap(x, N + 1, x + side * 2, 96, x + side * 12, top, 12, WG_L, WG)
-    for x, side in ((28, 1), (76, -1), (100, 1)): s += strap(x, N + 1, x + side * 6, 112, x + side * 22, 96, 9, WG_L, WG_D)
+    s = []  # stage 2: young stems, a second leaf higher up, a leaf tip on top
+    for x, sd, top in zip(_WHEAT_X, _WHEAT_SIDE, (74, 100, 86, 74)):
+        s += _wheat_foot_leaf(x, sd, 24, WG_L, WG)
+        s += stem([(x, N + 1), (x, top + 10)], 4.5, WG_L, WG) + sleaf(x, top + 30, -sd, 16, 7, WG_L, WG)
+        s += strap(x, top + 12, x, top + 6, x + sd * 2, top - 4, 6, WG_L, WG)
     out['wheat_stage2'] = sprite(s)
-    s = []
-    for x, side in ((16, -1), (40, 1), (64, -1), (88, 1), (112, -1)): s += strap(x, N + 1, x + side * 4, 112, x + side * 16, 92, 11, WG_L, WG)
-    for x, top, bend in ((22, 34, -3), (46, 22, 2), (70, 28, -2), (94, 20, 3), (114, 38, -2)):
-        s += stem([(x, N + 1), (x + bend, top + 50), (x + bend, top + 22)], 4, WG_L, WG) + hex_ear(x + bend, top, 30, 13, YG_L, YG_D)
+    s = []  # stage 3: green ears
+    for x, sd, top in zip(_WHEAT_X, _WHEAT_SIDE, (42, 77, 59, 42)):
+        r = 3.1 * 1.5
+        s += _wheat_foot_leaf(x, sd, 24, WG_L, WG) + stem([(x, N + 1), (x, top + 3 * r)], 4.5, WG_L, WG) + grain_ear(x, top, r, YG_L, YG_D)
     out['wheat_stage3'] = sprite(s)
-    s = []
-    for x, side in ((16, -1), (40, 1), (64, -1), (88, 1), (112, -1)): s += strap(x, N + 1, x + side * 6, 114, x + side * 20, 102, 11, WH_L, WH_D)
-    for x, top, bend in ((20, 18, -3), (44, 8, 2), (68, 14, -2), (92, 6, 3), (114, 22, -2)):
-        s += stem([(x, N + 1), (x + bend, top + 60), (x + bend, top + 30)], 4, WH_L, WH_D) + hex_ear(x + bend, top, 38, 16, WH_L, WH_D)
+    s = []  # stage 4: ripe, a small leaf on two stems
+    for i, (x, sd, top) in enumerate(zip(_WHEAT_X, _WHEAT_SIDE, (6, 43, 24, 6))):
+        r = 3.7 * 1.5; s += _wheat_foot_leaf(x, sd, 22, WH_L, WH_D) + stem([(x, N + 1), (x, top + 3 * r)], 4.5, WH_L, WH_D)
+        if i in (0, 2): s += sleaf(x, top + 62 + i * 6, -1 if i == 0 else 1, 14, 6, WH_L, WH_D)
+        s += grain_ear(x, top, r, WH_L, WH_D)
     out['wheat_stage4'] = sprite(s)
     return out
-
-
-def _seagrass():  # tall strap ribbons with a bend or two, swaying in the water
-    sg_l, sg_d = (96, 178, 118, 255), (46, 114, 72, 255); bk_l, bk_d = sh(sg_d, .92), sh(sg_d, .72)
-    s = []
-    for pts, w in (([(18, N + 1), (22, 80), (12, 44), (18, 20)], 12), ([(70, N + 1), (66, 84), (74, 50), (70, 18)], 12),
-                   ([(108, N + 1), (112, 82), (104, 48), (110, 24)], 12)):
-        s += leafy(pts, [w, w * .95, w * .8, 0], bk_l, bk_d)
-    for pts, w in (([(32, N + 1), (28, 90), (38, 52), (32, 8)], 14), ([(54, N + 1), (58, 96), (50, 60), (56, 22)], 14),
-                   ([(88, N + 1), (84, 92), (92, 54), (86, 6)], 14), ([(100, N + 1), (104, 104), (98, 76), (104, 52)], 12)):
-        s += leafy(pts, [w, w * .95, w * .8, 0], sg_l, sg_d)
-    return sprite(s)
 
 
 def _ribbons(back, front):
@@ -367,60 +396,70 @@ def _ribbons(back, front):
     return s
 
 
-def _zig(x, base, top, amp, n, phase=1):
-    """A ribbon centre line from (x, base) up to top with n bends of +-amp."""
-    return [(x + (amp * (1 if (i + phase) % 2 else -1) if 0 < i < n else 0), base + (top - base) * i / n) for i in range(n + 1)]
+def _wave(x, base, top, amp, bends, phase=0, n=10):
+    """A ribbon centre line from (x, base) up to top, gently waving: bends half waves of +-amp."""
+    return [(x + (amp * math.sin(math.pi * bends * i / n + phase) if i else 0), base + (top - base) * i / n) for i in range(n + 1)]
+
+
+# Seagrass blades per stage (x, top, amp, bends, phase, width), back then front; thin like real seagrass. Stage 4 is
+# drawn on a 256 high canvas for the tall cross.
+_PI = math.pi
+_SEAGRASS = (
+    ([(34, 92, 3, 1, 0, 10), (94, 96, 3, 1, _PI, 10)],
+     [(50, 80, 3, 1, _PI, 12), (72, 84, 3, 1, 0, 12), (62, 100, 2, 1, 0, 10), (80, 104, 2, 1, _PI, 10)]),
+    ([(22, 60, 4, 1.5, 0, 11), (104, 64, 4, 1.5, _PI, 11)],
+     [(40, 42, 4, 1.5, _PI, 13), (62, 34, 4, 1.5, 0, 13), (84, 46, 4, 1.5, _PI, 13), (50, 80, 3, 1, 0, 11), (30, 70, 3, 1, _PI, 11),
+      (96, 76, 3, 1, 0, 11)]),
+    ([(18, 20, 5, 1.5, 0, 12), (70, 18, 5, 1.5, _PI, 12), (108, 24, 5, 1.5, 0, 12)],
+     [(32, 8, 5, 1.5, _PI, 14), (54, 22, 5, 1.5, 0, 14), (88, 6, 5, 1.5, _PI, 14), (100, 52, 4, 1, 0, 12), (42, 40, 4, 1.5, 0, 12),
+      (78, 34, 4, 1.5, _PI, 12)]),
+    ([(18, 70, 7, 2.5, 0, 14), (68, 44, 7, 2.5, _PI, 14), (108, 64, 7, 2.5, 0, 14)],
+     [(32, 24, 8, 2.5, _PI, 16), (54, 50, 7, 2.5, 0, 16), (88, 14, 8, 2.5, _PI, 16), (100, 120, 6, 1.5, 0, 14), (44, 140, 6, 1.5, _PI, 14),
+      (76, 130, 6, 1.5, 0, 12), (24, 90, 6, 2, _PI, 14), (112, 100, 6, 2, _PI, 14)]))
 
 
 def _seagrass_stages():
-    """Stages 1 and 2 (smaller than the full-block seagrass) and stage 4, two voxels high: (s1, s2, tall top, tall)."""
-    b = N + 1
-    s1 = sprite(_ribbons([(_zig(34, b, 92, 4, 2), 10), (_zig(94, b, 96, 4, 2, 0), 10)],
-                         [(_zig(50, b, 80, 4, 2, 0), 12), (_zig(72, b, 84, 4, 2), 12), (_zig(62, b, 100, 3, 1), 10)]))
-    s2 = sprite(_ribbons([(_zig(22, b, 60, 5, 3), 11), (_zig(104, b, 64, 5, 3, 0), 11)],
-                         [(_zig(40, b, 42, 5, 3, 0), 13), (_zig(62, b, 34, 5, 3), 13), (_zig(84, b, 46, 5, 3, 0), 13), (_zig(50, b, 80, 4, 2), 11)]))
-    b2 = 2 * N + 1
-    tall = _ribbons([(_zig(18, b2, 70, 7, 5), 14), (_zig(68, b2, 44, 7, 6, 0), 14), (_zig(108, b2, 64, 7, 5), 14)],
-                    [(_zig(32, b2, 24, 8, 6, 0), 16), (_zig(54, b2, 50, 7, 6), 16), (_zig(88, b2, 14, 8, 6), 16),
-                     (_zig(100, b2, 120, 6, 4, 0), 14), (_zig(44, b2, 140, 6, 3), 14), (_zig(76, b2, 130, 6, 3, 0), 12)])
-    return s1, s2, sprite(tall), sprite([(k, [(x, y - N) for x, y in d], c) for k, d, c in tall])
+    """The four seagrass stages: (stage 1, stage 2, full block, stage 4 on the tall cross)."""
+    out = []
+    for i, (back, front) in enumerate(_SEAGRASS):
+        base = 2 * N + 1 if i == 3 else N + 1
+        rb = lambda g: [(_wave(x, base, top, a, bd, ph), w * .5) for x, top, a, bd, ph, w in g]
+        s = _ribbons(rb(back), rb(front))
+        out.append(sprite_tall(s) if i == 3 else sprite(s))
+    return tuple(out)
 
 
-def _kelp(top_end):  # a stalk with broad slanted hexagon blades in turn, square gas bladders; the body repeats in y
-    kp_l, kp_d = (162, 172, 72, 255), (92, 104, 34, 255); blad, blad_d = (206, 188, 80, 255), (164, 144, 52, 255)
-    s = facet_bar(62, N + 8, 62, 16 if top_end else -8, 6, kp_l, kp_d)
-    for y, side in ((24, 1), (56, -1), (88, 1), (120, -1)):
-        if top_end and y < 30: continue
-        a = math.radians(side * 50); ux, uy = math.sin(a), -math.cos(a); nx, ny = -uy, ux
-        l, w = 46, 20; x0, y0 = 62 + side * 4, y
-        p = [(x0 + ux * l * t + nx * w * q, y0 + uy * l * t + ny * w * q) for t, q in ((0, 0), (.3, .5), (.8, .5), (1, 0), (.8, -.5), (.3, -.5))]
-        s += [('poly', p, kp_d), ('poly', p[:4], kp_l)] + sq(62 + side * 4, y + 2, 5, blad, blad_d)
-    if top_end: s += hex_ear(62, 0, 30, 12, kp_l, kp_d)
-    return sprite(s) if top_end else sprite_wrap(s)
+_KST, _KST_D = (96, 102, 50, 255), (58, 66, 32, 255)
+_KBL, _KBL_D, _KBU, _KBU_D = (198, 182, 78, 255), (136, 122, 42, 255), (182, 164, 70, 255), (124, 110, 40, 255)
+_KSEG = ((6, -20), (14, -14), (16, -2), (12, 12)); _KCROWN = ((2, -14), (6, -12), (8, -6))
 
 
-def _coral_fan():  # a tall half ellipse with triangle holes between the ribs; drawn on the Fan and WallFan shapes
-    cf_l, cf_d = (232, 128, 222, 255), (166, 60, 160, 255)
-    rx, ry = 62, 116
-    pt = lambda r, a: (64 + rx * r * math.cos(math.radians(a)), N - 2 - ry * r * math.sin(math.radians(a)))
-    fan = [(64, N)] + [pt(1, a) for a in range(0, 181, 15)]
-    s = [('poly', fan, cf_d), ('poly', clip_left(fan, 64), cf_l)]
-    for a in (30, 60, 90, 120, 150):
-        for r0, r1, da in ((.2, .52, 8), (.6, .88, 6)):
-            s.append(('poly', [pt(r0, a), pt(r1, a - da), pt(r1, a + da)], (0, 0, 0, 0)))
-    return sprite(s)
+def _kblade(x, y, side, segs, w):
+    """A strap blade of straight segments [(dx, dy) per segment, side +1], a short point at the end, a hexagon bladder."""
+    pts = [(x, y)]
+    for dx, dy in segs: pts.append((pts[-1][0] + side * dx, pts[-1][1] + dy))
+    ws = [w * .55] + [w] * (len(pts) - 3) + [w * .8, 0]
+    return leafy(pts, ws, _KBL, _KBL_D) + gon(x, y, 4.2, 6, _KBU, _KBU_D, 0)
 
 
-def _coral_branch():  # bar branches with hexagon joints and tips, a hexagon foot half sunk into the block below
-    cb_l, cb_d = (252, 172, 112, 255), (196, 88, 42, 255)
+def _kelp(top):
+    """A stem of straight segments with a blade at each node, sides in turn; the body repeats in y. The top tile also
+    draws the blades of the body below that reach up into it, then a crown of four short blades."""
+    stem = [(63, N + 8), (66, 96), (60, 64), (63, 40)] if top else [(63, N + 8), (66, 96), (60, 64), (66, 32), (63, -8)]
     s = []
-    for x0, y0, x1, y1, w in ((60, N + 1, 56, 94, 12), (56, 94, 32, 66, 10), (56, 94, 76, 58, 10), (32, 66, 22, 38, 8), (32, 66, 46, 42, 7),
-                              (76, 58, 98, 38, 8), (76, 58, 72, 28, 7), (62, 112, 96, 94, 8), (96, 94, 110, 68, 7), (96, 94, 116, 100, 6)):
-        s += facet_bar(x0, y0, x1, y1, w, cb_l, cb_d)
-    for x, y, r in ((56, 94, 9), (32, 66, 8), (76, 58, 8), (96, 94, 7), (22, 38, 7), (46, 42, 6), (98, 38, 7), (72, 28, 6),
-                    (110, 68, 6), (116, 100, 5), (60, N + 4, 14)):
-        s += gon(x, y, r, 6, cb_l, cb_d, 0)
-    return sprite(s)
+    for a, b in zip(stem, stem[1:]): s += facet_bar(*a, *b, 6, _KST, _KST_D)
+    for (x, y), sd in zip(((66, 96), (60, 64), (66, 32), (63, 0)), (1, -1, 1, -1)):
+        for nx, ny in [(x, y)] + ([(x, y + N)] if top else []):
+            if top and ny < 40: continue
+            s += _kblade(nx, ny, sd, _KSEG, 13)
+    if top:
+        for sd, sc in ((-1, 1.0), (1, 1.0), (1, .5), (-1, .5)):
+            s += _kblade(63, 42, sd, [(dx * sc, dy) for dx, dy in _KCROWN], 11)
+    return sprite(s) if top else sprite_wrap(s)
+
+
+# Coral families (hue, saturation, value) of the coral blocks in make_tiles.py.
+CORAL_HSV = {'pink': (346, .48, 1.0), 'yellow': (46, .70, 1.0), 'blue': (222, .55, .95)}
 
 
 def _moss_strand(x, l, light, dark, leaf, clumps, seed, step=9):
@@ -449,13 +488,11 @@ def _hanging_moss():  # strands of moss hanging from the block above, a thin dar
 
 def draw():
     """Every cross-plant tile: {name: RGBA}; names ending in _tint are grey (biome tinted)."""
-    top, bottom = _tall_grass()
-    t = {'grass4_tint': _grass(), 'grass_tall_top_tint': top, 'grass3_tint': bottom, 'grass1_tint': _swamp_grass(),
+    t = {'grass4_tint': _grass(), 'grass3_tint': _tall_grass(), 'grass1_tint': _swamp_grass(),
          'reeds_tint': _reeds(), 'grass_tan_tint': _dry_grass(), 'grass2_tint': _fern(),
          'grass_brown': _dead_grass(), 'dead_bush': _dead_bush(), 'rock': _rock(), 'rock_moss': _rock_moss(),
          'flowers_red': _poppy(), 'flowers_white': _daisy(), 'flowers_blue': _cornflower(), 'flowers_yellow': _sunflower(),
-         'seagrass': _seagrass(), 'kelp': _kelp(False), 'kelp_top': _kelp(True), 'coral_fan': _coral_fan(),
-         'coral_branch': _coral_branch(), 'hanging_moss': _hanging_moss()}
-    t['seagrass_stage1'], t['seagrass_stage2'], t['seagrass_tall_top'], t['seagrass_tall'] = _seagrass_stages()
+         'kelp': _kelp(False), 'kelp_top': _kelp(True), 'hanging_moss': _hanging_moss()}
+    t['seagrass_stage1'], t['seagrass_stage2'], t['seagrass'], t['seagrass_tall'] = _seagrass_stages()
     t.update(_mushrooms()); t.update(_wheat())
     return t

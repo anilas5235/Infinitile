@@ -157,8 +157,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 0c63bcf41b32462ba945657d3c4a342c, type: 2}
   - {fileID: 11400000, guid: a57c1e37717f4751abafeeaf1e5356dd, type: 2}
   - {fileID: 11400000, guid: cb54e4a5cc754f3d88d81a50c957506c, type: 2}
-  - {fileID: 11400000, guid: 88caa3ed1245429eb30ae85b5d744240, type: 2}
-  - {fileID: 11400000, guid: dcba271e4d1e467fa525c90f18ee6ee3, type: 2}
   - {fileID: 11400000, guid: ea4bceff34b5442ea4e3cd38f4d238fa, type: 2}
   - {fileID: 11400000, guid: 08ceba957eb24707b912a26503fccae7, type: 2}
   - {fileID: 11400000, guid: 4ee3e938bb69474c974f22eb436dceaf, type: 2}
@@ -170,12 +168,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 70f39db4d5db49538fc322cdc19a8fdb, type: 2}
   - {fileID: 11400000, guid: af1303d0cec2456a85ac1d282b4cc17c, type: 2}
   - {fileID: 11400000, guid: 4d4d86db909f44ee80961d9e4d7d044e, type: 2}
-  - {fileID: 11400000, guid: d65dc023aca74701b7ad113679550fb8, type: 2}
   - {fileID: 11400000, guid: 077d42e5f9ea4b779fd908ad9e9dea11, type: 2}
   - {fileID: 11400000, guid: 4df77e7ded614241ac8e6ec5a1edcdb1, type: 2}
   - {fileID: 11400000, guid: d78daaae4bf14584af43f0b373527e9f, type: 2}
-  - {fileID: 11400000, guid: dd7a65ec850d4897a5729588f0cf6888, type: 2}
-  - {fileID: 11400000, guid: 0aec4f903eca472b9576f86a399b0e2b, type: 2}
   biomes:
   - {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
   - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}

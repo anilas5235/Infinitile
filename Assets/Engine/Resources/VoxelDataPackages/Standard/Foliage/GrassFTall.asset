@@ -19,7 +19,7 @@ MonoBehaviour:
   alwaysRenderAllFaces: 0
   depthFadeDistance: -1
   surfaceAlpha: 1
-  biomeTint: 2
+  biomeTint: 1
   biomeTintMask: {fileID: 0}
   glow: 0
   lightAttenuation: 0
@@ -33,7 +33,7 @@ MonoBehaviour:
     fogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
     fogDensity: 0.01
     depthDarkening: 0
-  shape: {fileID: 11400000, guid: 27b2e585bc6055d41aa94a9679f07c4d, type: 2}
+  shape: {fileID: 11400000, guid: 2715f67f46ce4d7e8871921ae68da6c5, type: 2}
   facing: 0
   topBottom: 0
   top: {fileID: 0}

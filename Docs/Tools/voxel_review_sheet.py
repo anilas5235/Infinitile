@@ -538,13 +538,13 @@ def raw_family(opts):
 
 
 # --- Sections for the V6b flora batch (voxel session, 2026-12-05) --------------------------------------------------
-# Sea flora (seagrass, kelp body and top, two coral plants: water plants, DEC-495/496), three coral blocks for shallow
+# Sea flora (seagrass, kelp body and top: water plants, DEC-495/496), three coral blocks for shallow
 # warm reefs, and autumn leaves (DEC-501): a red-orange broadleaf on oak, a golden birch, a golden larch among spruce.
 # Plants are cut-out sprites, so they are shown against the sea or the sky. V6BPICK maps each voxel to its tile;
 # --pick seagrass=<tile>,... swaps them for candidates.
 V6BPICK = {'seagrass': 'seagrass', 'kelp': 'kelp', 'kelp_top': 'kelp_top', 'coral_pink': 'coral_pink',
-           'coral_yellow': 'coral_yellow', 'coral_blue': 'coral_blue', 'coral_fan': 'coral_fan',
-           'coral_branch': 'coral_branch', 'leaves_autumn': 'leaves_autumn_transparent',
+           'coral_yellow': 'coral_yellow', 'coral_blue': 'coral_blue',
+           'leaves_autumn': 'leaves_autumn_transparent',
            'leaves_birch_gold': 'leaves_birch_gold_transparent',
            'leaves_larch': 'leaves_larch_transparent', 'vines': 'vines', 'wall_moss': 'wall_moss', 'lichen': 'lichen',
            'bracket_fungus': 'bracket_fungus', 'hanging_moss': 'hanging_moss'}
@@ -555,7 +555,6 @@ V6B_RISKS = {
     'coral_pink': ['kaolin', 'terracotta_orange', 'cotton_red', 'granite'],
     'coral_yellow': ['sand', 'terracotta_yellow', 'crystal_citrine', 'sandstone'],
     'coral_blue': ['cotton_blue', 'crystal_celestine', 'stone_lapis', 'ice'],
-    'coral_fan': ['Flowers', 'flowers_red', 'mushroom_red'], 'coral_branch': ['mushroom_red', 'dead_bush', 'flowers_red'],
     'leaves_autumn': ['leaves_orange_transparent', 'leaves_acacia_transparent', 'leaves_transparent'],
     'leaves_birch_gold': ['leaves_birch_transparent', 'leaves_orange_transparent', 'leaves_acacia_transparent'],
     'leaves_larch': ['leaves_spruce_transparent', 'leaves_orange_transparent', 'leaves_birch_transparent'],
@@ -584,17 +583,13 @@ def scene(grid, px, bg, light=1.0, water=0.0):
 
 
 def reef(p, w=18):
-    """A sea-floor cross-section seen face on: sand floor, a reef of the three coral blocks with coral plants and
-    seagrass on it, a kelp column of body blocks under its top on the left (kelp grows in cooler water; it stands here
+    """A sea-floor cross-section seen face on: sand floor, a reef of the three coral blocks with seagrass on it, a kelp column of body blocks under its top on the left (kelp grows in cooler water; it stands here
     only to compare)."""
     g = [[None] * w for _ in range(9)]
     for x in range(w): g[8][x] = 'sand'; g[7][x] = 'sand'
     for x, y, k in ((7, 6, 'coral_pink'), (8, 6, 'coral_pink'), (8, 5, 'coral_yellow'), (9, 6, 'coral_yellow'),
                     (10, 6, 'coral_blue'), (11, 6, 'coral_blue'), (11, 5, 'coral_pink'), (13, 6, 'coral_yellow'),
                     (14, 6, 'coral_blue')):
-        g[y][x] = p[k]
-    for x, y, k in ((7, 5, 'coral_fan'), (9, 5, 'coral_branch'), (10, 5, 'coral_fan'), (8, 4, 'coral_branch'),
-                    (12, 6, 'coral_branch'), (13, 5, 'coral_fan'), (14, 5, 'coral_branch'), (15, 6, 'coral_fan')):
         g[y][x] = p[k]
     for x in (0, 3, 4, 5, 16, 17): g[6][x] = p['seagrass']
     for y in range(2, 7): g[y][1] = p['kelp']
@@ -628,7 +623,7 @@ def v6b_candidates(opts):
     for key, os_ in opts:
         if not os_: continue
         risks = V6B_RISKS.get(key, [])
-        bg = SEA if key in ('seagrass', 'kelp', 'kelp_top', 'coral_fan', 'coral_branch') else SKY
+        bg = SEA if key in ('seagrass', 'kelp', 'kelp_top') else SKY
         ims = [scene([[o]], 128, bg) for o in os_]
         if key == 'kelp':  # a column of 3 body blocks under the top, the way kelp grows
             ims += [scene([[o.replace('kelp_', 'kelp_top_')], [o], [o], [o]], 48, bg) for o in os_]
@@ -656,7 +651,7 @@ def v6b_reef(sets):
         rows.append((f'{tag}', [scene(g, 32, SEA), scene(g, 32, SEA, water=.35), scene(g, 16, SEA, water=.35),
                                 scene(g, 8, SEA, water=.35)], 'clear | under water\n(~35 % sea tint)\n32, 32, 16, 8 px'))
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
-    s = Sheet('V6b reef mock-up (sea floor seen face on): seagrass, kelp column, coral blocks and plants; 32 px ~30 '
+    s = Sheet('V6b reef mock-up (sea floor seen face on): seagrass, kelp column, coral blocks; 32 px ~30 '
               'blocks, 16 px ~60, 8 px ~120', width)
     for r in rows: s.row(*r)
     return s

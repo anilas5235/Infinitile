@@ -1120,7 +1120,7 @@ tiles['trunk_acacia_side'] = recolour(load('trunk_side'), ALL, 28, .30, .82)
 tiles['trunk_acacia_top'] = recolour(load('trunk_top'), ALL, 14, 1.15, .95)
 
 # --- Plants (cutout sprites) ---------------------------------------------------------------------------------------
-# The cross plants (grass, flowers, mushrooms, rocks, wheat, sea plants, corals and hanging moss) are drawn from
+# The cross plants (grass, flowers, mushrooms, rocks, wheat, sea plants and hanging moss) are drawn from
 # geometric shapes in Docs/Tools/flora_shapes.py; the biome-tinted ones (*_tint) go through make_tint_tiles.py.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flora_shapes
@@ -1158,7 +1158,7 @@ tiles['torch'] = torch()
 # --- Flora for WorldGen v2 V6b (voxel session 2026-12-05, DEC-515...521) -------------------------------------------
 # Owner picks from the review sheets (Docs/Tools/voxel_review_sheet.py --batch v6b): coral blocks CB2, autumn leaves
 # AR1 / AB1 / AL1 (in LEAVES above), the flat flora vines VN2, wall moss WM1, bracket fungus BF2, lichen LI4. The sea
-# plants, corals and the hanging moss are cross plants from flora_shapes.py. Flat sprites are drawn at 4x and
+# plants and the hanging moss are cross plants from flora_shapes.py. Flat sprites are drawn at 4x and
 # box-filtered like the Kenney sprites (alpha in 16 steps).
 N = 128
 
@@ -1192,13 +1192,16 @@ def sprite(shapes, wrap_y=False, holes=()):
 
 
 # Coral blocks (CB2, polyp cells): the greystone hexagons in the coral colour, each its own tone, a dark polyp at
-# the centre of every large one.
-CORAL = {'pink': (346, .48, 1.0), 'yellow': (46, .70, 1.0), 'blue': (222, .55, .95)}
-for _name, (h, s, v) in CORAL.items():
-    _hx = per_hexagon(spread_tones(recolour(load('greystone'), ALL, h, sat_abs=s, val=v * 1.45), 1.2), _hexes, _hn, .92, 1.08, 11)
-    _dots = [([[(cx % N + 3.2 * math.cos(j * math.tau / 7), cy % N + 3.2 * math.sin(j * math.tau / 7)) for j in range(7)]], tone(_hx, .70))
-             for pts, cx, cy in _hexes if len(pts) > 120]
-    tiles[f'coral_{_name}'] = flat_shapes(_hx, _dots)
+# the centre of every large one. Vivid like a reef; the families' colours come from flora_shapes.CORAL_HSV.
+def coral_block(h, sat, val):
+    hx = per_hexagon(spread_tones(recolour(load('greystone'), ALL, h, sat_abs=sat, val=val), 1.2), _hexes, _hn, .92, 1.08, 11)
+    dots = [([[(cx % N + 3.2 * math.cos(j * math.tau / 7), cy % N + 3.2 * math.sin(j * math.tau / 7)) for j in range(7)]], tone(hx, .70))
+            for pts, cx, cy in _hexes if len(pts) > 120]
+    return flat_shapes(hx, dots)
+
+
+for _name, (h, s, v) in flora_shapes.CORAL_HSV.items():
+    tiles[f'coral_{_name}'] = coral_block(h, min(1, s * 1.25), v * 1.62)
 
 
 # --- Flat flora (V6b, cloud forest and more; DEC-518...520): tiles for a quad that lies flat on a block face (shape

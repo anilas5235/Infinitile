@@ -493,7 +493,7 @@ namespace Engine.Tests.EditMode{
 
         private static readonly string[] Tinted ={
             "Solid/Grass", "Foliage/GrassF", "Foliage/GrassFDry", "Foliage/GrassFSwamp",
-            "Foliage/GrassFTall", "Foliage/GrassFTallTop", "Foliage/Fern", "Foliage/Reeds", "Solid/LitterLeaves"
+            "Foliage/GrassFTall", "Foliage/Fern", "Foliage/Reeds", "Solid/LitterLeaves"
         };
 
         [Test]
@@ -501,7 +501,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(VoxelBiomeTint.Grass, LoadVoxel("Solid/Grass").biomeTint);
             Assert.IsNotNull(LoadVoxel("Solid/Grass").biomeTintMask, "the grass side keeps its dirt untinted");
             foreach (string path in Tinted.Where(p => p.StartsWith("Foliage/")))
-                Assert.AreEqual(VoxelBiomeTint.Foliage, LoadVoxel(path).biomeTint, path);
+                Assert.AreEqual(VoxelBiomeTint.Grass, LoadVoxel(path).biomeTint, path + ": the grass block's colour");
             // DEC-206: the broadleaf litter takes the biome's litter colour; its side is a copy of the grass side (a texture
             // carries one tint word, the registry logs an error otherwise) and shares the grass side's overlay
             Assert.AreEqual(VoxelBiomeTint.Litter, LoadVoxel("Solid/LitterLeaves").biomeTint);
