@@ -19,7 +19,7 @@
     ]
   ],
   "palette": [
-    "std:Lichen",
+    "std:Lichen#+y",
     "std:Stone"
   ],
   "layers": [
