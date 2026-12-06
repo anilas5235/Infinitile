@@ -205,7 +205,6 @@ namespace Engine.Tests.EditMode{
                     if (d.Structure < 0 && d.Tree < 0) Assert.AreNotEqual(0, d.Voxel, $"rule {i}: voxel id");
                 }
 
-                // DeadTree is out of every biome since 2026-11-10.
                 Assert.AreEqual(17, cfg.TreeSpecies.Length,
                     "Oak, Birch, Bush, Spruce, Cactus, Boulder, FallenLog, JungleTree, Acacia, Willow, BushSwamp, " +
                     "BoulderGrey, BoulderMossy, BoulderRed, FallenLogOak, FallenLogSpruce, FallenLogJungle");
