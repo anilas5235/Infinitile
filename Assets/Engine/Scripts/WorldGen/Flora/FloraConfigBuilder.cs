@@ -45,10 +45,12 @@ namespace Engine.Scripts.WorldGen.Flora{
         ///     the decision (species, source) is still complete, only stamping needs ids. <paramref name="densityNoise" />
         ///     false sets every rule's density influence to 0, so every rule is spread evenly. <paramref name="variantOf" />
         ///     (base id, orientation → variant id) gives the lying logs of the trees; null keeps every log upright.
+        ///     <paramref name="templates" /> true (the density generator) places a rule's template set where it has one; a
+        ///     set that fails to load or validate is logged as an error and the rule keeps its species.
         /// </summary>
         internal static void Build(IReadOnlyList<Biome> biomes, Func<VoxelSo, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
-            bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner){
+            bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false){
             List<Object> species = CollectSpecies(biomes);
             List<FloraRuleDef> rules = new();
             List<FloraStructureDef> structures = new();
@@ -60,6 +62,8 @@ namespace Engine.Scripts.WorldGen.Flora{
             Dictionary<VoxelStructure, int> structureIndex = new();
             Dictionary<TreeSpecies, int> treeIndex = new();
             Dictionary<ushort, byte> classes = new();
+            PlantTemplateBuilder templateBuilder = new(voxelId, variantOf, classes);
+            List<string> templateErrors = new();
             int reach = 0;
             int spacing = 0;
             bool anyMultiBlock = false;
@@ -100,11 +104,19 @@ namespace Engine.Scripts.WorldGen.Flora{
                                                   (rule.RequiresSoil ? FloraRuleDef.CheckSoil : 0)),
                             Structure = -1,
                             Tree = -1,
+                            TemplateSet = -1,
+                            AnyGround = rule.SpeciesStructure ? (byte)1 : (byte)0,
                             MinStackHeight = math.max(1, math.min(rule.MinStackHeight, rule.MaxStackHeight)),
                             MaxStackHeight = math.max(1, math.max(rule.MinStackHeight, rule.MaxStackHeight))
                         };
 
-                        if (rule.SpeciesStructure){
+                        if (templates && rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule.TemplateSet, templateBuilder, templateErrors, biome, r, owner)) >= 0){
+                            TemplateSetDef set = templateBuilder.Sets[d.TemplateSet];
+                            d.MultiBlock = 1;
+                            reach = math.max(reach, set.Reach);
+                            spacing = math.max(spacing, set.Spacing);
+                        }
+                        else if (rule.SpeciesStructure){
                             if (!structureIndex.TryGetValue(rule.SpeciesStructure, out d.Structure)){
                                 d.Structure = structures.Count;
                                 structureIndex.Add(rule.SpeciesStructure, d.Structure);
@@ -159,6 +171,10 @@ namespace Engine.Scripts.WorldGen.Flora{
             cfg.TreeVariants = ToNative(variants, allocator);
             cfg.FloraMultiBlockIntervals = ToNative(multiBlockIntervals, allocator);
             cfg.FloraDenseMultiBlockBiomes = ToNative(denseMultiBlockBiomes, allocator);
+            cfg.Templates = templateBuilder.ToConfig(allocator);
+            if (templates && cfg.FloraPadding > Density.DensityLayout.FloraRing)
+                Debug.LogError($"The flora reaches {cfg.FloraPadding} columns beyond a chunk (reach {reach} + spacing {spacing}); the density generator's ring holds " +
+                               $"{Density.DensityLayout.FloraRing}, so it places no multi-block plants. Shrink the widest plant or its spacing.", owner);
 
             // Ids absent from the table (terrain, water) are solid; air (0) is never a flora voxel.
             classes.Remove(0);
@@ -167,6 +183,16 @@ namespace Engine.Scripts.WorldGen.Flora{
             cfg.VoxelClasses = new NativeArray<byte>(maxId + 1, allocator);
             for (int i = 1; i <= maxId; i++) cfg.VoxelClasses[i] = FloraVoxelClass.Solid;
             foreach (KeyValuePair<ushort, byte> entry in classes) cfg.VoxelClasses[entry.Key] = entry.Value;
+        }
+
+        /// <summary>The index of a rule's template set in <paramref name="builder" />, or -1 after logging why it cannot be used.</summary>
+        private static int AddTemplateSet(TextAsset file, PlantTemplateBuilder builder, List<string> errors, Biome biome, int rule, Object owner){
+            errors.Clear();
+            int index = builder.Add(file, errors);
+            if (index < 0 && errors.Count > 0)
+                Debug.LogError($"{biome.name}: flora rule {rule}'s template set {file.name} is not used; the rule keeps its species.\n" + string.Join("\n", errors),
+                    owner);
+            return index;
         }
 
         /// <summary>

@@ -28,10 +28,10 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Most corner layers of a corner column (cell height 4).</summary>
         public const int MaxLayers = Height / 4 + 1;
 
-        /// <summary>Blocks the lattice reaches before the chunk on x and z: the padded lattice covers chunk ± 27 (§2.2).</summary>
-        public const int Padding = 28;
+        /// <summary>Blocks the lattice reaches before the chunk on x and z: the padded lattice covers chunk ± 31 (§2.2).</summary>
+        public const int Padding = 32;
 
-        /// <summary>Lattice points along x and z of the padded lattice: 23.</summary>
+        /// <summary>Lattice points along x and z of the padded lattice: 25.</summary>
         public const int LatticeSize = (ChunkSize + 2 * Padding) / CellXZ + 1;
 
         /// <summary>Lattice index of the chunk's first corner column.</summary>
@@ -47,7 +47,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public const int BiomePadding = Padding;
 
         /// <summary>Columns of the flora ring around the chunk whose blend and ground the flora decisions read (§11.4).</summary>
-        public const int FloraRing = 12;
+        public const int FloraRing = 16;
 
         /// <summary>
         ///     The blend kernel's largest radius plus one (R = 16, §12): a ring column's kernel stays inside the padded biome
@@ -55,16 +55,16 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         public const int BlendPadding = BiomePadding - FloraRing;
 
-        /// <summary>Columns along x and z of the padded biome map: 88.</summary>
+        /// <summary>Columns along x and z of the padded biome map: 96.</summary>
         public const int BiomeSpan = ChunkSize + 2 * BiomePadding;
 
-        /// <summary>Lattice points along x and z of the padded biome map: 23.</summary>
+        /// <summary>Lattice points along x and z of the padded biome map: 25.</summary>
         public const int BiomeLattice = BiomeSpan / CellXZ + 1;
 
         /// <summary>Lattice index of the biome map's first corner column.</summary>
         public const int BiomeLatticeOffset = (Padding - BiomePadding) / CellXZ;
 
-        /// <summary>Cells along x and z of the padded biome map: 22.</summary>
+        /// <summary>Cells along x and z of the padded biome map: 24.</summary>
         public const int BiomeCells = BiomeSpan / CellXZ;
 
         /// <summary>

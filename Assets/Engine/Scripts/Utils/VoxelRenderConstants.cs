@@ -18,6 +18,20 @@ namespace Engine.Scripts.Utils{
         /// </summary>
         public const float LiquidSurfaceDrop = 0.1f;
 
+        /// <summary>
+        ///     Largest sideways shift, in blocks along x and along z, of a voxel with a
+        ///     <see cref="VoxelConfig.Data.Voxel.Voxel.randomOffset" /> (PLANT_OFFSET_MAX in PointBuilder.compute). The
+        ///     page bounds grow by it, so a shifted plant on a partition's edge is not culled.
+        /// </summary>
+        public const float PlantOffsetMax = 0.25f;
+
+        /// <summary>
+        ///     Largest downward shift, in blocks, of a voxel with
+        ///     <see cref="VoxelConfig.Data.Voxel.VoxelRandomOffset.SidewaysAndDown" /> (PLANT_OFFSET_DOWN_MAX in
+        ///     PointBuilder.compute); the page bounds reach this much lower.
+        /// </summary>
+        public const float PlantOffsetDownMax = 0.2f;
+
         #region Mirrored in Shaders/Urp/VoxelGpuConstants.hlsl (GpuConstantsTests compares them)
 
         /// <summary>

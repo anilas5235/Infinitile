@@ -821,6 +821,15 @@ Regression check: no row is more than 10 % slower than its 11f1 value except `CM
 a rounding-sized absolute step). Most rows are within ±3 %; the forest-species rows (+5 %) and the BiomeFirst cave worst
 case (+6 %) are the largest increases, the largest-reach (−4/−6 %) and light rows (−3…−7 %) the largest gains.
 
+## 2026-12-05 — density padding 28 → 32 (no new baseline file)
+
+The template plants (§11.5) need a flora ring of 16 columns, so the density chunk's padding grows from 28 to 32
+(chunk ± 31). Every row whose work is sized from the padded chunk does more work from this change on and is not
+comparable across it: `BiomePassBenchmark` and the P1 rows of the P6 profile (biome maps 88² → 96², the P1 lattice
+23² → 25² corner columns), and the feature rows (`FeatureList.Padding` 27 → 31, so more features per chunk). The flora
+voxels stay bit-identical (flora voxel hash over 289 chunks 0xD467B3F11102641F before and after). Compare the
+`*_Shipped_*` chunk rows by an ABBA run against master, not against the 28f1 baseline.
+
 ## Re-running
 
 With the project open in the Editor (the CLI `unity test` refuses to run while the Editor has the

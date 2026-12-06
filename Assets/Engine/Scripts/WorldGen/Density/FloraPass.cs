@@ -116,7 +116,8 @@ namespace Engine.Scripts.WorldGen.Density{
         private struct Plant{
             public int X, Z, Rule, Variant, BaseY, QueryStart, QueryCount;
             public TreeRoll Roll;
-            public bool Carved;
+            public TemplatePick Pick;
+            public bool Carved, Template;
         }
 
         /// <returns>The layer from which on the pass wrote nothing (0 when it wrote nothing).</returns>
@@ -170,9 +171,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     For the tests: the decisions <see cref="Run{TPrograms}" /> makes, after it ran on <paramref name="b" />. The grid
-        ///     outputs ([(x + 12) · 56 + z + 12]) take each column's rule (-1 none; ring columns only multi-block ones, or
+        ///     outputs ([(x + 16) · 64 + z + 16]) take each column's rule (-1 none; ring columns only multi-block ones, or
         ///     <see cref="Undecided" />), anchor
-        ///     code and top terrain voxel; the ring outputs ([(x + 24) · 80 + z + 24]) the ring's heights and solid run below
+        ///     code and top terrain voxel; the ring outputs ([(x + 28) · 88 + z + 28]) the ring's heights and solid run below
         ///     the top; <paramref name="ownRaw" /> ([column · 9 + k]) the raw carve of the chunk's voxels top − k, and
         ///     <paramref name="ringCarved" /> ([((x + 8) · 48 + z + 8) · 9 + k]) the carved test's answer for ring voxels top − k
         ///     (255 where the voxel is no terrain).
@@ -488,6 +489,8 @@ namespace Engine.Scripts.WorldGen.Density{
             int r = grid.Rule[g], top = grid.Top[g];
             int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
             if (top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop) return 0;
+            int set = cfg.FloraRules[r].TemplateSet;
+            if (set >= 0) return TemplateFits(ref ctx, cfg, ref ring, x, z, top, cfg.Templates.Sets[set], ref b, ref counters);
             int variant = FloraPlacement.Variant(wx, wz, r, cfg);
             if (variant < 0) return 1;
             TreeRoll roll = TreeShape.Roll(wx, wz, cfg.Seed, variant, cfg.TreeVariants[variant]);
@@ -512,6 +515,26 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             return max - min <= 1 ? (byte)1 : (byte)2;
+        }
+
+        /// <summary>
+        ///     Anchor code of a template plant: 1 when the uncut terrain under every contact column of its picked template
+        ///     lies within one block of the anchor's top (level sets: at it), 0 otherwise.
+        /// </summary>
+        private static byte TemplateFits<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref FloraRing ring, int x, int z, int top,
+            in TemplateSetDef set, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            TemplatePick pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates);
+            TemplateDef t = cfg.Templates.Templates[pick.Template];
+            int min = top, max = top;
+            for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount; i++){
+                int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[i], pick.Orientation);
+                int h = HeightAt(ref ctx, ref ring, c.x, c.y, ref b, ref counters);
+                if (h < 0) return 0;
+                min = math.min(min, h);
+                max = math.max(max, h);
+            }
+
+            return max - min <= (set.Level != 0 ? 0 : 1) ? (byte)1 : (byte)0;
         }
 
         /// <summary>
@@ -588,6 +611,36 @@ namespace Engine.Scripts.WorldGen.Density{
                 Plant p = new(){ X = x, Z = z, Rule = grid.Rule[g], Variant = -1, BaseY = grid.Top[g] + 1, QueryStart = queries.Length };
                 int4 box = int4.zero;
                 int y = p.BaseY - 1;
+                if (d.TemplateSet >= 0){
+                    TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
+                    p.Template = true;
+                    p.Pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates);
+                    TemplateDef t = cfg.Templates.Templates[p.Pick.Template];
+                    int sink = p.Pick.Sink;
+                    if (set.SinkToLowestGround != 0 && sink > 0){
+                        int lowest = grid.Top[g];
+                        for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount; i++){
+                            int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[i], p.Pick.Orientation);
+                            int h = HeightAt(ref ctx, ref ring, c.x, c.y, ref b, ref counters);
+                            if (h >= 0) lowest = math.min(lowest, h);
+                        }
+
+                        sink += grid.Top[g] - lowest;
+                    }
+
+                    p.BaseY -= sink;
+                    y = p.BaseY - 1;
+                    if (caves && y >= 0 && y < H)
+                        for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount && !p.Carved; i++){
+                            int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[i], p.Pick.Orientation);
+                            p.Carved = CarvedOrQueued(ref ctx, ref ring, c.x, y, c.y, ref queries, ref tops, ref b, ref counters);
+                        }
+
+                    p.QueryCount = queries.Length - p.QueryStart;
+                    plants.Add(p);
+                    continue;
+                }
+
                 if (d.Tree >= 0){
                     int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
                     p.Variant = TreeShape.PickVariant(wx, wz, cfg, d.Tree);
@@ -631,7 +684,23 @@ namespace Engine.Scripts.WorldGen.Density{
                 int x = p.X, z = p.Z, baseY = p.BaseY;
                 int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
                 bool any = false;
-                if (p.Variant >= 0){
+                if (p.Template){
+                    TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
+                    tree.Clear();
+                    TemplateShape.Build(wx, wz, cfg.Seed, p.Pick, set, cfg.Templates, ref tree);
+                    for (int k = 0; k < tree.Length; k++){
+                        FloraVoxel fv = tree[k];
+                        any |= Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, fv.Class, cfg, covers, coverCount, stampTop);
+                    }
+
+                    TemplateDef t = cfg.Templates.Templates[p.Pick.Template];
+                    for (int k = 0; k < t.TrunkCount; k++){
+                        int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[t.TrunkStart + 2 * k], p.Pick.Orientation);
+                        int palette = cfg.Templates.Columns[t.TrunkStart + 2 * k + 1].x;
+                        ReachDown(vox, c.x, c.y, baseY - 1, 1, cfg.Templates.PaletteIds[palette * TemplateShape.Orientations + p.Pick.Orientation], cfg);
+                    }
+                }
+                else if (p.Variant >= 0){
                     TreeVariantDef v = cfg.TreeVariants[p.Variant];
                     tree.Clear();
                     TreeShape.Build(new int3(wx, baseY, wz), p.Roll, v, cfg.Seed, ref tree);
@@ -664,6 +733,19 @@ namespace Engine.Scripts.WorldGen.Density{
             plants.Dispose();
             queries.Dispose();
             tops.Dispose();
+        }
+
+        /// <summary>
+        ///     The carved test for one voxel under a plant: true when the chunk's own raw carve took it; a solid ring voxel is
+        ///     queued for <see cref="FloraCarve.Answer{TPrograms}" />.
+        /// </summary>
+        private static bool CarvedOrQueued<TPrograms>(ref Context<TPrograms> ctx, ref FloraRing ring, int x, int y, int z, ref UnsafeList<int3> queries,
+            ref UnsafeList<short> tops, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            if ((uint)x < N && (uint)z < N) return b.RawCarved(x, y, z);
+            if (!FloraRing.Covers(x, z) || !ring.Solid(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, x, y, z, ref b, ref counters)) return false;
+            queries.Add(new int3(x, y, z));
+            tops.Add(ring.Heights[FloraRing.Index(x, z)]);
+            return false;
         }
 
         /// <summary>
@@ -729,7 +811,7 @@ namespace Engine.Scripts.WorldGen.Density{
         private static int Need(in FloraRuleDef d, int surface, in WorldGenConfig cfg){
             if (d.Soil != 0) return SoilBit;
             if (d.BeachGround != 0) return SandBit;
-            if (d.Structure >= 0 || d.WaterGround != 0) return SoilBit | SandBit | RockBit;
+            if (d.AnyGround != 0 || d.WaterGround != 0) return SoilBit | SandBit | RockBit;
             if (surface < cfg.BiomeCount && cfg.PlantGroundOf(cfg.Biomes[surface].topBlock) == (byte)VoxelPlantGround.Sand) return SoilBit | SandBit;
             return SoilBit;
         }

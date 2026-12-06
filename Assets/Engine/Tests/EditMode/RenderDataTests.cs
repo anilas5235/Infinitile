@@ -165,16 +165,17 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void GpuVoxelDef_Is100Bytes(){
+        public void GpuVoxelDef_Is104Bytes(){
             Type type = typeof(VoxelRegistry).GetNestedType("GPUVoxelDef", BindingFlags.NonPublic);
             Assert.IsNotNull(type, "VoxelRegistry.GPUVoxelDef not found");
-            Assert.AreEqual(100, Marshal.SizeOf(type));
+            Assert.AreEqual(104, Marshal.SizeOf(type));
             Assert.AreEqual(76, (int)Marshal.OffsetOf(type, "LightAttenuation"), "HLSL VoxelDef offset");
             Assert.AreEqual(80, (int)Marshal.OffsetOf(type, "SurfaceAlpha"), "HLSL VoxelDef offset");
             Assert.AreEqual(84, (int)Marshal.OffsetOf(type, "HidesNeighbourFaces"), "HLSL VoxelDef offset");
             Assert.AreEqual(88, (int)Marshal.OffsetOf(type, "AlphaCutout"), "HLSL VoxelDef offset");
             Assert.AreEqual(92, (int)Marshal.OffsetOf(type, "Liquid"), "HLSL VoxelDef offset");
             Assert.AreEqual(96, (int)Marshal.OffsetOf(type, "BaseId"), "HLSL VoxelDef offset");
+            Assert.AreEqual(100, (int)Marshal.OffsetOf(type, "RandomOffset"), "HLSL VoxelDef offset");
         }
 
         [Test]
@@ -268,10 +269,11 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void PageAllocator_StoresPartitionBoundsPerPage_AndClearsThemOnRelease(){
-            // Every page carries the AABB of its partition; a released page holds an empty box again.
+            // Every page carries the AABB of its partition (grown by the plant offset); a released page holds an
+            // empty box again.
             PageBounds bounds = PageBounds.FromPartition(new int3(2, 3, -1));
-            Assert.AreEqual(new float3(64f, 96f, -32f), bounds.Min);
-            Assert.AreEqual(new float3(96f, 128f, 0f), bounds.Max);
+            Assert.AreEqual(new float3(63.75f, 95.8f, -32.25f), bounds.Min);
+            Assert.AreEqual(new float3(96.25f, 128f, 0.25f), bounds.Max);
 
             Assert.IsTrue(_pages.TryAllocPages(700, 3, 0, bounds, out AllocInfo info));
             foreach (int index in info.GetPageIndices()){
