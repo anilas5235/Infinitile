@@ -26,7 +26,10 @@ for meta in glob.glob(os.path.join(ROOT, 'Assets/**/*.png.meta'), recursive=True
     with open(meta, encoding='utf-8', errors='ignore') as f:
         m = re.search(r'^guid: (\w+)', f.read(), re.M)
     if m: _guid_png[m.group(1)] = meta[:-5]
-_assets = {os.path.basename(p)[:-6]: p for p in glob.glob(os.path.join(PACKAGE, '**/*.asset'), recursive=True)}
+_assets = {}
+for _p in glob.glob(os.path.join(PACKAGE, '**/*.asset'), recursive=True):
+    with open(_p, encoding='utf-8', errors='ignore') as _f:
+        if 'textureMode:' in _f.read(): _assets[os.path.basename(_p)[:-6]] = _p  # voxels only, not species of the same name
 _tiles, _faces = {}, {}
 
 

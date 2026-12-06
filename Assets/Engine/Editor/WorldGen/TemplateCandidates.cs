@@ -13,15 +13,19 @@ using VoxelSo = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 namespace Engine.Editor.WorldGen{
     /// <summary>
     ///     Template candidates from today's parametric trees: each variant of a <see cref="TreeSpecies" /> built for a few
-    ///     seeds with <see cref="TreeShape" />, without its leaf noise (the template set adds that), bare branch logs with no
-    ///     leaf next to them trimmed, and written as template files for the owner to pick from (§11.5).
+    ///     seeds with <see cref="TreeShape" />, without its leaf noise (the template set adds that; a crown of other voxels
+    ///     keeps it), bare wood trimmed, identical shapes skipped, and written as template files for the owner to pick
+    ///     from (§11.5).
     /// </summary>
     public static class TemplateCandidates{
         public const string Folder = PlantTemplateFiles.Root + "/_Candidates";
-        /// <summary>Seeds per variant at least; a kind with few variants gets more, so it has <see cref="MinPerKind" />.</summary>
+        /// <summary>Distinct candidates per variant at least; a kind with few variants gets more, so it has <see cref="MinPerKind" />.</summary>
         public const int SeedsPerVariant = 4;
 
         public const int MinPerKind = 12;
+
+        /// <summary>Seeds tried per wanted candidate before a variant gives up (identical shapes are skipped).</summary>
+        public const int TriesPerCandidate = 6;
 
         [MenuItem("Infinitile/Flora/Generate Template Candidates")]
         public static void GenerateAll(){
@@ -32,16 +36,19 @@ namespace Engine.Editor.WorldGen{
                 List<(string, float)> entries = new();
                 string folder = $"{Folder}/{species.name}";
                 int seeds = math.max(SeedsPerVariant, (MinPerKind + species.Variants.Count - 1) / math.max(1, species.Variants.Count));
+                HashSet<string> shapes = new();
                 for (int v = 0; v < species.Variants.Count; v++)
-                for (int k = 0; k < seeds; k++){
-                    string name = $"{species.name}_v{v}c{k}";
+                for (int k = 0, kept = 0; k < seeds * TriesPerCandidate && kept < seeds; k++){
+                    string name = $"{species.name}_v{v}c{kept}";
                     PlantTemplate t = FromTree(species, v, (uint)(1 + k * 7919), name, out string why);
                     if (t == null){
                         Debug.LogWarning($"{name}: {why}");
                         skipped++;
-                        continue;
+                        break;
                     }
 
+                    if (!shapes.Add(Shape(t))) continue;
+                    kept++;
                     Directory.CreateDirectory(folder);
                     File.WriteAllText($"{folder}/{name}.json", t.ToJson());
                     entries.Add((name, 1f));
@@ -57,6 +64,11 @@ namespace Engine.Editor.WorldGen{
             AssetDatabase.Refresh();
             PlantTemplateLibrary.Clear();
             Debug.Log($"Template candidates: {written} written to {Folder}, {skipped} skipped.");
+        }
+
+        /// <summary>A template's grid and palette, without its name: equal for identical shapes.</summary>
+        private static string Shape(PlantTemplate t){
+            return $"{t.SizeX},{t.SizeY},{t.SizeZ},{t.AnchorX},{t.AnchorZ}|{string.Join(";", t.Palette)}|{Convert.ToBase64String(t.Cells)}";
         }
 
         /// <summary>The set values a species' first variant suggests: its noise chances, sink, spacing and alternative leaf.</summary>
@@ -102,15 +114,19 @@ namespace Engine.Editor.WorldGen{
             }
 
             List<TreeVariantDef> defs = new();
-            FloraConfigBuilder.AddTree(species, Id, VariantOf, defs, new Dictionary<ushort, byte>(), species, false);
+            Dictionary<ushort, byte> classes = new();
+            FloraConfigBuilder.AddTree(species, Id, VariantOf, defs, classes, species, false);
             if (variant < 0 || variant >= defs.Count){
                 why = "no such variant.";
                 return null;
             }
 
             TreeVariantDef def = defs[variant];
-            // The template set adds the leaf noise and the alternative leaf.
-            def.HoleChance = def.BumpChance = def.HangChance = def.AltLeafChance = 0f;
+            // The template set adds the leaf noise and the alternative leaf, but only to leaves: a crown of other voxels
+            // (a boulder's stone) keeps the variant's own noise, so its candidates differ.
+            bool leafy = def.LeafVoxel != 0 && classes.TryGetValue(def.LeafVoxel, out byte crown) && crown == FloraVoxelClass.Leaves;
+            if (leafy || def.LeafVoxel == 0)
+                def.HoleChance = def.BumpChance = def.HangChance = def.AltLeafChance = 0f;
             TreeRoll roll = TreeShape.Roll(0, 0, seed, variant, def);
             NativeList<FloraVoxel> list = new(512, Allocator.Temp);
             Dictionary<int3, FloraVoxel> voxels = new();
@@ -130,7 +146,7 @@ namespace Engine.Editor.WorldGen{
                 for (int x = 0; x < roll.Width; x++)
                 for (int z = 0; z < roll.Width; z++)
                     trunk.Add(new int2(x, z));
-            if (def.LeafVoxel != 0 && !roll.Lying) TrimBareBranches(voxels, trunk);
+            if (leafy && !roll.Lying) TrimBareBranches(voxels, trunk);
             if (voxels.Count == 0){
                 why = "the variant builds no voxels.";
                 return null;
