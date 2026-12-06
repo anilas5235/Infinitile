@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "Willow",
+  "templates": [
+    {
+      "file": "Willow_v0c0",
+      "weight": 1.0
+    },
+    {
+      "file": "Willow_v0c2",
+      "weight": 1.0
+    },
+    {
+      "file": "Willow_v0c1",
+      "weight": 1.0
+    },
+    {
+      "file": "Willow_WeepA",
+      "weight": 1.0
+    },
+    {
+      "file": "Willow_v0c4",
+      "weight": 0.35
+    }
+  ],
+  "holeChance": 0.15,
+  "bumpChance": 0.1,
+  "hangChance": 0.08,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    0,
+    1
+  ],
+  "ground": "near",
+  "sink": [
+    0,
+    0
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 4
+}

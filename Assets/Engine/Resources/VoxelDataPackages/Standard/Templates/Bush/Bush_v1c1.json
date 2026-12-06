@@ -1,0 +1,27 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "Bush_v1c1",
+  "size": [3, 3, 3],
+  "anchor": [1, 1],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:LogOak", "std:Leaves"],
+  "layers": [
+    [
+      ".1.",
+      "101",
+      ".1."
+    ],
+    [
+      "111",
+      "111",
+      "111"
+    ],
+    [
+      ".1.",
+      "111",
+      ".1."
+    ]
+  ]
+}

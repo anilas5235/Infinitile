@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "Cactus_SaguaroA",
+  "size": [3, 6, 1],
+  "anchor": [0, 0],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:Cactus"],
+  "layers": [
+    [
+      "0.."
+    ],
+    [
+      "0.."
+    ],
+    [
+      "000"
+    ],
+    [
+      "0.0"
+    ],
+    [
+      "0.0"
+    ],
+    [
+      "0.."
+    ]
+  ]
+}

@@ -148,6 +148,8 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: 848dca3f23de4e129f80781ec35e85fe, type: 2}
+    TemplateSet: {fileID: 4900000, guid: e8dbfc19fe347f44eae91dd4f8a90895, type: 3}
+    TemplateSwaps: []
     Probability: 0.03
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
@@ -194,6 +196,10 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: 38c1d732592c4e5b8b9e0c36cb4b4c72, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 0c161ddbe5764f41a74045da16811ecd, type: 3}
+    TemplateSwaps:
+    - From: {fileID: 11400000, guid: 717e752d88b00d64eb6f6f5e6622a136, type: 2}
+      To: {fileID: 11400000, guid: dfef6113e57f47ce9289382a494cde6c, type: 2}
     Probability: 0.001
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
@@ -218,6 +224,8 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: dca061bd895b4c2c87359a9e323624d7, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
+    TemplateSwaps: []
     Probability: 0.00003
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0

@@ -63,6 +63,8 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: 848dca3f23de4e129f80781ec35e85fe, type: 2}
+    TemplateSet: {fileID: 4900000, guid: e8dbfc19fe347f44eae91dd4f8a90895, type: 3}
+    TemplateSwaps: []
     Probability: 0.004
     RequiresSurfaceFromSameBiome: 0
     MinHeightAboveWater: 1
@@ -75,6 +77,8 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: 2904966c836544142994d7f63d04d07b, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
+    TemplateSwaps: []
     Probability: 0.00002
     RequiresSurfaceFromSameBiome: 0
     MinHeightAboveWater: 1

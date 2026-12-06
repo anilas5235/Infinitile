@@ -1,0 +1,39 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "Bush",
+  "templates": [
+    {
+      "file": "Bush_MoundA",
+      "weight": 1.0
+    },
+    {
+      "file": "Bush_WideA",
+      "weight": 1.0
+    },
+    {
+      "file": "Bush_v1c1",
+      "weight": 1.0
+    },
+    {
+      "file": "Bush_v0c1",
+      "weight": 0.35
+    }
+  ],
+  "holeChance": 0.2,
+  "bumpChance": 0.1,
+  "hangChance": 0,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    0,
+    0
+  ],
+  "ground": "near",
+  "sink": [
+    0,
+    0
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 1
+}

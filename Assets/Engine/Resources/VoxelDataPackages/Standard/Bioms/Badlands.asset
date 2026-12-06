@@ -100,6 +100,8 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: c73c2f7daa34413885de5c63d4e01264, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 90179ddfabb9425888e5e07bc042913b, type: 3}
+    TemplateSwaps: []
     Probability: 0.001
     RequiresSurfaceFromSameBiome: 0
     MinHeightAboveWater: 1
@@ -110,7 +112,25 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: 8bea6afb01d94add932b4585629a7c2d, type: 2}
-    Probability: 3e-05
+    TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
+    TemplateSwaps:
+    - From: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      To: {fileID: 11400000, guid: eeed6c09b1b96c04faeab22d816e1b62, type: 2}
+    Probability: 1.5e-05
+    RequiresSurfaceFromSameBiome: 0
+    MinHeightAboveWater: 1
+    DensityNoise: 0
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 0}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 11400000, guid: 8bea6afb01d94add932b4585629a7c2d, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
+    TemplateSwaps:
+    - From: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      To: {fileID: 11400000, guid: d47e3da2e55678e694c98341f4038760, type: 2}
+    Probability: 1.5e-05
     RequiresSurfaceFromSameBiome: 0
     MinHeightAboveWater: 1
     DensityNoise: 0

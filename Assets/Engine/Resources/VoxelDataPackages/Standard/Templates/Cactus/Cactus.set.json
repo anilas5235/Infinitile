@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "Cactus",
+  "templates": [
+    {
+      "file": "Cactus_v0c0",
+      "weight": 1.0
+    },
+    {
+      "file": "Cactus_v0c1",
+      "weight": 1.0
+    },
+    {
+      "file": "Cactus_v0c2",
+      "weight": 0.35
+    },
+    {
+      "file": "Cactus_SaguaroA",
+      "weight": 0.35
+    },
+    {
+      "file": "Cactus_SaguaroB",
+      "weight": 0.35
+    }
+  ],
+  "holeChance": 0,
+  "bumpChance": 0,
+  "hangChance": 0,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    0,
+    0
+  ],
+  "ground": "near",
+  "sink": [
+    0,
+    0
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 2
+}

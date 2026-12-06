@@ -1,0 +1,39 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "FallenLog",
+  "templates": [
+    {
+      "file": "FallenLog_v0c2",
+      "weight": 1.0
+    },
+    {
+      "file": "FallenLog_v0c4",
+      "weight": 1.0
+    },
+    {
+      "file": "FallenLog_Stump6",
+      "weight": 1.0
+    },
+    {
+      "file": "FallenLog_Stump5Gap2",
+      "weight": 0.35
+    }
+  ],
+  "holeChance": 0,
+  "bumpChance": 0,
+  "hangChance": 0,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    0,
+    0
+  ],
+  "ground": "level",
+  "sink": [
+    0,
+    0
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 3
+}
