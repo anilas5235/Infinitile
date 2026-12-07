@@ -17,8 +17,10 @@ How a tile is drawn:
     symmetric candelabra read as a regular grid or snowflake from above (owner, 2026-12-07, Y4 and B4).
   - Box-filtered to 128, alpha cut at one half (cut-out).
 
-Colours (owner pick C1): pink dark, yellow light, blue pale, so the families differ in value, not only in hue. The
-dead twins are a warm grey per family (pick DE: yellow 1.0, pink 0.87, blue 0.78 of the grey's value).
+Colours (owner pick C1): pink dark, yellow light, blue pale, so the families differ in value, not only in hue. Each
+tone is an offset from the family's coral block colour (flora_shapes.CORAL_HSV), so recolouring a block family moves
+its plants along. The dead twins are a warm grey per family (pick DE: yellow 1.0, pink 0.87, blue 0.78 of the grey's
+value).
 
 Rejected on the way (owner, 2026-12-06/07; do not retry): pixel-grid fans ("too pixelig"), straight bars and spokes,
 random growth (L-system, space colonisation, reaction-diffusion), thin realistic species (gorgonian, sea fan, finger,
@@ -33,6 +35,8 @@ import random
 import numpy as np
 from PIL import Image
 
+from flora_shapes import CORAL_HSV
+
 N = 128
 K = 4                                     # supersampling
 G = 16                                    # design grid, cells per side
@@ -42,10 +46,12 @@ BACK_DARK = .80                           # the back depth layer
 def _hsv(h, s, v): return tuple(round(c * 255) for c in colorsys.hsv_to_rgb(h / 360 % 1, min(1, s), min(1, v))) + (255,)
 
 
-# (lit, mid, shade) per family, pick C1
-TONES = {'pink': (_hsv(350, .46, .90), _hsv(345, .60, .74), _hsv(339, .70, .53)),
-         'yellow': (_hsv(50, .42, 1.0), _hsv(45, .70, .96), _hsv(37, .82, .72)),
-         'blue': (_hsv(203, .28, .98), _hsv(212, .46, .88), _hsv(222, .62, .65))}
+# (lit, mid, shade) per family, pick C1, as (hue, saturation, value) offsets from the family's CORAL_HSV
+TONE_OFFSETS = {'pink': ((4, -.02, -.10), (-1, .12, -.26), (-7, .22, -.47)),
+                'yellow': ((4, -.28, 0), (-1, 0, -.04), (-9, .12, -.28)),
+                'blue': ((-19, -.27, .03), (-10, -.09, -.07), (0, .07, -.30))}
+TONES = {f: tuple(_hsv(CORAL_HSV[f][0] + dh, CORAL_HSV[f][1] + ds, CORAL_HSV[f][2] + dv) for dh, ds, dv in offs)
+         for f, offs in TONE_OFFSETS.items()}
 DEAD_ECHO = {'yellow': 1.0, 'pink': .87, 'blue': .78}
 DEAD = {f: (_hsv(30, .05, .80 * e), _hsv(28, .08, .66 * e), _hsv(26, .12, .50 * e)) for f, e in DEAD_ECHO.items()}
 
