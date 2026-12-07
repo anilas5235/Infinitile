@@ -1204,8 +1204,8 @@ for _name, (h, s, v) in flora_shapes.CORAL_HSV.items():
     tiles[f'coral_{_name}'] = coral_block(h, min(1, s * 1.25), v * 1.62)
 tiles['coral_dead'] = coral_block(30, .06, .80)          # CoralBlockDead, warm grey (D1, coral session 2026-12-06)
 
-# Coral plants (coral session 2026-12-06): one coral kind per family, standing (cross) + fan (Fan/WallFan), and grey
-# dead twins; hand-placed arms drawn as a distance field in Docs/Tools/coral_shapes.py (needs numpy + scipy).
+# Coral plants (coral redesign 2026-12-07): one coral per family, standing (cross) + fan (Fan/WallFan), and grey
+# dead twins; fat rounded designs on a 16 x 16 grid in two depth layers, Docs/Tools/coral_shapes.py (numpy + scipy).
 import coral_shapes
 tiles.update(coral_shapes.draw())
 
