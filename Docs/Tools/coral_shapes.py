@@ -1,15 +1,27 @@
-"""The coral plant sprites (V6b, coral session 2026-12-06): one coral kind per colour family, a standing plant (cross)
+"""The coral plant sprites (V6b, coral redesign 2026-12-07): one coral per colour family, a standing plant (cross)
 and a fan (shapes Fan and WallFan, both use the fan tile), plus grey dead twins of all six.
-  pink    standing: gorgonian bush (BR2)    fan: sea fan (HD1)
-  yellow  standing: finger coral (YF1)      fan: lettuce / plate coral (YL1)
-  blue    standing: sea whips (BW1)         fan: elkhorn (BE1)
-Every arm is a hand-placed path. kinks() puts small sideways steps into it (the crooked look). The arms are capsules
-in a distance field with a lumpy radius and swollen round tips. Plates are masks drawn as layers, back to front. Each
-layer is shaded in two tones by a fixed light from the upper left (the gradient of its own distance transform). 128 x
-128, drawn at 4x and box-filtered, alpha in 16 steps like flora_shapes.sprite().
+  pink    standing: bulb pillars (S1)        fan: finger fan (F1)
+  yellow  standing: pillars (S0, "YSaR")    fan: short pillar cluster (Y4)
+  blue    standing: candelabra (S3)          fan: low candelabra (B4)
+The owner's brief: not realistic; they have to look good in a reef and give the illusion of a detailed reef.
 
-Rejected on the way (owner, 2026-12-06; do not retry): pixel-grid fans ("too pixelig"), straight bars and tapering
-spokes ("fingers just straight"), random growth (L-system, space colonisation, reaction-diffusion: mush or loops).
+How a tile is drawn:
+  - A design is placed on a 16 x 16 grid (cell = 8 px) from fat lines and discs in cell coordinates; lone cells are
+    dropped. The grid mask is scaled to 4x, blurred and cut at one half, so the outline is round, not stepped.
+  - Two depth layers: the back layer x BACK_DARK, the front layer with a 1 px shade rim where it lies over the back.
+  - Three tones (lit, mid, shade) by the direction of each layer's smoothed distance field, lit from the upper left.
+  - A few small polyp dots on the front layer.
+  - Fans keep their art in the lower ~75 % of the tile with a broad foot, so the four tilted Fan quads read as a
+    filled rosette from above and do not reach far past the block edge.
+  - Box-filtered to 128, alpha cut at one half (cut-out).
+
+Colours (owner pick C1): pink dark, yellow light, blue pale, so the families differ in value, not only in hue. The
+dead twins are a warm grey per family (pick DE: yellow 1.0, pink 0.87, blue 0.78 of the grey's value).
+
+Rejected on the way (owner, 2026-12-06/07; do not retry): pixel-grid fans ("too pixelig"), straight bars and spokes,
+random growth (L-system, space colonisation, reaction-diffusion), thin realistic species (gorgonian, sea fan, finger,
+lettuce, whips, elkhorn, staghorn, palm, table, net or holey fans), fattened and gridded thin shapes, lobe, fork,
+shelf, frill and hook fans, and tracing any resource pack. Round sheets: the coral-redesign notes.
 Needs numpy and scipy (scipy.ndimage). draw() returns {tile name: RGBA image}."""
 import colorsys
 import math
@@ -18,268 +30,149 @@ import random
 import numpy as np
 from PIL import Image
 
-from flora_shapes import CORAL_HSV
-
 N = 128
 K = 4                                     # supersampling
-DEAD_HSV = (30, .10, .84)                 # the dead (grey) twins, D1 warm grey
-# In-game review 1 (owner picks 2026-12-06): the living shade sits well below the coral block colour (about 0.7 x the
-# block), or the shade melts into the block and the plant reads white on it; the yellow lit side is warmer, or the
-# lettuce coral vanishes on sand. The dead twins keep K3 as picked.
-LIVING_DARK = .57
-LIT_SAT = {'yellow': .70}
+G = 16                                    # design grid, cells per side
+BACK_DARK = .80                           # the back depth layer
 
 
-def colours(h, s, v, lit_sat=.42, dark_val=.74):
-    """Lit and shaded tone of a family (pick K3): a pale lit side, a saturated darker shade."""
-    def hsv(h_, s_, v_): return tuple(round(c * 255) for c in colorsys.hsv_to_rgb(h_ / 360, min(1, s_), min(1, v_))) + (255,)
-    return hsv(h, s * lit_sat, v), hsv(h, s * 1.3, v * dark_val)
+def _hsv(h, s, v): return tuple(round(c * 255) for c in colorsys.hsv_to_rgb(h / 360 % 1, min(1, s), min(1, v))) + (255,)
+
+
+# (lit, mid, shade) per family, pick C1
+TONES = {'pink': (_hsv(350, .46, .90), _hsv(345, .60, .74), _hsv(339, .70, .53)),
+         'yellow': (_hsv(50, .42, 1.0), _hsv(45, .70, .96), _hsv(37, .82, .72)),
+         'blue': (_hsv(203, .28, .98), _hsv(212, .46, .88), _hsv(222, .62, .65))}
+DEAD_ECHO = {'yellow': 1.0, 'pink': .87, 'blue': .78}
+DEAD = {f: (_hsv(30, .05, .80 * e), _hsv(28, .08, .66 * e), _hsv(26, .12, .50 * e)) for f, e in DEAD_ECHO.items()}
+
+
+# --- design primitives, cell coordinates (x right, y down, 0..16) -------------------------------------------------
+def L(*pts, r=.75, r1=None): return ('line', list(pts), r, r if r1 is None else r1)
+def D(x, y, r): return ('disc', (x, y), r)
+def cat(*lists): return [p for l in lists for p in l]
+
+
+def pillar(x, top, r=1.05, lean=0.0, base=15.2):
+    return [L((x, base), (x + lean * .5, (base + top) / 2), (x + lean, top), r=r), D(x + lean, top, r * 1.05)]
+
+
+def bulb(x, top, lean=0.0, base=15.2, r=.95, head=1.6):
+    """A pillar with a round head wider than its stalk."""
+    return [L((x, base), (x + lean * .6, (base + top) / 2 + 1), (x + lean, top + head * .6), r=r), D(x + lean, top + head * .4, head)]
+
+
+def radial(ang, length, r=.95, foot=(8, 15.4), tip=1.05):
+    """A finger from the foot at ang degrees from upright, slightly bowed, with a round tip."""
+    a = math.radians(ang); ex, ey = foot[0] + length * math.sin(a), foot[1] - length * math.cos(a)
+    return [L(foot, ((foot[0] + ex) / 2, (foot[1] + ey) / 2 + .3), (ex, ey), r=r), D(ex, ey, r * tip)]
+
+
+def stub(x, top, r=1.1, base=15.4, spread=.28):
+    """A short pillar leaning away from the middle."""
+    return pillar(x, top, r=r, lean=(x - 8) * spread, base=base)
+
+
+BASE = [L((3, 15.5), (13, 15.5), r=1.0)]          # the broad foot
+
+# Each family: (standing design, fan design); a design is its depth layers back to front, each a list of primitives.
+DESIGNS = {
+    'pink': (
+        [cat(BASE, bulb(3.4, 5.6, -.6), bulb(9.6, 2.2, .3), bulb(13.4, 7.4, .5)),                          # S1
+         cat(bulb(6.4, 4.2, -.3), bulb(11.2, 8.8, .2), bulb(2.0, 10.6, -.4, head=1.3))],
+        [cat(BASE, radial(-68, 7.6), radial(-24, 9.6), radial(22, 9.2), radial(66, 7.4)),                   # F1
+         cat(radial(-46, 6.8), radial(0, 7.4), radial(44, 6.6))]),
+    'yellow': (
+        [[L((2.5, 15.4), (13.5, 15.4), r=1.1), L((4, 15), (3, 7), r=1.05), D(3, 7, 1.1),                    # S0
+          L((10.4, 15), (10.6, 3.4), r=1.05), D(10.6, 3.4, 1.1)],
+         [L((6.8, 15), (6.8, 1.8), r=1.05), D(6.8, 1.8, 1.1), L((13.4, 15), (13.6, 8.6), r=1.0), D(13.6, 8.6, 1.05)]],
+        [cat(BASE, stub(2.8, 9.6), stub(6.2, 6.0), stub(9.8, 5.4), stub(13.2, 9.0)),                        # Y4
+         cat(stub(4.6, 11.0), stub(8.0, 8.4), stub(11.6, 10.6))]),
+    'blue': (
+        [cat([L((8, 16), (8, 12.6), r=1.3)], [L((8, 12.8), (4.6, 12.0), (3.6, 10.6), (3.4, 4.6), r=1.0), D(3.4, 4.6, 1.05)],  # S3
+             [L((8, 12.8), (11.4, 12.0), (12.4, 10.6), (12.6, 3.4), r=1.0), D(12.6, 3.4, 1.05)]),
+         cat([L((8, 13), (8, 1.8), r=1.05), D(8, 1.8, 1.1)], [L((3.6, 10.2), (1.4, 9.6), (1.2, 7.6), r=.85), D(1.2, 7.6, .9)],
+             [L((12.6, 9.4), (14.8, 8.8), (14.8, 6.6), r=.85), D(14.8, 6.6, .9)])],
+        [cat([L((8, 16), (8, 13.4), r=1.3)], [L((8, 13.6), (5, 13.0), (3.8, 11.8), (3.6, 7.2), r=1.0), D(3.6, 7.2, 1.05)],   # B4
+             [L((8, 13.6), (11, 13.0), (12.2, 11.8), (12.4, 6.4), r=1.0), D(12.4, 6.4, 1.05)], [L((8, 13.6), (8, 5.4), r=1.0), D(8, 5.4, 1.05)]),
+         cat([L((4.6, 13.4), (1.8, 12.8), (1.4, 9.8), r=.9), D(1.4, 9.8, .95)], [L((11.4, 13.2), (14.2, 12.6), (14.6, 10.4), r=.9), D(14.6, 10.4, .95)],
+             [L((6.0, 14.6), (6.0, 10.2), r=.85), D(6.0, 10.2, .9)], [L((10.0, 14.6), (10.0, 9.6), r=.85), D(10.0, 9.6, .9)])]),
+}
 
 
 # --- drawing -------------------------------------------------------------------------------------------------------
+def _seg(px, py, a, b):
+    (ax, ay), (bx, by) = a, b; dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy or 1e-9
+    t = np.clip(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1)
+    return np.hypot(px - ax - t * dx, py - ay - t * dy), t
 
 
-def kinks(pts, rnd, every=7.0, amp=1.6):
-    """Subdivide a path into ~every px steps with a small sideways offset at each step: the crooked look."""
-    out = [pts[0]]
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-        L = math.hypot(bx - ax, by - ay); n = max(1, round(L / every)); nx, ny = -(by - ay) / L, (bx - ax) / L
-        for i in range(1, n + 1):
-            t = i / n; o = 0 if i == n else rnd.uniform(-amp, amp)
-            out.append((ax + (bx - ax) * t + nx * o, ay + (by - ay) * t + ny * o))
-    return out
+def raster(prims):
+    """The grid cells (G x G) whose centre lies inside a primitive; lines taper from r0 to r1 along their points."""
+    c = np.arange(G) + .5; py, px = np.meshgrid(c, c, indexing='ij'); m = np.zeros((G, G), bool)
+    for p in prims:
+        if p[0] == 'line':
+            pts, r0, r1 = p[1], p[2], p[3]; n = len(pts) - 1
+            for i in range(n):
+                d, t = _seg(px, py, pts[i], pts[i + 1]); m |= d < r0 + (r1 - r0) * (i + t) / n
+        else: m |= np.hypot(px - p[1][0], py - p[1][1]) < p[2]
+    return m
 
 
-def _lumpy(w, dist, ph, lump): return w * (1 + lump * (.7 * math.sin(dist / 6.5 * 6.283 + ph) + .3 * math.sin(dist / 2.6 * 6.283 + 2 * ph)))
+def tidy(m):
+    """Drop lone cells: a cell with no 4-neighbour in the design."""
+    p = np.pad(m, 1); n = p[:-2, 1:-1].astype(int) + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]
+    return m & (n > 0)
 
 
-def tree(trunk, limbs, fingers, seed, r, trunk_r, limb_r, lump=.08, every=7.0, amp=1.15):
-    """A branching coral: a trunk tapering trunk_r -> limb_r, limbs tapering limb_r -> r, fingers of even radius r with a
-    swollen tip. Paths starting on another path's point join it there. Returns [(points, radii)]."""
-    rnd = random.Random(seed); arms = []
-    for p in trunk: arms.append((kinks(p, rnd, every, 0), 'trunk'))
-    for p in limbs: arms.append((kinks(p, rnd, every, amp * .6), 'limb'))
-    for p in fingers: arms.append((kinks(p, rnd, every, amp), 'finger'))
-    out = []
-    for pts, kind in arms:
-        n = len(pts); ph = rnd.uniform(0, 6.3); dist = 0; rad = []
-        for i in range(n):
-            if i: dist += math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
-            if kind == 'trunk': w = trunk_r + (limb_r - trunk_r) * i / max(1, n - 1)
-            elif kind == 'limb': w = limb_r + (r - limb_r) * i / max(1, n - 1)
-            else: w = r
-            rad.append(_lumpy(w, dist, ph, lump))
-        if kind == 'finger': rad[-1] *= 1.16; rad[-2] *= 1.07
-        out.append((pts, rad))
-    return out
+def masks(layers):
+    """Layer masks at 4x: the grid cells scaled up, rounded (blurred and cut at one half)."""
+    from scipy.ndimage import gaussian_filter
+    S = N * K
+    return [gaussian_filter(np.kron(tidy(raster(l)), np.ones((S // G, S // G))).astype(float), S / G * .45) > .5 for l in layers]
 
 
-def arms_of(paths, r, rnd, tip=1.12, widen=None, amp=1.0, lump=.08):
-    """Paths -> [(points, radii)]; widen: (r0, r1) radius from the start to the end instead of an even r."""
-    out = []
-    for p in paths:
-        pts = kinks(p, rnd, 7.0, amp); n = len(pts); ph = rnd.uniform(0, 6.3); dist = 0; rad = []
-        for i in range(n):
-            if i: dist += math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
-            w = r if widen is None else widen[0] + (widen[1] - widen[0]) * i / max(1, n - 1)
-            rad.append(_lumpy(w, dist, ph, lump))
-        rad[-1] *= tip
-        out.append((pts, rad))
-    return out
-
-
-def capsule_field(arms):
-    """The inside mask (4x) of the union of capsules along every path, radius interpolated per segment."""
-    S = N * K; D = np.full((S, S), 1e9)
-    for pts, rad in arms:
-        for j in range(len(pts) - 1):
-            (ax, ay), (bx, by) = np.array(pts[j]) * K, np.array(pts[j + 1]) * K; ra, rb = rad[j] * K, rad[j + 1] * K
-            rr = max(ra, rb) + 2
-            x0, x1 = int(max(0, min(ax, bx) - rr)), int(min(S, max(ax, bx) + rr + 1))
-            y0, y1 = int(max(0, min(ay, by) - rr)), int(min(S, max(ay, by) + rr + 1))
-            if x0 >= x1 or y0 >= y1: continue
-            yy, xx = np.mgrid[y0:y1, x0:x1] + .5
-            dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy or 1e-9
-            t = np.clip(((xx - ax) * dx + (yy - ay) * dy) / l2, 0, 1)
-            d = np.hypot(xx - ax - t * dx, yy - ay - t * dy) - (ra + (rb - ra) * t)
-            sub = D[y0:y1, x0:x1]; np.minimum(sub, d, out=sub)
-    return D < 0
-
-
-def shade_layers(layers, light, dark, lines=()):
-    """layers: inside masks (4x), back to front; each shaded by its own distance field, lit toward the upper left.
-    lines: (mask, colour) drawn on top. Box-filtered to 128, alpha in 16 steps."""
-    from scipy.ndimage import distance_transform_edt, gaussian_filter
-    S = N * K; rgb = np.zeros((S, S, 3)); a = np.zeros((S, S))
-    for m in layers:
-        dist = gaussian_filter(distance_transform_edt(m), K * .5)
-        gy, gx = np.gradient(-dist); lit = (gx * -.6 + gy * -.8) > 0
-        col = np.where(lit[..., None], np.array(light[:3]), np.array(dark[:3]))
-        rgb[m] = col[m]; a[m] = 1
-    for m, c in lines:
-        mm = m & (a > 0); rgb[mm] = c[:3]
-    im = Image.fromarray(np.dstack([rgb * a[..., None], a * 255]).astype(np.uint8), 'RGBa').resize((N, N), Image.BOX).convert('RGBA')
-    px = im.load()
-    for y in range(N):
-        for x in range(N):
-            r_, g, b, al = px[x, y]
-            px[x, y] = (r_, g, b, min(255, round(al / 16) * 16) if al < 248 else 255) if al else (0, 0, 0, 0)
-    return im
-
-
-# --- pink: sea fan (HD1, fan) ---------------------------------------------------------------------------------------
-# A short thick trunk, two limbs running out low, fingers rising from the limbs, some forking, some short stubs.
-FAN_TRUNK = [((64, 131), (64, 121), (63.5, 111))]
-FAN_LIMBS = [((63, 113), (54, 108), (44, 104), (34, 101), (24, 99), (15, 95), (9, 88)),
-             ((64, 113), (74, 107), (84, 103), (94, 100), (104, 97), (113, 93), (119, 86))]
-FAN_FINGERS = [
-    ((9, 88), (8, 78), (10, 68), (8, 59)),
-    ((15, 95), (19, 86), (18, 76), (21, 66), (19, 56), (21, 47)),
-    ((24, 99), (28, 90), (30, 80)),
-    ((34, 101), (33, 90), (35, 80), (32, 70), (34, 61)),
-    ((34, 61), (29, 52), (30, 42), (27, 34)),
-    ((34, 61), (39, 52), (38, 42), (41, 33), (39, 24)),
-    ((44, 104), (46, 94), (44, 84), (47, 74)),
-    ((47, 74), (50, 64), (48, 54), (51, 44), (49, 34), (52, 24), (50, 16)),
-    ((47, 74), (42, 68)),
-    ((63, 112), (62, 100), (64, 90), (62, 80), (64, 70)),
-    ((64, 70), (60, 60), (62, 50), (60, 40), (62, 30), (60, 20), (62, 11)),
-    ((64, 70), (71, 62), (70, 52), (73, 42), (71, 32), (73, 22), (71, 14)),
-    ((62, 50), (56, 46)),
-    ((74, 107), (77, 97), (75, 87), (78, 77)),
-    ((78, 77), (82, 68), (81, 58), (84, 48), (82, 38), (85, 29), (83, 21)),
-    ((84, 103), (89, 94), (88, 84), (91, 74)),
-    ((91, 74), (95, 64), (93, 54), (96, 45), (94, 36)),
-    ((91, 74), (88, 66)),
-    ((94, 100), (99, 92), (102, 82), (101, 72), (104, 62), (102, 52), (105, 43)),
-    ((104, 97), (110, 88), (112, 78), (111, 68), (114, 59)),
-    ((113, 93), (118, 84)),
-    ((119, 86), (121, 76), (119, 67))]
-
-
-def sea_fan(light, dark):  # fingers 1 px thicker than the HD1 pick (review 1: they broke into hatching at 25+ blocks)
-    return shade_layers([capsule_field(tree(FAN_TRUNK, FAN_LIMBS, FAN_FINGERS, 1, 4.3, 7.0, 5.3))], light, dark)
-
-
-# --- pink: gorgonian bush (BR2, standing) -----------------------------------------------------------------------------
-BUSH_TRUNK = [((64, 131), (63, 116), (62, 100))]
-BUSH_PATHS = [((62, 100), (50, 88), (42, 74), (37, 60), (35, 46)),
-              ((42, 74), (49, 61), (50, 49), (48, 37)),
-              ((62, 100), (74, 87), (82, 73), (90, 59), (93, 45)),
-              ((82, 73), (78, 59), (80, 45), (76, 33)),
-              ((62, 100), (63, 85), (61, 70), (64, 55), (62, 40), (64, 25)),
-              ((37, 60), (27, 53)),
-              ((90, 59), (101, 54), (107, 44)),
-              ((50, 88), (37, 92), (25, 86), (19, 75), (20, 64)),
-              ((74, 87), (86, 92), (99, 88), (108, 79), (110, 68)),
-              ((35, 46), (28, 37), (27, 26)), ((35, 46), (41, 37)), ((93, 45), (99, 35), (98, 24)),
-              ((64, 55), (72, 47)), ((19, 75), (11, 68), (10, 58)), ((110, 68), (117, 60), (117, 50))]
-
-
-def gorgonian(light, dark, r=4.0):
-    return shade_layers([capsule_field(tree(BUSH_TRUNK, (), BUSH_PATHS, 1, r, r * 1.45, r * 1.1))], light, dark)
-
-
-# --- yellow: finger coral (YF1, standing) -----------------------------------------------------------------------------
-FINGER_PATHS = [((64, 131), (64, 122), (63, 114)),                                  # a short common base
-                ((63, 114), (52, 110), (42, 104), (34, 96), (31, 84), (32, 72)),
-                ((63, 114), (56, 102), (51, 90), (52, 76), (50, 62), (52, 52)),
-                ((63, 114), (66, 100), (68, 86), (66, 72), (69, 58), (67, 44), (69, 34)),
-                ((63, 114), (76, 104), (85, 92), (87, 78), (85, 66)),
-                ((63, 114), (80, 110), (94, 104), (102, 94), (104, 82)),
-                ((42, 104), (28, 110), (18, 104), (15, 94)),
-                ((51, 90), (40, 80), (38, 70))]
-
-
-def finger_coral(light, dark, seed=3):
-    rnd = random.Random(seed)
-    arms = arms_of(FINGER_PATHS[:1], 8.0, rnd, tip=1.0, amp=0) + arms_of(FINGER_PATHS[1:], 5.8, rnd, tip=1.1, amp=.7)
-    return shade_layers([capsule_field(arms)], light, dark)
-
-
-# --- yellow: lettuce / plate coral (YL1, fan) -------------------------------------------------------------------------
-def plate_mask(cx, cy, R, waves, amp, phase, spread=(-100, 100), squash=1.0):
-    """A plate fanning out from (cx, cy): radius R with a ruffled rim (waves bumps across the plate)."""
-    S = N * K; yy, xx = np.mgrid[0:S, 0:S] / K
-    dx, dy = xx - cx, cy - yy; r = np.hypot(dx, dy * squash); th = np.degrees(np.arctan2(dx, dy))
-    t = (th - spread[0]) / (spread[1] - spread[0])
-    rim = R * (1 + amp * np.abs(np.sin(t * math.pi * waves + phase)) - amp * .5)
-    return (r < rim) & (th > spread[0]) & (th < spread[1]) & (yy < cy + 2)
-
-
-def lettuce_coral(light, dark):
-    """Four ruffled plates stacked from the foot, each in front of the one before; a dark rim band where a plate lies
-    over the one behind, so the layers read; curved growth ridges on the two back plates. The back plate spreads to
-    the full width at the foot and the foot band is lit (review 1): the four Fan quads cross at the block centre, so
-    empty lower corners left diagonal gaps there and a shaded foot a dark square."""
+def polyps(m, seed, n=9):
+    """A few small round dots on a mask, evenly spread, kept 4 px inside the edge."""
     from scipy.ndimage import binary_erosion
-    plates = [plate_mask(64, 128, 66, 7, .12, .4, (-90, 90), .92),
-              plate_mask(56, 128, 50, 6, .14, 1.3, (-66, 44), .95),
-              plate_mask(74, 128, 40, 5, .16, .2, (-30, 68), .95),
-              plate_mask(62, 128, 26, 4, .18, .9, (-62, 62), 1.0)]
-    lines = []
-    for i in range(1, len(plates)):
-        rim = plates[i] & ~binary_erosion(plates[i], iterations=K * 2)
-        lines.append((rim & plates[i - 1], dark))
-    S = N * K; yy, xx = np.mgrid[0:S, 0:S] / K
-    for cx, R0, layer in ((64, 66, 0), (56, 50, 1)):
-        r = np.hypot(xx - cx, (128 - yy) * .93)
-        for f in (.55, .78):
-            ridge = (np.abs(r - R0 * f) < .8) & plates[layer]
-            for j in range(layer + 1, len(plates)): ridge &= ~plates[j]
-            lines.append((ridge, dark))
-    lines.append((yy > 128 - FOOT, light))
-    return shade_layers(plates, light, dark, lines)
+    S = N * K; ys, xs = np.nonzero(binary_erosion(m, iterations=K * 4))
+    if not len(xs): return np.zeros_like(m)
+    rnd = random.Random(seed); pts = []
+    for _ in range(600):
+        if len(pts) >= n: break
+        i = rnd.randrange(len(xs)); p = (xs[i], ys[i])
+        if all(math.hypot(p[0] - q[0], p[1] - q[1]) > K * 13 for q in pts): pts.append(p)
+    yy, xx = np.mgrid[0:S, 0:S]; out = np.zeros_like(m)
+    for x, y in pts: out |= np.hypot(xx - x, yy - y) < K * 1.6
+    return out
 
 
-FOOT = 10                                 # lit foot band of the lettuce coral, px
-
-
-# --- blue: sea whips (BW1, standing) ----------------------------------------------------------------------------------
-WHIP_PATHS = [((60, 131), (58, 112), (52, 92), (48, 72), (46, 52), (48, 32), (46, 14)),
-              ((62, 131), (64, 110), (66, 88), (64, 66), (67, 44), (65, 24), (68, 6)),
-              ((65, 131), (72, 112), (80, 94), (86, 74), (88, 56), (92, 40)),
-              ((58, 128), (46, 116), (36, 100), (30, 82), (28, 64)),
-              ((67, 128), (82, 120), (96, 106), (104, 90), (108, 74), (106, 60)),
-              ((48, 72), (38, 58), (34, 44)),
-              ((86, 74), (96, 62), (100, 50), (98, 38)),
-              ((61, 129), (56, 118), (60, 104), (57, 92))]
-
-
-def sea_whips(light, dark, seed=5):
-    rnd = random.Random(seed)
-    return shade_layers([capsule_field(arms_of(WHIP_PATHS, 3.0, rnd, tip=1.15, amp=.6, lump=.05))], light, dark)
-
-
-# --- blue: elkhorn (BE1, fan) -------------------------------------------------------------------------------------------
-ELK_PATHS = [((64, 130), (62, 112), (56, 98)),
-             ((56, 98), (44, 86), (30, 76), (16, 70)),
-             ((56, 98), (52, 80), (44, 62), (36, 46)),
-             ((62, 112), (72, 96), (82, 80), (92, 64), (100, 48)),
-             ((62, 112), (78, 106), (96, 98), (112, 88)),
-             ((44, 62), (52, 46), (56, 30)), ((44, 62), (30, 54), (20, 46)),
-             ((82, 80), (76, 62), (72, 44), (70, 26)), ((92, 64), (106, 60), (118, 54))]
-
-
-def elkhorn(light, dark, seed=7):
-    """Flat lobes widening outward with round ends."""
-    rnd = random.Random(seed)
-    arms = arms_of(ELK_PATHS[:1], 9, rnd, tip=1.0, amp=0) + \
-        arms_of(ELK_PATHS[1:5], 0, rnd, tip=1.0, widen=(6.5, 9.5), amp=.6) + \
-        arms_of(ELK_PATHS[5:], 0, rnd, tip=1.05, widen=(5.5, 8.0), amp=.6)
-    return shade_layers([capsule_field(arms)], light, dark)
-
-
-KINDS = {'pink': (gorgonian, sea_fan), 'yellow': (finger_coral, lettuce_coral), 'blue': (sea_whips, elkhorn)}
+def shade(layers, tones):
+    """Depth layers (4x masks, back to front) in three tones; back layers darker, front layer rimmed and dotted."""
+    from scipy.ndimage import distance_transform_edt, gaussian_filter, binary_erosion
+    S = N * K; rgb = np.zeros((S, S, 3)); a = np.zeros((S, S)); pal = np.array([t[:3] for t in tones], float)
+    nl = len(layers)
+    for li, m in enumerate(layers):
+        dist = gaussian_filter(distance_transform_edt(m), K * 2.5)
+        gy, gx = np.gradient(-dist); d = (gx * -.6 + gy * -.8) / (np.hypot(gx, gy) + 1e-9)
+        idx = np.where(d > .30, 0, np.where(d < -.42, 2, 1))
+        if a.any():
+            rim = m & ~binary_erosion(m, iterations=K) & (a > 0); idx = np.where(rim, 2, idx)
+        col = pal[idx] * (BACK_DARK if li < nl - 1 and nl > 1 else 1.0)
+        rgb[m] = col[m]; a[m] = 1
+        if li == nl - 1:
+            pm = polyps(m, 7 + li) & m; rgb[pm] = pal[2] * .92
+    im = Image.fromarray(np.dstack([np.clip(rgb, 0, 255) * a[..., None], a * 255]).astype(np.uint8), 'RGBa').resize((N, N), Image.BOX).convert('RGBA')
+    arr = np.array(im); keep = arr[..., 3] >= 128; arr[..., 3] = np.where(keep, 255, 0); arr[~keep] = 0
+    return Image.fromarray(arr, 'RGBA')
 
 
 def draw():
     """coral_branch_<family> (standing, cross) and coral_fan_<family> (Fan and WallFan) for every family, then the
     grey dead twins coral_branch_dead_<family> / coral_fan_dead_<family>: {name: RGBA}."""
     t = {}
-    for fam, (standing, fan) in KINDS.items():
-        c = colours(*CORAL_HSV[fam], lit_sat=LIT_SAT.get(fam, .42), dark_val=LIVING_DARK); t[f'coral_branch_{fam}'] = standing(*c); t[f'coral_fan_{fam}'] = fan(*c)
-    dead = colours(*DEAD_HSV)
-    for fam, (standing, fan) in KINDS.items():
-        t[f'coral_branch_dead_{fam}'] = standing(*dead); t[f'coral_fan_dead_{fam}'] = fan(*dead)
+    for fam, (standing, fan) in DESIGNS.items():
+        t[f'coral_branch_{fam}'] = shade(masks(standing), TONES[fam]); t[f'coral_fan_{fam}'] = shade(masks(fan), TONES[fam])
+    for fam, (standing, fan) in DESIGNS.items():
+        t[f'coral_branch_dead_{fam}'] = shade(masks(standing), DEAD[fam]); t[f'coral_fan_dead_{fam}'] = shade(masks(fan), DEAD[fam])
     return t
