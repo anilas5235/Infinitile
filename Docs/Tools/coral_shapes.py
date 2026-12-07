@@ -1,8 +1,8 @@
 """The coral plant sprites (V6b, coral redesign 2026-12-07): one coral per colour family, a standing plant (cross)
 and a fan (shapes Fan and WallFan, both use the fan tile), plus grey dead twins of all six.
   pink    standing: bulb pillars (S1)        fan: finger fan (F1)
-  yellow  standing: pillars (S0, "YSaR")    fan: short pillar cluster (Y4)
-  blue    standing: candelabra (S3)          fan: low candelabra (B4)
+  yellow  standing: pillars (S0, "YSaR")    fan: lobed fingers from one foot (Y12)
+  blue    standing: candelabra (S3)          fan: off-centre candelabra (B7)
 The owner's brief: not realistic; they have to look good in a reef and give the illusion of a detailed reef.
 
 How a tile is drawn:
@@ -12,7 +12,9 @@ How a tile is drawn:
   - Three tones (lit, mid, shade) by the direction of each layer's smoothed distance field, lit from the upper left.
   - A few small polyp dots on the front layer.
   - Fans keep their art in the lower ~75 % of the tile with a broad foot, so the four tilted Fan quads read as a
-    filled rosette from above and do not reach far past the block edge.
+    filled rosette from above and do not reach far past the block edge. The four quads repeat one tile turned by
+    90 degrees, so a fan must not be mirror-symmetric and should fan out from its foot: upright pillars or a
+    symmetric candelabra read as a regular grid or snowflake from above (owner, 2026-12-07, Y4 and B4).
   - Box-filtered to 128, alpha cut at one half (cut-out).
 
 Colours (owner pick C1): pink dark, yellow light, blue pale, so the families differ in value, not only in hue. The
@@ -21,7 +23,8 @@ dead twins are a warm grey per family (pick DE: yellow 1.0, pink 0.87, blue 0.78
 Rejected on the way (owner, 2026-12-06/07; do not retry): pixel-grid fans ("too pixelig"), straight bars and spokes,
 random growth (L-system, space colonisation, reaction-diffusion), thin realistic species (gorgonian, sea fan, finger,
 lettuce, whips, elkhorn, staghorn, palm, table, net or holey fans), fattened and gridded thin shapes, lobe, fork,
-shelf, frill and hook fans, and tracing any resource pack. Round sheets: the coral-redesign notes.
+shelf, frill and hook fans, upright pillar fans (Y4, Y7, Y8: a grid from above), the symmetric low candelabra fan
+(B4), and tracing any resource pack. Round sheets: the coral-redesign notes.
 Needs numpy and scipy (scipy.ndimage). draw() returns {tile name: RGBA image}."""
 import colorsys
 import math
@@ -53,10 +56,6 @@ def D(x, y, r): return ('disc', (x, y), r)
 def cat(*lists): return [p for l in lists for p in l]
 
 
-def pillar(x, top, r=1.05, lean=0.0, base=15.2):
-    return [L((x, base), (x + lean * .5, (base + top) / 2), (x + lean, top), r=r), D(x + lean, top, r * 1.05)]
-
-
 def bulb(x, top, lean=0.0, base=15.2, r=.95, head=1.6):
     """A pillar with a round head wider than its stalk."""
     return [L((x, base), (x + lean * .6, (base + top) / 2 + 1), (x + lean, top + head * .6), r=r), D(x + lean, top + head * .4, head)]
@@ -68,12 +67,22 @@ def radial(ang, length, r=.95, foot=(8, 15.4), tip=1.05):
     return [L(foot, ((foot[0] + ex) / 2, (foot[1] + ey) / 2 + .3), (ex, ey), r=r), D(ex, ey, r * tip)]
 
 
-def stub(x, top, r=1.1, base=15.4, spread=.28):
-    """A short pillar leaning away from the middle."""
-    return pillar(x, top, r=r, lean=(x - 8) * spread, base=base)
+def finger(foot, ang, length, r=1.15, bend=0.0, knob=1.25):
+    """A fat finger from foot at ang degrees from upright (+ = right), its middle pushed sideways by bend, knob tip."""
+    a = math.radians(ang); ex, ey = foot[0] + length * math.sin(a), foot[1] - length * math.cos(a)
+    mx, my = (foot[0] + ex) / 2 + bend * math.cos(a), (foot[1] + ey) / 2 + bend * math.sin(a)
+    return [L(foot, (mx, my), (ex, ey), r=r), D(ex, ey, r * knob)]
+
+
+def arm(pts, r=1.0, tip=1.06):
+    """A bent arm along pts with a round tip."""
+    return [L(*pts, r=r), D(*pts[-1], r * tip)]
 
 
 BASE = [L((3, 15.5), (13, 15.5), r=1.0)]          # the broad foot
+FOOT_L = [L((2.0, 15.5), (9.5, 15.6), r=1.05)]     # two off-centre feet: broad, but not symmetric
+FOOT_R = [L((5.5, 15.6), (13.8, 15.4), r=1.05)]
+FC = (7.6, 15.4)                                  # the yellow fan's single foot, a bit left of the middle
 
 # Each family: (standing design, fan design); a design is its depth layers back to front, each a list of primitives.
 DESIGNS = {
@@ -86,17 +95,20 @@ DESIGNS = {
         [[L((2.5, 15.4), (13.5, 15.4), r=1.1), L((4, 15), (3, 7), r=1.05), D(3, 7, 1.1),                    # S0
           L((10.4, 15), (10.6, 3.4), r=1.05), D(10.6, 3.4, 1.1)],
          [L((6.8, 15), (6.8, 1.8), r=1.05), D(6.8, 1.8, 1.1), L((13.4, 15), (13.6, 8.6), r=1.0), D(13.6, 8.6, 1.05)]],
-        [cat(BASE, stub(2.8, 9.6), stub(6.2, 6.0), stub(9.8, 5.4), stub(13.2, 9.0)),                        # Y4
-         cat(stub(4.6, 11.0), stub(8.0, 8.4), stub(11.6, 10.6))]),
+        [cat([L((4.0, 15.5), (11.6, 15.5), r=1.15)], finger(FC, -48, 5.6, r=1.2, knob=1.8),                # Y12
+             finger(FC, -10, 8.8, r=1.15, bend=-.6, knob=1.7), finger(FC, 36, 7.0, r=1.2, bend=.5, knob=1.9)),
+         cat(finger(FC, -30, 9.4, r=1.0, bend=.5, knob=1.6), finger(FC, 14, 11.0, r=1.0, bend=-.4, knob=1.7),
+             finger(FC, 56, 4.4, r=1.0, knob=1.5))]),
     'blue': (
         [cat([L((8, 16), (8, 12.6), r=1.3)], [L((8, 12.8), (4.6, 12.0), (3.6, 10.6), (3.4, 4.6), r=1.0), D(3.4, 4.6, 1.05)],  # S3
              [L((8, 12.8), (11.4, 12.0), (12.4, 10.6), (12.6, 3.4), r=1.0), D(12.6, 3.4, 1.05)]),
          cat([L((8, 13), (8, 1.8), r=1.05), D(8, 1.8, 1.1)], [L((3.6, 10.2), (1.4, 9.6), (1.2, 7.6), r=.85), D(1.2, 7.6, .9)],
              [L((12.6, 9.4), (14.8, 8.8), (14.8, 6.6), r=.85), D(14.8, 6.6, .9)])],
-        [cat([L((8, 16), (8, 13.4), r=1.3)], [L((8, 13.6), (5, 13.0), (3.8, 11.8), (3.6, 7.2), r=1.0), D(3.6, 7.2, 1.05)],   # B4
-             [L((8, 13.6), (11, 13.0), (12.2, 11.8), (12.4, 6.4), r=1.0), D(12.4, 6.4, 1.05)], [L((8, 13.6), (8, 5.4), r=1.0), D(8, 5.4, 1.05)]),
-         cat([L((4.6, 13.4), (1.8, 12.8), (1.4, 9.8), r=.9), D(1.4, 9.8, .95)], [L((11.4, 13.2), (14.2, 12.6), (14.6, 10.4), r=.9), D(14.6, 10.4, .95)],
-             [L((6.0, 14.6), (6.0, 10.2), r=.85), D(6.0, 10.2, .9)], [L((10.0, 14.6), (10.0, 9.6), r=.85), D(10.0, 9.6, .9)])]),
+        [cat(FOOT_L, FOOT_R, [L((6.6, 16), (6.8, 13.2), r=1.35)],                                          # B7
+             arm([(6.8, 13.4), (4.2, 12.6), (2.8, 11.0), (2.4, 6.8)]), arm([(6.8, 13.4), (10.2, 12.8), (12.0, 11.4), (12.6, 5.2)]),
+             arm([(12.0, 11.4), (14.4, 10.6), (14.8, 8.6)], r=.85)),
+         cat(arm([(6.8, 13.4), (7.2, 9.0), (6.6, 4.4)]), arm([(4.0, 12.8), (4.8, 10.6)], r=.9),
+             arm([(9.4, 13.4), (9.8, 11.0), (9.2, 8.8)], r=.9))]),
 }
 
 
