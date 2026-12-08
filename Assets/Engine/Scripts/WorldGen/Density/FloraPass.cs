@@ -63,7 +63,11 @@ namespace Engine.Scripts.WorldGen.Density{
     ///             Ground: the plant ground class of the block the rules give the top voxel (<see cref="VoxelPlantGround" />)
     ///             fits the rule, and a rule that stops at the tree line ends there.
     ///         </item>
-    ///         <item>Spacing and fit as v1: anchor priority, flat footprints, lying trunks, the plant's top below <see cref="GenerationTop" />.</item>
+    ///         <item>
+    ///             Spacing and fit: anchor priority, a template's contact columns within one block of its anchor's top
+    ///             (level sets: at it), the plant's top below <see cref="GenerationTop" />. Multi-block plants are template
+    ///             plants and stacks; the density config has no parametric trees or hand-made structures.
+    ///         </item>
     ///         <item>
     ///             Stamp in world order; a multi-block plant whose ground the carvers carved is left out (the raw carve,
     ///             before the rock skin and the seal). A solid flora voxel replaces water, ice and a snow layer; a standing
@@ -114,8 +118,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>A multi-block anchor in world order, with the ring voxels under it the carved test answers.</summary>
         private struct Plant{
-            public int X, Z, Rule, Variant, BaseY, QueryStart, QueryCount;
-            public TreeRoll Roll;
+            public int X, Z, Rule, BaseY, QueryStart, QueryCount;
             public TemplatePick Pick;
             public bool Carved, Template;
         }
@@ -479,9 +482,9 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     Anchor code: 0 when the plant would reach above <see cref="GenerationTop" /> or its lying trunk fits nowhere,
-        ///     2 when a wide or leaning trunk stands on ground not flat within 1 block (built 1 wide and straight) or a lying
-        ///     one fits only 2 long, 1 otherwise. The heights are the uncut terrain's, the same in every chunk.
+        ///     Anchor code: 0 when the plant would reach above <see cref="GenerationTop" /> or its template does not fit the
+        ///     ground (<see cref="TemplateFits{TPrograms}" />), 1 otherwise. The heights are the uncut terrain's, the same in
+        ///     every chunk.
         /// </summary>
         private static byte Fit<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, in Grid grid, ref FloraRing ring, int x, int z,
             ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
@@ -490,31 +493,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
             if (top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop) return 0;
             int set = cfg.FloraRules[r].TemplateSet;
-            if (set >= 0) return TemplateFits(ref ctx, cfg, ref ring, x, z, top, cfg.Templates.Sets[set], ref b, ref counters);
-            int variant = FloraPlacement.Variant(wx, wz, r, cfg);
-            if (variant < 0) return 1;
-            TreeRoll roll = TreeShape.Roll(wx, wz, cfg.Seed, variant, cfg.TreeVariants[variant]);
-            if (!roll.NeedsFlatFootprint) return 1;
-            if (roll.Lying){
-                int run = 1;
-                for (; run < roll.TrunkHeight; run++){
-                    int2 c = new int2(x, z) + roll.LeanDirection * run;
-                    if (HeightAt(ref ctx, ref ring, c.x, c.y, ref b, ref counters) != top) break;
-                }
-
-                return run >= roll.TrunkHeight ? (byte)1 : run >= 2 ? (byte)2 : (byte)0;
-            }
-
-            int4 box = TreeShape.Footprint(roll);
-            int min = int.MaxValue, max = int.MinValue;
-            for (int fx = x + box.x; fx <= x + box.z; fx++)
-            for (int fz = z + box.y; fz <= z + box.w; fz++){
-                int h = HeightAt(ref ctx, ref ring, fx, fz, ref b, ref counters);
-                min = math.min(min, h);
-                max = math.max(max, h);
-            }
-
-            return max - min <= 1 ? (byte)1 : (byte)2;
+            return set >= 0 ? TemplateFits(ref ctx, cfg, ref ring, x, z, top, cfg.Templates.Sets[set], ref b, ref counters) : (byte)1;
         }
 
         /// <summary>
@@ -608,8 +587,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int g = grid.Index(x, z);
                 if (grid.Anchor[g] == 0) continue;
                 FloraRuleDef d = cfg.FloraRules[grid.Rule[g]];
-                Plant p = new(){ X = x, Z = z, Rule = grid.Rule[g], Variant = -1, BaseY = grid.Top[g] + 1, QueryStart = queries.Length };
-                int4 box = int4.zero;
+                Plant p = new(){ X = x, Z = z, Rule = grid.Rule[g], BaseY = grid.Top[g] + 1, QueryStart = queries.Length };
                 int y = p.BaseY - 1;
                 if (d.TemplateSet >= 0){
                     TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
@@ -641,30 +619,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     continue;
                 }
 
-                if (d.Tree >= 0){
-                    int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
-                    p.Variant = TreeShape.PickVariant(wx, wz, cfg, d.Tree);
-                    p.Roll = TreeShape.Roll(wx, wz, cfg.Seed, p.Variant, cfg.TreeVariants[p.Variant]);
-                    if (grid.Anchor[g] == 2) p.Roll.Narrow();
-                    SinkToLowestGround(ref ctx, ref ring, ref p.Roll, x, z, grid.Top[g], ref b, ref counters);
-                    box = p.Roll.Lying ? TreeShape.Footprint(p.Roll) : new int4(0, 0, p.Roll.Width - 1, p.Roll.Width - 1);
-                    y -= p.Roll.Sink;
-                }
-
-                if (caves && y >= 0 && y < H)
-                    for (int fx = x + box.x; fx <= x + box.z && !p.Carved; fx++)
-                    for (int fz = z + box.y; fz <= z + box.w; fz++){
-                        if ((uint)fx < N && (uint)fz < N){
-                            if (!b.RawCarved(fx, y, fz)) continue;
-                            p.Carved = true;
-                            break;
-                        }
-
-                        if (!FloraRing.Covers(fx, fz) ||
-                            !ring.Solid(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, fx, y, fz, ref b, ref counters)) continue;
-                        queries.Add(new int3(fx, y, fz));
-                        tops.Add(ring.Heights[FloraRing.Index(fx, fz)]);
-                    }
+                // A stack stands on its own column.
+                if (caves && y >= 0 && y < H) p.Carved = CarvedOrQueued(ref ctx, ref ring, x, y, z, ref queries, ref tops, ref b, ref counters);
 
                 p.QueryCount = queries.Length - p.QueryStart;
                 plants.Add(p);
@@ -697,25 +653,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     for (int k = 0; k < t.TrunkCount; k++){
                         int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[t.TrunkStart + 2 * k], p.Pick.Orientation);
                         int palette = cfg.Templates.Columns[t.TrunkStart + 2 * k + 1].x;
-                        ReachDown(vox, c.x, c.y, baseY - 1, 1, cfg.Templates.PaletteIds[palette * TemplateShape.Orientations + p.Pick.Orientation], cfg);
-                    }
-                }
-                else if (p.Variant >= 0){
-                    TreeVariantDef v = cfg.TreeVariants[p.Variant];
-                    tree.Clear();
-                    TreeShape.Build(new int3(wx, baseY, wz), p.Roll, v, cfg.Seed, ref tree);
-                    for (int k = 0; k < tree.Length; k++){
-                        FloraVoxel fv = tree[k];
-                        any |= Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, fv.Class, cfg, covers, coverCount, stampTop);
-                    }
-
-                    if (!p.Roll.Lying) ReachDown(vox, x, z, baseY - 1 - p.Roll.Sink, p.Roll.Width, v.TrunkVoxel, cfg);
-                }
-                else if (d.Structure >= 0){
-                    FloraStructureDef structure = cfg.FloraStructures[d.Structure];
-                    for (int k = structure.Start; k < structure.Start + structure.Count; k++){
-                        FloraVoxel fv = cfg.FloraVoxels[k];
-                        any |= Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, fv.Class, cfg, covers, coverCount, stampTop);
+                        ReachDown(vox, c.x, c.y, baseY - 1, cfg.Templates.PaletteIds[palette * TemplateShape.Orientations + p.Pick.Orientation], cfg);
                     }
                 }
                 else{
@@ -825,38 +763,16 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     A sunk shape (a boulder) on a slope sinks further, by the drop from the anchor's top voxel to the lowest top
-        ///     voxel under its body, so its downhill side lies as deep as on flat ground.
-        /// </summary>
-        private static void SinkToLowestGround<TPrograms>(ref Context<TPrograms> ctx, ref FloraRing ring, ref TreeRoll roll, int x, int z, int anchor,
-            ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            if (!TreeShape.SinksToLowestGround(roll)) return;
-            int lowest = anchor, r = roll.CrownRadius;
-            for (int dx = -r; dx <= r; dx++)
-            for (int dz = -r; dz <= r; dz++){
-                if ((dx == 0 && dz == 0) || !TreeShape.UnderBody(roll, dx, dz)) continue;
-                int h = HeightAt(ref ctx, ref ring, x + dx, z + dz, ref b, ref counters);
-                if (h >= 0) lowest = math.min(lowest, h);
-            }
-
-            roll.Sink += anchor - lowest;
-        }
-
-        /// <summary>
-        ///     A standing trunk whose base square lies over air or water in the chunk (a pond) reaches down by up to
+        ///     A standing trunk column whose base lies over air or water in the chunk (a pond) reaches down by up to
         ///     <see cref="TrunkReachDown" /> trunk voxels there.
         /// </summary>
-        private static void ReachDown(ushort* vox, int x, int z, int y, int width, ushort trunk, in WorldGenConfig cfg){
-            if (trunk == 0) return;
-            for (int fx = x; fx < x + width; fx++)
-            for (int fz = z; fz < z + width; fz++){
-                if ((uint)fx >= N || (uint)fz >= N) continue;
-                ushort* column = vox + (fx * N + fz) * H;
-                for (int k = 0, yy = y; k < TrunkReachDown && yy >= 0 && yy < H; k++, yy--){
-                    ushort current = column[yy];
-                    if (current != 0 && current != cfg.WaterVoxel) break;
-                    column[yy] = trunk;
-                }
+        private static void ReachDown(ushort* vox, int x, int z, int y, ushort trunk, in WorldGenConfig cfg){
+            if (trunk == 0 || (uint)x >= N || (uint)z >= N) return;
+            ushort* column = vox + (x * N + z) * H;
+            for (int k = 0, yy = y; k < TrunkReachDown && yy >= 0 && yy < H; k++, yy--){
+                ushort current = column[yy];
+                if (current != 0 && current != cfg.WaterVoxel) break;
+                column[yy] = trunk;
             }
         }
 
