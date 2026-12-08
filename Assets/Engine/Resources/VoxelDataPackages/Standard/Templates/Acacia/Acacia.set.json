@@ -4,28 +4,24 @@
   "name": "Acacia",
   "templates": [
     {
-      "file": "Acacia_v0c0",
+      "file": "Acacia_FlatA",
       "weight": 1.0
     },
     {
-      "file": "Acacia_v0c2",
+      "file": "Acacia_TallA",
       "weight": 1.0
     },
     {
-      "file": "Acacia_v0c3",
+      "file": "Acacia_LimbA",
       "weight": 1.0
     },
     {
-      "file": "Acacia_v0c5",
+      "file": "Acacia_YoungB",
       "weight": 1.0
     },
     {
       "file": "Acacia_DoubleA",
       "weight": 0.35
-    },
-    {
-      "file": "Acacia_YoungB",
-      "weight": 1.0
     }
   ],
   "holeChance": 0.12,
