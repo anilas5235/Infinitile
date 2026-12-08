@@ -148,7 +148,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: 83ab9e9b61f2918449f313873a4e5be6, type: 2}
     TemplateSet: {fileID: 4900000, guid: d0ab8d8952ca6074da2c348c2124aee0, type: 3}
     TemplateSwaps: []
-    Probability: 0.02125
+    Probability: 0.016
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
@@ -163,7 +163,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: 338081b0e08f4e0db216d7faed96a3ad, type: 2}
     TemplateSet: {fileID: 4900000, guid: 11ff057e7626b34419ac3a7d795b9a93, type: 3}
     TemplateSwaps: []
-    Probability: 0.00875
+    Probability: 0.007
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
@@ -269,11 +269,93 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: dca061bd895b4c2c87359a9e323624d7, type: 2}
     TemplateSet: {fileID: 4900000, guid: e8a09e7a4f034206b9b4dd9497679adb, type: 3}
     TemplateSwaps: []
-    Probability: 0.00002
+    Probability: 0.00006
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
     DensityNoise: 3
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 0}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 11400000, guid: 83ab9e9b61f2918449f313873a4e5be6, type: 2}
+    TemplateSet: {fileID: 4900000, guid: d0ab8d8952ca6074da2c348c2124aee0, type: 3}
+    TemplateSwaps:
+    - From: {fileID: 11400000, guid: f40ca8ec657e32349900f989d0ebd529, type: 2}
+      To: {fileID: 11400000, guid: afbd742dc46a4af28b0c70c5fb6ecca7, type: 2}
+    Probability: 0.0008
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    StopsAtTreeLine: 1
+    RequiresSoil: 1
+    DensityNoise: 0
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 0}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 11400000, guid: 338081b0e08f4e0db216d7faed96a3ad, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 11ff057e7626b34419ac3a7d795b9a93, type: 3}
+    TemplateSwaps:
+    - From: {fileID: 11400000, guid: 471e060de8c2b035ee2aa0b48f440d86, type: 2}
+      To: {fileID: 11400000, guid: 60a8928e86354ef39b63373521a7cf30, type: 2}
+    Probability: 0.0014
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    StopsAtTreeLine: 1
+    RequiresSoil: 1
+    DensityNoise: 0
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 0}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 11400000, guid: 848dca3f23de4e129f80781ec35e85fe, type: 2}
+    TemplateSet: {fileID: 4900000, guid: e8dbfc19fe347f44eae91dd4f8a90895, type: 3}
+    TemplateSwaps: []
+    Probability: 0.0015
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    StopsAtTreeLine: 1
+    RequiresSoil: 1
+    DensityNoise: 0
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 11400000, guid: 12368be73f319f7d7302c8ab0392474b, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    Probability: 0.006
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    DensityNoise: 2
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 11400000, guid: c350f330a6ba0cd1be86188a1788be4a, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    Probability: 0.006
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    DensityNoise: 3
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 11400000, guid: 2859aedcdbe37214c8b06ac736ce4d1f, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    Probability: 0.006
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    DensityNoise: 2
     DensityInfluence: 1
     MinStackHeight: 1
     MaxStackHeight: 1

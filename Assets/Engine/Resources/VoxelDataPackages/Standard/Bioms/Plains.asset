@@ -233,7 +233,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: 83ab9e9b61f2918449f313873a4e5be6, type: 2}
     TemplateSet: {fileID: 4900000, guid: d0ab8d8952ca6074da2c348c2124aee0, type: 3}
     TemplateSwaps: []
-    Probability: 0.004
+    Probability: 0.0015
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
@@ -248,7 +248,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: 338081b0e08f4e0db216d7faed96a3ad, type: 2}
     TemplateSet: {fileID: 4900000, guid: 11ff057e7626b34419ac3a7d795b9a93, type: 3}
     TemplateSwaps: []
-    Probability: 0.001
+    Probability: 0.0005
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
@@ -263,7 +263,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: b6248174d5a343c581689da2c5ee5813, type: 2}
     TemplateSet: {fileID: 4900000, guid: 7919b791bdee467abd4987936095004c, type: 3}
     TemplateSwaps: []
-    Probability: 0.006
+    Probability: 0.0015
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
@@ -278,7 +278,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: 2904966c836544142994d7f63d04d07b, type: 2}
     TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
     TemplateSwaps: []
-    Probability: 1e-05
+    Probability: 0.00003
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1

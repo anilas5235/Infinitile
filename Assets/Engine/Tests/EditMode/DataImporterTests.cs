@@ -291,19 +291,20 @@ namespace Engine.Tests.EditMode{
                 else others++;
             }
 
-            Assert.AreEqual(20, trees, "tree rules of the shipped biomes (the fallen logs of the Forest and the Plains have an oak and a birch rule each)");
+            Assert.AreEqual(25, trees, "tree rules of the shipped biomes (the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces)");
             Assert.Greater(others, 20);
         }
 
         [Test]
         public void ShippedWorldGenSettings_TaigaTreesAreSpruces(){
-            // The only standing tree of the Taiga is the Spruce (no Birch, whose lime crowns stood out there); its
-            // other tree species are the fallen spruce log and the mossy boulder.
+            // The only standing tree of the Taiga is the Spruce (no Birch, whose lime crowns stood out there), some of
+            // them with larch crowns through a leaf swap; its other tree species are the fallen spruce log and the
+            // mossy boulder.
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
             Biome taiga = settings.Biomes.Biomes.Find(b => b.name == "Taiga");
             Assert.IsNotNull(taiga, "Taiga");
-            List<string> species = taiga.FloraRules.Where(r => r.SpeciesTree).Select(r => r.SpeciesTree.name).ToList();
+            List<string> species = taiga.FloraRules.Where(r => r.SpeciesTree).Select(r => r.SpeciesTree.name).Distinct().ToList();
             CollectionAssert.AreEquivalent(new[]{ "Spruce", "FallenLogSpruce", "BoulderMossy" }, species);
         }
 

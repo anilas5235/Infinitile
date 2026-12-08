@@ -176,7 +176,7 @@ MonoBehaviour:
   TreeSpacingRadius: 3
   FloraDensityNoise: 1
   TreesDensityWavelength: 96
-  TreesDensityContrast: 2
+  TreesDensityContrast: 3
   UndergrowthDensityWavelength: 48
   UndergrowthDensityContrast: 2
   FlowersDensityWavelength: 24

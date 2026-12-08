@@ -1109,8 +1109,9 @@ tiles['raw_gold'] = ore_heap((168, 120, 16), (255, 196, 0), (255, 222, 110), (23
 
 # --- Leaves (opaque and cutout) and trunks -------------------------------------------------------------------------
 LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06),
-          # autumn leaves (V6b, DEC-517; owner picks AR1, AB1, AL1): red-orange broadleaf, golden birch, golden larch
-          'autumn': (12, 1.15, 1.18), 'birch_gold': (50, 1.15, 1.32), 'larch': (36, 1.10, 1.12)}
+          # autumn leaves (V6b, DEC-517; owner picks AR1, AB1, AL1): red-orange broadleaf, golden birch, golden larch;
+          # the red-orange redrawn darker and calmer as AR3 (owner, 2026-12-08: AR1 "a bit too vibrant")
+          'autumn': (12, 1.00, .92),'birch_gold': (50, 1.15, 1.32), 'larch': (36, 1.10, 1.12)}
 for n, (h, s, v) in LEAVES.items():
     tiles[f'leaves_{n}'] = recolour(load('leaves'), GREEN, h, s, v)
     tiles[f'leaves_{n}_transparent'] = recolour(load('leaves_transparent'), GREEN, h, s, v)
