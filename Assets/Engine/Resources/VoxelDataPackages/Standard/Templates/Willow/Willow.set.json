@@ -18,10 +18,6 @@
     {
       "file": "Willow_WeepA",
       "weight": 1.0
-    },
-    {
-      "file": "Willow_v0c4",
-      "weight": 0.35
     }
   ],
   "holeChance": 0.15,

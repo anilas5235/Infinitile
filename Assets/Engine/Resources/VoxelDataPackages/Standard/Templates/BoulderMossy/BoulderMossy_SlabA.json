@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "BoulderMossy_SlabA",
+  "size": [5, 3, 4],
+  "anchor": [2, 1],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:Lichen#+y", "std:Stone"],
+  "layers": [
+    [
+      ".1111",
+      "11111",
+      "11111",
+      "111.."
+    ],
+    [
+      ".0.0.",
+      ".11.0",
+      "0100.",
+      ".0..."
+    ],
+    [
+      ".....",
+      "..0..",
+      ".0...",
+      "....."
+    ]
+  ]
+}

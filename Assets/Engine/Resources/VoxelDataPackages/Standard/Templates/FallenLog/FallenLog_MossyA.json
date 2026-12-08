@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "FallenLog_MossyA",
+  "size": [5, 2, 1],
+  "anchor": [0, 0],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:Lichen#+y", "std:LogOak#x", "std:MushroomBrown"],
+  "layers": [
+    [
+      "11111"
+    ],
+    [
+      ".00.2"
+    ]
+  ]
+}
