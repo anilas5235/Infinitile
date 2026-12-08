@@ -297,13 +297,14 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void ShippedWorldGenSettings_TaigaTreesAreSpruces(){
-            // The only standing tree of the Taiga is the Spruce (no Birch, whose lime crowns stood out there); its
-            // other tree species are the fallen spruce log and the mossy boulder.
+            // The only standing tree of the Taiga is the Spruce (no Birch, whose lime crowns stood out there), some of
+            // them with larch crowns through a leaf swap; its other tree species are the fallen spruce log and the
+            // mossy boulder.
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
             Biome taiga = settings.Biomes.Biomes.Find(b => b.name == "Taiga");
             Assert.IsNotNull(taiga, "Taiga");
-            List<string> species = taiga.FloraRules.Where(r => r.SpeciesTree).Select(r => r.SpeciesTree.name).ToList();
+            List<string> species = taiga.FloraRules.Where(r => r.SpeciesTree).Select(r => r.SpeciesTree.name).Distinct().ToList();
             CollectionAssert.AreEquivalent(new[]{ "Spruce", "FallenLogSpruce", "BoulderMossy" }, species);
         }
 
