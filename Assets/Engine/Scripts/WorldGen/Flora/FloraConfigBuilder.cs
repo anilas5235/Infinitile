@@ -45,8 +45,9 @@ namespace Engine.Scripts.WorldGen.Flora{
         ///     the decision (species, source) is still complete, only stamping needs ids. <paramref name="densityNoise" />
         ///     false sets every rule's density influence to 0, so every rule is spread evenly. <paramref name="variantOf" />
         ///     (base id, orientation → variant id) gives the lying logs of the trees; null keeps every log upright.
-        ///     <paramref name="templates" /> true (the density generator) places a rule's template set where it has one; a
-        ///     set that fails to load or validate is logged as an error and the rule keeps its species.
+        ///     <paramref name="templates" /> true (the density generator) places a rule's template set where it has one. A tree
+        ///     or structure rule without a usable set places nothing there: a missing set is logged as a warning, a set
+        ///     that fails to load or validate as an error. Single voxels and stacks need no set.
         /// </summary>
         internal static void Build(IReadOnlyList<Biome> biomes, Func<VoxelSo, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
@@ -115,6 +116,13 @@ namespace Engine.Scripts.WorldGen.Flora{
                             d.MultiBlock = 1;
                             reach = math.max(reach, set.Reach);
                             spacing = math.max(spacing, set.Spacing);
+                        }
+                        else if (templates && (rule.SpeciesStructure || rule.SpeciesTree)){
+                            // The density generator grows trees and structures only from template sets; the rule's
+                            // interval stays rolled, so its share of the columns stays empty.
+                            if (!rule.TemplateSet)
+                                Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has no template set; the density generator places nothing for it.", owner);
+                            continue;
                         }
                         else if (rule.SpeciesStructure){
                             if (!structureIndex.TryGetValue(rule.SpeciesStructure, out d.Structure)){
@@ -198,7 +206,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                         (swaps ??= new List<(string, string)>()).Add((PlantTemplatePalette.FullName(s.From), PlantTemplatePalette.FullName(s.To)));
             int set = builder.Add(rule.TemplateSet, errors, swaps);
             if (set < 0 && errors.Count > 0)
-                Debug.LogError($"{biome.name}: flora rule {index}'s template set {rule.TemplateSet.name} is not used; the rule keeps its species.\n" +
+                Debug.LogError($"{biome.name}: flora rule {index}'s template set {rule.TemplateSet.name} is not used; the density generator places nothing for the rule.\n" +
                                string.Join("\n", errors), owner);
             return set;
         }

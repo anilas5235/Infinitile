@@ -370,6 +370,61 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>Every template file name occurs once per package; a second file of the same name would hide the first.</summary>
+        [Test]
+        public void PackageTemplateNames_AreUnique(){
+            foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>(PlantTemplateLibrary.PackagesFolder)){
+                TextAsset[] files = Resources.LoadAll<TextAsset>($"{PlantTemplateLibrary.PackagesFolder}/{package.name}/{PlantTemplateLibrary.TemplatesFolder}");
+                string[] twice = files.GroupBy(f => f.name).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+                Assert.IsEmpty(twice, $"{package.name}: template names used twice");
+            }
+        }
+
+        /// <summary>
+        ///     The logs of every package template with a crown hide their end grain: a lying log has wood or leaves at both
+        ///     ends, and an upright log from two below the crown base up has something on top. Fallen logs (no leaves) show
+        ///     their ends.
+        /// </summary>
+        [Test]
+        public void PackageTemplates_LogEndsDoNotFaceAir(){
+            PlantTemplateLibrary.Clear();
+            List<string> failures = new();
+            int checkedTemplates = 0;
+            foreach (string name in PlantTemplateLibrary.TemplateNames()){
+                if (PlantTemplateLibrary.Extra.ContainsKey(name)) continue;
+                List<string> errors = new();
+                PlantTemplate t = PlantTemplateLibrary.Template(name, errors);
+                Assert.IsNotNull(t, $"{name}: " + string.Join("\n", errors));
+                int crownBase = int.MaxValue;
+                for (int y = 0; y < t.SizeY; y++)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++){
+                    int c = t.CellAt(x, y, z);
+                    if (c > 0 && t.Palette[c - 1].Contains("Leaves")) crownBase = math.min(crownBase, y);
+                }
+
+                if (crownBase == int.MaxValue) continue;
+                checkedTemplates++;
+                for (int y = 0; y < t.SizeY; y++)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++){
+                    int c = t.CellAt(x, y, z);
+                    if (c == 0 || !t.Palette[c - 1].Contains("Log")) continue;
+                    string voxel = t.Palette[c - 1];
+                    int3 p = new(x, y, z);
+                    int3[] ends = voxel.EndsWith("#x") ? new[]{ new int3(1, 0, 0), new int3(-1, 0, 0) }
+                        : voxel.EndsWith("#z") ? new[]{ new int3(0, 0, 1), new int3(0, 0, -1) }
+                        : y >= crownBase - 2 ? new[]{ new int3(0, 1, 0) } : new int3[0];
+                    foreach (int3 e in ends)
+                        if (t.CellAt(p.x + e.x, p.y + e.y, p.z + e.z) == 0)
+                            failures.Add($"{name}: {voxel} at {p} has air at {p + e}");
+                }
+            }
+
+            Assert.Greater(checkedTemplates, 0, "the packages have crowned templates");
+            Assert.IsEmpty(failures, $"{failures.Count} log ends face air:\n" + string.Join("\n", failures.Take(20)));
+        }
+
         // ── candidates ───────────────────────────────────────────────────────
 
         [Test]

@@ -45,7 +45,10 @@ namespace Engine.Scripts.WorldGen.Flora{
                             _voxels[package.packagePrefix + ":" + v.name] = v;
                 foreach (TextAsset file in Resources.LoadAll<TextAsset>($"{PackagesFolder}/{package.name}/{TemplatesFolder}")){
                     if (!file) continue;
-                    _files[Key(package.name, file.name)] = file;
+                    string key = Key(package.name, file.name);
+                    if (_files.TryGetValue(key, out TextAsset first) && first != file)
+                        Debug.LogWarning($"Package {package.name} has two template files named {file.name}; only one of them is used. Give each template a name of its own.", file);
+                    _files[key] = file;
                     _packageOf[file] = package.name;
                 }
             }
