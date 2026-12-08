@@ -291,7 +291,7 @@ namespace Engine.Tests.EditMode{
                 else others++;
             }
 
-            Assert.AreEqual(20, trees, "tree rules of the shipped biomes (the fallen logs of the Forest and the Plains have an oak and a birch rule each)");
+            Assert.AreEqual(25, trees, "tree rules of the shipped biomes (the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces)");
             Assert.Greater(others, 20);
         }
 
