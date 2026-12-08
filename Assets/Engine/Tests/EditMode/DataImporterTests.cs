@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Engine.Scripts.Jobs.Chunk;
@@ -190,25 +190,42 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void ShippedWorldGenSettings_FloraTablesResolveThroughTheRegistry(){
-            // Placeholder flora rules on the Standard biomes: every species has a registry id and its replace class.
+            // The shipped generator is the density one: every tree and structure rule grows from a template set, so
+            // the reach and spacing come from the sets, and every other rule names a voxel with a registry id.
             LoadPackages();
             WorldGenConfig cfg = ShippedConfig(out WorldGenSettings settings);
             try{
                 Assert.IsTrue(cfg.HasFlora);
-                Assert.AreEqual(6, cfg.FloraReach, "Oak Big: branch 3 + cluster 2 + bump");
                 Assert.AreEqual(3, settings.TreeSpacingRadius);
-                Assert.AreEqual(5, cfg.FloraSpacingMax, "Oak Big spacing");
-                Assert.AreEqual(11, cfg.FloraPadding, "reach + largest spacing radius");
+                Assert.IsTrue(cfg.Templates.HasSets);
+                Assert.GreaterOrEqual(cfg.Templates.Sets.Length, 11, "one set per tree, bush, boulder and log kind");
+                int reach = 0, spacing = 0;
+                for (int s = 0; s < cfg.Templates.Sets.Length; s++){
+                    reach = math.max(reach, cfg.Templates.Sets[s].Reach);
+                    spacing = math.max(spacing, cfg.Templates.Sets[s].Spacing);
+                }
+
+                Assert.AreEqual(reach, cfg.FloraReach, "the widest set");
+                Assert.AreEqual(spacing, cfg.FloraSpacingMax, "the largest set spacing");
+                Assert.AreEqual(reach + spacing, cfg.FloraPadding, "reach + largest spacing");
+                Assert.LessOrEqual(cfg.FloraPadding, Engine.Scripts.WorldGen.Density.DensityLayout.FloraRing, "the padding fits the density ring");
+                int templated = 0;
                 for (int i = 0; i < cfg.FloraRules.Length; i++){
                     FloraRuleDef d = cfg.FloraRules[i];
                     Assert.AreNotEqual(0, d.Species);
-                    if (d.Structure < 0 && d.Tree < 0) Assert.AreNotEqual(0, d.Voxel, $"rule {i}: voxel id");
+                    Assert.AreEqual(-1, d.Tree, $"rule {i}: no procedural tree in the density generator");
+                    Assert.AreEqual(-1, d.Structure, $"rule {i}: no procedural structure in the density generator");
+                    if (d.TemplateSet >= 0){
+                        templated++;
+                        Assert.AreEqual(1, d.MultiBlock, $"rule {i}: a template rule is multi-block");
+                    }
+                    else Assert.AreNotEqual(0, d.Voxel, $"rule {i}: voxel id");
                 }
 
-                // DeadTree is out of every biome since 2026-11-10.
-                Assert.AreEqual(17, cfg.TreeSpecies.Length,
-                    "Oak, Birch, Bush, Spruce, Cactus, Boulder, FallenLog, JungleTree, Acacia, Willow, BushSwamp, " +
-                    "BoulderGrey, BoulderMossy, BoulderRed, FallenLogOak, FallenLogSpruce, FallenLogJungle");
+                Assert.Greater(templated, 0, "template rules");
+                Assert.AreEqual(0, cfg.TreeSpecies.Length, "every tree rule is templated");
+                for (int i = 0; i < cfg.Templates.PaletteIds.Length; i++)
+                    Assert.AreNotEqual(0, cfg.Templates.PaletteIds[i], $"template palette entry {i}: registry id");
                 for (int i = 0; i < cfg.TreeVariants.Length; i++){
                     TreeVariantDef v = cfg.TreeVariants[i];
                     if (v.TrunkHeight.y > 0) Assert.AreNotEqual(0, v.TrunkVoxel, $"variant {i}: trunk voxel");
@@ -274,7 +291,7 @@ namespace Engine.Tests.EditMode{
                 else others++;
             }
 
-            Assert.AreEqual(18, trees, "tree rules of the shipped biomes (the Mountain spruce went with DEC-204)");
+            Assert.AreEqual(20, trees, "tree rules of the shipped biomes (the fallen logs of the Forest and the Plains have an oak and a birch rule each)");
             Assert.Greater(others, 20);
         }
 

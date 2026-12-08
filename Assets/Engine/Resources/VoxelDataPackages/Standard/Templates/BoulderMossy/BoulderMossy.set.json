@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "BoulderMossy",
+  "templates": [
+    {
+      "file": "BoulderMossy_XLA",
+      "weight": 0.35
+    },
+    {
+      "file": "BoulderMossy_v0c3",
+      "weight": 1.0
+    },
+    {
+      "file": "BoulderMossy_v1c3",
+      "weight": 1.0
+    },
+    {
+      "file": "BoulderMossy_SlabA",
+      "weight": 1.0
+    },
+    {
+      "file": "BoulderMossy_v3c3",
+      "weight": 1.0
+    }
+  ],
+  "holeChance": 0,
+  "bumpChance": 0,
+  "hangChance": 0,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    0,
+    0
+  ],
+  "ground": "near",
+  "sink": [
+    1,
+    1
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 2
+}

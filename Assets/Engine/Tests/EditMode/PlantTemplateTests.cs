@@ -315,6 +315,46 @@ namespace Engine.Tests.EditMode{
             cfg.Dispose();
         }
 
+        /// <summary>A rule's palette swaps replace the voxel and keep its orientation; a target that cannot take it is refused.</summary>
+        [Test]
+        public void Builder_SwapsPaletteVoxelsPerRule(){
+            PlantTemplateLibrary.Extra["TestOak_A"] = OakJson;
+            TextAsset file = new(OakSetJson){ name = "TestOak.set" };
+            try{
+                Ids ids = new();
+                PlantTemplateBuilder builder = new(ids.Id, Ids.VariantOf, new Dictionary<ushort, byte>());
+                List<string> errors = new();
+                int plain = builder.Add(file, errors);
+                (string, string)[] autumn = { ("std:Leaves", "std:LeavesOrange"), ("std:LogOak", "std:LogBirch") };
+                int swapped = builder.Add(file, errors, autumn);
+                Assert.IsEmpty(errors, string.Join("\n", errors));
+                Assert.AreEqual(plain, builder.Add(file, errors), "the plain set is added once");
+                Assert.AreEqual(swapped, builder.Add(file, errors, autumn), "the swapped set is added once");
+                Assert.AreNotEqual(plain, swapped);
+
+                PlantTemplateConfig cfg = builder.ToConfig(Allocator.Temp);
+                TemplateSetDef a = builder.Sets[plain], b = builder.Sets[swapped];
+                a.Hole = a.Bump = a.Hang = b.Hole = b.Bump = b.Hang = 0f;
+                List<FloraVoxel> green = Build(0, 0, new TemplatePick{ Template = a.TemplateStart }, a, cfg);
+                List<FloraVoxel> orange = Build(0, 0, new TemplatePick{ Template = b.TemplateStart }, b, cfg);
+                ushort leaves = ids.Id(PlantTemplateLibrary.Voxel("std:Leaves")), orangeLeaves = ids.Id(PlantTemplateLibrary.Voxel("std:LeavesOrange"));
+                ushort birch = ids.Id(PlantTemplateLibrary.Voxel("std:LogBirch"));
+                Assert.AreEqual(green.Count(v => v.Voxel == leaves), orange.Count(v => v.Voxel == orangeLeaves), "every leaf swapped");
+                Assert.IsFalse(orange.Any(v => v.Voxel == leaves));
+                Assert.AreEqual(5, orange.Count(v => v.Voxel == birch), "the upright trunk swapped");
+                Assert.AreEqual(1, orange.Count(v => v.Voxel > 1000 && (v.Voxel - 1000) / 16 == birch), "the lying branch keeps its axis");
+                cfg.Dispose();
+
+                errors.Clear();
+                Assert.AreEqual(-1, builder.Add(file, errors, new[]{ ("std:LogOak", "std:Leaves") }));
+                StringAssert.Contains("cannot take", string.Join("\n", errors));
+            }
+            finally{
+                PlantTemplateLibrary.Extra.Remove("TestOak_A");
+                Object.DestroyImmediate(file);
+            }
+        }
+
         /// <summary>Every set file of the packages loads and passes the validator.</summary>
         [Test]
         public void PackageTemplateSets_Validate(){
@@ -328,6 +368,61 @@ namespace Engine.Tests.EditMode{
                 if (set != null) PlantTemplateValidator.Validate(set, templates, PlantTemplateLibrary.Voxel, errors);
                 Assert.IsEmpty(errors, $"{file.name}:\n" + string.Join("\n", errors));
             }
+        }
+
+        /// <summary>Every template file name occurs once per package; a second file of the same name would hide the first.</summary>
+        [Test]
+        public void PackageTemplateNames_AreUnique(){
+            foreach (VoxelDataPackage package in Resources.LoadAll<VoxelDataPackage>(PlantTemplateLibrary.PackagesFolder)){
+                TextAsset[] files = Resources.LoadAll<TextAsset>($"{PlantTemplateLibrary.PackagesFolder}/{package.name}/{PlantTemplateLibrary.TemplatesFolder}");
+                string[] twice = files.GroupBy(f => f.name).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+                Assert.IsEmpty(twice, $"{package.name}: template names used twice");
+            }
+        }
+
+        /// <summary>
+        ///     The logs of every package template with a crown hide their end grain: a lying log has wood or leaves at both
+        ///     ends, and an upright log from two below the crown base up has something on top. Fallen logs (no leaves) show
+        ///     their ends.
+        /// </summary>
+        [Test]
+        public void PackageTemplates_LogEndsDoNotFaceAir(){
+            PlantTemplateLibrary.Clear();
+            List<string> failures = new();
+            int checkedTemplates = 0;
+            foreach (string name in PlantTemplateLibrary.TemplateNames()){
+                if (PlantTemplateLibrary.Extra.ContainsKey(name)) continue;
+                List<string> errors = new();
+                PlantTemplate t = PlantTemplateLibrary.Template(name, errors);
+                Assert.IsNotNull(t, $"{name}: " + string.Join("\n", errors));
+                int crownBase = int.MaxValue;
+                for (int y = 0; y < t.SizeY; y++)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++){
+                    int c = t.CellAt(x, y, z);
+                    if (c > 0 && t.Palette[c - 1].Contains("Leaves")) crownBase = math.min(crownBase, y);
+                }
+
+                if (crownBase == int.MaxValue) continue;
+                checkedTemplates++;
+                for (int y = 0; y < t.SizeY; y++)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++){
+                    int c = t.CellAt(x, y, z);
+                    if (c == 0 || !t.Palette[c - 1].Contains("Log")) continue;
+                    string voxel = t.Palette[c - 1];
+                    int3 p = new(x, y, z);
+                    int3[] ends = voxel.EndsWith("#x") ? new[]{ new int3(1, 0, 0), new int3(-1, 0, 0) }
+                        : voxel.EndsWith("#z") ? new[]{ new int3(0, 0, 1), new int3(0, 0, -1) }
+                        : y >= crownBase - 2 ? new[]{ new int3(0, 1, 0) } : new int3[0];
+                    foreach (int3 e in ends)
+                        if (t.CellAt(p.x + e.x, p.y + e.y, p.z + e.z) == 0)
+                            failures.Add($"{name}: {voxel} at {p} has air at {p + e}");
+                }
+            }
+
+            Assert.Greater(checkedTemplates, 0, "the packages have crowned templates");
+            Assert.IsEmpty(failures, $"{failures.Count} log ends face air:\n" + string.Join("\n", failures.Take(20)));
         }
 
         // ── candidates ───────────────────────────────────────────────────────
@@ -344,6 +439,17 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(v.ContainsKey(new int3(4, 3, 0)), "the stub's end goes");
             Assert.IsFalse(v.ContainsKey(new int3(3, 3, 0)), "then the rest of the stub");
             Assert.AreEqual(7, v.Count, "the leaning trunk and its leaf stay");
+
+            v.Clear();
+            for (int y = 0; y < 6; y++) Put(0, y, 0, FloraVoxelClass.Solid); // a trunk poking out of its crown
+            for (int y = 3; y <= 4; y++)
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+                if (x != 0 || z != 0)
+                    Put(x, y, z, FloraVoxelClass.Leaves);
+            TemplateCandidates.TrimBareBranches(v, new HashSet<int2>{ int2.zero });
+            Assert.IsFalse(v.ContainsKey(new int3(0, 5, 0)), "the bare tip goes");
+            Assert.IsTrue(v.ContainsKey(new int3(0, 4, 0)), "the trunk inside the crown stays");
         }
     }
 }

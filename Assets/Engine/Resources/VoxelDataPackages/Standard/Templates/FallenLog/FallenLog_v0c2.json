@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "FallenLog_v0c2",
+  "size": [6, 1, 1],
+  "anchor": [0, 0],
+  "ground": 0,
+  "trunk": [],
+  "palette": ["std:LogOak#x"],
+  "layers": [
+    [
+      "000000"
+    ]
+  ]
+}

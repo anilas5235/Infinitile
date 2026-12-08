@@ -9,6 +9,8 @@ using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -495,6 +497,23 @@ namespace Engine.Tests.EditMode{
             const int n = 200000;
             for (int i = 0; i < n; i++) counts[TreeShape.PickVariant(i % 500 - 250, i / 500, _cfg, 0)]++;
             for (int i = 0; i < 5; i++) Assert.AreEqual(weights[i] / 10f, counts[i] / (float)n, .006f, $"variant {i}");
+        }
+
+        [Test]
+        public void DensityConfig_TreeAndStructureRulesWithoutASet_PlaceNothing(){
+            // The density generator grows trees and structures only from template sets. A rule without one keeps its
+            // share of the roll, so that share stays empty, and the builder warns; voxels and stacks need no set.
+            Biome[] biomes = _fixture.DefaultBiomes();
+            _cfg.Biomes = new NativeArray<Biome.BiomeDef>(biomes.Length, Allocator.Persistent);
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Meadow: flora rule 2 .*has no template set"));
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Dunes: flora rule 2 .*has no template set"));
+            FloraConfigBuilder.Build(biomes, v => _fixture.Ids[v], FloraFixture.VariantOf, 3, false, Allocator.Persistent, ref _cfg, null, true);
+            Assert.AreEqual(4, _cfg.FloraRules.Length, "tuft and flower in the meadow, cactus and tuft in the dunes");
+            Assert.AreEqual(0, _cfg.TreeSpecies.Length);
+            Assert.AreEqual(0, _cfg.FloraStructures.Length);
+            Assert.AreEqual((2, 2), (_cfg.Biomes[0].floraRuleCount, _cfg.Biomes[1].floraRuleCount));
+            for (int i = 0; i < _cfg.FloraRules.Length; i++) Assert.AreEqual((-1, -1, -1), (_cfg.FloraRules[i].Tree, _cfg.FloraRules[i].Structure, _cfg.FloraRules[i].TemplateSet), $"rule {i}");
+            Assert.AreEqual(1, _cfg.FloraRules[2].MultiBlock, "the cactus stack stays");
         }
     }
 }

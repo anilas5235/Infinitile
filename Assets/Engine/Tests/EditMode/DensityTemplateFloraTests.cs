@@ -14,10 +14,13 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The flora pass with a template set on every tree rule of the shipped biomes (in memory, restored after): the
-    ///     decisions and anchors a chunk computes for its ring equal the owning chunk's, so template plants crossing a
-    ///     border match on both sides, and the pass writes only flora and template voxels.
+    ///     The flora pass with template plants, once with the shipped sets and once with one test set on every tree and
+    ///     structure rule of the shipped biomes (in memory, swaps cleared, restored after): the decisions and anchors a
+    ///     chunk computes for its ring equal the owning chunk's, so template plants crossing a border match on both
+    ///     sides, and the pass writes only flora and template voxels.
     /// </summary>
+    [TestFixture(false)]
+    [TestFixture(true)]
     public class DensityTemplateFloraTests{
         private const int Size = DensityLayout.ChunkSize;
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
@@ -26,24 +29,33 @@ namespace Engine.Tests.EditMode{
         private WorldGenConfig _worldGen;
         private FixtureVoxelIds _ids;
         private TextAsset _set;
-        private readonly List<(FloraRule rule, TextAsset old)> _wired = new();
+        private readonly bool _shipped;
+        private readonly List<(FloraRule rule, TextAsset set, TemplateSwap[] swaps)> _wired = new();
         private readonly Dictionary<int2, DensityProbeResult> _probes = new();
+
+        public DensityTemplateFloraTests(bool shipped){
+            _shipped = shipped;
+        }
 
         [OneTimeSetUp]
         public void SetUp(){
-            PlantTemplateLibrary.Extra["TestOak_A"] = PlantTemplateTests.OakJson;
-            _set = new TextAsset(PlantTemplateTests.OakSetJson){ name = "TestOak.set" };
-            foreach (string guid in AssetDatabase.FindAssets("t:Biome")){
-                Biome biome = AssetDatabase.LoadAssetAtPath<Biome>(AssetDatabase.GUIDToAssetPath(guid));
-                if (!biome || biome.FloraRules == null) continue;
-                foreach (FloraRule rule in biome.FloraRules)
-                    if (rule is{ SpeciesTree: not null }){
-                        _wired.Add((rule, rule.TemplateSet));
-                        rule.TemplateSet = _set;
-                    }
+            if (!_shipped){
+                PlantTemplateLibrary.Extra["TestOak_A"] = PlantTemplateTests.OakJson;
+                _set = new TextAsset(PlantTemplateTests.OakSetJson){ name = "TestOak.set" };
+                foreach (string guid in AssetDatabase.FindAssets("t:Biome")){
+                    Biome biome = AssetDatabase.LoadAssetAtPath<Biome>(AssetDatabase.GUIDToAssetPath(guid));
+                    if (!biome || biome.FloraRules == null) continue;
+                    foreach (FloraRule rule in biome.FloraRules)
+                        if (rule != null && (rule.SpeciesTree || rule.SpeciesStructure)){
+                            _wired.Add((rule, rule.TemplateSet, rule.TemplateSwaps));
+                            rule.TemplateSet = _set;
+                            rule.TemplateSwaps = null;
+                        }
+                }
+
+                Assert.IsNotEmpty(_wired, "the shipped biomes have tree rules");
             }
 
-            Assert.IsNotEmpty(_wired, "the shipped biomes have tree rules");
             GraphCompileResult r = ShippedNoiseGraph.Compile();
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             _graph = r.Graph;
@@ -60,9 +72,13 @@ namespace Engine.Tests.EditMode{
             _probes.Clear();
             _graph?.Dispose();
             _worldGen.Dispose();
-            foreach ((FloraRule rule, TextAsset old) in _wired) rule.TemplateSet = old;
+            foreach ((FloraRule rule, TextAsset set, TemplateSwap[] swaps) in _wired){
+                rule.TemplateSet = set;
+                rule.TemplateSwaps = swaps;
+            }
+
             _wired.Clear();
-            PlantTemplateLibrary.Extra.Remove("TestOak_A");
+            if (!_shipped) PlantTemplateLibrary.Extra.Remove("TestOak_A");
             if (_set) Object.DestroyImmediate(_set);
         }
 
@@ -87,18 +103,21 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void Config_UsesTheSetOnEveryTreeRule(){
-            Assert.AreEqual(1, _worldGen.Templates.Sets.Length, "one set, shared by every rule");
+        public void Config_UsesASetOnEveryTreeAndStructureRule(){
+            if (_shipped) Assert.GreaterOrEqual(_worldGen.Templates.Sets.Length, 11, "a set per tree, bush, boulder and log kind");
+            else Assert.AreEqual(1, _worldGen.Templates.Sets.Length, "one set, shared by every rule");
             int rules = 0;
             for (int i = 0; i < _worldGen.FloraRules.Length; i++){
                 FloraRuleDef d = _worldGen.FloraRules[i];
+                Assert.AreEqual((-1, -1), (d.Tree, d.Structure), $"rule {i}: no procedural tree or structure");
                 if (d.TemplateSet < 0) continue;
                 rules++;
-                Assert.AreEqual((-1, -1, 1), (d.Tree, d.Structure, (int)d.MultiBlock), $"rule {i} is a template plant");
+                Assert.AreEqual(1, (int)d.MultiBlock, $"rule {i} is a template plant");
             }
 
             Assert.Greater(rules, 0);
-            Assert.LessOrEqual(_worldGen.Templates.Sets[0].Reach, PlantTemplate.MaxExtent);
+            for (int s = 0; s < _worldGen.Templates.Sets.Length; s++)
+                Assert.LessOrEqual(_worldGen.Templates.Sets[s].Reach, PlantTemplate.MaxExtent, $"set {s}");
             Assert.LessOrEqual(_worldGen.FloraReach, PlantTemplate.MaxExtent, "the reach stays within 8");
             Assert.LessOrEqual(_worldGen.FloraPadding, DensityLayout.FloraRing, "the padding fits the ring");
         }
@@ -148,7 +167,11 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < _worldGen.Templates.PaletteIds.Length; i++) flora.Add(_worldGen.Templates.PaletteIds[i]);
             for (int i = 0; i < _worldGen.SurfaceRules.Actions.Length; i++) flora.Add(_worldGen.SurfaceRules.Actions[i].Cover);
             flora.Remove(0);
-            ushort log = (ushort)_ids.ByName("std:LogOak");
+            HashSet<ushort> logIds = new();
+            for (int i = 0; i < _worldGen.Templates.PaletteIds.Length; i++){
+                ushort id = _worldGen.Templates.PaletteIds[i];
+                if (id != 0 && _ids.Name(id).Contains("Log")) logIds.Add(id);
+            }
 
             WorldGenConfig off = _worldGen;
             using NativeArray<FloraRuleDef> none = new(0, Allocator.Persistent);
@@ -161,7 +184,7 @@ namespace Engine.Tests.EditMode{
                 for (int i = 0; i < DensityLayout.Voxels; i++){
                     ushort got = on.Voxels[i], before = plain.Voxels[i];
                     if (got == before) continue;
-                    if (got == log) logs++;
+                    if (logIds.Contains(got)) logs++;
                     if (!flora.Contains(got)) failures.Add($"chunk {centre}, voxel {i}: {_ids.Name(before)} became {_ids.Name(got)}");
                 }
             }

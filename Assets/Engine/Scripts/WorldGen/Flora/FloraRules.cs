@@ -4,6 +4,13 @@ using Unity.Mathematics;
 using UnityEngine;
 
 namespace Engine.Scripts.WorldGen.Flora{
+    /// <summary>One palette swap of a <see cref="FloraRule.TemplateSet" />: every <see cref="From" /> voxel of the set becomes <see cref="To" />.</summary>
+    [Serializable]
+    public struct TemplateSwap{
+        public VoxelConfig.Data.Voxel.Voxel From;
+        public VoxelConfig.Data.Voxel.Voxel To;
+    }
+
     /// <summary>
     ///     One flora rule of a biome: a species (single voxel, a stack of one voxel, a hand-made multi-block
     ///     structure or a parametric tree), its probability per column and placement conditions. The Burst mirror is
@@ -22,6 +29,9 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         [Tooltip("Optional template set (a <name>.set.json file under Resources/VoxelDataPackages/<package>/Templates). The density generator places its templates instead of the species above; the v1 generator keeps the species.")]
         public TextAsset TemplateSet;
+
+        [Tooltip("Voxels of the template set this rule replaces (for example oak leaves with autumn leaves), so one set serves several looks. Orientation suffixes carry over.")]
+        public TemplateSwap[] TemplateSwaps;
 
         [Tooltip("Probability per column that this species is rolled, in [0,1]. The rules of one biome are cumulative.")]
         [Range(0f, 1f)]

@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "Boulder_SlabA",
+  "size": [5, 2, 4],
+  "anchor": [2, 1],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:Stone"],
+  "layers": [
+    [
+      ".0000",
+      "00000",
+      "00000",
+      "000.."
+    ],
+    [
+      ".....",
+      ".00..",
+      ".0...",
+      "....."
+    ]
+  ]
+}

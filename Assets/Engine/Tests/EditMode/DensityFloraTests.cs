@@ -213,6 +213,13 @@ namespace Engine.Tests.EditMode{
                 flora.Add(v.AltLeafVoxel);
             }
 
+            // Template plants: every palette voxel is flora, and their logs count as trunks.
+            for (int i = 0; i < _worldGen.Templates.PaletteIds.Length; i++){
+                ushort id = _worldGen.Templates.PaletteIds[i];
+                flora.Add(id);
+                if (id != 0 && _ids.Name(id).Contains("Log")) trunks.Add(id);
+            }
+
             flora.UnionWith(trunks);
             for (int i = 0; i < _worldGen.SurfaceRules.Actions.Length; i++) flora.Add(_worldGen.SurfaceRules.Actions[i].Cover);
             flora.Remove(0);

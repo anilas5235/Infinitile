@@ -1,0 +1,22 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "Bush_v0c1",
+  "size": [3, 2, 3],
+  "anchor": [1, 1],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:Leaves"],
+  "layers": [
+    [
+      ".0.",
+      "000",
+      ".0."
+    ],
+    [
+      ".0.",
+      "000",
+      ".0."
+    ]
+  ]
+}

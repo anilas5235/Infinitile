@@ -261,15 +261,14 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The default biomes with the shipped species set on this fixture's voxels: oak, birch, bush, spruce,
-        ///     boulder and fallen log in the meadow, cactus and dead tree in the dunes.
+        ///     boulder and fallen log in the meadow, cactus in the dunes.
         /// </summary>
         internal Biome[] ShippedSpeciesBiomes(){
             return new[]{
                 MakeBiome("Meadow", .25f, 150f, 10f, GrassSo, Rule(TuftSo, .3f), Rule(FlowerSo, .05f), Rule(ShippedSpecies("Oak"), .02f),
                     Rule(ShippedSpecies("Birch"), .02f), Rule(ShippedSpecies("Bush"), .02f), Rule(ShippedSpecies("Spruce"), .02f),
                     Rule(ShippedSpecies("Boulder"), .02f), Rule(ShippedSpecies("FallenLog"), .02f)),
-                MakeBiome("Dunes", .75f, 138f, 6f, SandSo, Rule(TuftSo, .05f), Rule(ShippedSpecies("Cactus"), .04f),
-                    Rule(ShippedSpecies("DeadTree"), .03f))
+                MakeBiome("Dunes", .75f, 138f, 6f, SandSo, Rule(TuftSo, .05f), Rule(ShippedSpecies("Cactus"), .04f))
             };
         }
 
