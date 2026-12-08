@@ -83,7 +83,7 @@ MonoBehaviour:
     StopsAtTreeLine: 1
     RequiresSoil: 1
     DensityNoise: 0
-    DensityInfluence: 1
+    DensityInfluence: 0.4
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 0}
@@ -98,7 +98,7 @@ MonoBehaviour:
     StopsAtTreeLine: 1
     RequiresSoil: 1
     DensityNoise: 1
-    DensityInfluence: 1
+    DensityInfluence: 0.4
     MinStackHeight: 1
     MaxStackHeight: 1
   - SpeciesVoxel: {fileID: 11400000, guid: 6eb8f68ebf89897c220771c664c07acc, type: 2}

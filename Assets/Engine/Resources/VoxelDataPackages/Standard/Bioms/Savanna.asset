@@ -149,6 +149,19 @@ MonoBehaviour:
     DensityInfluence: 1
     MinStackHeight: 1
     MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 0}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 11400000, guid: 2904966c836544142994d7f63d04d07b, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
+    TemplateSwaps: []
+    Probability: 0.00002
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    DensityNoise: 3
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
   RepresentativeColor: {r: 0.78, g: 0.66, b: 0.32, a: 1}
   WaterColor: {r: 0.26, g: 0.48, b: 0.83, a: 1}
   WaterFogColor: {r: 0.04, g: 0.31, b: 0.93, a: 1}
