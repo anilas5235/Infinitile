@@ -458,7 +458,8 @@ def _kelp(top):
     return sprite(s) if top else sprite_wrap(s)
 
 
-# Coral families (hue, saturation, value) of the coral blocks in make_tiles.py.
+# Coral families (hue, saturation, value) of the coral blocks in make_tiles.py; the coral plant tones in
+# coral_shapes.py are offsets from these, so a recolour moves blocks and plants together.
 CORAL_HSV = {'pink': (346, .48, 1.0), 'yellow': (46, .70, 1.0), 'blue': (222, .55, .95)}
 
 
