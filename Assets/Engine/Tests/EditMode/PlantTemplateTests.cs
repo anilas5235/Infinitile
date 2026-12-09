@@ -78,6 +78,25 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void Set_WaterGround_RoundTripsAndBuildsTheLowestLayer(){
+            List<string> errors = new();
+            PlantTemplateSet s = PlantTemplateSet.Parse(OakSetJson.Replace("\"near\"", "\"water\""), "TestFloat.set", errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.IsTrue(s.Water);
+            Assert.IsFalse(s.Level);
+            PlantTemplateSet again = PlantTemplateSet.Parse(s.ToJson(), "again", errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.IsTrue(again.Water, "\"water\" is written back");
+
+            PlantTemplate oak = PlantTemplate.Parse(OakJson.Replace("\"ground\": 0", "\"ground\": 3"), "TestOak_A", errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            PlantTemplateConfig cfg = Flatten(s, new Ids(), out TemplateSetDef def, oak);
+            Assert.AreEqual(1, def.Water);
+            Assert.AreEqual(-3, cfg.Templates[0].Bottom, "three layers lie below the ground layer");
+            cfg.Dispose();
+        }
+
+        [Test]
         public void Parse_ReportsBadFiles(){
             List<string> errors = new();
             Assert.IsNull(PlantTemplate.Parse(OakJson.Replace("\"..0..\", \".....\", \".....\"]", "\"..0.\", \".....\", \".....\"]"), "short", errors));
