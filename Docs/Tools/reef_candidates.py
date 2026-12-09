@@ -24,9 +24,11 @@ the 8 orientations (blocks only) and picked across the size range of each mode. 
 (CoralTree_t173 is mode t, seed 173), so a seed always gives the same template.
 
 Usage: python Docs/Tools/reef_candidates.py <out dir> [--modes t,l,c,m,f] [--count 12] [--tries 400]
-       [--seeds t:173,147 c:252 ...] [--claw-joins diagonal|filled] [--max-chain 99] [--height 9] [--colour Pink]
+       [--seeds t:173,147 c:252 ...] [--claw-joins diagonal|filled] [--max-chain 99] [--max-stairs 99] [--height 9] [--colour Pink]
 --seeds writes exactly these candidates instead of a spread. --max-chain n keeps only claws whose face-joined pieces
-reach the ground piece through at most n edge joins in a row (a longer chain reads as floating). Writes <out dir>/<Family>/<Name>.json and a candidate set
+reach the ground piece through at most n edge joins in a row, --max-stairs n only claws with at most n single-cube
+stairs (two one-block pieces at an edge, one higher). Both read as cubes stacked on corners. With diagonal joins a
+claw's lone end cube gets a block on top, as the trees' do. Writes <out dir>/<Family>/<Name>.json and a candidate set
 per family; render them with template_sheet.py."""
 import sys, os, json, random
 
@@ -36,6 +38,7 @@ OUT = [a for i, a in enumerate(_args) if not a.startswith('--') and (i == 0 or n
 COUNT, TRIES, HEIGHT = int(_opt('--count', '12')), int(_opt('--tries', '400')), int(_opt('--height', '9'))
 COLOUR, CLAW_JOINS = _opt('--colour', 'Pink'), _opt('--claw-joins', 'diagonal')
 MAX_CHAIN = int(_opt('--max-chain', '99'))
+MAX_STAIRS = int(_opt('--max-stairs', '99'))
 MODES = _opt('--modes', 't,l,c,m,f').split(',')
 SEEDS = {}
 if '--seeds' in _args:
@@ -250,6 +253,14 @@ def chain(cells):
     return max(hops.values(), default=0)
 
 
+def stairs(cells):
+    """Pairs of one-block pieces off the floor that touch at an edge and differ in height."""
+    blocks = {p for p, c in cells.items() if c == BLOCK and p[1] >= 0}
+    lone = sorted(p for p in (next(iter(pc)) for pc in pieces(blocks) if len(pc) == 1) if p[1] > 0)
+    return sum(1 for i, a in enumerate(lone) for b in lone[i + 1:]
+               if a[1] != b[1] and sum(abs(a[k] - b[k]) for k in range(3)) == 2 and max(abs(a[k] - b[k]) for k in range(3)) == 1)
+
+
 def connected(cells):
     """Every block is joined to a ground block (y ≤ 0) through blocks sharing a face or an edge."""
     blocks = {p for p, c in cells.items() if c == BLOCK}
@@ -294,7 +305,8 @@ def grow(mode, seed):
     cells = tidy(grower(random.Random(f'{key}{seed}')).cells)
     if fam == 'CoralTree':
         cells = tip_plants(cap_nubs(cells), random.Random(f'tip{key}{seed}'))
-    if fam == 'CoralClaw' and CLAW_JOINS == 'filled': cells = fill_elbows(cells)
+    if fam == 'CoralClaw': cells = fill_elbows(cells) if CLAW_JOINS == 'filled' else cap_nubs(cells)
+    if fam == 'CoralClaw' and stairs(cells) > MAX_STAIRS: return None
     if fam == 'CoralClaw' and chain(cells) > MAX_CHAIN: return None
     if fam == 'CoralMushroom': cells = thin_fans(cells, random.Random(f'fan{key}{seed}'))
     visible = [p for p, c in cells.items() if c == BLOCK and p[1] >= 0]
@@ -362,7 +374,7 @@ for mode in (SEEDS if SEEDS else MODES):
         written.setdefault(fam, []).append(name)
     print(fam, mode, found, 'distinct,' if not SEEDS else 'asked,', len(picks), 'written:',
           ', '.join(f'{mode}{s} ({sum(c == BLOCK for c in cells.values())} blocks, H {max(p[1] for p in cells) + 1}'
-                    + (f', chain {chain(cells)})' if mode == 'c' else ')')
+                    + (f', chain {chain(cells)}, stairs {stairs(cells)})' if mode == 'c' else ')')
                     for s, cells in picks))
 for fam, names in written.items():
     s = {'formatVersion': 1, 'kind': 'set', 'name': fam + 'Candidates', 'templates': [{'file': n, 'weight': 1.0} for n in names],
