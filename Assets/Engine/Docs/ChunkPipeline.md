@@ -214,7 +214,7 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
   `FrameAttribution` splits each frame's time by marker; `FrameHierarchy` records the profiler hierarchy of the
   longest frames. A flight takes the focus out of the player and switches the player off, then flies the focus at
   y 245 with a pitch of 20° (`GoalRunRig.FlightHeight`, `FlightPitch`; y 200 until the v2 terrain, whose
-  density ranges reach y 216 on the path, WorldGen v2 spec §2.4).
+  density ranges reach y 216 on the path, WorldGen v2 spec [§2.4](../../../Docs/WorldGenV2/design.html#s2-4)).
 - **`PipelineMeasurementTests`** (PlayMode, explicit) prints the timings. It switches the game view's Gizmos off
   for the run (the pool's `SetActive` calls make the Editor rebuild the gizmo list) and needs a focused Editor;
   an unfocused Editor reads slow.

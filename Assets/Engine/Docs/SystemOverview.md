@@ -15,9 +15,10 @@ data flows:
 3. [Mesh & Render Pipeline](./MeshAndRenderPipeline.md): start with its "Current state" section; the version
    entries below it are the history.
 
-The design, requirements and owner decisions live in the specs under `Docs/` (the WorldGen v2 spec for the
-generator, `Docs/GameSpec.html` for the game, `Docs/WorldGenSpec.html` for the engine requirements PERF/CUL/LGT/ROT, moving to `Docs/EngineSpec.html`);
-the process recipes (tests, Editor, timing runs, PRs, voxels, templates) are the project skills in `.claude/skills/`.
+The design and requirements live in the specs under `Docs/`: the WorldGen v2 spec in
+[`Docs/WorldGenV2/`](../../../Docs/WorldGenV2/index.html) for the generator, `Docs/GameSpec.html` for the game,
+`Docs/WorldGenSpec.html` for the engine requirements PERF/CUL/LGT/ROT (moving to `Docs/EngineSpec.html`). The owner
+decisions (DEC-xxx) are in [`Docs/Decisions.html`](../../../Docs/Decisions.html). The process recipes (tests, Editor, timing runs, PRs, voxels, templates) are the project skills in `.claude/skills/`.
 
 ## High-level architecture
 
