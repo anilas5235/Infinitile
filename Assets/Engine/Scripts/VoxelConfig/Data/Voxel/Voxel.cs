@@ -32,12 +32,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             /// <summary>
             ///     All six directions can have unique textures.
             /// </summary>
-            SixSidesUnique,
-
-            /// <summary>
-            ///     All quads can have unique textures, allowing complex shapes with different textures on each face.
-            /// </summary>
-            AllUnique
+            SixSidesUnique
         }
 
         public VoxelDataPackage package;
@@ -118,11 +113,20 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Range(0, 255)] public int glow;
 
         /// <summary>
-        ///     Extra light loss per step into this voxel, 0–15 (air and glass 0, leaves 1, water 2;
-        ///     15 = opaque, the default for solid blocks). Opaque voxels hold no light unless they emit.
+        ///     Light lost per step into this voxel, 0–15 (air and glass 0: clear, a step costs 1 and sky light falls
+        ///     through whole; water 1; leaves 2; 15 = opaque, the default for solid blocks). Opaque voxels hold no light
+        ///     unless they emit.
         /// </summary>
-        [Tooltip("Extra light loss per step, 0 = clear, 15 = opaque")]
+        [Tooltip("Light lost per step into it (at least 1), 0 = clear (sky light falls through whole), 15 = opaque")]
         [Range(0, VoxelLightLimits.MaxLevel)] public int lightAttenuation = VoxelLightLimits.MaxLevel;
+
+        /// <summary>
+        ///     Sky light falling straight down through this voxel loses its attenuation only every this many voxels, so
+        ///     it fades that many times slower downward (water, leaves); 1 = every voxel. Light going sideways or up, and
+        ///     block light, keep the full loss. Voxels with the same attenuation must share the rate.
+        /// </summary>
+        [Tooltip("Sky light falling straight down loses the attenuation only every N voxels (1 = every voxel)")]
+        [Range(1, VoxelLightLimits.MaxLevel)] public int skyFallRate = 1;
 
         /// <summary>
         ///     Emitted block light per channel (R, G, B), 0–15 each, e.g. lava (15, 9, 3). Independent of
@@ -154,7 +158,19 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         /// </summary>
         public VoxelPostProcessData postProcess = new();
 
-        public VoxelShape shape;
+        /// <summary>
+        ///     The voxel's shape: a JSON model of boxes (<see cref="VoxelModel" />), baked into quads when the registry
+        ///     loads.
+        /// </summary>
+        [Tooltip("JSON model of boxes (Models/*.json); baked into quads at load")]
+        public TextAsset model;
+
+        /// <summary>
+        ///     Extra textures a model's faces can name (<c>"texture": "#tip"</c>), next to the fixed slots all, top,
+        ///     bottom, side, front, back, left and right.
+        /// </summary>
+        [Tooltip("Textures the model's faces name with \"#name\", next to all/top/bottom/side/front/back/left/right")]
+        public VoxelTextureSlot[] textureSlots = Array.Empty<VoxelTextureSlot>();
 
         /// <summary>
         ///     How the voxel may be turned when placed. The asset is authored as the unturned orientation: axis Y,
@@ -202,8 +218,6 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("The player cannot break it; generation and scripts still can")]
         public bool unbreakable;
 
-        public Dictionary<QuadDefinition, Texture2D> allUnique;
-
         /// <summary>
         ///     Gets or sets the texture mapping mode for this voxel.
         /// </summary>
@@ -213,32 +227,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         }
 
         /// <summary>
-        ///     Gets the quads and textures that match the given draw condition.
-        /// </summary>
-        /// <param name="condition">The quad draw condition to filter by.</param>
-        /// <returns>A list of quad-definition and texture pairs.</returns>
-        public List<(QuadDefinition, Texture2D)> GetQuadsAndTextures(QuadDrawCondition condition){
-            List<(QuadDefinition, Texture2D)> result = new();
-            foreach (VoxelQuad quad in shape.quads){
-                if (quad.drawCondition != condition) continue;
-                Texture2D tex = FindTex(quad, condition);
-                if (!tex) continue;
-                result.Add((quad.quadDef, tex));
-            }
-
-            return result;
-        }
-
-        /// <summary>
         ///     Gets a representative texture for display purposes based on the current texture mode.
         /// </summary>
         /// <param name="condition">The draw condition used to select a texture.</param>
         /// <returns>The texture used for display, or null if no texture is available.</returns>
         public Texture2D GetDisplayTexture(QuadDrawCondition condition){
-            return textureMode switch{
-                VoxelTexMode.AllUnique => allUnique.First().Value,
-                _ => FindTex(null, condition)
-            };
+            return TextureFor(null, condition);
         }
 
         /// <summary>
@@ -315,20 +309,21 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         }
 
         /// <summary>
-        ///     Resolves the texture for a quad and draw condition based on the current texture mode.
+        ///     The texture of a model face: the slot it names, else the voxel's texture for the box side
+        ///     <paramref name="face" /> by <see cref="TextureMode" />. Null when that slot is empty.
         /// </summary>
-        /// <param name="quad">The quad to resolve, or null when the mode does not require a quad.</param>
-        /// <param name="condition">The draw condition.</param>
-        /// <returns>The resolved texture, or null if no texture is assigned.</returns>
-        private Texture2D FindTex(VoxelQuad quad, QuadDrawCondition condition){
+        /// <param name="slot">The face's texture slot without '#', or null.</param>
+        /// <param name="face">The box side the face belongs to.</param>
+        public Texture2D TextureFor(string slot, QuadDrawCondition face){
+            if (slot != null) return SlotTexture(slot);
             return textureMode switch{
                 VoxelTexMode.AllSame => all,
-                VoxelTexMode.TopBottomSides => condition switch{
+                VoxelTexMode.TopBottomSides => face switch{
                     QuadDrawCondition.Up => top,
                     QuadDrawCondition.Down => bottom,
                     _ => side
                 },
-                VoxelTexMode.SixSidesUnique => condition switch{
+                VoxelTexMode.SixSidesUnique => face switch{
                     QuadDrawCondition.Up => top,
                     QuadDrawCondition.Down => bottom,
                     QuadDrawCondition.Forward => front,
@@ -337,11 +332,28 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
                     QuadDrawCondition.Right => right,
                     _ => null
                 },
-                VoxelTexMode.AllUnique => allUnique != null && allUnique.TryGetValue(quad.quadDef, out Texture2D tex)
-                    ? tex
-                    : null,
                 _ => null
             };
+        }
+
+        /// <summary>The texture of a named slot: a fixed field (all, top, …) or one of <see cref="textureSlots" />.</summary>
+        public Texture2D SlotTexture(string slot){
+            switch (slot){
+                case "all": return all;
+                case "top": return top;
+                case "bottom": return bottom;
+                case "side": return side;
+                case "front": return front;
+                case "back": return back;
+                case "left": return left;
+                case "right": return right;
+            }
+
+            if (textureSlots == null) return null;
+            foreach (VoxelTextureSlot entry in textureSlots)
+                if (entry.name == slot)
+                    return entry.texture;
+            return null;
         }
 
         /// <summary>
@@ -370,11 +382,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             /// <summary>Whether this voxel participates in physics collision.</summary>
             public bool Collision;
 
-            /// <summary>Extra light loss per step into this voxel (0–15, 15 = opaque).</summary>
+            /// <summary>Light lost per step into this voxel (at least 1; 0 = clear, 15 = opaque).</summary>
             public byte LightAttenuation;
 
             /// <summary>Emitted block light, packed like the voxel light with sky 0 (see VoxelLight).</summary>
             public ushort LightEmission;
+
+            /// <summary>Sky light falling straight down loses <see cref="LightAttenuation" /> only every this many voxels (1 = every voxel).</summary>
+            public byte SkyFallRate;
 
             /// <summary>
             ///     The shape closes all six faces of the cube, so a neighbour of the same or a lower mesh layer skips its
@@ -387,6 +402,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
 
             /// <summary>How the always-drawn quads shift by a hash of the block's column (small plants).</summary>
             public VoxelRandomOffset RandomOffset;
+
+            /// <summary>
+            ///     The always-drawn quads turn by a quarter turn about the vertical axis, picked by a hash of the block's
+            ///     column; <see cref="Always" /> then names the unturned quads, followed by the three turned copies.
+            /// </summary>
+            public bool RandomRotation;
 
             /// <summary>A liquid (category Liquids): the surface of its top layer sits a little below the block's top.</summary>
             public bool Liquid;
@@ -410,6 +431,15 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             public bool IsSolid => MeshLayer == MeshLayer.Solid;
             public bool IsFoliage => MeshLayer == MeshLayer.Foliage;
         }
+    }
+
+    /// <summary>A named texture a voxel model's faces can use (<see cref="Voxel.textureSlots" />).</summary>
+    [Serializable]
+    public struct VoxelTextureSlot{
+        /// <summary>The name the model gives after '#'.</summary>
+        public string name;
+
+        public Texture2D texture;
     }
 
     /// <summary>

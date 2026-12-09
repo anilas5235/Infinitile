@@ -153,8 +153,8 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void QuadDef_Is116Bytes(){
-            Assert.AreEqual(116, Marshal.SizeOf<QuadDefinition.QuadDef>());
+        public void QuadDef_Is120Bytes(){
+            Assert.AreEqual(120, Marshal.SizeOf<QuadDef>());
         }
 
         [Test]

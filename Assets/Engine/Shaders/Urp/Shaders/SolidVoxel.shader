@@ -46,6 +46,7 @@
             float shade : TEXCOORD3; // face shade
             float3 tint : TEXCOORD4; // biome tint factor, 1 = none (texture_tint)
             nointerpolation uint tintMask : TEXCOORD5; // mask slice, TINT_NO_MASK = the whole face
+            float4 caustics : TEXCOORD6; // xyz = face normal, w = caustics weight (caustics_weight)
         };
 
         // ── Vertex shader with expansion ─────────────────────────────
@@ -61,6 +62,7 @@
             o.shade = face_shade(_FaceShade, v.normal);
             o.tint = 1.0f;
             o.tintMask = TINT_NO_MASK;
+            o.caustics = float4(v.normal, caustics_weight(v.packed, v.normal));
             return o;
         }
 
@@ -94,6 +96,8 @@
             #pragma target 4.5
             #pragma vertex   vert_tinted
             #pragma fragment frag
+            // Caustics on faces under water (RendererSettings.caustics)
+            #pragma multi_compile _ VOXEL_CAUSTICS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
@@ -127,7 +131,8 @@
                 float4 ao_color = calc_ao_color(_AOColor, albedo, _AOCurve, extra.ao, _AOIntensity, _AOPower, uv);
 
                 // --- Light ---
-                float3 light = calc_voxel_light(IN.packed, uv, IN.shade);
+                const float caustics = caustics_amount(IN.positionWS, IN.caustics.xyz, IN.caustics.w);
+                float3 light = calc_voxel_light(IN.packed, uv, IN.shade, caustics);
 
                 // --- Final colour ---
                 return half4(apply_horizon_fog(ao_color.rgb * light, IN.positionWS), 1);

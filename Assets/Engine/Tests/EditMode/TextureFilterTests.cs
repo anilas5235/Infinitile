@@ -35,9 +35,7 @@ namespace Engine.Tests.EditMode{
 
         private VoxelRegistry MaskedRegistry(){
             VoxelDataPackage package = _fixtures.CreatePackage("filter");
-            VoxelShape cube = _fixtures.CreateShape("Cube",
-                (_fixtures.CreateQuad("Up", Vector3.up), QuadDrawCondition.Up),
-                (_fixtures.CreateQuad("Front", Vector3.forward), QuadDrawCondition.Forward));
+            TextAsset cube = _fixtures.CreateCubeModel("Cube", "up", "south");
             Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(178, 178, 178, 255));
             Voxel grass = _fixtures.CreateVoxel("Grass", package, cube, tex);
             grass.TextureMode = Voxel.VoxelTexMode.TopBottomSides; // the sides go through the mask

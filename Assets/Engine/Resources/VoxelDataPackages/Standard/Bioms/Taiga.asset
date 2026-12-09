@@ -200,7 +200,7 @@ MonoBehaviour:
     TemplateSwaps:
     - From: {fileID: 11400000, guid: 717e752d88b00d64eb6f6f5e6622a136, type: 2}
       To: {fileID: 11400000, guid: dfef6113e57f47ce9289382a494cde6c, type: 2}
-    Probability: 0.001
+    Probability: 0.00033333333
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1

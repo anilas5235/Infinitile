@@ -215,14 +215,15 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(torch.all, "the torch tile");
 
             // one thin stick in the block centre: four sides and a top, always drawn, x/z 7..9/16, y 0..10/16
-            Assert.AreEqual("Torch", torch.shape.name);
-            Assert.AreEqual(5, torch.shape.quads.Length, "four sides and the glowing top");
-            foreach (VoxelQuad quad in torch.shape.quads){
-                Assert.AreEqual(QuadDrawCondition.Always, quad.drawCondition, quad.quadDef.name);
-                foreach (Vector3 p in new[]{ quad.quadDef.position00, quad.quadDef.position01, quad.quadDef.position02, quad.quadDef.position03 }){
-                    Assert.That(p.x, Is.InRange(7f / 16f, 9f / 16f), quad.quadDef.name);
-                    Assert.That(p.z, Is.InRange(7f / 16f, 9f / 16f), quad.quadDef.name);
-                    Assert.That(p.y, Is.InRange(0f, 10f / 16f), quad.quadDef.name);
+            Assert.AreEqual("Torch", torch.model.name);
+            List<BakedQuad> quads = VoxelModel.Parse(torch.model.text, torch.model.name).Bake();
+            Assert.AreEqual(5, quads.Count, "four sides and the glowing top");
+            foreach (BakedQuad quad in quads){
+                Assert.AreEqual(QuadDrawCondition.Always, quad.Condition, quad.Face.ToString());
+                foreach (Vector3 p in new Vector3[]{ quad.Quad.position00, quad.Quad.position01, quad.Quad.position02, quad.Quad.position03 }){
+                    Assert.That(p.x, Is.InRange(7f / 16f, 9f / 16f), quad.Face.ToString());
+                    Assert.That(p.z, Is.InRange(7f / 16f, 9f / 16f), quad.Face.ToString());
+                    Assert.That(p.y, Is.InRange(0f, 10f / 16f), quad.Face.ToString());
                 }
             }
         }

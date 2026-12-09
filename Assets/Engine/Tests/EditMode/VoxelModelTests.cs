@@ -1,0 +1,496 @@
+using System;
+using System.Collections.Generic;
+using Engine.Scripts.VoxelConfig.Data.Mesh;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.VoxelConfig.Registry;
+using NUnit.Framework;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.TestTools;
+using System.Text.RegularExpressions;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The voxel model baker: the shipped models give the quads the hand-made shapes had, parse errors name the
+    ///     model, cullface picks the draw condition, inner faces drop, UV rects and rotations land on the right corners,
+    ///     element rotation turns and rescales, the per-quad flags encode, and random rotation adds the turned sets.
+    /// </summary>
+    [Category(TestTiers.Smoke)]
+    public class VoxelModelTests{
+        private const string ModelPath = "VoxelDataPackages/Standard/Models/";
+        private const float Tolerance = 1e-4f;
+        private RegistryTestFixtures _fixtures;
+        private readonly List<IDisposable> _disposables = new();
+
+        [SetUp]
+        public void SetUp(){
+            _fixtures = new RegistryTestFixtures();
+        }
+
+        [TearDown]
+        public void TearDown(){
+            foreach (IDisposable disposable in _disposables) disposable.Dispose();
+            _disposables.Clear();
+            _fixtures.DestroyAll();
+        }
+
+        private static List<BakedQuad> Bake(string json, List<string> warnings = null){
+            return VoxelModel.Parse(json, "Test").Bake(warnings);
+        }
+
+        private static float3[] Corners(QuadDef q){
+            return new[]{ q.position00, q.position01, q.position02, q.position03 };
+        }
+
+        private static float2[] Uvs(QuadDef q){
+            return new[]{ q.uv00, q.uv01, q.uv02, q.uv03 };
+        }
+
+        /// <summary>The UV at the corner of <paramref name="q" /> at <paramref name="texels" /> (in texels).</summary>
+        private static float2 UvAt(QuadDef q, float3 texels){
+            float3[] corners = Corners(q);
+            for (int i = 0; i < 4; i++)
+                if (math.all(math.abs(corners[i] - texels / 16f) < Tolerance))
+                    return Uvs(q)[i] * 16f;
+            Assert.Fail($"no corner at {texels}");
+            return default;
+        }
+
+        #region The shipped models
+
+        private readonly struct OldQuad{
+            public readonly QuadDrawCondition Condition;
+            public readonly QuadDef Quad;
+
+            public OldQuad(QuadDrawCondition condition, QuadDef quad){
+                Condition = condition;
+                Quad = quad;
+            }
+        }
+
+        private static float3 P(float x, float y, float z) => new(x, y, z);
+        private static float2 U(float x, float y) => new(x, y);
+
+        private static OldQuad Old(QuadDrawCondition condition, float3 p0, float3 p1, float3 p2, float3 p3, float2 u0,
+            float2 u1, float2 u2, float2 u3){
+            return new OldQuad(condition, QuadDef.FromCorners(p0, p1, p2, p3, u0, u1, u2, u3));
+        }
+
+        /// <summary>The quads of the hand-made shape assets the models replace, as they were.</summary>
+        private static readonly Dictionary<string, OldQuad[]> OldShapes = new(){
+            ["CrossTall"] = new[]{
+                Old(QuadDrawCondition.Always, P(0f, 0f, 0f), P(0f, 2f, 0f), P(1f, 0f, 1f), P(1f, 2f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
+                Old(QuadDrawCondition.Always, P(1f, 0f, 0f), P(1f, 2f, 0f), P(0f, 0f, 1f), P(0f, 2f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f))
+            },
+            ["Cross"] = new[]{
+                Old(QuadDrawCondition.Always, P(0f, 0f, 0f), P(0f, 1f, 0f), P(1f, 0f, 1f), P(1f, 1f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
+                Old(QuadDrawCondition.Always, P(1f, 0f, 0f), P(1f, 1f, 0f), P(0f, 0f, 1f), P(0f, 1f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f))
+            },
+            ["Cube"] = new[]{
+                Old(QuadDrawCondition.Right, P(1f, 0f, 0f), P(1f, 1f, 0f), P(1f, 0f, 1f), P(1f, 1f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
+                Old(QuadDrawCondition.Left, P(0f, 0f, 0f), P(0f, 0f, 1f), P(0f, 1f, 0f), P(0f, 1f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 1f), U(0f, 1f)),
+                Old(QuadDrawCondition.Up, P(0f, 1f, 0f), P(0f, 1f, 1f), P(1f, 1f, 0f), P(1f, 1f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
+                Old(QuadDrawCondition.Down, P(0f, 0f, 0f), P(1f, 0f, 0f), P(0f, 0f, 1f), P(1f, 0f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 1f), U(0f, 1f)),
+                Old(QuadDrawCondition.Forward, P(0f, 0f, 1f), P(1f, 0f, 1f), P(0f, 1f, 1f), P(1f, 1f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 1f), U(0f, 1f)),
+                Old(QuadDrawCondition.Backward, P(0f, 0f, 0f), P(0f, 1f, 0f), P(1f, 0f, 0f), P(1f, 1f, 0f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f))
+            },
+            ["Fan"] = new[]{
+                Old(QuadDrawCondition.Always, P(0.5f, 0.02f, 0f), P(1.42388f, 0.38268f, 0f), P(0.5f, 0.02f, 1f), P(1.42388f, 0.38268f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
+                Old(QuadDrawCondition.Always, P(0.5f, 0.02f, 1f), P(-0.42388f, 0.38268f, 1f), P(0.5f, 0.02f, 0f), P(-0.42388f, 0.38268f, 0f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
+                Old(QuadDrawCondition.Always, P(1f, 0.02f, 0.5f), P(1f, 0.38268f, 1.42388f), P(0f, 0.02f, 0.5f), P(0f, 0.38268f, 1.42388f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
+                Old(QuadDrawCondition.Always, P(0f, 0.02f, 0.5f), P(0f, 0.38268f, -0.42388f), P(1f, 0.02f, 0.5f), P(1f, 0.38268f, -0.42388f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f))
+            },
+            ["Flat"] = new[]{
+                Old(QuadDrawCondition.Always, P(0f, 0f, 0.0625f), P(1f, 0f, 0.0625f), P(0f, 1f, 0.0625f), P(1f, 1f, 0.0625f), U(1f, 0f), U(0f, 0f), U(1f, 1f), U(0f, 1f))
+            },
+            ["Layer"] = new[]{
+                Old(QuadDrawCondition.Right, P(1f, 0f, 0f), P(1f, 0.125f, 0f), P(1f, 0f, 1f), P(1f, 0.125f, 1f), U(0f, 0f), U(0f, 0.125f), U(1f, 0f), U(1f, 0.125f)),
+                Old(QuadDrawCondition.Left, P(0f, 0f, 0f), P(0f, 0f, 1f), P(0f, 0.125f, 0f), P(0f, 0.125f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 0.125f), U(0f, 0.125f)),
+                Old(QuadDrawCondition.Always, P(0f, 0.125f, 0f), P(0f, 0.125f, 1f), P(1f, 0.125f, 0f), P(1f, 0.125f, 1f), U(0f, 0f), U(1f, 0f), U(0f, 1f), U(1f, 1f)),
+                Old(QuadDrawCondition.Down, P(0f, 0f, 0f), P(1f, 0f, 0f), P(0f, 0f, 1f), P(1f, 0f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 1f), U(0f, 1f)),
+                Old(QuadDrawCondition.Forward, P(0f, 0f, 1f), P(1f, 0f, 1f), P(0f, 0.125f, 1f), P(1f, 0.125f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 0.125f), U(0f, 0.125f)),
+                Old(QuadDrawCondition.Backward, P(0f, 0f, 0f), P(0f, 0.125f, 0f), P(1f, 0f, 0f), P(1f, 0.125f, 0f), U(0f, 0f), U(0f, 0.125f), U(1f, 0f), U(1f, 0.125f))
+            },
+            ["Half"] = new[]{
+                Old(QuadDrawCondition.Right, P(1f, 0f, 0f), P(1f, 0.5f, 0f), P(1f, 0f, 1f), P(1f, 0.5f, 1f), U(0f, 0f), U(0f, 0.5f), U(1f, 0f), U(1f, 0.5f)),
+                Old(QuadDrawCondition.Left, P(0f, 0f, 0f), P(0f, 0f, 1f), P(0f, 0.5f, 0f), P(0f, 0.5f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 0.5f), U(0f, 0.5f)),
+                Old(QuadDrawCondition.Always, P(0f, 0.5f, 0f), P(0f, 0.5f, 1f), P(1f, 0.5f, 0f), P(1f, 0.5f, 1f), U(0f, 0f), U(1f, 0f), U(0f, 1f), U(1f, 1f)),
+                Old(QuadDrawCondition.Down, P(0f, 0f, 0f), P(1f, 0f, 0f), P(0f, 0f, 1f), P(1f, 0f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 1f), U(0f, 1f)),
+                Old(QuadDrawCondition.Forward, P(0f, 0f, 1f), P(1f, 0f, 1f), P(0f, 0.5f, 1f), P(1f, 0.5f, 1f), U(1f, 0f), U(0f, 0f), U(1f, 0.5f), U(0f, 0.5f)),
+                Old(QuadDrawCondition.Backward, P(0f, 0f, 0f), P(0f, 0.5f, 0f), P(1f, 0f, 0f), P(1f, 0.5f, 0f), U(0f, 0f), U(0f, 0.5f), U(1f, 0f), U(1f, 0.5f))
+            },
+            ["Torch"] = new[]{
+                Old(QuadDrawCondition.Always, P(0.4375f, 0f, 0.5625f), P(0.5625f, 0f, 0.5625f), P(0.4375f, 0.625f, 0.5625f), P(0.5625f, 0.625f, 0.5625f), U(0.5625f, 0f), U(0.4375f, 0f), U(0.5625f, 0.625f), U(0.4375f, 0.625f)),
+                Old(QuadDrawCondition.Always, P(0.4375f, 0f, 0.4375f), P(0.4375f, 0.625f, 0.4375f), P(0.5625f, 0f, 0.4375f), P(0.5625f, 0.625f, 0.4375f), U(0.4375f, 0f), U(0.4375f, 0.625f), U(0.5625f, 0f), U(0.5625f, 0.625f)),
+                Old(QuadDrawCondition.Always, P(0.4375f, 0f, 0.4375f), P(0.4375f, 0f, 0.5625f), P(0.4375f, 0.625f, 0.4375f), P(0.4375f, 0.625f, 0.5625f), U(0.5625f, 0f), U(0.4375f, 0f), U(0.5625f, 0.625f), U(0.4375f, 0.625f)),
+                Old(QuadDrawCondition.Always, P(0.5625f, 0f, 0.4375f), P(0.5625f, 0.625f, 0.4375f), P(0.5625f, 0f, 0.5625f), P(0.5625f, 0.625f, 0.5625f), U(0.4375f, 0f), U(0.4375f, 0.625f), U(0.5625f, 0f), U(0.5625f, 0.625f)),
+                Old(QuadDrawCondition.Always, P(0.4375f, 0.625f, 0.4375f), P(0.4375f, 0.625f, 0.5625f), P(0.5625f, 0.625f, 0.4375f), P(0.5625f, 0.625f, 0.5625f), U(0.4375f, 0.5f), U(0.4375f, 0.625f), U(0.5625f, 0.5f), U(0.5625f, 0.625f))
+            },
+            ["WallFan"] = new[]{
+                Old(QuadDrawCondition.Always, P(0f, 0.5f, 0.0625f), P(0f, 0.88833f, 1f), P(1f, 0.5f, 0.0625f), P(1f, 0.88833f, 1f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f)),
+                Old(QuadDrawCondition.Always, P(0f, 0.5f, 0.0625f), P(0f, 0.42f, 0.5f), P(1f, 0.5f, 0.0625f), P(1f, 0.42f, 0.5f), U(0f, 0f), U(0f, 1f), U(1f, 0f), U(1f, 1f))
+            }
+        };
+
+        /// <summary>Same corners with the same UVs (in any order, as the triangle diagonal may differ) and normal.</summary>
+        private static bool SameQuad(QuadDef a, QuadDef b, float tolerance){
+            if (math.any(math.abs(a.normal - b.normal) > tolerance)) return false;
+            float3[] pa = Corners(a), pb = Corners(b);
+            float2[] ua = Uvs(a), ub = Uvs(b);
+            for (int i = 0; i < 4; i++){
+                bool found = false;
+                for (int j = 0; j < 4 && !found; j++)
+                    found = math.all(math.abs(pa[i] - pb[j]) < tolerance) && math.all(math.abs(ua[i] - ub[j]) < tolerance);
+                if (!found) return false;
+            }
+
+            return true;
+        }
+
+        [Test]
+        public void ShippedModels_BakeToTheQuadsOfTheShapesTheyReplace(
+            [Values("Cube", "Half", "Layer", "Torch", "Flat", "Cross", "CrossTall", "Fan", "WallFan")] string name){
+            TextAsset model = Resources.Load<TextAsset>(ModelPath + name);
+            Assert.IsNotNull(model, name);
+            List<string> warnings = new();
+            List<BakedQuad> baked = VoxelModel.Parse(model.text, name).Bake(warnings);
+            Assert.IsEmpty(warnings, string.Join("\n", warnings));
+
+            OldQuad[] old = OldShapes[name];
+            Assert.AreEqual(old.Length, baked.Count, "one quad per old quad");
+            List<BakedQuad> left = new(baked);
+            foreach (OldQuad o in old){
+                int match = left.FindIndex(b => b.Condition == o.Condition && SameQuad(b.Quad, o.Quad, 2e-5f));
+                Assert.GreaterOrEqual(match, 0, $"{name}: no baked quad like the old {o.Condition} quad at {o.Quad.position00}");
+                Assert.AreEqual(0u, left[match].Quad.flags, "a plain face has no flags");
+                left.RemoveAt(match);
+            }
+        }
+
+        /// <summary>
+        ///     The box models written by Docs/Tools/box_shapes.py (x0, z0, width, height, cap; in texels) bake to the
+        ///     quads its shape assets had: per box four sides that show the box's rectangle of the tile unmirrored from
+        ///     outside, and a top that shows the rectangle's top row (or the square above it for a cap).
+        /// </summary>
+        [TestCase("SeaPickle1", new[]{ 7, 6, 3, 6, 0 })]
+        [TestCase("SeaPickle2", new[]{ 4, 8, 3, 6, 0, 9, 4, 3, 4, 0 })]
+        [TestCase("SeaPickle3", new[]{ 2, 8, 3, 5, 0, 6, 3, 3, 7, 0, 11, 9, 3, 4, 0 })]
+        [TestCase("SeaPickle4", new[]{ 1, 3, 3, 6, 0, 5, 10, 3, 4, 0, 9, 4, 3, 7, 0, 12, 11, 3, 5, 0 })]
+        [TestCase("TubeSponge", new[]{ 2, 3, 4, 10, 1, 7, 9, 3, 6, 1, 11, 4, 3, 8, 1 })]
+        public void BoxModels_BakeToTheQuadsOfTheBoxShapes(string name, int[] boxes){
+            TextAsset model = Resources.Load<TextAsset>(ModelPath + name);
+            Assert.IsNotNull(model, name);
+            List<string> warnings = new();
+            List<BakedQuad> baked = VoxelModel.Parse(model.text, name).Bake(warnings);
+            Assert.IsEmpty(warnings, string.Join("\n", warnings));
+
+            List<QuadDef> old = new();
+            const float s = 1f / 16f;
+            for (int i = 0; i < boxes.Length; i += 5){
+                float x0 = boxes[i] * s, z0 = boxes[i + 1] * s, x1 = x0 + boxes[i + 2] * s, z1 = z0 + boxes[i + 2] * s;
+                float h = boxes[i + 3] * s, u0 = x0, u1 = x1;
+                float tv0 = boxes[i + 4] != 0 ? h : h - s, tv1 = boxes[i + 4] != 0 ? h + boxes[i + 2] * s : h;
+                old.Add(QuadDef.FromCorners(new float3(x0, 0, z1), new float3(x1, 0, z1), new float3(x0, h, z1),
+                    new float3(x1, h, z1), new float2(u1, 0), new float2(u0, 0), new float2(u1, h), new float2(u0, h)));
+                old.Add(QuadDef.FromCorners(new float3(x0, 0, z0), new float3(x0, h, z0), new float3(x1, 0, z0),
+                    new float3(x1, h, z0), new float2(u0, 0), new float2(u0, h), new float2(u1, 0), new float2(u1, h)));
+                old.Add(QuadDef.FromCorners(new float3(x0, 0, z0), new float3(x0, 0, z1), new float3(x0, h, z0),
+                    new float3(x0, h, z1), new float2(u1, 0), new float2(u0, 0), new float2(u1, h), new float2(u0, h)));
+                old.Add(QuadDef.FromCorners(new float3(x1, 0, z0), new float3(x1, h, z0), new float3(x1, 0, z1),
+                    new float3(x1, h, z1), new float2(u0, 0), new float2(u0, h), new float2(u1, 0), new float2(u1, h)));
+                old.Add(QuadDef.FromCorners(new float3(x0, h, z0), new float3(x0, h, z1), new float3(x1, h, z0),
+                    new float3(x1, h, z1), new float2(u0, tv0), new float2(u0, tv1), new float2(u1, tv0),
+                    new float2(u1, tv1)));
+            }
+
+            Assert.AreEqual(old.Count, baked.Count, "five quads per box");
+            List<BakedQuad> left = new(baked);
+            foreach (QuadDef o in old){
+                int match = left.FindIndex(b => b.Condition == QuadDrawCondition.Always && SameQuad(b.Quad, o, 1e-6f));
+                Assert.GreaterOrEqual(match, 0, $"{name}: no baked quad like the box quad at {o.position00}");
+                Assert.AreEqual(0u, left[match].Quad.flags, "a plain face has no flags");
+                left.RemoveAt(match);
+            }
+        }
+
+        #endregion
+
+        #region Parse
+
+        [TestCase("{\"elements\": [], \"parent\": \"x\"}", "unknown key 'parent'")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"top\": {}}}]}", "unknown key 'top'")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16], \"faces\": {}}]}", "'to' needs 3 numbers")]
+        [TestCase("{\"elements\": [{\"from\": [8,0,0], \"to\": [4,16,16], \"faces\": {}}]}", "'from' must not exceed 'to'")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,40,16], \"faces\": {}}]}", "-16 … 32")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"rotation\": {\"origin\": [8,8,8], \"axis\": \"y\", \"angle\": 90}, \"faces\": {}}]}", "between -90 and 90")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"rotation\": {\"origin\": [8,8,8], \"axis\": \"w\", \"angle\": 45}, \"faces\": {}}]}", "x, y or z")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"rotation\": 45}}}]}", "0, 90, 180 or 270")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"cullface\": \"top\"}}}]}", "unknown face 'top'")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"texture\": \"top\"}}}]}", "\"#side\"")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"uv\": [0,0,16]}}}]}", "4 numbers")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"glow\": 300}}}]}", "0 … 255")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"light_emission\": 16}}}]}", "0 … 15")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"ao\": 1}}}]}", "true or false")]
+        [TestCase("[1, 2]", "not a JSON object")]
+        public void Parse_RejectsABadModelNamingIt(string json, string message){
+            FormatException e = Assert.Throws<FormatException>(() => VoxelModel.Parse(json, "Broken"));
+            StringAssert.Contains("Voxel model 'Broken'", e.Message);
+            StringAssert.Contains(message, e.Message);
+        }
+
+        [Test]
+        public void Parse_ReadsTheModelOptions(){
+            VoxelModel model = VoxelModel.Parse(
+                "{\"comment\": \"x\", \"ambientocclusion\": false, \"random_rotation\": true, \"elements\": []}", "M");
+            Assert.IsFalse(model.AmbientOcclusion);
+            Assert.IsTrue(model.RandomRotation);
+            Assert.IsEmpty(model.Bake());
+
+            VoxelModel plain = VoxelModel.Parse("{\"elements\": []}", "M");
+            Assert.IsTrue(plain.AmbientOcclusion, "faces take ambient occlusion by default");
+            Assert.IsFalse(plain.RandomRotation);
+        }
+
+        #endregion
+
+        #region Bake
+
+        [Test]
+        public void Cullface_PicksTheDrawCondition_NoneMeansAlways(){
+            List<BakedQuad> quads = Bake("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {" +
+                                         "\"up\": {\"cullface\": \"up\"}, \"down\": {\"cullface\": \"down\"}, " +
+                                         "\"south\": {\"cullface\": \"south\"}, \"north\": {\"cullface\": \"north\"}, " +
+                                         "\"west\": {\"cullface\": \"west\"}, \"east\": {}}}]}");
+            Assert.AreEqual(6, quads.Count);
+            QuadDrawCondition[] expected ={
+                QuadDrawCondition.Up, QuadDrawCondition.Down, QuadDrawCondition.Forward, QuadDrawCondition.Backward,
+                QuadDrawCondition.Left, QuadDrawCondition.Always
+            };
+            for (int i = 0; i < 6; i++){
+                Assert.AreEqual(expected[i], quads[i].Condition, VoxelModel.FaceNames[i]);
+                Assert.AreEqual(VoxelModel.FaceCondition(VoxelModel.FaceNames[i]), quads[i].Face, "the box side");
+                Assert.IsTrue(math.all(math.abs(quads[i].Quad.normal -
+                                                (float3)VoxelOrientation.Direction(quads[i].Face)) < Tolerance),
+                    $"{VoxelModel.FaceNames[i]} points out of the box: {quads[i].Quad.normal}");
+            }
+        }
+
+        [Test]
+        public void Cullface_NotMatchingTheTurnedFace_WarnsAndDrawsAlways(){
+            List<string> warnings = new();
+            List<BakedQuad> quads = Bake("{\"elements\": [{\"from\": [0,0,8], \"to\": [16,16,8], " +
+                                         "\"rotation\": {\"origin\": [8,8,8], \"axis\": \"y\", \"angle\": 45}, " +
+                                         "\"faces\": {\"north\": {\"cullface\": \"north\"}}}]}", warnings);
+            Assert.AreEqual(1, quads.Count);
+            Assert.AreEqual(QuadDrawCondition.Always, quads[0].Condition);
+            Assert.AreEqual(1, warnings.Count);
+            StringAssert.Contains("cullface", warnings[0]);
+        }
+
+        [Test]
+        public void ZeroAreaFace_IsLeftOutWithAWarning(){
+            List<string> warnings = new();
+            List<BakedQuad> quads = Bake("{\"elements\": [{\"from\": [0,0,8], \"to\": [16,16,8], " +
+                                         "\"faces\": {\"up\": {}, \"north\": {}}}]}", warnings);
+            Assert.AreEqual(1, quads.Count, "the plane's top is a line");
+            Assert.AreEqual(QuadDrawCondition.Backward, quads[0].Face);
+            Assert.AreEqual(1, warnings.Count);
+            StringAssert.Contains("zero area", warnings[0]);
+        }
+
+        [Test]
+        public void InnerFaces_FlushAgainstABoxThatCoversThem_AreDropped(){
+            const string all = "\"faces\": {\"up\": {}, \"down\": {}, \"south\": {}, \"north\": {}, \"west\": {}, \"east\": {}}";
+            // Two stacked half blocks: the faces between them go, the outside stays
+            List<BakedQuad> stacked = Bake("{\"elements\": [" +
+                                           $"{{\"from\": [0,0,0], \"to\": [16,8,16], {all}}}, " +
+                                           $"{{\"from\": [0,8,0], \"to\": [16,16,16], {all}}}]}}");
+            Assert.AreEqual(10, stacked.Count);
+            Assert.IsFalse(stacked.Exists(q => q.Face == QuadDrawCondition.Up && q.Quad.position00.y < 0.75f));
+            Assert.IsFalse(stacked.Exists(q => q.Face == QuadDrawCondition.Down && q.Quad.position00.y > 0.25f));
+
+            // A smaller box on top: its bottom is covered, the big box's top is not
+            List<BakedQuad> post = Bake("{\"elements\": [" +
+                                        $"{{\"from\": [0,0,0], \"to\": [16,8,16], {all}}}, " +
+                                        $"{{\"from\": [4,8,4], \"to\": [12,16,12], {all}}}]}}");
+            Assert.AreEqual(11, post.Count);
+            Assert.IsTrue(post.Exists(q => q.Face == QuadDrawCondition.Up && math.abs(q.Quad.position00.y - 0.5f) < Tolerance));
+            Assert.IsFalse(post.Exists(q => q.Face == QuadDrawCondition.Down && q.Quad.position00.y > 0.25f));
+
+            // A turned box never covers or is covered
+            List<BakedQuad> turned = Bake("{\"elements\": [" +
+                                          $"{{\"from\": [0,0,0], \"to\": [16,8,16], {all}}}, " +
+                                          "{\"from\": [0,8,0], \"to\": [16,16,16], \"rotation\": {\"origin\": [8,8,8], " +
+                                          $"\"axis\": \"y\", \"angle\": 22.5}}, {all}}}]}}");
+            Assert.AreEqual(12, turned.Count);
+        }
+
+        [Test]
+        public void Uv_RectRotationAndFlip_LandOnTheRightCorners(){
+            static QuadDef Up(string face){
+                return Bake("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": " + face + "}}]}")[0].Quad;
+            }
+
+            // up: (x, z) is the tile's (u, v); a rect maps the face's corners to the rect's corners
+            QuadDef rect = Up("{\"uv\": [4, 4, 8, 12]}");
+            Assert.AreEqual(new float2(4, 4), UvAt(rect, new float3(0, 16, 0)));
+            Assert.AreEqual(new float2(8, 12), UvAt(rect, new float3(16, 16, 16)));
+            Assert.AreEqual(new float2(8, 4), UvAt(rect, new float3(16, 16, 0)));
+
+            // rotation 90 turns the tile clockwise on the face: (s, t) → (1 − t, s)
+            QuadDef turned = Up("{\"uv\": [4, 4, 8, 12], \"rotation\": 90}");
+            Assert.AreEqual(new float2(8, 4), UvAt(turned, new float3(0, 16, 0)));
+            Assert.AreEqual(new float2(4, 12), UvAt(turned, new float3(16, 16, 16)));
+            QuadDef half = Up("{\"rotation\": 180}");
+            Assert.AreEqual(new float2(16, 16), UvAt(half, new float3(0, 16, 0)));
+
+            // a reversed rect mirrors the tile
+            QuadDef flipped = Up("{\"uv\": [16, 0, 0, 16]}");
+            Assert.AreEqual(new float2(16, 0), UvAt(flipped, new float3(0, 16, 0)));
+            Assert.AreEqual(new float2(0, 16), UvAt(flipped, new float3(16, 16, 16)));
+        }
+
+        [Test]
+        public void Uv_WithoutARect_ShowsThePartOfTheTileAtTheBoxsPlace(){
+            List<BakedQuad> quads = Bake("{\"elements\": [{\"from\": [2,0,0], \"to\": [10,8,16], " +
+                                         "\"faces\": {\"south\": {}, \"north\": {}, \"up\": {}}}]}");
+            QuadDef south = quads.Find(q => q.Face == QuadDrawCondition.Forward).Quad;
+            QuadDef north = quads.Find(q => q.Face == QuadDrawCondition.Backward).Quad;
+            QuadDef up = quads.Find(q => q.Face == QuadDrawCondition.Up).Quad;
+            // seen from outside, the tile's left edge is at the viewer's left: south runs from x = 16 down
+            Assert.AreEqual(new float2(14, 0), UvAt(south, new float3(2, 0, 16)));
+            Assert.AreEqual(new float2(6, 8), UvAt(south, new float3(10, 8, 16)));
+            Assert.AreEqual(new float2(2, 0), UvAt(north, new float3(2, 0, 0)));
+            Assert.AreEqual(new float2(10, 8), UvAt(north, new float3(10, 8, 0)));
+            Assert.AreEqual(new float2(2, 0), UvAt(up, new float3(2, 8, 0)));
+        }
+
+        [Test]
+        public void ElementRotation_TurnsAboutTheOrigin_RescaleStretchesTheOtherAxes(){
+            const string plane = "{\"elements\": [{\"from\": [0,0,8], \"to\": [16,16,8], \"rotation\": " +
+                                 "{\"origin\": [8,8,8], \"axis\": \"y\", \"angle\": 45{0}}, \"faces\": {\"north\": {}}}]}";
+            QuadDef turned = Bake(plane.Replace("{0}", ""))[0].Quad;
+            float d = 8f * math.cos(math.radians(45f));
+            // the north face's first corner is the box's (from.x, from.y, from.z)
+            Assert.IsTrue(math.all(math.abs(turned.position00 - new float3(8f - d, 0f, 8f + d) / 16f) < Tolerance),
+                $"{turned.position00}");
+
+            QuadDef rescaled = Bake(plane.Replace("{0}", ", \"rescale\": true"))[0].Quad;
+            Assert.IsTrue(math.all(math.abs(rescaled.position00 - new float3(0f, 0f, 1f)) < Tolerance),
+                $"rescaled to the block diagonal: {rescaled.position00}");
+            Assert.AreEqual(0f, rescaled.position01.y - 1f, Tolerance, "the rotation axis is not stretched");
+        }
+
+        #endregion
+
+        #region Flags
+
+        [Test]
+        public void QuadFlags_EncodeGlowEmissionAndAo(){
+            Assert.AreEqual(0u, QuadFlags.Make(0, 0, true), "a plain face is all zero, like a quad without flags");
+            uint flags = QuadFlags.Make(200, 12, false);
+            Assert.AreEqual(200, QuadFlags.Glow(flags));
+            Assert.AreEqual(12, QuadFlags.LightEmission(flags));
+            Assert.IsFalse(QuadFlags.AmbientOcclusion(flags));
+            Assert.AreEqual(200u | (12u << QuadFlags.EmissionShift) | QuadFlags.NoAo, flags);
+            Assert.AreEqual(0u, QuadFlags.GlowMask & (15u << QuadFlags.EmissionShift), "glow and emission do not overlap");
+            Assert.AreEqual(0u, QuadFlags.NoAo & ((15u << QuadFlags.EmissionShift) | QuadFlags.GlowMask));
+        }
+
+        [Test]
+        public void FaceFlags_ComeFromTheFaceAndTheModelDefault(){
+            List<BakedQuad> quads = Bake("{\"ambientocclusion\": false, \"elements\": [{\"from\": [6,0,6], \"to\": [10,6,10], " +
+                                         "\"faces\": {\"up\": {\"glow\": 220, \"light_emission\": 9}, \"south\": {\"ao\": true}, \"north\": {}}}]}");
+            QuadDef up = quads.Find(q => q.Face == QuadDrawCondition.Up).Quad;
+            QuadDef south = quads.Find(q => q.Face == QuadDrawCondition.Forward).Quad;
+            QuadDef north = quads.Find(q => q.Face == QuadDrawCondition.Backward).Quad;
+            Assert.AreEqual(220, QuadFlags.Glow(up.flags));
+            Assert.AreEqual(9, QuadFlags.LightEmission(up.flags));
+            Assert.IsFalse(QuadFlags.AmbientOcclusion(up.flags), "the model's default");
+            Assert.IsTrue(QuadFlags.AmbientOcclusion(south.flags), "the face's own ao");
+            Assert.AreEqual(QuadFlags.NoAo, north.flags);
+        }
+
+        #endregion
+
+        #region Registry
+
+        [Test]
+        public void Registry_RandomRotation_AppendsTheThreeQuarterTurnsOfTheAlwaysQuads(){
+            VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+            Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+            TextAsset model = _fixtures.CreateModel("Pickle", "{\"random_rotation\": true, \"elements\": [" +
+                                                              "{\"from\": [2,0,3], \"to\": [6,6,7], \"faces\": {\"up\": {\"glow\": 200}, \"south\": {}}}, " +
+                                                              "{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"down\": {\"cullface\": \"down\"}}}]}");
+            Voxel pickle = _fixtures.CreateVoxel("Pickle", package, model, tex, MeshLayer.Foliage, false);
+            Voxel plain = _fixtures.CreateVoxel("Plain", package, _fixtures.CreateQuadModel(), tex);
+            VoxelRegistry registry = _fixtures.CreateVoxelRegistry(pickle, plain);
+            _disposables.Add(registry);
+
+            Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(registry.GetIdOrThrow("std:Pickle"));
+            Assert.IsTrue(def.RandomRotation);
+            Assert.AreEqual(2u, def.Always.y, "the range counts one set");
+            Assert.AreEqual(1u, def.Down.y);
+            Assert.IsFalse(registry.GetVoxelGenData().GetRenderDef(registry.GetIdOrThrow("std:Plain")).RandomRotation);
+
+            int3x3 quarter = new(0, 0, 1, 0, 1, 0, -1, 0, 0);
+            int3x3 turn = int3x3.identity;
+            for (int k = 0; k < 4; k++){
+                for (int i = 0; i < 2; i++){
+                    QuadDef first = registry.QuadArray[registry.QuadTexPairs[(int)def.Always.x + i] & 0xFFFF];
+                    uint pair = registry.QuadTexPairs[(int)(def.Always.x + k * def.Always.y) + i];
+                    QuadDef expected = QuadRegistry.Rotate(first, turn);
+                    Assert.IsTrue(SameQuad(expected, registry.QuadArray[pair & 0xFFFF], 1e-5f), $"turn {k} quad {i}");
+                    Assert.AreEqual(first.flags, registry.QuadArray[pair & 0xFFFF].flags, "the flags turn along");
+                }
+
+                turn = math.mul(quarter, turn);
+            }
+
+            Assert.AreEqual(def.Always.x + 4 * def.Always.y, def.Down.x, "the cull ranges follow the four sets");
+        }
+
+        [Test]
+        public void Registry_NamedTextureSlots_PickTheTexture_AnEmptySlotWarns(){
+            VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+            Texture2D all = _fixtures.CreateTexture("All", new Color32(10, 20, 30, 255));
+            Texture2D tip = _fixtures.CreateTexture("Tip", new Color32(200, 220, 90, 255));
+            TextAsset model = _fixtures.CreateModel("Slots", "{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], " +
+                                                             "\"faces\": {\"up\": {\"texture\": \"#tip\"}, \"south\": {}, \"north\": {\"texture\": \"#missing\"}}}]}");
+            Voxel voxel = _fixtures.CreateVoxel("Slots", package, model, all);
+            voxel.textureSlots = new[]{ new VoxelTextureSlot{ name = "tip", texture = tip } };
+
+            LogAssert.Expect(LogType.Warning, new Regex("Slots.*'#missing'"));
+            VoxelRegistry registry = _fixtures.CreateVoxelRegistry(voxel);
+            _disposables.Add(registry);
+
+            Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(registry.GetIdOrThrow("std:Slots"));
+            Assert.AreEqual(2u, def.Always.y, "the face with an empty slot is not drawn");
+            Assert.IsTrue(registry.TryGetTextureIndex(tip, MeshLayer.Solid, out ushort tipId));
+            Assert.IsTrue(registry.TryGetTextureIndex(all, MeshLayer.Solid, out ushort allId));
+            Assert.AreEqual(tipId, (ushort)(registry.QuadTexPairs[(int)def.Always.x] >> 16), "up: the named slot");
+            Assert.AreEqual(allId, (ushort)(registry.QuadTexPairs[(int)def.Always.x + 1] >> 16), "south: by mode");
+        }
+
+        [Test]
+        public void Registry_VoxelWithoutAModel_LogsAndDrawsNothing(){
+            VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+            Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+            Voxel none = _fixtures.CreateVoxel("NoModel", package, null, tex);
+            Voxel broken = _fixtures.CreateVoxel("Broken", package, _fixtures.CreateModel("BrokenModel", "{\"elements\": 3}"), tex);
+
+            LogAssert.Expect(LogType.Error, new Regex("NoModel.*no model"));
+            LogAssert.Expect(LogType.Error, new Regex("BrokenModel.*'elements' must be a list"));
+            VoxelRegistry registry = _fixtures.CreateVoxelRegistry(none, broken);
+            _disposables.Add(registry);
+
+            foreach (string name in new[]{ "std:NoModel", "std:Broken" }){
+                Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(registry.GetIdOrThrow(name));
+                Assert.AreEqual(0u, def.Always.y + def.Up.y + def.Down.y + def.Front.y + def.Back.y + def.Left.y + def.Right.y, name);
+                Assert.IsFalse(def.HidesNeighbourFaces, name);
+            }
+        }
+
+        #endregion
+    }
+}

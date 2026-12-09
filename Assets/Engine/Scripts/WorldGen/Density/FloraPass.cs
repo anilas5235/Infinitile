@@ -543,7 +543,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 stampTop[c] = -1;
             }
 
-            // Single-block plants: their own column only, on the final ground voxel, never on a snow layer.
+            // Single-block plants and water-plant stacks: their own column only, on the final ground voxel, never on a
+            // snow layer. A plant on land with water above sits on the water; a water plant stands in it, and a stack
+            // of one ends with a water voxel above it.
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
                 int c = x * N + z;
@@ -554,7 +556,22 @@ namespace Engine.Scripts.WorldGen.Density{
                 int t = b.Heightmap[c];
                 if (t < 0 || t + 1 >= H) continue;
                 if ((Need(d, b.Surface[c], cfg) & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
-                if (Put(vox, x, math.max(t + 1, ctx.WaterLevel), z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
+                if (d.InWater == 0){
+                    if (Put(vox, x, math.max(t + 1, ctx.WaterLevel), z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
+                    continue;
+                }
+
+                int height = d.MaxStackHeight > 1 ? math.min(FloraPlacement.StackHeight(ctx.Origin.x + x, ctx.Origin.y + z, cfg, d), ctx.WaterLevel - 2 - t) : 1;
+                // A plant drawn taller than its voxel needs water over its whole height, so its tip never sticks out.
+                if (height == 1 && d.DrawnHeight > 1 && !WaterAbove(vox, c, t + 2, d.DrawnHeight - 1, cfg.WaterVoxel)) continue;
+                int placed = 0;
+                for (int k = 0; k < height; k++){
+                    ushort voxel = k == height - 1 && d.TopVoxel != 0 ? d.TopVoxel : d.Voxel;
+                    if (!Put(vox, x, t + 1 + k, z, voxel, d.VoxelClass, cfg, covers, coverCount, stampTop, true)) break;
+                    placed++;
+                }
+
+                if (placed > 0) counters.Flora.Plants++;
             }
 
             if (grid.Pad > 0) StampAnchors(ref ctx, cfg, ref grid, ref ring, vox, covers, coverCount, stampTop, ref b, ref counters);
@@ -571,6 +588,13 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             return airFrom;
+        }
+
+        /// <summary>Whether the <paramref name="count" /> voxels of column <paramref name="c" /> from <paramref name="y" /> up are all water.</summary>
+        private static bool WaterAbove(ushort* vox, int c, int y, int count, ushort water){
+            for (int k = 0; k < count; k++)
+                if (y + k >= H || vox[c * H + y + k] != water) return false;
+            return true;
         }
 
         private static void StampAnchors<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ushort* vox,
@@ -778,14 +802,19 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Writes a flora voxel at chunk-relative (x, y, z) if it lies in the chunk and outranks the voxel there. A solid
-        ///     flora voxel also takes the place of water, ice and a snow layer; leaves and plants replace none of them.
+        ///     flora voxel also takes the place of water, ice and a snow layer; leaves and plants replace none of them. A
+        ///     water plant (<paramref name="inWater" />, its in-water form) takes the place of water and of nothing else.
         /// </summary>
-        private static bool Put(ushort* vox, int x, int y, int z, ushort voxel, byte cls, in WorldGenConfig cfg, ushort* covers, int coverCount, short* stampTop){
+        private static bool Put(ushort* vox, int x, int y, int z, ushort voxel, byte cls, in WorldGenConfig cfg, ushort* covers, int coverCount, short* stampTop,
+            bool inWater = false){
             if ((uint)x >= N || (uint)y >= H || (uint)z >= N) return false;
             int c = x * N + z;
             ushort current = vox[c * H + y];
-            if (cfg.VoxelClassOf(current) >= cls &&
-                !(cls == FloraVoxelClass.Solid && current != 0 && (current == cfg.WaterVoxel || current == cfg.IceVoxel || IsCover(current, covers, coverCount))))
+            if (inWater){
+                if (current != cfg.WaterVoxel) return false;
+            }
+            else if (cfg.VoxelClassOf(current) >= cls &&
+                     !(cls == FloraVoxelClass.Solid && current != 0 && (current == cfg.WaterVoxel || current == cfg.IceVoxel || IsCover(current, covers, coverCount))))
                 return false;
             vox[c * H + y] = voxel;
             if (y > stampTop[c]) stampTop[c] = (short)y;

@@ -28,7 +28,7 @@ MonoBehaviour:
     saturation: 0
     enableFog: 0
     fogDensity: 0.01
-  shape: {fileID: 11400000, guid: 4f233acb5e735874f81d54b07e03336a, type: 2}
+  model: {fileID: 4900000, guid: 4f233acb5e735874f81d54b07e03336a, type: 3}
   top: {fileID: 2800000, guid: 02693ed752da4502bb7ca8db0810be8e, type: 3}
   bottom: {fileID: 2800000, guid: 4defb2e3e81d73c4fb50b28143077e8f, type: 3}
   front: {fileID: 0}

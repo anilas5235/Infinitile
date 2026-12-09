@@ -1,0 +1,19 @@
+{
+  "comment": "Two planes on the block diagonals (small plants), seen from both sides.",
+  "elements": [
+    {
+      "from": [0, 0, 8], "to": [16, 16, 8],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": -45, "rescale": true},
+      "faces": {
+        "north": {}
+      }
+    },
+    {
+      "from": [0, 0, 8], "to": [16, 16, 8],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45, "rescale": true},
+      "faces": {
+        "south": {}
+      }
+    }
+  ]
+}

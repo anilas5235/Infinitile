@@ -21,7 +21,8 @@ MonoBehaviour:
   depthFadeDistance: -1
   surfaceAlpha: 1
   glow: 0
-  lightAttenuation: 1
+  lightAttenuation: 2
+  skyFallRate: 2
   lightEmission: {x: 0, y: 0, z: 0}
   usePostProcess: 0
   postProcess:
@@ -32,7 +33,7 @@ MonoBehaviour:
     fogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
     fogDensity: 0.01
     depthDarkening: 0
-  shape: {fileID: 11400000, guid: 4f233acb5e735874f81d54b07e03336a, type: 2}
+  model: {fileID: 4900000, guid: 4f233acb5e735874f81d54b07e03336a, type: 3}
   facing: 0
   topBottom: 0
   top: {fileID: 0}

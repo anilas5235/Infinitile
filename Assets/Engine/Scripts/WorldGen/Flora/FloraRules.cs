@@ -66,16 +66,25 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Min(1)]
         public int MinStackHeight = 1;
 
-        [Tooltip("SpeciesVoxel only: the voxel is stacked at most this many blocks high. Above 1 the species is multi-block (anchor spacing applies).")]
+        [Tooltip("SpeciesVoxel only: the voxel is stacked at most this many blocks high. Above 1 the species is multi-block (anchor spacing applies), except for a plant that lives only in water.")]
         [Min(1)]
         public int MaxStackHeight = 1;
+
+        [Tooltip("SpeciesVoxel stacks only: the voxel on top of the stack (kelp's top); empty: the species voxel all the way up.")]
+        public VoxelConfig.Data.Voxel.Voxel StackTopVoxel;
+
+        /// <summary>
+        ///     The species lives only in water (<c>Voxel.onlyInLiquid</c>): it stands on the floor under the water, as its
+        ///     in-water form, and a stack ends at least one water voxel below the surface.
+        /// </summary>
+        public bool InWater => SpeciesVoxel != null && SpeciesVoxel.onlyInLiquid;
 
         /// <summary>True when the rule names exactly one species (a tree needs at least one variant).</summary>
         public bool IsValid => (SpeciesVoxel != null ? 1 : 0) + (SpeciesStructure != null ? 1 : 0) + (SpeciesTree != null ? 1 : 0) == 1 &&
                                (SpeciesTree == null || SpeciesTree.Variants is{ Count: > 0 });
 
         /// <summary>Trees, structures and stacks higher than one block take part in the anchor spacing.</summary>
-        public bool IsMultiBlock => SpeciesStructure != null || SpeciesTree != null || math.max(MinStackHeight, MaxStackHeight) > 1;
+        public bool IsMultiBlock => SpeciesStructure != null || SpeciesTree != null || math.max(MinStackHeight, MaxStackHeight) > 1 && !InWater;
     }
 
     /// <summary>
@@ -163,6 +172,15 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         public int MinStackHeight;
         public int MaxStackHeight;
+
+        /// <summary>Voxel id on top of a stack (0: <see cref="Voxel" /> all the way up).</summary>
+        public ushort TopVoxel;
+
+        /// <summary>1 when the species lives only in water: placed on the floor under the water, never above it.</summary>
+        public byte InWater;
+
+        /// <summary>Voxels the species' shape is drawn over, from its own voxel up (2 for a two-block-tall plant); at least 1.</summary>
+        public byte DrawnHeight;
     }
 
     /// <summary>A structure species: a range of <c>WorldGenConfig.FloraVoxels</c> relative to its anchor.</summary>

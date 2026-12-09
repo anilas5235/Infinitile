@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73ce5c2ac5ec3364a915ef3d1b97af22, type: 3}
+  m_Name: FrozenOcean
+  m_EditorClassIdentifier: Assembly-CSharp::Engine.Scripts.VoxelConfig.Data.Generation.Biome
+  TopBlock: {fileID: 11400000, guid: b5df436b2cc46cf419e666fccd2d96b3, type: 2}
+  UnderwaterTopBlock: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
+  UnderBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+  StoneBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+  SnowTopBlock: {fileID: 0}
+  FreezesWater: 0
+  StrataBlock: {fileID: 0}
+  BeachBlock: {fileID: 11400000, guid: b5df436b2cc46cf419e666fccd2d96b3, type: 2}
+  BeachHeight: 4
+  RockBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+  NeverSnows: 0
+  TargetHumidity: 0.35
+  TargetTemperature: 0.5
+  TargetContinental: 0.28
+  TargetErosion: 0.5
+  TargetPV: 0
+  TargetHeight: 0.36
+  TargetHeightIsFloor: 0
+  IsUnderwaterBiome: 1
+  HeightOffset: 100
+  HeightAmplitude: 6
+  OctaveWeights:
+  - 1
+  - 0.5
+  - 0.2
+  - 0.05
+  - 0.02
+  - 0.01
+  Jaggedness: 0
+  Boxes:
+  - TemperatureRange: {x: -1, y: -0.28}
+    HumidityRange: {x: -1, y: 1}
+    ContinentalnessRange: {x: -0.455, y: -0.19}
+    ErosionRange: {x: -1, y: 1}
+    WeirdnessRange: {x: -1, y: 1}
+    DepthRange: {x: 0, y: 0}
+  FloraRules: []
+  RepresentativeColor: {r: 0.45, g: 0.5, b: 0.75, a: 1}
+  WaterColor: {r: 0.2, g: 0.39, b: 0.8, a: 1}
+  WaterFogColor: {r: 0.02, g: 0.19, b: 0.9, a: 1}
+  GrassColor: {r: 0.454902, g: 0.7215686, b: 0.3529412, a: 1}
+  FoliageColor: {r: 0.3843137, g: 0.6509804, b: 0.2901961, a: 1}

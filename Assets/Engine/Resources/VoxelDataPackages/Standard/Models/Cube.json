@@ -1,0 +1,16 @@
+{
+  "comment": "A full block: six faces, each hidden by a full neighbour on its side.",
+  "elements": [
+    {
+      "from": [0, 0, 0], "to": [16, 16, 16],
+      "faces": {
+        "up": {"cullface": "up"},
+        "down": {"cullface": "down"},
+        "south": {"cullface": "south"},
+        "north": {"cullface": "north"},
+        "west": {"cullface": "west"},
+        "east": {"cullface": "east"}
+      }
+    }
+  ]
+}

@@ -121,7 +121,7 @@ td > a:only-child{white-space:nowrap}
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">Game Spec</div>
-  <div class="ver">v1.0 · 2026-11-17 · later work, outside the focus</div>
+  <div class="ver">v1.1 · 2026-12-09 · GAME-37 sky done (DEC-660…662)</div>
   <ol>
     <li><a href="#s0">0 · Why this spec exists</a></li>
     <li><a href="#s1">1 · Overview</a></li>
@@ -151,7 +151,7 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is terrain-first world generation and the engine core; that lives in <a href="WorldGenSpec.html">WorldGenSpec.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.11f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">35 items, all status later</span>
+  <span class="chip">37 items: 36 later, 1 done (GAME-37 sky)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
@@ -214,6 +214,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-34">GAME-34</a></td><td>Wind sway for grass and leaves</td><td>Feel</td><td>normal</td><td>leaf rendering fix (in focus)</td><td>later</td></tr>
 <tr><td><a href="#GAME-35">GAME-35</a></td><td>Inventory slot hover animation (optional)</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-36">GAME-36</a></td><td>Texture variants for blocks</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
+<tr><td><a href="#GAME-37">GAME-37</a></td><td>Sky that fits the game</td><td>Feel</td><td>normal</td><td>—</td><td>done (PR #149)</td></tr>
 <tr><td><a href="#GAME-40">GAME-40</a></td><td>UI dark/light mode</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-41">GAME-41</a></td><td>Version number in the menus</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-42">GAME-42</a></td><td>Controls page in settings</td><td>UI</td><td>normal</td><td><span class="nw">GAME-60</span></td><td>later</td></tr>
@@ -903,6 +904,16 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Depends on</dt><dd>— (new tiles are drawn with <code>Docs/Tools/make_tiles.py</code> in the existing style).</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Which blocks get variants first, and how many per block (2–4).</li><li>Rotation/mirror only, separate tiles, or both.</li><li>Per face or per block (top and sides the same variant or not).</li><li>Together with a slight per-block brightness change, which the owner left open on 2026-11-18 (“not sure”, maybe later).</li><li>Data: a variant list on the voxel definition; mods can add variants to their own blocks (GAME-MOD-01).</li></ul></dd>
 <dt>Cost</dt><dd>GPU only: one hash of the block position and an add to the layer index per pixel or per face in <code>SolidVoxel</code>, <code>CutoutVoxel</code> and <code>TransparentVoxel</code>; no CPU or meshing cost, and faces stay as they are. The texture array grows by the extra tiles (128 × 128 each, about 85 kB with mipmaps at 32 bits). Biome tint, AO and the light must read the same block as today. The item icons keep the base tile.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-37">
+<h3><span class="id">GAME-37</span>Sky that fits the game <span class="st">DONE · PR #149</span></h3>
+<dl class="f">
+<dt>What</dt><dd>A sky in the flat Kenney-style look, drawn without third-party art: day, dusk and night colour keys blended by the sun's height, with an orange glow on the sun's side; an 8 × 8 pixel sun and moon with a soft halo, the moon opposite the sun; pixel stars that fade in at dusk and turn with the sun and moon; blocky clouds 4 blocks thick at y 300 in 12-block cells, shaded like voxel faces and fading out from 600 to 1200 blocks. The skybox and the horizon fog share one sky colour, so fog meets the sky. Built in PR #149 (merged 3b2090b, 2026-12-09); details in <code>Assets/Engine/Docs/MeshAndRenderPipeline.md</code> version 1.16.</dd>
+<dt>Origin</dt><dd><q>open a session that builds a better fitting skybox for the game</q> — owner, 2026-12-09.</dd>
+<dt>Decisions</dt><dd><ul class="tight"><li><strong>DEC-660</strong> Sky picks (owner, 2026-12-09, from offline mock-ups): colours A (day/dusk/night keys and the sun-side glow), sun and moon A (8 × 8 pixel squares with a halo), clouds B (blocky, 4 blocks thick), stars A (pixel stars that turn with the sky). No biome tint of the sky.</li><li><strong>DEC-661</strong> In-game look (owner, 2026-12-09): a saturated sun core; the clouds as built (y 300, 4 thick, 12-block cells, about a third of the sky); the horizon fog stays off in the shipped settings.</li><li><strong>DEC-662</strong> Cloud pass cost, accepted by the owner 2026-12-09: 0.004 ms per 1920 × 1080 view looking up into the clouds and 0.022 ms per view at the horizon (+0.3 % / +1.4 % of the GPU frame; <code>SkyCostReport</code>, clouds on/off interleaved, 6 rounds × 40 frames, 4 views per frame, focused Editor, one Editor open, on 15265ec0). No per-frame CPU allocation.</li></ul></dd>
+<dt>Left open</dt><dd>No player-build measurement yet. The mobile renderer has no depth texture, so cameras there draw no clouds; not tried on that renderer.</dd>
 </dl>
 </div>
 

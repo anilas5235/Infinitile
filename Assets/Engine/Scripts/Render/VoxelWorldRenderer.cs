@@ -100,6 +100,18 @@ namespace Engine.Scripts.Render{
         public bool FreezeCulling{ get => freezeCulling; set => freezeCulling = value; }
 
         /// <summary>
+        ///     Draws the cloud layer (when the settings have a cloud material); off skips the pass, for comparing its
+        ///     cost.
+        /// </summary>
+        public bool DrawClouds{ get; set; } = true;
+
+        /// <summary>
+        ///     Draws the caustics under water (when the settings switch them on); off disables the shader keyword, for
+        ///     comparing their cost.
+        /// </summary>
+        public bool DrawCaustics{ get; set; } = true;
+
+        /// <summary>
         ///     Reads back the visible page counts of the game camera every frame for <see cref="GetCullingStats" />.
         ///     Debug only: the read-backs cost GPU sync points.
         /// </summary>
@@ -166,6 +178,9 @@ namespace Engine.Scripts.Render{
         // biome water colour of the drawn chunks for the liquid shader, sized from the draw distance
         private BiomeTintMap _biomeTint;
         private RenderBufferManager _transparentBufferManager;
+
+        // blocky cloud layer drawn after the transparent voxels; null without a cloud material
+        private VoxelClouds _clouds;
 
         protected override void Awake(){
             base.Awake();
@@ -241,6 +256,8 @@ namespace Engine.Scripts.Render{
 
             _biomeTint = new BiomeTintMap(_settings.Chunk.ActiveDrawDistance, world.BiomeTintPalette);
             _biomeTint.SetGlobals();
+
+            if (rSettings.clouds && rSettings.cloudMaterial) _clouds = new VoxelClouds(rSettings.cloudMaterial);
         }
 
         /// <summary>
@@ -256,24 +273,41 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>
-        ///     Horizon fog from the draw distance and the sky material, and the sun direction for the sun disc.
-        ///     The fog covers the outer ring of the drawn chunks, one chunk wide: it is full at the nearest edge of the
-        ///     square, wherever the camera stands in its chunk.
+        ///     The sky from the sky material blended by the sun's height (<see cref="SkyPalette" />), the horizon fog
+        ///     from the draw distance, and the sun direction. The fog covers the outer ring of the drawn chunks, one
+        ///     chunk wide: it is full at the nearest edge of the square, wherever the camera stands in its chunk.
         /// </summary>
         private void UpdateSkyGlobals(){
             RendererSettings rSettings = _settings.Renderer;
             Material sky = rSettings.skyMaterial;
-            bool fog = rSettings.horizonFog && sky && sky.HasProperty(VoxelRenderConstants.SkyHorizonColorNameID);
-            Color horizon = fog ? sky.GetColor(VoxelRenderConstants.SkyHorizonColorNameID) : Color.white;
-            Color zenith = fog ? sky.GetColor(VoxelRenderConstants.SkyZenithColorNameID) : Color.white;
-            float power = fog ? sky.GetFloat(VoxelRenderConstants.SkyGradientPowerNameID) : 1f;
+            bool keyed = sky && sky.HasProperty(VoxelRenderConstants.SkyDuskHorizonColorNameID);
+            UpdateSky(keyed ? sky : null, RenderSettings.sun);
+            float power = keyed ? sky.GetFloat(VoxelRenderConstants.SkyGradientPowerNameID) : 1f;
             float end = _settings.Chunk.ActiveDrawDistance * ChunkWidth;
-            VoxelLightingGlobals.SetHorizonFog(fog, horizon, zenith, power, end - ChunkWidth, end,
+            VoxelLightingGlobals.SetHorizonFog(rSettings.horizonFog && keyed, power, end - ChunkWidth, end,
                 rSettings.fogSteepness);
 
             Light sun = RenderSettings.sun;
             VoxelLightingGlobals.SetSunDirection(sun ? -sun.transform.forward : Vector3.zero);
             VoxelLightingGlobals.SetFaceShadeStrength(rSettings.faceShadeStrength);
+            VoxelCaustics.Apply(rSettings, DrawCaustics);
+        }
+
+        /// <summary>
+        ///     The sky's globals: the keys of <paramref name="sky" /> blended by the height of <paramref name="sun" />,
+        ///     and the sun light's frame that carries the sun, the moon and the stars. Without a sky material the sky
+        ///     is plain white; without a sun it stays at day and shows no bodies or stars.
+        /// </summary>
+        private static void UpdateSky(Material sky, Light sun){
+            if (sky == null){
+                VoxelLightingGlobals.SetSky(SkyState.White, Vector4.zero, 0f, false, Matrix4x4.identity);
+                return;
+            }
+
+            float sunY = sun ? -sun.transform.forward.y : 1f;
+            Matrix4x4 rotation = sun ? Matrix4x4.Rotate(Quaternion.Inverse(sun.transform.rotation)) : Matrix4x4.identity;
+            VoxelLightingGlobals.SetSky(SkyPalette.Evaluate(sky, sunY), SkyPalette.Bodies(sky),
+                sky.GetFloat(VoxelRenderConstants.SkyStarDensityNameID), sun, rotation);
         }
 
         /// <summary>
@@ -330,6 +364,7 @@ namespace Engine.Scripts.Render{
             base.OnDestroy();
             _isDestroyed = true;
             ReleaseResources();
+            VoxelCaustics.Release();
         }
 
         /// <summary>
@@ -363,6 +398,8 @@ namespace Engine.Scripts.Render{
             SafeDispose(_intervalStore);
             SafeDispose(_biomeTint);
             _biomeTint = null;
+            SafeDispose(_clouds);
+            _clouds = null;
 
             _pendingBuilds.Clear();
             _pendingBuildSet.Clear();
@@ -424,6 +461,7 @@ namespace Engine.Scripts.Render{
             _solidBufferManager.Draw(cam, _culler, state, parameters);
             _transparentBufferManager.Draw(cam, _culler, state, parameters);
             _foliageBufferManager.Draw(cam, _culler, state, parameters);
+            if (DrawClouds) _clouds?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
         }

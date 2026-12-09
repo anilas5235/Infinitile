@@ -1,0 +1,25 @@
+{
+  "comment": "Written by Docs/Tools/box_shapes.py: upright boxes on the block floor, every side shows its box's rectangle of the tile.",
+  "elements": [
+    {
+      "from": [4, 0, 8], "to": [7, 6, 11],
+      "faces": {
+        "up": {"uv": [4, 5, 7, 6]},
+        "south": {"uv": [4, 0, 7, 6]},
+        "north": {"uv": [4, 0, 7, 6]},
+        "west": {"uv": [4, 0, 7, 6]},
+        "east": {"uv": [4, 0, 7, 6]}
+      }
+    },
+    {
+      "from": [9, 0, 4], "to": [12, 4, 7],
+      "faces": {
+        "up": {"uv": [9, 3, 12, 4]},
+        "south": {"uv": [9, 0, 12, 4]},
+        "north": {"uv": [9, 0, 12, 4]},
+        "west": {"uv": [9, 0, 12, 4]},
+        "east": {"uv": [9, 0, 12, 4]}
+      }
+    }
+  ]
+}

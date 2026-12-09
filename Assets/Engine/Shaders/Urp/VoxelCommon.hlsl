@@ -10,7 +10,7 @@
 struct PointData
 {
     float3 position; // Voxel position in partition local space
-    // x: quadIndex(u16) | texIndex(u16)
+    // x: quadIndex(u16) | texIndex(u15) | caustics(u1)
     // y: sky (4 corners × u4) | red (4 corners × u4)
     // z: ao(u8) | volumeFog(u6, slot, 0 = none) | cutout(u1) | liquidTop(u1) | surfaceAlpha(unorm8) | glow(u8)
     // w: green (4 corners × u4) | blue (4 corners × u4)
@@ -35,6 +35,7 @@ struct QuadData
     float2 uv01;
     float2 uv02;
     float2 uv03;
+    uint flags; // glow (QUAD_GLOW_MASK), least block light (4 bits at QUAD_EMISSION_SHIFT), QUAD_FLAG_NO_AO
 };
 
 StructuredBuffer<QuadData> _Quad_buffer;
@@ -53,14 +54,27 @@ void set_quad_index(inout uint4 packed, uint quad_index)
     packed.x = (packed.x & 0xFFFF0000) | (quad_index & 0xFFFF);
 }
 
+// A texture array holds at most 2048 layers, so the index needs 15 bits; bit 31 is the caustics flag.
 uint get_tex_index(in uint4 packed)
 {
-    return packed.x >> 16 & 0xFFFF;
+    return packed.x >> 16 & 0x7FFF;
 }
 
 void set_tex_index(inout uint4 packed, uint tex_index)
 {
-    packed.x = (packed.x & 0x0000FFFF) | ((tex_index & 0xFFFF) << 16);
+    packed.x = (packed.x & 0x8000FFFF) | ((tex_index & 0x7FFF) << 16);
+}
+
+// The face lies under a liquid that lets the sky's light through (water): the voxel shaders draw the light pattern
+// of the waves on it.
+bool get_caustics(in uint4 packed)
+{
+    return (packed.x >> 31) != 0;
+}
+
+void set_caustics(inout uint4 packed, in bool caustics)
+{
+    packed.x = (packed.x & 0x7FFFFFFF) | ((caustics ? 1u : 0u) << 31); // bit 31
 }
 
 // Per-corner light, four 4-bit corners per channel (ul, ur, dr, dl). Voxel light is sky|R|G|B with sky in

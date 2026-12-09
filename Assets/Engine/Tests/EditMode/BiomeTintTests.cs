@@ -328,11 +328,8 @@ namespace Engine.Tests.EditMode{
             return registry;
         }
 
-        private VoxelShape Cube(){
-            return _fixtures.CreateShape("Cube",
-                (_fixtures.CreateQuad("Up", Vector3.up), QuadDrawCondition.Up),
-                (_fixtures.CreateQuad("Down", Vector3.zero), QuadDrawCondition.Down),
-                (_fixtures.CreateQuad("Front", Vector3.forward), QuadDrawCondition.Forward));
+        private TextAsset Cube(){
+            return _fixtures.CreateCubeModel("Cube", "up", "down", "south");
         }
 
         [Test]
@@ -398,7 +395,7 @@ namespace Engine.Tests.EditMode{
             grass.biomeTintMask = mask;
             Voxel stone = _fixtures.CreateVoxel("Stone", package, Cube(), stoneTex);
             Voxel plant = _fixtures.CreateVoxel("Plant", package,
-                _fixtures.CreateShape("Cross", (_fixtures.CreateQuad("X", Vector3.zero), QuadDrawCondition.Always)),
+                _fixtures.CreateQuadModel("Cross"),
                 plantTex, MeshLayer.Foliage, false);
             plant.biomeTint = VoxelBiomeTint.Foliage;
 
@@ -435,8 +432,7 @@ namespace Engine.Tests.EditMode{
         public void Registry_TextureWithTwoTints_KeepsTheFirstAndLogs(){
             VoxelDataPackage package = _fixtures.CreatePackage("tint");
             Texture2D shared = _fixtures.CreateTexture("Shared", new Color32(178, 178, 178, 255));
-            VoxelShape oneFace = _fixtures.CreateShape("OneFace",
-                (_fixtures.CreateQuad("Q", Vector3.zero), QuadDrawCondition.Always)); // one error, not one per face
+            TextAsset oneFace = _fixtures.CreateQuadModel("OneFace"); // one error, not one per face
             Voxel grass = _fixtures.CreateVoxel("Grass", package, oneFace, shared);
             grass.biomeTint = VoxelBiomeTint.Grass;
             Voxel moss = _fixtures.CreateVoxel("Moss", package, oneFace, shared);

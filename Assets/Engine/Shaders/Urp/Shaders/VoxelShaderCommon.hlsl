@@ -213,9 +213,89 @@ float3 light_curve(float3 level)
     return pow(0.85f, 15.0f - level);
 }
 
+// ── Caustics ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// The light pattern the waves cast on faces under water (points with the caustics flag, PointBuilder.compute). Set
+// by VoxelWorldRenderer from RendererSettings; the keyword VOXEL_CAUSTICS compiles it in.
+// _VoxelCausticsTex: a tileable web of bright lines (VoxelCaustics.CreatePattern), CAUSTICS_PERIOD blocks per tile.
+// _VoxelCausticsParams: x = strength (added sky light at full sky), y = side strength (a wall's share of the top's),
+// z = sky level at or below which the pattern is gone, w = 1 / (full - z), full the sky level of its whole strength.
+// _VoxelCausticsShape: x = brightness steps (0 = smooth), y = 1 / x, z = speed, w = texels per block the pattern snaps
+// to (0 = none).
+TEXTURE2D(_VoxelCausticsTex);
+SAMPLER(sampler_VoxelCausticsTex);
+float4 _VoxelCausticsParams;
+float4 _VoxelCausticsShape;
+
+// Blocks covered by one tile of the pattern texture (VoxelCaustics.PeriodBlocks).
+static const float CAUSTICS_PERIOD = 8.0f;
+// The slant of the light under water: the pattern is projected along it onto the horizontal plane, so it continues
+// from a floor up the walls and lies across a sea plant's slanted quads.
+static const float2 CAUSTICS_SLANT = float2(0.375f, 0.25f);
+
+// How much of the pattern a face takes by its direction: all on a floor, the side strength on a wall or a plant's
+// slanted quad, none on a ceiling. 0 for a face that is not under water.
+float caustics_weight(const uint4 packed, const float3 normal)
+{
+#if defined(VOXEL_CAUSTICS)
+    if (!get_caustics(packed)) return 0.0f;
+    return normal.y >= 0.0f ? lerp(_VoxelCausticsParams.y, 1.0f, normal.y) : _VoxelCausticsParams.y * (1.0f + normal.y);
+#else
+    return 0.0f;
+#endif
+}
+
+// A point on the horizontal plane in one of the pattern's two layers, in texture tiles: the second is smaller, turned
+// and drifts the other way, so the two never line up.
+float2 caustics_layer_point(const float2 xz, const bool second)
+{
+    const float2 p = second ? float2(0.8f * xz.x - 0.6f * xz.y, 0.6f * xz.x + 0.8f * xz.y) * 1.27f : xz;
+    return p * (1.0f / CAUSTICS_PERIOD);
+}
+
+float caustics_layer(const float2 xz, const float2 dx, const float2 dy, const float time, const bool second)
+{
+    const float2 drift = second ? float2(-0.23f, 0.29f) : float2(0.31f, 0.17f);
+    const float2 uv = caustics_layer_point(xz + drift * time, second) + (second ? float2(0.29f, 0.086f) : 0.0f);
+    return SAMPLE_TEXTURE2D_GRAD(_VoxelCausticsTex, sampler_VoxelCausticsTex, uv,
+                                 caustics_layer_point(dx, second), caustics_layer_point(dy, second)).r;
+}
+
+// The pattern's brightness 0-1 at a world position on a face with the given normal; dx, dy are the screen gradients
+// of the projected position (for the mip level). Two drifting layers of the web, of which the darker counts, make
+// lines that break up and join again as the water moves; the brightness is cut into flat steps with crisp edges, like
+// the flat shapes of the tiles. With texels per block set the position is first taken at the centre of its texel (half
+// a texel inside the face), so every texel shows one brightness.
+float caustics_pattern(const float3 positionWS, const float3 normal, const float2 dx, const float2 dy)
+{
+    const float texels = _VoxelCausticsShape.w;
+    float3 p = positionWS;
+    if (texels > 0.0f) p = (floor((positionWS - normal * (0.5f / texels)) * texels) + 0.5f) / texels;
+    const float2 xz = p.xz - p.y * CAUSTICS_SLANT;
+    const float time = _Time.y * _VoxelCausticsShape.z;
+    const float c = min(caustics_layer(xz, dx, dy, time, false), caustics_layer(xz, dx, dy, time, true));
+    const float steps = _VoxelCausticsShape.x;
+    return steps > 0.0f ? saturate(floor(c * (steps + 1.0f) + 0.35f) * _VoxelCausticsShape.y) : c;
+}
+
+// The pattern's share of the sky light at a face: the pattern times the face's weight (caustics_weight) and the
+// strength. Faces that are not under water (weight 0) skip the lookups; the gradients are taken before the branch.
+float caustics_amount(const float3 positionWS, const float3 normal, const float weight)
+{
+    float amount = 0.0f;
+#if defined(VOXEL_CAUSTICS)
+    const float2 projected = positionWS.xz - positionWS.y * CAUSTICS_SLANT;
+    const float2 dx = ddx(projected), dy = ddy(projected);
+    [branch] if (weight > 0.0f)
+        amount = caustics_pattern(positionWS, normal, dx, dy) * weight * _VoxelCausticsParams.x;
+#endif
+    return amount;
+}
+
 // Light = max(skyCurve(sky) * brightness * tint * face shade, blockCurve(RGB)), never below the ambient. The face
-// shade darkens only the sky light: a torch lights every side of a block alike.
-float3 calc_voxel_light(const uint4 packed, float2 uv, const float shade)
+// shade darkens only the sky light: a torch lights every side of a block alike. caustics (caustics_amount) adds to
+// the sky light where it reaches: it follows the sky light down into the water (the light curve) and fades out
+// towards the sky level _VoxelCausticsParams.z, so deep water and caves stay dark.
+float3 calc_voxel_light(const uint4 packed, float2 uv, const float shade, const float caustics)
 {
     float sky = interpolate_corners(get_sky_light(packed), uv);
     float3 block = float3(
@@ -223,9 +303,16 @@ float3 calc_voxel_light(const uint4 packed, float2 uv, const float shade)
         interpolate_corners(get_green_light(packed), uv),
         interpolate_corners(get_blue_light(packed), uv));
 
-    float3 sky_light = light_curve(sky) * _VoxelSkyBrightness * _VoxelSkyTint.rgb * shade;
+    const float caustics_fade = saturate((sky - _VoxelCausticsParams.z) * _VoxelCausticsParams.w);
+    float3 sky_light = light_curve(sky) * _VoxelSkyBrightness * _VoxelSkyTint.rgb * shade *
+        (1.0f + caustics * caustics_fade);
     float3 light = max(sky_light, light_curve(block));
     return max(light, _VoxelAmbient);
+}
+
+float3 calc_voxel_light(const uint4 packed, float2 uv, const float shade)
+{
+    return calc_voxel_light(packed, uv, shade, 0.0f);
 }
 
 // Horizon fog, set by VoxelWorldRenderer from the sky material: its horizon and zenith colours, and the
@@ -236,25 +323,33 @@ float4 _VoxelFogParams;
 // Exponential rise of the edge fade: x = steepness k, y = 1 / (exp(k) - 1).
 float4 _VoxelFogCurve;
 
-// The sky colour in the view direction, as VoxelSky.shader draws it without the sun, so fully fogged
-// terrain disappears into the sky behind it.
+#include "VoxelSky.hlsl"
+
+// The sky colour in the view direction, as VoxelSky.shader draws it (gradient, glow, stars, sun and moon), so fully
+// fogged terrain disappears into the sky behind it. The clouds see the fog through VoxelClouds.shader.
 float3 horizon_fog_color(const float3 viewDirWS)
 {
-    const float t = pow(saturate(viewDirWS.y), _VoxelFogParams.w);
-    const float3 sky = lerp(_VoxelHorizonColor.rgb, _VoxelZenithColor.rgb, t);
-    return sky * max(_VoxelSkyBrightness * _VoxelSkyTint.rgb, _VoxelAmbient);
+    return sky_color(viewDirWS);
 }
 
-// Blends color into the horizon fog. Only the horizontal distance counts, measured as a square like the drawn
-// chunks (the larger of |x| and |z|), so height and the view's pitch never add fog. The fade rises exponentially
-// from 0 at its start to 1 at the edge of the drawn chunks.
+// Amount of horizon fog at a world position, 0 to 1. Only the horizontal distance counts, measured as a square like
+// the drawn chunks (the larger of |x| and |z|), so height and the view's pitch never add fog. The fade rises
+// exponentially from 0 at its start to 1 at the edge of the drawn chunks.
+float horizon_fog_amount(const float3 positionWS)
+{
+    const float2 d = abs(positionWS.xz - _WorldSpaceCameraPos.xz);
+    const float t = saturate((max(d.x, d.y) - _VoxelFogParams.x) * _VoxelFogParams.y);
+    return (exp(_VoxelFogCurve.x * t) - 1.0f) * _VoxelFogCurve.y * _VoxelFogParams.z;
+}
+
+// Blends color into the horizon fog. The sky colour is only worked out where there is fog.
 float3 apply_horizon_fog(const float3 color, const float3 positionWS)
 {
-    const float3 to_point = positionWS - _WorldSpaceCameraPos;
-    const float2 d = abs(to_point.xz);
-    const float t = saturate((max(d.x, d.y) - _VoxelFogParams.x) * _VoxelFogParams.y);
-    const float fog = (exp(_VoxelFogCurve.x * t) - 1.0f) * _VoxelFogCurve.y * _VoxelFogParams.z;
-    return lerp(color, horizon_fog_color(normalize(to_point)), fog);
+    const float fog = horizon_fog_amount(positionWS);
+    float3 result = color;
+    UNITY_BRANCH
+    if (fog > 0.0f) result = lerp(color, horizon_fog_color(normalize(positionWS - _WorldSpaceCameraPos)), fog);
+    return result;
 }
 
 // Sun height (the y of the direction towards it) at which the face shade has turned fully to the sun.

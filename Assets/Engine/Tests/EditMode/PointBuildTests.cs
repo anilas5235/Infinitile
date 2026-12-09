@@ -63,7 +63,8 @@ namespace Engine.Tests.EditMode{
         [TestCase(0, 2953, 0, 0, 1102910112564121940UL)] // cave pockets on the world bottom
         // Partition 3 re-recorded 2026-11-25: DEC-203 removed seven of the first 63 base voxels, so others fill the set
         // Partition 3 re-recorded 2026-12-06: its plants carry the random offset now (same point counts)
-        [TestCase(3, 12170, 1254, 398, 15926233007886148333UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded 2026-12-09: faces under its water carry the caustics flag (same point counts)
+        [TestCase(3, 12170, 1254, 398, 16680231557749543493UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511, H1)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -284,6 +285,48 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The caustics flag: a face whose front voxel is water (or a sea plant standing in it) and the quads of a
+        ///     sea plant carry it; faces towards air, faces under lava (it glows and stops light), the water's own faces
+        ///     and a dry plant do not. The flag leaves the texture index intact.
+        /// </summary>
+        [Test]
+        public void BuildPoints_CausticsUnderWater(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            ushort water = registry.GetIdOrThrow("std:Water");
+            ushort lava = registry.GetIdOrThrow("std:Lava");
+            ushort stone = Ids(defs, d => d.MeshLayer == MeshLayer.Solid && d.HidesNeighbourFaces &&
+                                          !d.AlwaysRenderAllFaces)[0];
+            ushort plant = Ids(defs, d => d.InLiquid != 0)[0];
+            ushort dry = registry.DryOf(plant);
+            const int solid = (int)MeshLayer.Solid, foliage = (int)MeshLayer.Foliage;
+
+            RawPoint[] alone = BuildBlocks(solid, (0, 0, 0, stone));
+            Assert.AreEqual(6, alone.Length);
+            Assert.IsFalse(alone.Any(p => p.Caustics), "stone in air");
+
+            RawPoint[] floor = BuildBlocks(solid, (0, 0, 0, stone), (0, 1, 0, water));
+            Assert.AreEqual(1, floor.Count(p => p.Caustics), "the top face under water");
+            Assert.IsTrue(floor.Where(p => p.Caustics).All(p => p.Y == floor.Max(q => q.Y)), "only the top face");
+            Assert.AreEqual(1, BuildBlocks(solid, (0, 0, 0, stone), (1, 0, 0, water)).Count(p => p.Caustics), "wall");
+            Assert.AreEqual(1, BuildBlocks(solid, (0, 0, 0, stone), (0, 1, 0, plant)).Count(p => p.Caustics),
+                "under a sea plant (it stands in water)");
+            Assert.IsFalse(BuildBlocks(solid, (0, 0, 0, stone), (0, 1, 0, lava)).Any(p => p.Caustics), "under lava");
+
+            Assert.IsFalse(BuildBlocks((0, 0, 0, water), (0, 1, 0, water), (1, 0, 0, stone)).Any(p => p.Caustics),
+                "the water's own faces");
+
+            RawPoint[] wet = BuildBlocks(foliage, (0, 0, 0, plant));
+            Assert.IsNotEmpty(wet);
+            Assert.IsTrue(wet.All(p => p.Caustics), "a sea plant's quads");
+            Assert.IsFalse(BuildBlocks(foliage, (0, 0, 0, dry)).Any(p => p.Caustics), "a dry plant's quads");
+
+            // The flag leaves the quad and texture index as they were: the top face in air has the same word
+            RawPoint top = floor.Single(p => p.Caustics);
+            Assert.IsTrue(alone.Any(p => p.D == (top.D & 0x7FFFFFFFu)), "quad and texture index kept");
+        }
+
+        /// <summary>
         ///     The voxels with in-liquid variants: the seagrass stages, kelp and the living coral plants (standing,
         ///     fan and wall fan), all in water and only there; dead coral and every other voxel have none. Every dry id
         ///     of them (base and turned) has one in-liquid variant, appended after all turned variants, with the dry
@@ -293,7 +336,7 @@ namespace Engine.Tests.EditMode{
         public void InLiquidVariants_AreTheSeaPlants(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
-            Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan)(?!Dead)");
+            Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan|SeaPickle|TubeSponge)(?!Dead)");
             ushort water = registry.GetIdOrThrow("std:Water");
             List<string> flagged = new(), expected = new();
             int variants = 0;
@@ -308,7 +351,7 @@ namespace Engine.Tests.EditMode{
             }
 
             CollectionAssert.AreEquivalent(expected, flagged);
-            Assert.AreEqual(15, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants");
+            Assert.AreEqual(20, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants, 4 sea pickles, 1 tube sponge");
 
             ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
             Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");
@@ -410,6 +453,89 @@ namespace Engine.Tests.EditMode{
                 "a voxel without an offset stays on the grid");
         }
 
+        /// <summary>
+        ///     A model's per-quad flags reach the points: the glowing, light-emitting quad glows, has its block light
+        ///     raised and skips ambient occlusion; the plain quad of the same voxel next to a stone gets neither glow nor
+        ///     light, but its occlusion.
+        /// </summary>
+        [Test]
+        public void BuildPoints_QuadFlagsSetGlowLightAndAo(){
+            RegistryTestFixtures fixtures = new();
+            try{
+                VoxelDataPackage package = fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+                Texture2D tex = fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+                Voxel lamp = fixtures.CreateVoxel("Lamp", package, fixtures.CreateModel("Lamp",
+                    "{\"elements\": [{\"from\": [6,0,6], \"to\": [10,6,10], \"faces\": {" +
+                    "\"up\": {\"glow\": 200, \"light_emission\": 9, \"ao\": false}, \"south\": {}}}]}"),
+                    tex, MeshLayer.Foliage, false);
+                Voxel stone = fixtures.CreateVoxel("Stone", package,
+                    fixtures.CreateCubeModel("Cube", "up", "down", "south", "north", "west", "east"), tex);
+                using VoxelRegistry registry = fixtures.CreateVoxelRegistry(lamp, stone);
+                ushort lampId = registry.GetIdOrThrow("std:Lamp"), stoneId = registry.GetIdOrThrow("std:Stone");
+
+                // The stone sits above the cell in front of the south face, where both quads look for occlusion
+                RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Foliage, (0, 0, 0, lampId), (0, 1, 1, stoneId));
+                Assert.AreEqual(2, points.Length);
+                RawPoint top = points.Single(p => registry.QuadArray[p.D & 0xFFFF].normal.y > 0.5f);
+                RawPoint side = points.Single(p => registry.QuadArray[p.D & 0xFFFF].normal.z > 0.5f);
+
+                Assert.AreEqual(200u, top.F >> 24, "the quad's glow");
+                Assert.AreEqual(0u, side.F >> 24, "a plain quad of a voxel without glow");
+                Assert.AreEqual(0x9999u, top.E >> 16, "red corners raised to the quad's light");
+                Assert.AreEqual(0x99999999u, top.G, "green and blue corners raised");
+                Assert.AreEqual(0u, side.E >> 16, "no block light on the plain quad");
+                Assert.AreEqual(0u, top.F & 0xFF, "no ambient occlusion on the flagged quad");
+                Assert.AreNotEqual(0u, side.F & 0xFF, "the plain quad is occluded by the stone");
+            }
+            finally{
+                fixtures.DestroyAll();
+            }
+        }
+
+        /// <summary>
+        ///     A random-rotation voxel draws one of its four quarter-turned quad sets, picked per column: the same for
+        ///     every block of a column, different between columns.
+        /// </summary>
+        [Test]
+        public void BuildPoints_RandomRotationTurnsPerColumn(){
+            RegistryTestFixtures fixtures = new();
+            try{
+                VoxelDataPackage package = fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+                Texture2D tex = fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+                Voxel pickle = fixtures.CreateVoxel("Pickle", package, fixtures.CreateModel("Pickle",
+                    "{\"random_rotation\": true, \"elements\": [{\"from\": [2,0,3], \"to\": [6,6,7], " +
+                    "\"faces\": {\"up\": {}}}]}"), tex, MeshLayer.Foliage, false);
+                using VoxelRegistry registry = fixtures.CreateVoxelRegistry(pickle);
+                ushort id = registry.GetIdOrThrow("std:Pickle");
+                Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(id);
+                Assert.AreEqual(1u, def.Always.y);
+                HashSet<uint> turns = new();
+                for (int k = 0; k < 4; k++) turns.Add(registry.QuadTexPairs[(int)def.Always.x + k] & 0xFFFF);
+                Assert.AreEqual(4, turns.Count, "four distinct turned quads");
+
+                List<(int, int, int, ushort)> field = new(){ (0, 1, 0, id) };
+                for (int x = 0; x < 8; x++)
+                for (int z = 0; z < 8; z++)
+                    field.Add((x, 0, z, id));
+                RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Foliage, field.ToArray());
+                Assert.AreEqual(65, points.Length);
+
+                HashSet<uint> seen = new();
+                foreach (IGrouping<int2, RawPoint> column in points.GroupBy(p => new int2(Round(p.X), Round(p.Z)))){
+                    uint quad = column.First().D & 0xFFFF;
+                    Assert.IsTrue(turns.Contains(quad), $"column {column.Key} draws one of the turned sets");
+                    Assert.IsTrue(column.All(p => (p.D & 0xFFFF) == quad), $"one turn in column {column.Key}");
+                    Assert.IsTrue(column.All(p => p.X == math.round(p.X) && p.Z == math.round(p.Z)), "no offset");
+                    seen.Add(quad);
+                }
+
+                Assert.AreEqual(4, seen.Count, "64 columns show all four turns");
+            }
+            finally{
+                fixtures.DestroyAll();
+            }
+        }
+
         private static int Round(float value){
             return (int)math.round(value);
         }
@@ -427,6 +553,13 @@ namespace Engine.Tests.EditMode{
         ///     an air world holding only <paramref name="blocks" />, given relative to a position inside the main chunk.
         /// </summary>
         private RawPoint[] BuildBlocks(int layer, params (int x, int y, int z, ushort id)[] blocks){
+            return BuildBlocks(_importer.VoxelRegistry, layer, blocks);
+        }
+
+        /// <summary>As <see cref="BuildBlocks(int, ValueTuple{int, int, int, ushort}[])" />, with the voxels of
+        /// <paramref name="registry" />.</summary>
+        private static RawPoint[] BuildBlocks(VoxelRegistry registry, int layer,
+            params (int x, int y, int z, ushort id)[] blocks){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
                 "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
@@ -440,8 +573,8 @@ namespace Engine.Tests.EditMode{
                 main[((origin.x + x) * ChunkDepth + origin.z + z) * ChunkHeight + origin.y + y] = id;
 
             ChunkIntervalStore store = new(64, 32, shader);
-            PointBuilderHandler handler = new(shader, _importer.VoxelRegistry.VoxelRenderDefBuffer,
-                _importer.VoxelRegistry.QuadTexPairBuffer, _importer.VoxelRegistry.QuadBuffer);
+            PointBuilderHandler handler = new(shader, registry.VoxelRenderDefBuffer, registry.QuadTexPairBuffer,
+                registry.QuadBuffer);
             Dictionary<int2, IntervalRange> voxelLists = new(), lightLists = new();
             try{
                 int2 mainChunk = new(3, -2);
@@ -558,6 +691,9 @@ namespace Engine.Tests.EditMode{
 
             /// <summary>The point's world z (PointData.position.z).</summary>
             public float Z => math.asfloat(C);
+
+            /// <summary>packed.x bit 31 (VoxelCommon.hlsl): the face lies under water.</summary>
+            public bool Caustics => D >> 31 != 0;
 
             /// <summary>packed.z bit 14 (VoxelCommon.hlsl).</summary>
             public bool Cutout => (F >> 14 & 1u) != 0;

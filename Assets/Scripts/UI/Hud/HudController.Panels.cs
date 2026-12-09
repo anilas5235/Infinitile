@@ -188,7 +188,7 @@ namespace UI{
                 SetIcon(_lookSwatch, voxel);
                 _lookName.text = registry.TryGetName(baseId, out var name) ? name.ToString() : voxel.name;
                 _lookId.text = baseId == id ? $"id {id}" : $"id {id} · base {baseId}";
-                _lookLayer.text = $"{voxel.meshLayer} · {(voxel.shape ? voxel.shape.name : "-")}";
+                _lookLayer.text = $"{voxel.meshLayer} · {(voxel.model ? voxel.model.name : "-")}";
                 FillFlags(voxel);
                 _lookAttenuation.text = $"{voxel.lightAttenuation}";
                 Show(_lookAttenuationRow, voxel.lightAttenuation < VoxelLightLimits.MaxLevel);

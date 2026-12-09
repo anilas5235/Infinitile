@@ -50,11 +50,21 @@ namespace Engine.Scripts.Settings{
         public ComputeShader pageCulling;
 
         /// <summary>
-        ///     Skybox material (Engine/VoxelSky) set as the scene's skybox at startup. Its horizon colour is the colour
-        ///     of the horizon fog, so the fog meets the sky. Empty keeps the scene's skybox.
+        ///     Skybox material (Engine/VoxelSky) set as the scene's skybox at startup. Its day, dusk and night keys are
+        ///     blended by the sun's height (SkyPalette) for the sky and the horizon fog alike, so the fog meets the sky.
+        ///     Empty keeps the scene's skybox.
         /// </summary>
         [Header("Sky and fog")]
         public Material skyMaterial;
+
+        /// <summary>
+        ///     Blocky cloud layer (Engine/VoxelClouds): height, thickness, cell size, drift and fade on the material,
+        ///     colours on the sky material. Empty or <see cref="clouds" /> off draws no clouds.
+        /// </summary>
+        public Material cloudMaterial;
+
+        /// <summary>Draws the cloud layer of <see cref="cloudMaterial" />.</summary>
+        public bool clouds = true;
 
         /// <summary>
         ///     Horizon fog in the voxel shaders: an edge fade over the outer chunk ring of the drawn square, full at
@@ -77,6 +87,42 @@ namespace Engine.Scripts.Settings{
 
         /// <summary>The shipped <see cref="faceShadeStrength" /> (owner's pick, 2026-11-18).</summary>
         public const float DefaultFaceShadeStrength = 0.65f;
+
+        /// <summary>
+        ///     The light pattern of the surface waves on faces under water (Render.VoxelCaustics): floors, walls and
+        ///     sea plants in shallow water. Off disables the shader keyword, so the shaders skip it. All caustics values
+        ///     are read every frame, so they can be tuned in Play mode.
+        /// </summary>
+        [Header("Caustics")]
+        public bool caustics = true;
+
+        /// <summary>Extra sky light on the brightest lines of a floor at full sky light (1.2 = 120 % brighter).</summary>
+        [Range(0f, 3f)] public float causticsStrength = 1.2f;
+
+        /// <summary>A wall's or a sea plant's share of the floor's pattern; ceilings get none.</summary>
+        [Range(0f, 1f)] public float causticsSideStrength = 0.4f;
+
+        /// <summary>
+        ///     Sky light level at or below which the pattern is gone; above it fades in up to
+        ///     <see cref="causticsSkyFull" />, on top of the sky light's own fade, so deep water, trenches and caves stay
+        ///     dark.
+        /// </summary>
+        [Range(0f, 14f)] public float causticsSkyCutoff = 9f;
+
+        /// <summary>
+        ///     Sky light level from which the pattern has its whole strength; below it fades out towards
+        ///     <see cref="causticsSkyCutoff" />. The sky light's own fall-off still darkens it with depth.
+        /// </summary>
+        [Range(1f, 15f)] public float causticsSkyFull = 13f;
+
+        /// <summary>Flat brightness steps of the lines (2 = half and full, like the tiles' flat shapes); 0 is smooth.</summary>
+        [Range(0, 4)] public int causticsSteps = 2;
+
+        /// <summary>How fast the pattern drifts (1 = about a third of a block per second).</summary>
+        [Range(0f, 3f)] public float causticsSpeed = 1f;
+
+        /// <summary>Texels per block the pattern snaps to, one brightness per texel (16 = chunky pixels); 0 is none.</summary>
+        [Range(0, 64)] public int causticsTexelsPerBlock;
 
         /// <summary>
         ///     How the voxel shaders look up the voxel textures and the tint masks (VoxelRegistry.SetTextureFilter),
