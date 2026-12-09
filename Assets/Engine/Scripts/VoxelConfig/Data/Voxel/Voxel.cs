@@ -113,11 +113,20 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Range(0, 255)] public int glow;
 
         /// <summary>
-        ///     Extra light loss per step into this voxel, 0–15 (air and glass 0, leaves 1, water 2;
-        ///     15 = opaque, the default for solid blocks). Opaque voxels hold no light unless they emit.
+        ///     Light lost per step into this voxel, 0–15 (air and glass 0: clear, a step costs 1 and sky light falls
+        ///     through whole; water 1; leaves 2; 15 = opaque, the default for solid blocks). Opaque voxels hold no light
+        ///     unless they emit.
         /// </summary>
-        [Tooltip("Extra light loss per step, 0 = clear, 15 = opaque")]
+        [Tooltip("Light lost per step into it (at least 1), 0 = clear (sky light falls through whole), 15 = opaque")]
         [Range(0, VoxelLightLimits.MaxLevel)] public int lightAttenuation = VoxelLightLimits.MaxLevel;
+
+        /// <summary>
+        ///     Sky light falling straight down through this voxel loses its attenuation only every this many voxels, so
+        ///     it fades that many times slower downward (water, leaves); 1 = every voxel. Light going sideways or up, and
+        ///     block light, keep the full loss. Voxels with the same attenuation must share the rate.
+        /// </summary>
+        [Tooltip("Sky light falling straight down loses the attenuation only every N voxels (1 = every voxel)")]
+        [Range(1, VoxelLightLimits.MaxLevel)] public int skyFallRate = 1;
 
         /// <summary>
         ///     Emitted block light per channel (R, G, B), 0–15 each, e.g. lava (15, 9, 3). Independent of
@@ -373,11 +382,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             /// <summary>Whether this voxel participates in physics collision.</summary>
             public bool Collision;
 
-            /// <summary>Extra light loss per step into this voxel (0–15, 15 = opaque).</summary>
+            /// <summary>Light lost per step into this voxel (at least 1; 0 = clear, 15 = opaque).</summary>
             public byte LightAttenuation;
 
             /// <summary>Emitted block light, packed like the voxel light with sky 0 (see VoxelLight).</summary>
             public ushort LightEmission;
+
+            /// <summary>Sky light falling straight down loses <see cref="LightAttenuation" /> only every this many voxels (1 = every voxel).</summary>
+            public byte SkyFallRate;
 
             /// <summary>
             ///     The shape closes all six faces of the cube, so a neighbour of the same or a lower mesh layer skips its

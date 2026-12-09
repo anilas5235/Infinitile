@@ -398,7 +398,7 @@ namespace Engine.Tests.Performance{
             VoxelLightTable table = new(BenchmarkFixtures.VoxelTypeCount, Allocator.Persistent);
             for (int id = 0; id < BenchmarkFixtures.VoxelTypeCount; id++) table.Set(id, 0, 0);
             table.Set(BenchmarkFixtures.Stone, 15, 0);
-            table.Set(BenchmarkFixtures.Water, 2, 0);
+            table.Set(BenchmarkFixtures.Water, 1, 0);
             MeasureLight(DensityFixture.Chunks(c), false, table, $"LightJob.Run density {c} ms/chunk");
         }
 

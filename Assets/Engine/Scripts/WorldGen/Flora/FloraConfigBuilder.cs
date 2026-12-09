@@ -34,6 +34,20 @@ namespace Engine.Scripts.WorldGen.Flora{
             return species;
         }
 
+        /// <summary>How many voxels a species voxel's model is drawn over, from its highest box; 1 without a readable model.</summary>
+        private static byte DrawnHeight(VoxelSo voxel){
+            float top = 1f;
+            if (voxel && voxel.model)
+                try{
+                    top = math.max(top, VoxelConfig.Data.Mesh.VoxelModel.Parse(voxel.model.text, voxel.model.name).Top);
+                }
+                catch (FormatException){
+                    // The registry reports a broken model; the plant counts as one voxel tall.
+                }
+
+            return (byte)math.clamp((int)math.ceil(top - 0.001f), 1, 8);
+        }
+
         private static Object Species(FloraRule rule){
             if (rule.SpeciesTree) return rule.SpeciesTree;
             return rule.SpeciesStructure ? rule.SpeciesStructure : rule.SpeciesVoxel;
@@ -108,7 +122,9 @@ namespace Engine.Scripts.WorldGen.Flora{
                             TemplateSet = -1,
                             AnyGround = rule.SpeciesStructure ? (byte)1 : (byte)0,
                             MinStackHeight = math.max(1, math.min(rule.MinStackHeight, rule.MaxStackHeight)),
-                            MaxStackHeight = math.max(1, math.max(rule.MinStackHeight, rule.MaxStackHeight))
+                            MaxStackHeight = math.max(1, math.max(rule.MinStackHeight, rule.MaxStackHeight)),
+                            InWater = rule.InWater ? (byte)1 : (byte)0,
+                            DrawnHeight = DrawnHeight(rule.SpeciesVoxel)
                         };
 
                         if (templates && rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule, templateBuilder, templateErrors, biome, r, owner)) >= 0){
@@ -151,6 +167,11 @@ namespace Engine.Scripts.WorldGen.Flora{
                             d.Voxel = voxelId?.Invoke(rule.SpeciesVoxel) ?? 0;
                             d.VoxelClass = FloraVoxelClass.Of(rule.SpeciesVoxel.meshLayer, rule.SpeciesVoxel.collision);
                             classes[d.Voxel] = d.VoxelClass;
+                            if (rule.StackTopVoxel){
+                                d.TopVoxel = voxelId?.Invoke(rule.StackTopVoxel) ?? 0;
+                                classes[d.TopVoxel] = FloraVoxelClass.Of(rule.StackTopVoxel.meshLayer, rule.StackTopVoxel.collision);
+                            }
+
                             if (rule.IsMultiBlock) spacing = math.max(spacing, treeSpacingRadius);
                         }
 

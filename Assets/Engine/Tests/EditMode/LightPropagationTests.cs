@@ -77,8 +77,8 @@ namespace Engine.Tests.EditMode{
             light.Dispose();
         }
 
-        [TestCase(Leaves, 1)]
-        [TestCase(Water, 2)]
+        [TestCase(Leaves, 2)]
+        [TestCase(Water, 1)]
         [TestCase(Glass, 0)]
         public void Medium_AttenuatesByItsValue(ushort medium, int attenuation){
             int3 lamp = new(4, 50, 8);
@@ -89,7 +89,7 @@ namespace Engine.Tests.EditMode{
             ChunkLightData light = world.LightChunk(Origin);
 
             for (int d = 1; d <= 15; d++){
-                int expected = math.max(0, 15 - d * (1 + attenuation));
+                int expected = math.max(0, 15 - d * math.max(1, attenuation));
                 Assert.AreEqual(expected, VoxelLight.GetRed(LightAt(light, lamp + new int3(d, 0, 0))), $"step {d}");
             }
 
@@ -136,8 +136,8 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(15, VoxelLight.GetSky(LightAt(light, new int3(5, y, 5))), $"through glass y {y}");
             Assert.AreEqual(0, LightAt(light, new int3(5, 120, 5)), "the ground is opaque");
 
-            // A water column standing on the ground (sides open to the sky): side light wins (15 - 1 - 2 = 12).
-            Assert.AreEqual(12, VoxelLight.GetSky(LightAt(light, new int3(20, 122, 20))));
+            // A water column standing on the ground (sides open to the sky): one step of loss from the side (15 - 1 = 14).
+            Assert.AreEqual(14, VoxelLight.GetSky(LightAt(light, new int3(20, 122, 20))));
             // Under a single leaf the column gets its light from the sides: 14 (not 15 - 2 through the leaf).
             Assert.AreEqual(14, VoxelLight.GetSky(LightAt(light, new int3(12, 139, 12))));
             Assert.AreEqual(14, VoxelLight.GetSky(LightAt(light, new int3(12, 121, 12))));
@@ -145,11 +145,11 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void SkyUnderWater_LosesThreePerVoxel(){
+        public void SkyUnderWater_LosesOnePerVoxel(){
             // A wide lake (no side light): sky enters from above only.
-            using LightTestWorld world = new(1, p => p.y <= 100 ? Stone : p.y <= 110 ? Water : Air);
+            using LightTestWorld world = new(1, p => p.y <= 90 ? Stone : p.y <= 110 ? Water : Air);
             ChunkLightData light = world.LightChunk(Origin);
-            int[] expected ={ 12, 9, 6, 3, 0, 0 };
+            int[] expected ={ 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0 };
             for (int i = 0; i < expected.Length; i++)
                 Assert.AreEqual(expected[i], VoxelLight.GetSky(LightAt(light, new int3(16, 110 - i, 16))), $"depth {i}");
             light.Dispose();

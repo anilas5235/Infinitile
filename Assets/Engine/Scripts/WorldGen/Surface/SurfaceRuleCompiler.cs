@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -278,6 +279,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                             : new ColumnFlagDef{ Kind = ColumnFlagKind.Noise, A = n.Min, B = n.Max, Output = Output(n.Name, rule) };
                         return Leaf(RuleNodeKind.Flag, Flag(def), 0, t, f, rule);
                     }
+                    case DiskCondition disk:
+                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{
+                            Kind = ColumnFlagKind.Disk, A = disk.MinRadius, B = disk.MaxRadius, C = disk.Spacing, D = disk.Chance, Output = (int)DiskSalt(disk.Salt)
+                        }), 0, t, f, rule);
                     case DenseForestCondition:
                         if (_def.forestFloorBlock == 0) return f;
                         return Leaf(RuleNodeKind.Flag,
@@ -370,6 +375,13 @@ namespace Engine.Scripts.WorldGen.Surface{
                 if (id > 0 && id <= ushort.MaxValue) return (ushort)id;
                 Error(rule, $"Rule \"{rule}\": unknown block \"{name}\".", "block");
                 return 0;
+            }
+
+            /// <summary>The hash salt of a disk name: FNV-1a of the name over the disk base salt, stable across runs.</summary>
+            private static uint DiskSalt(string name){
+                uint h = 2166136261u;
+                foreach (char ch in name) h = (h ^ ch) * 16777619u;
+                return HashSalts.SurfaceDisk ^ h;
             }
 
             private int Flag(ColumnFlagDef d){

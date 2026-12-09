@@ -1711,6 +1711,15 @@ MonoBehaviour:
       Provinces: 0
       Biomes:
       - {fileID: 11400000, guid: 886a98ad0b541f948b98f13c79588a3f, type: 2}
+      - {fileID: 11400000, guid: fd182c7d755f4c9dbceefc66f365be60, type: 2}
+      - {fileID: 11400000, guid: f9858b5fc5574cf289577acdd9aa8b19, type: 2}
+      - {fileID: 11400000, guid: 80b9f6923209483c9aa66c91c619d9d0, type: 2}
+      - {fileID: 11400000, guid: b1bda508e7424f098dba8e1262c476dd, type: 2}
+      - {fileID: 11400000, guid: f6393a4c93fd4df5ad3ed19a593fe1c0, type: 2}
+      - {fileID: 11400000, guid: de178597a6504606b19a8622b36e7f78, type: 2}
+      - {fileID: 11400000, guid: de725bd742c24d409f83f45486436aef, type: 2}
+      - {fileID: 11400000, guid: 2b85407fdaff4fb28b069e18b827ae92, type: 2}
+      - {fileID: 11400000, guid: 6e3107582370434b99d8c71a691f3d1a, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
       Conditions: []
@@ -1735,6 +1744,15 @@ MonoBehaviour:
       Provinces: 0
       Biomes:
       - {fileID: 11400000, guid: 886a98ad0b541f948b98f13c79588a3f, type: 2}
+      - {fileID: 11400000, guid: fd182c7d755f4c9dbceefc66f365be60, type: 2}
+      - {fileID: 11400000, guid: f9858b5fc5574cf289577acdd9aa8b19, type: 2}
+      - {fileID: 11400000, guid: 80b9f6923209483c9aa66c91c619d9d0, type: 2}
+      - {fileID: 11400000, guid: b1bda508e7424f098dba8e1262c476dd, type: 2}
+      - {fileID: 11400000, guid: f6393a4c93fd4df5ad3ed19a593fe1c0, type: 2}
+      - {fileID: 11400000, guid: de178597a6504606b19a8622b36e7f78, type: 2}
+      - {fileID: 11400000, guid: de725bd742c24d409f83f45486436aef, type: 2}
+      - {fileID: 11400000, guid: 2b85407fdaff4fb28b069e18b827ae92, type: 2}
+      - {fileID: 11400000, guid: 6e3107582370434b99d8c71a691f3d1a, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
       Conditions:
@@ -1762,6 +1780,15 @@ MonoBehaviour:
       Provinces: 0
       Biomes:
       - {fileID: 11400000, guid: 886a98ad0b541f948b98f13c79588a3f, type: 2}
+      - {fileID: 11400000, guid: fd182c7d755f4c9dbceefc66f365be60, type: 2}
+      - {fileID: 11400000, guid: f9858b5fc5574cf289577acdd9aa8b19, type: 2}
+      - {fileID: 11400000, guid: 80b9f6923209483c9aa66c91c619d9d0, type: 2}
+      - {fileID: 11400000, guid: b1bda508e7424f098dba8e1262c476dd, type: 2}
+      - {fileID: 11400000, guid: f6393a4c93fd4df5ad3ed19a593fe1c0, type: 2}
+      - {fileID: 11400000, guid: de178597a6504606b19a8622b36e7f78, type: 2}
+      - {fileID: 11400000, guid: de725bd742c24d409f83f45486436aef, type: 2}
+      - {fileID: 11400000, guid: 2b85407fdaff4fb28b069e18b827ae92, type: 2}
+      - {fileID: 11400000, guid: 6e3107582370434b99d8c71a691f3d1a, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
       Conditions: []

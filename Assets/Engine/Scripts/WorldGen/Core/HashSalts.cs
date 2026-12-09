@@ -24,6 +24,9 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Wobble of the tree line.</summary>
         public const uint TreeLineNoise = 0x7B3D5E26u;
 
+        /// <summary>Base salt of the surface rules' floor disks; each disk name mixes its own hash into it.</summary>
+        public const uint SurfaceDisk = 0x5A3C9E71u;
+
         /// <summary>Rise and fall of the strata bands.</summary>
         public const uint StrataNoise = 0x4D9F7A14u;
 
