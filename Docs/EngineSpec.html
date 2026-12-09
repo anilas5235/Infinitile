@@ -102,7 +102,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">Engine Spec</div>
-  <div class="ver">v1.0 · 2026-12-09</div>
+  <div class="ver">v1.1 · 2026-12-09</div>
   <ol>
     <li><a href="#s0">0 · How to use this spec</a></li>
     <li><a href="#versions">Version log</a></li>
@@ -134,17 +134,18 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <!-- ============================================================ -->
 <h2 id="s0">0 · How to use this spec</h2>
 <ul>
-  <li><strong>Origin.</strong> This spec holds the parts of the old world generation spec v1 (<a href="WorldGenSpec.html">WorldGenSpec.html</a>, v1.26) that still apply: the ground rules (§2), Part E (E1 performance, E2 GPU culling, E3 lighting), the engine cleanup record (§15.1, §15.4, §15.5), the engine ideas of §16 and rotated voxels (§18). The text was moved unchanged except for the fact fixes listed in the version log. The rest of v1 is the record of the v1 generator.</li>
+  <li><strong>Origin.</strong> This spec holds the parts of the old world generation spec v1 (v1.26, archived as <a href="Archive/WorldGenSpec-v1.html">Docs/Archive/WorldGenSpec-v1.html</a>) that still apply: the ground rules (§2), Part E (E1 performance, E2 GPU culling, E3 lighting), the engine cleanup record (§15.1, §15.4, §15.5), the engine ideas of §16 and rotated voxels (§18). The text was moved unchanged except for the fact fixes listed in the version log. The rest of v1 is the record of the v1 generator.</li>
   <li><strong>Section numbers.</strong> Sections keep their v1 numbers, so old citations such as "§16.16" or "§E1.1" still find their text. Every moved heading says which v1 section it was (<span class="was" style="margin-left:0">was v1 §…</span>). Numbers that did not move (for example §16.1 or §17) have no section here; a citation of them means the v1 spec. Code comments name this spec as "Engine spec §n".</li>
   <li><strong>Requirement IDs</strong> are stable and unchanged: <code>R1</code>–<code>R8</code>, <code>PERF-</code>, <code>CUL-</code>, <code>LGT-</code>, <code>ROT-</code>, <code>TST-</code>. IDs that are cited here but not defined here (<code>GEN-</code>, <code>VEG-</code>, <code>CAV-</code>, <code>INT-</code>, <code>TST-E21</code>, <code>F-</code> review findings) are defined in the v1 spec.</li>
   <li><strong>Requirement keywords:</strong> <span class="kw must">MUST</span> is mandatory; <span class="kw should">SHOULD</span> is strongly recommended (deviate only with a stated reason in the commit/PR); <span class="kw may">MAY</span> is optional.</li>
-  <li><strong>Decisions</strong> (DEC-n) are the owner's and binding. This spec only cites them; their full text stays in the v1 spec until it moves to the decision register (<code>Docs/Decisions.html</code>). See <a href="#decisions">Decisions of this spec</a>. If the agent hits a new design question, it asks the owner instead of choosing silently.</li>
+  <li><strong>Decisions</strong> (DEC-n) are the owner's and binding. This spec only cites them; their full text is in the archived v1 spec and goes into the decision register (<a href="Decisions.html">Docs/Decisions.html</a>). See <a href="#decisions">Decisions of this spec</a>. If the agent hits a new design question, it asks the owner instead of choosing silently.</li>
   <li><strong>As built.</strong> The main text states the current engine. A change to a rule gets a dated note at the rule and a line in the version log.</li>
 </ul>
 
 <h3 id="versions">Version log</h3>
 <p class="small">One line per PR, newest first.</p>
 <ul class="vlog">
+  <li><b>v1.1</b> · 2026-12-09 · PR __PR__ — the v1 spec is archived (<code>Docs/Archive/WorldGenSpec-v1.html</code>); links to it point at the archive and the decision register.</li>
   <li><b>v1.0</b> · 2026-12-09 · PR #151 — created from WorldGenSpec.html v1.26: §2, Part E (E1, E1.1, E2, E3), §11.7 (stub), §15.1, §15.4, §15.5, §16.2, §16.9, §16.11…16.24, §18. Rule R8 reworded after the owner's pick of 2026-12-09 (citations in code comments allowed). Fact fixes: R7 keeps the v2 pipeline map current (path <code>Assets/Engine/Docs/WorldGenerationPipeline.md</code>, doc replaced in PR #154); E1.1 note on Unity 28f1 timings; PERF-20 flight height y 245 (was 200); E2 marked built; LGT-05 for the 3D world; §11.7 superseded by the <code>unity-cli</code> skill; §15.5 closed by PR #55; §16.14 built in PR #123; ROT-04 note on voxel models. Links to the WorldGen v2 spec point into <code>Docs/WorldGenV2/</code> (split in PR #155).</li>
 </ul>
 
@@ -224,7 +225,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 </table>
 <p>0 frames over 16.67 ms in every judged phase of the four runs. Settled 0.00 s at every stop, near-focus coverage 1.000 and the draw window 0.994–0.999 in every flight, built after 0.63–0.67 s (draw 6) and 1.85–1.91 s (draw 12) in both builds. The draw-12 start-up (not judged) still has one frame of 18.5–21.6 ms in both builds (DEC-110); the budget cut a start-up turn in 2 frames instead of 26–35. <strong>Standing:</strong> 1.0.0 stood about 0.3 ms slower than <code>2defc99</code> (p95 1.03–1.15 ms at draw 6); PR #76 stands at 0.72–0.73 ms, so that gap is gone. Nothing streams while standing, so the gain is #73 (F3 panels hidden by default); at draw 12 it is only 0.06–0.10 ms, likely because standing there is bound by the GPU (not proven). <strong>Flights:</strong> p95 0.1–0.45 ms and p99 0.3–0.5 ms lower, and the budget cuts far fewer turns, which fits the smaller items of #75 and #76. Single frames of 9–12 ms show in both builds without a pattern between runs. <strong>Verdict PERF-13:</strong> met in every phase, p95 with at least 4.48 ms to spare.</p>
 
-<p><strong>Decisions (2026-11-14 … 2026-11-16 and later).</strong> The v1 spec kept the decisions of this section in a table here: DEC-100…107, DEC-110…124 and DEC-370 (video settings, 2026-11-29). Their full text stays in v1 §E1.1 (<a href="WorldGenSpec.html#sE1-1">WorldGenSpec.html</a>) until it moves to the decision register. DEC-120, DEC-121 and DEC-123 are terrain decisions; their full rows are in v1 §17.11. The table's pointer rows to DEC-125…160 were not moved: those decisions are in the decision register (<a href="Decisions.html">Decisions.html</a>), cited by the WorldGen v2 spec §18.</p>
+<p><strong>Decisions (2026-11-14 … 2026-11-16 and later).</strong> The v1 spec kept the decisions of this section in a table here: DEC-100…107, DEC-110…124 and DEC-370 (video settings, 2026-11-29). Their full text is in v1 §E1.1 (<a href="Archive/WorldGenSpec-v1.html#sE1-1">archive</a>) and goes into the decision register (<a href="Decisions.html">Decisions.html</a>). DEC-120, DEC-121 and DEC-123 are terrain decisions; their full rows are in v1 §17.11. The table's pointer rows to DEC-125…160 were not moved: those decisions are in the decision register (<a href="Decisions.html">Decisions.html</a>), cited by the WorldGen v2 spec §18.</p>
 
 <h2 id="sE2">E2 · GPU culling (Phase C) <span class="was">was v1 §E2</span></h2>
 <p class="small"><b>Built</b> in Phase C: <code>GpuCuller</code>, <code>PageBounds</code> and <code>FrustumPlanes</code> (<code>Assets/Engine/Scripts/Render</code>) with the kernels in <code>PageCulling.compute</code>; the old <code>Culling.compute</code> is deleted (CUL-07). The implementation is described in <code>MeshAndRenderPipeline.md</code> ("Version 1.3 (GPU Page Culling)"). The next paragraph is the state before Phase C.</p>
@@ -279,7 +280,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <p class="small"><b>Changed 2026-12-09:</b> R8 now allows short DEC, AD and § citations in code comments (§2). §15.2 (fixes found on the way) and §15.3 (engine review fixes) are records of PR #39 and stay in the v1 spec.</p>
 
 <h3 id="s15-4">15.4 Decisions (2026-10-21) <span class="was">was v1 §15.4</span></h3>
-<p>DEC-19…29, taken by the owner on 2026-10-21 in the review of <code>phase/cleanup</code> and when scheduling the §16 ideas: public <code>VoxelWorld</code> API (DEC-19), load and update distance derived from <code>DrawDistance</code> (DEC-20), materials only in <code>RendererSettings</code> (DEC-21), broken biome assets (DEC-22), shared C#/HLSL constants (DEC-23), <code>LookController</code> left as is (DEC-24), project structure (DEC-25), order of the ideas (DEC-26), interval store start size (DEC-27), Part III region size (DEC-28), the eviction-test flake (DEC-29). Their full text stays in v1 §15.4 until it moves to the decision register.</p>
+<p>DEC-19…29, taken by the owner on 2026-10-21 in the review of <code>phase/cleanup</code> and when scheduling the §16 ideas: public <code>VoxelWorld</code> API (DEC-19), load and update distance derived from <code>DrawDistance</code> (DEC-20), materials only in <code>RendererSettings</code> (DEC-21), broken biome assets (DEC-22), shared C#/HLSL constants (DEC-23), <code>LookController</code> left as is (DEC-24), project structure (DEC-25), order of the ideas (DEC-26), interval store start size (DEC-27), Part III region size (DEC-28), the eviction-test flake (DEC-29). Their full text is in v1 §15.4 (<a href="Archive/WorldGenSpec-v1.html#s15">archive</a>) and goes into the decision register (<a href="Decisions.html">Decisions.html</a>).</p>
 
 <h3 id="s15-5">15.5 Open point: eviction-test flake <span class="was">was v1 §15.5</span></h3>
 <p class="small"><b>Closed 2026-11-08</b> by PR #55 (<code>ef8e661a</code>): the fix described below was applied after all. <code>CollectLists</code> only computes <code>IsValid</code>, and the renderer drops an invalid request without a log; PR #55 also adds the regression test. The list below is the record of the open point.</p>
@@ -519,7 +520,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="req"><span class="id">PERF-11</span><span class="kw must">MUST</span>The registry and the quad buffer grow by the variants. Report the extra GPU memory and the registry build time. The chunk generation rows stay within PERF-03, and the TST-E21 flight keeps 0/300 allocating frames.</div>
 
 <h3 id="s18-6">18.6 Decisions (2026-10-25) <span class="was">was v1 §18.6</span></h3>
-<p>DEC-47…53 (2026-10-25: which voxels rotate, modes, variant ids, what rotates, rotated voxels in generation, shipped modes, place in the spec) and DEC-62…64 (2026-10-26: occluder flag for full cubes, Workbench unrotated, axis of a branch voxel). Their full text stays in v1 §18.6 until it moves to the decision register.</p>
+<p>DEC-47…53 (2026-10-25: which voxels rotate, modes, variant ids, what rotates, rotated voxels in generation, shipped modes, place in the spec) and DEC-62…64 (2026-10-26: occluder flag for full cubes, Workbench unrotated, axis of a branch voxel). Their full text is in v1 §18.6 (<a href="Archive/WorldGenSpec-v1.html#s18">archive</a>) and goes into the decision register (<a href="Decisions.html">Decisions.html</a>).</p>
 
 <h3 id="s18-7">18.7 Phase O steps <span class="was">was v1 §18.7</span></h3>
 <div class="phase"><h4>Phase O — Rotated voxels</h4>
@@ -533,7 +534,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 
 <!-- ============================================================ -->
 <h2 id="decisions">Decisions of this spec</h2>
-<p>The owner's decisions behind the rules of this spec. This spec cites them; the full text (question, decision, consequence, the owner's words) stays in the v1 spec (<a href="WorldGenSpec.html">WorldGenSpec.html</a>) until it moves to the decision register <code>Docs/Decisions.html</code>. The WorldGen v2 spec <a href="WorldGenV2/defaults-risks.html#s20-2">§20.2</a> says for every DEC-1…124 whether it still stands in v2.</p>
+<p>The owner's decisions behind the rules of this spec. This spec cites them; the full text (question, decision, consequence, the owner's words) is in the archived v1 spec (<a href="Archive/WorldGenSpec-v1.html">Docs/Archive/WorldGenSpec-v1.html</a>) and goes into the decision register (<a href="Decisions.html">Docs/Decisions.html</a>). The WorldGen v2 spec <a href="WorldGenV2/defaults-risks.html#s20-2">§20.2</a> says for every DEC-1…124 whether it still stands in v2.</p>
 <table>
 <tr><th>DECs</th><th>Topic</th><th>Cited in</th><th>Full text (v1)</th></tr>
 <tr><td>DEC-13…18</td><td>Culling (finish it, frustum now and Hi-Z later), chunk eviction, performance as a goal, order, lighting scope</td><td>E1, E2, E3</td><td>§14</td></tr>
