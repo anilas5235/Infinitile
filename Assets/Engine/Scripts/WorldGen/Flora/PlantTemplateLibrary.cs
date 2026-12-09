@@ -415,7 +415,13 @@ namespace Engine.Scripts.WorldGen.Flora{
 
             int[] palette = new int[t.Palette.Count];
             byte[] classes = new byte[t.Palette.Count];
-            for (int i = 0; i < palette.Length; i++) palette[i] = Palette(Swapped(t.Palette[i], swaps), out classes[i]);
+            for (int i = 0; i < palette.Length; i++){
+                string entry = Swapped(t.Palette[i], swaps);
+                palette[i] = Palette(entry, out classes[i]);
+                // A water-only plant is written into water only, in its in-water form.
+                if (PlantTemplatePalette.TrySplit(entry, out string name, out _) && PlantTemplateLibrary.Voxel(name) is{ onlyInLiquid: true })
+                    classes[i] = FloraVoxelClass.InWater;
+            }
 
             // The voxels; leaves with air on a side are outer leaves.
             for (int y = 0; y < t.SizeY; y++)

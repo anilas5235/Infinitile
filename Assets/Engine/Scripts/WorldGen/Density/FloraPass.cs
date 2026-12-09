@@ -491,9 +491,22 @@ namespace Engine.Scripts.WorldGen.Density{
             int g = grid.Index(x, z);
             int r = grid.Rule[g], top = grid.Top[g];
             int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
-            if (top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop) return 0;
-            int set = cfg.FloraRules[r].TemplateSet;
-            return set >= 0 ? TemplateFits(ref ctx, cfg, ref ring, x, z, top, cfg.Templates.Sets[set], ref b, ref counters) : (byte)1;
+            FloraRuleDef d = cfg.FloraRules[r];
+            if (d.TemplateSet < 0) return top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop ? (byte)0 : (byte)1;
+            TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
+            int maxTop = MaxTop(d, top, ctx.WaterLevel);
+            int offset = TemplateShape.TopOffset(TemplateShape.Pick(wx, wz, cfg.Seed, set, cfg.Templates, maxTop), cfg.Templates);
+            if (top + 1 + offset > GenerationTop || offset > maxTop) return 0;
+            return TemplateFits(ref ctx, cfg, ref ring, x, z, top, set, maxTop, ref b, ref counters);
+        }
+
+        /// <summary>
+        ///     The highest top offset a template plant of rule <paramref name="d" /> on top voxel <paramref name="top" /> may
+        ///     have: under water, its highest voxel keeps at least one water voxel above it; elsewhere no limit.
+        /// </summary>
+        private static int MaxTop(in FloraRuleDef d, int top, int waterLevel){
+            // Water fills y < waterLevel; the plant's base voxel is top + 1.
+            return d.WaterGround != 0 ? waterLevel - 3 - top : int.MaxValue;
         }
 
         /// <summary>
@@ -501,8 +514,8 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     lies within one block of the anchor's top (level sets: at it), 0 otherwise.
         /// </summary>
         private static byte TemplateFits<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref FloraRing ring, int x, int z, int top,
-            in TemplateSetDef set, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            TemplatePick pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates);
+            in TemplateSetDef set, int maxTop, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            TemplatePick pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, maxTop);
             TemplateDef t = cfg.Templates.Templates[pick.Template];
             int min = top, max = top;
             for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount; i++){
@@ -616,7 +629,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (d.TemplateSet >= 0){
                     TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
                     p.Template = true;
-                    p.Pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates);
+                    p.Pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, MaxTop(d, grid.Top[g], ctx.WaterLevel));
                     TemplateDef t = cfg.Templates.Templates[p.Pick.Template];
                     int sink = p.Pick.Sink;
                     if (set.SinkToLowestGround != 0 && sink > 0){
@@ -670,7 +683,9 @@ namespace Engine.Scripts.WorldGen.Density{
                     TemplateShape.Build(wx, wz, cfg.Seed, p.Pick, set, cfg.Templates, ref tree);
                     for (int k = 0; k < tree.Length; k++){
                         FloraVoxel fv = tree[k];
-                        any |= Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, fv.Class, cfg, covers, coverCount, stampTop);
+                        bool wet = fv.Class == FloraVoxelClass.InWater;
+                        any |= Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, wet ? FloraVoxelClass.Foliage : fv.Class, cfg, covers,
+                            coverCount, stampTop, wet);
                     }
 
                     TemplateDef t = cfg.Templates.Templates[p.Pick.Template];

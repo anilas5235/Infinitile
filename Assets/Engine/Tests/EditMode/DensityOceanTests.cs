@@ -124,6 +124,8 @@ namespace Engine.Tests.EditMode{
                         Voxel v = ids.VoxelOf(id);
                         if (!v || !v.onlyInLiquid) continue;
                         string name = ids.Name(id);
+                        // The coral plants grow on the reef templates; Reefs_StayUnderWaterOnShallowFloors checks them.
+                        if (name.Contains("Coral")) continue;
                         counts[name] = counts.TryGetValue(name, out int n) ? n + 1 : 1;
                         ushort below = p.Voxels[c * Height + y - 1], above = p.Voxels[c * Height + y + 1];
                         string where = $"chunk {chunk}, column {c}, y {y}: {name}";
@@ -131,9 +133,11 @@ namespace Engine.Tests.EditMode{
                         Voxel under = ids.VoxelOf(below);
                         bool onStack = below == kelp && (id == kelp || id == kelpTop);
                         if (!onStack && (!under || under.onlyInLiquid || below == water)) failures.Add($"{where} stands on {ids.Name(below)}");
-                        if (id == kelp && above != kelp && above != kelpTop) failures.Add($"{where} ends without its top ({ids.Name(above)} above)");
+                        // A reef's coral block may grow over a plant or through a kelp stack: the plant stays under it.
+                        bool underReef = ids.Name(above).StartsWith("std:CoralBlock");
+                        if (id == kelp && above != kelp && above != kelpTop && !underReef) failures.Add($"{where} ends without its top ({ids.Name(above)} above)");
                         if (id == kelpTop && (above != water || y > waterLevel - 2)) failures.Add($"{where} reaches the surface ({ids.Name(above)} above)");
-                        if (id != kelp && id != kelpTop && above != water && !(above == 0 && y == waterLevel - 1))
+                        if (id != kelp && id != kelpTop && above != water && !underReef && !(above == 0 && y == waterLevel - 1))
                             failures.Add($"{where} under {ids.Name(above)}");
                         if (DrawnTall(v) && above != water) failures.Add($"{where} is drawn two voxels tall under {ids.Name(above)}");
                     }
@@ -143,11 +147,85 @@ namespace Engine.Tests.EditMode{
                 Assert.IsEmpty(failures, $"{failures.Count} misplaced water plants:\n" + string.Join("\n", failures.Take(12)));
                 Assert.IsTrue(counts.Keys.Any(k => k.StartsWith("std:Seagrass")), "seagrass grows");
                 Assert.IsTrue(counts.ContainsKey("std:KelpTop"), "kelp grows");
-                Assert.IsFalse(counts.Keys.Any(k => k.Contains("Coral")), "no coral before the reefs");
             }
             finally{
                 cfg.Dispose();
             }
+        }
+
+        /// <summary>
+        ///     The reefs of the fixture's ocean and coast chunks: every coral voxel lies in the water with at least one water
+        ///     voxel above its column's highest coral, no deeper than the shallowest floor a reef may stand on, a coral plant
+        ///     stands on a coral block (a wall fan beside one), and coral grows only in the warm ocean.
+        /// </summary>
+        [Test]
+        public void Reefs_StayUnderWaterOnShallowFloors(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            FixtureVoxelIds ids = new();
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            try{
+                cfg.Seed = DensityFixture.Seed;
+                ids = DensityFixture.UseShippedSurface(ref cfg, graph);
+                int water = ids.ByName("std:Water");
+                int waterLevel = cfg.WaterLevel;
+                // A reef stands on a floor at most MaxReefDepth water voxels deep; a mushroom sinks one layer into it.
+                int lowest = waterLevel - 1 - MaxReefDepth - 1 - 1;
+                int blocks = 0, plants = 0;
+                List<string> failures = new();
+                IEnumerable<int2> chunks = DensityFixture.Chunks(DensityChunkClass.Ocean).Concat(DensityFixture.Chunks(DensityChunkClass.Coast));
+                foreach (int2 chunk in chunks){
+                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, chunk * Size);
+                    for (int c = 0; c < Size * Size; c++){
+                        int highest = -1;
+                        for (int y = 1; y < Height - 1; y++){
+                            ushort id = p.Voxels[c * Height + y];
+                            string name = ids.Name(id);
+                            if (!name.StartsWith("std:Coral") || name.Contains("Dead")) continue;
+                            highest = y;
+                            string where = $"chunk {chunk}, column {c}, y {y}: {name}";
+                            if (y < lowest) failures.Add($"{where} below y {lowest}");
+                            if (!name.StartsWith("std:CoralBlock")){
+                                plants++;
+                                string below = ids.Name(p.Voxels[c * Height + y - 1]);
+                                if (!name.StartsWith("std:CoralWallFan") && !below.StartsWith("std:CoralBlock")) failures.Add($"{where} stands on {below}");
+                                if (name.StartsWith("std:CoralWallFan") && !BesideBlock(p.Voxels, c, y, ids)) failures.Add($"{where} has no coral block beside it");
+                            }
+                            else blocks++;
+                        }
+
+                        if (highest >= 0 && (highest > waterLevel - 2 || p.Voxels[c * Height + highest + 1] != water))
+                            failures.Add($"chunk {chunk}, column {c}: the highest coral at y {highest} has {ids.Name(p.Voxels[c * Height + highest + 1])} above");
+                    }
+                }
+
+                TestContext.WriteLine($"coral blocks {blocks}, coral plants {plants}");
+                Assert.IsEmpty(failures, $"{failures.Count} misplaced coral voxels:\n" + string.Join("\n", failures.Take(12)));
+                Assert.Greater(blocks, 0, "reefs grow in the fixture's warm shallow ocean");
+                Assert.Greater(plants, 0, "the reefs carry coral plants");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        /// <summary>The deepest floor, in water voxels above it, a reef may stand on (the reef rules' MinHeightAboveWater).</summary>
+        private const int MaxReefDepth = 21;
+
+        /// <summary>Whether a coral block lies beside (x ± 1 or z ± 1, inside the chunk) the voxel at column c, height y.</summary>
+        private static bool BesideBlock(NativeArray<ushort> voxels, int c, int y, FixtureVoxelIds ids){
+            int x = c / Size, z = c % Size;
+            int2[] sides ={ new(1, 0), new(-1, 0), new(0, 1), new(0, -1) };
+            foreach (int2 d in sides){
+                int nx = x + d.x, nz = z + d.y;
+                // A side outside the chunk cannot be read here; count it as held.
+                if (nx < 0 || nz < 0 || nx >= Size || nz >= Size) return true;
+                if (ids.Name(voxels[(nx * Size + nz) * Height + y]).StartsWith("std:CoralBlock")) return true;
+            }
+
+            return false;
         }
     }
 }

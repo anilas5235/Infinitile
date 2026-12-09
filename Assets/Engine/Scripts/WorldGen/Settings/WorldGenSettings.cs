@@ -443,7 +443,14 @@ namespace Engine.Scripts.WorldGen.Settings{
             Func<ushort, byte, ushort> variantOf = null;
             if (registry != null){
                 voxelId = v => registry.PlacedForm(registry.GetIdOrThrow(v.GetFullName()));
-                variantOf = registry.VariantOf;
+                // A turned in-liquid voxel (a wall fan under water) is the in-liquid form of the turned dry voxel.
+                variantOf = (id, orientation) => {
+                    ushort dry = registry.DryOf(id);
+                    ushort turned = registry.VariantOf(dry, orientation);
+                    if (dry == id) return turned;
+                    ushort wet = registry.InLiquidOf(turned);
+                    return wet != 0 ? wet : turned;
+                };
             }
 
             return ToConfigWithVoxelIds(seed, voxelId, allocator, variantOf);

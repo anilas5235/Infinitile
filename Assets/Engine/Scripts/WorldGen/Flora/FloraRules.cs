@@ -217,6 +217,12 @@ namespace Engine.Scripts.WorldGen.Flora{
         public const byte Leaves = 2;
         public const byte Solid = 3;
 
+        /// <summary>
+        ///     A template voxel that exists only in water: written in its in-water form, into water and nothing else. Only
+        ///     template voxels carry it; a voxel id's own class stays <see cref="Foliage" />.
+        /// </summary>
+        public const byte InWater = 4;
+
         /// <summary>Class of a voxel from its mesh layer and collision flag.</summary>
         public static byte Of(VoxelConfig.Data.Mesh.MeshLayer layer, bool collision){
             return layer switch{

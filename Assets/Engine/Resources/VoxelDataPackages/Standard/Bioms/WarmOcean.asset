@@ -117,6 +117,73 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
+  - SpeciesVoxel: {fileID: 11400000, guid: ea4bceff34b5442ea4e3cd38f4d238fa, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 4900000, guid: 132534afaefd4ed3bc6749bc3b72cc51, type: 3}
+    TemplateSwaps: []
+    Probability: 0.01
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -21
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 1
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
+  - SpeciesVoxel: {fileID: 11400000, guid: 08ceba957eb24707b912a26503fccae7, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 4900000, guid: 132534afaefd4ed3bc6749bc3b72cc51, type: 3}
+    TemplateSwaps:
+    - From: {fileID: 11400000, guid: ea4bceff34b5442ea4e3cd38f4d238fa, type: 2}
+      To: {fileID: 11400000, guid: 08ceba957eb24707b912a26503fccae7, type: 2}
+    - From: {fileID: 11400000, guid: f3b7777caac94a20a629c649a831df60, type: 2}
+      To: {fileID: 11400000, guid: 31001133c0fb4abcb2f5fe4748945668, type: 2}
+    - From: {fileID: 11400000, guid: 32778aa4b883400198f0fad737ade18b, type: 2}
+      To: {fileID: 11400000, guid: c7f1e2fa29924c488e65db9719b0a253, type: 2}
+    - From: {fileID: 11400000, guid: fe9fd94c29f24ca1ad81a4a771c07525, type: 2}
+      To: {fileID: 11400000, guid: 9ee2f8fad4eb489499e2ca936ec89165, type: 2}
+    Probability: 0.01
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -21
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 1
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
+  - SpeciesVoxel: {fileID: 11400000, guid: 4ee3e938bb69474c974f22eb436dceaf, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 4900000, guid: 132534afaefd4ed3bc6749bc3b72cc51, type: 3}
+    TemplateSwaps:
+    - From: {fileID: 11400000, guid: ea4bceff34b5442ea4e3cd38f4d238fa, type: 2}
+      To: {fileID: 11400000, guid: 4ee3e938bb69474c974f22eb436dceaf, type: 2}
+    - From: {fileID: 11400000, guid: f3b7777caac94a20a629c649a831df60, type: 2}
+      To: {fileID: 11400000, guid: ef12c123038749a1a52853b245119f77, type: 2}
+    - From: {fileID: 11400000, guid: 32778aa4b883400198f0fad737ade18b, type: 2}
+      To: {fileID: 11400000, guid: 0d9349cadf0d47bd95c9f712b4839714, type: 2}
+    - From: {fileID: 11400000, guid: fe9fd94c29f24ca1ad81a4a771c07525, type: 2}
+      To: {fileID: 11400000, guid: 5826ceaa33c94189939da150628874bf, type: 2}
+    Probability: 0.01
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -21
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 1
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
   RepresentativeColor: {r: 0, g: 0.45, b: 0.65, a: 1}
   WaterColor: {r: 0.22, g: 0.53, b: 0.9, a: 1}
   WaterFogColor: {r: 0.02, g: 0.41, b: 1, a: 1}
