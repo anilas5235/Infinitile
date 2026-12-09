@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33d8813f542849ba9f913f9b873fda02, type: 3}
+  m_Name: SeaPickle2
+  m_EditorClassIdentifier: Assembly-CSharp::Runtime.Engine.VoxelConfig.Data.VoxelShape
+  quads:
+  - quadDef: {fileID: 11400000, guid: d5b30205f36a59da9f65a8861552e4c1, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: e8b4471945f7580082733a7fbf21a76a, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: f221fc5795305a26b71421de55621412, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 80c82c637bd1525090b7a4a526f4f8f5, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 7cd1df7e02a75c0f8f6ebb31df5c4839, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 2ea853fb2e25534f951bc802e5a46446, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 4fc1b53356c2574daaa003ea9b6aa4d1, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: a58526b47eba5ab094803eb2ed19f94c, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 8470469fda90547f98f8ca65f5635e5a, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: bd153f17b53d507789e9a428461ab79b, type: 2}
+    drawCondition: 0

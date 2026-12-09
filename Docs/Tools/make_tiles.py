@@ -1274,6 +1274,49 @@ def lichen():
 tiles['lichen'] = lichen()
 
 
+# --- Ocean voxels (voxel session 2026-12-09; owner picks for the ocean biomes) --------------------------------------
+# Sea pickles (SP1) and the tube sponge (SG1) are box models (Docs/Tools/box_shapes.py): each tile is the front view of
+# the boxes, flat colours on the 16-texel grid like the torch. Sea pickles: see-through teal colonies with a light core
+# and a pale mint tip that glows, one tile per count (1 to 4). Tube sponge: three orange tubes with a few darker pores,
+# the cap square above each tube is its top face, a rim round the dark opening.
+import box_shapes
+
+
+def pickle_paint(body, tip):
+    (bh, bs_, bv), (th, ts, tv) = body, tip
+    def paint(b, i, j):
+        if j == b.h - 1: return hsv(th, ts, tv * (.90, 1.0, 1.0)[i])  # glowing tip row
+        if i == 1: return hsv(th, ts * 1.3, tv * .86)                  # light core
+        return hsv(bh, bs_, bv * (.78, 1.0, 1.16)[i])
+    return paint
+
+
+for _n in range(1, 5):
+    tiles[f'sea_pickle{_n}'] = box_shapes.tile(box_shapes.LAYOUTS[f'SeaPickle{_n}'], pickle_paint((168, .50, .52), (160, .26, 1.0)))
+
+
+def tube_paint(h, s, v):
+    def paint(b, i, j):
+        w = b.w
+        if j >= b.h:  # cap square: rim round the dark opening
+            ci, cj = i, j - b.h
+            hole = (1 <= ci <= w - 2 and 1 <= cj <= w - 2) if w > 3 else (ci == 1 and cj == 1)
+            return hsv(h, s * 1.1, v * .34) if hole else hsv(h, s * .85, v * 1.14)
+        col = (.72, 1.0, 1.0, 1.18)[i] if w == 4 else (.72, 1.0, 1.18)[i]
+        pore = i in (1, 2) and 0 < j < b.h - 1 and (i * 5 + j * 3 + b.x0) % 7 == 0
+        return hsv(h, s, v * col * (.74 if pore else 1.0))
+    return paint
+
+
+tiles['tube_sponge'] = box_shapes.tile(box_shapes.LAYOUTS['TubeSponge'], tube_paint(22, .70, .86))
+
+# Packed ice (PI1): the Kenney ice frosted, whiter and calmer than Ice, with six air bubbles. Blue ice (BI1): the Kenney
+# ice in deep blue.
+_pf = spread_tones(recolour(load('ice'), ALL, None, .62, .97), .45)
+tiles['packed_ice'] = inner_shapes(_pf, 91, 6, 5, 8, [tone(_pf, 1.07), tone(_pf, 1.04)], (4, 4))
+tiles['blue_ice'] = recolour(load('ice'), ALL, 214, 2.6, .78)
+
+
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
