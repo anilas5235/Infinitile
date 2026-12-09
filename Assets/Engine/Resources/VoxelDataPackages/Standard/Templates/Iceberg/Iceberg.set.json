@@ -1,0 +1,61 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "Iceberg",
+  "templates": [
+    {
+      "file": "Iceberg_DomeG2",
+      "weight": 1.0
+    },
+    {
+      "file": "Iceberg_PinnacleG1",
+      "weight": 1.0
+    },
+    {
+      "file": "Iceberg_PinnacleS1",
+      "weight": 1.0
+    },
+    {
+      "file": "Iceberg_WedgeS1",
+      "weight": 1.0
+    },
+    {
+      "file": "Iceberg_WedgeM5",
+      "weight": 1.0
+    },
+    {
+      "file": "Iceberg_PinnacleM1",
+      "weight": 1.0
+    },
+    {
+      "file": "Iceberg_TwinM2",
+      "weight": 0.4
+    },
+    {
+      "file": "Iceberg_DomeM3",
+      "weight": 0.4
+    },
+    {
+      "file": "Iceberg_WedgeL4",
+      "weight": 1.0
+    },
+    {
+      "file": "Iceberg_BlockL28",
+      "weight": 1.0
+    },
+    {
+      "file": "Iceberg_PinnacleL1",
+      "weight": 0.4
+    }
+  ],
+  "holeChance": 0,
+  "bumpChance": 0,
+  "hangChance": 0,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [0, 0],
+  "ground": "water",
+  "sink": [0, 0],
+  "sinkToLowestGround": false,
+  "spacing": 5
+}
