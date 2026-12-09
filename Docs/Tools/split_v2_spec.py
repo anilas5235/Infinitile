@@ -61,7 +61,7 @@ PARTS = [
 NEXT_FREE = 680
 RESERVED = [
     ("DEC-631…634", "V6b S3a2 (ice, sea pickles, sponges), open PR"),
-    ("DEC-635…649", "V6b S3b reefs (the S3 block DEC-622…649, §18.19d)"),
+    ("DEC-635…649", "V6b S3b reefs (the S3 block DEC-622…649, §18.19d); DEC-635 and DEC-636 are picked and come with S3b"),
     ("DEC-665…669", "Underwater feel (GameSpec.html)"),
     ("DEC-670…679", "V6b S3a2, open PR"),
 ]
@@ -76,7 +76,7 @@ GAP_REASONS = [
     (546, 569, "Rest of the V6v block DEC-530…569 (§18.20 intro): later V6v costs take DEC-546 and up."),
     (585, 619, "Rest of the V6c block DEC-570…619 (§18.21 intro), held for V6c."),
     (631, 634, "V6b S3 block DEC-622…649 (§18.19d intro): DEC-631…634 go to V6b S3a2 (open PR)."),
-    (635, 649, "V6b S3 block DEC-622…649: reserved for S3b reefs."),
+    (635, 649, "V6b S3 block DEC-622…649: reserved for S3b reefs; DEC-635 and DEC-636 are picked and come with S3b."),
     (660, 662, "Defined in GameSpec.html (sky picks, GAME-37); the rows move here with the GameSpec cleanup."),
     (663, 664, "Defined in Assets/Engine/Docs/MeshAndRenderPipeline.md (caustics, PR #146); rows to be added."),
     (665, 669, "Reserved for the underwater feel (GameSpec.html)."),
