@@ -1,12 +1,13 @@
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.World{
     /// <summary>
     ///     Picks the orientation of a voxel the player places, like Minecraft: a log lies along the axis of the clicked
     ///     face, a facing voxel turns its front to the player, a top/bottom voxel goes to the half that was clicked.
-    ///     Pure functions of the click; they read no world state.
+    ///     Pure functions of the click and the cell; they read no world state.
     /// </summary>
     public static class VoxelPlacement{
         /// <summary>
@@ -24,6 +25,35 @@ namespace Engine.Scripts.World{
             if (!registry.TryGet(baseId, out Voxel voxel)) return baseId;
             return registry.VariantOf(baseId,
                 Orientation(voxel.facing, voxel.topBottom, hitNormal, hitPoint, lookDir));
+        }
+
+        /// <summary>
+        ///     The id to write when <paramref name="id" /> (a dry id, as <see cref="Resolve" /> gives it) goes into a
+        ///     cell that holds <paramref name="current" />: its in-liquid variant when the cell holds the liquid it can
+        ///     stand in (the liquid or an in-liquid variant of it), else the id itself; 0 (place nothing) for a voxel
+        ///     that exists only in a liquid outside that liquid.
+        /// </summary>
+        public static ushort InCell(VoxelRegistry registry, ushort id, ushort current){
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            ushort inLiquid = registry.InLiquidOf(id);
+            if (inLiquid != 0 && defs.IsCreated && inLiquid < defs.Length &&
+                LiquidIn(registry, current) == registry.BaseOf(defs[inLiquid].InLiquid))
+                return inLiquid;
+            return registry.TryGet(id, out Voxel voxel) && voxel.onlyInLiquid ? (ushort)0 : id;
+        }
+
+        /// <summary>What a broken voxel leaves: the liquid an in-liquid variant stands in, else air.</summary>
+        public static ushort AfterBreak(VoxelRegistry registry, ushort id){
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            return defs.IsCreated && id < defs.Length ? defs[id].InLiquid : (ushort)0;
+        }
+
+        /// <summary>The base id of the liquid that fills a cell holding <paramref name="current" />; 0 for none.</summary>
+        private static ushort LiquidIn(VoxelRegistry registry, ushort current){
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            if (!defs.IsCreated || current >= defs.Length) return 0;
+            if (defs[current].InLiquid != 0) return registry.BaseOf(defs[current].InLiquid);
+            return defs[current].Liquid ? registry.BaseOf(current) : (ushort)0;
         }
 
         /// <summary>

@@ -26,6 +26,7 @@ struct VoxelDef
     uint Liquid; // its top layer sits LIQUID_SURFACE_DROP lower
     uint BaseId; // the base voxel: turned variants of one block count as the same block
     uint RandomOffset; // VoxelRandomOffset: 0 none, 1 sideways, 2 sideways and down, by a hash of the column
+    uint InLiquid; // an in-liquid variant: the liquid it stands in, 0 = none
 };
 
 struct VoxelQuad
@@ -219,12 +220,20 @@ bool should_render_face(in VoxelDef currentVoxel, in VoxelDef neighborVoxel, uin
     return currentVoxel.BaseId != neighborVoxel.BaseId;
 }
 
+// What a neighbour is for faces and the liquid surface: an in-liquid variant counts as the liquid it stands in.
+VoxelDef face_def(in VoxelDef def)
+{
+    VoxelDef result = def;
+    if (def.InLiquid != 0u) result = get_voxel_def(def.InLiquid);
+    return result;
+}
+
 // The top layer of a liquid: the voxel above is not the same liquid (base voxel) and not a full solid block (a
 // cave ceiling keeps the water below it full).
 bool is_liquid_top(in VoxelDef def, int3 in_chunk_pos)
 {
     if (def.Liquid == 0u) return false;
-    VoxelDef above_def = get_voxel_def(cell_id(get_voxel_safe(in_chunk_pos + int3(0, 1, 0))));
+    VoxelDef above_def = face_def(get_voxel_def(cell_id(get_voxel_safe(in_chunk_pos + int3(0, 1, 0)))));
     if (above_def.BaseId == def.BaseId) return false;
     return above_def.MeshLayer != MESH_LAYER_SOLID || above_def.HidesNeighbourFaces == 0u;
 }
@@ -408,7 +417,11 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
     if (voxelId == 0) return; // Skip air
 
     VoxelDef myDef = get_voxel_def(voxelId);
-    bool liquid_top = is_liquid_top(myDef, in_chunk_pos);
+    // An in-liquid variant draws its own quads at full height and its liquid's faces and surface around them
+    bool in_liquid = myDef.InLiquid != 0u;
+    VoxelDef liquidDef = face_def(myDef); // myDef itself for a dry voxel
+    bool liquid_top = is_liquid_top(liquidDef, in_chunk_pos);
+    bool own_top = liquid_top && !in_liquid;
 
     if (myDef.ShapeQuadIndicesAlwaysRender.y > 0)
     {
@@ -416,7 +429,7 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
             ? plant_offset(in_chunk_pos.x + (int)partitionWS.x, in_chunk_pos.z + (int)partitionWS.z, myDef.RandomOffset)
             : 0;
         add_quads(in_chunk_pos, partitionWS, myDef, myDef.ShapeQuadIndicesAlwaysRender, inner_light(in_chunk_pos, cell),
-                  liquid_top, offset);
+                  own_top, offset);
     }
 
     // Check 6 neighbors for face exposure
@@ -424,12 +437,13 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
     {
         int3 neighbor_chunk_pos = in_chunk_pos + get_direction_offset(dir);
         uint neighborId = cell_id(get_voxel_safe(neighbor_chunk_pos));
-        VoxelDef otherDef = get_voxel_def(neighborId);
+        VoxelDef otherDef = face_def(get_voxel_def(neighborId));
 
-        if (!should_render_face(myDef, otherDef, dir)) continue;
-
-        uint2 quadData = get_voxel_quad_indices(myDef, dir);
-        add_quads(in_chunk_pos, partitionWS, myDef, quadData, NO_INNER_LIGHT, liquid_top, 0);
+        if (should_render_face(myDef, otherDef, dir))
+            add_quads(in_chunk_pos, partitionWS, myDef, get_voxel_quad_indices(myDef, dir), NO_INNER_LIGHT, own_top, 0);
+        if (in_liquid && should_render_face(liquidDef, otherDef, dir))
+            add_quads(in_chunk_pos, partitionWS, liquidDef, get_voxel_quad_indices(liquidDef, dir), NO_INNER_LIGHT,
+                      liquid_top, 0);
     }
 }
 

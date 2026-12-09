@@ -131,6 +131,22 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("Emitted block light (R, G, B), 0-15 per channel")]
         public Vector3Int lightEmission;
 
+        /// <summary>
+        ///     The liquid this voxel can stand in (water): it gets in-liquid variants, ids appended after the turned
+        ///     variants, one per orientation. An in-liquid variant is drawn inside the liquid and counts as it for the
+        ///     liquid's faces and surface, the light and the underwater fog; breaking it leaves the liquid. Empty for a
+        ///     voxel that never stands in a liquid.
+        /// </summary>
+        [Tooltip("The liquid it can stand in (water): adds in-liquid variants; empty for none")]
+        public Voxel inLiquid;
+
+        /// <summary>
+        ///     Exists only inside <see cref="inLiquid" /> (water plants): the player places it only into that liquid,
+        ///     and the generator writes its in-liquid variant.
+        /// </summary>
+        [Tooltip("Only inside its liquid (water plants): never placed or generated in its dry form")]
+        public bool onlyInLiquid;
+
         public bool usePostProcess;
 
         /// <summary>
@@ -374,6 +390,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
 
             /// <summary>A liquid (category Liquids): the surface of its top layer sits a little below the block's top.</summary>
             public bool Liquid;
+
+            /// <summary>
+            ///     An in-liquid variant: the liquid it stands in, drawn around it and counted for faces, the surface,
+            ///     light and fog; 0 for every other voxel.
+            /// </summary>
+            public ushort InLiquid;
 
             public uint2 Always;
             public uint2 Right;

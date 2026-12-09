@@ -186,7 +186,8 @@ namespace Engine.Tests.EditMode{
             for (ushort id = 0; id < count; id++){
                 ushort baseId = registry.BaseOf(id);
                 byte orientation = registry.OrientationOf(id);
-                Assert.AreEqual(id, registry.VariantOf(baseId, orientation), $"id {id}");
+                Assert.AreEqual(registry.DryOf(id), registry.VariantOf(baseId, orientation), $"id {id}");
+                Assert.AreEqual(registry.DryOf(id), table.DryOf(id), $"id {id}");
                 Assert.AreEqual(baseId, table.BaseOf(id));
                 Assert.AreEqual(orientation, table.OrientationOf(id));
                 if (id < registry.BaseCount){

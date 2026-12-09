@@ -31,6 +31,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
         private readonly Registry<Voxel.VoxelDef> _voxelRenderDefRegistry = new(100);
         private readonly List<VolumeFogDef> _volumeFogs = new();
+        private readonly Dictionary<ushort, ushort> _liquidOf = new(); // base id → the liquid of its in-liquid variants
 
         private VoxelEngineRenderGenData _voxelEngineRenderGenData;
         private VoxelLightTable _lightTable;
@@ -194,7 +195,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         ///     Appends the turned variants of every rotatable voxel after all base voxels: base order, then facing
         ///     index, then top/bottom, so base ids never change. A variant copies its base's values and gets the base
         ///     shape turned about the voxel centre; each quad keeps its texture and moves to the draw condition its
-        ///     turned normal points to.
+        ///     turned normal points to. Then the in-liquid variants of every base and turned id with a liquid, in id
+        ///     order: a copy of the dry id's values that names the liquid and blocks light at least as the liquid does.
         /// </summary>
         private void RegisterVariants(){
             BaseCount = NameRegistry.Count;
@@ -212,10 +214,45 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 }
             }
 
+            int dryCount = NameRegistry.Count;
+            Dictionary<ushort, ushort> baseOfTurned = new();
+            foreach ((ushort id, ushort baseId, byte _) in variants) baseOfTurned[id] = baseId;
+            List<(ushort id, ushort dry)> inLiquid = new();
+            for (ushort dry = 0; dry < dryCount; dry++){
+                ushort baseId = dry < BaseCount ? dry : baseOfTurned[dry];
+                if (!_liquidOf.TryGetValue(baseId, out ushort liquid) ||
+                    !_voxelRenderDefRegistry.TryGet(dry, out Voxel.VoxelDef dryDef) ||
+                    !_voxelRenderDefRegistry.TryGet(liquid, out Voxel.VoxelDef liquidDef)) continue;
+                ushort id = NameRegistry.Register(InLiquidName(dry, liquid));
+                Voxel.VoxelDef def = dryDef;
+                def.Id = id;
+                def.InLiquid = liquid;
+                def.LightAttenuation = Math.Max(dryDef.LightAttenuation, liquidDef.LightAttenuation);
+                _voxelRenderDefRegistry.Register(id, def);
+                inLiquid.Add((id, dry));
+            }
+
             _variantTable.Dispose();
             _variantTable = new VoxelVariantTable(NameRegistry.Count, BaseCount, Allocator.Domain);
             foreach ((ushort id, ushort baseId, byte orientation) in variants)
                 _variantTable.SetVariant(id, baseId, orientation);
+            foreach ((ushort id, ushort dry) in inLiquid) _variantTable.SetInLiquid(id, dry);
+        }
+
+        /// <summary>
+        ///     The dry id's name plus <c>~</c> and the liquid's short name (<c>std:Kelp~Water</c>); an id-based name
+        ///     if that does not fit or is taken.
+        /// </summary>
+        private FixedString32Bytes InLiquidName(ushort dry, ushort liquid){
+            NameRegistry.TryGet(dry, out FixedString32Bytes dryName);
+            NameRegistry.TryGet(liquid, out FixedString32Bytes liquidName);
+            string liquidShort = liquidName.ToString();
+            liquidShort = liquidShort.Substring(liquidShort.IndexOf(':') + 1);
+            FixedString32Bytes name = dryName;
+            if (name.Append("~" + liquidShort) == FormatError.None && !NameRegistry.TryGetId(name, out _)) return name;
+            name = $"#{dry}~{liquid}";
+            VoxelEngineLogger.Info<VoxelRegistry>($"In-liquid name '{dryName}~{liquidShort}' does not fit; using '{name}'.");
+            return name;
         }
 
         /// <summary>Base name plus the orientation suffix; an id-based name if that does not fit or is taken.</summary>
@@ -297,10 +334,37 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// </summary>
         public void FinalizeRegistry(){
             InternalFinalize();
+            ResolveLiquids();
             RegisterVariants();
             PrepareArrays();
             PrepareRenderData();
             PrepareGeneratiionData();
+        }
+
+        /// <summary>
+        ///     The liquid id of every base voxel with in-liquid variants (<see cref="Voxel.inLiquid" />). A liquid
+        ///     itself, or a liquid that is no registered transparent liquid, gets none and is logged.
+        /// </summary>
+        private void ResolveLiquids(){
+            _liquidOf.Clear();
+            for (ushort id = 0; id < NameRegistry.Count; id++){
+                if (!SoRegistry.TryGet(id, out Voxel so)) continue;
+                if (!so.inLiquid){
+                    if (so.onlyInLiquid)
+                        VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel '{so.name}' is only in a liquid but names none.");
+                    continue;
+                }
+
+                Voxel liquid = so.inLiquid;
+                if (so.category == VoxelCategory.Liquids || !SoRegistry.TryGetId(liquid, out ushort liquidId) ||
+                    liquid.category != VoxelCategory.Liquids || liquid.meshLayer != MeshLayer.Transparent){
+                    VoxelEngineLogger.Warn<VoxelRegistry>(
+                        $"Voxel '{so.name}' cannot stand in '{liquid.name}' (no registered transparent liquid, or a liquid itself); it gets no in-liquid variants.");
+                    continue;
+                }
+
+                _liquidOf[id] = liquidId;
+            }
         }
 
         private void PrepareArrays(){
@@ -469,6 +533,26 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             return _variantTable.IsCreated ? _variantTable.VariantOf(baseId, orientation) : baseId;
         }
 
+        /// <summary>The dry form of an id: the id itself unless it is an in-liquid variant.</summary>
+        public ushort DryOf(ushort id){
+            return _variantTable.IsCreated ? _variantTable.DryOf(id) : id;
+        }
+
+        /// <summary>The in-liquid form of an id (itself for an in-liquid variant); 0 when it has none.</summary>
+        public ushort InLiquidOf(ushort id){
+            return _variantTable.IsCreated ? _variantTable.InLiquidOf(id) : (ushort)0;
+        }
+
+        /// <summary>
+        ///     The id the world holds for <paramref name="id" /> when it is generated or placed on its own: the
+        ///     in-liquid variant of a voxel that exists only in a liquid (<see cref="Voxel.onlyInLiquid" />), else
+        ///     the id itself.
+        /// </summary>
+        public ushort PlacedForm(ushort id){
+            ushort inLiquid = InLiquidOf(id);
+            return inLiquid != 0 && TryGet(id, out Voxel so) && so.onlyInLiquid ? inLiquid : id;
+        }
+
         /// <summary>The voxel asset of an id; a variant resolves to its base's asset.</summary>
         public override bool TryGet(ushort id, out Voxel so){
             return base.TryGet(BaseOf(id), out so);
@@ -616,6 +700,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             private uint Liquid; // the top layer's surface sits lower
             private uint BaseId; // the base voxel: turned variants of one block count as the same block
             private uint RandomOffset; // VoxelRandomOffset: the always-drawn quads shift by a hash of the column
+            private uint InLiquid; // an in-liquid variant's liquid, drawn around it and counted for faces and the surface; 0 = none
 
             public GPUVoxelDef(Voxel.VoxelDef def, byte lightAttenuation, ushort baseId){
                 MeshLayer = (uint)def.MeshLayer;
@@ -637,6 +722,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 Liquid = def.Liquid ? 1u : 0u;
                 BaseId = baseId;
                 RandomOffset = (uint)def.RandomOffset;
+                InLiquid = def.InLiquid;
             }
         }
     }
