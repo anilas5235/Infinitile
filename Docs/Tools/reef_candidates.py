@@ -14,7 +14,7 @@ authored; the flora rules swap the colour), with living coral only (DEC-620):
 Then the shapes are cleaned up:
 - a tree branch never ends in one cube set diagonally off the rest: such a cube gets one block on top (its plant moves
   up), and the tips of the branches get a plant with a higher chance;
-- with filled joins, a claw whose arm hangs on edge joins gets the elbow cell filled (a step under the upper cube, or
+- with --claw-joins filled, a claw whose arm hangs on edge joins gets the elbow cell filled (a step under the upper cube, or
   the corner of a flat diagonal), so the claw is one face-joined piece;
 - a mushroom needs at least 12 blocks and two layers above the floor, and keeps three of four wall fans;
 - a head is at most --height high, plants included, so it fits under shallow water.
@@ -24,8 +24,9 @@ the 8 orientations (blocks only) and picked across the size range of each mode. 
 (CoralTree_t173 is mode t, seed 173), so a seed always gives the same template.
 
 Usage: python Docs/Tools/reef_candidates.py <out dir> [--modes t,l,c,m,f] [--count 12] [--tries 400]
-       [--seeds t:173,147 c:252 ...] [--claw-joins filled|diagonal] [--height 9] [--colour Pink]
---seeds writes exactly these candidates instead of a spread. Writes <out dir>/<Family>/<Name>.json and a candidate set
+       [--seeds t:173,147 c:252 ...] [--claw-joins diagonal|filled] [--max-chain 99] [--height 9] [--colour Pink]
+--seeds writes exactly these candidates instead of a spread. --max-chain n keeps only claws whose face-joined pieces
+reach the ground piece through at most n edge joins in a row (a longer chain reads as floating). Writes <out dir>/<Family>/<Name>.json and a candidate set
 per family; render them with template_sheet.py."""
 import sys, os, json, random
 
@@ -33,7 +34,8 @@ _args = sys.argv[1:]
 _opt = lambda k, d: _args[_args.index(k) + 1] if k in _args else d
 OUT = [a for i, a in enumerate(_args) if not a.startswith('--') and (i == 0 or not _args[i - 1].startswith('--'))][0]
 COUNT, TRIES, HEIGHT = int(_opt('--count', '12')), int(_opt('--tries', '400')), int(_opt('--height', '9'))
-COLOUR, CLAW_JOINS = _opt('--colour', 'Pink'), _opt('--claw-joins', 'filled')
+COLOUR, CLAW_JOINS = _opt('--colour', 'Pink'), _opt('--claw-joins', 'diagonal')
+MAX_CHAIN = int(_opt('--max-chain', '99'))
 MODES = _opt('--modes', 't,l,c,m,f').split(',')
 SEEDS = {}
 if '--seeds' in _args:
@@ -229,6 +231,25 @@ def fill_elbows(cells):
         cells = tidy(cells)
 
 
+def chain(cells):
+    """The most edge joins in a row from a face-joined piece to a piece on the floor (y ≤ 0)."""
+    blocks = {p for p, c in cells.items() if c == BLOCK}
+    pcs = pieces(blocks)
+    pid = {p: i for i, pc in enumerate(pcs) for p in pc}
+    hops = {i: 0 for i, pc in enumerate(pcs) if any(p[1] <= 0 for p in pc)}
+    todo = list(hops)
+    while todo:
+        i = todo.pop(0)
+        for p in pcs[i]:
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        q = (p[0] + dx, p[1] + dy, p[2] + dz)
+                        if abs(dx) + abs(dy) + abs(dz) == 2 and q in pid and pid[q] not in hops:
+                            hops[pid[q]] = hops[i] + 1; todo.append(pid[q])
+    return max(hops.values(), default=0)
+
+
 def connected(cells):
     """Every block is joined to a ground block (y ≤ 0) through blocks sharing a face or an edge."""
     blocks = {p for p, c in cells.items() if c == BLOCK}
@@ -274,6 +295,7 @@ def grow(mode, seed):
     if fam == 'CoralTree':
         cells = tip_plants(cap_nubs(cells), random.Random(f'tip{key}{seed}'))
     if fam == 'CoralClaw' and CLAW_JOINS == 'filled': cells = fill_elbows(cells)
+    if fam == 'CoralClaw' and chain(cells) > MAX_CHAIN: return None
     if fam == 'CoralMushroom': cells = thin_fans(cells, random.Random(f'fan{key}{seed}'))
     visible = [p for p, c in cells.items() if c == BLOCK and p[1] >= 0]
     if len(visible) < least or len({p[1] for p in visible}) < layers or not connected(cells): return None
@@ -339,7 +361,8 @@ for mode in (SEEDS if SEEDS else MODES):
         write(os.path.join(folder, name + '.json'), template(name, cells, ground))
         written.setdefault(fam, []).append(name)
     print(fam, mode, found, 'distinct,' if not SEEDS else 'asked,', len(picks), 'written:',
-          ', '.join(f'{mode}{s} ({sum(c == BLOCK for c in cells.values())} blocks, H {max(p[1] for p in cells) + 1})'
+          ', '.join(f'{mode}{s} ({sum(c == BLOCK for c in cells.values())} blocks, H {max(p[1] for p in cells) + 1}'
+                    + (f', chain {chain(cells)})' if mode == 'c' else ')')
                     for s, cells in picks))
 for fam, names in written.items():
     s = {'formatVersion': 1, 'kind': 'set', 'name': fam + 'Candidates', 'templates': [{'file': n, 'weight': 1.0} for n in names],
