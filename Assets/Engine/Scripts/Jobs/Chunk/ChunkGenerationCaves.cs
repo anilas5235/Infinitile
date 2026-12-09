@@ -224,7 +224,7 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>
         ///     The ore rules up to <paramref name="topY" />; the density generator runs them after its fill on the
-        ///     512-high world (§10.5), with blob-shaped rock deposits (<see cref="OreShape.Blob" />). No biome filter.
+        ///     512-high world (§10.6), with blob-shaped rock deposits (<see cref="OreShape.Blob" />). No biome filter.
         /// </summary>
         internal static void PlaceOres(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY){
             unsafe{
@@ -543,7 +543,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     The deep rock layer (§10.5, Minecraft's deepslate gradient): the host (stone) becomes deep slate at
+        ///     The deep rock layer (§10.6, Minecraft's deepslate gradient): the host (stone) becomes deep slate at
         ///     y ≤ DeepSlateFull, and between there and DeepSlateTop with a share falling linearly to none, rolled per
         ///     voxel. Runs after the fill, before the ores, so the ores take their deep variants there.
         /// </summary>

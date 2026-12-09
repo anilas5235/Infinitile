@@ -131,7 +131,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>Each province covers 25 % ± 8 of the world on each of the five seeds (AD-81, plan §4).</summary>
+        /// <summary>Each province covers 25 % ± 8 of the world on each of the five seeds (AD-81, §10.10).</summary>
         [Test]
         public void Provinces_CoverAQuarterEachOnFiveSeeds(){
             int2[] points = ShareGrid();
