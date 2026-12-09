@@ -105,13 +105,13 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>
         ///     [x · 32 + z], with surface rules and <see cref="DensityChunk.PassFill" />: the column's T, snow line, tree
-        ///     line, heightmap rise and ice flag (0 no ice, else 1 + the snow on it: 0, half, full layer) as the rules see them (<see cref="SurfacePass.ColumnClimate" />),
-        ///     and the bank rule's <c>frozen_river</c> flag (<see cref="SurfacePass.FrozenRiverAt" />).
+        ///     line, heightmap rise, ice flag (0 no ice, else 1 + the snow layers on it) and snow depth on the top as the rules see them
+        ///     (<see cref="SurfacePass.ColumnClimate" />), and the bank rule's <c>frozen_river</c> flag (<see cref="SurfacePass.FrozenRiverAt" />).
         /// </summary>
         public NativeArray<float> ColumnTemperature;
 
         public NativeArray<short> SnowLine, TreeLine;
-        public NativeArray<byte> Rise, IceCold, FrozenRiver;
+        public NativeArray<byte> Rise, IceCold, FrozenRiver, SnowDepth;
 
         /// <summary>[value][lz][lx] over the padded lattice: P1's values.</summary>
         public NativeArray<float> Lattice;
@@ -205,12 +205,14 @@ namespace Engine.Scripts.Jobs.Chunk{
                 for (int x = 0; x < DensityLayout.ChunkSize; x++)
                 for (int z = 0; z < DensityLayout.ChunkSize; z++){
                     int c = x * DensityLayout.ChunkSize + z;
-                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel, out float t, out int snow, out int tree, out int rise, out bool ice, out int iceSnow);
+                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel, out float t, out int snow, out int tree, out int rise, out bool ice, out int iceSnow,
+                        out int snowDepth);
                     ColumnTemperature[c] = t;
                     SnowLine[c] = (short)snow;
                     TreeLine[c] = (short)tree;
                     Rise[c] = (byte)math.min(255, rise);
-                    IceCold[c] = ice ? (byte)(1 + iceSnow) : (byte)0;
+                    IceCold[c] = ice ? (byte)math.min(255, 1 + iceSnow) : (byte)0;
+                    SnowDepth[c] = (byte)math.min(255, snowDepth);
                     FrozenRiver[c] = SurfacePass.FrozenRiverAt(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel) ? (byte)1 : (byte)0;
                 }
 

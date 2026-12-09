@@ -1275,8 +1275,8 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | Model | Boxes | Used by |
 |---|---|---|
 | `Cube` | one full box, six culled faces | every block |
-| `Half` | lower half, top always drawn, five culled faces | StoneSlab, SnowLayerHalf |
-| `Layer` | 2/16 high, top always drawn | SnowLayer |
+| `Half` | lower half, top always drawn, five culled faces | StoneSlab (SnowLayerHalf until 1.18) |
+| `Layer` | 2/16 high, top always drawn | SnowLayer (stretched for its heights, Version 1.18) |
 | `Torch` | a 2/16 stick 10/16 high, four sides and the top (UV 7…9, 8…10) | torch |
 | `Flat` | one plane 1/16 in front of the back face, facing south | vines, wall moss, lichen, bracket fungus |
 | `Cross` | two planes turned ±45° about y with rescale | small plants, kelp, coral branches |
@@ -1401,3 +1401,43 @@ judges it in the game.
   `CAUSTICS_PERIOD` matches; the setting switches the keyword). The recorded surface case of
   `BuildPoints_MatchesRecordedPoints` (partition 3, which holds water) was re-recorded, because faces under its water
   carry the flag.
+
+# Version 1.18 (Snow Layers: Eight Heights, Occlusion)
+
+## Description
+
+A snow layer was 2/16 high, with SnowLayerHalf as a second height, and both drew wrong next to other blocks: they
+cast ambient occlusion like full cubes, their top took a flat light, and faces against them that nobody could see
+were still built. Version 1.18 (DEC-682…685, 2026-12-09) fixes the occlusion and gives a layered voxel all eight
+heights of 2/16 each.
+
+- **Heights are voxel ids** (`Voxel.layers`, `Voxel.layersFull`, `VoxelRegistry.RegisterLayerVariants`). A voxel with
+  `layers` > 1 (SnowLayer: 7) gets height variants after the turned and the in-liquid variants: its model stretched
+  in y by 2…n (`VoxelModel.Stretched`), named `std:SnowLayer#2` … `#7`; the eighth height is the voxel in
+  `layersFull` (Snow). `VoxelVariantTable` keeps the heights of a base in consecutive ids
+  (`LayersOf`, `LayerCount`, `WithLayers`). Base ids stay as they were; SnowLayerHalf is removed (the base ids after
+  it move down by one). A layered voxel may have no facing, top/bottom or in-liquid variants.
+- **Stacking** (`VoxelPlacement.Stacked`). Placing a layer on a layer of the same base adds the heights; eight or more
+  becomes `layersFull`.
+- **Floor height** (`VoxelDef.FloorHeight`, `VoxelModel.FloorHeight`). A model that is one unturned box from the
+  floor across the whole block, all six faces present, has a floor height in texels (2 for one snow layer, 8 for a
+  slab, 16 for a cube); other shapes have 0. A turned variant that moves +y has 0. The GPU voxel definition carries it
+  after `HidesNeighbourFaces` and grows from 108 to 112 bytes.
+- **Faces between layers** (`should_render_face`, `PointBuilder.compute`). Between two solid voxels with a floor
+  height that do not hide faces, the up face is hidden (the one above covers it), the down face drawn, and a side
+  face drawn only where the neighbour is lower. Before, only full cubes culled.
+- **AO from full cubes only** (`is_solid`). A voxel darkens its neighbours' corners only if it hides faces (a full
+  cube), so slabs, snow layers and plants no longer cast AO.
+- **Inset tops** (`QuadFlags.Inset`, bit 13, `QUAD_FLAG_INSET`). A horizontal quad strictly inside the block that
+  spans it in x and z (the top of a slab or a layer) carries the flag. `add_quads` lights it with the smooth corner
+  light and AO like a face, read from the voxel's own cell if that is not opaque (a snow layer) and from the cell in
+  front otherwise (a slab, whose own cell is opaque). Before, such a quad took the cell above's light and AO, or the
+  flat inner light.
+- **Generator** (`SurfaceRules.SnowLayers`, `SurfaceAction.CoverWith`). The snow cover depth is
+  `1 + ⌊margin / snowLayerStep⌋` layers, where the margin is how far the column's temperature lies below the snow
+  limit; rules can add (`cover_add`, drifts at a slope's foot) and cap it (`cover_max`, ledges and steps). Ice gets
+  more snow the colder it is (`iceSnow`, capped by `iceSnowMaxLayers`). Snow on leaves stays one layer.
+- **Tests.** `PointBuildTests.BuildPoints_SnowLayers_OcclusionLightAndHiddenFaces` (no AO from a layer, smooth light
+  on its top, light from the own cell, hidden faces between heights), `VoxelModelTests` (inset flag, floor height,
+  stretch), `VoxelVariantTests` (seven heights + Snow, stacking, floor heights), `RenderDataTests` (112 B,
+  offsets), `SurfaceRuleTests` (depth, drifts, caps, ice).

@@ -84,7 +84,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
     /// <summary>
     ///     The flags word of a <see cref="QuadDef" />, read by the point builder (PointBuilder.compute):
     ///     bits 0-7 glow (the point's glow is the larger of this and the voxel's), bits 8-11 the least block light of
-    ///     every corner (the part shines even in the dark), bit 12 no ambient occlusion.
+    ///     every corner (the part shines even in the dark), bit 12 no ambient occlusion, bit 13 inset (set by the
+    ///     baker, <see cref="Inset" />).
     /// </summary>
     public static class QuadFlags{
         /// <summary>Bits of the glow (QUAD_GLOW_MASK).</summary>
@@ -95,6 +96,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
         /// <summary>No ambient occlusion: the quad skips the eight neighbour lookups (QUAD_FLAG_NO_AO).</summary>
         public const uint NoAo = 4096u;
+
+        /// <summary>
+        ///     Inset (QUAD_FLAG_INSET): the quad lies flat across the whole block inside it, not on its boundary
+        ///     (the top of a snow layer or a slab). Its smooth light and ambient occlusion are read around the voxel's
+        ///     own cell instead of the cell in front, as Minecraft does for faces that are not flush with the block.
+        ///     The baker sets it from the corners; a model never writes it.
+        /// </summary>
+        public const uint Inset = 8192u;
 
         /// <summary>The flags word of a quad with this glow (0-255), least block light (0-15) and ambient occlusion.</summary>
         public static uint Make(int glow, int lightEmission, bool ambientOcclusion){
@@ -113,6 +122,10 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
         public static bool AmbientOcclusion(uint flags){
             return (flags & NoAo) == 0u;
+        }
+
+        public static bool IsInset(uint flags){
+            return (flags & Inset) != 0u;
         }
     }
 }

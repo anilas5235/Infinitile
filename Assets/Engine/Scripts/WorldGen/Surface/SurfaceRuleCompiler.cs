@@ -113,7 +113,7 @@ namespace Engine.Scripts.WorldGen.Surface{
             private int _reach;
             private bool _interior;
             private bool _needsTemperature;
-            private ushort _iceSnowHalfBlock, _iceSnowFullBlock;
+            private SurfaceAction _iceSnowCover;
 
             public Compiler(SurfaceRuleSet set, CompiledNoiseGraph graph, Func<string, int> blockByName, List<LayoutMessage> messages){
                 _set = set;
@@ -168,11 +168,9 @@ namespace Engine.Scripts.WorldGen.Surface{
                 _needsTemperature = true;
                 Output(climate.IceWobble);
                 if (!float.IsNaN(climate.RiverIceTemperature)) Output(GraphOutputs.River);
-                _iceSnowHalfBlock = IceSnowBlock(climate.IceSnowHalf, "snow_half", "iceSnowHalf");
-                _iceSnowFullBlock = IceSnowBlock(climate.IceSnowFull, "snow_layer", "iceSnowFull");
-                if (_iceSnowHalfBlock != 0 || _iceSnowFullBlock != 0) Output(climate.SnowWobble);
-                if (_iceSnowHalfBlock != 0 && _iceSnowFullBlock != 0 && climate.IceSnowFull < climate.IceSnowHalf)
-                    Error(null, "iceSnowFull must not be smaller than iceSnowHalf: the full layer lies inside the half one.", "climate");
+                _iceSnowCover = IceSnowCover(climate);
+                if (_iceSnowCover.Cover != 0) Output(climate.SnowWobble);
+                if (!(climate.SnowLayerStep >= 0f)) Error(null, "snowLayerStep must be at least 0.", "climate");
                 float iceWobble = WobbleBound(climate.IceWobble), snowWobble = WobbleBound(climate.SnowWobble);
                 if (climate.IceTemperature + iceWobble > climate.SnowTemperature - snowWobble)
                     // A warning since V4 (DEC-176): the snow refit (DEC-175) would otherwise push the ice into rarity.
@@ -318,7 +316,12 @@ namespace Engine.Scripts.WorldGen.Surface{
                         if (b.Cover != null){
                             ushort cover = Block(b.Cover, rule.Name);
                             if (cover == 0) return -1;
-                            return AddAction(new SurfaceAction{ Kind = RuleActionKind.Block, Block = id, Cover = cover });
+                            SurfaceAction a = Layered(new SurfaceAction{ Kind = RuleActionKind.Block, Block = id, Cover = cover }, b.Cover, rule.Name);
+                            a.CoverAdd = (sbyte)b.CoverAdd;
+                            a.CoverMax = (byte)math.min(b.CoverMax, 255);
+                            if (a.CoverLayerCount <= 1 && (b.CoverAdd != 0 || b.CoverMax != 0))
+                                Error(rule.Name, $"Rule \"{rule.Name}\": \"cover_add\" and \"cover_max\" need a layered cover (a snow layer).", "block");
+                            return AddAction(a);
                         }
 
                         // DEC-313: no strata bands here any more; P6b's strata rules lay the rock layers (§10.10).
@@ -367,6 +370,34 @@ namespace Engine.Scripts.WorldGen.Surface{
                 }
 
                 return Named(block, rule);
+            }
+
+            /// <summary>
+            ///     <paramref name="a" /> with the heights of its cover when the cover is a layered voxel (a snow layer):
+            ///     the ids of <c>&lt;name&gt;#2</c> … as the registry names its height variants, which follow one
+            ///     another.
+            /// </summary>
+            private SurfaceAction Layered(SurfaceAction a, string cover, string rule){
+                if (_blockByName == null || a.Cover == 0) return a;
+                string name = cover;
+                if (cover.StartsWith("@") && !_set.Blocks.TryGetValue(cover.Substring(1), out name)) return a;
+                int count = 1;
+                int two = _blockByName(name + "#2");
+                if (two <= 0) return a;
+                while (count < VoxelConfig.Data.Voxel.Voxel.MaxLayers){
+                    int id = _blockByName(name + "#" + (count + 1));
+                    if (id <= 0) break;
+                    if (id != two + count - 1){
+                        Error(rule, $"Rule \"{rule}\": the heights of \"{name}\" do not follow one another.", "block");
+                        return a;
+                    }
+
+                    count++;
+                }
+
+                a.CoverLayerCount = (byte)count;
+                a.CoverTwoLayers = (ushort)two;
+                return a;
             }
 
             private ushort Named(string name, string rule){
@@ -618,19 +649,28 @@ namespace Engine.Scripts.WorldGen.Surface{
             }
 
             /// <summary>The voxel of a snow layer on the sea ice: the rule file's block <paramref name="block" />, 0 when the margin is unset.</summary>
-            private ushort IceSnowBlock(float margin, string block, string field){
-                if (float.IsNaN(margin)) return 0;
-                if (!(margin >= 0f)) Error(null, $"{field} must be a margin of at least 0 below iceTemperature.", "climate");
-                if (_set.Blocks.TryGetValue(block, out string name)) return Named(name, field);
-                Error(null, $"{field} needs the block \"{block}\" in \"blocks\".", "climate");
-                return 0;
+            /// <summary>The snow on the sea ice: the "snow_layer" block with its heights, at most iceSnowMaxLayers; none for no iceSnow.</summary>
+            private SurfaceAction IceSnowCover(SurfaceClimate climate){
+                if (float.IsNaN(climate.IceSnow)) return default;
+                if (!(climate.IceSnow >= 0f)) Error(null, "iceSnow must be a margin of at least 0 below iceTemperature.", "climate");
+                if (climate.IceSnowMaxLayers is < 0 or > 255) Error(null, "iceSnowMaxLayers must lie in 0 … 255.", "climate");
+                if (!_set.Blocks.TryGetValue("snow_layer", out string name)){
+                    Error(null, "iceSnow needs the block \"snow_layer\" in \"blocks\".", "climate");
+                    return default;
+                }
+
+                ushort cover = Named(name, "iceSnow");
+                if (cover == 0) return default;
+                SurfaceAction a = Layered(new SurfaceAction{ Kind = RuleActionKind.Block, Cover = cover }, name, "iceSnow");
+                a.CoverMax = (byte)math.clamp(climate.IceSnowMaxLayers, 0, 255);
+                return a;
             }
 
             private SurfaceRules Climate(){
                 SurfaceClimate c = _set.Climate;
                 return new SurfaceRules{
                     Lapse = c.Lapse, LapseFrom = c.LapseFrom, SnowTemperature = c.SnowTemperature, IceTemperature = c.IceTemperature, TreeTemperature = c.TreeTemperature,
-                    TreeLineFloor = c.TreeLineFloor
+                    TreeLineFloor = c.TreeLineFloor, SnowLayerStep = c.SnowLayerStep
                 };
             }
 
@@ -670,10 +710,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                 r.RiverIceMin = _set.Climate.RiverIceMin;
                 r.RiverIceTemperature = riverIce ? _set.Climate.RiverIceTemperature : 0f;
                 r.RiverIceReach = _set.Climate.NearWaterDistance;
-                r.IceSnowHalf = _iceSnowHalfBlock != 0 ? _set.Climate.IceSnowHalf : 0f;
-                r.IceSnowFull = _iceSnowFullBlock != 0 ? _set.Climate.IceSnowFull : 0f;
-                r.IceSnowHalfBlock = _iceSnowHalfBlock;
-                r.IceSnowFullBlock = _iceSnowFullBlock;
+                r.IceSnow = _iceSnowCover.Cover != 0 ? _set.Climate.IceSnow : 0f;
+                r.IceSnowCover = _iceSnowCover;
                 r.SnowWobble = Output(_set.Climate.SnowWobble);
                 r.TreeLineWobble = Output(_set.Climate.TreeLineWobble);
                 r.Ice = 1;

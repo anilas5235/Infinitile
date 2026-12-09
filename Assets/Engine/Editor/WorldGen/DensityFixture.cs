@@ -219,6 +219,9 @@ namespace Engine.Editor.WorldGen{
 
         private readonly Dictionary<Voxel, string> _fullNames = new();
 
+        // The name of every height variant id (after all voxel assets), as the registry names them
+        private readonly Dictionary<int, string> _layerNames = new();
+
         public FixtureVoxelIds(){
             // Full names from the data packages (a voxel's package field is only set when its package validates).
             foreach (string path in AssetDatabase.FindAssets("t:VoxelDataPackage").Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p, StringComparer.Ordinal)){
@@ -236,6 +239,19 @@ namespace Engine.Editor.WorldGen{
                 _voxels.Add(v);
                 _ids.Add(v, id);
                 _byName.TryAdd(FullName(v), id);
+            }
+
+            // The height variants of the layered voxels follow, consecutive per voxel, like the registry's
+            int assets = _voxels.Count;
+            for (int i = 1; i < assets; i++){
+                Voxel v = _voxels[i];
+                for (int layers = 2; layers <= Math.Min(v.layers, Voxel.MaxLayers); layers++){
+                    ushort id = (ushort)_voxels.Count;
+                    _voxels.Add(v);
+                    string name = FullName(v) + "#" + layers;
+                    _layerNames.Add(id, name);
+                    _byName.TryAdd(name, id);
+                }
             }
         }
 
@@ -258,7 +274,7 @@ namespace Engine.Editor.WorldGen{
         /// <summary>The full name of an id ("air" for 0).</summary>
         public string Name(int id){
             if (id <= 0 || id >= _voxels.Count) return "air";
-            return FullName(_voxels[id]);
+            return _layerNames.TryGetValue(id, out string layer) ? layer : FullName(_voxels[id]);
         }
 
         private string FullName(Voxel v){

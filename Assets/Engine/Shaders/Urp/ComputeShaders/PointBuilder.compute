@@ -22,6 +22,7 @@ struct VoxelDef
     uint LightAttenuation; // 15 = opaque, skipped by the smooth light
     uint SurfaceAlpha; // unorm8
     uint HidesNeighbourFaces; // full cube; a partial shape (slab, plant) leaves its neighbours' faces drawn
+    uint FloorHeight; // texels of a box on the block's floor across the block (snow layer, slab, cube); 0 = other shape
     uint AlphaCutout; // drawn with a hard alpha edge in the cut-out pass (leaves)
     uint Liquid; // its top layer sits LIQUID_SURFACE_DROP lower
     uint BaseId; // the base voxel: turned variants of one block count as the same block
@@ -209,11 +210,21 @@ int3 get_direction_offset(uint dir)
 // share one face, the one on the positive side; two different see-through blocks (water against leaves or glass)
 // both keep their faces, so a water surface shows against the leaves; two blocks of the same kind (the same base
 // voxel, turned or not) hide theirs.
+// Between solid blocks that stand on the block's floor across the block (snow layers, slabs, cubes: FloorHeight), a
+// side face is hidden by a neighbour at least as high, and the top of a full block by the closed bottom of one above
+// it.
 bool should_render_face(in VoxelDef currentVoxel, in VoxelDef neighborVoxel, uint dir)
 {
     if (currentVoxel.AlwaysRenderAllFaces == (uint)true) return true;
     if (currentVoxel.MeshLayer < neighborVoxel.MeshLayer) return true;
-    if (neighborVoxel.HidesNeighbourFaces == 0u) return true;
+    if (neighborVoxel.HidesNeighbourFaces == 0u)
+    {
+        if (currentVoxel.MeshLayer != MESH_LAYER_SOLID || neighborVoxel.MeshLayer != MESH_LAYER_SOLID ||
+            currentVoxel.FloorHeight == 0u || neighborVoxel.FloorHeight == 0u) return true;
+        if (dir == 2u) return false; // Up: the neighbour's bottom covers the whole face
+        if (dir == 3u) return true; // Down: a partial neighbour below leaves the face open
+        return neighborVoxel.FloorHeight < currentVoxel.FloorHeight;
+    }
     if (currentVoxel.MeshLayer != MESH_LAYER_TRANSPARENT || neighborVoxel.MeshLayer != MESH_LAYER_TRANSPARENT)
         return false;
     if (currentVoxel.AlphaCutout != 0u && neighborVoxel.AlphaCutout != 0u) return (dir & 1u) == 0u;
@@ -244,9 +255,13 @@ uint get_quad_tex_pair(uint index)
     return _VoxelQuadTexPairs[index];
 }
 
+// A voxel that darkens the corners of faces next to it (ambient occlusion): a full solid cube. A partial solid shape (a
+// snow layer, a slab) casts none, as in Minecraft, so the ground beside a snow layer is not darkened as if a block
+// stood there.
 bool is_solid(int3 in_chunk_pos)
 {
-    return get_voxel_def(get_voxel_safe(in_chunk_pos)).MeshLayer == MESH_LAYER_SOLID;
+    VoxelDef def = get_voxel_def(get_voxel_safe(in_chunk_pos));
+    return def.MeshLayer == MESH_LAYER_SOLID && def.HidesNeighbourFaces != 0u;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -367,7 +382,10 @@ uint4 raise_block_light(uint4 corners, uint level)
     return sky | r << 8 | g << 4 | b;
 }
 
-// inner_light_value: light of quads inside the voxel, or NO_INNER_LIGHT for face quads (smooth light)
+// inner_light_value: light of quads inside the voxel, or NO_INNER_LIGHT for face quads (smooth light). An inset quad
+// (QUAD_FLAG_INSET: the top of a snow layer or a slab) always takes smooth light and ambient occlusion: around the
+// voxel's own cell when that holds light (a snow layer), as Minecraft does for faces inside the block, else around the
+// cell in front, as a face (an opaque slab, whose cell holds none)
 // liquid_top: the voxel is the top layer of a liquid (is_liquid_top)
 // offset: added to the point position (plant_offset for the always-drawn quads of a RandomOffset voxel, else 0)
 void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uint2 quadRange, uint inner_light_value,
@@ -385,9 +403,11 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         uint quadIndex = get_quad_index(packed);
         QuadData quad = _Quad_buffer[quadIndex];
         uint ao_mask = 0;
-        int3 front_in_chunk = in_chunk_pos + quad.normal;
+        bool inset = (quad.flags & QUAD_FLAG_INSET) != 0u;
+        bool own_front = inset && !is_opaque(get_voxel_safe(in_chunk_pos));
+        int3 front_in_chunk = own_front ? in_chunk_pos : in_chunk_pos + (int3)quad.normal;
 
-        uint4 corners = inner_light_value == NO_INNER_LIGHT
+        uint4 corners = inner_light_value == NO_INNER_LIGHT || inset
             ? face_corner_light(front_in_chunk, (int3)quad.up, (int3)quad.right)
             : (uint4)inner_light_value;
         uint emission = quad.flags >> QUAD_EMISSION_SHIFT & 0xFu;
@@ -409,7 +429,7 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         // Caustics: a face under water (its front voxel is water or stands in it), or a quad inside a voxel that
         // stands in water (a sea plant); never the liquid's own faces
         VoxelDef lit_from = face_def(myDef);
-        if (inner_light_value == NO_INNER_LIGHT) lit_from = face_def(get_voxel_def(get_voxel_safe(front_in_chunk)));
+        if (inner_light_value == NO_INNER_LIGHT || inset) lit_from = face_def(get_voxel_def(get_voxel_safe(front_in_chunk)));
         set_caustics(packed, myDef.Liquid == 0u && casts_caustics(lit_from));
 
         set_ao(packed, ao_mask);
