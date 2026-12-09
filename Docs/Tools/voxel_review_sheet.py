@@ -761,7 +761,7 @@ def _uw(im, water=.30):
     return out
 
 
-PICKLE_LIGHT = {1: (3, 6, 5), 2: (4, 9, 7), 3: (5, 12, 10), 4: (7, 15, 12)}  # the assets' lightEmission
+PICKLE_LIGHT = {1: (2, 3, 3), 2: (2, 5, 4), 3: (3, 6, 5), 4: (4, 8, 6)}  # the assets' lightEmission
 
 
 def iso_floor(cells, px=96, light=1.0, glow=None, water=.30):
@@ -909,7 +909,7 @@ def ocean_floor(sets):
         glow = {c: PICKLE_LIGHT[int(m[1].split('_')[1][-1])] for c, (_, m) in cells.items()
                 if m and m[1].startswith('sea_pickle')}
         rows.append((tag, [iso_floor(cells, 72), iso_floor(cells, 72, .30, glow, .35), iso_floor(cells, 36)],
-                     'warm floor: pickles 1-4,\nsponges, seagrass | dark:\neach pickle at its own\nlight (1: 6 ... 4: 15) | 36 px'))
+                     'warm floor: pickles 1-4,\nsponges, seagrass | dark:\neach pickle at its own\nlight (1: 3 ... 4: 8) | 36 px'))
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('Sea floor mock-up (warm ocean, 3D): sea pickles 1-4, sponges, seagrass, seen through water', width)
     for r in rows: s.row(*r)
