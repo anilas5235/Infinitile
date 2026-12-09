@@ -839,12 +839,17 @@ namespace Engine.Scripts.WorldGen.Density{
             if (inWater){
                 if (current != cfg.WaterVoxel) return false;
             }
-            else if (cfg.VoxelClassOf(current) >= cls &&
-                     !(cls == FloraVoxelClass.Solid && current != 0 && (current == cfg.WaterVoxel || current == cfg.IceVoxel || IsCover(current, covers, coverCount))))
+            else if (cfg.VoxelClassOf(current) >= cls && !(cls == FloraVoxelClass.Solid && current != 0 && SolidReplaces(current, cfg, covers, coverCount)))
                 return false;
             vox[c * H + y] = voxel;
             if (y > stampTop[c]) stampTop[c] = (short)y;
             return true;
+        }
+
+        /// <summary>A solid plant voxel replaces water, sea ice, the snow on the sea ice and the rules' cover voxels.</summary>
+        private static bool SolidReplaces(ushort current, in WorldGenConfig cfg, ushort* covers, int coverCount){
+            return current == cfg.WaterVoxel || current == cfg.IceVoxel || current == cfg.SurfaceRules.IceSnowHalfBlock ||
+                   current == cfg.SurfaceRules.IceSnowFullBlock || IsCover(current, covers, coverCount);
         }
 
         private static bool IsCover(ushort id, ushort* covers, int count){
