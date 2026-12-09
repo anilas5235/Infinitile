@@ -265,6 +265,29 @@ float3 apply_horizon_fog(const float3 color, const float3 positionWS)
     return result;
 }
 
+// The camera inside a liquid, set by VoxelPostProcessHandler (all 0 = off, the default of an unset global):
+// x = 1 while the camera is in a liquid and the surface look is on, y = cosine of Snell's window's half-angle
+// against the boundary's outward normal (above 1 = no window, all mirror), z = half-width of the window's edge in
+// cosine, w = brightness of the mirror (its own factor times the fog's depth darkening at the camera).
+float4 _VoxelLiquidView;
+// The fog colour of the liquid the camera is in (linear, before the light).
+float4 _VoxelLiquidFogColor;
+
+// How much of a liquid boundary seen from inside is a mirror (total internal reflection), 0 to 1, from the cosine
+// between the view ray and the boundary's outward normal.
+float liquid_mirror_amount(const float cos_out)
+{
+    return _VoxelLiquidView.x * (1.0f - smoothstep(_VoxelLiquidView.y - _VoxelLiquidView.z,
+                                                   _VoxelLiquidView.y + _VoxelLiquidView.z, cos_out));
+}
+
+// The deep liquid as the mirror shows it: the fog colour, lit like the underwater fog at the camera's depth.
+float3 liquid_mirror_color()
+{
+    const float3 light = max(_VoxelSkyBrightness * _VoxelSkyTint.rgb, _VoxelAmbient);
+    return _VoxelLiquidFogColor.rgb * light * _VoxelLiquidView.w;
+}
+
 // Sun height (the y of the direction towards it) at which the face shade has turned fully to the sun.
 static const float SUN_SHADE_RISE = 0.2f;
 

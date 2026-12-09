@@ -316,8 +316,20 @@
                 const float4 ao_color = calc_ao_color(_AOColor, float4(albedo, 1.0f), _AOCurve, get_ao(IN.packed),
                                                       _AOIntensity, _AOPower, IN.uv);
                 const float3 light = calc_voxel_light(IN.packed, IN.uv, front ? IN.shade.x : IN.shade.y);
-                const float3 color = ao_color.rgb * light * calc_glow(get_glow(IN.packed));
+                float3 color = ao_color.rgb * light * calc_glow(get_glow(IN.packed));
                 float alpha = pattern.a * get_surface_alpha(IN.packed);
+
+                // --- Seen from inside the liquid: outside Snell's window the surface is a mirror of the deep
+                // liquid (total internal reflection), opaque and as dark as the fog, still carrying the pattern ---
+                if (!front && _VoxelLiquidView.x > 0.0f)
+                {
+                    const float3 view = normalize(IN.positionWS - GetCameraPositionWS());
+                    const float mirror = liquid_mirror_amount(dot(view, IN.normal));
+                    const float k = Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f);
+                    const float3 deep = liquid_mirror_color() * (1.0f + (k - 1.0f) * liquid.patternStrength * 0.5f);
+                    color = lerp(color, deep, mirror);
+                    alpha = lerp(alpha, 1.0f, mirror);
+                }
 
                 // --- Depth tint: seen from outside, the alpha rises with the scene depth behind the surface ---
                 if (front && liquid.depthFade > 0.0f)

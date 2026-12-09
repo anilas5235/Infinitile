@@ -1,4 +1,5 @@
 using System;
+using Engine.Scripts.Data;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
@@ -43,6 +44,21 @@ namespace Engine.Scripts.Render.Post{
 
         private VoxelRegistry _voxelRegistry;
 
+        private static readonly int LiquidViewId = Shader.PropertyToID("_VoxelLiquidView");
+        private static readonly int LiquidFogColorId = Shader.PropertyToID("_VoxelLiquidFogColor");
+
+        /// <summary>The surface seen from inside a liquid: Snell's window and the mirror around it.</summary>
+        public static bool SurfaceLook;
+
+        /// <summary>Cosine of Snell's window's half-angle (water 0.661, 48.6°); above 1 = no window, all mirror.</summary>
+        public static float WindowCos = 0.661f;
+
+        /// <summary>Half-width of the window's edge, in cosine.</summary>
+        public static float WindowEdge = 0.02f;
+
+        /// <summary>Brightness of the mirror against the fog colour.</summary>
+        public static float MirrorBrightness = 1f;
+
         private void FixedUpdate(){
             if (!target){
                 Debug.LogWarning("VoxelPostProcessHandler: Target camera is not assigned.");
@@ -68,8 +84,29 @@ namespace Engine.Scripts.Render.Post{
 
             if (_biomeFog) UpdateBiomeFogColor(camPos.x, camPos.z);
 
-            if (UnderwaterFogFeature.Enabled)
+            if (UnderwaterFogFeature.Enabled){
                 UnderwaterFogFeature.SurfaceHeight = FindSurface(_voxelRegistry, camPos, voxelId);
+                UnderwaterFogFeature.CameraSkyLight =
+                    VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light) ? VoxelLight.GetSky(light) / 15f : 0f;
+            }
+
+            UpdateLiquidView(position.y);
+        }
+
+        /// <summary>
+        ///     The globals the liquid surface and the clouds read for the view from inside a liquid: on only while the
+        ///     camera is in a liquid with fog.
+        /// </summary>
+        private static void UpdateLiquidView(float cameraY){
+            if (!UnderwaterFogFeature.Enabled || !SurfaceLook){
+                Shader.SetGlobalVector(LiquidViewId, Vector4.zero);
+                return;
+            }
+
+            float darken = Mathf.Exp(-UnderwaterFogFeature.DepthDarkening *
+                                     Mathf.Max(UnderwaterFogFeature.SurfaceHeight - cameraY, 0f));
+            Shader.SetGlobalVector(LiquidViewId, new Vector4(1f, WindowCos, WindowEdge, MirrorBrightness * darken));
+            Shader.SetGlobalColor(LiquidFogColorId, UnderwaterFogFeature.FogColor); // made linear like the fog material's colour
         }
 
         /// <summary>
@@ -161,6 +198,7 @@ namespace Engine.Scripts.Render.Post{
         private void OnDisable(){
             // The fog state is static and would outlive Play mode.
             UnderwaterFogFeature.Enabled = false;
+            Shader.SetGlobalVector(LiquidViewId, Vector4.zero);
             currentVoxelId = 0;
             _biomeFog = false;
         }
