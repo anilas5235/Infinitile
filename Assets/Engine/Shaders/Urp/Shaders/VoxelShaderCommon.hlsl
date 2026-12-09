@@ -236,25 +236,32 @@ float4 _VoxelFogParams;
 // Exponential rise of the edge fade: x = steepness k, y = 1 / (exp(k) - 1).
 float4 _VoxelFogCurve;
 
-// The sky colour in the view direction, as VoxelSky.shader draws it without the sun, so fully fogged
-// terrain disappears into the sky behind it.
+#include "VoxelSky.hlsl"
+
+// The sky colour in the view direction, as VoxelSky.shader draws it (gradient, glow, stars, sun and moon), so fully
+// fogged terrain disappears into the sky behind it. The clouds see the fog through VoxelClouds.shader.
 float3 horizon_fog_color(const float3 viewDirWS)
 {
-    const float t = pow(saturate(viewDirWS.y), _VoxelFogParams.w);
-    const float3 sky = lerp(_VoxelHorizonColor.rgb, _VoxelZenithColor.rgb, t);
-    return sky * max(_VoxelSkyBrightness * _VoxelSkyTint.rgb, _VoxelAmbient);
+    return sky_color(viewDirWS);
 }
 
-// Blends color into the horizon fog. Only the horizontal distance counts, measured as a square like the drawn
-// chunks (the larger of |x| and |z|), so height and the view's pitch never add fog. The fade rises exponentially
-// from 0 at its start to 1 at the edge of the drawn chunks.
+// Amount of horizon fog at a world position, 0 to 1. Only the horizontal distance counts, measured as a square like
+// the drawn chunks (the larger of |x| and |z|), so height and the view's pitch never add fog. The fade rises
+// exponentially from 0 at its start to 1 at the edge of the drawn chunks.
+float horizon_fog_amount(const float3 positionWS)
+{
+    const float2 d = abs(positionWS.xz - _WorldSpaceCameraPos.xz);
+    const float t = saturate((max(d.x, d.y) - _VoxelFogParams.x) * _VoxelFogParams.y);
+    return (exp(_VoxelFogCurve.x * t) - 1.0f) * _VoxelFogCurve.y * _VoxelFogParams.z;
+}
+
+// Blends color into the horizon fog. The sky colour is only worked out where there is fog.
 float3 apply_horizon_fog(const float3 color, const float3 positionWS)
 {
-    const float3 to_point = positionWS - _WorldSpaceCameraPos;
-    const float2 d = abs(to_point.xz);
-    const float t = saturate((max(d.x, d.y) - _VoxelFogParams.x) * _VoxelFogParams.y);
-    const float fog = (exp(_VoxelFogCurve.x * t) - 1.0f) * _VoxelFogCurve.y * _VoxelFogParams.z;
-    return lerp(color, horizon_fog_color(normalize(to_point)), fog);
+    const float fog = horizon_fog_amount(positionWS);
+    UNITY_BRANCH
+    if (fog <= 0.0f) return color;
+    return lerp(color, horizon_fog_color(normalize(positionWS - _WorldSpaceCameraPos)), fog);
 }
 
 // Sun height (the y of the direction towards it) at which the face shade has turned fully to the sun.

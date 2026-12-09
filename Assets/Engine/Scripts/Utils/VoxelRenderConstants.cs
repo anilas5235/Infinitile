@@ -147,6 +147,30 @@ namespace Engine.Scripts.Utils{
         public static readonly int SkyZenithColorNameID = Shader.PropertyToID("_ZenithColor");
         public static readonly int SkyGradientPowerNameID = Shader.PropertyToID("_GradientPower");
 
+        // Further keys of the sky material (VoxelSky.shader) that SkyPalette blends by the sun's height
+        public static readonly int SkyDuskHorizonColorNameID = Shader.PropertyToID("_DuskHorizonColor");
+        public static readonly int SkyDuskZenithColorNameID = Shader.PropertyToID("_DuskZenithColor");
+        public static readonly int SkyNightHorizonColorNameID = Shader.PropertyToID("_NightHorizonColor");
+        public static readonly int SkyNightZenithColorNameID = Shader.PropertyToID("_NightZenithColor");
+        public static readonly int SkyGlowColorNameID = Shader.PropertyToID("_GlowColor");
+        public static readonly int SkyGlowStrengthNameID = Shader.PropertyToID("_GlowStrength");
+        public static readonly int SkyStarDensityNameID = Shader.PropertyToID("_StarDensity");
+        public static readonly int SkySunSizeNameID = Shader.PropertyToID("_SunSize");
+        public static readonly int SkyMoonSizeNameID = Shader.PropertyToID("_MoonSize");
+        public static readonly int SkySunHaloNameID = Shader.PropertyToID("_SunHalo");
+        public static readonly int SkyMoonHaloNameID = Shader.PropertyToID("_MoonHalo");
+        public static readonly int SkyCloudDayColorNameID = Shader.PropertyToID("_CloudDayColor");
+        public static readonly int SkyCloudDuskColorNameID = Shader.PropertyToID("_CloudDuskColor");
+        public static readonly int SkyCloudNightColorNameID = Shader.PropertyToID("_CloudNightColor");
+
+        // Sky globals of VoxelSky.hlsl and VoxelClouds.shader, set per frame from the blended keys
+        public static readonly int VoxelSkyGlowColorNameID = Shader.PropertyToID("_VoxelSkyGlowColor");
+        public static readonly int VoxelSkyParamsNameID = Shader.PropertyToID("_VoxelSkyParams");
+        public static readonly int VoxelSkyBodiesNameID = Shader.PropertyToID("_VoxelSkyBodies");
+        public static readonly int VoxelSkyRotationNameID = Shader.PropertyToID("_VoxelSkyRotation");
+        public static readonly int VoxelCloudColorNameID = Shader.PropertyToID("_VoxelCloudColor");
+        public static readonly int VoxelCloudMapNameID = Shader.PropertyToID("_VoxelCloudMap");
+
         public static readonly int SolidPointsInNameID = Shader.PropertyToID("_SolidPointsIn");
         public static readonly int SolidPointsCopyOutNameID = Shader.PropertyToID("_SolidPointsCopyOut");
         public static readonly int SolidPagesNameID = Shader.PropertyToID("_SolidPages");
