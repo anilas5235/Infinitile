@@ -158,7 +158,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
-  <li><b>v1.3</b> · 2026-12-09 · PR #157 — the v1 spec is archived: WorldGenSpec citations point at the Engine spec (R8, PERF-13, Part E, §16, §18), the WorldGen v2 spec or the archive.</li>
+  <li><b>v1.3</b> · 2026-12-09 · PR #157 — the v1 spec is archived: WorldGenSpec citations point at the Engine spec (R8, PERF-13, Part E, §16, §18), the WorldGen v2 spec or the archive; DEC-660…662 (GAME-37) moved to the decision register, GAME-37 links them.</li>
   <li><b>v1.2</b> · 2026-12-09 · PR #153 — stale facts fixed: Unity 28f1 (header, GAME-15), the status rule (GAME-37 is done), M.1 snapshot note, §3.2 chunk and generator rows (H1 and v2 are shipped), GAME-34 no longer waits on the leaf fix, GAME-43 line and upgrade, §9 marks the done items; the private link to the persistence concept page removed (owner 2026-12-09); §3.7 dated note (the v1 Burst test is gone, more transcendental code in v2).</li>
   <li><b>v1.1</b> · 2026-12-09 · PR #150 — GAME-37 sky done (DEC-660…662).</li>
   <li>2026-11-29 · PR #100 — §3.2 settings row: video settings (DEC-370).</li>
@@ -925,7 +925,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dl class="f">
 <dt>What</dt><dd>A sky in the flat Kenney-style look, drawn without third-party art: day, dusk and night colour keys blended by the sun's height, with an orange glow on the sun's side; an 8 × 8 pixel sun and moon with a soft halo, the moon opposite the sun; pixel stars that fade in at dusk and turn with the sun and moon; blocky clouds 4 blocks thick at y 300 in 12-block cells, shaded like voxel faces and fading out from 600 to 1200 blocks. The skybox and the horizon fog share one sky colour, so fog meets the sky. Built in PR #149 (merged 3b2090b, 2026-12-09); details in <code>Assets/Engine/Docs/MeshAndRenderPipeline.md</code> version 1.16.</dd>
 <dt>Origin</dt><dd><q>open a session that builds a better fitting skybox for the game</q> — owner, 2026-12-09.</dd>
-<dt>Decisions</dt><dd><ul class="tight"><li><strong>DEC-660</strong> Sky picks (owner, 2026-12-09, from offline mock-ups): colours A (day/dusk/night keys and the sun-side glow), sun and moon A (8 × 8 pixel squares with a halo), clouds B (blocky, 4 blocks thick), stars A (pixel stars that turn with the sky). No biome tint of the sky.</li><li><strong>DEC-661</strong> In-game look (owner, 2026-12-09): a saturated sun core; the clouds as built (y 300, 4 thick, 12-block cells, about a third of the sky); the horizon fog stays off in the shipped settings.</li><li><strong>DEC-662</strong> Cloud pass cost, accepted by the owner 2026-12-09: 0.004 ms per 1920 × 1080 view looking up into the clouds and 0.022 ms per view at the horizon (+0.3 % / +1.4 % of the GPU frame; <code>SkyCostReport</code>, clouds on/off interleaved, 6 rounds × 40 frames, 4 views per frame, focused Editor, one Editor open, on 15265ec0). No per-frame CPU allocation.</li></ul></dd>
+<dt>Decisions</dt><dd>DEC-660 (sky picks), DEC-661 (in-game look), DEC-662 (cloud pass cost): <a href="Decisions.html#dec-660">Decisions.html</a>.</dd>
 <dt>Left open</dt><dd>No player-build measurement yet. The mobile renderer has no depth texture, so cameras there draw no clouds; not tried on that renderer.</dd>
 </dl>
 </div>
