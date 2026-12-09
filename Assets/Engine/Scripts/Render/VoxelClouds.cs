@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using static Engine.Scripts.Utils.VoxelRenderConstants;
 
 namespace Engine.Scripts.Render{
@@ -43,9 +44,12 @@ namespace Engine.Scripts.Render{
             _map = null;
         }
 
-        /// <summary>Queues the cloud pass for <paramref name="cam" />; it runs after the transparent voxels.</summary>
+        /// <summary>
+        ///     Queues the cloud pass for <paramref name="cam" />; it runs after the transparent voxels. A camera without
+        ///     the depth texture gets no clouds, since the pass could not tell terrain in front of a cloud.
+        /// </summary>
         public void Draw(Camera cam){
-            if (_map == null || _material == null) return;
+            if (_map == null || _material == null || !HasDepthTexture(cam)) return;
             float size = Mathf.Max(cam.farClipPlane, 1f) * 2f;
             var rp = new RenderParams(_material){
                 camera = cam,
@@ -55,6 +59,11 @@ namespace Engine.Scripts.Render{
                 receiveShadows = false
             };
             Graphics.RenderPrimitives(rp, MeshTopology.Triangles, 3);
+        }
+
+        private static bool HasDepthTexture(Camera cam){
+            if (cam.TryGetComponent(out UniversalAdditionalCameraData data)) return data.requiresDepthTexture;
+            return UniversalRenderPipeline.asset != null && UniversalRenderPipeline.asset.supportsCameraDepthTexture;
         }
 
         /// <summary>The cloud map: R8, point filtered, repeating, 255 where a cell is cloud.</summary>
