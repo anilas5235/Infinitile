@@ -1,6 +1,6 @@
 ---
 name: playtest-screenshots
-description: Load before you enter Play mode in this project's Editor from the shell to take in-game screenshots, run a world tour, build a shot sheet for the owner, or move the player or camera to a spot. It covers spectator mode (G), teleporting, the in-game console (`tp`, `locate`, `goto`), hiding the HUD, freezing daylight, `unity cmd capture game_view`, and finding biome spots. For new voxels and the in-game test wall, use `new-voxel`.
+description: Load before you enter Play mode in this project's Editor from the shell to take in-game screenshots, run a world tour, build a shot sheet for the owner, or move the player or camera to a spot. It covers spectator mode (G), teleporting, the in-game console (`tp`, `locate`, `goto`), hiding the HUD, freezing daylight, `unity cmd capture game_view`, and finding biome spots. For new voxels and the in-game test wall, use `new-voxel`; for template gardens and template review shots, `new-template`.
 ---
 
 # Play-tests and screenshots
