@@ -717,7 +717,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The deep ore variant by depth (§10.5): below the full deep slate for every host, below the deep-slate top for deep
+        ///     The deep ore variant by depth (§10.6): below the full deep slate for every host, below the deep-slate top for deep
         ///     rock, so tuff near the surface keeps the plain ore; without a deep slate layer, by the host class alone; host
         ///     mode Host and AnyRock never take it.
         /// </summary>
