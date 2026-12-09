@@ -124,7 +124,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 
 <main>
 <h1>Engine Spec</h1>
-<p class="sub">The engine-wide rules of Infinitile, written for a coding agent: the agent ground rules R1–R8, performance and the frame budget (Part E), GPU culling, lighting, rotated voxels and the improvement ideas for the engine. World generation is specified in the WorldGen v2 spec (<a href="WorldGenV2Spec.html">WorldGenV2Spec.html</a>); game features that are not scheduled yet are in <a href="GameSpec.html">GameSpec.html</a>.</p>
+<p class="sub">The engine-wide rules of Infinitile, written for a coding agent: the agent ground rules R1–R8, performance and the frame budget (Part E), GPU culling, lighting, rotated voxels and the improvement ideas for the engine. World generation is specified in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>); game features that are not scheduled yet are in <a href="GameSpec.html">GameSpec.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · Burst · Jobs · C#</span>
   <span class="chip">IDs: R1–R8, PERF-, CUL-, LGT-, ROT-, TST-</span>
@@ -145,7 +145,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <h3 id="versions">Version log</h3>
 <p class="small">One line per PR, newest first.</p>
 <ul class="vlog">
-  <li><b>v1.0</b> · 2026-12-09 · PR #151 — created from WorldGenSpec.html v1.26: §2, Part E (E1, E1.1, E2, E3), §11.7 (stub), §15.1, §15.4, §15.5, §16.2, §16.9, §16.11…16.24, §18. Rule R8 reworded after the owner's pick of 2026-12-09 (citations in code comments allowed). Fact fixes: R7 keeps the v2 pipeline map current (path <code>Assets/Engine/Docs/WorldGenerationPipeline.md</code>, doc replaced in PR #154); E1.1 note on Unity 28f1 timings; PERF-20 flight height y 245 (was 200); E2 marked built; LGT-05 for the 3D world; §11.7 superseded by the <code>unity-cli</code> skill; §15.5 closed by PR #55; §16.14 built in PR #123; ROT-04 note on voxel models.</li>
+  <li><b>v1.0</b> · 2026-12-09 · PR #151 — created from WorldGenSpec.html v1.26: §2, Part E (E1, E1.1, E2, E3), §11.7 (stub), §15.1, §15.4, §15.5, §16.2, §16.9, §16.11…16.24, §18. Rule R8 reworded after the owner's pick of 2026-12-09 (citations in code comments allowed). Fact fixes: R7 keeps the v2 pipeline map current (path <code>Assets/Engine/Docs/WorldGenerationPipeline.md</code>, doc replaced in PR #154); E1.1 note on Unity 28f1 timings; PERF-20 flight height y 245 (was 200); E2 marked built; LGT-05 for the 3D world; §11.7 superseded by the <code>unity-cli</code> skill; §15.5 closed by PR #55; §16.14 built in PR #123; ROT-04 note on voxel models. Links to the WorldGen v2 spec point into <code>Docs/WorldGenV2/</code> (split in PR #155).</li>
 </ul>
 
 <!-- ============================================================ -->
@@ -224,7 +224,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 </table>
 <p>0 frames over 16.67 ms in every judged phase of the four runs. Settled 0.00 s at every stop, near-focus coverage 1.000 and the draw window 0.994–0.999 in every flight, built after 0.63–0.67 s (draw 6) and 1.85–1.91 s (draw 12) in both builds. The draw-12 start-up (not judged) still has one frame of 18.5–21.6 ms in both builds (DEC-110); the budget cut a start-up turn in 2 frames instead of 26–35. <strong>Standing:</strong> 1.0.0 stood about 0.3 ms slower than <code>2defc99</code> (p95 1.03–1.15 ms at draw 6); PR #76 stands at 0.72–0.73 ms, so that gap is gone. Nothing streams while standing, so the gain is #73 (F3 panels hidden by default); at draw 12 it is only 0.06–0.10 ms, likely because standing there is bound by the GPU (not proven). <strong>Flights:</strong> p95 0.1–0.45 ms and p99 0.3–0.5 ms lower, and the budget cuts far fewer turns, which fits the smaller items of #75 and #76. Single frames of 9–12 ms show in both builds without a pattern between runs. <strong>Verdict PERF-13:</strong> met in every phase, p95 with at least 4.48 ms to spare.</p>
 
-<p><strong>Decisions (2026-11-14 … 2026-11-16 and later).</strong> The v1 spec kept the decisions of this section in a table here: DEC-100…107, DEC-110…124 and DEC-370 (video settings, 2026-11-29). Their full text stays in v1 §E1.1 (<a href="WorldGenSpec.html#sE1-1">WorldGenSpec.html</a>) until it moves to the decision register. DEC-120, DEC-121 and DEC-123 are terrain decisions; their full rows are in v1 §17.11. The table's pointer rows to DEC-125…160 were not moved: those decisions are in the WorldGen v2 spec §18.</p>
+<p><strong>Decisions (2026-11-14 … 2026-11-16 and later).</strong> The v1 spec kept the decisions of this section in a table here: DEC-100…107, DEC-110…124 and DEC-370 (video settings, 2026-11-29). Their full text stays in v1 §E1.1 (<a href="WorldGenSpec.html#sE1-1">WorldGenSpec.html</a>) until it moves to the decision register. DEC-120, DEC-121 and DEC-123 are terrain decisions; their full rows are in v1 §17.11. The table's pointer rows to DEC-125…160 were not moved: those decisions are in the decision register (<a href="Decisions.html">Decisions.html</a>), cited by the WorldGen v2 spec §18.</p>
 
 <h2 id="sE2">E2 · GPU culling (Phase C) <span class="was">was v1 §E2</span></h2>
 <p class="small"><b>Built</b> in Phase C: <code>GpuCuller</code>, <code>PageBounds</code> and <code>FrustumPlanes</code> (<code>Assets/Engine/Scripts/Render</code>) with the kernels in <code>PageCulling.compute</code>; the old <code>Culling.compute</code> is deleted (CUL-07). The implementation is described in <code>MeshAndRenderPipeline.md</code> ("Version 1.3 (GPU Page Culling)"). The next paragraph is the state before Phase C.</p>
@@ -352,7 +352,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 </ul>
 <!-- ============================================================ -->
 <h3 id="s16-14">16.14 Canyons <span class="was">was v1 §16.14</span></h3>
-<p class="small">Recorded 2026-10-26 (Phase K review, user request). <b>Built</b> in the v2 generator (PR #123, DEC-440…444; WorldGen v2 spec §10.9). The idea below is the v1 record.</p>
+<p class="small">Recorded 2026-10-26 (Phase K review, user request). <b>Built</b> in the v2 generator (PR #123, DEC-440…444; WorldGen v2 spec <a href="WorldGenV2/caves.html#s10-9">§10.9</a>). The idea below is the v1 record.</p>
 <ul class="tight">
 <li><b>Observation:</b> the caves (v1 §19) are rounded: halls from a 3D noise and worm tunnels from spheres. The world has no long, narrow, steep-walled cuts, neither open to the sky nor underground, so the surface and the caves lack a third kind of space with straight sightlines.</li>
 <li><b>Idea:</b> canyons as ridged 2D noise lines (the absolute value of a low-frequency noise below a small threshold gives thin, winding lines, as in ridge-noise rivers), each with a hashed depth and width profile along the line. Two kinds on the same mask: <em>surface canyons</em> cut the terrain from the surface down (the column keeps its height for Part III, the cut is a carving pass like the caves, so the floor shows strata and the walls are steep with a smoothstep profile across the line); <em>underground canyons</em> are tall, narrow fissures in the hall band, carved by the same line mask with a vertical extent of 20&ndash;40 blocks and a width of 2&ndash;6, so worms and halls that cross them connect. Both keep the water rule (CAV-05): no cut into water, and surface canyons end before the beach. A floor of gravel or sand and pools of water in surface canyons are later options.</li>
@@ -533,7 +533,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 
 <!-- ============================================================ -->
 <h2 id="decisions">Decisions of this spec</h2>
-<p>The owner's decisions behind the rules of this spec. This spec cites them; the full text (question, decision, consequence, the owner's words) stays in the v1 spec (<a href="WorldGenSpec.html">WorldGenSpec.html</a>) until it moves to the decision register <code>Docs/Decisions.html</code>. The WorldGen v2 spec §20.2 says for every DEC-1…124 whether it still stands in v2.</p>
+<p>The owner's decisions behind the rules of this spec. This spec cites them; the full text (question, decision, consequence, the owner's words) stays in the v1 spec (<a href="WorldGenSpec.html">WorldGenSpec.html</a>) until it moves to the decision register <code>Docs/Decisions.html</code>. The WorldGen v2 spec <a href="WorldGenV2/defaults-risks.html#s20-2">§20.2</a> says for every DEC-1…124 whether it still stands in v2.</p>
 <table>
 <tr><th>DECs</th><th>Topic</th><th>Cited in</th><th>Full text (v1)</th></tr>
 <tr><td>DEC-13…18</td><td>Culling (finish it, frustum now and Hi-Z later), chunk eviction, performance as a goal, order, lighting scope</td><td>E1, E2, E3</td><td>§14</td></tr>
