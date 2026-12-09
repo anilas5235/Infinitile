@@ -1196,7 +1196,7 @@ judges it in the game.
 - **Light** (`VoxelShaderCommon.hlsl`, `caustics_amount`, `calc_voxel_light`). The pattern multiplies the sky light
   part only: `sky light × (1 + pattern × weight × strength × fade)`. It so follows the sky light down into the
   water and with day and night, never lights a face that a torch lights alone, and `fade` takes it from full at
-  sky 15 to nothing at `causticsSkyCutoff` (default 4), so deep water, trenches and caves stay dark. It keys on the
+  sky 15 to nothing at `causticsSkyCutoff` (default 2), so deep water, trenches and caves stay dark. It keys on the
   sky light value, not a depth, so it works with any light loss per water voxel. `weight` is 1 on a floor, the side
   strength (default 0.4) on a wall or a plant's quad, 0 on a ceiling. The pattern is projected onto the horizontal
   plane along a slant (`CAUSTICS_SLANT`), so it runs on from a floor up the walls.
@@ -1204,7 +1204,7 @@ judges it in the game.
   gradients for the mip level are taken before the branch. The keyword `VOXEL_CAUSTICS` (`multi_compile` in the
   forward passes of `SolidVoxel` and `CutoutVoxel`) compiles it out when off.
 - **Settings** (`RendererSettings`, read every frame by `VoxelWorldRenderer` like the face shade): `caustics`,
-  `causticsStrength` 0.6, `causticsSideStrength` 0.4, `causticsSkyCutoff` 4, `causticsSteps` 2, `causticsSpeed` 1,
+  `causticsStrength` 1.2, `causticsSideStrength` 0.4, `causticsSkyCutoff` 2, `causticsSteps` 2, `causticsSpeed` 1,
   `causticsTexelsPerBlock` 0. Off or strength 0 disables the keyword.
 - **Tests.** `PointBuildTests.BuildPoints_CausticsUnderWater` (floor and wall under water, under a sea plant, not
   under lava, not in air, not the water's faces, sea plant quads yes, dry plant no, texture index kept);

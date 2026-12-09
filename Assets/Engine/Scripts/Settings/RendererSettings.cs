@@ -86,8 +86,8 @@ namespace Engine.Scripts.Settings{
         [Header("Caustics")]
         public bool caustics = true;
 
-        /// <summary>Extra sky light on the brightest lines of a floor at full sky light (0.6 = 60 % brighter).</summary>
-        [Range(0f, 2f)] public float causticsStrength = 0.6f;
+        /// <summary>Extra sky light on the brightest lines of a floor at full sky light (1.2 = 120 % brighter).</summary>
+        [Range(0f, 3f)] public float causticsStrength = 1.2f;
 
         /// <summary>A wall's or a sea plant's share of the floor's pattern; ceilings get none.</summary>
         [Range(0f, 1f)] public float causticsSideStrength = 0.4f;
@@ -96,7 +96,7 @@ namespace Engine.Scripts.Settings{
         ///     Sky light level at or below which the pattern is gone; above it fades in up to full sky light, on top
         ///     of the sky light's own fade, so deep water, trenches and caves stay dark.
         /// </summary>
-        [Range(0f, 14f)] public float causticsSkyCutoff = 4f;
+        [Range(0f, 14f)] public float causticsSkyCutoff = 2f;
 
         /// <summary>Flat brightness steps of the lines (2 = half and full, like the tiles' flat shapes); 0 is smooth.</summary>
         [Range(0, 4)] public int causticsSteps = 2;
