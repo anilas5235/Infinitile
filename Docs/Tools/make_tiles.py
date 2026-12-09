@@ -462,9 +462,12 @@ tiles['gravel'] = gravel()
 
 # Sand (owner pick S2 with small grains: the Kenney sand waves read as water): the waves at half strength, and the
 # red-sand squares at half size (2x2), half of them kept, as brightness steps x1.6 on the sand. Colour unchanged.
-def sand():
+def calm_grains(name, waves=.5, grains=1.6, keep=.5, seed=5, dark_to=None):
+    """The Kenney tile `name` with its waves at `waves` strength round the mean colour, and the red-sand squares at
+    half size (2x2), `keep` of them kept, as brightness steps x`grains`. With `dark_to`, the darker grains blend
+    toward that colour instead of darkening."""
     import numpy as np
-    s = np.asarray(load('sand').convert('RGB')).astype(float); m = s.reshape(-1, 3).mean(0); n = s.shape[0]
+    s = np.asarray(load(name).convert('RGB')).astype(float); m = s.reshape(-1, 3).mean(0); n = s.shape[0]
     r = np.asarray(load('redsand').convert('RGB')).astype(float).sum(2) / sum((187, 94, 68))
     half = np.asarray(Image.fromarray(((r - .9) * 1000).clip(0, 255).astype(np.uint8)).resize((n // 2, n // 2), Image.BOX))
     small = np.tile(half.astype(float) / 1000 + .9, (2, 2)); mark = np.abs(small - 1) > .004
@@ -479,13 +482,16 @@ def sand():
                         q = ((a + dx) % n, (b + dy) % n)
                         if mark[q[1], q[0]] and lab[q[1], q[0]] < 0: lab[q[1], q[0]] = k; st.append(q)
                 k += 1
-    rnd = random.Random(5); keep = np.array([rnd.random() < .5 for _ in range(k)] + [False])
-    small = np.where(keep[lab], small, 1.0)
-    out = (m + (s - m) * .5) * (1 + (small - 1) * 1.6)[..., None]
+    rnd = random.Random(seed); kp = np.array([rnd.random() < keep for _ in range(k)] + [False])
+    small = np.where(kp[lab], small, 1.0)
+    g = ((small - 1) * grains)[..., None]
+    out = (m + (s - m) * waves) * (1 + np.maximum(g, 0))
+    if dark_to is None: out = out * (1 + np.minimum(g, 0))
+    else: out = out + (np.array(dark_to, float) - out) * np.minimum(1, -np.minimum(g, 0) * 6)
     return Image.fromarray(out.clip(0, 255).round().astype(np.uint8)).convert('RGBA')
 
 
-tiles['sand'] = sand()
+tiles['sand'] = calm_grains('sand')
 
 
 # Sandstone and red sandstone (owner picks 2026-11-28): one material with its own top, as Minecraft's sandstone (a
@@ -1272,6 +1278,76 @@ def lichen():
                        LIG[i % 2]))
     return sprite(sh)
 tiles['lichen'] = lichen()
+
+
+# --- Ocean voxels (voxel session 2026-12-09; owner picks for the ocean biomes) --------------------------------------
+# Sea pickles (SP2 colours, PK2 texture) and the tube sponge (SG1) are box models (Docs/Tools/box_shapes.py): each
+# tile is the front view of the boxes, flat colours on the 16-texel grid like the torch. Sea pickles: olive-green
+# colonies with a light edge, two pores and a pale mint tip that glows, one tile per count (1 to 4). Tube sponge: three orange tubes with a few darker pores,
+# the cap square above each tube is its top face, a rim round the dark opening.
+import box_shapes
+
+
+def pickle_paint(body, tip):
+    """One body tone with a lighter left edge and two darker pores (like the tube sponge), the glowing tip row with a
+    lighter centre."""
+    (bh, bs_, bv), (th, ts, tv) = body, tip
+    def paint(b, i, j):
+        if j == b.h - 1: return hsv(th, ts * (.7 if i == 1 else 1), tv)                       # glowing tip
+        if i == 0 and j < b.h - 2: return hsv(bh, bs_ * .9, bv * 1.14)                       # light left edge
+        if i == 1 and j in (1, b.h - 3) and b.h > 4: return hsv(bh, bs_ * 1.05, bv * .74)    # pores
+        return hsv(bh, bs_, bv)
+    return paint
+
+
+for _n in range(1, 5):
+    tiles[f'sea_pickle{_n}'] = box_shapes.tile(box_shapes.LAYOUTS[f'SeaPickle{_n}'], pickle_paint((96, .55, .56), (150, .34, 1.0)))
+
+
+def tube_paint(h, s, v):
+    def paint(b, i, j):
+        w = b.w
+        if j >= b.h:  # cap square: rim round the dark opening
+            ci, cj = i, j - b.h
+            hole = (1 <= ci <= w - 2 and 1 <= cj <= w - 2) if w > 3 else (ci == 1 and cj == 1)
+            return hsv(h, s * 1.1, v * .34) if hole else hsv(h, s * .85, v * 1.14)
+        col = (.72, 1.0, 1.0, 1.18)[i] if w == 4 else (.72, 1.0, 1.18)[i]
+        pore = i in (1, 2) and 0 < j < b.h - 1 and (i * 5 + j * 3 + b.x0) % 7 == 0
+        return hsv(h, s, v * col * (.74 if pore else 1.0))
+    return paint
+
+
+tiles['tube_sponge'] = box_shapes.tile(box_shapes.LAYOUTS['TubeSponge'], tube_paint(22, .70, .86))
+
+# Snow (owner pick SN1, redrawn with the ice): the sand recipe on the Kenney snow, its darker grains a light ice blue.
+tiles['snow'] = calm_grains('snow', dark_to=hsv(200, .16, .92)[:3])
+
+# Sponge block (owner pick SG3): Kenney stone in orange-ochre with dark pores.
+_sp = recolour(load('stone'), ALL, 33, sat_abs=.66, val=1.24)
+tiles['sponge'] = speckle(_sp, 83, 12, [tone(_sp, .66), tone(_sp, .72)], 5, 7.5, (8, 8), True)
+
+# Ice, packed ice and blue ice: one texture, only the colour differs. The Kenney ice's streaks and squares at 60 % on
+# the block colour, plus the Kenney glass's soft white glints; no glass frame. The glints keep the same small
+# brightness step on every block (set on Ice, scaled by each block's distance to white), so they never pop on the
+# darker blues. Packed ice is a frosted blue between Ice and blue ice. Ice draws this tile instead of the Kenney ice.
+ICE_HSV = (195, .29, .99)
+
+
+def glint_ice(h, s, v, streak=.6, glint=1.0):
+    import numpy as np
+    lum = np.asarray(load('ice').convert('RGB')).astype(float).mean(2)
+    g = np.asarray(load('glass').convert('RGBA')).astype(float)
+    base = np.array(hsv(h, s, v)[:3], float)
+    k = (255 - np.mean(hsv(*ICE_HSV)[:3])) / (255 - base.mean())
+    a = np.where(g[..., 3] < 255, g[..., 3] / 255, 0.0)[..., None] * glint * k
+    out = base[None, None, :] * (1 + (lum / lum.mean() - 1) * streak)[..., None]
+    out = out + (255 - out) * a
+    return Image.fromarray(out.clip(0, 255).round().astype(np.uint8)).convert('RGBA')
+
+
+tiles['ice'] = glint_ice(*ICE_HSV)
+tiles['packed_ice'] = glint_ice(200, .36, .90)
+tiles['blue_ice'] = glint_ice(204, .55, .90)
 
 
 

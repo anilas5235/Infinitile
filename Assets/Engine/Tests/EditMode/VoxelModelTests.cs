@@ -167,6 +167,52 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The box models written by Docs/Tools/box_shapes.py (x0, z0, width, height, cap; in texels) bake to the
+        ///     quads its shape assets had: per box four sides that show the box's rectangle of the tile unmirrored from
+        ///     outside, and a top that shows the rectangle's top row (or the square above it for a cap).
+        /// </summary>
+        [TestCase("SeaPickle1", new[]{ 7, 6, 3, 6, 0 })]
+        [TestCase("SeaPickle2", new[]{ 4, 8, 3, 6, 0, 9, 4, 3, 4, 0 })]
+        [TestCase("SeaPickle3", new[]{ 2, 8, 3, 5, 0, 6, 3, 3, 7, 0, 11, 9, 3, 4, 0 })]
+        [TestCase("SeaPickle4", new[]{ 1, 3, 3, 6, 0, 5, 10, 3, 4, 0, 9, 4, 3, 7, 0, 12, 11, 3, 5, 0 })]
+        [TestCase("TubeSponge", new[]{ 2, 3, 4, 10, 1, 7, 9, 3, 6, 1, 11, 4, 3, 8, 1 })]
+        public void BoxModels_BakeToTheQuadsOfTheBoxShapes(string name, int[] boxes){
+            TextAsset model = Resources.Load<TextAsset>(ModelPath + name);
+            Assert.IsNotNull(model, name);
+            List<string> warnings = new();
+            List<BakedQuad> baked = VoxelModel.Parse(model.text, name).Bake(warnings);
+            Assert.IsEmpty(warnings, string.Join("\n", warnings));
+
+            List<QuadDef> old = new();
+            const float s = 1f / 16f;
+            for (int i = 0; i < boxes.Length; i += 5){
+                float x0 = boxes[i] * s, z0 = boxes[i + 1] * s, x1 = x0 + boxes[i + 2] * s, z1 = z0 + boxes[i + 2] * s;
+                float h = boxes[i + 3] * s, u0 = x0, u1 = x1;
+                float tv0 = boxes[i + 4] != 0 ? h : h - s, tv1 = boxes[i + 4] != 0 ? h + boxes[i + 2] * s : h;
+                old.Add(QuadDef.FromCorners(new float3(x0, 0, z1), new float3(x1, 0, z1), new float3(x0, h, z1),
+                    new float3(x1, h, z1), new float2(u1, 0), new float2(u0, 0), new float2(u1, h), new float2(u0, h)));
+                old.Add(QuadDef.FromCorners(new float3(x0, 0, z0), new float3(x0, h, z0), new float3(x1, 0, z0),
+                    new float3(x1, h, z0), new float2(u0, 0), new float2(u0, h), new float2(u1, 0), new float2(u1, h)));
+                old.Add(QuadDef.FromCorners(new float3(x0, 0, z0), new float3(x0, 0, z1), new float3(x0, h, z0),
+                    new float3(x0, h, z1), new float2(u1, 0), new float2(u0, 0), new float2(u1, h), new float2(u0, h)));
+                old.Add(QuadDef.FromCorners(new float3(x1, 0, z0), new float3(x1, h, z0), new float3(x1, 0, z1),
+                    new float3(x1, h, z1), new float2(u0, 0), new float2(u0, h), new float2(u1, 0), new float2(u1, h)));
+                old.Add(QuadDef.FromCorners(new float3(x0, h, z0), new float3(x0, h, z1), new float3(x1, h, z0),
+                    new float3(x1, h, z1), new float2(u0, tv0), new float2(u0, tv1), new float2(u1, tv0),
+                    new float2(u1, tv1)));
+            }
+
+            Assert.AreEqual(old.Count, baked.Count, "five quads per box");
+            List<BakedQuad> left = new(baked);
+            foreach (QuadDef o in old){
+                int match = left.FindIndex(b => b.Condition == QuadDrawCondition.Always && SameQuad(b.Quad, o, 1e-6f));
+                Assert.GreaterOrEqual(match, 0, $"{name}: no baked quad like the box quad at {o.position00}");
+                Assert.AreEqual(0u, left[match].Quad.flags, "a plain face has no flags");
+                left.RemoveAt(match);
+            }
+        }
+
         #endregion
 
         #region Parse

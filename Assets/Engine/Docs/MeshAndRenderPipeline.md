@@ -1283,16 +1283,19 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | `CrossTall` | as Cross, 2 blocks high, the tile stretched over both | GrassFTall, SeagrassTall |
 | `Fan` | four blades leaning out 21.4° about x and z | coral fans |
 | `WallFan` | two blades off the back wall at −22.5° and +10.4° about x | coral wall fans |
+| `SeaPickle1` … `SeaPickle4`, `TubeSponge` | 1 to 4 upright boxes, written by `Docs/Tools/box_shapes.py` (sides show the box's rectangle of the tile, the top its top row or the square above it) | sea pickles, tube sponge |
 
 ### Removed
 
 `VoxelShape`, `VoxelQuad`, `QuadDefinition` (with its custom inspector), the `Standard/Shapes` folder (9 shape and 32
-quad assets) and `Voxel.GetQuadsAndTextures`. `Voxel.model` replaces `Voxel.shape`; the voxel inspector shows the
+quad assets, plus the 5 box shapes and their 65 quad assets of the ocean voxels, moved when master was merged in on
+2026-12-09) and `Voxel.GetQuadsAndTextures`. `Docs/Tools/box_shapes.py` writes models now. `Voxel.model` replaces `Voxel.shape`; the voxel inspector shows the
 model and the texture slots.
 
 ### Tests
 
-- `VoxelModelTests`: the nine shipped models against the old quads; parse errors name the model and the bad key or
+- `VoxelModelTests`: the nine shipped models against the old quads, the five box models against the quads
+  `box_shapes.py` wrote; parse errors name the model and the bad key or
   value; cullface picks the draw condition and a mismatched one warns; zero-area faces and inner faces drop; UV
   rect, rotation and mirror land on the right corners; auto-UV on a box side; element rotation with and without
   rescale; the flags word and the model's AO default; the registry's four random-rotation sets with the cull ranges
@@ -1305,3 +1308,46 @@ model and the texture slots.
 - The recorded hashes of `BuildPoints_MatchesRecordedPoints` pass unchanged: the four partitions (world bottom, the
   surface with every voxel type, the world top) give bit-identical points, quad ids included, because the baked
   quads come in the order the shape assets listed them and equal quads were shared before as well.
+
+# Version 1.16 (Sky Over the Day, Pixel Sun and Moon, Stars, Blocky Clouds)
+
+## Description
+
+The sky was one blue gradient multiplied by the light tint, with a round sun disc: dawn and dusk turned it grey-brown
+and the night was a flat dark blue. The owner picked a new sky on 2026-12-09 from offline mock-ups and judged it in
+the game: colours of their own for day, dusk and night with a glow on the sun's side, an 8 × 8 pixel sun and moon with
+a soft halo, pixel stars, and blocky clouds four blocks thick. Everything is drawn in the shaders; no art from packs.
+
+- **Keys and blend** (`SkyPalette`). The sky material (`VoxelSky.mat`, shader `Engine/VoxelSky`) holds keys: horizon
+  and zenith colours for day, dusk and night, the glow colour and strength, the star density, the sun and moon sizes
+  and halos, and the cloud colours for day, dusk and night. Every frame `VoxelWorldRenderer.UpdateSkyGlobals` blends
+  them by the sun's height (the y of the direction towards the URP main light): day once the sun is 0.35 high, dusk at
+  the horizon, night 0.22 below it. The glow is strongest with the sun just under the horizon (−0.03) and gone 0.45
+  away; the stars fade in from 0.05 to −0.2. `VoxelLightingGlobals.SetSky` hands the result to the shaders as globals
+  in linear colour (`_VoxelHorizonColor`, `_VoxelZenithColor`, `_VoxelSkyGlowColor`, `_VoxelSkyParams`,
+  `_VoxelSkyBodies`, `_VoxelSkyRotation`, `_VoxelCloudColor`). Without a sun light the sky stays at day and shows no
+  bodies or stars; without a sky material it is plain white. The `DayNightCycle` needs no change: it turns the light.
+- **One sky function** (`VoxelSky.hlsl`, included by `VoxelShaderCommon.hlsl`). `sky_color(dir)` is the gradient with
+  the glow on the sun's side and low in the sky, the stars, the halos, the sun and the moon. The skybox draws it and
+  the horizon fog uses it, so fully fogged terrain shows exactly the sky behind it, sun and stars included. The sky is
+  no longer multiplied by the voxel light: the keys carry the night's darkness. The fog's sky colour is only worked out
+  where the fog is above 0 (a dynamic branch); the horizon fog itself stays off in the shipped settings (world tour 3).
+- **Sun, moon and stars** live in the sun light's own frame (`_VoxelSkyRotation`, the inverse of the light's
+  rotation): the sun at −z, the moon at +z, so all three turn together over the day and the squares keep their edges
+  along their path. The bodies are 8 × 8 texel squares (half-sizes 0.065 and 0.05 as tangents): the sun a yellow core
+  in an orange rim that warms with the glow, the moon pale grey-blue with a darker rim and six crater texels. The
+  stars are one square per chosen cell of a cube around the sky frame (160 cells per face edge, 4.5 % of cells), of
+  their own size, place and brightness from a hash, faded out near the horizon.
+- **Clouds** (`VoxelClouds`, shader `Engine/VoxelClouds`, material `VoxelClouds.mat`, `RendererSettings.cloudMaterial`
+  and `clouds`). A 256 × 256 R8 cloud map (one texel per cell, two octaves of value noise that wrap, cloud above 0.6,
+  about a third of the cells) is made once with the renderer's resources and set as the global `_VoxelCloudMap`. A
+  full-screen triangle per camera, queued after the transparent voxels (`Transparent+100`), finds each pixel's ray,
+  its span inside the layer (bottom at y 300, 4 blocks thick, cells 12 blocks, drifting 0.6 blocks per second along
+  +x) and walks the cells with a 2D DDA (at most 64). The face it hits is shaded like a voxel face (top 1, bottom 0.72,
+  x sides 0.9, z sides 0.82) in the cloud colour, with opacity 0.8 that fades out between 600 and 1200 horizontal
+  blocks. The scene depth hides a cloud behind terrain as far as that terrain is not fogged, so mountains stand in
+  front of clouds and fully fogged terrain shows the clouds behind it. The pass allocates nothing per frame.
+- **Tests.** EditMode `SkyTests`: the blend is day, dusk and night at their heights with no jump at the horizon, the
+  glow and the stars by the sun's height, `Evaluate` reads the material keys, no bodies or stars without a sun, the
+  cloud cells are deterministic, cover 10–45 % and tile across the map's edges, a size that cannot wrap is refused,
+  and the map is a point-filtered repeating R8 texture.

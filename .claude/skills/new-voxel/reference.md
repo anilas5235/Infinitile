@@ -21,6 +21,12 @@ The YAML stores the enums as numbers.
 | `lightEmission`, `glow`, `lightAttenuation` | emitters (torch 14,10,5; lava 15,9,3), opaque = 15 | category Light for blocks made to give light |
 | `biomeTint`, `biomeTintMask` | grass/plant tint (DEC-122) | tiles from `Docs/Tools/make_tint_tiles.py` |
 
+Box-model voxels (small upright boxes like the sea pickles and the tube sponge) get their shape from
+`Docs/Tools/box_shapes.py`: add a layout to `LAYOUTS` (square footprints, no two boxes sharing an x range), run
+`python Docs/Tools/box_shapes.py .` to write the JSON box model to `Standard/Models/` (`--check` verifies it), and draw the tile with
+`box_shapes.tile()`. The tile is the front view of the boxes and so also the flat inventory icon; `render()` gives a 3D
+preview for the sheets. Every quad is always drawn, so keep the box count low (20 quads for four boxes).
+
 `m_Script` must stay `{fileID: 11500000, guid: 7f45a94d2e634c16a6e55fc59e032951, type: 3}` (Voxel.cs). The package
 reference is `package: {fileID: 0}`; the importer sets it.
 

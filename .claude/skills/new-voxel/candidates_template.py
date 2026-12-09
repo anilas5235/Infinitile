@@ -17,6 +17,7 @@ src = open(os.path.join(ROOT, 'Docs/Tools/make_tiles.py'), encoding='utf-8').rea
 src = src.split('for name, im in tiles.items():')[0]  # helpers + every shipped tile, but no saving and no sheet
 _argv = sys.argv
 sys.argv = ['make_tiles.py', ROOT, _base]
+sys.path.insert(0, os.path.join(ROOT, 'Docs/Tools'))  # make_tiles.py imports flora_shapes, coral_shapes, box_shapes
 exec(compile(src, 'make_tiles.py', 'exec'))  # defines load, recolour, ALL, speckle, inner_shapes, tone, tiles, ...
 sys.argv = _argv
 C = {}
