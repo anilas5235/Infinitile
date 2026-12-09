@@ -100,6 +100,12 @@ namespace Engine.Scripts.Render{
         public bool FreezeCulling{ get => freezeCulling; set => freezeCulling = value; }
 
         /// <summary>
+        ///     Draws the cloud layer (when the settings have a cloud material); off skips the pass, for comparing its
+        ///     cost.
+        /// </summary>
+        public bool DrawClouds{ get; set; } = true;
+
+        /// <summary>
         ///     Reads back the visible page counts of the game camera every frame for <see cref="GetCullingStats" />.
         ///     Debug only: the read-backs cost GPU sync points.
         /// </summary>
@@ -447,7 +453,7 @@ namespace Engine.Scripts.Render{
             _solidBufferManager.Draw(cam, _culler, state, parameters);
             _transparentBufferManager.Draw(cam, _culler, state, parameters);
             _foliageBufferManager.Draw(cam, _culler, state, parameters);
-            _clouds?.Draw(cam);
+            if (DrawClouds) _clouds?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);
         }
