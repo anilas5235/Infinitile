@@ -34,7 +34,7 @@ All inputs are data; nothing about the world's look is hard-coded in the passes.
 
 | Input | Where | Read by |
 |---|---|---|
-| World settings: generator, blend, snow and ice, caves, aquifers, canyons, carver, ores, deep slate, veins, geodes, bedrock, strata, ponds, petrified logs, feature rows | `Assets/EngineSettings/WorldGenSettings.asset` (`WorldGenSettings`, `CaveSettings`, `StrataSettings`, `FeatureSettings` in `Scripts/WorldGen/Settings/`) | `WorldGenSettings.ToConfig` → `WorldGenConfigBuilder` → the Burst mirror `WorldGenConfig` |
+| World settings: generator, blend, snow and ice, caves, aquifers, canyons, carver, ores, deep slate, veins, geodes, bedrock, strata, ponds, petrified logs, feature rows | `Assets/EngineSettings/WorldGenSettings.asset` (`WorldGenSettings`, `CaveSettings`, `StrataSettings`, the feature rows `FeatureType` in `Scripts/WorldGen/Settings/`) | `WorldGenSettings.ToConfig` → `WorldGenConfigBuilder` → the Burst mirror `WorldGenConfig` |
 | Noise graph: every noise-derived value (climate, terrain shape, rivers, caves, aquifer, geology, rule noises) | `Assets/Engine/Resources/WorldGen/NoiseGraph.json` (`ShippedNoiseGraph`) | the graph compiler, then the generated code |
 | Biomes: parameter boxes, blocks, flora rules, colours | `Assets/EngineSettings/BiomeSet_Default.asset` → `Resources/VoxelDataPackages/Standard/Bioms/*.asset` (`Biome`) | `BiomeLayout`, `FloraConfigBuilder` |
 | Surface rule lists | `Assets/Engine/Resources/WorldGen/SurfaceRules.json` (`SurfaceRuleSet.Shipped`) | `SurfaceRuleCompiler` |
@@ -54,7 +54,8 @@ the v1 `Ores` list) stay in the asset until V7; the density generator ignores th
 2. **Pick the programs.** `GraphEvaluator.HasGeneratedCode` checks that the generated struct `ShippedNoiseGraphCode`
    was made from this exact graph (code hash and table sizes). If yes the job runs
    `DensityChunkJob<ShippedNoiseGraphCode>`, else `DensityChunkJob<InterpretedPrograms>` (the Burst interpreter:
-   the same bits, slower; spec [§3.7](../../../Docs/WorldGenV2/design.html#s3-7) measured +14 to +45 % against hand-written code). See "Noise graph".
+   the same bits, slower; spec [§3.7](../../../Docs/WorldGenV2/design.html#s3-7) measured +14 to +22 % on a terrain-plus-caves program
+   against hand-written code). See "Noise graph".
 3. **Validate the biome layout** (`BiomeLayoutValidator`, spec [§6.6](../../../Docs/WorldGenV2/design.html#s6-6)) and the blend's fit in the padding; errors throw.
 4. **Bind the feature rows and strata rules** to the graph (`FeatureList.Bind`, `Strata.Bind`); errors throw.
 5. **Compile the surface rules** for the layout's biomes (`SurfaceRuleCompiler.CompileShipped`, spec [§7](../../../Docs/WorldGenV2/design.html#s7)) and build
@@ -94,7 +95,7 @@ flowchart LR
 | 5 | **P2, biomes**: wetness test near sea level, box lookup per column with uniform 4 × 4 cells, dry-column rule; hard biome per column over the padded map | `BiomePasses.Biomes` | [§6](../../../Docs/WorldGenV2/design.html#s6) |
 | 6 | **P3, blend**: per-column outputs, then DistanceBlend at stride 2 with the 4 largest weights and the border noise; skipped when the padded map holds one biome | `DensityPasses.ColumnOutputs`, `BiomePasses.Blend` | [§12](../../../Docs/WorldGenV2/flora-tools.html#s12) |
 | 7 | **P5, fill and surface rules**: fluids and ice by the fluid rule, snow and the tree line, the rule lists top-down within the rule depth; then the caves are cut into the filled terrain (the cut after the rules) | `SurfacePass.Run` | [§7](../../../Docs/WorldGenV2/design.html#s7), [§8](../../../Docs/WorldGenV2/design.html#s8), [§9.1](../../../Docs/WorldGenV2/design.html#s9-1), [§10.16](../../../Docs/WorldGenV2/caves.html#s10-16) |
-| 8 | **P6, deep rock and ores**: obsidian, deep slate | `ChunkJob.PlaceObsidian`, `ChunkJob.PlaceDeepSlate` | [§10.5](../../../Docs/WorldGenV2/caves.html#s10-5), [§10.6](../../../Docs/WorldGenV2/caves.html#s10-6) |
+| 8 | **P6, deep rock and ores**: obsidian, deep slate | `ChunkJob.PlaceObsidian`, `ChunkJob.PlaceDeepSlate` | [§10.4](../../../Docs/WorldGenV2/caves.html#s10-4), [§10.6](../../../Docs/WorldGenV2/caves.html#s10-6) |
 | 9 | **P6b, strata** over the rock hosts; the ore-free skin is saved | `Strata.Run`, `Strata.SaveOreFree` | [§10.10](../../../Docs/WorldGenV2/caves.html#s10-10) |
 | 10 | **P6, veins and ores**: large veins, geodes, ore rules (each replaces only its host), then the ore-free skin is restored (DEC-367) | `ChunkJob.PlaceLargeVeins`, `PlaceGeodes`, `PlaceOres`, `Strata.RestoreOreFree` | [§10.6](../../../Docs/WorldGenV2/caves.html#s10-6) |
 | 11 | **P6c / P6d**: ponds and salt pans, petrified logs | `Ponds.Run`, `PetrifiedLogs.Run` | [§10.10](../../../Docs/WorldGenV2/caves.html#s10-10) |
@@ -102,8 +103,8 @@ flowchart LR
 | 13 | **P7, bottom layer** (bedrock at y 0–2) | `ChunkJob.ApplyBottomLayer` | [§10.7](../../../Docs/WorldGenV2/caves.html#s10-7) |
 | 14 | **P9, write**: the voxel runs (`ChunkJob.WriteToChunkData`), the hard biome and the surface-source biome per column ([§6.8](../../../Docs/WorldGenV2/design.html#s6-8); the tint follows the material border, DEC-194) | `DensityChunkJob.Execute`, `DensityChunk.WriteBiomes` | [§2.2](../../../Docs/WorldGenV2/design.html#s2-2), [§6.8](../../../Docs/WorldGenV2/design.html#s6-8) |
 
-Steps 8–10 need caves on (the benchmark's `GameCaves.None` turns them off with the caves); the strata, ponds and
-petrified logs need only a biome layout. `Run` returns `airFrom`, the layer from which the whole chunk is air
+Steps 8, 10 and 13 need caves on (the benchmark's `GameCaves.None` turns them off with the caves); the strata (9)
+need the layout and the geology outputs; ponds and petrified logs need only the layout. `Run` returns `airFrom`, the layer from which the whole chunk is air
 (DEC-232), raised over the flora; `WriteToChunkData` writes the layers above it as air runs without reading them.
 
 `DensityProbeJob` runs the same `Run` up to a chosen pass (`DensityChunk.PassP1` … `PassFill`) and copies out the
@@ -183,7 +184,7 @@ no separate river pass; `RiverReport` and `RiverTests` check them.
 it) and `FloraCarve` (whether a neighbour chunk's caves carve a voxel). Every column of the chunk and of the ring
 (16 around it) rolls its biome's flora rules; a multi-block plant rooted in the ring is placed only where its owner
 chunk would place it, so plants cross chunk borders without seams ([§11.2](../../../Docs/WorldGenV2/flora-tools.html#s11-2)). Plants are placed last, on the final
-ground. The rules come from the biome assets (`FloraRules`, `FloraConfigBuilder`); a rule with a `TemplateSet`
+ground. The rules come from the biome assets (`FloraRule`, `FloraConfigBuilder`); a rule with a `TemplateSet`
 places JSON template plants (`PlantTemplate`, `PlantTemplateLibrary`, Burst form `TemplateShape`): at most
 17 × 17 columns (8 from the anchor) and 40 high, 8 orientations, palette swaps per rule ([§11.5](../../../Docs/WorldGenV2/flora-tools.html#s11-5)). The recipe for
 new templates is the project skill `new-template`. The v1 parametric trees (`TreeShape`, species) are not used by
@@ -191,7 +192,8 @@ the density generator.
 
 ## Memory and lifetimes
 
-- Per chunk: `DensityChunkBuffers.Allocate(…, Allocator.Temp)` once, disposed at the end of `Execute`; the voxel and
+- Per chunk: `DensityChunkBuffers.Allocate(…, Allocator.Temp)` once in `DensityChunk.Generate`, disposed there after
+  `Run`; the voxel and
   biome arrays of the job are `Allocator.Temp` too. Nothing is allocated per column or cell (W2-ARC-03).
 - `FloraRing` uses `Allocator.Persistent` and is disposed in the same call.
 - Never allocate `Allocator.Domain` inside a job (DEC-103; see `ChunkPipeline.md`, "Lifetime rules").

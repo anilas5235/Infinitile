@@ -121,13 +121,13 @@ The world generator. The shipped one is the v2 density generator (`WorldGenSetti
   validator, `BiomeMask`, `BiomeLocator`
 - `WorldGen/Geology` — provinces and faults (`GeologyPass`, `GeologyLayer`), `FeatureList`, `Strata`, `Ponds`,
   `PetrifiedLogs`
-- `WorldGen/Flora` — flora rules (`FloraRules`, `FloraConfigBuilder`) and template plants (`PlantTemplate`,
+- `WorldGen/Flora` — flora rules (`FloraRule`, `FloraConfigBuilder`) and template plants (`PlantTemplate`,
   `PlantTemplateLibrary`, `TemplateShape`; the JSON files are in
   `Resources/VoxelDataPackages/<package>/Templates/<Kind>/`)
 - `WorldGen/Caves` — the carver shapes the density passes replay (`CanyonPath`, `CaveCarver`, `SeaCavePath`),
   `CaveConfig`, and the v1 caves
 - `WorldGen/Noise`, `WorldGen/Blending` — seeded simplex, noise profiles and warp fields; the DistanceBlend kernel
-- `WorldGen/Settings` — `WorldGenSettings` (with `CaveSettings`, `StrataSettings`, `FeatureSettings`), `BiomeSet`,
+- `WorldGen/Settings` — `WorldGenSettings` (with `CaveSettings`, `StrataSettings`, the feature rows `FeatureType`), `BiomeSet`,
   the Burst mirror `WorldGenConfig`, canonical JSON
 - v1 height-field generator, compiled until the switch phase V7 deletes it (DEC-137): `Jobs/Chunk/ChunkJob.cs`,
   `WorldGen/Core` (`WorldSampler`), `WorldGen/Classify`, `WorldGen/Height`, `TreeShape`, `TerrainSplineSet`. It runs
