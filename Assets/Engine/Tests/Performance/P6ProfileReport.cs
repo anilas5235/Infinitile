@@ -21,7 +21,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.Performance{
     /// <summary>
-    ///     Report tests for P6 of the density chunk job (§10.5: obsidian, deep slate, large veins, geodes, ores and rock
+    ///     Report tests for P6 of the density chunk job (§10.6: obsidian, deep slate, large veins, geodes, ores and rock
     ///     deposits) on the game config: <see cref="P6Split_Report" /> times every sub-pass and every ore rule alone on
     ///     the voxels it sees in the job; <see cref="P6VoxelHash_Report" /> prints a hash of the generated voxels over a
     ///     fixed chunk set, so a look-neutral change of P6 shows the same hash before and after.
