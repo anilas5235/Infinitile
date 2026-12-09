@@ -274,6 +274,7 @@ namespace Engine.Scripts.Render{
             Light sun = RenderSettings.sun;
             VoxelLightingGlobals.SetSunDirection(sun ? -sun.transform.forward : Vector3.zero);
             VoxelLightingGlobals.SetFaceShadeStrength(rSettings.faceShadeStrength);
+            VoxelCaustics.Apply(rSettings);
         }
 
         /// <summary>
@@ -330,6 +331,7 @@ namespace Engine.Scripts.Render{
             base.OnDestroy();
             _isDestroyed = true;
             ReleaseResources();
+            VoxelCaustics.Release();
         }
 
         /// <summary>

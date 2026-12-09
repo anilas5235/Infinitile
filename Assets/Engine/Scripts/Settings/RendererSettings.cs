@@ -79,6 +79,35 @@ namespace Engine.Scripts.Settings{
         public const float DefaultFaceShadeStrength = 0.65f;
 
         /// <summary>
+        ///     The light pattern of the surface waves on faces under water (Render.VoxelCaustics): floors, walls and
+        ///     sea plants in shallow water. Off disables the shader keyword, so the shaders skip it. All caustics values
+        ///     are read every frame, so they can be tuned in Play mode.
+        /// </summary>
+        [Header("Caustics")]
+        public bool caustics = true;
+
+        /// <summary>Extra sky light on the brightest lines of a floor at full sky light (0.6 = 60 % brighter).</summary>
+        [Range(0f, 2f)] public float causticsStrength = 0.6f;
+
+        /// <summary>A wall's or a sea plant's share of the floor's pattern; ceilings get none.</summary>
+        [Range(0f, 1f)] public float causticsSideStrength = 0.4f;
+
+        /// <summary>
+        ///     Sky light level at or below which the pattern is gone; above it fades in up to full sky light, on top
+        ///     of the sky light's own fade, so deep water, trenches and caves stay dark.
+        /// </summary>
+        [Range(0f, 14f)] public float causticsSkyCutoff = 4f;
+
+        /// <summary>Flat brightness steps of the lines (2 = half and full, like the tiles' flat shapes); 0 is smooth.</summary>
+        [Range(0, 4)] public int causticsSteps = 2;
+
+        /// <summary>How fast the pattern drifts (1 = about a third of a block per second).</summary>
+        [Range(0f, 3f)] public float causticsSpeed = 1f;
+
+        /// <summary>Texels per block the pattern snaps to, one brightness per texel (16 = chunky pixels); 0 is none.</summary>
+        [Range(0, 64)] public int causticsTexelsPerBlock;
+
+        /// <summary>
         ///     How the voxel shaders look up the voxel textures and the tint masks (VoxelRegistry.SetTextureFilter),
         ///     applied when the world loads. Sharp texels keep the crisp Kenney texels but blend their edges over one
         ///     screen pixel, and trilinear plus anisotropic filtering stops the shimmer on ground seen at a grazing
