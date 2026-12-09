@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine Spec</title>
+<meta name="description" content="Engine-wide rules of Infinitile: agent ground rules R1–R8, performance and frame budget, GPU culling, lighting, rotated voxels and the open engine ideas. Taken over from the v1 world generation spec.">
+<style>
+:root{
+  --bg:#fbfaf7; --surface:#ffffff; --surface-2:#f2f0ea; --text:#1d1f22; --muted:#5d636b;
+  --border:#dedad0; --accent:#2f6f5e; --accent-soft:#e3efe9; --warn:#9a5b00; --warn-soft:#fbf0dc;
+  --bad:#a33a2b; --bad-soft:#f8e4e0; --code-bg:#f4f2ec; --must:#2f6f5e; --should:#3d5a8a; --may:#6b6b6b;
+  --tf:#2f6f5e; --bf:#8a4f2f;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171a; --surface:#1c1f23; --surface-2:#23272c; --text:#e6e4df; --muted:#a0a6ad;
+    --border:#33383f; --accent:#7cc4ad; --accent-soft:#1f3530; --warn:#e3b05c; --warn-soft:#3a2f1c;
+    --bad:#ec8a7a; --bad-soft:#3b2220; --code-bg:#22262b; --must:#7cc4ad; --should:#9db7e8; --may:#a0a6ad;
+    --tf:#7cc4ad; --bf:#e2a27e;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15171a; --surface:#1c1f23; --surface-2:#23272c; --text:#e6e4df; --muted:#a0a6ad;
+  --border:#33383f; --accent:#7cc4ad; --accent-soft:#1f3530; --warn:#e3b05c; --warn-soft:#3a2f1c;
+  --bad:#ec8a7a; --bad-soft:#3b2220; --code-bg:#22262b; --must:#7cc4ad; --should:#9db7e8; --may:#a0a6ad;
+  --tf:#7cc4ad; --bf:#e2a27e;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 "Inter","Segoe UI",system-ui,-apple-system,sans-serif}
+.layout{display:grid;grid-template-columns:270px minmax(0,1fr);max-width:1320px;margin:0 auto}
+nav.toc{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:28px 18px 40px 22px;border-right:1px solid var(--border);font-size:14px}
+nav.toc .brand{font-weight:700;font-size:15px;margin-bottom:4px}
+nav.toc .ver{color:var(--muted);font-size:12.5px;margin-bottom:18px}
+nav.toc ol{list-style:none;padding:0;margin:0}
+nav.toc li{margin:2px 0}
+nav.toc a{color:var(--muted);text-decoration:none;display:block;padding:3px 8px;border-radius:6px}
+nav.toc a:hover{background:var(--surface-2);color:var(--text)}
+main{padding:36px 48px 120px;min-width:0}
+h1{font-size:30px;line-height:1.25;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:23px;margin:56px 0 12px;padding-top:12px;border-top:1px solid var(--border);letter-spacing:-.005em}
+h3{font-size:18px;margin:32px 0 8px}
+h4{font-size:15.5px;margin:22px 0 6px}
+p,li{max-width:78ch}
+a{color:var(--accent)}
+.sub{color:var(--muted);margin:0 0 18px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 26px}
+.chip{font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);color:var(--muted)}
+code,pre,kbd{font-family:"JetBrains Mono","Cascadia Code",Consolas,ui-monospace,monospace;font-size:13.5px}
+code{background:var(--code-bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:14px 16px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0}
+pre.math{border-left:3px solid var(--accent)}
+table{border-collapse:collapse;width:100%;margin:12px 0 18px;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--border);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--surface-2);font-weight:600}
+td code{white-space:nowrap}
+.box{border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin:16px 0;background:var(--surface)}
+.box.note{border-left:4px solid var(--accent);background:var(--accent-soft)}
+.box.warn{border-left:4px solid var(--warn);background:var(--warn-soft)}
+.box.bad{border-left:4px solid var(--bad);background:var(--bad-soft)}
+.box > :first-child{margin-top:0}.box > :last-child{margin-bottom:0}
+.req{border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin:10px 0;background:var(--surface)}
+.req .id{font-family:"JetBrains Mono",Consolas,monospace;font-weight:700;font-size:13px;margin-right:8px}
+.kw{font-size:11.5px;font-weight:700;letter-spacing:.04em;padding:1px 7px;border-radius:4px;border:1px solid currentColor;margin-right:8px}
+.kw.must{color:var(--must)}.kw.should{color:var(--should)}.kw.may{color:var(--may)}
+.req p{margin:4px 0}
+.tf{color:var(--tf);font-weight:600}.bf{color:var(--bf);font-weight:600}
+.diagram{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;margin:16px 0;overflow-x:auto}
+.diagram svg{display:block;min-width:820px;width:100%;height:auto}
+.diagram .bx{fill:var(--surface-2);stroke:var(--border)}
+.diagram .bx.tfb{stroke:var(--tf)}.diagram .bx.bfb{stroke:var(--bf)}
+.diagram text{fill:var(--text);font:13px "Inter","Segoe UI",system-ui,sans-serif}
+.diagram text.lane{font-weight:700;font-size:14px}
+.diagram text.lane.t{fill:var(--tf)}.diagram text.lane.b{fill:var(--bf)}
+.diagram text.small{fill:var(--muted);font-size:11.5px}
+.diagram .ar{stroke:var(--muted);stroke-width:1.5;fill:none;marker-end:url(#arrow)}
+.diagram marker path{fill:var(--muted)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cols > .box{margin:0}
+ul.tight li{margin:2px 0}
+.phase{border:1px solid var(--border);border-radius:10px;padding:12px 18px;margin:14px 0;background:var(--surface)}
+.phase h4{margin-top:4px}
+.small{font-size:13.5px;color:var(--muted)}
+.part{margin:64px 0 0;padding:14px 18px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:20px;font-weight:700}
+.part span{display:inline-block;margin-right:10px;padding:2px 10px;border-radius:999px;background:var(--accent);color:var(--bg);font-size:13px;vertical-align:middle}
+.part + h2{border-top:none;margin-top:24px}
+nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text)}
+@media (max-width: 960px){
+  .layout{grid-template-columns:1fr}
+  nav.toc{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border);padding:18px 16px}
+  main{padding:24px 16px 80px}
+  .cols{grid-template-columns:1fr}
+}
+.was{font-size:12px;font-weight:500;color:var(--muted);margin-left:8px;white-space:nowrap}
+.vlog{font-size:14px}
+.vlog li{margin:2px 0}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <div class="brand">Engine Spec</div>
+  <div class="ver">v1.0 · 2026-12-09</div>
+  <ol>
+    <li><a href="#s0">0 · How to use this spec</a></li>
+    <li><a href="#versions">Version log</a></li>
+    <li class="toc-part">Rules</li>
+    <li><a href="#s2">2 · Agent ground rules</a></li>
+    <li class="toc-part">Part E · Engine</li>
+    <li><a href="#sE1">E1 · Performance</a></li>
+    <li><a href="#sE1-1">E1.1 · Scheduler &amp; frame budget</a></li>
+    <li><a href="#sE2">E2 · GPU culling</a></li>
+    <li><a href="#sE3">E3 · Lighting</a></li>
+    <li class="toc-part">Records and ideas</li>
+    <li><a href="#s11-7">11.7 · Unity CLI (superseded)</a></li>
+    <li><a href="#s15">15 · Engine cleanup</a></li>
+    <li><a href="#s16">16 · Improvement ideas</a></li>
+    <li><a href="#s18">18 · Rotated voxels</a></li>
+    <li><a href="#decisions">Decisions of this spec</a></li>
+  </ol>
+</nav>
+
+<main>
+<h1>Engine Spec</h1>
+<p class="sub">The engine-wide rules of Infinitile, written for a coding agent: the agent ground rules R1–R8, performance and the frame budget (Part E), GPU culling, lighting, rotated voxels and the improvement ideas for the engine. World generation is specified in the WorldGen v2 spec (<a href="WorldGenV2Spec.html">WorldGenV2Spec.html</a>); game features that are not scheduled yet are in <a href="GameSpec.html">GameSpec.html</a>.</p>
+<div class="meta">
+  <span class="chip">Unity 6000.3.28f1 · Burst · Jobs · C#</span>
+  <span class="chip">IDs: R1–R8, PERF-, CUL-, LGT-, ROT-, TST-</span>
+  <span class="chip">Taken over from WorldGenSpec.html v1.26 on 2026-12-09</span>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s0">0 · How to use this spec</h2>
+<ul>
+  <li><strong>Origin.</strong> This spec holds the parts of the old world generation spec v1 (<a href="WorldGenSpec.html">WorldGenSpec.html</a>, v1.26) that still apply: the ground rules (§2), Part E (E1 performance, E2 GPU culling, E3 lighting), the engine cleanup record (§15.1, §15.4, §15.5), the engine ideas of §16 and rotated voxels (§18). The text was moved unchanged except for the fact fixes listed in the version log. The rest of v1 is the record of the v1 generator.</li>
+  <li><strong>Section numbers.</strong> Sections keep their v1 numbers, so old citations such as "§16.16" or "§E1.1" still find their text. Every moved heading says which v1 section it was (<span class="was" style="margin-left:0">was v1 §…</span>). Numbers that did not move (for example §16.1 or §17) have no section here; a citation of them means the v1 spec. Code comments name this spec as "Engine spec §n".</li>
+  <li><strong>Requirement IDs</strong> are stable and unchanged: <code>R1</code>–<code>R8</code>, <code>PERF-</code>, <code>CUL-</code>, <code>LGT-</code>, <code>ROT-</code>, <code>TST-</code>. IDs that are cited here but not defined here (<code>GEN-</code>, <code>VEG-</code>, <code>CAV-</code>, <code>INT-</code>, <code>TST-E21</code>, <code>F-</code> review findings) are defined in the v1 spec.</li>
+  <li><strong>Requirement keywords:</strong> <span class="kw must">MUST</span> is mandatory; <span class="kw should">SHOULD</span> is strongly recommended (deviate only with a stated reason in the commit/PR); <span class="kw may">MAY</span> is optional.</li>
+  <li><strong>Decisions</strong> (DEC-n) are the owner's and binding. This spec only cites them; their full text stays in the v1 spec until it moves to the decision register (<code>Docs/Decisions.html</code>). See <a href="#decisions">Decisions of this spec</a>. If the agent hits a new design question, it asks the owner instead of choosing silently.</li>
+  <li><strong>As built.</strong> The main text states the current engine. A change to a rule gets a dated note at the rule and a line in the version log.</li>
+</ul>
+
+<h3 id="versions">Version log</h3>
+<p class="small">One line per PR, newest first.</p>
+<ul class="vlog">
+  <li><b>v1.0</b> · 2026-12-09 · PR __PR__ — created from WorldGenSpec.html v1.26: §2, Part E (E1, E1.1, E2, E3), §11.7 (stub), §15.1, §15.4, §15.5, §16.2, §16.9, §16.11…16.24, §18. Rule R8 reworded after the owner's pick of 2026-12-09 (citations in code comments allowed). Fact fixes: R7 names the right path (<code>Assets/Engine/Docs/WorldGenerationPipeline.md</code>); E1.1 note on Unity 28f1 timings; PERF-20 flight height y 245 (was 200); E2 marked built; LGT-05 for the 3D world; §11.7 superseded by the <code>unity-cli</code> skill; §15.5 closed by PR #55; §16.14 built in PR #123; ROT-04 note on voxel models.</li>
+</ul>
+
+<!-- ============================================================ -->
+<div class="part" id="partR"><span>Rules</span> Agent ground rules</div>
+
+<h2 id="s2">2 · Agent ground rules <span class="was">was v1 §2</span></h2>
+<div class="req"><span class="id">R1</span><span class="kw must">MUST</span>Follow <code>Assets/Engine/Docs/SystemOverview.md</code>: keep responsibilities in their layers, hook into existing events, make minimal changes, check disposal of every native container you create.</div>
+<div class="req"><span class="id">R2</span><span class="kw must">MUST</span>Keep all per-column generation code Burst-compatible: no managed types, no virtual dispatch, no allocations inside hot loops. Select architecture and method with <code>enum</code> switches, not interfaces.</div>
+<div class="req"><span class="id">R3</span><span class="kw must">MUST</span>Every generated per-column quantity is a <strong>pure function</strong> of <code>(worldX, worldZ, seed, config)</code> (§5.1). Never derive randomness or neighbourhoods from the chunk origin or chunk-local indices.</div>
+<div class="req"><span class="id">R4</span><span class="kw must">MUST</span>World generation must not contain research code: no exporters, metric code, experiment plans or file output for analysis. It offers a clean public sampling API (GEN-17); everything research-related is built on top of it in Part III.</div>
+<div class="req"><span class="id">R5</span><span class="kw must">MUST NOT</span>silently tune design parameters (spline points, biome positions, biome height parameters, flora rules). Provide tooling, previews and calibration suggestions; the user sets the values.</div>
+<div class="req"><span class="id">R6</span><span class="kw should">SHOULD</span>Where code follows a known source, say so in a short comment (e.g. <code>// PV formula after Minecraft Wiki, "World generation"</code>). Where something is an own extension (e.g. the jaggedness spline), say that too. Never invent sources.</div>
+<div class="req"><span class="id">R7</span><span class="kw should">SHOULD</span>Update <code>Assets/Engine/Docs/WorldGenerationPipeline.md</code> at the end of each phase in the existing style (mermaid flowchart + description), and fix doc paths that no longer match (§3.3).</div>
+<div class="req"><span class="id">R8</span><span class="kw must">MUST NOT</span>put project history into code or anything the Unity Editor shows: no dates, phase names, owner quotes, review IDs or project history (such as "legacy … removed") in comments, tooltips, headers, labels, HelpBoxes, log, warning, exception or assert messages, <code>#region</code> names, shader comments or asset notes, and no requirement IDs in any of them. Text the Editor shows (tooltips, headers, labels, HelpBoxes, messages, asset notes) carries no spec references at all. <b>Allowed in code comments:</b> a short citation of a decision, an agent default or a spec section (<code>DEC-n</code>, <code>AD-n</code>, <code>§n</code>) as a pointer to the why, without dates, quotes or history; a § citation into a spec other than the WorldGen v2 spec names that spec (for example "Engine spec §16.16"). Comments state purpose, units, invariants and the non-obvious why. Everything else about the spec belongs in commit messages, PR descriptions and the specs (rule established by the 2026-10-21 cleanup, §15).</div>
+<p class="small"><b>Changed 2026-12-09</b> (the owner's pick in the docs cleanup): short DEC, AD and § citations in code comments are allowed. Before, R8 also kept every § section and decision ID out of comments. The pick did not cover requirement IDs (such as <code>PERF-17</code> or <code>W2-BIO-03</code>), so they stay out of code under this text.</p>
+
+<!-- ============================================================ -->
+<div class="part" id="partE"><span>Part E</span> Engine</div>
+
+<h2 id="sE1">E1 · Performance <span class="was">was v1 §E1</span></h2>
+<p>High performance is a goal for the whole engine (DEC-15). Every phase measures before and after.</p>
+<div class="req"><span class="id">PERF-01</span><span class="kw must">MUST</span>Every pipeline stage has a <code>ProfilerMarker</code> (<code>Unity.Profiling</code>): data generation, light, mesh build, collider build/bake, GPU upload, point build, culling, draw submission. Names start with <code>Voxel.</code> so they are easy to filter in the Profiler.</div>
+<div class="req"><span class="id">PERF-02</span><span class="kw must">MUST</span>Add <code>com.unity.test-framework.performance</code> and a performance test assembly (<code>Engine.Tests.Performance</code>). Benchmarks, each with warm-up and ≥ 20 measurements: chunk generation per architecture × method (ms per chunk, single worker via <code>Run()</code>); light job per chunk (natural terrain and worst case); collider mesh per partition; <code>UnsafeIntervalList.Set</code> (10⁴ random edits); page allocation; CPU frustum test reference. Record a baseline in Phase S (after S1) and store results under <code>Assets/Engine/Tests/Performance/Baselines/</code>.</div>
+<div class="req"><span class="id">PERF-03</span><span class="kw must">MUST</span>No phase may make an existing benchmark more than 10 % slower without an explanation the user accepts. New features bring their own benchmark.</div>
+<div class="req"><span class="id">PERF-04</span><span class="kw must">MUST</span>Zero managed allocations per frame in steady state from engine code (<code>Update</code>, draw callbacks, schedulers, state handlers): no LINQ, no lambdas capturing locals, no <code>new List</code>/<code>ToArray</code> in hot paths, no boxing. Verify with a PlayMode test using <code>Recorder</code> for <code>GC.Alloc</code> over 300 frames of flight (TST-E21).</div>
+<div class="req"><span class="id">PERF-05</span><span class="kw should">SHOULD</span>Initial budgets, to be confirmed against the Phase S baseline on the user's machine (then written into this table by the user): chunk generation ≤ 1.5 ms/chunk/worker with method 1 and ≤ 3 ms with spatial methods; light ≤ 1 ms/chunk on natural terrain; engine main-thread work ≤ 2 ms per frame on average; no frame above 33 ms caused by the engine while flying at maximum speed. <b>Superseded 2026-11-15</b> for the frame: the frame-time goal is PERF-13 and the main-thread budget PERF-17 (§E1.1).</div>
+<div class="req"><span class="id">PERF-06</span><span class="kw must">MUST</span>All per-voxel and per-column work runs in Burst jobs. Hot loops avoid branches on enums inside the innermost loop where possible (switch once per chunk, then call a specialised loop). Use <code>[NoAlias]</code>, <code>NativeArray</code> over <code>NativeList</code> in inner loops, and SoA layouts where they let Burst vectorise (e.g. process 4 columns as <code>float4</code>).</div>
+<div class="req"><span class="id">PERF-07</span><span class="kw must">MUST</span>World-generation performance:
+<ul class="tight">
+<li>Fields are evaluated once per column and once per lattice point and shared between stages; when the material and the height stage use the same method and strength, they share one lattice and one weight computation.</li>
+<li>Method 2/3 kernel early-out: build a per-chunk boundary mask on the padded lattice (lattice points whose 8-neighbourhood contains another biome) and a summed-area table over it; a column whose kernel window contains no boundary point gets one-hot weights without evaluating the kernel. Most columns are far from boundaries.</li>
+<li>Method 3 evaluates the warp once per lattice point; with A = 0 it skips the warp entirely.</li>
+<li>Method 4 computes all distances once and reuses them for argmax and weights.</li>
+</ul></div>
+<div class="req"><span class="id">PERF-08</span><span class="kw should">SHOULD</span>Tune job batch sizes (<code>innerloopBatchCount</code>) with the benchmarks instead of guessing, and keep chunk generation, light and meshing on worker threads; the main thread only schedules and completes.</div>
+
+<h3 id="sE1-1">E1.1 Scheduler pacing and frame budget (2026-11-14 … 2026-11-16) <span class="was">was v1 §E1.1</span></h3>
+<p>On 2026-11-14 the user found the mesh stage holding 10 000 and more pending partitions while data and light emptied quickly: "data and light empty quickly but mesh holds 10000+ pending jobs some times and that slows down the howl line." PRs #59–#65 reworked the pipeline's scheduler in reply and set a frame-time goal for the whole engine. The decisions are DEC-100…107 and DEC-110 (listed at the end of this section). The engine docs (<code>ChunkPipeline.md</code>, <code>MeshAndRenderPipeline.md</code>) describe the code; this section records what was decided and what it cost.</p>
+<div class="box warn"><p><strong>Editor timings before commit <code>28ffdb0</code> are not comparable with later ones.</strong> Until PR #65 (merged as <code>1788358</code>; <code>28ffdb0</code> is its commit that moved the check) every <code>Dequeue</code> of the engine's priority queues walked the whole heap under <code>#if DEBUG</code>, which is set in the Editor and in development builds: about 52 µs per entry instead of 5.2–5.4 µs. That covers PRs #59–#64, the comparison of 2, 3 and 4 ms (DEC-105) and the share 0.5 (DEC-106): both values were chosen on inflated costs. A re-check without the heap check is an open idea (§16.17).</p></div>
+
+<div class="req"><span class="id">PERF-13</span><span class="kw must">MUST</span>Frame-time goal (DEC-104): 120 frames per second or more at p95, without stutters the player notices. The start-up build may drop frames, but from 20 s after the world starts the goal holds in full. Every timing report gives frame p95, p99 and max and the share of frames over 8.33 ms (one frame at 120 fps), and the count over 16.67 ms (two frames at 120 fps; a frame over it is a stutter the player notices, confirmed by the user on 2026-11-16, DEC-104). The uncapped run is the main measurement; a capped run is an extra view. The final judgement belongs to a standalone player build (§16.21); the recipe is the goal run of PR #68, and on the user's PC p95 is met at draw 6 and 12 (§E1.1). The hardware for a final judgement stays the user's call. Timing runs need the focused Editor and the user's go before every batch; variants are compared in one Editor session in ABBA order.</div>
+<div class="req"><span class="id">PERF-14</span><span class="kw must">MUST</span>Stage turns (DEC-100). The scheduler gives each frame to one stage of the pipeline (data, light, mesh, collider bake). The round robin starts after the stage that worked last and gives the frame to the first stage that has main-thread work. A turn collects the stage's finished batch, scans for new work (refills the queue) and dispatches the next batch. The focus update removes queued entries that left the stage's window, so no queue holds more than its window. The mesh stage dispatches no batch while more than twice its GPU build slots wait in the renderer.</div>
+<div class="req"><span class="id">PERF-15</span><span class="kw must">MUST</span>Mesh batch and GPU build slots follow the draw distance (DEC-101). <code>SchedulerSettings.meshingBatchSize</code> and <code>partitionBuildBatchSize</code> are given for <code>referenceDrawDistance</code> (shipped 16 and 8 at 12). <code>MeshBatchSizeAt</code> and <code>BuildSlotsAt</code> scale them with the side of the draw window (2 × distance + 1), rounded, at least 1, capped at 32 and 16: 8 and 4 at draw distance 6, 16 and 8 at 12. They are read once when the world is built or its draw distance changes (PERF-21); <code>referenceDrawDistance</code> 0 turns the scaling off. The data, light and collider batch sizes are not scaled.</div>
+<div class="req"><span class="id">PERF-16</span><span class="kw must">MUST</span>Partitions without voxels are not built (DEC-102). <code>ChunkVoxelData.OccupiedPartitions</code> holds one bit per partition, set by <code>AddVoxels</code> and <code>SetVoxel</code> for a voxel that is not air and never cleared. A partition without the bit takes no mesh job, no GPU build and no bake: it becomes active at once with an empty mesh and is collidable. A partition with voxels but an empty collider mesh (water, plants, no open solid face) takes the mesh job and the GPU build, not the bake. <code>IsCollidable</code> means "collider ready: baked, or known to be empty". The pool claims a skipped partition like a meshed one.</div>
+<div class="req"><span class="id">PERF-17</span><span class="kw must">MUST</span>Main-thread budget per frame (DEC-105, DEC-106, DEC-111, DEC-115, DEC-116). The stages' collect, scan and dispatch work on the main thread is bounded by <code>SchedulerSettings.mainThreadBudgetMs</code> (shipped 2 ms; 0 = no limit). A turn is made of items of work (per chunk of a data batch: the wait for the jobs that read the chunk the full store evicts next, that eviction, and the add with the upload; the pool claim of one meshed partition, handing a batch's meshes to Unity, one empty partition, one row of a queue scan, the light of one chunk of a light batch, the apply of a bake batch, the start of a batch, a slice of the mesh dequeue). Under the budget a turn does not wait for a running job: while a job still runs that the next eviction would wait for (collider mesh job, light job, or the collider bake while the pool renders the chunk) or a bake that reads the collider meshes the mesh collect writes or that the claim of a partition without a voxel clears, the turn ends without an item and the stage looks again in the next frame. <code>FrameBudget</code> is asked before every item; the first item of a frame always runs, so every frame makes progress, and a started item is finished, so a frame can exceed the budget by one item. A turn the budget cut keeps its place and continues in the next frame before any other stage (<code>StageRing</code>, <code>StageTurn</code> None / Done / Cut). Under a frame cap whose period is longer than 8.33 ms the budget grows by <code>cappedFrameSpareShare</code> (shipped 0.5) of the period above 8.33 ms, read per frame from the cap in force (<code>FrameCap</code>): 6.17 ms at a 60 fps cap, 3.39 ms at 90 fps, 14.5 ms at 30 fps, 2 ms uncapped or at 120 fps. Under a cap whose period is shorter than 8.33 ms the budget is at most <code>fastCapBudgetShare</code> (shipped 0.3) of the period: 2 ms at 144 fps, 1.25 ms at 240 fps, 1 ms at 300 fps; the ceiling never raises the budget, and 0 turns it off. The focus update is part of the budget (DEC-116): a check every 0.5 s requests it when the focus moved to another partition or its forward vector, quantised to 45°, changed; its seven parts (prune and re-sort the data, light, mesh and collider queues, the chunk store's eviction queue, the pool's chunk queue, the pool's partition queue) are items that run at the start of the frame, and no stage works while parts are left. A new request starts the parts again; when the world starts or is regenerated the update runs at once. Outside the budget: the renderer's GPU builds (own slot count).</div>
+<div class="req"><span class="id">PERF-18</span><span class="kw must">MUST</span>Priority queues (DEC-107). The heap check <code>IsValidQueue()</code> in <code>Dequeue</code> of <code>GenericPriorityQueue</code>, <code>FastPriorityQueue</code> and <code>StablePriorityQueue</code> runs only with the scripting define <code>PRIORITY_QUEUE_VALIDATE</code>, which is off by default. The mesh dispatch asks the budget once per <code>DequeueSlice</code> entries it takes from its queue (<code>DefaultDequeueSlice</code> 32), and a cut dispatch continues where it stopped.</div>
+<div class="req"><span class="id">PERF-19</span><span class="kw must">MUST</span>No <code>Allocator.Domain</code> memory is allocated, grown or freed inside a job (DEC-103). The chunk voxel and light lists use <code>ChunkLists.Allocator</code> = <code>Allocator.Persistent</code>, because chunk and light jobs create and grow them on worker threads. Main-thread <code>Allocator.Domain</code> allocations stay allowed.</div>
+<div class="req"><span class="id">PERF-20</span><span class="kw must">MUST</span>Measurement rig (DEC-105). The goal run and the frame recording (<code>PipelineMeasurementTests</code>, explicit) fly a focus object at y 245 above the terrain, without the player, with the Game view's Gizmos off (restored after the run, also when it fails); the standing phase stands at y 245 too. <i>Fact fix 2026-12-09: the rig flew at y 200 with the v1 generator; since the v2 generator became the shipped setting (DEC-167) it flies at 245 (<code>GoalRunRig.FlightHeight</code>, owner 2026-11-22). The measurements below were taken at y 200; goal-run timings before and after the change are not comparable.</i> Tools: <code>PipelineProbe</code> (queues, window coverage, frame times), <code>FrameAttribution</code> (main-thread time per profiler marker in the long frames) and the regular-tier pins in <code>PipelineThroughputTests</code>. Known gap against a play session: player scripts and player physics (under 0.1 ms in the attribution) are left out; the HUD stays in.</div>
+<div class="req"><span class="id">PERF-21</span><span class="kw must">MUST</span>Draw distance at run time (DEC-111). Every size and window of the engine follows <code>ChunkSettings.ActiveDrawDistance</code>: the asset's <code>DrawDistance</code>, unless an override replaces it; the override is not serialized, so the asset is not written (DEC-20). <code>VoxelWorld.RequestedDrawDistance</code> sets the distance a world is built with (ignored while <code>AutomatedRun.Active</code>, so tests and the goal run keep the asset's). <code>VoxelWorld.ChangeDrawDistance</code> (1–32) builds the running world again in place: running batches completed, every chunk evicted through the normal events, the chunk store, the chunk and partition pool, the schedulers and the renderer's draw-distance-sized buffers (<code>DrawDistanceRebuilding</code>) made anew, loading restarted around the focus. Edits to the world are lost. Going back to a distance gives the same sizes. <code>VoxelWorldRenderer.GpuMemory</code> reports the engine's GPU buffers (interval store, render buffers, build slots, rest) in every build.</div>
+
+<p><strong>Fixes and measurement between the decisions.</strong> PR #63 (<code>233effc</code>) fixed findings of the review of PRs #59–#62: a block placed into a partition while a cut mesh dispatch still held it stayed invisible and without collider; a wake-up or prune that arrived while a scan was cut was lost, so the stage slept with work flagged; a batch size of 0 stalled the data, light and collider stages (now at least 1, read once); the PlayMode pin of the budget passed without a budget (now an uncapped flight with p95 ≤ 4 ms); and several texts. Tests 761 / 761 EditMode, 54 / 54 PlayMode. PR #64 (<code>e3bfe1f</code>) only measured: two markers (<code>Voxel.MeshBuild.WaitBake</code>, <code>Voxel.MeshBuild.Dequeue</code>) and the explicit test <code>FrameBudget_CappedFlightOvershoot_IsAttributed</code>. In three capped flights (60 fps, draw 12, 80 u/s, limit 6.17 ms) 7–10 % of the frames went over, by at most 3.64–4.95 ms; the dequeue loop of the mesh dispatch, one item of 3–6.8 ms, was the item that crossed the limit in 92–97 % of the overshoot. Ruled out: the bake wait (≤ 0.006 ms), light and collider collect, the mesh apply. PR #65 followed from it (DEC-107).</p>
+
+<p><strong>Goal run in a release player build (PR #68).</strong> The player starts the goal run with <code>-goalrun</code> (<code>GoalRunner</code>; the rig of PERF-20 is shared through <code>GoalRunRig</code>, <code>FrameTimeStats</code> and <code>PipelineStages</code>). It runs uncapped (vSync 0, no target frame rate), at draw 6 and then draw 12, and writes p95, p99, max, the frames over 8.33 ms and 16.67 ms, coverage and a verdict per phase to <code>GoalRunResults/</code> next to the executable. <code>GoalRunPlayerBuild</code> (menu <em>Infinitile → Goal Run</em>) builds a release x64 player with Mono or IL2CPP; the how-to for another machine is in <code>ChunkPipeline.md</code>. The scheduler's main-thread ms is not in the player file, because the engine reads it only from profiler markers.</p>
+<p><i>Note 2026-12-09: the measurements in this section were taken on Unity 6000.3.11f1. The project runs 6000.3.28f1 since PR #78 (2026-11-19), whose baseline is <code>Baselines/2026-11-19-unity-28f1-editmode-baseline.json</code>; compare new Editor timings only against 28f1 numbers.</i></p>
+<p>Measured on 2026-11-16 at commit <code>01de55d</code>, Unity 6000.3.11f1, on the user's PC (Ryzen 7 5800X, RX 6900 XT, 32 GB): borderless fullscreen 1920 × 1080 on the 60 Hz second monitor, the Editor closed during the player runs, the window focused in every judged frame. Two batches in ABBA order: build, Editor, Editor, build (Mono); then IL2CPP, Mono, Mono, IL2CPP.</p>
+<table>
+<tr><th>Draw</th><th>Phase</th><th>p95 player (6 runs)</th><th>p95 Editor (2 runs)</th><th>Frames &gt; 16.67 ms player / Editor</th></tr>
+<tr><td>6</td><td>standing 20–40 s</td><td>0.99–1.01 ms</td><td>4.87–5.05 ms</td><td>0 / 0</td></tr>
+<tr><td>6</td><td>flight 80 u/s</td><td>1.84–1.92 ms</td><td>6.29–6.30 ms</td><td>0 / 0–2</td></tr>
+<tr><td>6</td><td>flight 40 u/s</td><td>1.05–1.11 ms</td><td>5.38–5.60 ms</td><td>0 / 0–1</td></tr>
+<tr><td>12</td><td>standing 20–40 s</td><td>2.23–2.29 ms</td><td>4.21–4.34 ms</td><td>0 / 0</td></tr>
+<tr><td>12</td><td>flight 80 u/s</td><td>3.90–3.95 ms</td><td>7.90–8.09 ms</td><td><b>2 in every run (max 21.0–24.6 ms)</b> / 1; 0 since PR #69 (DEC-110)</td></tr>
+<tr><td>12</td><td>flight 40 u/s</td><td>1.72–1.77 ms</td><td>6.61–6.76 ms</td><td>0 / 0</td></tr>
+</table>
+<p>In the player the world is complete at both stops (settled 0.00 s). The world was built after 0.6–0.7 s at draw 6 and 1.8–1.9 s at draw 12; the Editor took 2.2 s and 4.5 s. Coverage near the focus stayed 1.000 in every flight, and the draw window averaged 0.994–0.999. IL2CPP and Mono differ by at most 0.05 ms at p95, within the spread of runs of the same backend. The player's p95 is about half the Editor's at draw 12 and a fifth to a third at draw 6. <strong>Verdict PERF-13 in the player:</strong> p95 is met in every phase at both draw distances, with at least 4.38 ms to spare (draw 12, flight 80 u/s). The stutter part is met at draw 6; at draw 12 the sprint flight at 80 u/s has 2 frames over 16.67 ms in each of the six player runs, so that part was missed there. No decision was taken: the measurement is a state. <strong>Since PR #69 (DEC-110)</strong> the two stutters are gone: they were the two grows of the shared interval store, and the store is now sized so the goal run does not grow it. Two Mono player runs at commit <code>2defc99</code>: 0 frames over 16.67 ms in every judged phase, draw-12 sprint flight max 8.85 and 11.13 ms, p95 3.93 and 3.99 ms. With it the stutter part of PERF-13 is met at both draw distances on the user's PC.</p>
+<p><strong>Player goal run of PR #76 against v1.0.0 (2026-11-18).</strong> Mono release player at <code>4db479a</code> (PR #76; since v1.0.0 also #73 F3 panels hidden by default and #75 data collect per chunk) against the released v1.0.0 player (<code>4e800cb</code>). Same PC, monitor and window as above, the Editor closed, one sitting in ABBA order (v1.0.0, PR #76, PR #76, v1.0.0), 0 errors and 0 unfocused frames in every run. Each cell is run 1 / run 2; "cut" counts the frames in which the frame budget cut a turn.</p>
+<table>
+<tr><th>Draw</th><th>Phase</th><th>p95 v1.0.0 / PR #76</th><th>p99 v1.0.0 / PR #76</th><th>max v1.0.0 / PR #76</th><th>&gt; 8.33 ms v1.0.0 / PR #76</th><th>cut v1.0.0 / PR #76</th></tr>
+<tr><td>6</td><td>standing</td><td>1.34, 1.34 / <b>0.72, 0.73</b></td><td>1.37, 1.37 / 0.77, 0.80</td><td>7.96, 2.64 / 11.91, 9.41</td><td>0, 0 / 1, 2</td><td>0 / 0</td></tr>
+<tr><td>6</td><td>flight 80 u/s</td><td>1.92, 1.92 / <b>1.53, 1.51</b></td><td>2.43, 2.53 / 1.93, 1.89</td><td>9.14, 9.08 / 9.24, 3.93</td><td>2, 4 / 1, 0</td><td>106, 102 / 3, 3</td></tr>
+<tr><td>6</td><td>flight 40 u/s</td><td>1.22, 1.13 / <b>0.79, 0.76</b></td><td>1.44, 1.45 / 1.03, 1.00</td><td>6.75, 7.60 / 8.98, 3.71</td><td>0, 0 / 1, 0</td><td>38, 32 / 0, 0</td></tr>
+<tr><td>12</td><td>standing</td><td>2.33, 2.29 / 2.23, 2.23</td><td>2.36, 2.31 / 2.29, 2.30</td><td>6.50, 6.13 / 3.18, 3.00</td><td>0 / 0</td><td>0 / 0</td></tr>
+<tr><td>12</td><td>flight 80 u/s</td><td>3.92, 3.98 / 3.78, 3.85</td><td>4.39, 4.44 / 4.02, 4.12</td><td>7.62, 7.90 / 5.22, 11.67</td><td>0, 0 / 0, 1</td><td>124, 125 / 76, 83</td></tr>
+<tr><td>12</td><td>flight 40 u/s</td><td>1.80, 1.86 / 1.63, 1.58</td><td>2.58, 2.57 / 2.11, 2.12</td><td>8.96, 6.91 / 8.09, 4.25</td><td>2, 0 / 0, 0</td><td>83, 81 / 49, 52</td></tr>
+</table>
+<p>0 frames over 16.67 ms in every judged phase of the four runs. Settled 0.00 s at every stop, near-focus coverage 1.000 and the draw window 0.994–0.999 in every flight, built after 0.63–0.67 s (draw 6) and 1.85–1.91 s (draw 12) in both builds. The draw-12 start-up (not judged) still has one frame of 18.5–21.6 ms in both builds (DEC-110); the budget cut a start-up turn in 2 frames instead of 26–35. <strong>Standing:</strong> 1.0.0 stood about 0.3 ms slower than <code>2defc99</code> (p95 1.03–1.15 ms at draw 6); PR #76 stands at 0.72–0.73 ms, so that gap is gone. Nothing streams while standing, so the gain is #73 (F3 panels hidden by default); at draw 12 it is only 0.06–0.10 ms, likely because standing there is bound by the GPU (not proven). <strong>Flights:</strong> p95 0.1–0.45 ms and p99 0.3–0.5 ms lower, and the budget cuts far fewer turns, which fits the smaller items of #75 and #76. Single frames of 9–12 ms show in both builds without a pattern between runs. <strong>Verdict PERF-13:</strong> met in every phase, p95 with at least 4.48 ms to spare.</p>
+
+<p><strong>Decisions (2026-11-14 … 2026-11-16 and later).</strong> The v1 spec kept the decisions of this section in a table here: DEC-100…107, DEC-110…124 and DEC-370 (video settings, 2026-11-29). Their full text stays in v1 §E1.1 (<a href="WorldGenSpec.html#sE1-1">WorldGenSpec.html</a>) until it moves to the decision register. DEC-120, DEC-121 and DEC-123 are terrain decisions; their full rows are in v1 §17.11. The table's pointer rows to DEC-125…160 were not moved: those decisions are in the WorldGen v2 spec §18.</p>
+
+<h2 id="sE2">E2 · GPU culling (Phase C) <span class="was">was v1 §E2</span></h2>
+<p class="small"><b>Built</b> in Phase C: <code>GpuCuller</code>, <code>PageBounds</code> and <code>FrustumPlanes</code> (<code>Assets/Engine/Scripts/Render</code>) with the kernels in <code>PageCulling.compute</code>; the old <code>Culling.compute</code> is deleted (CUL-07). The implementation is described in <code>MeshAndRenderPipeline.md</code> ("Version 1.3 (GPU Page Culling)"). The next paragraph is the state before Phase C.</p>
+<p>Before Phase C every render buffer was drawn in full with one <code>DrawProceduralIndirect</code> (bounds of 100 000 units, so Unity never culls). <code>Culling.compute</code> is unfinished and does not compile (F-20). The user wants it finished (DEC-13). Points live in pages of 256 inside large buffers, and <strong>every page belongs to exactly one partition</strong>, so culling works per page.</p>
+<div class="req"><span class="id">CUL-01</span><span class="kw must">MUST</span>Each <code>RenderBuffer</code> keeps a GPU buffer <code>_PageBounds</code> (min/max float3 per page, from the owning partition's AABB), written when pages are allocated and cleared when released, next to the existing <code>_CountsPerPage</code>.</div>
+<div class="req"><span class="id">CUL-02</span><span class="kw must">MUST</span>Per camera and frame, before drawing, a culling kernel runs one thread per page: if <code>count &gt; 0</code> and the AABB intersects the camera frustum, append the page index to <code>_VisiblePages</code>. A second tiny kernel (after <code>GraphicsBuffer.CopyCount</code>) writes the indirect args: vertex count = visiblePages × 256 × 6.</div>
+<div class="req"><span class="id">CUL-03</span><span class="kw must">MUST</span>Vertex pulling uses the visible page list instead of the per-point index buffer: <code>slot = vertexID / 6</code>, <code>page = _VisiblePages[slot / 256]</code>, <code>inPage = slot % 256</code>; if <code>inPage ≥ _CountsPerPage[page]</code>, output a degenerate triangle (all corners at the same position) so the rasteriser drops it; otherwise the point index is <code>page × 256 + inPage</code>. This also removes the per-point <code>Append</code> loop of <code>ReBuildIndexAndArgs</code>. The waste is at most one partly filled page per partition.</div>
+<div class="req"><span class="id">CUL-04</span><span class="kw must">MUST</span>Frustum planes from <code>GeometryUtility.CalculateFrustumPlanes(cam)</code> (normals point inward; a box is outside if its positive vertex has <code>dot(n, p) + d &lt; 0</code>). Culling runs per camera that renders (game, scene view, others) with its own visible-page and args buffers, created lazily per camera and released when the camera is gone.</div>
+<div class="req"><span class="id">CUL-05</span><span class="kw must">MUST</span>Shadows: geometry outside the view can cast shadows into it. With shadows on, draw twice: the main pass with the view-frustum list and <code>ShadowCastingMode.Off</code>, and a <code>ShadowsOnly</code> pass with a second list whose test uses the page AABB extruded along the main light direction by the shadow distance. With shadows off, only the main pass.</div>
+<div class="req"><span class="id">CUL-06</span><span class="kw must">MUST</span>Keep a setting <code>GpuCulling</code> (on by default) that falls back to "all valid pages visible", for debugging and before/after comparison. Debug overlay: visible pages / total pages per buffer and layer; a "freeze culling" toggle that keeps the last frustum so you can fly out and look at what was culled.</div>
+<div class="req"><span class="id">CUL-07</span><span class="kw must">MUST</span>Delete the old <code>Culling.compute</code> once the new kernels work (it is replaced, F-20).</div>
+<div class="req"><span class="id">CUL-08</span><span class="kw must">MUST</span>Tests: a C# reference of the AABB-frustum test (inside, outside, intersecting, behind the camera, box containing the camera) as an EditMode test; the extruded shadow test; a PlayMode test that compares the GPU visible-page set (read back) with the C# reference for 50 random camera poses; a performance comparison culling on/off at a fixed viewpoint (GPU frame time via <code>FrameTimingManager</code> where available).</div>
+<div class="req"><span class="id">CUL-20</span><span class="kw may">MAY</span>Later (not part of Phase C): Hi-Z occlusion culling — build a depth pyramid from the previous frame's depth and test page AABBs against it, with a second pass for pages that became visible. Useful behind mountains.</div>
+
+<h2 id="sE3">E3 · Lighting (Phase L) <span class="was">was v1 §E3</span></h2>
+<p>The data structures are prepared but unused: <code>ChunkLightData</code>/<code>PartitionLightData</code> (one byte per voxel, interval list), <code>ChunkAccessor.GetLightInPartition</code>, and per-corner sun and artificial light bits in the point format. <code>PointBuilder</code> currently writes sun 15 and artificial 0 everywhere. The user wants sky light, <strong>RGB</strong> block light and a day/night cycle (DEC-18).</p>
+<h3 id="sE3-1">E3.1 Data <span class="was">was v1 §E3.1</span></h3>
+<div class="req"><span class="id">LGT-01</span><span class="kw must">MUST</span>Light per voxel is 16 bits: <code>sky(4) | R(4) | G(4) | B(4)</code>, levels 0–15. Store it chunk-wide as <code>UnsafeIntervalList&lt;ushort&gt;</code> with the same <code>Flatten</code> order as the voxel data (replacing the per-partition byte lists), so the GPU upload can reuse the voxel-data path. Requires F-12/F-13 fixed.</div>
+<div class="req"><span class="id">LGT-02</span><span class="kw must">MUST</span>New voxel properties: <code>LightEmission</code> (RGB, 0–15 per channel; e.g. Lava (15, 9, 3)) and <code>LightAttenuation</code> (0–15 extra loss per step; defaults: solid 15 = opaque, water 2, leaves 1, glass 0, air 0). The existing <code>glow</code> stays a render effect and is independent of emission.</div>
+<h3 id="sE3-2">E3.2 Propagation <span class="was">was v1 §E3.2</span></h3>
+<div class="req"><span class="id">LGT-03</span><span class="kw must">MUST</span>Each channel propagates independently: <code>L(v) = max(emission(v), max over 6 neighbours (L(n) − 1 − attenuation(v)))</code>, clamped at 0; opaque voxels hold 0. Sky light additionally travels straight down without loss through voxels with attenuation 0 (a sky column stays 15 down to the first non-clear voxel).</div>
+<div class="req"><span class="id">LGT-04</span><span class="kw must">MUST</span>Initial light of a chunk is computed by a Burst job over the region <em>chunk ± 14 blocks</em> in x and z (full height), reading the 3 × 3 chunks' voxel data and writing only the centre chunk's light. This is exact: light at horizontal distance d is at most 15 − d, so a source 15 blocks away contributes 0 and nothing from outside that region can reach the centre chunk (the margin was 15 until 2026-10-21), and no job writes to another chunk (no cross-chunk races). Seeds: sky columns scanned top-down; emitters. Then a BFS with <code>NativeQueue</code>.</div>
+<div class="req"><span class="id">LGT-05</span><span class="kw must">MUST</span>Fast path for natural terrain: every voxel above a column's highest voxel that light does not pass freely (attenuation &gt; 0) is sky 15 without BFS. The BFS starts only from <em>frontier</em> voxels (a lit voxel next to a darker non-opaque voxel: under leaves, under water, under overhangs, at emitters, and sky voxels beside a higher neighbour column). A chunk without such voxels finishes after the column scan. <i>Fact fix 2026-12-09: written for the 2.5D v1 world ("every air column above the surface"); the v2 world is 3D, so air under an overhang or in a cave lies below the column's top and gets its light from the BFS (<code>LightRegion</code>, sky scan and frontier seeds).</i></div>
+<div class="req"><span class="id">LGT-06</span><span class="kw must">MUST</span>Pipeline: chunk data ready → (3 × 3 data ready) → light job → (3 × 3 light ready) → meshing, because faces at chunk borders sample the neighbour's light. Add a <code>LightScheduler</code> in the same style as the other job schedulers and a light step in the <code>VoxelEngineScheduler</code> round robin. The load ring grows by one chunk accordingly; document it in <code>ChunkPipeline.md</code>.</div>
+<div class="req"><span class="id">LGT-07</span><span class="kw must">MUST</span>Edits: <code>SetVoxel</code> triggers an incremental update with the usual two-queue method (removal BFS for light that came through the changed voxel, then re-propagation from the remaining border and from new emitters/sky). Runs synchronously as a Burst job (<code>Run()</code>, bounded by a 15-block radius). Only after any running mesh/collider job that reads these chunks is completed (F-01). Partitions whose light changed are flagged for remesh. The result must equal a full recomputation (LGT-11).</div>
+<h3 id="sE3-3">E3.3 GPU and shading <span class="was">was v1 §E3.3</span></h3>
+<div class="req"><span class="id">LGT-08</span><span class="kw must">MUST</span>Upload light per chunk next to the voxel data and decompress it into the <strong>upper 16 bits</strong> of the existing per-voxel <code>uint</code> on the GPU (voxel id stays in the lower 16), so a neighbour lookup in <code>PointBuilder</code> fetches id and light at once.</div>
+<div class="req"><span class="id">LGT-09</span><span class="kw must">MUST</span>Smooth lighting in <code>PointBuilder</code>: per face corner, average each channel over the up to 4 voxels in front of the face that touch the corner (front voxel, two side neighbours, diagonal), skipping opaque ones. Packing in <code>PointData.packed</code> (all 16 bits = 4 corners × 4 bits): <code>y</code> = sky (bits 0–15) | R (16–31); <code>w</code> (currently unused) = G (0–15) | B (16–31). Update the accessors in <code>VoxelCommon.hlsl</code> and the comment on <code>PointData</code>; point size does not change.</div>
+<div class="req"><span class="id">LGT-10</span><span class="kw must">MUST</span>Shading (solid, transparent, foliage shaders): <code>light = max(skyCurve(sky) · _VoxelSkyBrightness · _VoxelSkyTint, blockCurve(RGB))</code>, never below a small ambient; then × AO; glow as today. A <code>DayNightCycle</code> component drives <code>_VoxelSkyBrightness</code>, <code>_VoxelSkyTint</code> and the rotation of the URP main directional light from a configurable time of day and speed. Day/night never re-propagates light.</div>
+<h3 id="sE3-4">E3.4 Tests <span class="was">was v1 §E3.4</span></h3>
+<div class="req"><span class="id">LGT-11</span><span class="kw must">MUST</span>EditMode tests: single emitter in open air gives <code>15 − Manhattan distance</code>; an opaque wall blocks; leaves/water attenuate by their value; channels are independent (red emitter leaves G and B at 0); sky column stays 15 down to the ground; <strong>border exactness</strong>: light of the centre chunk computed from its 3 × 3 region equals the light from one large computation over 5 × 5 chunks; <strong>edit exactness</strong>: 500 random edits with incremental updates equal a full recomputation; GPU packing round trip (C# port of the accessors). Benchmarks per PERF-02.</div>
+
+
+<!-- ============================================================ -->
+<div class="part" id="partII"><span>Records</span> Tooling, cleanup, ideas and rotated voxels</div>
+
+<h3 id="s11-7">11.7 Unity CLI workflow <span class="was">was v1 §11.7</span></h3>
+<div class="box note"><p><strong>Superseded.</strong> The v1 rules TOOL-01…06 for the Unity CLI are out of date: the command names changed with the Pipeline package 1.0.0 (for example <code>unity cmd recompile</code> instead of <code>unity recompile</code>), and agents may now close and open the Editor. The current workflow is the project skill <code>unity-cli</code> (<code>.claude/skills/unity-cli/SKILL.md</code>), with <code>unity-tests</code> for test runs and <code>editor-queue-timing</code> for Editor slots and timing runs. The v1 text stays in v1 §11.7 as a record.</p></div>
+
+<h2 id="s15">15 · Engine cleanup <span class="was">was v1 §15</span></h2>
+<p>Branch <code>phase/cleanup</code>, merged as PR #39 on 2026-10-21, after §16.1–16.2 (PR #38) and before §16.3–16.7 (PRs #40, #41). Goal: an engine whose code and Editor-visible text stand on their own, without references to this spec, plus the fixes of an engine review done on the same branch. Tests at merge: EditMode 448/448, PlayMode 34/34; compute and voxel shaders compile with only the known <code>fetch_vertex_data</code> warning.</p>
+
+<h3 id="s15-1">15.1 Spec references and comments <span class="was">was v1 §15.1</span></h3>
+<ul class="tight">
+<li><b>Removed everywhere</b> in <code>Assets/Engine</code> and <code>Assets/Scripts</code>: § sections, requirement and decision IDs (GEN/TRN/LGT/TST/…), review IDs (F-/D-), "spec default" wording and project-history notes (phases, dates, "legacy … removed"). This covers Inspector tooltips and headers, preview-window foldouts, labels and HelpBoxes, warning, exception, log and assert messages, <code>#region</code> names, shader comments and the notes of <code>TerrainSplineSet_Default.asset</code> with its placeholder JSON. The rule is now R8.</li>
+<li><b>Comments compacted</b> to purpose, units, invariants and the non-obvious why. Summaries that no longer matched the code were corrected, e.g. the exclusive interval end and <code>TexRegistry.Register</code>, which throws instead of returning −1.</li>
+<li><b>Dead code removed:</b> unused usings, <code>_copyKernelID</code> / <code>_pointBuilderKernelID</code> in <code>VoxelWorldRenderer</code>, <code>VoxelWorld._noiseProfile</code>, <code>ChunkJob.CaveScale</code> / <code>LavaLevel</code> (only used by the commented-out cave call), commented-out code, the empty cave, ore and structure passes.</li>
+<li><b>Renamed</b> tests and helpers whose names referred to the spec, e.g. <code>…WithTheBiweightKernel</code>, <code>Placeholders_EvaluateTheExpectedValuesAtTheControlPoints</code>, <code>CornerLight_Layout_MatchesTheShaderLayout</code>, <code>BenchmarkFixtures.CreatePlaceholderGeneratorConfig</code>.</li>
+<li><b>Docs:</b> <code>Assets/Engine/Docs/*.md</code> lost their spec IDs, phase labels and legacy-path history; the ownership table and folder list match the code. The baselines README names entries by date and change and defines the regression check and budgets once; all numbers and baseline file names are unchanged.</li>
+<li><b>Check:</b> the comment cleanup changed no logic, serialized field or public API (comment-stripped diff: only strings and the removals above differ).</li>
+</ul>
+<p class="small"><b>Changed 2026-12-09:</b> R8 now allows short DEC, AD and § citations in code comments (§2). §15.2 (fixes found on the way) and §15.3 (engine review fixes) are records of PR #39 and stay in the v1 spec.</p>
+
+<h3 id="s15-4">15.4 Decisions (2026-10-21) <span class="was">was v1 §15.4</span></h3>
+<p>DEC-19…29, taken by the owner on 2026-10-21 in the review of <code>phase/cleanup</code> and when scheduling the §16 ideas: public <code>VoxelWorld</code> API (DEC-19), load and update distance derived from <code>DrawDistance</code> (DEC-20), materials only in <code>RendererSettings</code> (DEC-21), broken biome assets (DEC-22), shared C#/HLSL constants (DEC-23), <code>LookController</code> left as is (DEC-24), project structure (DEC-25), order of the ideas (DEC-26), interval store start size (DEC-27), Part III region size (DEC-28), the eviction-test flake (DEC-29). Their full text stays in v1 §15.4 until it moves to the decision register.</p>
+
+<h3 id="s15-5">15.5 Open point: eviction-test flake <span class="was">was v1 §15.5</span></h3>
+<p class="small"><b>Closed 2026-11-08</b> by PR #55 (<code>ef8e661a</code>): the fix described below was applied after all. <code>CollectLists</code> only computes <code>IsValid</code>, and the renderer drops an invalid request without a log; PR #55 also adds the regression test. The list below is the record of the open point.</p>
+<ul class="tight">
+<li><b>Symptom:</b> about one failure in four full PlayMode runs, on an unexpected error log from <code>PartitionBuildRequest.CollectLists</code> ("Neighbor voxel data … not found").</li>
+<li><b>Cause:</b> the test before it unloads the focus chunk; a queued build of a neighbouring partition then finds the chunk's list missing. It is a timing-dependent test interaction, not wrong point output; the class passes 3/3 on its own.</li>
+<li><b>Fix found and verified on 2026-10-21, then discarded on request:</b> remove the error logs from <code>CollectLists</code> and drop an <code>!IsValid</code> build quietly in <code>VoxelWorldRenderer.StartPendingPartitionBuilds</code>. This is safe because <code>UnloadChunk</code> invalidates the neighbours' light and <code>ApplyLight</code> (WasLit) re-requests the builds.</li>
+<li><b>Regression test idea:</b> in one frame, unload the focus chunk, call <code>UpdatePartitions</code> for the partition at +x, then loop <code>WaitAllRequests</code>, <code>CompleteFinishedPartitionBuilds</code> and <code>StartPendingPartitionBuilds</code> via reflection. Do not use <code>LogAssert.NoUnexpectedReceived</code>: it also fails on the "Chunk not loaded" warnings from <code>GetVoxel</code> under the player.</li>
+</ul>
+
+
+<h2 id="s16">16 · Improvement ideas <span class="was">was v1 §16</span></h2>
+<p>Improvements found during the phases and the engine review. An idea is not a requirement and belongs to no phase until the user schedules it. Once done, its entry keeps the original idea and gains a <b>Done</b> list with what was built and measured; the acceptance criteria then stay in force as regression targets (PERF-03).</p>
+<p>§16.1–16.7 were scheduled by the user on 2026-10-21 (DEC-26) and merged the same day: §16.2 then §16.1 in PR #38 (<code>phase/20</code>), §16.5–16.7 in PR #40 (<code>phase/20.5-20.7</code>), §16.3–16.4 in PR #41 (<code>phase/20.3-20.4</code>). The branch and baseline names keep the old section number 20.</p>
+<p>§16.15–16.23 are the open follow-ups of the scheduler work (§E1.1, PRs #59–#65), recorded on 2026-11-16. §16.24 (a settings menu for the draw distance, DEC-109) was recorded the same day and done the same day (DEC-111). The others are not scheduled, except that the recipe of §16.21 was done in PR #68 and its stutter follow-up was started on 2026-11-16.</p>
+<p class="small"><b>Moved here</b> (2026-12-09): §16.2, §16.9 and §16.11…16.24, the engine ideas and the done records that code, docs and GameSpec cite. §16.1 and §16.3…16.7 (done in PRs #38, #40, #41), §16.8 (climate tints on trees) and §16.10 (look of the DistanceBlend border, v1 generator) stay in the v1 spec. Open here: §16.9, §16.11, §16.12, §16.13, §16.18, §16.20, §16.22, §16.23. Done: §16.2, §16.15, §16.16, §16.17, §16.19, §16.21, §16.24; §16.14 was built in the v2 generator.</p>
+
+<h3 id="s16-2">16.2 Faster light BFS for emitter-dense regions <span class="was">was v1 §16.2</span></h3>
+<p class="small">Recorded 2026-10-21 (Phase L, from LGT-11 / PERF-02).</p>
+<ul class="tight">
+<li><b>Today:</b> <code>LightJob</code> takes 0.86 ms/chunk on natural terrain (PERF-05 met) but 15.7 ms/chunk in the benchmark worst case: an air cavity with a Lava emitter every 8 voxels under a leaf roof, so the BFS visits almost every voxel of the 64 × 64 × 256 box on all four channels. There is no budget for this case; the jobs run on worker threads.</li>
+<li><b>Idea:</b>
+  <ul class="tight">
+  <li>Compute the per-channel max of a BFS step for all four nibbles at once (SWAR on the 16-bit value, or the channels spread to bytes), instead of the loop over channels in <code>LightRegion.Combine</code>.</li>
+  <li>Optionally skip work once a voxel is queued: mark queued voxels (a spare attenuation bit) so it is not queued again before it is processed.</li>
+  </ul></li>
+<li><b>Costs and risks:</b> more intricate code in the hottest loop; the sky lossless-down rule needs a separate path; results must stay bit-identical (the border- and edit-exactness tests of LGT-11 guard this).</li>
+<li><b>Acceptance if scheduled:</b> the worst-case row of <code>LightJobBenchmark</code> clearly faster (target ≤ 10 ms/chunk); natural terrain not slower (PERF-03); all LGT-11 tests pass.</li>
+<li><b>Done (scheduled 2026-10-21):</b>
+  <ul class="tight">
+  <li><code>LightRegion.Propagate</code> spreads the light value to one channel per byte lane. A saturating subtract and a lane-wise max replace the channel loop. The candidate for a clear neighbour, including the sky step downward, is computed once per dequeued voxel.</li>
+  <li><code>Combine</code> stays as the scalar reference; <code>LightPropagationTests.Lanes</code> checks the lane step against it.</li>
+  <li>Worst case 15.27 → 9.02 ms/chunk (−41 %), natural terrain 0.82 → 0.73 ms/chunk (−11 %); all LGT-11 tests pass (baseline <code>2026-10-21-s20.2</code>).</li>
+  <li>The queued bit was tried and dropped: both rows measured the same with it, because the FIFO already raises each voxel about once.</li>
+  </ul></li>
+</ul>
+<h3 id="s16-9">16.9 White lines along chunk borders <span class="was">was v1 §16.9</span></h3>
+<p class="small">Recorded 2026-10-24 (play-test review GEN-31, not picked). Not scheduled.</p>
+<ul class="tight">
+<li><b>Observation:</b> thin white lines run along chunk borders in the screenshots near spawn: a vertical line exactly at the screen centre when the camera stands at x = 0 and looks along +z, and diagonals for other borders.</li>
+<li><b>Suspected cause:</b> sub-pixel cracks between neighbouring chunk meshes, or an AO or face mismatch at the border. Seen again on 2026-10-24 with the new sky (GEN-37): a vertical line at (−112, 135, −330) looking along +z also runs through the sky above the horizon, where no chunk mesh lies, so a crack alone does not explain it.</li>
+<li><b>Acceptance if scheduled:</b> no sky-coloured pixels along chunk borders in a 1600 × 900 capture along the TST-E21 flight path.</li>
+</ul>
+<h3 id="s16-11">16.11 Shape-aware light and AO for partial blocks <span class="was">was v1 §16.11</span></h3>
+<p class="small">Recorded 2026-10-26 (Phase O review; ROT-05 leaves shape-accurate handling out of the phase). Not scheduled.</p>
+<ul class="tight">
+<li><b>Observation:</b> since DEC-62, a neighbour's face next to the empty half of a slab is drawn. The slab itself has light attenuation 15, so the smooth light (LGT-09) skips it as opaque and takes the face's corner light only from the voxels around the slab. Where those are opaque too, the corner falls back to the slab's own light, which is 0, and the face is dark although light reaches it through the empty half. The AO bits (<code>is_solid</code>, mesh layer Solid) also count the slab as a full block, so the faces around it are shaded as if it filled the cell. Colliders are full cubes as well (ROT-05).</li>
+<li><b>Idea:</b> treat partial shapes (voxels without the occluder flag) as open for light: give them an attenuation below 15 so the light BFS stores light in them, or let <code>corner_light</code> and <code>is_solid</code> use the occluder flag instead of the attenuation and the mesh layer. Shape-accurate colliders would be a separate step.</li>
+<li><b>Costs and risks:</b> a light change touches LGT-11 (an edit must equal a full recomputation) and the light baselines; letting light into slabs also lets sky light pass under a row of slabs. The occluder flag is also set on full cubes of other layers (water, leaves), so the AO rule would need both the Solid layer and the flag; the shading next to slabs changes, so it needs a before/after review.</li>
+<li><b>Acceptance if scheduled:</b> a wall face next to the empty half of a slab between opaque blocks is lit like the open air in front of it; full cubes look exactly as before; LightTests and the light benchmarks pass within PERF-03.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h3 id="s16-12">16.12 Occlusion culling for cave walls <span class="was">was v1 §16.12</span></h3>
+<p class="small">Recorded 2026-10-26 (Phase K, CAV-52). Not scheduled.</p>
+<ul class="tight">
+<li><b>Observation:</b> around the spawn, the caves raise the solid layer from 233914 to 421520 points (Terrain-first, +80 %) and from 277286 to 468013 (Biome-first, +69 %), with about twice as many solid partitions; water and foliage stay the same. Almost all of the new faces are cave walls below the surface, which the player rarely sees. Frustum culling (CUL-) draws them whenever their page lies in the view.</li>
+<li><b>Idea:</b> skip pages that are fully enclosed from the camera's position: per partition, a connectivity flag between its six faces through air (as in cave-culling flood fills), and a breadth-first walk from the camera's partition each time the camera crosses a partition border; pages of unreached partitions are not drawn. A cheaper first step: draw underground partitions only when the camera is below the surface or within a few partitions of an entrance.</li>
+<li><b>Costs and risks:</b> the flags must follow edits (VoxelEditor) and stay exact at chunk borders; a wrong flag hides visible terrain. The walk runs on the main thread or in a job each border crossing.</li>
+<li><b>Acceptance if scheduled:</b> fewer drawn solid points above ground at the spawn with caves on, no missing faces along the TST-E21 flight and in a flight through a cave, and the culling benchmarks within PERF-03.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-13">16.13 Ambient light in caves <span class="was">was v1 §16.13</span></h3>
+<p class="small">Recorded 2026-10-26 (Phase K play-test review). Not scheduled.</p>
+<ul class="tight">
+<li><b>Observation:</b> sky light enters a cave only through its entrance shafts and lava is the only emitter, so halls and tunnels beyond the reach of the light from an opening or a lava pocket (15 levels) are near-black, as in the play-test screenshots of halls in both architectures.</li>
+<li><b>Idea:</b> a minimum light level below the surface in the shader (a cave ambient term that fades in with depth below the column's surface), or a dim emitter voxel such as glowing moss or crystals placed on hall walls by a hashed rule. The shader term changes no light data; the emitter adds light sources that the light BFS spreads.</li>
+<li><b>Costs and risks:</b> a shader term needs the surface height or a depth cue per fragment and brightens every enclosed space, built ones too; emitters add BFS work in hall-dense chunks (PERF-05) and a new voxel. Both change the look of caves, so they need a review in both architectures.</li>
+<li><b>Acceptance if scheduled:</b> hall walls 30 blocks from any opening are readable in a screenshot, the surface at night looks unchanged, and the light benchmarks stay within PERF-03.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-14">16.14 Canyons <span class="was">was v1 §16.14</span></h3>
+<p class="small">Recorded 2026-10-26 (Phase K review, user request). <b>Built</b> in the v2 generator (PR #123, DEC-440…444; WorldGen v2 spec §10.9). The idea below is the v1 record.</p>
+<ul class="tight">
+<li><b>Observation:</b> the caves (v1 §19) are rounded: halls from a 3D noise and worm tunnels from spheres. The world has no long, narrow, steep-walled cuts, neither open to the sky nor underground, so the surface and the caves lack a third kind of space with straight sightlines.</li>
+<li><b>Idea:</b> canyons as ridged 2D noise lines (the absolute value of a low-frequency noise below a small threshold gives thin, winding lines, as in ridge-noise rivers), each with a hashed depth and width profile along the line. Two kinds on the same mask: <em>surface canyons</em> cut the terrain from the surface down (the column keeps its height for Part III, the cut is a carving pass like the caves, so the floor shows strata and the walls are steep with a smoothstep profile across the line); <em>underground canyons</em> are tall, narrow fissures in the hall band, carved by the same line mask with a vertical extent of 20&ndash;40 blocks and a width of 2&ndash;6, so worms and halls that cross them connect. Both keep the water rule (CAV-05): no cut into water, and surface canyons end before the beach. A floor of gravel or sand and pools of water in surface canyons are later options.</li>
+<li><b>Costs and risks:</b> a per-column 2D noise plus a per-voxel profile only inside the line band, so the cost is small outside canyons (PERF-12); surface canyons change the surface look and the flora on the rim (anchors on the cut columns must be skipped as in CAV-04), and open cuts need the light and collider rows of CAV-50…52 checked again. The line mask must be a pure function of world position (CAV-01).</li>
+<li><b>Acceptance if scheduled:</b> canyons show in the cross-section and in play in both architectures, no canyon drains or floods water, flora never stands on a cut column, the seam tests pass, and the chunk rows stay within the PERF-12 budget.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-15">16.15 Split the data collect <span class="was">was v1 §16.15</span></h3>
+<p class="small">Recorded 2026-11-16 (open after PRs #61–#65, §E1.1). Done 2026-11-18 (DEC-115).</p>
+<ul class="tight">
+<li><b>Observation:</b> after PR #65 the few frames still over the capped budget all lie in the data stage: adding a data batch to the chunk store is one item of 6.3–7.3 ms (up to 8 chunks, with up to 8 evictions and their nested waits). The first item of a frame always runs, so this item alone can take a 120 fps frame.</li>
+<li><b>Idea:</b> make the add per chunk (and the evictions per chunk) separate items of the frame's budget, as the light and mesh collects already are.</li>
+<li><b>Acceptance if scheduled:</b> no scheduler item over 2 ms in the capped and the uncapped flight at draw 12; world built and flight coverage as before.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-16">16.16 Focus update inside the budget <span class="was">was v1 §16.16</span></h3>
+<p class="small">Recorded 2026-11-16 (§E1.1, PERF-17). Done 2026-11-18 (DEC-116): before, one focus update cost 2.4 ms on average capped (max 4–4.9 ms) and 1.5 ms uncapped (max 2.3–2.9 ms); as seven budget items the largest part is 1.0–1.9 ms, and the uncapped scheduler max drops from 3.7–4.7 ms to 2.8 ms.</p>
+<ul class="tight">
+<li><b>Observation:</b> the focus update (re-prioritising and pruning every stage queue) runs outside the frame's budget, from a check every 0.5 s, when the focus moved to another partition or turned by 45°. Its cost in a sprint flight is not measured on its own.</li>
+<li><b>Idea:</b> measure it with its own marker first; if it is large, spread the re-prioritisation over frames as items of the budget.</li>
+<li><b>Acceptance if scheduled:</b> the focus update shows in the attribution; no frame of the flight is long because of it.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-17">16.17 Re-check the budget values without the heap check <span class="was">was v1 §16.17</span></h3>
+<p class="small">Recorded 2026-11-16 (DEC-105…107). Done 2026-11-18: the owner keeps 2 ms and share 0.5 (DEC-116 has the table). Uncapped, 2 / 3 / 4 ms: frame p95 7.33–7.34 / 7.69–7.88 / 8.36 ms, frames over 8.33 ms 1.4–1.5 / 1.8–2.8 / 5.2–5.3 %, none over 16.67 ms, coverage 0.93 for all. Under the 60 fps cap shares 0.5 and 1 measure the same (coverage 0.61, world built 4.4 s); share 0 builds 1.5 times slower (coverage 0.44, 6.9 s).</p>
+<ul class="tight">
+<li><b>Observation:</b> <code>mainThreadBudgetMs</code> 2 and <code>cappedFrameSpareShare</code> 0.5 were chosen on Editor timings with the priority queue's heap check on every dequeue (about 10 times the cost per entry). Without it the pool claims are about 6 times cheaper, and the sprint flight at draw 12 already meets the goal.</li>
+<li><b>Idea:</b> repeat the comparison of 2, 3 and 4 ms and of share 0, 0.5 and 1 on the current code, two runs each in ABBA order, focused Editor, the user's go first.</li>
+<li><b>Acceptance if scheduled:</b> a table with the same columns as DEC-105 and DEC-106; the user keeps or changes the values.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-18">16.18 Machine-dependent limits in the regular PlayMode tier <span class="was">was v1 §16.18</span></h3>
+<p class="small">Recorded 2026-11-16 (scheduler review 2026-11-15, finding 5). Not scheduled.</p>
+<ul class="tight">
+<li><b>Observation:</b> <code>PipelineThroughputTests</code> in the regular tier pins timing-dependent values: the draw window meshed in the capped flight ≥ 0.5 (measured 0.575–0.594), a fresh world in ≤ 760 frames (701–703), and a cut run that takes more frames than a whole run (two uncapped runs, whose order is open when the jobs are the limit). A slower machine, an unfocused Editor or a busy disk can fail them without a defect.</li>
+<li><b>Idea:</b> either widen the limits to what a slow run still meets, or move the timing pins to the explicit tier and keep only count-based checks in the regular one. The user decides which.</li>
+<li><b>Acceptance if scheduled:</b> the regular tier passes three times in a row with the Editor unfocused.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-19">16.19 Collider batch size: class default and shipped value <span class="was">was v1 §16.19</span></h3>
+<p class="small">Recorded 2026-11-16. Done 2026-11-18 (DEC-117): 8 in the class and the asset; collider queue peak 384–453 against 666–673 with 6 and 929–930 with 4.</p>
+<ul class="tight">
+<li><b>Observation:</b> <code>SchedulerSettings.colliderBatchSize</code> is 4 in the class and 6 in the shipped <code>VoxelEngineSettings.asset</code>. Tests that build settings from the class run with 4, the game with 6; <code>SchedulerSettingsTests</code> covers two values only. The collider queue peaks at about 1000 partitions in a sprint flight under 2 ms (DEC-105).</li>
+<li><b>Idea:</b> pick one value (measured against the collider queue and the collidable share near the player) and use it in both places.</li>
+<li><b>Acceptance if scheduled:</b> class default and asset agree; the choice is recorded with its numbers.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-20">16.20 Two renderer risks: partitions without geometry, geometry without a partition <span class="was">was v1 §16.20</span></h3>
+<p class="small">Recorded 2026-11-16 (scheduler review 2026-11-15, risks 7 and 8; both older than PRs #59–#65, plausible, not reproduced). Not scheduled.</p>
+<ul class="tight">
+<li><b>Observation:</b> (7) a remeshed partition can be evicted by a pool claim of its own batch and end up active without GPU geometry (<code>CMeshBuildScheduler</code>; a cut collect widens the window for it). (8) GPU geometry can stay for a partition whose chunk is unloaded between the start of its job and its claim (<code>VoxelWorld</code>, <code>VoxelWorldRenderer</code>).</li>
+<li><b>Idea:</b> a reproduction first: a PlayMode test that forces the order of events (evict during a batch, unload between job start and claim) and checks the renderer's pages against the pool. Fix only what the test shows.</li>
+<li><b>Acceptance if scheduled:</b> both tests exist; each either passes on the current code (risk closed) or fails before and passes after a fix.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-21">16.21 Frame-time goal in a release player build <span class="was">was v1 §16.21</span></h3>
+<p class="small">Recorded 2026-11-16 (PERF-13). The recipe was done in PR #68 (2026-11-16); the draw-12 stutters were found and removed in PR #69 (2026-11-16, DEC-110).</p>
+<ul class="tight">
+<li><b>Observation:</b> every number of §E1.1 is from the Editor. About 3 ms of a recorded Editor frame is Editor-only work, and development builds carry the DEBUG define. PERF-13 is judged in a player build, for which no measurement recipe exists.</li>
+<li><b>Idea:</b> a release player build with a goal-run scene (the y 200 flight rig of PERF-20, standing, 40 and 80 u/s, draw 6 and 12) that writes p95, p99, max and the frames over 8.33 ms and 16.67 ms to a file; the user names the hardware.</li>
+<li><b>Acceptance if scheduled:</b> one table per draw distance from two runs of the build, next to the Editor numbers of the same commit.</li>
+<li><b>Done (PR #68, 2026-11-16):</b>
+  <ul class="tight">
+  <li>Goal run behind <code>-goalrun</code> in the player (no extra scene), release build script for Mono and IL2CPP, how-to for another machine; table and verdict in §E1.1.</li>
+  <li>A release player meets the p95 of PERF-13 with a wide margin. Mono and IL2CPP give the same numbers.</li>
+  </ul></li>
+<li><b>Done, the draw-12 stutters (PR #69, DEC-110):</b>
+  <ul class="tight">
+  <li><b>Observation:</b> at draw 12 every 30 s sprint flight at 80 u/s has 2 frames of 21–25 ms, in Mono and IL2CPP alike, in six of six player runs. At draw 6 and at 40 u/s there are none. The player file cannot say which work they are, because the scheduler's ms and the markers need the profiler.</li>
+  <li><b>Idea:</b> find the two frames. Options: a development player with the profiler attached (DEBUG changes the code paths, so only the attribution, not the timings, carries over); or a per-frame trace of the stage that worked and the GC count in the release goal run, written for the frames over 16.67 ms only. Then decide whether they are the engine's or Unity's (for example a GC or a graphics buffer resize).</li>
+  <li><b>Acceptance:</b> the cause of the stutters at draw 12, 80 u/s named; if it is the engine's, 0 frames over 16.67 ms in two runs of the player goal run.</li>
+  <li><b>Started:</b> a follow-up session ("Find the draw-12 flight stutters in the player", <code>local_08173f9b</code>) was started on 2026-11-16.</li>
+  <li><b>Cause:</b> the per-frame trace in the release goal run tied each of the two frames to a grow of the shared interval store (a 256 MB and a 384 MB buffer created and copied in one frame), two frames after the grow, in both runs; not a GC and not a render buffer.</li>
+  <li><b>Fix:</b> the store starts at 20 intervals per column (411 MB at draw 12, 178 MB at draw 6). Two player runs: 0 grows and 0 frames over 16.67 ms. Cost: the slowest frame of a draw-12 world start takes 21–23 ms (not judged).</li>
+  </ul></li>
+<li><b>Goal run of PR #76 (2026-11-18):</b> PR #76 against v1.0.0 in one sitting, table in §E1.1. Standing at draw 6 is 0.6 ms faster (p95 0.72 ms, the F3 panels hidden by default, #73), flights 0.1–0.45 ms faster at p95, far fewer cut turns, 0 frames over 16.67 ms in every judged phase.</li>
+<li><b>Still not covered:</b> another machine (the how-to in <code>ChunkPipeline.md</code> → "Goal run on another machine"); a capped run in the player; a play session with the player controller instead of the y 200 rig.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-22">16.22 A player without ground falls forever <span class="was">was v1 §16.22</span></h3>
+<p class="small">Recorded 2026-11-16 (seen in the frame-budget measurements, 2026-11-15). Not scheduled.</p>
+<ul class="tight">
+<li><b>Observation:</b> the walking controller has no limit on the fall speed, and nothing puts a player back that is under the world or above a partition that is not collidable yet. In the old measurement rig the player fell to y −7275 in a 30 s flight once the ground under it went back to the pool. In normal play the focus moves with the player, so this was not seen in the game; a player could still reach it through a teleport or a slow collider bake.</li>
+<li><b>Idea:</b> a terminal fall speed, and holding the player in place (as at the spawn) while the partition under it is not collidable; a player below y 0 is put back on the ground.</li>
+<li><b>Acceptance if scheduled:</b> a PlayMode test drops a player over an unbaked partition and below the world, and the player ends up standing on ground.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-23">16.23 Chunk pool without <code>SetActive</code> <span class="was">was v1 §16.23</span></h3>
+<p class="small">Recorded 2026-11-16 (frame-budget attribution, 2026-11-15). Not scheduled.</p>
+<ul class="tight">
+<li><b>Observation:</b> the chunk pool switches chunk objects on and off with <code>SetActive</code>. In the Editor that marks the gizmo list dirty, and with the Game view's Gizmos on the next frame rebuilds it over all objects (6–10 ms per rebuild in flights). The measurement rig therefore turns Gizmos off (PERF-20). Editor-only; the gain in a player build is not known.</li>
+<li><b>Idea:</b> keep pooled chunk objects active and switch only their renderers and colliders, or move them out of view.</li>
+<li><b>Costs and risks:</b> touches the pool and the collider life cycle; an inactive collider must still not be hit.</li>
+<li><b>Acceptance if scheduled:</b> a flight with Gizmos on is as smooth as with Gizmos off; pool and collider tests pass.</li>
+</ul>
+<!-- ============================================================ -->
+<h3 id="s16-24">16.24 Esc menu with settings: draw distance at run time <span class="was">was v1 §16.24</span></h3>
+<p class="small">Recorded 2026-11-16 (DEC-109). Done 2026-11-16 (DEC-111).</p>
+<ul class="tight">
+<li><b>Observation:</b> the user wants the player to change the draw distance in game ("keep for now, we need to add a ecs menu + settings so I can be changed bei the player"; reading of the coordinator: an in-game menu on Esc with a settings page). No pause or settings menu exists: <code>Assets/Scripts/UI</code> holds the HUD (<code>HudController</code>, UI Toolkit) and <code>CullingDebugKeys</code> only, and Esc closes the HUD's voxel search list.</li>
+<li><b>What the draw distance touches today:</b> <code>ChunkSettings.DrawDistance</code> comes from the <code>VoxelEngineSettings</code> asset, which is not written at run time (DEC-20). It is read once, when the world is built, for sizes: the chunk and partition pools (<code>ChunkPool</code>), the renderer's partition pool and GPU build slots (<code>VoxelWorldRenderer</code>), the mesh batch and the renderer backlog limit (<code>CMeshBuildScheduler</code>, PERF-15), the mesh queue's reserve (<code>MeshJobStateHandler</code>) and an accessor map of <code>ChunkManager</code>. The mesh window and scan, <code>LoadDistance</code>, <code>UpdateDistance</code> and the fog end read it per call. <code>VoxelWorld.Regenerate</code> rebuilds the schedulers, not the pools or the renderer, so a change at run time needs those rebuilt as well, or a rebuilt world.</li>
+<li><b>Idea:</b> a menu on Esc with a settings page; its first setting is the draw distance, changed by the player while the game runs. Where the player's value is kept and what a change rebuilds is open; the menu is not designed yet.</li>
+<li><b>Costs and risks:</b> the parts sized from the draw distance; the scheduler values and the frame-time goal were measured at draw 6 and 12 only (§E1.1); a larger draw distance costs memory and frame time; Esc is already used by the voxel search list.</li>
+<li><b>Acceptance if scheduled:</b> the user and the agent design the menu first; then a change of the draw distance in game takes effect without restarting the game, and the PlayMode tier passes.</li>
+</ul>
+<p><b>Done</b> (DEC-111):</p>
+<ul class="tight">
+<li>Esc opens one menu panel: draw distance (4–16 chunks) with Apply, frame rate (60 / 90 / 120 / 300 fps / Uncapped), vertical sync, debug panels, Resume and Quit. Esc closes the voxel search list first. The game keeps running behind the menu.</li>
+<li>Apply builds the world again in place at the new distance (<code>VoxelWorld.ChangeDrawDistance</code>, PERF-21); the asset is not written; the player is frozen in place until the ground under it has its collider (DEC-111).</li>
+<li>The frame rate sets <code>Application.targetFrameRate</code> and so the budget after the cap (PERF-17, with the new ceiling for fast caps).</li>
+<li>The choices are kept in <code>PlayerPrefs</code> and applied at the next start; tests and the goal run ignore them.</li>
+<li>The HUD shows the engine's GPU buffers (<code>VoxelWorldRenderer.GpuMemory</code>) in every build and Unity's counter only where it is valid.</li>
+<li>Tests: <code>DrawDistanceChangeTests</code> (PlayMode: sizes follow a change and come back), <code>HudTests</code> (GPU lines, menu opens and closes), <code>FrameBudgetTests</code> (ceiling, shipped shares at the menu's frame rates).</li>
+<li>Not measured: frame time at 90 / 300 fps and at draw distances 4, 8, 10, 16.</li>
+</ul>
+
+<h2 id="s18">18 · Rotated voxels (Phase O) <span class="was">was v1 §18</span></h2>
+<p>Planned on 2026-10-25, implemented 2026-10-26 (PR #50). Goal: voxels that can be placed in different orientations, as in Minecraft. A log lies along the axis of the face it was placed on, an oven turns its front to the player, a slab sits in the upper or lower half. Most voxels do not rotate. Each <code>Voxel</code> asset chooses its mode, and the default is no rotation (DEC-47). Generation uses rotated logs for lying trunks and branches. The decisions behind this section are DEC-47…53 (§18.6). Rules R1, R2 and R8 apply, and so does the existing rule that registry ids of existing voxels must not change (§17.7).</p>
+
+<h3 id="s18-1">18.1 Asset and registry <span class="was">was v1 §18.1</span></h3>
+<div class="req"><span class="id">ROT-01</span><span class="kw must">MUST</span>Each <code>Voxel</code> asset gets a facing mode <code>VoxelFacing</code> (<code>None</code>, <code>Axis</code>, <code>Horizontal</code>, <code>Full</code>; default <code>None</code>) and a separate toggle <code>TopBottom</code> (default off). The modes combine (DEC-48). The number of orientations is F × T, with F = 1 / 3 / 4 / 6 for None / Axis / Horizontal / Full, and T = 2 when <code>TopBottom</code> is on, otherwise 1. For example, Horizontal with TopBottom gives 8 orientations, which is enough for stairs later. A voxel with None and the toggle off keeps exactly one id, as today.</div>
+<div class="req"><span class="id">ROT-02</span><span class="kw must">MUST</span>Variant ids (DEC-49). Every orientation is its own registry id with its own <code>VoxelDef</code>, so chunk data, RLE, light, the GPU point packing and the shaders stay as they are. The base voxel keeps its current id and is the orientation the asset is authored in: axis Y, front +Z (the <code>front</code> texture), lower half. The registry appends the other variants <em>after all base voxels</em>, in a fixed order (base registration order, then facing index, then top/bottom). That way no base id ever changes. Variant ids shift whenever a base voxel is added or removed anywhere in the package (Phase K adds Bedrock, CAV-42), not only when a rotatable voxel changes. So nothing may hard-code or store them: baked lookups (ROT-21) and test fixtures resolve them from base id plus orientation at bake or test time, and data that is ever persisted stores the base id plus the orientation.</div>
+<div class="req"><span class="id">ROT-03</span><span class="kw must">MUST</span>Burst-compatible lookups in the runtime registry, backed by native arrays: <code>BaseOf(id)</code>, <code>OrientationOf(id)</code> and <code>VariantOf(baseId, orientation)</code>. An orientation is one byte: the facing index plus an upside-down bit. A variant has the same mesh layer, collision, light attenuation, light emission, glow, surface alpha and depth fade as its base. Code that asks what kind of voxel something is (flora rules, surface checks, the hotbar) compares <code>BaseOf(id)</code>. Variants have no <code>Voxel</code> asset of their own. The name registry gets a derived name for each variant (the base name plus an orientation suffix, for example <code>#x</code>), so logs and debug output can tell them apart. Every managed id lookup resolves a variant to its base asset: the ScriptableObject registry, the voxel map, the HUD readout, the post-process handler and the player spawn checks. Registry setup must not report variant ids as missing voxels.</div>
+<div class="req"><span class="id">ROT-04</span><span class="kw must">MUST</span>Shape and textures rotate together (DEC-50). The <code>VoxelDef</code> of a variant is built from the base shape by rotating it about the voxel centre (0.5, 0.5, 0.5). The rotation applies to quad positions, normal, up and right; the per-corner UVs stay with their corners, so textures turn with the shape and the bark grain follows the log axis. The same rotation remaps each quad's draw condition (for example Up → Right; Always stays Always), and the texture moves with its quad: the texture authored for the top ends up on the faces that now point along the axis. Rotated quads are appended to the quad registry. The compute shaders, the point packing and the voxel shaders do not change. The slab keeps its single shape <code>Half</code>: <code>HalfUp</code>, <code>HalfFront</code> and the others are that shape's six face quads, not orientations, and its rotated variants are generated from it like every other shape.</div>
+<p class="small"><i>Fact fix 2026-12-09: since the voxel models (DEC-650…659, PR #147) a voxel's authored shape is its JSON box model (<code>Standard/Models/*.json</code>), baked into the quad table when the registry loads; the shape and quad assets are gone. The slab's shape <code>Half</code> is the model <code>Models/Half.json</code>, and <code>HalfUp</code>, <code>HalfFront</code> and the others are its baked face quads. The turned variants are built from the base's baked quads as written above (<code>QuadRegistry.RegisterRotated</code>).</i></p>
+<table>
+<tr><th>Mode</th><th>Orientations (rotation of the authored shape)</th></tr>
+<tr><td>Axis</td><td>Y = identity · X = 90° about Z · Z = 90° about X</td></tr>
+<tr><td>Horizontal</td><td>front +Z = identity · +X, −Z, −X = 90°, 180°, 270° about Y</td></tr>
+<tr><td>Full</td><td>the four of Horizontal, plus front +Y and front −Y (±90° about X)</td></tr>
+<tr><td>TopBottom</td><td>upper variant = 180° about the authored front axis (Z), applied before the facing rotation. The profile is mirrored vertically and the front stays the front (a slab moves to the upper half, a stair turns upside down).</td></tr>
+</table>
+<div class="req"><span class="id">ROT-05</span><span class="kw must">MUST</span>Face culling and colliders keep today's rules. The mesher compares mesh layers of neighbours, and a rotated variant takes part in that exactly like its base. Colliders stay per voxel, as today. Before StoneSlab gets TopBottom, the agent checks how the slab culls its neighbours today. If a slab, or a slab after rotation, leaves holes in the faces next to it, the agent asks the user before changing the culling. It did; the user chose an occluder flag for full cubes (DEC-62). Shape-accurate culling or colliders are not part of this phase; if they are wanted, they go to §16 as an idea.</div>
+
+<h3 id="s18-2">18.2 Placement (like Minecraft) <span class="was">was v1 §18.2</span></h3>
+<div class="req"><span class="id">ROT-10</span><span class="kw must">MUST</span>A pure, public function <code>VoxelPlacement.Resolve(baseId, hitNormal, hitPoint, lookDir) → id</code> picks the variant. It needs no world state, so EditMode tests can cover it. The rules:
+<ul class="tight">
+<li><b>Axis:</b> the axis of the clicked face's normal. Clicking the side of a block gives a log lying away from that face.</li>
+<li><b>Horizontal:</b> the front faces the player, taken from the dominant horizontal component of −<code>lookDir</code>.</li>
+<li><b>Full:</b> the front faces the player, taken from the dominant component of −<code>lookDir</code> including y. Looking steeply down gives front +Y.</li>
+<li><b>TopBottom:</b> clicking the top face of a block gives the lower variant, clicking the bottom face gives the upper one. On a side face, the upper variant is chosen when the hit point lies in the upper half of that face.</li>
+<li>Combined modes apply both rules. Ties between components break in a fixed order: horizontal before vertical, X before Z.</li>
+</ul></div>
+<div class="req"><span class="id">ROT-11</span><span class="kw must">MUST</span><code>VoxelEditor</code> passes <code>hitInfo.normal</code>, <code>hitInfo.point</code> and the camera's forward vector to <code>Resolve</code>, and hands the resulting id to <code>VoxelWorld.SetVoxel</code>, whose signature does not change. The hotbar and any inventory hold base ids only. Breaking a variant gives its base, and a pick action, if there is one, returns the base.</div>
+
+<h3 id="s18-3">18.3 World generation <span class="was">was v1 §18.3</span></h3>
+<div class="req"><span class="id">ROT-20</span><span class="kw must">MUST</span>Rotated logs in trees (DEC-51). A lying trunk (VEG-41) uses the Axis variant of its direction, X or Z. Diagonal and Arm branches use, per voxel, the axis of the step that reached it: along x, along z, or upright for an upward step (DEC-64; first written as the dominant component of the segment's direction). Upright trunks stay the base (Y). When the trunk voxel has no Axis mode (for example Cactus), the base id is used. The chunk job, the species gallery (INT-31) and every other stamping path give the same voxels.</div>
+<div class="req"><span class="id">ROT-21</span><span class="kw must">MUST</span>Generation resolves variant ids through the ROT-03 lookups, baked once with the flora settings, and never searches the registry per voxel.</div>
+
+<h3 id="s18-4">18.4 Shipped voxels <span class="was">was v1 §18.4</span></h3>
+<table>
+<tr><th>Voxel</th><th>Mode</th><th>Note</th></tr>
+<tr><td>LogOak, LogBirch, LogSpruce</td><td>Axis</td><td>TopBottomSides textures: the ring texture moves to the ends of the log.</td></tr>
+<tr><td>Oven</td><td>Horizontal</td><td>SixSidesUnique; its <code>front</code> texture is the front.</td></tr>
+<tr><td>Workbench</td><td>Horizontal</td><td>TopBottomSides today, so all four sides look the same and the rotation is invisible. It needs a front texture, which the user makes or approves (as DEC-34). Until then the agent may use SixSidesUnique with the current side texture on all sides. The user chose to leave it unrotated for now (DEC-63).</td></tr>
+<tr><td>StoneSlab</td><td>TopBottom</td><td>See ROT-05 for the culling check first.</td></tr>
+</table>
+
+<h3 id="s18-5">18.5 Tests and performance <span class="was">was v1 §18.5</span></h3>
+<div class="req"><span class="id">TST-40</span><span class="kw must">MUST</span>Registry. A snapshot of name → id for every base voxel of the shipped package, taken before Phase O, still matches afterwards. Each rotatable asset has F × T variants. <code>BaseOf</code>, <code>OrientationOf</code> and <code>VariantOf</code> round-trip for every id. Every variant has its base's light, layer and collision values.</div>
+<div class="req"><span class="id">TST-41</span><span class="kw must">MUST</span>Geometry. For every mode, the rotated quads stay inside the unit cube, and every normal matches its remapped draw condition. A rotated full cube culls exactly like its base. Four 90° turns about Y give the identity. The X variant of a log shows the top texture on its ±X faces, and its side UVs run along X. The upper slab occupies y 0.5…1.</div>
+<div class="req"><span class="id">TST-42</span><span class="kw must">MUST</span>Placement. <code>Resolve</code> is checked against a table of normals, look directions and hit points for every mode and the combinations, including the 45° ties of ROT-10.</div>
+<div class="req"><span class="id">TST-43</span><span class="kw must">MUST</span>Generation. Fallen logs along X and Z carry the matching axis variant, and branch voxels follow their segment direction. TST-30 (determinism and seams) passes with variant ids.</div>
+<div class="req"><span class="id">PERF-11</span><span class="kw must">MUST</span>The registry and the quad buffer grow by the variants. Report the extra GPU memory and the registry build time. The chunk generation rows stay within PERF-03, and the TST-E21 flight keeps 0/300 allocating frames.</div>
+
+<h3 id="s18-6">18.6 Decisions (2026-10-25) <span class="was">was v1 §18.6</span></h3>
+<p>DEC-47…53 (2026-10-25: which voxels rotate, modes, variant ids, what rotates, rotated voxels in generation, shipped modes, place in the spec) and DEC-62…64 (2026-10-26: occluder flag for full cubes, Workbench unrotated, axis of a branch voxel). Their full text stays in v1 §18.6 until it moves to the decision register.</p>
+
+<h3 id="s18-7">18.7 Phase O steps <span class="was">was v1 §18.7</span></h3>
+<div class="phase"><h4>Phase O — Rotated voxels</h4>
+<ol class="tight">
+  <li><strong>O1 Registry and geometry.</strong> ROT-01…05, TST-40, TST-41.<br><span class="small">Implemented 2026-10-26. <code>VoxelRegistry.RegisterVariants</code> appends the variants after all base voxels (base order, facing index, top/bottom), named base + suffix (<code>#x</code>, <code>#-z</code>, <code>#u</code>); <code>VoxelVariantTable</code> holds BaseOf, OrientationOf and VariantOf. Turned quads go to the quad registry once per (quad, rotation). The ROT-05 check found holes next to the slab; the user chose an occluder flag for full cubes (DEC-62).</span></li>
+  <li><strong>O2 Placement.</strong> ROT-10, ROT-11, TST-42, then a play-test in game: place logs, the oven and slabs from every side.<br><span class="small">Implemented 2026-10-26. <code>VoxelPlacement</code> picks the variant from the click; the play-test placed logs, the oven and slabs from every side. Shipped: the three logs Axis, Oven Horizontal, StoneSlab TopBottom; Workbench stays unrotated (DEC-63).</span></li>
+  <li><strong>O3 Generation and shipped voxels.</strong> ROT-20, ROT-21, §18.4, TST-43, PERF-11.<br><span class="small">Implemented 2026-10-26. <code>TreeVariantDef</code> bakes <code>TrunkVoxelX</code>/<code>TrunkVoxelZ</code> once through <code>VariantOf</code>; a trunk voxel without the Axis mode keeps its id. Branch voxels follow the step that reached them (DEC-64). The species gallery resolves the same ids and colours lying logs apart. PERF-11: 10 variants; extra GPU memory 5.3 KB of 13.7 KB (10 voxel definitions &times; 88 B, 36 turned quads &times; 116 B, 60 pairs &times; 4 B); registering the variants 0.6&ndash;1.3 ms of a 58&ndash;100 ms registry build. <code>ChunkJob</code> rows &minus;6&hellip;+8 % (median) against G5 after re-running two noisy rows. TST-E21: 0/300 allocating frames, interval store peak 8123 of 17986 pages, no growth.</span></li>
+</ol>
+<p><strong>Accept:</strong> a log placed on a side lies along the clicked axis, with the bark grain along the log; the oven faces the player; slabs go to the upper or lower half as in Minecraft; fallen logs and branches show rotated logs in the preview gallery and in play; ids of existing voxels are unchanged; all tests above, the existing EditMode and PlayMode suites and the TST-E21 flight pass.</p></div>
+
+
+<!-- ============================================================ -->
+<h2 id="decisions">Decisions of this spec</h2>
+<p>The owner's decisions behind the rules of this spec. This spec cites them; the full text (question, decision, consequence, the owner's words) stays in the v1 spec (<a href="WorldGenSpec.html">WorldGenSpec.html</a>) until it moves to the decision register <code>Docs/Decisions.html</code>. The WorldGen v2 spec §20.2 says for every DEC-1…124 whether it still stands in v2.</p>
+<table>
+<tr><th>DECs</th><th>Topic</th><th>Cited in</th><th>Full text (v1)</th></tr>
+<tr><td>DEC-13…18</td><td>Culling (finish it, frustum now and Hi-Z later), chunk eviction, performance as a goal, order, lighting scope</td><td>E1, E2, E3</td><td>§14</td></tr>
+<tr><td>DEC-19…29</td><td>Engine cleanup and the first ideas (2026-10-21)</td><td>§15.4</td><td>§15.4</td></tr>
+<tr><td>DEC-47…53, DEC-62…64</td><td>Rotated voxels (2026-10-25, 2026-10-26)</td><td>§18</td><td>§18.6</td></tr>
+<tr><td>DEC-100…107, DEC-110, DEC-111, DEC-115…117</td><td>Scheduler pacing, frame-time goal, main-thread budget, interval store, draw distance at run time, data collect, focus update, collider batch</td><td>E1.1, §16</td><td>§E1.1</td></tr>
+<tr><td>DEC-112…114, DEC-118, DEC-119, DEC-122, DEC-124</td><td>HUD and menus, inventory, torch, leaf rendering, liquids, biome colours, console</td><td>GameSpec, engine docs</td><td>§E1.1</td></tr>
+<tr><td>DEC-370 (video settings, 2026-11-29)</td><td>Texture filter and anti-aliasing (PR #96, PR #100). The number is used twice: the WorldGen v2 spec has a different DEC-370 (steep faces, 2026-11-30)</td><td>GameSpec, <code>GameSettings</code></td><td>§E1.1</td></tr>
+</table>
+
+</main>
+</div>
+</body>
+</html>
