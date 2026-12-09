@@ -93,7 +93,7 @@ float3 srgb_to_linear_sky(const float3 c)
     #if defined(UNITY_COLORSPACE_GAMMA)
     return c;
     #else
-    return pow(c, 2.2f);
+    return pow(abs(c), 2.2f);
     #endif
 }
 
@@ -122,13 +122,13 @@ float3 sky_color(const float3 dir)
     sky += srgb_to_linear_sky(float3(0.6f, 0.7f, 0.9f)) *
         (_VoxelSkyBodies.w * moon_up * sky_halo(dir, -sun_dir, _VoxelSkyBodies.y * 3.0f) * above);
 
-    // --- sun: a warm rim around a pale core, warmer while the glow is strong ---
+    // --- sun: a full yellow core inside an orange rim, warmer while the glow is strong ---
     const float2 st = sky_body_texel(p, -1.0f, _VoxelSkyBodies.x);
     if (st.x >= 0.0f)
     {
         const bool rim = st.x == 0.0f || st.y == 0.0f || st.x == BODY_TEXELS - 1.0f || st.y == BODY_TEXELS - 1.0f;
-        float3 sun = rim ? float3(1.0f, 0.86f, 0.42f) : float3(1.0f, 0.98f, 0.84f);
-        sun = lerp(sun, float3(1.0f, 0.72f, 0.40f), _VoxelSkyGlowColor.a * (rim ? 0.6f : 0.3f));
+        float3 sun = rim ? float3(1.0f, 0.72f, 0.26f) : float3(1.0f, 0.90f, 0.50f);
+        sun = lerp(sun, float3(1.0f, 0.62f, 0.24f), _VoxelSkyGlowColor.a * (rim ? 0.6f : 0.35f));
         sky = lerp(sky, srgb_to_linear_sky(sun), above);
     }
 

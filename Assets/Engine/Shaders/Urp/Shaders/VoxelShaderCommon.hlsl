@@ -259,9 +259,10 @@ float horizon_fog_amount(const float3 positionWS)
 float3 apply_horizon_fog(const float3 color, const float3 positionWS)
 {
     const float fog = horizon_fog_amount(positionWS);
+    float3 result = color;
     UNITY_BRANCH
-    if (fog <= 0.0f) return color;
-    return lerp(color, horizon_fog_color(normalize(positionWS - _WorldSpaceCameraPos)), fog);
+    if (fog > 0.0f) result = lerp(color, horizon_fog_color(normalize(positionWS - _WorldSpaceCameraPos)), fog);
+    return result;
 }
 
 // Sun height (the y of the direction towards it) at which the face shade has turned fully to the sun.
