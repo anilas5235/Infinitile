@@ -1,0 +1,33 @@
+{
+  "comment": "Four blades from the block centre, tilted up about 21 degrees (coral fans).",
+  "elements": [
+    {
+      "from": [8, 0.32, 0], "to": [23.88028, 0.32, 16],
+      "rotation": {"origin": [8, 0.32, 8], "axis": "z", "angle": 21.43308},
+      "faces": {
+        "down": {"uv": [0, 0, 16, 16], "rotation": 270}
+      }
+    },
+    {
+      "from": [-7.88028, 0.32, 0], "to": [8, 0.32, 16],
+      "rotation": {"origin": [8, 0.32, 8], "axis": "z", "angle": -21.43308},
+      "faces": {
+        "down": {"uv": [0, 0, 16, 16], "rotation": 90}
+      }
+    },
+    {
+      "from": [0, 0.32, 8], "to": [16, 0.32, 23.88028],
+      "rotation": {"origin": [8, 0.32, 8], "axis": "x", "angle": -21.43308},
+      "faces": {
+        "down": {"uv": [0, 0, 16, 16]}
+      }
+    },
+    {
+      "from": [0, 0.32, -7.88028], "to": [16, 0.32, 8],
+      "rotation": {"origin": [8, 0.32, 8], "axis": "x", "angle": 21.43308},
+      "faces": {
+        "down": {"uv": [0, 0, 16, 16], "rotation": 180}
+      }
+    }
+  ]
+}

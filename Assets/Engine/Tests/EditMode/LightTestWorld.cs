@@ -20,8 +20,8 @@ namespace Engine.Tests.EditMode{
     internal sealed partial class LightTestWorld : IDisposable{
         internal const ushort Air = 0;
         internal const ushort Stone = 1;
-        internal const ushort Leaves = 2; // attenuation 1
-        internal const ushort Water = 3; // attenuation 2
+        internal const ushort Leaves = 2; // attenuation 2
+        internal const ushort Water = 3; // attenuation 1
         internal const ushort Glass = 4; // attenuation 0
         internal const ushort RedLamp = 5; // opaque, emits (15, 0, 0)
         internal const ushort Lava = 6; // opaque, emits (15, 9, 3)
@@ -55,8 +55,8 @@ namespace Engine.Tests.EditMode{
             VoxelLightTable table = new(VoxelCount, allocator);
             table.Set(Air, 0, 0);
             table.Set(Stone, 15, 0);
-            table.Set(Leaves, 1, 0);
-            table.Set(Water, 2, 0);
+            table.Set(Leaves, 2, 0);
+            table.Set(Water, 1, 0);
             table.Set(Glass, 0, 0);
             table.Set(RedLamp, 15, VoxelLight.PackRgb(15, 0, 0));
             table.Set(Lava, 15, VoxelLight.PackRgb(15, 9, 3));

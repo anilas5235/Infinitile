@@ -1107,7 +1107,7 @@ fourth, litter: `std:LitterLeaves` is a grey tile coloured per biome (`Biome.Lit
   in `_VoxelTintMasks` (a `Texture2DArray` of the voxels' `biomeTintMask` overlays, one clear slice when there is
   none). A texture registered again with another word keeps its first and logs an error, so every voxel that shares
   a tile is tinted the same way. A transparent voxel asking for a tint logs a warning and stays untinted.
-- **Face rule** (`Voxel.BiomeTintOf`). One texture for every face (AllSame, AllUnique): every face, through the
+- **Face rule** (`Voxel.BiomeTintOf`). One texture for every face (AllSame): every face, through the
   mask if one is set. Top/bottom/sides or six sides: the top fully, the bottom never, the sides through the mask,
   or fully without one. Turned variants use the original face.
 - **Shaders.** `SolidVoxel.shader` and `CutoutVoxel.shader` run `vert_tinted` in the forward pass only (the depth
@@ -1173,7 +1173,186 @@ does with short grass, flowers and ferns. The tiles stay as they are; only where
   `FrustumCullingTests` and `RenderDataTests`. The recorded surface case of `BuildPoints_MatchesRecordedPoints`
   (partition 3, which holds every voxel type) was re-recorded, because its plant points now carry the shift.
 
-# Version 1.15 (Caustics Under Water)
+# Version 1.15 (Voxel Models)
+
+## Description
+
+The shape of a voxel was a `VoxelShape` asset listing `QuadDefinition` assets, one ScriptableObject per quad, typed
+in by hand: 9 shapes and 32 quads. A detail voxel (a sea pickle, a coral fan) needed new quad assets with corner
+coordinates worked out on paper, and every quad of a voxel was drawn the same way. Version 1.15 (WorldGenV2Spec
+§18.22, DEC-650…659, 2026-12-09) replaces them with JSON box models in the style of Minecraft's block models, baked
+into the same quad table at registry load, and gives each quad a flags word for glowing parts, light and ambient
+occlusion. The point format (28 B), the GPU voxel definition (108 B) and the vertex shader stay as they were.
+
+### The format
+
+A model is a `.json` file under `Resources/VoxelDataPackages/<package>/Models/`, imported as a `TextAsset` and set in
+`Voxel.model`. Coordinates are texels, 1/16 of a block, from the block's lower corner; x east, y up, z south (the
+voxel's front, +Z). Unknown keys are errors, so a typo never passes silently.
+
+```json
+{
+  "random_rotation": true,
+  "ambientocclusion": true,
+  "elements": [
+    { "from": [6, 0, 6], "to": [10, 6, 10],
+      "rotation": { "origin": [8, 0, 8], "axis": "y", "angle": 22.5, "rescale": false },
+      "faces": {
+        "up":    { "uv": [6, 6, 10, 10], "texture": "#tip", "glow": 200, "light_emission": 9, "ao": false },
+        "south": { "cullface": "south", "rotation": 90 }
+      } }
+  ]
+}
+```
+
+| Key | Where | Meaning |
+|---|---|---|
+| `elements` | model | the boxes, baked in order |
+| `ambientocclusion` | model | default `true`; the `ao` of faces without one |
+| `random_rotation` | model | default `false`; the always-drawn quads turn by a quarter turn about y, picked per column |
+| `comment` | model, element | ignored |
+| `from`, `to` | element | the box's corners, −16 … 32 each, `from` ≤ `to`; a box flat on one axis is one plane |
+| `rotation` | element | one turn of the box: `origin` (texels), `axis` `x`/`y`/`z`, `angle` strictly between −90 and 90 (any value, not only Minecraft's 22.5 steps), `rescale` stretches the two other axes by 1 / cos(angle) so a turned plane still spans the block |
+| `faces` | element | `up`, `down`, `south` (+z), `north` (−z), `west` (−x), `east` (+x); a missing face is not drawn |
+| `uv` | face | `[u1, v1, u2, v2]` in texels from the tile's bottom-left; a reversed pair mirrors. Without it, the part of the tile at the box's place, seen from outside |
+| `rotation` | face | 0, 90, 180, 270: the tile turns clockwise on the face |
+| `texture` | face | a slot, `"#name"` (below); without it the voxel's texture mode picks by box side |
+| `cullface` | face | `up` … `east`: the face is drawn only when the neighbour on that side does not hide it. Without it the face is always drawn |
+| `glow` | face | 0 … 255, the quad's glow (emissive look) |
+| `light_emission` | face | 0 … 15, the least block light of the quad's corners |
+| `ao` | face | `false` skips ambient occlusion for this quad |
+
+There are no parent models and no blockstates: turned forms come from `Voxel.facing` and `topBottom` (Version 1.7),
+which turn the baked quads.
+
+### Baking (`VoxelModel.Bake`, at registry load)
+
+- **Faces to quads.** Each face becomes one `QuadDef`: four corners in the order the vertex shader builds its two
+  triangles, a UV per corner, the normal, up and right (the AO and corner-light axes, as before) and the flags.
+  Element rotation turns the corners about the origin (Unity's left-handed sense, as an Euler angle).
+- **Draw condition.** A face with a `cullface` goes into that direction's range (`VoxelDef.Up` …), a face without one
+  into `Always`. A `cullface` that does not match the face's turned normal logs a warning and the face is drawn
+  always, so a turned face is never culled by the wrong neighbour.
+- **Left out.** A face of zero area (the top of a plane) with a warning; a face of an unturned box that lies flat
+  against another unturned box covering it whole (the faces between two stacked boxes) without one.
+- **Textures.** `Voxel.TextureFor(slot, face)`: a named slot is one of `all`, `top`, `bottom`, `side`, `front`,
+  `back`, `left`, `right` or an entry of `Voxel.textureSlots` (name and texture, for parts like a pickle's tip). A
+  slot without a texture logs a warning and its face is not drawn. Without a slot the texture mode picks by the box
+  side the face is on, and the biome tint follows that box side too (Version 1.13's face rule). The texture mode
+  AllUnique (one texture per quad asset) is gone (DEC-657); no voxel used it.
+- **Errors.** A voxel without a model, or with one that does not parse, logs an error naming the model, the key and
+  the voxel, and draws nothing; the registry goes on.
+- **Full cubes.** `VoxelDef.HidesNeighbourFaces` is set when the baked quads close all six block faces, each culled
+  towards its side, as before.
+
+### The quad table and the flags word
+
+- **QuadDef** (`Data/Mesh/QuadDef.cs`, `QuadData` in `VoxelCommon.hlsl`) grows from 116 to 120 bytes by `flags`.
+  `QuadRegistry` keeps every distinct quad once, compared by value (positions, normals, UVs, flags), so the models'
+  quads share entries; the quad id the points carry is its index. Turned variants register turned copies, as
+  before. The voxels register their quads by draw condition in the order always, right, left, up, down, front, back.
+- **Flags** (`QuadFlags`, the `QUAD_*` defines in `VoxelGpuConstants.hlsl`): bits 0–7 glow, bits 8–11 least block
+  light, bit 12 no AO. A plain face has 0. In `add_quads` (`PointBuilder.compute`) the point glows with the larger of
+  the voxel's and the quad's glow; a quad with least block light has the red, green and blue corner light raised to
+  it (`raise_block_light`, sky light unchanged), so a glowing tip lights itself in a dark cave without giving light
+  to the world (that is still `Voxel.lightEmission`); a no-AO quad skips the eight `is_solid` reads and gets AO 0, for
+  inner quads that would otherwise darken where they touch the ground.
+- **Random rotation.** For a model with `random_rotation` the registry appends the always-drawn pairs three more
+  times, turned one, two and three quarter turns about the block's vertical centre line; `VoxelDef.Always` still
+  counts one set. The GPU definition marks it with `RANDOM_ROTATION_BIT` (4) in its random-offset word (bits 0–1 keep
+  `VoxelRandomOffset`), and `BuildPoints` adds `(column_hash >> 12 & 3) × count` to the range start. The hash is the
+  random offset's (Version 1.14), split into `column_hash` and `plant_offset`, whose bits 0–11 it already used, so a
+  plant with both shifts and turns by one hash, the same for every block of a column. Cost: three more sets of quad
+  pairs per such voxel, nothing per point.
+
+### The shipped models
+
+Each model keeps the GUID of the shape asset it replaces, so the voxel assets only rename the field (`shape` →
+`model`) and keep their reference. They bake to the quads the shapes had: the same corners with the same UVs and
+normals (`VoxelModelTests.ShippedModels_BakeToTheQuadsOfTheShapesTheyReplace`); only the corner order of some quads
+differs, which changes the triangle diagonal of a flat quad and nothing on screen.
+
+| Model | Boxes | Used by |
+|---|---|---|
+| `Cube` | one full box, six culled faces | every block |
+| `Half` | lower half, top always drawn, five culled faces | StoneSlab, SnowLayerHalf |
+| `Layer` | 2/16 high, top always drawn | SnowLayer |
+| `Torch` | a 2/16 stick 10/16 high, four sides and the top (UV 7…9, 8…10) | torch |
+| `Flat` | one plane 1/16 in front of the back face, facing south | vines, wall moss, lichen, bracket fungus |
+| `Cross` | two planes turned ±45° about y with rescale | small plants, kelp, coral branches |
+| `CrossTall` | as Cross, 2 blocks high, the tile stretched over both | GrassFTall, SeagrassTall |
+| `Fan` | four blades leaning out 21.4° about x and z | coral fans |
+| `WallFan` | two blades off the back wall at −22.5° and +10.4° about x | coral wall fans |
+| `SeaPickle1` … `SeaPickle4`, `TubeSponge` | 1 to 4 upright boxes, written by `Docs/Tools/box_shapes.py` (sides show the box's rectangle of the tile, the top its top row or the square above it) | sea pickles, tube sponge |
+
+### Removed
+
+`VoxelShape`, `VoxelQuad`, `QuadDefinition` (with its custom inspector), the `Standard/Shapes` folder (9 shape and 32
+quad assets, plus the 5 box shapes and their 65 quad assets of the ocean voxels, moved when master was merged in on
+2026-12-09) and `Voxel.GetQuadsAndTextures`. `Docs/Tools/box_shapes.py` writes models now. `Voxel.model` replaces `Voxel.shape`; the voxel inspector shows the
+model and the texture slots.
+
+### Tests
+
+- `VoxelModelTests`: the nine shipped models against the old quads, the five box models against the quads
+  `box_shapes.py` wrote; parse errors name the model and the bad key or
+  value; cullface picks the draw condition and a mismatched one warns; zero-area faces and inner faces drop; UV
+  rect, rotation and mirror land on the right corners; auto-UV on a box side; element rotation with and without
+  rescale; the flags word and the model's AO default; the registry's four random-rotation sets with the cull ranges
+  after them; named texture slots and the warning for an empty one; a voxel without or with a broken model.
+- `PointBuildTests.BuildPoints_QuadFlagsSetGlowLightAndAo` (GPU: glow, raised corner light and no AO on the flagged
+  quad, a plain quad of the same voxel occluded by a stone) and `BuildPoints_RandomRotationTurnsPerColumn` (one of the
+  four sets per column, the same up a column, all four over 64 columns). `BuildBlocks` takes any registry.
+- `RenderDataTests.QuadDef_Is120Bytes`, `GpuConstantsTests` (the four new defines), `RegistryTests` (quads shared by
+  value, flags part of the value), and the registry fixtures build models from JSON strings.
+- The recorded hashes of `BuildPoints_MatchesRecordedPoints` pass unchanged: the four partitions (world bottom, the
+  surface with every voxel type, the world top) give bit-identical points, quad ids included, because the baked
+  quads come in the order the shape assets listed them and equal quads were shared before as well.
+
+# Version 1.16 (Sky Over the Day, Pixel Sun and Moon, Stars, Blocky Clouds)
+
+## Description
+
+The sky was one blue gradient multiplied by the light tint, with a round sun disc: dawn and dusk turned it grey-brown
+and the night was a flat dark blue. The owner picked a new sky on 2026-12-09 from offline mock-ups and judged it in
+the game: colours of their own for day, dusk and night with a glow on the sun's side, an 8 × 8 pixel sun and moon with
+a soft halo, pixel stars, and blocky clouds four blocks thick. Everything is drawn in the shaders; no art from packs.
+
+- **Keys and blend** (`SkyPalette`). The sky material (`VoxelSky.mat`, shader `Engine/VoxelSky`) holds keys: horizon
+  and zenith colours for day, dusk and night, the glow colour and strength, the star density, the sun and moon sizes
+  and halos, and the cloud colours for day, dusk and night. Every frame `VoxelWorldRenderer.UpdateSkyGlobals` blends
+  them by the sun's height (the y of the direction towards the URP main light): day once the sun is 0.35 high, dusk at
+  the horizon, night 0.22 below it. The glow is strongest with the sun just under the horizon (−0.03) and gone 0.45
+  away; the stars fade in from 0.05 to −0.2. `VoxelLightingGlobals.SetSky` hands the result to the shaders as globals
+  in linear colour (`_VoxelHorizonColor`, `_VoxelZenithColor`, `_VoxelSkyGlowColor`, `_VoxelSkyParams`,
+  `_VoxelSkyBodies`, `_VoxelSkyRotation`, `_VoxelCloudColor`). Without a sun light the sky stays at day and shows no
+  bodies or stars; without a sky material it is plain white. The `DayNightCycle` needs no change: it turns the light.
+- **One sky function** (`VoxelSky.hlsl`, included by `VoxelShaderCommon.hlsl`). `sky_color(dir)` is the gradient with
+  the glow on the sun's side and low in the sky, the stars, the halos, the sun and the moon. The skybox draws it and
+  the horizon fog uses it, so fully fogged terrain shows exactly the sky behind it, sun and stars included. The sky is
+  no longer multiplied by the voxel light: the keys carry the night's darkness. The fog's sky colour is only worked out
+  where the fog is above 0 (a dynamic branch); the horizon fog itself stays off in the shipped settings (world tour 3).
+- **Sun, moon and stars** live in the sun light's own frame (`_VoxelSkyRotation`, the inverse of the light's
+  rotation): the sun at −z, the moon at +z, so all three turn together over the day and the squares keep their edges
+  along their path. The bodies are 8 × 8 texel squares (half-sizes 0.065 and 0.05 as tangents): the sun a yellow core
+  in an orange rim that warms with the glow, the moon pale grey-blue with a darker rim and six crater texels. The
+  stars are one square per chosen cell of a cube around the sky frame (160 cells per face edge, 4.5 % of cells), of
+  their own size, place and brightness from a hash, faded out near the horizon.
+- **Clouds** (`VoxelClouds`, shader `Engine/VoxelClouds`, material `VoxelClouds.mat`, `RendererSettings.cloudMaterial`
+  and `clouds`). A 256 × 256 R8 cloud map (one texel per cell, two octaves of value noise that wrap, cloud above 0.6,
+  about a third of the cells) is made once with the renderer's resources and set as the global `_VoxelCloudMap`. A
+  full-screen triangle per camera, queued after the transparent voxels (`Transparent+100`), finds each pixel's ray,
+  its span inside the layer (bottom at y 300, 4 blocks thick, cells 12 blocks, drifting 0.6 blocks per second along
+  +x) and walks the cells with a 2D DDA (at most 64). The face it hits is shaded like a voxel face (top 1, bottom 0.72,
+  x sides 0.9, z sides 0.82) in the cloud colour, with opacity 0.8 that fades out between 600 and 1200 horizontal
+  blocks. The scene depth hides a cloud behind terrain as far as that terrain is not fogged, so mountains stand in
+  front of clouds and fully fogged terrain shows the clouds behind it. The pass allocates nothing per frame.
+- **Tests.** EditMode `SkyTests`: the blend is day, dusk and night at their heights with no jump at the horizon, the
+  glow and the stars by the sun's height, `Evaluate` reads the material keys, no bodies or stars without a sun, the
+  cloud cells are deterministic, cover 10–45 % and tile across the map's edges, a size that cannot wrap is refused,
+  and the map is a point-filtered repeating R8 texture.
+
+# Version 1.17 (Caustics Under Water)
 
 ## Description
 
@@ -1196,7 +1375,7 @@ judges it in the game.
 - **Light** (`VoxelShaderCommon.hlsl`, `caustics_amount`, `calc_voxel_light`). The pattern multiplies the sky light
   part only: `sky light × (1 + pattern × weight × strength × fade)`. It so follows the sky light down into the
   water and with day and night, never lights a face that a torch lights alone, and `fade` takes it from full at
-  `causticsSkyFull` (default 9) to nothing at `causticsSkyCutoff` (default 2), so deep water, trenches and caves stay dark. It keys on the
+  `causticsSkyFull` (default 13) to nothing at `causticsSkyCutoff` (default 9), so deep water, trenches and caves stay dark. It keys on the
   sky light value, not a depth, so it works with any light loss per water voxel. `weight` is 1 on a floor, the side
   strength (default 0.4) on a wall or a plant's quad, 0 on a ceiling. The pattern is projected onto the horizontal
   plane along a slant (`CAUSTICS_SLANT`), so it runs on from a floor up the walls.
@@ -1204,8 +1383,11 @@ judges it in the game.
   gradients for the mip level are taken before the branch. The keyword `VOXEL_CAUSTICS` (`multi_compile` in the
   forward passes of `SolidVoxel` and `CutoutVoxel`) compiles it out when off.
 - **Settings** (`RendererSettings`, read every frame by `VoxelWorldRenderer` like the face shade): `caustics`,
-  `causticsStrength` 1.2, `causticsSideStrength` 0.4, `causticsSkyCutoff` 2, `causticsSkyFull` 9, `causticsSteps` 2, `causticsSpeed` 1,
+  `causticsStrength` 1.2, `causticsSideStrength` 0.4, `causticsSkyCutoff` 9, `causticsSkyFull` 13, `causticsSteps` 2, `causticsSpeed` 1,
   `causticsTexelsPerBlock` 0. Off or strength 0 disables the keyword.
+- **Owner picks (DEC-663, 2026-12-09).** On by default (the keyword switches it off), strength 1.2, full from sky 13
+  and gone at sky 9. With the water's sky light falling one level per 3 water blocks, that is full down to about 6
+  deep and gone at about 18 deep. The owner chose it over full from sky 12, gone at sky 7 (about 24 deep).
 - **Tests.** `PointBuildTests.BuildPoints_CausticsUnderWater` (floor and wall under water, under a sea plant, not
   under lava, not in air, not the water's faces, sea plant quads yes, dry plant no, texture index kept);
   `CausticsTests` (the tile is deterministic, wraps without a seam and is a thin web; the texture wraps with mips;

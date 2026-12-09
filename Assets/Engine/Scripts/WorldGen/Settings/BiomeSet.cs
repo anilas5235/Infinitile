@@ -18,10 +18,10 @@ namespace Engine.Scripts.WorldGen.Settings{
     /// </summary>
     [CreateAssetMenu(fileName = "BiomeSet", menuName = "Voxel/BiomeSet", order = 1)]
     public class BiomeSet : ScriptableObject{
-        /// <summary>Upper bound of active biomes: BlendWeights holds 16 entries.</summary>
-        public const int MaxBiomes = 16;
+        /// <summary>Upper bound of active biomes: BlendWeights holds 32 entries, and the cave and vein biome masks are 32 bits.</summary>
+        public const int MaxBiomes = 32;
 
-        [Tooltip("Active biomes in index order. At most 16.")]
+        [Tooltip("Active biomes in index order. At most 32.")]
         public List<Biome> Biomes = new();
 
         [Tooltip("Neighbour pairs the preview flags as implausible (default Desert–Snow). Preview only: " +

@@ -79,12 +79,44 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>The column lies in a frozen river's band: river output ≥ the river ice minimum at the column or at a wet probe within the river ice reach (AD-48), and cold enough for river ice (DEC-229).</summary>
         public const byte FrozenRiver = 5;
+
+        /// <summary>
+        ///     The column lies in a round disk: radius A … B, one candidate centre per C × C cell, present with chance D;
+        ///     Output is the salt (<see cref="SurfaceDisks" />).
+        /// </summary>
+        public const byte Disk = 6;
     }
 
     public struct ColumnFlagDef{
         public byte Kind;
-        public float A, B;
+        public float A, B, C, D;
         public int Output;
+    }
+
+    /// <summary>
+    ///     Round floor disks (sand, gravel, clay): every C × C cell of the world holds at most one centre, at a hashed
+    ///     voxel of the cell, with a hashed whole radius. The radius never exceeds the cell size, so only the 3 × 3
+    ///     cells around a column can reach it.
+    /// </summary>
+    public static class SurfaceDisks{
+        public static bool Inside(int wx, int wz, uint seed, uint salt, int rMin, int rMax, int spacing, float chance){
+            int cx = FloorDiv(wx, spacing), cz = FloorDiv(wz, spacing);
+            for (int gx = cx - 1; gx <= cx + 1; gx++)
+            for (int gz = cz - 1; gz <= cz + 1; gz++){
+                if (Core.Hash.Hash01(gx, gz, seed, salt) >= chance) continue;
+                int px = gx * spacing + math.min(spacing - 1, (int)(Core.Hash.Hash01(gx, gz, seed, salt + 1u) * spacing));
+                int pz = gz * spacing + math.min(spacing - 1, (int)(Core.Hash.Hash01(gx, gz, seed, salt + 2u) * spacing));
+                int r = rMin + math.min(rMax - rMin, (int)(Core.Hash.Hash01(gx, gz, seed, salt + 3u) * (rMax - rMin + 1)));
+                int dx = wx - px, dz = wz - pz;
+                if (dx * dx + dz * dz <= r * r) return true;
+            }
+
+            return false;
+        }
+
+        private static int FloorDiv(int a, int b){
+            return a >= 0 ? a / b : (a - b + 1) / b;
+        }
     }
 
     public static class ColumnIntKind{

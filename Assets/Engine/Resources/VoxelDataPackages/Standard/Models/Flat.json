@@ -1,0 +1,11 @@
+{
+  "comment": "One plane a texel in front of the block's back side (vines, wall moss), seen from both sides.",
+  "elements": [
+    {
+      "from": [0, 0, 1], "to": [16, 16, 1],
+      "faces": {
+        "south": {}
+      }
+    }
+  ]
+}

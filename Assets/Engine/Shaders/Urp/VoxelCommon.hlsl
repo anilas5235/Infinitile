@@ -35,6 +35,7 @@ struct QuadData
     float2 uv01;
     float2 uv02;
     float2 uv03;
+    uint flags; // glow (QUAD_GLOW_MASK), least block light (4 bits at QUAD_EMISSION_SHIFT), QUAD_FLAG_NO_AO
 };
 
 StructuredBuffer<QuadData> _Quad_buffer;

@@ -31,7 +31,7 @@ MonoBehaviour:
     fogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
     fogDensity: 0.01
     depthDarkening: 0
-  shape: {fileID: 11400000, guid: e61ca35b52474d06acf8c84c7e06524a, type: 2}
+  model: {fileID: 4900000, guid: e61ca35b52474d06acf8c84c7e06524a, type: 3}
   facing: 2
   topBottom: 0
   top: {fileID: 0}

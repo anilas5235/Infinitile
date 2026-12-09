@@ -503,6 +503,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 case ColumnFlagKind.FrozenRiver:
                     value = RiverIceCold(rules, ref col, ref b, DensityLayout.WetnessY(worldGen.WaterLevel));
                     break;
+                case ColumnFlagKind.Disk:
+                    value = SurfaceDisks.Inside(col.WorldX, col.WorldZ, worldGen.Seed, (uint)d.Output, (int)d.A, (int)d.B, (int)d.C, d.D);
+                    break;
                 case ColumnFlagKind.Noise: {
                     float o = d.Output >= 0 ? Output(rules, ref col, ref b, d.Output) : 0f;
                     value = o >= d.A && o < d.B;

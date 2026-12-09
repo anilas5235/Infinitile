@@ -233,21 +233,34 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void QuadRegistry_ArrayIndexEqualsRegisteredId(){
             QuadRegistry registry = new(4);
-            QuadDefinition[] quads ={
-                _fixtures.CreateQuad("Q0", new Vector3(0, 0, 0)),
-                _fixtures.CreateQuad("Q1", new Vector3(1, 0, 0)),
-                _fixtures.CreateQuad("Q2", new Vector3(2, 0, 0))
-            };
+            QuadDef[] quads ={ Quad(0f), Quad(1f), Quad(2f) };
             ushort[] ids = quads.Select(q => registry.Register(q)).ToArray();
             registry.PrepareArray();
 
             Assert.AreEqual(3, registry.QuadArray.Length);
-            for (int i = 0; i < quads.Length; i++){
-                Assert.AreEqual(quads[i].position00.x, registry.QuadArray[ids[i]].position00.x,
-                    $"QuadArray[{ids[i]}] must be {quads[i].name}");
-            }
+            for (int i = 0; i < quads.Length; i++)
+                Assert.AreEqual(quads[i].position00.x, registry.QuadArray[ids[i]].position00.x, $"QuadArray[{ids[i]}]");
+        }
 
-            Assert.Throws<ArgumentNullException>(() => registry.Register(null));
+        [Test]
+        public void QuadRegistry_EqualQuadsShareOneId(){
+            QuadRegistry registry = new(4);
+            ushort a = registry.Register(Quad(0f));
+            ushort b = registry.Register(Quad(1f));
+            ushort again = registry.Register(Quad(0f));
+            QuadDef glowing = Quad(0f);
+            glowing.flags = QuadFlags.Make(200, 0, true);
+            ushort lit = registry.Register(glowing);
+
+            Assert.AreEqual(a, again, "a quad equal by value is registered once");
+            Assert.AreNotEqual(a, b);
+            Assert.AreNotEqual(a, lit, "the flags are part of a quad's value");
+            Assert.AreEqual(3, registry.Count);
+        }
+
+        private static QuadDef Quad(float x){
+            return QuadDef.FromCorners(new Vector3(x, 0, 0), new Vector3(x, 1, 0), new Vector3(x + 1, 0, 0),
+                new Vector3(x + 1, 1, 0), new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 0), new Vector2(1, 1));
         }
 
         [Test]
@@ -370,8 +383,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void VoxelRegistry_LiquidsAndDepthFades_GetVolumeSlots(){
             VoxelDataPackage package = _fixtures.CreatePackage("fog");
-            QuadDefinition quad = _fixtures.CreateQuad("Quad", Vector3.zero);
-            VoxelShape shape = _fixtures.CreateShape("Cube", (quad, QuadDrawCondition.Always));
+            TextAsset shape = _fixtures.CreateQuadModel();
             Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 128));
             Voxel water = _fixtures.CreateVoxel("Water", package, shape, tex, MeshLayer.Transparent, false);
             Voxel glass = _fixtures.CreateVoxel("Glass", package, shape, tex, MeshLayer.Transparent);

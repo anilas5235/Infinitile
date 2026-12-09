@@ -110,8 +110,9 @@ namespace Engine.Scripts.Jobs.Light{
             SetLevel(ref region, p, shift, 0);
             removed.Add(p);
 
-            // Removal BFS: a neighbour darker than the removed light (or sky 15 straight below sky 15) may
-            // depend on it and is cleared too; a brighter or equal one is lit from elsewhere and re-propagates.
+            // Removal BFS: a neighbour darker than the removed light (or sky 15 straight below sky 15, or sky light
+            // that fell free into the voxel below at the same level) may depend on it and is cleared too; a brighter
+            // or equal one is lit from elsewhere and re-propagates.
             while (removal.TryDequeue(out int2 entry)){
                 int index = entry.x;
                 int y = index & (ChunkHeight - 1);
@@ -139,7 +140,10 @@ namespace Engine.Scripts.Jobs.Light{
                 if (emission.TryGetValue(index, out ushort e)) source = (e >> shift) & 0xF;
                 if (sky != 0 && (index & (ChunkHeight - 1)) == ChunkHeight - 1){
                     int att = region.Att[index];
-                    if (att < LightRegion.Opaque) source = att == 0 ? MaxLightLevel : MaxLightLevel - 1 - att;
+                    if (att < LightRegion.Opaque)
+                        source = att == 0 || LightRegion.FallsFree(region.SkyFallRates, att, ChunkHeight - 1)
+                            ? MaxLightLevel
+                            : MaxLightLevel - LightRegion.Loss(att);
                 }
 
                 if (source <= Level(region, index, shift)) continue;
@@ -165,7 +169,8 @@ namespace Engine.Scripts.Jobs.Light{
             int level = Level(region, index, shift);
             if (level == 0) return;
 
-            if (level < removedLevel || (skyDownward != 0 && removedLevel == MaxLightLevel && level == MaxLightLevel)){
+            if (level < removedLevel || (skyDownward != 0 && level == removedLevel &&
+                    (removedLevel == MaxLightLevel || LightRegion.FallsFree(region.SkyFallRates, region.Att[index], index & (ChunkHeight - 1))))){
                 SetLevel(ref region, index, shift, 0);
                 removal.Enqueue(new int2(index, level));
                 removed.Add(index);
@@ -179,7 +184,8 @@ namespace Engine.Scripts.Jobs.Light{
             ref NativeQueue<int> add){
             int att = region.Att[index];
             if (att >= LightRegion.Opaque) return;
-            int candidate = skyDownward != 0 && att == 0 && level == MaxLightLevel ? MaxLightLevel : level - 1 - att;
+            int candidate = skyDownward != 0 && att == 0 && level == MaxLightLevel ? MaxLightLevel : level - LightRegion.Loss(att);
+            if (skyDownward != 0 && att != 0 && LightRegion.FallsFree(region.SkyFallRates, att, index & (ChunkHeight - 1))) candidate = level;
             if (candidate <= Level(region, index, shift)) return;
             SetLevel(ref region, index, shift, candidate);
             add.Enqueue(index);

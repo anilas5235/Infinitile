@@ -25,7 +25,7 @@ MonoBehaviour:
     saturation: 0
     enableFog: 0
     fogDensity: 0.01
-  shape: {fileID: 11400000, guid: 4f233acb5e735874f81d54b07e03336a, type: 2}
+  model: {fileID: 4900000, guid: 4f233acb5e735874f81d54b07e03336a, type: 3}
   top: {fileID: 0}
   bottom: {fileID: 0}
   front: {fileID: 0}
@@ -33,5 +33,5 @@ MonoBehaviour:
   right: {fileID: 0}
   left: {fileID: 0}
   side: {fileID: 0}
-  all: {fileID: 2800000, guid: f75ad4cbb6cafe046861f9671f225a12, type: 3}
+  all: {fileID: 2800000, guid: aedc5ee6348f429993d9d6dc63d7590a, type: 3}
   collision: 1

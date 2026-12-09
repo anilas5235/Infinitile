@@ -47,8 +47,8 @@ namespace Engine.Tests.Performance{
                          BenchmarkFixtures.CaveOre, BenchmarkFixtures.CaveBedrock
                      })
                 _table.Set(solid, 15, 0);
-            _table.Set(BenchmarkFixtures.Water, 2, 0);
-            _table.Set(Leaves, 1, 0);
+            _table.Set(BenchmarkFixtures.Water, 1, 0);
+            _table.Set(Leaves, 2, 0);
             _table.Set(Lava, 15, VoxelLight.PackRgb(15, 9, 3));
         }
 
