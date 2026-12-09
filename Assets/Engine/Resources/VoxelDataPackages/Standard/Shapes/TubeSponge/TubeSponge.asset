@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33d8813f542849ba9f913f9b873fda02, type: 3}
+  m_Name: TubeSponge
+  m_EditorClassIdentifier: Assembly-CSharp::Runtime.Engine.VoxelConfig.Data.VoxelShape
+  quads:
+  - quadDef: {fileID: 11400000, guid: 5477ed3c4e365201bfed5390bdd3f855, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: a1b13c6cfb03525a8d389252036d35e4, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 1020e7b5663a5429aa419b8c72eb4ddd, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 7304c9586af05a57a47c0e4e21bae22c, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 6c3f7d4d3da15afb8a36c52dfd4536c5, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 0b6a7e857cfa5befa3d1804fc0a031ef, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 55a825b522b65477bf21abf5be44f7c7, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 2c8186c8c24d533d9543a6069312d8e3, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 77d501d176685fc791b6486cce470f90, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 864df239a15b59da9af0bb8a38a11f12, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: c330d2a8bea353e59a54d3fcb8331418, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: cf849d62cab759418e0aebc70e19ec26, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 30fb7516b22f52828d9d3e7c4e10ae18, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: 929f34cd663f5420ada0f7b25d3a7243, type: 2}
+    drawCondition: 0
+  - quadDef: {fileID: 11400000, guid: cad07bad694c5bf79274be26b6fcf756, type: 2}
+    drawCondition: 0

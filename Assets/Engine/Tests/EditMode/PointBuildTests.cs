@@ -293,7 +293,7 @@ namespace Engine.Tests.EditMode{
         public void InLiquidVariants_AreTheSeaPlants(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
-            Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan)(?!Dead)");
+            Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan|SeaPickle|TubeSponge)(?!Dead)");
             ushort water = registry.GetIdOrThrow("std:Water");
             List<string> flagged = new(), expected = new();
             int variants = 0;
@@ -308,7 +308,7 @@ namespace Engine.Tests.EditMode{
             }
 
             CollectionAssert.AreEquivalent(expected, flagged);
-            Assert.AreEqual(15, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants");
+            Assert.AreEqual(20, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants, 4 sea pickles, 1 tube sponge");
 
             ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
             Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");
