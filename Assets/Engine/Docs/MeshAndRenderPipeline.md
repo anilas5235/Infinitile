@@ -1434,11 +1434,17 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   largest channel, so only the hue shifts: the brightness is the voxel light's, which already falls with depth (sky
   light −1 per 3 water blocks, #144). Water's `sceneTint` 0.8 → 0.5 (the constant part) and `fogDensity`
   0.02 → 0.025.
-- **Light shafts** (`light_shafts`). Eight points along the view ray, up to 32 blocks, are traced up to the surface
-  along the sun's light, bent by the water. They are lit where they come through a bright streak of a slowly
-  drifting smooth value noise (0.45 per block, the top 40 %, squared), fading with the depth below the surface
-  (e^(−0.06 per block)). An interleaved-gradient offset per pixel hides the steps. The sum is scaled by the sky light
-  at the camera, so the shafts are gone in caves and at night. Tinted with the fog hue. `underwaterShafts`.
+- **Light shafts** (`light_shafts`).
+  - **Shape:** narrow stripes around the direction the sunlight comes from under water (the sun's, bent by the
+    surface): the angle of the view direction around that axis drives two drifting circular value noises (40 and 92
+    cells), multiplied and cut at 0.25–0.6. They fan out from where the light comes from, like the classic god rays.
+  - **No stripes** where they all meet, nor straight away from the light.
+  - **Distance:** infinitely far like the sky, so one noise pair per pixel, no loop.
+  - **Brightness:** scaled by the water in front (1 − e^(−d / 24), at most 48 blocks), by the fog's depth darkening
+    and by the sky light at the camera, so they are gone in caves and at night. Tinted with the fog hue.
+  - **Strength:** `underwaterShafts`, 1.
+  - **Earlier attempt:** an 8-step march through drifting lit cells. It read as glass slabs, then as faint blobs, and
+    was dropped.
 - **Vignette and wobble** (`underwaterVignette` 0.35, `underwaterWobble` 0.0015 uv). The fog pass samples the
   colour and the depth at a gently swaying uv and darkens the corners.
 - **Eyes adjust** (`VoxelPostProcessHandler.Update`). Right after diving in, the fog is `underwaterAdjustDensity`
@@ -1458,13 +1464,14 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
 - **Owner picks (DEC-665, 2026-12-09).** Snell's window with the mirror (B, over the mirror everywhere, which is
   what Minecraft does), the colour shift with fog 0.025 (C), the window fading with depth, softer and narrower
   shafts than the prototype's (which read as glass slabs), vignette with a slight wobble, and the eyes adjusting.
+  The shafts' strength (1) was tuned in Play mode afterwards (0 / 1 / 2 compared).
   Not picked: floating particles and a split waterline.
 - **Cost.** No new pass and no per-frame allocation:
   - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
   - the clouds take one more multiply;
   - the colour shift, vignette and wobble are a few ops in the existing full-screen fog pass, which runs only under
     water;
-  - the shafts are the one loop: 8 steps of four hashes each.
+  - the shafts are two 1D noises per pixel in the same pass.
   `UnderwaterCostReport` (PlayMode, Report tier, explicit) measures the look against the plain one
   (`VoxelPostProcessHandler.PlainLook`) in 12 interleaved rounds, four 1920 × 1080 views per frame.
 - **Tests.**

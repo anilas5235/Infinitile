@@ -22,7 +22,6 @@ Shader "Hidden/Engine/UnderwaterFog"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Random.hlsl"
 
             TEXTURE2D_X_FLOAT(_UnderwaterFogDepth);
             float4 _UnderwaterFogColor;
@@ -38,6 +37,11 @@ Shader "Hidden/Engine/UnderwaterFog"
             float _VoxelAmbient;
             float4 _VoxelSunDirection;
 
+            // Stripes around the light (an integer, so the noise closes on itself).
+            static const float SHAFT_COUNT = 40.0;
+            // Water in front over which the shafts build up, in blocks.
+            static const float SHAFT_REACH = 24.0;
+
             float hash12(const float2 p)
             {
                 float3 p3 = frac(float3(p.xyx) * 0.1031);
@@ -45,43 +49,34 @@ Shader "Hidden/Engine/UnderwaterFog"
                 return frac((p3.x + p3.y) * p3.z);
             }
 
-            // Smooth value noise, 0-1.
-            float value_noise(const float2 p)
+            // Smooth value noise along a circle of `period` cells, 0-1.
+            float circle_noise(const float x, const float period)
             {
-                const float2 i = floor(p);
-                const float2 f = frac(p);
-                const float2 u = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(hash12(i), hash12(i + float2(1, 0)), u.x),
-                            lerp(hash12(i + float2(0, 1)), hash12(i + float2(1, 1)), u.x), u.y);
+                const float i = floor(x);
+                const float f = frac(x);
+                const float a = hash12(float2(fmod(i, period), 7.0));
+                const float b = hash12(float2(fmod(i + 1.0, period), 7.0));
+                return lerp(a, b, f * f * (3.0 - 2.0 * f));
             }
 
-            static const int SHAFT_STEPS = 8;
-            // How far along the view ray the shafts are gathered, in blocks.
-            static const float SHAFT_REACH = 32.0;
-
-            // Light shafts: points along the view ray are traced up to the surface along the sun's light (bent by
-            // the water) and lit where they come through a bright streak of a slowly drifting noise; the light fades
-            // with the depth below the surface. A per-pixel offset of the steps hides their layers.
-            float light_shafts(const float3 origin, const float3 dir, const float max_t, const float surface,
-                               const float2 pixel)
+            // Streaks around the light's direction under water (the sun's, bent by the surface), seen in the view
+            // direction: narrow bright stripes that fan out from where the light comes from and drift slowly. Infinitely
+            // far like the sky, so they cost one noise per pixel; the fog pass scales them by the water in front.
+            float light_shafts(const float3 dir)
             {
                 const float3 sun = _VoxelSunDirection.y > 0.0 ? _VoxelSunDirection.xyz : float3(0, 1, 0);
-                const float2 slant = sun.xz / 1.333 / max(sqrt(1.0 - dot(sun.xz, sun.xz) / 1.777), 0.3);
-                const float2 drift = _Time.y * float2(0.05, 0.03);
-                const float step_t = max_t / SHAFT_STEPS;
-                const float jitter = InterleavedGradientNoise(pixel, 0);
-                float sum = 0.0;
-                [unroll]
-                for (int i = 0; i < SHAFT_STEPS; i++)
-                {
-                    const float3 p = origin + dir * (step_t * (i + jitter));
-                    const float below = surface - p.y;
-                    if (below <= 0.0) continue;
-                    const float n = value_noise((p.xz + slant * below) * 0.45 + drift);
-                    const float streak = saturate((n - 0.6) * 2.5);
-                    sum += streak * streak * exp(-below * 0.06);
-                }
-                return sum / SHAFT_STEPS;
+                const float2 bent = sun.xz / 1.333;
+                const float3 light = float3(bent.x, sqrt(max(1.0 - dot(bent, bent), 0.0)), bent.y);
+                const float3 t = normalize(cross(light, abs(light.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
+                const float3 b = cross(light, t);
+                const float3 across = dir - light * dot(dir, light);
+                const float angle = atan2(dot(across, b), dot(across, t)) / (2.0 * PI) + 0.5; // 0-1 around the light
+                const float time = _Time.y * 0.15;
+                const float n = circle_noise(angle * SHAFT_COUNT + time, SHAFT_COUNT) *
+                                circle_noise(angle * SHAFT_COUNT * 2.3 - time * 1.3, SHAFT_COUNT * 2.3);
+                const float streak = smoothstep(0.25, 0.6, n);
+                // no stripes where they all meet, nor straight away from the light
+                return streak * saturate(length(across) * 3.0);
             }
 
             half4 frag(Varyings input) : SV_Target
@@ -139,12 +134,14 @@ Shader "Hidden/Engine/UnderwaterFog"
 
                 float3 result = lerp(seen, fog_color, fog);
 
-                // --- Light shafts from the surface, fading with depth and gone where the camera has no sky light ---
+                // --- Light shafts: brighter with more water in front, fading with the camera's depth (the fog's
+                // darkening) and gone where the camera has no sky light (caves, night) ---
                 const float shafts = _UnderwaterExtras.z * _UnderwaterExtras.w;
                 if (shafts > 0.0)
-                    result += hue * light * shafts * light_shafts(_WorldSpaceCameraPos, to_point / max(dist, 1e-4),
-                                                                  min(sky ? SHAFT_REACH : dist, SHAFT_REACH),
-                                                                  _UnderwaterFogSurface.x, input.positionCS.xy);
+                {
+                    const float water = 1.0 - exp(-(sky ? SHAFT_REACH : min(dist, SHAFT_REACH * 2.0)) / SHAFT_REACH);
+                    result += hue * light * darken * shafts * 0.35 * water * light_shafts(to_point / max(dist, 1e-4));
+                }
 
                 // --- Vignette ---
                 const float2 c = input.texcoord - 0.5;
