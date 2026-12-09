@@ -193,6 +193,21 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
+    /// <summary>
+    ///     disk: the column lies in a round disk of radius <see cref="MinRadius" /> … <see cref="MaxRadius" />; one
+    ///     candidate centre per <see cref="Spacing" /> × <see cref="Spacing" /> cell, present with <see cref="Chance" />;
+    ///     <see cref="Salt" /> keeps disks of different names apart.
+    /// </summary>
+    public sealed class DiskCondition : RuleCondition{
+        public int MinRadius, MaxRadius, Spacing;
+        public float Chance;
+        public string Salt;
+
+        public override RuleCondition Clone(){
+            return (DiskCondition)MemberwiseClone();
+        }
+    }
+
     /// <summary>dense_forest: the tree density factor reaches the surface biome's ForestFloorDensity (v1's forest floor).</summary>
     public sealed class DenseForestCondition : RuleCondition{
         public override RuleCondition Clone(){
@@ -856,6 +871,14 @@ namespace Engine.Scripts.WorldGen.Surface{
                         }
 
                         return c;
+                    }
+                    case "disk": {
+                        if (v is not Dictionary<string, object> f || !f.TryGetValue("radius", out object rv) || rv is not List<object>{ Count: 2 } r ||
+                            r[0] is not double rMin || r[1] is not double rMax || !f.TryGetValue("spacing", out object sv) || sv is not double spacing ||
+                            !f.TryGetValue("chance", out object cv) || cv is not double chance || !f.TryGetValue("salt", out object saltv) ||
+                            saltv is not string salt) break;
+                        if (rMin < 0 || rMax < rMin || spacing < rMax || spacing < 1 || chance < 0 || chance > 1) break;
+                        return new DiskCondition{ MinRadius = (int)rMin, MaxRadius = (int)rMax, Spacing = (int)spacing, Chance = (float)chance, Salt = salt };
                     }
                     case "river": {
                         // river(min) (§7.2, §9.2): the graph's river output is at least min; sugar for noise_threshold.

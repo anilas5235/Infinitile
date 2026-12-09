@@ -2,19 +2,16 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Blending{
     /// <summary>
-    ///     Normalised weight vector over the active biomes: up to 16 entries, stored as four float4 so the
+    ///     Normalised weight vector over the active biomes: up to 32 entries, stored as eight float4 so the
     ///     struct is blittable and Burst-friendly without unsafe code. Index = biome index in the BiomeSet.
     ///     Every blend method returns one of these with Σ w = 1 (± 1e−5) and w ≥ 0; method 1 returns
     ///     <see cref="OneHot" />.
     /// </summary>
     public struct BlendWeights{
         /// <summary>Maximum number of active biomes (BiomeSet.MaxBiomes).</summary>
-        public const int Capacity = 16;
+        public const int Capacity = 32;
 
-        private float4 _w0;
-        private float4 _w1;
-        private float4 _w2;
-        private float4 _w3;
+        private float4 _w0, _w1, _w2, _w3, _w4, _w5, _w6, _w7;
 
         public float this[int index]{
             get{
@@ -22,7 +19,11 @@ namespace Engine.Scripts.WorldGen.Blending{
                     case 0: return _w0[index & 3];
                     case 1: return _w1[index & 3];
                     case 2: return _w2[index & 3];
-                    default: return _w3[index & 3];
+                    case 3: return _w3[index & 3];
+                    case 4: return _w4[index & 3];
+                    case 5: return _w5[index & 3];
+                    case 6: return _w6[index & 3];
+                    default: return _w7[index & 3];
                 }
             }
             set{
@@ -36,8 +37,20 @@ namespace Engine.Scripts.WorldGen.Blending{
                     case 2:
                         _w2[index & 3] = value;
                         break;
-                    default:
+                    case 3:
                         _w3[index & 3] = value;
+                        break;
+                    case 4:
+                        _w4[index & 3] = value;
+                        break;
+                    case 5:
+                        _w5[index & 3] = value;
+                        break;
+                    case 6:
+                        _w6[index & 3] = value;
+                        break;
+                    default:
+                        _w7[index & 3] = value;
                         break;
                 }
             }

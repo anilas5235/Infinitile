@@ -42,6 +42,9 @@ namespace Engine.Scripts.Jobs.Light{
 
         public NativeList<int> Emitters;
 
+        /// <summary>Sky fall rates per attenuation (<see cref="VoxelLightTable.SkyFallRates" />), taken from the table by <see cref="FillVoxels" />.</summary>
+        public ulong SkyFallRates;
+
         /// <param name="limit">
         ///     <see cref="Limit" />: the layers the region fills and lights (<see cref="LimitFor" />); Height for all.
         /// </param>
@@ -57,6 +60,7 @@ namespace Engine.Scripts.Jobs.Light{
                 Limit == Height ? NativeArrayOptions.ClearMemory : NativeArrayOptions.UninitializedMemory);
             Top = new NativeArray<short>(sizeX * sizeZ, allocator, NativeArrayOptions.UninitializedMemory);
             Emitters = new NativeList<int>(64, allocator);
+            SkyFallRates = 0;
 
             // Sentinel / missing chunks: opaque everywhere until a chunk fills its columns.
             unsafe{
@@ -109,6 +113,7 @@ namespace Engine.Scripts.Jobs.Light{
         /// </summary>
         public unsafe void FillVoxels(in UnsafeIntervalList<ushort> voxels, int2 chunkWorldOrigin,
             in VoxelLightTable table){
+            SkyFallRates = table.SkyFallRates;
             GetColumnRange(chunkWorldOrigin, out int2 min, out int2 max, out int2 offset);
             byte* attPtr = (byte*)Att.GetUnsafePtr();
             int limit = Limit;
@@ -209,11 +214,12 @@ namespace Engine.Scripts.Jobs.Light{
                 for (int y = top + 1; y < Limit; y++) sky[y] |= VoxelLight.FullSky;
 
                 if (top == Height - 1){
-                    // The topmost voxel is not clear: it sees the sky above the world with one step of loss.
+                    // The topmost voxel is not clear: it sees the sky above the world with one step down.
                     int index = baseIndex + top;
                     int att = Att[index];
                     if (att < Opaque){
-                        Light[index] = VoxelLight.With(Light[index], VoxelLight.Sky, MaxLightLevel - 1 - att);
+                        Light[index] = VoxelLight.With(Light[index], VoxelLight.Sky,
+                            FallsFree(SkyFallRates, att, top) ? MaxLightLevel : MaxLightLevel - Loss(att));
                         queue.Enqueue(index);
                     }
 
@@ -256,26 +262,72 @@ namespace Engine.Scripts.Jobs.Light{
             byte* att = (byte*)Att.GetUnsafeReadOnlyPtr();
             ushort* light = (ushort*)Light.GetUnsafePtr();
             int strideX = StrideX;
+            ulong fallRates = SkyFallRates;
             while (queue.TryDequeue(out int index)){
                 uint from = Spread(light[index]);
                 // Candidate for a clear neighbour; most neighbours are clear, so it is computed once per voxel.
                 uint clear = SubtractSaturated(from, 1);
                 // Sky 15 steps down into a clear voxel without loss.
                 uint clearDown = (from & SkyLane) == SkyLane ? clear | SkyLane : clear;
-                if (clearDown == 0) continue; // every channel ≤ 1: nothing reaches a neighbour
-
                 int y = index & (Height - 1);
+                if (clearDown == 0){
+                    // Every channel ≤ 1: only sky light falling free can still reach a neighbour.
+                    if (fallRates != 0 && (from & SkyLane) != 0 && y > 0) RelaxDown(att, light, index - 1, y - 1, from, clearDown, fallRates, ref queue);
+                    continue;
+                }
+
                 Relax(att, light, index + strideX, from, clear, ref queue);
                 Relax(att, light, index - strideX, from, clear, ref queue);
                 Relax(att, light, index + Height, from, clear, ref queue);
                 Relax(att, light, index - Height, from, clear, ref queue);
                 if (y < Height - 1) Relax(att, light, index + 1, from, clear, ref queue);
-                if (y > 0) Relax(att, light, index - 1, from, clearDown, ref queue);
+                if (y > 0){
+                    if (fallRates == 0) Relax(att, light, index - 1, from, clearDown, ref queue);
+                    else RelaxDown(att, light, index - 1, y - 1, from, clearDown, fallRates, ref queue);
+                }
             }
+        }
+
+        /// <summary>
+        ///     The step straight down into <paramref name="index" /> at height <paramref name="y" />: as <see cref="Relax" />,
+        ///     but sky light falling into a voxel that <see cref="FallsFree" /> keeps its level.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static unsafe void RelaxDown(byte* attPtr, ushort* lightPtr, int index, int y, uint from, uint clearDown,
+            ulong fallRates, ref LightQueue queue){
+            int att = attPtr[index];
+            if (att >= Opaque) return;
+            uint candidate = att == 0 ? clearDown : SubtractSaturated(from, att);
+            if (att != 0 && FallsFree(fallRates, att, y)) candidate = (candidate & ~SkyLane) | (from & SkyLane);
+            uint current = Spread(lightPtr[index]);
+            uint higher = GreaterLanes(candidate, current);
+            if (higher == 0) return;
+            lightPtr[index] = Pack(current ^ ((candidate ^ current) & higher));
+            queue.Enqueue(index);
+        }
+
+        /// <summary>
+        ///     Whether sky light falling straight down into a voxel of attenuation <paramref name="att" /> at height
+        ///     <paramref name="y" /> passes without loss: with a sky fall rate r &gt; 1 the attenuation is paid only where
+        ///     y is a multiple of r (<see cref="VoxelLightTable.SkyFallRates" />). Clear voxels have no rate.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool FallsFree(ulong fallRates, int att, int y){
+            int rate = (int)((fallRates >> (4 * att)) & 0xFUL);
+            return rate > 1 && y % rate != 0;
         }
 
         /// <summary>Sky channel (bits 12–15) in the byte-lane layout of <see cref="Spread" />.</summary>
         private const uint SkyLane = 0x0Fu << (8 * VoxelLight.Sky);
+
+        /// <summary>
+        ///     Light lost by a step into a voxel of attenuation <paramref name="att" />: the attenuation itself, at least 1
+        ///     (a clear voxel, 0, costs 1, except sky light falling straight down, which it lets through whole).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static int Loss(int att){
+            return math.max(1, att);
+        }
 
         private const uint LaneGuard = 0x10101010u;
         private const uint LaneOnes = 0x01010101u;
@@ -288,7 +340,7 @@ namespace Engine.Scripts.Jobs.Light{
             ref LightQueue queue){
             int att = attPtr[index];
             if (att >= Opaque) return;
-            uint candidate = att == 0 ? clear : SubtractSaturated(from, 1 + att);
+            uint candidate = att == 0 ? clear : SubtractSaturated(from, att);
             uint current = Spread(lightPtr[index]);
             uint higher = GreaterLanes(candidate, current);
             if (higher == 0) return;
@@ -332,19 +384,21 @@ namespace Engine.Scripts.Jobs.Light{
         }
 
         /// <summary>
-        ///     Per channel max(current, from − 1 − att), with the lossless sky step downward. Scalar reference of
+        ///     Per channel max(current, from − <see cref="Loss" />(att)), with the lossless sky step downward. Scalar reference of
         ///     the byte-lane step in <see cref="Propagate" /> (kept for the tests).
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static ushort Combine(ushort current, ushort from, int att, int downward){
+        internal static ushort Combine(ushort current, ushort from, int att, int downward, ulong fallRates = 0, int y = 0){
             int result = current;
-            int loss = 1 + att;
+            int loss = Loss(att);
             for (int c = 0; c < VoxelLight.ChannelCount; c++){
                 int shift = 4 * c;
                 int source = (from >> shift) & 0xF;
                 int candidate = source - loss;
                 if (c == VoxelLight.Sky && downward != 0 && att == 0 && source == MaxLightLevel)
                     candidate = MaxLightLevel;
+                if (c == VoxelLight.Sky && downward != 0 && att != 0 && FallsFree(fallRates, att, y))
+                    candidate = source;
                 if (candidate > ((result >> shift) & 0xF)) result = (result & ~(0xF << shift)) | (candidate << shift);
             }
 

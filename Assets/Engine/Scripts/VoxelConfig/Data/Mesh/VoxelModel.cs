@@ -30,6 +30,18 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
         public IReadOnlyList<ModelElement> Elements{ get; }
 
+        /// <summary>
+        ///     The highest point of the model's boxes before their rotation, in voxels: 1 for a full cube, 2 for a
+        ///     two-voxel-tall plant.
+        /// </summary>
+        public float Top{
+            get{
+                float top = 0f;
+                foreach (ModelElement element in Elements) top = math.max(top, math.max(element.From.y, element.To.y));
+                return top * Texel;
+            }
+        }
+
         /// <summary>The default for faces without an <c>ao</c> of their own.</summary>
         public bool AmbientOcclusion{ get; }
 

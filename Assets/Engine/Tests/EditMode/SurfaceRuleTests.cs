@@ -358,6 +358,15 @@ namespace Engine.Tests.EditMode{
                 AssertError(r, "output");
         }
 
+        /// <summary>A disk's radius must fit its cell, so the 3 × 3 cell search finds every disk that reaches a column.</summary>
+        [Test]
+        public void Disk_NeedsSpacingAtLeastItsRadius(){
+            Assert.IsFalse(WithDefault("{ 'name': 'a', 'if': { 'disk': { 'radius': [2, 6], 'spacing': 12, 'chance': 0.5, 'salt': 'sand' } }, 'then': { 'block': '@top' } }")
+                .Messages.Any(m => m.Severity == LayoutSeverity.Error), "a disk that fits its cell");
+            Assert.IsTrue(WithDefault("{ 'name': 'a', 'if': { 'disk': { 'radius': [2, 6], 'spacing': 5, 'chance': 0.5, 'salt': 'sand' } }, 'then': { 'block': '@top' } }")
+                .Messages.Any(m => m.Severity == LayoutSeverity.Error), "a radius beyond the cell size");
+        }
+
         /// <summary>River ice reads the wet probes within nearWaterDistance (AD-48); they lie every 4 blocks, so less than 4 is an error.</summary>
         [Test]
         public void Validator_ReportsRiverIceWithoutAWetProbeInReach(){
@@ -896,6 +905,11 @@ namespace Engine.Tests.EditMode{
                         rule = "frozen_bank";
                         expected = top;
                     }
+                    // The floor disks come first under water: clay, then gravel, then sand.
+                    else if (depth >= 1 && Disk(r.Origin.x + x, r.Origin.y + z, out ushort disk)){
+                        rule = "floor_disk";
+                        expected = disk;
+                    }
                     // The river bed (DEC-195): mud in a swamp, else sand, clay or gravel by ground_mix. The rule reads the
                     // river output bilinearly from the lattice; the test samples it at the column, so it accepts a bed block
                     // a little either side of the threshold.
@@ -964,6 +978,10 @@ namespace Engine.Tests.EditMode{
                             underRule = "snow rock";
                             under = def.rockBlock;
                         }
+                        else if (rule == "floor_disk" && d == 1){
+                            underRule = "floor_disk";
+                            under = expected;
+                        }
                         else if (rule == "shore_cliff" && d <= 4){
                             underRule = "shore_cliff";
                             under = def.rockBlock;
@@ -1015,6 +1033,32 @@ namespace Engine.Tests.EditMode{
         }
 
         #endregion
+
+        /// <summary>
+        ///     The first shipped floor disk that holds world column (<paramref name="wx" />, <paramref name="wz" />), in rule
+        ///     order (clay, gravel, sand). The compiled flags are found by their largest radius (3, 5, 6).
+        /// </summary>
+        private bool Disk(int wx, int wz, out ushort block){
+            (int rMax, string name)[] disks ={ (3, "std:Clay"), (5, "std:Gravel"), (6, "std:Sand") };
+            SurfaceRules rules = _config.WorldGen.SurfaceRules;
+            foreach ((int rMax, string name) in disks){
+                int found = 0;
+                for (int i = 0; i < rules.Flags.Length; i++){
+                    ColumnFlagDef f = rules.Flags[i];
+                    if (f.Kind != ColumnFlagKind.Disk || (int)f.B != rMax) continue;
+                    found++;
+                    if (SurfaceDisks.Inside(wx, wz, _config.WorldGen.Seed, (uint)f.Output, (int)f.A, (int)f.B, (int)f.C, f.D)){
+                        block = (ushort)_ids.ByName(name);
+                        return true;
+                    }
+                }
+
+                Assert.AreEqual(1, found, $"the shipped rules hold one disk of radius up to {rMax}");
+            }
+
+            block = 0;
+            return false;
+        }
 
         /// <summary>The <c>y_above</c> limit of the shipped meadow rule on the Mountain (DEC-257).</summary>
         private const int MountainGrassTop = 200;

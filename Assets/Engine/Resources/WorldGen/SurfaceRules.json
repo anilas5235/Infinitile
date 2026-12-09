@@ -30,6 +30,7 @@
     "peat": "std:Peat",
     "clay": "std:Clay",
     "gravel": "std:Gravel",
+    "sand": "std:Sand",
     "cobble": "std:Cobblestone",
     "glacier": "std:Ice"
   },
@@ -115,6 +116,17 @@
       "then": {
         "sequence": [
           {
+            "name": "floor_disk",
+            "if": { "all": [{ "stone_depth_above": 1 }, { "water_depth": [1, 255] }] },
+            "then": {
+              "sequence": [
+                { "name": "disk_clay", "if": { "disk": { "radius": [2, 3], "spacing": 16, "chance": 0.4, "salt": "clay" } }, "then": { "block": "@clay" } },
+                { "name": "disk_gravel", "if": { "disk": { "radius": [2, 5], "spacing": 16, "chance": 0.4, "salt": "gravel" } }, "then": { "block": "@gravel" } },
+                { "name": "disk_sand", "if": { "disk": { "radius": [2, 6], "spacing": 12, "chance": 0.6, "salt": "sand" } }, "then": { "block": "@sand" } }
+              ]
+            }
+          },
+          {
             "name": "river_bed",
             "if": { "all": ["floor", { "water_depth": [1, 255] }, { "river": 0.3 }] },
             "then": {
@@ -137,7 +149,7 @@
             "then": {
               "sequence": [
                 { "name": "underwater_peat", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "ground_mix", "min": 0.3 } }] }, "then": { "block": "@peat" } },
-                { "name": "underwater_gravel", "if": { "all": [{ "not": { "biome": "Swamp" } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@gravel" } },
+                { "name": "underwater_gravel", "if": { "all": [{ "not": { "biome": ["Swamp", "WarmOcean", "LukewarmOcean"] } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@gravel" } },
                 { "name": "underwater_clay", "if": { "noise_threshold": { "name": "ground_mix", "max": -0.35 } }, "then": { "block": "@clay" } }
               ]
             }
