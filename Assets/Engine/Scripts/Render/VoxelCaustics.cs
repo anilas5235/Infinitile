@@ -90,10 +90,11 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Sets the shader keyword and globals from the renderer settings: off disables the keyword, so the shaders
-        ///     skip the caustics entirely. The pattern texture is made on first use.
+        ///     skip the caustics entirely. The pattern texture is made on first use. <paramref name="draw" /> false switches
+        ///     them off for this frame without touching the settings.
         /// </summary>
-        public static void Apply(RendererSettings settings){
-            bool on = settings.caustics && settings.causticsStrength > 0f;
+        public static void Apply(RendererSettings settings, bool draw = true){
+            bool on = draw && settings.caustics && settings.causticsStrength > 0f;
             if (on && !_texture) _texture = CreatePattern();
             if (on) Shader.EnableKeyword(Keyword);
             else Shader.DisableKeyword(Keyword);

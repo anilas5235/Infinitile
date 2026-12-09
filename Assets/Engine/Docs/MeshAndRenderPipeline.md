@@ -1388,6 +1388,13 @@ judges it in the game.
 - **Owner picks (DEC-663, 2026-12-09).** On by default (the keyword switches it off), strength 1.2, full from sky 13
   and gone at sky 9. With the water's sky light falling one level per 3 water blocks, that is full down to about 6
   deep and gone at about 18 deep. The owner chose it over full from sky 12, gone at sky 7 (about 24 deep).
+- **Measured cost (DEC-664, 2026-12-09; the owner said "measure, then merge").** `CausticsCostReport` (PlayMode,
+  Report tier, explicit) renders the same views with the caustics on and off in 12 interleaved rounds, four
+  1920 × 1080 views per frame, one focused Editor, and takes the median GPU frame time. Per view: a whole screen of
+  shallow Ocean floor seen from just under the surface +0.234 ms (3.92 → 4.86 ms for four views), a river from
+  above +0.030 ms, dry land (control) +0.010 ms. The ocean view is the worst case: every pixel is a face under
+  water. The point build gets one more voxel lookup per face; it was not timed. `VoxelWorldRenderer.DrawCaustics`
+  switches them off for one frame without touching the settings, for this comparison.
 - **Tests.** `PointBuildTests.BuildPoints_CausticsUnderWater` (floor and wall under water, under a sea plant, not
   under lava, not in air, not the water's faces, sea plant quads yes, dry plant no, texture index kept);
   `CausticsTests` (the tile is deterministic, wraps without a seam and is a thin web; the texture wraps with mips;
