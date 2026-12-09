@@ -719,10 +719,11 @@ def v6b_cloud(sets):
 # Sea pickles (1 to 4 glowing colonies) and the tube sponge are box models (Docs/Tools/box_shapes.py), shown in 3D on
 # the sea floor; packed ice and blue ice are cubes, shown in an iceberg. OCEANPICK maps each voxel to its tile (a
 # sea pickle by its count-1 tile, the others follow); --pick sea_pickle=<tile>,... swaps them for candidates.
-OCEANPICK = {'sea_pickle': 'sea_pickle1', 'sponge': 'tube_sponge', 'packed_ice': 'packed_ice', 'blue_ice': 'blue_ice'}
+OCEANPICK = {'sea_pickle': 'sea_pickle1', 'sponge': 'tube_sponge', 'sponge_block': 'sponge', 'packed_ice': 'packed_ice', 'blue_ice': 'blue_ice', 'snow': 'snow'}
 OCEANPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in OCEANPICK))
 OCEAN_RISKS = {'sea_pickle': ['seagrass', 'kelp', 'cactus_side'], 'sponge': ['coral_branch_yellow', 'coral_branch_pink', 'terracotta_orange'],
-               'packed_ice': ['ice', 'snow', 'crystal_celestine', 'glass'], 'blue_ice': ['coral_blue', 'cotton_blue', 'water', 'ice']}
+               'packed_ice': ['ice', 'snow', 'crystal_celestine', 'glass'], 'blue_ice': ['coral_blue', 'cotton_blue', 'water', 'ice'],
+               'snow': ['calcite', 'marble', 'gypsum', 'chalk', 'kaolin', 'terracotta_white', 'diorite']}
 DEEP = (22, 58, 92)
 
 
@@ -843,8 +844,8 @@ def iceberg(p, w=20):
         for x in range(a, b + 1): g[y][x] = p['packed_ice']
     for y, xs in ((3, (10,)), (6, (9, 10)), (7, (9, 10, 11)), (8, (10,)), (10, (10, 11))):
         for x in xs: g[y][x] = p['blue_ice']
-    for x in range(9, 12): g[0][x] = 'snow'
-    for x in (8, 12): g[1][x] = 'snow'
+    for x in range(9, 12): g[0][x] = p.get('snow', 'snow')
+    for x in (8, 12): g[1][x] = p.get('snow', 'snow')
     return g
 
 
@@ -864,6 +865,29 @@ def ocean_iceberg(sets):
     return s
 
 
+def ocean_ice_family(p):
+    """Ice, packed ice, blue ice and snow side by side: tiles, 3x3, cubes in 3D, an iceberg wall next to sea ice in day
+    and cave light, and the snow against the Kenney snow it replaces."""
+    kenney = os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/kenney_voxel-pack/PNG/Tiles/snow.png')
+    _cache.setdefault('kenney_snow', Image.open(kenney).convert('RGBA'))
+    fam = ['ice', p['packed_ice'], p['blue_ice'], p.get('snow', 'snow')]
+    g = [[p.get('snow', 'snow')] * 4 + ['ice'] * 8]
+    for y in range(5):
+        g.append([p['packed_ice']] * 2 + [p['blue_ice'] if 1 <= y <= 3 else p['packed_ice']] * 2 + ['ice'] * 8)
+    for y in range(6):
+        for x in range(4, 12): g[y][x] = 'ice' if y == 0 or (x + y) % 5 else p['packed_ice']
+    rows = [('tiles', [tile(n) for n in fam], 'Ice | PackedIce | BlueIce | Snow'),
+            ('3x3', [tiled(n, 3, 48) for n in fam], 'each tiled 3x3 at 48 px'),
+            ('cubes', [_box().render('cube', tile(n), 112) for n in fam], 'one block each in 3D'),
+            ('wall', [wall(g, 32), wall(g, 16), wall(g, 32, .45)],
+             'snow on packed ice, blue ice core,\nIce with packed lumps on the right;\n32 px, 16 px, cave light x0.45'),
+            ('snow', [tiled('kenney_snow', 3, 48), tiled(p.get('snow', 'snow'), 3, 48)], 'Kenney snow (old) | new snow')]
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Ice family: Ice next to packed ice, blue ice and the new snow', width)
+    for r in rows: s.row(*r)
+    return s
+
+
 def ocean_floor(sets):
     rows = []
     for tag, p in sets:
@@ -873,7 +897,7 @@ def ocean_floor(sets):
         for (x, z), n in (((0, 0), 1), ((2, 0), 2), ((4, 1), 3), ((1, 2), 4), ((3, 3), 2)):
             cells[(x, z)] = ('sand', ocean_model('sea_pickle', pick(n)))
         for c in ((3, 1), (0, 3)):
-            sg = p['sponge']
+            sg = p['sponge_block'] if c == (0, 3) and 'sponge_block' in p else p['sponge']
             cells[c] = ('sand', ('cube', sg) if not sg.startswith('tube_') else ocean_model('sponge', sg))
         cells[(1, 1)] = ('sand', ('cross', 'seagrass')); cells[(4, 3)] = ('sand', ('cross', 'seagrass_stage2'))
         glow = {c: PICKLE_LIGHT[int(m[1].split('_')[1][-1])] for c, (_, m) in cells.items()
@@ -891,16 +915,19 @@ if BATCH == 'ocean':
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _codes = lambda pre: sorted({f.split('_')[-1] for f in _files if f.startswith(pre)})
         _opts = [('sea_pickle', _codes('sea_pickle1_')), ('sponge', sorted((f for f in _files if 'sponge_' in f), key=lambda f: f[-3:])),
-                 ('packed_ice', [f for f in _files if f.startswith('packed_ice_')]), ('blue_ice', [f for f in _files if f.startswith('blue_ice_')])]
+                 ('packed_ice', [f for f in _files if f.startswith('packed_ice_')]), ('blue_ice', [f for f in _files if f.startswith('blue_ice_')]),
+                 ('snow', [f for f in _files if f.startswith('snow_')])]
         ocean_candidates(_opts)
-        _by = dict(_opts); _n = max(len(o) for o in _by.values()); _sets = []
+        _by = {k: o for k, o in _opts if o}; _n = max(len(o) for o in _by.values()); _sets = []
         for i in range(_n):  # option i of every voxel together (the recommended first)
             p = {k: (o[i] if i < len(o) else o[0]) for k, o in _by.items()}
-            p['sea_pickle'] = f"sea_pickle1_{p['sea_pickle']}"
+            if 'sea_pickle' in p: p['sea_pickle'] = f"sea_pickle1_{p['sea_pickle']}"
             _sets.append((f'set {i + 1}', p))
-        ocean_iceberg(_sets).save('ocean_2_iceberg_all.png'); ocean_floor(_sets).save('ocean_3_floor_all.png')
+        if all(k in _by for k in ('packed_ice', 'blue_ice')): ocean_iceberg([(t, {'snow': 'snow', **p}) for t, p in _sets]).save('ocean_2_iceberg_all.png')
+        if all(k in _by for k in ('sea_pickle', 'sponge')): ocean_floor(_sets).save('ocean_3_floor_all.png')
     else:
         ocean_iceberg([('pick', OCEANPICK)]).save('ocean_2_iceberg.png'); ocean_floor([('pick', OCEANPICK)]).save('ocean_3_floor.png')
+        ocean_ice_family(OCEANPICK).save('ocean_4_ice_family.png')
 elif BATCH == 'v6b':
     _keys = list(V6BPICK)
     if OPTIONS:

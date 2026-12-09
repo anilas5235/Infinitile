@@ -462,9 +462,12 @@ tiles['gravel'] = gravel()
 
 # Sand (owner pick S2 with small grains: the Kenney sand waves read as water): the waves at half strength, and the
 # red-sand squares at half size (2x2), half of them kept, as brightness steps x1.6 on the sand. Colour unchanged.
-def sand():
+def calm_grains(name, waves=.5, grains=1.6, keep=.5, seed=5, dark_to=None):
+    """The Kenney tile `name` with its waves at `waves` strength round the mean colour, and the red-sand squares at
+    half size (2x2), `keep` of them kept, as brightness steps x`grains`. With `dark_to`, the darker grains blend
+    toward that colour instead of darkening."""
     import numpy as np
-    s = np.asarray(load('sand').convert('RGB')).astype(float); m = s.reshape(-1, 3).mean(0); n = s.shape[0]
+    s = np.asarray(load(name).convert('RGB')).astype(float); m = s.reshape(-1, 3).mean(0); n = s.shape[0]
     r = np.asarray(load('redsand').convert('RGB')).astype(float).sum(2) / sum((187, 94, 68))
     half = np.asarray(Image.fromarray(((r - .9) * 1000).clip(0, 255).astype(np.uint8)).resize((n // 2, n // 2), Image.BOX))
     small = np.tile(half.astype(float) / 1000 + .9, (2, 2)); mark = np.abs(small - 1) > .004
@@ -479,13 +482,16 @@ def sand():
                         q = ((a + dx) % n, (b + dy) % n)
                         if mark[q[1], q[0]] and lab[q[1], q[0]] < 0: lab[q[1], q[0]] = k; st.append(q)
                 k += 1
-    rnd = random.Random(5); keep = np.array([rnd.random() < .5 for _ in range(k)] + [False])
-    small = np.where(keep[lab], small, 1.0)
-    out = (m + (s - m) * .5) * (1 + (small - 1) * 1.6)[..., None]
+    rnd = random.Random(seed); kp = np.array([rnd.random() < keep for _ in range(k)] + [False])
+    small = np.where(kp[lab], small, 1.0)
+    g = ((small - 1) * grains)[..., None]
+    out = (m + (s - m) * waves) * (1 + np.maximum(g, 0))
+    if dark_to is None: out = out * (1 + np.minimum(g, 0))
+    else: out = out + (np.array(dark_to, float) - out) * np.minimum(1, -np.minimum(g, 0) * 6)
     return Image.fromarray(out.clip(0, 255).round().astype(np.uint8)).convert('RGBA')
 
 
-tiles['sand'] = sand()
+tiles['sand'] = calm_grains('sand')
 
 
 # Sandstone and red sandstone (owner picks 2026-11-28): one material with its own top, as Minecraft's sandstone (a
@@ -1275,24 +1281,24 @@ tiles['lichen'] = lichen()
 
 
 # --- Ocean voxels (voxel session 2026-12-09; owner picks for the ocean biomes) --------------------------------------
-# Sea pickles (SP1) and the tube sponge (SG1) are box models (Docs/Tools/box_shapes.py): each tile is the front view of
-# the boxes, flat colours on the 16-texel grid like the torch. Sea pickles: see-through teal colonies with a light core
-# and a pale mint tip that glows, one tile per count (1 to 4). Tube sponge: three orange tubes with a few darker pores,
+# Sea pickles (SP2) and the tube sponge (SG1) are box models (Docs/Tools/box_shapes.py): each tile is the front view of
+# the boxes, flat colours on the 16-texel grid like the torch. Sea pickles: olive-green colonies with a pale mint
+# tip that glows, one tile per count (1 to 4). Tube sponge: three orange tubes with a few darker pores,
 # the cap square above each tube is its top face, a rim round the dark opening.
 import box_shapes
 
 
-def pickle_paint(body, tip):
+def pickle_paint(body, tip, core=False):
     (bh, bs_, bv), (th, ts, tv) = body, tip
     def paint(b, i, j):
         if j == b.h - 1: return hsv(th, ts, tv * (.90, 1.0, 1.0)[i])  # glowing tip row
-        if i == 1: return hsv(th, ts * 1.3, tv * .86)                  # light core
+        if core and i == 1: return hsv(th, ts * 1.3, tv * .86)         # light core
         return hsv(bh, bs_, bv * (.78, 1.0, 1.16)[i])
     return paint
 
 
 for _n in range(1, 5):
-    tiles[f'sea_pickle{_n}'] = box_shapes.tile(box_shapes.LAYOUTS[f'SeaPickle{_n}'], pickle_paint((168, .50, .52), (160, .26, 1.0)))
+    tiles[f'sea_pickle{_n}'] = box_shapes.tile(box_shapes.LAYOUTS[f'SeaPickle{_n}'], pickle_paint((96, .55, .56), (150, .34, 1.0)))
 
 
 def tube_paint(h, s, v):
@@ -1310,11 +1316,24 @@ def tube_paint(h, s, v):
 
 tiles['tube_sponge'] = box_shapes.tile(box_shapes.LAYOUTS['TubeSponge'], tube_paint(22, .70, .86))
 
-# Packed ice (PI1): the Kenney ice frosted, whiter and calmer than Ice, with six air bubbles. Blue ice (BI1): the Kenney
-# ice in deep blue, its streaks calmed so they do not join into stripes across blocks.
-_pf = spread_tones(recolour(load('ice'), ALL, None, .62, .97), .45)
-tiles['packed_ice'] = inner_shapes(_pf, 91, 6, 5, 8, [tone(_pf, 1.07), tone(_pf, 1.04)], (4, 4))
-tiles['blue_ice'] = spread_tones(recolour(load('ice'), ALL, 214, 2.6, .78), .40)
+# Snow (owner pick SN1, redrawn with the ice): the sand recipe on the Kenney snow, its darker grains a light ice blue.
+tiles['snow'] = calm_grains('snow', dark_to=hsv(200, .16, .92)[:3])
+
+# Sponge block (owner pick SG3): Kenney stone in orange-ochre with dark pores.
+_sp = recolour(load('stone'), ALL, 33, sat_abs=.66, val=1.24)
+tiles['sponge'] = speckle(_sp, 83, 12, [tone(_sp, .66), tone(_sp, .72)], 5, 7.5, (8, 8), True)
+
+# Packed ice (owner pick PA) and blue ice (BA): the Kenney ice's own brightness pattern (streaks and squares) on a new
+# base colour, so both read as ice and belong with Ice. Packed ice is greyer and deeper, blue ice deep blue.
+def ice_like(h, s, v, k=1.0):
+    import numpy as np
+    lum = np.asarray(load('ice').convert('RGB')).astype(float).mean(2)
+    out = np.array(hsv(h, s, v)[:3], float)[None, None, :] * (1 + (lum / lum.mean() - 1) * k)[..., None]
+    return Image.fromarray(out.clip(0, 255).round().astype(np.uint8)).convert('RGBA')
+
+
+tiles['packed_ice'] = ice_like(196, .32, .92, 1.4)
+tiles['blue_ice'] = ice_like(212, .60, .82, 1.6)
 
 
 
