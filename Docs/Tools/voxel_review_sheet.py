@@ -722,7 +722,7 @@ def v6b_cloud(sets):
 OCEANPICK = {'sea_pickle': 'sea_pickle1', 'sponge': 'tube_sponge', 'sponge_block': 'sponge', 'packed_ice': 'packed_ice', 'blue_ice': 'blue_ice', 'snow': 'snow'}
 OCEANPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in OCEANPICK))
 OCEAN_RISKS = {'sea_pickle': ['seagrass', 'kelp', 'cactus_side'], 'sponge': ['coral_branch_yellow', 'coral_branch_pink', 'terracotta_orange'],
-               'packed_ice': ['ice', 'snow', 'crystal_celestine', 'crystal_quartz', 'glass'], 'blue_ice': ['coral_blue', 'cotton_blue', 'water', 'ice'],
+               'packed_ice': ['ice', 'snow', 'crystal_celestine', 'crystal_quartz', 'glass'], 'packedcol': ['ice', 'snow', 'crystal_celestine', 'crystal_quartz'], 'blue_ice': ['coral_blue', 'cotton_blue', 'water', 'ice'],
                'snow': ['calcite', 'marble', 'gypsum', 'chalk', 'kaolin', 'terracotta_white', 'diorite'],
                'ice': ['snow', 'glass', 'water', 'crystal_celestine'], 'bluecol': ['crystal_celestine', 'coral_branch_blue', 'coral_blue', 'water']}
 DEEP = (22, 58, 92)
@@ -923,7 +923,7 @@ if BATCH == 'ocean':
         _opts = [('sea_pickle', _codes('sea_pickle1_')), ('sponge', sorted((f for f in _files if 'sponge_' in f), key=lambda f: f[-3:])),
                  ('packed_ice', [f for f in _files if f.startswith('packed_ice_')]), ('blue_ice', [f for f in _files if f.startswith('blue_ice_')]),
                  ('snow', [f for f in _files if f.startswith('snow_')]), ('ice', [f for f in _files if f.startswith('ice_')]),
-                 ('bluecol', [f for f in _files if f.startswith('bluecol_')])]
+                 ('bluecol', [f for f in _files if f.startswith('bluecol_')]), ('packedcol', [f for f in _files if f.startswith('packedcol_')])]
         ocean_candidates(_opts)
         _by = {k: o for k, o in _opts if o}; _n = max(len(o) for o in _by.values()); _sets = []
         for i in range(_n):  # option i of every voxel together (the recommended first)

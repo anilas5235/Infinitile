@@ -1326,21 +1326,27 @@ tiles['snow'] = calm_grains('snow', dark_to=hsv(200, .16, .92)[:3])
 _sp = recolour(load('stone'), ALL, 33, sat_abs=.66, val=1.24)
 tiles['sponge'] = speckle(_sp, 83, 12, [tone(_sp, .66), tone(_sp, .72)], 5, 7.5, (8, 8), True)
 
-# Ice, packed ice and blue ice (owner pick S2): one texture, only the colour differs. The Kenney ice's streaks and
-# squares at 60 % on the block colour, plus the Kenney glass's soft white glints; no glass frame. Packed ice is greyer,
-# blue ice a clear ice blue. Ice draws this tile instead of the Kenney ice.
-def glint_ice(h, s, v, streak=.6):
+# Ice, packed ice and blue ice: one texture, only the colour differs. The Kenney ice's streaks and squares at 60 % on
+# the block colour, plus the Kenney glass's soft white glints; no glass frame. The glints keep the same small
+# brightness step on every block (set on Ice, scaled by each block's distance to white), so they never pop on the
+# darker blues. Packed ice is a frosted blue between Ice and blue ice. Ice draws this tile instead of the Kenney ice.
+ICE_HSV = (195, .29, .99)
+
+
+def glint_ice(h, s, v, streak=.6, glint=1.0):
     import numpy as np
     lum = np.asarray(load('ice').convert('RGB')).astype(float).mean(2)
     g = np.asarray(load('glass').convert('RGBA')).astype(float)
-    glint = np.where(g[..., 3] < 255, g[..., 3] / 255, 0.0)[..., None]
-    out = np.array(hsv(h, s, v)[:3], float)[None, None, :] * (1 + (lum / lum.mean() - 1) * streak)[..., None]
-    out = out + (255 - out) * glint
+    base = np.array(hsv(h, s, v)[:3], float)
+    k = (255 - np.mean(hsv(*ICE_HSV)[:3])) / (255 - base.mean())
+    a = np.where(g[..., 3] < 255, g[..., 3] / 255, 0.0)[..., None] * glint * k
+    out = base[None, None, :] * (1 + (lum / lum.mean() - 1) * streak)[..., None]
+    out = out + (255 - out) * a
     return Image.fromarray(out.clip(0, 255).round().astype(np.uint8)).convert('RGBA')
 
 
-tiles['ice'] = glint_ice(195, .29, .99)
-tiles['packed_ice'] = glint_ice(199, .25, .87)
+tiles['ice'] = glint_ice(*ICE_HSV)
+tiles['packed_ice'] = glint_ice(200, .36, .90)
 tiles['blue_ice'] = glint_ice(204, .55, .90)
 
 
