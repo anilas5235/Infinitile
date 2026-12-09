@@ -164,7 +164,9 @@ namespace Engine.Scripts.WorldGen.Flora{
         }
 
         private static float ColumnProbability(in FloraRuleDef d, float4 factor){
-            return d.Influence > 0f ? d.Probability * math.lerp(1f, factor[d.DensityNoise], d.Influence) : d.Probability;
+            if (!(d.Influence > 0f)) return d.Probability;
+            float m = factor[d.DensityNoise];
+            return m < d.DensityMin ? 0f : d.Probability * math.lerp(1f, m, d.Influence);
         }
 
         /// <summary>
