@@ -1401,3 +1401,75 @@ judges it in the game.
   `CAUSTICS_PERIOD` matches; the setting switches the keyword). The recorded surface case of
   `BuildPoints_MatchesRecordedPoints` (partition 3, which holds water) was re-recorded, because faces under its water
   carry the flag.
+
+# Version 1.18 (The View From Under Water)
+
+## Description
+
+Under water did not feel like water (owner, 2026-12-09, after the S3a oceans): looking up, the sky, the blocky clouds
+and the shore were seen crisp through the surface, and near blocks looked as in air, only dimmer. Two causes:
+
+- The underwater fog measures the distance to the nearest face in the depth attachment, which holds the liquid's own
+  faces. Looking up, it fogged only the few blocks to the surface, and the 60 % surface let the sky through.
+- The clouds (`VoxelClouds.shader`) are drawn after the transparents with `ZTest Always` and test only the opaque
+  depth texture, so they were drawn over the water surface.
+
+The owner picked from in-game variants (sheets in the coordinator's notes, `underwater-feel/shots-2026-12-09`).
+
+- **Snell's window and the mirror** (`TransparentVoxel.shader`, liquid forward pass, `!front` = seen from inside
+  the liquid; `VoxelShaderCommon.hlsl`, `liquid_mirror_amount`). Seen from inside, a liquid boundary shows what lies
+  beyond only within 48.6° of its outward normal (sin θ = 1 / 1.333, `SnellWindowCos` 0.661). Outside the window the
+  face is opaque and shows the deep liquid: the fog colour, lit like the fog, darkened like the fog at the camera's
+  depth, at `underwaterMirrorBrightness` (0.75). Inside it, the face stays the see-through surface. Both keep half of
+  the pattern's light and dark. The face's own normal is used, so a side face into an air pocket seen head-on is
+  also a window.
+- **The window fades with depth** into a glow (`liquid_glow_color`, `underwaterWindowGlow` 1.6 times the fog
+  colour), fully at `underwaterWindowFadeDepth` (16 blocks), with a smoothstep. Its edge softens from 0.02 to 0.12 in
+  cosine on the way.
+- **Clouds under water** (`VoxelClouds.shader`, `liquid_window_clear`): their alpha is multiplied by how clearly the
+  window shows the sky at their direction, so they appear only in the window and fade with it.
+- **Colour shift** (`UnderwaterFog.shader`, `_UnderwaterAbsorb`; `VoxelPostProcessData.absorption`). The scene seen
+  through the liquid loses light per block of path, per channel. The path runs from the surface down to the point
+  and on to the eye. Water: (0.10, 0.04, 0.015), so red goes first, then green. The result is normalised by its
+  largest channel, so only the hue shifts: the brightness is the voxel light's, which already falls with depth (sky
+  light −1 per 3 water blocks, #144). Water's `sceneTint` 0.8 → 0.5 (the constant part) and `fogDensity`
+  0.02 → 0.025.
+- **Light shafts** (`light_shafts`). Eight points along the view ray, up to 32 blocks, are traced up to the surface
+  along the sun's light, bent by the water. They are lit where they come through a bright streak of a slowly
+  drifting smooth value noise (0.45 per block, the top 40 %, squared), fading with the depth below the surface
+  (e^(−0.06 per block)). An interleaved-gradient offset per pixel hides the steps. The sum is scaled by the sky light
+  at the camera, so the shafts are gone in caves and at night. Tinted with the fog hue. `underwaterShafts`.
+- **Vignette and wobble** (`underwaterVignette` 0.35, `underwaterWobble` 0.0015 uv). The fog pass samples the
+  colour and the depth at a gently swaying uv and darkens the corners.
+- **Eyes adjust** (`VoxelPostProcessHandler.Update`). Right after diving in, the fog is `underwaterAdjustDensity`
+  (2.5) times as dense and thins to the liquid's own over `underwaterAdjustSeconds` (5 s, smoothstep). Out of the
+  liquid it comes back at the same pace, so a short breath at the surface keeps most of it. Inspired by Minecraft's
+  water vision.
+- **Globals** (set by `VoxelPostProcessHandler.SetLiquidGlobals` every frame while the camera is in a liquid with
+  fog, zero otherwise, also the value of an unset global):
+  - `_VoxelLiquidView`: on, window cosine, edge, mirror brightness;
+  - `_VoxelLiquidWindow`: fade, glow;
+  - `_VoxelLiquidFogColor`: linear fog colour, a = the liquid's own light.
+  Above water nothing changes: the DEC-119 surface and the horizon fog that meets the sky are untouched.
+- **Settings** (`RendererSettings`, header "Under water", read every frame through
+  `VoxelPostProcessHandler.ApplySettings` from `VoxelWorldRenderer`, like the caustics): `underwaterSurfaceMirror`,
+  `underwaterMirrorBrightness`, `underwaterWindowFadeDepth`, `underwaterWindowGlow`, `underwaterShafts`,
+  `underwaterVignette`, `underwaterWobble`, `underwaterAdjustSeconds`, `underwaterAdjustDensity`.
+- **Owner picks (DEC-665, 2026-12-09).** Snell's window with the mirror (B, over the mirror everywhere, which is
+  what Minecraft does), the colour shift with fog 0.025 (C), the window fading with depth, softer and narrower
+  shafts than the prototype's (which read as glass slabs), vignette with a slight wobble, and the eyes adjusting.
+  Not picked: floating particles and a split waterline.
+- **Cost.** No new pass and no per-frame allocation:
+  - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
+  - the clouds take one more multiply;
+  - the colour shift, vignette and wobble are a few ops in the existing full-screen fog pass, which runs only under
+    water;
+  - the shafts are the one loop: 8 steps of four hashes each.
+  `UnderwaterCostReport` (PlayMode, Report tier, explicit) measures the look against the plain one
+  (`VoxelPostProcessHandler.PlainLook`) in 12 interleaved rounds, four 1920 × 1080 views per frame.
+- **Tests.**
+  - `WaterRenderingTests`: `WaterAsset_LosesRedFirstUnderWater`, `SnellWindow_MatchesWatersCriticalAngle`,
+    `LiquidView_EdgeSoftensAndMirrorDarkensWithDepth`, `WindowFade_RunsFromClearToGlow`,
+    `AdjustedDensity_StartsDenseAndEasesToTheLiquids`;
+  - `RenderDataTests.VoxelShader_CompilesWithoutErrors` now also covers `Engine/VoxelClouds` and
+    `Hidden/Engine/UnderwaterFog`.
