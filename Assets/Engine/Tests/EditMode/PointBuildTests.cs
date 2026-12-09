@@ -217,25 +217,28 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     A water plant is drawn inside the liquid it stands in: its cell draws exactly the liquid's faces (none
-        ///     towards the liquid, the surface when it is the top cell) and its own quads in the foliage layer at full
-        ///     height. Its light passes like the liquid's, the camera sees the liquid, and the player places it only
-        ///     into the liquid. The turned variants carry the liquid too.
+        ///     An in-liquid variant is drawn inside the liquid it stands in: its cell draws exactly the liquid's faces
+        ///     (none towards the liquid, the surface when it is the top cell) and its own quads in the foliage layer at
+        ///     full height; the dry form draws the plant alone. The variant's light passes like the liquid's, the camera
+        ///     sees the liquid, placing picks the in-liquid form, breaking leaves the liquid, and the generator writes
+        ///     a water plant in its in-liquid form.
         /// </summary>
         [Test]
-        public void WaterPlants_CountAsTheirLiquid(){
+        public void InLiquidVariants_CountAsTheirLiquid(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
             ushort[] plants = Ids(defs, d => d.InLiquid != 0);
-            Assert.IsNotEmpty(plants, "a water plant");
-            ushort plant = plants[0], water = defs[plant].InLiquid;
+            Assert.IsNotEmpty(plants, "an in-liquid variant");
+            ushort plant = plants[0], water = defs[plant].InLiquid, dry = registry.DryOf(plant);
             ushort stone = Ids(defs, d => d.MeshLayer == MeshLayer.Solid && d.HidesNeighbourFaces &&
                                           !d.AlwaysRenderAllFaces)[0];
             Assert.IsTrue(defs[water].Liquid, "the plant stands in a liquid");
+            Assert.AreNotEqual(plant, dry, "the dry form is its own id");
+            Assert.AreEqual(0, defs[dry].InLiquid, "the dry form stands in nothing");
             Assert.Greater(defs[plant].Always.y, 0u, "the plant has always-drawn quads");
             const int foliage = (int)MeshLayer.Foliage, solid = (int)MeshLayer.Solid;
 
-            // Faces: a plant inside water, on top of water and alone draws what water draws there
+            // Faces: the plant inside water, on top of water and alone draws what water draws there
             (int, int, int, ushort)[][] scenes = {
                 new[]{ (0, 0, 0, water), (0, 1, 0, plant), (0, 2, 0, water), (1, 1, 0, water) },
                 new[]{ (0, 0, 0, water), (0, 1, 0, plant) },
@@ -253,49 +256,85 @@ namespace Engine.Tests.EditMode{
                 Assert.IsFalse(leaves.Any(p => p.LiquidTop), $"the plant quads keep their height in {name}");
             }
 
+            // The dry form draws the plant alone
+            Assert.IsEmpty(BuildBlocks((0, 0, 0, dry)), "no liquid around the dry form");
+            Assert.AreEqual((int)defs[dry].Always.y, BuildBlocks(foliage, (0, 0, 0, dry)).Length, "dry plant quads");
+
             // A neighbour sees the plant as water: stone keeps its face, water hides its face towards the plant
             Assert.AreEqual(BuildBlocks(solid, (0, 0, 0, stone), (1, 0, 0, water)).Length,
                 BuildBlocks(solid, (0, 0, 0, stone), (1, 0, 0, plant)).Length, "stone next to the plant");
 
-            // Light, camera and placement
+            // Light and camera
             Assert.AreEqual(defs[water].LightAttenuation, defs[plant].LightAttenuation, "light passes like water");
             Assert.AreEqual(registry.BaseOf(water), VoxelPostProcessHandler.AsLiquid(registry, plant), "camera");
             Assert.IsFalse(VoxelPostProcessHandler.IsLiquidTop(registry, registry.BaseOf(water),
                 VoxelPostProcessHandler.AsLiquid(registry, plant)), "water under a plant is no surface");
-            Assert.IsTrue(VoxelPlacement.Fits(registry, plant, water), "plant into water");
-            Assert.IsTrue(VoxelPlacement.Fits(registry, plant, plants[^1]), "plant into a plant");
-            Assert.IsFalse(VoxelPlacement.Fits(registry, plant, 0), "plant into air");
-            Assert.IsFalse(VoxelPlacement.Fits(registry, plant, stone), "plant into stone");
-            Assert.IsTrue(VoxelPlacement.Fits(registry, stone, water), "stone into water");
-            Assert.IsTrue(VoxelPlacement.Fits(registry, stone, 0), "stone into air");
 
-            for (int id = registry.BaseCount; id < defs.Length; id++)
-                Assert.AreEqual(defs[registry.BaseOf((ushort)id)].InLiquid, defs[id].InLiquid, $"variant {id}");
+            // Placing, breaking, generating
+            Assert.AreEqual(plant, VoxelPlacement.InCell(registry, dry, water), "plant into water");
+            Assert.AreEqual(plant, VoxelPlacement.InCell(registry, dry, plants[^1]), "plant into a plant in water");
+            Assert.AreEqual(0, VoxelPlacement.InCell(registry, dry, 0), "a water plant never into air");
+            Assert.AreEqual(0, VoxelPlacement.InCell(registry, dry, stone), "a water plant never into stone");
+            Assert.AreEqual(stone, VoxelPlacement.InCell(registry, stone, water), "stone replaces water");
+            Assert.AreEqual(stone, VoxelPlacement.InCell(registry, stone, 0), "stone into air");
+            Assert.AreEqual(water, VoxelPlacement.AfterBreak(registry, plant), "breaking leaves the water");
+            Assert.AreEqual(0, VoxelPlacement.AfterBreak(registry, stone), "breaking stone leaves air");
+            Assert.AreEqual(plant, registry.PlacedForm(dry), "the generator writes the in-liquid form");
+            Assert.AreEqual(stone, registry.PlacedForm(stone), "other voxels stay as they are");
         }
 
         /// <summary>
-        ///     The water plants of the Standard package: the seagrass stages, kelp and the living coral plants
-        ///     (standing, fan and wall fan), all in water; no other voxel. Dead coral is no water plant.
+        ///     The voxels with in-liquid variants: the seagrass stages, kelp and the living coral plants (standing,
+        ///     fan and wall fan), all in water and only there; dead coral and every other voxel have none. Every dry id
+        ///     of them (base and turned) has one in-liquid variant, appended after all turned variants, with the dry
+        ///     id's base and orientation, and the two forms map to each other.
         /// </summary>
         [Test]
-        public void WaterPlants_AreTheSeaPlants(){
+        public void InLiquidVariants_AreTheSeaPlants(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
             Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan)(?!Dead)");
             ushort water = registry.GetIdOrThrow("std:Water");
             List<string> flagged = new(), expected = new();
+            int variants = 0;
             for (ushort id = 1; id < registry.BaseCount; id++){
                 Assert.IsTrue(registry.TryGetName(id, out FixedString32Bytes name));
-                if (defs[id].InLiquid != 0){
-                    flagged.Add(name.ToString());
-                    Assert.AreEqual(water, defs[id].InLiquid, $"{name} stands in water");
-                }
-
+                Assert.IsTrue(registry.TryGet(id, out Voxel so));
                 if (seaPlant.IsMatch(name.ToString())) expected.Add(name.ToString());
+                if (!so.inLiquid) continue;
+                flagged.Add(name.ToString());
+                Assert.IsTrue(so.onlyInLiquid, $"{name} lives only in water");
+                variants += VoxelOrientation.Count(so.facing, so.topBottom);
             }
 
             CollectionAssert.AreEquivalent(expected, flagged);
             Assert.AreEqual(15, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants");
+
+            ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
+            Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");
+            int firstInLiquid = defs.Length - inLiquid.Length;
+            for (ushort id = 1; id < defs.Length; id++){
+                ushort dry = registry.DryOf(id);
+                if (id < firstInLiquid){
+                    Assert.AreEqual(id, dry, $"dry id {id}");
+                    Assert.AreEqual(0, defs[id].InLiquid, $"dry id {id}");
+                    ushort wet = registry.InLiquidOf(id);
+                    if (wet != 0) Assert.AreEqual(id, registry.DryOf(wet), $"dry id {id} and its in-liquid form");
+                    continue;
+                }
+
+                Assert.AreEqual(water, defs[id].InLiquid, $"in-liquid id {id} stands in water");
+                Assert.Less(dry, firstInLiquid, $"in-liquid id {id}");
+                Assert.AreEqual(id, registry.InLiquidOf(dry), $"in-liquid id {id}");
+                Assert.AreEqual(id, registry.InLiquidOf(id), $"in-liquid id {id} is its own in-liquid form");
+                Assert.AreEqual(registry.BaseOf(dry), registry.BaseOf(id), $"in-liquid id {id}");
+                Assert.AreEqual(registry.OrientationOf(dry), registry.OrientationOf(id), $"in-liquid id {id}");
+                Assert.AreEqual(defs[dry].Always, defs[id].Always, $"in-liquid id {id} draws the dry quads");
+                Assert.GreaterOrEqual(defs[id].LightAttenuation, defs[water].LightAttenuation, $"in-liquid id {id}");
+            }
+
+            TestContext.WriteLine($"voxel ids: {defs.Length} ({registry.BaseCount} bases, {inLiquid.Length} in-liquid " +
+                                  $"variants); headroom {ushort.MaxValue + 1 - defs.Length} ids");
         }
 
         /// <summary>

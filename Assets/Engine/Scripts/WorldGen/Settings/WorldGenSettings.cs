@@ -442,7 +442,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId = null;
             Func<ushort, byte, ushort> variantOf = null;
             if (registry != null){
-                voxelId = v => registry.GetIdOrThrow(v.GetFullName());
+                voxelId = v => registry.PlacedForm(registry.GetIdOrThrow(v.GetFullName()));
                 variantOf = registry.VariantOf;
             }
 

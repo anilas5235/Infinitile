@@ -52,7 +52,7 @@ namespace Engine.Scripts.Render.Post{
             Vector3 position = target.transform.position;
             Vector3Int camPos = Vector3Int.FloorToInt(position);
 
-            // Base voxel: a turned variant shows its base's effects, a water plant its liquid's
+            // Base voxel: a turned variant shows its base's effects, an in-liquid variant its liquid's
             ushort voxelId = AsLiquid(_voxelRegistry, VoxelWorld.Instance.GetVoxel(camPos.Int3()));
 
             // The top layer of a liquid is drawn LiquidSurfaceDrop lower: above its surface the camera is in the
@@ -91,7 +91,7 @@ namespace Engine.Scripts.Render.Post{
         }
 
         /// <summary>
-        ///     The base voxel of <paramref name="voxelId" /> as the camera sees it: a water plant is the liquid it
+        ///     The base voxel of <paramref name="voxelId" /> as the camera sees it: an in-liquid variant is the liquid it
         ///     stands in, a turned variant its base voxel.
         /// </summary>
         internal static ushort AsLiquid(VoxelRegistry registry, ushort voxelId){

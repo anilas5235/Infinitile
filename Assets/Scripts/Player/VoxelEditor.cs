@@ -37,8 +37,10 @@ namespace Player{
         private void FixedUpdate(){
             if (destruct){
                 if (!GetLookAtVoxelPos(out Vector3Int voxelWorldPos, out _)) return;
-                if (IsUnbreakable(VoxelWorld.Instance.GetVoxel(voxelWorldPos.Int3()))) return;
-                VoxelWorld.Instance.SetVoxel(0, voxelWorldPos);
+                ushort broken = VoxelWorld.Instance.GetVoxel(voxelWorldPos.Int3());
+                if (IsUnbreakable(broken)) return;
+                VoxelWorld.Instance.SetVoxel(VoxelPlacement.AfterBreak(DataImporter.Instance.VoxelRegistry, broken),
+                    voxelWorldPos);
             }
             else if (place){
                 if (voxelId == 0) return;
@@ -46,8 +48,9 @@ namespace Player{
                 if (Physics.CheckBox(voxelWorldPos + Vector3.one * .5f, Vector3.one * 0.45f)) return;
                 ushort id = VoxelPlacement.Resolve(DataImporter.Instance.VoxelRegistry, voxelId, hitInfo.normal,
                     hitInfo.point, _camera.transform.forward);
-                if (!VoxelPlacement.Fits(DataImporter.Instance.VoxelRegistry, id,
-                        VoxelWorld.Instance.GetVoxel(voxelWorldPos.Int3()))) return;
+                id = VoxelPlacement.InCell(DataImporter.Instance.VoxelRegistry, id,
+                    VoxelWorld.Instance.GetVoxel(voxelWorldPos.Int3()));
+                if (id == 0) return;
                 VoxelWorld.Instance.SetVoxel(id, voxelWorldPos);
             }
         }

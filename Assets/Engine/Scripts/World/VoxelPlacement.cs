@@ -28,16 +28,32 @@ namespace Engine.Scripts.World{
         }
 
         /// <summary>
-        ///     Whether <paramref name="id" /> may go into a cell that holds <paramref name="current" />: a water plant
-        ///     only into the liquid it stands in (or into another water plant of that liquid), every other voxel
-        ///     anywhere.
+        ///     The id to write when <paramref name="id" /> (a dry id, as <see cref="Resolve" /> gives it) goes into a
+        ///     cell that holds <paramref name="current" />: its in-liquid variant when the cell holds the liquid it can
+        ///     stand in (the liquid or an in-liquid variant of it), else the id itself; 0 (place nothing) for a voxel
+        ///     that exists only in a liquid outside that liquid.
         /// </summary>
-        public static bool Fits(VoxelRegistry registry, ushort id, ushort current){
+        public static ushort InCell(VoxelRegistry registry, ushort id, ushort current){
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
-            if (!defs.IsCreated || id >= defs.Length || defs[id].InLiquid == 0) return true;
-            if (current >= defs.Length) return false;
-            ushort here = defs[current].InLiquid != 0 ? defs[current].InLiquid : current;
-            return registry.BaseOf(here) == registry.BaseOf(defs[id].InLiquid);
+            ushort inLiquid = registry.InLiquidOf(id);
+            if (inLiquid != 0 && defs.IsCreated && inLiquid < defs.Length &&
+                LiquidIn(registry, current) == registry.BaseOf(defs[inLiquid].InLiquid))
+                return inLiquid;
+            return registry.TryGet(id, out Voxel voxel) && voxel.onlyInLiquid ? (ushort)0 : id;
+        }
+
+        /// <summary>What a broken voxel leaves: the liquid an in-liquid variant stands in, else air.</summary>
+        public static ushort AfterBreak(VoxelRegistry registry, ushort id){
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            return defs.IsCreated && id < defs.Length ? defs[id].InLiquid : (ushort)0;
+        }
+
+        /// <summary>The base id of the liquid that fills a cell holding <paramref name="current" />; 0 for none.</summary>
+        private static ushort LiquidIn(VoxelRegistry registry, ushort current){
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            if (!defs.IsCreated || current >= defs.Length) return 0;
+            if (defs[current].InLiquid != 0) return registry.BaseOf(defs[current].InLiquid);
+            return defs[current].Liquid ? registry.BaseOf(current) : (ushort)0;
         }
 
         /// <summary>

@@ -132,12 +132,20 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public Vector3Int lightEmission;
 
         /// <summary>
-        ///     A water plant (seagrass, kelp, coral plants): the liquid it stands in. The voxel is drawn inside that
-        ///     liquid and counts as it for the liquid's faces and surface, the light and the underwater fog; its own
-        ///     quads are drawn on top. Only for foliage voxels without collision; empty for every other voxel.
+        ///     The liquid this voxel can stand in (water): it gets in-liquid variants, ids appended after the turned
+        ///     variants, one per orientation. An in-liquid variant is drawn inside the liquid and counts as it for the
+        ///     liquid's faces and surface, the light and the underwater fog; breaking it leaves the liquid. Empty for a
+        ///     voxel that never stands in a liquid.
         /// </summary>
-        [Tooltip("Water plant: the liquid it stands in and counts as (faces, light, fog); empty for other voxels")]
-        public Voxel waterPlantLiquid;
+        [Tooltip("The liquid it can stand in (water): adds in-liquid variants; empty for none")]
+        public Voxel inLiquid;
+
+        /// <summary>
+        ///     Exists only inside <see cref="inLiquid" /> (water plants): the player places it only into that liquid,
+        ///     and the generator writes its in-liquid variant.
+        /// </summary>
+        [Tooltip("Only inside its liquid (water plants): never placed or generated in its dry form")]
+        public bool onlyInLiquid;
 
         public bool usePostProcess;
 
@@ -384,8 +392,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             public bool Liquid;
 
             /// <summary>
-            ///     A water plant: the liquid it stands in, which it counts as for faces, the surface, light and fog;
-            ///     0 for every other voxel.
+            ///     An in-liquid variant: the liquid it stands in, drawn around it and counted for faces, the surface,
+            ///     light and fog; 0 for every other voxel.
             /// </summary>
             public ushort InLiquid;
 
