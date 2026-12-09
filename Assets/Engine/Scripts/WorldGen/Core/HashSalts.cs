@@ -172,7 +172,7 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Direction of one step of an ore vein's walk.</summary>
         public const uint OreStep = 0xA1D3F5F9u;
 
-        /// <summary>Per-voxel roll of the air-exposure discard of an ore vein (§10.5).</summary>
+        /// <summary>Per-voxel roll of the air-exposure discard of an ore vein (§10.6).</summary>
         public const uint OreDiscard = 0xB3E50719u;
 
         /// <summary>The keep roll of a vein voxel outside its ore's preferred hosts (V6g G3, AD-70).</summary>
@@ -187,16 +187,16 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The strata bodies' and ribbons' noise salt bases (V6g G4).</summary>
         public const uint StrataBody = 0x5E2C9A73u, StrataRibbon = 0x8D41B6E9u;
 
-        /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.5).</summary>
+        /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.6).</summary>
         public const uint DeepSlate = 0xC4F6182Au;
 
-        /// <summary>Per-voxel rolls of the large ore veins: solidness, richness (§10.5).</summary>
+        /// <summary>Per-voxel rolls of the large ore veins: solidness, richness (§10.6).</summary>
         public const uint OreRibbon = 0xD507293Bu;
 
-        /// <summary>Geode cells: whether a cell holds a geode, its centre, size, crystal and crack (§10.5).</summary>
+        /// <summary>Geode cells: whether a cell holds a geode, its centre, size, crystal and crack (§10.6).</summary>
         public const uint Geode = 0xE6183A4Cu;
 
-        /// <summary>Toggle noise of the large ore veins: region and type (§10.5).</summary>
+        /// <summary>Toggle noise of the large ore veins: region and type (§10.6).</summary>
         public const uint VeinToggle = 0xF7294B5Du;
 
         /// <summary>First ridge noise of the large ore veins.</summary>

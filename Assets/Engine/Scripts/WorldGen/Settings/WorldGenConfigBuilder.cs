@@ -402,7 +402,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
             caves.Ores = new NativeArray<OreRuleDef>(ores.ToArray(), allocator);
 
-            // Host classes by voxel id (§10.5); deep rock wins when a voxel is in both lists.
+            // Host classes by voxel id (§10.6); deep rock wins when a voxel is in both lists.
             List<(ushort id, byte kind)> hosts = new();
             if (density){
                 if (s.RockHosts != null)

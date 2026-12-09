@@ -25,9 +25,23 @@ The owner picks the bump each time a release is started:
 When a release has both, the bigger one wins. The workflow takes the highest `vX.Y.Z` tag and raises the chosen
 number. A lower number resets to 0, so `1.4.2` + minor gives `1.5.0`.
 
-> **The first release under this scheme needs bump `major`.** The highest tag is still `v0.3.0`, so the default
-> `patch` would publish `v0.3.1` and `minor` would publish `v0.4.0`. Only `major` gives `v1.0.0`. Every run writes the
-> computed version as the heading of its summary and as a notice. Check it in a dry run before publishing.
+Every run writes the computed version as the heading of its summary and as a notice. Check it in a dry run before
+publishing.
+
+Releases stay few (owner, 2026-11-17): small PRs ride along with the next real release. An agent proposes a release
+only when there is a feature-sized reason or the owner asks.
+
+## Releases so far
+
+| Tag | Date | Release | What it brought |
+|---|---|---|---|
+| `v1.1.0` | 2026-11-21 | Infinitile 1.1.0 (Latest) | command console, biome colours, new water look, cut-out leaves, Badlands and biome-size tuning, smoother chunk loading, Unity 6000.3.28f1 (PRs #73–#82) |
+| `v1.0.0` | 2026-11-17 | Infinitile 1.0.0 | first release of this pipeline, Windows and Linux players: the v1 world generator with ten biomes, flora, caves, light, inventory, frame budget (PR #71) |
+| `v0.3.0` | 2026-05-28 | v0.3 | GPU render and mesh pipeline (PR #20), made by hand |
+| `v0.3` | 2026-02-19 | none | tag only (PR #19, split chunks) |
+| `v0.2` | 2025-11-16 | v0.2 | made by hand (PR #13) |
+
+`gh release list` and `git tag` show the current state; add a row here with each release.
 
 ## One-time setup: Unity secrets (owner)
 
@@ -103,7 +117,8 @@ Tools/Release/release-local.sh minor --highlights highlights.md
 The script:
 
 1. Computes the version the same way as the workflow.
-2. Builds both players with the project's Unity version (6000.3.11f1 from the Hub folder; `UNITY_EXE` overrides it).
+2. Builds both players with the project's Unity version, read from `ProjectSettings/ProjectVersion.txt` (6000.3.28f1
+   on 2026-12-09), from the Hub folder; `UNITY_EXE` overrides it.
 3. Puts back the project settings and render pipeline assets that the batch build re-saved.
 4. Packs the players and shows the notes.
 5. Asks before `gh release create` (`--yes` skips the question). Add `--dry-run` to build and pack without publishing.
