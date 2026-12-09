@@ -562,6 +562,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
 
                 int height = d.MaxStackHeight > 1 ? math.min(FloraPlacement.StackHeight(ctx.Origin.x + x, ctx.Origin.y + z, cfg, d), ctx.WaterLevel - 2 - t) : 1;
+                // A plant drawn taller than its voxel needs water over its whole height, so its tip never sticks out.
+                if (height == 1 && d.DrawnHeight > 1 && !WaterAbove(vox, c, t + 2, d.DrawnHeight - 1, cfg.WaterVoxel)) continue;
                 int placed = 0;
                 for (int k = 0; k < height; k++){
                     ushort voxel = k == height - 1 && d.TopVoxel != 0 ? d.TopVoxel : d.Voxel;
@@ -586,6 +588,13 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             return airFrom;
+        }
+
+        /// <summary>Whether the <paramref name="count" /> voxels of column <paramref name="c" /> from <paramref name="y" /> up are all water.</summary>
+        private static bool WaterAbove(ushort* vox, int c, int y, int count, ushort water){
+            for (int k = 0; k < count; k++)
+                if (y + k >= H || vox[c * H + y + k] != water) return false;
+            return true;
         }
 
         private static void StampAnchors<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ushort* vox,

@@ -27,6 +27,7 @@ MonoBehaviour:
     depthAlpha: 0.9
   glow: 0
   lightAttenuation: 1
+  skyFallRate: 3
   lightEmission: {x: 0, y: 0, z: 0}
   usePostProcess: 1
   postProcess:

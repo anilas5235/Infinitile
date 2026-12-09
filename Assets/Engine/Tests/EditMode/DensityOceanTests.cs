@@ -90,9 +90,21 @@ namespace Engine.Tests.EditMode{
             Assert.Less(inside, 160 * 160 / 2, "disks cover part of the floor");
         }
 
+        /// <summary>Whether a voxel's shape reaches above its own voxel (a two-block-tall plant).</summary>
+        private static bool DrawnTall(Voxel v){
+            if (!v.shape || v.shape.quads == null) return false;
+            foreach (var quad in v.shape.quads){
+                var q = quad?.quadDef;
+                if (q && math.max(math.max(q.position00.y, q.position01.y), math.max(q.position02.y, q.position03.y)) > 1.001f) return true;
+            }
+
+            return false;
+        }
+
         /// <summary>
         ///     The ocean and coast chunks of the fixture: every water plant stands in water below the surface, on the floor
-        ///     or on its own stack; a kelp stack ends with its top under at least one water voxel; seagrass and kelp grow.
+        ///     or on its own stack; a kelp stack ends with its top under at least one water voxel; seagrass and kelp grow. A plant drawn two
+        ///     voxels tall has water in the voxel above it.
         /// </summary>
         [Test]
         public void WaterPlants_StandInTheWaterBelowTheSurface(){
@@ -129,6 +141,7 @@ namespace Engine.Tests.EditMode{
                         if (id == kelpTop && (above != water || y > waterLevel - 2)) failures.Add($"{where} reaches the surface ({ids.Name(above)} above)");
                         if (id != kelp && id != kelpTop && above != water && !(above == 0 && y == waterLevel - 1))
                             failures.Add($"{where} under {ids.Name(above)}");
+                        if (DrawnTall(v) && above != water) failures.Add($"{where} is drawn two voxels tall under {ids.Name(above)}");
                     }
                 }
 

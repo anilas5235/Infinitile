@@ -99,6 +99,20 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             RegisterTexture(errorTexFoliage, MeshLayer.Foliage);
         }
 
+        /// <summary>
+        ///     Packs one voxel's sky fall rate into the light table under its attenuation (clear and opaque voxels have
+        ///     none). Voxels of one attenuation share the rate: when they disagree the higher one wins, with a warning.
+        /// </summary>
+        private void SetSkyFallRate(int rate, int attenuation, ushort id){
+            if (attenuation <= 0 || attenuation >= VoxelLightLimits.MaxLevel) return;
+            int current = VoxelLightTable.SkyFallRate(_lightTable.SkyFallRates, attenuation);
+            int wanted = math.max(rate, 1);
+            if (current != 0 && current != wanted)
+                VoxelEngineLogger.Warn<VoxelRegistry>(
+                    $"Voxel {id} has sky fall rate {wanted}, another voxel of attenuation {attenuation} has {current}; using {math.max(current, wanted)}.");
+            _lightTable.SetSkyFallRate(attenuation, math.max(current, wanted));
+        }
+
         private void RegisterAir(){
             FixedString32Bytes fullName = new("std:air");
             ushort id = NameRegistry.Register(fullName);
@@ -122,6 +136,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 Glow = (byte)so.glow,
                 Collision = so.collision,
                 LightAttenuation = (byte)math.clamp(so.lightAttenuation, 0, VoxelLightLimits.MaxLevel),
+                SkyFallRate = (byte)math.clamp(so.skyFallRate, 1, VoxelLightLimits.MaxLevel),
                 LightEmission = VoxelLight.PackRgb(
                     math.clamp(so.lightEmission.x, 0, VoxelLightLimits.MaxLevel),
                     math.clamp(so.lightEmission.y, 0, VoxelLightLimits.MaxLevel),
@@ -228,6 +243,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 def.Id = id;
                 def.InLiquid = liquid;
                 def.LightAttenuation = Math.Max(dryDef.LightAttenuation, liquidDef.LightAttenuation);
+                def.SkyFallRate = liquidDef.LightAttenuation >= dryDef.LightAttenuation ? liquidDef.SkyFallRate : dryDef.SkyFallRate;
                 _voxelRenderDefRegistry.Register(id, def);
                 inLiquid.Add((id, dry));
             }
@@ -437,6 +453,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 byte attenuation = registered ? def.LightAttenuation : (byte)VoxelLightLimits.MaxLevel;
                 gpuVoxelDefData[i] = new GPUVoxelDef(def, attenuation, BaseOf((ushort)i));
                 _lightTable.Set(i, attenuation, registered ? def.LightEmission : (ushort)0);
+                SetSkyFallRate(registered ? def.SkyFallRate : 1, attenuation, (ushort)i);
             }
 
             VoxelRenderDefBuffer.SetData(gpuVoxelDefData);

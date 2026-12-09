@@ -34,6 +34,19 @@ namespace Engine.Scripts.WorldGen.Flora{
             return species;
         }
 
+        /// <summary>How many voxels a species voxel's shape is drawn over, from the highest quad corner; 1 without a shape.</summary>
+        private static byte DrawnHeight(VoxelSo voxel){
+            float top = 1f;
+            if (voxel && voxel.shape && voxel.shape.quads != null)
+                foreach (VoxelConfig.Data.Mesh.VoxelQuad quad in voxel.shape.quads){
+                    VoxelConfig.Data.Mesh.QuadDefinition q = quad?.quadDef;
+                    if (!q) continue;
+                    top = math.max(top, math.max(math.max(q.position00.y, q.position01.y), math.max(q.position02.y, q.position03.y)));
+                }
+
+            return (byte)math.clamp((int)math.ceil(top - 0.001f), 1, 8);
+        }
+
         private static Object Species(FloraRule rule){
             if (rule.SpeciesTree) return rule.SpeciesTree;
             return rule.SpeciesStructure ? rule.SpeciesStructure : rule.SpeciesVoxel;
@@ -109,7 +122,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                             AnyGround = rule.SpeciesStructure ? (byte)1 : (byte)0,
                             MinStackHeight = math.max(1, math.min(rule.MinStackHeight, rule.MaxStackHeight)),
                             MaxStackHeight = math.max(1, math.max(rule.MinStackHeight, rule.MaxStackHeight)),
-                            InWater = rule.InWater ? (byte)1 : (byte)0
+                            InWater = rule.InWater ? (byte)1 : (byte)0,
+                            DrawnHeight = DrawnHeight(rule.SpeciesVoxel)
                         };
 
                         if (templates && rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule, templateBuilder, templateErrors, biome, r, owner)) >= 0){

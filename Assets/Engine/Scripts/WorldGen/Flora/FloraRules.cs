@@ -178,6 +178,9 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>1 when the species lives only in water: placed on the floor under the water, never above it.</summary>
         public byte InWater;
+
+        /// <summary>Voxels the species' shape is drawn over, from its own voxel up (2 for a two-block-tall plant); at least 1.</summary>
+        public byte DrawnHeight;
     }
 
     /// <summary>A structure species: a range of <c>WorldGenConfig.FloraVoxels</c> relative to its anchor.</summary>

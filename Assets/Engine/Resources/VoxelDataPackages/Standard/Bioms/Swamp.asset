@@ -181,7 +181,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 11400000, guid: 4d59e91275e149b9966a4f7ce3bdd63c, type: 2}
     TemplateSet: {fileID: 4900000, guid: 0c161ddbe5764f41a74045da16811ecd, type: 3}
     TemplateSwaps: []
-    Probability: 0.001
+    Probability: 0.00033333333
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1

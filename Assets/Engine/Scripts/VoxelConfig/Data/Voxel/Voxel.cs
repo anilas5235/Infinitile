@@ -126,6 +126,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Range(0, VoxelLightLimits.MaxLevel)] public int lightAttenuation = VoxelLightLimits.MaxLevel;
 
         /// <summary>
+        ///     Sky light falling straight down through this voxel loses its attenuation only every this many voxels, so
+        ///     it fades that many times slower downward (water, leaves); 1 = every voxel. Light going sideways or up, and
+        ///     block light, keep the full loss. Voxels with the same attenuation must share the rate.
+        /// </summary>
+        [Tooltip("Sky light falling straight down loses the attenuation only every N voxels (1 = every voxel)")]
+        [Range(1, VoxelLightLimits.MaxLevel)] public int skyFallRate = 1;
+
+        /// <summary>
         ///     Emitted block light per channel (R, G, B), 0–15 each, e.g. lava (15, 9, 3). Independent of
         ///     <see cref="glow" />, which stays a render effect.
         /// </summary>
@@ -376,6 +384,9 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
 
             /// <summary>Emitted block light, packed like the voxel light with sky 0 (see VoxelLight).</summary>
             public ushort LightEmission;
+
+            /// <summary>Sky light falling straight down loses <see cref="LightAttenuation" /> only every this many voxels (1 = every voxel).</summary>
+            public byte SkyFallRate;
 
             /// <summary>
             ///     The shape closes all six faces of the cube, so a neighbour of the same or a lower mesh layer skips its
