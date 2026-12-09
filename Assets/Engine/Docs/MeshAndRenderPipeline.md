@@ -1,6 +1,46 @@
 ﻿# Mesh & Render Pipeline (Overview)
 
+This doc is a version log: each "Version" entry below records one change as it was built and is left as written.
+Read this section first; it says what runs today and which entries describe it.
+
+## Current state
+
+The world is drawn without meshes; the CPU only builds collider meshes. A voxel reaches the screen like this:
+
+1. **Chunk data on the GPU.** The voxel and light interval lists of every loaded chunk live in one paged buffer,
+   the `ChunkIntervalStore` (Version 1.5).
+2. **Partition build.** When the scheduler's mesh step takes a partition (32 × 32 × 32 voxels, 16 per chunk), it
+   runs the collider mesh job (`CMeshBuildJob`) and requests the GPU build in the same dispatch; partitions without
+   voxels are not built (Versions 1.8, 1.9). `PointBuilderHandler` decompresses only the box that the point builder
+   reads from the 3 × 3 chunks' lists (`BuildPrepBox`, Version 1.6), and `PointBuilder.compute` writes a 28-byte
+   point per visible face or model quad into a build slot. Turned voxels are ids of their own (1.7), shapes are JSON
+   box models baked into the quad table (1.15), small plants get a random offset (1.14), points under water carry
+   the caustics flag (1.17).
+3. **Render buffers.** `CopyPoints.compute` copies the points into pages of three global `RenderBuffer`s (solid,
+   transparent, foliage), each with a point count and a world-space box per page (`RenderBufferManager`,
+   Versions 1.2, 1.3).
+4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
+   indirect arguments (1.3). Each layer is drawn with indirect draws, one per material, and the vertex shader pulls
+   each point and expands it into its quad (1.2). Materials and passes per layer: solid, cut-out leaves, liquids,
+   glass (1.11, 1.12).
+5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
+   biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16),
+   caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`.
+6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
+   when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
+
+The CPU side (the queues, the scheduler's pacing, the collider bake and light jobs) is in
+[`ChunkPipeline.md`](./ChunkPipeline.md).
+
+**How to read the versions.** Versions 1.0–1.2 are superseded history: the pipelines they describe were replaced
+as a whole (each carries a note). From Version 1.3 on, each entry adds to the state before it or replaces a part of
+it, and says so; an earlier entry is not edited when a later one replaces part of it, so names and numbers in it can
+be out of date (for example the 8 partitions and 256-voxel height of the chunks before the 512-high world).
+
 # Version 1.0 (Chunks)
+
+> **Superseded history.** A Unity mesh per chunk with a ShaderGraph material; replaced by the partitions of
+> Version 1.1 and the meshless draw of Version 1.2. See "Current state" for today.
 
 ## Mesh Pipeline
 
@@ -71,6 +111,9 @@ Trade-offs:
 - Rendering is still tied to fully built meshes.
 
 # Version 1.1 (Partitions)
+
+> **Superseded history.** Point meshes per partition with vertex pulling; replaced by the compute-shader build and
+> meshless draw of Version 1.2. See "Current state" for today.
 ## Mesh Pipeline
 ```mermaid
 flowchart LR
@@ -155,6 +198,10 @@ Trade-offs:
 - Draw call pressure remains high with many visible partitions. (Fixed by Unity's SRP batcher)
 
 # Version 1.2 (Compute Shaders)
+
+> **Superseded history.** The idea still stands (points built by compute shaders into global buffers, drawn
+> without meshes by vertex pulling), but the culling, the chunk data upload and the buffer handling described
+> here were replaced from Version 1.3 on. See "Current state" for today.
 ## Mesh Pipeline
 ```mermaid
 flowchart LR
@@ -341,10 +388,11 @@ every page change) with per-page frustum culling that runs once per camera and f
 - **Debugging.** `RendererSettings.gpuCulling` (default on) and `VoxelWorldRenderer.GpuCulling` fall back
   to "every page with points is visible". `FreezeCulling` keeps the game camera's last unfrozen frustum and culls
   *every* camera with it, so the Scene view (or a detached game camera) shows exactly the pages the game camera
-  kept; the frozen frustum is drawn as a yellow gizmo. `ShowCullingOverlay` shows visible / allocated pages per
-  layer and buffer (read back asynchronously with one frame of latency). All three are Inspector check-boxes on
-  `VoxelWorldRenderer`; in the game `CullingDebugKeys` maps culling and freeze to F8 and F9 through the "Hud" map
-  of the input actions, and the HUD's Culling panel (F3) shows the page counts.
+  kept; the frozen frustum is drawn as a yellow gizmo. Both are Inspector check-boxes on `VoxelWorldRenderer`.
+  The visible / allocated pages per layer and buffer are read back asynchronously, a few frames late
+  (`CollectCullingStats`, `GetCullingStats`); the `ShowCullingOverlay` check-box that drew them on screen was removed
+  in PR #43. In the game `CullingDebugKeys` maps culling and freeze to F8 and F9 through the "Hud" map of the input
+  actions, and the HUD's Culling panel (F3) shows the page counts.
   The Input System only sees the keyboard while the Game view has focus, so the Editor-only
   `CullingSceneViewKeys` handles F7/F8/F9 with the Scene view focused too and shows the switches there. Without
   freeze the Scene view camera culls with its own frustum, so nothing ever looks missing from it. To watch
@@ -657,8 +705,8 @@ data, the interval lists, the light and the point builder stay one `ushort` per 
 - **Placement.** `VoxelPlacement.Resolve` picks the variant for a click like Minecraft: Axis follows the clicked
   face, a front faces the player, top/bottom takes the clicked half. A variant in the hotbar is placed as its base
   would be; picking a voxel returns its base.
-- **Generation.** The flora bake resolves the lying logs once (`TreeVariantDef.TrunkVoxelX/Z`); see
-  `WorldGenerationPipeline.md`, version 1.10.
+- **Generation.** The flora bake resolves the lying logs once (`TreeVariantDef.TrunkVoxelX/Z`); see the v1
+  generator's history, `Docs/Archive/WorldGenerationPipeline-v1.md`, version 1.10.
 
 Trade-offs:
 
@@ -1169,7 +1217,8 @@ does with short grass, flowers and ferns. The tiles stay as they are; only where
 - **Tests.** `PointBuildTests.BuildPoints_RandomOffsetShiftsPlants` (both modes: an 8 × 8 field and a stacked block,
   shifts within the limits, one shift per column, different shifts between columns, the drop only for
   `SidewaysAndDown`, a voxel without an offset on the grid), `GpuConstantsTests.PlantOffsets_MatchTheShader`,
-  `RenderDataTests.GpuVoxelDef_Is104Bytes`, `GpuVoxelDefs_CarryTheBaseVoxel` (stride 104), the page bounds in
+  `RenderDataTests.GpuVoxelDef_Is108Bytes` (stride 104 in this version, 108 since Version 1.15; the test was
+  renamed with it), `PointBuildTests.GpuVoxelDefs_CarryTheBaseVoxel`, the page bounds in
   `FrustumCullingTests` and `RenderDataTests`. The recorded surface case of `BuildPoints_MatchesRecordedPoints`
   (partition 3, which holds every voxel type) was re-recorded, because its plant points now carry the shift.
 
