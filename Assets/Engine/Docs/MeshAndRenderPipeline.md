@@ -1442,7 +1442,7 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   - **Distance:** infinitely far like the sky, so one noise pair per pixel, no loop.
   - **Brightness:** scaled by the water in front (1 − e^(−d / 24), at most 48 blocks), by the fog's depth darkening
     and by the sky light at the camera, so they are gone in caves and at night. Tinted with the fog hue.
-  - **Strength:** `underwaterShafts`, 0.5 (owner's pick from 0 / 0.5 / 1 / 2).
+  - **Strength:** `underwaterShafts`, 0.5 (owner's pick, after shots at 0, 1 and 2).
   - **Earlier attempt:** an 8-step march through drifting lit cells. It read as glass slabs, then as faint blobs, and
     was dropped.
 - **Vignette and wobble** (`underwaterVignette` 0.35, `underwaterWobble` 0.0015 uv). The fog pass samples the
@@ -1464,7 +1464,7 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
 - **Owner picks (DEC-665, 2026-12-09).** Snell's window with the mirror (B, over the mirror everywhere, which is
   what Minecraft does), the colour shift with fog 0.025 (C), the window fading with depth, softer and narrower
   shafts than the prototype's (which read as glass slabs), vignette with a slight wobble, and the eyes adjusting.
-  The shafts' strength was tuned afterwards: the owner picked 0.5 from in-game shots at 0, 1 and 2.
+  The shafts' strength was tuned afterwards: after in-game shots at 0, 1 and 2 the owner picked 0.5.
   Not picked: floating particles and a split waterline.
 - **Cost.** No new pass and no per-frame allocation:
   - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
