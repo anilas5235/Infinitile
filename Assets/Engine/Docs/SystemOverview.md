@@ -5,14 +5,20 @@ It summarizes the project structure, the main runtime systems, and the recommend
 
 ## Read this first
 
-If you need to understand the full runtime flow, read these docs in order:
+This file is the high-level map of the codebase. For the runtime flow, read the pipeline docs in the order the
+data flows:
 
-1. [World Generation Pipeline](./WorldGenerationPipeline.md)
-2. [Chunk Pipeline](./ChunkPipeline.md)
-3. [Mesh & Render Pipeline](./MeshAndRenderPipeline.md)
+1. [Chunk Pipeline](./ChunkPipeline.md): the rings around the focus, the scheduler and its frame budget, light,
+   lifetimes and how the pipeline is measured.
+2. [World Generation Pipeline](./WorldGenerationPipeline.md): the shipped v2 density generator, pass by pass, with
+   the code locations and links into the WorldGen v2 spec.
+3. [Mesh & Render Pipeline](./MeshAndRenderPipeline.md): start with its "Current state" section; the version
+   entries below it are the history.
 
-These documents describe the major execution pipelines in more detail.
-This file is the high-level map of the codebase.
+The design and requirements live in the specs under `Docs/`: the WorldGen v2 spec in
+[`Docs/WorldGenV2/`](../../../Docs/WorldGenV2/index.html) for the generator, `Docs/GameSpec.html` for the game,
+[`Docs/EngineSpec.html`](../../../Docs/EngineSpec.html) for the engine rules and requirements R1–R8, PERF/CUL/LGT/ROT. The owner
+decisions (DEC-xxx) are in [`Docs/Decisions.html`](../../../Docs/Decisions.html). The process recipes (tests, Editor, timing runs, PRs, voxels, templates) are the project skills in `.claude/skills/`.
 
 ## High-level architecture
 
@@ -62,8 +68,10 @@ Important entry points:
 - `ChunkIntervalStore`
 - `PointBuilderHandler`
 - `CopyPointsHandler`
-- `Render/Post` — the underwater fog renderer feature and post-process volume switching (`UnderwaterFogFeature`,
-  `PostProcessManager`, `VoxelPostProcessHandler`)
+- `Render/Post` — the underwater fog and glass renderer features and post-process volume switching
+  (`UnderwaterFogFeature`, `VoxelGlassFeature`, `PostProcessManager`, `VoxelPostProcessHandler`)
+- Sky, light and water extras: `DayNightCycle`, `SkyPalette`, `VoxelClouds`, `VoxelCaustics`, `BiomeTintMap`
+  (see `MeshAndRenderPipeline.md`)
 
 ### `VoxelConfig`
 Voxel definition assets, registries, voxel models, and editor tooling for authoring voxel content.
@@ -97,17 +105,49 @@ The pooled chunk and partition GameObject components (`ChunkBehaviour`, `ChunkPa
 collider mesh and `MeshCollider`.
 
 ### `WorldGen`
-The world generator (see `Docs/WorldGenerationPipeline.md`):
-- `WorldGen/Core` — hashing, salts, `WorldSampler` (pure per-column sampler), `ColumnSample`, `WorldGenApi.SampleRegion`
-- `WorldGen/Noise` — seeded simplex, climate fields, detail octaves, peak noise, warp field, noise profiles and
-  warped noise layers (`NoiseProfile`, `WarpedNoiseLayer`)
-- `WorldGen/Classify` — 5D/6D biome classifier
-- `WorldGen/Height` — Terrain-first nested splines and Biome-first height
-- `WorldGen/Blending` — `BlendWeights`, the blend methods, blend lattice and surface pick
-- `WorldGen/Settings` — `WorldGenSettings`, `BiomeSet`, `TerrainSplineSet`, the Burst mirror `WorldGenConfig`, canonical JSON
-- `WorldGen/Flora` — flora rules and placement
-- `WorldGen/Caves` — column limits, caverns, worm tunnels, lava pockets, ore veins and the bottom layer, with pure
-  per-voxel references (`CaveCarving`, `OreVeins.Apply`)
+The world generator. The shipped one is the v2 density generator (`WorldGenSettings.asset`, `Generator: 1`); see
+[`WorldGenerationPipeline.md`](./WorldGenerationPipeline.md) for the pass order. Its chunk job is
+`Jobs/Chunk/DensityChunkJob.cs` (`DensityChunk.Run`).
+- `WorldGen/Graph` — the noise graph: JSON form (`NoiseGraph`), `GraphCompiler`, interval rules, the Burst
+  interpreter, the point program, `CompiledNoiseGraph`, and `ShippedNoiseGraphCode` (generated from
+  `Resources/WorldGen/NoiseGraph.json` by the menu Infinitile → Generate Noise Graph Code)
+- `WorldGen/Density` — the chunk passes: `DensityPasses` (2D outputs, 3D terrain), `BiomePasses`, the cave passes
+  (`CavePass`, `CanyonPass`, `CaveCarverPass`, `SeaCavePass`, `WaterSkinPass`, `AquiferPass`, `FloorPoolPass`),
+  `SurfacePass` (fill, fluids, snow and ice, surface rules), `FloraPass` with `FloraRing` and `FloraCarve`, and the
+  locators and probes
+- `WorldGen/Surface` — surface rule lists (`SurfaceRuleSet`, `Resources/WorldGen/SurfaceRules.json`), their
+  compiler (`SurfaceRuleCompiler`) and leaf tests (`SurfaceRules`)
+- `WorldGen/Biomes` — parameter boxes (`BiomeBox`), the compiled lookup (`BiomeLookup`), `BiomeLayout`, the layout
+  validator, `BiomeMask`, `BiomeLocator`
+- `WorldGen/Geology` — provinces and faults (`GeologyPass`, `GeologyLayer`), `FeatureList`, `Strata`, `Ponds`,
+  `PetrifiedLogs`
+- `WorldGen/Flora` — flora rules (`FloraRule`, `FloraConfigBuilder`) and template plants (`PlantTemplate`,
+  `PlantTemplateLibrary`, `TemplateShape`; the JSON files are in
+  `Resources/VoxelDataPackages/<package>/Templates/<Kind>/`)
+- `WorldGen/Caves` — the carver shapes the density passes replay (`CanyonPath`, `CaveCarver`, `SeaCavePath`),
+  `CaveConfig`, and the v1 caves
+- `WorldGen/Noise`, `WorldGen/Blending` — seeded simplex, noise profiles and warp fields; the DistanceBlend kernel
+- `WorldGen/Settings` — `WorldGenSettings` (with `CaveSettings`, `StrataSettings`, the feature rows `FeatureType`), `BiomeSet`,
+  the Burst mirror `WorldGenConfig`, canonical JSON
+- v1 height-field generator, compiled until the switch phase V7 deletes it (DEC-137): `Jobs/Chunk/ChunkJob.cs`,
+  `WorldGen/Core` (`WorldSampler`), `WorldGen/Classify`, `WorldGen/Height`, `TreeShape`, `TerrainSplineSet`. It runs
+  only when `Generator` is `HeightField` (the C# default). Its history is in
+  `Docs/Archive/WorldGenerationPipeline-v1.md`.
+
+### `Commands`
+The in-game console (`CommandConsole`, `CommandRegistry`, one `ConsoleCommand` per command: `teleport`, `setvoxel`,
+`fill`, `locate`, `goto`, `template`, `regen`, `time`, player and mark commands). The HUD in `Assets/Scripts/UI` draws it.
+
+### `Diagnostics`
+Measurement support: `GoalRunner` and `GoalRunRig` (the goal run, see `ChunkPipeline.md`, "Measuring"),
+`AutomatedRun`, `FrameTimeStats`, `PipelineStages`.
+
+### `ThirdParty`
+The priority queue of the job state handlers (`JobStateHandler`).
+
+### Game code outside the engine
+`Assets/Scripts` (Assembly-CSharp): the player (`Player/`: controllers, `PlayerManager`, `VoxelEditor`) and the UI
+Toolkit HUD with the inventory and the console (`UI/`).
 
 ## Core systems and what they do
 
@@ -186,16 +226,19 @@ Copies built point data into the target render buffers and prepares page metadat
 
 - `Engine.Runtime` (`Assets/Engine/Engine.Runtime.asmdef`) — all runtime engine code under `Assets/Engine/Scripts`.
 - `Engine.Editor` (`Assets/Engine/Editor/Engine.Editor.asmdef`) — editor tooling: custom inspectors
-  (`VoxelConfig/`, `World/`), the world generation preview (`WorldGen/`) and render debugging (`Render/`). All
-  editor code lives in this folder; there are no `Editor` folders under `Scripts`.
+  (`VoxelConfig/`, `World/`), the world generation preview, reports and the noise graph code generator
+  (`WorldGen/`), render debugging (`Render/`), and the player builds (`Build/`: `ReleaseBuild` for releases,
+  `GoalRunPlayerBuild` for the goal run). All editor code lives in this folder; there are no `Editor` folders under
+  `Scripts`.
 - `Engine.Tests.EditMode`, `Engine.Tests.PlayMode`, `Engine.Tests.Performance` (`Assets/Engine/Tests/...`) — the
   test assemblies. Runtime internals they use are exposed with `InternalsVisibleTo` in `Scripts/AssemblyInfo.cs`.
 - Test tiers (2026-11-29): methods of 5 s or more carry `[Category("Slow")]` (EditMode, `TestTiers`), the PlayMode
   timing gates `[Category("Gate")]` (`PlayModeTestTiers`), the print-only tuning reports `[Category("Report")]`, and
   all three are `[Explicit]`, because the Editor's runner cannot leave out a category.
   - No Unity run: a pull request that changes only spec or docs files.
-  - Smoke tier (`[Category("Smoke")]`, not explicit, about 1 min): the voxel and asset fixtures (DataImporter,
-    Registry, TextureFilter, VoxelVariant, VoxelPlacement, BlockInventory, BiomeTint, BottomLayer, PointBuild).
+  - Smoke tier (`[Category("Smoke")]`, not explicit, under 1 min): the voxel and asset fixtures (DataImporter,
+    Registry, TextureFilter, VoxelVariant, VoxelPlacement, VoxelModel, BlockInventory, BiomeTint, BottomLayer,
+    PointBuild).
     Enough for a pull request that only adds or changes voxels, tiles, textures or `make_tiles.py`; any
     code or shader change takes the PR tier.
   - PR tier, before every pull request that changes code or shaders (about 9 min with the Editor start): the plain EditMode and PlayMode runs.
@@ -203,17 +246,20 @@ Copies built point data into the target render buffers and prepares page metadat
     and Performance runs. Each run takes under 5 min; long runs go async.
   - Reports run on request, by category or by name.
 
+  The commands, in tier order (`TestTiers.cs` points here). The project skill `unity-tests` is the full recipe
+  (Editor slot, watchdog, polling, known noise) and wins if the two differ:
+
   ```
-  unity command test run --mode editor --filter Smoke --filter-type category
-  unity command test run --mode editor --filter Engine.Tests.EditMode --async-tests true
-  unity command test run --mode playmode --async-tests true
-  unity command test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true
-  unity command test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true
-  unity command test run --mode editor --filter Engine.Tests.Performance --async-tests true
-  unity command test run --mode editor --filter Report --filter-type category --include-explicit true --async-tests true
+  unity cmd test run --mode editor --filter Smoke --filter-type category --timeout 600
+  unity cmd test run --mode editor --filter Engine.Tests.EditMode --async-tests true --timeout 1800
+  unity cmd test run --mode playmode --async-tests true --timeout 3000
+  unity cmd test run --mode editor --filter Slow --filter-type category --include-explicit true --async-tests true --timeout 1800
+  unity cmd test run --mode playmode --filter Gate --filter-type category --include-explicit true --async-tests true --timeout 3000
+  unity cmd test run --mode editor --filter Engine.Tests.Performance --async-tests true --timeout 1800
+  unity cmd test run --mode editor --filter Report --filter-type category --include-explicit true --async-tests true
   ```
 
-  Async runs report through `unity command test status`; the recipe is the project skill `unity-tests`. Every run's
+  Async runs report through `unity cmd test status`. Every run's
   results are in the project's own `Temp\TestResults.xml` (plus `Temp\PerformanceTestResults.json` when the run has
   performance samples), written by `WorktreeTestResults` in the EditMode test assembly; both are removed when a run
   starts. The performance package also writes a copy to
