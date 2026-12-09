@@ -398,12 +398,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
         public List<OreRule> Ores = new();
 
-        [Tooltip("The density generator's ores and rock deposits (WorldGen v2 §10.5, DEC-264/265): the same rules for the 512-high " +
+        [Tooltip("The density generator's ores and rock deposits (WorldGen v2 §10.6, DEC-264/265): the same rules for the 512-high " +
                  "world. The height-field generator keeps Ores.")]
         public List<OreRule> DensityOres = new();
 
         [Tooltip("Rock the ore rules of host mode Rock turn into their ore and the deposits of mode AnyRock replace (Minecraft's " +
-                 "stone_ore_replaceables, §10.5): stone and the rock deposits.")]
+                 "stone_ore_replaceables, §10.6): stone and the rock deposits.")]
         public List<Voxel> RockHosts = new();
 
         [Tooltip("Deep rock (Minecraft's deepslate_ore_replaceables): the ore rules of host mode Rock put their DeepOre here, the " +
@@ -415,7 +415,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public List<OreRegion> OreRegions = new();
 
         [Header("Deep slate")]
-        [Tooltip("Voxel of the deep rock layer (§10.5); none switches the layer off.")]
+        [Tooltip("Voxel of the deep rock layer (§10.6); none switches the layer off.")]
         public Voxel DeepSlateVoxel;
 
         [Tooltip("The only voxel the deep rock layer replaces (Minecraft's default block rule: stone).")]
@@ -749,7 +749,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public float Spread = .5f;
     }
 
-    /// <summary>Which voxels an ore rule's veins replace (§10.5).</summary>
+    /// <summary>Which voxels an ore rule's veins replace (§10.6).</summary>
     public enum OreHosts : byte{
         /// <summary>Only <see cref="OreRule.Host" />.</summary>
         Host = 0,
