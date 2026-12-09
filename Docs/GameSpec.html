@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Game Spec</title>
-<meta name="description" content="Spec for later game work on Infinitile, with modding as its top goal: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. Everything here waits until the owner schedules it; the focus stays on terrain-first world generation and the engine core (WorldGenSpec.html).">
+<meta name="description" content="Spec for later game work on Infinitile, with modding as its top goal: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. Everything here waits until the owner schedules it; the focus stays on world generation and the engine core (Docs/WorldGenV2/, EngineSpec.html).">
 <style>
 :root{
   --bg:#fbfaf7; --surface:#ffffff; --surface-2:#f2f0ea; --text:#1d1f22; --muted:#5d636b;
@@ -121,7 +121,7 @@ td > a:only-child{white-space:nowrap}
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">Game Spec</div>
-  <div class="ver">v1.2 · 2026-12-09 · stale facts fixed</div>
+  <div class="ver">v1.3 · 2026-12-09 · links to the Engine spec</div>
   <ol>
     <li><a href="#s0">0 · Why this spec exists</a></li>
     <li><a href="#s1">1 · Overview</a></li>
@@ -148,7 +148,7 @@ td > a:only-child{white-space:nowrap}
 
 <main>
 <h1>Game Spec — later work</h1>
-<p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is terrain-first world generation and the engine core; that lives in <a href="WorldGenSpec.html">WorldGenSpec.html</a>.</p>
+<p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
   <span class="chip">37 items: 36 later, 1 done (GAME-37 sky)</span>
@@ -158,6 +158,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.3</b> · 2026-12-09 · PR #157 — the v1 spec is archived: WorldGenSpec citations point at the Engine spec (R8, PERF-13, Part E, §16, §18), the WorldGen v2 spec or the archive; DEC-660…662 (GAME-37) moved to the decision register, GAME-37 links them.</li>
   <li><b>v1.2</b> · 2026-12-09 · PR #153 — stale facts fixed: Unity 28f1 (header, GAME-15), the status rule (GAME-37 is done), M.1 snapshot note, §3.2 chunk and generator rows (H1 and v2 are shipped), GAME-34 no longer waits on the leaf fix, GAME-43 line and upgrade, §9 marks the done items; the private link to the persistence concept page removed (owner 2026-12-09); §3.7 dated note (the v1 Burst test is gone, more transcendental code in v2).</li>
   <li><b>v1.1</b> · 2026-12-09 · PR #150 — GAME-37 sky done (DEC-660…662).</li>
   <li>2026-11-29 · PR #100 — §3.2 settings row: video settings (DEC-370).</li>
@@ -184,10 +185,10 @@ td > a:only-child{white-space:nowrap}
 
 <h3>How to use this spec</h3>
 <ul>
-  <li><strong>Status.</strong> Every item starts with status <span class="st">LATER</span>: not scheduled, no phase, no branch (GAME-37 is done, PR #149). Modding items are marked <span class="st hi">LATER · HIGH PRIORITY</span>: still not scheduled, but first in line. An item moves out of this state only when the owner schedules it. It then gets a phase section here (or in WorldGenSpec, for engine-side parts), and its entry keeps the original text and gains a <b>Done</b> list, as WorldGenSpec §16 does.</li>
-  <li><strong>IDs.</strong> Items carry <code>GAME-nn</code>, grouped by tens per section; modding items carry <code>GAME-MOD-nn</code> (section M, which has a letter so the other section numbers stay stable). Groups: GAME-MOD-01… modding, GAME-01… mechanics, GAME-10… persistence, GAME-20… content, GAME-30… feel, GAME-40… UI, GAME-50… audio, GAME-60… input). IDs are stable; a new item takes the next free number of its group. Reference them in commit messages and PR descriptions only. WorldGenSpec rule R8 holds here too: no spec IDs, dates or history in code or anything the Editor shows.</li>
-  <li><strong>Fields of an item.</strong> What: a short description. Origin: the owner's words and the date. Depends on: other items or WorldGenSpec IDs. Open picks: design questions that go to the owner as options, recommendation first, before any code. Cost: a note against the frame-time goal where it matters.</li>
-  <li><strong>Frame-time goal.</strong> WorldGenSpec PERF-13 (DEC-104): 120 fps or more at p95, frame time ≤ 8.33 ms, no stutters the player notices. The scheduler's main-thread budget is 2 ms per frame (PERF-17); no managed allocations per frame in steady state (PERF-04). A feature that adds main-thread work per frame brings its own measurement and keeps the goal run at its numbers.</li>
+  <li><strong>Status.</strong> Every item starts with status <span class="st">LATER</span>: not scheduled, no phase, no branch (GAME-37 is done, PR #149). Modding items are marked <span class="st hi">LATER · HIGH PRIORITY</span>: still not scheduled, but first in line. An item moves out of this state only when the owner schedules it. It then gets a phase section here (or in the Engine spec, for engine-side parts), and its entry keeps the original text and gains a <b>Done</b> list, as Engine spec §16 does.</li>
+  <li><strong>IDs.</strong> Items carry <code>GAME-nn</code>, grouped by tens per section; modding items carry <code>GAME-MOD-nn</code> (section M, which has a letter so the other section numbers stay stable). Groups: GAME-MOD-01… modding, GAME-01… mechanics, GAME-10… persistence, GAME-20… content, GAME-30… feel, GAME-40… UI, GAME-50… audio, GAME-60… input). IDs are stable; a new item takes the next free number of its group. Reference them in commit messages and PR descriptions only. Engine spec rule R8 holds here too: no requirement IDs, dates, quotes or history in code or anything the Editor shows; code comments may cite DEC, AD and § numbers only.</li>
+  <li><strong>Fields of an item.</strong> What: a short description. Origin: the owner's words and the date. Depends on: other items or Engine or WorldGen v2 spec IDs. Open picks: design questions that go to the owner as options, recommendation first, before any code. Cost: a note against the frame-time goal where it matters.</li>
+  <li><strong>Frame-time goal.</strong> Engine spec PERF-13 (DEC-104): 120 fps or more at p95, frame time ≤ 8.33 ms, no stutters the player notices. The scheduler's main-thread budget is 2 ms per frame (PERF-17); no managed allocations per frame in steady state (PERF-04). A feature that adds main-thread work per frame brings its own measurement and keeps the goal run at its numbers.</li>
   <li><strong>UI rule.</strong> No permanent how-to text in menus or panels (like <q>Esc: resume</q> or <q>Drag blocks here</q>). The key hint row is the exception. This holds for every UI item here.</li>
   <li><strong>Assets.</strong> Every outside asset (sound, music, font, texture) needs a source and a licence check before it ships, recorded like the Kenney set and the Lilita One font (OFL).</li>
 </ul>
@@ -313,7 +314,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <div class="item" id="GAME-MOD-03">
 <h3><span class="id">GAME-MOD-03</span>Script mods and event API <span class="st hi">LATER · HIGH PRIORITY</span></h3>
 <dl class="f">
-<dt>What</dt><dd>Mods with behaviour. The game raises events at fixed places on the main thread: block placed, block broken, chunk generated, block tick (GAME-04), world loaded, a tick per second. Mods react through a small game API: read and set a voxel, give an item, show a message. The event API is the same whatever the script language is. Console commands are one such hook already: a mod registers its own commands in the command registry (WorldGenSpec DEC-124).</dd>
+<dt>What</dt><dd>Mods with behaviour. The game raises events at fixed places on the main thread: block placed, block broken, chunk generated, block tick (GAME-04), world loaded, a tick per second. Mods react through a small game API: read and set a voxel, give an item, show a message. The event API is the same whatever the script language is. Console commands are one such hook already: a mod registers its own commands in the command registry (DEC-124).</dd>
 <dt>Origin</dt><dd>Modding goal — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>GAME-MOD-02; GAME-04 for block ticks; GAME-02 for item drops.</dd>
 <dt>Open picks</dt><dd><ul class="tight">
@@ -330,7 +331,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <dl class="f">
 <dt>What</dt><dd>Mods change generation through data only: new biomes (heights, top block, flora rules), tree species parameters, flora rules, structures, and overrides of <code>WorldGenSettings</code> values (climate, splines). The data goes into the native config the Burst jobs read, so generation stays as fast as today. A mod cannot run its own code inside the generation jobs (Burst rule, M.1).</dd>
 <dt>Origin</dt><dd>Modding goal — owner, 2026-11-17.</dd>
-<dt>Depends on</dt><dd>GAME-MOD-01, GAME-MOD-02; a JSON reader for settings and biomes (only a writer exists today); the biome and flora data in WorldGenSpec (<code>BiomeSet</code>, <code>TreeSpecies</code>, <code>FloraConfigBuilder</code>).</dd>
+<dt>Depends on</dt><dd>GAME-MOD-01, GAME-MOD-02; a JSON reader for settings and biomes (only a writer exists today); the biome and flora data (v1 <code>BiomeSet</code>, <code>TreeSpecies</code>, <code>FloraConfigBuilder</code>; v2: WorldGen v2 spec §6, §11).</dd>
 <dt>Open picks</dt><dd><ul class="tight">
 <li>Biome cap: keep 16 for now, mod biomes take free slots or replace one (recommended); raising the cap is engine work in the focus.</li>
 <li>A managed pass per generated chunk on the main thread, after the job: no (recommended). It costs main-thread time per chunk and breaks determinism if it reads anything but seed and position.</li>
@@ -424,7 +425,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <div class="item" id="GAME-04">
 <h3><span class="id">GAME-04</span>Block tick system <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>An update system for placed blocks, which does not exist yet: blocks that change over time (a plant grows a stage, later maybe fire, water flow or leaf decay). GAME-05 is the first user. It is an engine-side piece; when scheduled, its engine rules go into WorldGenSpec Part E.</dd>
+<dt>What</dt><dd>An update system for placed blocks, which does not exist yet: blocks that change over time (a plant grows a stage, later maybe fire, water flow or leaf decay). GAME-05 is the first user. It is an engine-side piece; when scheduled, its engine rules go into the Engine spec (Part E).</dd>
 <dt>Origin</dt><dd>From the growing-plants item (GAME-05): <q>Needs a tick/update system for placed blocks, which doesn't exist yet</q> — coordinator's note on the owner's item, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>—. Its changes go through the normal edit path, so the chunk is saved by GAME-11.</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Random ticks (a few random voxels per loaded chunk per tick) or scheduled ticks (a queue of voxels with a due time), or both.</li><li>Tick rate, and which chunks tick (all loaded, or only near the player).</li><li>Whether ticks continue while a chunk is unloaded (catch up on load by elapsed time).</li></ul></dd>
@@ -797,7 +798,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>What</dt><dd>World thumbnails; backups of the last N autosaves; world export and import (zip); seam smoothing toward kept borders after a terrain update; an "Update terrain" action that drops ring chunks without edits.</dd>
 <dt>Origin</dt><dd>Persistence concept P5 (2026-11-17).</dd>
 <dt>Depends on</dt><dd>GAME-11, GAME-12.</dd>
-<dt>Open picks</dt><dd>Which of these, and when. Seam smoothing touches generation and would get its own WorldGenSpec section.</dd>
+<dt>Open picks</dt><dd>Which of these, and when. Seam smoothing touches generation and would get its own section in the WorldGen v2 spec.</dd>
 <dt>Cost</dt><dd>Thumbnails: one render-to-texture on save. Seam smoothing: generation cost, to be measured.</dd>
 </dl>
 </div>
@@ -820,7 +821,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-20">
 <h3><span class="id">GAME-20</span>Wall torch <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>A torch mounted on a block side, tilted against the wall, one orientation per side. Probably the rotated-voxel orientations (WorldGenSpec §18, ROT-02: each orientation its own variant id) plus a tilted torch shape. Clicking a side face places the wall torch, the top face the standing torch.</dd>
+<dt>What</dt><dd>A torch mounted on a block side, tilted against the wall, one orientation per side. Probably the rotated-voxel orientations (Engine spec §18, ROT-02: each orientation its own variant id) plus a tilted torch shape. Clicking a side face places the wall torch, the top face the standing torch.</dd>
 <dt>Origin</dt><dd><q>add to TODO torch on wall</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>ROT-02 (variant ids); GAME-07 (held by the block behind it).</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Tilted stick (needs slanted quads, a shape the data-only shapes may not cover yet) or a straight stick on the wall (no new shape code).</li><li>Placement rules: which face was clicked; what the bottom face does (refuse).</li><li>One inventory item for both kinds (recommended) or two.</li></ul></dd>
@@ -835,7 +836,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Origin</dt><dd><q>add to TODO list: more light blocks like lamps and lanterns</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>— (a hanging lantern needs GAME-07 for support).</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Which blocks, and their light colours (the light is coloured per channel; e.g. a cold white lamp beside the warm torch).</li><li>Shapes: reuse, or a new data-only shape for the lantern.</li><li>Collider: a lamp is solid, a lantern not.</li></ul></dd>
-<dt>Cost</dt><dd>Placing an emitter runs the light job for the edit; many emitters close together raise the light job time on workers (the emitter-dense case of WorldGenSpec §16.2, 9 ms per chunk). Worth a benchmark row if lamps are meant to be placed in grids.</dd>
+<dt>Cost</dt><dd>Placing an emitter runs the light job for the edit; many emitters close together raise the light job time on workers (the emitter-dense case of Engine spec §16.2, 9 ms per chunk). Worth a benchmark row if lamps are meant to be placed in grids.</dd>
 </dl>
 </div>
 
@@ -867,7 +868,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-32">
 <h3><span class="id">GAME-32</span>Block placement preview <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>Show where, and in which orientation for rotated voxels (§18 of WorldGenSpec), the selected hotbar block would be placed: a translucent ghost block or an outline at the target cell. The looked-at ray already exists (collider-based, same reach as block interaction, PR #70).</dd>
+<dt>What</dt><dd>Show where, and in which orientation for rotated voxels (Engine spec §18), the selected hotbar block would be placed: a translucent ghost block or an outline at the target cell. The looked-at ray already exists (collider-based, same reach as block interaction, PR #70).</dd>
 <dt>Origin</dt><dd><q>add to TODO list: block placement preview</q> — owner, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>—. GAME-20 adds the wall/standing choice to the preview.</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Ghost or outline.</li><li>Colour when placement is blocked (player inside the cell, no support).</li><li>On by default, or a setting.</li></ul></dd>
@@ -893,7 +894,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Origin</dt><dd><q>add to TODO: fix leave rendering (flat, clipping) + transparency handle?, moving grass, leaves,.. with shaders.</q> — owner, 2026-11-17. Split by the owner the same day: the third part (moving grass and leaves) is this item.</dd>
 <dt>Depends on</dt><dd>The leaf rendering fix (same material and shader path; do it after). <i>Done 2026-11-18: cut-out leaves (DEC-118, PR #77), so nothing blocks this item any more.</i></dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Which blocks sway (grass and flowers only, or leaves too).</li><li>Strength; one global wind or per biome; a setting to turn it off.</li></ul></dd>
-<dt>Cost</dt><dd>GPU only: a few instructions per vertex on the Foliage layer, no CPU work. The sway must stay inside the culling bounds and must not bring back the leaf/water flicker fixed earlier (WorldGenSpec §17). Check the GPU time in the goal run at draw 12 over a forest.</dd>
+<dt>Cost</dt><dd>GPU only: a few instructions per vertex on the Foliage layer, no CPU work. The sway must stay inside the culling bounds and must not bring back the leaf/water flicker fixed earlier (v1 spec §17, archived). Check the GPU time in the goal run at draw 12 over a forest.</dd>
 </dl>
 </div>
 
@@ -924,7 +925,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dl class="f">
 <dt>What</dt><dd>A sky in the flat Kenney-style look, drawn without third-party art: day, dusk and night colour keys blended by the sun's height, with an orange glow on the sun's side; an 8 × 8 pixel sun and moon with a soft halo, the moon opposite the sun; pixel stars that fade in at dusk and turn with the sun and moon; blocky clouds 4 blocks thick at y 300 in 12-block cells, shaded like voxel faces and fading out from 600 to 1200 blocks. The skybox and the horizon fog share one sky colour, so fog meets the sky. Built in PR #149 (merged 3b2090b, 2026-12-09); details in <code>Assets/Engine/Docs/MeshAndRenderPipeline.md</code> version 1.16.</dd>
 <dt>Origin</dt><dd><q>open a session that builds a better fitting skybox for the game</q> — owner, 2026-12-09.</dd>
-<dt>Decisions</dt><dd><ul class="tight"><li><strong>DEC-660</strong> Sky picks (owner, 2026-12-09, from offline mock-ups): colours A (day/dusk/night keys and the sun-side glow), sun and moon A (8 × 8 pixel squares with a halo), clouds B (blocky, 4 blocks thick), stars A (pixel stars that turn with the sky). No biome tint of the sky.</li><li><strong>DEC-661</strong> In-game look (owner, 2026-12-09): a saturated sun core; the clouds as built (y 300, 4 thick, 12-block cells, about a third of the sky); the horizon fog stays off in the shipped settings.</li><li><strong>DEC-662</strong> Cloud pass cost, accepted by the owner 2026-12-09: 0.004 ms per 1920 × 1080 view looking up into the clouds and 0.022 ms per view at the horizon (+0.3 % / +1.4 % of the GPU frame; <code>SkyCostReport</code>, clouds on/off interleaved, 6 rounds × 40 frames, 4 views per frame, focused Editor, one Editor open, on 15265ec0). No per-frame CPU allocation.</li></ul></dd>
+<dt>Decisions</dt><dd>DEC-660 (sky picks), DEC-661 (in-game look), DEC-662 (cloud pass cost): <a href="Decisions.html#dec-660">Decisions.html</a>.</dd>
 <dt>Left open</dt><dd>No player-build measurement yet. The mobile renderer has no depth texture, so cameras there draw no clouds; not tried on that renderer.</dd>
 </dl>
 </div>
@@ -1029,9 +1030,9 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 
 <!-- ============================================================ -->
 <h2 id="s9">9 · Stays in focus (not in this spec)</h2>
-<p>These open items are terrain-first world generation (and related) or engine core, so they stay on the current list and in WorldGenSpec (owner, 2026-11-17). Notes of 2026-12-09 mark what is done since.</p>
+<p>These open items are terrain-first world generation (and related) or engine core, so they stay on the current list and in WorldGenSpec (owner, 2026-11-17; since 2026-12-09 the Engine spec and the WorldGen v2 spec). Notes of 2026-12-09 mark what is done since.</p>
 <ul class="tight">
-  <li>Scheduler follow-ups, WorldGenSpec §16.15–16.23. <i>Done: §16.15, 16.16, 16.17, 16.19, 16.21 (DEC-110, DEC-115…117; PRs #68, #69, #75, #76); open: §16.18, 16.20, 16.22, 16.23.</i></li>
+  <li>Scheduler follow-ups, Engine spec §16.15–16.23. <i>Done: §16.15, 16.16, 16.17, 16.19, 16.21 (DEC-110, DEC-115…117; PRs #68, #69, #75, #76); open: §16.18, 16.20, 16.22, 16.23.</i></li>
   <li>The leak-report task (the "Found N leak(s)" reports after PlayMode runs). <i>Done: the reports are an artifact of the test setup; the check for a real leak is in the <code>unity-tests</code> skill.</i></li>
   <li>The Editor upgrade to 6000.3.28f1. <i>Done: PR #78, 2026-11-19.</i></li>
   <li>The full EditMode + PlayMode coverage run. <i>Done (68.0 % of lines, heavy fixtures left out); the batch recipe is in the <code>unity-tests</code> skill.</i></li>
@@ -1041,7 +1042,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
   <li>Leaf rendering: the flat look and the clipping, and how transparency is handled (sorting, cut-out vs blend, water next to leaves). Only the wind sway is here (GAME-34). <i>Done: cut-out leaves, DEC-118, PR #77.</i></li>
 </ul>
 <div class="box note"><p><strong>Keep the mod path open.</strong> Registry, texture-array and world-generation work in the focus stays data-driven, so modding (section M) stays cheap: content comes from packages and is looked up by name (<code>prefix:Name</code>); no voxel ids or texture layers hard-coded in code; new generation features read their parameters from data assets that a JSON reader could fill. This costs nothing now.</p></div>
-<p>WorldGenSpec §16 was checked for items that are neither world generation nor engine core: §16.1–16.23 are engine or generation work, and §16.24 (the Esc menu with settings) is done (DEC-111). None was moved.</p>
+<p>WorldGenSpec §16 (now Engine spec §16 and the archived v1 spec) was checked for items that are neither world generation nor engine core: §16.1–16.23 are engine or generation work, and §16.24 (the Esc menu with settings) is done (DEC-111). None was moved.</p>
 
 </main>
 </div>
