@@ -158,12 +158,12 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
-  <li><b>v1.2</b> · 2026-12-09 · PR #153 — stale facts fixed: Unity 28f1 (header, GAME-15), the status rule (GAME-37 is done), M.1 snapshot note, §3.2 chunk and generator rows (H1 and v2 are shipped), GAME-34 no longer waits on the leaf fix, GAME-43 line and upgrade, §9 marks the done items; the private link to the persistence concept page removed (owner 2026-12-09).</li>
+  <li><b>v1.2</b> · 2026-12-09 · PR #153 — stale facts fixed: Unity 28f1 (header, GAME-15), the status rule (GAME-37 is done), M.1 snapshot note, §3.2 chunk and generator rows (H1 and v2 are shipped), GAME-34 no longer waits on the leaf fix, GAME-43 line and upgrade, §9 marks the done items; the private link to the persistence concept page removed (owner 2026-12-09); §3.7 dated note (the v1 Burst test is gone, more transcendental code in v2).</li>
   <li><b>v1.1</b> · 2026-12-09 · PR #150 — GAME-37 sky done (DEC-660…662).</li>
   <li>2026-11-29 · PR #100 — §3.2 settings row: video settings (DEC-370).</li>
   <li>2026-11-25 · PR #90 — chunk height 512 from H1 (§3, region header).</li>
   <li>2026-11-25 · PR #89 — GAME-36 texture variants.</li>
-  <li>2026-11-21 · PR #82 — GAME-MOD-05 events: the console (DEC-124).</li>
+  <li>2026-11-21 · PR #82 — GAME-MOD-03: console commands as a mod hook (DEC-124).</li>
   <li><b>v1.0</b> · 2026-11-18 · PR #74 — created after the focus decision of 2026-11-17.</li>
 </ul></div>
 
@@ -689,6 +689,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <h3 id="s3-7">3.7 Generator changes and determinism</h3>
 <h4>Is generation bit-identical?</h4>
 <p class="small">Read on <code>feature/hud-settings-menu</code>, Burst 1.8.28, Mathematics 1.2.1, 2026-11-17.</p>
+<p class="small"><b>Changed since the read</b> (note 2026-12-09): the list describes the v1 generator. <code>ChunkJobTerrainFirstTests</code> was deleted in PR #107 (<code>350a6b0b</code>), so no test guards the generator jobs' Burst options any more; the shipped <code>DensityChunkJob</code> carries the same options, and the noise-graph tests (<code>NoiseGraphEquivalenceTests</code>, <code>NoiseGraphNodeTests</code>) compile their own test jobs with them. The cave worms are no longer the only transcendental code: the v2 generator has transcendental <code>math</code> calls in <code>OreVeins.cs</code>, <code>Ponds.cs</code> and <code>Strata.cs</code> as well.</p>
 <ul class="tight">
   <li>Every job that runs the sampler is <code>[BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]</code> (GEN-16, guarded by a test in <code>ChunkJobTerrainFirstTests</code>). <code>CompileSynchronously</code> keeps the Editor from running the managed fallback while Burst compiles.</li>
   <li>Noise is the project's own <code>SeededSimplex</code>: integer hash gradients + float add, mul, floor. No <code>Mathf</code>, <code>UnityEngine.Random</code> or <code>System.Random</code> in the generator. Flora spacing and placement are integer hashes.</li>
@@ -888,7 +889,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <div class="item" id="GAME-34">
 <h3><span class="id">GAME-34</span>Wind sway for grass and leaves <span class="st">LATER</span></h3>
 <dl class="f">
-<dt>What</dt><dd>Grass, flowers, leaves and similar blocks move in the wind through the shader (vertex animation). Only the wind part moved here; the leaf flat look, the clipping and the transparency check stay in the focus (§9).</dd>
+<dt>What</dt><dd>Grass, flowers, leaves and similar blocks move in the wind through the shader (vertex animation). Only the wind part moved here; the leaf flat look, the clipping and the transparency check stay in the focus (§9). <i>Done 2026-11-18: DEC-118, PR #77.</i></dd>
 <dt>Origin</dt><dd><q>add to TODO: fix leave rendering (flat, clipping) + transparency handle?, moving grass, leaves,.. with shaders.</q> — owner, 2026-11-17. Split by the owner the same day: the third part (moving grass and leaves) is this item.</dd>
 <dt>Depends on</dt><dd>The leaf rendering fix (same material and shader path; do it after). <i>Done 2026-11-18: cut-out leaves (DEC-118, PR #77), so nothing blocks this item any more.</i></dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Which blocks sway (grass and flowers only, or leaves too).</li><li>Strength; one global wind or per biome; a setting to turn it off.</li></ul></dd>
@@ -1030,10 +1031,10 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <h2 id="s9">9 · Stays in focus (not in this spec)</h2>
 <p>These open items are terrain-first world generation (and related) or engine core, so they stay on the current list and in WorldGenSpec (owner, 2026-11-17). Notes of 2026-12-09 mark what is done since.</p>
 <ul class="tight">
-  <li>Scheduler follow-ups, WorldGenSpec §16.15–16.23. <i>Done: §16.15, 16.16, 16.17, 16.19, 16.21 (DEC-115…117, PRs #68, #69); open: §16.18, 16.20, 16.22, 16.23.</i></li>
+  <li>Scheduler follow-ups, WorldGenSpec §16.15–16.23. <i>Done: §16.15, 16.16, 16.17, 16.19, 16.21 (DEC-110, DEC-115…117; PRs #68, #69, #75, #76); open: §16.18, 16.20, 16.22, 16.23.</i></li>
   <li>The leak-report task (the "Found N leak(s)" reports after PlayMode runs). <i>Done: the reports are an artifact of the test setup; the check for a real leak is in the <code>unity-tests</code> skill.</i></li>
   <li>The Editor upgrade to 6000.3.28f1. <i>Done: PR #78, 2026-11-19.</i></li>
-  <li>The full EditMode + PlayMode coverage run. <i>Done (68.0 % of lines); the batch recipe is in the <code>unity-tests</code> skill.</i></li>
+  <li>The full EditMode + PlayMode coverage run. <i>Done (68.0 % of lines, heavy fixtures left out); the batch recipe is in the <code>unity-tests</code> skill.</i></li>
   <li>The figure for the mountain massifs in the docs.</li>
   <li>Flora gallery tuning.</li>
   <li>The semester documentation.</li>
