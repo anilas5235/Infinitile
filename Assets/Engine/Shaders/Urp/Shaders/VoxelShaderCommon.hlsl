@@ -218,7 +218,7 @@ float3 light_curve(float3 level)
 // by VoxelWorldRenderer from RendererSettings; the keyword VOXEL_CAUSTICS compiles it in.
 // _VoxelCausticsTex: a tileable web of bright lines (VoxelCaustics.CreatePattern), CAUSTICS_PERIOD blocks per tile.
 // _VoxelCausticsParams: x = strength (added sky light at full sky), y = side strength (a wall's share of the top's),
-// z = sky level at or below which the pattern is gone, w = 1 / (15 - z).
+// z = sky level at or below which the pattern is gone, w = 1 / (full - z), full the sky level of its whole strength.
 // _VoxelCausticsShape: x = brightness steps (0 = smooth), y = 1 / x, z = speed, w = texels per block the pattern snaps
 // to (0 = none).
 TEXTURE2D(_VoxelCausticsTex);

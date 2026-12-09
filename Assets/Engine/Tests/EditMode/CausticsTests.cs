@@ -99,9 +99,12 @@ namespace Engine.Tests.EditMode{
 
             settings.caustics = true;
             settings.causticsSkyCutoff = 5f;
+            settings.causticsSkyFull = 11f;
             Vector4 p = VoxelCaustics.Params(settings);
             Assert.AreEqual(5f, p.z);
-            Assert.AreEqual(1f, (15f - p.z) * p.w, 1e-6f, "full at sky 15");
+            Assert.AreEqual(1f, (11f - p.z) * p.w, 1e-6f, "full at sky 11");
+            settings.causticsSkyFull = 3f;
+            Assert.AreEqual(1f, VoxelCaustics.Params(settings).w, 1e-6f, "full stays above the cut-off");
 
             VoxelCaustics.Release();
             Assert.IsFalse(Shader.IsKeywordEnabled(VoxelCaustics.Keyword), "off after release");

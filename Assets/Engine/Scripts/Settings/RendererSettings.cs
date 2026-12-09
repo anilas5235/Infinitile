@@ -93,10 +93,17 @@ namespace Engine.Scripts.Settings{
         [Range(0f, 1f)] public float causticsSideStrength = 0.4f;
 
         /// <summary>
-        ///     Sky light level at or below which the pattern is gone; above it fades in up to full sky light, on top
-        ///     of the sky light's own fade, so deep water, trenches and caves stay dark.
+        ///     Sky light level at or below which the pattern is gone; above it fades in up to
+        ///     <see cref="causticsSkyFull" />, on top of the sky light's own fade, so deep water, trenches and caves stay
+        ///     dark.
         /// </summary>
         [Range(0f, 14f)] public float causticsSkyCutoff = 2f;
+
+        /// <summary>
+        ///     Sky light level from which the pattern has its whole strength; below it fades out towards
+        ///     <see cref="causticsSkyCutoff" />. The sky light's own fall-off still darkens it with depth.
+        /// </summary>
+        [Range(1f, 15f)] public float causticsSkyFull = 9f;
 
         /// <summary>Flat brightness steps of the lines (2 = half and full, like the tiles' flat shapes); 0 is smooth.</summary>
         [Range(0, 4)] public int causticsSteps = 2;

@@ -104,12 +104,14 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Shader form of the strength and fade: x = strength, y = side strength, z = sky level at or below which the
-        ///     pattern is gone, w = 1 / (15 − z). Off gives a strength of 0.
+        ///     pattern is gone, w = 1 / (full − z), full the sky level from which it has its whole strength. Off gives a
+        ///     strength of 0.
         /// </summary>
         public static Vector4 Params(RendererSettings settings){
             float cutoff = Mathf.Clamp(settings.causticsSkyCutoff, 0f, 14f);
             float strength = settings.caustics ? Mathf.Max(settings.causticsStrength, 0f) : 0f;
-            return new Vector4(strength, Mathf.Clamp01(settings.causticsSideStrength), cutoff, 1f / (15f - cutoff));
+            float full = Mathf.Clamp(settings.causticsSkyFull, cutoff + 1f, 15f);
+            return new Vector4(strength, Mathf.Clamp01(settings.causticsSideStrength), cutoff, 1f / (full - cutoff));
         }
 
         /// <summary>
