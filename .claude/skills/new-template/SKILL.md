@@ -96,7 +96,8 @@ in [reference.md](reference.md). In short:
 - **A kind with no `TreeSpecies`** gets a generator script of its own in `Docs/Tools/` (Python, no Editor), seeded
   and deterministic, that writes the same JSON. S3b's `reef_candidates.py` grows reef heads from Minecraft's
   warm-ocean coral rules, keeps only shapes whose blocks all join the ground, dedups over the 8 orientations and
-  takes twelve per family across the size range. *(It ships with the S3b PR; not on master on 2026-12-09.)*
+  takes twelve per family across the size range. *(Ships with the S3b PR, commit 5914af9; not on master on
+  2026-12-09.)*
 - Name generated candidates by their source (`<Kind>_v<variant>c<n>`, S3b used letters plus the seed, `t388`,
   `c252`), so a review can point at one.
 
@@ -140,9 +141,10 @@ in [reference.md](reference.md). In short:
 (kind): every template drawn with its voxels' own tiles, iso from +x+z and −x−z plus a side view from +z, with name,
 size, band and palette. The dark floor is the footprint. Run it from the worktree on the notes folder:
 `python Docs/Tools/template_sheet.py . "$NOTES/round1/candidates/Oak" "$NOTES/round1/sheets"`.
-- S3b adds `--bg` and `--ground` (water and sand colours) and draws plants by their real shape (cross, fan, wall
-  fan). *(In the S3b PR, not on master on 2026-12-09.)* Old calls must still print the same sheets after a change
-  to the tool.
+- S3b adds `--bg` and `--ground` (water and sand colours), draws shaped voxels from their quads (cross plants,
+  fans, wall fans, flat lichen) and marks the footprint on the ground layer. *(Ships with the S3b PR, branch
+  `claude/worldgen-v2-v6b-s3b-reefs-bf2bca`; not on master on 2026-12-09.)* Old calls must still print the same
+  sheets after a change to the tool.
 - A shape read through a palette swap (a boulder set in grey, red, clay; a reef in pink, yellow, blue) gets a
   `Colours.png` with one template in each look: a shape must read in all of them.
 
@@ -209,17 +211,23 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
    voxel references for colour or wood looks. Then `Probability` (per column, cumulative per biome), the density
    noise and influence, and the ground flags: `StopsAtTreeLine` + `RequiresSoil` for trees, bushes and fallen logs
    (a test checks it), `MinHeightAboveWater` and `RequiresWaterGround` for plants under water.
-   - **A rule still needs exactly one species field** (`FloraRule.IsValid`): the shipped template rules keep their
-     v1 `SpeciesTree` (v1 still grows it until V7, AD-153). The density generator uses the set when one is wired
-     and ignores the species shape; `SpeciesStructure` also gives the rule "any solid ground". A density tree or
-     structure rule without a usable set places nothing (DEC-512).
+   - **A rule still needs exactly one species field** (`FloraRule.IsValid`): all 37 shipped template rules keep
+     their v1 `SpeciesTree` (v1 still grows it until V7, AD-153). With a set wired, the density builder marks the
+     rule multi-block (anchor spacing) whatever the species and ignores the species shape; `SpeciesStructure` also
+     gives the rule "any solid ground". A density tree or structure rule without a usable set places nothing
+     (DEC-512).
+   - **A new kind with no v1 species:** S3b plans `SpeciesStructure` + `TemplateSet` for the reef rules, to be
+     confirmed in the S3b PR. Follow what that PR ships.
    - One set, several rules: FallenLog oak and birch and BoulderRed red and clay are two rules each with the odds
      halved; autumn oaks, golden birches and larches are leaf swaps of the Oak, Birch and Spruce sets (S1c).
    - Edit the YAML by hand or through the Inspector. If an Editor save re-serialises other rules, keep only your
      change.
-4. **Under water:** the stamp writes a solid voxel over water; leaves and plants are not written into water on
-   master. S3b adds the in-water write for coral plants (empty cells keep the water). Leave a head out if its top
-   would reach the surface (at least one water block above, as for kelp). *(Both S3b, unverified on master.)*
+4. **Under water:** on master the stamp writes a solid voxel over water; leaves and plants are not written into
+   water. The palette always names the **dry** voxel (`std:CoralBranchPink`, `std:CoralWallFanPink#+x`); there is
+   no format change and no set field for water. S3b maps a voxel to its in-water form (registry `InLiquidOf`) when
+   the cell is water: in the console commands now, in the generator's stamp with the reef wiring. `.` cells are
+   never written, so the water stays. Leave a head out if its top would reach the surface (at least one water block
+   above, as for kelp). *(S3b branch, not on master on 2026-12-09.)*
 5. **Odds** come last, from an in-game tour of interior biome spots (S1c, DEC-525), not from sheets.
 6. **Spec:** add a "<slice> as built" entry to §11.5 (sets, counts, weights, swaps, review, tests, cost) and the DEC
    rows, or hand the text to the coordinator if your brief does not let you edit the HTML.
@@ -255,8 +263,10 @@ template JSON; run the PR tier unless the owner or coordinator says otherwise.
 Take an Editor slot, enter Play mode (`playtest-screenshots`: spectator, HUD off, daylight frozen).
 - **Garden:** `template garden <Kind>_ 60 175 <z>` lays every template of the prefix along +x, 20 blocks apart,
   each on a cleared 17 × 17 platform of the voxel under x y z (set one first: `setvoxel 60 174 <z> std:Grass`).
-  It shows orientation 0 without placement noise. A row per kind; T2 floated it at y 175 over a Forest. How S3b
-  shoots reefs under water is not written down yet.
+  It shows orientation 0 without placement noise. A row per kind; T2 floated it at y 175 over a Forest.
+  - **Under water:** `template garden <prefix> x y z water` lays out an underwater garden, and `template place`
+    writes water plants in their in-water form and leaves them out of dry cells. *(S3b PR, commit d4acf4a; not on
+    master on 2026-12-09.)*
 - **Candidates without installing:** put the JSON into `PlantTemplateLibrary.Extra` (name → JSON, wins over the
   package files) by eval, call `PlantTemplateLibrary.Clear()`, then `template garden`. T2's `shoot_kind.sh` in the
   notes `v6b-t2-templates/round4/` does that, waits for the garden, and shoots 8 yaws × 3 heights (low on the

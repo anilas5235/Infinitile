@@ -105,6 +105,8 @@ A new kind folder also needs a folder meta (`<Kind>.meta` next to the folder: `f
 ```
 
 - Exactly one species field must be set (`FloraRule.IsValid`), or the rule is skipped with a warning.
+  Every shipped template rule uses `SpeciesTree`; S3b plans `SpeciesStructure` for the reef rules (any solid
+  ground). With a set wired the rule is multi-block whatever the species.
 - A swap's target must take every orientation suffix the swapped voxel has in the set (validated).
 - Rule fields that matter for templates: `Probability`, `DensityNoise`, `DensityInfluence`, `StopsAtTreeLine`,
   `RequiresSoil`, `RequiresBeachGround`, `MinHeightAboveWater` (negative = may stand in that much water),
@@ -120,7 +122,8 @@ A new kind folder also needs a folder meta (`<Kind>.meta` next to the folder: `f
 | `template garden <prefix> x y z` | every template of the prefix along +x, 20 apart, each on a cleared 17 × 17 platform of the voxel under x y z |
 | `template save <name> x y z [o] [height 32] [depth 4]` | Editor only: the box ± 8 around the anchor back to a file, orientation undone, band kept |
 
-All three can be undone. `help template` lists the forms.
+All three can be undone. `help template` lists the forms. The S3b PR adds an optional `water` word to `garden`
+(an underwater garden) and the in-water form for water plants in `place` (not on master on 2026-12-09).
 
 ## PR body template
 
