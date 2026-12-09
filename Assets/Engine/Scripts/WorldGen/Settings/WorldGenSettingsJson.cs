@@ -540,6 +540,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         ["RequiresSoil"] = rule.RequiresSoil,
                         ["DensityNoise"] = rule.DensityNoise.ToString(),
                         ["DensityInfluence"] = rule.DensityInfluence,
+                        ["DensityMin"] = rule.DensityMin,
                         ["MinStackHeight"] = rule.MinStackHeight,
                         ["MaxStackHeight"] = rule.MaxStackHeight
                     });
@@ -552,6 +553,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["StoneBlock"] = VoxelName(b.StoneBlock),
                 ["SnowTopBlock"] = VoxelName(b.SnowTopBlock),
                 ["FreezesWater"] = b.FreezesWater,
+                ["OwnSeaIce"] = b.OwnSeaIce,
+                ["SeaIceTemperature"] = b.SeaIceTemperature,
                 ["StrataBlock"] = VoxelName(b.StrataBlock),
                 ["StrataPalette"] = StrataPalette(b),
                 ["ForestFloorBlock"] = VoxelName(b.ForestFloorBlock),

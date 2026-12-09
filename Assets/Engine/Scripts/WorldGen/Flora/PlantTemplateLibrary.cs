@@ -379,7 +379,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                 Hole = math.saturate(set.HoleChance), Bump = math.saturate(set.BumpChance), Hang = math.saturate(set.HangChance),
                 AltLeafChance = math.saturate(set.AltLeafChance),
                 BandMin = set.BandMin, BandMax = set.BandMax, SinkMin = set.SinkMin, SinkMax = set.SinkMax,
-                Level = set.Level ? (byte)1 : (byte)0, SinkToLowestGround = set.SinkToLowestGround ? (byte)1 : (byte)0,
+                Level = set.Level ? (byte)1 : (byte)0, Water = set.Water ? (byte)1 : (byte)0, SinkToLowestGround = set.SinkToLowestGround ? (byte)1 : (byte)0,
                 Spacing = math.clamp(set.Spacing, 0, PlantTemplateValidator.MaxSpacing)
             };
             if (!string.IsNullOrEmpty(set.AltLeaf)){
@@ -431,6 +431,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                 _voxels.Add(new TemplateVoxel{ Offset = offset, Palette = palette[c - 1], Class = cls, Outer = outer ? (byte)1 : (byte)0 });
                 reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
                 d.Top = math.max(d.Top, offset.y);
+                d.Bottom = math.min(d.Bottom, offset.y);
             }
 
             d.VoxelCount = _voxels.Count - d.VoxelStart;

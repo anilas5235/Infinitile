@@ -63,7 +63,8 @@ namespace Engine.Tests.EditMode{
         [TestCase(0, 2953, 0, 0, 1102910112564121940UL)] // cave pockets on the world bottom
         // Partition 3 re-recorded 2026-11-25: DEC-203 removed seven of the first 63 base voxels, so others fill the set
         // Partition 3 re-recorded 2026-12-06: its plants carry the random offset now (same point counts)
-        [TestCase(3, 12170, 1254, 398, 15926233007886148333UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded 2026-12-09: faces under its water carry the caustics flag (same point counts)
+        [TestCase(3, 12170, 1254, 398, 16680231557749543493UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511, H1)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -281,6 +282,48 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, VoxelPlacement.AfterBreak(registry, stone), "breaking stone leaves air");
             Assert.AreEqual(plant, registry.PlacedForm(dry), "the generator writes the in-liquid form");
             Assert.AreEqual(stone, registry.PlacedForm(stone), "other voxels stay as they are");
+        }
+
+        /// <summary>
+        ///     The caustics flag: a face whose front voxel is water (or a sea plant standing in it) and the quads of a
+        ///     sea plant carry it; faces towards air, faces under lava (it glows and stops light), the water's own faces
+        ///     and a dry plant do not. The flag leaves the texture index intact.
+        /// </summary>
+        [Test]
+        public void BuildPoints_CausticsUnderWater(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            ushort water = registry.GetIdOrThrow("std:Water");
+            ushort lava = registry.GetIdOrThrow("std:Lava");
+            ushort stone = Ids(defs, d => d.MeshLayer == MeshLayer.Solid && d.HidesNeighbourFaces &&
+                                          !d.AlwaysRenderAllFaces)[0];
+            ushort plant = Ids(defs, d => d.InLiquid != 0)[0];
+            ushort dry = registry.DryOf(plant);
+            const int solid = (int)MeshLayer.Solid, foliage = (int)MeshLayer.Foliage;
+
+            RawPoint[] alone = BuildBlocks(solid, (0, 0, 0, stone));
+            Assert.AreEqual(6, alone.Length);
+            Assert.IsFalse(alone.Any(p => p.Caustics), "stone in air");
+
+            RawPoint[] floor = BuildBlocks(solid, (0, 0, 0, stone), (0, 1, 0, water));
+            Assert.AreEqual(1, floor.Count(p => p.Caustics), "the top face under water");
+            Assert.IsTrue(floor.Where(p => p.Caustics).All(p => p.Y == floor.Max(q => q.Y)), "only the top face");
+            Assert.AreEqual(1, BuildBlocks(solid, (0, 0, 0, stone), (1, 0, 0, water)).Count(p => p.Caustics), "wall");
+            Assert.AreEqual(1, BuildBlocks(solid, (0, 0, 0, stone), (0, 1, 0, plant)).Count(p => p.Caustics),
+                "under a sea plant (it stands in water)");
+            Assert.IsFalse(BuildBlocks(solid, (0, 0, 0, stone), (0, 1, 0, lava)).Any(p => p.Caustics), "under lava");
+
+            Assert.IsFalse(BuildBlocks((0, 0, 0, water), (0, 1, 0, water), (1, 0, 0, stone)).Any(p => p.Caustics),
+                "the water's own faces");
+
+            RawPoint[] wet = BuildBlocks(foliage, (0, 0, 0, plant));
+            Assert.IsNotEmpty(wet);
+            Assert.IsTrue(wet.All(p => p.Caustics), "a sea plant's quads");
+            Assert.IsFalse(BuildBlocks(foliage, (0, 0, 0, dry)).Any(p => p.Caustics), "a dry plant's quads");
+
+            // The flag leaves the quad and texture index as they were: the top face in air has the same word
+            RawPoint top = floor.Single(p => p.Caustics);
+            Assert.IsTrue(alone.Any(p => p.D == (top.D & 0x7FFFFFFFu)), "quad and texture index kept");
         }
 
         /// <summary>
@@ -648,6 +691,9 @@ namespace Engine.Tests.EditMode{
 
             /// <summary>The point's world z (PointData.position.z).</summary>
             public float Z => math.asfloat(C);
+
+            /// <summary>packed.x bit 31 (VoxelCommon.hlsl): the face lies under water.</summary>
+            public bool Caustics => D >> 31 != 0;
 
             /// <summary>packed.z bit 14 (VoxelCommon.hlsl).</summary>
             public bool Cutout => (F >> 14 & 1u) != 0;

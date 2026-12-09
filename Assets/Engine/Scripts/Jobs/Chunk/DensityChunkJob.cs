@@ -205,7 +205,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 for (int x = 0; x < DensityLayout.ChunkSize; x++)
                 for (int z = 0; z < DensityLayout.ChunkSize; z++){
                     int c = x * DensityLayout.ChunkSize + z;
-                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel, out float t, out int snow, out int tree, out int rise, out bool ice, out int iceSnow);
+                    float iceLimit = SurfacePass.IceLimit(WorldGen.SurfaceRules, WorldGen.Layout.Defs[b.Surface[c]]);
+                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel, iceLimit, out float t, out int snow, out int tree, out int rise, out bool ice, out int iceSnow);
                     ColumnTemperature[c] = t;
                     SnowLine[c] = (short)snow;
                     TreeLine[c] = (short)tree;
