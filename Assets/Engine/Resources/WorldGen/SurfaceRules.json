@@ -121,7 +121,7 @@
             "if": { "all": [{ "stone_depth_above": 1 }, { "water_depth": [1, 255] }] },
             "then": {
               "sequence": [
-                { "name": "disk_sponge", "if": { "all": [{ "biome": "DeepWarmOcean" }, { "disk": { "radius": [1, 2], "spacing": 20, "chance": 0.3, "salt": "sponge" } }] }, "then": { "block": "@sponge" } },
+                { "name": "disk_sponge", "if": { "all": [{ "biome": ["WarmOcean", "DeepWarmOcean"] }, { "disk": { "radius": [2, 4], "spacing": 20, "chance": 0.3, "salt": "sponge" } }] }, "then": { "block": "@sponge" } },
                 { "name": "disk_clay", "if": { "disk": { "radius": [2, 3], "spacing": 16, "chance": 0.4, "salt": "clay" } }, "then": { "block": "@clay" } },
                 { "name": "disk_gravel", "if": { "disk": { "radius": [2, 5], "spacing": 16, "chance": 0.4, "salt": "gravel" } }, "then": { "block": "@gravel" } },
                 { "name": "disk_sand", "if": { "disk": { "radius": [2, 6], "spacing": 12, "chance": 0.6, "salt": "sand" } }, "then": { "block": "@sand" } }
