@@ -190,7 +190,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
                 if (b.CutCells[(z >> 2) * DensityLayout.CellColumns + (x >> 2)] != 0) Cut(rules, worldGen, br, ref col, ref b, solid, column, airFrom, waterLevel, water, lava, ref counters);
 
-                // Ice (§8.2): the water surface of a column open to the sky, where it is cold enough.
+                // Ice (§8.3): the water surface of a column open to the sky, where it is cold enough.
                 int surface = waterLevel - 1;
                 if (rules.Ice != 0 && ice != 0 && surface >= 0 && b.Heightmap[c] < surface && worldGen.Layout.Defs[biome].neverSnows == 0){
                     float wobble = rules.IceWobble >= 0 ? Output(rules, ref col, ref b, rules.IceWobble) : 0f;

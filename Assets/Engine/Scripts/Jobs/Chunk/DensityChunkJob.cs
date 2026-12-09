@@ -311,7 +311,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 return airFrom;
             }
 
-            // P6 (§10.5): the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
+            // P6 (§10.6): the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
             // so carved voxels stay open. Nothing above the chunk's highest non-air layer. The ores and deep rock need
             // caves on; the strata (P6b) do not, so a caves-off world or fixture keeps its bands.
             bool p6 = worldGen.Caves.Enabled;

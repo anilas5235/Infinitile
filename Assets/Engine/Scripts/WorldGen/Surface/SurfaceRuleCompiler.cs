@@ -39,7 +39,7 @@ namespace Engine.Scripts.WorldGen.Surface{
 
     /// <summary>
     ///     Compiles merged surface rules (WorldGen v2 §7.5) into one decision graph per biome and checks them (the rule
-    ///     validator, §7.7):
+    ///     validator, §7.6):
     ///     <list type="bullet">
     ///         <item>
     ///             Per biome the list globalBefore + own or default + globalAfter becomes leaf tests with a true and a
@@ -47,7 +47,7 @@ namespace Engine.Scripts.WorldGen.Surface{
     ///             empty slots resolve here, so a rule whose block a biome lacks is dropped for that biome.
     ///         </item>
     ///         <item>
-    ///             The interior plan (§7.6): a voxel deeper than every stone depth bound (R_above, R_below) can only
+    ///             The interior plan (§7.5, limits §7.6): a voxel deeper than every stone depth bound (R_above, R_below) can only
     ///             see y tests and column tests, so a second graph with every depth test false decides it from the
     ///             column's y thresholds alone. A run-level test left in that graph, or more than
     ///             <see cref="SurfaceRules.MaxInteriorThresholds" /> thresholds, is an error.

@@ -127,7 +127,7 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>below_tree_line: y &lt; ceil(max(treeLineFloor, y at T_tree) + wobble) (§8.3).</summary>
+    /// <summary>below_tree_line: y &lt; ceil(max(treeLineFloor, y at T_tree) + wobble) (§8.5).</summary>
     public sealed class TreeLineCondition : RuleCondition{
         public override RuleCondition Clone(){
             return new TreeLineCondition();
