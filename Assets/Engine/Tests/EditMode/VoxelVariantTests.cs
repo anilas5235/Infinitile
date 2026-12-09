@@ -17,7 +17,7 @@ namespace Engine.Tests.EditMode{
     /// </summary>
     [Category(TestTiers.Smoke)]
     public class VoxelVariantTests{
-        private const string ShapePath = "VoxelDataPackages/Standard/Shapes/";
+        private const string ModelPath = "VoxelDataPackages/Standard/Models/";
         private RegistryTestFixtures _fixtures;
         private readonly List<IDisposable> _disposables = new();
         private VoxelDataPackage _package;
@@ -37,13 +37,17 @@ namespace Engine.Tests.EditMode{
             _fixtures.DestroyAll();
         }
 
-        private static VoxelShape Shape(string path){
-            VoxelShape shape = Resources.Load<VoxelShape>(ShapePath + path);
-            Assert.IsNotNull(shape, path);
-            return shape;
+        private static TextAsset Shape(string name){
+            TextAsset model = Resources.Load<TextAsset>(ModelPath + name);
+            Assert.IsNotNull(model, name);
+            return model;
         }
 
-        private Voxel CreateVoxel(string name, VoxelShape shape, VoxelFacing facing, bool topBottom){
+        private static List<BakedQuad> Baked(string name){
+            return VoxelModel.Parse(Shape(name).text, name).Bake();
+        }
+
+        private Voxel CreateVoxel(string name, TextAsset shape, VoxelFacing facing, bool topBottom){
             Voxel voxel = _fixtures.CreateVoxel(name, _package, shape, _tex);
             voxel.facing = facing;
             voxel.topBottom = topBottom;
@@ -57,7 +61,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>A rotatable voxel of every mode and toggle combination, then a plain one, on the cube shape.</summary>
-        private (VoxelRegistry registry, Voxel[] voxels) EveryMode(VoxelShape shape){
+        private (VoxelRegistry registry, Voxel[] voxels) EveryMode(TextAsset shape){
             List<Voxel> voxels = new();
             foreach (VoxelFacing facing in Enum.GetValues(typeof(VoxelFacing)))
             foreach (bool topBottom in new[]{ false, true })
@@ -77,8 +81,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>Quads and texture ids of one face range of a render definition.</summary>
-        private static List<(QuadDefinition.QuadDef quad, ushort tex)> Quads(VoxelRegistry registry, uint2 range){
-            List<(QuadDefinition.QuadDef, ushort)> quads = new();
+        private static List<(QuadDef quad, ushort tex)> Quads(VoxelRegistry registry, uint2 range){
+            List<(QuadDef, ushort)> quads = new();
             for (uint i = range.x; i < range.x + range.y; i++){
                 uint pair = registry.QuadTexPairs[(int)i];
                 quads.Add((registry.QuadArray[pair & 0xFFFF], (ushort)(pair >> 16)));
@@ -97,7 +101,7 @@ namespace Engine.Tests.EditMode{
             yield return (QuadDrawCondition.Backward, def.Back);
         }
 
-        private static float3[] Corners(QuadDefinition.QuadDef quad){
+        private static float3[] Corners(QuadDef quad){
             return new[]{ quad.position00, quad.position01, quad.position02, quad.position03 };
         }
 
@@ -152,7 +156,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void EveryMode_HasFacingsTimesHalvesIds_AfterAllBases(){
-            (VoxelRegistry registry, Voxel[] voxels) = EveryMode(Shape("Cube/Cube"));
+            (VoxelRegistry registry, Voxel[] voxels) = EveryMode(Shape("Cube"));
             int expected = 1 + voxels.Length;
             Assert.AreEqual(expected, registry.BaseCount, "air + one base per voxel");
 
@@ -200,8 +204,8 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void VariantOf_UnknownOrientation_GivesTheBase(){
-            Voxel plain = CreateVoxel("Plain", Shape("Cube/Cube"), VoxelFacing.None, false);
-            Voxel log = CreateVoxel("Log", Shape("Cube/Cube"), VoxelFacing.Axis, false);
+            Voxel plain = CreateVoxel("Plain", Shape("Cube"), VoxelFacing.None, false);
+            Voxel log = CreateVoxel("Log", Shape("Cube"), VoxelFacing.Axis, false);
             VoxelRegistry registry = Registry(plain, log);
             ushort plainId = Id(registry, plain), logId = Id(registry, log);
             Assert.AreEqual(plainId, registry.VariantOf(plainId, VoxelOrientation.AxisX));
@@ -212,12 +216,12 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void Variants_ShareTheirBaseValues_AndResolveToTheBaseAsset(){
-            Voxel lamp = CreateVoxel("Lamp", Shape("Cube/Cube"), VoxelFacing.Full, true);
+            Voxel lamp = CreateVoxel("Lamp", Shape("Cube"), VoxelFacing.Full, true);
             lamp.lightAttenuation = 3;
             lamp.lightEmission = new Vector3Int(15, 9, 3);
             lamp.glow = 77;
             lamp.collision = false;
-            Voxel glass = _fixtures.CreateVoxel("Pane", _package, Shape("Slab/Half"), _tex, MeshLayer.Transparent);
+            Voxel glass = _fixtures.CreateVoxel("Pane", _package, Shape("Half"), _tex, MeshLayer.Transparent);
             glass.facing = VoxelFacing.Horizontal;
             glass.topBottom = true;
             glass.surfaceAlpha = 0.5f;
@@ -260,8 +264,8 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void VariantNames_CarryTheOrientationSuffix(){
-            Voxel log = CreateVoxel("Log", Shape("Cube/Cube"), VoxelFacing.Axis, false);
-            Voxel oven = CreateVoxel("Oven", Shape("Cube/Cube"), VoxelFacing.Full, true);
+            Voxel log = CreateVoxel("Log", Shape("Cube"), VoxelFacing.Axis, false);
+            Voxel oven = CreateVoxel("Oven", Shape("Cube"), VoxelFacing.Full, true);
             VoxelRegistry registry = Registry(log, oven);
             Assert.AreEqual(registry.VariantOf(Id(registry, log), VoxelOrientation.AxisX), registry.GetIdOrThrow("std:Log#x"));
             Assert.AreEqual(registry.VariantOf(Id(registry, log), VoxelOrientation.AxisZ), registry.GetIdOrThrow("std:Log#z"));
@@ -278,7 +282,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void RotatedQuads_StayInTheUnitCube_AndNormalsMatchTheirConditions(
-            [Values("Cube/Cube", "Slab/Half", "Cross/Cross")] string shapePath){
+            [Values("Cube", "Half", "Cross")] string shapePath){
             (VoxelRegistry registry, Voxel[] voxels) = EveryMode(Shape(shapePath));
             foreach (Voxel voxel in voxels)
             foreach (byte orientation in Orientations(voxel)){
@@ -286,7 +290,7 @@ namespace Engine.Tests.EditMode{
                 Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(id);
                 int quadCount = 0;
                 foreach ((QuadDrawCondition condition, uint2 range) in Ranges(def))
-                foreach ((QuadDefinition.QuadDef quad, _) in Quads(registry, range)){
+                foreach ((QuadDef quad, _) in Quads(registry, range)){
                     string label = $"{voxel.name} {orientation} {condition}";
                     quadCount++;
                     foreach (float3 corner in Corners(quad))
@@ -299,13 +303,13 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual(0f, math.dot(quad.up, quad.right), 1e-5f, label);
                 }
 
-                Assert.AreEqual(Shape(shapePath).quads.Length, quadCount, $"{voxel.name} {orientation}");
+                Assert.AreEqual(Baked(shapePath).Count, quadCount, $"{voxel.name} {orientation}");
             }
         }
 
         [Test]
         public void RotatedFullCube_CullsLikeItsBase(){
-            (VoxelRegistry registry, Voxel[] voxels) = EveryMode(Shape("Cube/Cube"));
+            (VoxelRegistry registry, Voxel[] voxels) = EveryMode(Shape("Cube"));
             foreach (Voxel voxel in voxels){
                 Voxel.VoxelDef baseDef = registry.GetVoxelGenData().GetRenderDef(Id(registry, voxel));
                 Assert.IsTrue(baseDef.HidesNeighbourFaces, voxel.name);
@@ -316,7 +320,7 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual(baseDef.MeshLayer, def.MeshLayer);
                     Assert.AreEqual(baseDef.AlwaysRenderAllFaces, def.AlwaysRenderAllFaces);
                     foreach ((QuadDrawCondition condition, uint2 range) in Ranges(def)){
-                        List<(QuadDefinition.QuadDef quad, ushort tex)> quads = Quads(registry, range);
+                        List<(QuadDef quad, ushort tex)> quads = Quads(registry, range);
                         if (condition == QuadDrawCondition.Always){
                             Assert.AreEqual(0, quads.Count);
                             continue;
@@ -336,9 +340,9 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void PartialShapes_DoNotHideNeighbourFaces(){
-            Voxel cube = CreateVoxel("Cube", Shape("Cube/Cube"), VoxelFacing.None, false);
-            Voxel slab = CreateVoxel("Slab", Shape("Slab/Half"), VoxelFacing.None, true);
-            Voxel plant = _fixtures.CreateVoxel("Plant", _package, Shape("Cross/Cross"), _tex, MeshLayer.Foliage);
+            Voxel cube = CreateVoxel("Cube", Shape("Cube"), VoxelFacing.None, false);
+            Voxel slab = CreateVoxel("Slab", Shape("Half"), VoxelFacing.None, true);
+            Voxel plant = _fixtures.CreateVoxel("Plant", _package, Shape("Cross"), _tex, MeshLayer.Foliage);
             VoxelRegistry registry = Registry(cube, slab, plant);
             VoxelEngineRenderGenDataAssert(registry, cube, true);
             VoxelEngineRenderGenDataAssert(registry, slab, false);
@@ -362,9 +366,9 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(math.mul(quarter, math.mul(quarter, quarter)),
                 VoxelOrientation.Rotation(VoxelFacing.Full, VoxelOrientation.FrontNegX));
 
-            foreach (VoxelQuad voxelQuad in Shape("Slab/Half").quads){
-                QuadDefinition.QuadDef quad = voxelQuad.quadDef.ToStruct();
-                QuadDefinition.QuadDef turned = quad;
+            foreach (BakedQuad baked in Baked("Half")){
+                QuadDef quad = baked.Quad;
+                QuadDef turned = quad;
                 for (int i = 0; i < 4; i++) turned = QuadRegistry.Rotate(turned, quarter);
                 Assert.AreEqual(quad.position00, turned.position00);
                 Assert.AreEqual(quad.position01, turned.position01);
@@ -406,7 +410,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void LogAlongX_ShowsTheTopTextureOnItsXFaces_AndSideUvsRunAlongX(){
-            Voxel log = CreateVoxel("Log", Shape("Cube/Cube"), VoxelFacing.Axis, false);
+            Voxel log = CreateVoxel("Log", Shape("Cube"), VoxelFacing.Axis, false);
             log.TextureMode = Voxel.VoxelTexMode.TopBottomSides;
             log.top = _fixtures.CreateTexture("Top", new Color32(200, 0, 0, 255));
             log.bottom = _fixtures.CreateTexture("Bottom", new Color32(0, 200, 0, 255));
@@ -433,7 +437,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The texture's V runs along the axis on the single quad of a face range.</summary>
         private static void AssertGrain(VoxelRegistry registry, uint2 range, int3 axis, string label){
-            QuadDefinition.QuadDef quad = Quads(registry, range).Single().quad;
+            QuadDef quad = Quads(registry, range).Single().quad;
             float3[] corners = Corners(quad);
             float2[] uvs = { quad.uv00, quad.uv01, quad.uv02, quad.uv03 };
             bool found = false;
@@ -450,7 +454,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void UpperSlab_OccupiesTheUpperHalf(){
-            Voxel slab = CreateVoxel("Slab", Shape("Slab/Half"), VoxelFacing.None, true);
+            Voxel slab = CreateVoxel("Slab", Shape("Half"), VoxelFacing.None, true);
             VoxelRegistry registry = Registry(slab);
             AssertHeight(registry, Id(registry, slab), 0f, 0.5f);
             AssertHeight(registry, registry.VariantOf(Id(registry, slab), VoxelOrientation.UpsideDown), 0.5f, 1f);
@@ -460,7 +464,7 @@ namespace Engine.Tests.EditMode{
             Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(id);
             float low = float.MaxValue, high = float.MinValue;
             foreach ((_, uint2 range) in Ranges(def))
-            foreach ((QuadDefinition.QuadDef quad, _) in Quads(registry, range))
+            foreach ((QuadDef quad, _) in Quads(registry, range))
             foreach (float3 corner in Corners(quad)){
                 low = math.min(low, corner.y);
                 high = math.max(high, corner.y);

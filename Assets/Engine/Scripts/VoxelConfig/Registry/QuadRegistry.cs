@@ -1,60 +1,49 @@
 ﻿using System;
 using System.Collections.Generic;
-using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.VoxelConfig.Registry{
     /// <summary>
-    ///     Registers quad definitions and builds the runtime quad array used by voxel rendering.
+    ///     The runtime quad array of the voxel models: every distinct baked quad once, in the order first registered, its
+    ///     index the quad id the points carry (16 bits).
     /// </summary>
-    public class QuadRegistry : Registry<QuadDefinition>, IResourceRegistry<QuadDefinition>{
-        // Turned copies of registered quads, appended after them; keyed by quad and rotation
-        private readonly Dictionary<(QuadDefinition, int3x3), ushort> _rotatedIds = new();
-        private readonly List<QuadDefinition.QuadDef> _rotated = new();
+    public class QuadRegistry{
+        private readonly Dictionary<QuadDef, ushort> _ids;
+        private readonly List<QuadDef> _quads;
 
-        public QuadRegistry(int initCapacity) : base(initCapacity){ }
-
-        /// <summary>Number of quads in the runtime array: the registered ones and their turned copies.</summary>
-        public int TotalCount => Count + _rotated.Count;
-
-        /// <summary>
-        ///     Gets the registered quad data array after preparation.
-        /// </summary>
-        public QuadDefinition.QuadDef[] QuadArray{ get; private set; }
-
-        /// <summary>
-        ///     Registers a quad definition and returns its assigned ID.
-        /// </summary>
-        /// <param name="quad">The quad definition to register.</param>
-        /// <returns>The assigned quad ID</returns>
-        public override ushort Register(QuadDefinition quad){
-            if (!quad) throw new ArgumentNullException(nameof(quad), "Cannot register a null quad definition.");
-            if (_rotated.Count > 0 && !TryGetId(quad, out _))
-                throw new InvalidOperationException("Quads must be registered before any turned copy.");
-            return base.Register(quad);
+        public QuadRegistry(int initCapacity){
+            _ids = new Dictionary<QuadDef, ushort>(initCapacity);
+            _quads = new List<QuadDef>(initCapacity);
         }
 
-        /// <summary>
-        ///     Registers a copy of a quad turned about the voxel centre (0.5, 0.5, 0.5) and returns its id; the
-        ///     identity gives the quad itself. Positions, normal, up and right turn; the UVs stay with their corners,
-        ///     so the texture turns with the quad. The basis is the quad's own, turned, so ambient occlusion and the
-        ///     corner light stay aligned with the texture as on the authored quad.
-        /// </summary>
-        public ushort RegisterRotated(QuadDefinition quad, int3x3 rotation){
-            if (rotation.Equals(int3x3.identity)) return Register(quad);
-            if (_rotatedIds.TryGetValue((quad, rotation), out ushort id)) return id;
-            if (TotalCount > ushort.MaxValue)
-                throw new InvalidOperationException("Quad registry is full (65535).");
+        /// <summary>Number of distinct quads registered.</summary>
+        public int Count => _quads.Count;
 
-            id = (ushort)TotalCount;
-            _rotatedIds.Add((quad, rotation), id);
-            _rotated.Add(Rotate(quad.ToStruct(), rotation));
+        /// <summary>The registered quads by id; set by <see cref="PrepareArray" />.</summary>
+        public QuadDef[] QuadArray{ get; private set; }
+
+        /// <summary>The id of <paramref name="quad" />, registering it when no equal quad is registered yet.</summary>
+        public ushort Register(QuadDef quad){
+            if (_ids.TryGetValue(quad, out ushort id)) return id;
+            if (_quads.Count > ushort.MaxValue) throw new InvalidOperationException("Quad registry is full (65536).");
+            id = (ushort)_quads.Count;
+            _ids.Add(quad, id);
+            _quads.Add(quad);
             return id;
         }
 
-        /// <summary>A quad turned about the voxel centre; exact for the integer rotations of the orientations.</summary>
-        public static QuadDefinition.QuadDef Rotate(QuadDefinition.QuadDef quad, int3x3 rotation){
+        /// <summary>The id of <paramref name="quad" /> turned about the voxel centre (<see cref="Rotate" />).</summary>
+        public ushort RegisterRotated(QuadDef quad, int3x3 rotation){
+            return Register(rotation.Equals(int3x3.identity) ? quad : Rotate(quad, rotation));
+        }
+
+        /// <summary>
+        ///     A quad turned about the voxel centre (0.5, 0.5, 0.5); exact for the integer rotations of the orientations.
+        ///     Positions, normal, up and right turn; the UVs and flags stay with their corners, so the texture turns with
+        ///     the quad and the ambient occlusion and corner light stay aligned with it.
+        /// </summary>
+        public static QuadDef Rotate(QuadDef quad, int3x3 rotation){
             float3x3 r = rotation;
             float3 centre = new(0.5f);
             quad.position00 = math.mul(r, quad.position00 - centre) + centre;
@@ -67,24 +56,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             return quad;
         }
 
-        /// <summary>
-        ///     Builds the runtime quad array from all registered quad definitions.
-        /// </summary>
+        /// <summary>Builds the runtime quad array from the registered quads.</summary>
         public void PrepareArray(){
-            if (TotalCount == 0){
-                QuadArray = Array.Empty<QuadDefinition.QuadDef>();
-                return;
-            }
-
-            QuadArray = new QuadDefinition.QuadDef[TotalCount];
-            int index = 0;
-            foreach (KeyValuePair<QuadDefinition, ushort> kvp in ForwardMap){
-                VoxelEngineLogger.Info<QuadRegistry>($"copy quad {kvp.Key.name} to Quad array");
-                QuadArray[index] = kvp.Key.ToStruct();
-                index++;
-            }
-
-            foreach (QuadDefinition.QuadDef rotated in _rotated) QuadArray[index++] = rotated;
+            QuadArray = _quads.ToArray();
         }
     }
 }

@@ -410,6 +410,89 @@ namespace Engine.Tests.EditMode{
                 "a voxel without an offset stays on the grid");
         }
 
+        /// <summary>
+        ///     A model's per-quad flags reach the points: the glowing, light-emitting quad glows, has its block light
+        ///     raised and skips ambient occlusion; the plain quad of the same voxel next to a stone gets neither glow nor
+        ///     light, but its occlusion.
+        /// </summary>
+        [Test]
+        public void BuildPoints_QuadFlagsSetGlowLightAndAo(){
+            RegistryTestFixtures fixtures = new();
+            try{
+                VoxelDataPackage package = fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+                Texture2D tex = fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+                Voxel lamp = fixtures.CreateVoxel("Lamp", package, fixtures.CreateModel("Lamp",
+                    "{\"elements\": [{\"from\": [6,0,6], \"to\": [10,6,10], \"faces\": {" +
+                    "\"up\": {\"glow\": 200, \"light_emission\": 9, \"ao\": false}, \"south\": {}}}]}"),
+                    tex, MeshLayer.Foliage, false);
+                Voxel stone = fixtures.CreateVoxel("Stone", package,
+                    fixtures.CreateCubeModel("Cube", "up", "down", "south", "north", "west", "east"), tex);
+                using VoxelRegistry registry = fixtures.CreateVoxelRegistry(lamp, stone);
+                ushort lampId = registry.GetIdOrThrow("std:Lamp"), stoneId = registry.GetIdOrThrow("std:Stone");
+
+                // The stone sits above the cell in front of the south face, where both quads look for occlusion
+                RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Foliage, (0, 0, 0, lampId), (0, 1, 1, stoneId));
+                Assert.AreEqual(2, points.Length);
+                RawPoint top = points.Single(p => registry.QuadArray[p.D & 0xFFFF].normal.y > 0.5f);
+                RawPoint side = points.Single(p => registry.QuadArray[p.D & 0xFFFF].normal.z > 0.5f);
+
+                Assert.AreEqual(200u, top.F >> 24, "the quad's glow");
+                Assert.AreEqual(0u, side.F >> 24, "a plain quad of a voxel without glow");
+                Assert.AreEqual(0x9999u, top.E >> 16, "red corners raised to the quad's light");
+                Assert.AreEqual(0x99999999u, top.G, "green and blue corners raised");
+                Assert.AreEqual(0u, side.E >> 16, "no block light on the plain quad");
+                Assert.AreEqual(0u, top.F & 0xFF, "no ambient occlusion on the flagged quad");
+                Assert.AreNotEqual(0u, side.F & 0xFF, "the plain quad is occluded by the stone");
+            }
+            finally{
+                fixtures.DestroyAll();
+            }
+        }
+
+        /// <summary>
+        ///     A random-rotation voxel draws one of its four quarter-turned quad sets, picked per column: the same for
+        ///     every block of a column, different between columns.
+        /// </summary>
+        [Test]
+        public void BuildPoints_RandomRotationTurnsPerColumn(){
+            RegistryTestFixtures fixtures = new();
+            try{
+                VoxelDataPackage package = fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+                Texture2D tex = fixtures.CreateTexture("Tex", new Color32(10, 20, 30, 255));
+                Voxel pickle = fixtures.CreateVoxel("Pickle", package, fixtures.CreateModel("Pickle",
+                    "{\"random_rotation\": true, \"elements\": [{\"from\": [2,0,3], \"to\": [6,6,7], " +
+                    "\"faces\": {\"up\": {}}}]}"), tex, MeshLayer.Foliage, false);
+                using VoxelRegistry registry = fixtures.CreateVoxelRegistry(pickle);
+                ushort id = registry.GetIdOrThrow("std:Pickle");
+                Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(id);
+                Assert.AreEqual(1u, def.Always.y);
+                HashSet<uint> turns = new();
+                for (int k = 0; k < 4; k++) turns.Add(registry.QuadTexPairs[(int)def.Always.x + k] & 0xFFFF);
+                Assert.AreEqual(4, turns.Count, "four distinct turned quads");
+
+                List<(int, int, int, ushort)> field = new(){ (0, 1, 0, id) };
+                for (int x = 0; x < 8; x++)
+                for (int z = 0; z < 8; z++)
+                    field.Add((x, 0, z, id));
+                RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Foliage, field.ToArray());
+                Assert.AreEqual(65, points.Length);
+
+                HashSet<uint> seen = new();
+                foreach (IGrouping<int2, RawPoint> column in points.GroupBy(p => new int2(Round(p.X), Round(p.Z)))){
+                    uint quad = column.First().D & 0xFFFF;
+                    Assert.IsTrue(turns.Contains(quad), $"column {column.Key} draws one of the turned sets");
+                    Assert.IsTrue(column.All(p => (p.D & 0xFFFF) == quad), $"one turn in column {column.Key}");
+                    Assert.IsTrue(column.All(p => p.X == math.round(p.X) && p.Z == math.round(p.Z)), "no offset");
+                    seen.Add(quad);
+                }
+
+                Assert.AreEqual(4, seen.Count, "64 columns show all four turns");
+            }
+            finally{
+                fixtures.DestroyAll();
+            }
+        }
+
         private static int Round(float value){
             return (int)math.round(value);
         }
@@ -427,6 +510,13 @@ namespace Engine.Tests.EditMode{
         ///     an air world holding only <paramref name="blocks" />, given relative to a position inside the main chunk.
         /// </summary>
         private RawPoint[] BuildBlocks(int layer, params (int x, int y, int z, ushort id)[] blocks){
+            return BuildBlocks(_importer.VoxelRegistry, layer, blocks);
+        }
+
+        /// <summary>As <see cref="BuildBlocks(int, ValueTuple{int, int, int, ushort}[])" />, with the voxels of
+        /// <paramref name="registry" />.</summary>
+        private static RawPoint[] BuildBlocks(VoxelRegistry registry, int layer,
+            params (int x, int y, int z, ushort id)[] blocks){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
                 "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
@@ -440,8 +530,8 @@ namespace Engine.Tests.EditMode{
                 main[((origin.x + x) * ChunkDepth + origin.z + z) * ChunkHeight + origin.y + y] = id;
 
             ChunkIntervalStore store = new(64, 32, shader);
-            PointBuilderHandler handler = new(shader, _importer.VoxelRegistry.VoxelRenderDefBuffer,
-                _importer.VoxelRegistry.QuadTexPairBuffer, _importer.VoxelRegistry.QuadBuffer);
+            PointBuilderHandler handler = new(shader, registry.VoxelRenderDefBuffer, registry.QuadTexPairBuffer,
+                registry.QuadBuffer);
             Dictionary<int2, IntervalRange> voxelLists = new(), lightLists = new();
             try{
                 int2 mainChunk = new(3, -2);

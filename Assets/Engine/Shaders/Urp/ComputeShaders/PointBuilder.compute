@@ -25,7 +25,7 @@ struct VoxelDef
     uint AlphaCutout; // drawn with a hard alpha edge in the cut-out pass (leaves)
     uint Liquid; // its top layer sits LIQUID_SURFACE_DROP lower
     uint BaseId; // the base voxel: turned variants of one block count as the same block
-    uint RandomOffset; // VoxelRandomOffset: 0 none, 1 sideways, 2 sideways and down, by a hash of the column
+    uint RandomOffset; // bits 0-1 VoxelRandomOffset (0 none, 1 sideways, 2 sideways and down), RANDOM_ROTATION_BIT a quarter turn, by a hash of the column
     uint InLiquid; // an in-liquid variant: the liquid it stands in, 0 = none
 };
 
@@ -325,10 +325,10 @@ static const float PLANT_OFFSET_MAX = 0.25f;
 static const float PLANT_OFFSET_DOWN_MAX = 0.2f;
 #define RANDOM_OFFSET_SIDEWAYS_AND_DOWN 2u
 
-// Shift of a RandomOffset voxel in world column (x, z), in 16 steps per axis from a hash of the column, so the blocks
-// of one column (a two-block plant) share it: x and z from -PLANT_OFFSET_MAX to +PLANT_OFFSET_MAX, y from 0 down to
-// -PLANT_OFFSET_DOWN_MAX for SidewaysAndDown.
-float3 plant_offset(int world_x, int world_z, uint mode)
+#define RANDOM_OFFSET_MODE_MASK 3u
+
+// Hash of world column (x, z), so the blocks of one column (a two-block plant) share their offset and turn.
+uint column_hash(int world_x, int world_z)
 {
     uint h = (uint)world_x * 0x8DA6B343u ^ (uint)world_z * 0xCB1AB31Fu;
     h ^= h >> 16;
@@ -336,10 +336,28 @@ float3 plant_offset(int world_x, int world_z, uint mode)
     h ^= h >> 15;
     h *= 0x846CA68Bu;
     h ^= h >> 16;
+    return h;
+}
+
+// Shift of a RandomOffset voxel by its column hash h, in 16 steps per axis (bits 0-11): x and z from -PLANT_OFFSET_MAX to
+// +PLANT_OFFSET_MAX, y from 0 down to -PLANT_OFFSET_DOWN_MAX for SidewaysAndDown.
+float3 plant_offset(uint h, uint mode)
+{
     float3 steps = float3(h & 15u, (h >> 4) & 15u, (h >> 8) & 15u) / 15.0f;
     float2 side = (steps.xy * 2.0f - 1.0f) * PLANT_OFFSET_MAX;
     float down = mode == RANDOM_OFFSET_SIDEWAYS_AND_DOWN ? -steps.z * PLANT_OFFSET_DOWN_MAX : 0.0f;
     return float3(side.x, down, side.y);
+}
+
+// Corner light (sky|R|G|B per corner) with every block light channel raised to at least level: a part that shines in
+// the dark (a quad's least block light).
+uint4 raise_block_light(uint4 corners, uint level)
+{
+    uint4 sky = corners & 0xF000u;
+    uint4 r = max(corners >> 8 & 0xFu, level);
+    uint4 g = max(corners >> 4 & 0xFu, level);
+    uint4 b = max(corners & 0xFu, level);
+    return sky | r << 8 | g << 4 | b;
 }
 
 // inner_light_value: light of quads inside the voxel, or NO_INNER_LIGHT for face quads (smooth light)
@@ -362,26 +380,31 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         uint ao_mask = 0;
         int3 front_in_chunk = in_chunk_pos + quad.normal;
 
-        if (inner_light_value == NO_INNER_LIGHT)
-            set_corner_light(packed, face_corner_light(front_in_chunk, (int3)quad.up, (int3)quad.right));
-        else
-            set_corner_light(packed, inner_light_value);
+        uint4 corners = inner_light_value == NO_INNER_LIGHT
+            ? face_corner_light(front_in_chunk, (int3)quad.up, (int3)quad.right)
+            : (uint4)inner_light_value;
+        uint emission = quad.flags >> QUAD_EMISSION_SHIFT & 0xFu;
+        if (emission != 0u) corners = raise_block_light(corners, emission);
+        set_corner_light(packed, corners);
 
-        if (is_solid(front_in_chunk + quad.up)) ao_mask |= 1 << 0; // Up
-        if (is_solid(front_in_chunk + quad.up + quad.right)) ao_mask |= 1 << 1; // UpRight
-        if (is_solid(front_in_chunk + quad.right)) ao_mask |= 1 << 2; // Right
-        if (is_solid(front_in_chunk + quad.right - quad.up)) ao_mask |= 1 << 3; // DownRight
-        if (is_solid(front_in_chunk - quad.up)) ao_mask |= 1 << 4; // Down
-        if (is_solid(front_in_chunk - quad.up - quad.right)) ao_mask |= 1 << 5; // DownLeft
-        if (is_solid(front_in_chunk - quad.right)) ao_mask |= 1 << 6; // Left
-        if (is_solid(front_in_chunk + quad.up - quad.right)) ao_mask |= 1 << 7; // UpLeft
+        if ((quad.flags & QUAD_FLAG_NO_AO) == 0u)
+        {
+            if (is_solid(front_in_chunk + quad.up)) ao_mask |= 1 << 0; // Up
+            if (is_solid(front_in_chunk + quad.up + quad.right)) ao_mask |= 1 << 1; // UpRight
+            if (is_solid(front_in_chunk + quad.right)) ao_mask |= 1 << 2; // Right
+            if (is_solid(front_in_chunk + quad.right - quad.up)) ao_mask |= 1 << 3; // DownRight
+            if (is_solid(front_in_chunk - quad.up)) ao_mask |= 1 << 4; // Down
+            if (is_solid(front_in_chunk - quad.up - quad.right)) ao_mask |= 1 << 5; // DownLeft
+            if (is_solid(front_in_chunk - quad.right)) ao_mask |= 1 << 6; // Left
+            if (is_solid(front_in_chunk + quad.up - quad.right)) ao_mask |= 1 << 7; // UpLeft
+        }
 
         set_ao(packed, ao_mask);
         set_volume_fog(packed, myDef.VolumeFog);
         set_cutout(packed, myDef.AlphaCutout != 0u);
         set_liquid_top(packed, liquid_top);
         set_surface_alpha(packed, myDef.SurfaceAlpha);
-        set_glow(packed, myDef.Glow);
+        set_glow(packed, max(myDef.Glow, quad.flags & QUAD_GLOW_MASK));
 
         p.packed = packed;
 
@@ -425,11 +448,17 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
 
     if (myDef.ShapeQuadIndicesAlwaysRender.y > 0)
     {
-        float3 offset = myDef.RandomOffset != 0u
-            ? plant_offset(in_chunk_pos.x + (int)partitionWS.x, in_chunk_pos.z + (int)partitionWS.z, myDef.RandomOffset)
-            : 0;
-        add_quads(in_chunk_pos, partitionWS, myDef, myDef.ShapeQuadIndicesAlwaysRender, inner_light(in_chunk_pos, cell),
-                  own_top, offset);
+        uint2 always = myDef.ShapeQuadIndicesAlwaysRender;
+        float3 offset = 0;
+        if (myDef.RandomOffset != 0u)
+        {
+            uint h = column_hash(in_chunk_pos.x + (int)partitionWS.x, in_chunk_pos.z + (int)partitionWS.z);
+            uint mode = myDef.RandomOffset & RANDOM_OFFSET_MODE_MASK;
+            if (mode != 0u) offset = plant_offset(h, mode);
+            // The registry lays out the unturned quads and then their three quarter turns, each set always.y long
+            if ((myDef.RandomOffset & RANDOM_ROTATION_BIT) != 0u) always.x += (h >> 12 & 3u) * always.y;
+        }
+        add_quads(in_chunk_pos, partitionWS, myDef, always, inner_light(in_chunk_pos, cell), own_top, offset);
     }
 
     // Check 6 neighbors for face exposure

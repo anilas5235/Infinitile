@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using UnityEditor;
@@ -50,7 +49,7 @@ namespace Engine.Editor.VoxelConfig{
                     EditorGUILayout.PropertyField(serializedObject.FindProperty("postProcess"));
             }
 
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("shape"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("model"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("facing"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("topBottom"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("textureMode"));
@@ -73,29 +72,11 @@ namespace Engine.Editor.VoxelConfig{
                     EditorGUILayout.PropertyField(serializedObject.FindProperty("left"));
                     EditorGUILayout.PropertyField(serializedObject.FindProperty("right"));
                     break;
-                case Voxel.VoxelTexMode.AllUnique:
-                    int quadCount = voxelDef.shape.quads.Length;
-                    if (voxelDef.allUnique.Count != quadCount){
-                        Dictionary<QuadDefinition, Texture2D> temp = new(quadCount);
-                        foreach (VoxelQuad q in voxelDef.shape.quads)
-                            temp[q.quadDef] = voxelDef.allUnique.GetValueOrDefault(q.quadDef);
-
-                        voxelDef.allUnique = temp;
-                    }
-
-                    EditorGUILayout.BeginVertical("Box");
-                    foreach (VoxelQuad q in voxelDef.shape.quads){
-                        voxelDef.allUnique[q.quadDef] = (Texture2D)EditorGUILayout.ObjectField(
-                            $"Face {q.quadDef.name}", voxelDef.allUnique[q.quadDef], typeof(Texture2D),
-                            false);
-                    }
-
-                    EditorGUILayout.EndVertical();
-                    break;
-
                 default:
                     throw new ArgumentOutOfRangeException();
             }
+
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("textureSlots"), true);
 
             serializedObject.ApplyModifiedProperties();
         }

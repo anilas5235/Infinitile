@@ -33,6 +33,10 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         private readonly List<VolumeFogDef> _volumeFogs = new();
         private readonly Dictionary<ushort, ushort> _liquidOf = new(); // base id → the liquid of its in-liquid variants
 
+        // The baked model of every registered voxel asset, for its turned variants
+        private readonly Dictionary<Voxel, VoxelModel> _models = new();
+        private readonly Dictionary<Voxel, List<BakedQuad>> _bakedQuads = new();
+
         private VoxelEngineRenderGenData _voxelEngineRenderGenData;
         private VoxelLightTable _lightTable;
         private VoxelVariantTable _variantTable;
@@ -113,6 +117,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         protected override void SubRegister(ushort id, FixedString32Bytes fullName, Voxel so){
+            List<BakedQuad> quads = BakeModel(so, out VoxelModel model);
             Voxel.VoxelDef type = new(){
                 Id = id,
                 MeshLayer = so.meshLayer,
@@ -126,47 +131,122 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     math.clamp(so.lightEmission.x, 0, VoxelLightLimits.MaxLevel),
                     math.clamp(so.lightEmission.y, 0, VoxelLightLimits.MaxLevel),
                     math.clamp(so.lightEmission.z, 0, VoxelLightLimits.MaxLevel)),
-                HidesNeighbourFaces = IsFullCube(so.shape),
+                HidesNeighbourFaces = IsFullCube(quads),
                 AlphaCutout = so.alphaCutout && so.meshLayer == MeshLayer.Transparent,
                 RandomOffset = so.randomOffset,
-                Liquid = so.category == VoxelCategory.Liquids,
-                Always = RegisterFaces(so, QuadDrawCondition.Always),
-                Right = RegisterFaces(so, QuadDrawCondition.Right),
-                Left = RegisterFaces(so, QuadDrawCondition.Left),
-                Up = RegisterFaces(so, QuadDrawCondition.Up),
-                Down = RegisterFaces(so, QuadDrawCondition.Down),
-                Front = RegisterFaces(so, QuadDrawCondition.Forward),
-                Back = RegisterFaces(so, QuadDrawCondition.Backward)
+                RandomRotation = model is{ RandomRotation: true },
+                Liquid = so.category == VoxelCategory.Liquids
             };
 
-            _voxelRenderDefRegistry.Register(id, type);
-        }
-
-        private uint2 RegisterFaces(Voxel definition, QuadDrawCondition condition){
-            int baseIndex = _quadTexPairs.Count;
-            int texPairsAdded = 0;
-            foreach ((QuadDefinition qDef, Texture2D tex) in definition.GetQuadsAndTextures(condition)){
-                ushort texId = RegisterTexture(tex, definition.meshLayer, TintWord(definition, condition));
-                ushort quadId = _quadRegistry.Register(qDef);
-                _quadTexPairs.Add(quadId | ((uint)texId << 16));
-                texPairsAdded++;
-            }
-
-            return new uint2((uint)baseIndex, (uint)texPairsAdded);
+            _voxelRenderDefRegistry.Register(id, WithQuads(so, type, int3x3.identity));
         }
 
         /// <summary>
-        ///     True when the shape closes all six faces of the unit cube, each with a quad drawn towards that face. Only
-        ///     such a voxel hides the faces of its neighbours; a slab or a plant leaves them drawn, so no hole opens
+        ///     The baked quads of a voxel's model, kept for its turned variants; none (and an error) for a voxel without a
+        ///     model or with one that does not read. Faces the baker could not take as written log a warning.
+        /// </summary>
+        private List<BakedQuad> BakeModel(Voxel so, out VoxelModel model){
+            model = null;
+            if (_bakedQuads.TryGetValue(so, out List<BakedQuad> cached)){
+                model = _models[so];
+                return cached;
+            }
+
+            List<BakedQuad> quads = new();
+            if (!so.model)
+                VoxelEngineLogger.Error<VoxelRegistry>($"Voxel '{so.name}' has no model; it is not drawn.");
+            else{
+                try{
+                    model = VoxelModel.Parse(so.model.text, so.model.name);
+                    List<string> warnings = new();
+                    quads = model.Bake(warnings);
+                    foreach (string warning in warnings)
+                        VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel model '{so.model.name}' ({so.name}): {warning}");
+                }
+                catch (FormatException e){
+                    VoxelEngineLogger.Error<VoxelRegistry>($"{e.Message} (voxel '{so.name}'); it is not drawn.");
+                    model = null;
+                }
+            }
+
+            _models[so] = model;
+            _bakedQuads[so] = quads;
+            return quads;
+        }
+
+        /// <summary>
+        ///     <paramref name="def" /> with the quad ranges of <paramref name="so" />'s model turned by
+        ///     <paramref name="rotation" />: each quad moves to the draw condition its turned normal points to and keeps
+        ///     the texture of the box side it came from. The pairs are added by draw condition in the order always,
+        ///     right, left, up, down, front, back; with <see cref="Voxel.VoxelDef.RandomRotation" /> the always-drawn
+        ///     quads are followed by their three quarter turns about the vertical axis.
+        /// </summary>
+        private Voxel.VoxelDef WithQuads(Voxel so, Voxel.VoxelDef def, int3x3 rotation){
+            List<BakedQuad> quads = BakeModel(so, out _);
+            List<(QuadDef quad, ushort tex)>[] pairs = new List<(QuadDef, ushort)>[(int)QuadDrawCondition.Right + 1];
+            foreach (QuadDrawCondition condition in RegistrationOrder)
+            foreach (BakedQuad baked in quads){
+                if (baked.Condition != condition) continue;
+                Texture2D tex = so.TextureFor(baked.Texture, baked.Face);
+                if (!tex){
+                    if (baked.Texture != null)
+                        VoxelEngineLogger.Warn<VoxelRegistry>(
+                            $"Voxel '{so.name}': no texture in slot '#{baked.Texture}'; the face is not drawn.");
+                    continue;
+                }
+
+                ushort texId = RegisterTexture(tex, so.meshLayer, TintWord(so, baked.Face));
+                QuadDef quad = rotation.Equals(int3x3.identity) ? baked.Quad : QuadRegistry.Rotate(baked.Quad, rotation);
+                QuadDrawCondition turned = VoxelOrientation.Remap(condition, rotation);
+                (pairs[(int)turned] ??= new List<(QuadDef, ushort)>()).Add((quad, texId));
+            }
+
+            def.Always = AddPairs(pairs[(int)QuadDrawCondition.Always], def.RandomRotation);
+            def.Right = AddPairs(pairs[(int)QuadDrawCondition.Right], false);
+            def.Left = AddPairs(pairs[(int)QuadDrawCondition.Left], false);
+            def.Up = AddPairs(pairs[(int)QuadDrawCondition.Up], false);
+            def.Down = AddPairs(pairs[(int)QuadDrawCondition.Down], false);
+            def.Front = AddPairs(pairs[(int)QuadDrawCondition.Forward], false);
+            def.Back = AddPairs(pairs[(int)QuadDrawCondition.Backward], false);
+            return def;
+        }
+
+        private static readonly QuadDrawCondition[] RegistrationOrder = {
+            QuadDrawCondition.Always, QuadDrawCondition.Right, QuadDrawCondition.Left, QuadDrawCondition.Up,
+            QuadDrawCondition.Down, QuadDrawCondition.Forward, QuadDrawCondition.Backward
+        };
+
+        /// <summary>
+        ///     Appends quad/texture pairs and returns their range (start, count). With <paramref name="quarterTurns" />
+        ///     the pairs follow again turned by one, two and three quarter turns about the vertical axis; the range
+        ///     still counts one set, the point builder adds count × turn to its start.
+        /// </summary>
+        private uint2 AddPairs(List<(QuadDef quad, ushort tex)> pairs, bool quarterTurns){
+            int baseIndex = _quadTexPairs.Count;
+            if (pairs == null) return new uint2((uint)baseIndex, 0u);
+            int3x3 turn = int3x3.identity;
+            for (int k = 0; k < (quarterTurns ? 4 : 1); k++){
+                foreach ((QuadDef quad, ushort tex) in pairs)
+                    _quadTexPairs.Add(_quadRegistry.RegisterRotated(quad, turn) | ((uint)tex << 16));
+                turn = math.mul(QuarterTurnY, turn);
+            }
+
+            return new uint2((uint)baseIndex, (uint)pairs.Count);
+        }
+
+        /// <summary>A quarter turn about the vertical axis, +z to +x (the random rotation's step).</summary>
+        private static readonly int3x3 QuarterTurnY = new(0, 0, 1, 0, 1, 0, -1, 0, 0);
+
+        /// <summary>
+        ///     True when the model closes all six faces of the unit cube, each with a quad culled towards that face.
+        ///     Only such a voxel hides the faces of its neighbours; a slab or a plant leaves them drawn, so no hole opens
         ///     next to its open part.
         /// </summary>
-        private static bool IsFullCube(VoxelShape shape){
-            if (!shape || shape.quads == null) return false;
+        private static bool IsFullCube(List<BakedQuad> quads){
             for (QuadDrawCondition condition = QuadDrawCondition.Up; condition <= QuadDrawCondition.Right; condition++){
                 bool covered = false;
-                foreach (VoxelQuad quad in shape.quads)
-                    if (quad != null && quad.drawCondition == condition && quad.quadDef &&
-                        CoversFace(quad.quadDef, VoxelOrientation.Direction(condition)))
+                foreach (BakedQuad quad in quads)
+                    if (quad.Condition == condition && CoversFace(quad.Quad, VoxelOrientation.Direction(condition)))
                         covered = true;
                 if (!covered) return false;
             }
@@ -174,13 +254,12 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             return true;
         }
 
-        private static bool CoversFace(QuadDefinition quad, int3 direction){
+        private static bool CoversFace(QuadDef quad, int3 direction){
             const float epsilon = 1e-4f;
             int axis = direction.x != 0 ? 0 : direction.y != 0 ? 1 : 2;
             float plane = direction[axis] > 0 ? 1f : 0f;
             float3 min = new(float.MaxValue), max = new(float.MinValue);
-            foreach (Vector3 corner in new[]{ quad.position00, quad.position01, quad.position02, quad.position03 }){
-                float3 p = corner;
+            foreach (float3 p in new[]{ quad.position00, quad.position01, quad.position02, quad.position03 }){
                 if (math.abs(p[axis] - plane) > epsilon) return false;
                 min = math.min(min, p);
                 max = math.max(max, p);
@@ -267,33 +346,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         private Voxel.VoxelDef BuildVariant(Voxel so, Voxel.VoxelDef baseDef, ushort id, int3x3 rotation){
-            List<uint>[] pairs = new List<uint>[(int)QuadDrawCondition.Right + 1];
-            for (QuadDrawCondition condition = QuadDrawCondition.Always; condition <= QuadDrawCondition.Right;
-                 condition++){
-                QuadDrawCondition turned = VoxelOrientation.Remap(condition, rotation);
-                foreach ((QuadDefinition qDef, Texture2D tex) in so.GetQuadsAndTextures(condition)){
-                    ushort texId = RegisterTexture(tex, so.meshLayer, TintWord(so, condition));
-                    ushort quadId = _quadRegistry.RegisterRotated(qDef, rotation);
-                    (pairs[(int)turned] ??= new List<uint>()).Add(quadId | ((uint)texId << 16));
-                }
-            }
-
             Voxel.VoxelDef def = baseDef;
             def.Id = id;
-            def.Always = AddPairs(pairs[(int)QuadDrawCondition.Always]);
-            def.Right = AddPairs(pairs[(int)QuadDrawCondition.Right]);
-            def.Left = AddPairs(pairs[(int)QuadDrawCondition.Left]);
-            def.Up = AddPairs(pairs[(int)QuadDrawCondition.Up]);
-            def.Down = AddPairs(pairs[(int)QuadDrawCondition.Down]);
-            def.Front = AddPairs(pairs[(int)QuadDrawCondition.Forward]);
-            def.Back = AddPairs(pairs[(int)QuadDrawCondition.Backward]);
-            return def;
-        }
-
-        private uint2 AddPairs(List<uint> pairs){
-            int baseIndex = _quadTexPairs.Count;
-            if (pairs != null) _quadTexPairs.AddRange(pairs);
-            return new uint2((uint)baseIndex, (uint)(_quadTexPairs.Count - baseIndex));
+            return WithQuads(so, def, rotation);
         }
 
         private ushort RegisterTexture(Texture2D tex, MeshLayer meshLayer, uint tintWord = 0u){
@@ -311,12 +366,12 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         /// <summary>
-        ///     The biome tint word of <paramref name="so" />'s textures on the faces of <paramref name="condition" />
+        ///     The biome tint word of <paramref name="so" />'s textures on the box side <paramref name="face" />
         ///     (see <see cref="TexRegistry.TintWords" />); registers the side mask on first use. Leaves are not tinted
         ///     (DEC-122), so a transparent voxel asking for a tint logs a warning and stays untinted.
         /// </summary>
-        private uint TintWord(Voxel so, QuadDrawCondition condition){
-            (bool tinted, bool masked) = so.BiomeTintOf(condition);
+        private uint TintWord(Voxel so, QuadDrawCondition face){
+            (bool tinted, bool masked) = so.BiomeTintOf(face);
             if (!tinted) return 0u;
             if (so.meshLayer == MeshLayer.Transparent){
                 VoxelEngineLogger.Warn<VoxelRegistry>(
@@ -442,12 +497,12 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             VoxelRenderDefBuffer.SetData(gpuVoxelDefData);
 
             QuadBuffer?.Dispose();
-            QuadBuffer = new GraphicsBuffer(Target.Structured, _quadRegistry.QuadArray.Length,
-                Marshal.SizeOf<QuadDefinition.QuadDef>());
+            QuadBuffer = new GraphicsBuffer(Target.Structured, Math.Max(_quadRegistry.QuadArray.Length, 1),
+                Marshal.SizeOf<QuadDef>());
             QuadBuffer.SetData(_quadRegistry.QuadArray);
 
             QuadTexPairBuffer?.Dispose();
-            QuadTexPairBuffer = new GraphicsBuffer(Target.Structured, _quadTexPairs.Count, sizeof(uint));
+            QuadTexPairBuffer = new GraphicsBuffer(Target.Structured, Math.Max(_quadTexPairs.Count, 1), sizeof(uint));
             QuadTexPairBuffer.SetData(_quadTexPairs.ToArray());
 
             VolumeFogBuffer?.Dispose();
@@ -508,7 +563,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         /// <summary>The runtime quad array: the registered quads, then their turned copies.</summary>
-        internal QuadDefinition.QuadDef[] QuadArray => _quadRegistry.QuadArray;
+        internal QuadDef[] QuadArray => _quadRegistry.QuadArray;
 
         /// <summary>The pairs the face ranges of the render definitions point into: quad id | texture id &lt;&lt; 16.</summary>
         internal IReadOnlyList<uint> QuadTexPairs => _quadTexPairs;
@@ -699,7 +754,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             private uint AlphaCutout; // hard alpha edge, cut-out pass
             private uint Liquid; // the top layer's surface sits lower
             private uint BaseId; // the base voxel: turned variants of one block count as the same block
-            private uint RandomOffset; // VoxelRandomOffset: the always-drawn quads shift by a hash of the column
+            private uint RandomOffset; // VoxelRandomOffset (bits 0-1), RandomRotationBit: the always-drawn quads shift and turn by a hash of the column
             private uint InLiquid; // an in-liquid variant's liquid, drawn around it and counted for faces and the surface; 0 = none
 
             public GPUVoxelDef(Voxel.VoxelDef def, byte lightAttenuation, ushort baseId){
@@ -721,7 +776,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 AlphaCutout = def.AlphaCutout ? 1u : 0u;
                 Liquid = def.Liquid ? 1u : 0u;
                 BaseId = baseId;
-                RandomOffset = (uint)def.RandomOffset;
+                RandomOffset = (uint)def.RandomOffset | (def.RandomRotation ? (uint)RandomRotationBit : 0u);
                 InLiquid = def.InLiquid;
             }
         }

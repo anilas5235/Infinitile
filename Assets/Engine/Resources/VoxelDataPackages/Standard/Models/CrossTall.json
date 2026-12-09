@@ -1,0 +1,19 @@
+{
+  "comment": "Two planes on the block diagonals, two blocks high, the tile stretched over both.",
+  "elements": [
+    {
+      "from": [0, 0, 8], "to": [16, 32, 8],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": -45, "rescale": true},
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16]}
+      }
+    },
+    {
+      "from": [0, 0, 8], "to": [16, 32, 8],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45, "rescale": true},
+      "faces": {
+        "south": {"uv": [0, 0, 16, 16]}
+      }
+    }
+  ]
+}

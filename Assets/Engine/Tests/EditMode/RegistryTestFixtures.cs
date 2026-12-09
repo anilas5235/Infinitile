@@ -27,32 +27,22 @@ namespace Engine.Tests.EditMode{
             return tex;
         }
 
-        public QuadDefinition CreateQuad(string name, Vector3 origin){
-            QuadDefinition quad = ScriptableObject.CreateInstance<QuadDefinition>();
-            quad.name = name;
-            quad.position00 = origin;
-            quad.position01 = origin + Vector3.up;
-            quad.position02 = origin + Vector3.up + Vector3.right;
-            quad.position03 = origin + Vector3.right;
-            quad.normal = Vector3.back;
-            quad.up = Vector3.up;
-            quad.right = Vector3.right;
-            quad.uv00 = new Vector2(0, 0);
-            quad.uv01 = new Vector2(0, 1);
-            quad.uv02 = new Vector2(1, 1);
-            quad.uv03 = new Vector2(1, 0);
-            _created.Add(quad);
-            return quad;
+        /// <summary>A voxel model read from <paramref name="json" /> (Voxel.model), as a text asset in memory.</summary>
+        public TextAsset CreateModel(string name, string json){
+            TextAsset model = new(json){ name = name };
+            _created.Add(model);
+            return model;
         }
 
-        public VoxelShape CreateShape(string name, params (QuadDefinition quad, QuadDrawCondition condition)[] quads){
-            VoxelShape shape = ScriptableObject.CreateInstance<VoxelShape>();
-            shape.name = name;
-            shape.quads = new VoxelQuad[quads.Length];
-            for (int i = 0; i < quads.Length; i++)
-                shape.quads[i] = new VoxelQuad{ quadDef = quads[i].quad, drawCondition = quads[i].condition };
-            _created.Add(shape);
-            return shape;
+        /// <summary>One always-drawn quad over the block's back side.</summary>
+        public TextAsset CreateQuadModel(string name = "Quad"){
+            return CreateModel(name, "{\"elements\": [{\"from\": [0, 0, 0], \"to\": [16, 16, 0], \"faces\": {\"north\": {}}}]}");
+        }
+
+        /// <summary>A full block with the given faces (up, down, south, north, west, east), each culled on its side.</summary>
+        public TextAsset CreateCubeModel(string name, params string[] faces){
+            string list = string.Join(", ", System.Array.ConvertAll(faces, f => $"\"{f}\": {{\"cullface\": \"{f}\"}}"));
+            return CreateModel(name, $"{{\"elements\": [{{\"from\": [0, 0, 0], \"to\": [16, 16, 16], \"faces\": {{{list}}}}}]}}");
         }
 
         public VoxelDataPackage CreatePackage(string prefix){
@@ -65,12 +55,12 @@ namespace Engine.Tests.EditMode{
             return package;
         }
 
-        public Voxel CreateVoxel(string name, VoxelDataPackage package, VoxelShape shape, Texture2D all,
+        public Voxel CreateVoxel(string name, VoxelDataPackage package, TextAsset model, Texture2D all,
             MeshLayer layer = MeshLayer.Solid, bool collision = true){
             Voxel voxel = ScriptableObject.CreateInstance<Voxel>();
             voxel.name = name;
             voxel.package = package;
-            voxel.shape = shape;
+            voxel.model = model;
             voxel.all = all;
             voxel.meshLayer = layer;
             voxel.collision = collision;
@@ -102,8 +92,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>A small, finalised voxel registry: std:air (0), std:Grass (1), std:Dirt (2), std:Stone (3).</summary>
         public VoxelRegistry CreateStandardVoxelRegistry(out VoxelDataPackage package, out Voxel[] voxels){
             package = CreatePackage(Prefix);
-            QuadDefinition quad = CreateQuad("Quad", Vector3.zero);
-            VoxelShape shape = CreateShape("Cube", (quad, QuadDrawCondition.Always));
+            TextAsset shape = CreateQuadModel();
             Texture2D tex = CreateTexture("Tex", new Color32(10, 20, 30, 255));
             voxels = new[]{
                 CreateVoxel("Grass", package, shape, tex),

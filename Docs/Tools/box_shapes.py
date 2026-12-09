@@ -1,13 +1,13 @@
 """Box-model voxels (ocean voxel session, 2026-12-09): small upright boxes standing on the block floor, such as sea
-pickles and tube sponges. Like the Torch, a box is five quads (four sides and a top) and the shape is data only.
+pickles and tube sponges. Like the Torch, a box is five quads (four sides and a top) and the model is data only.
 
 One tile per voxel is the front view of its boxes, so it is also the flat inventory icon. Every box has its own
 rectangle in the tile: its x range in texels (1/16 block) and its height from the bottom. All four sides of a box show
 that rectangle, so a box needs a square footprint. The top shows either the rectangle's top texel row, stretched over
 the box depth (top='tip'), or a square of the tile just above the rectangle (top='cap').
 
-    python Docs/Tools/box_shapes.py <project root>              writes the quad and shape assets of every layout
-    python Docs/Tools/box_shapes.py <project root> --check      fails if a written asset differs
+    python Docs/Tools/box_shapes.py <project root>              writes the JSON box model of every layout
+    python Docs/Tools/box_shapes.py <project root> --check      fails if a written model differs
 
 make_tiles.py imports LAYOUTS and tile(); voxel_review_sheet.py imports render() for a 3D preview. The GUIDs come from
 the asset names (uuid5), so a re-run writes the same files."""
@@ -148,57 +148,53 @@ def render(boxes, tex, px=128, light=1.0, bg=None, ground=None):
 
 
 # --- Assets ---------------------------------------------------------------------------------------------------------
-QUAD_SCRIPT = '445781633436408eb1618f0f35f27b48'   # QuadDefinition.cs
-SHAPE_SCRIPT = '33d8813f542849ba9f913f9b873fda02'  # VoxelShape.cs
 _NS = uuid.UUID('6f1c7f0e-2b55-4c4e-9a1a-6b3c1a0f5e21')
-HEAD = ('%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!114 &11400000\nMonoBehaviour:\n  m_ObjectHideFlags: 0\n'
-        '  m_CorrespondingSourceObject: {fileID: 0}\n  m_PrefabInstance: {fileID: 0}\n  m_PrefabAsset: {fileID: 0}\n'
-        '  m_GameObject: {fileID: 0}\n  m_Enabled: 1\n  m_EditorHideFlags: 0\n')
-META = ('fileFormatVersion: 2\nguid: {}\nNativeFormatImporter:\n  externalObjects: {{}}\n  mainObjectFileID: 11400000\n'
-        '  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
+META = ('fileFormatVersion: 2\nguid: {}\nTextScriptImporter:\n  externalObjects: {{}}\n  userData: \n'
+        '  assetBundleName: \n  assetBundleVariant: \n')
 
 
 def guid(name):
     return uuid.uuid5(_NS, 'Infinitile/Shapes/' + name).hex
 
 
-def _num(v):
-    v = round(v, 6)
+def _n(v):
     return str(int(v)) if v == int(v) else repr(v)
 
 
-def _v3(p): return '{x: %s, y: %s, z: %s}' % tuple(_num(c) for c in p)
-def _v2(p): return '{x: %s, y: %s}' % tuple(_num(c) for c in p)
+def model(boxes):
+    """The JSON box model of one layout (Standard/Models/<layout>.json), in texels: per box its top and its four sides,
+    each side with the box's rectangle of the tile. It bakes to the quads quads() gives."""
+    els = []
+    for b in boxes:
+        side = '[%s, 0, %s, %s]' % (_n(b.x0), _n(b.x1), _n(b.h))
+        v0, v1 = (b.h, b.h + b.w) if b.top == 'cap' else (b.h - 1, b.h)
+        up = '[%s, %s, %s, %s]' % (_n(b.x0), _n(v0), _n(b.x1), _n(v1))
+        els.append('    {\n'
+                   f'      "from": [{_n(b.x0)}, 0, {_n(b.z0)}], "to": [{_n(b.x1)}, {_n(b.h)}, {_n(b.z1)}],\n'
+                   '      "faces": {\n'
+                   f'        "up": {{"uv": {up}}},\n'
+                   f'        "south": {{"uv": {side}}},\n'
+                   f'        "north": {{"uv": {side}}},\n'
+                   f'        "west": {{"uv": {side}}},\n'
+                   f'        "east": {{"uv": {side}}}\n'
+                   '      }\n    }')
+    return ('{\n  "comment": "Written by Docs/Tools/box_shapes.py: upright boxes on the block floor, every side shows '
+            'its box\'s rectangle of the tile.",\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
 
 
 def assets():
-    """Every asset file of every layout: {relative path: text}, under Standard/Shapes/<layout>/."""
+    """Every file of every layout: {file name: text}, under Standard/Models/. A model keeps the GUID of the shape
+    asset it replaced, so the voxel assets that use it keep their reference."""
     out = {}
     for shape, boxes in LAYOUTS.items():
-        refs = []
-        for k, b in enumerate(boxes):
-            for side, p, uv in quads(b):
-                name = f'{shape}Box{k + 1}{side}'
-                body = HEAD + (f'  m_Script: {{fileID: 11500000, guid: {QUAD_SCRIPT}, type: 3}}\n  m_Name: {name}\n'
-                               '  m_EditorClassIdentifier: Assembly-CSharp::Runtime.Engine.VoxelConfig.Data.QuadDefinition\n')
-                body += ''.join(f'  position0{i}: {_v3(q)}\n' for i, q in enumerate(p))
-                body +=''.join(f'  uv0{i}: {_v2(q)}\n' for i, q in enumerate(uv))
-                out[f'{shape}/{name}.asset'] = body
-                out[f'{shape}/{name}.asset.meta'] = META.format(guid(name))
-                refs.append(guid(name))
-        body = HEAD + (f'  m_Script: {{fileID: 11500000, guid: {SHAPE_SCRIPT}, type: 3}}\n  m_Name: {shape}\n'
-                       '  m_EditorClassIdentifier: Assembly-CSharp::Runtime.Engine.VoxelConfig.Data.VoxelShape\n  quads:\n')
-        body += ''.join(f'  - quadDef: {{fileID: 11400000, guid: {g}, type: 2}}\n    drawCondition: 0\n' for g in refs)
-        out[f'{shape}/{shape}.asset'] = body
-        out[f'{shape}/{shape}.asset.meta'] = META.format(guid(shape))
-        out[f'{shape}.meta'] = ('fileFormatVersion: 2\nguid: {}\nfolderAsset: yes\nDefaultImporter:\n  externalObjects: {{}}\n'
-                                '  userData: \n  assetBundleName: \n  assetBundleVariant: \n').format(guid(shape + '/'))
+        out[f'{shape}.json'] = model(boxes)
+        out[f'{shape}.json.meta'] = META.format(guid(shape))
     return out
 
 
 if __name__ == '__main__':
     root = sys.argv[1]; check = '--check' in sys.argv
-    base = os.path.join(root, 'Assets/Engine/Resources/VoxelDataPackages/Standard/Shapes')
+    base = os.path.join(root, 'Assets/Engine/Resources/VoxelDataPackages/Standard/Models')
     bad = []
     for rel, text in assets().items():
         path = os.path.join(base, rel)

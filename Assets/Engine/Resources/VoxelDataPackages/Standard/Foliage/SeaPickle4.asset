@@ -21,7 +21,7 @@ MonoBehaviour:
   surfaceAlpha: 1
   glow: 0
   lightAttenuation: 0
-  lightEmission: {x: 7, y: 15, z: 12}
+  lightEmission: {x: 4, y: 8, z: 6}
   inLiquid: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}
   onlyInLiquid: 1
   usePostProcess: 0
@@ -33,7 +33,7 @@ MonoBehaviour:
     fogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
     fogDensity: 0.01
     depthDarkening: 0
-  shape: {fileID: 11400000, guid: 9f35676bc8075bb6b89d04eb10eabddf, type: 2}
+  model: {fileID: 4900000, guid: 9f35676bc8075bb6b89d04eb10eabddf, type: 3}
   facing: 0
   topBottom: 0
   top: {fileID: 0}
