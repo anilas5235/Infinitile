@@ -349,6 +349,13 @@ float3 plant_offset(uint h, uint mode)
     return float3(side.x, down, side.y);
 }
 
+// A liquid that casts the light pattern of its waves (caustics) on what lies in it: one that lets the sky's light
+// through and does not glow (water, not lava).
+bool casts_caustics(in VoxelDef def)
+{
+    return def.Liquid != 0u && def.LightAttenuation < OPAQUE_ATTENUATION && def.Glow == 0u;
+}
+
 // Corner light (sky|R|G|B per corner) with every block light channel raised to at least level: a part that shines in
 // the dark (a quad's least block light).
 uint4 raise_block_light(uint4 corners, uint level)
@@ -398,6 +405,12 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
             if (is_solid(front_in_chunk - quad.right)) ao_mask |= 1 << 6; // Left
             if (is_solid(front_in_chunk + quad.up - quad.right)) ao_mask |= 1 << 7; // UpLeft
         }
+
+        // Caustics: a face under water (its front voxel is water or stands in it), or a quad inside a voxel that
+        // stands in water (a sea plant); never the liquid's own faces
+        VoxelDef lit_from = face_def(myDef);
+        if (inner_light_value == NO_INNER_LIGHT) lit_from = face_def(get_voxel_def(get_voxel_safe(front_in_chunk)));
+        set_caustics(packed, myDef.Liquid == 0u && casts_caustics(lit_from));
 
         set_ao(packed, ao_mask);
         set_volume_fog(packed, myDef.VolumeFog);

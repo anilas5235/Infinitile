@@ -106,6 +106,12 @@ namespace Engine.Scripts.Render{
         public bool DrawClouds{ get; set; } = true;
 
         /// <summary>
+        ///     Draws the caustics under water (when the settings switch them on); off disables the shader keyword, for
+        ///     comparing their cost.
+        /// </summary>
+        public bool DrawCaustics{ get; set; } = true;
+
+        /// <summary>
         ///     Reads back the visible page counts of the game camera every frame for <see cref="GetCullingStats" />.
         ///     Debug only: the read-backs cost GPU sync points.
         /// </summary>
@@ -284,6 +290,7 @@ namespace Engine.Scripts.Render{
             Light sun = RenderSettings.sun;
             VoxelLightingGlobals.SetSunDirection(sun ? -sun.transform.forward : Vector3.zero);
             VoxelLightingGlobals.SetFaceShadeStrength(rSettings.faceShadeStrength);
+            VoxelCaustics.Apply(rSettings, DrawCaustics);
         }
 
         /// <summary>
@@ -357,6 +364,7 @@ namespace Engine.Scripts.Render{
             base.OnDestroy();
             _isDestroyed = true;
             ReleaseResources();
+            VoxelCaustics.Release();
         }
 
         /// <summary>
