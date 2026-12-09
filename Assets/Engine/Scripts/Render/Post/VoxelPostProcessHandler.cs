@@ -67,6 +67,13 @@ namespace Engine.Scripts.Render.Post{
         private static float _adjustSeconds;
         private static float _adjustDensity = 1f;
 
+        /// <summary>
+        ///     Draws the view from inside a liquid as before the under-water look (DEC-665): no mirror or window, no
+        ///     colour shift, no shafts, vignette or wobble; the fog and its scene tint stay. For the cost report, which
+        ///     compares the two; the settings are left as they are.
+        /// </summary>
+        public static bool PlainLook;
+
         /// <summary>How used to the liquid the eyes are, 0 (just dived in) to 1.</summary>
         private float _adjust = 1f;
 
@@ -78,6 +85,12 @@ namespace Engine.Scripts.Render.Post{
         ///     the window's fade, the extras of the fog pass and the eyes' adjustment.
         /// </summary>
         public static void ApplySettings(RendererSettings settings){
+            if (PlainLook){
+                _surfaceMirror = false;
+                UnderwaterFogFeature.Shafts = UnderwaterFogFeature.Vignette = UnderwaterFogFeature.Wobble = 0f;
+                return;
+            }
+
             _surfaceMirror = settings.underwaterSurfaceMirror;
             _mirrorBrightness = settings.underwaterMirrorBrightness;
             _windowFadeDepth = settings.underwaterWindowFadeDepth;
@@ -134,12 +147,21 @@ namespace Engine.Scripts.Render.Post{
             }
 
             UnderwaterFogFeature.FogDensity = _baseDensity * AdjustedDensityFactor(_adjust, _adjustDensity);
-            float depth = Mathf.Max(UnderwaterFogFeature.SurfaceHeight - target.transform.position.y, 0f);
-            Shader.SetGlobalVector(LiquidViewId, _surfaceMirror
-                ? LiquidView(depth, UnderwaterFogFeature.DepthDarkening, _mirrorBrightness, _windowFadeDepth)
-                : Vector4.zero);
+            SetLiquidGlobals(Mathf.Max(UnderwaterFogFeature.SurfaceHeight - target.transform.position.y, 0f));
+        }
+
+        /// <summary>
+        ///     Sets the globals of the view from inside the liquid of <see cref="UnderwaterFogFeature" /> for a camera
+        ///     <paramref name="depth" /> blocks below its surface: <c>_VoxelLiquidView</c>, <c>_VoxelLiquidWindow</c>
+        ///     and <c>_VoxelLiquidFogColor</c> (linear, a = the liquid's own light).
+        /// </summary>
+        internal static void SetLiquidGlobals(float depth){
+            bool on = _surfaceMirror && !PlainLook;
+            Shader.SetGlobalVector(LiquidViewId,
+                on ? LiquidView(depth, UnderwaterFogFeature.DepthDarkening, _mirrorBrightness, _windowFadeDepth)
+                    : Vector4.zero);
             Shader.SetGlobalVector(LiquidWindowId,
-                _surfaceMirror ? new Vector4(WindowFade(depth, _windowFadeDepth), _windowGlow) : Vector4.zero);
+                on ? new Vector4(WindowFade(depth, _windowFadeDepth), _windowGlow) : Vector4.zero);
             Color fog = UnderwaterFogFeature.FogColor.linear;
             fog.a = UnderwaterFogFeature.SelfIllumination;
             Shader.SetGlobalVector(LiquidFogColorId, fog);

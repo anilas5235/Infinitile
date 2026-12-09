@@ -120,7 +120,7 @@ namespace Engine.Scripts.Render.Post{
                 _material.SetFloat(FogDensityId, FogDensity);
                 _material.SetFloat(FogEmissionId, SelfIllumination);
                 _material.SetVector(FogSurfaceId, new Vector4(SurfaceHeight, DepthDarkening, SceneTint));
-                _material.SetVector(AbsorbId, Absorption);
+                _material.SetVector(AbsorbId, VoxelPostProcessHandler.PlainLook ? Vector4.zero : Absorption);
                 _material.SetVector(ExtrasId, new Vector4(Wobble, Vignette, Shafts, CameraSkyLight));
 
                 TextureHandle source = resources.activeColorTexture;
