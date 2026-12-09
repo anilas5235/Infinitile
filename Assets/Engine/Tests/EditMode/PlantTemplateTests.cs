@@ -444,6 +444,53 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, $"{failures.Count} log ends face air:\n" + string.Join("\n", failures.Take(20)));
         }
 
+        /// <summary>
+        ///     The iceberg sets float: every berg stands out of the water and sits in it, and every voxel joins the water-line
+        ///     layer through faces, so nothing floats loose. The plain set's bergs sink at most 20 layers, so they fit the
+        ///     Frozen Ocean, whose floor lies about 25 below the surface (the floor must lie 2 below the keel).
+        /// </summary>
+        [TestCase("Iceberg", 20)]
+        [TestCase("IcebergDeep", PlantTemplate.MaxHeight - 1)]
+        public void PackageIcebergSets_FloatAndHoldTogether(string setName, int maxSunk){
+            PlantTemplateLibrary.Clear();
+            TextAsset file = PlantTemplateLibrary.SetFiles().FirstOrDefault(f => f.name == setName + PlantTemplateLibrary.SetSuffix);
+            Assert.IsNotNull(file, $"{setName}.set.json is in the package");
+            List<PlantTemplate> templates = new();
+            List<string> errors = new();
+            PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.IsTrue(set.Water, $"{setName} is placed on the water");
+            Assert.IsNotEmpty(templates);
+            int3[] faces = { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) };
+            foreach (PlantTemplate t in templates){
+                Assert.That(t.Ground, Is.InRange(1, maxSunk), $"{t.Name}: layers under water");
+                Assert.Less(t.Ground, t.SizeY, $"{t.Name}: layers above water");
+                HashSet<int3> joined = new();
+                Queue<int3> open = new();
+                int solid = 0;
+                for (int y = 0; y < t.SizeY; y++)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++){
+                    if (t.CellAt(x, y, z) == 0) continue;
+                    solid++;
+                    if (y != t.Ground) continue;
+                    joined.Add(new int3(x, y, z));
+                    open.Enqueue(new int3(x, y, z));
+                }
+
+                Assert.IsNotEmpty(joined, $"{t.Name}: a voxel at the water line");
+                while (open.Count > 0){
+                    int3 p = open.Dequeue();
+                    foreach (int3 f in faces){
+                        int3 q = p + f;
+                        if (t.InGrid(q.x, q.y, q.z) && t.CellAt(q.x, q.y, q.z) != 0 && joined.Add(q)) open.Enqueue(q);
+                    }
+                }
+
+                Assert.AreEqual(solid, joined.Count, $"{t.Name}: voxels not joined to the water line");
+            }
+        }
+
         // ── candidates ───────────────────────────────────────────────────────
 
         [Test]
