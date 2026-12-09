@@ -84,6 +84,21 @@ namespace Engine.Scripts.Utils{
 
         internal const int CullThreads = 128;
 
+        /// <summary>
+        ///     Bit of the GPU voxel definition's random-offset word: the always-drawn quads turn by a quarter turn picked
+        ///     per column (bits 0-1 hold the <see cref="VoxelConfig.Data.Voxel.VoxelRandomOffset" />).
+        /// </summary>
+        internal const int RandomRotationBit = 4;
+
+        /// <summary>Glow bits of a quad's flags word (<see cref="QuadFlags.GlowMask" />).</summary>
+        internal const int QuadGlowMask = (int)QuadFlags.GlowMask;
+
+        /// <summary>First bit of a quad's least block light (<see cref="QuadFlags.EmissionShift" />).</summary>
+        internal const int QuadEmissionShift = QuadFlags.EmissionShift;
+
+        /// <summary>A quad's no-ambient-occlusion bit (<see cref="QuadFlags.NoAo" />).</summary>
+        internal const int QuadFlagNoAo = (int)QuadFlags.NoAo;
+
         #endregion
 
         public static readonly int TexturesNameID = Shader.PropertyToID("_Textures");

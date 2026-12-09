@@ -1,0 +1,19 @@
+{
+  "comment": "Two blades from the back wall, one tilted up, one down (coral wall fans).",
+  "elements": [
+    {
+      "from": [0, 8, 1], "to": [16, 8, 17.236],
+      "rotation": {"origin": [8, 8, 1], "axis": "x", "angle": -22.5},
+      "faces": {
+        "up": {"uv": [0, 0, 16, 16]}
+      }
+    },
+    {
+      "from": [0, 8, 1], "to": [16, 8, 8.11607],
+      "rotation": {"origin": [8, 8, 1], "axis": "x", "angle": 10.36246},
+      "faces": {
+        "up": {"uv": [0, 0, 16, 16]}
+      }
+    }
+  ]
+}

@@ -122,7 +122,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Resolve_GivesTheVariantForTheClick(){
             VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
-            VoxelShape cube = Resources.Load<VoxelShape>("VoxelDataPackages/Standard/Shapes/Cube/Cube");
+            TextAsset cube = Resources.Load<TextAsset>("VoxelDataPackages/Standard/Models/Cube");
             Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(1, 2, 3, 255));
             Voxel stone = _fixtures.CreateVoxel("Stone", package, cube, tex);
             Voxel log = _fixtures.CreateVoxel("Log", package, cube, tex);

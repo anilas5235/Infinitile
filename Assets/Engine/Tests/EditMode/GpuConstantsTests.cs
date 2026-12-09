@@ -34,7 +34,11 @@ namespace Engine.Tests.EditMode{
             ["BUILD_POINTS_THREADS"] = BuildPointsThreads,
             ["COPY_INTERVALS_THREADS"] = CopyIntervalsThreads,
             ["COPY_POINTS_THREADS"] = CopyPointsThreads,
-            ["CULL_THREADS"] = CullThreads
+            ["CULL_THREADS"] = CullThreads,
+            ["RANDOM_ROTATION_BIT"] = RandomRotationBit,
+            ["QUAD_GLOW_MASK"] = QuadGlowMask,
+            ["QUAD_EMISSION_SHIFT"] = QuadEmissionShift,
+            ["QUAD_FLAG_NO_AO"] = QuadFlagNoAo
         };
 
         private static Dictionary<string, int> ParseDefines(){

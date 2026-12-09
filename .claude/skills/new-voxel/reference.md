@@ -8,14 +8,15 @@ The YAML stores the enums as numbers.
 
 | Field | Values | Notes |
 |---|---|---|
-| `textureMode` | 0 AllSame (`all`), 1 TopBottomSides (`top`, `bottom`, `side`), 2 SixSidesUnique, 3 AllUnique | rocks 0; logs, sandstone-like and fossil-on-side blocks 1 |
+| `textureMode` | 0 AllSame (`all`), 1 TopBottomSides (`top`, `bottom`, `side`), 2 SixSidesUnique | rocks 0; logs, sandstone-like and fossil-on-side blocks 1. A model face with `"texture": "#slot"` takes that slot instead |
 | `meshLayer` | 0 Solid, 1 Transparent, 2 Foliage | leaves are Transparent with `alphaCutout: 1`; plants are Foliage |
 | `category` | 1 Terrain, 2 Stone, 3 Wood, 4 Plants, 5 Liquids, 6 Light, 7 Building (0 None fails a test) | rocks, ores, fossils, petrified wood: 2; clays/soils: 1 |
 | `facing` | 0 None, 1 Axis (log-like), 2 Horizontal, 3 Full | the asset is authored axis Y, front +Z |
 | `topBottom` | 0 / 1 | adds an upper (upside-down) orientation like a slab. **Not** a top/bottom texture flag; textures follow `textureMode` |
 | `collision` | 1 | 0 for walk-through blocks (every Foliage voxel) |
 | `alwaysRenderAllFaces` | 0 | 1 only for a few special shapes (MushroomBrown) |
-| `shape` | Cube: `{fileID: 11400000, guid: 4f233acb5e735874f81d54b07e03336a, type: 2}` | data-only shapes in `Standard/Shapes/` |
+| `model` | Cube: `{fileID: 4900000, guid: 4f233acb5e735874f81d54b07e03336a, type: 3}` | JSON voxel models in `Standard/Models/` (Cube, Half, Layer, Torch, Flat, Cross, CrossTall, Fan, WallFan); format in `Assets/Engine/Docs/MeshAndRenderPipeline.md`, "Voxel Models" |
+| `textureSlots` | `[]`, or `- name: tip` / `texture: {fileID: 2800000, guid: …, type: 3}` | extra named textures for model faces (`"#tip"`) |
 | `all` / `top` / `bottom` / `side` … | `{fileID: 2800000, guid: <tile .png.meta guid>, type: 3}`, unused `{fileID: 0}` | |
 | `lightEmission`, `glow`, `lightAttenuation` | emitters (torch 14,10,5; lava 15,9,3), opaque = 15 | category Light for blocks made to give light |
 | `biomeTint`, `biomeTintMask` | grass/plant tint (DEC-122) | tiles from `Docs/Tools/make_tint_tiles.py` |

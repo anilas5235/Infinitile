@@ -66,14 +66,14 @@ Important entry points:
   `PostProcessManager`, `VoxelPostProcessHandler`)
 
 ### `VoxelConfig`
-Voxel definition assets, registries, shapes, and editor tooling for authoring voxel content.
+Voxel definition assets, registries, voxel models, and editor tooling for authoring voxel content.
 
 Important entry points:
 - `DataImporter`
 - `VoxelRegistry`
 - `Voxel`
-- `VoxelShape`
-- `QuadDefinition`
+- `VoxelModel` (JSON box models in `Resources/VoxelDataPackages/<package>/Models`, baked into `QuadDef`s)
+- `QuadRegistry`
 
 ### `Data`
 Chunk data containers shared by the jobs: `Chunk`, `ChunkVoxelData`, `ChunkLightData` (interval lists), the
@@ -253,8 +253,7 @@ If you are changing behavior, these are the places to inspect first:
 
 - Voxel authoring / content setup:
   - `Voxel`
-  - `VoxelShape`
-  - `QuadDefinition`
+  - `VoxelModel`
   - `VoxelRegistry`
 
 ## Agent working rules

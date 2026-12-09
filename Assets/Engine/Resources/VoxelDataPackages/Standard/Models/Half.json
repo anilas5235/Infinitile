@@ -1,0 +1,16 @@
+{
+  "comment": "The lower half of a block (slabs): the top stays open, so it is always drawn.",
+  "elements": [
+    {
+      "from": [0, 0, 0], "to": [16, 8, 16],
+      "faces": {
+        "up": {"uv": [16, 0, 0, 16], "rotation": 90},
+        "down": {"cullface": "down"},
+        "south": {"cullface": "south"},
+        "north": {"cullface": "north"},
+        "west": {"cullface": "west"},
+        "east": {"cullface": "east"}
+      }
+    }
+  ]
+}
