@@ -1,5 +1,6 @@
 using System;
 using Engine.Scripts.Data;
+using Engine.Scripts.Settings;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
@@ -14,7 +15,9 @@ namespace Engine.Scripts.Render.Post{
     /// <summary>
     ///     Applies voxel-specific post-processing effects based on the voxel the target camera is currently inside:
     ///     the underwater fog of a liquid (no colour grading). A biome-tinted liquid takes the fog colour of the
-    ///     biomes around the camera, as its surface takes their water colour.
+    ///     biomes around the camera, as its surface takes their water colour. Inside a liquid it also sets the
+    ///     globals of the view of its surface from below (Snell's window, the mirror, the window's glow) and lets the
+    ///     eyes get used to the liquid after diving in.
     /// </summary>
     public class VoxelPostProcessHandler : MonoBehaviour{
         /// <summary>
@@ -46,18 +49,45 @@ namespace Engine.Scripts.Render.Post{
 
         private static readonly int LiquidViewId = Shader.PropertyToID("_VoxelLiquidView");
         private static readonly int LiquidFogColorId = Shader.PropertyToID("_VoxelLiquidFogColor");
+        private static readonly int LiquidWindowId = Shader.PropertyToID("_VoxelLiquidWindow");
 
-        /// <summary>The surface seen from inside a liquid: Snell's window and the mirror around it.</summary>
-        public static bool SurfaceLook;
+        /// <summary>
+        ///     Cosine of the half-angle of Snell's window seen from inside water against its surface's normal: sin θ =
+        ///     1 / 1.333, θ = 48.6°.
+        /// </summary>
+        internal const float SnellWindowCos = 0.661f;
 
-        /// <summary>Cosine of Snell's window's half-angle (water 0.661, 48.6°); above 1 = no window, all mirror.</summary>
-        public static float WindowCos = 0.661f;
+        /// <summary>Half-width of the window's edge in cosine near the surface, and once it has faded into a glow.</summary>
+        internal const float WindowEdgeSharp = 0.02f, WindowEdgeFaded = 0.12f;
 
-        /// <summary>Half-width of the window's edge, in cosine.</summary>
-        public static float WindowEdge = 0.02f;
+        private static bool _surfaceMirror = true;
+        private static float _mirrorBrightness = 0.75f;
+        private static float _windowFadeDepth = 16f;
+        private static float _windowGlow = 1.6f;
+        private static float _adjustSeconds;
+        private static float _adjustDensity = 1f;
 
-        /// <summary>Brightness of the mirror against the fog colour.</summary>
-        public static float MirrorBrightness = 1f;
+        /// <summary>How used to the liquid the eyes are, 0 (just dived in) to 1.</summary>
+        private float _adjust = 1f;
+
+        /// <summary>The liquid's own fog density, before the eyes' adjustment.</summary>
+        private float _baseDensity;
+
+        /// <summary>
+        ///     Takes the under-water settings, every frame (VoxelWorldRenderer, like the caustics): the surface look,
+        ///     the window's fade, the extras of the fog pass and the eyes' adjustment.
+        /// </summary>
+        public static void ApplySettings(RendererSettings settings){
+            _surfaceMirror = settings.underwaterSurfaceMirror;
+            _mirrorBrightness = settings.underwaterMirrorBrightness;
+            _windowFadeDepth = settings.underwaterWindowFadeDepth;
+            _windowGlow = settings.underwaterWindowGlow;
+            _adjustSeconds = settings.underwaterAdjustSeconds;
+            _adjustDensity = settings.underwaterAdjustDensity;
+            UnderwaterFogFeature.Shafts = settings.underwaterShafts;
+            UnderwaterFogFeature.Vignette = settings.underwaterVignette;
+            UnderwaterFogFeature.Wobble = settings.underwaterWobble;
+        }
 
         private void FixedUpdate(){
             if (!target){
@@ -89,24 +119,52 @@ namespace Engine.Scripts.Render.Post{
                 UnderwaterFogFeature.CameraSkyLight =
                     VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light) ? VoxelLight.GetSky(light) / 15f : 0f;
             }
-
-            UpdateLiquidView(position.y);
         }
 
-        /// <summary>
-        ///     The globals the liquid surface and the clouds read for the view from inside a liquid: on only while the
-        ///     camera is in a liquid with fog.
-        /// </summary>
-        private static void UpdateLiquidView(float cameraY){
-            if (!UnderwaterFogFeature.Enabled || !SurfaceLook){
+        private void Update(){
+            if (!target) return;
+
+            // The eyes get used to the liquid while in it and lose it again at the same pace out of it
+            float step = _adjustSeconds > 0f ? Time.deltaTime / _adjustSeconds : 1f;
+            _adjust = Mathf.Clamp01(_adjust + (UnderwaterFogFeature.Enabled ? step : -step));
+            if (!UnderwaterFogFeature.Enabled){
                 Shader.SetGlobalVector(LiquidViewId, Vector4.zero);
+                Shader.SetGlobalVector(LiquidWindowId, Vector4.zero);
                 return;
             }
 
-            float darken = Mathf.Exp(-UnderwaterFogFeature.DepthDarkening *
-                                     Mathf.Max(UnderwaterFogFeature.SurfaceHeight - cameraY, 0f));
-            Shader.SetGlobalVector(LiquidViewId, new Vector4(1f, WindowCos, WindowEdge, MirrorBrightness * darken));
-            Shader.SetGlobalColor(LiquidFogColorId, UnderwaterFogFeature.FogColor); // made linear like the fog material's colour
+            UnderwaterFogFeature.FogDensity = _baseDensity * AdjustedDensityFactor(_adjust, _adjustDensity);
+            float depth = Mathf.Max(UnderwaterFogFeature.SurfaceHeight - target.transform.position.y, 0f);
+            Shader.SetGlobalVector(LiquidViewId, _surfaceMirror
+                ? LiquidView(depth, UnderwaterFogFeature.DepthDarkening, _mirrorBrightness, _windowFadeDepth)
+                : Vector4.zero);
+            Shader.SetGlobalVector(LiquidWindowId,
+                _surfaceMirror ? new Vector4(WindowFade(depth, _windowFadeDepth), _windowGlow) : Vector4.zero);
+            Color fog = UnderwaterFogFeature.FogColor.linear;
+            fog.a = UnderwaterFogFeature.SelfIllumination;
+            Shader.SetGlobalVector(LiquidFogColorId, fog);
+        }
+
+        /// <summary>
+        ///     How many times as dense the fog is at <paramref name="adjust" /> (0 = just dived in, 1 = used to it):
+        ///     <paramref name="startDensity" /> at first, easing to 1.
+        /// </summary>
+        internal static float AdjustedDensityFactor(float adjust, float startDensity){
+            return Mathf.Lerp(startDensity, 1f, Mathf.SmoothStep(0f, 1f, adjust));
+        }
+
+        /// <summary>How far the window has faded into its glow at <paramref name="depth" /> blocks below the surface, 0 to 1.</summary>
+        internal static float WindowFade(float depth, float fadeDepth){
+            return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(depth / Mathf.Max(fadeDepth, 1e-3f)));
+        }
+
+        /// <summary>
+        ///     The <c>_VoxelLiquidView</c> global for a camera <paramref name="depth" /> blocks below the surface: on,
+        ///     the window's cosine, its edge (softer as it fades) and the mirror's brightness darkened like the fog.
+        /// </summary>
+        internal static Vector4 LiquidView(float depth, float depthDarkening, float mirrorBrightness, float fadeDepth){
+            float edge = Mathf.Lerp(WindowEdgeSharp, WindowEdgeFaded, WindowFade(depth, fadeDepth));
+            return new Vector4(1f, SnellWindowCos, edge, mirrorBrightness * Mathf.Exp(-depthDarkening * depth));
         }
 
         /// <summary>
@@ -199,7 +257,9 @@ namespace Engine.Scripts.Render.Post{
             // The fog state is static and would outlive Play mode.
             UnderwaterFogFeature.Enabled = false;
             Shader.SetGlobalVector(LiquidViewId, Vector4.zero);
+            Shader.SetGlobalVector(LiquidWindowId, Vector4.zero);
             currentVoxelId = 0;
+            _adjust = 1f;
             _biomeFog = false;
         }
 
@@ -223,7 +283,11 @@ namespace Engine.Scripts.Render.Post{
             _biomeFog = info.postProcess.enableFog && info.liquidSurface is{ biomeTint: true } &&
                         info.category == VoxelCategory.Liquids;
             _fogColumn = new Vector2Int(int.MinValue, int.MinValue); // the biome colour is looked up afresh
-            UnderwaterFogFeature.FogDensity = info.postProcess.fogDensity;
+            _baseDensity = info.postProcess.fogDensity;
+            UnderwaterFogFeature.FogDensity = _baseDensity * AdjustedDensityFactor(_adjust, _adjustDensity);
+            Vector3 absorption = info.postProcess.absorption;
+            UnderwaterFogFeature.Absorption = new Vector4(absorption.x, absorption.y, absorption.z,
+                absorption == Vector3.zero ? 0f : 1f);
             UnderwaterFogFeature.DepthDarkening = info.postProcess.depthDarkening;
             UnderwaterFogFeature.SceneTint = info.postProcess.sceneTint;
             Vector3Int emission = info.lightEmission;

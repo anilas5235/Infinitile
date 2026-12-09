@@ -125,6 +125,43 @@ namespace Engine.Scripts.Settings{
         [Range(0, 64)] public int causticsTexelsPerBlock;
 
         /// <summary>
+        ///     The view from inside a liquid (VoxelPostProcessHandler, UnderwaterFogFeature): the surface seen from below
+        ///     shows the sky only through Snell's window and mirrors the deep liquid around it, and the window fades into
+        ///     a glow with depth. Read every frame, so it can be tuned in Play mode. The fog itself is the liquid's
+        ///     (Voxel.postProcess).
+        /// </summary>
+        [Header("Under water")]
+        public bool underwaterSurfaceMirror = true;
+
+        /// <summary>Brightness of the mirror around the window against the fog colour.</summary>
+        [Range(0f, 2f)] public float underwaterMirrorBrightness = 0.75f;
+
+        /// <summary>Depth in blocks at which the window has faded fully into its glow (it starts fading at once).</summary>
+        [Range(1f, 64f)] public float underwaterWindowFadeDepth = 16f;
+
+        /// <summary>Brightness of the window's glow against the fog colour.</summary>
+        [Range(0f, 3f)] public float underwaterWindowGlow = 1.6f;
+
+        /// <summary>Strength of the light shafts from the surface (0 = off, the fog pass skips them).</summary>
+        [Range(0f, 3f)] public float underwaterShafts = 1f;
+
+        /// <summary>Darkening of the screen's corners under water (0 = off).</summary>
+        [Range(0f, 1f)] public float underwaterVignette = 0.35f;
+
+        /// <summary>Sway of the picture under water, in screen uv (0 = off).</summary>
+        [Range(0f, 0.01f)] public float underwaterWobble = 0.0015f;
+
+        /// <summary>
+        ///     Seconds the eyes take to get used to the liquid after diving in: the fog starts
+        ///     <see cref="underwaterAdjustDensity" /> times as dense and thins to the liquid's own; out of the liquid it
+        ///     comes back at the same pace, so a short breath at the surface keeps most of it. 0 = off.
+        /// </summary>
+        [Range(0f, 30f)] public float underwaterAdjustSeconds = 5f;
+
+        /// <summary>How many times as dense the fog is right after diving in.</summary>
+        [Range(1f, 5f)] public float underwaterAdjustDensity = 2.5f;
+
+        /// <summary>
         ///     How the voxel shaders look up the voxel textures and the tint masks (VoxelRegistry.SetTextureFilter),
         ///     applied when the world loads. Sharp texels keep the crisp Kenney texels but blend their edges over one
         ///     screen pixel, and trilinear plus anisotropic filtering stops the shimmer on ground seen at a grazing

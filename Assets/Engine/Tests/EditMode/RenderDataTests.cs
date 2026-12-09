@@ -122,6 +122,8 @@ namespace Engine.Tests.EditMode{
         [TestCase("Custom/VoxelShader")]
         [TestCase("Custom/CutoutVoxel")]
         [TestCase("Custom/TransparentVoxel")]
+        [TestCase("Engine/VoxelClouds")]
+        [TestCase("Hidden/Engine/UnderwaterFog")]
         public void VoxelShader_CompilesWithoutErrors(string name){
             // The shaders share VoxelShaderCommon.hlsl (light, face shade); a broken include draws nothing, or pink,
             // without failing any other test

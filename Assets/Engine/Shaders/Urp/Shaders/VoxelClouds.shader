@@ -159,8 +159,8 @@ Shader "Engine/VoxelClouds"
                 if (axis < 0) shade = origin.y < y0 + 0.5f * _Thickness ? _FaceShade.y : _FaceShade.x;
                 else shade = axis == 0 ? _FaceShade.z : _FaceShade.w;
                 const float fade = 1.0f - smoothstep(_FadeStart, _FadeEnd, t * h);
-                // --- under water the clouds show only through Snell's window; the mirror around it hides them ---
-                const float window = 1.0f - liquid_mirror_amount(dir.y);
+                // --- under water the clouds show only through Snell's window, until it fades with depth ---
+                const float window = liquid_window_clear(dir.y);
                 const float alpha = _Alpha * fade * visible * window;
                 if (alpha <= 0.0f) discard;
                 return half4(_VoxelCloudColor.rgb * shade, alpha);
