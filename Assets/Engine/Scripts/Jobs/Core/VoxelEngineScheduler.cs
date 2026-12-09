@@ -107,7 +107,7 @@ namespace Engine.Scripts.Jobs.Core{
         ///     when the world is built; under a frame cap it follows the cap that is in force in the frame
         ///     (<see cref="FrameCap" />): it grows under a cap slower than 120 frames per second and shrinks under a
         ///     faster one. The focus update is
-        ///     part of it since §16.16: the world asks for one from a check every 0.5 s, when the focus moved to
+        ///     part of it since Engine spec §16.16: the world asks for one from a check every 0.5 s, when the focus moved to
         ///     another partition or its forward vector (quantised to 45°) changed, and its parts run first in the
         ///     next ticks, one item each (see <see cref="RequestFocusUpdate" />).
         /// </summary>
@@ -166,8 +166,8 @@ namespace Engine.Scripts.Jobs.Core{
         private int _focusPart = FocusParts;
 
         /// <summary>
-        ///     For measurements (§16.16): when true, <see cref="RequestFocusUpdate" /> runs the whole focus update at
-        ///     once, outside the budget, as before §16.16.
+        ///     For measurements (Engine spec §16.16): when true, <see cref="RequestFocusUpdate" /> runs the whole focus update at
+        ///     once, outside the budget, as before Engine spec §16.16.
         /// </summary>
         internal bool FocusInOneItem;
 

@@ -70,10 +70,10 @@ flight. The scheduler gives one stage per frame a turn on the main thread, so a 
   last and takes the first stage that has work. With every stage busy each gets every fourth frame; a stage that
   is alone gets every frame.
 - **Queues stay inside their windows.** The focus update removes the queued entries that left the stage's window
-  before it re-sorts the rest, so no queue holds more than its window (mesh: the draw window, 5000 partitions at
-  draw distance 12). A check every 0.5 s requests it when it finds the focus in another partition or facing
-  another direction (the forward vector quantised to 45°). The update is seven items of the frame's budget (spec
-  §16.16, DEC-116): prune and re-sort the data, light, mesh and collider queues, the chunk store's eviction queue,
+  before it re-sorts the rest, so no queue holds more than its window (mesh: the draw window, 25 × 25 chunks of 16
+  partitions = 10 000 partitions at draw distance 12). A check every 0.5 s requests it when it finds the focus in
+  another partition or facing another direction (the forward vector quantised to 45°). The update is seven items of the frame's budget (Engine
+  spec §16.16, DEC-116): prune and re-sort the data, light, mesh and collider queues, the chunk store's eviction queue,
   the pool's chunk queue and its partition queue. The largest part of a sprint flight at draw 12 took 1.0–1.9 ms.
   The parts run at the start of the scheduler's frame, before any stage turn; while parts are left,
   no stage works, so no stage dispatches from a queue that still has the old order. A new request starts the
@@ -88,7 +88,7 @@ flight. The scheduler gives one stage per frame a turn on the main thread, so a 
   `BuildSlotsAt` scale the two asset values with the side of the draw window, up to 32 and 16; they are read once,
   when the world is built or its draw distance changes (`MeshAndRenderPipeline.md`, version 1.9). The data, light and collider batch sizes are
   read once as well, with at least 1. `colliderBatchSize` is 8 in the class and in the shipped
-  `VoxelEngineSettings.asset` (spec §16.19, DEC-117).
+  `VoxelEngineSettings.asset` (Engine spec §16.19, DEC-117).
 - **A partition without a voxel is not meshed.** `ChunkVoxelData.OccupiedPartitions` has one bit per partition of
   the chunk, set when generation or `SetVoxel` puts a voxel that is not air into it, and never cleared. The mesh
   stage takes a partition whose bit is clear from the queue and makes it active at once, with an empty mesh
@@ -128,7 +128,7 @@ and at most a share of a fast capped frame (`SchedulerSettings.fastCapBudgetShar
   mesh batch to Unity and the wait for the readers of a data eviction (its wait for the light job applies the rest
   of that job's batch). Until 2026-11-18 adding a whole data batch with its evictions was one item of 6 to 9 ms,
   the mesh collect waited for a running bake inside its first item and a light batch was applied in one item
-  (spec §16.15). `ChunkScheduler.BatchAddInOneItem`, `CMeshBuildScheduler.WaitForBake` and
+  (Engine spec §16.15). `ChunkScheduler.BatchAddInOneItem`, `CMeshBuildScheduler.WaitForBake` and
   `LightScheduler.ApplyInOneItem` still switch those collects on, for measurements only.
 - **The world can change between the frames of a cut turn** (focus update, an edit, an unload). A cut mesh
   dispatch checks the draw window again for its partitions without a voxel and drops the partitions that lost a
@@ -144,7 +144,7 @@ and at most a share of a fast capped frame (`SchedulerSettings.fastCapBudgetShar
   running batch without the budget, a collect the budget cut included. Partitions a cut mesh dispatch still holds
   are dropped together with the old handlers.
 - **Not part of the budget:** the renderer's GPU builds, which have their own slot count. The focus update is part
-  of it since spec §16.16 (see above).
+  of it since Engine spec §16.16 (see above).
 - **A capped frame gives part of its spare time to the budget.** The budget is per frame, and a frame at 120
   frames per second is 8.33 ms; a frame cap with a longer period leaves that much more time in every frame. The
   budget of a capped frame is `mainThreadBudgetMs + cappedFrameSpareShare × (period − 8.33 ms)` (shipped share
@@ -162,8 +162,8 @@ and at most a share of a fast capped frame (`SchedulerSettings.fastCapBudgetShar
   slower cap. With the two shares, the menu's frame rates give 6.17 ms (60), 3.39 ms (90), 2 ms (120), 1 ms (300)
   and 2 ms uncapped. 0 turns the ceiling off; it is read once when the world is built, like the other share.
 
-The measured effect of the budget and of the share, and the frame-time goal, are recorded in the spec
-(`Docs/WorldGenSpec.html`, §E1.1).
+The measured effect of the budget and of the share, and the frame-time goal, are recorded in the Engine
+spec (`Docs/EngineSpec.html`, §E1.1).
 
 ### Tests
 
@@ -213,7 +213,8 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
   counts (`MeshJobStateHandler.Dequeued`, with `TrackRequeues` for the entries a scan queues again);
   `FrameAttribution` splits each frame's time by marker; `FrameHierarchy` records the profiler hierarchy of the
   longest frames. A flight takes the focus out of the player and switches the player off, then flies the focus at
-  y 200 with a pitch of 20° (`GoalRunRig.FlightBody`).
+  y 245 with a pitch of 20° (`GoalRunRig.FlightHeight`, `FlightPitch`; y 200 until the v2 terrain, whose
+  density ranges reach y 216 on the path, WorldGen v2 spec [§2.4](../../../Docs/WorldGenV2/design.html#s2-4)).
 - **`PipelineMeasurementTests`** (PlayMode, explicit) prints the timings. It switches the game view's Gizmos off
   for the run (the pool's `SetActive` calls make the Editor rebuild the gizmo list) and needs a focused Editor;
   an unfocused Editor reads slow.
