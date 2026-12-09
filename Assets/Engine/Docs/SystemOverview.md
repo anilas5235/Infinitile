@@ -17,7 +17,7 @@ data flows:
 
 The design and requirements live in the specs under `Docs/`: the WorldGen v2 spec in
 [`Docs/WorldGenV2/`](../../../Docs/WorldGenV2/index.html) for the generator, `Docs/GameSpec.html` for the game,
-`Docs/WorldGenSpec.html` for the engine requirements PERF/CUL/LGT/ROT (moving to `Docs/EngineSpec.html`). The owner
+[`Docs/EngineSpec.html`](../../../Docs/EngineSpec.html) for the engine rules and requirements R1–R8, PERF/CUL/LGT/ROT. The owner
 decisions (DEC-xxx) are in [`Docs/Decisions.html`](../../../Docs/Decisions.html). The process recipes (tests, Editor, timing runs, PRs, voxels, templates) are the project skills in `.claude/skills/`.
 
 ## High-level architecture
