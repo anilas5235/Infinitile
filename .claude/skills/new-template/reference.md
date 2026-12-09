@@ -16,7 +16,7 @@ test, writes), `Flora/FloraConfigBuilder.cs` (rules → config) and `Commands/Te
 | `anchor` | [x, z] | the grid column over the anchor column; must lie in the grid |
 | `ground` | int, default 0 | the grid layer at world y 0 (the first voxel above the anchor's top block); lower layers are sunk. Every shipped template: 0 |
 | `band` | [from, to], optional | trunk layers, in y above the ground layer, inclusive, that repeat upwards (growth) or drop from the top (shrink). Shipped trees: `[1, 1]` |
-| `trunk` | [[x, z], …] | columns relative to the anchor whose ground-layer solid voxel reaches down up to 3 voxels over air or water. Lying logs: `[]` |
+| `trunk` | [[x, z], …] | columns relative to the anchor whose ground-layer solid voxel reaches down up to 3 voxels over air or water. Most lying logs: `[]` (`FallenLog_MossyA` has one) |
 | `palette` | ["std:Name", "std:Name#suffix", …] | full voxel names (package prefix `std`), at most 62; an unknown name is an error |
 | `layers` | `layers[y][z]` = string of `size.x` chars | y bottom first; `.` air, `0-9a-zA-Z` = palette index 0…61 |
 
@@ -122,7 +122,7 @@ A new kind folder also needs a folder meta (`<Kind>.meta` next to the folder: `f
 | `template garden <prefix> x y z` | every template of the prefix along +x, 20 apart, each on a cleared 17 × 17 platform of the voxel under x y z |
 | `template save <name> x y z [o] [height 32] [depth 4]` | Editor only: the box ± 8 around the anchor back to a file, orientation undone, band kept |
 
-All three can be undone. `help template` lists the forms. The S3b PR adds an optional `water` word to `garden`
+`place` and `garden` can be undone; `save` cannot. `help template` lists the forms. The S3b PR adds an optional `water` word to `garden`
 (an underwater garden) and the in-water form for water plants in `place` (not on master on 2026-12-09).
 
 ## PR body template

@@ -107,9 +107,10 @@ in [reference.md](reference.md). In short:
   `v6b-t2-templates/round3/review-tools/`, with one script per kind: `broad.py`, `twin.py`, `willow.py` …). Draw
   straight branches only (elbows left end grain), end every branch in a leaf blob.
 - **In game:** `template place <name> x y z [orientation]`, edit by hand, then `template save <name> x y z
-  [orientation] [height 32] [depth 4]` (Editor only). Save undoes the orientation, keeps everything above the base
-  layer except air, water and snow layers, below it only what differs from the platform, makes base-layer logs the
-  trunk, keeps an existing band, and writes `Templates/<prefix before _>/<name>.json`. Undo works on all three.
+  [orientation] [height 32] [depth 4]` (Editor only). Save undoes the orientation, keeps everything from the base
+  layer up except air, water and snow layers, below it only what differs from the platform, makes base-layer logs the
+  trunk, keeps an existing band, and writes `Templates/<prefix before _>/<name>.json`. `place` and `garden` can be undone; `save` cannot (it
+  overwrites the file, so commit or copy the old one first).
 - Name hand-made templates `<Kind>_<Word><Letter>` (`FlatA`, `SaguaroB`); a redrawn one gets the next letter.
 
 ## 4. Orientations and limits
@@ -203,8 +204,8 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
    are right before Unity sees the files. Keep the review names. Delete what was dropped, metas too.
 2. **Set values** (the shipped table is in reference.md): weights from the review (common 1.0, rare 0.35, the
    fancy oaks 0.7); leaf noise from AD-106's start values (hole 0.2, bump 0.1, hang 0.05) down to 0.1/0.05/0 for
-   spruce, 0 for anything without leaves; `band` −1…1 or −1…2 for trees whose template marks a band (all shipped
-   ones mark layer 1, `[1, 1]`), 0…0 otherwise; `ground` `"level"` for lying shapes (FallenLog); `sink` [1, 1] for
+   spruce, 0 for anything without leaves; `band` −1…1, −1…2 or 0…1 (Acacia, Willow) for trees whose template marks a
+   band (all shipped ones mark layer 1, `[1, 1]`), 0…0 otherwise; `ground` `"level"` for lying shapes (FallenLog); `sink` [1, 1] for
    boulders; `spacing` 1…4 (≤ 5).
 3. **Flora rules** in the biome assets `Standard/Bioms/<Biome>.asset` (the folder is spelled "Bioms"): set
    `TemplateSet` to the set file (`{fileID: 4900000, guid: <set meta guid>, type: 3}`) and `TemplateSwaps` From/To
@@ -243,7 +244,7 @@ template JSON; run the PR tier unless the owner or coordinator says otherwise.
 | `PlantTemplateTests.PackageTemplateSets_Validate` | every set file loads and passes the validator | a limit, an unknown voxel, a bad suffix, a missing template file |
 | `PlantTemplateTests.PackageTemplateNames_AreUnique` | one file per name per package | a copy left in `_Candidates`, two kinds using one name |
 | `PlantTemplateTests.PackageTemplates_LogEndsDoNotFaceAir` | end grain in every template with leaves | a lying log end or a high upright log top faces air |
-| `DensityTemplateFloraTests` (runs twice: shipped sets, and a test set on every tree rule) | ring decisions equal the owning chunk's, only flora and template voxels written, determinism | a stamp change, a set that differs per chunk |
+| `DensityTemplateFloraTests` (runs twice: shipped sets, and a test set on every tree and structure rule) | ring decisions equal the owning chunk's, only flora and template voxels written, determinism | a stamp change, a set that differs per chunk |
 | `DataImporterTests.ShippedWorldGenSettings_FloraTablesResolveThroughTheRegistry` | ≥ 11 sets, reach + spacing = padding ≤ ring, every palette id resolves | an unknown voxel in a wired set, fewer sets |
 | `DataImporterTests.ShippedWorldGenSettings_TreesStopAtTheTreeLineAndNeedSoil` | tree rules carry both flags; **counts tree rules (25)** | you add or split a tree rule: update the count and its comment |
 | `DataImporterTests.ShippedWorldGenSettings_TaigaTreesAreSpruces`, `…_FallenLogsAreOfTheBiomesTrees` | the species per biome | a new species in the Taiga, a log of a wood the biome lacks |

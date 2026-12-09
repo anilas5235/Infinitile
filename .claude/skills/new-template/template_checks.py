@@ -7,7 +7,7 @@ Usage: python .claude/skills/new-template/template_checks.py <dir> [<dir> ...] [
   --edges  voxels joined only at an edge count as joined (Minecraft's coral trees); default: faces only.
   --strict exit 1 on any limit error, floating voxel or copy pair (for a script); default: report only.
 
-Per template: size, extent from the anchor column (at most 8), height (at most 40, without the set's band growth),
+Per template: size as x × z × height, extent from the anchor column (at most 8), height (at most 40, without the set's band growth),
 floating voxels (not joined to the ground layer), and how many distinct looks its 8 orientations give
 (3D and side silhouette, Jaccard distance; 1 look = it reads the same turned or mirrored).
 Per kind folder: pairs whose best side-silhouette distance over the 8 orientations is under 0.2 ("reads as a copy").
@@ -109,6 +109,10 @@ for folder in folders:
         continue
     print(f'== {os.path.basename(os.path.normpath(folder))} ({len(templates)} templates)')
     for name, size, cells in templates:
+        if not cells:
+            problems += 1
+            print(f'  {name:24s} EMPTY: no voxels')
+            continue
         extent = max(max(abs(x), abs(z)) for x, y, z in cells)
         flags = []
         if extent > MAX_EXTENT:
