@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
-    ///     The focus update under the frame's budget (§16.16): the world asks for it, and its parts run first in the
+    ///     The focus update under the frame's budget (Engine spec §16.16): the world asks for it, and its parts run first in the
     ///     next ticks, one item of the budget each, before any stage has its turn. The tests stop the world's own
     ///     ticks and drive the scheduler with a budget whose clock moves 1 ms on every reading: under a budget of
     ///     3 ms a frame runs three items.

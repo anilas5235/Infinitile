@@ -377,7 +377,7 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>
         ///     The order of <see cref="FocusUpdateSpread_IsCompared" /> per frame cap: true is the focus update as
-        ///     before §16.16 (all parts at once, outside the budget, from the focus check), false its parts as items
+        ///     before Engine spec §16.16 (all parts at once, outside the budget, from the focus check), false its parts as items
         ///     of the budget at the start of the tick; A B B A.
         /// </summary>
         private static readonly bool[] FocusOrder ={ true, false, false, true };
@@ -386,7 +386,7 @@ namespace Engine.Tests.PlayMode{
         [Order(13)]
         [Timeout(3600000)]
         public IEnumerator FocusUpdateSpread_IsCompared(){
-            // §16.16: the capped (60 frames) and the uncapped sprint flight through a world that is still being
+            // Engine spec §16.16: the capped (60 frames) and the uncapped sprint flight through a world that is still being
             // built, at the shipped draw distance, with the attribution: the focus update in one piece outside the
             // budget, and in parts inside it. The switch is set on the fresh world before the probe starts.
             yield return PlayModeFixtures.LoadGameScene(drawDistance: PlayModeFixtures.ShippedDrawDistance);
@@ -404,7 +404,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
-        ///     Main-thread budgets of <see cref="BudgetValues_AreCompared" /> in the order of the runs (§16.17): every
+        ///     Main-thread budgets of <see cref="BudgetValues_AreCompared" /> in the order of the runs (Engine spec §16.17): every
         ///     value twice, in the order A B C C B A.
         /// </summary>
         private static readonly float[] RecheckBudgets ={ 2f, 3f, 4f, 4f, 3f, 2f };
@@ -413,7 +413,7 @@ namespace Engine.Tests.PlayMode{
         [Order(14)]
         [Timeout(3600000)]
         public IEnumerator BudgetValues_AreCompared(){
-            // §16.17: the uncapped sprint flight through a world that is still being built, at the shipped draw
+            // Engine spec §16.17: the uncapped sprint flight through a world that is still being built, at the shipped draw
             // distance, once per budget, each in a world built again with it
             yield return PlayModeFixtures.LoadGameScene(drawDistance: PlayModeFixtures.ShippedDrawDistance);
             TakeSchedulerSettings();
@@ -429,7 +429,7 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>
         ///     Shares of a capped frame's spare time of <see cref="CapShares_AreCompared" /> in the order of the runs
-        ///     (§16.17): every value twice, A B C C B A, with the shipped budget.
+        ///     (Engine spec §16.17): every value twice, A B C C B A, with the shipped budget.
         /// </summary>
         private static readonly float[] RecheckShares ={ 0.5f, 0f, 1f, 1f, 0f, 0.5f };
 
@@ -437,7 +437,7 @@ namespace Engine.Tests.PlayMode{
         [Order(15)]
         [Timeout(3600000)]
         public IEnumerator CapShares_AreCompared(){
-            // §16.17: the sprint flight under the 60 frames cap, once per share
+            // Engine spec §16.17: the sprint flight under the 60 frames cap, once per share
             yield return PlayModeFixtures.LoadGameScene(drawDistance: PlayModeFixtures.ShippedDrawDistance);
             TakeSchedulerSettings();
             int capped = PipelineThroughputTests.CappedFrameRate;
@@ -452,7 +452,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
-        ///     Collider batch sizes of <see cref="ColliderBatchSizes_AreCompared" /> in the order of the runs (§16.19):
+        ///     Collider batch sizes of <see cref="ColliderBatchSizes_AreCompared" /> in the order of the runs (Engine spec §16.19):
         ///     the class's 4, the asset's 6 and 8, every value twice, A B C C B A.
         /// </summary>
         private static readonly int[] ColliderBatches ={ 4, 6, 8, 8, 6, 4 };
@@ -461,7 +461,7 @@ namespace Engine.Tests.PlayMode{
         [Order(16)]
         [Timeout(3600000)]
         public IEnumerator ColliderBatchSizes_AreCompared(){
-            // §16.19: the uncapped sprint flight once per collider batch size: the bake queue's peak, the
+            // Engine spec §16.19: the uncapped sprint flight once per collider batch size: the bake queue's peak, the
             // collidable share around the focus and the largest item
             yield return PlayModeFixtures.LoadGameScene(drawDistance: PlayModeFixtures.ShippedDrawDistance);
             TakeSchedulerSettings();

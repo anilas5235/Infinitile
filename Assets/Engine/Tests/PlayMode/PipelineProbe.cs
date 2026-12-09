@@ -394,7 +394,7 @@ namespace Engine.Tests.PlayMode{
             PeakPendingBuilds = math.max(PeakPendingBuilds, PipelineStages.PendingBuilds);
             if (_meshJobs.RendererBehind) _framesRendererBehind++;
 
-            // The scheduler's time holds the focus update (§16.16: its parts are items of the budget); with
+            // The scheduler's time holds the focus update (Engine spec §16.16: its parts are items of the budget); with
             // VoxelEngineScheduler.FocusInOneItem it runs outside the budget, and is counted all the same
             long schedulerNs = _focusRecorder.LastValue;
             for (int i = 0; i < StageCount; i++){
