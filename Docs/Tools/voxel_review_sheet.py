@@ -880,7 +880,7 @@ def ocean_ice_family(p):
             ('3x3', [tiled(n, 3, 48) for n in fam], 'each tiled 3x3 at 48 px'),
             ('cubes', [_box().render('cube', tile(n), 112) for n in fam], 'one block each in 3D'),
             ('wall', [wall(g, 32), wall(g, 16), wall(g, 32, .45)],
-             'snow on packed ice, blue ice core,\nIce with packed lumps on the right;\n32 px, 16 px, cave light x0.45'),
+             'snow on packed ice, blue\nice core; Ice to the right\nwith packed lumps; 32 px,\n16 px, cave light x0.45'),
             ('snow', [tiled('kenney_snow', 3, 48), tiled(p.get('snow', 'snow'), 3, 48)], 'Kenney snow (old) | new snow')]
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('Ice family: Ice next to packed ice, blue ice and the new snow', width)
@@ -903,7 +903,7 @@ def ocean_floor(sets):
         glow = {c: PICKLE_LIGHT[int(m[1].split('_')[1][-1])] for c, (_, m) in cells.items()
                 if m and m[1].startswith('sea_pickle')}
         rows.append((tag, [iso_floor(cells, 72), iso_floor(cells, 72, .30, glow, .35), iso_floor(cells, 36)],
-                     'warm floor: pickles 1-4, sponges,\nseagrass | deep/dark: each pickle\nat its own light (1: 6 ... 4: 15,\nteal) | 36 px'))
+                     'warm floor: pickles 1-4,\nsponges, seagrass | dark:\neach pickle at its own\nlight (1: 6 ... 4: 15) | 36 px'))
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('Sea floor mock-up (warm ocean, 3D): sea pickles 1-4, sponges, seagrass, seen through water', width)
     for r in rows: s.row(*r)
