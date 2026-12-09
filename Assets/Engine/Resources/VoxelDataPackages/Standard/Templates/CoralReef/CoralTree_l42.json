@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "CoralTree_l42",
+  "size": [2, 4, 7],
+  "anchor": [1, 3],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:CoralBlockPink",
+  "std:CoralBranchPink",
+  "std:CoralFanPink",
+  "std:CoralWallFanPink",
+  "std:CoralWallFanPink#-z",
+  "std:CoralWallFanPink#-x"],
+  "layers": [
+    [
+      "..",
+      "..",
+      "..",
+      ".0",
+      ".3",
+      "..",
+      ".."
+    ],
+    [
+      "..",
+      "..",
+      ".0",
+      ".2",
+      ".0",
+      "..",
+      ".."
+    ],
+    [
+      ".4",
+      "50",
+      ".1",
+      "..",
+      "..",
+      ".0",
+      ".."
+    ],
+    [
+      "..",
+      "50",
+      "..",
+      "..",
+      "..",
+      ".0",
+      ".3"
+    ]
+  ]
+}

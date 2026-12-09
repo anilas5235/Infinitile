@@ -1,0 +1,87 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "CoralReef",
+  "templates": [
+    {
+      "file": "CoralTree_l42",
+      "weight": 0.698
+    },
+    {
+      "file": "CoralTree_l20",
+      "weight": 0.698
+    },
+    {
+      "file": "CoralTree_l3",
+      "weight": 0.698
+    },
+    {
+      "file": "CoralTree_t173",
+      "weight": 0.698
+    },
+    {
+      "file": "CoralTree_t388",
+      "weight": 0.209
+    },
+    {
+      "file": "CoralClaw_c252",
+      "weight": 0.698
+    },
+    {
+      "file": "CoralClaw_c142",
+      "weight": 0.698
+    },
+    {
+      "file": "CoralClaw_c2",
+      "weight": 0.698
+    },
+    {
+      "file": "CoralClaw_c33",
+      "weight": 0.698
+    },
+    {
+      "file": "CoralClaw_c247",
+      "weight": 0.209
+    },
+    {
+      "file": "CoralMushroom_f0",
+      "weight": 0.87
+    },
+    {
+      "file": "CoralMushroom_f249",
+      "weight": 0.87
+    },
+    {
+      "file": "CoralMushroom_m181",
+      "weight": 0.87
+    },
+    {
+      "file": "CoralMushroom_m140",
+      "weight": 0.87
+    },
+    {
+      "file": "CoralMushroom_f392",
+      "weight": 0.261
+    },
+    {
+      "file": "CoralMushroom_m11",
+      "weight": 0.261
+    }
+  ],
+  "holeChance": 0,
+  "bumpChance": 0,
+  "hangChance": 0,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    0,
+    0
+  ],
+  "ground": "near",
+  "sink": [
+    0,
+    0
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 1
+}
