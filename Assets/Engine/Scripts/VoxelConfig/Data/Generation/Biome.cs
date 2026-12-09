@@ -65,6 +65,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
                  + "read the surface biome, so both stop at the same border.")]
         [SerializeField] public bool NeverSnows;
 
+        [Tooltip("WorldGen v2: the sea ice of this biome forms below its own temperature instead of the surface rules' "
+                 + "iceTemperature (frozen oceans freeze from their band edge). The ice wobble still leaves open leads.")]
+        [SerializeField] public bool OwnSeaIce;
+
+        [Tooltip("WorldGen v2: the sea-ice temperature of this biome when Own Sea Ice is on.")]
+        [Range(-1f, 1f)] [SerializeField] public float SeaIceTemperature = -0.58f;
+
         // --- Classification target ------------------------------------------------------------------------------------
 
         [Range(0f, 1f)] [SerializeField] public float TargetHumidity = 0.5f;
@@ -213,6 +220,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
                 meadowGround = MeadowBlock ? (byte)1 : (byte)0,
                 freezesWater = FreezesWater ? (byte)1 : (byte)0,
                 neverSnows = NeverSnows ? (byte)1 : (byte)0,
+                ownSeaIce = OwnSeaIce ? (byte)1 : (byte)0,
+                seaIceTemperature = SeaIceTemperature,
                 forestFloorDensity = ForestFloorDensity,
                 beachHeight = BeachBlock ? (byte)Mathf.Clamp(BeachHeight, 0, 255) : (byte)0,
                 beachFloraGround = BeachBlock && BeachBlock.meshLayer == Mesh.MeshLayer.Solid ? (byte)1 : (byte)0
@@ -276,6 +285,11 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
 
             /// <summary>WorldGen v2: 1 when the biome never takes snow or ice.</summary>
             public byte neverSnows;
+
+            /// <summary>WorldGen v2: 1 when the sea ice forms below <see cref="seaIceTemperature" /> instead of the rules' limit.</summary>
+            public byte ownSeaIce;
+
+            public float seaIceTemperature;
 
             public float targetHumidity;
             public float targetTemperature;

@@ -149,5 +149,50 @@ namespace Engine.Tests.EditMode{
                 cfg.Dispose();
             }
         }
+
+        /// <summary>
+        ///     The frozen oceans freeze from their band edge: over open water of a Frozen or Deep Frozen Ocean surface the top
+        ///     water voxel is ice exactly where the column's climate says so, and most of it is.
+        /// </summary>
+        [Test]
+        public void FrozenOceans_FreezeFromTheirBandEdge(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            FixtureVoxelIds ids = new();
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            try{
+                cfg.Seed = DensityFixture.Seed;
+                ids = DensityFixture.UseShippedSurface(ref cfg, graph);
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                HashSet<int> frozen = new(){ layout.IdOf("FrozenOcean"), layout.IdOf("DeepFrozenOcean") };
+                int ice = ids.ByName("std:Ice"), surface = cfg.WaterLevel - 1;
+                int open = 0, frozenColumns = 0;
+                List<string> failures = new();
+                for (int cx = -22; cx <= -18; cx += 2)
+                for (int cz = -6; cz <= -2; cz += 2){
+                    int2 chunk = new(cx, cz);
+                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, chunk * Size);
+                    for (int c = 0; c < Size * Size; c++){
+                        if (!frozen.Contains(p.Surface[c]) || p.Heightmap[c] >= surface) continue;
+                        open++;
+                        bool isIce = p.Voxels[c * Height + surface] == ice;
+                        if (isIce) frozenColumns++;
+                        if (isIce != (p.IceCold[c] != 0))
+                            failures.Add($"chunk {chunk}, column {c}: T {p.ColumnTemperature[c]:F3}, ice {isIce}, climate {p.IceCold[c]}");
+                    }
+                }
+
+                TestContext.WriteLine($"frozen-ocean open water: {open} columns, {frozenColumns} frozen");
+                Assert.Greater(open, 200, "the sample holds frozen ocean");
+                Assert.IsEmpty(failures, $"{failures.Count} columns disagree with the climate:\n" + string.Join("\n", failures.Take(12)));
+                Assert.Greater(frozenColumns, open * 0.6f, "most of the frozen oceans' water is ice");
+                Assert.Less(frozenColumns, open, "the ice wobble leaves open leads");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
     }
 }

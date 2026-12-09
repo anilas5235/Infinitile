@@ -23,6 +23,8 @@ MonoBehaviour:
   BeachHeight: 4
   RockBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   NeverSnows: 0
+  OwnSeaIce: 1
+  SeaIceTemperature: -0.25
   TargetHumidity: 0.35
   TargetTemperature: 0.5
   TargetContinental: 0.28
