@@ -99,7 +99,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">WorldGen v2 Spec</div>
-  <div class="ver">v1.68 · 2026-12-09 · V6b S3a: ten ocean biomes, floor disks, seagrass and kelp, light under water (§11.5 "S3a as built", DEC-622…626, AD-158…163)</div>
+  <div class="ver">v1.69 · 2026-12-09 · V6b S3a: ten ocean biomes, floor disks, seagrass and kelp, light under water (§11.5 "S3a as built", DEC-622…626, AD-158…163); v1.68 Voxel models (§18.22, DEC-650…659): JSON box models in the style of Minecraft's block models replace the shape and quad assets; per-quad glow, light and AO; random rotation</div>
   <ol>
     <li><a href="#s0">0 · How to use this spec</a></li>
     <li class="toc-part">Part A · Design</li>
@@ -2361,7 +2361,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <!-- ============================================================ -->
 <div class="part" id="partC"><span>Part C</span> Decisions</div>
 
-<h2 id="s18">18 · Owner decisions (DEC-125…327, DEC-340…357)</h2>
+<h2 id="s18">18 · Owner decisions (DEC-125…327, DEC-340…357, DEC-650…659)</h2>
 <h3 id="s18-1">18.1 Design picks (DEC-125…138)</h3>
 <p>The owner picked these on 2026-11-21 from option questions with the agent's recommendation first. They are binding for v2. Six picks differ from the recommendation: DEC-125, 126, 128, 129, 134 and 137. Costs are estimates per chunk on the benchmark row; §2.4 has the current plan.</p>
 <table>
@@ -2981,6 +2981,24 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <tr><td>DEC-584</td><td>Volcanic caves</td><td>A. In the volcanic province at depth with a low share (about Minecraft's sulfur caves, 4 %), stronger near V6v's volcanoes; V6v builds the lava tubes and V6c dresses them (recommended; shots 06, 08, 09)<br>B. Only around V6v's volcanoes (very rare)<br>C. The whole volcanic province at depth</td><td><strong>A. Province at depth, about 4 %, stronger near volcanoes</strong></td><td>§10.12, §10.19</td></tr>
 </tbody>
 </table>
+<h3 id="s18-22">18.22 Picks for voxel models (DEC-650&hellip;659)</h3>
+<p>An engine change, recorded here with the other owner picks. A study of how to draw small detail voxels (sea pickles, coral, plants) cheaply (coordinator's notes, <code>voxel-shapes-study/report.md</code>, 2026-12-09) compared the hand-made shape and quad assets with Minecraft's JSON block models. The owner answered through the coordinator on 2026-12-09. The engine side is in <code>Assets/Engine/Docs/MeshAndRenderPipeline.md</code>, "Version 1.15 (Voxel Models)".</p>
+<table>
+<thead><tr><th>DEC</th><th>Question</th><th>Options (recommendation first)</th><th>Owner's pick</th><th>Changes · where</th></tr></thead>
+<tbody>
+<tr><td>DEC-650</td><td>What to build first</td><td>A. Box models baked into the quad table · B. A per-quad flags word (glowing parts, no-AO inner faces) · C. A new mesh path for detail voxels · D. Nothing yet</td><td><strong>A and B in one PR</strong></td><td>Models bake at registry load into the existing quad table; the point format (28 B) and the GPU voxel definition (108 B) stay; a quad grows 116 &rarr; 120 B by one flags word</td></tr>
+<tr><td>DEC-651</td><td>The model format</td><td>A. JSON like Minecraft's block models: boxes in texels with per-face uv, rotation, texture slot and cullface, one rotation per box with rescale · B. A format of our own · C. Keep the ScriptableObject shapes</td><td><strong>A</strong></td><td><code>Standard/Models/*.json</code>, a <code>TextAsset</code> in <code>Voxel.model</code>. Our additions per face: <code>glow</code>, <code>light_emission</code>, <code>ao</code>; per model: <code>random_rotation</code>. No parents, no blockstates (the turned voxel variants do that). Unknown keys are errors</td></tr>
+<tr><td>DEC-652</td><td>The shapes that exist</td><td>A. Move all nine into models now; the recorded point hashes change once · B. Keep both systems for a while</td><td><strong>A</strong></td><td>Cube, Half, Layer, Torch, Flat, Cross, CrossTall, Fan, WallFan bake to the same quads as before (<code>VoxelModelTests</code>); the 9 shape assets and 32 quad assets are gone, each model keeps its shape's GUID, so the 176 voxel assets only change the field name. The recorded point hashes did not change after all: the points are bit-identical, quad ids included</td></tr>
+<tr><td>DEC-653</td><td>The ocean voxels (S3a, hand-made quads)</td><td>A. Merge them first as they are, move them to models in a later PR · B. Move them before they merge</td><td><strong>A</strong></td><td>A follow-up PR after S3a. The sea pickles and the tube sponge (#148, box shapes from <code>box_shapes.py</code>) merged before this PR and moved to models with it, as the shape classes are gone; the S3a voxels follow after S3a</td></tr>
+<tr><td>DEC-654</td><td>Random rotation of small plants</td><td>A. Yes: the always-drawn quads turn by a quarter turn about the vertical axis, picked per column · B. No</td><td><strong>A</strong></td><td><code>"random_rotation": true</code>; the registry appends the three turned copies, the point builder picks one by the column hash; no extra per-point data</td></tr>
+<tr><td>DEC-655</td><td>Sea pickles (1&hellip;4 in a block)</td><td>A. Four voxels, as built · B. One voxel with a count state</td><td><strong>A</strong></td><td>Nothing changes</td></tr>
+<tr><td>DEC-656</td><td>Page bounds for quads that reach past their block (CrossTall, Fan)</td><td>A. Not now · B. A margin in this PR</td><td><strong>A</strong></td><td>Nothing changes; a later PR if pages get culled too early</td></tr>
+<tr><td>DEC-657</td><td>The texture mode AllUnique (one texture per quad asset), which no voxel used</td><td>A. Remove it; named texture slots take its place (recommended) · B. Keep it</td><td><strong>Left to the session: A</strong></td><td>A face names a slot (<code>"texture": "#tip"</code>): one of <code>all</code>, <code>top</code>, <code>bottom</code>, <code>side</code>, <code>front</code>, <code>back</code>, <code>left</code>, <code>right</code>, or an entry of the voxel's <code>textureSlots</code>; without one the texture follows the texture mode and the box side</td></tr>
+<tr><td>DEC-658</td><td>The flags word</td><td>Set by the session within DEC-650</td><td>&mdash;</td><td>Bits 0&hellip;7 glow (the point glows with the larger of the voxel's and the quad's glow), bits 8&hellip;11 the least block light of the quad's corners (red, green and blue raised to it; sky unchanged), bit 12 no ambient occlusion (the point builder skips the eight neighbour reads). A plain quad has 0</td></tr>
+<tr><td>DEC-659</td><td>The cost of the flags word</td><td>Measured ABBA on the owner's go, one Editor</td><td><strong>Accepted by the owner 2026-12-09</strong>: point build +4.8 % at p50, +3.6 % at p95 (about 0.3 ms per chunk); registry load &minus;8.2 %</td><td>ABBA 2026-12-09, master 43e3f6c (A) vs #147 a8ea334f (B), one focused Editor, 4 runs of 15 samples (<code>PointBuildBenchmark</code>). GPU point build of every partition of one chunk with every shipped voxel, waited for: median 6.41 &rarr; 6.76 ms per chunk (+5.4 %; mins +1.8 %), pooled p50 6.38 &rarr; 6.69 ms (+4.8 %), p95 6.78 &rarr; 7.03 ms (+3.6 %). Loading the voxel package into a registry: 277 &rarr; 254 ms (&minus;8.2 %)</td></tr>
+</tbody>
+</table>
+<p>2026-12-09, owner through the coordinator: the sea pickles give half their light, rounded up per channel. Sea pickles 1&hellip;4 go from block light (R, G, B) 3/6/5, 4/9/7, 5/12/10, 7/15/12 to 2/3/3, 2/5/4, 3/6/5, 4/8/6 (the brightest channel 6/9/12/15 &rarr; 3/5/6/8); the in-water forms take the light of their dry voxel. Shape and tiles are unchanged.</p>
 
 <!-- ============================================================ -->
 <h2 id="s19">19 · Agent defaults (AD-01…73, AD-80…109, AD-110…125, AD-130…147, AD-150…157)</h2>

@@ -92,13 +92,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Whether a voxel's shape reaches above its own voxel (a two-block-tall plant).</summary>
         private static bool DrawnTall(Voxel v){
-            if (!v.shape || v.shape.quads == null) return false;
-            foreach (var quad in v.shape.quads){
-                var q = quad?.quadDef;
-                if (q && math.max(math.max(q.position00.y, q.position01.y), math.max(q.position02.y, q.position03.y)) > 1.001f) return true;
-            }
-
-            return false;
+            return v.model && Engine.Scripts.VoxelConfig.Data.Mesh.VoxelModel.Parse(v.model.text, v.model.name).Top > 1.001f;
         }
 
         /// <summary>

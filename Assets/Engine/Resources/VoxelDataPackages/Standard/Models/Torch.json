@@ -1,0 +1,15 @@
+{
+  "comment": "A stick 2 texels thick and 10 high in the block centre; the top shows the flame rows of the tile.",
+  "elements": [
+    {
+      "from": [7, 0, 7], "to": [9, 10, 9],
+      "faces": {
+        "up": {"uv": [7, 8, 9, 10]},
+        "south": {},
+        "north": {},
+        "west": {},
+        "east": {}
+      }
+    }
+  ]
+}

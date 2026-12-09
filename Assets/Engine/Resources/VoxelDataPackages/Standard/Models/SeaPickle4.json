@@ -1,0 +1,45 @@
+{
+  "comment": "Written by Docs/Tools/box_shapes.py: upright boxes on the block floor, every side shows its box's rectangle of the tile.",
+  "elements": [
+    {
+      "from": [1, 0, 3], "to": [4, 6, 6],
+      "faces": {
+        "up": {"uv": [1, 5, 4, 6]},
+        "south": {"uv": [1, 0, 4, 6]},
+        "north": {"uv": [1, 0, 4, 6]},
+        "west": {"uv": [1, 0, 4, 6]},
+        "east": {"uv": [1, 0, 4, 6]}
+      }
+    },
+    {
+      "from": [5, 0, 10], "to": [8, 4, 13],
+      "faces": {
+        "up": {"uv": [5, 3, 8, 4]},
+        "south": {"uv": [5, 0, 8, 4]},
+        "north": {"uv": [5, 0, 8, 4]},
+        "west": {"uv": [5, 0, 8, 4]},
+        "east": {"uv": [5, 0, 8, 4]}
+      }
+    },
+    {
+      "from": [9, 0, 4], "to": [12, 7, 7],
+      "faces": {
+        "up": {"uv": [9, 6, 12, 7]},
+        "south": {"uv": [9, 0, 12, 7]},
+        "north": {"uv": [9, 0, 12, 7]},
+        "west": {"uv": [9, 0, 12, 7]},
+        "east": {"uv": [9, 0, 12, 7]}
+      }
+    },
+    {
+      "from": [12, 0, 11], "to": [15, 5, 14],
+      "faces": {
+        "up": {"uv": [12, 4, 15, 5]},
+        "south": {"uv": [12, 0, 15, 5]},
+        "north": {"uv": [12, 0, 15, 5]},
+        "west": {"uv": [12, 0, 15, 5]},
+        "east": {"uv": [12, 0, 15, 5]}
+      }
+    }
+  ]
+}

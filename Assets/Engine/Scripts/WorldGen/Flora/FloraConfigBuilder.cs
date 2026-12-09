@@ -34,14 +34,15 @@ namespace Engine.Scripts.WorldGen.Flora{
             return species;
         }
 
-        /// <summary>How many voxels a species voxel's shape is drawn over, from the highest quad corner; 1 without a shape.</summary>
+        /// <summary>How many voxels a species voxel's model is drawn over, from its highest box; 1 without a readable model.</summary>
         private static byte DrawnHeight(VoxelSo voxel){
             float top = 1f;
-            if (voxel && voxel.shape && voxel.shape.quads != null)
-                foreach (VoxelConfig.Data.Mesh.VoxelQuad quad in voxel.shape.quads){
-                    VoxelConfig.Data.Mesh.QuadDefinition q = quad?.quadDef;
-                    if (!q) continue;
-                    top = math.max(top, math.max(math.max(q.position00.y, q.position01.y), math.max(q.position02.y, q.position03.y)));
+            if (voxel && voxel.model)
+                try{
+                    top = math.max(top, VoxelConfig.Data.Mesh.VoxelModel.Parse(voxel.model.text, voxel.model.name).Top);
+                }
+                catch (FormatException){
+                    // The registry reports a broken model; the plant counts as one voxel tall.
                 }
 
             return (byte)math.clamp((int)math.ceil(top - 0.001f), 1, 8);

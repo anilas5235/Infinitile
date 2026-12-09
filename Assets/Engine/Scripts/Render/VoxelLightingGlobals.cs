@@ -23,18 +23,40 @@ namespace Engine.Scripts.Render{
         /// <summary>
         ///     Horizon fog of the voxel shaders: none up to <paramref name="start" />, rising exponentially with
         ///     <paramref name="steepness" /> to full at <paramref name="end" /> (the larger of the x and z blocks from
-        ///     the camera, a square like the drawn chunks), in the sky's colour in the view direction: the gradient from
-        ///     <paramref name="horizon" /> to <paramref name="zenith" /> with <paramref name="gradientPower" />. The
-        ///     colours are the sky material's (sRGB); the material converts them to linear for the sky, a global colour
-        ///     is passed on as it is, so they are converted here or the fog is paler than the sky.
+        ///     the camera, a square like the drawn chunks), in the sky's colour in the view direction
+        ///     (<see cref="SetSky" />, VoxelSky.hlsl), whose gradient bends with <paramref name="gradientPower" />. The
+        ///     power is set when the fog is off too, since the sky reads it.
         /// </summary>
-        public static void SetHorizonFog(bool enabled, Color horizon, Color zenith, float gradientPower, float start,
-            float end, float steepness){
-            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
-            Shader.SetGlobalColor(VoxelHorizonColorNameID, linear ? horizon.linear : horizon);
-            Shader.SetGlobalColor(VoxelZenithColorNameID, linear ? zenith.linear : zenith);
+        public static void SetHorizonFog(bool enabled, float gradientPower, float start, float end, float steepness){
             Shader.SetGlobalVector(VoxelFogParamsNameID, FogParams(enabled, start, end, gradientPower));
             Shader.SetGlobalVector(VoxelFogCurveNameID, FogCurve(steepness));
+        }
+
+        /// <summary>
+        ///     The sky of VoxelSky.hlsl (sky, horizon fog) and the cloud colour: the blended colours of
+        ///     <paramref name="state" />, the sun and moon sizes and halos (<see cref="SkyPalette.Bodies" />), the share
+        ///     of star cells, and the rotation from world directions to the sun light's frame that carries the sun,
+        ///     the moon and the stars. Without a sun there are no bodies or stars. The colours are the sky material's
+        ///     (sRGB); the material converts its own colours to linear, a global colour is passed on as it is, so they
+        ///     are converted here or the sky is paler than its keys.
+        /// </summary>
+        public static void SetSky(in SkyState state, Vector4 bodies, float starDensity, bool hasSun,
+            Matrix4x4 skyRotation){
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            Shader.SetGlobalColor(VoxelHorizonColorNameID, linear ? state.Horizon.linear : state.Horizon);
+            Shader.SetGlobalColor(VoxelZenithColorNameID, linear ? state.Zenith.linear : state.Zenith);
+            Color glow = linear ? state.GlowColor.linear : state.GlowColor;
+            glow.a = state.Glow;
+            Shader.SetGlobalColor(VoxelSkyGlowColorNameID, glow);
+            Shader.SetGlobalColor(VoxelCloudColorNameID, linear ? state.Cloud.linear : state.Cloud);
+            Shader.SetGlobalVector(VoxelSkyParamsNameID, SkyParams(state.Night, starDensity, hasSun));
+            Shader.SetGlobalVector(VoxelSkyBodiesNameID, bodies);
+            Shader.SetGlobalMatrix(VoxelSkyRotationNameID, skyRotation);
+        }
+
+        /// <summary>Shader form of the sky's switches: x = night amount, y = star density, z = 1 with a sun.</summary>
+        public static Vector4 SkyParams(float night, float starDensity, bool hasSun){
+            return hasSun ? new Vector4(night, starDensity, 1f, 0f) : Vector4.zero;
         }
 
         /// <summary>
@@ -61,7 +83,7 @@ namespace Engine.Scripts.Render{
             Shader.SetGlobalFloat(VoxelFaceShadeStrengthNameID, Mathf.Clamp01(strength));
         }
 
-        /// <summary>Unit direction towards the sun for the sky's sun disc; zero hides it.</summary>
+        /// <summary>Unit direction towards the sun for the sky (glow, sun, moon) and the face shade.</summary>
         public static void SetSunDirection(Vector3 towardsSun){
             Shader.SetGlobalVector(VoxelSunDirectionNameID, towardsSun);
         }

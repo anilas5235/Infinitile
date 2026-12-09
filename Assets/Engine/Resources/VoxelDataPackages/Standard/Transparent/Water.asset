@@ -36,7 +36,7 @@ MonoBehaviour:
     fogDensity: 0.02
     depthDarkening: 0.03
     sceneTint: 0.8
-  shape: {fileID: 11400000, guid: 4f233acb5e735874f81d54b07e03336a, type: 2}
+  model: {fileID: 4900000, guid: 4f233acb5e735874f81d54b07e03336a, type: 3}
   top: {fileID: 0}
   bottom: {fileID: 0}
   front: {fileID: 0}
