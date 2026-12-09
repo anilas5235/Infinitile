@@ -31,6 +31,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
         private readonly Registry<Voxel.VoxelDef> _voxelRenderDefRegistry = new(100);
         private readonly List<VolumeFogDef> _volumeFogs = new();
+        private readonly Dictionary<ushort, ushort> _waterPlantLiquids = new();
 
         private VoxelEngineRenderGenData _voxelEngineRenderGenData;
         private VoxelLightTable _lightTable;
@@ -297,10 +298,38 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         /// </summary>
         public void FinalizeRegistry(){
             InternalFinalize();
+            ResolveWaterPlants();
             RegisterVariants();
             PrepareArrays();
             PrepareRenderData();
             PrepareGeneratiionData();
+        }
+
+        /// <summary>
+        ///     The liquid id of every water plant (<see cref="Voxel.waterPlantLiquid" />) by base id. A plant outside the
+        ///     foliage layer or with collision, or a liquid that is no registered transparent liquid, is drawn as a
+        ///     plain plant and logged.
+        /// </summary>
+        private void ResolveWaterPlants(){
+            _waterPlantLiquids.Clear();
+            for (ushort id = 0; id < NameRegistry.Count; id++){
+                if (!SoRegistry.TryGet(id, out Voxel so) || !so.waterPlantLiquid) continue;
+                Voxel liquid = so.waterPlantLiquid;
+                if (so.meshLayer != MeshLayer.Foliage || so.collision){
+                    VoxelEngineLogger.Warn<VoxelRegistry>(
+                        $"Water plant '{so.name}' must be a foliage voxel without collision; drawn as a plain plant.");
+                    continue;
+                }
+
+                if (!SoRegistry.TryGetId(liquid, out ushort liquidId) || liquid.category != VoxelCategory.Liquids ||
+                    liquid.meshLayer != MeshLayer.Transparent){
+                    VoxelEngineLogger.Warn<VoxelRegistry>(
+                        $"Water plant '{so.name}' stands in '{liquid.name}', which is no registered transparent liquid; drawn as a plain plant.");
+                    continue;
+                }
+
+                _waterPlantLiquids[id] = liquidId;
+            }
         }
 
         private void PrepareArrays(){
@@ -343,6 +372,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             for (ushort i = 0; i < BaseCount; i++){
                 if (_voxelRenderDefRegistry.TryGet(i, out Voxel.VoxelDef def) &&
                     NameRegistry.TryGet(i, out FixedString32Bytes name)){
+                    def = _voxelEngineRenderGenData.VoxelRenderDefs[i]; // with the water plant's liquid and light
                     if (!VoxelMap.TryAdd(name, def))
                         VoxelEngineLogger.Warn<VoxelRegistry>($"Failed to add voxel ID {def.Id} to VoxelMap.");
                 }
@@ -368,6 +398,13 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
             for (int i = 0; i < voxelCount; i++){
                 bool registered = _voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def);
+                // A water plant lets light through like its liquid, so plants never change the light under water
+                if (registered && _waterPlantLiquids.TryGetValue(BaseOf((ushort)i), out ushort liquid) &&
+                    _voxelRenderDefRegistry.TryGet(liquid, out Voxel.VoxelDef liquidDef)){
+                    def.InLiquid = liquid;
+                    def.LightAttenuation = liquidDef.LightAttenuation;
+                }
+
                 _voxelEngineRenderGenData.VoxelRenderDefs[i] = def;
                 // An unregistered id blocks light like a solid block
                 byte attenuation = registered ? def.LightAttenuation : (byte)VoxelLightLimits.MaxLevel;
@@ -616,6 +653,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             private uint Liquid; // the top layer's surface sits lower
             private uint BaseId; // the base voxel: turned variants of one block count as the same block
             private uint RandomOffset; // VoxelRandomOffset: the always-drawn quads shift by a hash of the column
+            private uint InLiquid; // a water plant's liquid: its faces, surface and light are the liquid's; 0 = none
 
             public GPUVoxelDef(Voxel.VoxelDef def, byte lightAttenuation, ushort baseId){
                 MeshLayer = (uint)def.MeshLayer;
@@ -637,6 +675,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 Liquid = def.Liquid ? 1u : 0u;
                 BaseId = baseId;
                 RandomOffset = (uint)def.RandomOffset;
+                InLiquid = def.InLiquid;
             }
         }
     }

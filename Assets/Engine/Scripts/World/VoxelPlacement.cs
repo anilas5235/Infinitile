@@ -1,12 +1,13 @@
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.World{
     /// <summary>
     ///     Picks the orientation of a voxel the player places, like Minecraft: a log lies along the axis of the clicked
     ///     face, a facing voxel turns its front to the player, a top/bottom voxel goes to the half that was clicked.
-    ///     Pure functions of the click; they read no world state.
+    ///     Pure functions of the click and the cell; they read no world state.
     /// </summary>
     public static class VoxelPlacement{
         /// <summary>
@@ -24,6 +25,19 @@ namespace Engine.Scripts.World{
             if (!registry.TryGet(baseId, out Voxel voxel)) return baseId;
             return registry.VariantOf(baseId,
                 Orientation(voxel.facing, voxel.topBottom, hitNormal, hitPoint, lookDir));
+        }
+
+        /// <summary>
+        ///     Whether <paramref name="id" /> may go into a cell that holds <paramref name="current" />: a water plant
+        ///     only into the liquid it stands in (or into another water plant of that liquid), every other voxel
+        ///     anywhere.
+        /// </summary>
+        public static bool Fits(VoxelRegistry registry, ushort id, ushort current){
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            if (!defs.IsCreated || id >= defs.Length || defs[id].InLiquid == 0) return true;
+            if (current >= defs.Length) return false;
+            ushort here = defs[current].InLiquid != 0 ? defs[current].InLiquid : current;
+            return registry.BaseOf(here) == registry.BaseOf(defs[id].InLiquid);
         }
 
         /// <summary>

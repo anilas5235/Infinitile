@@ -131,6 +131,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("Emitted block light (R, G, B), 0-15 per channel")]
         public Vector3Int lightEmission;
 
+        /// <summary>
+        ///     A water plant (seagrass, kelp, coral plants): the liquid it stands in. The voxel is drawn inside that
+        ///     liquid and counts as it for the liquid's faces and surface, the light and the underwater fog; its own
+        ///     quads are drawn on top. Only for foliage voxels without collision; empty for every other voxel.
+        /// </summary>
+        [Tooltip("Water plant: the liquid it stands in and counts as (faces, light, fog); empty for other voxels")]
+        public Voxel waterPlantLiquid;
+
         public bool usePostProcess;
 
         /// <summary>
@@ -374,6 +382,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
 
             /// <summary>A liquid (category Liquids): the surface of its top layer sits a little below the block's top.</summary>
             public bool Liquid;
+
+            /// <summary>
+            ///     A water plant: the liquid it stands in, which it counts as for faces, the surface, light and fog;
+            ///     0 for every other voxel.
+            /// </summary>
+            public ushort InLiquid;
 
             public uint2 Always;
             public uint2 Right;

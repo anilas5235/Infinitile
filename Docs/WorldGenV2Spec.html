@@ -99,7 +99,7 @@ nav.toc li.toc-part{margin:14px 0 4px;padding:0 8px;font-size:11.5px;font-weight
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">WorldGen v2 Spec</div>
-  <div class="ver">v1.66 · 2026-12-08 · The density flora pass no longer has the parametric tree and hand-made structure path (§11.5 "S1c as built", last item): dead since T2, the flora voxel hash unchanged</div>
+  <div class="ver">v1.67 · 2026-12-09 · V6b S2: water plants in the engine (§11.5 "S2 as built", DEC-620, AD-156…157): drawn inside water, and water for light, fog and the surface</div>
   <ol>
     <li><a href="#s0">0 · How to use this spec</a></li>
     <li class="toc-part">Part A · Design</li>
@@ -1906,6 +1906,18 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
   <li><b>Density tree path removed (2026-12-08, after #140 and #141).</b> The density flora pass (P8) builds only template plants, stacks and single voxels: the parametric tree branch (variant roll, narrow and lying-trunk fit, sink to the lowest ground, tree build) and the hand-made structure branch are gone, since the density config never has a tree or structure rule (DEC-512). Proof: the flora report over 289 chunks of the shipped world (seed 1337) gives the same voxel hash 0x6A45519C812CB9B0 and the same counts on master and the branch. Cost: ABBA on 2026-12-08 in the order branch, master, master, branch, <code>DensityChunkJob_Run_Game_MsPerChunk</code>, focused, Burst on, the Editor restarted at each swap: All p50 7.65 → 7.41 ms per chunk (−3.1 %), p95 −3.1 %; the two runs of each side lay 1.3…1.5 % apart. The v1 generator keeps its trees until V7; <code>TreeSpecies</code>, <code>TreeShape</code> and <code>FloraPlacement</code> stay for v1, the rule species and the Editor tools (candidate generator, tree gallery).</li>
 </ul>
 
+<h4>S2 as built (2026-12-09)</h4>
+<ul>
+  <li><b>The field (DEC-521).</b> A voxel asset names the liquid a water plant stands in (<code>waterPlantLiquid</code>, a reference to <code>std:Water</code>); empty for every other voxel. The registry resolves it to the liquid's id on the render definition (<code>InLiquid</code>, also on the GPU definition, which grows from 104 to 108 bytes) for the plant and its turned variants. A plant outside the foliage layer or with collision, or a reference to anything but a registered transparent liquid, is logged and drawn as a plain plant. Set on 15 assets: SeagrassSmall, SeagrassMedium, Seagrass, SeagrassTall, Kelp, KelpTop and the nine living coral plants (CoralBranch, CoralFan, CoralWallFan in pink, yellow and blue). Dead coral is no water plant (DEC-620). Vx's list of ten predates the coral colours and the removal of SeagrassTallTop (CrossTall, #135).</li>
+  <li><b>Mesher (AD-156).</b> A water-plant cell draws its liquid's faces and its own quads: the cube faces are the liquid's (transparent layer, the liquid's volume fog and surface alpha), and every neighbour that is a water plant counts as its liquid, so no face lies between water and a plant and the surface is drawn and lowered on a plant in the top layer as on water. The plant's quads go to the foliage layer at full height (no surface drop). A test builds water columns with and without plants and compares the liquid points word for word.</li>
+  <li><b>Light.</b> A water plant takes its liquid's light attenuation (2), so plants never change the light under water, and swapping water for a plant needs no relight. The assets keep attenuation 0; the registry sets it.</li>
+  <li><b>Fog.</b> The camera reads a water plant as its liquid: inside a kelp cell the underwater fog is on and the surface search runs through plant cells (checked in game: surface 126.9 from inside kelp).</li>
+  <li><b>Placing (AD-157).</b> The player places a water plant only into its liquid or into another water plant of that liquid; elsewhere it would draw a lone water block. Every other voxel still replaces water.</li>
+  <li><b>Swimming and collision.</b> Nothing to do: the engine has no swimming, and water plants have no collider, like water. The player's ray passes through them, as through grass, so they cannot be targeted or broken by the player.</li>
+  <li><b>Proof.</b> PR tier: EditMode 996/996, PlayMode 72/72. An in-game test pool (21 × 21, 15 deep) with a seagrass meadow, a kelp forest, coral on and beside coral blocks, and two plants in the top water layer (notes <code>v6b-s2-water-plants/</code>). No timing: the density generator is unchanged; the GPU mesher reads one more definition only for water-plant cells and their neighbours.</li>
+  <li><b>Left to S3.</b> Generation does not place water plants yet. S3's rules must let a water plant replace water (the density flora's <code>Put</code> keeps water against non-solid plants, and single plants are lifted to the water level today), keep kelp at least 1 below the surface (AD-93), and place no dead coral on reefs (DEC-620). Below about 5 blocks every underwater block is dark, plants and floor alike, because water takes 3 light levels per block; this predates S2 and is a question for S3's reefs.</li>
+</ul>
+
 <!-- ============================================================ -->
 <h2 id="s12">12 · Blending</h2>
 <ul>
@@ -2224,6 +2236,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
   <li><strong>S1b T1 built (2026-12-06):</strong> the template engine (§11.5 "T1 as built"). PR tier: EditMode 985/985, PlayMode 72/72; the flora voxel hash unchanged with no set wired. The owner accepts its cost, about +6 % at p50 and +7 % at p95 on the All row (DEC-509). Next T2, the content.</li>
   <li><strong>S1b T2 built (2026-12-08):</strong> the template content, wired (§11.5 "T2 as built", DEC-511…514). Next S1c, the flora tuning from a tour of the generated biomes; the T2 ABBA waits for the owner's go.</li>
   <li><strong>S1c built (2026-12-08):</strong> the flora odds per biome from an in-game tour, three review rounds (§11.5 "S1c as built", DEC-525…529). The ABBA for T2 and S1c (2026-12-08) reads within noise (DEC-529); next S2…S5.</li>
+  <li><strong>S2 built (2026-12-09):</strong> water plants in the engine (§11.5 "S2 as built", DEC-620, AD-156…157): drawn inside water, water for faces, light, fog and placing; set on 15 assets. PR tier: EditMode 996/996, PlayMode 72/72; an in-game test pool. Next S3, the ocean biomes.</li>
   <li><strong>Vx handed over (2026-12-05):</strong> the new flora voxels and the cross-plant revisit, DEC-515…524 (§18.19a); placement is left to S1b T2, S1c, S2 and S3.</li>
   <li>Work: flora with the terrain-top anchor and the ring search (§11.2). Inputs from V4: soften the hard line where a massif's rock rises out of grass with forest and boulders at its foot (DEC-186); flora must not overwrite the snow layer on the voxel above a run's top blindly (DEC-178); the look reference is §18.7 (colourful mixed forests); the V4 leftovers (Forest moss with little contrast at a distance, a Taiga floor that is mostly litter) are judged again under the trees; massif size and map share are judged in the H2 tour (DEC-213); species and palettes stay Earth-like (DEC-189). From the height picks (DEC-216): river-side biome variants, Earth-like, e.g. a Birch-heavy Forest on one side of a river (the sign variants of §6.4 switch at W = 0, on the river), and a cloud-forest look on hot and wet Mountain. From H2: a mountain forest on the Mountain's alpine grass below y 200 (DEC-257, DEC-258), whose soil check must follow that limit (the flora check still reads v1's tree line, 195 ± 8); bank blocks per biome with the river-bank flora (DEC-254). Ocean biomes (DEC-263): Earth-like oceans as per-column boxes on C and T (deep where C &lt; −0.455, the deep band of DEC-262; frozen, cold, temperate, lukewarm and warm by T, after Minecraft), each with its own floor rules from existing voxels (sand, gravel, <code>std:Clay</code>), its own water tint (DEC-119) and seagrass and kelp as new flora voxels; the frozen ocean names the sea ice of DEC-260, whose rule stays temperature-driven; §13.5 gets their shares.</li>
   <li><s>Flora thins by the volcano weight that V6v writes (§10.12).</s> Moved to V6v (DEC-490).</li>
@@ -2886,6 +2899,13 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <tr><td>DEC-529</td><td>The cost of T2 and S1c (ABBA 2026-12-08, master 5f08ba4 / T2 4dae2b6 / S1c 9d0bed5, <code>DensityChunkJob_Run_Game_MsPerChunk</code>, focused, Burst on)</td><td>Nothing to accept: within noise</td><td>Measured on the owner's go (2026-12-08, focused, three-way)</td><td>All p50 master 7.37 → T2 7.45 (+1.0 %) → S1c 7.36 ms (−0.1 % against master); p95 −0.9 % against master; master runs 3 % apart · §11.5 "T2 as built" and "S1c as built"</td></tr>
 </tbody>
 </table>
+<h3 id="s18-19c">18.19c Picks for V6b S2 (DEC-620)</h3>
+<table>
+<thead><tr><th>DEC</th><th>Question</th><th>Options (recommendation first)</th><th>Owner's pick</th><th>Changes · where</th></tr></thead>
+<tbody>
+<tr><td>DEC-620</td><td>Do the dead coral plants count as water plants (2026-12-09)?</td><td>A. Every coral plant, living and dead, stands in water (the session's first recommendation) · B. Only the living ones</td><td><strong>B</strong> (owner: dead corals are no water plants; they are not generated in a coral reef)</td><td>15 water plants instead of 24; S3 places no dead coral on reefs. §11.5 "S2 as built"</td></tr>
+</tbody>
+</table>
 <h3 id="s18-20">18.20 Picks for V6v (DEC-530&hellip;545)</h3>
 <p>The V6v plan (§10.18) left these to the owner. The coordinator reserved DEC-530&hellip;569. The owner answered all twelve on 2026-12-05, one by one, through the coordinator: every pick as recommended. An independent review of the plan (2026-12-05) found three picks that the numbers could not meet; the owner answered DEC-542…544 the same day, each as recommended, and DEC-545 after a re-check of the fixes. Later costs take DEC-546 and up.</p>
 <table>
@@ -2934,7 +2954,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 </table>
 
 <!-- ============================================================ -->
-<h2 id="s19">19 · Agent defaults (AD-01…73, AD-80…109, AD-110…125, AD-130…147, AD-150…155)</h2>
+<h2 id="s19">19 · Agent defaults (AD-01…73, AD-80…109, AD-110…125, AD-130…147, AD-150…157)</h2>
 <p>The owner's decisions leave these points open. The agent filled them with the defaults below; they stand unless the owner changes them while reviewing this spec (V0). Values are start values (§0). On 2026-11-21 the owner confirmed AD-03, AD-06, AD-14 and AD-15 and changed AD-12 and AD-20 (DEC-139…144); AD-26 follows from DEC-139. After the design review, DEC-155 changed AD-06 and DEC-157 changed AD-09; AD-12, AD-13, AD-15 and AD-17 got corrected values, and AD-27…30 are new. V4 added AD-31…36, and DEC-175 changed AD-12.</p>
 <table>
 <thead><tr><th>AD</th><th>Default</th><th>Why</th><th>Where</th></tr></thead>
@@ -3086,6 +3106,8 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <tr><td>AD-145</td><td>The fixture graph gains the <code>Feature</code> op and the unlifted C in S1 (a deliberate fixture change with re-recorded hashes) and takes the V6v rows; the Volcano and Island classes are the chunks within 0.5 R of the volcano and the chain island that the feature locate finds nearest to the fixture area on the fixture seed, or of a test-only row placed at a fixed spot when none lies within the finder's range.</td><td>The fixture's frozen graph has no feature op today, and at the real rates its area may hold no volcano or chain.</td><td>§10.18, V6v S1, S2, S5</td></tr>
 <tr><td>AD-146</td><td>Only the rows marked as node rows (the V6v rows) feed the <code>Feature</code> node and so <code>feature_weight</code> and the other feature outputs; the shipped G2 and G4 rows feed only their strata bodies.</td><td>S1 stays without a look change (P6c's ponds skip <code>feature_weight</code> &gt; 0, so a salt dome or pluton in the node would remove ponds); no pond within a volcano's R is accepted.</td><td>§10.18, V6v S1</td></tr>
 <tr><td>AD-147</td><td>The lava channel's 1-voxel steps down the slope, each with a lava face against air, are accepted: static lava, side faces meshed and lit.</td><td>The channel is short (30…80 blocks) on active volcanoes only; a slope limit would need a slope input in the rules for little gain.</td><td>§10.18, V6v S2</td></tr>
+<tr><td>AD-156</td><td>A water plant is one voxel id that names its liquid: the mesher draws the liquid's faces and surface in its cell, with every water-plant neighbour seen as its liquid, and the plant's quads on top at full height; the plant takes the liquid's light attenuation, and the camera's fog and surface search see the liquid.</td><td>No second layer per cell (no waterlogged state): no extra memory or bandwidth, and the light and the liquid's mesh come out exactly as with plain water (tested point for point).</td><td>§11.5 "S2 as built", V6b S2</td></tr>
+<tr><td>AD-157</td><td>The player places a water plant only into its liquid (or into another water plant of that liquid); every other voxel still replaces water.</td><td>A water plant anywhere else would draw a lone water block around itself.</td><td>§11.5 "S2 as built", V6b S2</td></tr>
 </tbody>
 </table>
 

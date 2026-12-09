@@ -22,6 +22,7 @@ MonoBehaviour:
   glow: 0
   lightAttenuation: 0
   lightEmission: {x: 0, y: 0, z: 0}
+  waterPlantLiquid: {fileID: 11400000, guid: 7b0b0eaca79300d468e0f7c8c0b8d1f3, type: 2}
   usePostProcess: 0
   postProcess:
     postProcessColor: {r: 0, g: 0, b: 0, a: 0}

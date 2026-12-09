@@ -52,13 +52,13 @@ namespace Engine.Scripts.Render.Post{
             Vector3 position = target.transform.position;
             Vector3Int camPos = Vector3Int.FloorToInt(position);
 
-            // Base voxel: a turned variant shows its base's effects
-            ushort voxelId = _voxelRegistry.BaseOf(VoxelWorld.Instance.GetVoxel(camPos.Int3()));
+            // Base voxel: a turned variant shows its base's effects, a water plant its liquid's
+            ushort voxelId = AsLiquid(_voxelRegistry, VoxelWorld.Instance.GetVoxel(camPos.Int3()));
 
             // The top layer of a liquid is drawn LiquidSurfaceDrop lower: above its surface the camera is in the
             // voxel above
             if (position.y - camPos.y > 1f - LiquidSurfaceDrop){
-                ushort above = _voxelRegistry.BaseOf(VoxelWorld.Instance.GetVoxel((camPos + Vector3Int.up).Int3()));
+                ushort above = AsLiquid(_voxelRegistry, VoxelWorld.Instance.GetVoxel((camPos + Vector3Int.up).Int3()));
                 if (IsLiquidTop(_voxelRegistry, voxelId, above)) voxelId = above;
             }
             if (voxelId != currentVoxelId){
@@ -82,12 +82,23 @@ namespace Engine.Scripts.Render.Post{
             int top = camPos.y + MaxSurfaceSearch;
             ushort above = liquid;
             while (y < top){
-                above = registry.BaseOf(world.GetVoxel(new Vector3Int(camPos.x, y, camPos.z).Int3()));
+                above = AsLiquid(registry, world.GetVoxel(new Vector3Int(camPos.x, y, camPos.z).Int3()));
                 if (above != liquid) break;
                 y++;
             }
 
             return IsLiquidTop(registry, liquid, above) ? y - LiquidSurfaceDrop : y;
+        }
+
+        /// <summary>
+        ///     The base voxel of <paramref name="voxelId" /> as the camera sees it: a water plant is the liquid it
+        ///     stands in, a turned variant its base voxel.
+        /// </summary>
+        internal static ushort AsLiquid(VoxelRegistry registry, ushort voxelId){
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            if (defs.IsCreated && voxelId < defs.Length && defs[voxelId].InLiquid != 0)
+                return registry.BaseOf(defs[voxelId].InLiquid);
+            return registry.BaseOf(voxelId);
         }
 
         /// <summary>

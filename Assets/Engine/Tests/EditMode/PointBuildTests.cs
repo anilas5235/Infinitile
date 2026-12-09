@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using Engine.Scripts.Data;
 using Engine.Scripts.Render;
 using Engine.Scripts.Render.Post;
@@ -10,6 +11,7 @@ using Engine.Scripts.VoxelConfig;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
+using Engine.Scripts.World;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -215,6 +217,88 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     A water plant is drawn inside the liquid it stands in: its cell draws exactly the liquid's faces (none
+        ///     towards the liquid, the surface when it is the top cell) and its own quads in the foliage layer at full
+        ///     height. Its light passes like the liquid's, the camera sees the liquid, and the player places it only
+        ///     into the liquid. The turned variants carry the liquid too.
+        /// </summary>
+        [Test]
+        public void WaterPlants_CountAsTheirLiquid(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            ushort[] plants = Ids(defs, d => d.InLiquid != 0);
+            Assert.IsNotEmpty(plants, "a water plant");
+            ushort plant = plants[0], water = defs[plant].InLiquid;
+            ushort stone = Ids(defs, d => d.MeshLayer == MeshLayer.Solid && d.HidesNeighbourFaces &&
+                                          !d.AlwaysRenderAllFaces)[0];
+            Assert.IsTrue(defs[water].Liquid, "the plant stands in a liquid");
+            Assert.Greater(defs[plant].Always.y, 0u, "the plant has always-drawn quads");
+            const int foliage = (int)MeshLayer.Foliage, solid = (int)MeshLayer.Solid;
+
+            // Faces: a plant inside water, on top of water and alone draws what water draws there
+            (int, int, int, ushort)[][] scenes = {
+                new[]{ (0, 0, 0, water), (0, 1, 0, plant), (0, 2, 0, water), (1, 1, 0, water) },
+                new[]{ (0, 0, 0, water), (0, 1, 0, plant) },
+                new[]{ (0, 0, 0, plant) },
+                new[]{ (0, 0, 0, plant), (0, 1, 0, plant), (1, 0, 0, plant) }
+            };
+            foreach ((int, int, int, ushort)[] scene in scenes){
+                (int, int, int, ushort)[] flooded = scene.Select(b => (b.Item1, b.Item2, b.Item3, water)).ToArray();
+                string name = string.Join(" ", scene.Select(b => b.Item4 == plant ? "P" : "W"));
+                CollectionAssert.AreEqual(BuildBlocks(flooded).OrderBy(p => p).ToArray(),
+                    BuildBlocks(scene).OrderBy(p => p).ToArray(), $"liquid points of {name}");
+                RawPoint[] leaves = BuildBlocks(foliage, scene);
+                Assert.AreEqual(scene.Count(b => b.Item4 == plant) * (int)defs[plant].Always.y, leaves.Length,
+                    $"plant quads of {name}");
+                Assert.IsFalse(leaves.Any(p => p.LiquidTop), $"the plant quads keep their height in {name}");
+            }
+
+            // A neighbour sees the plant as water: stone keeps its face, water hides its face towards the plant
+            Assert.AreEqual(BuildBlocks(solid, (0, 0, 0, stone), (1, 0, 0, water)).Length,
+                BuildBlocks(solid, (0, 0, 0, stone), (1, 0, 0, plant)).Length, "stone next to the plant");
+
+            // Light, camera and placement
+            Assert.AreEqual(defs[water].LightAttenuation, defs[plant].LightAttenuation, "light passes like water");
+            Assert.AreEqual(registry.BaseOf(water), VoxelPostProcessHandler.AsLiquid(registry, plant), "camera");
+            Assert.IsFalse(VoxelPostProcessHandler.IsLiquidTop(registry, registry.BaseOf(water),
+                VoxelPostProcessHandler.AsLiquid(registry, plant)), "water under a plant is no surface");
+            Assert.IsTrue(VoxelPlacement.Fits(registry, plant, water), "plant into water");
+            Assert.IsTrue(VoxelPlacement.Fits(registry, plant, plants[^1]), "plant into a plant");
+            Assert.IsFalse(VoxelPlacement.Fits(registry, plant, 0), "plant into air");
+            Assert.IsFalse(VoxelPlacement.Fits(registry, plant, stone), "plant into stone");
+            Assert.IsTrue(VoxelPlacement.Fits(registry, stone, water), "stone into water");
+            Assert.IsTrue(VoxelPlacement.Fits(registry, stone, 0), "stone into air");
+
+            for (int id = registry.BaseCount; id < defs.Length; id++)
+                Assert.AreEqual(defs[registry.BaseOf((ushort)id)].InLiquid, defs[id].InLiquid, $"variant {id}");
+        }
+
+        /// <summary>
+        ///     The water plants of the Standard package: the seagrass stages, kelp and the living coral plants
+        ///     (standing, fan and wall fan), all in water; no other voxel. Dead coral is no water plant.
+        /// </summary>
+        [Test]
+        public void WaterPlants_AreTheSeaPlants(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
+            Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan)(?!Dead)");
+            ushort water = registry.GetIdOrThrow("std:Water");
+            List<string> flagged = new(), expected = new();
+            for (ushort id = 1; id < registry.BaseCount; id++){
+                Assert.IsTrue(registry.TryGetName(id, out FixedString32Bytes name));
+                if (defs[id].InLiquid != 0){
+                    flagged.Add(name.ToString());
+                    Assert.AreEqual(water, defs[id].InLiquid, $"{name} stands in water");
+                }
+
+                if (seaPlant.IsMatch(name.ToString())) expected.Add(name.ToString());
+            }
+
+            CollectionAssert.AreEquivalent(expected, flagged);
+            Assert.AreEqual(15, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants");
+        }
+
+        /// <summary>
         ///     The GPU render definition of every id carries its base voxel (PointBuilder.compute compares base voxels,
         ///     so turned variants of one see-through block or liquid count as the same block).
         /// </summary>
@@ -222,8 +306,8 @@ namespace Engine.Tests.EditMode{
         public void GpuVoxelDefs_CarryTheBaseVoxel(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             GraphicsBuffer buffer = registry.VoxelRenderDefBuffer;
-            Assert.AreEqual(104, buffer.stride, "GPUVoxelDef stride");
-            const int words = 26, baseIdWord = 24;
+            Assert.AreEqual(108, buffer.stride, "GPUVoxelDef stride");
+            const int words = 27, baseIdWord = 24;
             uint[] data = new uint[buffer.count * words];
             buffer.GetData(data);
             Assert.Greater(buffer.count, registry.BaseCount, "the package has turned variants");

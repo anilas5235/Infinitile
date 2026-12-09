@@ -46,6 +46,8 @@ namespace Player{
                 if (Physics.CheckBox(voxelWorldPos + Vector3.one * .5f, Vector3.one * 0.45f)) return;
                 ushort id = VoxelPlacement.Resolve(DataImporter.Instance.VoxelRegistry, voxelId, hitInfo.normal,
                     hitInfo.point, _camera.transform.forward);
+                if (!VoxelPlacement.Fits(DataImporter.Instance.VoxelRegistry, id,
+                        VoxelWorld.Instance.GetVoxel(voxelWorldPos.Int3()))) return;
                 VoxelWorld.Instance.SetVoxel(id, voxelWorldPos);
             }
         }
