@@ -45,7 +45,7 @@ docs cleanup); where a target file is not merged yet, the old file still holds t
 
 | Document | Where | Purpose |
 |---|---|---|
-| WorldGen v2 spec | `Docs/WorldGenV2/` (split from `Docs/WorldGenV2Spec.html`, § numbers unchanged; until the split is merged, the single file) | the shipped generator: architecture, noise graph, terrain density, biomes, surface rules, fluids, caves, flora and templates; §16 phases, §17 tests, §19 AD (architecture decisions). Code comments cite its § numbers |
+| WorldGen v2 spec | `Docs/WorldGenV2/` (split from `Docs/WorldGenV2Spec.html`, § numbers unchanged; until the split is merged, the single file) | the shipped generator: architecture, noise graph, terrain density, biomes, surface rules, fluids, caves, flora and templates; §16 phases, §17 tests, §19 AD (agent defaults: the choices agents made where no DEC decides). Code comments cite its § numbers |
 | Engine spec | `Docs/EngineSpec.html` (extracted from the v1 spec `Docs/WorldGenSpec.html`; until then that file) | engine rules R1–R8 and the engine requirements: E1 performance and scheduler pacing (`PERF-`), E2 GPU culling (`CUL-`), E3 lighting (`LGT-`), rotated voxels (`ROT-`), open engine ideas. IDs keep their v1 names |
 | Decision register | `Docs/Decisions.html` (new; until it is merged, the decision tables in the specs) | every `DEC-nn` of every area in numeric order: text, date, source, area, status. **The next free DEC number is at its top.** Specs link to it instead of repeating the text |
 | Game spec | [Docs/GameSpec.html](GameSpec.html) | game mechanics, worlds and persistence, content, polish, UI, audio and input (`GAME-nn`). An item the owner schedules gets its section there, engine parts in the engine spec |
@@ -61,12 +61,14 @@ How the specs are written (owner picks, 2026-12-09):
 - **Main text = the current state.** A phase's result goes once into its §16 row; stale "planned" text is fixed,
   not left beside the new text. Each spec file keeps a version log (one line per PR, newest first).
 - **Decisions** get a `DEC-nn` in the register, with the date and the source (PR, owner pick). Old values stay
-  readable in the DEC rows. Architecture decisions of the v2 spec are `AD-nn` in its §19.
+  readable in the DEC rows. Agent defaults of the v2 spec are `AD-nn` in its §19: the choices an agent made where no DEC decides.
 - **Number blocks.** Sessions that run in parallel get DEC (and AD) number blocks from the coordinator, so two
   sessions never take the same number. DEC-370 was used twice before this rule and stays as "DEC-370 (Video)"
   and "DEC-370 (Steep faces)"; numbers are never reused or renumbered.
-- **Code comments** may cite DEC, AD and § numbers (short, no dates, no owner quotes, no project history; rule
-  R8 as amended 2026-12-09). A wrong citation is a bug to fix.
+- **Code comments** may cite DEC, AD and § numbers, but not requirement IDs (`W2-…`, `PERF-…`, `GEN-…` and the
+  like stay out; a later code PR removes the ones still there). A § citation that does not point into the WorldGen
+  v2 spec names its spec, for example "Engine spec §16.16". Keep citations short: no dates, no owner quotes, no
+  project history (rule R8, owner's answers of 2026-12-09, PR #151). A wrong citation is a bug to fix.
 - Doc dates are absolute (2026-12-09, not "today"). A task session edits a spec only when its brief says so;
   otherwise it hands the text to the coordinator.
 
