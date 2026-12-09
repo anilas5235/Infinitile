@@ -63,7 +63,7 @@ namespace Engine.Tests.EditMode{
             uint clear = LightRegion.SubtractSaturated(lanes, 1);
             const uint sky = 0x0Fu << 24;
             if (downward != 0 && (lanes & sky) == sky) clear |= sky;
-            uint candidate = att == 0 ? clear : LightRegion.SubtractSaturated(lanes, 1 + att);
+            uint candidate = att == 0 ? clear : LightRegion.SubtractSaturated(lanes, LightRegion.Loss(att));
             uint now = LightRegion.Spread(current);
             uint higher = LightRegion.GreaterLanes(candidate, now);
             return LightRegion.Pack(now ^ ((candidate ^ now) & higher));

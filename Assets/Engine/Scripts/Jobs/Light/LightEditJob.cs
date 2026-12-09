@@ -139,7 +139,7 @@ namespace Engine.Scripts.Jobs.Light{
                 if (emission.TryGetValue(index, out ushort e)) source = (e >> shift) & 0xF;
                 if (sky != 0 && (index & (ChunkHeight - 1)) == ChunkHeight - 1){
                     int att = region.Att[index];
-                    if (att < LightRegion.Opaque) source = att == 0 ? MaxLightLevel : MaxLightLevel - 1 - att;
+                    if (att < LightRegion.Opaque) source = att == 0 ? MaxLightLevel : MaxLightLevel - LightRegion.Loss(att);
                 }
 
                 if (source <= Level(region, index, shift)) continue;
@@ -179,7 +179,7 @@ namespace Engine.Scripts.Jobs.Light{
             ref NativeQueue<int> add){
             int att = region.Att[index];
             if (att >= LightRegion.Opaque) return;
-            int candidate = skyDownward != 0 && att == 0 && level == MaxLightLevel ? MaxLightLevel : level - 1 - att;
+            int candidate = skyDownward != 0 && att == 0 && level == MaxLightLevel ? MaxLightLevel : level - LightRegion.Loss(att);
             if (candidate <= Level(region, index, shift)) return;
             SetLevel(ref region, index, shift, candidate);
             add.Enqueue(index);

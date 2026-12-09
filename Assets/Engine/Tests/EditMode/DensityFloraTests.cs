@@ -201,7 +201,10 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Flora_WritesOnlyFloraVoxels(){
             HashSet<ushort> flora = new();
-            for (int i = 0; i < _worldGen.FloraRules.Length; i++) flora.Add(_worldGen.FloraRules[i].Voxel);
+            for (int i = 0; i < _worldGen.FloraRules.Length; i++){
+                flora.Add(_worldGen.FloraRules[i].Voxel);
+                flora.Add(_worldGen.FloraRules[i].TopVoxel);
+            }
             for (int i = 0; i < _worldGen.FloraVoxels.Length; i++) flora.Add(_worldGen.FloraVoxels[i].Voxel);
             HashSet<ushort> trunks = new();
             for (int i = 0; i < _worldGen.TreeVariants.Length; i++){

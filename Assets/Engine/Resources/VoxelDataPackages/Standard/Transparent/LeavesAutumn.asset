@@ -21,7 +21,7 @@ MonoBehaviour:
   depthFadeDistance: -1
   surfaceAlpha: 1
   glow: 0
-  lightAttenuation: 1
+  lightAttenuation: 2
   lightEmission: {x: 0, y: 0, z: 0}
   usePostProcess: 0
   postProcess:

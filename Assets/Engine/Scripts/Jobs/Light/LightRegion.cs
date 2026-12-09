@@ -213,7 +213,7 @@ namespace Engine.Scripts.Jobs.Light{
                     int index = baseIndex + top;
                     int att = Att[index];
                     if (att < Opaque){
-                        Light[index] = VoxelLight.With(Light[index], VoxelLight.Sky, MaxLightLevel - 1 - att);
+                        Light[index] = VoxelLight.With(Light[index], VoxelLight.Sky, MaxLightLevel - Loss(att));
                         queue.Enqueue(index);
                     }
 
@@ -277,6 +277,15 @@ namespace Engine.Scripts.Jobs.Light{
         /// <summary>Sky channel (bits 12–15) in the byte-lane layout of <see cref="Spread" />.</summary>
         private const uint SkyLane = 0x0Fu << (8 * VoxelLight.Sky);
 
+        /// <summary>
+        ///     Light lost by a step into a voxel of attenuation <paramref name="att" />: the attenuation itself, at least 1
+        ///     (a clear voxel, 0, costs 1, except sky light falling straight down, which it lets through whole).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static int Loss(int att){
+            return math.max(1, att);
+        }
+
         private const uint LaneGuard = 0x10101010u;
         private const uint LaneOnes = 0x01010101u;
 
@@ -288,7 +297,7 @@ namespace Engine.Scripts.Jobs.Light{
             ref LightQueue queue){
             int att = attPtr[index];
             if (att >= Opaque) return;
-            uint candidate = att == 0 ? clear : SubtractSaturated(from, 1 + att);
+            uint candidate = att == 0 ? clear : SubtractSaturated(from, att);
             uint current = Spread(lightPtr[index]);
             uint higher = GreaterLanes(candidate, current);
             if (higher == 0) return;
@@ -332,13 +341,13 @@ namespace Engine.Scripts.Jobs.Light{
         }
 
         /// <summary>
-        ///     Per channel max(current, from − 1 − att), with the lossless sky step downward. Scalar reference of
+        ///     Per channel max(current, from − <see cref="Loss" />(att)), with the lossless sky step downward. Scalar reference of
         ///     the byte-lane step in <see cref="Propagate" /> (kept for the tests).
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static ushort Combine(ushort current, ushort from, int att, int downward){
             int result = current;
-            int loss = 1 + att;
+            int loss = Loss(att);
             for (int c = 0; c < VoxelLight.ChannelCount; c++){
                 int shift = 4 * c;
                 int source = (from >> shift) & 0xF;

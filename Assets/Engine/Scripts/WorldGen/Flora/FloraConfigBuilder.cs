@@ -108,7 +108,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                             TemplateSet = -1,
                             AnyGround = rule.SpeciesStructure ? (byte)1 : (byte)0,
                             MinStackHeight = math.max(1, math.min(rule.MinStackHeight, rule.MaxStackHeight)),
-                            MaxStackHeight = math.max(1, math.max(rule.MinStackHeight, rule.MaxStackHeight))
+                            MaxStackHeight = math.max(1, math.max(rule.MinStackHeight, rule.MaxStackHeight)),
+                            InWater = rule.InWater ? (byte)1 : (byte)0
                         };
 
                         if (templates && rule.TemplateSet && (d.TemplateSet = AddTemplateSet(rule, templateBuilder, templateErrors, biome, r, owner)) >= 0){
@@ -151,6 +152,11 @@ namespace Engine.Scripts.WorldGen.Flora{
                             d.Voxel = voxelId?.Invoke(rule.SpeciesVoxel) ?? 0;
                             d.VoxelClass = FloraVoxelClass.Of(rule.SpeciesVoxel.meshLayer, rule.SpeciesVoxel.collision);
                             classes[d.Voxel] = d.VoxelClass;
+                            if (rule.StackTopVoxel){
+                                d.TopVoxel = voxelId?.Invoke(rule.StackTopVoxel) ?? 0;
+                                classes[d.TopVoxel] = FloraVoxelClass.Of(rule.StackTopVoxel.meshLayer, rule.StackTopVoxel.collision);
+                            }
+
                             if (rule.IsMultiBlock) spacing = math.max(spacing, treeSpacingRadius);
                         }
 
