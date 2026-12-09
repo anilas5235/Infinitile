@@ -458,7 +458,7 @@ def g4_family():
 
 
 # --- Sections for the V6g raw-ore batch (voxel session, 2026-12-02) ------------------------------------------------
-# RawCopper, RawIron, RawGold: rare raw-ore blocks (about 2 % of the ore points) inside the large ore veins (§10.5,
+# RawCopper, RawIron, RawGold: rare raw-ore blocks (about 2 % of the ore points) inside the large ore veins (§10.6,
 # ChunkGenerationVeins): copper ore in a granite filler, iron ore in a tuff filler (deep slate iron where the host is
 # deep rock), gold ore in a quartz filler (PR #116). RAWPICK maps each voxel to its tile; --pick raw_copper=<tile>,...
 # swaps them for candidates.
