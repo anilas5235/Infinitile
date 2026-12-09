@@ -5,15 +5,16 @@ description: Load before you commit, push, open or update a pull request in this
 
 # Commits and pull requests
 
-The repository is `anilas5235/Infinitile` and the default branch is `master`. It has no CI, so every proof is
-local and goes into the PR description. The full house rules are in `Docs/CoordinatorWorkflow.md` (sections 4–6),
+The repository is `anilas5235/Infinitile` and the default branch is `master`. It has no test CI (only the release
+workflow builds PRs that change the release pipeline), so every proof is local and goes into the PR description. The full house rules are in `Docs/CoordinatorWorkflow.md` (sections 4–6),
 and this skill is the short form for a task session.
 
 ## Branches
 
-- **Never commit to `master`.** Work on your session's branch: the worktree branch (`claude/<topic>-<id>`), or
-  `phase/<ID>`, `fix/<topic>` or `spec/<topic>` cut from `origin/master`. If commits land on master by accident,
-  move them to a branch and reset local master to `origin/master`, but only if they are unpushed.
+- **Never commit to `master`.** Work on your session's worktree branch (`claude/<topic>-<id>`, cut from
+  `origin/master`). A second PR from the same worktree gets a new `claude/…` branch cut from `origin/master`. If
+  commits land on master by accident, move them to a branch and reset local master to `origin/master`, but only if
+  they are unpushed.
 - One PR per task. Do not start the next PR of a phase before the previous one is merged, unless the brief says
   so.
 - **Update a PR by merging, never by rebasing:** `git fetch`, then `git merge --no-edit origin/master`, check it
@@ -51,17 +52,21 @@ secrets, tokens, licence data or the owner's personal data into a commit, a PR b
   ```
   🤖 Generated with [Claude Code](https://claude.com/claude-code)
   ```
-- PR title pattern for phase work: `Phase <ID>: <topic> (§<n>)`, or the topic with the DEC numbers, like the
-  recent `WorldGen v2 V6a2 step 1: … (#95)`.
+- PR title: the area or phase and the topic, with the DEC numbers where there are any, like
+  `WorldGen v2 V6b S3a: ten ocean biomes, … (DEC-622…630)` or `Docs: …`.
 - Tests before "ready" (owner rules of 2026-11-29): spec-, docs- or skills-only PRs need no Unity run and no
   Editor slot. Asset-only PRs (voxels, tile textures, `make_tiles.py`) run the voxel smoke set from the
   `new-voxel` skill (about 1 min). Code, shader and settings changes run the PR tier. The table is in `unity-tests`, "Which tests for which PR".
 - The PR body states what was built, what was proven (test tiers with total/passed/failed/skipped, duration, head
   commit; timing rows with focus status), what is not verified, the decisions taken (`DEC-nn`) and questions for
   the owner as options with a recommendation.
-- Code comments carry no spec IDs, dates, owner quotes or project history (rule R8). That belongs in the spec.
-  Spec and doc dates are absolute (2026-11-29, not "today"). Amend the spec with dated notes, and hand spec text to
-  the coordinator unless your brief lets you edit the HTML.
+- Rule R8 (`Docs/EngineSpec.html`, amended 2026-12-09): code comments may cite `DEC-n`, `AD-n` and § numbers as a
+  short pointer to the why, never requirement IDs (`W2-…`, `PERF-…`, `GEN-…`). A § outside the WorldGen v2 spec names
+  its spec ("Engine spec §16.16"). No dates, owner quotes or project history in comments, and no spec references at
+  all in text the Editor shows (tooltips, labels, messages). The rest belongs in the PR description and the specs.
+- Spec and doc dates are absolute (2026-11-29, not "today"). New DECs go into `Docs/Decisions.html`, as-built text
+  into the spec's main text and version log (`Docs/README.md` says where). Hand spec text to the coordinator unless
+  your brief lets you edit the HTML.
 - Write a bare `@name` in a PR or issue only for a real login you mean to notify.
 
 ## Review findings
