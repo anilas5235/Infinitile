@@ -1172,3 +1172,43 @@ does with short grass, flowers and ferns. The tiles stay as they are; only where
   `RenderDataTests.GpuVoxelDef_Is104Bytes`, `GpuVoxelDefs_CarryTheBaseVoxel` (stride 104), the page bounds in
   `FrustumCullingTests` and `RenderDataTests`. The recorded surface case of `BuildPoints_MatchesRecordedPoints`
   (partition 3, which holds every voxel type) was re-recorded, because its plant points now carry the shift.
+
+# Version 1.15 (Caustics Under Water)
+
+## Description
+
+Shallow sea, lake and river floors were hard to read: one flat colour under the water. The owner agreed
+(2026-12-09) to try the light pattern of the surface waves (caustics) on faces under water, on its own branch, and
+judges it in the game.
+
+- **Which faces** (`PointBuilder.compute`, `casts_caustics`). A point carries the caustics flag (`packed.x` bit 31)
+  when it is a face whose front voxel is a liquid that lets the sky's light through and does not glow (water, not
+  lava; an in-liquid plant counts as its water), or a quad inside a voxel that stands in such a liquid (sea plants).
+  The liquid's own faces never carry it. The texture index keeps 15 bits (`get_tex_index` masks `0x7FFF`; a texture
+  array holds at most 2048 layers). The flag is the cheap signal the shader needs: no world height test, so lakes and
+  rivers above the sea get it and dry ground below the sea level does not.
+- **Pattern** (`Render.VoxelCaustics`). A 256 × 256 single-channel tile made at start (no asset): the edges of a
+  wrapping Voronoi diagram of 6 × 6 jittered cells, 1 on an edge and falling to 0 over 14 texels (squared). One tile
+  spans 8 blocks (`CAUSTICS_PERIOD`). The shader samples it twice, the second copy turned, 1.27 times smaller and
+  drifting the other way, and keeps the darker of the two: the lines break up and join as they drift. The
+  brightness is cut into flat steps (`causticsSteps`, default 2: half and full) with crisp edges, like the flat
+  shapes of the Kenney tiles; `causticsTexelsPerBlock` can snap it to chunky texels instead (0 = off).
+- **Light** (`VoxelShaderCommon.hlsl`, `caustics_amount`, `calc_voxel_light`). The pattern multiplies the sky light
+  part only: `sky light × (1 + pattern × weight × strength × fade)`. It so follows the sky light down into the
+  water and with day and night, never lights a face that a torch lights alone, and `fade` takes it from full at
+  sky 15 to nothing at `causticsSkyCutoff` (default 4), so deep water, trenches and caves stay dark. It keys on the
+  sky light value, not a depth, so it works with any light loss per water voxel. `weight` is 1 on a floor, the side
+  strength (default 0.4) on a wall or a plant's quad, 0 on a ceiling. The pattern is projected onto the horizontal
+  plane along a slant (`CAUSTICS_SLANT`), so it runs on from a floor up the walls.
+- **Cost.** Faces without the flag skip the two lookups (a branch per face, so the work stays coherent); the
+  gradients for the mip level are taken before the branch. The keyword `VOXEL_CAUSTICS` (`multi_compile` in the
+  forward passes of `SolidVoxel` and `CutoutVoxel`) compiles it out when off.
+- **Settings** (`RendererSettings`, read every frame by `VoxelWorldRenderer` like the face shade): `caustics`,
+  `causticsStrength` 0.6, `causticsSideStrength` 0.4, `causticsSkyCutoff` 4, `causticsSteps` 2, `causticsSpeed` 1,
+  `causticsTexelsPerBlock` 0. Off or strength 0 disables the keyword.
+- **Tests.** `PointBuildTests.BuildPoints_CausticsUnderWater` (floor and wall under water, under a sea plant, not
+  under lava, not in air, not the water's faces, sea plant quads yes, dry plant no, texture index kept);
+  `CausticsTests` (the tile is deterministic, wraps without a seam and is a thin web; the texture wraps with mips;
+  `CAUSTICS_PERIOD` matches; the setting switches the keyword). The recorded surface case of
+  `BuildPoints_MatchesRecordedPoints` (partition 3, which holds water) was re-recorded, because faces under its water
+  carry the flag.

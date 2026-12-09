@@ -229,7 +229,7 @@ float4 _VoxelCausticsShape;
 // Blocks covered by one tile of the pattern texture (VoxelCaustics.PeriodBlocks).
 static const float CAUSTICS_PERIOD = 8.0f;
 // The slant of the light under water: the pattern is projected along it onto the horizontal plane, so it continues
-// from a floor up the walls. Multiples of 1/16, so on a floor the pattern's texels stay on the tiles' texel grid.
+// from a floor up the walls and lies across a sea plant's slanted quads.
 static const float2 CAUSTICS_SLANT = float2(0.375f, 0.25f);
 
 // How much of the pattern a face takes by its direction: all on a floor, the side strength on a wall or a plant's

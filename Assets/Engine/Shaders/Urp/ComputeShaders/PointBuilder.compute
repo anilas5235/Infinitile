@@ -385,9 +385,8 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
 
         // Caustics: a face under water (its front voxel is water or stands in it), or a quad inside a voxel that
         // stands in water (a sea plant); never the liquid's own faces
-        VoxelDef lit_from = inner_light_value == NO_INNER_LIGHT
-            ? face_def(get_voxel_def(get_voxel_safe(front_in_chunk)))
-            : face_def(myDef);
+        VoxelDef lit_from = face_def(myDef);
+        if (inner_light_value == NO_INNER_LIGHT) lit_from = face_def(get_voxel_def(get_voxel_safe(front_in_chunk)));
         set_caustics(packed, myDef.Liquid == 0u && casts_caustics(lit_from));
 
         set_ao(packed, ao_mask);

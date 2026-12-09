@@ -63,7 +63,8 @@ namespace Engine.Tests.EditMode{
         [TestCase(0, 2953, 0, 0, 1102910112564121940UL)] // cave pockets on the world bottom
         // Partition 3 re-recorded 2026-11-25: DEC-203 removed seven of the first 63 base voxels, so others fill the set
         // Partition 3 re-recorded 2026-12-06: its plants carry the random offset now (same point counts)
-        [TestCase(3, 12170, 1254, 398, 15926233007886148333UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded 2026-12-09: faces under its water carry the caustics flag (same point counts)
+        [TestCase(3, 12170, 1254, 398, 16680231557749543493UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511, H1)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
