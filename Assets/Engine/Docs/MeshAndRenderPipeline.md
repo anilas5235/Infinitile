@@ -25,7 +25,9 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    glass (1.11, 1.12).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16),
-   caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`.
+   caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`. Seen from inside a liquid, the
+   surface is Snell's window with a mirror around it, and the fog pass shifts the hue, adds light shafts, a vignette
+   and a wobble (1.18).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
