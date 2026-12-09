@@ -15,7 +15,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         private const int VeinCellXZ = 4, VeinCellY = 8;
 
         /// <summary>
-        ///     Large ore veins (§10.5, Minecraft's OreVeinifier): where the toggle noise lies far from zero (|t| at least
+        ///     Large ore veins (§10.6, Minecraft's OreVeinifier): where the toggle noise lies far from zero (|t| at least
         ///     the threshold, faded in over VeinEdgeFade blocks at both ends of the type's y range), the positive side
         ///     makes the first vein type and the negative side the second. Inside, a voxel of rock (a host class) is
         ///     filled with a chance of VeinSolidness where both ridge noises are near zero (the ribbons): ore with the
@@ -233,7 +233,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         internal const int GeodeReach = 16;
 
         /// <summary>
-        ///     Geodes (§10.5, Minecraft's GeodeFeature): a cell of GeodeCellSize² columns holds one with GeodeChance, its
+        ///     Geodes (§10.6, Minecraft's GeodeFeature): a cell of GeodeCellSize² columns holds one with GeodeChance, its
         ///     origin hashed in the cell and in [GeodeMinY, GeodeMaxY]. Three or four distribution points 4…6 blocks
         ///     from the origin, each with a point offset of 1…2, give u = Σ 1 / √(d² + offset) plus a ±0.05 shell noise
         ///     per point; from the outside in, u passes the outer shell (basalt), the middle shell (calcite), the crystal

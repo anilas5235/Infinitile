@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorldGen v2 Spec · Part B · Plan · §16–§17</title>
+<link rel="stylesheet" href="spec.css">
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <div class="brand"><a href="index.html">WorldGen v2 Spec</a></div>
+  <ol>
+    <li><a href="index.html#s0">0 · How to use this spec</a></li>
+    <li class="toc-part">Part A · Design</li>
+    <li><a href="design.html#s1">1 · Goals &amp; scope</a></li>
+    <li><a href="design.html#s2">2 · Architecture</a></li>
+    <li><a href="design.html#s3">3 · Noise graph</a></li>
+    <li><a href="design.html#s4">4 · Parameters</a></li>
+    <li><a href="design.html#s5">5 · Terrain density</a></li>
+    <li><a href="design.html#s6">6 · Biomes</a></li>
+    <li><a href="design.html#s7">7 · Surface rules</a></li>
+    <li><a href="design.html#s8">8 · Snow, ice &amp; tree line</a></li>
+    <li><a href="design.html#s9">9 · Fluids &amp; rivers</a></li>
+    <li><a href="caves.html#s10">10 · Caves, ores &amp; lava</a></li>
+    <li><a href="flora-tools.html#s11">11 · Flora</a></li>
+    <li><a href="flora-tools.html#s12">12 · Blending</a></li>
+    <li><a href="flora-tools.html#s13">13 · Tooling &amp; world report</a></li>
+    <li><a href="flora-tools.html#s14">14 · Moddability</a></li>
+    <li><a href="flora-tools.html#s15">15 · Determinism &amp; identity</a></li>
+    <li class="toc-part">Part B · Plan</li>
+    <li class="cur"><a href="#s16">16 · Phases V0–V8, H1, H2, V6a2, V6g, V6v</a></li>
+    <li class="cur"><a href="#s17">17 · Tests &amp; measurements</a><ol><li><a href="#s17-1">17.1 New tests</a></li><li><a href="#s17-2">17.2 Kept tests</a></li><li><a href="#s17-3">17.3 Ported tests</a></li><li><a href="#s17-4">17.4 Retired at the switch</a></li><li><a href="#s17-5">17.5 How measurements are taken</a></li></ol></li>
+    <li class="toc-part">Part C · Decisions</li>
+    <li><a href="defaults-risks.html#s18">18 · Owner decisions</a></li>
+    <li><a href="defaults-risks.html#s19">19 · Agent defaults</a></li>
+    <li><a href="defaults-risks.html#s20">20 · Earlier decisions in v2</a></li>
+    <li><a href="defaults-risks.html#s21">21 · Risks</a></li>
+    <li><a href="defaults-risks.html#s22">22 · Sources</a></li>
+    <li class="toc-part">Register</li>
+    <li><a href="../Decisions.html">Decisions (DEC rows)</a></li>
+  </ol>
+</nav>
+
+<main><!--+--><p class="filehead"><a href="index.html">WorldGen v2 Spec</a> · Part B · Plan · §16–§17</p>
+<!-- ============================================================ -->
+<div class="part" id="partB"><span>Part B</span> Plan</div>
+
+<h2 id="s16">16 · Phases V0–V8, H1, H2, V6a2, V6g and V6v</h2>
+<p>Each phase is one PR on its own branch, in order: the graph core comes before the terrain (DEC-145). v1 stays unchanged until V7 (AD-22); since V3 the shipped settings select v2 (DEC-167). Every phase ends with its tests green, its measurements and its running budget reported against §2.4 (W2-PERF-04), and, where it changes the look, a world tour with the owner. The owner sets look values; the agent does not tune them on its own (R5). V6 is split into V6a (caves) and V6b (flora) (DEC-158); where an earlier decision says “V6”, it means V6a for caves and V6b for flora. The height phases H1 (engine) and H2 (terrain) run after V5 and before V6a, each as its own PR (DEC-217); the order is V5 → H1 → H2 → V6a → V6b → V7.</p>
+
+<div class="phase">
+<h4>V0 · Spec</h4>
+<ul class="tight">
+  <li>This document. The owner reviews the agent defaults (§19) and the flags of the decision review (§20.4).</li>
+  <li>The owner answered the open questions of the review on 2026-11-21 (DEC-139…146, §18.2).</li>
+  <li>An independent design review of v1.1 followed the same day (27 findings); the owner's answers to it and to the questions it raised are DEC-147…160 (§18.3, §18.4).</li>
+  <li>Exit: the owner reviews the updated spec on PR #83 and merges it; V1 then starts from master (DEC-146).</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V1 · Graph core (§3, §4)</h4>
+<ul class="tight">
+  <li>Work: graph data and its JSON form with <code>formatVersion</code>; the compiler with the 2D, corner and voxel programs and the <code>interpolated</code> marker (W2-NG-09); interval rules with the bounds margin and constant folding through the Burst interpreter (AD-30); the graph validator; the batched Burst interpreter with a lane-wise simplex; work counters (§2.4); a start graph with the five climate parameters and PV; the preview shows every output.</li>
+  <li>Alongside V1, before V2 (DEC-159): an offline look prototype with the numpy port of the noise, giving height maps and cross-sections for several A, K and N3 settings and the C curve for about 30 % sea. The owner picks start values from the pictures; the results go to the notes folder, and nothing ships.</li>
+  <li>Tests: each node against a scalar reference; compiled equals uncompiled bit for bit; random graphs (fuzzing): compiled equals direct evaluation and every bound is sound; the marker's interpolation against a direct trilinear reference; noise seeds by name; equal values at shared corners of neighbouring chunks; a hash of the 2D outputs over fixed columns (W2-ID-05); the validator rejects cycles, unknown names and graphs over the limits.</li>
+  <li>Measurements (§3.7): (a) nanoseconds per simplex sample in the lane kernel against v1's scalar call; (b) the terrain-plus-caves test program against hand-written Burst code; (c) the dispatch overhead on an arithmetic-heavy graph.</li>
+  <li>Gate: overhead in (b) ≤ +15 %, otherwise generated code for the shipped graph, bit for bit equal to the interpreter (§3.7).</li>
+  <li>Result: interpreter +14 to +22 % in (b), so the shipped graph runs as generated code, within ±1 % of hand-written (§3.7). V1 builds no pass of the chunk, so the running budget is still the estimate of §2.4.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V2 · Terrain density (§5)</h4>
+<ul class="tight">
+  <li>Work: the terrain splines, peak noise and 3D noise, starting from the values the owner picked on the look prototype (DEC-159); cells, Δup and Δdown, the corner-column ranges, uniform cells and the top slide; the benchmark fixture (DEC-147, §17.5); the new chunk job beside <code>ChunkJob</code> with a placeholder fill (stone, water, air; no rules yet); the world setting that selects the generator; the density cross-section in the preview.</li>
+  <li>Re-tune: the massifs towards the ranges of candidate A (DEC-108), judged in a world tour.</li>
+  <li>Tests: the corner ranges and uniform cells give the same voxels as the interpolation of the full lattice; neighbouring chunks agree at their borders; no terrain above 255; the heightmap is the top terrain voxel; a voxel hash over fixed chunks (W2-ID-05); work counters per chunk class.</li>
+  <li>Measurements: cells 4 × 8 × 4 against 4 × 4 × 4 (cost and look); the cost of P1 and P4; heights per region; the overhang share and floating pieces; the light job, the light margin 14 and the interval store again (DEC-27, DEC-46, DEC-110), because overhangs make more runs and more light work; mesh build per partition, vertices per chunk, voxel runs per column, collider build and GPU pool use on the fixture's classes (W2-PERF-03); the running budget.</li>
+  <li>Gate: the owner signs off the terrain's look, with a moderate amount of overhangs as the target (DEC-142); P1 and the terrain part of P4 within their rows of §2.4; the running budget at or below 10 ms.</li>
+  <li>Result (2026-11-22): the owner signed off the look in a world tour. The massifs were re-tuned towards candidate A, and a soft knee replaced the clamp of the preliminary surface (§5.1, §5.2). P1 is 0.20 ms and the 3D terrain 0.11 ms, both under their rows. The running budget is 5.4 ms (§2.4). Cells stay 4 × 8 × 4 (§5.3).</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V3 · Biomes and blend (§6, §12)</h4>
+<ul class="tight">
+  <li>Work: boxes in the biome files, the compiled lookup with uniform cells, the wetness test, the dry-column rule, the layout validator, the Layout tab, the sweep and the world report; the starting layout of §6.4 with the C curve (DEC-148) and E and W intervals in the lowland boxes (DEC-156); the hard biome id per column with the per-world name palette; DistanceBlend at stride 2 with the 4 largest weights and the one-biome skip (§12, DEC-158); the <code>locate</code> command and the tour list (§13.6, DEC-160); the test mod (§14).</li>
+  <li>Tests: the lookup equals brute force on sampled points and in every gap cell; uniform cells equal the lookup; overlaps inside one source are errors, and a later mod's box wins with its share reported; nearest box and ties; the dry-column rule; the validator finds implausible neighbours at corners, in the gap fill and among dry-column substitutes; at most 255 biomes; equal biomes in a chunk and in its neighbour's padding; the test mod merges, validates and generates. Ported: <code>BlendingTests</code> (DistanceBlend and None).</li>
+  <li>Measurements: the lookup, the wetness test, the blend kernel alone and the 256-bit biome masks (DEC-144) against §2.4; the sweep table on the five seeds; the Mountain and Badlands shares (DEC-149); the running budget.</li>
+  <li>Owner picks: layout, wavelengths and the C curve on the sweep (DEC-136, DEC-148), with the Mountain and Badlands shares (DEC-149), recorded as a new DEC.</li>
+  <li>Result (2026-11-22): built as specified, with the deviations in the “Built in V3” notes (§6.3, §6.5, §6.6, §6.8, §12, §13.2, §13.6, §14). The sweep ran 18 candidates on the five seeds. The owner picked the massif footprint over the terrain's whole jagged zone with T/F wavelengths ×1.4 (DEC-161) and kept the C curve (DEC-162); the owner tours the world with the report's tour list. P2 is 0.05 ms and P3 0.14 ms per chunk, both under their rows; the running budget is 4.1 ms (§2.4). Open on the picked layout (world report, five seeds): the ground at 204 and above outside Mountain and Badlands is 6.5 % on average (target &lt; 6; 9.1 % on seed 1337, 8.3 % on seed 3); the Jungle median height is 132–137 on every seed (target 140–145); on seed 1337 the Jungle p95 is 192 (target &lt; 182), 20.6 % of the Jungle columns are under water (target &lt; 20) and the median patch is 0.82 km² (target ≥ 1); the ocean bands miss 30 ± 2 on seeds 1, 3 and 4. The snow and surface targets wait for V4.</li>
+  <li>Re-tune (2026-11-22, same PR): on the tour the owner asked for ranges instead of the noisy massif, fewer overhangs outside Badlands and Mountain at about 4–5 %. Terrain and layout were re-tuned (§5.2, §6.4; DEC-163…166), the density generator became the shipped setting and the v1 tests moved to the <code>LegacyV1</code> tier (DEC-167).</li>
+  <li>Review and second tour (2026-11-23, same PR): the blend border runs per column (§12), the shipped graph has benchmark rows of its own (§2.4), and the owner picked deeper valleys (d2, DEC-168), left the massif edges to V4 (DEC-169) and accepted the cliff cut at the end of a ridge (DEC-170). After the second tour the border noise became calmer (DEC-171); the tour's other findings go to V4 (grass on steep walls: the <code>steep()</code> rule; purple lake rims) and V5 (the tint follows the hard biome, AD-25), and the valley lakes at sea level stay.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V4 · Surface rules, snow and ice (§7, §8)</h4>
+<ul class="tight">
+  <li>Work: rule lists with rule names and anchors, conditions (with <code>below_tree_line</code>), actions, the interior plan and the rule validator; the v1 surfaces as rules (§7.4); snow, ice, tree line and meadow. The rules read the surface-source biome from V3's DistanceBlend (AD-25, DEC-158).</li>
+  <li>Tests: the v1 surface behaviour on built columns (beach band, underwater top, meadow below the tree line, snow over all of them); the interior plan equals the full evaluation; validator errors; the snow line formula; ice only at y 123 below T<sub>ice</sub>; the never-snow filter. Ported: <code>BeachTests</code>, <code>SurfaceCoverTests</code>, <code>UnderwaterTopBlockTests</code>.</li>
+  <li>Calibration: L and T<sub>snow</sub> on the picked layout (§8.2).</li>
+  <li>Measurements: rule cost; snow line at the median Mountain temperature; the snow share of Mountain ground above y 200 per T band, shown in the tour (§13.5); hard snow edges; the running budget.</li>
+  <li>Gate: the owner signs off in a world tour.</li>
+  <li>Result (2026-11-24): built as specified, with the deviations in the “Built in V4” notes (§2.4, §7.4, §7.5, §8.2, §8.3, §8.5). Before the build the owner picked the alpine line in every biome, stone on steep slopes, sand in the shallows and a T<sub>snow</sub>-only refit (DEC-172…175); the refit broke the ice-below-snow order, and the owner kept the ice and made W2-CLM-05 a warning (DEC-176). The world tour (22 shots, seed 1337) found gaps in the beaches, speckled steep-stone edges and dirt on the sides of snowy steps; the owner answered with grass caps on steep slopes (DEC-177), snow layers over dirt or stone below the tree line and snow blocks above it (DEC-178) and more beach (DEC-179). Round 2 showed a dirt band under the snow layers on stepped flanks and StoneSnowy in Mountain; the owner answered with snow voxels and layers only, rock faces with snowy ledges (DEC-180), and a beach noise at wavelength 64. Round 3 showed white domes and checkerboard faces on the peaks; the owner picked rock faces with snow on the flats (DEC-181), a dark rock mix (DEC-182) and rock coasts on steep shores (DEC-183). Round 4 reached 70 % rock on the peak (reference about 75 %) and no dirt under snow steps; the owner picked a darker, finer rock mix (DEC-184) and sand at every gentle shore (DEC-185), and moved the massif foot to V6 (DEC-186). Round 5 reached 77 % dark rock on the peak and closed every shore. After a Minecraft reference study the owner asked for textured ground and picked a small pass of noise patches from existing voxels (DEC-187), moved the question of mountain scale to the V6 tour (DEC-188) and set the rule that biomes must be Earth-like (DEC-189). The owner then asked for new voxels that make sense for that variety: eleven Earth-like ground and rock voxels and the rock and underwater variety rules (DEC-190). Round 7 showed even rings where a rule took a middle band of a noise, a terracotta-red granite and scree spread over flats; round 8 (no bands, moss on <code>rock_mix</code>, pale granite, scree on slopes only) removed them, and the owner signed V4 off, asking for the rock types as ore-like 3D deposits later (DEC-191). Known leftovers for V6: Forest moss has little contrast to the grass at a distance, the Taiga floor is mostly litter (judge it under the trees), and sea-floor gravel and clay are hard to see through the water. The running budget is 3.7 ms after the tours (chunk job 2.03 ms, fill and rules 1.14 ms; §2.4). Ports: the v1 beach, cover and underwater-top tests became <code>SurfaceRuleTests</code> on the shipped graph, layout and rule file; the snow numbers come from <code>SnowReport_FiveSeeds</code>.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V5 · Rivers (§9.2)</h4>
+<ul class="tight">
+  <li>Work: the valleys slice in the offset spline; the <code>river</code> output; start rules for banks and beds.</li>
+  <li>Tests: river water only below 124; no water above 124; the valleys slice equals |W| ≤ 0.05 (0.04 since DEC-196).</li>
+  <li>Measurements: river spacing, the width percentiles and the share of columns; the wet shares of §13.5 again; the running budget.</li>
+  <li>Gate: the owner sets a river width target and signs off in a world tour.</li>
+  <li>Result (2026-11-25): built as specified, with the deviations in the “Built in V5” notes (§2.4, §5.2, §6.4, §6.8, §7.4, §9.2). Before the build the owner placed the rivers on the W zero line in the lowland (DEC-192), with a capped cut where the line climbs into the massif (DEC-193), the grass tint on the surface biome (DEC-194) and gravel beds with the V4 banks (DEC-195). Tour 1 (11 shots, seed 1337): the owner asked for narrower rivers and deeper highland gorges and raised the Jungle wet target to &lt; 25 % (DEC-196, DEC-197, DEC-199). Tour 2: rivers “a bit bigger”, and the rivers and gorges ran on the mountain ridges, because DEC-163 put the crests on the W zero line. After a look at Minecraft (its rivers are the valleys slice of the PV fold, no noise of their own) the owner picked the fold (DEC-198). Tour 3 showed the rivers in valleys that run on into the highland, and the owner signed off with a wider Mountain band (DEC-200). Width target: the water is 16 blocks across at the median, p90 41 (slice |W| ≤ 0.04). The running budget is 3.8 ms (chunk job 2.07 ms; §2.4). Open for V6, as before: the Jungle median height (134–138, target 140–145) and the ocean bands on seeds 1, 3 and 4. After the sign-off came a tile review (DEC-201…203), look fixes (DEC-204…206) and the river check against Minecraft: frozen rivers (DEC-207), rivers that end in swamps (DEC-208) and <code>locate river</code>. The owner signed off that last round without a final look check (2026-11-25): the rivers still have problems, and they go to the height phase H2, which re-tunes every terrain row anyway (DEC-210 and up).</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>H1 · Engine: build height 512 (§5.7)</h4>
+<ul class="tight">
+  <li>Work: <code>VoxelConstants.ChunkHeight</code> 512, so 16 partitions of 32 and 524 288 voxels per chunk (DEC-210); the flat-index shifts 13 and 8 become 14 and 9 in <code>VoxelRenderConstants</code> and <code>VoxelGpuConstants.hlsl</code> (<code>PointBuilder.compute</code> derives its chunk height from them); the chunk prefab's 8 serialized partitions are replaced by partitions built in code (AD-37); <code>GraphLimits.WorldHeight</code> = <code>ChunkHeight</code> (AD-38), so the corner layers (65 → 129), the voxel output arrays, the density buffers and the compiler's height checks follow; the literals become derived (W2-HGT-01): the snow-line search up to 256 in <code>SurfaceRules</code> and <code>SurfacePass</code>, the wetness layer y 123 (AD-40); v1 keeps a legacy height of 256 for its height clamps (<code>MaxTerrainHeight</code>), its worm climb and its ore range, so it stays unchanged (AD-39); asserts that the light region's height is a power of two and that a chunk has at most 31 partitions (the occupancy mask is a <code>uint</code>); corner programs run in slices of at most 128 lanes, since a cell-4 marker over 512 blocks needs 129 (AD-44); the compiler checks <code>preliminary_surface</code> against the graph's generation top (AD-45). The shipped graph keeps its top slide 235…255 and the sea stays at 124, so nothing looks different (W2-HGT-02).</li>
+  <li>Audit (master 733a230): the change reaches <code>VoxelConstants</code> (<code>ChunkHeight</code>, <code>MaxTerrainHeight</code>, <code>PartitionsPerChunk</code>), <code>VoxelRenderConstants</code> and the HLSL constants, <code>Chunk.prefab</code>, <code>ChunkVoxelData.AllPartitions</code>, <code>LightRegion</code> (its height and <code>index &amp; (Height − 1)</code>), <code>GraphLimits</code>, <code>GraphEvaluation</code>, <code>DensityLayout</code> (with <code>WetnessY</code>), <code>SurfaceRules</code>, <code>DensityChunkJob</code> (the fill loop, and the per-column <code>Rise</code> byte, checked for heights over 255), <code>Worms</code>, <code>CaveSettings</code> and the <code>GoalRunRig</code>. Everything else reads the constants (partition pools and queues, the mesh, collider and light schedulers, <code>ChunkAccessor</code>, <code>ChunkManager</code>, the console's y range, <code>locate</code>, the player's ground scan, the preview's cross-section); the stored interval lists do not depend on the height. About 15 test files hold the world top as 255 or 256 and move to the constant; the full list with file and line is in the coordinator's notes (<code>height-phases-plan.md</code>).</li>
+  <li>Cost estimate (calculated, before measuring): the stored voxel and light runs stay within one run per column, because only the air run above the terrain grows. Temp memory per running job doubles: chunk voxels 0.5 → 1 MiB, the density solid buffer 0.25 → 0.5 MiB, each voxel output of the graph 1 → 2 MiB, the light region (62 · 62 columns · 3 bytes per voxel) 2.95 → 5.9 MB. With 8 chunk and 8 light jobs in flight that is about +45 MB at the loading peak and nothing at rest. At draw distance 12 the active partitions grow from 5 000 to 10 000 and the pool's partition objects from 5 832 to 11 664 (a mesh collider and an empty mesh each, about +10–25 MB), and the warm-up instantiates twice as many. Work: the graph evaluates only the corner ranges around the surface (§5.4), so its cost stays (the corner count per chunk, 2,673 at 256, would be 5,265 if every layer ran; the ranges keep it near today's); the full-column passes (the solid buffer, the fill, the run building) double, about +0.05–0.2 ms on the 2.07 ms chunk job; the light job's linear passes double, about +20–40 %, while its flood near the terrain does not; empty partitions are skipped but still queued, so loading to a full view may take longer, while the per-frame budget (2 ms) still bounds every frame.</li>
+  <li>Tests: everything green, the explicit tier last. W2-HGT-02: the voxels at y &lt; 256 (hashed in the old order), the density fixture's rows, the snow report and the world report equal master's, and so do the v1 tests (<code>LegacyV1</code>, <code>CaveTests</code>); then the full-chunk hashes are re-recorded once. New: a cell-4 marker over the full 512 blocks (the lane slices); a chunk with voxels at y 511 meshes, lights and collides; <code>setvoxel</code>, <code>teleport</code> and <code>locate</code> cover y 0…511; <code>GpuConstantsTests</code> on the new shifts.</li>
+  <li>Measurements (the owner is asked before every batch, Editor focused, ABBA against master): the <code>*_Shipped_*</code> chunk rows, the light job, the collider and mesh benchmarks and the pipeline throughput; goal runs at draw distance 12, standing and in flight at y 245, with p95, p99, max, the frames over 8.33 and over 16.7 ms and the time to a full view; native and managed memory at the loading peak and at rest, and the pool's warm-up time; the focus-update items' p99 and max (DEC-116), since the per-partition bookkeeping doubles; the perf goal's “stable after 20 s” check. Editor only, so the memory of about 11 700 partition objects is an Editor number; the player goal run stays at V7 (AD-42).</li>
+  <li>Gate (DEC-230): tests green, no change in the look, and no regression: in the goal run p95 and p99 within the noise of master, no new frames over 16.7 ms, the focus-update items under the 2 ms budget; memory and load time reported for the owner to accept.</li>
+  <li>Result (2026-11-25): built as specified (shifts 14 and 9, partitions built in code, the generation top as a bound-only <code>top_slide_end</code> output that caps the open blocks, corner programs in lane slices, the wetness row from the water level). W2-HGT-02 holds: the voxels below y 256 hash as on master, the v1 tests are unchanged, and the full fixture hash and the blocks-by-range counters were re-recorded once. The first ABBA batch missed the gate: in flight at 80 u/s the p95 rose from 7.8–8.0 to 9.5–9.6 ms, because the scheduler scanned, claimed and cleared the always-air partitions above the generation top, and the light job ran its linear passes over all 512 layers (+130–155 %). The owner chose to optimise in H1 (DEC-232): the mesh and collider scans skip columns whose window holds no partition to claim (per-column masks of the claimed and baked partitions in the pool); clearing an already clear partition costs nothing; the light job fills, seeds and writes only up to the highest occupied partition of its 3 × 3 chunks plus the light range and writes the rest as full sky (<code>LightRegion.LimitFor</code>); the density chunk job writes the air above the highest surface of the chunk as one run without reading it. Measured again (ABBA, Editor, draw distance 12, branch against master): flight 80 u/s p95 7.41 / 7.33 against 7.30 / 7.26 ms and p99 8.83 / 8.67 against 8.97 / 8.69; standing (20–40 s) p95 4.27 / 4.13 against 4.20 / 4.27; flight 40 u/s p95 6.60 / 6.78 against 6.32 / 6.28; frames over 16.7 ms as on master (one per flight). The scheduler's main-thread share in flight is lower than master's (0.43 against 0.55 ms per frame). One focus-update item stays over 2 ms: the pool's re-sort of the partition eviction queue peaks at 2.9–3.1 ms (master 1.6–2.1), in about 1 % of the frames; accepted with a follow-up (DEC-233). Benchmarks: the shipped chunk rows 1–9 % faster than master (job mean 2.04 against 2.15 ms), so the running budget stays 3.8 ms (of 10 since DEC-235); the light job on the density classes +53–91 % (0.71–1.32 ms per chunk; worker threads); the collider meshes of a whole density chunk +10–15 %. Memory and load time, accepted by the owner (DEC-234): native allocated at rest +32 MiB (about 590 → 620 MiB), native reserved +75 MiB, managed heap +18 MiB; the pool's warm-up 120 → 290 ms and a world reload 2.1 → 2.4 s; the world is built as fast as on master (6.1 → 5.8 s in the goal run). Tests: EditMode 869 (752 + 117 benchmarks), PlayMode 79, the explicit EditMode tier 1 179 passed and 3 skipped (the report tests without their input files; 674 s), its benchmarks 117. One combined explicit run crashed the Editor with a corrupted native heap (in a benchmark's allocation, after the EditMode part); the split runs did not repeat it. The light region keeps its sentinel ring opaque over the full height since, so its unchecked BFS cannot leave the box whatever the occupancy says.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>H2 · Terrain: Minecraft-like heights (§5.7)</h4>
+<ul class="tight">
+  <li>Work: the sea at 127 (DEC-211) with <code>lapseFrom</code> 127 and the derived wetness layer y 126; every offset, factor and jaggedness row rebuilt towards Minecraft's splines + 64, ocean, coast, lowland and massif alike (DEC-219), using Minecraft's own worldgen data as the reference (R6: only what was read is quoted; the knots stay ours), so the highest peaks are vanilla-like, p99.9 about 320–340 (DEC-213, DEC-222), with the factor rows following Minecraft too (DEC-225) and the Mountain share following Minecraft's coverage (DEC-223); the knee and the top slide moved above the peaks and under the generation top 383 (the slide starts about 352); plateaus at medium erosion (DEC-214; the V5 research's start: E 0…0.15 on C ≥ 0.3, K 8, J 0, a steep rim towards E 0.4); a massif row on the coast band C −0.11…0.03 at low E with a steep ramp, and fjords where the valleys slice reaches it (DEC-220), with the Mountain boxes (and the hot-dry Badlands) extended into the coast band and lowland companions in its valleys (DEC-224), and the river and gorge carve caps (DEC-193, DEC-197) re-set so a fjord reaches the sea; glaciers as a surface rule (DEC-215, DEC-221, DEC-228): <code>std:Ice</code> as the top blocks of the coldest Mountain flats above the snow line, chosen by the tail of a noise, never a middle band (§7.4), placed before the snow rule and left bare (AD-46), with the ice-below-snow warning kept; a snow layer on the dry banks next to frozen river water (DEC-229); the snow line and the tree line scaled with the relief (DEC-218); the targets of §13.5 re-derived; the benchmark fixture gets a tall-massif and a coastal-cliff class (DEC-227); the shipped graph code regenerated and the shipped benchmark rows re-recorded. Scope: no number signed off in V2–V5 is held; the owner re-judges every look in the H2 tour (DEC-231). The candidate report still shows the V5 values next to the new ones, so each change is visible.</li>
+  <li>Re-tune by candidates: two or three candidate scales go through the candidate report and the preview, with pictures and the peak percentiles (p50, p99, p99.9 and the maximum of Mountain ground); the owner picks, and judges the massif size and map share here (DEC-188, moved from V6b by DEC-213).</li>
+  <li>River inputs from V5 (signed off without a final look check): (1) the owner's river problems, not yet named, asked on the tour; (2) very wide water, p99 127–184 blocks against a slice p99 of about 100–126, where rivers run into lakes and lowland water (seed 1337 at −2660 148 −1920); (3) no estuaries: the slice width does not depend on C or E, and only 3–4 % of the crossings meet open water; (4) no fjords, answered by DEC-220 and DEC-224; (5) rivers that end in a dry valley or a pond in the highland, because they are closed contours without a source; (6) shallow dry gorges, depth median 5 and p90 8 (DEC-197 keeps them); (7) frozen rivers with mostly snowless banks (0–62 % per seed; answered by the bank rule of DEC-229; seed 1337 at −1440 135 −224); (8) the Swamp river ends (DEC-208), not seen yet. Still open from V3–V5: the Jungle median height (134–138 against 140–145), the ocean bands on seeds 1, 3 and 4, and the Mountain share of 5.3 % against DEC-166's 4–5 %.</li>
+  <li>Tests: no terrain above y 383; the validator rejects a <code>preliminary_surface</code> over the generation top; water only below 127; the wetness test and the ice at y 126; glaciers only above the snow line, on Mountain flats, as <code>std:Ice</code>; snow on frozen-river banks; the snow and tree line formulas with the new start and scale; v1 tests stay on 124; the golden hashes re-recorded after each pick and the fixture's new classes recorded once.</li>
+  <li>Measurements: heights per region and the peak percentiles; the river report (spacing, slice and water width percentiles, gorge depth); the wet shares; the snow share per T band and the frozen-river banks; the cost of the taller massif (more corner ranges per column) per chunk class with the new fixture classes (DEC-227), and mesh, collider and GPU pool use (W2-PERF-03); the light job, the interval store's pages per list and the GPU pool's 8 intervals per column on massif and cliff chunks; the running budget; a goal run at draw distance 12 with the flight height above the peaks (AD-41), asked first.</li>
+  <li>World tour (seed 1337, then two more seeds): the highest peak and the skyline at draw distance 12, judging the pop-in of tall ranges at the draw edge (DEC-226); a range seen from the sea and the massif foot; a plateau with its rim; a coastal cliff and a fjord; a glacier, the snow line on two temperature bands and the tree line on a forested flank; beaches and shallows at 127 and the ocean depth; a lowland river, a highland gorge, a wide-water spot, a river mouth, a highland river end, a frozen river and a Swamp river end; the Jungle, Badlands and Swamp heights; the ring basins at |W| &gt; 0.85; the ocean bands on seeds 1, 3 and 4.</li>
+  <li>Gate: the owner signs off every look in the world tour (DEC-231); the running budget at or below 10 ms, on the fixture with its new classes (DEC-227).</li>
+  <li>Result (2026-11-27): built as specified, with the deviations in the “Built in H2” notes (§5.7, §7.4, §8.2, §8.3, §8.5, §9.2, §13.5) and AD-46…55. Before the build the owner answered four questions the Minecraft data raised: vanilla heights with the slide above them, Mountain on Minecraft's peak and slope zones, W after Minecraft, no inland river carve (DEC-238…241). The first candidates flooded the lowland and made the rivers a maze; the owner took a halfway lowland lift and a W wavelength of 600 (DEC-242, DEC-243), and the snow line followed the measured peaks (DEC-244). Tour 1 widened the Mountain ranges and brought fewer, gentler rivers and Badlands on hot-dry hilly ground (DEC-245…250); tour 2 narrowed the valleys, cut the Badlands and tuned the Mountain size, with alpine grass below y 200 (DEC-251…258); tour 3 on seeds 1 and 3 broke the Taiga litter into bits and gave the sea ice two-scale floes with snow (DEC-259, DEC-260); the owner's looks at a lowland river and the open sea made the river beds about 6 deep and the oceans deeper (DEC-261, DEC-262), and ocean and cave biomes were placed in V6b and V6c (DEC-263). Answered from the V5 river inputs: (2) the water p99 is 121–216 per seed (pooled 172), (4) fjords come from the rows (DEC-241), (7) in the bank test every dry bank beside river ice below the snow line carries a snow layer (183 of 183 on the frozen-river sample chunks); (3) estuaries and (5) highland river ends stay as Minecraft has them; river-bank blocks per biome go to V6b (DEC-254). The owner signed H2 off on 2026-11-27. Measured (§2.4): the shipped chunk job 2.74 ms on the fixture's six classes (+22 % on master's four, from the larger splines in P1), so the running budget is 4.4 ms of 10; in the goal run at draw distance 12 the flight p95 is +2 % over master (7.01 / 7.04 against 6.82 / 6.95 ms) with no new frames over 16.7 ms; the native run peak +55–65 MiB and a world reload 3.0 against 2.4 s. The goal run keeps its flight height 245 (AD-55).</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6a · Caves, ores, lava and bedrock (§10)</h4>
+<ul class="tight">
+  <li><em>History: the Work, Tests, Measurements and Gate lines below are the plan V6a started from; O3 was picked (DEC-267), and the built state is in “Built”.</em></li>
+  <li>Work: caverns, tunnels, passages and lava pockets under their markers, caverns and lava pockets on cells 4 high (DEC-155); cover, the entrance mask with the raised band (DEC-153) and <code>CaveWaterMargin</code>; ores after the fill; bedrock. The cave heights of §10 are those of the 512-high world after H2: the cavern band moves with the sea to y 4…93, bedrock and lava stay at the bottom, and the ore and rock-deposit ranges are set for the 512-high world (AD-43). Tunnels run up to the top of the terrain range, so their corner ranges grow on tall massifs; the caves row of §2.4 (0.5–1.0 ms) is checked on the tall-massif class (DEC-227). Input from V4 (DEC-191): granite, diorite, andesite and marble as ore-like 3D deposits, underground and in the rock faces, replacing or joining the per-column rock variety of §7.4 so the zones stop running as vertical stripes.</li>
+  <li>Tests: the carving rules of W2-CAV; tunnels stay passable; the tunnel cell test is exact; ores replace only their host. Ported: <code>CaveTests</code>, <code>CaveReportTests</code>.</li>
+  <li>Measurements: three tunnel options for the owner to pick (DEC-143, DEC-151): radius about 4 on cells 4 × 8 × 4, an own cave lattice with cells 4 high, and a and b interpolated separately; the light job on lava chunks; the interval store; the cave report; mesh, collider and GPU pool (W2-PERF-03); the running budget.</li>
+  <li>Gate: the owner picks the tunnel option and signs off in a world tour, the water walls included (DEC-140); the running budget at or below 10 ms.</li>
+  <li>Built (DEC-264…283, AD-56…60): halls, tunnels (O3), noodles and cave regions (§10.2, §10.3), the water barrier (DEC-272), obsidian (§10.4), deep slate, the Minecraft ore rows, rock deposits, large veins and geodes (§10.6), <code>locate cave</code>.</li>
+  <li><strong>Re-tune by the owner:</strong>
+    <ul class="tight">
+      <li>ce63b9e: tunnels and noodles off, halls and lava pockets only.</li>
+      <li>3a57cb6: smoother halls (the two finest octaves gone, layering halved), lava pockets 10 tall, <code>GeodeChance</code> 0.083.</li>
+    </ul>
+  </li>
+  <li><strong>Close</strong> (DEC-308, DEC-319): V6a closes as built (halls and lava pockets) once EditMode and PlayMode are green. The cave timing is skipped, because V6a2 rewrites the caves and measures them on the <code>*_Shipped_*</code> rows against the 3.0 ms gate (DEC-309). The planned steps move to V6a2 and V6g.</li>
+  <li>Gate: the owner signs off the built halls; the running budget at or below 10 ms.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6a2 · Caves after V6a (§10.8, §10.9, §10.13)</h4>
+<ul class="tight">
+  <li>Work, in order (DEC-308; the box at the top of §10):
+    <ol>
+      <li>Lava at y ≤ 10, the pockets go (DEC-288). <em>Built in step 1: <code>LavaLevel</code> 10, the nodes <code>lava_pockets</code>, <code>lava_pocket_m</code>, <code>lava_raise</code>, <code>lava_t</code> and the noises <code>lava_pocket</code>, <code>lava_mask</code> removed; the graph outputs <code>caverns</code> as its <code>cave_density</code>.</em></li>
+      <li>Tunnels with two families and rough walls, galleries in tunnel land, noodles everywhere, the density cover and the entrance noise for every term, the halls included, and a thin-pillar try (§10.13; DEC-286, DEC-287, DEC-289, DEC-290, DEC-307, DEC-310).</li>
+      <li>Aquifers and the seal with the lazy halo (§10.8; DEC-291, DEC-311). <em>Built in step 3 (DEC-335…339, AD-75…77).</em></li>
+      <li>Canyons up to radius 6 (§10.9; DEC-292, DEC-317).</li>
+    </ol>
+  </li>
+  <li>Tests, report rows and tour gates: §10.14.</li>
+  <li>Measurements: the caves row per step, every fixture class reported (the tall-massif class included), on the <code>*_Shipped_*</code> rows; “caves” is the cave pass, the cover clamp, the aquifer, the seal and canyons together. The light job on a lava-floor chunk. Mesh, collider and GPU pool (W2-PERF-03).</li>
+  <li>Gate (DEC-309): each step's tour, the hall tour again at step 2 (DEC-307), and caves at or below 3.0 ms per chunk on the fixture mean. Optimisations that keep the look come first. Levers that change the look (a noodle region gate, one tunnel family, a coarser noodle lattice) go to the owner as options.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6g · Geology (§10.10, §10.11)</h4>
+<ul class="tight">
+  <li>Work (DEC-295…297, DEC-303, DEC-305, DEC-306, DEC-312, DEC-313, DEC-318, DEC-340…351): the geology layer as lattice outputs, the feature framework with <code>BuildFeatureList</code>, the geology tools (rock cross-section, province and feature overlay, report rows), the strata as P6b with host classes and <code>PreferHosts</code>, faults with the gated scarp, the unconformity, the removal of the period-7 surface-rule bands. The new strata voxels come from the voxel sub session. It may run beside V6a2; it touches P1, P6 and the surface rules, not the cave pass.</li>
+  <li>Steps, one PR each, in this order (DEC-340); each step branches from the master that holds the previous one:
+    <ol>
+      <li><strong>G0 · Spec</strong> (this version): the answers DEC-340…351 and AD-80…89.</li>
+      <li><strong>G1 · Geology layer, point program, tools</strong> (no look change): the outputs <code>province_a</code>, <code>province_b</code>, <code>fault_field</code>, <code>fault_region</code>, <code>rock_age</code> and <code>strata_datum_source</code>; the Burst point program (AD-61, AD-89, DEC-350); P1g with the province class and the fault side; the preview top views, the cross-section's rock mode and <code>locate shield|old_sea|volcanic|folded|fault</code>. The output hashes are re-recorded, the voxel hashes stay. Look check: provinces and fault regions over the biome map, three seeds at 3 km scale. Cost [est] P1 +0.04…0.10 ms. <strong>Built</strong> (v1.22): DEC-356, DEC-357; <code>GeologyLayerTests</code> (12), the report <code>GeologyReport_FiveSeeds</code> with its sheets (24 km overview and 3 km around the nearest fault, seeds 1337, 1, 2); measured in the timing window of 2026-11-29 (ABBA against master 2e4c732, <code>DensityChunk_Shipped_P1</code> rows): P1 + P1g +0.049 ms per chunk on the six-class median mean (p95 about +0.04), at most +0.058 ms in a class (TallMassif), so inside the 0.6 ms sub-gate (DEC-351); the game job is unchanged within noise (5.78 vs 5.76 ms, +0.5 %).</li>
+      <li><strong>G2 · Feature framework</strong> (no look change; may run beside G3): <code>FeatureType</code> rows in the world settings, <code>BuildFeatureList(rect)</code> (AD-67), the list in the chunk buffers, <code>locate &lt;feature&gt;</code> and the preview overlay; the rows <code>salt_dome</code> and <code>pluton</code>, without a voxel effect until G4. The validator refuses a row whose condition reads a feature output (AD-68's cycle rule). Look check: the overlay and <code>locate salt_dome</code> in Play. Cost [est] under 0.01 ms. <strong>Built</strong> (v1.25): DEC-358, DEC-359; <code>FeatureListTests</code> (12: chunk list = rectangle across four borders and the diagonal with a radius-800 row, generated code = interpreter, order-free search, the non-transitive spacing against a brute-force check, rarity within 5σ, no voxel change with geodes, the AD-68 refusal, the row checks, the shipped rows, <code>locate</code>'s nearest search); the report <code>FeatureReport_FiveSeeds</code>: salt domes 1.2–2.8 and plutons 0.7–1.3 per 100 km² on five seeds (24 km), the nearest of each type 1.5–7.7 km from the origin. Timing waits for a window.</li>
+      <li><strong>G3 · Strata core</strong> (first look change; starts once the strata voxel PR is on master, DEC-349): the datum fit (AD-80) with the S candidates 32, 64, 128; <code>StrataRule</code> rows and the P6b <code>StrataPass</code>; host classes and <code>PreferHosts</code>; the bare-rock skin (DEC-342); the period-7 removal (DEC-313); the Badlands terracotta stack, the Desert sandstone stack and the Mountain StoneGrey layers (DEC-343). Look check: a sheet of the three datum candidates in the rock cross-section, shots of a Badlands hill, a Badlands mesa face, a Desert cliff and a Mountain cliff, then the Badlands and strata tour. Cost [est] +0.10…0.25 ms. <strong>Built</strong> (v1.26): DEC-360…364; <code>Strata</code> (datum, P6b) and <code>StrataSettings</code> in the world settings; <code>StrataTests</code> (8: the B-spline reproduces a plane, chunk datum = tools datum to 0.001 blocks (Burst against managed, the last bit may differ) and continuous across borders, P6b writes only rule voxels over its hosts and never a surface top, nothing below y 64 but the basement rule, the 2-voxel skin on gentle bare rock outside the Badlands, in Badlands, Desert and Mountain; ores within ±10 % of the world without strata; the AD-86 refusal and the row checks); <code>StrataBands_AreRefused</code> in the surface-rule tests; the report <code>StrataReport_FiveSeeds</code> (rock share exposed and underground, outcrop rings per 100 blocks, datum − top p50/p90, ores per km² with and without P6b, per biome) and the sheet <code>DatumSheet_ThreeStrides</code>. Look check and timing wait for an Editor slot.</li>
+      <li><strong>G4 · Biome stacks and bodies</strong> (may split into G4a rows and G4b bodies): the stacks per biome and province of §10.10 with <code>basin_depth</code> salt pans; the small finds as deposit rows (DEC-345); salt domes, plutons, dykes, sills, tuff beds, quartz-gold veins and andesite caps. Look check: an x-ray and cliff sheet per biome stack, <code>locate salt_dome</code> and <code>locate pluton</code>, then the tour of §10.14. Cost [est] +0.05…0.20 ms. Split into G4a (bodies, dykes, sills, tuff, quartz veins and andesite caps, with existing voxels) and G4b (the stacks, salt pans, small finds and <code>PreferHosts</code>, after the voxel PR and #114) (DEC-375). <strong>G4a built</strong> (v1.27): DEC-376, DEC-377; <code>StrataTests</code>: the bodies of the nearest salt dome and pluton, the dykes and quartz veins near the volcanic and shield provinces, only rock to rock, the validator. <strong>G4b built</strong> (v1.50): DEC-389…398; the stack rows, <code>basin_depth</code> and the salt pans, the small finds, the ores added on top, the deep ore by depth and the validator checks.</li>
+      <li><strong>G5 · Faults, scarp and unconformity</strong> (terrain change; starts after the owner signs off V6a2 step 2): the scarp term in <code>terrain_offset</code>, the datum throw, the unconformity in the folded province, the fault preference of the quartz-gold veins and a "near fault" feature condition for V6v's hot springs; <code>strata_shift</code> goes in the same graph change. Terrain, voxel and flora hashes re-recorded. Look check: the tour of §10.14, in a V6a2 canyon if one exists by then. Cost [est] P1 +0.01…0.03 ms. Built (v1.58, DEC-408…415): see §10.10 "Built in G5"; <code>FaultTests</code> and the report <code>FaultReport_FiveSeeds</code> (Temp/fault-report.txt). Measured (five seeds, 12 km grids): the fault region covers 6.6…13.2 % of the land, the scarp trace runs 0.06…0.13 km per km² of land; the scarp step between lattice samples 16 blocks apart p50 3.0…5.0, max 10 blocks; the layer jump 8…24 (p50 10.2…18.8); no scarp on river water or on Mountain ground. In probed chunks at 14 crossings (seed 1337) the surface step, fitted with the terrain's slope taken out, is p10/p50/p90 1.6/2.6/8.3, max 11.6 blocks: the terrain answers the 3…10 of <code>terrain_offset</code> less than 1:1; the owner keeps it and judges it in the look (DEC-412). Where the land lies below the datum the young cover is missing, read as erosion (DEC-413). After the look the cover is Limestone instead of SandStoneRed (DEC-414). Cost on the ABBA: within noise, All p50 −2.1 %, None +5.4 % (+0.15 ms), accepted (DEC-415).</li>
+    </ol>
+  </li>
+  <li>Beside V6a2: V6g edits the graph only in G1 and G5. Whoever merges second merges master in, regenerates the shipped graph code (<code>ShippedCode_IsUpToDate</code>) and re-records the golden hashes in an Editor slot; the generated code is never merged by hand. V6g's own settings live in a new geology settings object; only the ore fields go into the cave settings.</li>
+  <li>Tests, report rows and tour gates: §10.14. Each PR carries its tests, report rows, the sub-gate check and the owner's look shots.</li>
+  <li>Measurements: each step on the <code>*_Shipped_*</code> rows, every fixture class, ABBA against the master it branched from, Editor focused, the owner asked first (§17.5).</li>
+  <li>Gate: each step's look check, the Badlands and strata tour (G3), the geology sub-gate of 0.6 ms on the six-class mean for all V6g rows with no class over 1.0 ms (DEC-351), and at most 10 ms per chunk on the fixture's mean.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6v · Volcanoes (§10.12)</h4>
+<ul class="tight">
+  <li>Plan (v1.60, 2026-12-05): §10.18, with the owner's picks DEC-530…545 (§18.20) and AD-130…147. Slices: S0 plan, Vx voxels (own sub-session), S1 plumbing, S2 land volcanoes, S3 underground, S4 plugs, maars and geothermal fields, S5 sea volcanoes and islands, S6 ridge and vents, S7 gate and tour. The Volcano and Island fixture classes are reported beside the six-class mean; up to +3 % on the mean is pre-authorised (DEC-541). The work list below is kept as written.</li>
+  <li>Work (DEC-298…302, DEC-304):
+    <ul class="tight">
+      <li>volcano rows in the feature framework and the <code>feature_volcano</code> node: stratovolcanoes, calderas and cinder cones, very rare, in the volcanic province on mountain ground;</li>
+      <li>crater lava lakes, lava channels and basalt flows;</li>
+      <li>vent pipe, magma chamber and lava tubes;</li>
+      <li><code>local_fluid</code>;</li>
+      <li>plugs, maars and geothermal fields;</li>
+      <li>Ash or Pumice and Sulfur from the voxel sub session <em>(Ash, Sulfur, Black sand, Sulfide and Travertine: DEC-540)</em>;</li>
+      <li><code>locate volcano</code>;</li>
+      <li>from V6b (DEC-490): the sea volcanoes of DEC-301 (hot-spot island chains, seamounts and crater islands, the mid-ocean ridge with vents, black sand and a sulfide voxel) and the thinning of the flora by the volcano weight.</li>
+    </ul>
+    Needs V6g's geology layer and feature framework, and V6a2's lava level and aquifer.</li>
+  <li>Tests:
+    <ul class="tight">
+      <li>features bit-equal across chunk borders;</li>
+      <li>no volcano outside the province or the Mountain box (AD-73);</li>
+      <li>the cone top at or under 330 before the knee, peaks at or under 383 (DEC-314);</li>
+      <li><code>locate volcano</code> finds one within 20 km on the five seeds (DEC-315);</li>
+      <li>crater lake and lava levels stay inside the rim;</li>
+      <li>W2-ID-02 holds in the node.</li>
+    </ul>
+  </li>
+  <li>Measurements: a volcano chunk class in the fixture; the light job on open-lava chunks; mesh, collider and GPU pool (W2-PERF-03).</li>
+  <li>Gate: at most 10 ms per chunk on the fixture's mean (DEC-147, DEC-235); the owner signs off in a volcano tour.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6b · Flora (§11)</h4>
+<ul class="tight">
+  <li><strong>Plan (v1.57, 2026-12-05):</strong> §11.4, with the owner's picks DEC-490…502 (§18.19) and AD-90…99. Slices: S0 plan, S1 flora port and ring search, Vx new voxels (own sub-session), S2 water plants in the engine, S3 ocean biomes, S4 land looks, S5 gate and tour. Coral reefs come in S3 (DEC-496). The sea volcanoes and the thinning by the volcano weight moved to V6v (DEC-490); the struck items below are kept as history.</li>
+  <li><strong>S1 built (2026-12-05):</strong> the flora pass with the ring search (§11.4 "S1 as built", AD-100…104). PR tier: EditMode 959/959, PlayMode 72/72. ABBA against master 78e3409 (2026-12-05): the chunk job +28 % at p50 (6.67 → 8.55 ms per chunk, p95 7.95 → 10.14 ms), all of it the flora pass (flora on against off +26…44 % per class). The owner chose to cut the cost first (B); after the cuts (§11.4 "S1 as built"; PR tier at 501733f: EditMode 969/969, PlayMode 72/72, the flora voxel hash unchanged) the ABBA against master 7df3603 read +17.1 % at p50 in its clean round (6.26 → 7.33 ms per chunk, p95 7.74 ms, under the 10 ms budget) and +21.0 % over all counted runs. The owner accepted it (DEC-503); the owner's in-game look and the merge are open.</li>
+  <li><strong>Owner look at S1 and new order (2026-12-05, DEC-504):</strong> v1's branch shapes and the Forest mushrooms are not OK; #131 merged as built (7b8bc00). Next S1b, template plants (§11.5, DEC-505…508), then S1c, a tuning pass over the existing flora, then S2…S5. Mod loading is a later phase of its own.</li>
+  <li><strong>S1b T1 built (2026-12-06):</strong> the template engine (§11.5 "T1 as built"). PR tier: EditMode 985/985, PlayMode 72/72; the flora voxel hash unchanged with no set wired. The owner accepts its cost, about +6 % at p50 and +7 % at p95 on the All row (DEC-509). Next T2, the content.</li>
+  <li><strong>S1b T2 built (2026-12-08):</strong> the template content, wired (§11.5 "T2 as built", DEC-511…514). Next S1c, the flora tuning from a tour of the generated biomes; the T2 ABBA waits for the owner's go.</li>
+  <li><strong>S1c built (2026-12-08):</strong> the flora odds per biome from an in-game tour, three review rounds (§11.5 "S1c as built", DEC-525…529). The ABBA for T2 and S1c (2026-12-08) reads within noise (DEC-529); next S2…S5.</li>
+  <li><strong>S3a built (2026-12-09):</strong> ten ocean biomes, floor disks, seagrass and kelp, light −1 per water voxel (§11.5 "S3a as built", DEC-622…626, AD-158…163); cost accepted (DEC-626: chunk job +4.5 %, light job +5.7 %); then sky fall rates (water 3, leaves 2), tall seagrass only under water, fallen logs a third as often (DEC-627…630, AD-164…165; cost DEC-630: chunk job +2.6 %, light job +5.1 %). S3a2 in progress (2026-12-09): sea ice from the frozen band edge, sea pickle clusters, tube sponges and sponge floor patches, floating template sets for the icebergs (§11.5 "S3a2 as built", DEC-631…634, DEC-670…672, AD-166…168); the iceberg set follows from its own PR. Next S3b, the coral reefs as template plants after the owner's candidate picks (DEC-623).</li>
+  <li><strong>S2 built (2026-12-09):</strong> liquid variants, the water plants in their in-water form (§11.5 "S2 as built", DEC-620…621, AD-156…157): drawn inside water, water for faces, light, fog, placing and breaking. Next S3, the ocean biomes.</li>
+  <li><strong>Vx handed over (2026-12-05):</strong> the new flora voxels and the cross-plant revisit, DEC-515…524 (§18.19a); placement is left to S1b T2, S1c, S2 and S3.</li>
+  <li>Work: flora with the terrain-top anchor and the ring search (§11.2). Inputs from V4: soften the hard line where a massif's rock rises out of grass with forest and boulders at its foot (DEC-186); flora must not overwrite the snow layer on the voxel above a run's top blindly (DEC-178); the look reference is §18.7 (colourful mixed forests); the V4 leftovers (Forest moss with little contrast at a distance, a Taiga floor that is mostly litter) are judged again under the trees; massif size and map share are judged in the H2 tour (DEC-213); species and palettes stay Earth-like (DEC-189). From the height picks (DEC-216): river-side biome variants, Earth-like, e.g. a Birch-heavy Forest on one side of a river (the sign variants of §6.4 switch at W = 0, on the river), and a cloud-forest look on hot and wet Mountain. From H2: a mountain forest on the Mountain's alpine grass below y 200 (DEC-257, DEC-258), whose soil check must follow that limit (the flora check still reads v1's tree line, 195 ± 8); bank blocks per biome with the river-bank flora (DEC-254). Ocean biomes (DEC-263): Earth-like oceans as per-column boxes on C and T (deep where C &lt; −0.455, the deep band of DEC-262; frozen, cold, temperate, lukewarm and warm by T, after Minecraft), each with its own floor rules from existing voxels (sand, gravel, <code>std:Clay</code>), its own water tint (DEC-119) and seagrass and kelp as new flora voxels; the frozen ocean names the sea ice of DEC-260, whose rule stays temperature-driven; §13.5 gets their shares.</li>
+  <li><s>Flora thins by the volcano weight that V6v writes (§10.12).</s> Moved to V6v (DEC-490).</li>
+  <li><s>Sea volcanoes (DEC-301, §10.12), as rows of the feature framework:</s> Moved to V6v (DEC-490):
+    <ul class="tight">
+      <li>hot-spot island chains (from an active island down to an atoll and a guyot);</li>
+      <li>seamounts and crater islands;</li>
+      <li>the mid-ocean ridge with hydrothermal vents;</li>
+      <li>black sand and a sulfide voxel from the voxel sub session.</li>
+    </ul>
+    Lone granite boulders on the surface (glacial erratics) join the boulder flora (§10.10).</li>
+  <li>Tests: the flora anchor and the ring search; the ocean boxes cover the ocean bands without gaps and the layout validator accepts their neighbours; a tree on a chunk border is identical from both sides with caves on (W2-FLO-05). Ported: <code>FloraChunkTests</code>. DEC-72's caves-off fixture is checked again.</li>
+  <li>Measurements: the benchmark fixture against 10 ms, per chunk class and as the mean (DEC-147, DEC-235).</li>
+  <li>Gate: at most 10 ms per chunk on the fixture's mean (DEC-147, DEC-235); the owner signs off in a world tour.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V6c · Cave biomes (§6, §10, §11)</h4>
+<ul class="tight">
+  <li><strong>Plan (v1.59, 2026-12-05):</strong> §10.19, with the owner's picks DEC-570…584 (§18.21) and AD-110…125. V6c also revisits the cave shapes (DEC-570). Slices: C0 plan, C1 shapes revisit, Cx new voxels (own sub-session), C2 cave-biome core, C3 dressing, C4 speleothems, flora and surface hints, C5 gate and tour. Sub-gate 0.6 ms on the six-class mean, no class over 1.0 ms. Where the rows below and §10.19 disagree, §10.19 wins.</li>
+  <li>Work (DEC-263): cave biomes chosen below the surface with the depth parameter D (§4.1) and the boxes' depth interval (§6.1), Earth-like only (DEC-189). Five cave biomes (DEC-293): stone (the default), mossy (high F), karst and dripstone, ice, and volcanic. Sparse glow-worm threads, an emissive Earth-like light, hang in mossy caves only. Dripstone columns stand in karst caves. Karst follows the strata's limestone and the old-sea province, and volcanic caves follow V6v's lava tubes and the volcanic province (§10.11). No fantasy caves. The chunk stores a cave biome per 3D cell next to the column biome (W2-BIO-01 keeps the column biome), and the tint map, the water tint and the fog read it underground. The surface rules get floor and ceiling conditions for cave walls; cave-floor flora (moss, hanging plants) and dripstone are new voxels after the Kenney style. Needs V6a's caves and V6b's flora pass.</li>
+  <li>Tests: the cave biome is a pure function of position (bit-equal on chunk borders); depth 0 gives the column biome; cave rules touch only voxels next to carved air; cave flora only on cave floors and ceilings.</li>
+  <li>Measurements: the cost of the 3D biome lookup and the cave rules per chunk class; memory of the 3D biome store; mesh, collider and GPU pool (W2-PERF-03).</li>
+  <li>Gate: at most 10 ms per chunk on the fixture's mean with the cave biomes on (DEC-147, DEC-235); the owner signs off in a world tour of the caves.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V7 · Switch</h4>
+<ul class="tight">
+  <li>Work: v2 becomes the only generator. Delete v1 Terrain-first and Biome-first (DEC-137), the other blend methods, the classifier with its class height, the worms, and their tests. Store <code>generatorVersion</code> 2 and the settings hash; add golden hashes; update <code>WorldGenSpec.html</code>, the pipeline document and the mod documentation (W2-MOD-04).</li>
+  <li>Measurements: new benchmark baselines; the 120 fps goal run in a player build (DEC-104), with p95, p99, max and the frames over 8.33 ms.</li>
+  <li>Exit: the owner signs off; v2 ships with the next real release.</li>
+</ul>
+</div>
+
+<div class="phase">
+<h4>V8 · Optional</h4>
+<ul class="tight">
+  <li>Distant terrain may move forward as its own phase if the H2 tour shows the pop-in of tall ranges at the draw edge (DEC-226).</li>
+  <li>Flora under overhangs, a cache of P1 and P2 tiles shared by neighbouring chunks (W2-ARC-05), distant terrain drawn from <code>preliminary_surface</code>, and islands in the open sea. Aquifers, pillars and thin passages moved to V6a2 (DEC-287, DEC-289, DEC-291, DEC-308).</li>
+  <li>Geology ideas (DEC-302, DEC-306):
+    <ul class="tight">
+      <li>ore stories: kimberlite pipes, placer gold and tin, gossan;</li>
+      <li>sinkholes and kettle lakes;</li>
+      <li>fossil skeletons and amber;</li>
+      <li>an impact crater;</li>
+      <li>hoodoos, arches and mesas;</li>
+      <li>glacial valleys and fjords;</li>
+      <li>river terraces;</li>
+      <li>lava plateaus, lava fields and fire-and-ice volcanoes.</li>
+    </ul>
+  </li>
+  <li>Each item is offered to the owner as its own decision.</li>
+</ul>
+</div>
+
+<div class="req"><span class="id">W2-MIG-01</span><span class="kw must">MUST</span>Keep v1 the default generator, unchanged, until V7.</div>
+<div class="req"><span class="id">W2-MIG-02</span><span class="kw must">MUST</span>At V7, delete v1 Terrain-first, Biome-first, the other blend methods, the classifier and the worms, together with their tests.</div>
+<div class="req"><span class="id">W2-MIG-03</span><span class="kw must">MUST</span>Land each phase as its own PR, with its tests and measurements in the PR description.</div>
+
+<!-- ============================================================ -->
+<h2 id="s17">17 · Tests &amp; measurements</h2>
+<h3 id="s17-1">17.1 New tests</h3>
+<p>Each phase adds the tests listed in §16 as EditMode tests. Long reports (the world report, the sweep and the cave report) are explicit tests in the long tier, as v1's reports are. From V1 on, the passes count their work units per chunk class of the fixture (noise samples, corners, mixed cells, interpolated voxels, rule calls), and ordinary EditMode tests assert the counts, so a change in the work shows up without a timing run (W2-TST-05).</p>
+
+<h3 id="s17-2">17.2 Kept tests</h3>
+<p>Kept as they are: <code>HashAndSimplexTests</code>, <code>NoiseTests</code>, <code>NestedSplineTests</code>, <code>TreeGalleryTests</code>, <code>TreeShapeTests</code>, <code>FloraPlacementTests</code>, <code>FloraDensityTests</code>, <code>BottomLayerTests</code>, <code>BiomeTintTests</code>. <code>HeightLimitTests</code> is re-targeted to the top slide.</p>
+
+<h3 id="s17-3">17.3 Ported tests</h3>
+<table>
+<thead><tr><th>Test</th><th>Becomes</th><th>Phase</th></tr></thead>
+<tbody>
+<tr><td><code>ClimateFieldTests</code></td><td>Graph outputs for the climate parameters</td><td>V1</td></tr>
+<tr><td><code>WorldGenSettingsTests</code>, <code>SplinePlotsTests</code>, <code>SampleSliceTests</code>, <code>WorldSamplerTests</code></td><td>Settings, terrain splines, cross-sections and the sampler of v2</td><td>V2</td></tr>
+<tr><td><code>ShippedBiomeLayoutTests</code></td><td>Starting layout and layout validator</td><td>V3</td></tr>
+<tr><td><code>TerrainLookReportTests</code></td><td>World report</td><td>V3</td></tr>
+<tr><td><code>BiomeBoundaryStatsTests</code>, <code>PreviewCompareTests</code></td><td>Border statistics and the compare view on v2</td><td>V3</td></tr>
+<tr><td><code>BlendingTests</code></td><td>DistanceBlend and None</td><td>V3</td></tr>
+<tr><td><code>BeachTests</code>, <code>SurfaceCoverTests</code>, <code>UnderwaterTopBlockTests</code></td><td>Surface rules, snow and ice</td><td>V4</td></tr>
+<tr><td><code>CaveTests</code>, <code>CaveReportTests</code></td><td>Noise caves, cave report</td><td>V6a</td></tr>
+<tr><td><code>FloraChunkTests</code></td><td>Flora anchor and ring search</td><td>V6b</td></tr>
+</tbody>
+</table>
+
+<h3 id="s17-4">17.4 Retired at the switch</h3>
+<p><code>ChunkJobBiomeFirstTests</code>, <code>BiomeFirstCalibrationTests</code>, <code>ChunkJobTerrainFirstTests</code>, the tests of the deleted blend methods, of the class height and of the worms. <code>CaveCarvingBenchmark</code> gives way to v2 rows in <code>ChunkGenerationBenchmark</code>.</p>
+
+<h3 id="s17-5">17.5 How measurements are taken</h3>
+<ul>
+  <li><strong>Ask first.</strong> Before every benchmark, timing or build batch the agent asks the owner, so the Editor can be focused: an unfocused Editor reads 15–40 % slow. The agent says at once when the batch is done.</li>
+  <li><strong>One Editor at a time</strong> on this machine. The agent checks which project the open Editor has before timing.</li>
+  <li><strong>ABBA order:</strong> A, B, B, A with medians, so drift cancels. Frame runs report p95, p99, max and the frames over 8.33 ms (DEC-104).</li>
+  <li><strong>Benchmark fixture</strong> (DEC-147, built in V2): a fixed test world under <code>Tests/</code> (graph, boxes, rule lists, cave and ore rules) that does not move with tuning, and a fixed list of chunks by class: ocean, coast, lowland, massif, cavern mask open, lava mask open (from V6a2 step 1: lava floor; from step 3 also flooded aquifer, as the pockets and the masks go; V6v adds a Volcano and an Island class, reported beside the mean, not in it, DEC-541). H2 adds a tall-massif class (peaks about y 320) and a coastal-cliff class, so the 10 ms gate sees the taller terrain (DEC-227). Everything is on: caverns, tunnels, lava, ores, bedrock, flora and DistanceBlend. The row reports each class and the mean; the budget of 10 ms (DEC-235) binds the mean. As built in V2: the frozen graph is <code>Tests/Fixtures/DensityFixture/NoiseGraph.json</code> (the start graph before the massif re-tune), seed 1337, water level 124. The class lists (<code>DensityFixture.cs</code>) hold eight chunks each, the nearest to the origin on a grid of every 8th chunk, classed by the preliminary surface at their 9 × 9 corner columns: ocean lies wholly 12 blocks or more under the water, a coast crosses the water level, a lowland stays 2 to 26 blocks above it, and a massif reaches y 190. Later phases add the cavern and lava classes. The voxel hash (W2-ID-05) and the work counters (W2-TST-05) run on these lists, so tuning the shipped graph moves neither.</li>
+  <li><strong>v1 reference:</strong> <code>ChunkJob_Run_Caves_MsPerChunk</code>, the v1 row with the shipped caves, lava, ores and bedrock: 6.33 ms with caves on and 4.82 ms with caves off (baseline of 2026-11-19, Unity 6000.3.28f1). The old reference row (<code>ChunkJob.Run</code> Terrain-first, DistanceBlend, flora, caves on: 5.75 ms on master on 2026-11-21) runs a placeholder world without lava, ores or bedrock. Timings from older Editor versions are not comparable.</li>
+  <li><strong>Hot loops:</strong> extra code in one pass once slowed it by 35 % (<code>PrepareChunkMaps</code>), so every change to a pass is measured on its own.</li>
+</ul>
+
+<div class="req"><span class="id">W2-TST-01</span><span class="kw must">MUST</span>Add each phase's tests in the phase's PR.</div>
+<div class="req"><span class="id">W2-TST-02</span><span class="kw must">MUST</span>Keep v1's tests green until V7, and the kept tests green throughout.</div>
+<div class="req"><span class="id">W2-TST-03</span><span class="kw must">MUST</span>Run the world report, the sweep and the cave report as explicit tests.</div>
+<div class="req"><span class="id">W2-TST-04</span><span class="kw must">MUST</span>Ask the owner before every benchmark, timing or build batch, and measure in ABBA order.</div>
+<div class="req"><span class="id">W2-TST-05</span><span class="kw must">MUST</span>Count the work units of every pass per chunk class from V1 on, and assert them in EditMode tests (§2.4).</div>
+
+</main>
+</div>
+</body>
+</html>
