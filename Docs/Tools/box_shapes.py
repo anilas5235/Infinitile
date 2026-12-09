@@ -98,7 +98,7 @@ CROSS = [('D1', [(0, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)], [(0, 0), (0, 1), (
 
 def render(boxes, tex, px=128, light=1.0, bg=None, ground=None):
     """An isometric view of the boxes (seen from +x +z, above) drawn from their quads and the tile tex, px wide per
-    block; boxes='cross' draws the tile on the two diagonal quads of a cross plant instead, 'cube' on a whole block; ground: an optional block
+    block, times light (a factor or an (r, g, b) tuple); boxes='cross' draws the tile on the two diagonal quads of a cross plant instead, 'cube' on a whole block; ground: an optional block
     tile drawn as the floor under them."""
     c30, s30 = math.cos(math.pi / 6), math.sin(math.pi / 6)
     W = px * 2 * c30; H = px * (2 * s30 + 1.2)
@@ -124,8 +124,9 @@ def render(boxes, tex, px=128, light=1.0, bg=None, ground=None):
         d = proj(p3[3])
         ImageDraw.Draw(m).polygon([(ax, ay), (bx, by), d, (cx, cy)], fill=255)
         m = Image.composite(f.getchannel('A'), m, m) if f.mode == 'RGBA' else m
-        k = shade * light
-        f = f.point(lambda v: int(v * k)); f.putalpha(m)
+        ks = [shade * c for c in (light if isinstance(light, tuple) else (light,) * 3)]
+        f = Image.merge('RGB', [ch.point(lambda v, k=k: int(v * k)) for ch, k in zip(f.convert('RGB').split(), ks)]).convert('RGBA')
+        f.putalpha(m)
         im.alpha_composite(f)
 
     if ground is not None:

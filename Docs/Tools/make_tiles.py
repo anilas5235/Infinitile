@@ -1311,10 +1311,10 @@ def tube_paint(h, s, v):
 tiles['tube_sponge'] = box_shapes.tile(box_shapes.LAYOUTS['TubeSponge'], tube_paint(22, .70, .86))
 
 # Packed ice (PI1): the Kenney ice frosted, whiter and calmer than Ice, with six air bubbles. Blue ice (BI1): the Kenney
-# ice in deep blue.
+# ice in deep blue, its streaks calmed so they do not join into stripes across blocks.
 _pf = spread_tones(recolour(load('ice'), ALL, None, .62, .97), .45)
 tiles['packed_ice'] = inner_shapes(_pf, 91, 6, 5, 8, [tone(_pf, 1.07), tone(_pf, 1.04)], (4, 4))
-tiles['blue_ice'] = recolour(load('ice'), ALL, 214, 2.6, .78)
+tiles['blue_ice'] = spread_tones(recolour(load('ice'), ALL, 214, 2.6, .78), .40)
 
 
 

@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -726,20 +726,26 @@ OCEAN_RISKS = {'sea_pickle': ['seagrass', 'kelp', 'cactus_side'], 'sponge': ['co
 DEEP = (22, 58, 92)
 
 
-def _box(name):
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import box_shapes
-    return box_shapes
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_bs = None
+
+
+def _box():
+    global _bs
+    if _bs is None:
+        import box_shapes
+        _bs = box_shapes
+    return _bs
 
 
 def ocean_3d(key, t, px, **kw):
     boxes, name = ocean_model(key, t)
-    return _box(None).render(boxes, tile(name), px, **kw)
+    return _box().render(boxes, tile(name), px, **kw)
 
 
 def ocean_model(key, t):
     """(boxes or 'cross', tile) of a pick: sea pickles take their count from the tile name."""
-    bs = _box(None)
+    bs = _box()
     if key == 'sea_pickle':
         n = int(t.split('_')[1][-1])
         return ('cross' if t.endswith('SP3') else bs.LAYOUTS[f'SeaPickle{n}']), t
@@ -753,10 +759,14 @@ def _uw(im, water=.30):
     return out
 
 
+PICKLE_LIGHT = {1: (3, 6, 5), 2: (4, 9, 7), 3: (5, 12, 10), 4: (7, 15, 12)}  # the assets' lightEmission
+
+
 def iso_floor(cells, px=96, light=1.0, glow=None, water=.30):
     """An isometric sea floor: cells {(x, z): (ground tile, model or None)}; model = (boxes or 'cross', tile).
-    glow: cells whose model is drawn at full light (a sea pickle lit by its own light) while the rest is at light."""
-    bs = _box(None)
+    glow: {cell: (r, g, b) emission 0..15}; such a cell's model is drawn at max(light, emission / 15) per channel (a
+    sea pickle lit by its own light) while the rest is at light."""
+    bs = _box()
     W = max(x for x, _ in cells) + 1; D = max(z for _, z in cells) + 1
     c30, s30 = math.cos(math.pi / 6), math.sin(math.pi / 6)
     cw = int(px * 2 * c30) + 2
@@ -768,7 +778,7 @@ def iso_floor(cells, px=96, light=1.0, glow=None, water=.30):
         im.alpha_composite(g, (sx, sy))
         if model:
             boxes, t = model
-            lit = 1.0 if glow and (x, z) in glow else light
+            lit = tuple(max(light, e / 15) for e in glow[(x, z)]) if glow and (x, z) in glow else light
             im.alpha_composite(bs.render(boxes, tile(t), px, lit), (sx, sy))
     im = im.crop(_content_box(im))
     return _uw(im, water) if water else im
@@ -796,10 +806,20 @@ def ocean_candidates(opts):
                 if o.startswith('tube_'):
                     ims += [scene([[o]], 128, SEA), _uw(ocean_3d(key, o, 128, ground=tile('sand')), .2)]
                 else:
-                    ims += [tile(o), _uw(_box(None).render('cube', tile(o), 96, ground=tile('sand')), .2)]
+                    ims += [tile(o), _uw(_box().render('cube', tile(o), 96, ground=tile('sand')), .2)]
         else:
             ims += [tile(o) for o in os_] + [tiled(o, 3, 48) for o in os_]
         if risks: ims.append(scene([risks], 64, SEA))
+        if key == 'packed_ice':  # also the ice-cave block: a lens in stone and next to the cave whites, day and cave light
+            rows.append((key, ims, '\n'.join(o.split('_')[-1] for o in os_) + '\nright: mixed up with?\n' + _lines(risks, 1)))
+            ims = []
+            for o in os_:
+                g = [['stone'] * 6 for _ in range(5)]
+                for x, y in ((1, 1), (2, 1), (3, 2), (4, 2), (2, 2)): g[y][x] = o
+                n = [[o, o, 'ice', 'ice', 'calcite', 'calcite', 'snow', 'snow']] * 2
+                ims += [wall(g, 32), wall(g, 32, .45), wall(n, 24, .45)]
+            rows.append(('packed_ice (caves)', ims, 'per option: lens in stone day |\ncave light x0.45 | next to Ice,\nCalcite, Snow in cave light'))
+            continue
         rows.append((key, ims, '\n'.join(o.split('_')[-1] for o in os_) + ('\nright: mixed up with?\n' + _lines(risks, 1) if risks else '')))
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('Ocean voxel candidates: tiles (sea pickles 1-4 colonies, flat as in the inventory) | 3D box models on sand, '
@@ -856,9 +876,10 @@ def ocean_floor(sets):
             sg = p['sponge']
             cells[c] = ('sand', ('cube', sg) if not sg.startswith('tube_') else ocean_model('sponge', sg))
         cells[(1, 1)] = ('sand', ('cross', 'seagrass')); cells[(4, 3)] = ('sand', ('cross', 'seagrass_stage2'))
-        glow = [c for c, (_, m) in cells.items() if m and m[1].startswith('sea_pickle')]
+        glow = {c: PICKLE_LIGHT[int(m[1].split('_')[1][-1])] for c, (_, m) in cells.items()
+                if m and m[1].startswith('sea_pickle')}
         rows.append((tag, [iso_floor(cells, 72), iso_floor(cells, 72, .30, glow, .35), iso_floor(cells, 36)],
-                     'warm floor: pickles 1-4, sponges,\nseagrass | deep/dark: pickles lit\nby their own light | 36 px'))
+                     'warm floor: pickles 1-4, sponges,\nseagrass | deep/dark: each pickle\nat its own light (1: 6 ... 4: 15,\nteal) | 36 px'))
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('Sea floor mock-up (warm ocean, 3D): sea pickles 1-4, sponges, seagrass, seen through water', width)
     for r in rows: s.row(*r)
