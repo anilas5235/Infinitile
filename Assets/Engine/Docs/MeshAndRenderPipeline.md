@@ -1302,5 +1302,6 @@ model and the texture slots.
   four sets per column, the same up a column, all four over 64 columns). `BuildBlocks` takes any registry.
 - `RenderDataTests.QuadDef_Is120Bytes`, `GpuConstantsTests` (the four new defines), `RegistryTests` (quads shared by
   value, flags part of the value), and the registry fixtures build models from JSON strings.
-- The recorded hashes of `BuildPoints_MatchesRecordedPoints` changed once: the quad ids are new (shared by value and
-  numbered in a new order), the points are otherwise the same.
+- The recorded hashes of `BuildPoints_MatchesRecordedPoints` pass unchanged: the four partitions (world bottom, the
+  surface with every voxel type, the world top) give bit-identical points, quad ids included, because the baked
+  quads come in the order the shape assets listed them and equal quads were shared before as well.

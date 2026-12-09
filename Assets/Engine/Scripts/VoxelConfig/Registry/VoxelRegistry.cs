@@ -502,7 +502,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             QuadBuffer.SetData(_quadRegistry.QuadArray);
 
             QuadTexPairBuffer?.Dispose();
-            QuadTexPairBuffer = new GraphicsBuffer(Target.Structured, _quadTexPairs.Count, sizeof(uint));
+            QuadTexPairBuffer = new GraphicsBuffer(Target.Structured, Math.Max(_quadTexPairs.Count, 1), sizeof(uint));
             QuadTexPairBuffer.SetData(_quadTexPairs.ToArray());
 
             VolumeFogBuffer?.Dispose();
