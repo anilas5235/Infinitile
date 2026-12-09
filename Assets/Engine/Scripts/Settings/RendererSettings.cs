@@ -143,7 +143,7 @@ namespace Engine.Scripts.Settings{
         [Range(0f, 3f)] public float underwaterWindowGlow = 1.6f;
 
         /// <summary>Strength of the light shafts from the surface (0 = off, the fog pass skips them).</summary>
-        [Range(0f, 3f)] public float underwaterShafts = 1f;
+        [Range(0f, 3f)] public float underwaterShafts = 0.5f;
 
         /// <summary>Darkening of the screen's corners under water (0 = off).</summary>
         [Range(0f, 1f)] public float underwaterVignette = 0.35f;
