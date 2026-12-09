@@ -56,6 +56,7 @@
             float2 shade : TEXCOORD3; // face shade seen from the front, from the back
             float3 tint : TEXCOORD4; // biome tint factor, 1 = none (texture_tint)
             nointerpolation uint tintMask : TEXCOORD5; // mask slice, TINT_NO_MASK = the whole face
+            float4 caustics : TEXCOORD6; // xyz = face normal, w = caustics weight (caustics_weight)
         };
 
         // ── Vertex shader with expansion ─────────────────────────────
@@ -77,6 +78,7 @@
             o.shade = float2(face_shade(_FaceShade, v.normal), face_shade(_FaceShade, -v.normal));
             o.tint = 1.0f;
             o.tintMask = TINT_NO_MASK;
+            o.caustics = float4(v.normal, caustics_weight(v.packed, v.normal));
             return o;
         }
 
@@ -118,6 +120,8 @@
             #pragma target 4.5
             #pragma vertex   vert_tinted
             #pragma fragment frag
+            // Caustics on faces under water (RendererSettings.caustics)
+            #pragma multi_compile _ VOXEL_CAUSTICS
 
             // ── Fragment shader ───────────────────────────────────────
             half4 frag(Varyings IN, const bool front : SV_IsFrontFace) : SV_Target
@@ -130,7 +134,8 @@
                                                       _AOPower, IN.uv);
 
                 // --- Light, glow and face shade ---
-                const float3 light = calc_voxel_light(IN.packed, IN.uv, front ? IN.shade.x : IN.shade.y);
+                const float caustics = caustics_amount(IN.positionWS, IN.caustics.xyz, IN.caustics.w);
+                const float3 light = calc_voxel_light(IN.packed, IN.uv, front ? IN.shade.x : IN.shade.y, caustics);
                 const float glow = calc_glow(get_glow(IN.packed));
 
                 // --- Final colour ---

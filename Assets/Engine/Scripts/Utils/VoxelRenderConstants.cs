@@ -142,6 +142,11 @@ namespace Engine.Scripts.Utils{
         public static readonly int VoxelSunDirectionNameID = Shader.PropertyToID("_VoxelSunDirection");
         public static readonly int VoxelFaceShadeStrengthNameID = Shader.PropertyToID("_VoxelFaceShadeStrength");
 
+        // Caustics on faces under water (VoxelCaustics, VoxelShaderCommon.hlsl)
+        public static readonly int VoxelCausticsTexNameID = Shader.PropertyToID("_VoxelCausticsTex");
+        public static readonly int VoxelCausticsParamsNameID = Shader.PropertyToID("_VoxelCausticsParams");
+        public static readonly int VoxelCausticsShapeNameID = Shader.PropertyToID("_VoxelCausticsShape");
+
         // Surface look of the liquids by volume slot (VoxelRegistry, TransparentVoxel.shader)
         public static readonly int VoxelVolumeFogNameID = Shader.PropertyToID("_VoxelVolumeFog");
 
