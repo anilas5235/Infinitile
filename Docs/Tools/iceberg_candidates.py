@@ -18,7 +18,7 @@ Shapes (mode letter, then the name word):
 - d dome: a rounded berg.
 Sizes (the second letter): g growler (5-7 across), s small, m medium, l large (at most 20 under water), x extra
 large (24 under water, too deep for the plain Frozen Ocean's floor at about 25; for the Deep Frozen Ocean). The
-above-water part is about 40-50 % of the height (UP_SCALE).
+above-water part is about 40-50 % of the height (UP_SCALE), tabular bergs about a quarter (BLOCK_UP_SCALE).
 
 Every surface is eroded by a seeded 3D value noise. Then the shape is cleaned up: only the biggest face-joined piece is
 kept, enclosed water pockets are filled, stubs (a block above water joined by one side face only) are removed, and the
@@ -63,6 +63,7 @@ SIZES = {
 }
 # The drawn above-water height is scaled after the draws (so a seed keeps its shape), then capped by the 40 layers.
 UP_SCALE = {'g': 1.5, 's': 1.6, 'm': 1.6, 'l': 1.6, 'x': 1.25}
+BLOCK_UP_SCALE = 1.2  # tabular bergs stay low and wide
 HUGE_DOWN = 24  # extra large keels are cut to this depth to leave room above water
 
 
@@ -118,7 +119,8 @@ def grow(mode, size, seed):
         up = min(sz['up'][1] + 2, up + 2)
     if size == 'x':
         down = min(down, HUGE_DOWN)
-    up = min(round(up * UP_SCALE[size]), MAX_HEIGHT - down)
+    k = BLOCK_UP_SCALE if mode == 'b' else UP_SCALE[size]
+    up = min(round(up * k), MAX_HEIGHT - down)
     elong = rng.uniform(1.0, 1.45)
     angle = rng.uniform(0, math.pi)
     rx, rz = r * elong ** 0.5, r / elong ** 0.5
@@ -181,7 +183,7 @@ def grow(mode, size, seed):
         for kind, cx, cz, h, rad, q, lean, la in parts:
             if y >= h + 1:
                 continue
-            ls = 1.0 if size == 'g' else UP_SCALE[size]  # a taller spire leans less per layer, the same in total
+            ls = 1.0 if size == 'g' else k  # a taller spire leans less per layer, the same in total
             px, pz = cx + math.cos(la) * lean * y / ls, cz + math.sin(la) * lean * y / ls
             if kind == 'cap':
                 if y >= h:
@@ -197,7 +199,7 @@ def grow(mode, size, seed):
                 if d >= 1 + n:
                     continue
                 s = ((x * math.cos(la) + z * math.sin(la)) / (r * rad) + 1) / 2
-                qq = 1 - (1 - q) / UP_SCALE[size]  # the extra height goes into the cliff, not the ramp
+                qq = 1 - (1 - q) / k  # the extra height goes into the cliff, not the ramp
                 top = h * (qq + (1 - qq) * min(1.0, max(0.0, s)) ** 0.8) + 0.6 * noise(nseed + 9, x, 0, z, 3.0)
                 if y < top:
                     return True
