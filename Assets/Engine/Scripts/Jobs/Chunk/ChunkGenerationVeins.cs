@@ -351,7 +351,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     Obsidian where lava meets water (§10.4, owner 2026-11-28): every water voxel with lava on one of its six
+        ///     Obsidian where lava meets water (§10.4): every water voxel with lava on one of its six
         ///     sides inside the chunk becomes <see cref="CaveConfig.ObsidianVoxel" />; the lava stays. Lava lies at y up to
         ///     the lava level, and the aquifer decides only carved air above it, so water meets the lava floor only from
         ///     above (a flooded cave over the lava floor), inside one column and so inside the chunk. Aquifer lava

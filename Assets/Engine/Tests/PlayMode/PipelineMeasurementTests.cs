@@ -22,7 +22,7 @@ namespace Engine.Tests.PlayMode{
     public class PipelineMeasurementTests{
         /// <summary>
         ///     Mesh batch size and GPU build slots of the variants compared with the shipped settings (16 and 8):
-        ///     the values shipped until 2026-11-14, and twice the shipped ones.
+        ///     the values shipped before them, and twice the shipped ones.
         /// </summary>
         private static readonly (int meshBatch, int buildSlots)[] Variants ={ (8, 4), (32, 16) };
 
@@ -284,7 +284,7 @@ namespace Engine.Tests.PlayMode{
         /// <summary>
         ///     Entries per budget item of the mesh dispatch's dequeue loop (see
         ///     <see cref="MeshJobStateHandler.DequeueSlice" />) in the order of the capped flights of
-        ///     <see cref="MeshDequeueSlice_IsCompared" />: 0 (the loop in one piece, before 2026-11-15) and the shipped
+        ///     <see cref="MeshDequeueSlice_IsCompared" />: 0 (the loop in one piece) and the shipped
         ///     slice, in the order A B B A A B.
         /// </summary>
         private static readonly int[] CappedDequeueSlices ={
@@ -325,8 +325,8 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
-        ///     The order of <see cref="DataCollectSplit_IsCompared" /> per frame cap: true is the collect before
-        ///     2026-11-18 (the data batch with its evictions in one item, the mesh collect waits for a running bake,
+        ///     The order of <see cref="DataCollectSplit_IsCompared" /> per frame cap: true is the old collect
+        ///     (the data batch with its evictions in one item, the mesh collect waits for a running bake,
         ///     the light batch applied in one item), false every eviction, data add and chunk's light its own item
         ///     and no wait for a running reader or bake under the budget; A B B A.
         /// </summary>

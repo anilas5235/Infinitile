@@ -14,7 +14,7 @@ namespace Engine.Tests.EditMode{
     ///     The Burst direct-call entry points of the v1 generator, which stays in the runtime until V7. A Burst compile
     ///     error in one of them is only logged at domain reload and disables Burst for every job in the Editor, the v2
     ///     generator's included; compiling each as a function pointer surfaces it as a test failure. Kept from the v1
-    ///     tests deleted on 2026-11-29 (WorldSamplerTests, BlendingTests); delete with the v1 code.
+    ///     tests that were deleted (WorldSamplerTests, BlendingTests); delete with the v1 code.
     /// </summary>
     public class V1BurstEntryPointTests{
         private delegate void SampleColumnFn(int x, int z, in WorldGenConfig cfg, out ColumnSample sample);

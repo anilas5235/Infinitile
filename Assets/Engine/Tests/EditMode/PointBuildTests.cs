@@ -61,10 +61,10 @@ namespace Engine.Tests.EditMode{
         }
 
         [TestCase(0, 2953, 0, 0, 1102910112564121940UL)] // cave pockets on the world bottom
-        // Partition 3 re-recorded 2026-11-25: DEC-203 removed seven of the first 63 base voxels, so others fill the set
-        // Partition 3 re-recorded 2026-12-06: its plants carry the random offset now (same point counts)
-        // Partition 3 re-recorded 2026-12-09: faces under its water carry the caustics flag (same point counts)
-        // Partition 3 re-recorded 2026-12-10: snow layer occlusion (no AO from layers and slabs, culling by floor
+        // Partition 3 re-recorded: DEC-203 removed seven of the first 63 base voxels, so others fill the set
+        // Partition 3 re-recorded: its plants carry the random offset now (same point counts)
+        // Partition 3 re-recorded: faces under its water carry the caustics flag (same point counts)
+        // Partition 3 re-recorded: snow layer occlusion (no AO from layers and slabs, culling by floor
         // height hides 3 solid faces, inset tops lit from their own cell)
         // Partition 3 re-recorded: inset tops take their AO from the voxels at their own level, counting those that rise half
         // a block above them (same point counts)

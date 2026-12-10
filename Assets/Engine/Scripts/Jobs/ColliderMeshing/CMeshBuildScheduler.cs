@@ -121,7 +121,7 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
 
         /// <summary>
         ///     For measurements only: true makes <see cref="Complete" /> wait for a running bake under a frame
-        ///     budget too, as the collect did before 2026-11-18.
+        ///     budget too, as the old collect did.
         /// </summary>
         internal bool WaitForBake;
 

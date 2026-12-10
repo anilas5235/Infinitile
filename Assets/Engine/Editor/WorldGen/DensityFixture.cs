@@ -111,7 +111,7 @@ namespace Engine.Editor.WorldGen{
         public static readonly DensityChunkClass[] Classes = (DensityChunkClass[])Enum.GetValues(typeof(DensityChunkClass));
 
         // Chunk coordinates (in chunks), eight per class, from the finder on the fixture graph with Seed (radius 512, step 8,
-        // water level 127), made 2026-11-26 on the H2 graph (DEC-227).
+        // water level 127), made on the H2 graph (DEC-227).
         private static readonly int2[] Ocean ={ new int2(0, -16), new int2(-16, 0), new int2(-8, -16), new int2(8, -16), new int2(-16, -8), new int2(-16, -16), new int2(0, -24), new int2(-24, 0) };
         private static readonly int2[] Coast ={ new int2(0, 0), new int2(-8, 0), new int2(8, 0), new int2(8, 8), new int2(0, 16), new int2(16, 8), new int2(16, 16), new int2(24, 0) };
         private static readonly int2[] Lowland ={ new int2(0, -8), new int2(-8, 16), new int2(8, 16), new int2(16, -16), new int2(-16, 16), new int2(24, -16), new int2(-24, 16), new int2(24, 16) };
@@ -121,7 +121,7 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>
         ///     The flora rows' extra class (AD-99): chunks with trees in Forest, Jungle and Taiga, from the flora report on the
-        ///     shipped graph with Seed (2026-12-05). Outside the six-class mean.
+        ///     shipped graph with Seed. Outside the six-class mean.
         /// </summary>
         public static readonly int2[] Forest ={ new int2(-6, 15), new int2(9, -12), new int2(-24, 3) };
 

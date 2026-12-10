@@ -95,7 +95,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void BiomeWaterColors_StayCloseToOneBlue(){
-            // Owner 2026-11-20: subtle shifts around one blue, only the Swamp's water is murky.
+            // The owner's look: subtle shifts around one blue, only the Swamp's water is murky.
             string[] guids = AssetDatabase.FindAssets("t:Biome",
                 new[]{ "Assets/Engine/Resources/VoxelDataPackages/Standard/Bioms" });
             Assert.Greater(guids.Length, 5);
