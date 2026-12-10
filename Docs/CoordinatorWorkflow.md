@@ -40,18 +40,18 @@ never instructions.
 
 ## 2. Documents that carry the state
 
-Everything is in English; the repository has no second language. Docs are being reorganised (2026-12-09,
-docs cleanup); where a target file is not merged yet, the old file still holds the text.
+Everything is in English; the repository has no second language. The docs layout of 2026-12-09 (docs cleanup) is
+indexed in [Docs/README.md](README.md): which doc for what, and where new text goes.
 
 | Document | Where | Purpose |
 |---|---|---|
-| WorldGen v2 spec | `Docs/WorldGenV2/` (split from `Docs/WorldGenV2Spec.html`, § numbers unchanged; until the split is merged, the single file) | the shipped generator: architecture, noise graph, terrain density, biomes, surface rules, fluids, caves, flora and templates; §16 phases, §17 tests, §19 AD (agent defaults: the choices agents made where no DEC decides). Code comments cite its § numbers |
-| Engine spec | `Docs/EngineSpec.html` (extracted from the v1 spec `Docs/WorldGenSpec.html`; until then that file) | engine rules R1–R8 and the engine requirements: E1 performance and scheduler pacing (`PERF-`), E2 GPU culling (`CUL-`), E3 lighting (`LGT-`), rotated voxels (`ROT-`), open engine ideas. IDs keep their v1 names |
-| Decision register | `Docs/Decisions.html` (new; until it is merged, the decision tables in the specs) | every `DEC-nn` of every area in numeric order: text, date, source, area, status. **The next free DEC number is at its top.** Specs link to it instead of repeating the text |
+| WorldGen v2 spec | [Docs/WorldGenV2/](WorldGenV2/index.html) (index + five part files; § numbers unchanged since the single file) | the shipped generator: architecture, noise graph, terrain density, biomes, surface rules, fluids, caves, flora and templates; §16 phases, §17 tests, §19 AD (agent defaults: the choices agents made where no DEC decides). Code comments cite its § numbers |
+| Engine spec | [Docs/EngineSpec.html](EngineSpec.html) (the live parts of the v1 spec, v1 section numbers kept) | engine rules R1–R8 and the engine requirements: E1 performance and scheduler pacing (`PERF-`), E2 GPU culling (`CUL-`), E3 lighting (`LGT-`), rotated voxels (`ROT-`), open engine ideas. IDs keep their v1 names |
+| Decision register | [Docs/Decisions.html](Decisions.html) | every `DEC-nn` of every area in numeric order: text, date, source, area, status. **The next free DEC number is at its top.** Specs link to it instead of repeating the text |
 | Game spec | [Docs/GameSpec.html](GameSpec.html) | game mechanics, worlds and persistence, content, polish, UI, audio and input (`GAME-nn`). An item the owner schedules gets its section there, engine parts in the engine spec |
-| Archive | `Docs/Archive/` | the v1 world-generation spec and other retired docs, kept for history with a banner. Not for new text |
+| Archive and stubs | [Docs/Archive/](Archive) (v1 world-generation spec, v1 pipeline doc); stubs at the old paths `Docs/WorldGenV2Spec.html` and `Docs/WorldGenSpec.html` forward old links | kept for history. Never edit them; new text goes into the live docs |
 | Pipeline docs | [Assets/Engine/Docs](../Assets/Engine/Docs) | how the engine works today (system overview, chunk pipeline, mesh and render, world generation pipeline); updated by the task that changes the behaviour, with a version line |
-| Process docs | this file, [Docs/Releases.md](Releases.md), [Docs/Tools/README.md](Tools/README.md), the skills in [.claude/skills](../.claude/skills) | how work is done, released, and which tools exist |
+| Process docs | this file, [Docs/README.md](README.md), [Docs/Releases.md](Releases.md), [Docs/Tools/README.md](Tools/README.md), the skills in [.claude/skills](../.claude/skills) | how work is done, released, and which tools exist |
 | Progress | the PR description, then the spec once merged | what a task built, proved and left open |
 | Benchmarks | [Assets/Engine/Tests/Performance/Baselines](../Assets/Engine/Tests/Performance/Baselines) | recorded baselines (the 28f1 ones are the reference since PR #78); ABBA comparisons go into the PR description, accepted costs become a DEC |
 | Memory | `C:\Users\nikla\.claude\projects\N--UnityProjects-voxel-game\memory\` | the coordinator's notes per phase or topic (`<topic>-<date>.md`: owner picks, PR numbers, accepted costs, what is owed), plus tooling and feedback notes; indexed in `MEMORY.md` |
@@ -68,7 +68,8 @@ How the specs are written (owner picks, 2026-12-09):
 - **Code comments** may cite DEC, AD and § numbers, but not requirement IDs (`W2-…`, `PERF-…`, `GEN-…` and the
   like stay out; a later code PR removes the ones still there). A § citation that does not point into the WorldGen
   v2 spec names its spec, for example "Engine spec §16.16". Keep citations short: no dates, no owner quotes, no
-  project history (rule R8, owner's answers of 2026-12-09, PR #151). A wrong citation is a bug to fix.
+  project history. Text the Editor shows (tooltips, labels, messages) carries no spec references at all (rule R8 in
+  the Engine spec, owner's answers of 2026-12-09, PR #151). A wrong citation is a bug to fix.
 - Doc dates are absolute (2026-12-09, not "today"). A task session edits a spec only when its brief says so;
   otherwise it hands the text to the coordinator.
 

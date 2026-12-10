@@ -91,7 +91,7 @@ The owner's goal is **120 fps or more at p95** (a frame of 8.33 ms) with no micr
 first 20 s after the world starts are exempt.
 
 - Report frame times as **p95, p99, max**, plus the count of frames over **8.33 ms** and over **16.7 ms**, not
-  only averages. Give draw distance 6 and 12 for scheduler or renderer changes (PERF-13). The uncapped run is the
+  only averages. Give draw distance 6 and 12 for scheduler or renderer changes (Engine spec PERF-13). The uncapped run is the
   main measurement, and a 120-fps-capped run is an extra view.
 - Main-thread work per frame must stay bounded by the per-frame budget (2 ms, cap share 0.5, PR #61). A throughput gain that
   adds unbounded main-thread work works against the goal.

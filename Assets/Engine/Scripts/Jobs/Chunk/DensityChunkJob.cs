@@ -89,10 +89,10 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>[x · 32 + z]: the surface-source biome (§12).</summary>
         public NativeArray<byte> Surface;
 
-        /// <summary>[z][x] over the padded biome map (88², from the chunk − 28): the hard biome and the wet flag.</summary>
+        /// <summary>[z][x] over the padded biome map (96², from the chunk − 32): the hard biome and the wet flag.</summary>
         public NativeArray<byte> PaddedHard, PaddedWet;
 
-        /// <summary>[parameter][z][x] over the biome lattice (23², from the chunk − 28, step 4): T, F, C, E, W as P2 read them.</summary>
+        /// <summary>[parameter][z][x] over the biome lattice (25², from the chunk − 32, step 4): T, F, C, E, W as P2 read them.</summary>
         public NativeArray<float> BiomeClimate;
 
         /// <summary>[x · 32 + z]: the blend's 4 largest weights, their biomes (255 unused) and the weights.</summary>
@@ -309,7 +309,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 return airFrom;
             }
 
-            // P6 (§10.6): the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
+            // P6 (§10.4, §10.6): the obsidian, the deep slate layer, then ores and rock deposits; each replaces its hosts only, after the fill,
             // so carved voxels stay open. Nothing above the chunk's highest non-air layer. The ores and deep rock need
             // caves on; the strata (P6b) do not, so a caves-off world or fixture keeps its bands.
             bool p6 = worldGen.Caves.Enabled;

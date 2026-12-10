@@ -962,7 +962,7 @@ their sizes, and that the world is uploaded again after it.
 ## Description
 
 Leaves looked flat and their inner faces cut through each other: they were blended in the transparent queue with
-all six faces of every block drawn, so the faces sorted at random. Version 1.11 (WorldGenSpec DEC-118) draws them
+all six faces of every block drawn, so the faces sorted at random. Version 1.11 (DEC-118 in `Docs/Decisions.html`) draws them
 like opaque blocks with holes.
 
 - **Draws per layer.** Each `RenderBuffer` is drawn once per material of its manager, from the same culled pages.
@@ -1038,7 +1038,7 @@ like opaque blocks with holes.
 ## Description
 
 The owner found the water wrong as a whole and asked for a simple, Minecraft-like look with no complex vertex
-shader (WorldGenSpec DEC-119, 2026-11-20). Version 1.12 replaces the liquid pass of Version 1.11: no colour grading
+shader (DEC-119 in `Docs/Decisions.html`, 2026-11-20). Version 1.12 replaces the liquid pass of Version 1.11: no colour grading
 of the scene behind, no depth fade to opaque, no Snell's window, no opaque colour copy.
 
 - **Liquid surface** (`TransparentVoxel.shader`, pass `UniversalForward`). An alpha-blended surface, lit like every
@@ -1128,7 +1128,7 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
 
 ## Description
 
-The owner asked for the per-biome colour of the water on grass and plants as well (WorldGenSpec DEC-122,
+The owner asked for the per-biome colour of the water on grass and plants as well (DEC-122 in `Docs/Decisions.html`,
 2026-11-20): grass tops and sides and the green plants take a biome colour, Minecraft style, from grey tiles. Tree
 leaves are not tinted (spec idea 16.8 stays open); flowers, mushrooms, rocks, wheat, the torch and the dead plants
 (GrassFDead, DeadBush) keep their colours. Version 1.13 extends the water tint of Version 1.12 to three layers; WorldGen v2 DEC-206 (2026-11-25) adds a
@@ -1230,7 +1230,7 @@ does with short grass, flowers and ferns. The tiles stay as they are; only where
 
 The shape of a voxel was a `VoxelShape` asset listing `QuadDefinition` assets, one ScriptableObject per quad, typed
 in by hand: 9 shapes and 32 quads. A detail voxel (a sea pickle, a coral fan) needed new quad assets with corner
-coordinates worked out on paper, and every quad of a voxel was drawn the same way. Version 1.15 (WorldGenV2Spec
+coordinates worked out on paper, and every quad of a voxel was drawn the same way. Version 1.15 (WorldGen v2 spec
 §18.22, DEC-650…659, 2026-12-09) replaces them with JSON box models in the style of Minecraft's block models, baked
 into the same quad table at registry load, and gives each quad a flags word for glowing parts, light and ambient
 occlusion. The point format (28 B), the GPU voxel definition (108 B) and the vertex shader stay as they were.
