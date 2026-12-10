@@ -150,10 +150,19 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>Chunks around the frozen band of the fixture seed (the review's open-water spot −640, −128 among them).</summary>
+        /// <summary>
+        ///     Chunks around the frozen band of the fixture seed (the review's open-water spot −640, −128 among them) and two
+        ///     Deep Frozen Ocean patches.
+        /// </summary>
         private static IEnumerable<int2> FrozenChunks(){
             for (int cx = -24; cx <= -16; cx += 2)
             for (int cz = -8; cz <= 0; cz += 2)
+                yield return new int2(cx, cz);
+            for (int cx = -86; cx <= -76; cx += 2)
+            for (int cz = -46; cz <= -40; cz += 2)
+                yield return new int2(cx, cz);
+            for (int cx = -82; cx <= -74; cx += 2)
+            for (int cz = 18; cz <= 26; cz += 2)
                 yield return new int2(cx, cz);
         }
 
@@ -218,6 +227,38 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>Chunks whose centre column has a Deep Frozen Ocean surface, on a coarse grid around the origin, for picking a sample.</summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        public void DeepFrozenOcean_FindChunks_Report(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds _);
+            try{
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                int deep = layout.IdOf("DeepFrozenOcean"), frozen = layout.IdOf("FrozenOcean");
+                System.Text.StringBuilder sb = new("Deep frozen chunks (cx, cz: deep columns, frozen columns)\n");
+                for (int cx = -96; cx <= 96; cx += 6)
+                for (int cz = -96; cz <= 96; cz += 6){
+                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, new int2(cx, cz) * Size);
+                    int d = 0, f = 0;
+                    for (int c = 0; c < Size * Size; c++){
+                        if (p.Surface[c] == deep) d++;
+                        else if (p.Surface[c] == frozen) f++;
+                    }
+
+                    if (d > 0) sb.AppendLine($"{cx}, {cz}: {d}, {f}");
+                }
+
+                UnityEngine.Debug.Log(sb.ToString());
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
         /// <summary>The ice cover of the frozen oceans for a grid of sea-ice temperatures and wobble factors, for tuning.</summary>
         [Test]
         [Category(TestTiers.Report)]
@@ -233,8 +274,8 @@ namespace Engine.Tests.EditMode{
                 NativeArray<Biome.BiomeDef> defs = cfg.Layout.Defs;
                 Biome.BiomeDef[] keep = frozen.Select(i => defs[i]).ToArray();
                 System.Text.StringBuilder sb = new("limit wobble  Frozen%  DeepFrozen%\n");
-                foreach (float limit in new[]{ -0.25f, -0.28f, -0.31f, -0.34f, -0.37f, -0.40f })
-                foreach (float wobble in new[]{ 1f, 1.5f, 2f, 2.5f, 3f }){
+                foreach (float limit in new[]{ -0.19f, -0.22f, -0.25f, -0.28f })
+                foreach (float wobble in new[]{ 1.5f, 2f, 2.5f, 3f, 3.5f, 4f }){
                     for (int k = 0; k < frozen.Length; k++){
                         Biome.BiomeDef d = keep[k];
                         d.ownSeaIce = 1;
