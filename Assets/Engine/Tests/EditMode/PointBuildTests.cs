@@ -64,7 +64,9 @@ namespace Engine.Tests.EditMode{
         // Partition 3 re-recorded 2026-11-25: DEC-203 removed seven of the first 63 base voxels, so others fill the set
         // Partition 3 re-recorded 2026-12-06: its plants carry the random offset now (same point counts)
         // Partition 3 re-recorded 2026-12-09: faces under its water carry the caustics flag (same point counts)
-        [TestCase(3, 12170, 1254, 398, 16680231557749543493UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded 2026-12-10: snow layer occlusion (no AO from layers and slabs, culling by floor
+        // height hides 3 solid faces, inset tops lit from their own cell)
+        [TestCase(3, 12167, 1254, 398, 7578438333739843797UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511, H1)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -355,10 +357,14 @@ namespace Engine.Tests.EditMode{
 
             ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
             Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");
-            int firstInLiquid = defs.Length - inLiquid.Length;
+            // The in-liquid variants are one block of ids after the turned ones; only the height variants follow them.
+            int firstInLiquid = inLiquid.Min(), endInLiquid = firstInLiquid + inLiquid.Length;
+            Assert.AreEqual(endInLiquid - 1, inLiquid.Max(), "the in-liquid variants are consecutive ids");
+            for (ushort id = (ushort)endInLiquid; id < defs.Length; id++)
+                Assert.Greater(registry.LayersOf(id), 1, $"id {id} after the in-liquid variants is a height variant");
             for (ushort id = 1; id < defs.Length; id++){
                 ushort dry = registry.DryOf(id);
-                if (id < firstInLiquid){
+                if (id < firstInLiquid || id >= endInLiquid){
                     Assert.AreEqual(id, dry, $"dry id {id}");
                     Assert.AreEqual(0, defs[id].InLiquid, $"dry id {id}");
                     ushort wet = registry.InLiquidOf(id);
