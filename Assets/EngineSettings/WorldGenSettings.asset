@@ -1719,6 +1719,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: de178597a6504606b19a8622b36e7f78, type: 2}
       - {fileID: 11400000, guid: de725bd742c24d409f83f45486436aef, type: 2}
       - {fileID: 11400000, guid: 2b85407fdaff4fb28b069e18b827ae92, type: 2}
+      - {fileID: 11400000, guid: d4df295fb0584e5ea5e948a4a53829fd, type: 2}
       - {fileID: 11400000, guid: 6e3107582370434b99d8c71a691f3d1a, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
@@ -1752,6 +1753,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: de178597a6504606b19a8622b36e7f78, type: 2}
       - {fileID: 11400000, guid: de725bd742c24d409f83f45486436aef, type: 2}
       - {fileID: 11400000, guid: 2b85407fdaff4fb28b069e18b827ae92, type: 2}
+      - {fileID: 11400000, guid: d4df295fb0584e5ea5e948a4a53829fd, type: 2}
       - {fileID: 11400000, guid: 6e3107582370434b99d8c71a691f3d1a, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
@@ -1788,6 +1790,7 @@ MonoBehaviour:
       - {fileID: 11400000, guid: de178597a6504606b19a8622b36e7f78, type: 2}
       - {fileID: 11400000, guid: de725bd742c24d409f83f45486436aef, type: 2}
       - {fileID: 11400000, guid: 2b85407fdaff4fb28b069e18b827ae92, type: 2}
+      - {fileID: 11400000, guid: d4df295fb0584e5ea5e948a4a53829fd, type: 2}
       - {fileID: 11400000, guid: 6e3107582370434b99d8c71a691f3d1a, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15

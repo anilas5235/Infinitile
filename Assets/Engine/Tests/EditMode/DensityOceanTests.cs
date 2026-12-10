@@ -30,6 +30,9 @@ namespace Engine.Tests.EditMode{
         private static readonly string[] Bands ={ "Frozen", "Cold", "", "Lukewarm", "Warm" };
         private const float DeepEdge = -0.455f, CoastEdge = -0.19f;
 
+        /// <summary>The coral reef's corner of the warm ocean: warmer, more humid and shallower than these edges.</summary>
+        private const float ReefTemperature = 0.33f, ReefHumidity = 0f, ReefContinentalness = -0.42f;
+
         [Test]
         public void OceanBoxes_TileTheOceanBands(){
             BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
@@ -44,12 +47,17 @@ namespace Engine.Tests.EditMode{
                     int band = 0;
                     while (p[BiomeBox.Temperature] >= BandEdges[band + 1]) band++;
                     string expected = (p[BiomeBox.Continentalness] < DeepEdge ? "Deep" : "") + Bands[band] + "Ocean";
+                    if (p[BiomeBox.Temperature] >= ReefTemperature && p[BiomeBox.Humidity] >= ReefHumidity && p[BiomeBox.Continentalness] >= ReefContinentalness)
+                        expected = "CoralReef";
                     int box = lookup.Lookup(p);
                     string got = box >= 0 ? layout.NameOf(layout.Boxes[box].Biome) : "none";
-                    if (got != expected) failures.Add($"T {p[0]:F3} C {p[2]:F3}: {got}, expected {expected}");
+                    if (got != expected) failures.Add($"T {p[0]:F3} H {p[1]:F3} C {p[2]:F3}: {got}, expected {expected}");
                 }
 
                 Assert.IsEmpty(failures, string.Join("\n", failures.Take(12)));
+                int reef = layout.IdOf("CoralReef");
+                Assert.GreaterOrEqual(reef, 0, "CoralReef");
+                Assert.IsTrue(layout.Biomes[reef].IsWater, "CoralReef is a water biome");
                 foreach (string band in Bands)
                 foreach (string deep in new[]{ "", "Deep" }){
                     int id = layout.IdOf(deep + band + "Ocean");
@@ -154,7 +162,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The reefs of the fixture's ocean and coast chunks: every coral voxel lies in the water with at least one water
         ///     voxel above its column's highest coral, no deeper than the shallowest floor a reef may stand on, a coral plant
-        ///     stands on a coral block (a wall fan beside a solid voxel), and coral grows only in the warm ocean.
+        ///     stands on a solid voxel (a coral block, or the floor where a head lost a block to it), a wall fan beside one.
         /// </summary>
         [Test]
         public void Reefs_StayUnderWaterOnShallowFloors(){
@@ -187,8 +195,8 @@ namespace Engine.Tests.EditMode{
                             if (y < lowest) failures.Add($"{where} below y {lowest}");
                             if (!name.StartsWith("std:CoralBlock")){
                                 plants++;
-                                string below = ids.Name(p.Voxels[c * Height + y - 1]);
-                                if (!name.StartsWith("std:CoralWallFan") && !below.StartsWith("std:CoralBlock")) failures.Add($"{where} stands on {below}");
+                                ushort under = p.Voxels[c * Height + y - 1];
+                                if (!name.StartsWith("std:CoralWallFan") && !IsSolid(under, ids)) failures.Add($"{where} stands on {ids.Name(under)}");
                                 if (name.StartsWith("std:CoralWallFan") && !BesideSolid(p.Voxels, c, y, ids)) failures.Add($"{where} hangs on nothing");
                             }
                             else blocks++;
@@ -212,6 +220,12 @@ namespace Engine.Tests.EditMode{
         /// <summary>The deepest floor, in water voxels above it, a reef may stand on (the reef rules' MinHeightAboveWater).</summary>
         private const int MaxReefDepth = 21;
 
+        /// <summary>A voxel a coral plant can stand or hang on: one with collision that is not a water plant.</summary>
+        private static bool IsSolid(ushort id, FixtureVoxelIds ids){
+            Voxel v = ids.VoxelOf(id);
+            return v && v.collision && !v.onlyInLiquid;
+        }
+
         /// <summary>
         ///     Whether a solid voxel (a coral block, or the floor where a reef stands in a dip) lies beside (x ± 1 or z ± 1,
         ///     inside the chunk) the voxel at column c, height y.
@@ -223,8 +237,7 @@ namespace Engine.Tests.EditMode{
                 int nx = x + d.x, nz = z + d.y;
                 // A side outside the chunk cannot be read here; count it as held.
                 if (nx < 0 || nz < 0 || nx >= Size || nz >= Size) return true;
-                Voxel v = ids.VoxelOf(voxels[(nx * Size + nz) * Height + y]);
-                if (v && v.collision && !v.onlyInLiquid) return true;
+                if (IsSolid(voxels[(nx * Size + nz) * Height + y], ids)) return true;
             }
 
             return false;

@@ -149,7 +149,7 @@
             "then": {
               "sequence": [
                 { "name": "underwater_peat", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "ground_mix", "min": 0.3 } }] }, "then": { "block": "@peat" } },
-                { "name": "underwater_gravel", "if": { "all": [{ "not": { "biome": ["Swamp", "WarmOcean", "LukewarmOcean"] } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@gravel" } },
+                { "name": "underwater_gravel", "if": { "all": [{ "not": { "biome": ["Swamp", "WarmOcean", "LukewarmOcean", "CoralReef"] } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@gravel" } },
                 { "name": "underwater_clay", "if": { "noise_threshold": { "name": "ground_mix", "max": -0.35 } }, "then": { "block": "@clay" } }
               ]
             }
