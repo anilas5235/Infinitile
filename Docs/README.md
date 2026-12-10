@@ -1,6 +1,6 @@
 # Docs index
 
-Which document holds what, and where new text goes. Layout of 2026-12-09 (docs cleanup, PRs #151–#157). The docs
+Which document holds what, and where new text goes. Layout of 2026-12-09 (docs cleanup, PRs #151–#159 and #161, review fixes in PR #163). The docs
 live in `Docs/`, outside `Assets`, so Unity does not import them; the pipeline docs that describe the code as built
 live in `Assets/Engine/Docs/`.
 
@@ -38,7 +38,7 @@ live in `Assets/Engine/Docs/`.
   [index.html](WorldGenV2/index.html), the Engine spec and GameSpec in their "Version log" sections.
 - **Requirement IDs** keep their names (`W2-…`, `PERF-…`, `GAME-…`); a new requirement takes the next number of its
   group in the spec that owns it.
-- **Code comments** may cite `DEC-n`, `AD-n` and § numbers, never requirement IDs; a § outside the WorldGen v2 spec
+- **Code comments** may cite `DEC-n`, `AD-n` and § numbers, never requirement IDs, dates, phase names or project history; a § outside the WorldGen v2 spec
   names its spec ("Engine spec §16.16"). Text the Editor shows (tooltips, labels, messages) carries no spec references
   at all. The rule is R8 in the [Engine spec](EngineSpec.html).
 - A task session edits a spec only when its brief says so; otherwise it hands the text to the coordinator.
