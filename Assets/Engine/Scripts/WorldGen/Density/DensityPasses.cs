@@ -243,7 +243,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
         ///     border weights (by province), the fault side (1 or −1), the distance to the fault trace in blocks and the
-        ///     fault-region flag, and the datum's jump on the up side (G5, 0 elsewhere). Unset without the geology outputs.
+        ///     fault-region flag, and the datum's jump on the up side (0 elsewhere). Unset without the geology outputs.
         /// </summary>
         public byte* Province;
 

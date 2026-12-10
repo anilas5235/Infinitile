@@ -666,7 +666,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Provinces of the vein, by border weight (third vein only); none: every province.")]
         public ProvinceMask Provinces;
 
-        [Tooltip("Third vein only (G5): within this many blocks of a fault trace inside the fault region the vein is fully present, " +
+        [Tooltip("Third vein only: within this many blocks of a fault trace inside the fault region the vein is fully present, " +
                  "also outside its biomes and provinces, fading out over the next FaultFade blocks; 0: no fault preference.")]
         [Min(0f)]
         public float FaultReach;

@@ -376,7 +376,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("Teleported to 5.5 70 -3.5.", LastLine(console));
             Assert.IsTrue(console.Submit("teleport ~ ~10 ~1.25"));
             Assert.AreEqual(new Vector3(5.5f, 80f, -2.25f), _player.Teleported);
-            Assert.IsTrue(console.Submit("tp 0 511 0"), "the world's top block since H1");
+            Assert.IsTrue(console.Submit("tp 0 511 0"), "the world's top block");
             Assert.AreEqual(new Vector3(0.5f, 511f, 0.5f), _player.Teleported);
         }
 
@@ -406,7 +406,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(console.Submit("setvoxel ~ ~-1 ~ std:air"), "the voxel that is there already");
             Assert.AreEqual("std:air is already at 10 63 -4.", LastLine(console));
             Assert.IsTrue(console.Submit("setvoxel 1 0 3 std:stone"), "the bottom block");
-            Assert.IsTrue(console.Submit("setvoxel 1 511 3 std:stone"), "the top block since H1 (512 high)");
+            Assert.IsTrue(console.Submit("setvoxel 1 511 3 std:stone"), "the top block (512 high)");
             Assert.AreEqual((ushort)1, _world.Set[new Vector3Int(1, 511, 3)]);
         }
 
@@ -472,7 +472,7 @@ namespace Engine.Tests.EditMode{
             CommandConsole console = NewConsole();
             console.World = new FakeLocatorWorld();
             Assert.IsTrue(console.Submit("goto peak"));
-            Assert.AreEqual(new Vector3(10.5f, 450f, 997.5f), _player.Teleported, "a place above the old top at 256 (H1)");
+            Assert.AreEqual(new Vector3(10.5f, 450f, 997.5f), _player.Teleported, "a place above y 256");
             StringAssert.StartsWith("Teleported to peak at 10 450 997 (", LastLine(console));
             CollectionAssert.AreEqual(new[]{ "Desert", "Ocean", "peak" }, Items(console, "goto "));
         }

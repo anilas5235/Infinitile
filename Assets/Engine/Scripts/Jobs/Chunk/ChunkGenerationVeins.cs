@@ -27,7 +27,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     block with VeinRawChance. A third type takes one side's toggle in its own y range; with biomes or provinces,
         ///     its toggle drops by 1 − presence, where presence is the column's blend weight of its biomes or its
         ///     provinces' border weight (the larger), so its regions shrink smoothly towards their edge; near a fault
-        ///     (<paramref name="faultDistance" />, G5) its FaultReach makes it fully present. Without the column maps
+        ///     (<paramref name="faultDistance" />) its FaultReach makes it fully present. Without the column maps
         ///     (<paramref name="blendBiomes" /> null) it lies everywhere. Runs after the strata, before the geodes and ores.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -172,7 +172,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     The third vein's presence per column ([x · 32 + z], the column maps' order): 1 without a filter or without the
         ///     column maps, otherwise the largest of its biomes' blend weight, its provinces' border weight and its fault
-        ///     preference (G5). False when no column of the chunk has any, so the chunk skips the third vein's y range.
+        ///     preference. False when no column of the chunk has any, so the chunk skips the third vein's y range.
         /// </summary>
         private static unsafe bool Presence(in LargeVeinDef type, float* presence, int4* blendBiomes, float4* blendWeights, float4* provinceWeights,
             float* faultDistance){
@@ -351,7 +351,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     Obsidian where lava meets water (§10.4, owner 2026-11-28): every water voxel with lava on one of its six
+        ///     Obsidian where lava meets water (§10.4): every water voxel with lava on one of its six
         ///     sides inside the chunk becomes <see cref="CaveConfig.ObsidianVoxel" />; the lava stays. Lava lies at y up to
         ///     the lava level, and the aquifer decides only carved air above it, so water meets the lava floor only from
         ///     above (a flooded cave over the lava floor), inside one column and so inside the chunk. Aquifer lava

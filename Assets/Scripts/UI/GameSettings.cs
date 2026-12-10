@@ -32,7 +32,7 @@ namespace UI{
 
         /// <summary>
         ///     Screen anti-aliasing modes the menu offers. They are saved as ints: 3 (TAA) and 4 (MSAA 4x), which
-        ///     PR #97 offered, read as nothing saved.
+        ///     older builds offered, read as nothing saved.
         /// </summary>
         public enum AntiAliasing{
             Off = 0,
@@ -53,7 +53,7 @@ namespace UI{
         private const string TextureModeKey = "settings.textureFilter";
         private const string AntiAliasingKey = "settings.antiAliasing";
 
-        /// <summary>The anisotropic level PR #97 saved; the level is the settings asset's now, so it is deleted.</summary>
+        /// <summary>The anisotropic level older builds saved; the level is the settings asset's now, so it is deleted.</summary>
         private const string ObsoleteAnisoLevelKey = "settings.anisoLevel";
 
         /// <summary>The saved draw distance in chunks; 0 when none is saved (the settings asset's applies).</summary>
@@ -85,7 +85,7 @@ namespace UI{
 
         /// <summary>
         ///     The saved texture mode; null when none is saved (the settings asset's applies) or when the saved value
-        ///     is not one the menu offers (Smooth, which PR #97 offered, reads as nothing saved).
+        ///     is not one the menu offers (Smooth, which older builds offered, reads as nothing saved).
         /// </summary>
         public static VoxelTextureFilterMode? TextureMode{
             get{
@@ -198,7 +198,7 @@ namespace UI{
         }
 
         /// <summary>
-        ///     Deletes what PR #97 saved that the menu no longer offers: the anisotropic level, Smooth textures, TAA
+        ///     Deletes what older builds saved that the menu no longer offers: the anisotropic level, Smooth textures, TAA
         ///     and MSAA 4x. The shipped values then apply.
         /// </summary>
         private static void DropObsoleteVideoValues(){

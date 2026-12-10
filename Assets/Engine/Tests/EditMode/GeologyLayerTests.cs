@@ -13,7 +13,7 @@ using Unity.Mathematics;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The geology layer of WorldGen v2 (§10.10–10.11, phase V6g G1) on the shipped graph: the geology outputs agree
+    ///     The geology layer of WorldGen v2 (§10.10–10.11) on the shipped graph: the geology outputs agree
     ///     bit for bit across chunk borders and between the chunk and the point program (AD-61, AD-89), P1g derives the
     ///     province, its weights and the fault facts from the bilinear lattice values, each province covers about a
     ///     quarter of the world (AD-81) and the fault region 8…12 % of the land (DEC-318).
