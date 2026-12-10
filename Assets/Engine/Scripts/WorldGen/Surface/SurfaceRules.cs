@@ -253,7 +253,7 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>
         ///     The lowest y in 0 … <see cref="Utils.VoxelConstants.ChunkHeight" /> that is cold (<see cref="ColdAt" />);
-        ///     the chunk height when none is (W2-HGT-01).
+        ///     the chunk height when none is (§5.7).
         /// </summary>
         public readonly int ColdThreshold(float temperature, float wobble, float limit){
             const int none = Utils.VoxelConstants.ChunkHeight;
@@ -269,7 +269,7 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>
         ///     The tree line: voxels at y ≥ this lie above it (§8.5). The floor applies after the wobble, so the line
-        ///     never lies below it (W2-CLM-04, DEC-139).
+        ///     never lies below it (§8.5, DEC-139).
         /// </summary>
         public readonly int TreeLine(float temperature, float wobble){
             float y = Lapse > 0f ? LapseFrom + (temperature - TreeTemperature) / Lapse : TreeLineFloor;

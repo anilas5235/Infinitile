@@ -1027,7 +1027,7 @@ namespace Engine.Tests.EditMode{
                 Assert.IsEmpty(StrataRules.Errors(s, Strata.SurfaceTops(set)).ToList(), "the stone block is a host");
                 s.Rules[0].Hosts.Add(dirt);
                 List<string> errors = StrataRules.Errors(s, Strata.SurfaceTops(set)).ToList();
-                Assert.IsTrue(errors.Any(e => e.Contains("TestDirt") && e.Contains("AD-86")), string.Join("\n", errors));
+                Assert.IsTrue(errors.Any(e => e.Contains("TestDirt") && e.Contains("a surface-top voxel")), string.Join("\n", errors));
             }
             finally{
                 Object.DestroyImmediate(set);

@@ -109,7 +109,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     remaining block needs; only those markers' corners are computed, in the blocks' layers; a second interval
     ///     run with the corner ranges drops more; the voxel program runs on the rest. A marker a block does not need
     ///     feeds every term that reads it a value above 0 whatever it is, so its midpoint stands in for it and the
-    ///     carving is exactly the full-lattice one (W2-DEN-03). cave_density may read the terrain marker through the
+    ///     carving is exactly the full-lattice one (§5.4). cave_density may read the terrain marker through the
     ///     density cover (<see cref="GraphOutputs.CaveCover" />, AD-64): where the cover's guard is surely 1 the cover
     ///     is 1 whatever the terrain density, so those blocks need no terrain corners; the others reuse the terrain
     ///     pass's corners and compute only the layers below its window.

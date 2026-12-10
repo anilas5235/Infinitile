@@ -22,7 +22,7 @@ namespace Engine.Tests.EditMode{
     ///     What the caves of WorldGen v2 amount to (§10, phase V6a) over 4096² columns around the origin, seed 1337, with
     ///     the shipped graph and settings: the mask shares (caverns, entrances on land), the carved share of every
     ///     32-block band of the terrain, the cave mouths per km², the water walls, the lava, the voxels per ore and
-    ///     deposit, the connectivity of §10.5 (W2-CAV-07: the share of carved voxels in a chunk that belong to a piece
+    ///     deposit, the connectivity of §10.5 (the share of carved voxels in a chunk that belong to a piece
     ///     of at least 1,000 voxels or reach the chunk's side), the runs per column the interval store holds (with and
     ///     without the ores) and the cave pass's work. Writes <c>Temp/tuning-captures/cave-report.txt</c>. Prints values
     ///     and sets no limits; the placeholders are tuned towards their targets from it (the v2 port of CaveReportTests).
@@ -268,7 +268,7 @@ namespace Engine.Tests.EditMode{
                 s.AppendLine($"Sea caves: {work.SeaCaves} placements in chunks ({work.SeaCaveCandidates} candidates reached a chunk), {work.SeaCaveVoxels} water voxels ({(work.SeaCaveVoxels / km2).ToString("F0", inv)} per km²)");
                 s.AppendLine($"Floor pools: {work.Pools} pools ({work.LargePools} large) = {(work.Pools / km2).ToString("F1", inv)} per km² of {work.PoolCandidates} candidates, {work.PoolVoxels} water voxels ({(work.PoolVoxels / (double)math.max(1L, work.Pools)).ToString("F1", inv)} per pool)");
                 s.AppendLine($"Water walls: water voxels over carved air {totals[WaterWalls]} ({(totals[WaterWalls] / km2).ToString("F0", inv)} per km²), carved air beside water {totals[SideWaterWalls]} ({(totals[SideWaterWalls] / km2).ToString("F0", inv)} per km², chunk inside only)");
-                s.AppendLine($"Connectivity (W2-CAV-07, target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
+                s.AppendLine($"Connectivity (target ≥ 95 %): {(100.0 * totals[Connected] / math.max(1, totals[Carved])).ToString("F2", inv)} % of the carved voxels in a piece of {PieceMin}+ voxels or at the chunk side; {totals[Pieces]} pieces");
                 s.AppendLine("Ore and deposit voxels per km²:");
                 for (int o = 0; o < oreIds.Length; o++) s.AppendLine($"  {ids.Name(oreIds[o]),-28} {(totals[Ore + o] / km2).ToString("F0", inv)}");
                 AppendOreBands(s, ids, oreIds, totals, km2, inv);
@@ -370,7 +370,7 @@ namespace Engine.Tests.EditMode{
         private static void MaskShares(StringBuilder s, CultureInfo inv){
             string json = ShippedNoiseGraph.LoadJson();
             if (!json.Contains("\"cave_mask_raise\":")){
-                s.AppendLine("Masks: none; the density cover and the entrance noise replace the cavern and entrance masks (V6a2 step 2, §10.13).");
+                s.AppendLine("Masks: none; the density cover and the entrance noise replace the cavern and entrance masks.");
                 return;
             }
 
@@ -413,7 +413,7 @@ namespace Engine.Tests.EditMode{
                 if (open is{ LatticeValue: >= 0 } && At(open, k) >= 0.5f) opens++;
             }
 
-            s.AppendLine($"Masks: caverns {(100.0 * caverns / p.Length).ToString("F1", inv)} % of the area (target about 28; lava fills every carved voxel at y ≤ LavaLevel, DEC-288), " +
+            s.AppendLine($"Masks: caverns {(100.0 * caverns / p.Length).ToString("F1", inv)} % of the area (target about 28; lava fills every carved voxel at y ≤ LavaLevel), " +
                          $"entrances {(100.0 * entrances / math.max(1, land)).ToString("F1", inv)} % of the land (about 3), tunnels open to the surface on " +
                          $"{(100.0 * opens / math.max(1, land)).ToString("F1", inv)} % of the land (slip mask or entrance)");
         }

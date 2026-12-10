@@ -242,7 +242,7 @@ namespace Engine.Tests.EditMode{
             }
             if (h + 1 < Height){
                 ushort above = VoxelAt(r, x, h + 1, z);
-                Assert.IsTrue(above != SnowLayer && above != SnowHalf, $"{where}: snow on a glacier (AD-46)");
+                Assert.IsTrue(above != SnowLayer && above != SnowHalf, $"{where}: snow on a glacier");
             }
         }
 
@@ -330,7 +330,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void StrataBands_AreRefused(){
-            static bool Refused(SurfaceRuleSet set) => set.Messages.Any(m => m.Severity == LayoutSeverity.Error && m.Text.Contains("DEC-313"));
+            static bool Refused(SurfaceRuleSet set) => set.Messages.Any(m => m.Severity == LayoutSeverity.Error && m.Text.Contains("WorldGenSettings.Strata"));
             Assert.IsTrue(Refused(Parse("{ 'formatVersion': 1, " + Climate + ", 'strata': { 'period': 7, 'thickness': 2 }, 'default': [] }")), "the strata block");
             Assert.IsTrue(Refused(WithDefault("{ 'name': 'a', 'if': 'floor', 'then': { 'bands': { 'palette': [ '@stone' ] } } }")), "the bands action");
             using SurfaceRuleCompileResult r = Compile(WithDefault("{ 'name': 'a', 'if': 'floor', 'then': { 'block': '@strata' } }"));
@@ -429,7 +429,7 @@ namespace Engine.Tests.EditMode{
                                        ", 'default': [{ 'name': 'top', 'if': 'floor', 'then': { 'block': '@top' } }] }");
             using SurfaceRuleCompileResult r = Compile(set);
             Assert.IsTrue(r.Succeeded, r.ErrorText());
-            Assert.IsTrue(r.Messages.Any(m => m.Severity == LayoutSeverity.Warning && m.Kind == "climate" && m.Text.Contains("W2-CLM-05")), Errors(r));
+            Assert.IsTrue(r.Messages.Any(m => m.Severity == LayoutSeverity.Warning && m.Kind == "climate" && m.Text.Contains("can be warmer than snow")), Errors(r));
         }
 
         [Test]
@@ -539,7 +539,7 @@ namespace Engine.Tests.EditMode{
             for (float t = -1.2f; t <= 1.2f; t += 0.0137f){
                 int tree = rules.TreeLine(t, 0f);
                 Assert.GreaterOrEqual(tree, (int)rules.TreeLineFloor);
-                // The floor holds with the wobble too (W2-CLM-04).
+                // The floor holds with the wobble too (§8.5).
                 Assert.GreaterOrEqual(rules.TreeLine(t, -8f), (int)rules.TreeLineFloor, $"T {t}, wobble -8");
                 float free = rules.LapseFrom + (t - rules.TreeTemperature) / rules.Lapse;
                 if (free <= rules.TreeLineFloor + 1f || free >= 360f) continue;
@@ -615,8 +615,8 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{snow} snow tops ({halves} step feet under a half layer), {aboveLine} dry tops above the snow line, {glaciers} glacier tops, {banks} frozen banks below it");
             Assert.Greater(snow, 0, "no snow in the sample chunks");
-            Assert.Greater(glaciers, 0, "no glacier in the sample chunks (DEC-215)");
-            Assert.Greater(halves, 0, "no step foot took the half snow layer (DEC-205)");
+            Assert.Greater(glaciers, 0, "no glacier in the sample chunks");
+            Assert.Greater(halves, 0, "no step foot took the half snow layer");
             Assert.IsTrue(Kind("snow").Any(r => Enumerable.Range(0, Size * Size).Any(c => r.Heightmap[c] >= r.SnowLine[c])), "no snow chunk reaches its snow line");
         }
 
@@ -706,7 +706,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{snowy} of {banks} banks beside river ice carry a snow layer");
             Assert.Greater(banks, 0, "no bank beside river ice in the frozen-river chunks");
-            Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow (DEC-229)");
+            Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow");
         }
 
         /// <summary>

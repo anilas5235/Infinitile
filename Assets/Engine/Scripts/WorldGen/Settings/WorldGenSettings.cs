@@ -22,10 +22,11 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Terrain-first (spline height, 6D classification) or Biome-first (5D classification, per-biome height).")]
         public GenArchitecture Architecture = GenArchitecture.BiomeFirst;
 
-        [Tooltip("Height field (v1, the default until WorldGen v2 is complete) or the v2 density generator (WorldGen v2 §5).")]
+        // §5
+        [Tooltip("Height field (v1) or the v2 density generator.")]
         public WorldGenerator Generator = WorldGenerator.HeightField;
 
-        [Tooltip("Stone of the density generator's placeholder fill (WorldGen v2 V2); empty takes the first biome's stone block.")]
+        [Tooltip("Stone of the density generator's placeholder fill; empty takes the first biome's stone block.")]
         public VoxelConfig.Data.Voxel.Voxel DensityStoneVoxel;
 
         [Header("Blending")]
@@ -83,7 +84,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public int BiomeHeightOctaves = 2;
 
         [Tooltip("The peak noise enters the smoothed classification height, so a massif counts as high as its " +
-                 "summits and its slopes keep the high biomes (DEC-123).")]
+                 "summits and its slopes keep the high biomes.")]
         public bool BiomeHeightPeaks;
 
         [Header("Height")]
@@ -308,10 +309,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         public CaveSettings Caves = new();
 
         [Header("Geology")]
-        [Tooltip("Feature types (§10.11): salt domes, plutons and later volcanoes, as data rows like the ore rules.")]
+        // §10.11
+        [Tooltip("Feature types: salt domes, plutons and later volcanoes, as data rows like the ore rules.")]
         public List<FeatureType> Features = new();
 
-        [Tooltip("The rock layers (§10.10): the datum and the strata rules P6b writes over the rock hosts.")]
+        // §10.10
+        [Tooltip("The rock layers: the datum and the strata rules P6b writes over the rock hosts.")]
         public StrataSettings Strata = new();
 
         [Header("Assets")]
