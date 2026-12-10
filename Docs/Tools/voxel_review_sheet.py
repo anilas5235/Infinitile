@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|coral-warm]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -916,7 +916,122 @@ def ocean_floor(sets):
     return s
 
 
-if BATCH == 'ocean':
+# --- Sections for the warmer coral batch ----------------------------------------------------------------------------
+# The pink and yellow coral families (block, standing branch, fan) in other colours; blue stays. Each option is shown
+# in air and through the water the way the fog pass draws it: the scene takes on the fog colour's hue and the depth
+# darkening ('tint'), and, in the second look, also loses red first along the light's path from the surface down to
+# the coral and on to the eye ('shift', absorption per channel). Candidates are coral_<fam>_<code>,
+# coral_branch_<fam>_<code> and coral_fan_<fam>_<code> in the candidate dir; the shipped tiles are the set 'now'.
+CORAL_PARTS = ('coral_{}', 'coral_branch_{}', 'coral_fan_{}')
+WATER_LOOKS = {'tint': dict(fog=(.02, .41, 1.0), density=.02, darkening=.03, tint=.8, absorb=None),
+               'shift': dict(fog=(.03, .41, .8), density=.018, darkening=.03, tint=.5, absorb=(.15, .04, .015))}
+
+
+def water_view(im, look, depth=9.0, dist=9.0):
+    """im (RGBA; transparent = open water behind) seen from dist blocks away, the coral depth blocks below the surface:
+    scene tint and depth darkening, the colour shift along the path (look 'shift'), then exp2 fog toward the fog
+    colour; open water is the fog colour at the camera's depth. Noon light, no caustics, no eye adaptation."""
+    import numpy as np
+    L = WATER_LOOKS[look]
+    a = np.asarray(im.convert('RGBA'), float) / 255
+    fog_rgb = np.array(L['fog']); hue = fog_rgb / fog_rgb.max()
+    darken = math.exp(-L['darkening'] * depth)
+    seen = a[..., :3] * (1 - L['tint'] + L['tint'] * hue) * (1 - L['tint'] + L['tint'] * darken)
+    if L['absorb']:
+        t = np.exp(-np.array(L['absorb']) * (dist + depth)); seen = seen * (t / t.max())
+    f = 1 - math.exp(-(dist * L['density']) ** 2)
+    fog_col = fog_rgb * darken
+    out = seen * (1 - f) + fog_col * f
+    out = np.where(a[..., 3:] > 0, out, fog_col)
+    return Image.fromarray((np.clip(out, 0, 1) * 255).round().astype('uint8'), 'RGB').convert('RGBA')
+
+
+def coral_reef_grid(p, w=16):
+    """A reef seen face on: two rows of sand, a head of each family (blocks) with its branches and fans on top."""
+    g = [[None] * w for _ in range(7)]
+    for x in range(w): g[5][x] = g[6][x] = 'sand'
+    heads = (('pink', ((1, 4), (2, 4), (3, 4), (2, 3)), ((1, 3, 'fan'), (2, 2, 'branch'), (3, 3, 'branch'))),
+             ('yellow', ((6, 4), (7, 4), (8, 4), (7, 3)), ((6, 3, 'fan'), (7, 2, 'branch'), (8, 3, 'fan'))),
+             ('blue', ((11, 4), (12, 4), (13, 4), (12, 3)), ((11, 3, 'branch'), (12, 2, 'fan'), (13, 3, 'branch'))))
+    for fam, blocks, plants in heads:
+        for x, y in blocks: g[y][x] = p[f'coral_{fam}']
+        for x, y, kind in plants: g[y][x] = p[f'coral_{kind}_{fam}']
+    for x in (0, 5, 10, 15): g[4][x] = 'seagrass'
+    return g
+
+
+def _sprites(grid, px):
+    """The grid's tiles at px per block over a transparent background (sprites keep their cut-out)."""
+    h, w = len(grid), max(len(r) for r in grid)
+    im = Image.new('RGBA', (w * px, h * px), (0, 0, 0, 0))
+    for y, row in enumerate(grid):
+        for x, n in enumerate(row):
+            if n: t = at(n, px); im.alpha_composite(t, (x * px, y * px))
+    return im
+
+
+def coral_set(code):
+    """{voxel tile key: tile} for an option code ('now' = the shipped tiles); blue is always the shipped one."""
+    p = {}
+    for part in CORAL_PARTS:
+        for fam in ('pink', 'yellow', 'blue'):
+            p[part.format(fam)] = part.format(fam) + ('' if code == 'now' or fam == 'blue' else f'_{code}')
+    return p
+
+
+def coral_warm_reef(sets):
+    rows = []
+    for code, p in sets:
+        g = coral_reef_grid(p)
+        near, far = _sprites(g, 32), _sprites(g, 16)
+        air = Image.new('RGBA', near.size, SEA + (255,)); air.alpha_composite(near)
+        rows.append((code, [air, water_view(near, 'tint'), water_view(near, 'shift'), water_view(far, 'shift', dist=30)],
+                     'air | tint, 9 off | shift, 9 off\n| shift, 30 off (16 px)\nall 9 deep, noon'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Warmer coral: a reef face on (pink, yellow, blue heads with branches and fans) in air and through '
+              'the water; tint = fog hue + depth darkening, shift = + red lost first along the light path', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def coral_warm_tiles(sets):
+    rows = []
+    for code, p in sets:
+        names = [p[part.format(fam)] for fam in ('pink', 'yellow') for part in CORAL_PARTS]
+        strip = Image.new('RGBA', (len(names) * 74, 64), (0, 0, 0, 0))
+        for i, n in enumerate(names): strip.alpha_composite(at(n, 64), (i * 74, 0))
+        air = Image.new('RGBA', strip.size, SEA + (255,)); air.alpha_composite(strip)
+        rows.append((code, [air, water_view(strip, 'tint'), water_view(strip, 'shift')],
+                     'pink block, branch, fan,\nyellow block, branch, fan\nair | tint | shift (9 off)'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Warmer coral tiles at 64 px: in air, then through 9 blocks of water at 9 deep (tint | shift)', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def coral_warm_numbers(sets):
+    """Mean colour of each pink and yellow tile in air and under water (shift, 9 off): RGB, hue, value."""
+    import colorsys, numpy as np
+    lines = ['set  tile                     air rgb        hue  val | shift rgb      hue  val']
+    for code, p in sets:
+        for fam in ('pink', 'yellow'):
+            for part in CORAL_PARTS:
+                n = p[part.format(fam)]; im = tile(n)
+                a = np.asarray(im, float); m = a[..., 3] > 0
+                air = a[..., :3][m].mean(0)
+                uw = np.asarray(water_view(im, 'shift'), float)[..., :3][m].mean(0)
+                fmt = lambda c: '%3d %3d %3d  %4.0f %.2f' % (*c, colorsys.rgb_to_hsv(*(c / 255))[0] * 360, max(c) / 255)
+                lines.append(f'{code:4} {part.format(fam):24} {fmt(air)} | {fmt(uw)}')
+    open(os.path.join(OUT, 'coral_warm_numbers.txt'), 'w').write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+
+
+if BATCH == 'coral-warm':
+    _codes = sorted({f[:-4].split('_')[-1] for f in os.listdir(EXTRA) if f.startswith('coral_') and f.endswith('.png')}) if EXTRA else []
+    _sets = [('now', coral_set('now'))] + [(c, coral_set(c)) for c in _codes]
+    coral_warm_reef(_sets).save('coral_warm_1_reef.png'); coral_warm_tiles(_sets).save('coral_warm_2_tiles.png')
+    coral_warm_numbers(_sets)
+elif BATCH == 'ocean':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _codes = lambda pre: sorted({f.split('_')[-1] for f in _files if f.startswith(pre)})
