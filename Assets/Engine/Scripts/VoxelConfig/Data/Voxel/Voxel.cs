@@ -183,6 +183,25 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Tooltip("Adds an upper (upside-down) orientation to every facing, like a slab in the upper half")]
         public bool topBottom;
 
+        /// <summary>
+        ///     The heights the voxel comes in, stacked like snow: 1 = one height only. The asset is authored as
+        ///     one layer; the registry adds a height variant for each of 2 … this many layers (<c>std:SnowLayer#2</c> …),
+        ///     its model's boxes stretched that many times upward. Not with <see cref="facing" />, <see cref="topBottom" />
+        ///     or <see cref="inLiquid" />.
+        /// </summary>
+        [Tooltip("Heights it comes in (snow layers): 1 = one; height n stretches the model n times upward")]
+        [Range(1, MaxLayers)] public int layers = 1;
+
+        /// <summary>
+        ///     What one more layer on the highest height becomes (snow: the full Snow block); empty: the
+        ///     highest height takes no more.
+        /// </summary>
+        [Tooltip("What one more layer on the highest height turns into (snow layers: Snow); empty for none")]
+        public Voxel layersFull;
+
+        /// <summary>The most heights a layered voxel can have (eight layers of 2/16 fill a block).</summary>
+        public const int MaxLayers = 8;
+
         /// <summary>Texture used for the top face.</summary>
         public Texture2D top;
 
@@ -396,6 +415,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             ///     face towards it. Off for partial shapes such as slabs and plants.
             /// </summary>
             public bool HidesNeighbourFaces;
+
+            /// <summary>
+            ///     Height in texels (1/16) of a shape that is one box standing on the block's floor and filling its
+            ///     width and depth (a snow layer 2 … 14, a slab 8, a full cube 16); 0 for every other shape. A face of
+            ///     such a shape against a neighbour of this kind at least as high is hidden, and a face above it is
+            ///     hidden by its closed bottom.
+            /// </summary>
+            public byte FloorHeight;
 
             /// <summary>Drawn with a hard alpha edge in the cut-out pass (leaves); transparent layer only.</summary>
             public bool AlphaCutout;
