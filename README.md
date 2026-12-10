@@ -118,10 +118,11 @@ For detailed information on how the engine works, read the pipeline documentatio
 1. **[System Overview](Assets/Engine/Docs/SystemOverview.md)** — High-level architecture, folder layout, and core systems
 2. **[World Generation Pipeline](Assets/Engine/Docs/WorldGenerationPipeline.md)** — Procedural terrain generation stages
 3. **[Chunk Pipeline](Assets/Engine/Docs/ChunkPipeline.md)** — Chunk lifecycle and edit flow
-4. **[Mesh & Render Pipeline](Assets/Engine/Docs/MeshAndRenderPipeline.md)** — Mesh generation, collider baking, and GPU rendering (versions 1.0–1.2)
+4. **[Mesh & Render Pipeline](Assets/Engine/Docs/MeshAndRenderPipeline.md)** — Mesh generation, collider baking, and GPU rendering (its "Current state" section first)
 
-The specifications live in `Docs/`, outside `Assets` so Unity does not import them: the world generation spec
-[Docs/WorldGenV2/](Docs/WorldGenV2/index.html), the engine rules [Docs/EngineSpec.html](Docs/EngineSpec.html) (rules
+Which document holds what, and where new decisions and as-built text go, is indexed in
+[Docs/README.md](Docs/README.md). The specifications live in `Docs/`, outside `Assets` so Unity does not import
+them: the world generation spec [Docs/WorldGenV2/](Docs/WorldGenV2/index.html), the engine rules [Docs/EngineSpec.html](Docs/EngineSpec.html) (rules
 R1–R8, performance, culling, lighting, rotated voxels) and the decision register [Docs/Decisions.html](Docs/Decisions.html).
 The old v1 world generation spec is archived as [Docs/Archive/WorldGenSpec-v1.html](Docs/Archive/WorldGenSpec-v1.html).
 

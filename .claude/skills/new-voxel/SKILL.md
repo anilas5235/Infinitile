@@ -38,9 +38,10 @@ Tool skills cover the rest; this skill doesn't repeat them:
   `worldgen-v2-2026-11-21/v6g-strata-voxel-names.md`) so the phase session can wire placement. Placement (biomes,
   host classes, densities) is the phase session's job, not yours.
 - **Keep the spec in step.** If the picks change the spec's voxel list (other names, more voxels than planned, a new
-  voxel instead of reusing one), add DEC entries in the voxel PR, or name each change in the hand-over note for the
-  phase session. PR #102 turned one FossilLimestone into 12 fossils and gave Chalk and Kaolin voxels of their own,
-  and `WorldGenV2Spec.html` was left saying otherwise.
+  voxel instead of reusing one), add DEC rows to `Docs/Decisions.html` in the voxel PR, or name each change in the
+  hand-over note for the phase session. PR #102 turned one FossilLimestone into 12 fossils and gave Chalk and Kaolin
+  voxels of their own, and the WorldGen v2 spec was left saying otherwise. `Docs/README.md` says which part file
+  holds which section.
 - **Editor time is shared.** Do all file-level work (tiles, sheets, assets, YAML) without an Editor, then ask for a
   slot (`editor-queue-timing`) for the test wall and the tests. Hand the Editor back closed. Slot waits cost the
   strata batch more time than the work itself, so do the test wall and the test run in one slot.
@@ -190,8 +191,8 @@ will be enough".
 - **Asset-only voxel PR** (tiles, metas, voxel assets, `Standard.asset` lines, the Python tools): run the
   **Smoke tier**, about 1 min of EditMode: `unity cmd test run --mode editor --filter Smoke --filter-type category`.
   It holds the fixtures marked `[Category("Smoke")]`: `DataImporterTests`, `RegistryTests`, `TextureFilterTests`,
-  `VoxelVariantTests`, `VoxelPlacementTests`, `BlockInventoryTests`, `BiomeTintTests`, `BottomLayerTests` and
-  `PointBuildTests`. A new fixture that guards voxels gets the category too (`TestTiers.Smoke`).
+  `VoxelVariantTests`, `VoxelPlacementTests`, `BlockInventoryTests`, `BiomeTintTests`, `BottomLayerTests`,
+  `VoxelModelTests` and `PointBuildTests`. A new fixture that guards voxels gets the category too (`TestTiers.Smoke`).
 - **Spec-only changes need no Unity tests** (owner, 2026-11-29). If a review round only touches the spec (a DEC
   fix, wording), don't re-run anything.
 - **Any shader, C# or generator change in the same PR** means the normal PR tiers again: plain EditMode + PlayMode

@@ -50,7 +50,10 @@ restart as a routine step, and never close an Editor the owner is working in. Te
 
 1. **Unity Hub must run first.** Without it, the Editor sits in "Package Manager (busy for N:NN)…" after a domain
    reload: `IPCStream (hubIPCService) … Timed out` in Editor.log, and the window title says busy. Check it:
-   `Get-Process "Unity Hub"`. Start it: `& "C:\Program Files\Unity Hub\Unity Hub.exe" --headless`.
+   `Get-Process "Unity Hub"`. Start it plainly, minimized:
+   `Start-Process "C:\Program Files\Unity Hub\Unity Hub.exe" -WindowStyle Minimized`, then check `Get-Process`
+   again. Do not pass `--headless`: since 2026-12-05 the Hub reads it as a CLI call and exits at once ("'true' is
+   not a Hub command" in `%APPDATA%\UnityHub\logs\info-log.json`).
 2. Open (PowerShell, Windows path):
    `unity open "N:\…\<worktree>" --editor-version 6000.3.28f1 --until-ready --args "-logFile N:\…\<worktree>\Logs\editor.log"`.
    From Git Bash, the log path must be a Windows path too. Unity gets `-logFile` inside one `--args` string,
@@ -123,7 +126,7 @@ set-up, such as moving the camera, hiding the HUD or reading a column. World-sca
   Burst can also be stale after a `git switch` or checkout of other code under an open Editor. Close and reopen
   around branch switches, or swap single files and recompile, as the ABBA script does.
 - **Never allocate, grow or free `Allocator.Domain` memory inside a job.** Lists made on a worker thread crash
-  the next domain reload in `DomainUnloadAutoFree` (spec PERF-19). Use `Allocator.Persistent` there.
+  the next domain reload in `DomainUnloadAutoFree` (Engine spec PERF-19). Use `Allocator.Persistent` there.
   `Allocator.Temp` inside a job lives until the whole job completes, so jobs that make a chunk per index run
   through `SlicedParallelFor`.
 

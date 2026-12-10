@@ -22,7 +22,7 @@ before the `Allocator.Persistent` fix.
 | The PR changes | Run before "ready for owner review" |
 |---|---|
 | Only the spec, docs or skills (`Docs/GameSpec.html`, other `Docs/` files, `.claude/skills/`) | **no Unity run** and no Editor slot. Owner rule, 2026-11-29 |
-| Only assets: new or redrawn voxels, tile textures, `make_tiles.py`, review tools | the **Smoke tier** (`[Category("Smoke")]`, 9 voxel fixtures, about 1 min). Owner rule, 2026-11-29 |
+| Only assets: new or redrawn voxels, tile textures, `make_tiles.py`, review tools | the **Smoke tier** (`[Category("Smoke")]`, 10 voxel fixtures, about 1 min). Owner rule, 2026-11-29 |
 | C# code, shaders, materials, settings assets (`WorldGenSettings`, biomes, renderer), or a voxel wired into generation or flora | the **PR tier** (plain EditMode + PlayMode); the **Full tier** before a release, overnight or a big merge, or when the owner asks |
 | Generation or meshing cost | the normal tiers, plus a timing run after the owner's go (`editor-queue-timing`) |
 
@@ -33,7 +33,7 @@ When in doubt, run the normal tiers, and say in the PR which set you ran.
 `unity cmd …` and `unity command …` are the same: `cmd` is the CLI's alias (`unity --help` lists
 `command|cmd`). The tiers since the test-tiers PR (2026-11-29) are in `Assets/Engine/Tests/EditMode/TestTiers.cs`
 and `Assets/Engine/Tests/PlayMode/PlayModeTestTiers.cs`; the commands are also in
-`Assets/Engine/Docs/SystemOverview.md`.
+`Assets/Engine/Docs/SystemOverview.md` ("Test tiers").
 
 | Tier | When | Command(s) (run from your worktree) | Size, time |
 |---|---|---|---|
@@ -58,7 +58,13 @@ entry point turns Burst off for every job); delete it with the v1 code at V7.
 
 Filter rules: `--filter` is a case-insensitive partial match on the test name. It does not take `a|b`, so run two
 commands. The name filter `Engine.Tests.EditMode` leaves out the benchmarks. The assembly filter type has looked
-ignored. Flora tests run with caves off (DEC-72).
+ignored.
+
+DEC-72 ("flora tests without caves") is not a rule for v2 tests. It was made for the v1 flora tests, most of which
+were deleted with the test-tiers PR; only the v1 helper `FloraFixture` (used by `TreeShapeTests` and
+`TreeGalleryTests`) still switches the caves off. The decision register lists DEC-72 as "Kept: whether the flora
+fixture still turns the caves off is decided in V6b", so it is an open question: ask the coordinator before a v2
+flora test relies on caves being off.
 
 ## Running and waiting
 
