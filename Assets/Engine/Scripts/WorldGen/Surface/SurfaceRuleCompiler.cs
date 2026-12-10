@@ -56,7 +56,7 @@ namespace Engine.Scripts.WorldGen.Surface{
     ///             Errors: unknown biomes, blocks, slots and graph outputs, duplicate rule names, stone depth bounds
     ///             above <see cref="SurfaceRules.MaxDepthBound" />, Warnings: a rule after an
     ///             unconditional rule, a never-snow biome whose box reaches snow temperatures, ice warmer than snow
-    ///             (W2-CLM-05, DEC-176).
+    ///             (§8.3, DEC-176).
     ///         </item>
     ///     </list>
     /// </summary>
@@ -135,7 +135,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                     (int above, int below) = DepthBounds(list);
                     _reach = math.max(0, above);
                     if (above > SurfaceRules.MaxDepthBound || below > SurfaceRules.MaxDepthBound)
-                        Error(null, $"A stone depth bound of {math.max(above, below)} exceeds {SurfaceRules.MaxDepthBound} (§7.6: a cavern's cover is at most that thick).",
+                        Error(null, $"A stone depth bound of {math.max(above, below)} exceeds {SurfaceRules.MaxDepthBound} (a cavern's cover is at most that thick).",
                             "depth");
 
                     _interior = false;
@@ -173,8 +173,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                 if (!(climate.SnowLayerStep >= 0f)) Error(null, "snowLayerStep must be at least 0.", "climate");
                 float iceWobble = WobbleBound(climate.IceWobble), snowWobble = WobbleBound(climate.SnowWobble);
                 if (climate.IceTemperature + iceWobble > climate.SnowTemperature - snowWobble)
-                    // A warning since V4 (DEC-176): the snow refit (DEC-175) would otherwise push the ice into rarity.
-                    Warning("W2-CLM-05", $"W2-CLM-05: ice ({SurfaceRuleSet.Format(climate.IceTemperature)} ± {SurfaceRuleSet.Format(iceWobble)}) can be warmer than snow " +
+                    // A warning (§8.3, DEC-176): the snow refit (DEC-175) would otherwise push the ice into rarity.
+                    Warning("ice-warmer-than-snow", $"Ice ({SurfaceRuleSet.Format(climate.IceTemperature)} ± {SurfaceRuleSet.Format(iceWobble)}) can be warmer than snow " +
                                   $"({SurfaceRuleSet.Format(climate.SnowTemperature)} ± {SurfaceRuleSet.Format(snowWobble)}): water may freeze where the shore has no snow.",
                         "climate");
                 if (_needsTemperature && TemperatureSlot() < 0)
@@ -595,7 +595,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                             RuleNodeKind.TopAboveWater => "top_above_water / beach_band",
                             _ => "a stone depth"
                         };
-                        Error(_nodeRules[n], $"Rule \"{_nodeRules[n]}\" tests {what} on voxels deeper than every stone depth bound; give it a stone_depth condition first (§7.6).",
+                        Error(_nodeRules[n], $"Rule \"{_nodeRules[n]}\" tests {what} on voxels deeper than every stone depth bound; give it a stone_depth condition first.",
                             "interior");
                         continue;
                     }
@@ -605,7 +605,7 @@ namespace Engine.Scripts.WorldGen.Surface{
 
                 int count = _thresholds.Count - thresholdStart;
                 if (count > SurfaceRules.MaxInteriorThresholds)
-                    Error(null, $"The interior plan needs {count} y thresholds; at most {SurfaceRules.MaxInteriorThresholds} are allowed (§7.6).", "interior");
+                    Error(null, $"The interior plan needs {count} y thresholds; at most {SurfaceRules.MaxInteriorThresholds} are allowed.", "interior");
             }
 
             private List<int> Reachable(int root){

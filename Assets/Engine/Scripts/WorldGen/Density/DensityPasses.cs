@@ -77,7 +77,7 @@ namespace Engine.Scripts.WorldGen.Density{
     }
 
     /// <summary>
-    ///     Scratch of the density passes for one chunk, allocated once per chunk (W2-ARC-03) and reused by every
+    ///     Scratch of the density passes for one chunk, allocated once per chunk (§2) and reused by every
     ///     pass. <see cref="Solid" /> is [x][z][y] (y contiguous, as the chunk's voxel buffer): 0 open (water or air),
     ///     1 terrain, and after the cave pass 2 carved air, 3 carved lava, after the aquifer 4 flooded (water,
     ///     <see cref="AquiferPass" />); non-zero is
@@ -109,13 +109,13 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>128 interpolated values of one block.</summary>
         public float* Block;
 
-        /// <summary>[z][x] over the padded biome map (88²): the hard biome (after the dry-column rule) and the wet flag.</summary>
+        /// <summary>[z][x] over the padded biome map (96²): the hard biome (after the dry-column rule) and the wet flag.</summary>
         public byte* Hard, Wet;
 
         /// <summary>1 when P3 found one biome on the whole padded map (and built no edge tables).</summary>
         public int BlendOneBiome;
 
-        /// <summary>[lz][lx] over the biome lattice (23²): 0 surely dry, 1 surely wet, 2 undecided; 3 when its layers are computed.</summary>
+        /// <summary>[lz][lx] over the biome lattice (25²): 0 surely dry, 1 surely wet, 2 undecided; 3 when its layers are computed.</summary>
         public byte* PointState;
 
         /// <summary>[lz][lx][2]: the terrain marker at the two corner layers around the wetness y.</summary>
@@ -464,8 +464,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     The density passes of one chunk (§2.2): P1 runs the graph's 2D program on the padded lattice and derives
     ///     Δup and Δdown per lattice point; P4 evaluates the terrain marker's corners within each corner column's
     ///     range and classifies the voxels block by block. Each pass is a function of world coordinates and its own
-    ///     loop (W2-ARC-01). Burst only (FloatMode.Strict): the classification must match the full-lattice
-    ///     interpolation bit for bit (W2-DEN-03).
+    ///     loop (§2.2). Burst only (FloatMode.Strict): the classification must match the full-lattice
+    ///     interpolation bit for bit (§5.4).
     /// </summary>
     public static unsafe class DensityPasses{
         private const int Lanes = GraphLimits.MaxLanes;

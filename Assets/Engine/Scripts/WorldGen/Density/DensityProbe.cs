@@ -26,10 +26,10 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>[x · 32 + z]: the surface-source biome (from <see cref="DensityChunk.PassBlend" />).</summary>
         public NativeArray<byte> Surface;
 
-        /// <summary>[z][x] over the padded biome map (88², chunk − 28): hard biomes and wet flags (from <see cref="DensityChunk.PassBiomes" />).</summary>
+        /// <summary>[z][x] over the padded biome map (96², chunk − 32): hard biomes and wet flags (from <see cref="DensityChunk.PassBiomes" />).</summary>
         public NativeArray<byte> PaddedHard, PaddedWet;
 
-        /// <summary>[parameter][z][x] over the biome lattice (23², chunk − 28, step 4): the climate P2 read (from <see cref="DensityChunk.PassBiomes" />).</summary>
+        /// <summary>[parameter][z][x] over the biome lattice (25², chunk − 32, step 4): the climate P2 read (from <see cref="DensityChunk.PassBiomes" />).</summary>
         public NativeArray<float> BiomeClimate;
 
         /// <summary>Parameter <paramref name="p" /> (T, F, C, E, W) at biome lattice point (<paramref name="i" />, <paramref name="j" />), i and j in 0 … 16.</summary>
@@ -51,10 +51,10 @@ namespace Engine.Scripts.WorldGen.Density{
         public NativeArray<short> SnowLine, TreeLine;
         public NativeArray<byte> Rise, IceCold, FrozenRiver, SnowDepth;
 
-        /// <summary>[value][lz][lx] over the padded lattice (23², chunk − 28, step 4): every lattice value P1 computed.</summary>
+        /// <summary>[value][lz][lx] over the padded lattice (25², chunk − 32, step 4): every lattice value P1 computed.</summary>
         public NativeArray<float> Lattice;
 
-        /// <summary>Lattice value <paramref name="value" /> at padded lattice point (<paramref name="i" />, <paramref name="j" />), column chunk − 28 + 4 · (i, j).</summary>
+        /// <summary>Lattice value <paramref name="value" /> at padded lattice point (<paramref name="i" />, <paramref name="j" />), column chunk − 32 + 4 · (i, j).</summary>
         public float LatticeAt(int value, int i, int j){
             return Lattice[(value * DensityLayout.LatticeSize + j) * DensityLayout.LatticeSize + i];
         }
@@ -92,7 +92,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public DensityWorkCounters Counters;
 
-        /// <summary>The hard biome of padded column (<paramref name="x" />, <paramref name="z" />) relative to the chunk origin (−28 … 59).</summary>
+        /// <summary>The hard biome of padded column (<paramref name="x" />, <paramref name="z" />) relative to the chunk origin (−32 … 63).</summary>
         public byte PaddedHardAt(int x, int z){
             return PaddedHard[(z + DensityLayout.BiomePadding) * DensityLayout.BiomeSpan + x + DensityLayout.BiomePadding];
         }

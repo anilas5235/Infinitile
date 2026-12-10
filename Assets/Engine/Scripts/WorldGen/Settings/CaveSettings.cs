@@ -174,7 +174,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Where lava touches water it becomes this (Minecraft's obsidian); none leaves the lava. Density generator only.")]
         public Voxel ObsidianVoxel;
 
-        [Tooltip("Carved voxels at or below this y become lava, in every column. The density generator ships 10 (DEC-288); the v1 lava " +
+        // DEC-288
+        [Tooltip("Carved voxels at or below this y become lava, in every column. The density generator ships 10; the v1 lava " +
                  "pockets were tuned for 5, below the top of their band.")]
         public int LavaLevel = 10;
 
@@ -207,7 +208,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         public int LavaPocketBandMax = 10;
 
         [Header("Aquifers")]
-        [Tooltip("Density generator (§10.8): carved voxels take the state of the nearest aquifer cell (dry or lava), " +
+        // §10.8
+        [Tooltip("Density generator: carved voxels take the state of the nearest aquifer cell (dry or lava), " +
                  "with rock barriers between cells of different states and a seal, so no lava stands beside air. " +
                  "Needs the graph's aquifer outputs.")]
         public bool Aquifers = true;
@@ -398,12 +400,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
         public List<OreRule> Ores = new();
 
-        [Tooltip("The density generator's ores and rock deposits (WorldGen v2 §10.6, DEC-264/265): the same rules for the 512-high " +
+        // §10.6, DEC-264/265
+        [Tooltip("The density generator's ores and rock deposits: the same rules for the 512-high " +
                  "world. The height-field generator keeps Ores.")]
         public List<OreRule> DensityOres = new();
 
         [Tooltip("Rock the ore rules of host mode Rock turn into their ore and the deposits of mode AnyRock replace (Minecraft's " +
-                 "stone_ore_replaceables, §10.6): stone and the rock deposits.")]
+                 "stone_ore_replaceables): stone and the rock deposits.")]
         public List<Voxel> RockHosts = new();
 
         [Tooltip("Deep rock (Minecraft's deepslate_ore_replaceables): the ore rules of host mode Rock put their DeepOre here, the " +
@@ -415,7 +418,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public List<OreRegion> OreRegions = new();
 
         [Header("Deep slate")]
-        [Tooltip("Voxel of the deep rock layer (§10.6); none switches the layer off.")]
+        [Tooltip("Voxel of the deep rock layer; none switches the layer off.")]
         public Voxel DeepSlateVoxel;
 
         [Tooltip("The only voxel the deep rock layer replaces (Minecraft's default block rule: stone).")]
@@ -714,7 +717,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The biomes a vein may start in (the hard biome at its seed column); empty: all. Density generator only.")]
         public List<Biome> Biomes = new();
 
-        [Tooltip("Hosts the ore prefers (AD-70, at most 4): in any other host a vein voxel is kept with the chance 1 / PreferWeight. " +
+        // AD-70
+        [Tooltip("Hosts the ore prefers (at most 4): in any other host a vein voxel is kept with the chance 1 / PreferWeight. " +
                  "Empty: no preference. Density generator only.")]
         public List<Voxel> PreferHosts = new();
 

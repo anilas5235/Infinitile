@@ -278,8 +278,8 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < side; i++)
                 sampled[j * side + i] = height[j * Stride * Columns + i * Stride];
             List<int> high = AreaSizes(sampled, side, 180f);
-            sb.AppendLine("ground ≥ 180: " + Areas(high, sampled.Length) + " (DEC-108 target: 42 areas, largest 0.62 km²)");
-            sb.AppendLine($"ground ≥ 210 (snow line): {100.0 * sampled.Count(v => v >= 210f) / sampled.Length:F1} % (DEC-108: 3.4 %) · " +
+            sb.AppendLine("ground ≥ 180: " + Areas(high, sampled.Length) + " (target: 42 areas, largest 0.62 km²)");
+            sb.AppendLine($"ground ≥ 210 (snow line): {100.0 * sampled.Count(v => v >= 210f) / sampled.Length:F1} % (target: 3.4 %) · " +
                           $"≥ 235 (top slide): {100.0 * sampled.Count(v => v >= 235f) / sampled.Length:F2} %");
             sb.AppendLine($"overhangs: {100.0 * overhangColumns / Math.Max(1, land):F2} % of the land columns have air under their top above the water, " +
                           $"{overhangVoxels} air voxels ({(double)overhangVoxels / Math.Max(1, overhangColumns):F1} per such column)");

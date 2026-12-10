@@ -264,7 +264,7 @@ namespace Engine.Tests.EditMode{
             row.Conditions[0].Output = "feature_volcano";
             List<string> errors = FeatureRules.Errors(new[]{ row }).ToList();
             Assert.AreEqual(1, errors.Count, string.Join("\n", errors));
-            StringAssert.Contains("AD-68", errors[0]);
+            StringAssert.Contains("is a feature output", errors[0]);
             Assert.Throws<InvalidOperationException>(() => FeatureConfig.Create(new[]{ row }, _set, Allocator.Persistent).Dispose());
 
             FeatureConfig unknown = FeatureConfig.Create(new[]{ ConditionRow }, _set, Allocator.Persistent);
@@ -273,7 +273,7 @@ namespace Engine.Tests.EditMode{
                 FeatureConditionDef d = conditions[0];
                 d.Output = new FixedString32Bytes("feature_volcano");
                 conditions[0] = d;
-                StringAssert.Contains("AD-68", FeatureList.Bind(unknown, _graph));
+                StringAssert.Contains("reads a feature output", FeatureList.Bind(unknown, _graph));
                 d.Output = new FixedString32Bytes("no_such_output");
                 conditions[0] = d;
                 StringAssert.Contains("not a 2D lattice output", FeatureList.Bind(unknown, _graph));

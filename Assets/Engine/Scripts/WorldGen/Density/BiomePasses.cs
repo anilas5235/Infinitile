@@ -42,8 +42,8 @@ namespace Engine.Scripts.WorldGen.Density{
     }
 
     /// <summary>
-    ///     The biome passes of one chunk (§6, §12): P2 gives every column of the padded biome map (chunk ± 28) its hard
-    ///     biome from the interpolated climate (W2-BIO-01, -06), with the wetness test one block below the water level (AD-40) and the dry-column rule;
+    ///     The biome passes of one chunk (§6, §12): P2 gives every column of the padded biome map (chunk ± 32) its hard
+    ///     biome from the interpolated climate (§6.2, §6.8), with the wetness test one block below the water level (AD-40) and the dry-column rule;
     ///     P3 blends the hard biomes with DistanceBlend into the surface-source biome and the 4 largest weights per chunk
     ///     column. Burst only (FloatMode.Strict).
     /// </summary>
@@ -53,8 +53,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     P2 for the chunk whose first column is <paramref name="chunk" />, from P1's padded lattice: writes
-        ///     <see cref="DensityChunkBuffers.Hard" /> and <see cref="DensityChunkBuffers.Wet" /> over the 88² columns from
-        ///     chunk − 28.
+        ///     <see cref="DensityChunkBuffers.Hard" /> and <see cref="DensityChunkBuffers.Wet" /> over the 96² columns from
+        ///     chunk − 32.
         /// </summary>
         internal static void Biomes<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk,
             in BiomeLayoutData layout, int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
