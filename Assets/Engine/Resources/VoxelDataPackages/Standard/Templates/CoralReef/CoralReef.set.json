@@ -5,23 +5,23 @@
   "templates": [
     {
       "file": "CoralTree_l42",
-      "weight": 0.698
+      "weight": 1.047
     },
     {
       "file": "CoralTree_l20",
-      "weight": 0.698
+      "weight": 1.047
     },
     {
       "file": "CoralTree_l3",
-      "weight": 0.698
+      "weight": 1.047
     },
     {
       "file": "CoralTree_t173",
-      "weight": 0.698
+      "weight": 1.047
     },
     {
       "file": "CoralTree_t388",
-      "weight": 0.209
+      "weight": 0.314
     },
     {
       "file": "CoralClaw_c252",
@@ -45,27 +45,23 @@
     },
     {
       "file": "CoralMushroom_f0",
-      "weight": 0.87
+      "weight": 0.602
     },
     {
       "file": "CoralMushroom_f249",
-      "weight": 0.87
+      "weight": 0.602
     },
     {
       "file": "CoralMushroom_m181",
-      "weight": 0.87
+      "weight": 0.602
     },
     {
       "file": "CoralMushroom_m140",
-      "weight": 0.87
+      "weight": 0.602
     },
     {
       "file": "CoralMushroom_f392",
-      "weight": 0.261
-    },
-    {
-      "file": "CoralMushroom_m11",
-      "weight": 0.261
+      "weight": 0.09
     }
   ],
   "holeChance": 0,
