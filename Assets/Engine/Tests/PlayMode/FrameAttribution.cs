@@ -98,7 +98,7 @@ namespace Engine.Tests.PlayMode{
                     "stage bake", "focus update", "gpu build complete", "gpu build dispatch", "render buffer rebuild"),
                 Unity(0, "PlayerLoop"),
                 Unity(1, "Update.ScriptRunBehaviourUpdate", "Update of all scripts"),
-                // The focus update runs in the scheduler's tick since §16.16, its parts items of the budget; with
+                // The focus update runs in the scheduler's tick since Engine spec §16.16, its parts items of the budget; with
                 // VoxelEngineScheduler.FocusInOneItem it runs in the coroutines and is counted here all the same
                 Total(2, SchedulerRow, "stage data", "stage light", "stage mesh", "stage bake", "focus update"),
                 Voxel(3, "stage data", VoxelProfilerMarkers.SchedulerData),

@@ -109,13 +109,13 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>128 interpolated values of one block.</summary>
         public float* Block;
 
-        /// <summary>[z][x] over the padded biome map (88²): the hard biome (after the dry-column rule) and the wet flag.</summary>
+        /// <summary>[z][x] over the padded biome map (96²): the hard biome (after the dry-column rule) and the wet flag.</summary>
         public byte* Hard, Wet;
 
         /// <summary>1 when P3 found one biome on the whole padded map (and built no edge tables).</summary>
         public int BlendOneBiome;
 
-        /// <summary>[lz][lx] over the biome lattice (23²): 0 surely dry, 1 surely wet, 2 undecided; 3 when its layers are computed.</summary>
+        /// <summary>[lz][lx] over the biome lattice (25²): 0 surely dry, 1 surely wet, 2 undecided; 3 when its layers are computed.</summary>
         public byte* PointState;
 
         /// <summary>[lz][lx][2]: the terrain marker at the two corner layers around the wetness y.</summary>
