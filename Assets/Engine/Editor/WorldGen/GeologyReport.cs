@@ -130,7 +130,7 @@ namespace Engine.Editor.WorldGen{
         public static string Text(GeologyReportSeed r){
             CultureInfo inv = CultureInfo.InvariantCulture;
             StringBuilder s = new();
-            s.AppendLine(string.Format(inv, "Geology (V6g G1), seed {0}: {1}² blocks at stride {2}", r.Seed, r.Extent, r.Stride));
+            s.AppendLine(string.Format(inv, "Geology, seed {0}: {1}² blocks at stride {2}", r.Seed, r.Extent, r.Stride));
             s.Append("  province share of the world / of the land:");
             for (int p = 0; p < GeologyLayer.ProvinceCount; p++)
                 s.Append(string.Format(inv, " {0} {1:P1} / {2:P1};", GeologyNames.Provinces[p], r.ProvinceShare[p], r.ProvinceLandShare[p]));

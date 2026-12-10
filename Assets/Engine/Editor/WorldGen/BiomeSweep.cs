@@ -59,7 +59,7 @@ namespace Engine.Editor.WorldGen{
                 new(){ Name = "A shipped" },
                 new(){ Name = "B T/F wavelength ×0.7", Graph = g => Wavelength(g, 0.7f) },
                 new(){ Name = "C T/F wavelength ×1.4", Graph = g => Wavelength(g, 1.4f) },
-                new(){ Name = "D T/F wavelength ×0.5 (V3 start ×0.7)", Graph = g => Wavelength(g, 0.5f) },
+                new(){ Name = "D T/F wavelength ×0.5 (start layout ×0.7)", Graph = g => Wavelength(g, 0.5f) },
                 new(){ Name = "E C curve knots +0.03 (more sea)", Graph = g => CurveShift(g, 0.03) },
                 new(){ Name = "F C curve knots −0.03 (less sea)", Graph = g => CurveShift(g, -0.03) },
                 new(){ Name = "G massif E < −0.15 (core only)", Layout = l => MoveEdge(l, 3, MassifE, -0.15f) },

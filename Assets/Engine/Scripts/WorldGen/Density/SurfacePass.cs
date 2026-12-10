@@ -51,8 +51,9 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     (y = water level − 1) of a column open to the sky freezes where T + ice wobble &lt; T_ice and the surface
     ///     biome does not refuse snow. Each solid run is walked from its top: voxels within the biome's stone depth
     ///     bounds of the run's top or bottom walk the full decision graph, the rest take the interior plan's action
-    ///     for their y range (§7.6). Both give the same block (W2-SRF tests compare them on every voxel). The rules see
-    ///     the uncut terrain: carved voxels count as terrain, and the cut after the fill opens them (§10.16).
+    ///     for their y range (§7.6). Both give the same block (the surface-rule tests compare them on every voxel).
+    ///     The rules see the uncut terrain: carved voxels count as terrain, and the cut after the fill opens them
+    ///     (§10.16).
     /// </summary>
     public static unsafe class SurfacePass{
         private const int N = DensityLayout.ChunkSize;

@@ -119,7 +119,7 @@ namespace Engine.Editor.WorldGen{
                 GUILayout.Space(16f);
                 _sliceFlora = EditorGUILayout.ToggleLeft("Flora", _sliceFlora, GUILayout.Width(60f));
                 bool changedBefore = GUI.changed;
-                _sliceRock = EditorGUILayout.ToggleLeft(new GUIContent("Rock", "Rock voxels in false colours, the rest grey (V6g)"), _sliceRock,
+                _sliceRock = EditorGUILayout.ToggleLeft(new GUIContent("Rock", "Rock voxels in false colours, the rest grey"), _sliceRock,
                     GUILayout.Width(60f));
                 GUI.changed = changedBefore; // a recolour, not a new slice
                 EditorGUIUtility.labelWidth = 0f;

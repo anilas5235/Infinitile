@@ -62,10 +62,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The rules in list order: where two overlap, the first one wins.")]
         public List<StrataRule> Rules = new();
 
-        [Tooltip("Rock bodies carried by feature types (G4): written before the rules, so the layers wrap around them.")]
+        [Tooltip("Rock bodies carried by feature types: written before the rules, so the layers wrap around them.")]
         public List<StrataBody> Bodies = new();
 
-        [Tooltip("Thin vertical ribbons along one noise's zero line (dykes, veins; G4): written after the rules, through the layers.")]
+        [Tooltip("Thin vertical ribbons along one noise's zero line (dykes, veins): written after the rules, through the layers.")]
         public List<StrataRibbon> Ribbons = new();
 
         [Tooltip("Small shallow ponds cut into flat open ground, dry salt pans in the dry biomes (P6c).")]
@@ -347,7 +347,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Voxels the layer may replace; empty: the rock hosts of the caves settings.")]
         public List<VoxelAsset> Hosts = new();
 
-        [Tooltip("The unconformity cut (G5): the layer only below datum + CutOffset (the old tilted layers), or only above it with CutAbove (the young cover).")]
+        [Tooltip("The unconformity cut: the layer only below datum + CutOffset (the old tilted layers), or only above it with CutAbove (the young cover).")]
         public bool UseCut;
 
         public float CutOffset;

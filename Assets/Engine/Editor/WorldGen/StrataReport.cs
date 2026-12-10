@@ -207,7 +207,7 @@ namespace Engine.Editor.WorldGen{
         public static string Text(uint seed, int extent, int step, IEnumerable<StrataReportRow> rows){
             CultureInfo inv = CultureInfo.InvariantCulture;
             StringBuilder s = new();
-            s.AppendLine(string.Format(inv, "Strata (V6g G3), seed {0}: one chunk every {1} blocks on {2}² blocks", seed, step, extent));
+            s.AppendLine(string.Format(inv, "Strata, seed {0}: one chunk every {1} blocks on {2}² blocks", seed, step, extent));
             s.AppendLine("  biome        columns  rock top  strata top  strata under  rings/100  datum-top p50/p90  ores/km² (without)");
             foreach (StrataReportRow r in rows.OrderByDescending(r => r.Columns))
                 s.AppendLine(string.Format(inv, "  {0,-10} {1,9} {2,8:0.0 %} {3,10:0.0 %} {4,12:0.0 %} {5,10:0.0} {6,9:0} / {7,-6:0} {8,10:0} ({9:0}, {10:+0.0 %;-0.0 %})", r.Biome,

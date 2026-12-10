@@ -452,7 +452,7 @@ namespace Engine.Tests.EditMode{
         public void FaultReport_FiveSeeds(){
             const int side = 768, stride = 16;
             System.Text.StringBuilder sb = new();
-            sb.AppendLine("V6g G5 fault report (12 km grid, stride 16, five seeds)");
+            sb.AppendLine("Fault report (12 km grid, stride 16, five seeds)");
             int2[] points = Grid(int2.zero, side, stride);
             float2[] columns = points.Select(p => (float2)p).ToArray();
             byte mountain = BiomeId("Mountain");

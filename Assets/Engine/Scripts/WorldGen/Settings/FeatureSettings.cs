@@ -49,7 +49,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Ranges of lattice outputs at the candidate column (for example preliminary_surface for the height).")]
         public List<FeatureCondition> Conditions = new();
 
-        [Tooltip("G5: the candidate must lie inside the fault region within this many blocks of a fault trace (hot springs); 0: anywhere.")]
+        [Tooltip("The candidate must lie inside the fault region within this many blocks of a fault trace (hot springs); 0: anywhere.")]
         [Min(0f)]
         public float NearFault;
     }

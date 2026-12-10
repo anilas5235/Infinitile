@@ -286,7 +286,7 @@ namespace Engine.Tests.EditMode{
                     Plan(graph, config, without, ids, (ushort)ids.ByName(voxel), at, name, text);
                 }
 
-                text.AppendLine("Sections: upper half with the G4 bodies and ribbons, lower half without. Colours:");
+                text.AppendLine("Sections: upper half with the strata bodies and ribbons, lower half without. Colours:");
                 foreach (KeyValuePair<string, Color32> k in SectionColours) text.AppendLine($"  {k.Key}: rgb({k.Value.r}, {k.Value.g}, {k.Value.b})");
                 text.AppendLine("  sky (air above the top), cave (air below), other voxels: a muted colour from the name");
                 Debug.Log(text.ToString());

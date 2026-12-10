@@ -287,7 +287,7 @@ namespace Engine.Tests.Performance{
         /// </summary>
         [Test]
         [Performance]
-        [Explicit("Diagnostic: splits the V6g G2/G3 cost, run on request")]
+        [Explicit("Diagnostic: splits the feature and strata cost, run on request")]
         public void DensityChunkJob_Run_Game_V6gOff_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values] GameCaves part, [Values] V6gOff off){
             GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
             using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
@@ -309,7 +309,7 @@ namespace Engine.Tests.Performance{
             if (off is V6gOff.Features or V6gOff.All) config.WorldGen.Features.Types = noFeatures;
             if (off is V6gOff.Strata or V6gOff.All) config.WorldGen.Strata.Rules = noStrata;
             if (off is V6gOff.OreFree or V6gOff.All) config.WorldGen.Strata.OreFreeDepth = 0;
-            MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config, caves {part}, V6g off {off} {c} ms/chunk", config);
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config, caves {part}, geology off {off} {c} ms/chunk", config);
         }
 
         private void MeasureJob<TPrograms>(CompiledNoiseGraph graph, DensityChunkClass c, string sampleGroup, GeneratorConfig? config = null) where TPrograms : struct, IGraphPrograms{
