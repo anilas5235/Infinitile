@@ -102,7 +102,7 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(absorption.x, absorption.y, "red before green");
             Assert.Greater(absorption.y, absorption.z, "green before blue");
             Assert.Greater(absorption.z, 0f);
-            Assert.AreEqual(0.018f, water.postProcess.fogDensity, 1e-6f, "owner 2026-12-10: 40 % further than 0.025");
+            Assert.AreEqual(0.011f, water.postProcess.fogDensity, 1e-6f, "owner 2026-12-11: about 2.3 times as far as 0.025");
             // Owner 2026-12-10 (review): red goes faster, so the floor 8 deep no longer looks like land
             Assert.AreEqual(0.15f, absorption.x, 1e-6f);
         }

@@ -33,7 +33,7 @@ MonoBehaviour:
   postProcess:
     enableFog: 1
     fogColor: {r: 0.03, g: 0.3, b: 0.8, a: 1}
-    fogDensity: 0.018
+    fogDensity: 0.011
     depthDarkening: 0.03
     sceneTint: 0.5
     absorption: {x: 0.15, y: 0.04, z: 0.015}

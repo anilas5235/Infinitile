@@ -254,6 +254,7 @@
                 float depthAlpha;
                 float flowSpeed;
                 float patternStrength;
+                float sight; // the liquid's fog length (1 / its underwater fog density), 0 = none
             };
 
             StructuredBuffer<VolumeFog> _VoxelVolumeFog;
@@ -334,13 +335,32 @@
                     alpha = lerp(lerp(alpha, 1.0f, fade), 1.0f, mirror);
                 }
 
-                // --- Depth tint: seen from outside, the alpha rises with the scene depth behind the surface ---
-                if (front && liquid.depthFade > 0.0f)
+                // --- Seen from outside: how much of what lies behind the surface shows ---
+                if (front)
                 {
-                    const float2 screen_uv = IN.positionSS.xy / IN.positionSS.w;
-                    const float behind = max(LinearEyeDepth(SampleSceneDepth(screen_uv), _ZBufferParams) -
-                                             IN.positionSS.w, 0.0f);
-                    alpha = lerp(alpha, max(alpha, liquid.depthAlpha), saturate(behind / liquid.depthFade));
+                    const float3 to_camera = GetCameraPositionWS() - IN.positionWS;
+                    // Fresnel (Schlick, water's F0 0.02): towards grazing angles the surface reflects almost all
+                    // light; without reflections (DEC-119) it turns opaque in its own colour
+                    const float c = saturate(dot(normalize(to_camera), IN.normal));
+                    alpha = lerp(alpha, 1.0f, 0.02f + 0.98f * pow(1.0f - c, 5.0f));
+                    if (liquid.depthFade > 0.0f || liquid.sight > 0.0f)
+                    {
+                        const float2 screen_uv = IN.positionSS.xy / IN.positionSS.w;
+                        const float behind = max(LinearEyeDepth(SampleSceneDepth(screen_uv), _ZBufferParams) -
+                                                 IN.positionSS.w, 0.0f);
+                        // Depth tint: the alpha rises with the scene depth behind the surface
+                        if (liquid.depthFade > 0.0f)
+                            alpha = lerp(alpha, max(alpha, liquid.depthAlpha), saturate(behind / liquid.depthFade));
+                        // Sight: the view ray crosses this much liquid to what lies behind, which fades as it would
+                        // under water (exp² over the liquid's fog length), so from above one sees no further into
+                        // the liquid than from inside it (far kelp at a grazing angle)
+                        if (liquid.sight > 0.0f)
+                        {
+                            const float path = behind * length(to_camera) / max(IN.positionSS.w, 1e-3f);
+                            const float r = path / liquid.sight;
+                            alpha = 1.0f - (1.0f - alpha) * exp(-r * r);
+                        }
+                    }
                 }
 
                 clip(alpha - 0.001f);

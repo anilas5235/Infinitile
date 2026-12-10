@@ -199,15 +199,16 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void VolumeFogDef_Is32Bytes(){
+        public void VolumeFogDef_MatchesTheShadersVolumeFog(){
             Type type = typeof(VoxelRegistry.VolumeFogDef);
-            Assert.AreEqual(32, Marshal.SizeOf(type), "HLSL VolumeFog stride");
+            Assert.AreEqual(36, Marshal.SizeOf(type), "HLSL VolumeFog stride");
             Assert.AreEqual(0, (int)Marshal.OffsetOf(type, "Tint"), "HLSL VolumeFog offset");
             Assert.AreEqual(12, (int)Marshal.OffsetOf(type, "BiomeTint"), "HLSL VolumeFog offset");
             Assert.AreEqual(16, (int)Marshal.OffsetOf(type, "DepthFade"), "HLSL VolumeFog offset");
             Assert.AreEqual(20, (int)Marshal.OffsetOf(type, "DepthAlpha"), "HLSL VolumeFog offset");
             Assert.AreEqual(24, (int)Marshal.OffsetOf(type, "FlowSpeed"), "HLSL VolumeFog offset");
             Assert.AreEqual(28, (int)Marshal.OffsetOf(type, "PatternStrength"), "HLSL VolumeFog offset");
+            Assert.AreEqual(32, (int)Marshal.OffsetOf(type, "Sight"), "HLSL VolumeFog offset");
         }
 
         #endregion

@@ -1053,9 +1053,13 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
     multiplied by `tint`.
   - **Alpha** = texture alpha × `surfaceAlpha`. Seen from outside, one scene-depth read raises it towards
     `depthAlpha` over `depthFadeDistance` blocks of scene behind the surface (the short depth tint), so deep water
-    reads darker. Seen from below, the surface is the same tinted surface; the underwater fog covers the rest.
-- **Volume slot** (`VoxelRegistry.VolumeFogDef`, `_VoxelVolumeFog`, 32 bytes): tint (float3), biome tint, depth
-  fade, depth alpha, flow speed, pattern strength. A transparent voxel that is not cut out gets a slot when it is a
+    reads darker. Two more terms (v1.18, owner 2026-12-11: far kelp showed from above but not from inside): a
+    Schlick Fresnel term (F0 0.02) makes the surface opaque towards grazing angles, and the scene behind fades over
+    the liquid's sight like the underwater fog (alpha = 1 − (1 − alpha) × exp(−(path / sight)²), path = the view
+    ray's length through the liquid), so from above one sees no further into the water than from inside it.
+    Seen from below, the surface is the same tinted surface; the underwater fog covers the rest.
+- **Volume slot** (`VoxelRegistry.VolumeFogDef`, `_VoxelVolumeFog`, 36 bytes): tint (float3), biome tint, depth
+  fade, depth alpha, flow speed, pattern strength, sight (1 / the liquid's underwater fog density, 0 = none). A transparent voxel that is not cut out gets a slot when it is a
   liquid (category Liquids), has a depth fade or has underwater fog. The names stay from Version 1.11.
 - **Voxel settings.** `Voxel.liquidSurface` (`VoxelLiquidSurface`: tint, biomeTint, flowSpeed, patternStrength,
   depthAlpha), shown for liquids in the voxel inspector. `VoxelPostProcessData` keeps only the fog
@@ -1114,7 +1118,7 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
   layout and fallback, ensure/forget/new colours, a written chunk read back from the GPU, one mip rebuild after
   writes, the fog colour average, opaque copy off and depth on, the shipped water asset, biome colours close to one
   blue); `RegistryTests.VoxelRegistry_LiquidsAndDepthFades_GetVolumeSlots`
-  (slot rules and the 32-byte entries); `RenderDataTests.VolumeFogDef_Is32Bytes`,
+  (slot rules and the 36-byte entries); `RenderDataTests.VolumeFogDef_MatchesTheShadersVolumeFog`,
   `RenderDataTests.TransparentMaterial_HasGlassPassForTheGlassFeature` (also the liquid depth pass) and the shader
   compile check.
 - **Measured** (2026-11-20, Editor, focused, `FrameTimeGoal_MainThread_IsAttributed` at draw distance 12, uncapped;
@@ -1488,8 +1492,8 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   and on to the eye. Water: (0.15, 0.04, 0.015), so red goes first, then green. The result is normalised by its
   largest channel, so only the hue shifts: the brightness is the voxel light's, which already falls with depth (sky
   light −1 per 3 water blocks, #144). Water's `sceneTint` 0.8 → 0.5 (the constant part) and `fogDensity`
-  0.02 → 0.025, then 0.018 (owner 2026-12-10: see about 40 % further; exp² fog reaches 1 / density, so
-  0.025 / 1.4).
+  0.02 → 0.025, then 0.011 (owner 2026-12-10/11: see further; exp² fog reaches 1 / density, and the owner
+  went from 0.018 (+40 %) over 0.014 (+80 %) to 0.011, about 2.3 times as far as 0.025).
 - **Water colour.** The fog colour was the most saturated blue there is (0.02, 0.30, 1.0), so the mirror read as a
   neon plate. It is now (0.03, 0.30, 0.80) in Water.asset and `Biome.DefaultWaterFogColor`, and every biome's
   `WaterFogColor` but the Swamp's moved the same way (red +0.01, blue ×0.8), keeping their differences. A greener
@@ -1529,8 +1533,8 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance. After the confirm shots the owner found the
   shafts wrong in motion (fixed to the screen) and too strong, and the water too white: shafts as world columns at
   0.3, water colour K (0.03, 0.30, 0.80) and the glow only 15 % towards the sky's light. The columns still looked
-  wrong in motion, so the owner had the shafts removed altogether. Last, the owner asked to see about 40 % further:
-  `fogDensity` 0.025 → 0.018.
+  wrong in motion, so the owner had the shafts removed altogether. Last, the owner asked to see further:
+  `fogDensity` 0.025 → 0.011, picked from in-game shots at 0.018, 0.014 and 0.011.
 - **Cost.** No new pass and no per-frame allocation:
   - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
   - the clouds take one more multiply;
