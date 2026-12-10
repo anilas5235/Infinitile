@@ -150,45 +150,108 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>Chunks around the frozen band of the fixture seed (the review's open-water spot −640, −128 among them).</summary>
+        private static IEnumerable<int2> FrozenChunks(){
+            for (int cx = -24; cx <= -16; cx += 2)
+            for (int cz = -8; cz <= 0; cz += 2)
+                yield return new int2(cx, cz);
+        }
+
         /// <summary>
-        ///     The frozen oceans freeze from their band edge: over open water of a Frozen or Deep Frozen Ocean surface the top
-        ///     water voxel is ice exactly where the column's climate says so, and most of it is.
+        ///     Open water (surface open to the sky above the floor) of each frozen ocean in the sample and how much of it is
+        ///     ice; disagreements between the voxels and the column climate go to <paramref name="failures" />.
+        /// </summary>
+        private static Dictionary<string, (int open, int ice)> FrozenCover(CompiledNoiseGraph graph, in WorldGenConfig cfg, FixtureVoxelIds ids,
+            BiomeLayout layout, List<string> failures){
+            Dictionary<int, string> frozen = new(){ [layout.IdOf("FrozenOcean")] = "FrozenOcean", [layout.IdOf("DeepFrozenOcean")] = "DeepFrozenOcean" };
+            Dictionary<string, (int open, int ice)> cover = new(){ ["FrozenOcean"] = (0, 0), ["DeepFrozenOcean"] = (0, 0) };
+            int ice = ids.ByName("std:Ice"), surface = cfg.WaterLevel - 1;
+            foreach (int2 chunk in FrozenChunks()){
+                using DensityProbeResult p = DensityProbe.Run(graph, cfg, chunk * Size);
+                for (int c = 0; c < Size * Size; c++){
+                    if (!frozen.TryGetValue(p.Surface[c], out string name) || p.Heightmap[c] >= surface) continue;
+                    bool isIce = p.Voxels[c * Height + surface] == ice;
+                    (int open, int iced) = cover[name];
+                    cover[name] = (open + 1, iced + (isIce ? 1 : 0));
+                    if (failures != null && isIce != (p.IceCold[c] != 0))
+                        failures.Add($"chunk {chunk}, column {c}: T {p.ColumnTemperature[c]:F3}, ice {isIce}, climate {p.IceCold[c]}");
+                }
+            }
+
+            return cover;
+        }
+
+        private static WorldGenConfig ShippedConfig(CompiledNoiseGraph graph, out FixtureVoxelIds ids){
+            ids = new FixtureVoxelIds();
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            cfg.Seed = DensityFixture.Seed;
+            ids = DensityFixture.UseShippedSurface(ref cfg, graph);
+            return cfg;
+        }
+
+        /// <summary>
+        ///     The frozen oceans freeze from their band edge with wide leads: over open water of a Frozen or Deep Frozen Ocean
+        ///     surface the top water voxel is ice exactly where the column's climate says so, and about three quarters of it is.
         /// </summary>
         [Test]
-        public void FrozenOceans_FreezeFromTheirBandEdge(){
+        public void FrozenOceans_FreezeFromTheirBandEdgeWithLeads(){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             using CompiledNoiseGraph graph = r.Graph;
-            FixtureVoxelIds ids = new();
-            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
             try{
-                cfg.Seed = DensityFixture.Seed;
-                ids = DensityFixture.UseShippedSurface(ref cfg, graph);
                 BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
-                HashSet<int> frozen = new(){ layout.IdOf("FrozenOcean"), layout.IdOf("DeepFrozenOcean") };
-                int ice = ids.ByName("std:Ice"), surface = cfg.WaterLevel - 1;
-                int open = 0, frozenColumns = 0;
                 List<string> failures = new();
-                for (int cx = -22; cx <= -18; cx += 2)
-                for (int cz = -6; cz <= -2; cz += 2){
-                    int2 chunk = new(cx, cz);
-                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, chunk * Size);
-                    for (int c = 0; c < Size * Size; c++){
-                        if (!frozen.Contains(p.Surface[c]) || p.Heightmap[c] >= surface) continue;
-                        open++;
-                        bool isIce = p.Voxels[c * Height + surface] == ice;
-                        if (isIce) frozenColumns++;
-                        if (isIce != (p.IceCold[c] != 0))
-                            failures.Add($"chunk {chunk}, column {c}: T {p.ColumnTemperature[c]:F3}, ice {isIce}, climate {p.IceCold[c]}");
+                Dictionary<string, (int open, int ice)> cover = FrozenCover(graph, cfg, ids, layout, failures);
+                foreach ((string name, (int open, int ice)) in cover)
+                    TestContext.WriteLine($"{name}: {open} open-water columns, {ice} ice ({(open > 0 ? 100f * ice / open : 0f):F1} %)");
+                Assert.IsEmpty(failures, $"{failures.Count} columns disagree with the climate:\n" + string.Join("\n", failures.Take(12)));
+                (int fOpen, int fIce) = cover["FrozenOcean"];
+                Assert.Greater(fOpen, 500, "the sample holds frozen ocean");
+                Assert.That(fIce / (float)fOpen, Is.InRange(0.65f, 0.85f), "about three quarters of the frozen ocean's water is ice");
+                (int dOpen, int dIce) = cover["DeepFrozenOcean"];
+                if (dOpen >= 200) Assert.That(dIce / (float)dOpen, Is.InRange(0.65f, 0.9f), "the deep frozen ocean freezes as much or a little more");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        /// <summary>The ice cover of the frozen oceans for a grid of sea-ice temperatures and wobble factors, for tuning.</summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        public void FrozenOceans_IceCoverSweep_Report(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
+            try{
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                int[] frozen ={ layout.IdOf("FrozenOcean"), layout.IdOf("DeepFrozenOcean") };
+                NativeArray<Biome.BiomeDef> defs = cfg.Layout.Defs;
+                Biome.BiomeDef[] keep = frozen.Select(i => defs[i]).ToArray();
+                System.Text.StringBuilder sb = new("limit wobble  Frozen%  DeepFrozen%\n");
+                foreach (float limit in new[]{ -0.25f, -0.28f, -0.31f, -0.34f, -0.37f, -0.40f })
+                foreach (float wobble in new[]{ 1f, 1.5f, 2f, 2.5f, 3f }){
+                    for (int k = 0; k < frozen.Length; k++){
+                        Biome.BiomeDef d = keep[k];
+                        d.ownSeaIce = 1;
+                        d.seaIceTemperature = limit;
+                        d.seaIceWobbleExtra = wobble - 1f;
+                        defs[frozen[k]] = d;
                     }
+
+                    Dictionary<string, (int open, int ice)> cover = FrozenCover(graph, cfg, ids, layout, null);
+                    float Pct((int open, int ice) c) => c.open > 0 ? 100f * c.ice / c.open : float.NaN;
+                    sb.AppendLine($"{limit,5:F2} {wobble,5:F1}  {Pct(cover["FrozenOcean"]),6:F1}  {Pct(cover["DeepFrozenOcean"]),6:F1}" +
+                                  $"   (open {cover["FrozenOcean"].open} / {cover["DeepFrozenOcean"].open})");
                 }
 
-                TestContext.WriteLine($"frozen-ocean open water: {open} columns, {frozenColumns} frozen");
-                Assert.Greater(open, 200, "the sample holds frozen ocean");
-                Assert.IsEmpty(failures, $"{failures.Count} columns disagree with the climate:\n" + string.Join("\n", failures.Take(12)));
-                Assert.Greater(frozenColumns, open * 0.6f, "most of the frozen oceans' water is ice");
-                Assert.Less(frozenColumns, open, "the ice wobble leaves open leads");
+                for (int k = 0; k < frozen.Length; k++) defs[frozen[k]] = keep[k];
+                TestContext.WriteLine(sb.ToString());
+                UnityEngine.Debug.Log("Ice cover sweep\n" + sb);
             }
             finally{
                 cfg.Dispose();

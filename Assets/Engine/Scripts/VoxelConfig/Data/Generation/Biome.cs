@@ -72,6 +72,10 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
         [Tooltip("WorldGen v2: the sea-ice temperature of this biome when Own Sea Ice is on.")]
         [Range(-1f, 1f)] [SerializeField] public float SeaIceTemperature = -0.58f;
 
+        [Tooltip("WorldGen v2: with Own Sea Ice, the ice wobble is scaled by this factor: above 1 the open leads and "
+                 + "polynyas grow wider and reach deeper into the cold part of the biome.")]
+        [Range(0f, 5f)] [SerializeField] public float SeaIceWobble = 1f;
+
         // --- Classification target ------------------------------------------------------------------------------------
 
         [Range(0f, 1f)] [SerializeField] public float TargetHumidity = 0.5f;
@@ -222,6 +226,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
                 neverSnows = NeverSnows ? (byte)1 : (byte)0,
                 ownSeaIce = OwnSeaIce ? (byte)1 : (byte)0,
                 seaIceTemperature = SeaIceTemperature,
+                seaIceWobbleExtra = OwnSeaIce ? SeaIceWobble - 1f : 0f,
                 forestFloorDensity = ForestFloorDensity,
                 beachHeight = BeachBlock ? (byte)Mathf.Clamp(BeachHeight, 0, 255) : (byte)0,
                 beachFloraGround = BeachBlock && BeachBlock.meshLayer == Mesh.MeshLayer.Solid ? (byte)1 : (byte)0
@@ -290,6 +295,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
             public byte ownSeaIce;
 
             public float seaIceTemperature;
+
+            /// <summary>WorldGen v2: the sea ice's wobble factor minus 1 (0 without an own sea ice, so a default def keeps the wobble).</summary>
+            public float seaIceWobbleExtra;
+
+            /// <summary>WorldGen v2: the factor on the ice wobble of the sea ice.</summary>
+            public readonly float SeaIceWobble => 1f + seaIceWobbleExtra;
 
             public float targetHumidity;
             public float targetTemperature;

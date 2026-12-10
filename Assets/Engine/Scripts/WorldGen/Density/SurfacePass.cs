@@ -194,7 +194,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 // Ice (§8.3): the water surface of a column open to the sky, where it is cold enough.
                 int surface = waterLevel - 1;
                 if (rules.Ice != 0 && ice != 0 && surface >= 0 && b.Heightmap[c] < surface && worldGen.Layout.Defs[biome].neverSnows == 0){
-                    float wobble = rules.IceWobble >= 0 ? Output(rules, ref col, ref b, rules.IceWobble) : 0f;
+                    float wobble = rules.IceWobble >= 0 ? Output(rules, ref col, ref b, rules.IceWobble) * worldGen.Layout.Defs[biome].SeaIceWobble : 0f;
                     float limit = IceLimit(rules, worldGen.Layout.Defs[biome]);
                     if (rules.ColdAt(surface, col.Temperature, wobble, limit) ||
                         RiverIceCold(rules, ref col, ref b, surface) && NearDry(ref b, x, z, rules.RiverIceReach)){
@@ -587,16 +587,18 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     The climate of chunk column (x, z) as the rules see it, for tests and reports: T, the snow line (the lowest
         ///     y where the snow test holds, the chunk height for none), the tree line (y at and above it is above the tree
         ///     line), the heightmap's rise and whether the water surface (y <paramref name="waterLevel" /> − 1) is cold
-        ///     enough to freeze below <paramref name="iceLimit" /> (<see cref="IceLimit" />), and the snow on that ice
+        ///     enough to freeze below <paramref name="iceLimit" /> (<see cref="IceLimit" />, the ice wobble scaled by
+        ///     <paramref name="iceWobble" />), and the snow on that ice
         ///     (<paramref name="iceSnow" />: 0 none, 1 half, 2 full layer).
         /// </summary>
-        internal static void ColumnClimate(in SurfaceRules rules, ref DensityChunkBuffers b, int x, int z, int waterLevel, float iceLimit, out float temperature,
+        internal static void ColumnClimate(in SurfaceRules rules, ref DensityChunkBuffers b, int x, int z, int waterLevel, float iceLimit, float iceWobble,
+            out float temperature,
             out int snowLine, out int treeLine, out int rise, out bool iceCold, out int iceSnow){
             int surface = DensityLayout.WetnessY(waterLevel);
             temperature = rules.TemperatureSlot >= 0 ? Lattice(b.Lattice, rules.TemperatureSlot, x, z) : 0f;
             float snow = WobbleAt(rules, ref b, rules.SnowWobble, x, z);
             float tree = WobbleAt(rules, ref b, rules.TreeLineWobble, x, z);
-            float ice = WobbleAt(rules, ref b, rules.IceWobble, x, z);
+            float ice = WobbleAt(rules, ref b, rules.IceWobble, x, z) * iceWobble;
             snowLine = rules.ColdThreshold(temperature, snow, rules.SnowTemperature);
             treeLine = rules.TreeLine(temperature, tree);
             rise = Rise(ref b, x, z);
