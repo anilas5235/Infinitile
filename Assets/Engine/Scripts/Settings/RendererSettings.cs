@@ -168,6 +168,22 @@ namespace Engine.Scripts.Settings{
         [Range(1f, 5f)] public float underwaterAdjustDensity = 2.5f;
 
         /// <summary>
+        ///     How strongly gentle waves shade a water top against the sky and the sun (0 = a flat surface). The waves
+        ///     are four long, slow swells in the fragment shader; the surface's geometry stays flat (DEC-119).
+        /// </summary>
+        [Header("Water surface")]
+        [Range(0f, 1f)] public float waterWaveShade = 0.5f;
+
+        /// <summary>Speed of the waves (1 = deep-water swell speed slowed to 35 %).</summary>
+        [Range(0f, 3f)] public float waterWaveSpeed = 1f;
+
+        /// <summary>
+        ///     How much the water pattern's tiling is broken up: a turned second sample, a slow large-scale contrast
+        ///     and a calmer pattern far away (0 = the plain repeating tile).
+        /// </summary>
+        [Range(0f, 1f)] public float waterAntiTiling = 1f;
+
+        /// <summary>
         ///     How the voxel shaders look up the voxel textures and the tint masks (VoxelRegistry.SetTextureFilter),
         ///     applied when the world loads. Sharp texels keep the crisp Kenney texels but blend their edges over one
         ///     screen pixel, and trilinear plus anisotropic filtering stops the shimmer on ground seen at a grazing

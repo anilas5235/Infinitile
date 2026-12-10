@@ -49,6 +49,7 @@ namespace Engine.Scripts.Render.Post{
         private static readonly int LiquidViewId = Shader.PropertyToID("_VoxelLiquidView");
         private static readonly int LiquidFogColorId = Shader.PropertyToID("_VoxelLiquidFogColor");
         private static readonly int LiquidWindowId = Shader.PropertyToID("_VoxelLiquidWindow");
+        private static readonly int LiquidWavesId = Shader.PropertyToID("_VoxelLiquidWaves");
 
         /// <summary>
         ///     Cosine of the half-angle of Snell's window seen from inside water against its surface's normal: sin θ =
@@ -90,8 +91,12 @@ namespace Engine.Scripts.Render.Post{
             if (PlainLook){
                 _surfaceMirror = false;
                 UnderwaterFogFeature.Vignette = UnderwaterFogFeature.Wobble = 0f;
+                Shader.SetGlobalVector(LiquidWavesId, Vector4.zero);
                 return;
             }
+
+            Shader.SetGlobalVector(LiquidWavesId,
+                new Vector4(settings.waterWaveShade, settings.waterWaveSpeed, settings.waterAntiTiling));
 
             _surfaceMirror = settings.underwaterSurfaceMirror;
             _mirrorBrightness = settings.underwaterMirrorBrightness;

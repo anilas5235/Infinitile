@@ -259,6 +259,47 @@
 
             StructuredBuffer<VolumeFog> _VoxelVolumeFog;
 
+            // The water surface's own motion (VoxelPostProcessHandler.ApplySettings from RendererSettings, all 0 =
+            // off): x = how strongly the waves shade the surface, y = their speed, z = how much the pattern's tiling
+            // is broken up (a turned second sample, a slow large-scale contrast, a calmer pattern far away).
+            float4 _VoxelLiquidWaves;
+
+            // Smooth value noise in [0, 1] over a unit grid
+            float hash21(float2 p)
+            {
+                p = frac(p * float2(123.34f, 456.21f));
+                p += dot(p, p + 45.32f);
+                return frac(p.x * p.y);
+            }
+
+            float value_noise(const float2 p)
+            {
+                const float2 i = floor(p);
+                const float2 f = frac(p);
+                const float2 u = f * f * (3.0f - 2.0f * f);
+                return lerp(lerp(hash21(i), hash21(i + float2(1.0f, 0.0f)), u.x),
+                            lerp(hash21(i + float2(0.0f, 1.0f)), hash21(i + 1.0f), u.x), u.y);
+            }
+
+            // Gentle waves on a liquid's top: four long, slow sine swells in different directions (wavelengths 17,
+            // 11, 7 and 5 blocks, steepness 0.075, deep-water speed slowed to 35 %). Returns the slope of the summed
+            // height in x and z; the surface itself stays flat (no vertex motion, DEC-119).
+            float2 wave_slope(const float2 p, const float t)
+            {
+                const float2 dir[4] = { float2(0.80f, 0.60f), float2(-0.35f, 0.94f), float2(0.96f, -0.28f),
+                                        float2(0.20f, -0.98f) };
+                const float wavelength[4] = { 17.0f, 11.0f, 7.0f, 5.0f };
+                float2 slope = 0.0f;
+                [unroll]
+                for (int i = 0; i < 4; i++)
+                {
+                    const float k = 6.2831853f / wavelength[i];
+                    const float omega = sqrt(9.81f * k) * 0.35f;
+                    slope += 0.075f * dir[i] * cos(k * dot(dir[i], p) - omega * t); // a × k = 0.075
+                }
+                return slope;
+            }
+
             // Whether a face is a top or bottom face (else a side).
             bool is_horizontal(const float3 normal)
             {
@@ -286,9 +327,15 @@
                 const float2 flow_a = top ? float2(0.8f, 0.35f) : float2(0.0f, 1.0f);
                 const float2 flow_b = top ? float2(-0.45f, -0.9f) : float2(0.15f, 0.6f);
                 const float4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures, voxel_tex_uv_wrap(uv + flow_a * t), tex, dx, dy);
+                // On a top, the second sample turns by 37° and scales by 0.77 when the tiling is broken up, so the
+                // two patterns no longer line up on the block grid (axis-aligned, they beat every 4 blocks)
+                const float turn = top ? _VoxelLiquidWaves.z : 0.0f;
+                const float2x2 r = float2x2(1.0f - 0.2014f * turn, -0.6018f * turn,
+                                            0.6018f * turn, 1.0f - 0.2014f * turn); // cos/sin 37° at turn 1
+                const float scale_b = lerp(0.75f, 0.77f, turn);
                 const float4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Textures, sampler_Textures,
-                                                            voxel_tex_uv_wrap(uv * 0.75f + flow_b * t + 0.37f), tex,
-                                                            dx * 0.75f, dy * 0.75f);
+                                                            voxel_tex_uv_wrap(mul(r, uv) * scale_b + flow_b * t + 0.37f),
+                                                            tex, mul(r, dx) * scale_b, mul(r, dy) * scale_b);
                 return 0.5f * (a + b);
             }
 
@@ -302,12 +349,22 @@
                 const float4 pattern = liquid_pattern(IN.positionWS, IN.normal, tex, liquid.flowSpeed);
                 const float3 mean = SAMPLE_TEXTURE2D_ARRAY_LOD(_Textures, sampler_Textures, float2(0.5f, 0.5f),
                                                                tex, 16).rgb; // the last mip: the texture's mean
+                const bool water_top = liquid.biomeTint > 0.5f && IN.normal.y > 0.5f;
                 float3 albedo;
                 if (liquid.biomeTint > 0.5f)
                 {
-                    // the biome colour carries the pattern's light and dark as a luminance ratio
+                    // the biome colour carries the pattern's light and dark as a luminance ratio; on a top the
+                    // pattern's contrast varies slowly over about 23 blocks and calms to 40 % by 80 blocks away,
+                    // so the repeating tile no longer reads as a grid
+                    float strength = liquid.patternStrength;
+                    if (water_top && _VoxelLiquidWaves.z > 0.0f)
+                    {
+                        const float patch = value_noise(IN.positionWS.xz / 23.0f + _Time.y * 0.02f);
+                        const float far = saturate(length(IN.positionWS - GetCameraPositionWS()) / 80.0f);
+                        strength *= lerp(1.0f, (0.35f + 1.1f * patch) * lerp(1.0f, 0.4f, far), _VoxelLiquidWaves.z);
+                    }
                     const float k = Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f);
-                    albedo = biome_tint_color(IN.positionWS, BIOME_TINT_WATER) * (1.0f + (k - 1.0f) * liquid.patternStrength);
+                    albedo = biome_tint_color(IN.positionWS, BIOME_TINT_WATER) * (1.0f + (k - 1.0f) * strength);
                 }
                 else
                     albedo = mean + (pattern.rgb - mean) * liquid.patternStrength;
@@ -319,6 +376,17 @@
                 const float3 light = calc_voxel_light(IN.packed, IN.uv, front ? IN.shade.x : IN.shade.y);
                 float3 color = ao_color.rgb * light * calc_glow(get_glow(IN.packed));
                 float alpha = pattern.a * get_surface_alpha(IN.packed);
+
+                // --- Waves: on a water top the swells' slope tilts the normal, which shades the surface against the
+                // sky and the sun (light flanks facing the light, dark ones away) and feeds the Fresnel term below ---
+                float3 surface_normal = IN.normal;
+                if (water_top && _VoxelLiquidWaves.x > 0.0f)
+                {
+                    const float2 slope = wave_slope(IN.positionWS.xz, _Time.y * _VoxelLiquidWaves.y);
+                    surface_normal = normalize(float3(-slope.x, 1.0f, -slope.y));
+                    const float3 sun = _VoxelSunDirection.y > 0.0f ? _VoxelSunDirection.xyz : float3(0.6f, 0.8f, 0.0f);
+                    color *= 1.0f + _VoxelLiquidWaves.x * 2.0f * (dot(surface_normal, sun) - sun.y);
+                }
 
                 // --- Seen from inside the liquid: outside Snell's window the boundary mirrors the deep liquid
                 // (total internal reflection), opaque and as dark as the fog; with depth the window fades into a
@@ -341,7 +409,7 @@
                     const float3 to_camera = GetCameraPositionWS() - IN.positionWS;
                     // Fresnel (Schlick, water's F0 0.02): towards grazing angles the surface reflects almost all
                     // light; without reflections (DEC-119) it turns opaque in its own colour
-                    const float c = saturate(dot(normalize(to_camera), IN.normal));
+                    const float c = saturate(dot(normalize(to_camera), surface_normal));
                     alpha = lerp(alpha, 1.0f, 0.02f + 0.98f * pow(1.0f - c, 5.0f));
                     if (liquid.depthFade > 0.0f || liquid.sight > 0.0f)
                     {
