@@ -14,8 +14,8 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The flora pass with template plants, once with the shipped sets and once with one test set on every tree and
-    ///     structure rule of the shipped biomes (in memory, swaps cleared, restored after): the decisions and anchors a
+    ///     The flora pass with template plants, once with the shipped sets and once with one test set on every tree,
+    ///     structure and template rule of the shipped biomes (in memory, swaps cleared, restored after): the decisions and anchors a
     ///     chunk computes for its ring equal the owning chunk's, so template plants crossing a border match on both
     ///     sides, and the pass writes only flora and template voxels.
     /// </summary>
@@ -46,7 +46,7 @@ namespace Engine.Tests.EditMode{
                     Biome biome = AssetDatabase.LoadAssetAtPath<Biome>(AssetDatabase.GUIDToAssetPath(guid));
                     if (!biome || biome.FloraRules == null) continue;
                     foreach (FloraRule rule in biome.FloraRules)
-                        if (rule != null && (rule.SpeciesTree || rule.SpeciesStructure)){
+                        if (rule != null && (rule.SpeciesTree || rule.SpeciesStructure || rule.TemplateSet)){
                             _wired.Add((rule, rule.TemplateSet, rule.TemplateSwaps));
                             rule.TemplateSet = _set;
                             rule.TemplateSwaps = null;
