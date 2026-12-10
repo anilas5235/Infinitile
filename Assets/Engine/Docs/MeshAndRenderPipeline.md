@@ -1488,7 +1488,8 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   and on to the eye. Water: (0.15, 0.04, 0.015), so red goes first, then green. The result is normalised by its
   largest channel, so only the hue shifts: the brightness is the voxel light's, which already falls with depth (sky
   light −1 per 3 water blocks, #144). Water's `sceneTint` 0.8 → 0.5 (the constant part) and `fogDensity`
-  0.02 → 0.025.
+  0.02 → 0.025, then 0.018 (owner 2026-12-10: see about 40 % further; exp² fog reaches 1 / density, so
+  0.025 / 1.4).
 - **Water colour.** The fog colour was the most saturated blue there is (0.02, 0.30, 1.0), so the mirror read as a
   neon plate. It is now (0.03, 0.30, 0.80) in Water.asset and `Biome.DefaultWaterFogColor`, and every biome's
   `WaterFogColor` but the Swamp's moved the same way (red +0.01, blue ×0.8), keeping their differences. A greener
@@ -1528,7 +1529,8 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance. After the confirm shots the owner found the
   shafts wrong in motion (fixed to the screen) and too strong, and the water too white: shafts as world columns at
   0.3, water colour K (0.03, 0.30, 0.80) and the glow only 15 % towards the sky's light. The columns still looked
-  wrong in motion, so the owner had the shafts removed altogether.
+  wrong in motion, so the owner had the shafts removed altogether. Last, the owner asked to see about 40 % further:
+  `fogDensity` 0.025 → 0.018.
 - **Cost.** No new pass and no per-frame allocation:
   - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
   - the clouds take one more multiply;
