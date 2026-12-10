@@ -757,7 +757,7 @@ w = w_snow for snow, w_ice for ice (own noises, as in v1)</code></pre>
 <h3 id="s8-4">8.4 Never-snow biomes</h3>
 <ul>
   <li>A biome file may carry a <em>never snows</em> flag (shipped: Badlands, Desert, Savanna, Jungle). The snow rule and the ice skip a column whose surface-source biome has it, so snow and ice agree at a border. Both read the surface-source biome; v1's ice read the hard biome.</li>
-  <li>The flag is a filter, not the main tool: with the starting layout the hot band's snow line already lies above the terrain. The layout validator warns when a never-snow biome could reach its snow line: when y<sub>s</sub>(lowest T of its boxes) − 6 lies below the highest ground of its boxes, bounded by the interval rules. Such a biome would show a hard snow edge at its border.</li>
+  <li>The flag is a filter, not the main tool: with the starting layout the hot band's snow line already lies above the terrain. The rule compiler warns when a never-snow biome could reach its snow line (built in V4, <code>SurfaceRuleCompiler</code>, warning kind <code>never-snow</code>, §6.6): it takes the lowest T of the biome's boxes (the graph's T minimum where a box is open downwards), finds the snow line y<sub>s</sub> at that T with the bound of the snow wobble added to T, and warns when y<sub>s</sub> lies at or below the highest surface the graph can reach anywhere (the upper bound of <code>preliminary_surface</code>, at most the world top), not only the highest ground of the biome's own boxes. Such a biome would show a hard snow edge at its border.</li>
   <li>The world report checks snow in never-snow biomes (0) and counts hard snow edges.</li>
 </ul>
 
