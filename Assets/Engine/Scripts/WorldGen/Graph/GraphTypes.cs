@@ -316,7 +316,7 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// <summary>
         ///     The graph's generation top (AD-45): the y where its top slide ends, a bound-only constant between
         ///     <see cref="TopSlideStart" /> and the world top. preliminary_surface must stay at or below it, so the
-        ///     solid-below shortcut never puts rock above the top (W2-DEN-04).
+        ///     solid-below shortcut never puts rock above the top (§5.7).
         /// </summary>
         public const string TopSlideEnd = "top_slide_end";
 

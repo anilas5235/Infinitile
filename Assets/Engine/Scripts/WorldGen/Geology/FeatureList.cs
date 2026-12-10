@@ -34,7 +34,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>G5: the largest distance in blocks from the candidate to a fault trace inside the fault region; 0: no fault condition.</summary>
         public float NearFault;
 
-        /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 27 (the padded lattice).</summary>
+        /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 31 (the padded lattice, <see cref="FeatureList.Padding" />).</summary>
         public readonly int ListMargin => RadiusMax + FeatureList.Padding;
 
         /// <summary>How far the candidates are searched: <see cref="ListMargin" /> + the spacing (AD-67).</summary>
@@ -165,7 +165,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
     /// <summary>
     ///     <c>BuildFeatureList(rect)</c> (WorldGen v2 §10.11, AD-67, V6g G2): every feature whose centre lies within its
-    ///     type's radius + 27 of a rectangle. One function for the chunk (P1g, <see cref="Run{TPrograms}" />), the report,
+    ///     type's radius + 31 (<see cref="Padding" />) of a rectangle. One function for the chunk (P1g, <see cref="Run{TPrograms}" />), the report,
     ///     the preview and <c>locate</c> (<see cref="Find" />), so all four see the same features:
     ///     <list type="number">
     ///         <item>per type, one candidate per cell at a hashed lattice column, raw when its rarity roll passes;</item>
@@ -177,7 +177,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     </list>
     /// </summary>
     public static unsafe class FeatureList{
-        /// <summary>The padded lattice's reach past the chunk (chunk ± 27, §2.2): a feature this far out still shapes the chunk's lattice.</summary>
+        /// <summary>The padded lattice's reach past the chunk (chunk ± 31, §2.2): a feature this far out still shapes the chunk's lattice.</summary>
         public const int Padding = DensityLayout.Padding - 1;
 
         /// <summary>Limits of the rows (checked by <see cref="FeatureRules" />).</summary>
@@ -442,7 +442,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 FeatureConditionDef d = conditions[c];
                 string name = d.Output.ToString();
                 if (FeatureRules.IsFeatureOutput(name)){
-                    errors.Add($"{what} condition \"{name}\" reads a feature output: it cannot depend on the feature list (AD-68)");
+                    errors.Add($"{what} condition \"{name}\" reads a feature output: it cannot depend on the feature list");
                     continue;
                 }
 

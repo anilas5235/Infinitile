@@ -41,7 +41,7 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>
         ///     River water (the river ice's weight, DEC-207): samples, the share that freezes, the share the sea rule alone
-        ///     would freeze, and of the frozen ones the share with a snowy dry neighbour sample (W2-CLM-05's order).
+        ///     would freeze, and of the frozen ones the share with a snowy dry neighbour sample (the order of §8.3).
         /// </summary>
         public long RiverWater;
 
@@ -252,7 +252,7 @@ namespace Engine.Editor.WorldGen{
         public static string Text(SnowReportSeed r, in SurfaceRules rules){
             StringBuilder sb = new();
             sb.AppendLine($"=== Snow report · seed {r.Seed} ===");
-            sb.AppendLine($"median Mountain T {F(r.MedianMountainT)} → snow line y {r.SnowLineAtMedian} (the calibration pools the five seeds: y {CalibrationSnowLine} at their joint median, DEC-244) · " +
+            sb.AppendLine($"median Mountain T {F(r.MedianMountainT)} → snow line y {r.SnowLineAtMedian} (the calibration pools the five seeds: y {CalibrationSnowLine} at their joint median) · " +
                           $"T_snow {F(rules.SnowTemperature)}, L {F(rules.Lapse, "0.0000")} · sea ice {BiomeWorldReport.P(r.IceShare, "0.00")} of the open water");
             sb.AppendLine($"river water {r.RiverWater} samples: frozen {BiomeWorldReport.P(r.RiverIceShare, "0.00")} (the sea rule alone {BiomeWorldReport.P(r.RiverSeaRuleShare, "0.00")}); " +
                           $"frozen river samples with a dry neighbour that has snow or passes the bank rule's temperature test (an upper bound: no band, near-water or steep test): {BiomeWorldReport.P(r.FrozenRiverSnowyBank, "0.0")}");

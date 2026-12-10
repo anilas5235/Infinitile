@@ -10,7 +10,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
     ///     The compiled biome lookup (§6.3): a grid whose lines are the box edges, so every cell lies inside boxes or in a
     ///     gap. One binary search per parameter finds the cell; a cell inside boxes holds the winning box (the box of the
     ///     latest data source), a gap cell the boxes that can be nearest somewhere in it. The result equals
-    ///     <see cref="BruteForce" /> on every point (W2-BIO-03). Burst and managed code give the same bits: the lookup
+    ///     <see cref="BruteForce" /> on every point (§6.3). Burst and managed code give the same bits: the lookup
     ///     only compares, adds and multiplies floats.
     /// </summary>
     public unsafe struct BiomeLookup : IDisposable{

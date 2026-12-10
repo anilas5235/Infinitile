@@ -5,6 +5,7 @@ using Engine.Scripts.Data;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
+using Engine.Scripts.World;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -190,6 +191,16 @@ namespace Engine.Tests.EditMode{
             for (ushort id = 0; id < count; id++){
                 ushort baseId = registry.BaseOf(id);
                 byte orientation = registry.OrientationOf(id);
+                int layers = registry.LayersOf(id);
+                if (layers > 1){
+                    // A height variant: found by its layers, not by an orientation
+                    Assert.AreEqual(id, registry.WithLayers(baseId, layers), $"height variant {id}");
+                    Assert.AreEqual(id, table.WithLayers(baseId, layers), $"height variant {id}");
+                    Assert.AreEqual(baseId, table.BaseOf(id));
+                    Assert.Less(baseId, registry.BaseCount, $"height variant {id}");
+                    continue;
+                }
+
                 Assert.AreEqual(registry.DryOf(id), registry.VariantOf(baseId, orientation), $"id {id}");
                 Assert.AreEqual(registry.DryOf(id), table.DryOf(id), $"id {id}");
                 Assert.AreEqual(baseId, table.BaseOf(id));
@@ -350,6 +361,80 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(registry.GetVoxelGenData().GetRenderDef(
                 registry.VariantOf(Id(registry, slab), VoxelOrientation.UpsideDown)).HidesNeighbourFaces);
             Assert.IsFalse(registry.GetVoxelGenData().GetRenderDef(0).HidesNeighbourFaces, "air");
+        }
+
+        /// <summary>
+        ///     The floor height of the shapes standing on the block's floor across it (cube 16, slab 8), none for an
+        ///     upper slab, a plant or a transparent cube.
+        /// </summary>
+        [Test]
+        public void FloorHeight_OfCubeSlabAndOtherShapes(){
+            Voxel cube = CreateVoxel("Cube", Shape("Cube"), VoxelFacing.None, false);
+            Voxel slab = CreateVoxel("Slab", Shape("Half"), VoxelFacing.None, true);
+            Voxel plant = _fixtures.CreateVoxel("Plant", _package, Shape("Cross"), _tex, MeshLayer.Foliage);
+            Voxel glass = _fixtures.CreateVoxel("Glass", _package, Shape("Cube"), _tex, MeshLayer.Transparent);
+            VoxelRegistry registry = Registry(cube, slab, plant, glass);
+            Assert.AreEqual(16, registry.GetVoxelGenData().GetRenderDef(Id(registry, cube)).FloorHeight);
+            Assert.AreEqual(8, registry.GetVoxelGenData().GetRenderDef(Id(registry, slab)).FloorHeight);
+            Assert.AreEqual(0, registry.GetVoxelGenData().GetRenderDef(
+                registry.VariantOf(Id(registry, slab), VoxelOrientation.UpsideDown)).FloorHeight, "the upper slab");
+            Assert.AreEqual(0, registry.GetVoxelGenData().GetRenderDef(Id(registry, plant)).FloorHeight);
+            Assert.AreEqual(0, registry.GetVoxelGenData().GetRenderDef(Id(registry, glass)).FloorHeight, "not solid");
+        }
+
+        /// <summary>
+        ///     The shipped snow layer comes in seven heights, #2 … #7 after every other id, each its model
+        ///     stretched (top at n/8, floor height 2n, open to its neighbours); eight layers are the Snow block.
+        /// </summary>
+        [Test]
+        public void StandardPackage_SnowLayerHasSevenHeights_EightIsSnow(){
+            VoxelRegistry registry = StandardRegistry(out _);
+            ushort layer = registry.GetIdOrThrow("std:SnowLayer");
+            Assert.Less(layer, registry.BaseCount);
+            Assert.IsFalse(registry.TryGetId(new FixedString32Bytes("std:SnowLayerHalf"), out _), "SnowLayerHalf is gone");
+            int count = registry.GetAllEntries().Count;
+            Assert.AreEqual(1, registry.LayersOf(layer));
+            Assert.AreEqual(layer, registry.WithLayers(layer, 1));
+            for (int n = 2; n <= 7; n++){
+                ushort id = registry.WithLayers(layer, n);
+                Assert.AreEqual(registry.GetIdOrThrow("std:SnowLayer#" + n), id, $"{n} layers");
+                Assert.AreEqual(count - 8 + n, id, "the heights are the last ids, in order");
+                Assert.AreEqual(layer, registry.BaseOf(id));
+                Assert.AreEqual(n, registry.LayersOf(id));
+                Assert.AreEqual(n, registry.LayersOf(registry.WithLayers(id, n)), "from any height");
+                Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(id);
+                Assert.AreEqual(2 * n, def.FloorHeight, $"{n} layers");
+                Assert.IsFalse(def.HidesNeighbourFaces, $"{n} layers");
+                Assert.IsFalse(def.Collision, "as the base");
+                QuadDef top = Quads(registry, def.Always).Single().quad;
+                Assert.AreEqual(n / 8f, top.position00.y, 1e-6f, $"{n} layers: the top");
+                Assert.IsTrue(QuadFlags.IsInset(top.flags), $"{n} layers: the top is inset");
+                Assert.IsTrue(registry.TryGet(id, out Voxel so) && so.name == "SnowLayer", "the base's asset");
+            }
+
+            Assert.AreEqual(2, registry.GetVoxelGenData().GetRenderDef(layer).FloorHeight);
+            Assert.AreEqual(registry.GetIdOrThrow("std:Snow"), registry.WithLayers(layer, 8), "eight layers are Snow");
+            Assert.AreEqual(0, registry.WithLayers(layer, 9));
+            Assert.AreEqual(0, registry.WithLayers(layer, 0));
+            Assert.AreEqual(0, registry.LayersOf(registry.GetIdOrThrow("std:Snow")));
+            Assert.AreEqual(0, registry.WithLayers(registry.GetIdOrThrow("std:Stone"), 2), "not layered");
+            AssertLookupsRoundTrip(registry);
+        }
+
+        /// <summary>A layer placed into a layer of the same voxel adds up, past the highest height to Snow.</summary>
+        [Test]
+        public void SnowLayers_StackWhenPlaced(){
+            VoxelRegistry registry = StandardRegistry(out _);
+            ushort layer = registry.GetIdOrThrow("std:SnowLayer"), snow = registry.GetIdOrThrow("std:Snow");
+            ushort stone = registry.GetIdOrThrow("std:Stone");
+            Assert.AreEqual(registry.WithLayers(layer, 2), VoxelPlacement.InCell(registry, layer, layer));
+            Assert.AreEqual(registry.WithLayers(layer, 4), VoxelPlacement.InCell(registry, layer, registry.WithLayers(layer, 3)));
+            Assert.AreEqual(registry.WithLayers(layer, 7), VoxelPlacement.InCell(registry, registry.WithLayers(layer, 3), registry.WithLayers(layer, 4)));
+            Assert.AreEqual(snow, VoxelPlacement.InCell(registry, layer, registry.WithLayers(layer, 7)), "the eighth layer makes Snow");
+            Assert.AreEqual(snow, VoxelPlacement.InCell(registry, registry.WithLayers(layer, 5), registry.WithLayers(layer, 6)), "more than eight");
+            Assert.AreEqual(layer, VoxelPlacement.InCell(registry, layer, 0), "into air");
+            Assert.AreEqual(layer, VoxelPlacement.InCell(registry, layer, stone), "into another block: placed as it is");
+            Assert.AreEqual(stone, VoxelPlacement.InCell(registry, stone, registry.WithLayers(layer, 3)), "another block replaces the layer");
         }
 
         private static void VoxelEngineRenderGenDataAssert(VoxelRegistry registry, Voxel voxel, bool hides){

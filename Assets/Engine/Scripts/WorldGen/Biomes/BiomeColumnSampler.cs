@@ -70,7 +70,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
         /// <summary>Points per job index: two lanes each for the wetness layers.</summary>
         private const int Batch = GraphLimits.MaxLanes / 2;
 
-        /// <summary>Job indices per slice (§13.4, W2-ARC-03): the Temp memory of a slice is freed when it completes.</summary>
+        /// <summary>Job indices per slice (§13.4): the Temp memory of a slice is freed when it completes.</summary>
         private const int BatchesPerSlice = 256;
 
         /// <summary>

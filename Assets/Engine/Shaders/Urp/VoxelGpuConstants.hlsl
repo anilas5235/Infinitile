@@ -42,10 +42,11 @@
 // Random rotation flag in VoxelDef.RandomOffset, above the two offset-mode bits (RandomRotationBit)
 #define RANDOM_ROTATION_BIT 4
 
-// Flags word of a quad (QuadData.flags): glow, least block light, no ambient occlusion (QuadGlowMask, QuadEmissionShift,
-// QuadFlagNoAo)
+// Flags word of a quad (QuadData.flags): glow, least block light, no ambient occlusion, inset (QuadGlowMask,
+// QuadEmissionShift, QuadFlagNoAo, QuadFlagInset)
 #define QUAD_GLOW_MASK 255
 #define QUAD_EMISSION_SHIFT 8
 #define QUAD_FLAG_NO_AO 4096
+#define QUAD_FLAG_INSET 8192
 
 #endif

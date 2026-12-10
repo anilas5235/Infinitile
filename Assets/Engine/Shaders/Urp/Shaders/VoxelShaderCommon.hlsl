@@ -12,6 +12,9 @@ struct VoxelVertexData
 {
     float3 positionOS;
     float2 uv;
+    // The corner's place on the block face along the quad's right (x) and up (y) axes, 0 to 1: the corner ambient
+    // occlusion and light blend over it. The tile uv can be turned or mirrored (a model face's uv and rotation).
+    float2 faceUv;
     uint4 packed;
     float3 normal; // the quad's normal, for the face shade
 };
@@ -43,6 +46,7 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
         // that the rasteriser drops.
         v.positionOS = 0;
         v.uv = 0;
+        v.faceUv = 0;
         v.packed = 0;
         v.normal = 0;
         return v;
@@ -94,6 +98,7 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
         v.uv = 0;
         break;
     }
+    v.faceUv = saturate(float2(dot(corner - 0.5f, quad.right), dot(corner - 0.5f, quad.up)) + 0.5f);
 
     // The top layer of a liquid: its top corners sit lower, so a full lake does not fill its top block
     if (get_liquid_top(p.packed) && corner.y > 0.5f) corner.y -= LIQUID_SURFACE_DROP;
@@ -162,8 +167,10 @@ float scale_ao(const float4 curve, const int index, const float intensity, const
     return pow(abs(curve[index] * intensity), power);
 }
 
+// The face colour with ambient occlusion: the eight neighbour bits (packed.z bits 0-7) give each corner its level,
+// blended over the face by its face uv (VoxelVertexData.faceUv: up = y 1, right = x 1).
 float4 calc_ao_color(const float4 ao_color, const float4 albedo, const float4 ao_curve, const int ao_data,
-                     const float ao_intensity, const float ao_power, const float2 uv)
+                     const float ao_intensity, const float ao_power, const float2 face_uv)
 {
     // Bits: 0=up (UV.y=1), 1=up-right (UV=1,1), 2=right (UV.x=1), 3=down-right (UV=1,0),
     //       4=down (UV.y=0), 5=down-left (UV=0,0), 6=left (UV.x=0), 7=up-left (UV=0,1)
@@ -181,7 +188,7 @@ float4 calc_ao_color(const float4 ao_color, const float4 albedo, const float4 ao
     float drc = scale_ao(ao_curve, compute_ao_corner(r, d, dr), ao_intensity, ao_power);
     float urc = scale_ao(ao_curve, compute_ao_corner(r, u, ur), ao_intensity, ao_power);
 
-    float t = lerp(lerp(dlc, drc, uv.x), lerp(ulc, urc, uv.x), uv.y);
+    float t = lerp(lerp(dlc, drc, face_uv.x), lerp(ulc, urc, face_uv.x), face_uv.y);
     return lerp(ao_color, albedo, t);
 }
 
@@ -295,13 +302,14 @@ float caustics_amount(const float3 positionWS, const float3 normal, const float 
 // shade darkens only the sky light: a torch lights every side of a block alike. caustics (caustics_amount) adds to
 // the sky light where it reaches: it follows the sky light down into the water (the light curve) and fades out
 // towards the sky level _VoxelCausticsParams.z, so deep water and caves stay dark.
-float3 calc_voxel_light(const uint4 packed, float2 uv, const float shade, const float caustics)
+// face_uv: VoxelVertexData.faceUv, the corner light blends over it
+float3 calc_voxel_light(const uint4 packed, float2 face_uv, const float shade, const float caustics)
 {
-    float sky = interpolate_corners(get_sky_light(packed), uv);
+    float sky = interpolate_corners(get_sky_light(packed), face_uv);
     float3 block = float3(
-        interpolate_corners(get_red_light(packed), uv),
-        interpolate_corners(get_green_light(packed), uv),
-        interpolate_corners(get_blue_light(packed), uv));
+        interpolate_corners(get_red_light(packed), face_uv),
+        interpolate_corners(get_green_light(packed), face_uv),
+        interpolate_corners(get_blue_light(packed), face_uv));
 
     const float caustics_fade = saturate((sky - _VoxelCausticsParams.z) * _VoxelCausticsParams.w);
     float3 sky_light = light_curve(sky) * _VoxelSkyBrightness * _VoxelSkyTint.rgb * shade *
@@ -310,9 +318,9 @@ float3 calc_voxel_light(const uint4 packed, float2 uv, const float shade, const 
     return max(light, _VoxelAmbient);
 }
 
-float3 calc_voxel_light(const uint4 packed, float2 uv, const float shade)
+float3 calc_voxel_light(const uint4 packed, float2 face_uv, const float shade)
 {
-    return calc_voxel_light(packed, uv, shade, 0.0f);
+    return calc_voxel_light(packed, face_uv, shade, 0.0f);
 }
 
 // Horizon fog, set by VoxelWorldRenderer from the sky material: its horizon and zenith colours, and the
