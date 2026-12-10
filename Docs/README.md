@@ -1,6 +1,6 @@
 # Docs index
 
-Which document holds what, and where new text goes. Layout of 2026-12-09 (docs cleanup, PRs #151–#159 and #161, review fixes in PR #163). The docs
+Which document holds what, and where new text goes. Layout of 2026-12-09 (docs cleanup, PRs #151–#159 and #161, review fixes in PR #164). The docs
 live in `Docs/`, outside `Assets`, so Unity does not import them; the pipeline docs that describe the code as built
 live in `Assets/Engine/Docs/`.
 
