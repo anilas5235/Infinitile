@@ -219,7 +219,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
         ///     </code>
         ///     A parameter left out of a box spans its whole range. A biome with a known name replaces that biome's boxes
         ///     with its own (they count as this source's); a new name needs "base", the biome whose blocks and colours it
-        ///     copies until the rule lists of V4. Errors name the mod and the file; a file with errors adds nothing.
+        ///     copies when it has no rule list of its own. Errors name the mod and the file; a file with errors adds nothing.
         /// </summary>
         public void AddModJson(string modName, string file, string json){
             int source = Sources.Count;

@@ -68,9 +68,9 @@ namespace Engine.Tests.EditMode{
         // height hides 3 solid faces, inset tops lit from their own cell)
         // Partition 3 re-recorded: inset tops take their AO from the voxels at their own level, counting those that rise half
         // a block above them (same point counts)
-        [TestCase(3, 12167, 1254, 398, 2549699915291933240UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
+        [TestCase(3, 12167, 1254, 398, 2549699915291933240UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
-        [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511, H1)
+        [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
             ulong hash){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(

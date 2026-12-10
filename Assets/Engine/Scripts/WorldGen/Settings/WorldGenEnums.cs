@@ -8,14 +8,14 @@ namespace Engine.Scripts.WorldGen.Settings{
         BiomeFirst = 1
     }
 
-    /// <summary>Which generator fills the chunks (WorldGen v2 §2.1): v1 stays the default until V7.</summary>
+    /// <summary>Which generator fills the chunks (WorldGen v2 §2.1): v1 stays the default until it is deleted (§16).</summary>
     public enum WorldGenerator : byte{
         /// <summary>The v1 height-field generator (<see cref="GenArchitecture" /> picks its pipeline).</summary>
         HeightField = 0,
 
         /// <summary>
-        ///     The v2 density generator: terrain from the shipped noise graph's terrain_density (§5); until V3 the fill
-        ///     is a placeholder of stone, water and air.
+        ///     The v2 density generator: terrain from the shipped noise graph's terrain_density (§5); without a biome layout
+        ///     the fill is a placeholder of stone, water and air.
         /// </summary>
         Density = 1
     }

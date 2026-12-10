@@ -16,7 +16,7 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The caves, ores and bedrock of WorldGen v2 (§10, phase V6a) on the shipped graph and the shipped settings:
+    ///     The caves, ores and bedrock of WorldGen v2 (§10) on the shipped graph and the shipped settings:
     ///     the cave pass against the full lattice (§5.4, the interval skip is exact), the carving and fluid rules
     ///     (§10.1, §9.1), bedrock (§10.7), ores and rock deposits on their host only
     ///     (§10.6), passable tunnels (§10.3) and the cave cells (§10.2).
@@ -93,7 +93,7 @@ namespace Engine.Tests.EditMode{
             AssertExact(_graph, origin, false);
         }
 
-        /// <summary>The same on chunks with halls, so the exact check sees carved voxels (tunnels are off until V6a2 step 2).</summary>
+        /// <summary>The same on chunks with halls, so the exact check sees carved voxels.</summary>
         [Test]
         public void CavePass_EqualsTheFullLattice_InHalls([ValueSource(nameof(HallChunks))] int2 origin){
             AssertExact(_graph, origin);
@@ -515,7 +515,7 @@ namespace Engine.Tests.EditMode{
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.Geodes = true;
-            // At least V6a's 0.083 per cell, so the fixture keeps its geodes when the shipped chance is tuned down (DEC-327: 0.042).
+            // At least 0.083 per cell, so the fixture keeps its geodes when the shipped chance is tuned down (DEC-327: 0.042).
             with.Caves.GeodeChance = math.max(c.GeodeChance, .083f);
             HashSet<ushort> crystals = new();
             for (int k = 0; k < c.GeodeCrystalCount; k++) crystals.Add(c.GeodeCrystals[k]);
@@ -606,7 +606,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The chunk seams, which the in-chunk passes cannot see (PR #95 review): across the +x and +z border of every
+        ///     The chunk seams, which the in-chunk passes cannot see: across the +x and +z border of every
         ///     fixture chunk, no lava voxel has water or air beside it in the other chunk. The lava floor lies at y ≤ LavaLevel
         ///     and the aquifer decides only above it, so water meets it inside one column; aquifer lava keeps rock
         ///     beside water and air through its predicted neighbours (§10.8); a geode hollow on a chunk

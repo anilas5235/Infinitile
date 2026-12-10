@@ -9,7 +9,7 @@ using Engine.Scripts.WorldGen.Settings;
 using Unity.Mathematics;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>One feature type's rows of the world report for one seed (§13.5, V6g G2).</summary>
+    /// <summary>One feature type's rows of the world report for one seed (§13.5).</summary>
     public sealed class FeatureReportRow{
         public string Name;
         public int Count;
@@ -28,7 +28,7 @@ namespace Engine.Editor.WorldGen{
     }
 
     /// <summary>
-    ///     The feature rows of the world report (§13.5, V6g G2): per type, the features per 100 km² and the median
+    ///     The feature rows of the world report (§13.5): per type, the features per 100 km² and the median
     ///     nearest-neighbour distance on a square world around the origin, from <see cref="FeatureList.Find" />, the
     ///     chunk's own rule.
     /// </summary>

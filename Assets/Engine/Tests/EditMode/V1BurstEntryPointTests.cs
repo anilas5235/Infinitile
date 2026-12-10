@@ -11,7 +11,7 @@ using BlendWeights = Engine.Scripts.WorldGen.Blending.BlendWeights;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The Burst direct-call entry points of the v1 generator, which stays in the runtime until V7. A Burst compile
+    ///     The Burst direct-call entry points of the v1 generator, still in the runtime. A Burst compile
     ///     error in one of them is only logged at domain reload and disables Burst for every job in the Editor, the v2
     ///     generator's included; compiling each as a function pointer surfaces it as a test failure. Kept from the v1
     ///     tests that were deleted (WorldSamplerTests, BlendingTests); delete with the v1 code.

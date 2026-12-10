@@ -27,7 +27,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     block with VeinRawChance. A third type takes one side's toggle in its own y range; with biomes or provinces,
         ///     its toggle drops by 1 − presence, where presence is the column's blend weight of its biomes or its
         ///     provinces' border weight (the larger), so its regions shrink smoothly towards their edge; near a fault
-        ///     (<paramref name="faultDistance" />, G5) its FaultReach makes it fully present. Without the column maps
+        ///     (<paramref name="faultDistance" />) its FaultReach makes it fully present. Without the column maps
         ///     (<paramref name="blendBiomes" /> null) it lies everywhere. Runs after the strata, before the geodes and ores.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -172,7 +172,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     The third vein's presence per column ([x · 32 + z], the column maps' order): 1 without a filter or without the
         ///     column maps, otherwise the largest of its biomes' blend weight, its provinces' border weight and its fault
-        ///     preference (G5). False when no column of the chunk has any, so the chunk skips the third vein's y range.
+        ///     preference. False when no column of the chunk has any, so the chunk skips the third vein's y range.
         /// </summary>
         private static unsafe bool Presence(in LargeVeinDef type, float* presence, int4* blendBiomes, float4* blendWeights, float4* provinceWeights,
             float* faultDistance){

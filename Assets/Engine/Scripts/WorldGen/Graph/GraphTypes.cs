@@ -351,7 +351,7 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string CaveCover = "cave_cover";
 
         /// <summary>
-        ///     The geology layer (§10.11, V6g), optional lattice outputs: the two slow province noises whose signs give the
+        ///     The geology layer (§10.11), optional lattice outputs: the two slow province noises whose signs give the
         ///     province class (AD-81), the fault field (its zero line is the fault trace) and the fault-region gate in 0…1
         ///     (inside at 0.5 and above, DEC-318), the rock age, and the strata datum's source (it names
         ///     <c>terrain_offset</c>, AD-80). Read by P1g (<see cref="Engine.Scripts.WorldGen.Geology.GeologyLayer" />).
@@ -365,13 +365,13 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string StrataDatumSource = "strata_datum_source";
 
         /// <summary>
-        ///     The fault throw (§10.10, V6g G5), an optional lattice output: how far the datum jumps up on the fault's up
+        ///     The fault throw (§10.10), an optional lattice output: how far the datum jumps up on the fault's up
         ///     side, in blocks (8…24 inside the fault region, 0 outside it). P1g gives it to the up-side columns only, so the
         ///     layers break sharply at the trace (AD-83).
         /// </summary>
         public const string FaultThrow = "fault_throw";
 
-        /// <summary>The fault scarp (§10.10, V6g G5), an optional lattice output for the tools: the term P1 adds to terrain_offset, 0…10 blocks.</summary>
+        /// <summary>The fault scarp (§10.10), an optional lattice output for the tools: the term P1 adds to terrain_offset, 0…10 blocks.</summary>
         public const string FaultScarp = "fault_scarp";
 
         /// <summary>The geology layer's outputs; a graph has all of them or none is read.</summary>

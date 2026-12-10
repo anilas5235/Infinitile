@@ -611,7 +611,7 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
-        ///     The world's memory and load of H1 (WorldGen v2 §5.7, build height 512): at the shipped draw distance
+        ///     The world's memory and load at build height 512 (WorldGen v2 §5.7): at the shipped draw distance
         ///     the time a reload of the world takes (the pool's warm-up included), then the goal run with the
         ///     memory sampled every frame (the loading peak, the standing world at rest, the peak of the whole run),
         ///     then the pool's warm-up alone (a second pool built and disposed three times). Editor numbers: the

@@ -13,7 +13,7 @@ using Unity.Mathematics;
 using UnityEngine;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>One biome's strata rows of the world report for one seed (§13.5, V6g G3).</summary>
+    /// <summary>One biome's strata rows of the world report for one seed (§13.5).</summary>
     public sealed class StrataReportRow{
         public string Biome;
 
@@ -40,7 +40,7 @@ namespace Engine.Editor.WorldGen{
     }
 
     /// <summary>
-    ///     The strata rows of the world report (§13.5, V6g G3): a grid of chunks probed with and without P6b, every column
+    ///     The strata rows of the world report (§13.5): a grid of chunks probed with and without P6b, every column
     ///     filed under its hard biome. Gives the rock share exposed and underground, the outcrop rings, the datum against
     ///     the surface and the ores per km², the numbers the look tour and the ore guard (AD-70) read.
     /// </summary>
@@ -141,7 +141,7 @@ namespace Engine.Editor.WorldGen{
         public static readonly Color32[] SheetColors ={ new(0, 0, 0, 255), new(220, 60, 40, 255), new(40, 120, 220, 255), new(30, 160, 60, 255) };
 
         /// <summary>
-        ///     The datum sheet (V6g G3 look, AD-80): a section along x at <paramref name="z" />, <paramref name="length" /> blocks
+        ///     The datum sheet (the strata look, AD-80): a section along x at <paramref name="z" />, <paramref name="length" /> blocks
         ///     from <paramref name="x0" />, one pixel per block and y 0…<paramref name="height" />. The terrain (probed, grey)
         ///     and water (blue), <c>strata_datum_source</c> (black) and the datum for each stride (coloured).
         /// </summary>

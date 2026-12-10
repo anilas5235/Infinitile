@@ -61,7 +61,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The snow measures (§8, phase V4) on the five seeds: the snow line at the median Mountain T, the snow share
+        ///     The snow measures (§8) on the five seeds: the snow line at the median Mountain T, the snow share
         ///     of Mountain ground above y 200 per T band, snow per biome, hard snow edges, sea ice, tour spots, and the
         ///     T_snow calibration over the pooled Mountain T (DEC-175). Writes <c>snow.txt</c>.
         /// </summary>
@@ -100,7 +100,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The river measures (§9.2, phase V5) on the five seeds: spacing along lines, the width of the valleys slice and
+        ///     The river measures (§9.2) on the five seeds: spacing along lines, the width of the valleys slice and
         ///     of the water across the river (p10, median, p90, p99), the shares of the slice and of the river columns, dry and
         ///     open-water crossings, tour spots. Writes <c>rivers.txt</c>.
         /// </summary>
@@ -132,7 +132,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The geology rows (§13.5, V6g G1) on the five seeds: province shares of the world, the land and per biome, the
+        ///     The geology rows (§13.5) on the five seeds: province shares of the world, the land and per biome, the
         ///     fault region's share of the land, the fault-trace length per km² of region, tour spots. Writes
         ///     <c>geology.txt</c> and, for the first three seeds, the owner's overlay sheets <c>geology-&lt;seed&gt;-overview.png</c>
         ///     (24 km at stride 32) and <c>geology-&lt;seed&gt;-3km.png</c> (3 km around the nearest fault trace, stride 4): left
@@ -171,7 +171,7 @@ namespace Engine.Tests.EditMode{
             File.WriteAllText(Path.Combine(Dir, "geology.txt"), all.ToString());
         }
 
-        /// <summary>The feature rows (§13.5, V6g G2): per type and seed, features per 100 km² and the median nearest distance; writes <c>features.txt</c>.</summary>
+        /// <summary>The feature rows (§13.5): per type and seed, features per 100 km² and the median nearest distance; writes <c>features.txt</c>.</summary>
         [Test]
         [Category(TestTiers.Report)]
         [Explicit(TestTiers.ReportReason)]
@@ -196,7 +196,7 @@ namespace Engine.Tests.EditMode{
             File.WriteAllText(Path.Combine(Dir, "features.txt"), all.ToString());
         }
 
-        /// <summary>The strata rows (§13.5, V6g G3) on the five seeds; writes <c>strata.txt</c>.</summary>
+        /// <summary>The strata rows (§13.5) on the five seeds; writes <c>strata.txt</c>.</summary>
         [Test]
         [Category(TestTiers.Report)]
         [Explicit(TestTiers.ReportReason)]
@@ -229,9 +229,9 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The G4 section sheet (V6g G4a, §10.10) on the fixture seed: vertical cuts along x through the nearest salt
+        ///     The section sheet of the bodies and ribbons (§10.10) on the fixture seed: vertical cuts along x through the nearest salt
         ///     dome and pluton and 512 blocks through the volcanic and the shield province nearest the origin, each with the
-        ///     G4 bodies and ribbons (upper half) and without them (lower half), y 0…319 at 2 px per block. Writes
+        ///     bodies and ribbons (upper half) and without them (lower half), y 0…319 at 2 px per block. Writes
         ///     <c>g4-&lt;cut&gt;.png</c> and <c>g4-sections.txt</c> (positions and the colour key).
         /// </summary>
         [Test]
@@ -391,7 +391,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The datum sheet (V6g G3, AD-80) on seed 1337: a 1024-block section through the Badlands, Desert and Mountain
+        ///     The datum sheet (AD-80) on seed 1337: a 1024-block section through the Badlands, Desert and Mountain
         ///     found nearest to the origin, with the datum for the strides 32 (red), 64 (blue) and 128 (green) over
         ///     <c>strata_datum_source</c> (black); writes <c>datum-&lt;biome&gt;.png</c>.
         /// </summary>

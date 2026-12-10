@@ -19,7 +19,7 @@ namespace Engine.Scripts.Utils{
 
         /// <summary>
         ///     The build height the v1 generator was made for (AD-39): its height clamps, worm climb, ore range and
-        ///     flora top keep it, so v1 stays byte-identical until it is deleted in V7 (§16).
+        ///     flora top keep it, so v1 stays byte-identical until it is deleted (§16).
         /// </summary>
         internal const int LegacyChunkHeight = 256;
 

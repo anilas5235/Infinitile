@@ -18,7 +18,7 @@ namespace Engine.Editor.WorldGen{
     ///     (the passes the chunk job runs), coloured with the average colour of each voxel's side texture. Air above
     ///     the surface before carving is sky, air below it is cave. Block ids come from a local id table, since the
     ///     preview has no voxel registry; the table persists, so ids stay stable between builds. <see cref="RockOnly" />
-    ///     (V6g G1) shows the rock voxels (category Stone) in false colours and greys out everything else.
+    ///     shows the rock voxels (category Stone) in false colours and greys out everything else.
     /// </summary>
     internal sealed class PreviewSlice : IDisposable{
         private static readonly Color32 Sky = new(58, 66, 84, 255);

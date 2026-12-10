@@ -42,7 +42,7 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>
         ///     The massif footprint's edges and the Swamp edge in the shipped layout (DEC-161, moved to C 0.09 by DEC-166:
-        ///     the terrain's ranges climb from there), the footprint of the V3 start layout (§6.4), and the edge of the
+        ///     the terrain's ranges climb from there), the footprint of the start layout (§6.4), and the edge of the
         ///     Mountain ridge band |W| &lt; 0.2 (DEC-163, DEC-166: Mountain only on the ridges of the ranges, the highland
         ///     valleys between them go to the lowland biomes).
         /// </summary>
@@ -50,7 +50,7 @@ namespace Engine.Editor.WorldGen{
             RidgeW = 0.2f;
 
         /// <summary>
-        ///     The candidates, each one change from the shipped graph and layout. The V3 sweep that DEC-161 picked from
+        ///     The candidates, each one change from the shipped graph and layout. The sweep that DEC-161 picked from
         ///     ran on the start layout (massif C ≥ 0.18, E ≤ −0.38, T/F wavelengths 4706 / 3765); row S moves the massif
         ///     edges and the wavelengths back there but keeps the Mountain ridge band and its companion boxes.
         /// </summary>

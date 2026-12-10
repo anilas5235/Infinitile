@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Engine.Editor.WorldGen{
     /// <summary>
-    ///     The density cross-section of graph mode (§5, V2): when the graph has the terrain outputs, the density
+    ///     The density cross-section of graph mode (§5): when the graph has the terrain outputs, the density
     ///     generator runs on the chunks under an x–y slice through the centre of the view (at z = the view centre) and
     ///     the slice shows terrain, water (under the water level of the WorldGenSettings) and air, one pixel per block.
     ///     Yellow marks the preliminary surface, the faint line the start of the top slide. The title counts the

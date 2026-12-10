@@ -34,7 +34,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public readonly bool HasDepth => DepthMax > 0f;
     }
 
-    /// <summary>A rock body as the jobs read it (<see cref="StrataBody" />, §10.10, V6g G4).</summary>
+    /// <summary>A rock body as the jobs read it (<see cref="StrataBody" />, §10.10).</summary>
     public struct StrataBodyDef{
         /// <summary>The feature type index (<see cref="FeatureConfig.Types" />) whose features carry the body.</summary>
         public int FeatureType;
@@ -54,7 +54,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
     }
 
-    /// <summary>A thin vertical ribbon as the jobs read it (<see cref="StrataRibbon" />, §10.10, V6g G4).</summary>
+    /// <summary>A thin vertical ribbon as the jobs read it (<see cref="StrataRibbon" />, §10.10).</summary>
     public struct StrataRibbonDef{
         public ushort Voxel;
         public float Frequency, WidthMin, WidthMax, WidthFrequency, PieceFrequency, PieceThreshold, Bottom, TopDepth;
@@ -86,10 +86,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         [ReadOnly] public NativeArray<FeatureConditionDef> Conditions;
         [ReadOnly] public NativeArray<ushort> Hosts;
 
-        /// <summary>The rock bodies (G4): written before the rules.</summary>
+        /// <summary>The rock bodies: written before the rules.</summary>
         [ReadOnly] public NativeArray<StrataBodyDef> Bodies;
 
-        /// <summary>The ribbons (G4): written after the rules, through them.</summary>
+        /// <summary>The ribbons: written after the rules, through them.</summary>
         [ReadOnly] public NativeArray<StrataRibbonDef> Ribbons;
 
         /// <summary>The ponds and salt pans (P6c), cut after the ores.</summary>
@@ -318,7 +318,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     }
 
     /// <summary>
-    ///     The datum and the strata rules of WorldGen v2 (§10.10, AD-80, AD-82, V6g G3): one set of functions for the chunk
+    ///     The datum and the strata rules of WorldGen v2 (§10.10, AD-80, AD-82): one set of functions for the chunk
     ///     (P1g's datum, P6b's rewrite), the report and the preview.
     /// </summary>
     public static unsafe class Strata{
@@ -483,7 +483,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     Strata stay at y ≥ DeepSlateFull; the rock-only default host gives the deep slate's hashed fade (AD-88). A
         ///     rule that writes the deep slate's host (the Badlands' Stone under the terracotta) is the basement: it reaches
         ///     down to the bottom and takes the deep slate's gradient there, as PlaceDeepSlate would have given it.
-        ///     G4 (§10.10): the bodies of the chunk's features go first, so the rules wrap around them and the datum bends
+        ///     The bodies of the chunk's features go first (§10.10), so the rules wrap around them and the datum bends
         ///     up near a salt dome; the ribbons go last and cut through every layer and body.
         ///     Needs P1g and the blend: the caller runs it only with a layout and the geology outputs.
         /// </summary>
@@ -513,7 +513,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 active[count++] = r;
             }
 
-            // G4: the bodies whose feature reaches the chunk (the list holds every feature within its type's margin, AD-67).
+            // The bodies whose feature reaches the chunk (the list holds every feature within its type's margin, AD-67).
             int2* pairs = stackalloc int2[MaxBodyPairs];
             int pairCount = 0;
             for (int i = 0; i < s.BodyCount; i++){
@@ -590,7 +590,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (bareRock && s.SkinDepth > 0 && SurfacePass.Rise(ref b, x, z) < GentleRise && Weight(s.NoSkinBiomes, ids, w) < .5f) yMax = top - s.SkinDepth;
                 if (yMax < 0) continue;
                 float edgeNoise = At(edge, x, z);
-                // G5 (AD-83): the layers jump up by the throw on the fault's up side.
+                // The fault (AD-83): the layers jump up by the throw on the fault's up side.
                 float datum = b.Datum[c] + b.FaultThrow[c] + s.FoldAmplitude * math.saturate(b.ProvinceWeights[c][(int)Province.Folded] + Weight(s.FoldBiomes, ids, w)) * At(fold, x, z);
                 int column = x * n * h + z * h;
                 for (int i = 0; i < (h + 31) / 32; i++) written[i] = 0;
@@ -618,7 +618,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     bool basement = slate.Host != 0 && d.Voxel == slate.Host;
                     int lo = basement ? 0 : floor, hi = math.min(yMax, (int)math.floor(rTop));
                     if (d.HasDepth) lo = math.max(lo, top - (int)math.lerp(d.DepthMin, d.DepthMax, At(rn + 3 * LatticePoints, x, z) * .5f + .5f));
-                    // G5's unconformity: the old layers end at the cut, the young cover starts right above it.
+                    // The unconformity: the old layers end at the cut, the young cover starts right above it.
                     if (d.UseCut){
                         int cut = (int)math.floor(datum + d.CutOffset);
                         if (d.CutAbove) lo = math.max(lo, cut + 1);
@@ -702,7 +702,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     G4: the bodies at one column (<see cref="StrataBody" />), in pair order; returns the datum bend. At each height
+        ///     The bodies at one column (<see cref="StrataBody" />), in pair order; returns the datum bend. At each height
         ///     the body's axis sits at the shape table's offset from the feature centre, and the wall lies at
         ///     (radius − halo) · (1 − drift) · (1 − wobble · noise) · lobe, where the noise blends two wobble noises by height
         ///     and the lobe factor dips the wall between one to three bulges that turn with height. Axis offset plus wall stay

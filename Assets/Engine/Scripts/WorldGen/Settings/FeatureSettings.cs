@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>
-    ///     One feature type (WorldGen v2 §10.11, AD-67, V6g G2): a data row like the ore rules, so a mod adds one without
+    ///     One feature type (WorldGen v2 §10.11, AD-67): a data row like the ore rules, so a mod adds one without
     ///     code. A cell of <see cref="CellSize" />² columns holds one candidate with the chance <see cref="Rarity" />, at a
     ///     hashed lattice column inside the cell. A candidate is dropped when a candidate of the same type with a higher
     ///     hash priority lies closer than <see cref="Spacing" /> (whether or not that one passes its conditions), and then
@@ -77,7 +77,7 @@ namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>The checks on the feature rows (§10.11): the builder refuses rows with an error, the asset warns about them.</summary>
     internal static class FeatureRules{
         /// <summary>
-        ///     The output-name prefix of feature outputs (AD-68): graph outputs that read the feature list (V6v's
+        ///     The output-name prefix of feature outputs (AD-68): graph outputs that read the feature list (the volcanoes'
         ///     <c>feature_volcano</c>). A condition must not read one, or the list would depend on itself.
         /// </summary>
         public const string FeatureOutputPrefix = "feature_";

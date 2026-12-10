@@ -13,7 +13,7 @@ using Unity.Mathematics;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The biome passes of WorldGen v2 (§6, §12, phase V3) on the benchmark fixture's graph and the shipped starting
+    ///     The biome passes of WorldGen v2 (§6, §12) on the benchmark fixture's graph and the shipped starting
     ///     layout: the padded hard biomes against brute force over the climate P2 read, uniform cells included
     ///     (§6.3), the wet flags against the terrain at y 123 and the dry-column rule (§6.5), equal biomes in
     ///     a chunk and in its neighbour's padding (§6.8), the stored biome ids, and the blend (the port of
@@ -253,7 +253,7 @@ namespace Engine.Tests.EditMode{
                 using DensityProbeResult probe = DensityProbe.Run(_fixture, _config.WorldGen, chunk * Size, DensityChunk.PassBlend, true);
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
-                    // The fixture graph has the per-column border since H2 (DEC-227 froze the shipped graph); NaN where it did not run.
+                    // The fixture graph has the per-column border (DEC-227 froze the shipped graph); NaN where it did not run.
                     float border = probe.Border[z * Size + x];
                     ReferenceBlend(probe, _config.WorldGen, x, z, out int4 ids, out float4 w, out byte surface, float.IsNaN(border) ? 0.5f : border);
                     int c = x * Size + z;

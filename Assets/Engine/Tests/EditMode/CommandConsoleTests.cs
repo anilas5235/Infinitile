@@ -472,7 +472,7 @@ namespace Engine.Tests.EditMode{
             CommandConsole console = NewConsole();
             console.World = new FakeLocatorWorld();
             Assert.IsTrue(console.Submit("goto peak"));
-            Assert.AreEqual(new Vector3(10.5f, 450f, 997.5f), _player.Teleported, "a place above the old top at 256");
+            Assert.AreEqual(new Vector3(10.5f, 450f, 997.5f), _player.Teleported, "a place above y 256");
             StringAssert.StartsWith("Teleported to peak at 10 450 997 (", LastLine(console));
             CollectionAssert.AreEqual(new[]{ "Desert", "Ocean", "peak" }, Items(console, "goto "));
         }

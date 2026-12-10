@@ -15,7 +15,7 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     Faults, scarp and unconformity of WorldGen v2 (§10.10, §10.14, V6g G5) on the shipped graph and settings: the
+    ///     Faults, scarp and unconformity of WorldGen v2 (§10.10, §10.14) on the shipped graph and settings: the
     ///     scarp stays inside the fault region, 3…10 high and never higher than the throw, with none on river water, the
     ///     coast, the ocean or Mountain ground; the datum jumps on the scarp's up side only (AD-83); the folded province's
     ///     old bands end at the cut under the young cover; the near-fault feature condition and the quartz vein's fault
@@ -440,7 +440,7 @@ namespace Engine.Tests.EditMode{
         #region Report
 
         /// <summary>
-        ///     The G5 report (§10.14, §13.5): per seed on a 12 km grid at stride 16 the fault region's share of the land,
+        ///     The fault report (§10.14, §13.5): per seed on a 12 km grid at stride 16 the fault region's share of the land,
         ///     the land with a scarp, the scarp trace length per km² of land (Cauchy–Crofton from the grid's sign changes),
         ///     the step height and throw at the crossings, the rivers crossed by a scarp; on seed 1337 the measured surface
         ///     step and datum jump in chunks at 20 crossings, and tour spots. Writes Temp/fault-report.txt.

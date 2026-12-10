@@ -11,7 +11,7 @@ using Unity.Mathematics;
 using UnityEngine;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>The geology rows of one seed (§10.14, §13.5, V6g G1).</summary>
+    /// <summary>The geology rows of one seed (§10.14, §13.5).</summary>
     public sealed class GeologyReportSeed{
         public uint Seed;
         public string[] Names;
@@ -39,7 +39,7 @@ namespace Engine.Editor.WorldGen{
     }
 
     /// <summary>
-    ///     The geology rows of the world report (§13.5, V6g): from <see cref="BiomeColumnSampler" /> on the 4-block lattice, so
+    ///     The geology rows of the world report (§13.5): from <see cref="BiomeColumnSampler" /> on the 4-block lattice, so
     ///     every sample's province, fault values, biome and wet flag equal the chunk's. Province shares of the world and per
     ///     biome, the fault region's share of the land, the fault-trace length per km² inside it, tour spots per province and
     ///     on a fault. <see cref="Sheet" /> paints the owner's overlay sheet.
@@ -160,7 +160,7 @@ namespace Engine.Editor.WorldGen{
         public static readonly Color32[] FeatureColors ={ new(220, 40, 200, 255), new(200, 90, 0, 255), new(0, 140, 140, 255), new(110, 40, 170, 255) };
 
         /// <summary>
-        ///     The owner's overlay sheet for one seed (V6g G1 look check): two panels side by side over
+        ///     The owner's overlay sheet for one seed (the geology look check): two panels side by side over
         ///     <paramref name="extent" />² blocks around <paramref name="center" /> at <paramref name="stride" />. Left: the hard
         ///     biomes with the province borders (white, 2 px), the fault region hatched red and the fault traces inside it in
         ///     black. Right: the provinces in <see cref="ProvinceColors" /> with the biome borders in thin dark lines and the

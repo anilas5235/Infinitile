@@ -19,7 +19,7 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     What the caves of WorldGen v2 amount to (§10, phase V6a) over 4096² columns around the origin, seed 1337, with
+    ///     What the caves of WorldGen v2 amount to (§10) over 4096² columns around the origin, seed 1337, with
     ///     the shipped graph and settings: the mask shares (caverns, entrances on land), the carved share of every
     ///     32-block band of the terrain, the cave mouths per km², the water walls, the lava, the voxels per ore and
     ///     deposit, the connectivity of §10.5 (the share of carved voxels in a chunk that belong to a piece

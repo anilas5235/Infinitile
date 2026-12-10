@@ -19,7 +19,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The three tunnel options of DEC-143 / DEC-151 side by side (phase V6a): reads the candidate graphs
+    ///     The three tunnel options of DEC-143 / DEC-151 side by side: reads the candidate graphs
     ///     <c>Temp/tunnel-options/&lt;option&gt;-tunnels.json</c> (cave_density = the tunnels alone) and
     ///     <c>&lt;option&gt;-full.json</c> (all cave terms), runs a window of 16 × 16 chunks around the origin on the
     ///     interpreter and prints per option: the carved share, the passable share (carved voxels in a 2 × 2 × 2 cube of

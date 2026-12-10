@@ -14,7 +14,7 @@ using Unity.Mathematics;
 using UnityEditor;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>Chunk classes of the benchmark fixture (§17.5); the cavern and lava mask classes come in V6a.</summary>
+    /// <summary>Chunk classes of the benchmark fixture (§17.5).</summary>
     public enum DensityChunkClass{
         Ocean,
         Coast,
@@ -111,7 +111,7 @@ namespace Engine.Editor.WorldGen{
         public static readonly DensityChunkClass[] Classes = (DensityChunkClass[])Enum.GetValues(typeof(DensityChunkClass));
 
         // Chunk coordinates (in chunks), eight per class, from the finder on the fixture graph with Seed (radius 512, step 8,
-        // water level 127), made on the H2 graph (DEC-227).
+        // water level 127), made on the frozen fixture graph (DEC-227).
         private static readonly int2[] Ocean ={ new int2(0, -16), new int2(-16, 0), new int2(-8, -16), new int2(8, -16), new int2(-16, -8), new int2(-16, -16), new int2(0, -24), new int2(-24, 0) };
         private static readonly int2[] Coast ={ new int2(0, 0), new int2(-8, 0), new int2(8, 0), new int2(8, 8), new int2(0, 16), new int2(16, 8), new int2(16, 16), new int2(24, 0) };
         private static readonly int2[] Lowland ={ new int2(0, -8), new int2(-8, 16), new int2(8, 16), new int2(16, -16), new int2(-16, 16), new int2(24, -16), new int2(-24, 16), new int2(24, 16) };
