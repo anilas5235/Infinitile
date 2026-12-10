@@ -58,6 +58,19 @@ namespace Engine.Scripts.World{
             return full != 0 ? full : registry.WithLayers(id, count);
         }
 
+        /// <summary>
+        ///     The cell a click on voxel <paramref name="clicked" /> in <paramref name="cell" /> places into: the clicked
+        ///     cell itself when the clicked voxel gives way (it has no collision: grass, a flower, a coral) or when
+        ///     <paramref name="placed" /> stacks onto it through its top (a snow layer clicked from above with snow); else
+        ///     the cell in front of the clicked face.
+        /// </summary>
+        public static int3 PlaceCell(VoxelRegistry registry, ushort placed, ushort clicked, int3 cell, int3 normal){
+            VoxelTarget target = registry.TargetOf(clicked);
+            if (target.Targetable && !target.Collision) return cell;
+            if (normal.y > 0 && Stacked(registry, placed, clicked) != 0) return cell;
+            return cell + normal;
+        }
+
         /// <summary>What a broken voxel leaves: the liquid an in-liquid variant stands in, else air.</summary>
         public static ushort AfterBreak(VoxelRegistry registry, ushort id){
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;

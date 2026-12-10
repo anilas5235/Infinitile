@@ -169,20 +169,20 @@ namespace UI{
             VoxelWorld world = VoxelWorld.Instance;
             VoxelRegistry registry = Registry();
             bool hit = voxelEditor && world && registry != null &&
-                       voxelEditor.TryGetLookedAt(out Vector3Int position, out RaycastHit ray) &&
-                       ShowLookedAt(world, registry, position, ray);
+                       voxelEditor.TryGetLookedAt(out VoxelHit ray) &&
+                       ShowLookedAt(world, registry, ray);
             Show(_lookBody, hit);
             Show(_lookEmpty, !hit);
             if (!hit) _lookDistance.text = Invariant($"reach {VoxelEditor.Reach:0.#} m");
         }
 
-        private bool ShowLookedAt(VoxelWorld world, VoxelRegistry registry, Vector3Int position, RaycastHit ray){
-            int3 p = new(position.x, position.y, position.z);
+        private bool ShowLookedAt(VoxelWorld world, VoxelRegistry registry, VoxelHit ray){
+            int3 p = ray.Cell;
             ushort id = world.GetVoxel(p);
             if (id == 0 || !registry.TryGet(id, out Voxel voxel)) return false;
             ushort baseId = registry.BaseOf(id);
 
-            _lookDistance.text = Invariant($"{ray.distance:F1} m");
+            _lookDistance.text = Invariant($"{ray.Distance:F1} m");
             if (id != _lookShownId){
                 _lookShownId = id;
                 SetIcon(_lookSwatch, voxel);
@@ -201,13 +201,12 @@ namespace UI{
             }
 
             _lookBlock.text = $"{p.x}  {p.y}  {p.z}";
-            _lookFace.text = FaceOf(ray.normal);
+            _lookFace.text = FaceOf((float3)ray.Normal);
             int2 chunk = VoxelConstants.WorldToChunkPos(p);
             _lookChunk.text = $"{chunk.x} {chunk.y} · {p.x - chunk.x * VoxelConstants.ChunkWidth} {p.y} " +
                               $"{p.z - chunk.y * VoxelConstants.ChunkDepth}";
             // the light the face is lit with: the air in front of it
-            Vector3 front = ray.point + ray.normal * 0.5f;
-            int3 lit = (int3)math.floor((float3)front);
+            int3 lit = (int3)math.floor(ray.Point + (float3)ray.Normal * 0.5f);
             _lookLight.text = world.TryGetLight(lit, out ushort light) ? LightText(light) : "-";
             return true;
         }

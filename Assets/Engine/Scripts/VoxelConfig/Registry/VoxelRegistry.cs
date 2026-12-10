@@ -6,6 +6,7 @@ using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig.Data.Internal;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.World;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
@@ -36,6 +37,9 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         // The baked model of every registered voxel asset, for its turned variants
         private readonly Dictionary<Voxel, VoxelModel> _models = new();
         private readonly Dictionary<Voxel, List<BakedQuad>> _bakedQuads = new();
+
+        // The box the player targets in each voxel id, from its drawn quads (VoxelTarget)
+        private VoxelTarget[] _targets = System.Array.Empty<VoxelTarget>();
 
         private VoxelEngineRenderGenData _voxelEngineRenderGenData;
         private VoxelLightTable _lightTable;
@@ -474,7 +478,55 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             RegisterVariants();
             PrepareArrays();
             PrepareRenderData();
+            PrepareTargets();
             PrepareGeneratiionData();
+        }
+
+        /// <summary>
+        ///     What the player can target in voxel <paramref name="id" />: the box around its drawn quads, none for air,
+        ///     liquids and unknown ids (<see cref="VoxelTarget.Targetable" /> false).
+        /// </summary>
+        public VoxelTarget TargetOf(ushort id){
+            return id < _targets.Length ? _targets[id] : default;
+        }
+
+        /// <summary>
+        ///     One <see cref="VoxelTarget" /> per voxel id: the bounds of every quad the voxel can draw, all quarter turns
+        ///     of a randomly turned shape included, so the box does not depend on the column. An in-liquid variant draws
+        ///     its dry voxel's quads, so it gets the dry box; a voxel without quads gets the unit cube.
+        /// </summary>
+        private void PrepareTargets(){
+            QuadDef[] quads = _quadRegistry.QuadArray;
+            int count = _voxelRenderDefRegistry.Count;
+            _targets = new VoxelTarget[count];
+            for (int i = 0; i < count; i++){
+                if (!_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) || def.IsAir || def.Liquid)
+                    continue;
+                float3 min = new(float.MaxValue), max = new(float.MinValue);
+                int sets = def.RandomRotation ? 4 : 1;
+                AddBounds(def.Always, sets, quads, ref min, ref max);
+                AddBounds(def.Right, 1, quads, ref min, ref max);
+                AddBounds(def.Left, 1, quads, ref min, ref max);
+                AddBounds(def.Up, 1, quads, ref min, ref max);
+                AddBounds(def.Down, 1, quads, ref min, ref max);
+                AddBounds(def.Front, 1, quads, ref min, ref max);
+                AddBounds(def.Back, 1, quads, ref min, ref max);
+                if (math.any(min > max)){
+                    min = float3.zero;
+                    max = new float3(1f);
+                }
+
+                _targets[i] = new VoxelTarget(min, max, def.RandomOffset, def.Collision);
+            }
+        }
+
+        private void AddBounds(uint2 range, int sets, QuadDef[] quads, ref float3 min, ref float3 max){
+            uint end = range.x + range.y * (uint)sets;
+            for (uint p = range.x; p < end && p < _quadTexPairs.Count; p++){
+                QuadDef q = quads[_quadTexPairs[(int)p] & 0xFFFFu];
+                min = math.min(min, math.min(math.min(q.position00, q.position01), math.min(q.position02, q.position03)));
+                max = math.max(max, math.max(math.max(q.position00, q.position01), math.max(q.position02, q.position03)));
+            }
         }
 
         /// <summary>
