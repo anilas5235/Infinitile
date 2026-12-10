@@ -544,6 +544,47 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     Faces among full blocks keep the classic four occlusion levels: random clusters of stone, every face's
+        ///     corners as side + side + corner (3 when both sides are filled) from the blocks around the cell in front.
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void BuildPoints_FullBlocks_KeepTheClassicOcclusion(int seed){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort stone = registry.GetIdOrThrow("std:Stone");
+            System.Random random = new(seed);
+            HashSet<int3> filled = new();
+            for (int x = 0; x < 6; x++)
+            for (int y = 0; y < 6; y++)
+            for (int z = 0; z < 6; z++)
+                if (random.NextDouble() < 0.5)
+                    filled.Add(new int3(x, y, z));
+            RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Solid,
+                filled.Select(c => (c.x, c.y, c.z, stone)).ToArray());
+            Assert.Greater(points.Length, 100);
+
+            // Points sit at their cell; the lowest filled cell on each axis has an outward face there
+            int3 shift = new((int)points.Min(p => p.X), (int)points.Min(p => p.Y), (int)points.Min(p => p.Z));
+            shift -= new int3(filled.Min(c => c.x), filled.Min(c => c.y), filled.Min(c => c.z));
+            int S(int3 c) => filled.Contains(c) ? 1 : 0;
+            uint Corner(int a, int b, int c) => (uint)(a == 1 && b == 1 ? 3 : a + b + c) * 85u;
+
+            int occluded = 0;
+            foreach (RawPoint p in points){
+                QuadDef quad = registry.QuadArray[p.D & 0xFFFF];
+                int3 front = new int3((int)p.X, (int)p.Y, (int)p.Z) - shift + (int3)quad.normal;
+                int3 up = (int3)quad.up, right = (int3)quad.right;
+                int u = S(front + up), d = S(front - up), r = S(front + right), l = S(front - right);
+                uint expected = Corner(l, u, S(front + up - right)) | Corner(r, u, S(front + up + right)) << 8 |
+                                Corner(r, d, S(front - up + right)) << 16 | Corner(l, d, S(front - up - right)) << 24;
+                Assert.AreEqual(expected.ToString("X8"), p.Ao.ToString("X8"), $"face at {p.X} {p.Y} {p.Z} normal {quad.normal}");
+                if (expected != 0u) occluded++;
+            }
+            Assert.Greater(occluded, 10, "the clusters occlude some corners");
+        }
+
+        /// <summary>
         ///     The snow layer fixes: a snow layer casts no ambient occlusion on the ground beside it (a full stone
         ///     does); its inset top takes its occlusion from the blocks at its own level and its smooth light from the cells
         ///     around its own (a torch-lit cell beside it lights the near corners only); between layers and on the ground
