@@ -41,7 +41,7 @@ namespace Engine.Tests.EditMode{
                 if (!wanted) Assert.IsNull(biome.SnowTopBlock, $"{biome.name}: SnowTopBlock");
             }
 
-            // Mountain keeps its snow line (GEN-35).
+            // Mountain keeps its snow line (§8.2).
             Biome mountain = biomes.Find(b => b.name == "Mountain");
             Assert.IsNotNull(mountain, "Mountain");
             Assert.IsNotNull(mountain.SnowTopBlock, "Mountain: SnowTopBlock");

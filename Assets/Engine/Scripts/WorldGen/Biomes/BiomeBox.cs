@@ -6,7 +6,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
     ///     A parameter box of a biome (WorldGen v2 §6.1, DEC-127): one interval per climate parameter, as in Minecraft's
     ///     biome table, plus the depth interval reserved for cave biomes (v2.0 evaluates depth 0 only). An interval
     ///     holds min ≤ v &lt; max; a min at −1 or below means no lower edge and a max at 1 or above no upper edge, so the
-    ///     clamped parameters (W2-NG-07) at −1 and at 1 lie inside. x is min, y is max.
+    ///     clamped parameters (§4.4) at −1 and at 1 lie inside. x is min, y is max.
     /// </summary>
     [Serializable]
     public class BiomeBox{

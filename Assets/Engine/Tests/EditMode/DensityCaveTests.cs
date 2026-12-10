@@ -17,9 +17,9 @@ using UnityEditor;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The caves, ores and bedrock of WorldGen v2 (§10, phase V6a) on the shipped graph and the shipped settings:
-    ///     the cave pass against the full lattice (W2-DEN-03, the interval skip is exact), the carving and fluid rules
-    ///     (W2-CAV-01, W2-FLD-02, W2-FLD-03), bedrock (W2-CAV-06), ores and rock deposits on their host only
-    ///     (W2-CAV-05), passable tunnels (W2-CAV-04) and the cave cells (W2-CAV-08).
+    ///     the cave pass against the full lattice (§5.4, the interval skip is exact), the carving and fluid rules
+    ///     (§10.1, §9.1), bedrock (§10.7), ores and rock deposits on their host only
+    ///     (§10.6), passable tunnels (§10.3) and the cave cells (§10.2).
     /// </summary>
     public class DensityCaveTests{
         private const int Height = DensityLayout.Height;
@@ -83,7 +83,7 @@ namespace Engine.Tests.EditMode{
         #region The cave pass against the full lattice
 
         /// <summary>
-        ///     Every voxel of the chunk carved exactly where the full lattice says (W2-DEN-03): terrain of the uncarved
+        ///     Every voxel of the chunk carved exactly where the full lattice says (§5.4): terrain of the uncarved
         ///     chunk, above y 2 and with cave density ≤ 0, lava at y ≤ LavaLevel, everything else
         ///     unchanged. The full lattice computes every corner and every voxel, so the interval skip of the cave pass
         ///     (AD-57) must drop only blocks that carve nothing.
@@ -180,7 +180,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreNotEqual(0, lava, "lava resolves");
             Assert.AreNotEqual(0, bedrock, "bedrock resolves");
             int lavaLevel = _worldGen.Caves.LavaLevel;
-            Assert.AreEqual(10, lavaLevel, "carved voxels at y ≤ 10 are lava (DEC-288)");
+            Assert.AreEqual(10, lavaLevel, "carved voxels at y ≤ 10 are lava");
             long carvedVoxels = 0, lavaVoxels = 0, openings = 0, waterWalls = 0, sideWalls = 0, flooded = 0;
             foreach (int2 origin in AllChunks()){
                 using DensityProbeResult plain = DensityProbe.Run(_graph, WithoutCaves(), origin);
@@ -239,7 +239,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Against the same chunks without ore rules, every changed voxel is the ore of a rule that one of its hosts
-        ///     turns into it (W2-CAV-05): the voxel itself, or a host an earlier rule put there; within the reach of the
+        ///     turns into it (§10.6): the voxel itself, or a host an earlier rule put there; within the reach of the
         ///     rule's y range; never in air or water. Every deposit, the tuff and the coal appear, and below the deep
         ///     slate the deep variants.
         /// </summary>
@@ -248,7 +248,7 @@ namespace Engine.Tests.EditMode{
             OreRuleDef[] rules = _worldGen.Caves.Ores.ToArray();
             NativeArray<byte> hostClass = _worldGen.Caves.HostClass;
             Assert.GreaterOrEqual(rules.Length, 30, "the shipped v2 ore and deposit rules resolve (DensityOres)");
-            Assert.IsTrue(rules.Any(r => r.Shape == OreShape.Blob), "the rock deposits are blobs (DEC-191)");
+            Assert.IsTrue(rules.Any(r => r.Shape == OreShape.Blob), "the rock deposits are blobs");
             Assert.IsTrue(rules.Any(r => r.Shape == OreShape.Cluster && r.Hosts == OreHosts.Rock && r.DeepOre != 0), "the ores are Minecraft clusters with deep variants");
             List<ushort> hosts = new();
             for (int v = 1; v < hostClass.Length; v++)
@@ -729,7 +729,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The caves are passable (W2-CAV-04): in the halls and tunnels nearly every carved air voxel lies in a 2 × 2 × 2
+        ///     The caves are passable (§10.3): in the halls and tunnels nearly every carved air voxel lies in a 2 × 2 × 2
         ///     cube of carved air, so the interpolation leaves no beads and no slits. The shipped caves add the entrances,
         ///     whose thin rims give them a looser floor.
         /// </summary>
@@ -826,7 +826,7 @@ namespace Engine.Tests.EditMode{
         #region Graph
 
         /// <summary>
-        ///     The shipped cave terms (W2-CAV-08, DEC-155): the caverns and the entrance blob on cells 4 high (the lava
+        ///     The shipped cave terms (§10.2, DEC-155): the caverns and the entrance blob on cells 4 high (the lava
         ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness on cells 8 high (O3, DEC-267);
         ///     no cave marker in the terrain. The terrain marker reaches the caves only through the density cover, whose guard
         ///     the cave pass watches (AD-64). The terms are the blob, the narrow tunnels and the cover lerp, whose near
@@ -839,7 +839,7 @@ namespace Engine.Tests.EditMode{
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
             CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8 }, heights,
                 "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8 (V6a2 step 2)");
-            Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker (§10.13)");
+            Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker");
             Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
             Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");
             Assert.AreEqual(1f, terrain.CoverGuardScale, "guard smoothstep over 1 block");

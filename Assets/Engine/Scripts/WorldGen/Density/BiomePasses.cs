@@ -43,7 +43,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
     /// <summary>
     ///     The biome passes of one chunk (§6, §12): P2 gives every column of the padded biome map (chunk ± 32) its hard
-    ///     biome from the interpolated climate (W2-BIO-01, -06), with the wetness test one block below the water level (AD-40) and the dry-column rule;
+    ///     biome from the interpolated climate (§6.2, §6.8), with the wetness test one block below the water level (AD-40) and the dry-column rule;
     ///     P3 blends the hard biomes with DistanceBlend into the surface-source biome and the 4 largest weights per chunk
     ///     column. Burst only (FloatMode.Strict).
     /// </summary>

@@ -266,7 +266,7 @@ namespace Engine.Scripts.WorldGen.Density{
             GraphOutputInfo cover = graph.Output(GraphOutputs.CaveCover);
             if (cover == null || !cover.Is3D || cover.BoundOnly || cover.VoxelOutput < 0){
                 error = $"Output \"{GraphOutputs.CaveDensity}\" reads the terrain marker (\"{GraphOutputs.TerrainDensity}\"); it may do so only through a 3D " +
-                        $"\"{GraphOutputs.CaveCover}\" output (§10.13, AD-64).";
+                        $"\"{GraphOutputs.CaveCover}\" output.";
                 return false;
             }
 
@@ -282,7 +282,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (d.Instructions[program.InstructionStart + i].Dst == coverRegister)
                     c = i;
             string shape = $"Output \"{GraphOutputs.CaveCover}\" must be max(depth, guard) of two smoothsteps, the guard rising and not reading the terrain " +
-                           "marker (AD-64).";
+                           "marker.";
             if (c < 0 || d.Instructions[program.InstructionStart + c].Op != GraphOp.Max || argA[c] < 0 || argB[c] < 0){
                 error = shape;
                 return false;
@@ -306,7 +306,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if ((mask[caveRegister] & terrainBit) != 0){
-                error = $"Output \"{GraphOutputs.CaveDensity}\" reads the terrain marker (\"{GraphOutputs.TerrainDensity}\") outside \"{GraphOutputs.CaveCover}\" (AD-64).";
+                error = $"Output \"{GraphOutputs.CaveDensity}\" reads the terrain marker (\"{GraphOutputs.TerrainDensity}\") outside \"{GraphOutputs.CaveCover}\".";
                 return false;
             }
 
@@ -373,7 +373,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
     }
 
-    /// <summary>Work of the density passes, summed over chunks (W2-TST-05): the graph's own counters and the cell counts.</summary>
+    /// <summary>Work of the density passes, summed over chunks (§2.4): the graph's own counters and the cell counts.</summary>
     public struct DensityWorkCounters{
         public GraphWorkCounters Graph;
 
