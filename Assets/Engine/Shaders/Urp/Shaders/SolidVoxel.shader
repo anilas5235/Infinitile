@@ -42,6 +42,7 @@
             float4 positionCS : SV_POSITION;
             float2 uv : TEXCOORD0; // xy = tile UV
             uint4 packed : TEXCOORD1; // PointData.packed, layout in VoxelCommon.hlsl
+            uint ao : TEXCOORD7; // PointData.ao
             float3 positionWS : TEXCOORD2; // horizon fog
             float shade : TEXCOORD3; // face shade
             float3 tint : TEXCOORD4; // biome tint factor, 1 = none (texture_tint)
@@ -58,6 +59,7 @@
             o.positionCS = TransformObjectToHClip(v.positionOS);
             o.uv = v.uv;
             o.packed = v.packed;
+            o.ao = v.ao;
             o.positionWS = TransformObjectToWorld(v.positionOS);
             o.shade = face_shade(_FaceShade, v.normal);
             o.tint = 1.0f;
@@ -110,11 +112,11 @@
                 uint ao;
             };
 
-            FragExtraData unpack_frag_extra_data(uint4 packed)
+            FragExtraData unpack_frag_extra_data(uint4 packed, uint ao)
             {
                 FragExtraData data;
                 data.texture_index = get_tex_index(packed);
-                data.ao = get_ao(packed);
+                data.ao = ao;
                 return data;
             }
 
@@ -122,7 +124,7 @@
             half4 frag(Varyings IN) : SV_Target
             {
                 // --- Texture array sample ---
-                FragExtraData extra = unpack_frag_extra_data(IN.packed);
+                FragExtraData extra = unpack_frag_extra_data(IN.packed, IN.ao);
                 float2 uv = IN.uv;
                 float4 albedo = SAMPLE_VOXEL_TEX(_Textures, sampler_Textures, uv, extra.texture_index);
                 albedo.rgb = apply_texture_tint(albedo.rgb, IN.tint, IN.tintMask, uv);

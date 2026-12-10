@@ -62,6 +62,7 @@
             float4 positionCS : SV_POSITION;
             float2 uv : TEXCOORD0;
             uint4 packed : TEXCOORD1;
+            uint ao : TEXCOORD6; // PointData.ao
             float3 positionWS : TEXCOORD2; // horizon fog
             float4 positionSS : TEXCOORD3;
             float2 shade : TEXCOORD4; // face shade seen from the front, from the back
@@ -93,6 +94,7 @@
             o.positionCS = TransformWorldToHClip(drawn_ws);
             o.uv = v.uv;
             o.packed = v.packed;
+            o.ao = v.ao;
             o.positionSS = ComputeScreenPos(o.positionCS);
             o.shade = float2(face_shade(_FaceShade, v.normal), face_shade(_FaceShade, -v.normal));
             o.normal = v.normal;
@@ -117,7 +119,7 @@
         float4 surface_color(const Varyings IN, const bool front)
         {
             const float4 albedo = SAMPLE_VOXEL_TEX(_Textures, sampler_Textures, IN.uv, get_tex_index(IN.packed));
-            const float4 ao_color = calc_ao_color(_AOColor, albedo, _AOCurve, get_ao(IN.packed), _AOIntensity,
+            const float4 ao_color = calc_ao_color(_AOColor, albedo, _AOCurve, IN.ao, _AOIntensity,
                                                   _AOPower, IN.uv);
             const float3 light = calc_voxel_light(IN.packed, IN.uv, front ? IN.shade.x : IN.shade.y);
             const float glow = calc_glow(get_glow(IN.packed));
@@ -313,7 +315,7 @@
                 albedo *= liquid.tint;
 
                 // --- AO, light, glow, face shade (as the other voxels, by the quad's own uv) ---
-                const float4 ao_color = calc_ao_color(_AOColor, float4(albedo, 1.0f), _AOCurve, get_ao(IN.packed),
+                const float4 ao_color = calc_ao_color(_AOColor, float4(albedo, 1.0f), _AOCurve, IN.ao,
                                                       _AOIntensity, _AOPower, IN.uv);
                 const float3 light = calc_voxel_light(IN.packed, IN.uv, front ? IN.shade.x : IN.shade.y);
                 const float3 color = ao_color.rgb * light * calc_glow(get_glow(IN.packed));

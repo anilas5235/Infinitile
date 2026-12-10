@@ -52,6 +52,7 @@
             float4 positionCS : SV_POSITION;
             float2 uv : TEXCOORD0; // xy = tile UV
             uint4 packed : TEXCOORD1; // PointData.packed, layout in VoxelCommon.hlsl
+            uint ao : TEXCOORD7; // PointData.ao
             float3 positionWS : TEXCOORD2; // horizon fog
             float2 shade : TEXCOORD3; // face shade seen from the front, from the back
             float3 tint : TEXCOORD4; // biome tint factor, 1 = none (texture_tint)
@@ -73,6 +74,7 @@
             o.positionCS = TransformObjectToHClip(v.positionOS);
             o.uv = v.uv;
             o.packed = v.packed;
+            o.ao = v.ao;
             o.positionWS = TransformObjectToWorld(v.positionOS);
             // Faces are drawn from both sides (inside a crown the shared faces are seen from behind)
             o.shade = float2(face_shade(_FaceShade, v.normal), face_shade(_FaceShade, -v.normal));
@@ -130,7 +132,7 @@
                 albedo.rgb = apply_texture_tint(albedo.rgb, IN.tint, IN.tintMask, IN.uv);
 
                 // --- Ambient occlusion ---
-                const float4 ao_color = calc_ao_color(_AOColor, albedo, _AOCurve, get_ao(IN.packed), _AOIntensity,
+                const float4 ao_color = calc_ao_color(_AOColor, albedo, _AOCurve, IN.ao, _AOIntensity,
                                                       _AOPower, IN.uv);
 
                 // --- Light, glow and face shade ---

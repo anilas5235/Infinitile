@@ -57,7 +57,7 @@ tr:target td{background:var(--accent-soft)}
 </ul>
 
 <h2 id="next">Next free and reserved</h2>
-<div class="box note"><p><strong>Next free: DEC-680.</strong></p><ul><li><strong>DEC-631…634</strong>: V6b S3a2 (ice, sea pickles, sponges), open PR</li><li><strong>DEC-635…649</strong>: V6b S3b reefs (the S3 block DEC-622…649, §18.19d); DEC-635 and DEC-636 are picked and come with S3b</li><li><strong>DEC-665…669</strong>: Underwater feel (GameSpec.html)</li><li><strong>DEC-670…679</strong>: V6b S3a2, open PR</li><li><strong>DEC-682…689</strong>: Snow layers, open PR (DEC-687…689 held for the collision PR)</li></ul></div>
+<div class="box note"><p><strong>Next free: DEC-680.</strong></p><ul><li><strong>DEC-631…634</strong>: V6b S3a2 (ice, sea pickles, sponges), open PR</li><li><strong>DEC-635…649</strong>: V6b S3b reefs (the S3 block DEC-622…649, §18.19d); DEC-635 and DEC-636 are picked and come with S3b</li><li><strong>DEC-665…669</strong>: Underwater feel (GameSpec.html)</li><li><strong>DEC-670…679</strong>: V6b S3a2, open PR</li><li><strong>DEC-682…689</strong>: Snow layers, open PR (DEC-688…689 held for the collision PR)</li></ul></div>
 
 <h2 id="gaps">Numbers without a row</h2>
 <table>
@@ -76,7 +76,7 @@ tr:target td{background:var(--accent-soft)}
 <tr><td>DEC-663…664</td><td>2</td><td>Defined in Assets/Engine/Docs/MeshAndRenderPipeline.md (caustics, PR #146); rows to be added.</td></tr>
 <tr><td>DEC-665…669</td><td>5</td><td>Reserved for the underwater feel (GameSpec.html).</td></tr>
 <tr><td>DEC-670…679</td><td>10</td><td>V6b S3a2, open PR.</td></tr>
-<tr><td>DEC-687…689</td><td>3</td><td>Rest of the snow layer block DEC-682…689: held for the collision PR (DEC-686).</td></tr>
+<tr><td>DEC-688…689</td><td>2</td><td>Rest of the snow layer block DEC-682…689: held for the collision PR (DEC-686).</td></tr>
 </tbody>
 </table>
 
@@ -691,6 +691,7 @@ tr:target td{background:var(--accent-soft)}
 <tr id="dec-684"><td class="dec">DEC-684</td><td>WorldGen</td><td>stands</td><td>How the generator picks the snow depth</td><td>A. From the coldness, the slope and drifts at step feet (recommended)<br>B. One layer everywhere</td><td><strong>A. Coldness + slope + drifts</strong></td><td>1 + ⌊cold margin / <code>snowLayerStep</code> (0.025)⌋ layers; ledges and frozen banks at most 2, steps at most 4, step feet +2; sea ice colder = more snow (<code>iceSnow</code> 0.06, at most 4), which fixes the thinner snow on the colder ice · §8.2, §8.3</td><td class="src"><a href="WorldGenV2/design.html#s8-2">§8.2</a><br><span class="small">2026-12-09</span></td></tr>
 <tr id="dec-685"><td class="dec">DEC-685</td><td>Engine</td><td>stands</td><td>Layer 8 and stacking</td><td>A. Placing a layer on a layer adds the heights; eight layers are <code>std:Snow</code> (recommended)<br>B. No stacking</td><td><strong>A. Stack, 8 = Snow</strong></td><td><code>VoxelPlacement.Stacked</code> · <code>Assets/Engine/Docs/MeshAndRenderPipeline.md</code> version 1.18</td><td class="src"><a href="WorldGenV2/design.html#s8-2">§8.2</a><br><span class="small">2026-12-09</span></td></tr>
 <tr id="dec-686"><td class="dec">DEC-686</td><td>Engine</td><td>stands</td><td>Snow layer collision</td><td>A. Collision at the real partial height (recommended)<br>B. No collision, as in Minecraft for one layer</td><td><strong>A. Real partial height</strong></td><td>Built in its own PR after the snow layer PR (collider meshes and the placement check) · <code>Assets/Engine/Docs/MeshAndRenderPipeline.md</code> version 1.18</td><td class="src"><a href="WorldGenV2/design.html#s8-2">§8.2</a><br><span class="small">2026-12-09</span></td></tr>
+<tr id="dec-687"><td class="dec">DEC-687</td><td>Engine</td><td>stands</td><td>Snow layer AO</td><td>A. Graded: a neighbour shades a layer top as far as it rises above it (recommended)<br>B. No AO on layer tops<br>C. Half AO on layer tops</td><td><strong>A. Graded, with the point format growing 28 → 32 B</strong></td><td>The owner saw a dark band on every snow step after the first fix; the packed point had no free bit, and the owner chose a true gradation over an on/off threshold: <code>PointData.ao</code> (four corners × u8), <code>ao_weight</code> in the point build. Point buffers +14 % · <code>Assets/Engine/Docs/MeshAndRenderPipeline.md</code> version 1.18</td><td class="src"><a href="WorldGenV2/design.html#s8-2">§8.2</a><br><span class="small">2026-12-10</span></td></tr>
 </tbody>
 </table>
 </main>

@@ -12,10 +12,13 @@ struct PointData
     float3 position; // Voxel position in partition local space
     // x: quadIndex(u16) | texIndex(u15) | caustics(u1)
     // y: sky (4 corners × u4) | red (4 corners × u4)
-    // z: ao(u8) | volumeFog(u6, slot, 0 = none) | cutout(u1) | liquidTop(u1) | surfaceAlpha(unorm8) | glow(u8)
+    // z: unused(u8) | volumeFog(u6, slot, 0 = none) | cutout(u1) | liquidTop(u1) | surfaceAlpha(unorm8) | glow(u8)
     // w: green (4 corners × u4) | blue (4 corners × u4)
     // Corner order inside each 16-bit channel: up-left, up-right, down-right, down-left (UV space).
     uint4 packed;
+    // Ambient occlusion of the four corners, u8 each in the same corner order (bits 0-7 up-left … 24-31 down-left):
+    // 0 = open, 255 = fully occluded (3, see ao_corner).
+    uint ao;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -120,14 +123,25 @@ void set_corner_light(inout uint4 packed, in uint4 corner_light)
     packed.w = pack_corners(green) | (pack_corners(blue) << 16);
 }
 
-uint get_ao(in uint4 packed)
+// The occlusion of one corner from its two side neighbours and its diagonal one, each 0 (open) to 1 (a full block
+// beside the face): 0 to 3, three when both sides are closed (Minecraft's rule); weights of 0 and 1 give the classic
+// four levels.
+float ao_corner(const float side1, const float side2, const float diagonal)
 {
-    return packed.z & 0xFF;
+    return side1 + side2 + max(diagonal, side1 * side2);
 }
 
-void set_ao(inout uint4 packed, uint ao)
+// The four corners' occlusion (ul, ur, dr, dl, each 0 to 3) packed for PointData.ao.
+uint pack_ao(const float4 corners)
 {
-    packed.z = (packed.z & 0xFFFFFF00) | (ao & 0xFF);
+    const uint4 q = (uint4)round(saturate(corners / 3.0f) * 255.0f);
+    return q.x | q.y << 8 | q.z << 16 | q.w << 24;
+}
+
+// The four corners' occlusion (ul, ur, dr, dl), 0 to 3.
+float4 unpack_ao(const uint ao)
+{
+    return (float4)(uint4(ao, ao >> 8, ao >> 16, ao >> 24) & 0xFFu) * (3.0f / 255.0f);
 }
 
 // Slot of the voxel's volume fog in _VoxelVolumeFog; 0 = none.
