@@ -83,10 +83,22 @@ Shader "Hidden/Engine/UnderwaterFog"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = input.texcoord;
-                // --- Wobble: the picture sways a little, as seen through moving water ---
+                // --- Wobble: the far picture sways a little, as seen through moving water; near blocks (under 4
+                // blocks, full from 16) stay still, so the block at the crosshair does not swim ---
                 const float wobble = _UnderwaterExtras.x;
                 if (wobble > 0.0)
-                    uv += wobble * float2(sin(uv.y * 23.0 + _Time.y * 1.7), sin(uv.x * 17.0 + _Time.y * 1.3));
+                {
+                    const float raw_near = SAMPLE_TEXTURE2D_X(_UnderwaterFogDepth, sampler_PointClamp, uv).r;
+                    const float near_dist = length(ComputeWorldSpacePosition(uv, raw_near, UNITY_MATRIX_I_VP) -
+                                                   _WorldSpaceCameraPos);
+                    #if UNITY_REVERSED_Z
+                    const bool near_sky = raw_near <= 0.0;
+                    #else
+                    const bool near_sky = raw_near >= 1.0;
+                    #endif
+                    const float far = near_sky ? 1.0 : saturate((near_dist - 4.0) / 12.0);
+                    uv += wobble * far * float2(sin(uv.y * 23.0 + _Time.y * 1.7), sin(uv.x * 17.0 + _Time.y * 1.3));
+                }
                 const half4 scene = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
 
                 // --- Distance from the camera to the nearest surface; the sky is infinitely far ---

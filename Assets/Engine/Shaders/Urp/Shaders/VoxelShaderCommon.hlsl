@@ -386,16 +386,18 @@ float3 liquid_fog_light()
     return max(_VoxelSkyBrightness * _VoxelSkyTint.rgb, max(_VoxelAmbient, _VoxelLiquidFogColor.a));
 }
 
-// The deep liquid as the mirror shows it: the fog colour, lit like the underwater fog at the camera's depth.
+// The deep liquid as the mirror shows it: the fog colour, lit like the underwater fog looking down.
 float3 liquid_mirror_color()
 {
     return _VoxelLiquidFogColor.rgb * liquid_fog_light() * _VoxelLiquidView.w;
 }
 
-// The window seen from deep down: the light coming through it, a glow brighter than the mirror.
+// The window seen from deep down: the light coming through it, a glow brighter than the mirror. It is drawn a third
+// of the way to the sky's light, so it can get brighter even where the fog colour's blue is already full.
 float3 liquid_glow_color()
 {
-    return _VoxelLiquidFogColor.rgb * liquid_fog_light() * _VoxelLiquidWindow.y;
+    return lerp(_VoxelLiquidFogColor.rgb * liquid_fog_light(), _VoxelSkyBrightness * _VoxelSkyTint.rgb, 0.35f) *
+        _VoxelLiquidWindow.y;
 }
 
 // Sun height (the y of the direction towards it) at which the face shade has turned fully to the sun.

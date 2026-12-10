@@ -103,6 +103,8 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(absorption.y, absorption.z, "green before blue");
             Assert.Greater(absorption.z, 0f);
             Assert.AreEqual(0.025f, water.postProcess.fogDensity, 1e-6f, "owner's pick 2026-12-09");
+            // Owner 2026-12-10 (review): red goes faster, so the floor 8 deep no longer looks like land
+            Assert.AreEqual(0.15f, absorption.x, 1e-6f);
         }
 
         [Test]
@@ -114,14 +116,15 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void LiquidView_EdgeSoftensAndMirrorDarkensWithDepth(){
-            Vector4 top = VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f, 0.02f);
-            Vector4 deep = VoxelPostProcessHandler.LiquidView(20f, 0.03f, 0.75f, 16f, 0.02f);
+            Vector4 top = VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f, 0.02f, 40f);
+            Vector4 deep = VoxelPostProcessHandler.LiquidView(20f, 0.03f, 0.75f, 16f, 0.02f, 40f);
             Assert.AreEqual(1f, top.x, "on");
             Assert.AreEqual(VoxelPostProcessHandler.SnellWindowCos, top.y);
             Assert.AreEqual(0.02f, top.z, 1e-6f);
             Assert.AreEqual(VoxelPostProcessHandler.WindowEdgeFaded, deep.z, 1e-6f);
-            Assert.AreEqual(0.75f, top.w, 1e-6f);
-            Assert.AreEqual(0.75f * Mathf.Exp(-0.6f), deep.w, 1e-5f, "darkened like the fog");
+            // The mirror shows the deep liquid: darkened like the fog one fog length (40) below the camera
+            Assert.AreEqual(0.75f * Mathf.Exp(-0.03f * 40f), top.w, 1e-5f);
+            Assert.AreEqual(0.75f * Mathf.Exp(-0.03f * 60f), deep.w, 1e-5f, "darkened like the fog");
         }
 
         [Test]

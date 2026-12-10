@@ -61,11 +61,12 @@ namespace Engine.Scripts.Render.Post{
         internal const float WindowEdgeFaded = 0.12f;
 
         private static bool _surfaceMirror = true;
-        private static float _mirrorBrightness = 0.75f;
-        private static float _windowFadeDepth = 16f;
+        private static float _mirrorBrightness = 1f;
+        private static float _windowFadeDepth = 24f;
         private static float _windowGlow = 1.6f;
-        private static float _windowEdge = 0.02f;
-        private static float _windowRipple;
+        private static float _windowEdge = 0.12f;
+        private static float _windowRipple = 0.08f;
+        private static float _fogReach = 40f; // one fog length (1 / density) of the liquid the camera is in
         private static float _adjustSeconds;
         private static float _adjustDensity = 1f;
 
@@ -162,7 +163,8 @@ namespace Engine.Scripts.Render.Post{
         internal static void SetLiquidGlobals(float depth){
             bool on = _surfaceMirror && !PlainLook;
             Shader.SetGlobalVector(LiquidViewId,
-                on ? LiquidView(depth, UnderwaterFogFeature.DepthDarkening, _mirrorBrightness, _windowFadeDepth, _windowEdge)
+                on ? LiquidView(depth, UnderwaterFogFeature.DepthDarkening, _mirrorBrightness, _windowFadeDepth,
+                    _windowEdge, _fogReach)
                     : Vector4.zero);
             Shader.SetGlobalVector(LiquidWindowId,
                 on ? new Vector4(WindowFade(depth, _windowFadeDepth), _windowGlow, _windowRipple) : Vector4.zero);
@@ -186,12 +188,15 @@ namespace Engine.Scripts.Render.Post{
 
         /// <summary>
         ///     The <c>_VoxelLiquidView</c> global for a camera <paramref name="depth" /> blocks below the surface: on,
-        ///     the window's cosine, its edge (softer as it fades) and the mirror's brightness darkened like the fog.
+        ///     the window's cosine, its edge (<paramref name="edgeNear" />, softer as it fades) and the mirror's
+        ///     brightness. The mirror shows the deep liquid, so it is darkened like the fog one fog length
+        ///     (<paramref name="reachDown" />) below the camera, as the fog pass darkens a ray looking down.
         /// </summary>
         internal static Vector4 LiquidView(float depth, float depthDarkening, float mirrorBrightness, float fadeDepth,
-            float edgeNear){
+            float edgeNear, float reachDown){
             float edge = Mathf.Lerp(edgeNear, Mathf.Max(edgeNear, WindowEdgeFaded), WindowFade(depth, fadeDepth));
-            return new Vector4(1f, SnellWindowCos, edge, mirrorBrightness * Mathf.Exp(-depthDarkening * depth));
+            float mirror = mirrorBrightness * Mathf.Exp(-depthDarkening * (depth + reachDown));
+            return new Vector4(1f, SnellWindowCos, edge, mirror);
         }
 
         /// <summary>
@@ -311,6 +316,7 @@ namespace Engine.Scripts.Render.Post{
                         info.category == VoxelCategory.Liquids;
             _fogColumn = new Vector2Int(int.MinValue, int.MinValue); // the biome colour is looked up afresh
             _baseDensity = info.postProcess.fogDensity;
+            _fogReach = 1f / Mathf.Max(_baseDensity, 1e-4f);
             UnderwaterFogFeature.FogDensity = _baseDensity * AdjustedDensityFactor(_adjust, _adjustDensity);
             Vector3 absorption = info.postProcess.absorption;
             UnderwaterFogFeature.Absorption = new Vector4(absorption.x, absorption.y, absorption.z,

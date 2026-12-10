@@ -133,7 +133,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
         public static readonly Color DefaultWaterColor = new(0.24f, 0.46f, 0.86f);
 
         /// <summary>Underwater fog colour of a new biome, and of a missing one.</summary>
-        public static readonly Color DefaultWaterFogColor = new(0.02f, 0.3f, 1f);
+        public static readonly Color DefaultWaterFogColor = new(0.04f, 0.42f, 0.85f);
 
         // --- Grass and plants -----------------------------------------------------------------------------------------
 

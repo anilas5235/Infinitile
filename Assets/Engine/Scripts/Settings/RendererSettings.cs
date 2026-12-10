@@ -133,29 +133,32 @@ namespace Engine.Scripts.Settings{
         [Header("Under water")]
         public bool underwaterSurfaceMirror = true;
 
-        /// <summary>Brightness of the mirror around the window against the fog colour.</summary>
-        [Range(0f, 2f)] public float underwaterMirrorBrightness = 0.75f;
+        /// <summary>
+        ///     Brightness of the mirror around the window against the deep liquid it shows (the fog colour one fog length
+        ///     below the camera, darkened like the fog).
+        /// </summary>
+        [Range(0f, 2f)] public float underwaterMirrorBrightness = 1f;
 
         /// <summary>Depth in blocks at which the window has faded fully into its glow (it starts fading at once).</summary>
-        [Range(1f, 64f)] public float underwaterWindowFadeDepth = 16f;
+        [Range(1f, 64f)] public float underwaterWindowFadeDepth = 24f;
 
-        /// <summary>Brightness of the window's glow against the fog colour.</summary>
+        /// <summary>Brightness of the window's glow (the fog colour drawn a third of the way to the sky's light).</summary>
         [Range(0f, 3f)] public float underwaterWindowGlow = 1.6f;
 
         /// <summary>Half-width of the window's edge in cosine near the surface (0.02 = a hard ring).</summary>
-        [Range(0.005f, 0.3f)] public float underwaterWindowEdge = 0.02f;
+        [Range(0.005f, 0.3f)] public float underwaterWindowEdge = 0.12f;
 
         /// <summary>How far the surface's wave pattern bends the window's edge, in cosine (0 = a clean circle).</summary>
-        [Range(0f, 0.3f)] public float underwaterWindowRipple;
+        [Range(0f, 0.3f)] public float underwaterWindowRipple = 0.08f;
 
         /// <summary>Strength of the light shafts from the surface (0 = off, the fog pass skips them).</summary>
         [Range(0f, 3f)] public float underwaterShafts = 0.5f;
 
         /// <summary>Darkening of the screen's corners under water (0 = off).</summary>
-        [Range(0f, 1f)] public float underwaterVignette = 0.35f;
+        [Range(0f, 1f)] public float underwaterVignette = 0.25f;
 
-        /// <summary>Sway of the picture under water, in screen uv (0 = off).</summary>
-        [Range(0f, 0.01f)] public float underwaterWobble = 0.0015f;
+        /// <summary>Sway of the picture under water in screen uv, only for points beyond 4 blocks, full from 16 (0 = off).</summary>
+        [Range(0f, 0.01f)] public float underwaterWobble = 0.0006f;
 
         /// <summary>
         ///     Seconds the eyes take to get used to the liquid after diving in: the fog starts
