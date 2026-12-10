@@ -133,11 +133,9 @@ namespace Engine.Tests.EditMode{
                         Voxel under = ids.VoxelOf(below);
                         bool onStack = below == kelp && (id == kelp || id == kelpTop);
                         if (!onStack && (!under || under.onlyInLiquid || below == water)) failures.Add($"{where} stands on {ids.Name(below)}");
-                        // A reef's coral block may grow over a plant or through a kelp stack: the plant stays under it.
-                        bool underReef = ids.Name(above).StartsWith("std:CoralBlock");
-                        if (id == kelp && above != kelp && above != kelpTop && !underReef) failures.Add($"{where} ends without its top ({ids.Name(above)} above)");
+                        if (id == kelp && above != kelp && above != kelpTop) failures.Add($"{where} ends without its top ({ids.Name(above)} above)");
                         if (id == kelpTop && (above != water || y > waterLevel - 2)) failures.Add($"{where} reaches the surface ({ids.Name(above)} above)");
-                        if (id != kelp && id != kelpTop && above != water && !underReef && !(above == 0 && y == waterLevel - 1))
+                        if (id != kelp && id != kelpTop && above != water && !(above == 0 && y == waterLevel - 1))
                             failures.Add($"{where} under {ids.Name(above)}");
                         if (DrawnTall(v) && above != water) failures.Add($"{where} is drawn two voxels tall under {ids.Name(above)}");
                     }
@@ -156,7 +154,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The reefs of the fixture's ocean and coast chunks: every coral voxel lies in the water with at least one water
         ///     voxel above its column's highest coral, no deeper than the shallowest floor a reef may stand on, a coral plant
-        ///     stands on a coral block (a wall fan beside one), and coral grows only in the warm ocean.
+        ///     stands on a coral block (a wall fan beside a solid voxel), and coral grows only in the warm ocean.
         /// </summary>
         [Test]
         public void Reefs_StayUnderWaterOnShallowFloors(){
@@ -191,7 +189,7 @@ namespace Engine.Tests.EditMode{
                                 plants++;
                                 string below = ids.Name(p.Voxels[c * Height + y - 1]);
                                 if (!name.StartsWith("std:CoralWallFan") && !below.StartsWith("std:CoralBlock")) failures.Add($"{where} stands on {below}");
-                                if (name.StartsWith("std:CoralWallFan") && !BesideBlock(p.Voxels, c, y, ids)) failures.Add($"{where} has no coral block beside it");
+                                if (name.StartsWith("std:CoralWallFan") && !BesideSolid(p.Voxels, c, y, ids)) failures.Add($"{where} hangs on nothing");
                             }
                             else blocks++;
                         }
@@ -214,15 +212,19 @@ namespace Engine.Tests.EditMode{
         /// <summary>The deepest floor, in water voxels above it, a reef may stand on (the reef rules' MinHeightAboveWater).</summary>
         private const int MaxReefDepth = 21;
 
-        /// <summary>Whether a coral block lies beside (x ± 1 or z ± 1, inside the chunk) the voxel at column c, height y.</summary>
-        private static bool BesideBlock(NativeArray<ushort> voxels, int c, int y, FixtureVoxelIds ids){
+        /// <summary>
+        ///     Whether a solid voxel (a coral block, or the floor where a reef stands in a dip) lies beside (x ± 1 or z ± 1,
+        ///     inside the chunk) the voxel at column c, height y.
+        /// </summary>
+        private static bool BesideSolid(NativeArray<ushort> voxels, int c, int y, FixtureVoxelIds ids){
             int x = c / Size, z = c % Size;
             int2[] sides ={ new(1, 0), new(-1, 0), new(0, 1), new(0, -1) };
             foreach (int2 d in sides){
                 int nx = x + d.x, nz = z + d.y;
                 // A side outside the chunk cannot be read here; count it as held.
                 if (nx < 0 || nz < 0 || nx >= Size || nz >= Size) return true;
-                if (ids.Name(voxels[(nx * Size + nz) * Height + y]).StartsWith("std:CoralBlock")) return true;
+                Voxel v = ids.VoxelOf(voxels[(nx * Size + nz) * Height + y]);
+                if (v && v.collision && !v.onlyInLiquid) return true;
             }
 
             return false;
