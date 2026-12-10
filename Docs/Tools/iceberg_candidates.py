@@ -17,7 +17,8 @@ Shapes (mode letter, then the name word):
 - b block: a tabular berg, flat topped with steep sides;
 - d dome: a rounded berg.
 Sizes (the second letter): g growler (5-7 across), s small, m medium, l large (at most 20 under water), x extra
-large (too deep for the plain Frozen Ocean's floor at about 25; for the Deep Frozen Ocean).
+large (24 under water, too deep for the plain Frozen Ocean's floor at about 25; for the Deep Frozen Ocean). The
+above-water part is about 40-50 % of the height (UP_SCALE).
 
 Every surface is eroded by a seeded 3D value noise. Then the shape is cleaned up: only the biggest face-joined piece is
 kept, enclosed water pockets are filled, stubs (a block above water joined by one side face only) are removed, and the
@@ -60,6 +61,9 @@ SIZES = {
     'l': dict(r=(5.2, 6.6), up=(7, 10), down=(17, 22)),
     'x': dict(r=(6.0, 7.0), up=(10, 13), down=(25, 27)),
 }
+# The drawn above-water height is scaled after the draws (so a seed keeps its shape), then capped by the 40 layers.
+UP_SCALE = {'g': 1.5, 's': 1.6, 'm': 1.6, 'l': 1.6, 'x': 1.25}
+HUGE_DOWN = 24  # extra large keels are cut to this depth to leave room above water
 
 
 # --- noise ----------------------------------------------------------------------------------------------------------
@@ -112,7 +116,9 @@ def grow(mode, size, seed):
         up = max(1, round(up * 0.8))
     if mode == 'p':
         up = min(sz['up'][1] + 2, up + 2)
-    up = min(up, MAX_HEIGHT - down)
+    if size == 'x':
+        down = min(down, HUGE_DOWN)
+    up = min(round(up * UP_SCALE[size]), MAX_HEIGHT - down)
     elong = rng.uniform(1.0, 1.45)
     angle = rng.uniform(0, math.pi)
     rx, rz = r * elong ** 0.5, r / elong ** 0.5
@@ -150,7 +156,7 @@ def grow(mode, size, seed):
         foot = max(1, round(up * rng.uniform(0.25, 0.45)))
         parts.append(('cap', 0, 0, foot, base, rng.uniform(6, 9), 0, a))
         off = r * rng.uniform(0.1, 0.35)
-        parts.append(('cap', off * math.cos(a), off * math.sin(a), up, rng.uniform(0.38, 0.52), rng.uniform(3.0, 4.5),
+        parts.append(('cap', off * math.cos(a), off * math.sin(a), up, rng.uniform(0.38, 0.52) * (1.3 if size == 's' else 1.0), rng.uniform(3.0, 4.5),
                       rng.uniform(0.15, 0.3) if size in 'lx' else rng.uniform(0.1, 0.22), a + rng.uniform(-0.8, 0.8)))
     elif mode == 't':  # two spires on a low foot, a saddle between
         foot = max(1, round(up * rng.uniform(0.2, 0.35)))
@@ -175,13 +181,14 @@ def grow(mode, size, seed):
         for kind, cx, cz, h, rad, q, lean, la in parts:
             if y >= h + 1:
                 continue
-            px, pz = cx + math.cos(la) * lean * y, cz + math.sin(la) * lean * y
+            ls = 1.0 if size == 'g' else UP_SCALE[size]  # a taller spire leans less per layer, the same in total
+            px, pz = cx + math.cos(la) * lean * y / ls, cz + math.sin(la) * lean * y / ls
             if kind == 'cap':
                 if y >= h:
                     continue
                 f = (1 - (y / h) ** q) ** 0.8
                 ex, ez = rx * rad * f + 0.01, rz * rad * f + 0.01
-                if size in 'mlx':  # spire tops stay at least 2 x 1, never a stick of single blocks
+                if size in 'smlx':  # spire tops stay at least 2 x 1, never a stick of single blocks
                     ex, ez = max(ex, 0.9), max(ez, 0.9)
                 if ellipse(x - px, z - pz, ex, ez, angle) < 1 + n:
                     return True
@@ -190,7 +197,8 @@ def grow(mode, size, seed):
                 if d >= 1 + n:
                     continue
                 s = ((x * math.cos(la) + z * math.sin(la)) / (r * rad) + 1) / 2
-                top = h * (q + (1 - q) * min(1.0, max(0.0, s)) ** 0.8) + 0.6 * noise(nseed + 9, x, 0, z, 3.0)
+                qq = 1 - (1 - q) / UP_SCALE[size]  # the extra height goes into the cliff, not the ramp
+                top = h * (qq + (1 - qq) * min(1.0, max(0.0, s)) ** 0.8) + 0.6 * noise(nseed + 9, x, 0, z, 3.0)
                 if y < top:
                     return True
         return False
