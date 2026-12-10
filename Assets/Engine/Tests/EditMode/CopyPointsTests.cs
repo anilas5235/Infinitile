@@ -16,13 +16,13 @@ namespace Engine.Tests.EditMode{
         private const int TargetPages = 16;
         private const uint Untouched = 0xFFFFFFFFu;
 
-        /// <summary>Same size and layout as <c>PointData</c> in VoxelCommon.hlsl (float3 + uint4).</summary>
+        /// <summary>Same size and layout as <c>PointData</c> in VoxelCommon.hlsl (float3 + uint4 + uint).</summary>
         [StructLayout(LayoutKind.Sequential)]
         private struct TestPoint{
-            public uint A, B, C, D, E, F, G;
+            public uint A, B, C, D, E, F, G, H;
 
             public static TestPoint Of(uint v){
-                return new TestPoint{ A = v, B = v + 1, C = v + 2, D = v + 3, E = v + 4, F = v + 5, G = v + 6 };
+                return new TestPoint{ A = v, B = v + 1, C = v + 2, D = v + 3, E = v + 4, F = v + 5, G = v + 6, H = v + 7 };
             }
         }
 
@@ -31,7 +31,7 @@ namespace Engine.Tests.EditMode{
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
                 "Assets/Engine/Shaders/Urp/ComputeShaders/CopyPoints.compute");
             Assert.IsNotNull(shader, "CopyPoints.compute not found");
-            Assert.AreEqual(28, Marshal.SizeOf<TestPoint>());
+            Assert.AreEqual(32, Marshal.SizeOf<TestPoint>());
 
             // (target page, point count) per source page. Solid spans more than one thread group and has an
             // empty page and a count above the page size (clamped); foliage has no pages at all.
@@ -66,7 +66,7 @@ namespace Engine.Tests.EditMode{
                     inputs[layer].SetData(sources[layer]);
 
                     TestPoint[] blank = new TestPoint[TargetPages * PointsPerPage];
-                    for (int i = 0; i < blank.Length; i++) blank[i] = TestPoint.Of(Untouched - 6);
+                    for (int i = 0; i < blank.Length; i++) blank[i] = TestPoint.Of(Untouched - 7);
                     outputs[layer] = new GraphicsBuffer(GraphicsBuffer.Target.Structured, blank.Length, stride);
                     outputs[layer].SetData(blank);
 
@@ -85,7 +85,7 @@ namespace Engine.Tests.EditMode{
 
                 for (int layer = 0; layer < 3; layer++){
                     TestPoint[] expected = new TestPoint[TargetPages * PointsPerPage];
-                    for (int i = 0; i < expected.Length; i++) expected[i] = TestPoint.Of(Untouched - 6);
+                    for (int i = 0; i < expected.Length; i++) expected[i] = TestPoint.Of(Untouched - 7);
                     for (int page = 0; page < layers[layer].Length; page++){
                         uint2 entry = layers[layer][page];
                         int copy = math.min((int)entry.y, PointsPerPage);
