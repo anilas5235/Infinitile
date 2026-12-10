@@ -60,15 +60,16 @@ namespace Engine.Tests.EditMode{
             Object.DestroyImmediate(_host);
         }
 
-        [TestCase(0, 2953, 0, 0, 1102910112564121940UL)] // cave pockets on the world bottom
+        // All partitions re-recorded with the 32-byte point: the hash covers the new ambient occlusion word (same point counts)
+        [TestCase(0, 2953, 0, 0, 10145231753590970108UL)] // cave pockets on the world bottom
         // Partition 3 re-recorded 2026-11-25: DEC-203 removed seven of the first 63 base voxels, so others fill the set
         // Partition 3 re-recorded 2026-12-06: its plants carry the random offset now (same point counts)
         // Partition 3 re-recorded 2026-12-09: faces under its water carry the caustics flag (same point counts)
         // Partition 3 re-recorded 2026-12-10: snow layer occlusion (no AO from layers and slabs, culling by floor
         // height hides 3 solid faces, inset tops lit from their own cell)
-        [TestCase(3, 12167, 1254, 398, 7578438333739843797UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
-        [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
-        [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511, H1)
+        [TestCase(3, 12167, 1254, 398, 15655972445309627700UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
+        [TestCase(7, 5737, 0, 0, 4516373796656865357UL)] // floating blocks under the 256-high world's top
+        [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 15099773651395018755UL)] // floating blocks under the world top (y 506 … 511, H1)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
             ulong hash){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
