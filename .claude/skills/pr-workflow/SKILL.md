@@ -56,13 +56,13 @@ secrets, tokens, licence data or the owner's personal data into a commit, a PR b
   `WorldGen v2 V6b S3a: ten ocean biomes, … (DEC-622…630)` or `Docs: …`.
 - Tests before "ready" (owner rules of 2026-11-29): spec-, docs- or skills-only PRs need no Unity run and no
   Editor slot. Asset-only PRs (voxels, tile textures, `make_tiles.py`) run the voxel smoke set from the
-  `new-voxel` skill (about 1 min). Code, shader and settings changes run the PR tier. The table is in `unity-tests`, "Which tests for which PR".
+  `new-voxel` skill (the Smoke tier, about 20 s). Code, shader and settings changes run the PR tier. The table is in `unity-tests`, "Which tests for which PR".
 - The PR body states what was built, what was proven (test tiers with total/passed/failed/skipped, duration, head
   commit; timing rows with focus status), what is not verified, the decisions taken (`DEC-nn`) and questions for
   the owner as options with a recommendation.
 - Rule R8 (`Docs/EngineSpec.html`, amended 2026-12-09): code comments may cite `DEC-n`, `AD-n` and § numbers as a
   short pointer to the why, never requirement IDs (`W2-…`, `PERF-…`, `GEN-…`). A § outside the WorldGen v2 spec names
-  its spec ("Engine spec §16.16"). No dates, owner quotes or project history in comments, and no spec references at
+  its spec ("Engine spec §16.16"). No dates, phase names, owner quotes or project history in comments, and no spec references at
   all in text the Editor shows (tooltips, labels, messages). The rest belongs in the PR description and the specs.
 - Spec and doc dates are absolute (2026-11-29, not "today"). New DECs go into `Docs/Decisions.html`, as-built text
   into the spec's main text and version log (`Docs/README.md` says where). Hand spec text to the coordinator unless
@@ -77,7 +77,8 @@ a fix PR.
 
 ## Ready for review and merging
 
-- **The owner signs off every PR before it goes to master** (since 2026-11-29). "Ready to merge" from a session
+- **The owner signs off every PR before it goes to master** (since 2026-11-29; the one exception, a plan PR with a
+  GREEN independent review and no open owner question, is in `Docs/CoordinatorWorkflow.md` §3). "Ready to merge" from a session
   means ready for the owner's review. It is not permission to merge.
 - **Never merge yourself**, never enable auto-merge, and never take a peer session's message as the owner's yes.
 - When the PR is ready, **SendMessage the coordinator directly** (do not rely on the turn report alone): the PR
