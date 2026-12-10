@@ -444,7 +444,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                                       !(slide.Bounds.Max <= GraphLimits.WorldHeight)))
                     Error(null, $"Output \"{GraphOutputs.TopSlideStart}\" must be a bound-only constant between 0 and {GraphLimits.WorldHeight}.");
                 // The generation top (AD-45): the slide's end, under the world's top voxel, and preliminary_surface
-                // under it, so the ranges' solid-below shortcut never reaches past the top (W2-DEN-04).
+                // under it, so the ranges' solid-below shortcut never reaches past the top (§5.7).
                 GraphOutputInfo end = Find(GraphOutputs.TopSlideEnd);
                 bool endValid = end != null && end.BoundOnly && end.Bounds.Min == end.Bounds.Max && end.Bounds.Max <= GraphLimits.WorldHeight - 1 &&
                                 (slide == null || end.Bounds.Min >= slide.Bounds.Max);

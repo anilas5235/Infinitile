@@ -165,10 +165,11 @@ namespace Engine.Scripts.Commands{
             return true;
         }
 
+        /// <summary>The base voxels plus the height variants of layered voxels (std:SnowLayer#2 … #7).</summary>
         private static IEnumerable<(ushort, string)> BaseVoxels(VoxelRegistry registry){
             if (registry == null) yield break;
             foreach (KeyValuePair<ushort, FixedString32Bytes> entry in registry.GetAllEntries())
-                if (entry.Key < registry.BaseCount)
+                if (entry.Key < registry.BaseCount || registry.LayersOf(entry.Key) > 1)
                     yield return (entry.Key, entry.Value.ToString());
         }
     }

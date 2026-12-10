@@ -23,7 +23,7 @@ namespace Engine.Tests.EditMode{
     ///     <c>Temp/tunnel-options/&lt;option&gt;-tunnels.json</c> (cave_density = the tunnels alone) and
     ///     <c>&lt;option&gt;-full.json</c> (all cave terms), runs a window of 16 × 16 chunks around the origin on the
     ///     interpreter and prints per option: the carved share, the passable share (carved voxels in a 2 × 2 × 2 cube of
-    ///     carved air, W2-CAV-04), the pieces of the window and the share in pieces of 1,000+ voxels, the largest piece, and
+    ///     carved air, §10.3), the pieces of the window and the share in pieces of 1,000+ voxels, the largest piece, and
     ///     the graph work of the full graph per chunk (3D noise samples, instruction lanes, interpolated values). Writes
     ///     slices of the tunnels as <c>Temp/tunnel-options/&lt;option&gt;-slices.png</c> and the table as
     ///     <c>report.txt</c>. Prints values and sets no limits.
@@ -122,7 +122,7 @@ namespace Engine.Tests.EditMode{
             config.Seed = DensityFixture.Seed;
             CultureInfo inv = CultureInfo.InvariantCulture;
             StringBuilder s = new();
-            s.AppendLine($"Tunnel options (DEC-143/151), seed {DensityFixture.Seed}, {Side}² columns around the origin, interpreter");
+            s.AppendLine($"Tunnel options, seed {DensityFixture.Seed}, {Side}² columns around the origin, interpreter");
             s.AppendLine("option  carved %  passable %  pieces  in 1000+ %  largest   | full graph per chunk: 3D noise  instr lanes  interp values  time ms");
             try{
                 bool surface = false;

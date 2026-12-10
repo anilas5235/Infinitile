@@ -172,7 +172,24 @@ namespace Engine.Tests.EditMode{
 
         private ushort SnowLayer => (ushort)_ids.ByName("std:SnowLayer");
 
-        private ushort SnowHalf => (ushort)_ids.ByName("std:SnowLayerHalf");
+        /// <summary>The snow layer id with <paramref name="layers" /> layers.</summary>
+        private ushort SnowLayerWith(int layers){
+            return (ushort)_ids.ByName(layers == 1 ? "std:SnowLayer" : "std:SnowLayer#" + layers);
+        }
+
+        /// <summary>The layers of a snow layer id, 1 … 7; 0 for any other voxel.</summary>
+        private int SnowLayersOf(ushort id){
+            string name = Name(id);
+            if (name == "std:SnowLayer") return 1;
+            return name.StartsWith("std:SnowLayer#", StringComparison.Ordinal) && int.TryParse(name.Substring(14), out int n) ? n : 0;
+        }
+
+        private bool IsSnowLayer(ushort id){
+            return SnowLayersOf(id) > 0;
+        }
+
+        /// <summary>The heights of the shipped snow layer: one to seven layers, eight is the Snow block.</summary>
+        private const int SnowLayerCount = 7;
 
         /// <summary>
         ///     The ground under snow (DEC-178, DEC-180, DEC-181, DEC-205): bare rock on steep faces (rise ≥ 4), rock on ledges
@@ -184,13 +201,17 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The snow on the snow ground (see <see cref="SnowGround" />): none on steep faces, a half layer at the foot of a step
-        ///     (DEC-205), else the thin layer, so every snowy step is one clean voxel high.
+        ///     The snow on the snow ground (see <see cref="SnowGround" />), as deep as the column's snow depth: none on
+        ///     steep faces, at most two layers on ledges, two more in the drift at the foot of a step (DEC-205), none more
+        ///     above the tree line, at most four on steps, else the depth; always at least one layer.
         /// </summary>
-        private ushort SnowCover(in Biome.BiomeDef def, int rise, bool foot){
+        private ushort SnowCover(in Biome.BiomeDef def, int y, int treeLine, int rise, bool foot, int depth){
             if (rise >= 4 && def.rockBlock != 0) return 0;
-            if (rise >= 2 && def.rockBlock != 0) return SnowLayer;
-            return foot ? SnowHalf : SnowLayer;
+            int add = 0, max = SnowLayerCount;
+            if (rise >= 2 && def.rockBlock != 0) max = 2;
+            else if (foot) add = 2;
+            else if (y < treeLine && rise >= 1) max = 4;
+            return SnowLayerWith(math.clamp(depth + add, 1, max));
         }
 
         /// <summary>
@@ -242,7 +263,7 @@ namespace Engine.Tests.EditMode{
             }
             if (h + 1 < Height){
                 ushort above = VoxelAt(r, x, h + 1, z);
-                Assert.IsTrue(above != SnowLayer && above != SnowHalf, $"{where}: snow on a glacier (AD-46)");
+                Assert.IsFalse(IsSnowLayer(above), $"{where}: snow on a glacier");
             }
         }
 
@@ -330,7 +351,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void StrataBands_AreRefused(){
-            static bool Refused(SurfaceRuleSet set) => set.Messages.Any(m => m.Severity == LayoutSeverity.Error && m.Text.Contains("DEC-313"));
+            static bool Refused(SurfaceRuleSet set) => set.Messages.Any(m => m.Severity == LayoutSeverity.Error && m.Text.Contains("WorldGenSettings.Strata"));
             Assert.IsTrue(Refused(Parse("{ 'formatVersion': 1, " + Climate + ", 'strata': { 'period': 7, 'thickness': 2 }, 'default': [] }")), "the strata block");
             Assert.IsTrue(Refused(WithDefault("{ 'name': 'a', 'if': 'floor', 'then': { 'bands': { 'palette': [ '@stone' ] } } }")), "the bands action");
             using SurfaceRuleCompileResult r = Compile(WithDefault("{ 'name': 'a', 'if': 'floor', 'then': { 'block': '@strata' } }"));
@@ -429,7 +450,7 @@ namespace Engine.Tests.EditMode{
                                        ", 'default': [{ 'name': 'top', 'if': 'floor', 'then': { 'block': '@top' } }] }");
             using SurfaceRuleCompileResult r = Compile(set);
             Assert.IsTrue(r.Succeeded, r.ErrorText());
-            Assert.IsTrue(r.Messages.Any(m => m.Severity == LayoutSeverity.Warning && m.Kind == "climate" && m.Text.Contains("W2-CLM-05")), Errors(r));
+            Assert.IsTrue(r.Messages.Any(m => m.Severity == LayoutSeverity.Warning && m.Kind == "climate" && m.Text.Contains("can be warmer than snow")), Errors(r));
         }
 
         [Test]
@@ -539,7 +560,7 @@ namespace Engine.Tests.EditMode{
             for (float t = -1.2f; t <= 1.2f; t += 0.0137f){
                 int tree = rules.TreeLine(t, 0f);
                 Assert.GreaterOrEqual(tree, (int)rules.TreeLineFloor);
-                // The floor holds with the wobble too (W2-CLM-04).
+                // The floor holds with the wobble too (§8.5).
                 Assert.GreaterOrEqual(rules.TreeLine(t, -8f), (int)rules.TreeLineFloor, $"T {t}, wobble -8");
                 float free = rules.LapseFrom + (t - rules.TreeTemperature) / rules.Lapse;
                 if (free <= rules.TreeLineFloor + 1f || free >= 360f) continue;
@@ -575,7 +596,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void Snow_CoversDryTopsFromTheSnowLine_OutsideNeverSnowBiomes(){
-            int snow = 0, aboveLine = 0, halves = 0, glaciers = 0, banks = 0;
+            int snow = 0, aboveLine = 0, drifts = 0, deep = 0, glaciers = 0, banks = 0;
             foreach (DensityProbeResult r in _chunks)
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
@@ -597,11 +618,14 @@ namespace Engine.Tests.EditMode{
                         // Rock under a layer on steep slopes, a snow block above the tree line and on steps, else the under block
                         // with a snow layer on top (DEC-178, DEC-180).
                         bool foot = StepFoot(r, x, z);
-                        ushort ground = SnowGround(def, h, r.TreeLine[c], r.Rise[c], foot), cover = SnowCover(def, r.Rise[c], foot);
+                        ushort ground = SnowGround(def, h, r.TreeLine[c], r.Rise[c], foot);
+                        ushort cover = SnowCover(def, h, r.TreeLine[c], r.Rise[c], foot, r.SnowDepth[c]);
                         Assert.IsTrue(Writes(def, ground, top), $"{where}, rise {r.Rise[c]}, foot {foot}: {Name(top)} instead of {Name(ground)}");
-                        if (cover != 0) Assert.AreEqual(cover, above, $"{where}, rise {r.Rise[c]}, foot {foot}: {Name(above)} instead of {Name(cover)}");
-                        else Assert.IsTrue(above != SnowLayer && above != SnowHalf, $"{where}, rise {r.Rise[c]}: snow on a steep face");
-                        if (cover == SnowHalf) halves++;
+                        if (cover != 0)
+                            Assert.AreEqual(cover, above, $"{where}, rise {r.Rise[c]}, foot {foot}, depth {r.SnowDepth[c]}: {Name(above)} instead of {Name(cover)}");
+                        else Assert.IsFalse(IsSnowLayer(above), $"{where}, rise {r.Rise[c]}: snow on a steep face");
+                        if (cover != 0 && foot && !(r.Rise[c] >= 2 && def.rockBlock != 0)) drifts++;
+                        if (SnowLayersOf(cover) >= 4) deep++;
 
                         snow++;
                     }
@@ -609,14 +633,15 @@ namespace Engine.Tests.EditMode{
                         banks++;
                     else{
                         if (!IsOwnBlock(def, block)) Assert.AreNotEqual(block, top, $"{where}: snow below the snow line or in a never-snow biome");
-                        Assert.IsTrue(above != SnowLayer && above != SnowHalf, $"{where}: a snow layer below the snow line or in a never-snow biome");
+                        Assert.IsFalse(IsSnowLayer(above), $"{where}: a snow layer below the snow line or in a never-snow biome");
                     }
                 }
 
-            TestContext.WriteLine($"{snow} snow tops ({halves} step feet under a half layer), {aboveLine} dry tops above the snow line, {glaciers} glacier tops, {banks} frozen banks below it");
+            TestContext.WriteLine($"{snow} snow tops ({drifts} step feet with a drift, {deep} with four layers or more), {aboveLine} dry tops above the snow line, {glaciers} glacier tops, {banks} frozen banks below it");
             Assert.Greater(snow, 0, "no snow in the sample chunks");
-            Assert.Greater(glaciers, 0, "no glacier in the sample chunks (DEC-215)");
-            Assert.Greater(halves, 0, "no step foot took the half snow layer (DEC-205)");
+            Assert.Greater(glaciers, 0, "no glacier in the sample chunks");
+            Assert.Greater(drifts, 0, "no step foot took a drift");
+            Assert.Greater(deep, 0, "no snow four layers deep or more in the sample chunks");
             Assert.IsTrue(Kind("snow").Any(r => Enumerable.Range(0, Size * Size).Any(c => r.Heightmap[c] >= r.SnowLine[c])), "no snow chunk reaches its snow line");
         }
 
@@ -645,7 +670,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void Ice_FormsOnlyAtTheWaterLayer_OverOpenColdWater_OrAsGlaciers(){
-            int ice = 0, half = 0, full = 0;
+            int ice = 0, thin = 0, thick = 0;
             ushort iceId = _config.WorldGen.IceVoxel;
             Assert.AreNotEqual(0, iceId);
             foreach (DensityProbeResult r in _chunks)
@@ -664,16 +689,18 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual(expected, found, $"chunk {r.Origin} column ({x}, {z}) {_names[r.Surface[c]]}, top {h}, T {r.ColumnTemperature[c]}");
                     if (!found) continue;
                     ice++;
-                    // H2: the snow on the sea ice, half a layer and then a full one the colder the column (ColumnClimate's level).
+                    // H2: the snow on the sea ice, the thicker the colder the column (ColumnClimate's layers), at most iceSnowMaxLayers.
                     ushort snow = VoxelAt(r, x, WetY + 1, z);
-                    ushort want = r.IceCold[c] switch{ 3 => SnowLayer, 2 => SnowHalf, _ => (ushort)0 };
-                    Assert.AreEqual(want, snow, $"chunk {r.Origin} column ({x}, {z}): snow on the ice, level {r.IceCold[c] - 1}");
-                    if (snow == SnowHalf) half++;
-                    if (snow == SnowLayer) full++;
+                    int layers = r.IceCold[c] - 1;
+                    ushort want = layers > 0 ? SnowLayerWith(math.min(layers, Rules.IceSnowCover.CoverMax)) : (ushort)0;
+                    Assert.AreEqual(want, snow, $"chunk {r.Origin} column ({x}, {z}): snow on the ice, {layers} layers");
+                    if (SnowLayersOf(snow) == 1) thin++;
+                    if (SnowLayersOf(snow) > 1) thick++;
                 }
 
-            TestContext.WriteLine($"{ice} ice voxels, {half} with half a snow layer, {full} with a full one");
-            Assert.Greater(half + full, 0, "no snow on the sea ice in the sample chunks");
+            TestContext.WriteLine($"{ice} ice voxels, {thin} with one snow layer, {thick} with more");
+            Assert.Greater(thin + thick, 0, "no snow on the sea ice in the sample chunks");
+            Assert.Greater(Rules.IceSnowCover.CoverMax, 1, "the sea ice snow takes more than one layer");
             Kind("ice");
             Assert.Greater(ice, 0, "no ice in the sample chunks");
         }
@@ -706,7 +733,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{snowy} of {banks} banks beside river ice carry a snow layer");
             Assert.Greater(banks, 0, "no bank beside river ice in the frozen-river chunks");
-            Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow (DEC-229)");
+            Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow");
         }
 
         /// <summary>
@@ -786,7 +813,7 @@ namespace Engine.Tests.EditMode{
                     columns++;
                     ushort block = SnowBlock(def);
                     if (!IsOwnBlock(def, block)) Assert.AreNotEqual(block, VoxelAt(r, x, h, z), $"snow in {_names[r.Surface[c]]} at chunk {r.Origin} ({x}, {z})");
-                    if (h + 1 < Height) Assert.IsTrue(VoxelAt(r, x, h + 1, z) != SnowLayer && VoxelAt(r, x, h + 1, z) != SnowHalf, $"a snow layer in {_names[r.Surface[c]]} at chunk {r.Origin} ({x}, {z})");
+                    if (h + 1 < Height) Assert.IsFalse(IsSnowLayer(VoxelAt(r, x, h + 1, z)), $"a snow layer in {_names[r.Surface[c]]} at chunk {r.Origin} ({x}, {z})");
                     Assert.AreNotEqual(iceId, VoxelAt(r, x, WetY, z), $"ice in {_names[r.Surface[c]]} at chunk {r.Origin} ({x}, {z})");
                 }
 
@@ -897,7 +924,7 @@ namespace Engine.Tests.EditMode{
                         rule = "snow";
                         bool foot = StepFoot(r, x, z);
                         expected = SnowGround(def, h, r.TreeLine[c], r.Rise[c], foot);
-                        ushort cover = SnowCover(def, r.Rise[c], foot);
+                        ushort cover = SnowCover(def, h, r.TreeLine[c], r.Rise[c], foot, r.SnowDepth[c]);
                         if (cover != 0) Assert.AreEqual(cover, VoxelAt(r, x, h + 1, z), $"{where}: no {Name(cover)} over the snow ground");
                     }
                     // A frozen river's bank (DEC-229): the under block with a snow layer, last in global-before.

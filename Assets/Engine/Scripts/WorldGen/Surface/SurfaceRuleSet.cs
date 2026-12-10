@@ -239,13 +239,16 @@ namespace Engine.Scripts.WorldGen.Surface{
 
     /// <summary>
     ///     A block: a biome slot ("@top", …) or a voxel's full name ("std:Stone"). <see cref="Cover" /> (optional) goes
-    ///     on the air voxel above a run's top, e.g. a snow layer on the ground (DEC-178).
+    ///     on the air voxel above a run's top, e.g. a snow layer on the ground (DEC-178). A layered cover (a snow layer)
+    ///     takes the column's snow depth plus <see cref="CoverAdd" /> layers, at most <see cref="CoverMax" /> (0: no
+    ///     limit).
     /// </summary>
     public sealed class BlockAction : RuleAction{
         public string Block, Cover;
+        public int CoverAdd, CoverMax;
 
         public override RuleAction Clone(){
-            return new BlockAction{ Block = Block, Cover = Cover };
+            return new BlockAction{ Block = Block, Cover = Cover, CoverAdd = CoverAdd, CoverMax = CoverMax };
         }
     }
 
@@ -286,13 +289,20 @@ namespace Engine.Scripts.WorldGen.Surface{
         public string IceWobble;
 
         /// <summary>
-        ///     Snow on the sea ice (§8.2): a half snow layer (the "snow_half" block) lies on ice where the column is
-        ///     colder than <see cref="IceTemperature" /> by at least this margin (with the ice and the snow wobble), a
-        ///     full layer ("snow_layer") from <see cref="IceSnowFull" /> on. NaN (the default): no snow on the ice.
+        ///     The snow depth: a snow layer cover gets one more layer every this much the column is colder than
+        ///     the snow limit (with the wobble). 0: always one layer.
         /// </summary>
-        public float IceSnowHalf = float.NaN;
+        public float SnowLayerStep;
 
-        public float IceSnowFull = float.NaN;
+        /// <summary>
+        ///     Snow on the sea ice (§8.2): the "snow_layer" block lies on ice where the column is colder than
+        ///     <see cref="IceTemperature" /> by at least this margin (with the ice and the snow wobble), one more layer
+        ///     every <see cref="SnowLayerStep" /> colder, at most <see cref="IceSnowMaxLayers" />. NaN (the default): no
+        ///     snow on the ice.
+        /// </summary>
+        public float IceSnow = float.NaN;
+
+        public int IceSnowMaxLayers;
 
         /// <summary>
         ///     Frozen rivers (§8.3, DEC-207): water where the graph's <c>river</c> output, at the column or at a wet probe
@@ -383,7 +393,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                         break;
                     case "strata":
                         // DEC-313: the period-7 bands left the surface rules; the rock layers are P6b's strata rules (§10.10).
-                        set.Error(source, file, null, "\"strata\" is no longer a surface-rule key: the rock layers are WorldGenSettings.Strata (§10.10, DEC-313).", "file");
+                        set.Error(source, file, null, "\"strata\" is no longer a surface-rule key: the rock layers are WorldGenSettings.Strata.", "file");
                         break;
                     case "blocks":
                         if (root[key] is Dictionary<string, object> blocks)
@@ -602,8 +612,9 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "snowWobble": Climate.SnowWobble = Text(p, source, file); break;
                     case "iceTemperature": Climate.IceTemperature = Number(p, source, file); break;
                     case "iceWobble": Climate.IceWobble = Text(p, source, file); break;
-                    case "iceSnowHalf": Climate.IceSnowHalf = Number(p, source, file); break;
-                    case "iceSnowFull": Climate.IceSnowFull = Number(p, source, file); break;
+                    case "snowLayerStep": Climate.SnowLayerStep = Number(p, source, file); break;
+                    case "iceSnow": Climate.IceSnow = Number(p, source, file); break;
+                    case "iceSnowMaxLayers": Climate.IceSnowMaxLayers = (int)Number(p, source, file); break;
                     case "riverIceTemperature": Climate.RiverIceTemperature = Number(p, source, file); break;
                     case "riverIceMin": Climate.RiverIceMin = Number(p, source, file); break;
                     case "treeLineBelowSnow": Climate.TreeLineBelowSnow = Number(p, source, file); break;
@@ -687,11 +698,31 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
 
         private RuleAction ReadAction(object value, string source, string file, string biome, string rule){
-            // A block may carry a cover: {"block": …, "cover": …}.
-            if (value is Dictionary<string, object>{ Count: 2 } bc && bc.TryGetValue("block", out object bb) && bc.TryGetValue("cover", out object cv)){
-                if (bb is string blockName && cv is string coverName) return new BlockAction{ Block = blockName, Cover = coverName };
-                Error(source, file, biome, $"Rule \"{rule}\": \"block\" and \"cover\" are block names.", "file");
-                return null;
+            // A block may carry a cover: {"block": …, "cover": …}, a layered one with "cover_add" and "cover_max".
+            if (value is Dictionary<string, object>{ Count: >= 2 } bc && bc.TryGetValue("block", out object bb) && bc.TryGetValue("cover", out object cv)){
+                if (bb is not string blockName || cv is not string coverName){
+                    Error(source, file, biome, $"Rule \"{rule}\": \"block\" and \"cover\" are block names.", "file");
+                    return null;
+                }
+
+                BlockAction action = new(){ Block = blockName, Cover = coverName };
+                foreach (KeyValuePair<string, object> p in bc){
+                    if (p.Key is "block" or "cover") continue;
+                    if (p.Key is not ("cover_add" or "cover_max") || p.Value is not double d || d != Math.Floor(d)){
+                        Error(source, file, biome, $"Rule \"{rule}\": next to \"block\" and \"cover\" only the whole numbers \"cover_add\" and \"cover_max\" may stand, not \"{p.Key}\".", "file");
+                        return null;
+                    }
+
+                    if (p.Key == "cover_add") action.CoverAdd = (int)d;
+                    else action.CoverMax = (int)d;
+                }
+
+                if (action.CoverMax < 0 || action.CoverAdd is < -7 or > 7){
+                    Error(source, file, biome, $"Rule \"{rule}\": \"cover_add\" lies in -7 … 7 and \"cover_max\" is at least 0.", "file");
+                    return null;
+                }
+
+                return action;
             }
 
             if (value is not Dictionary<string, object>{ Count: 1 } o){
@@ -718,8 +749,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                         }
 
                         break;
-                    case "bands":
-                        Error(source, file, biome, $"Rule \"{rule}\": \"bands\" left the surface rules; the rock layers are WorldGenSettings.Strata (§10.10, DEC-313).", "file");
+                    case "bands": // DEC-313
+                        Error(source, file, biome, $"Rule \"{rule}\": \"bands\" left the surface rules; the rock layers are WorldGenSettings.Strata.", "file");
                         return null;
                 }
 

@@ -15,8 +15,8 @@ namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The biome passes of WorldGen v2 (§6, §12, phase V3) on the benchmark fixture's graph and the shipped starting
     ///     layout: the padded hard biomes against brute force over the climate P2 read, uniform cells included
-    ///     (W2-BIO-03), the wet flags against the terrain at y 123 and the dry-column rule (W2-BIO-04), equal biomes in
-    ///     a chunk and in its neighbour's padding (W2-BIO-06), the stored biome ids, and the blend (the port of
+    ///     (§6.3), the wet flags against the terrain at y 123 and the dry-column rule (§6.5), equal biomes in
+    ///     a chunk and in its neighbour's padding (§6.8), the stored biome ids, and the blend (the port of
     ///     BlendingTests: DistanceBlend against the kernel sum over the padded map, and None).
     /// </summary>
     public class BiomePassesTests{

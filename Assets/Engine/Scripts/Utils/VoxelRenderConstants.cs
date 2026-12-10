@@ -99,6 +99,9 @@ namespace Engine.Scripts.Utils{
         /// <summary>A quad's no-ambient-occlusion bit (<see cref="QuadFlags.NoAo" />).</summary>
         internal const int QuadFlagNoAo = (int)QuadFlags.NoAo;
 
+        /// <summary>A quad's inset bit (<see cref="QuadFlags.Inset" />).</summary>
+        internal const int QuadFlagInset = (int)QuadFlags.Inset;
+
         #endregion
 
         public static readonly int TexturesNameID = Shader.PropertyToID("_Textures");

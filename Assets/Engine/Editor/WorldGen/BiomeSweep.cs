@@ -34,7 +34,7 @@ namespace Engine.Editor.WorldGen{
     /// <summary>
     ///     The sweep of §6.7 (DEC-136): candidate layouts, wavelength sets and C curves, each changed one factor at a
     ///     time from the shipped graph and layout, run through the world report on the five fixed seeds. It prints the
-    ///     table the owner picks from; nothing is picked automatically (W2-TOOL-04).
+    ///     table the owner picks from; nothing is picked automatically (§13.3).
     /// </summary>
     public static class BiomeSweep{
         /// <summary>The T/F band edges of the starting layout (§6.4).</summary>

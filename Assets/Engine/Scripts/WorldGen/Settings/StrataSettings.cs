@@ -25,7 +25,8 @@ namespace Engine.Scripts.WorldGen.Settings{
     /// </summary>
     [Serializable]
     public class StrataSettings{
-        [Tooltip("Stride of the datum's control grid in blocks (AD-80): a multiple of 4, 16…256. Larger is smoother.")]
+        // AD-80
+        [Tooltip("Stride of the datum's control grid in blocks: a multiple of 4, 16…256. Larger is smoother.")]
         public int DatumStride = 64;
 
         [Tooltip("World y of strata_datum_source 0: the constant that preliminary_surface adds to terrain_offset (127, the sea).")]
@@ -42,17 +43,19 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Biomes whose blend weight adds the fold term (Mountain).")]
         public List<Biome> FoldBiomes = new();
 
-        [Tooltip("Biomes without the 2-voxel rock skin on gentle bare rock, where the strata are meant to show (Badlands, DEC-342).")]
+        // DEC-342
+        [Tooltip("Biomes without the 2-voxel rock skin on gentle bare rock, where the strata are meant to show (Badlands).")]
         public List<Biome> NoSkinBiomes = new();
 
-        [Tooltip("Voxels kept on gentle bare rock (the biome rock skin) over the strata (DEC-342).")]
+        [Tooltip("Voxels kept on gentle bare rock (the biome rock skin) over the strata.")]
         [Min(0)]
         public int SkinDepth = 2;
 
-        [Tooltip("Biomes whose surface stays free of ores, large veins and geodes (Badlands, DEC-367).")]
+        // DEC-367
+        [Tooltip("Biomes whose surface stays free of ores, large veins and geodes (Badlands).")]
         public List<Biome> OreFreeBiomes = new();
 
-        [Tooltip("Blocks under the lowest surface of a column and its eight neighbours that stay free of ores, large veins and geodes in the ore-free biomes (DEC-367).")]
+        [Tooltip("Blocks under the lowest surface of a column and its eight neighbours that stay free of ores, large veins and geodes in the ore-free biomes.")]
         [Min(0)]
         public int OreFreeDepth = 6;
 
@@ -218,7 +221,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Min(0f)]
         public float DatumBend;
 
-        [Tooltip("Voxels the body and its halo may replace; empty: the rock and the deep-rock hosts (it cuts the deep slate, AD-88).")]
+        // AD-88
+        [Tooltip("Voxels the body and its halo may replace; empty: the rock and the deep-rock hosts (it cuts the deep slate).")]
         public List<VoxelAsset> Hosts = new();
 
         [Tooltip("Hash salt of the body's noises: distinct per body.")]
@@ -415,8 +419,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                     for (int c = 0; c < r.Conditions.Count; c++){
                         FeatureCondition cond = r.Conditions[c];
                         if (cond == null || string.IsNullOrEmpty(cond.Output)) yield return $"{at}.Conditions[{c}].Output is empty";
-                        else if (FeatureRules.IsFeatureOutput(cond.Output))
-                            yield return $"{at}.Conditions[{c}].Output \"{cond.Output}\" is a feature output (AD-68)";
+                        else if (FeatureRules.IsFeatureOutput(cond.Output)) // AD-68
+                            yield return $"{at}.Conditions[{c}].Output \"{cond.Output}\" is a feature output";
                         else if (!(cond.Min <= cond.Max)) yield return $"{at}.Conditions[{c}] must have Min ≤ Max";
                     }
                 }
@@ -436,7 +440,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             foreach (VoxelAsset h in hosts){
                 if (!h) continue;
                 if (surfaceTops != null && surfaceTops.Contains(h))
-                    yield return $"{at}.Hosts holds {h.name}, a surface-top voxel: strata never replace soil, sand, snow or ice (AD-86)";
+                    yield return $"{at}.Hosts holds {h.name}, a surface-top voxel: strata never replace soil, sand, snow or ice";
                 if (Unfit(h, bedrock)) yield return $"{at}.Hosts holds {h.name}, a liquid or the bedrock";
             }
         }
@@ -512,8 +516,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                     for (int c = 0; c < r.Conditions.Count; c++){
                         FeatureCondition cond = r.Conditions[c];
                         if (cond == null || string.IsNullOrEmpty(cond.Output)) yield return $"{at}.Conditions[{c}].Output is empty";
-                        else if (FeatureRules.IsFeatureOutput(cond.Output))
-                            yield return $"{at}.Conditions[{c}].Output \"{cond.Output}\" is a feature output (AD-68)";
+                        else if (FeatureRules.IsFeatureOutput(cond.Output)) // AD-68
+                            yield return $"{at}.Conditions[{c}].Output \"{cond.Output}\" is a feature output";
                         else if (!(cond.Min <= cond.Max)) yield return $"{at}.Conditions[{c}] must have Min ≤ Max";
                     }
 
