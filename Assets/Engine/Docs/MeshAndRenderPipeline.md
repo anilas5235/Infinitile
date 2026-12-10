@@ -1478,7 +1478,7 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
 - **The window's edge** is soft (`underwaterWindowEdge`, 0.12 in cosine) and bent by the surface's wave pattern
   (`underwaterWindowRipple`, 0.08): the pattern's brightness around its mean moves the cosine the mirror is judged
   at, so the edge breaks up in texel steps and moves with the waves.
-- **The window fades with depth** into a glow (`liquid_glow_color`: the fog colour drawn a third of the way to the
+- **The window fades with depth** into a glow (`liquid_glow_color`: the fog colour drawn 15 % of the way to the
   sky's light, times `underwaterWindowGlow` 1.6, so it can get brighter where the fog's blue is already full), fully
   at `underwaterWindowFadeDepth` (24 blocks), with a smoothstep. Its edge softens to at least 0.12 on the way.
 - **Clouds under water** (`VoxelClouds.shader`, `liquid_window_clear`): their alpha is multiplied by how clearly the
@@ -1490,19 +1490,22 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   light −1 per 3 water blocks, #144). Water's `sceneTint` 0.8 → 0.5 (the constant part) and `fogDensity`
   0.02 → 0.025.
 - **Water colour.** The fog colour was the most saturated blue there is (0.02, 0.30, 1.0), so the mirror read as a
-  neon plate. It is now (0.04, 0.42, 0.85) in Water.asset and `Biome.DefaultWaterFogColor`, and every biome's
-  `WaterFogColor` but the Swamp's moved the same way (red +0.02, green +0.12, blue ×0.85), keeping their differences.
+  neon plate. It is now (0.03, 0.30, 0.80) in Water.asset and `Biome.DefaultWaterFogColor`, and every biome's
+  `WaterFogColor` but the Swamp's moved the same way (red +0.01, blue ×0.8), keeping their differences. A greener
+  (0.04, 0.42, 0.85) was tried first and read too white.
 - **Light shafts** (`light_shafts`).
-  - **Shape:** narrow stripes around the direction the sunlight comes from under water (the sun's, bent by the
-    surface): the angle of the view direction around that axis drives two drifting circular value noises (40 and 92
-    cells), multiplied and cut at 0.25–0.6. They fan out from where the light comes from, like the classic god rays.
-  - **No stripes** where they all meet, nor straight away from the light.
-  - **Distance:** infinitely far like the sky, so one noise pair per pixel, no loop.
-  - **Brightness:** scaled by the water in front (1 − e^(−d / 24), at most 48 blocks), by the fog's depth darkening
-    and by the sky light at the camera, so they are gone in caves and at night. Tinted with the fog hue.
-  - **Strength:** `underwaterShafts`, 0.5 (owner's pick, after shots at 0, 1 and 2).
-  - **Earlier attempt:** an 8-step march through drifting lit cells. It read as glass slabs, then as faint blobs, and
-    was dropped.
+  - **Shape:** soft columns of light along the direction the sunlight takes under water (the sun's, bent by the
+    surface), fixed in the world: two drifting 2D value noises in the plane across the light (about 2 blocks per
+    column), multiplied and cut at 0.15–0.55. Seen in perspective they converge towards the light.
+  - **Sampling:** the view ray is sampled at 6 distances from 2 to 40 blocks (geometric spacing). Each sample is
+    weighted by the fog in front of it and darkened with its own depth below the surface; samples behind the
+    nearest face are hidden. So the columns pass by with parallax when the camera moves.
+  - **Brightness:** scaled by the sky light at the camera, so they are gone in caves and at night. Tinted with the
+    fog hue.
+  - **Strength:** `underwaterShafts`, 0.3.
+  - **Earlier attempts:** an 8-step march through drifting lit cells read as glass slabs, then as faint blobs. The
+    second build drew streaks around the light at infinite distance, like the sky; they stood still on the screen
+    while swimming, which the owner found wrong, and were replaced by the columns.
 - **Vignette and wobble** (`underwaterVignette` 0.25, `underwaterWobble` 0.0006 uv). The fog pass samples the
   colour and the depth at a gently swaying uv and darkens the corners. The sway is weighted by the distance at the
   unshifted uv (none under 4 blocks, full from 16, full for the sky), so near blocks and the block at the crosshair
@@ -1531,13 +1534,15 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   seemed too strong. After an independent review (`underwater-feel/review-2026-12-10.md` in the coordinator's notes)
   and shots of four edges, the owner picked: edge C (soft 0.12, wave bend 0.08, mirror 1.0), the less neon water
   colour with the mirror as dark as the deep water, the glow toward the sky's light with the fade at 24, red absorbed
-  at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance.
+  at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance. After the confirm shots the owner found the
+  shafts wrong in motion (fixed to the screen) and too strong, and the water too white: shafts as world columns at
+  0.3, water colour K (0.03, 0.30, 0.80) and the glow only 15 % towards the sky's light.
 - **Cost.** No new pass and no per-frame allocation:
   - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
   - the clouds take one more multiply;
   - the colour shift, vignette and wobble are a few ops in the existing full-screen fog pass, which runs only under
     water;
-  - the shafts are two 1D noises per pixel in the same pass;
+  - the shafts are 6 samples of two 2D value noises per pixel in the same pass;
   - the distance-weighted wobble reads one more depth sample.
   `UnderwaterCostReport` (PlayMode, Report tier, explicit) measures the look against the plain one
   (`VoxelPostProcessHandler.PlainLook`) in 12 interleaved rounds, four 1920 × 1080 views per frame.

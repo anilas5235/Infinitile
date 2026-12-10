@@ -392,11 +392,11 @@ float3 liquid_mirror_color()
     return _VoxelLiquidFogColor.rgb * liquid_fog_light() * _VoxelLiquidView.w;
 }
 
-// The window seen from deep down: the light coming through it, a glow brighter than the mirror. It is drawn a third
-// of the way to the sky's light, so it can get brighter even where the fog colour's blue is already full.
+// The window seen from deep down: the light coming through it, a glow brighter than the mirror. It is drawn 15 % of
+// the way to the sky's light, so it can get brighter where the fog colour's blue is already full, but stays blue.
 float3 liquid_glow_color()
 {
-    return lerp(_VoxelLiquidFogColor.rgb * liquid_fog_light(), _VoxelSkyBrightness * _VoxelSkyTint.rgb, 0.35f) *
+    return lerp(_VoxelLiquidFogColor.rgb * liquid_fog_light(), _VoxelSkyBrightness * _VoxelSkyTint.rgb, 0.15f) *
         _VoxelLiquidWindow.y;
 }
 

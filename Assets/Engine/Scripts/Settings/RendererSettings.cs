@@ -142,7 +142,7 @@ namespace Engine.Scripts.Settings{
         /// <summary>Depth in blocks at which the window has faded fully into its glow (it starts fading at once).</summary>
         [Range(1f, 64f)] public float underwaterWindowFadeDepth = 24f;
 
-        /// <summary>Brightness of the window's glow (the fog colour drawn a third of the way to the sky's light).</summary>
+        /// <summary>Brightness of the window's glow (the fog colour drawn 15 % of the way to the sky's light).</summary>
         [Range(0f, 3f)] public float underwaterWindowGlow = 1.6f;
 
         /// <summary>Half-width of the window's edge in cosine near the surface (0.02 = a hard ring).</summary>
@@ -152,7 +152,7 @@ namespace Engine.Scripts.Settings{
         [Range(0f, 0.3f)] public float underwaterWindowRipple = 0.08f;
 
         /// <summary>Strength of the light shafts from the surface (0 = off, the fog pass skips them).</summary>
-        [Range(0f, 3f)] public float underwaterShafts = 0.5f;
+        [Range(0f, 3f)] public float underwaterShafts = 0.3f;
 
         /// <summary>Darkening of the screen's corners under water (0 = off).</summary>
         [Range(0f, 1f)] public float underwaterVignette = 0.25f;

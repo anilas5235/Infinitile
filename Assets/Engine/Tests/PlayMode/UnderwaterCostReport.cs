@@ -125,7 +125,7 @@ namespace Engine.Tests.PlayMode{
         /// <summary>The fog of Water.asset (Ocean fog colour) as the handler sets it for a camera at <paramref name="position" />.</summary>
         private static void SetWaterFog(Vector3 position){
             UnderwaterFogFeature.Enabled = true;
-            UnderwaterFogFeature.FogColor = new Color(0.04f, 0.39f, 0.82f, 1f);
+            UnderwaterFogFeature.FogColor = new Color(0.03f, 0.27f, 0.78f, 1f);
             UnderwaterFogFeature.FogDensity = 0.025f;
             UnderwaterFogFeature.DepthDarkening = 0.03f;
             UnderwaterFogFeature.SceneTint = 0.5f;
