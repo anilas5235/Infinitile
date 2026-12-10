@@ -43,6 +43,7 @@
             float2 uv : TEXCOORD0; // xy = tile UV
             uint4 packed : TEXCOORD1; // PointData.packed, layout in VoxelCommon.hlsl
             uint ao : TEXCOORD7; // PointData.ao
+            float2 faceUv : TEXCOORD8; // corner AO and light blend (VoxelVertexData.faceUv)
             float3 positionWS : TEXCOORD2; // horizon fog
             float shade : TEXCOORD3; // face shade
             float3 tint : TEXCOORD4; // biome tint factor, 1 = none (texture_tint)
@@ -58,6 +59,7 @@
             Varyings o;
             o.positionCS = TransformObjectToHClip(v.positionOS);
             o.uv = v.uv;
+            o.faceUv = v.faceUv;
             o.packed = v.packed;
             o.ao = v.ao;
             o.positionWS = TransformObjectToWorld(v.positionOS);
@@ -130,11 +132,11 @@
                 albedo.rgb = apply_texture_tint(albedo.rgb, IN.tint, IN.tintMask, uv);
 
                 // --- Ambient occlusion ---
-                float4 ao_color = calc_ao_color(_AOColor, albedo, _AOCurve, extra.ao, _AOIntensity, _AOPower, uv);
+                float4 ao_color = calc_ao_color(_AOColor, albedo, _AOCurve, extra.ao, _AOIntensity, _AOPower, IN.faceUv);
 
                 // --- Light ---
                 const float caustics = caustics_amount(IN.positionWS, IN.caustics.xyz, IN.caustics.w);
-                float3 light = calc_voxel_light(IN.packed, uv, IN.shade, caustics);
+                float3 light = calc_voxel_light(IN.packed, IN.faceUv, IN.shade, caustics);
 
                 // --- Final colour ---
                 return half4(apply_horizon_fog(ao_color.rgb * light, IN.positionWS), 1);
