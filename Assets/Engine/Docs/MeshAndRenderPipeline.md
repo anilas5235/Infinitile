@@ -1502,3 +1502,38 @@ heights of 2/16 each.
   `PointBuildTests.BuildPoints_FullBlocks_KeepTheClassicOcclusion` (random stone clusters keep their neighbour bits), `VoxelModelTests` (inset flag, floor height,
   stretch), `VoxelVariantTests` (seven heights + Snow, stacking, floor heights), `RenderDataTests` (112 B,
   offsets), `SurfaceRuleTests` (depth, drifts, caps, ice).
+
+# Version 1.19 (Collision at Partial Height, Targeting Every Voxel)
+
+## Description
+
+Snow layers had no collision (the player sank through them), a slab collided as a full block, and the player's ray
+was a physics raycast against the chunk colliders, so voxels without collision (plants, corals, kelp, snow layers)
+could not be broken, placed against or picked. Version 1.19 (DEC-690…693, 2026-12-10) fixes both.
+
+- **Collision height** (DEC-691, `CMeshBuildJob`). The collision mask holds one byte per voxel: the height of its
+  collision box in texels (0 = none, 16 = a full block; a voxel with a floor height below 16, such as a snow layer
+  or a slab, collides up to that height). Along y a voxel gets a top face at its height unless it is a full block under
+  another collision box, and a bottom face unless a full block lies under it. Along x and z it gets a side face where
+  its neighbour is lower, from the neighbour's height up to its own. Greedy merging joins only faces with the same
+  height range, and a side face that covers part of its cell does not merge upward (it would bridge the gap to the
+  cell above). Full blocks mesh exactly as before. SnowLayer has collision now; a turned slab (floor height 0)
+  still collides as a full block.
+- **Step offset 0.55** (DEC-692, the player's CharacterController in `SampleScene`). The player walks up a slab and up
+  to four snow layers without jumping.
+- **Voxel ray** (DEC-690, `VoxelRaycast`, `VoxelRegistry.TargetOf`). Breaking, placing, picking and the looked-at panel
+  walk the grid cells along the camera ray (a DDA, reach 5 m) and test the ray against each voxel's target box: the
+  bounds of every quad the voxel can draw (all quarter turns of a randomly turned shape), shifted like the drawn
+  quads for a randomly offset plant (`VoxelRaycast.PlantOffset` mirrors `column_hash` and `plant_offset`). Air and
+  liquids have no target box, so the ray passes them; an in-liquid variant draws its dry voxel's quads and gets its
+  box. A box the ray starts inside is not hit. The physics colliders are no longer used for targeting.
+- **Placing** (`VoxelPlacement.PlaceCell`). A click on a voxel without collision (grass, a flower, a coral) places into
+  its cell; a layer clicked from above with the same layered voxel stacks in its cell; any other click places in
+  front of the hit face. The check that keeps a block out of the player tests every collider but the chunks'.
+- **Selection outline** (DEC-693, `VoxelEditor`, `TargetOutline.shader`). The hit box gets a thin dark frame: a
+  twelve-edge line mesh drawn each frame after the opaque voxels, depth tested and pulled 0.01 towards the camera so
+  the edges show on the box's own faces.
+- **Tests.** `ColliderMesherTests` (a partial voxel up to its height, merges, the step between two heights, a layer
+  on a block, stacked layers, a block beside a layer), `VoxelRaycastTests` (faces, a layer's height, plants and
+  liquids, the start inside a box, the reach, shifted plants), `VoxelVariantTests` (target boxes of the shipped
+  voxels, snow layers collide), `HudTests` (placing through the new ray).
