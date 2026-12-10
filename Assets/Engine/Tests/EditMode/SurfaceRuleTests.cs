@@ -668,6 +668,22 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(columns, 0, "no Forest, Plains or Taiga column in the sample chunks");
         }
 
+        /// <summary>
+        ///     Every height of the snow layer on the sea ice counts as the ice's snow, so a solid template voxel (an iceberg)
+        ///     replaces it; the full snow block, water and ice do not.
+        /// </summary>
+        [Test]
+        public void IceSnowCover_CoversEveryHeightOfTheSnowLayer(){
+            SurfaceAction cover = Rules.IceSnowCover;
+            Assert.AreEqual(SnowLayer, cover.Cover, "the sea ice carries the snow layer");
+            for (int layers = 1; layers <= 7; layers++)
+                Assert.IsTrue(Engine.Scripts.WorldGen.Density.FloraPass.IsLayer(SnowLayerWith(layers), cover), $"{layers} layers");
+            Assert.IsFalse(Engine.Scripts.WorldGen.Density.FloraPass.IsLayer((ushort)_ids.ByName("std:Snow"), cover), "the full snow block");
+            Assert.IsFalse(Engine.Scripts.WorldGen.Density.FloraPass.IsLayer(_config.WorldGen.WaterVoxel, cover), "water");
+            Assert.IsFalse(Engine.Scripts.WorldGen.Density.FloraPass.IsLayer(_config.WorldGen.IceVoxel, cover), "ice");
+            Assert.IsFalse(Engine.Scripts.WorldGen.Density.FloraPass.IsLayer(0, cover), "air");
+        }
+
         [Test]
         public void Ice_FormsOnlyAtTheWaterLayer_OverOpenColdWater_OrAsGlaciers(){
             int ice = 0, thin = 0, thick = 0;

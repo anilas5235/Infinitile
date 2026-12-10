@@ -863,7 +863,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>Whether <paramref name="id" /> is one of the heights of the layered cover of <paramref name="a" />.</summary>
-        private static bool IsLayer(ushort id, in SurfaceAction a){
+        internal static bool IsLayer(ushort id, in SurfaceAction a){
             if (id == 0 || a.Cover == 0) return false;
             if (id == a.Cover) return true;
             return a.CoverLayerCount > 1 && id >= a.CoverTwoLayers && id < a.CoverTwoLayers + a.CoverLayerCount - 1;
