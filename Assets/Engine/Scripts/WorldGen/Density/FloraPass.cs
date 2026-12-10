@@ -518,7 +518,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     Anchor code of a floating template plant: 1 when the floor under the anchor and every contact column lies at
+        ///     Anchor code of a floating template plant: 1 when the floor under the anchor and every column the plant fills lies at
         ///     least two voxels below the plant's lowest voxel, so water stays between them; 0 otherwise.
         /// </summary>
         private static byte FloatFits<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref FloraRing ring, int x, int z, int top,

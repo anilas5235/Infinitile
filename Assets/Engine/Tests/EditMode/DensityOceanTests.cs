@@ -179,6 +179,7 @@ namespace Engine.Tests.EditMode{
                 using DensityProbeResult p = DensityProbe.Run(graph, cfg, chunk * Size);
                 for (int c = 0; c < Size * Size; c++){
                     if (!frozen.TryGetValue(p.Surface[c], out string name) || p.Heightmap[c] >= surface) continue;
+                    if (IsBerg(p.Voxels[c * Height + surface], ids)) continue;
                     bool isIce = p.Voxels[c * Height + surface] == ice;
                     (int open, int iced) = cover[name];
                     cover[name] = (open + 1, iced + (isIce ? 1 : 0));
@@ -188,6 +189,63 @@ namespace Engine.Tests.EditMode{
             }
 
             return cover;
+        }
+
+        /// <summary>Packed or blue ice: only the iceberg templates place them.</summary>
+        private static bool IsBerg(int id, FixtureVoxelIds ids){
+            return id > 0 && (id == ids.ByName("std:PackedIce") || id == ids.ByName("std:BlueIce"));
+        }
+
+        /// <summary>
+        ///     The icebergs of the frozen oceans float: every berg column keeps at least one water voxel between its lowest
+        ///     berg voxel and the floor, no snow layer is left under or inside a berg, and the bergs that stand at the water
+        ///     line replace the snow on the sea ice whatever its height.
+        /// </summary>
+        [Test]
+        public void Icebergs_FloatInTheFrozenOceansAndReplaceTheSnowOnTheIce(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
+            try{
+                int waterLevel = cfg.WaterLevel, columns = 0, overSnow = 0;
+                int maxLayers = math.max(1, (int)cfg.SurfaceRules.IceSnowCover.CoverMax);
+                int[] replaced = new int[8];
+                List<string> failures = new();
+                foreach (int2 chunk in FrozenChunks()){
+                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, chunk * Size);
+                    for (int c = 0; c < Size * Size; c++){
+                        int lowest = -1;
+                        for (int y = math.max(1, waterLevel - 40); y < math.min(Height - 1, waterLevel + 40); y++){
+                            int id = p.Voxels[c * Height + y];
+                            if (!IsBerg(id, ids)) continue;
+                            if (lowest < 0) lowest = y;
+                            string below = ids.Name(p.Voxels[c * Height + y - 1]);
+                            if (below.StartsWith("std:SnowLayer", System.StringComparison.Ordinal))
+                                failures.Add($"chunk {chunk}, column {c}, y {y}: berg on {below}");
+                        }
+
+                        if (lowest < 0) continue;
+                        columns++;
+                        if (lowest - p.Heightmap[c] < 2)
+                            failures.Add($"chunk {chunk}, column {c}: berg bottom {lowest} over floor {p.Heightmap[c]}");
+                        int layers = p.IceCold[c] > 1 ? math.min(p.IceCold[c] - 1, maxLayers) : 0;
+                        if (layers > 0 && IsBerg(p.Voxels[c * Height + waterLevel], ids)){
+                            overSnow++;
+                            replaced[math.min(layers, 7)]++;
+                        }
+                    }
+                }
+
+                TestContext.WriteLine($"{columns} berg columns, {overSnow} at the water line over snowy ice; by snow layers 1…7: " +
+                                      string.Join(", ", replaced.Skip(1)));
+                Assert.IsEmpty(failures, $"{failures.Count} failures:\n" + string.Join("\n", failures.Take(12)));
+                Assert.Greater(columns, 50, "icebergs stand in the frozen oceans of the sample");
+                Assert.Greater(overSnow, 0, "some bergs stand on snowy sea ice at the water line");
+            }
+            finally{
+                cfg.Dispose();
+            }
         }
 
         private static WorldGenConfig ShippedConfig(CompiledNoiseGraph graph, out FixtureVoxelIds ids){

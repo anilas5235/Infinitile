@@ -406,6 +406,13 @@ namespace Engine.Scripts.WorldGen.Flora{
             return PlantTemplateConfig.Create(_sets, _templates, _voxels, _noise, _columns, _paletteIds, allocator);
         }
 
+        /// <summary>Whether column (x, z) of <paramref name="t" /> holds a voxel in any layer.</summary>
+        private static bool AnyCell(PlantTemplate t, int x, int z){
+            for (int y = 0; y < t.SizeY; y++)
+                if (t.CellAt(x, y, z) != 0) return true;
+            return false;
+        }
+
         private TemplateDef AddTemplate(PlantTemplate t, PlantTemplateSet set, IReadOnlyList<(string from, string to)> swaps, ref int reach){
             TemplateDef d = new(){ VoxelStart = _voxels.Count, NoiseStart = _noise.Count, BandFrom = 0, BandTo = -1, Top = 0 };
             if (t.HasBand){
@@ -463,11 +470,12 @@ namespace Engine.Scripts.WorldGen.Flora{
 
             d.NoiseCount = _noise.Count - d.NoiseStart;
 
-            // The contact columns: every column with a voxel in the ground layer, else the anchor column.
+            // The contact columns: every column with a voxel in the ground layer (a floating set: in any layer, so the
+            // floor stays clear of the whole plant), else the anchor column.
             d.ContactStart = _columns.Count;
             for (int z = 0; z < t.SizeZ; z++)
             for (int x = 0; x < t.SizeX; x++)
-                if (t.CellAt(x, t.Ground, z) != 0)
+                if (set.Water ? AnyCell(t, x, z) : t.CellAt(x, t.Ground, z) != 0)
                     _columns.Add(new int2(x - t.AnchorX, z - t.AnchorZ));
             if (_columns.Count == d.ContactStart) _columns.Add(int2.zero);
             d.ContactCount = _columns.Count - d.ContactStart;

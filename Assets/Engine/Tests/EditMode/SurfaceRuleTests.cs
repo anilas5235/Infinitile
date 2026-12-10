@@ -166,6 +166,17 @@ namespace Engine.Tests.EditMode{
             return _ids.Name(id);
         }
 
+        /// <summary>Packed or blue ice lies within 40 of the water surface in column (x, z): an iceberg stands there.</summary>
+        private bool IsBerg(DensityProbeResult r, int x, int z){
+            int packed = _ids.ByName("std:PackedIce"), blue = _ids.ByName("std:BlueIce");
+            for (int y = math.max(0, WetY - 40); y <= math.min(Height - 1, WetY + 40); y++){
+                int id = VoxelAt(r, x, y, z);
+                if (id > 0 && (id == packed || id == blue)) return true;
+            }
+
+            return false;
+        }
+
         private ushort SnowBlock(in Biome.BiomeDef def){
             return def.snowTopBlock != 0 ? def.snowTopBlock : (ushort)_ids.ByName("std:Snow");
         }
@@ -699,6 +710,8 @@ namespace Engine.Tests.EditMode{
                         if (y != WetY && VoxelAt(r, x, y, z) == iceId && !(glacier && y >= h - 2 && y <= h))
                             Assert.Fail($"chunk {r.Origin} column ({x}, {z}): ice at y {y}");
                     if (glacier) continue;
+                    // An iceberg (packed or blue ice, only the iceberg templates place them) replaces the sea ice and its snow.
+                    if (IsBerg(r, x, z)) continue;
                     Biome.BiomeDef def = _defs[r.Surface[c]];
                     bool expected = h < WetY && r.IceCold[c] != 0 && def.neverSnows == 0;
                     bool found = VoxelAt(r, x, WetY, z) == iceId;
