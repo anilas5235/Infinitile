@@ -1493,19 +1493,10 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   neon plate. It is now (0.03, 0.30, 0.80) in Water.asset and `Biome.DefaultWaterFogColor`, and every biome's
   `WaterFogColor` but the Swamp's moved the same way (red +0.01, blue ×0.8), keeping their differences. A greener
   (0.04, 0.42, 0.85) was tried first and read too white.
-- **Light shafts** (`light_shafts`).
-  - **Shape:** soft columns of light along the direction the sunlight takes under water (the sun's, bent by the
-    surface), fixed in the world: two drifting 2D value noises in the plane across the light (about 2 blocks per
-    column), multiplied and cut at 0.15–0.55. Seen in perspective they converge towards the light.
-  - **Sampling:** the view ray is sampled at 6 distances from 2 to 40 blocks (geometric spacing). Each sample is
-    weighted by the fog in front of it and darkened with its own depth below the surface; samples behind the
-    nearest face are hidden. So the columns pass by with parallax when the camera moves.
-  - **Brightness:** scaled by the sky light at the camera, so they are gone in caves and at night. Tinted with the
-    fog hue.
-  - **Strength:** `underwaterShafts`, 0.3.
-  - **Earlier attempts:** an 8-step march through drifting lit cells read as glass slabs, then as faint blobs. The
-    second build drew streaks around the light at infinite distance, like the sky; they stood still on the screen
-    while swimming, which the owner found wrong, and were replaced by the columns.
+- **No light shafts.** Three versions were tried and dropped on the owner's word (2026-12-10, "take them out"): an
+  8-step march through drifting lit cells (read as glass slabs), streaks around the light at infinite distance like
+  the sky (stood still on the screen while swimming), and soft world columns along the bent light sampled at 6
+  distances (parallax right, still looked wrong in motion and was invisible at a strength that did not glare).
 - **Vignette and wobble** (`underwaterVignette` 0.25, `underwaterWobble` 0.0006 uv). The fog pass samples the
   colour and the depth at a gently swaying uv and darkens the corners. The sway is weighted by the distance at the
   unshifted uv (none under 4 blocks, full from 16, full for the sky), so near blocks and the block at the crosshair
@@ -1523,7 +1514,7 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
 - **Settings** (`RendererSettings`, header "Under water", read every frame through
   `VoxelPostProcessHandler.ApplySettings` from `VoxelWorldRenderer`, like the caustics): `underwaterSurfaceMirror`,
   `underwaterMirrorBrightness`, `underwaterWindowFadeDepth`, `underwaterWindowGlow`, `underwaterWindowEdge`,
-  `underwaterWindowRipple`, `underwaterShafts`,
+  `underwaterWindowRipple`,
   `underwaterVignette`, `underwaterWobble`, `underwaterAdjustSeconds`, `underwaterAdjustDensity`.
 - **Owner picks (DEC-665, 2026-12-09).** Snell's window with the mirror (B, over the mirror everywhere, which is
   what Minecraft does), the colour shift with fog 0.025 (C), the window fading with depth, softer and narrower
@@ -1536,13 +1527,13 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   colour with the mirror as dark as the deep water, the glow toward the sky's light with the fade at 24, red absorbed
   at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance. After the confirm shots the owner found the
   shafts wrong in motion (fixed to the screen) and too strong, and the water too white: shafts as world columns at
-  0.3, water colour K (0.03, 0.30, 0.80) and the glow only 15 % towards the sky's light.
+  0.3, water colour K (0.03, 0.30, 0.80) and the glow only 15 % towards the sky's light. The columns still looked
+  wrong in motion, so the owner had the shafts removed altogether.
 - **Cost.** No new pass and no per-frame allocation:
   - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
   - the clouds take one more multiply;
   - the colour shift, vignette and wobble are a few ops in the existing full-screen fog pass, which runs only under
     water;
-  - the shafts are 6 samples of two 2D value noises per pixel in the same pass;
   - the distance-weighted wobble reads one more depth sample.
   `UnderwaterCostReport` (PlayMode, Report tier, explicit) measures the look against the plain one
   (`VoxelPostProcessHandler.PlainLook`) in 12 interleaved rounds, four 1920 × 1080 views per frame.

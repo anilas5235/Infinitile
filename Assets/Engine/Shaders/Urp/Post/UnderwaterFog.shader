@@ -29,72 +29,12 @@ Shader "Hidden/Engine/UnderwaterFog"
             float _UnderwaterFogEmission;
             float4 _UnderwaterFogSurface; // x = height of the liquid's surface, y = depth darkening per block, z = scene tint
             float4 _UnderwaterAbsorb; // rgb = light lost per block of path through the liquid, w = strength of the shift
-            float4 _UnderwaterExtras; // x = wobble (uv), y = vignette, z = light shafts, w = sky light at the camera (0-1)
+            float4 _UnderwaterExtras; // x = wobble (uv), y = vignette
 
             // Voxel lighting globals (VoxelShaderCommon.hlsl)
             float _VoxelSkyBrightness;
             float4 _VoxelSkyTint;
             float _VoxelAmbient;
-            float4 _VoxelSunDirection;
-
-            // Light shafts: columns of light along the light's direction, fixed in the world, seen at a few
-            // distances along the view ray (spaced from SHAFT_NEAR to SHAFT_FAR, geometrically).
-            static const int SHAFT_STEPS = 6;
-            static const float SHAFT_NEAR = 2.0;
-            static const float SHAFT_FAR = 40.0;
-            // Columns per block across the light (one column is about 2 blocks wide).
-            static const float SHAFT_SCALE = 0.45;
-
-            float hash12(const float2 p)
-            {
-                float3 p3 = frac(float3(p.xyx) * 0.1031);
-                p3 += dot(p3, p3.yzx + 33.33);
-                return frac((p3.x + p3.y) * p3.z);
-            }
-
-            // Smooth 2D value noise, 0-1.
-            float value_noise(const float2 p)
-            {
-                const float2 i = floor(p);
-                const float2 f = frac(p);
-                const float2 u = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(hash12(i), hash12(i + float2(1, 0)), u.x),
-                            lerp(hash12(i + float2(0, 1)), hash12(i + float2(1, 1)), u.x), u.y);
-            }
-
-            // Light shafts under water: soft columns along the direction the sunlight takes under water (the sun's,
-            // bent by the surface), fixed in the world and drifting slowly, so they pass by with parallax when the
-            // camera moves. The view ray is sampled at SHAFT_STEPS distances; each sample reads the columns in the
-            // plane across the light, weighted by the fog in front of it and darkened with its depth below the
-            // surface. Samples behind the nearest face are hidden. 0-1.
-            float light_shafts(const float3 dir, const float dist, const bool sky)
-            {
-                const float3 sun = _VoxelSunDirection.y > 0.0 ? _VoxelSunDirection.xyz : float3(0, 1, 0);
-                const float2 bent = sun.xz / 1.333;
-                const float3 light = float3(bent.x, sqrt(max(1.0 - dot(bent, bent), 0.0)), bent.y);
-                const float3 t = normalize(cross(light, abs(light.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
-                const float3 b = cross(light, t);
-                const float drift = _Time.y * 0.15;
-                float sum = 0.0;
-                float weight = 0.0;
-                [unroll]
-                for (int i = 0; i < SHAFT_STEPS; i++)
-                {
-                    const float s = SHAFT_NEAR * pow(SHAFT_FAR / SHAFT_NEAR, (i + 0.5) / SHAFT_STEPS);
-                    const float w = exp(-s * _UnderwaterFogDensity);
-                    weight += w;
-                    if (sky || s < dist)
-                    {
-                        const float3 p = _WorldSpaceCameraPos + dir * s;
-                        const float2 q = float2(dot(p, t), dot(p, b)) * SHAFT_SCALE;
-                        const float n = value_noise(q + float2(drift, 0.0)) *
-                                        value_noise(q * 2.3 + float2(17.0, -drift * 1.3));
-                        const float lit = exp(-_UnderwaterFogSurface.y * max(_UnderwaterFogSurface.x - p.y, 0.0));
-                        sum += w * lit * smoothstep(0.15, 0.55, n);
-                    }
-                }
-                return sum / max(weight, 1e-4);
-            }
 
             half4 frag(Varyings input) : SV_Target
             {
@@ -162,12 +102,6 @@ Shader "Hidden/Engine/UnderwaterFog"
                 }
 
                 float3 result = lerp(seen, fog_color, fog);
-
-                // --- Light shafts: columns in the water in front, darker deeper down (in light_shafts), gone where
-                // the camera has no sky light (caves, night) ---
-                const float shafts = _UnderwaterExtras.z * _UnderwaterExtras.w;
-                if (shafts > 0.0)
-                    result += hue * light * shafts * 0.35 * light_shafts(to_point / max(dist, 1e-4), dist, sky);
 
                 // --- Vignette ---
                 const float2 c = input.texcoord - 0.5;

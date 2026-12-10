@@ -57,12 +57,6 @@ namespace Engine.Scripts.Render.Post{
         /// <summary>Darkening of the screen's corners (0 = off).</summary>
         public static float Vignette;
 
-        /// <summary>Strength of the light shafts (0 = off).</summary>
-        public static float Shafts;
-
-        /// <summary>Sky light at the camera, 0 to 1: the light shafts fade out where no sky light reaches.</summary>
-        public static float CameraSkyLight;
-
         [SerializeField] private Shader shader;
 
         private Material _material;
@@ -121,7 +115,7 @@ namespace Engine.Scripts.Render.Post{
                 _material.SetFloat(FogEmissionId, SelfIllumination);
                 _material.SetVector(FogSurfaceId, new Vector4(SurfaceHeight, DepthDarkening, SceneTint));
                 _material.SetVector(AbsorbId, VoxelPostProcessHandler.PlainLook ? Vector4.zero : Absorption);
-                _material.SetVector(ExtrasId, new Vector4(Wobble, Vignette, Shafts, CameraSkyLight));
+                _material.SetVector(ExtrasId, new Vector4(Wobble, Vignette));
 
                 TextureHandle source = resources.activeColorTexture;
                 TextureDesc desc = renderGraph.GetTextureDesc(source);

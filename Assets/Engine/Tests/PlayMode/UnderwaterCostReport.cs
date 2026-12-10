@@ -2,12 +2,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using Engine.Scripts.Data;
 using Engine.Scripts.Render;
 using Engine.Scripts.Render.Post;
 using Engine.Scripts.World;
 using NUnit.Framework;
-using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -83,7 +81,7 @@ namespace Engine.Tests.PlayMode{
                 foreach ((string name, Vector3 position, Vector3 euler) in Views){
                     root.transform.SetPositionAndRotation(position, Quaternion.Euler(euler));
                     yield return WaitUntilBuilt();
-                    SetWaterFog(position);
+                    SetWaterFog();
                     yield return new WaitForEndOfFrame();
                     SaveView(target, name); // proof of what was measured, in Temp/
 
@@ -122,8 +120,8 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        /// <summary>The fog of Water.asset (Ocean fog colour) as the handler sets it for a camera at <paramref name="position" />.</summary>
-        private static void SetWaterFog(Vector3 position){
+        /// <summary>The fog of Water.asset (Ocean fog colour) as the handler sets it for a camera in the sea.</summary>
+        private static void SetWaterFog(){
             UnderwaterFogFeature.Enabled = true;
             UnderwaterFogFeature.FogColor = new Color(0.03f, 0.27f, 0.78f, 1f);
             UnderwaterFogFeature.FogDensity = 0.025f;
@@ -132,11 +130,6 @@ namespace Engine.Tests.PlayMode{
             UnderwaterFogFeature.SelfIllumination = 0f;
             UnderwaterFogFeature.Absorption = new Vector4(0.15f, 0.04f, 0.015f, 1f);
             UnderwaterFogFeature.SurfaceHeight = SeaSurface;
-            Vector3Int cell = Vector3Int.FloorToInt(position);
-            UnderwaterFogFeature.CameraSkyLight =
-                VoxelWorld.Instance.TryGetLight(new int3(cell.x, cell.y, cell.z), out ushort light)
-                    ? VoxelLight.GetSky(light) / 15f
-                    : 1f;
         }
 
         /// <summary>

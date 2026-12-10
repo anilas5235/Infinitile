@@ -1,5 +1,4 @@
 using System;
-using Engine.Scripts.Data;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig;
@@ -90,7 +89,7 @@ namespace Engine.Scripts.Render.Post{
         public static void ApplySettings(RendererSettings settings){
             if (PlainLook){
                 _surfaceMirror = false;
-                UnderwaterFogFeature.Shafts = UnderwaterFogFeature.Vignette = UnderwaterFogFeature.Wobble = 0f;
+                UnderwaterFogFeature.Vignette = UnderwaterFogFeature.Wobble = 0f;
                 return;
             }
 
@@ -102,7 +101,6 @@ namespace Engine.Scripts.Render.Post{
             _windowRipple = settings.underwaterWindowRipple;
             _adjustSeconds = settings.underwaterAdjustSeconds;
             _adjustDensity = settings.underwaterAdjustDensity;
-            UnderwaterFogFeature.Shafts = settings.underwaterShafts;
             UnderwaterFogFeature.Vignette = settings.underwaterVignette;
             UnderwaterFogFeature.Wobble = settings.underwaterWobble;
         }
@@ -132,11 +130,8 @@ namespace Engine.Scripts.Render.Post{
 
             if (_biomeFog) UpdateBiomeFogColor(camPos.x, camPos.z);
 
-            if (UnderwaterFogFeature.Enabled){
+            if (UnderwaterFogFeature.Enabled)
                 UnderwaterFogFeature.SurfaceHeight = FindSurface(_voxelRegistry, camPos, voxelId);
-                UnderwaterFogFeature.CameraSkyLight =
-                    VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light) ? VoxelLight.GetSky(light) / 15f : 0f;
-            }
         }
 
         private void Update(){

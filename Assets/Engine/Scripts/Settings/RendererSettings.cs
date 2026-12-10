@@ -151,9 +151,6 @@ namespace Engine.Scripts.Settings{
         /// <summary>How far the surface's wave pattern bends the window's edge, in cosine (0 = a clean circle).</summary>
         [Range(0f, 0.3f)] public float underwaterWindowRipple = 0.08f;
 
-        /// <summary>Strength of the light shafts from the surface (0 = off, the fog pass skips them).</summary>
-        [Range(0f, 3f)] public float underwaterShafts = 0.3f;
-
         /// <summary>Darkening of the screen's corners under water (0 = off).</summary>
         [Range(0f, 1f)] public float underwaterVignette = 0.25f;
 
