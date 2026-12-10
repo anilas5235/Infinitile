@@ -114,11 +114,11 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void LiquidView_EdgeSoftensAndMirrorDarkensWithDepth(){
-            Vector4 top = VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f);
-            Vector4 deep = VoxelPostProcessHandler.LiquidView(20f, 0.03f, 0.75f, 16f);
+            Vector4 top = VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f, 0.02f);
+            Vector4 deep = VoxelPostProcessHandler.LiquidView(20f, 0.03f, 0.75f, 16f, 0.02f);
             Assert.AreEqual(1f, top.x, "on");
             Assert.AreEqual(VoxelPostProcessHandler.SnellWindowCos, top.y);
-            Assert.AreEqual(VoxelPostProcessHandler.WindowEdgeSharp, top.z, 1e-6f);
+            Assert.AreEqual(0.02f, top.z, 1e-6f);
             Assert.AreEqual(VoxelPostProcessHandler.WindowEdgeFaded, deep.z, 1e-6f);
             Assert.AreEqual(0.75f, top.w, 1e-6f);
             Assert.AreEqual(0.75f * Mathf.Exp(-0.6f), deep.w, 1e-5f, "darkened like the fog");

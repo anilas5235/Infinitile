@@ -325,10 +325,11 @@
                 if (!front && _VoxelLiquidView.x > 0.0f)
                 {
                     const float3 view = normalize(IN.positionWS - GetCameraPositionWS());
-                    const float mirror = liquid_mirror_amount(dot(view, IN.normal));
+                    // The wave pattern, -1 to 1 around its mean, bends the window's edge and shades the mirror
+                    const float wave = clamp(Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f) - 1.0f, -1.0f, 1.0f);
+                    const float mirror = liquid_mirror_amount(dot(view, IN.normal) + wave * _VoxelLiquidWindow.z);
                     const float fade = _VoxelLiquidWindow.x;
-                    const float k = 1.0f + (Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f) - 1.0f) *
-                        liquid.patternStrength * 0.5f;
+                    const float k = 1.0f + wave * liquid.patternStrength * 0.5f;
                     color = lerp(lerp(color, liquid_glow_color() * k, fade), liquid_mirror_color() * k, mirror);
                     alpha = lerp(lerp(alpha, 1.0f, fade), 1.0f, mirror);
                 }

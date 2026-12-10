@@ -361,7 +361,8 @@ float3 apply_horizon_fog(const float3 color, const float3 positionWS)
 float4 _VoxelLiquidView;
 // rgb = the fog colour of the liquid the camera is in (linear, before the light), a = its own light (0-1).
 float4 _VoxelLiquidFogColor;
-// x = how far the window has faded into a glow by the camera's depth (0-1), y = brightness of the glow.
+// x = how far the window has faded into a glow by the camera's depth (0-1), y = brightness of the glow, z = how far the
+// surface's wave pattern bends the window's edge (in cosine).
 float4 _VoxelLiquidWindow;
 
 // How much of a liquid boundary seen from inside is a mirror, 0 to 1, from the cosine between the view ray and the

@@ -142,6 +142,12 @@ namespace Engine.Scripts.Settings{
         /// <summary>Brightness of the window's glow against the fog colour.</summary>
         [Range(0f, 3f)] public float underwaterWindowGlow = 1.6f;
 
+        /// <summary>Half-width of the window's edge in cosine near the surface (0.02 = a hard ring).</summary>
+        [Range(0.005f, 0.3f)] public float underwaterWindowEdge = 0.02f;
+
+        /// <summary>How far the surface's wave pattern bends the window's edge, in cosine (0 = a clean circle).</summary>
+        [Range(0f, 0.3f)] public float underwaterWindowRipple;
+
         /// <summary>Strength of the light shafts from the surface (0 = off, the fog pass skips them).</summary>
         [Range(0f, 3f)] public float underwaterShafts = 0.5f;
 
