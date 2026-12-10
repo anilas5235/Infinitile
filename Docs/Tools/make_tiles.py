@@ -1,5 +1,7 @@
 """Generator of the tiles in Assets/Engine/Resources/Artwork/KenneyDerived (batches of 2026-11-10): HSV recolours of
-Kenney Voxel Pack tiles (CC0) plus moss composites, 128x128. Needs Pillow.
+Kenney Voxel Pack tiles (CC0) plus moss composites, 128x128, and the plant, coral and box-model tiles drawn by
+flora_shapes.py, coral_shapes.py and box_shapes.py (imported from this folder). Needs Pillow, numpy and scipy (scipy
+for coral_shapes).
 Usage: python Docs/Tools/make_tiles.py <project root> <out dir>
 Writes every tile and a contact sheet (_sheet.png) to <out dir>; copy the tiles you want into KenneyDerived. The opaque
 leaves_* tiles are generated but not in the project (the leaf voxels use the *_transparent ones)."""

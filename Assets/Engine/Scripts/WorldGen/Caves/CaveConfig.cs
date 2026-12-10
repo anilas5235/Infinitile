@@ -235,7 +235,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int DeepSlateTop;
         public int DeepSlateFull;
 
-        /// <summary>Large ore veins (§10.5, Minecraft OreVeinifier): off when false. Noise frequencies are 1 / wavelength.</summary>
+        /// <summary>Large ore veins (§10.6, Minecraft OreVeinifier): off when false. Noise frequencies are 1 / wavelength.</summary>
         [MarshalAs(UnmanagedType.U1)] public bool LargeVeins;
 
         public float VeinToggleFrequency;
@@ -256,7 +256,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Share of a vein's ore voxels that become its raw block.</summary>
         public float VeinRawChance;
 
-        /// <summary>Geodes (§10.5, Minecraft GeodeFeature): off when false or without crystals.</summary>
+        /// <summary>Geodes (§10.6, Minecraft GeodeFeature): off when false or without crystals.</summary>
         [MarshalAs(UnmanagedType.U1)] public bool Geodes;
 
         public float GeodeChance;

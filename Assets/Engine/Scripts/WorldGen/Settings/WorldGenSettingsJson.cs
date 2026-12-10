@@ -555,6 +555,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["FreezesWater"] = b.FreezesWater,
                 ["OwnSeaIce"] = b.OwnSeaIce,
                 ["SeaIceTemperature"] = b.SeaIceTemperature,
+                ["SeaIceWobble"] = b.SeaIceWobble,
                 ["StrataBlock"] = VoxelName(b.StrataBlock),
                 ["StrataPalette"] = StrataPalette(b),
                 ["ForestFloorBlock"] = VoxelName(b.ForestFloorBlock),
