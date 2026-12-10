@@ -1470,21 +1470,28 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
 - **Snell's window and the mirror** (`TransparentVoxel.shader`, liquid forward pass, `!front` = seen from inside
   the liquid; `VoxelShaderCommon.hlsl`, `liquid_mirror_amount`). Seen from inside, a liquid boundary shows what lies
   beyond only within 48.6° of its outward normal (sin θ = 1 / 1.333, `SnellWindowCos` 0.661). Outside the window the
-  face is opaque and shows the deep liquid: the fog colour, lit like the fog, darkened like the fog at the camera's
-  depth, at `underwaterMirrorBrightness` (0.75). Inside it, the face stays the see-through surface. Both keep half of
-  the pattern's light and dark. The face's own normal is used, so a side face into an air pocket seen head-on is
-  also a window.
-- **The window fades with depth** into a glow (`liquid_glow_color`, `underwaterWindowGlow` 1.6 times the fog
-  colour), fully at `underwaterWindowFadeDepth` (16 blocks), with a smoothstep. Its edge softens from 0.02 to 0.12 in
-  cosine on the way.
+  face is opaque and shows the deep liquid: the fog colour, lit like the fog and darkened like the fog one fog
+  length (1 / density) below the camera, as the fog pass darkens a ray looking down, at
+  `underwaterMirrorBrightness` (1.0). Inside it, the face stays the see-through surface. Both keep half of the
+  pattern's light and dark. The face's own normal is used, so a side face into an air pocket seen head-on is also a
+  window.
+- **The window's edge** is soft (`underwaterWindowEdge`, 0.12 in cosine) and bent by the surface's wave pattern
+  (`underwaterWindowRipple`, 0.08): the pattern's brightness around its mean moves the cosine the mirror is judged
+  at, so the edge breaks up in texel steps and moves with the waves.
+- **The window fades with depth** into a glow (`liquid_glow_color`: the fog colour drawn a third of the way to the
+  sky's light, times `underwaterWindowGlow` 1.6, so it can get brighter where the fog's blue is already full), fully
+  at `underwaterWindowFadeDepth` (24 blocks), with a smoothstep. Its edge softens to at least 0.12 on the way.
 - **Clouds under water** (`VoxelClouds.shader`, `liquid_window_clear`): their alpha is multiplied by how clearly the
   window shows the sky at their direction, so they appear only in the window and fade with it.
 - **Colour shift** (`UnderwaterFog.shader`, `_UnderwaterAbsorb`; `VoxelPostProcessData.absorption`). The scene seen
   through the liquid loses light per block of path, per channel. The path runs from the surface down to the point
-  and on to the eye. Water: (0.10, 0.04, 0.015), so red goes first, then green. The result is normalised by its
+  and on to the eye. Water: (0.15, 0.04, 0.015), so red goes first, then green. The result is normalised by its
   largest channel, so only the hue shifts: the brightness is the voxel light's, which already falls with depth (sky
   light −1 per 3 water blocks, #144). Water's `sceneTint` 0.8 → 0.5 (the constant part) and `fogDensity`
   0.02 → 0.025.
+- **Water colour.** The fog colour was the most saturated blue there is (0.02, 0.30, 1.0), so the mirror read as a
+  neon plate. It is now (0.04, 0.42, 0.85) in Water.asset and `Biome.DefaultWaterFogColor`, and every biome's
+  `WaterFogColor` but the Swamp's moved the same way (red +0.02, green +0.12, blue ×0.85), keeping their differences.
 - **Light shafts** (`light_shafts`).
   - **Shape:** narrow stripes around the direction the sunlight comes from under water (the sun's, bent by the
     surface): the angle of the view direction around that axis drives two drifting circular value noises (40 and 92
@@ -1496,8 +1503,10 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   - **Strength:** `underwaterShafts`, 0.5 (owner's pick, after shots at 0, 1 and 2).
   - **Earlier attempt:** an 8-step march through drifting lit cells. It read as glass slabs, then as faint blobs, and
     was dropped.
-- **Vignette and wobble** (`underwaterVignette` 0.35, `underwaterWobble` 0.0015 uv). The fog pass samples the
-  colour and the depth at a gently swaying uv and darkens the corners.
+- **Vignette and wobble** (`underwaterVignette` 0.25, `underwaterWobble` 0.0006 uv). The fog pass samples the
+  colour and the depth at a gently swaying uv and darkens the corners. The sway is weighted by the distance at the
+  unshifted uv (none under 4 blocks, full from 16, full for the sky), so near blocks and the block at the crosshair
+  stay still and stay sharp.
 - **Eyes adjust** (`VoxelPostProcessHandler.Update`). Right after diving in, the fog is `underwaterAdjustDensity`
   (2.5) times as dense and thins to the liquid's own over `underwaterAdjustSeconds` (5 s, smoothstep). Out of the
   liquid it comes back at the same pace, so a short breath at the surface keeps most of it. Inspired by Minecraft's
@@ -1510,19 +1519,26 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   Above water nothing changes: the DEC-119 surface and the horizon fog that meets the sky are untouched.
 - **Settings** (`RendererSettings`, header "Under water", read every frame through
   `VoxelPostProcessHandler.ApplySettings` from `VoxelWorldRenderer`, like the caustics): `underwaterSurfaceMirror`,
-  `underwaterMirrorBrightness`, `underwaterWindowFadeDepth`, `underwaterWindowGlow`, `underwaterShafts`,
+  `underwaterMirrorBrightness`, `underwaterWindowFadeDepth`, `underwaterWindowGlow`, `underwaterWindowEdge`,
+  `underwaterWindowRipple`, `underwaterShafts`,
   `underwaterVignette`, `underwaterWobble`, `underwaterAdjustSeconds`, `underwaterAdjustDensity`.
 - **Owner picks (DEC-665, 2026-12-09).** Snell's window with the mirror (B, over the mirror everywhere, which is
   what Minecraft does), the colour shift with fog 0.025 (C), the window fading with depth, softer and narrower
   shafts than the prototype's (which read as glass slabs), vignette with a slight wobble, and the eyes adjusting.
   The shafts' strength was tuned afterwards: after in-game shots at 0, 1 and 2 the owner picked 0.5.
   Not picked: floating particles and a split waterline.
+- **Owner picks after the review (DEC-665, 2026-12-10).** The first build's hard ring "looked weird" and the wobble
+  seemed too strong. After an independent review (`underwater-feel/review-2026-12-10.md` in the coordinator's notes)
+  and shots of four edges, the owner picked: edge C (soft 0.12, wave bend 0.08, mirror 1.0), the less neon water
+  colour with the mirror as dark as the deep water, the glow toward the sky's light with the fade at 24, red absorbed
+  at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance.
 - **Cost.** No new pass and no per-frame allocation:
   - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
   - the clouds take one more multiply;
   - the colour shift, vignette and wobble are a few ops in the existing full-screen fog pass, which runs only under
     water;
-  - the shafts are two 1D noises per pixel in the same pass.
+  - the shafts are two 1D noises per pixel in the same pass;
+  - the distance-weighted wobble reads one more depth sample.
   `UnderwaterCostReport` (PlayMode, Report tier, explicit) measures the look against the plain one
   (`VoxelPostProcessHandler.PlainLook`) in 12 interleaved rounds, four 1920 × 1080 views per frame.
 - **Tests.**
