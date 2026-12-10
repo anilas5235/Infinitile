@@ -148,8 +148,8 @@ namespace Engine.Tests.EditMode{
         #region struct sizes
 
         [Test]
-        public void Vertex_Is32Bytes(){
-            Assert.AreEqual(32, Marshal.SizeOf<Vertex>());
+        public void Vertex_Is28Bytes(){
+            Assert.AreEqual(28, Marshal.SizeOf<Vertex>());
         }
 
         [Test]

@@ -12,7 +12,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
 2. **Partition build.** When the scheduler's mesh step takes a partition (32 × 32 × 32 voxels, 16 per chunk), it
    runs the collider mesh job (`CMeshBuildJob`) and requests the GPU build in the same dispatch; partitions without
    voxels are not built (Versions 1.8, 1.9). `PointBuilderHandler` decompresses only the box that the point builder
-   reads from the 3 × 3 chunks' lists (`BuildPrepBox`, Version 1.6), and `PointBuilder.compute` writes a 32-byte (28 before Version 1.18)
+   reads from the 3 × 3 chunks' lists (`BuildPrepBox`, Version 1.6), and `PointBuilder.compute` writes a 28-byte
    point per visible face or model quad into a build slot. Turned voxels are ids of their own (1.7), shapes are JSON
    box models baked into the quad table (1.15), small plants get a random offset (1.14), points under water carry
    the caustics flag (1.17).
@@ -1475,31 +1475,30 @@ heights of 2/16 each.
 - **Faces between layers** (`should_render_face`, `PointBuilder.compute`). Between two solid voxels with a floor
   height that do not hide faces, the up face is hidden (the one above covers it), the down face drawn, and a side
   face drawn only where the neighbour is lower. Before, only full cubes culled.
-- **AO from full cubes only** (`ao_weight`). A voxel darkens its neighbours' corners only if it hides faces (a full
+- **AO from full cubes only** (`ao_occludes`). A voxel darkens its neighbours' corners only if it hides faces (a full
   cube), so slabs, snow layers and plants no longer cast AO.
-- **Graded AO on inset tops** (DEC-687, owner 2026-12-10). The first build still gave every snow step a dark band:
-  the next step's full block darkened the layer in front of it as if a whole wall stood on it. Now each of the eight
-  neighbours around an inset top weighs as much as its own floor-standing box rises above the top, a full block's 16
-  texels counting 1: beside one layer (2 texels) a full block weighs 14/16, beside seven layers 2/16, and a higher
-  layer beside a lower one weighs the difference. A corner's occlusion is `s1 + s2 + max(c, s1 · s2)` from its two
-  side weights and its diagonal one, 0 to 3; with weights of 0 and 1 that is the classic four levels, so every other
-  face looks as before. The neighbours are those of the voxel's own cell, also for a slab whose light comes from the
-  cell above.
-- **Point format 28 → 32 bytes.** The packed words had no free bit for a graded occlusion, so `PointData` gains
-  `ao`: the four corners' occlusion, u8 each (corner order ul, ur, dr, dl, 255 = 3), computed in `BuildPoints`.
-  `packed.z` bits 0–7 (the old eight neighbour bits) are unused. The voxel shaders pass `ao` on as a varying and
-  blend the AO curve between its entries (`scale_ao`); `Vertex` (C#) grows by the same word.
+- **AO on inset tops: half a block** (DEC-687). The neighbour bits of an inset top come from the voxels at its own
+  level (its own cell's neighbours, also for a slab, whose light comes from the cell above). A voxel there counts if
+  its floor-standing box rises at least half a block (8 texels) above the top: a full block beside 1 to 4 layers or a
+  slab, 5 to 7 layers beside a one-layer snow, never a lower layer. A graded weight (a 32-byte point with a u8 per
+  corner) was built and dropped: the dark band it was meant for came from the uv blend below.
+- **Corner AO and light blend by the face position** (DEC-688). The fragment shaders blended the four corner AO
+  levels and the smooth corner light over the tile uv. A model face that turns or mirrors its texture (the layer and
+  slab tops, `"uv": [16, 0, 0, 16], "rotation": 90`) then put the corner values on the wrong corners, a dark diagonal
+  half on every block. `fetch_vertex_data` now gives `faceUv`, the corner's place along `quad.right` and `quad.up`
+  (0 to 1 across the block), and Solid, Cutout and Transparent blend AO and light over it. Cube faces render as
+  before; the point format stays 28 bytes.
 - **Inset tops** (`QuadFlags.Inset`, bit 13, `QUAD_FLAG_INSET`). A horizontal quad strictly inside the block that
   spans it in x and z (the top of a slab or a layer) carries the flag. `add_quads` lights it with the smooth corner
-  light and AO like a face, read from the voxel's own cell if that is not opaque (a snow layer) and from the cell in
-  front otherwise (a slab, whose own cell is opaque). Before, such a quad took the cell above's light and AO, or the
+  light like a face, read from the voxel's own cell if that is not opaque (a snow layer) and from the cell in
+  front otherwise (a slab, whose own cell is opaque); its AO reads the own cell's neighbours (above). Before, such a quad took the cell above's light and AO, or the
   flat inner light.
 - **Generator** (`SurfaceRules.SnowLayers`, `SurfaceAction.CoverWith`). The snow cover depth is
   `1 + ⌊margin / snowLayerStep⌋` layers, where the margin is how far the column's temperature lies below the snow
   limit; rules can add (`cover_add`, drifts at a slope's foot) and cap it (`cover_max`, ledges and steps). Ice gets
   more snow the colder it is (`iceSnow`, capped by `iceSnowMaxLayers`). Snow on leaves stays one layer.
-- **Tests.** `PointBuildTests.BuildPoints_SnowLayers_OcclusionLightAndHiddenFaces` (no AO from a layer, smooth light
-  on its top, light from the own cell, hidden faces between heights), `VoxelModelTests` (inset flag, floor height,
+- **Tests.** `PointBuildTests.BuildPoints_SnowLayers_OcclusionLightAndHiddenFaces` (no AO from a layer, the
+  half-block rule on its top, smooth light from the own cell, hidden faces between heights),
+  `PointBuildTests.BuildPoints_FullBlocks_KeepTheClassicOcclusion` (random stone clusters keep their neighbour bits), `VoxelModelTests` (inset flag, floor height,
   stretch), `VoxelVariantTests` (seven heights + Snow, stacking, floor heights), `RenderDataTests` (112 B,
-  offsets; point 32 B), `SurfaceRuleTests` (depth, drifts, caps, ice). The snow layer test checks the graded AO
-  (14/16, 2/16, 12/16 of an occluder, none from a lower layer).
+  offsets), `SurfaceRuleTests` (depth, drifts, caps, ice).

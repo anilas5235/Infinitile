@@ -255,19 +255,17 @@ uint get_quad_tex_pair(uint index)
     return _VoxelQuadTexPairs[index];
 }
 
-// How much a neighbour occludes a corner (ambient occlusion), 0 to 1. A face on a block's boundary: 1 for a full
-// solid cube, else 0, so a partial shape (a snow layer, a slab) does not darken the ground beside it. The
-// top of a box inside the block (a snow layer's or a slab's top, at height_above_floor texels): as much as the
-// neighbour's own floor-standing box rises above it, a full block rising 16 texels counting 1, so a full block beside
-// a deep snow layer only shades it a little and a higher layer beside a lower one shades it too.
-float ao_weight(int3 in_chunk_pos, bool inset_top, float height_above_floor)
+// Whether the voxel at in_chunk_pos darkens a face corner (one of the eight neighbour bits). Only solid voxels count.
+// Beside an inset top (a snow layer or slab top) a voxel counts if its floor-standing box rises at least half a block
+// (8 texels) above that top, a full cube rising to 16; beside any other face only full cubes count.
+bool ao_occludes(int3 in_chunk_pos, bool inset_top, float top_texels)
 {
     VoxelDef def = get_voxel_def(get_voxel_safe(in_chunk_pos));
-    if (def.MeshLayer != MESH_LAYER_SOLID) return 0.0f;
+    if (def.MeshLayer != MESH_LAYER_SOLID) return false;
     bool full = def.HidesNeighbourFaces != 0u;
-    if (!inset_top) return full ? 1.0f : 0.0f;
+    if (!inset_top) return full;
     float height = full ? 16.0f : (float)def.FloorHeight;
-    return saturate((height - height_above_floor) / 16.0f);
+    return height - top_texels >= 8.0f;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -408,7 +406,7 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
 
         uint quadIndex = get_quad_index(packed);
         QuadData quad = _Quad_buffer[quadIndex];
-        p.ao = 0u;
+        uint ao_mask = 0;
         bool inset = (quad.flags & QUAD_FLAG_INSET) != 0u;
         bool own_front = inset && !is_opaque(get_voxel_safe(in_chunk_pos));
         int3 front_in_chunk = own_front ? in_chunk_pos : in_chunk_pos + (int3)quad.normal;
@@ -423,20 +421,19 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         if ((quad.flags & QUAD_FLAG_NO_AO) == 0u)
         {
             // An inset top takes the neighbours of its own cell (also when its light comes from the cell above, a
-            // slab), graded by how far they rise above it.
+            // slab), counting those that rise at least half a block above it.
             bool inset_top = inset && quad.normal.y > 0.5f;
             float top = inset_top ? quad.position00.y * 16.0f : 0.0f;
             int3 at = inset_top ? in_chunk_pos : front_in_chunk;
             int3 up = (int3)quad.up, right = (int3)quad.right;
-            float u = ao_weight(at + up, inset_top, top);
-            float ur = ao_weight(at + up + right, inset_top, top);
-            float r = ao_weight(at + right, inset_top, top);
-            float dr = ao_weight(at + right - up, inset_top, top);
-            float d = ao_weight(at - up, inset_top, top);
-            float dl = ao_weight(at - up - right, inset_top, top);
-            float l = ao_weight(at - right, inset_top, top);
-            float ul = ao_weight(at + up - right, inset_top, top);
-            p.ao = pack_ao(float4(ao_corner(l, u, ul), ao_corner(r, u, ur), ao_corner(r, d, dr), ao_corner(l, d, dl)));
+            if (ao_occludes(at + up, inset_top, top)) ao_mask |= 1 << 0; // Up
+            if (ao_occludes(at + up + right, inset_top, top)) ao_mask |= 1 << 1; // UpRight
+            if (ao_occludes(at + right, inset_top, top)) ao_mask |= 1 << 2; // Right
+            if (ao_occludes(at + right - up, inset_top, top)) ao_mask |= 1 << 3; // DownRight
+            if (ao_occludes(at - up, inset_top, top)) ao_mask |= 1 << 4; // Down
+            if (ao_occludes(at - up - right, inset_top, top)) ao_mask |= 1 << 5; // DownLeft
+            if (ao_occludes(at - right, inset_top, top)) ao_mask |= 1 << 6; // Left
+            if (ao_occludes(at + up - right, inset_top, top)) ao_mask |= 1 << 7; // UpLeft
         }
 
         // Caustics: a face under water (its front voxel is water or stands in it), or a quad inside a voxel that
@@ -445,6 +442,7 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         if (inner_light_value == NO_INNER_LIGHT || inset) lit_from = face_def(get_voxel_def(get_voxel_safe(front_in_chunk)));
         set_caustics(packed, myDef.Liquid == 0u && casts_caustics(lit_from));
 
+        set_ao(packed, ao_mask);
         set_volume_fog(packed, myDef.VolumeFog);
         set_cutout(packed, myDef.AlphaCutout != 0u);
         set_liquid_top(packed, liquid_top);

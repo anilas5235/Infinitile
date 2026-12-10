@@ -16,7 +16,6 @@ struct VoxelVertexData
     // occlusion and light blend over it. The tile uv can be turned or mirrored (a model face's uv and rotation).
     float2 faceUv;
     uint4 packed;
-    uint ao; // PointData.ao: the corners' ambient occlusion
     float3 normal; // the quad's normal, for the face shade
 };
 
@@ -49,7 +48,6 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
         v.uv = 0;
         v.faceUv = 0;
         v.packed = 0;
-        v.ao = 0;
         v.normal = 0;
         return v;
     }
@@ -61,7 +59,6 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
 
     v.positionOS = p.position;
     v.packed = p.packed;
-    v.ao = p.ao;
 
     uint quadIndex = get_quad_index(p.packed);
     QuadData quad = _Quad_buffer[quadIndex];
@@ -160,26 +157,36 @@ float2 voxel_tex_uv(const float2 uv)
 // Frag helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-// The AO curve at a corner with occlusion 0 (open) to 3 (closed): curve[3 - occlusion], between two entries for a
-// graded occlusion (the top of a snow layer beside a higher block).
-float scale_ao(const float4 curve, const float occlusion, const float intensity, const float power)
+int compute_ao_corner(const int s1, const int s2, const int c)
 {
-    const float level = 3.0f - clamp(occlusion, 0.0f, 3.0f);
-    const int below = min((int)floor(level), 2);
-    const float value = lerp(curve[below], curve[below + 1], level - below);
-    return pow(abs(value * intensity), power);
+    return s1 == 1 && s2 == 1 ? 0 : 3 - (s1 + s2 + c);
 }
 
-// The face colour with ambient occlusion: the four corners' occlusion (PointData.ao, corners ul, ur, dr, dl) blended
-// over the face by its face uv (VoxelVertexData.faceUv: up = y 1, right = x 1).
-float4 calc_ao_color(const float4 ao_color, const float4 albedo, const float4 ao_curve, const uint ao,
+float scale_ao(const float4 curve, const int index, const float intensity, const float power)
+{
+    return pow(abs(curve[index] * intensity), power);
+}
+
+// The face colour with ambient occlusion: the eight neighbour bits (packed.z bits 0-7) give each corner its level,
+// blended over the face by its face uv (VoxelVertexData.faceUv: up = y 1, right = x 1).
+float4 calc_ao_color(const float4 ao_color, const float4 albedo, const float4 ao_curve, const int ao_data,
                      const float ao_intensity, const float ao_power, const float2 face_uv)
 {
-    const float4 corners = unpack_ao(ao);
-    float ulc = scale_ao(ao_curve, corners.x, ao_intensity, ao_power);
-    float urc = scale_ao(ao_curve, corners.y, ao_intensity, ao_power);
-    float drc = scale_ao(ao_curve, corners.z, ao_intensity, ao_power);
-    float dlc = scale_ao(ao_curve, corners.w, ao_intensity, ao_power);
+    // Bits: 0=up (UV.y=1), 1=up-right (UV=1,1), 2=right (UV.x=1), 3=down-right (UV=1,0),
+    //       4=down (UV.y=0), 5=down-left (UV=0,0), 6=left (UV.x=0), 7=up-left (UV=0,1)
+    int u = ao_data >> 0 & 1;
+    int ur = ao_data >> 1 & 1;
+    int r = ao_data >> 2 & 1;
+    int dr = ao_data >> 3 & 1;
+    int d = ao_data >> 4 & 1;
+    int dl = ao_data >> 5 & 1;
+    int l = ao_data >> 6 & 1;
+    int ul = ao_data >> 7 & 1;
+
+    float dlc = scale_ao(ao_curve, compute_ao_corner(l, d, dl), ao_intensity, ao_power);
+    float ulc = scale_ao(ao_curve, compute_ao_corner(l, u, ul), ao_intensity, ao_power);
+    float drc = scale_ao(ao_curve, compute_ao_corner(r, d, dr), ao_intensity, ao_power);
+    float urc = scale_ao(ao_curve, compute_ao_corner(r, u, ur), ao_intensity, ao_power);
 
     float t = lerp(lerp(dlc, drc, face_uv.x), lerp(ulc, urc, face_uv.x), face_uv.y);
     return lerp(ao_color, albedo, t);

@@ -60,16 +60,17 @@ namespace Engine.Tests.EditMode{
             Object.DestroyImmediate(_host);
         }
 
-        // All partitions re-recorded with the 32-byte point: the hash covers the new ambient occlusion word (same point counts)
-        [TestCase(0, 2953, 0, 0, 10145231753590970108UL)] // cave pockets on the world bottom
+        [TestCase(0, 2953, 0, 0, 1102910112564121940UL)] // cave pockets on the world bottom
         // Partition 3 re-recorded 2026-11-25: DEC-203 removed seven of the first 63 base voxels, so others fill the set
         // Partition 3 re-recorded 2026-12-06: its plants carry the random offset now (same point counts)
         // Partition 3 re-recorded 2026-12-09: faces under its water carry the caustics flag (same point counts)
         // Partition 3 re-recorded 2026-12-10: snow layer occlusion (no AO from layers and slabs, culling by floor
         // height hides 3 solid faces, inset tops lit from their own cell)
-        [TestCase(3, 12167, 1254, 398, 15655972445309627700UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
-        [TestCase(7, 5737, 0, 0, 4516373796656865357UL)] // floating blocks under the 256-high world's top
-        [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 15099773651395018755UL)] // floating blocks under the world top (y 506 … 511, H1)
+        // Partition 3 re-recorded: inset tops take their AO from the voxels at their own level, counting those that rise half
+        // a block above them (same point counts)
+        [TestCase(3, 12167, 1254, 398, 2549699915291933240UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
+        [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
+        [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511, H1)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
             ulong hash){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
@@ -491,8 +492,8 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(0x9999u, top.E >> 16, "red corners raised to the quad's light");
                 Assert.AreEqual(0x99999999u, top.G, "green and blue corners raised");
                 Assert.AreEqual(0u, side.E >> 16, "no block light on the plain quad");
-                Assert.AreEqual(0u, top.Ao, "no ambient occlusion on the flagged quad");
-                Assert.AreNotEqual(0u, side.Ao, "the plain quad is occluded by the stone");
+                Assert.AreEqual(0u, top.F & 0xFF, "no ambient occlusion on the flagged quad");
+                Assert.AreNotEqual(0u, side.F & 0xFF, "the plain quad is occluded by the stone");
             }
             finally{
                 fixtures.DestroyAll();
@@ -544,8 +545,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Faces among full blocks keep the classic four occlusion levels: random clusters of stone, every face's
-        ///     corners as side + side + corner (3 when both sides are filled) from the blocks around the cell in front.
+        ///     Faces among full blocks keep the classic occlusion: random clusters of stone, every face's eight neighbour
+        ///     bits (packed.z bits 0-7) set exactly for the filled cells around the cell in front.
         /// </summary>
         [TestCase(1)]
         [TestCase(2)]
@@ -568,17 +569,16 @@ namespace Engine.Tests.EditMode{
             int3 shift = new((int)points.Min(p => p.X), (int)points.Min(p => p.Y), (int)points.Min(p => p.Z));
             shift -= new int3(filled.Min(c => c.x), filled.Min(c => c.y), filled.Min(c => c.z));
             int S(int3 c) => filled.Contains(c) ? 1 : 0;
-            uint Corner(int a, int b, int c) => (uint)(a == 1 && b == 1 ? 3 : a + b + c) * 85u;
 
             int occluded = 0;
             foreach (RawPoint p in points){
                 QuadDef quad = registry.QuadArray[p.D & 0xFFFF];
                 int3 front = new int3((int)p.X, (int)p.Y, (int)p.Z) - shift + (int3)quad.normal;
                 int3 up = (int3)quad.up, right = (int3)quad.right;
-                int u = S(front + up), d = S(front - up), r = S(front + right), l = S(front - right);
-                uint expected = Corner(l, u, S(front + up - right)) | Corner(r, u, S(front + up + right)) << 8 |
-                                Corner(r, d, S(front - up + right)) << 16 | Corner(l, d, S(front - up - right)) << 24;
-                Assert.AreEqual(expected.ToString("X8"), p.Ao.ToString("X8"), $"face at {p.X} {p.Y} {p.Z} normal {quad.normal}");
+                uint expected = (uint)(S(front + up) | S(front + up + right) << 1 | S(front + right) << 2 |
+                                       S(front + right - up) << 3 | S(front - up) << 4 | S(front - up - right) << 5 |
+                                       S(front - right) << 6 | S(front + up - right) << 7);
+                Assert.AreEqual(expected.ToString("X2"), (p.F & 0xFF).ToString("X2"), $"face at {p.X} {p.Y} {p.Z} normal {quad.normal}");
                 if (expected != 0u) occluded++;
             }
             Assert.Greater(occluded, 10, "the clusters occlude some corners");
@@ -603,21 +603,24 @@ namespace Engine.Tests.EditMode{
             // B1: the ground's top beside a snow layer stays unoccluded; a stone there occludes it
             RawPoint ground = BuildBlocks(registry, solid, (0, 0, 0, stone), (1, 0, 0, stone), (1, 1, 0, snow))
                 .Where(Up).OrderBy(p => p.Y).First();
-            Assert.AreEqual(0u, ground.Ao, "a snow layer casts no ambient occlusion");
+            Assert.AreEqual(0u, ground.F & 0xFF, "a snow layer casts no ambient occlusion");
             ground = BuildBlocks(registry, solid, (0, 0, 0, stone), (1, 0, 0, stone), (1, 1, 0, stone)).Where(Up).OrderBy(p => p.Y).First();
-            Assert.AreEqual(85u, ground.MaxAo, "a stone does, one occluder (1 of 3) at the corners beside it");
+            Assert.AreNotEqual(0u, ground.F & 0xFF, "a stone does");
 
-            // B3: a wall beside the layer occludes its top as far as it rises above it (14 of 16 texels over one layer,
-            // 2 over seven), a higher layer too, a block one level higher not at all
-            // (the wall's own top lies at the same y, east of the layer's)
-            uint TopAo(ushort layer, int x, int y, ushort beside) =>
-                BuildBlocks(registry, solid, (0, -1, 0, stone), (0, 0, 0, layer), (x, y, 0, beside)).Where(Up).OrderBy(p => p.Y).ThenBy(p => p.X).First().MaxAo;
-            ushort snow7 = registry.WithLayers(snow, 7);
-            Assert.AreEqual((uint)Math.Round(255 * 14 / 16.0 / 3), TopAo(snow, 1, 0, stone), "a wall beside one layer: 14/16 of an occluder");
-            Assert.AreEqual((uint)Math.Round(255 * 2 / 16.0 / 3), TopAo(snow7, 1, 0, stone), "a wall beside seven layers: 2/16");
-            Assert.AreEqual((uint)Math.Round(255 * 12 / 16.0 / 3), TopAo(snow, 1, 0, snow7), "seven layers beside one: 12/16");
-            Assert.AreEqual(0u, TopAo(snow7, 1, 0, snow), "a lower layer does not occlude a higher one");
-            Assert.AreEqual(0u, TopAo(snow, 1, 1, stone), "a block one level up does not");
+            // B3: a neighbour at the layer's level occludes its top if it rises at least half a block above it; a block one
+            // level higher does not (the neighbour's own top lies at the same y or higher, east of the layer's)
+            uint TopMask(int layers, int x, int y, ushort beside) =>
+                BuildBlocks(registry, solid, (0, -1, 0, stone), (0, 0, 0, registry.WithLayers(snow, layers)), (x, y, 0, beside))
+                    .Where(Up).OrderBy(p => p.Y).ThenBy(p => p.X).First().F & 0xFF;
+            Assert.AreNotEqual(0u, TopMask(1, 1, 0, stone), "a wall beside one layer (14 texels above)");
+            Assert.AreNotEqual(0u, TopMask(4, 1, 0, stone), "a wall beside four layers (8 texels above)");
+            Assert.AreEqual(0u, TopMask(5, 1, 0, stone), "a wall beside five layers (6 texels above)");
+            Assert.AreEqual(0u, TopMask(7, 1, 0, stone), "a wall beside seven layers (2 texels above)");
+            Assert.AreNotEqual(0u, TopMask(1, 1, 0, registry.WithLayers(snow, 7)), "seven layers beside one (12 texels above)");
+            Assert.AreNotEqual(0u, TopMask(1, 1, 0, registry.WithLayers(snow, 5)), "five layers beside one (8 texels above)");
+            Assert.AreEqual(0u, TopMask(1, 1, 0, registry.WithLayers(snow, 4)), "four layers beside one (6 texels above)");
+            Assert.AreEqual(0u, TopMask(7, 1, 0, snow), "a lower layer does not occlude a higher one");
+            Assert.AreEqual(0u, TopMask(1, 1, 1, stone), "a block one level up does not");
 
             // B2: smooth light around the layer's own cell: a red-lit air cell to the west lights the west corners only
             RawPoint top = BuildBlocks(registry, solid, new[]{ (-1, 0, 0, (ushort)0xFF00) }, (0, -1, 0, stone), (0, 0, 0, snow)).Where(Up).Single();
@@ -796,7 +799,7 @@ namespace Engine.Tests.EditMode{
 
         [StructLayout(LayoutKind.Sequential)]
         private struct RawPoint : IComparable<RawPoint>{
-            public uint A, B, C, D, E, F, G, H;
+            public uint A, B, C, D, E, F, G;
 
             /// <summary>The point's world x (PointData.position.x).</summary>
             public float X => math.asfloat(A);
@@ -816,12 +819,6 @@ namespace Engine.Tests.EditMode{
             /// <summary>packed.z bit 15 (VoxelCommon.hlsl).</summary>
             public bool LiquidTop => (F >> 15 & 1u) != 0;
 
-            /// <summary>PointData.ao (VoxelCommon.hlsl): the corners' occlusion ul, ur, dr, dl, u8 each (255 = 3 occluders).</summary>
-            public uint Ao => H;
-
-            /// <summary>The most occluded corner, 0 to 255.</summary>
-            public uint MaxAo => math.max(math.max(H & 0xFF, H >> 8 & 0xFF), math.max(H >> 16 & 0xFF, H >> 24));
-
             public int CompareTo(RawPoint other){
                 int c = A.CompareTo(other.A);
                 if (c == 0) c = B.CompareTo(other.B);
@@ -830,7 +827,6 @@ namespace Engine.Tests.EditMode{
                 if (c == 0) c = E.CompareTo(other.E);
                 if (c == 0) c = F.CompareTo(other.F);
                 if (c == 0) c = G.CompareTo(other.G);
-                if (c == 0) c = H.CompareTo(other.H);
                 return c;
             }
 
@@ -842,7 +838,6 @@ namespace Engine.Tests.EditMode{
                 yield return E;
                 yield return F;
                 yield return G;
-                yield return H;
             }
         }
 
