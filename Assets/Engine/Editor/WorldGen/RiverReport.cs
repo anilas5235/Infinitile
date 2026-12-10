@@ -269,7 +269,7 @@ namespace Engine.Editor.WorldGen{
             sb.AppendLine("spacing along the lines (offline 553): " + Invariant($"median {Quantile(r.Spacing, 0.5):0} · mean {(r.Spacing.Count > 0 ? r.Spacing.Average() : double.NaN):0}") +
                           Invariant($" (n {r.Spacing.Count}) · plain-lowland line length per river crossing {(r.LowlandCrossings > 0 ? (double)r.LowlandSamples / r.LowlandCrossings : double.NaN):0}"));
             sb.AppendLine("valleys slice width across (|W| ≤ 0.04): " + Percentiles(r.SliceWidth));
-            sb.AppendLine("water width across (DEC-196): " + Percentiles(r.WetWidth));
+            sb.AppendLine("water width across: " + Percentiles(r.WetWidth));
             sb.AppendLine("dry gorge depth: " + Percentiles(r.GorgeDepth));
             sb.AppendLine($"valleys slice {BiomeWorldReport.P(Share(r.SliceSamples, r.Samples))} of the area · river columns {BiomeWorldReport.P(Share(r.RiverSamples, r.Samples), "0.00")}, " +
                           $"wet river columns {BiomeWorldReport.P(Share(r.RiverWetSamples, r.Samples), "0.00")} of the area ({BiomeWorldReport.P(Share(r.RiverWetSamples, r.RiverSamples))} of the river columns) · " +

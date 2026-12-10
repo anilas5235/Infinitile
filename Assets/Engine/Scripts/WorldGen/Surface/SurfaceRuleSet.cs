@@ -383,7 +383,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                         break;
                     case "strata":
                         // DEC-313: the period-7 bands left the surface rules; the rock layers are P6b's strata rules (§10.10).
-                        set.Error(source, file, null, "\"strata\" is no longer a surface-rule key: the rock layers are WorldGenSettings.Strata (§10.10, DEC-313).", "file");
+                        set.Error(source, file, null, "\"strata\" is no longer a surface-rule key: the rock layers are WorldGenSettings.Strata.", "file");
                         break;
                     case "blocks":
                         if (root[key] is Dictionary<string, object> blocks)
@@ -718,8 +718,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                         }
 
                         break;
-                    case "bands":
-                        Error(source, file, biome, $"Rule \"{rule}\": \"bands\" left the surface rules; the rock layers are WorldGenSettings.Strata (§10.10, DEC-313).", "file");
+                    case "bands": // DEC-313
+                        Error(source, file, biome, $"Rule \"{rule}\": \"bands\" left the surface rules; the rock layers are WorldGenSettings.Strata.", "file");
                         return null;
                 }
 

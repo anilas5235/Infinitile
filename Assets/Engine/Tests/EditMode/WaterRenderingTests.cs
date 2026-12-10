@@ -77,7 +77,7 @@ namespace Engine.Tests.EditMode{
             UniversalRenderPipelineAsset asset =
                 AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
             Assert.IsNotNull(asset);
-            Assert.IsFalse(asset.supportsCameraOpaqueTexture, "no shader reads the opaque colour copy since DEC-119");
+            Assert.IsFalse(asset.supportsCameraOpaqueTexture, "no shader reads the opaque colour copy");
             Assert.IsTrue(asset.supportsCameraDepthTexture, "the liquid's depth tint reads the scene depth");
         }
 

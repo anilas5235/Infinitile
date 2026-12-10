@@ -66,7 +66,8 @@ namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>A lattice output of the noise graph that must lie in [<see cref="Min" />, <see cref="Max" />] at the candidate column.</summary>
     [Serializable]
     public class FeatureCondition{
-        [Tooltip("A 2D lattice output of the noise graph; never a feature output (feature_…, AD-68).")]
+        // AD-68
+        [Tooltip("A 2D lattice output of the noise graph; never a feature output (feature_…).")]
         public string Output = GraphOutputs.PreliminarySurface;
 
         public float Min;
@@ -124,7 +125,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         if (cond == null) yield return where + " is empty";
                         else if (string.IsNullOrEmpty(cond.Output)) yield return where + ".Output is empty";
                         else if (IsFeatureOutput(cond.Output))
-                            yield return $"{where}.Output \"{cond.Output}\" is a feature output: a feature cannot depend on the feature list (AD-68)";
+                            yield return $"{where}.Output \"{cond.Output}\" is a feature output: a feature cannot depend on the feature list";
                         else if (System.Text.Encoding.UTF8.GetByteCount(cond.Output) > FixedString32Bytes.UTF8MaxLengthInBytes)
                             yield return $"{where}.Output must be at most {FixedString32Bytes.UTF8MaxLengthInBytes} bytes";
                         else if (!(cond.Min <= cond.Max)) yield return $"{where} must have Min ≤ Max, got {cond.Min}…{cond.Max}";
