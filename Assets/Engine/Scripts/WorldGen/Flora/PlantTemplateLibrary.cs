@@ -379,7 +379,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                 Hole = math.saturate(set.HoleChance), Bump = math.saturate(set.BumpChance), Hang = math.saturate(set.HangChance),
                 AltLeafChance = math.saturate(set.AltLeafChance),
                 BandMin = set.BandMin, BandMax = set.BandMax, SinkMin = set.SinkMin, SinkMax = set.SinkMax,
-                Level = set.Level ? (byte)1 : (byte)0, SinkToLowestGround = set.SinkToLowestGround ? (byte)1 : (byte)0,
+                Level = set.Level ? (byte)1 : (byte)0, Water = set.Water ? (byte)1 : (byte)0, SinkToLowestGround = set.SinkToLowestGround ? (byte)1 : (byte)0,
                 Spacing = math.clamp(set.Spacing, 0, PlantTemplateValidator.MaxSpacing)
             };
             if (!string.IsNullOrEmpty(set.AltLeaf)){
@@ -404,6 +404,13 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         public PlantTemplateConfig ToConfig(Allocator allocator){
             return PlantTemplateConfig.Create(_sets, _templates, _voxels, _noise, _columns, _paletteIds, allocator);
+        }
+
+        /// <summary>Whether column (x, z) of <paramref name="t" /> holds a voxel in any layer.</summary>
+        private static bool AnyCell(PlantTemplate t, int x, int z){
+            for (int y = 0; y < t.SizeY; y++)
+                if (t.CellAt(x, y, z) != 0) return true;
+            return false;
         }
 
         private TemplateDef AddTemplate(PlantTemplate t, PlantTemplateSet set, IReadOnlyList<(string from, string to)> swaps, ref int reach){
@@ -437,6 +444,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                 _voxels.Add(new TemplateVoxel{ Offset = offset, Palette = palette[c - 1], Class = cls, Outer = outer ? (byte)1 : (byte)0 });
                 reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
                 d.Top = math.max(d.Top, offset.y);
+                d.Bottom = math.min(d.Bottom, offset.y);
             }
 
             d.VoxelCount = _voxels.Count - d.VoxelStart;
@@ -468,11 +476,12 @@ namespace Engine.Scripts.WorldGen.Flora{
 
             d.NoiseCount = _noise.Count - d.NoiseStart;
 
-            // The contact columns: every column with a voxel in the ground layer, else the anchor column.
+            // The contact columns: every column with a voxel in the ground layer (a floating set: in any layer, so the
+            // floor stays clear of the whole plant), else the anchor column.
             d.ContactStart = _columns.Count;
             for (int z = 0; z < t.SizeZ; z++)
             for (int x = 0; x < t.SizeX; x++)
-                if (t.CellAt(x, t.Ground, z) != 0)
+                if (set.Water ? AnyCell(t, x, z) : t.CellAt(x, t.Ground, z) != 0)
                     _columns.Add(new int2(x - t.AnchorX, z - t.AnchorZ));
             if (_columns.Count == d.ContactStart) _columns.Add(int2.zero);
             d.ContactCount = _columns.Count - d.ContactStart;

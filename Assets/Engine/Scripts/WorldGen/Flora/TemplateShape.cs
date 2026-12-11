@@ -22,6 +22,9 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>1: every contact column must lie at the anchor's height; 0: within one block.</summary>
         public byte Level;
 
+        /// <summary>1: the ground layer lies at the water level and the plant needs water under its lowest voxel.</summary>
+        public byte Water;
+
         public byte SinkToLowestGround;
 
         public int Spacing;
@@ -45,6 +48,9 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>Highest y of any voxel or noise cell before the band grows.</summary>
         public int Top;
+
+        /// <summary>Lowest y of any voxel, at most 0 (the ground layer).</summary>
+        public int Bottom;
     }
 
     /// <summary>One voxel of a template: its offset, its palette entry and replace class, and whether it is an outer leaf.</summary>

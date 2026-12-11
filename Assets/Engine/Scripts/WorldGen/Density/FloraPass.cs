@@ -517,6 +517,7 @@ namespace Engine.Scripts.WorldGen.Density{
             in TemplateSetDef set, int maxTop, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             TemplatePick pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, maxTop);
             TemplateDef t = cfg.Templates.Templates[pick.Template];
+            if (set.Water != 0) return FloatFits(ref ctx, cfg, ref ring, x, z, top, pick, t, ref b, ref counters);
             int min = top, max = top;
             for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount; i++){
                 int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[i], pick.Orientation);
@@ -527,6 +528,23 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             return max - min <= (set.Level != 0 ? 0 : 1) ? (byte)1 : (byte)0;
+        }
+
+        /// <summary>
+        ///     Anchor code of a floating template plant: 1 when the floor under the anchor and every column the plant fills lies at
+        ///     least two voxels below the plant's lowest voxel, so water stays between them; 0 otherwise.
+        /// </summary>
+        private static byte FloatFits<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref FloraRing ring, int x, int z, int top,
+            in TemplatePick pick, in TemplateDef t, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int lowest = ctx.WaterLevel - pick.Sink + t.Bottom;
+            if (top > lowest - 2) return 0;
+            for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount; i++){
+                int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[i], pick.Orientation);
+                int h = HeightAt(ref ctx, ref ring, c.x, c.y, ref b, ref counters);
+                if (h < 0 || h > lowest - 2) return 0;
+            }
+
+            return 1;
         }
 
         /// <summary>
@@ -641,6 +659,14 @@ namespace Engine.Scripts.WorldGen.Density{
                     p.Template = true;
                     p.Pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, MaxTop(d, grid.Top[g], ctx.WaterLevel));
                     TemplateDef t = cfg.Templates.Templates[p.Pick.Template];
+                    if (set.Water != 0){
+                        // A floating plant sits on the water surface; nothing under it is carved ground.
+                        p.BaseY = ctx.WaterLevel - p.Pick.Sink;
+                        p.QueryCount = 0;
+                        plants.Add(p);
+                        continue;
+                    }
+
                     int sink = p.Pick.Sink;
                     if (set.SinkToLowestGround != 0 && sink > 0){
                         int lowest = grid.Top[g];
@@ -849,8 +875,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (inWater){
                 if (current != cfg.WaterVoxel) return false;
             }
-            else if (cfg.VoxelClassOf(current) >= cls &&
-                     !(cls == FloraVoxelClass.Solid && current != 0 && (current == cfg.WaterVoxel || current == cfg.IceVoxel || IsCover(current, covers, coverCount))))
+            else if (cfg.VoxelClassOf(current) >= cls && !(cls == FloraVoxelClass.Solid && current != 0 && SolidReplaces(current, cfg, covers, coverCount)))
                 return false;
             vox[c * H + y] = voxel;
             if (y > stampTop[c]) stampTop[c] = (short)y;
@@ -885,6 +910,19 @@ namespace Engine.Scripts.WorldGen.Density{
             int i = (x * N + z) * H + y;
             ushort current = vox[i];
             if (current != 0 && current != cfg.WaterVoxel && cfg.VoxelClassOf(current) == FloraVoxelClass.Foliage) vox[i] = cfg.WaterVoxel;
+        }
+
+        /// <summary>A solid plant voxel replaces water, sea ice, the snow on the sea ice and the rules' cover voxels.</summary>
+        private static bool SolidReplaces(ushort current, in WorldGenConfig cfg, ushort* covers, int coverCount){
+            return current == cfg.WaterVoxel || current == cfg.IceVoxel || IsLayer(current, cfg.SurfaceRules.IceSnowCover) ||
+                   IsCover(current, covers, coverCount);
+        }
+
+        /// <summary>Whether <paramref name="id" /> is one of the heights of the layered cover of <paramref name="a" />.</summary>
+        internal static bool IsLayer(ushort id, in SurfaceAction a){
+            if (id == 0 || a.Cover == 0) return false;
+            if (id == a.Cover) return true;
+            return a.CoverLayerCount > 1 && id >= a.CoverTwoLayers && id < a.CoverTwoLayers + a.CoverLayerCount - 1;
         }
 
         private static bool IsCover(ushort id, ushort* covers, int count){

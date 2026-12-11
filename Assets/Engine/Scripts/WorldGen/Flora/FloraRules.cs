@@ -62,6 +62,10 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Range(0f, 1f)]
         public float DensityInfluence;
 
+        [Tooltip("With a density influence above 0: the plant grows only where the density noise factor (0 in clearings, 1 on average, 2 in groves) reaches this value, so siblings with rising minimums fill the cores of the patches.")]
+        [Range(0f, 2f)]
+        public float DensityMin;
+
         [Tooltip("SpeciesVoxel only: the voxel is stacked this many blocks high at least (e.g. a cactus 1–3 high).")]
         [Min(1)]
         public int MinStackHeight = 1;
@@ -122,6 +126,9 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         /// <summary>Influence k of the density noise in [0, 1]; 0 when the noise is off.</summary>
         public float Influence;
+
+        /// <summary>With <see cref="Influence" /> above 0: the lowest density noise factor the rule grows at.</summary>
+        public float DensityMin;
 
         /// <summary>1 when the plant needs surface source = flora source.</summary>
         public byte RequiresSurfaceFromSameBiome;
