@@ -11,7 +11,7 @@
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand"><a href="index.html">WorldGen v2 Spec</a></div>
-  <div class="ver">v1.73 · 2026-12-10 · §8.4 never-snow check as built; every version: <a href="index.html#versions">Version log</a></div>
+  <div class="ver">v1.74 · 2026-12-11 · §11.6 V6b S4 plan; every version: <a href="index.html#versions">Version log</a></div>
   <ol>
     <li class="cur"><a href="#s0">0 · How to use this spec</a></li>
     <li class="toc-part">Part A · Design</li>
@@ -71,6 +71,7 @@
 <h2 id="versions">Version log</h2>
 <p>One line per merged PR that changed this spec, newest first. Up to v1.69 the spec was the single file <code>Docs/WorldGenV2Spec.html</code>; the version numbers come from its header, the dates and titles from the merge commits.</p>
 <ul class="tight">
+<li><b>v1.74</b> · 2026-12-11 · PR #173 — WorldGen v2 V6b S4 plan: land looks (§11.6, DEC-710…727, AD-180…186)</li>
 <li><b>v1.73</b> · 2026-12-10 · PR #165 — §8.4 describes the never-snow warning as built (<code>SurfaceRuleCompiler.CheckNeverSnow</code>: the snow line at the lowest T of the biome's boxes against the highest surface the graph can reach); the missing line for PR #162 below.</li>
 <li><b>v1.72</b> · 2026-12-10 · PR #164 — fixes from the final docs review: §7.1 and a W2-SRF-02 note: the rules see the uncut terrain (DEC-454); §2.1, the §2.2 rows and a W2-ARC-01 note give the run order as built; W2-ARC-05 and §3.5 the 96-column span (DEC-509); stale chunk-job figures in §10; built notes (carved test, near_water, test mod rule); the never-snow check (built in V4 in the rule compiler); §16/§17 PR and Editor rules; §20.2 split note (PR #157); header status and R8 summary.</li>
 <li><b>v1.71</b> · 2026-12-10 · PR #162 — snow layers: §8.2 snow depth in the eight heights of <code>std:SnowLayer</code> (DEC-683…685, the engine side DEC-682 in <code>MeshAndRenderPipeline.md</code> version 1.18), §8.3 the snow on the sea ice takes that depth (changed by DEC-684); register rows DEC-682…689. Merged without a version bump, so it stays under v1.71; this line was added in PR #165.</li>
