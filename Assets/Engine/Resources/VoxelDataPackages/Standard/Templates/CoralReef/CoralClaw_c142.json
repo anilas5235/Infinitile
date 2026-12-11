@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "CoralClaw_c142",
+  "size": [7, 4, 5],
+  "anchor": [5, 2],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:CoralBlockPink",
+  "std:CoralFanPink",
+  "std:CoralWallFanPink",
+  "std:CoralWallFanPink#+x",
+  "std:CoralWallFanPink#-z",
+  "std:CoralWallFanPink#-x"],
+  "layers": [
+    [
+      ".......",
+      "...4.4.",
+      "...0003",
+      ".....2.",
+      "......."
+    ],
+    [
+      ".......",
+      "4....03",
+      "000....",
+      "....50.",
+      ".....2."
+    ],
+    [
+      "..4.4..",
+      ".0000..",
+      "..1.4..",
+      "....03.",
+      "......."
+    ],
+    [
+      ".......",
+      ".1.....",
+      "..4....",
+      ".500...",
+      "......."
+    ]
+  ]
+}

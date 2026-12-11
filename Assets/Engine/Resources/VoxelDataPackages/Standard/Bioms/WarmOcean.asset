@@ -42,9 +42,21 @@ MonoBehaviour:
   - 0.01
   Jaggedness: 0
   Boxes:
-  - TemperatureRange: {x: 0.28, y: 1}
+  - TemperatureRange: {x: 0.28, y: 0.33}
     HumidityRange: {x: -1, y: 1}
     ContinentalnessRange: {x: -0.455, y: -0.19}
+    ErosionRange: {x: -1, y: 1}
+    WeirdnessRange: {x: -1, y: 1}
+    DepthRange: {x: 0, y: 0}
+  - TemperatureRange: {x: 0.33, y: 1}
+    HumidityRange: {x: -1, y: 0}
+    ContinentalnessRange: {x: -0.455, y: -0.19}
+    ErosionRange: {x: -1, y: 1}
+    WeirdnessRange: {x: -1, y: 1}
+    DepthRange: {x: 0, y: 0}
+  - TemperatureRange: {x: 0.33, y: 1}
+    HumidityRange: {x: 0, y: 1}
+    ContinentalnessRange: {x: -0.455, y: -0.42}
     ErosionRange: {x: -1, y: 1}
     WeirdnessRange: {x: -1, y: 1}
     DepthRange: {x: 0, y: 0}

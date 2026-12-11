@@ -334,6 +334,71 @@ namespace Engine.Tests.EditMode{
             cfg.Dispose();
         }
 
+        /// <summary>A coral column <paramref name="blocks" /> blocks high with a coral plant on top.</summary>
+        private static PlantTemplate CoralColumn(string name, int blocks){
+            PlantTemplate t = PlantTemplate.Create(name, 1, blocks + 1, 1, 0, 0, 0);
+            t.Palette.Add("std:CoralBlockPink");
+            t.Palette.Add("std:CoralBranchPink");
+            for (int y = 0; y < blocks; y++) t.Cells[t.Index(0, y, 0)] = 1;
+            t.Cells[t.Index(0, blocks, 0)] = 2;
+            return t;
+        }
+
+        /// <summary>
+        ///     A plant too high for its limit is rolled again among the set's templates that fit, with the same draw; with
+        ///     none fitting the first roll stays. Without a limit the roll is unchanged.
+        /// </summary>
+        [Test]
+        public void Pick_RollsALowerTemplateWhenTheFirstIsTooHigh(){
+            Ids ids = new();
+            PlantTemplateSet set = new(){ Name = "Reef", HoleChance = 0f, BumpChance = 0f, HangChance = 0f, Spacing = 1 };
+            set.Templates.Add(("Tall", 3f));
+            set.Templates.Add(("Mid", 1f));
+            set.Templates.Add(("Low", 1f));
+            PlantTemplateConfig cfg = Flatten(set, ids, out TemplateSetDef def, CoralColumn("Tall", 6), CoralColumn("Mid", 3), CoralColumn("Low", 1));
+            int tall = def.TemplateStart, mid = tall + 1, low = tall + 2;
+            Assert.AreEqual(6, cfg.Templates[tall].Top);
+            int[] counts = new int[3], limited = new int[3];
+            for (int a = 0; a < 400; a++){
+                TemplatePick free = TemplateShape.Pick(a * 13, a * 7, 7u, def, cfg);
+                Assert.AreEqual(free, TemplateShape.Pick(a * 13, a * 7, 7u, def, cfg, int.MaxValue), "no limit: the plain roll");
+                counts[free.Template - tall]++;
+
+                TemplatePick under = TemplateShape.Pick(a * 13, a * 7, 7u, def, cfg, 3);
+                Assert.LessOrEqual(TemplateShape.TopOffset(under, cfg), 3, "the limit holds");
+                Assert.AreEqual(free.Orientation, under.Orientation, "the orientation stays");
+                if (free.Template != tall) Assert.AreEqual(free.Template, under.Template, "a plant that fits keeps its template");
+                limited[under.Template - tall]++;
+
+                Assert.AreEqual(low, TemplateShape.Pick(a * 13, a * 7, 7u, def, cfg, 1).Template, "only the low one fits under 1");
+                Assert.AreEqual(free.Template, TemplateShape.Pick(a * 13, a * 7, 7u, def, cfg, 0).Template, "none fits: the first roll stays");
+            }
+
+            Assert.Greater(counts[0], counts[1], "the tall one weighs most");
+            Assert.AreEqual(0, limited[0]);
+            Assert.Greater(limited[1], counts[1], "the re-roll shares the tall one's draws out");
+            Assert.Greater(limited[2], counts[2]);
+            cfg.Dispose();
+        }
+
+        /// <summary>A voxel that lives only in water is marked for the in-water write; a coral block stays solid.</summary>
+        [Test]
+        public void Builder_MarksWaterOnlyVoxelsForTheInWaterWrite(){
+            Ids ids = new();
+            PlantTemplateSet set = new(){ Name = "Reef", HoleChance = 0f, BumpChance = 0f, HangChance = 0f, Spacing = 1 };
+            set.Templates.Add(("Low", 1f));
+            Dictionary<ushort, byte> classes = new();
+            PlantTemplateBuilder builder = new(ids.Id, Ids.VariantOf, classes);
+            TemplateSetDef def = builder.Sets[builder.Add(set, new[]{ CoralColumn("Low", 2) })];
+            PlantTemplateConfig cfg = builder.ToConfig(Allocator.Temp);
+            List<FloraVoxel> v = Build(0, 0, new TemplatePick{ Template = def.TemplateStart }, def, cfg);
+            ushort block = ids.Id(PlantTemplateLibrary.Voxel("std:CoralBlockPink")), branch = ids.Id(PlantTemplateLibrary.Voxel("std:CoralBranchPink"));
+            Assert.IsTrue(v.Where(x => x.Voxel == block).All(x => x.Class == FloraVoxelClass.Solid));
+            Assert.AreEqual(FloraVoxelClass.InWater, v.Single(x => x.Voxel == branch).Class);
+            Assert.AreEqual(FloraVoxelClass.Foliage, classes[branch], "the voxel id keeps its own class");
+            cfg.Dispose();
+        }
+
         /// <summary>A rule's palette swaps replace the voxel and keep its orientation; a target that cannot take it is refused.</summary>
         [Test]
         public void Builder_SwapsPaletteVoxelsPerRule(){
