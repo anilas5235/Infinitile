@@ -33,10 +33,11 @@ MonoBehaviour:
   postProcess:
     enableFog: 1
     fogColor: {r: 0.03, g: 0.3, b: 0.8, a: 1}
-    fogDensity: 0.011
+    fogDensity: 0.008
     depthDarkening: 0.03
-    sceneTint: 0.5
-    absorption: {x: 0.15, y: 0.04, z: 0.015}
+    sceneTint: 0
+    lightLossBase: 0.005
+    lightLossStrength: 0.0065
   model: {fileID: 4900000, guid: 4f233acb5e735874f81d54b07e03336a, type: 3}
   top: {fileID: 0}
   bottom: {fileID: 0}

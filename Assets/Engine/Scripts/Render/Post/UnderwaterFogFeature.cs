@@ -46,10 +46,27 @@ namespace Engine.Scripts.Render.Post{
         public static float SceneTint;
 
         /// <summary>
-        ///     Light lost per block of path through the liquid, per channel (rgb), for the colour shift with distance
-        ///     and depth; w = strength of the shift (0 = off).
+        ///     Light lost per block of path through the liquid: x = by every channel, y = extra by the channels the fog
+        ///     colour lacks (<see cref="LossPerChannel" />). Zero = no loss.
         /// </summary>
-        public static Vector4 Absorption;
+        public static Vector2 LightLoss;
+
+        /// <summary>Most a channel can lack, as −ln of its fraction of the colour's brightest channel.</summary>
+        private const float MaxLack = 4f;
+
+        /// <summary>
+        ///     Light lost per block of path by each channel for a liquid of this colour (rgb); w = 1 when any is lost.
+        ///     A channel at a fraction f of the brightest loses <c>base + strength × −ln f</c>.
+        /// </summary>
+        public static Vector4 LossPerChannel(Color color, Vector2 loss){
+            if (loss.x <= 0f && loss.y <= 0f) return Vector4.zero;
+            float max = Mathf.Max(color.r, Mathf.Max(color.g, Mathf.Max(color.b, 1e-4f)));
+            return new Vector4(Channel(color.r), Channel(color.g), Channel(color.b), 1f);
+
+            float Channel(float c){
+                return loss.x + loss.y * Mathf.Min(-Mathf.Log(Mathf.Max(c / max, 1e-6f)), MaxLack);
+            }
+        }
 
         /// <summary>Sway of the picture in screen uv (0 = off).</summary>
         public static float Wobble;
@@ -90,7 +107,7 @@ namespace Engine.Scripts.Render.Post{
             private static readonly int FogEmissionId = Shader.PropertyToID("_UnderwaterFogEmission");
             private static readonly int FogDepthId = Shader.PropertyToID("_UnderwaterFogDepth");
             private static readonly int FogSurfaceId = Shader.PropertyToID("_UnderwaterFogSurface");
-            private static readonly int AbsorbId = Shader.PropertyToID("_UnderwaterAbsorb");
+            private static readonly int LightLossId = Shader.PropertyToID("_UnderwaterLightLoss");
             private static readonly int ExtrasId = Shader.PropertyToID("_UnderwaterExtras");
 
             private readonly Material _material;
@@ -114,7 +131,8 @@ namespace Engine.Scripts.Render.Post{
                 _material.SetFloat(FogDensityId, FogDensity);
                 _material.SetFloat(FogEmissionId, SelfIllumination);
                 _material.SetVector(FogSurfaceId, new Vector4(SurfaceHeight, DepthDarkening, SceneTint));
-                _material.SetVector(AbsorbId, VoxelPostProcessHandler.PlainLook ? Vector4.zero : Absorption);
+                _material.SetVector(LightLossId,
+                    VoxelPostProcessHandler.PlainLook ? Vector4.zero : LossPerChannel(FogColor, LightLoss));
                 _material.SetVector(ExtrasId, new Vector4(Wobble, Vignette));
 
                 TextureHandle source = resources.activeColorTexture;

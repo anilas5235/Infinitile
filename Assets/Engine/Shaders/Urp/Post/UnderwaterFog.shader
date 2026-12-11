@@ -28,7 +28,7 @@ Shader "Hidden/Engine/UnderwaterFog"
             float _UnderwaterFogDensity;
             float _UnderwaterFogEmission;
             float4 _UnderwaterFogSurface; // x = height of the liquid's surface, y = depth darkening per block, z = scene tint
-            float4 _UnderwaterAbsorb; // rgb = light lost per block of path through the liquid, w = strength of the shift
+            float4 _UnderwaterLightLoss; // rgb = light lost per block of path through the liquid, w = 1 when on
             float4 _UnderwaterExtras; // x = wobble (uv), y = vignette
 
             // Voxel lighting globals (VoxelShaderCommon.hlsl)
@@ -91,14 +91,14 @@ Shader "Hidden/Engine/UnderwaterFog"
                 const float tint = _UnderwaterFogSurface.z;
                 float3 seen = scene.rgb * lerp(1.0, hue, tint) * lerp(1.0, darken, tint);
 
-                // --- Colour shift: along the light's path through the liquid (from the surface down to the point,
-                // then to the eye) red is lost first, then green; only the hue shifts, the light keeps the brightness ---
-                if (_UnderwaterAbsorb.w > 0.0)
+                // --- Light loss: along the light's path through the liquid (from the surface down to the point,
+                // then to the eye) each channel loses light per block, so the shallows keep their colours and the
+                // deeps go dark; in water red goes first, then green ---
+                if (_UnderwaterLightLoss.w > 0.0)
                 {
                     const float point_y = sky ? y : positionWS.y;
                     const float path = (sky ? reach : dist) + max(_UnderwaterFogSurface.x - point_y, 0.0);
-                    const float3 t = exp(-_UnderwaterAbsorb.rgb * path);
-                    seen *= lerp(1.0, t / max(max(t.r, t.g), max(t.b, 1e-4)), _UnderwaterAbsorb.w);
+                    seen *= exp(-_UnderwaterLightLoss.rgb * path);
                 }
 
                 float3 result = lerp(seen, fog_color, fog);

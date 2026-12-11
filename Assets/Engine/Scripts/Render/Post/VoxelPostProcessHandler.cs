@@ -318,9 +318,8 @@ namespace Engine.Scripts.Render.Post{
             _baseDensity = info.postProcess.fogDensity;
             _fogReach = 1f / Mathf.Max(_baseDensity, 1e-4f);
             UnderwaterFogFeature.FogDensity = _baseDensity * AdjustedDensityFactor(_adjust, _adjustDensity);
-            Vector3 absorption = info.postProcess.absorption;
-            UnderwaterFogFeature.Absorption = new Vector4(absorption.x, absorption.y, absorption.z,
-                absorption == Vector3.zero ? 0f : 1f);
+            UnderwaterFogFeature.LightLoss =
+                new Vector2(info.postProcess.lightLossBase, info.postProcess.lightLossStrength);
             UnderwaterFogFeature.DepthDarkening = info.postProcess.depthDarkening;
             UnderwaterFogFeature.SceneTint = info.postProcess.sceneTint;
             Vector3Int emission = info.lightEmission;
