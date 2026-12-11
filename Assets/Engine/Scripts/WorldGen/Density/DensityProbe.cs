@@ -59,7 +59,7 @@ namespace Engine.Scripts.WorldGen.Density{
             return Lattice[(value * DensityLayout.LatticeSize + j) * DensityLayout.LatticeSize + i];
         }
 
-        /// <summary>[x · 32 + z], P1g (§10.11): the province, its border weights, the fault side, distance and region flag, and the datum's jump (G5).</summary>
+        /// <summary>[x · 32 + z], P1g (§10.11): the province, its border weights, the fault side, distance and region flag, and the datum's jump.</summary>
         public NativeArray<byte> Province, FaultRegion;
 
         public NativeArray<float4> ProvinceWeights;

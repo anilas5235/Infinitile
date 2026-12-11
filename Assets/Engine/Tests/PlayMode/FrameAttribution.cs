@@ -115,7 +115,7 @@ namespace Engine.Tests.PlayMode{
                 Voxel(6, "wait for light job + apply", VoxelProfilerMarkers.WaitLight),
                 Voxel(6, "wait for bake job", VoxelProfilerMarkers.WaitColliderBake),
                 Voxel(5, "gpu upload voxels / light", VoxelProfilerMarkers.GpuUploadChunk),
-                // The items of the data collect (since 2026-11-17); the rows above run inside them: the waits in
+                // The items of the data collect; the rows above run inside them: the waits in
                 // the first, the unload in the second, the upload in the third
                 Voxel(5, "data item: wait for readers of the eviction", VoxelProfilerMarkers.DataGenEvictWait),
                 Voxel(5, "data item: eviction", VoxelProfilerMarkers.DataGenEvict),

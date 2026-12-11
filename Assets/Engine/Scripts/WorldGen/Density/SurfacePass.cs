@@ -52,8 +52,9 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     (y = water level − 1) of a column open to the sky freezes where T + ice wobble &lt; T_ice and the surface
     ///     biome does not refuse snow. Each solid run is walked from its top: voxels within the biome's stone depth
     ///     bounds of the run's top or bottom walk the full decision graph, the rest take the interior plan's action
-    ///     for their y range (§7.6). Both give the same block (W2-SRF tests compare them on every voxel). The rules see
-    ///     the uncut terrain: carved voxels count as terrain, and the cut after the fill opens them (§10.16).
+    ///     for their y range (§7.6). Both give the same block (the surface-rule tests compare them on every voxel).
+    ///     The rules see the uncut terrain: carved voxels count as terrain, and the cut after the fill opens them
+    ///     (§10.16).
     /// </summary>
     public static unsafe class SurfacePass{
         private const int N = DensityLayout.ChunkSize;
@@ -200,7 +201,7 @@ namespace Engine.Scripts.WorldGen.Density{
                         RiverIceCold(rules, ref col, ref b, surface) && NearDry(ref b, x, z, rules.RiverIceReach)){
                         column[surface] = ice;
                         counters.IceVoxels++;
-                        // Snow on the ice, thicker the colder the column (H2).
+                        // Snow on the ice, thicker the colder the column.
                         ushort snow = IceSnow(rules, ref col, ref b, surface, wobble, limit);
                         if (snow != 0 && waterLevel < H) column[waterLevel] = snow;
                     }
@@ -363,7 +364,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     Frozen rivers (§8.3, DEC-207): a column in a river's band freezes where T is below the river limit, without
         ///     wobble. The band is the river output at the column or at a wet probe within the river ice reach (AD-48): the
-        ///     valley water is wider than the valleys slice since H2, so its edges and its banks lie outside the slice.
+        ///     valley water is wider than the valleys slice, so its edges and its banks lie outside the slice.
         /// </summary>
         private static bool RiverIceCold(in SurfaceRules rules, ref Column col, ref DensityChunkBuffers b, int surface){
             return rules.RiverIce >= 0 && rules.ColdAt(surface, col.Temperature, 0f, rules.RiverIceTemperature) &&

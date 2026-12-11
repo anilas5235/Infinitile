@@ -34,7 +34,7 @@ namespace Engine.Scripts.Jobs.Light{
 
         /// <summary>
         ///     For measurements only: true makes <see cref="Complete" /> apply the whole batch in one item of the
-        ///     frame's budget, as the collect did before 2026-11-18.
+        ///     frame's budget, as the old collect did.
         /// </summary>
         internal bool ApplyInOneItem;
 

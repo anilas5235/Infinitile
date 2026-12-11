@@ -9,7 +9,7 @@ using Engine.Scripts.WorldGen.Settings;
 using Unity.Mathematics;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>One feature type's rows of the world report for one seed (§13.5, V6g G2).</summary>
+    /// <summary>One feature type's rows of the world report for one seed (§13.5).</summary>
     public sealed class FeatureReportRow{
         public string Name;
         public int Count;
@@ -28,7 +28,7 @@ namespace Engine.Editor.WorldGen{
     }
 
     /// <summary>
-    ///     The feature rows of the world report (§13.5, V6g G2): per type, the features per 100 km² and the median
+    ///     The feature rows of the world report (§13.5): per type, the features per 100 km² and the median
     ///     nearest-neighbour distance on a square world around the origin, from <see cref="FeatureList.Find" />, the
     ///     chunk's own rule.
     /// </summary>
@@ -70,7 +70,7 @@ namespace Engine.Editor.WorldGen{
         public static string Text(uint seed, int extent, IEnumerable<FeatureReportRow> rows){
             CultureInfo inv = CultureInfo.InvariantCulture;
             StringBuilder s = new();
-            s.AppendLine(string.Format(inv, "Features (V6g G2), seed {0}: {1}² blocks", seed, extent));
+            s.AppendLine(string.Format(inv, "Features, seed {0}: {1}² blocks", seed, extent));
             foreach (FeatureReportRow r in rows)
                 s.AppendLine(string.Format(inv, "  {0,-10} {1,5} features, {2,6:0.00} per 100 km², median nearest {3,6:0} blocks, radius {4}…{5}{6}", r.Name,
                     r.Count, r.Per100Km2, r.MedianNearest, r.RadiusMin, r.RadiusMax,

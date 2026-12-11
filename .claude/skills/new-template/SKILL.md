@@ -47,7 +47,8 @@ the decisions DEC-504…514 and DEC-525…529 in the register `Docs/Decisions.ht
   what to look at, and stop. Never merge, never enable auto-merge. Update the branch by merging origin/master.
 - **Editor time is shared.** Generate, edit, render sheets and run `template_checks.py` without an Editor. Take a
   slot (`editor-queue-timing`) only for the candidate menu, in-game rounds, tests and the bench, and batch them.
-- **Code comments carry no spec IDs** (rule R8). DEC and AD numbers go into the spec and the PR body.
+- **Code comments** may cite `DEC-n`, `AD-n` and `§n`, never requirement IDs, dates, phase names or project history; a § outside the WorldGen v2 spec
+  names its spec ("Engine spec §16.16"); text the Editor shows carries no spec references (rule R8, Engine spec §2).
 
 ## 1. Template, voxel or rule?
 

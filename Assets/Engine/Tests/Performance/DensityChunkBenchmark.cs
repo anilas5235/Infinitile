@@ -42,11 +42,11 @@ namespace Engine.Tests.Performance{
         private CompiledNoiseGraph _graph, _graph4, _shipped;
         private GeneratorConfig _config;
 
-        /// <summary>The shipped biomes with real voxel ids and the shipped surface rules (V4), for the rows of the game's job.</summary>
+        /// <summary>The shipped biomes with real voxel ids and the shipped surface rules, for the rows of the game's job.</summary>
         private GeneratorConfig _rules;
 
         /// <summary>
-        ///     The game's config (V6a): the shipped settings with every voxel's real id (<see cref="FixtureVoxelIds" />),
+        ///     The game's config: the shipped settings with every voxel's real id (<see cref="FixtureVoxelIds" />),
         ///     the shipped surface rules and the shipped caves, lava, ores, deposits, veins and geodes.
         /// </summary>
         private GeneratorConfig _game;
@@ -150,7 +150,7 @@ namespace Engine.Tests.Performance{
             MeasureJob<DensityFixtureCode>(_graph, c, $"DensityChunkJob.Run {c} ms/chunk");
         }
 
-        // The shipped graph on the fixture's chunk lists. The fixture is frozen at V2 and is the budget's yardstick;
+        // The shipped graph on the fixture's chunk lists. The fixture graph is frozen and is the budget's yardstick;
         // these rows show what the tuned graph of the game costs (later outputs such as the blend border, more peak
         // octaves). The class names are the fixture's: the shipped climate may put a chunk in another class.
 
@@ -178,21 +178,21 @@ namespace Engine.Tests.Performance{
             MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run shipped graph {c} ms/chunk", _rules);
         }
 
-        /// <summary>The shipped job without surface rules (V3's placeholder fill): the rule cost is the difference to the row above.</summary>
+        /// <summary>The shipped job without surface rules (the placeholder fill): the rule cost is the difference to the row above.</summary>
         [Test]
         [Performance]
         public void DensityChunkJob_Run_Shipped_NoRules_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
             MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run shipped graph without rules {c} ms/chunk");
         }
 
-        /// <summary>P1 … P3 and the surface rules (V4): the rule pass is the difference to the blend row.</summary>
+        /// <summary>P1 … P3 and the surface rules: the rule pass is the difference to the blend row.</summary>
         [Test]
         [Performance]
         public void DensityChunk_Shipped_Rules_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
             MeasureProbe<ShippedNoiseGraphCode>(_shipped, c, DensityChunk.PassFill, $"Shipped graph P1+P4+P2+P3 blend + surface rules {c} ms/chunk", _rules);
         }
 
-        /// <summary>The parts of the game's job that <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> measures (V6a).</summary>
+        /// <summary>The parts of the game's job that <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> measures.</summary>
         public enum GameCaves{
             /// <summary>Caves off: no cave pass, no aquifers, no P6.</summary>
             None,
@@ -205,7 +205,7 @@ namespace Engine.Tests.Performance{
         }
 
         /// <summary>
-        ///     The game's chunk job on the shipped graph with the shipped caves (V6a): caves cost WithoutOres − None, P6
+        ///     The game's chunk job on the shipped graph with the shipped caves: caves cost WithoutOres − None, P6
         ///     (ores, deposits, deep slate, veins, geodes, obsidian) costs All − WithoutOres.
         /// </summary>
         [Test]
@@ -263,15 +263,15 @@ namespace Engine.Tests.Performance{
             MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config, flora {(flora ? "on" : "off")} {row} ms/chunk", config);
         }
 
-        /// <summary>What <see cref="DensityChunkJob_Run_Game_V6gOff_MsPerChunk" /> switches off (V6g G2/G3).</summary>
+        /// <summary>What <see cref="DensityChunkJob_Run_Game_V6gOff_MsPerChunk" /> switches off.</summary>
         public enum V6gOff{
             /// <summary>Nothing: the game's job.</summary>
             Nothing,
 
-            /// <summary>The feature list (P1g, G2; read by nothing before G4).</summary>
+            /// <summary>The feature list (P1g; the strata bodies read it).</summary>
             Features,
 
-            /// <summary>The strata rules: the datum (P1g) and P6b (G3).</summary>
+            /// <summary>The strata rules: the datum (P1g) and P6b.</summary>
             Strata,
 
             /// <summary>The ore-free skin's save and restore around the ore passes (DEC-367).</summary>
@@ -282,12 +282,12 @@ namespace Engine.Tests.Performance{
         }
 
         /// <summary>
-        ///     The game's job with V6g G2/G3 pieces switched off, to split their cost (DEC-374 timing): each row minus the
+        ///     The game's job with the feature and strata pieces switched off, to split their cost (DEC-374 timing): each row minus the
         ///     <see cref="V6gOff.Nothing" /> row of the same class and caves part is that piece's cost.
         /// </summary>
         [Test]
         [Performance]
-        [Explicit("Diagnostic: splits the V6g G2/G3 cost, run on request")]
+        [Explicit("Diagnostic: splits the feature and strata cost, run on request")]
         public void DensityChunkJob_Run_Game_V6gOff_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values] GameCaves part, [Values] V6gOff off){
             GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
             using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
@@ -309,7 +309,7 @@ namespace Engine.Tests.Performance{
             if (off is V6gOff.Features or V6gOff.All) config.WorldGen.Features.Types = noFeatures;
             if (off is V6gOff.Strata or V6gOff.All) config.WorldGen.Strata.Rules = noStrata;
             if (off is V6gOff.OreFree or V6gOff.All) config.WorldGen.Strata.OreFreeDepth = 0;
-            MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config, caves {part}, V6g off {off} {c} ms/chunk", config);
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config, caves {part}, geology off {off} {c} ms/chunk", config);
         }
 
         private void MeasureJob<TPrograms>(CompiledNoiseGraph graph, DensityChunkClass c, string sampleGroup, GeneratorConfig? config = null) where TPrograms : struct, IGraphPrograms{
@@ -402,7 +402,7 @@ namespace Engine.Tests.Performance{
             MeasureLight(DensityFixture.Chunks(c), false, table, $"LightJob.Run density {c} ms/chunk");
         }
 
-        /// <summary>The light job on the game's chunks (V6a): caves, lava light and every voxel's own attenuation.</summary>
+        /// <summary>The light job on the game's chunks: caves, lava light and every voxel's own attenuation.</summary>
         [Test]
         [Performance]
         public void LightJob_Run_Game_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
@@ -476,7 +476,7 @@ namespace Engine.Tests.Performance{
             MeasureColliders(DensityFixture.Chunks(c), false, BenchmarkFixtures.CreateRenderGenData(Allocator.Persistent), $"CMeshBuildJob.Run density {c} ms/chunk");
         }
 
-        /// <summary>Collider meshes of the game's chunks (V6a): caves, every voxel's own collision flag.</summary>
+        /// <summary>Collider meshes of the game's chunks: caves, every voxel's own collision flag.</summary>
         [Test]
         [Performance]
         public void CMeshBuildJob_Run_Game_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){

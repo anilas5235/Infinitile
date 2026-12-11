@@ -14,17 +14,17 @@ using Unity.Mathematics;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The rivers of WorldGen v2 (§9.2, phases V5 and H2) on the shipped graph and rule file: the valleys slice is |W| &lt; 0.05,
+    ///     The rivers of WorldGen v2 (§9.2) on the shipped graph and rule file: the valleys slice is |W| &lt; 0.05,
     ///     Minecraft's (DEC-240), the river output lies inside the slice and in the lowland, river water only below the sea and
     ///     none above, the river's centre line in the plain lowland is wet,
-    ///     the beds take gravel, sand, clay or mud (DEC-195) and the gentle banks the V4 shore sand.
+    ///     the beds take gravel, sand, clay or mud (DEC-195) and the gentle banks the shore sand.
     /// </summary>
     public class RiverTests{
         private const int Size = DensityLayout.ChunkSize;
         private const int Height = DensityLayout.Height;
 
         /// <summary>Half width of the valleys slice in |W| (§9.2).</summary>
-        private const float Slice = 0.05f; // DEC-240 (V5: 0.04, DEC-196)
+        private const float Slice = 0.05f; // DEC-240
 
         /// <summary>E below which the river fades out in the massif (C ≥ 0.12): Minecraft's peak zone, E −0.4 … −0.375.</summary>
         private const float MassifE = -0.4f;
@@ -65,7 +65,7 @@ namespace Engine.Tests.EditMode{
             _chunks = new List<DensityProbeResult>();
             _river = new List<float[]>();
             _c = new List<float[]>();
-            // Six chunks on a centre line and, since the rivers widened in H2 (DEC-240), six at the slice's edge, where the banks lie.
+            // Six chunks on a centre line and, since the rivers are wider than the slice (DEC-240), six at the slice's edge, where the banks lie.
             foreach (int2 chunk in RiverChunks(6, 0.9f, 1.01f).Concat(RiverChunks(6, 0.05f, 0.3f))){
                 DensityProbeResult probe = DensityProbe.Run(_graph, _config.WorldGen, chunk * Size);
                 _chunks.Add(probe);
@@ -208,7 +208,7 @@ namespace Engine.Tests.EditMode{
 
         #region Built river chunks
 
-        /// <summary>River water only below the sea (at y 126 and under since H2), and no water anywhere above it.</summary>
+        /// <summary>River water only below the sea (at y 126 and under), and no water anywhere above it.</summary>
         [Test]
         public void RiverWater_OnlyBelowTheSea_AndNoneAbove(){
             ushort water = _config.WorldGen.WaterVoxel;
@@ -252,7 +252,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The bed of a river (floor under water, river ≥ 0.4) is gravel, sand (the beach block), clay or, in a swamp, mud
-        ///     (DEC-195); its gentle dry banks at the water line (top 0 … 2 above it, rise &lt; 3) take the V4 shore sand.
+        ///     (DEC-195); its gentle dry banks at the water line (top 0 … 2 above it, rise &lt; 3) take the shore sand.
         /// </summary>
         [Test]
         public void RiverBeds_TakeGravelSandClayOrMud_AndGentleBanksTheShoreSand(){
@@ -283,7 +283,7 @@ namespace Engine.Tests.EditMode{
                         int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
                         if (nx < 0 || nz < 0 || nx >= Size || nz >= Size) continue;
                         int nc = nx * Size + nz;
-                        // Since H2 the valley water is wider than the slice (DEC-240, DEC-242): a bank borders inland water, river output or not.
+                        // The valley water is wider than the slice (DEC-240, DEC-242): a bank borders inland water, river output or not.
                         besideRiver = r.Heightmap[nc] < WetY && _c[i][nc] >= LowlandCMin;
                     }
 

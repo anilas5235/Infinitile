@@ -73,7 +73,7 @@ comment on `Run`). The flowchart and the table follow the code.
 
 ```mermaid
 flowchart LR
-    A[P1 2D outputs<br>lattice ± 32] --> B[P1g geology<br>datum, features]
+    A[P1 2D outputs<br>lattice ± 31] --> B[P1g geology<br>datum, features]
     B --> C[P4 terrain<br>3D density]
     C --> D[Caves, canyons,<br>carver, aquifer]
     D --> E[P2 biomes]
@@ -88,7 +88,7 @@ flowchart LR
 
 | # | Step | Code | Spec |
 |---|---|---|---|
-| 1 | **P1, 2D outputs**: the graph's 2D program on the padded corner lattice (stride 4, chunk ± 32: 25 × 25 corner columns), interpolated per column: climate (T, F, C, E, W), preliminary surface, factor, Δ window, river weight, rule noises, geology outputs | `DensityPasses.Columns` | [§2.2](../../../Docs/WorldGenV2/design.html#s2-2), [§3.6](../../../Docs/WorldGenV2/design.html#s3-6), [§4](../../../Docs/WorldGenV2/design.html#s4) |
+| 1 | **P1, 2D outputs**: the graph's 2D program on the padded corner lattice (stride 4, chunk ± 31: 25 × 25 corner columns), interpolated per column: climate (T, F, C, E, W), preliminary surface, factor, Δ window, river weight, rule noises, geology outputs | `DensityPasses.Columns` | [§2.2](../../../Docs/WorldGenV2/design.html#s2-2), [§3.6](../../../Docs/WorldGenV2/design.html#s3-6), [§4](../../../Docs/WorldGenV2/design.html#s4) |
 | 2 | **P1g, geology facts**: province and its border weights, fault side, distance and region, fault throw; the strata datum; the feature list | `GeologyPass.Run`, `Strata.Datum`, `FeatureList.Run` | [§10.10](../../../Docs/WorldGenV2/caves.html#s10-10), [§10.11](../../../Docs/WorldGenV2/caves.html#s10-11) |
 | 3 | **P4, 3D terrain density**: the corner program inside each corner column's y window, cells 4 × 8 × 4, trilinear interpolation, uniform-cell skipping; writes the solid flags and the heightmap | `DensityPasses.Terrain` | [§5.1](../../../Docs/WorldGenV2/design.html#s5-1)–[§5.6](../../../Docs/WorldGenV2/design.html#s5-6) |
 | 4 | **Caves** (only with `Caves.Enabled`): noise caves (the graph's `cave_density` ≤ 0), canyons, the Minecraft-style cave carver, the sea-cave volume, the rock skin between carved air and water, sea caves flooded, the aquifer state of carved air with the seal, floor pools | `CavePass`, `CanyonPass`, `CaveCarverPass`, `SeaCavePass.Prepare`, `WaterSkinPass`, `SeaCavePass.Carve`, `AquiferPass`, `FloorPoolPass` | [§10.1](../../../Docs/WorldGenV2/caves.html#s10-1)–[§10.3](../../../Docs/WorldGenV2/caves.html#s10-3), [§10.8](../../../Docs/WorldGenV2/caves.html#s10-8), [§10.9](../../../Docs/WorldGenV2/caves.html#s10-9), [§10.13](../../../Docs/WorldGenV2/caves.html#s10-13), [§10.15](../../../Docs/WorldGenV2/caves.html#s10-15), [§10.17](../../../Docs/WorldGenV2/caves.html#s10-17) |

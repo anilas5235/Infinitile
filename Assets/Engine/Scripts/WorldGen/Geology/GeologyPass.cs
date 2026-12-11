@@ -4,10 +4,10 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>
-    ///     P1g (WorldGen v2 §2.2, §10.11, V6g G1): right after P1, the geology facts of every chunk column from P1's
+    ///     P1g (WorldGen v2 §2.2, §10.11): right after P1, the geology facts of every chunk column from P1's
     ///     lattice, bilinear per column as every 2D value: the province with its border weights (AD-81) and the fault
-    ///     side, distance and region flag (AD-83), and the datum's jump on the up side (G5). The datum (G3) and the feature
-    ///     list (G2) join it later.
+    ///     side, distance and region flag (AD-83), and the datum's jump on the up side. The datum and the feature
+    ///     list join it later.
     /// </summary>
     internal static unsafe class GeologyPass{
         public static void Run(in GeologySlots slots, ref DensityChunkBuffers b){

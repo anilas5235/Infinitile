@@ -17,7 +17,7 @@ using Unity.Mathematics;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The surface rules of WorldGen v2 (§7, §8, phase V4) on the shipped graph, layout and rule file with real voxel
+    ///     The surface rules of WorldGen v2 (§7, §8) on the shipped graph, layout and rule file with real voxel
     ///     ids: the validator's errors and warnings, the merge of the test mod's rule file, the interior plan against full
     ///     evaluation on every voxel, the snow line and tree line formulas, ice only at y 123 below T_ice, no snow or ice
     ///     in never-snow biomes, and the v1 surface behaviour on built columns (the ports of BeachTests,
@@ -357,7 +357,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     DEC-313 (V6g G3): the period-7 bands left the surface rules for P6b's strata rules, so a rule file with a
+        ///     DEC-313: the period-7 bands left the surface rules for P6b's strata rules, so a rule file with a
         ///     <c>"strata"</c> block or a <c>"bands"</c> action is refused, and <c>@strata</c> is no slot any more.
         /// </summary>
         [Test]
@@ -560,7 +560,7 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-            // DEC-244: the snow line lies at y 255 at T_snow + 128 L (the pooled median Mountain T of the H2 calibration, −0.150).
+            // DEC-244: the snow line lies at y 255 at T_snow + 128 L (the pooled median Mountain T of the calibration, −0.150).
             int median = rules.ColdThreshold(rules.SnowTemperature + 128f * rules.Lapse, 0f, rules.SnowTemperature);
             Assert.That(median, Is.InRange(255, 256));
         }
@@ -576,7 +576,7 @@ namespace Engine.Tests.EditMode{
                 float free = rules.LapseFrom + (t - rules.TreeTemperature) / rules.Lapse;
                 if (free <= rules.TreeLineFloor + 1f || free >= 360f) continue;
                 int snow = rules.ColdThreshold(t, 0f, rules.SnowTemperature);
-                // DEC-244: 22 blocks below the snow line (V4: 15).
+                // DEC-244: 22 blocks below the snow line.
                 Assert.That(snow - tree, Is.InRange(21, 23), $"T {t}");
             }
         }
@@ -718,7 +718,7 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual(expected, found, $"chunk {r.Origin} column ({x}, {z}) {_names[r.Surface[c]]}, top {h}, T {r.ColumnTemperature[c]}");
                     if (!found) continue;
                     ice++;
-                    // H2: the snow on the sea ice, the thicker the colder the column (ColumnClimate's layers), at most iceSnowMaxLayers.
+                    // The snow on the sea ice, the thicker the colder the column (ColumnClimate's layers), at most iceSnowMaxLayers.
                     ushort snow = VoxelAt(r, x, WetY + 1, z);
                     int layers = r.IceCold[c] - 1;
                     ushort want = layers > 0 ? SnowLayerWith(math.min(layers, Rules.IceSnowCover.CoverMax)) : (ushort)0;
@@ -737,7 +737,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     DEC-229: the dry banks of frozen rivers carry a snow layer below the snow line. A bank is a dry column next to
         ///     river ice, with rise under 4 (steeper faces stay bare, as above the snow line) outside the never-snow biomes.
-        ///     Since H2 the valley water is wider than the valleys slice, so the rule reads the river band at the wet probes
+        ///     The valley water is wider than the valleys slice, so the rule reads the river band at the wet probes
         ///     nearby (AD-48); a few banks miss it where the nearest wet probe lies outside the band.
         /// </summary>
         [Test]

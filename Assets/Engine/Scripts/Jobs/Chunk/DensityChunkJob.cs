@@ -20,8 +20,8 @@ using static Engine.Scripts.Utils.VoxelConstants;
 namespace Engine.Scripts.Jobs.Chunk{
     /// <summary>
     ///     The chunk job of the v2 density generator (WorldGen v2 §2), beside <see cref="ChunkJob" />: P1 and P4's terrain
-    ///     from the noise graph (<see cref="DensityPasses" />), the biomes and the blend (<see cref="BiomePasses" />, V3),
-    ///     then the fluids, ice and surface rules (<see cref="SurfacePass" />, V4); the bottom layer as in v1. The chunk keeps its hard
+    ///     from the noise graph (<see cref="DensityPasses" />), the biomes and the blend (<see cref="BiomePasses" />),
+    ///     then the fluids, ice and surface rules (<see cref="SurfacePass" />); the bottom layer as in v1. The chunk keeps its hard
     ///     biome per column (§6.8).
     /// </summary>
     [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
@@ -123,7 +123,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<sbyte> FaultSide;
         public NativeArray<float> FaultDistance;
 
-        /// <summary>[x · 32 + z]: P1g's datum jump on the fault's up side (G5); 0 elsewhere.</summary>
+        /// <summary>[x · 32 + z]: P1g's datum jump on the fault's up side; 0 elsewhere.</summary>
         public NativeArray<float> FaultThrow;
 
         /// <summary>[x · 32 + z]: P1g's strata datum (AD-80); NaN without the geology outputs or strata rules.</summary>
@@ -254,7 +254,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     The passes up to <paramref name="passes" />, on buffers the caller allocated. The terrain runs before the
         ///     biomes (they only share P1's lattice), so the terrain rows of the benchmark keep their meaning. Without a
-        ///     layout (v1 settings, tests of the terrain alone) the biome passes are skipped and the fill is V2's.
+        ///     layout (v1 settings, tests of the terrain alone) the biome passes are skipped and the fill is the plain density fill.
         /// </summary>
         /// <returns>
         ///     After the fill, the layer from which on every voxel of the chunk is air: the highest
@@ -265,10 +265,10 @@ namespace Engine.Scripts.Jobs.Chunk{
             where TPrograms : struct, IGraphPrograms{
             GraphCode code = GraphCode.Of(terrain.Graph);
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
-            // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80, V6g G3).
+            // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80).
             GeologyPass.Run(terrain.Geology, ref b);
             Strata.Datum(programs, code, terrain, worldGen, origin, ref b);
-            // The feature list (§10.11, V6g G2): the strata bodies of P6b read it (G4).
+            // The feature list (§10.11): the strata bodies of P6b read it.
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
@@ -323,7 +323,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
             }
 
-            // P6b (§10.10, V6g G3): the strata over the rock hosts, before the veins and ores that cut them.
+            // P6b (§10.10): the strata over the rock hosts, before the veins and ores that cut them.
             Strata.OreFreeSkin oreFree = default;
             if (layout && terrain.Geology.IsCreated){
                 Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
@@ -371,7 +371,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     The fill without a layout or surface rules (V2): terrain is <see cref="WorldGenConfig.DensityStoneVoxel" />, an open voxel below
+        ///     The fill without a layout or surface rules: terrain is <see cref="WorldGenConfig.DensityStoneVoxel" />, an open voxel below
         ///     the water level is water, the rest air. Same [x][z][y] layout as the voxel buffer.
         /// </summary>
         private static void Fill(byte* solid, NativeArray<ushort> voxels, in WorldGenConfig worldGen){

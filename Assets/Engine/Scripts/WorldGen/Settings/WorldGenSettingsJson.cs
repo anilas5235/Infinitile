@@ -94,9 +94,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 tree["DensityStoneVoxel"] = VoxelName(s.DensityStoneVoxel);
             }
 
-            // V6g G2: written only when there are rows, so the manifests of earlier runs keep their hash.
+            // Written only when there are feature rows, so the manifests of earlier runs keep their hash.
             if (s.Features is{ Count: > 0 }) tree["Features"] = FeatureTree(s.Features);
-            // V6g G3: likewise only with strata rules.
+            // Likewise only with strata rules.
             if (s.Strata != null && (s.Strata.Rules is{ Count: > 0 } || s.Strata.Bodies is{ Count: > 0 } || s.Strata.Ribbons is{ Count: > 0 }))
                 tree["Strata"] = StrataTree(s.Strata);
 

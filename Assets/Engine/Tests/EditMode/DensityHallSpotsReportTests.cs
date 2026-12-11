@@ -19,7 +19,7 @@ using Object = UnityEngine.Object;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     Where the halls are (phase V6a play-test aid): finds the cavern mask patch nearest the origin on land, runs a
+    ///     Where the halls are (a play-test aid): finds the cavern mask patch nearest the origin on land, runs a
     ///     window of 16 × 16 chunks around it with the halls alone (a copy of the shipped graph whose cave_density is the
     ///     caverns term, on the interpreter) and prints the largest hall pieces with their size, their y range and a
     ///     teleport spot (the bottom of the piece's tallest air column). Writes
@@ -119,7 +119,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(json.Contains(output), "the shipped graph's cave_density output has moved; update the report");
             // The term to look at: the halls (caverns), or another cave node named in Temp/hall-term.txt (tunnels, cave_entrances, …).
             string term = File.Exists("Temp/hall-term.txt") ? File.ReadAllText("Temp/hall-term.txt").Trim() : "caverns";
-            // The halls have no mask since V6a2 step 2 (the density cover, §10.13); an older graph names it.
+            // The halls have no mask (the density cover, §10.13); an older graph names it.
             bool masked = json.Contains("\"cave_mask_raise\":");
             json = json.Replace(output, $"\"cave_density\": \"{term}\"" + (masked ? ", \"cave_mask\": \"cave_mask_raise\"" : ""));
             GraphCompileResult compile = GraphCompiler.Compile(json, "hall-spots.json");
