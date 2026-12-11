@@ -151,8 +151,13 @@ namespace Engine.Scripts.WorldGen.Flora{
     public static class TemplateShape{
         public const int Orientations = 8;
 
-        /// <summary>The rolls of the set's plant anchored at world column (wx, wz).</summary>
-        public static TemplatePick Pick(int wx, int wz, uint seed, in TemplateSetDef set, in PlantTemplateConfig t){
+        /// <summary>
+        ///     The rolls of the set's plant anchored at world column (wx, wz). When the rolled plant's
+        ///     <see cref="TopOffset" /> exceeds <paramref name="maxTop" />, the template is rolled again with the same draw
+        ///     among the set's templates that stay at or below it, by their weights; when none does, the first roll stays and
+        ///     the caller leaves the anchor empty.
+        /// </summary>
+        public static TemplatePick Pick(int wx, int wz, uint seed, in TemplateSetDef set, in PlantTemplateConfig t, int maxTop = int.MaxValue){
             TemplatePick pick = new(){ Template = set.TemplateStart + set.TemplateCount - 1 };
             float u = Hash.Hash01(wx, wz, seed, HashSalts.TemplatePick);
             for (int i = set.TemplateStart; i < set.TemplateStart + set.TemplateCount; i++){
@@ -162,17 +167,49 @@ namespace Engine.Scripts.WorldGen.Flora{
             }
 
             pick.Orientation = (int)(Hash.Hash32(wx, wz, seed, HashSalts.TemplateOrientation) & 7u);
-            TemplateDef d = t.Templates[pick.Template];
-            if (d.BandTo >= d.BandFrom && set.BandMax > set.BandMin)
-                pick.Band = set.BandMin + (int)(Hash.Hash32(wx, wz, seed, HashSalts.TemplateBand) % (uint)(set.BandMax - set.BandMin + 1));
-            else if (d.BandTo >= d.BandFrom) pick.Band = set.BandMin;
-            // The band keeps at least one layer.
-            if (d.BandTo >= d.BandFrom) pick.Band = math.max(pick.Band, d.BandFrom - d.BandTo);
-            else pick.Band = 0;
+            pick.Band = Band(wx, wz, seed, set, t.Templates[pick.Template]);
             pick.Sink = set.SinkMax > set.SinkMin
                 ? set.SinkMin + (int)(Hash.Hash32(wx, wz, seed, HashSalts.TemplateSink) % (uint)(set.SinkMax - set.SinkMin + 1))
                 : set.SinkMin;
+            if (maxTop != int.MaxValue && TopOffset(pick, t) > maxTop) PickLower(wx, wz, seed, u, set, t, maxTop, ref pick);
             return pick;
+        }
+
+        /// <summary>The band growth of template <paramref name="d" /> at (wx, wz); 0 without a band.</summary>
+        private static int Band(int wx, int wz, uint seed, in TemplateSetDef set, in TemplateDef d){
+            if (d.BandTo < d.BandFrom) return 0;
+            int band = set.BandMax > set.BandMin
+                ? set.BandMin + (int)(Hash.Hash32(wx, wz, seed, HashSalts.TemplateBand) % (uint)(set.BandMax - set.BandMin + 1))
+                : set.BandMin;
+            // The band keeps at least one layer.
+            return math.max(band, d.BandFrom - d.BandTo);
+        }
+
+        /// <summary>The roll of <see cref="Pick" /> again, over the templates whose top stays at or below <paramref name="maxTop" />.</summary>
+        private static void PickLower(int wx, int wz, uint seed, float u, in TemplateSetDef set, in PlantTemplateConfig t, int maxTop, ref TemplatePick pick){
+            int end = set.TemplateStart + set.TemplateCount;
+            float total = 0f, previous = 0f;
+            for (int i = set.TemplateStart; i < end; i++){
+                TemplateDef d = t.Templates[i];
+                if (d.Top + Band(wx, wz, seed, set, d) - pick.Sink <= maxTop) total += d.CumulativeEnd - previous;
+                previous = d.CumulativeEnd;
+            }
+
+            if (total <= 0f) return;
+            float target = u * total, sum = 0f;
+            previous = 0f;
+            for (int i = set.TemplateStart; i < end; i++){
+                TemplateDef d = t.Templates[i];
+                float weight = d.CumulativeEnd - previous;
+                previous = d.CumulativeEnd;
+                int band = Band(wx, wz, seed, set, d);
+                if (d.Top + band - pick.Sink > maxTop) continue;
+                // The last fitting template takes the rest, so rounding never leaves the roll without one.
+                pick.Template = i;
+                pick.Band = band;
+                sum += weight;
+                if (target < sum) return;
+            }
         }
 
         /// <summary>Offset (x, z) in orientation <paramref name="o" />: mirrored in x first, then quarter turns (x, z) → (z, −x).</summary>

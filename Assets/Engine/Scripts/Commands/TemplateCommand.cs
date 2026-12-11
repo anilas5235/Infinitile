@@ -18,6 +18,16 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>Voxels a saved template never holds: air, water and snow layers.</summary>
         bool Skip(ushort id);
+
+        /// <summary>The water voxel (0 when the package has none).</summary>
+        ushort Water{ get; }
+
+        /// <summary>
+        ///     The id to write for <paramref name="id" /> into a cell that holds <paramref name="cell" />: its in-water
+        ///     variant when the cell holds water (or a voxel standing in water) and it has one, else the id itself; 0 for a
+        ///     voxel that exists only in water, written outside it.
+        /// </summary>
+        ushort InCell(ushort id, ushort cell);
     }
 
     /// <summary>The voxel registry's view for the template commands.</summary>
@@ -55,6 +65,15 @@ namespace Engine.Scripts.Commands{
             if (!_names.TryGetName(_registry.BaseOf(id), out string name)) return false;
             string shortName = name.Substring(name.IndexOf(':') + 1);
             return shortName == "Water" || shortName.StartsWith("SnowLayer", StringComparison.Ordinal);
+        }
+
+        public ushort Water => _names.TryGet("std:Water", out ushort id, out _) ? id : (ushort)0;
+
+        public ushort InCell(ushort id, ushort cell){
+            bool wet = cell != 0 && (cell == Water || _registry.DryOf(cell) != cell);
+            ushort inWater = _registry.InLiquidOf(id);
+            if (wet) return inWater != 0 ? inWater : id;
+            return inWater != 0 && _registry.TryGet(id, out Voxel so) && so.onlyInLiquid ? (ushort)0 : id;
         }
     }
 
@@ -194,7 +213,7 @@ namespace Engine.Scripts.Commands{
         /// <summary>Distance between the plants of a garden, in blocks.</summary>
         public const int GardenPitch = 2 * PlantTemplate.MaxExtent + 4;
 
-        /// <summary>Layers a garden clears above its platforms.</summary>
+        /// <summary>Layers a garden clears above its platforms; the lowest ones are water when a water depth is given.</summary>
         public const int GardenHeight = PlantTemplate.MaxHeight;
 
         private static readonly CommandParameter ActionWord = new ChoiceParameter("action", new[]{ Place, Garden, Save });
@@ -208,7 +227,7 @@ namespace Engine.Scripts.Commands{
                 z = new CoordinateParameter("z", 2, CoordinateKind.Block);
             CommandParameter known = new ChoiceParameter("template", _ => PlantTemplateLibrary.TemplateNames());
             _place = new[]{ ActionWord, known, x, y, z, new NumberParameter("orientation", 0, 7, true, true) };
-            _garden = new[]{ ActionWord, new NameParameter("prefix", SuggestNames), x, y, z };
+            _garden = new[]{ ActionWord, new NameParameter("prefix", SuggestNames), x, y, z, new NumberParameter("water", 0, GardenHeight, true, true) };
             _save = new[]{
                 ActionWord, new NameParameter("template", SuggestNames), x, y, z, new NumberParameter("orientation", 0, 7, true, true),
                 new NumberParameter("height", 1, PlantTemplate.MaxHeight, true, true), new NumberParameter("depth", 0, 8, true, true)
@@ -253,7 +272,7 @@ namespace Engine.Scripts.Commands{
             string name = arguments.Get<string>(1);
             Vector3Int at = new(arguments.Get<int>(2), arguments.Get<int>(3), arguments.Get<int>(4));
             if (Is(action, Place)) return PlaceOne(context, world, voxels, name, at, arguments.Has(5) ? arguments.Get<int>(5) : 0);
-            if (Is(action, Garden)) return PlaceGarden(context, world, voxels, name, at);
+            if (Is(action, Garden)) return PlaceGarden(context, world, voxels, name, at, arguments.Has(5) ? arguments.Get<int>(5) : 0);
             int o = arguments.Has(5) ? arguments.Get<int>(5) : 0;
             int height = arguments.Has(6) ? arguments.Get<int>(6) : 32;
             int depth = arguments.Has(7) ? arguments.Get<int>(7) : 4;
@@ -266,6 +285,13 @@ namespace Engine.Scripts.Commands{
             if (t == null) return CommandResult.Fail(string.Join("\n", errors));
             HashSet<string> missing = new();
             List<VoxelWrite> writes = TemplateWorld.Writes(t, at, o, voxels, missing);
+            // A voxel placed into water stands in it; one that exists only in water is left out elsewhere.
+            for (int i = writes.Count - 1; i >= 0; i--){
+                ushort id = voxels.InCell(writes[i].Id, world.TryGetVoxel(writes[i].Position, out ushort cell) ? cell : (ushort)0);
+                if (id == 0) writes.RemoveAt(i);
+                else writes[i] = new VoxelWrite(writes[i].Position, id);
+            }
+
             string problem = Bounds(writes).CheckWorld(world, "template");
             if (problem != null) return CommandResult.Fail(problem);
             string unknown = missing.Count > 0 ? $" Unknown voxels left out: {string.Join(", ", missing)}." : "";
@@ -274,7 +300,7 @@ namespace Engine.Scripts.Commands{
             return VoxelEdits.Run(context, task, $"Placing {name}");
         }
 
-        private static CommandResult PlaceGarden(CommandContext context, ICommandWorld world, ITemplateVoxels voxels, string prefix, Vector3Int at){
+        private static CommandResult PlaceGarden(CommandContext context, ICommandWorld world, ITemplateVoxels voxels, string prefix, Vector3Int at, int water){
             List<string> names = PlantTemplateLibrary.TemplateNames().FindAll(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
             if (names.Count == 0) return CommandResult.Fail($"No template starts with '{prefix}'.");
             world.TryGetVoxel(at + Vector3Int.down, out ushort platform);
@@ -283,18 +309,23 @@ namespace Engine.Scripts.Commands{
             List<string> errors = new();
             HashSet<string> missing = new();
             const int r = PlantTemplate.MaxExtent;
+            ushort pool = water > 0 ? voxels.Water : (ushort)0;
+            if (water > 0 && pool == 0) return CommandResult.Fail("The package has no std:Water.");
             for (int i = 0; i < names.Count; i++){
                 Vector3Int spot = at + new Vector3Int(i * GardenPitch, 0, 0);
                 for (int dx = -r; dx <= r; dx++)
                 for (int dz = -r; dz <= r; dz++){
                     if (platform != 0) Add(new VoxelWrite(spot + new Vector3Int(dx, -1, dz), platform));
-                    for (int dy = 0; dy < GardenHeight; dy++) Add(new VoxelWrite(spot + new Vector3Int(dx, dy, dz), 0));
+                    for (int dy = 0; dy < GardenHeight; dy++) Add(new VoxelWrite(spot + new Vector3Int(dx, dy, dz), dy < water ? pool : (ushort)0));
                 }
 
                 PlantTemplate t = PlantTemplateLibrary.Template(names[i], errors);
                 if (t == null) continue;
-                // A plant's voxels take the place of the cleared air.
-                foreach (VoxelWrite w in TemplateWorld.Writes(t, spot, 0, voxels, missing)) Add(w);
+                // A plant's voxels take the place of the cleared water or air.
+                foreach (VoxelWrite w in TemplateWorld.Writes(t, spot, 0, voxels, missing)){
+                    ushort id = voxels.InCell(w.Id, w.Position.y - at.y < water ? pool : (ushort)0);
+                    if (id != 0) Add(new VoxelWrite(w.Position, id));
+                }
             }
 
             string problem = Bounds(writes).CheckWorld(world, "garden");
@@ -302,7 +333,7 @@ namespace Engine.Scripts.Commands{
             string notes = (errors.Count > 0 ? " " + string.Join(" ", errors) : "") +
                            (missing.Count > 0 ? $" Unknown voxels left out: {string.Join(", ", missing)}." : "");
             VoxelEditTask task = new(context, "garden", TemplateWorld.Steps(writes), writes.Count, TemplateWorld.Columns(writes), true,
-                res => $"Laid out {names.Count} templates from {at.x} {at.y} {at.z} along +x, {GardenPitch} blocks apart: {string.Join(", ", names)}.{notes}{VoxelEdits.NotLoaded(res)}");
+                res => $"Laid out {names.Count} templates from {at.x} {at.y} {at.z} along +x, {GardenPitch} blocks apart{(water > 0 ? $", in water {water} deep" : "")}: {string.Join(", ", names)}.{notes}{VoxelEdits.NotLoaded(res)}");
             return VoxelEdits.Run(context, task, $"Laying out {names.Count} templates");
 
             void Add(VoxelWrite w){

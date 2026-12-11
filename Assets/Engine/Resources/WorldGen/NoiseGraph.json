@@ -1873,6 +1873,43 @@
         }
       ]
     },
+    "reef_lift": {
+      "a": "reef_shelf_mask",
+      "b": {
+        "a": 0,
+        "b": {
+          "a": -8,
+          "b": "terrain_offset_base",
+          "op": "sub"
+        },
+        "op": "max"
+      },
+      "op": "mul"
+    },
+    "reef_shelf_mask": {
+      "a": {
+        "a": {
+          "from": 0.3,
+          "in": "temperature_value",
+          "op": "smoothstep",
+          "to": 0.36
+        },
+        "b": {
+          "from": -0.05,
+          "in": "humidity_value",
+          "op": "smoothstep",
+          "to": 0.05
+        },
+        "op": "mul"
+      },
+      "b": {
+        "from": -0.45,
+        "in": "continentalness_curve",
+        "op": "smoothstep",
+        "to": -0.39
+      },
+      "op": "mul"
+    },
     "ridge_offset": {
       "coordinate": "continentalness_curve",
       "interpolation": "monotone",
@@ -4096,8 +4133,12 @@
       "to": -16
     },
     "terrain_offset": {
-      "a": "terrain_offset_base",
-      "b": "fault_scarp",
+      "a": {
+        "a": "terrain_offset_base",
+        "b": "fault_scarp",
+        "op": "add"
+      },
+      "b": "reef_lift",
       "op": "add"
     },
     "terrain_offset_base": {

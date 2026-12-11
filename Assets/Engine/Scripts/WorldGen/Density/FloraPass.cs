@@ -491,9 +491,22 @@ namespace Engine.Scripts.WorldGen.Density{
             int g = grid.Index(x, z);
             int r = grid.Rule[g], top = grid.Top[g];
             int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
-            if (top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop) return 0;
-            int set = cfg.FloraRules[r].TemplateSet;
-            return set >= 0 ? TemplateFits(ref ctx, cfg, ref ring, x, z, top, cfg.Templates.Sets[set], ref b, ref counters) : (byte)1;
+            FloraRuleDef d = cfg.FloraRules[r];
+            if (d.TemplateSet < 0) return top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop ? (byte)0 : (byte)1;
+            TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
+            int maxTop = MaxTop(d, top, ctx.WaterLevel);
+            int offset = TemplateShape.TopOffset(TemplateShape.Pick(wx, wz, cfg.Seed, set, cfg.Templates, maxTop), cfg.Templates);
+            if (top + 1 + offset > GenerationTop || offset > maxTop) return 0;
+            return TemplateFits(ref ctx, cfg, ref ring, x, z, top, set, maxTop, ref b, ref counters);
+        }
+
+        /// <summary>
+        ///     The highest top offset a template plant of rule <paramref name="d" /> on top voxel <paramref name="top" /> may
+        ///     have: under water, its highest voxel keeps at least one water voxel above it; elsewhere no limit.
+        /// </summary>
+        private static int MaxTop(in FloraRuleDef d, int top, int waterLevel){
+            // Water fills y < waterLevel; the plant's base voxel is top + 1.
+            return d.WaterGround != 0 ? waterLevel - 3 - top : int.MaxValue;
         }
 
         /// <summary>
@@ -501,8 +514,8 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     lies within one block of the anchor's top (level sets: at it), 0 otherwise.
         /// </summary>
         private static byte TemplateFits<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref FloraRing ring, int x, int z, int top,
-            in TemplateSetDef set, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            TemplatePick pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates);
+            in TemplateSetDef set, int maxTop, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            TemplatePick pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, maxTop);
             TemplateDef t = cfg.Templates.Templates[pick.Template];
             if (set.Water != 0) return FloatFits(ref ctx, cfg, ref ring, x, z, top, pick, t, ref b, ref counters);
             int min = top, max = top;
@@ -644,7 +657,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (d.TemplateSet >= 0){
                     TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
                     p.Template = true;
-                    p.Pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates);
+                    p.Pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, MaxTop(d, grid.Top[g], ctx.WaterLevel));
                     TemplateDef t = cfg.Templates.Templates[p.Pick.Template];
                     if (set.Water != 0){
                         // A floating plant sits on the water surface; nothing under it is carved ground.
@@ -704,16 +717,23 @@ namespace Engine.Scripts.WorldGen.Density{
                     TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
                     tree.Clear();
                     TemplateShape.Build(wx, wz, cfg.Seed, p.Pick, set, cfg.Templates, ref tree);
+                    bool underWater = d.WaterGround != 0;
                     for (int k = 0; k < tree.Length; k++){
                         FloraVoxel fv = tree[k];
-                        any |= Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, fv.Class, cfg, covers, coverCount, stampTop);
+                        bool wet = fv.Class == FloraVoxelClass.InWater;
+                        // Under water a reef's plants take the place of the single water plants stamped before it.
+                        if (wet && underWater) FreePlantCell(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, cfg);
+                        bool put = Put(vox, x + fv.Offset.x, baseY + fv.Offset.y, z + fv.Offset.z, fv.Voxel, wet ? FloraVoxelClass.Foliage : fv.Class, cfg, covers,
+                            coverCount, stampTop, wet);
+                        if (put && underWater) ClearCoveredPlants(vox, x, baseY, z, fv.Offset, tree, cfg);
+                        any |= put;
                     }
 
                     TemplateDef t = cfg.Templates.Templates[p.Pick.Template];
                     for (int k = 0; k < t.TrunkCount; k++){
                         int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[t.TrunkStart + 2 * k], p.Pick.Orientation);
                         int palette = cfg.Templates.Columns[t.TrunkStart + 2 * k + 1].x;
-                        ReachDown(vox, c.x, c.y, baseY - 1, cfg.Templates.PaletteIds[palette * TemplateShape.Orientations + p.Pick.Orientation], cfg);
+                        ReachDown(vox, c.x, c.y, baseY - 1, cfg.Templates.PaletteIds[palette * TemplateShape.Orientations + p.Pick.Orientation], cfg, underWater);
                     }
                 }
                 else{
@@ -826,14 +846,20 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     A standing trunk column whose base lies over air or water in the chunk (a pond) reaches down by up to
         ///     <see cref="TrunkReachDown" /> trunk voxels there.
         /// </summary>
-        private static void ReachDown(ushort* vox, int x, int z, int y, ushort trunk, in WorldGenConfig cfg){
+        private static void ReachDown(ushort* vox, int x, int z, int y, ushort trunk, in WorldGenConfig cfg, bool underWater = false){
             if (trunk == 0 || (uint)x >= N || (uint)z >= N) return;
             ushort* column = vox + (x * N + z) * H;
-            for (int k = 0, yy = y; k < TrunkReachDown && yy >= 0 && yy < H; k++, yy--){
+            int yy = y;
+            for (int k = 0; k < TrunkReachDown && yy >= 0 && yy < H; k++, yy--){
                 ushort current = column[yy];
-                if (current != 0 && current != cfg.WaterVoxel) break;
+                bool plant = underWater && current != 0 && current != cfg.WaterVoxel && cfg.VoxelClassOf(current) == FloraVoxelClass.Foliage;
+                if (current != 0 && current != cfg.WaterVoxel && !plant) break;
                 column[yy] = trunk;
             }
+
+            // Under water the trunk stands on no water plant: the rest of a plant stack below it turns to water.
+            for (; underWater && yy >= 0 && yy < H && column[yy] != cfg.WaterVoxel && cfg.VoxelClassOf(column[yy]) == FloraVoxelClass.Foliage; yy--)
+                column[yy] = cfg.WaterVoxel;
         }
 
         /// <summary>
@@ -854,6 +880,36 @@ namespace Engine.Scripts.WorldGen.Density{
             vox[c * H + y] = voxel;
             if (y > stampTop[c]) stampTop[c] = (short)y;
             return true;
+        }
+
+        /// <summary>
+        ///     Under water, a template voxel written at <paramref name="offset" /> turns the water plants it covers back into
+        ///     water: the plant below it (drawn up into its cell, or a stack it stands on) and a stack it cut (kelp) above it. Voxels of the
+        ///     same plant stay.
+        /// </summary>
+        private static void ClearCoveredPlants(ushort* vox, int x, int baseY, int z, int3 offset, in NativeList<FloraVoxel> tree, in WorldGenConfig cfg){
+            int px = x + offset.x, pz = z + offset.z;
+            if ((uint)px >= N || (uint)pz >= N) return;
+            int c = (px * N + pz) * H;
+            int y = baseY + offset.y;
+            for (int u = math.min(y, H) - 1, o = -1; u >= 0 && IsLoosePlant(vox[c + u], offset + new int3(0, o, 0), tree, cfg); u--, o--) vox[c + u] = cfg.WaterVoxel;
+            for (int u = y + 1, o = 1; u < H && IsLoosePlant(vox[c + u], offset + new int3(0, o, 0), tree, cfg); u++, o++) vox[c + u] = cfg.WaterVoxel;
+        }
+
+        /// <summary>Whether <paramref name="id" /> is a plant voxel other than the one the template being stamped puts at <paramref name="offset" />.</summary>
+        private static bool IsLoosePlant(ushort id, int3 offset, in NativeList<FloraVoxel> tree, in WorldGenConfig cfg){
+            if (id == 0 || id == cfg.WaterVoxel || cfg.VoxelClassOf(id) != FloraVoxelClass.Foliage) return false;
+            for (int k = 0; k < tree.Length; k++)
+                if (tree[k].Offset.Equals(offset) && tree[k].Voxel == id) return false;
+            return true;
+        }
+
+        /// <summary>Turns a plant voxel at chunk-relative (x, y, z) back into water.</summary>
+        private static void FreePlantCell(ushort* vox, int x, int y, int z, in WorldGenConfig cfg){
+            if ((uint)x >= N || (uint)y >= H || (uint)z >= N) return;
+            int i = (x * N + z) * H + y;
+            ushort current = vox[i];
+            if (current != 0 && current != cfg.WaterVoxel && cfg.VoxelClassOf(current) == FloraVoxelClass.Foliage) vox[i] = cfg.WaterVoxel;
         }
 
         /// <summary>A solid plant voxel replaces water, sea ice, the snow on the sea ice and the rules' cover voxels.</summary>
