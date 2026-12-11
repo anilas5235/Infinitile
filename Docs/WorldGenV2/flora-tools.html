@@ -300,11 +300,11 @@
   <li><b>Mountain forest (DEC-498, DEC-715, DEC-716, AD-180, AD-183).</b> Spruce and a new Pine set (Scots pine: tall bare trunk, crown in the top third; about one pine to two spruces) on the alpine grass. Both thin out to none at the tree line (<code>TreeLineFade</code>, start 24 blocks); in the last ~12 blocks krummholz grows: the Bush templates with spruce log and leaves.</li>
   <li><b>Foot belt (DEC-498, DEC-717, DEC-718, AD-181).</b> At every steep rise inside the massifs (ground ~16 blocks higher within ~12 blocks, C ≥ −0.11), in whatever biome lies there: the biome's own trees two to three times as dense, its boulders (mossy in Taiga and Forest, grey on Mountain) and a few golden larches among the conifers. The foot field is a lattice field from <code>preliminary_surface</code>, world-aligned and cheap.</li>
   <li><b>Erratics (DEC-502, DEC-719).</b> The Boulder set in granite (Stone → Granite), lone and rare (about one per 200 × 200 blocks), in the Taiga and in Plains with T &lt; −0.087 (<code>TemperatureRange</code>, AD-180). Rules only.</li>
-  <li><b>Birch Forest (DEC-499, DEC-720, DEC-721).</b> A new biome on the W &gt; 0 side of the cooler Forest cells (F2 at T1–T2), about a quarter of today's Forest: birch about 70 % of the trees, about 10 % of them golden, Forest's ground plants.</li>
+  <li><b>Birch Forest (DEC-499, DEC-720, DEC-721).</b> A new biome on the W &gt; 0 side of the cooler Forest cells (F2 at T1–T2), less the Cherry Grove valleys (AD-185), a little under a quarter of today's Forest: birch about 70 % of the trees, about 10 % of them golden, Forest's ground plants.</li>
   <li><b>Autumn Forest (DEC-722…724).</b> A new biome on the W &lt; 0 side of the coolest Forest cell (F2 at T1), next to the Taiga, about 1–2 % of the land: about 30 % oaks with red-orange leaves, 30 % golden birches, 30 % green oaks and birches, a few spruces and larches, all from the existing sets with leaf swaps.</li>
   <li><b>Cherry Grove (DEC-722, AD-185).</b> A new biome in the temperate valleys between the ridges, on one side of the valley rivers (Minecraft's plateau-variant slot): pink blossom trees from a new Cherry set, new cherry leaf, log and petal voxels.</li>
   <li><b>Cloud forest (DEC-500, DEC-725…727, AD-184, AD-186).</b> A new biome on the hot, wet part of the Mountain boxes (T ≥ 0.28, H ≥ 0.087; T4 F2 stays Mountain as the buffer to Badlands). The Mountain's ground and snow rules, moss and grass patches below the tree line (the Moss block on about a third, dense ferns), a new CloudTree set (short, gnarled, wide crowns 6–10 high, jungle leaves, with wall moss, vines and hanging moss in the templates, bracket fungus on some trunks), mossy boulders, and a light air fog of its own.</li>
-  <li><b>Layout.</b> Each new biome starts as a copy of its parent and takes its boxes out of the parent's (AD-184), so the lookup is unchanged elsewhere; the BiomeSet grows from 19 to 23 active biomes (cap 32). §13.5 gets their shares from the world report on the five seeds; the tour list (§13.6) gets the four biomes.</li>
+  <li><b>Layout.</b> Each new biome starts as a copy of its parent and takes its boxes out of the parent's (AD-184), so the lookup is unchanged elsewhere; the BiomeSet (<code>BiomeSet_Default</code>) grows from 20 to 24 active biomes (cap 32; CoralReef is the 20th, AD-176). §13.5 gets their shares from the world report on the five seeds; the tour list (§13.6) gets the four biomes.</li>
 </ul>
 <h4>Slices (DEC-710)</h4>
 <table>
@@ -313,9 +313,9 @@
 <tr><td>Assets</td><td>Own sub-sessions and PRs first (skills <code>new-voxel</code>, <code>new-template</code>): Pine, CloudTree and Cherry sets; LilyPad, cherry leaves, cherry log and pink petals</td><td>—</td><td>Sheets, the garden, the test wall</td></tr>
 <tr><td>S4a</td><td>Rule fields and foot field (AD-180, AD-181), mountain forest, krummholz, foot belt, erratics</td><td>Pine set</td><td>Massif shots; ABBA</td></tr>
 <tr><td>S4b</td><td>Banks and bank flora (<code>SurfaceRules.json</code>, after S3a3)</td><td>S4a's bank flag, LilyPad</td><td>River and lake shots</td></tr>
-<tr><td>S4c</td><td>Birch Forest and Autumn Forest (biomes, boxes, rules; no new assets)</td><td>S4a</td><td>The two biomes in game; shares</td></tr>
+<tr><td>S4c</td><td>Birch Forest and Autumn Forest (biomes, boxes, rules; no new assets; adds both to the rules that name Forest, S4b's bank rules included, AD-184)</td><td>S4a, S4b</td><td>The two biomes in game; shares</td></tr>
 <tr><td>S4d</td><td>Cloud forest with its fog (rules after S4b in <code>SurfaceRules.json</code>)</td><td>CloudTree set</td><td>The biome and the fog; GPU cost</td></tr>
-<tr><td>S4e</td><td>Cherry Grove</td><td>Cherry voxels and set</td><td>The biome in game</td></tr>
+<tr><td>S4e</td><td>Cherry Grove (adds it to the rules that name Plains, S4b's bank rules included, AD-184)</td><td>Cherry voxels and set, S4b, S4c</td><td>The biome in game</td></tr>
 </tbody>
 </table>
 <h4>Tests</h4>
@@ -326,9 +326,9 @@
   <li>Layout validator clean; every surface rule naming Mountain also names CloudForest; flora and surface hashes re-recorded per PR; the PR tier per S4 PR, Smoke for the asset PRs; an in-game tour per PR with a reviewer sub-session before the owner.</li>
 </ul>
 <h4>Budget [est]</h4>
-<p>Chunk job today about 7.7 ms per chunk on the fixture mean (DEC-630; later merges within noise). Estimates per chunk: rule fields 0.00–0.02 ms, foot field 0.01–0.04, mountain forest and belt 0.04–0.12, bank rules 0.02–0.10 (gated behind <code>near_water</code>; S3a's floor disks on every top voxel cost +4.5 %), bank flora 0.01–0.03, four new biomes 0.05–0.15 (new blend borders along rivers), cloud forest 0–0.05 on the mean. Sum +0.13…0.51 ms, about 7.8…8.2 ms, under the 10 ms of W2-PERF-01. Each PR runs ABBA against master with the owner's go; S4d also times the fog on the GPU; S5 measures everything together.</p>
+<p>Chunk job today about 7.7 ms per chunk on the fixture mean (DEC-630; later merges within noise). Estimates per chunk: rule fields 0.00–0.02 ms, foot field 0.01–0.04, mountain forest and belt 0.04–0.12, bank rules 0.02–0.10 (gated behind <code>near_water</code>; S3a's floor disks on every top voxel cost +4.5 %), bank flora 0.01–0.03, four new biomes 0.05–0.15 (new blend borders along rivers), cloud forest 0–0.05 on the mean. Sum +0.13…0.51 ms; with S3a3's expected +1–2 % in the ocean classes, about 7.8…8.3 ms, under the 10 ms of W2-PERF-01. Rows to watch beside the chunk job: the light job (S3a cost +5.1 % on the class mean, DEC-630), most of all on the forest class with the foot belt and the cloud forest. Each PR runs ABBA against master with the owner's go; S4d also times the fog on the GPU; S5 measures everything together.</p>
 <h4>Coordination</h4>
-<p>S3a3 (ocean polish) edits <code>SurfaceRules.json</code> and the flora code; S4 touches no ocean rule. S4b and S4d start after S3a3 is merged; S4a merges master after it.</p>
+<p>S3a3 (ocean polish) edits <code>SurfaceRules.json</code> and the flora code; S4 touches no ocean rule. S4b, S4c, S4d and S4e all edit <code>SurfaceRules.json</code> (S4c and S4e add their biomes to every rule that names the parent, S4b's bank rules included, AD-184), so they start after S3a3 is merged, in the order S4b, S4c, S4d, S4e; S4a merges master after S3a3.</p>
 
 <!-- ============================================================ -->
 <h2 id="s12">12 · Blending</h2>
