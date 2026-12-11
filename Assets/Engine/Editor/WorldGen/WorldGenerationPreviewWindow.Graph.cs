@@ -220,7 +220,7 @@ namespace Engine.Editor.WorldGen{
         }
 
         /// <summary>
-        ///     The geology classes of V6g G1 (§10.10) from the lattice values, as the chunk derives them
+        ///     The geology classes (§10.10) from the lattice values, as the chunk derives them
         ///     (<see cref="GeologyLayer" />): the provinces in the report sheet's colours with their borders in white, and the
         ///     fault region (dark red) with the fault traces inside it in black.
         /// </summary>
@@ -258,7 +258,7 @@ namespace Engine.Editor.WorldGen{
         }
 
         /// <summary>
-        ///     The feature overlay of V6g G2 (§10.11): the provinces faded, every feature of the WorldGenSettings' rows as a
+        ///     The feature overlay (§10.11): the provinces faded, every feature of the WorldGenSettings' rows as a
         ///     ring of its radius in its type's colour (<see cref="GeologyReport.FeatureColors" />) with a black centre, from
         ///     <see cref="FeatureList.Find" />, the chunk's own rule.
         /// </summary>

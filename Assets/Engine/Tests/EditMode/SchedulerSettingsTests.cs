@@ -17,7 +17,7 @@ namespace Engine.Tests.EditMode{
             return asset.Scheduler;
         }
 
-        // 8 and 4 were written for draw distance 6; 16 and 8 are what draw distance 12 needs (measured 2026-11-14)
+        // 8 and 4 were written for draw distance 6; 16 and 8 are what draw distance 12 needs (measured in a sprint flight)
         [TestCase(6, 8, 4)]
         [TestCase(12, 16, 8)]
         public void ShippedSettings_GiveTheMeasuredSizes(int drawDistance, int meshBatch, int buildSlots){
@@ -36,7 +36,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void ShippedSettings_BoundTheMainThreadWorkPerFrame(){
-            // The owner's pick from the comparison of 2, 3 and 4 ms (2026-11-15); the class default is the same
+            // The owner's pick from the comparison of 2, 3 and 4 ms; the class default is the same
             // value, so a world built from fresh settings behaves like the shipped one
             Assert.AreEqual(2f, Shipped().mainThreadBudgetMs, "main-thread budget of the shipped settings in ms");
             Assert.AreEqual(Shipped().mainThreadBudgetMs, new SchedulerSettings().mainThreadBudgetMs, "class default");
@@ -44,7 +44,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void ShippedSettings_GiveHalfTheSpareTimeOfACappedFrame(){
-            // The owner's pick of 2026-11-15 from shares 0, 0.5 and 1: half the spare time keeps about 4 ms of a
+            // The owner's pick from shares 0, 0.5 and 1: half the spare time keeps about 4 ms of a
             // 60 frames frame free; the class default is the same value
             Assert.AreEqual(0.5f, Shipped().cappedFrameSpareShare, "spare share of the shipped settings");
             Assert.AreEqual(Shipped().cappedFrameSpareShare, new SchedulerSettings().cappedFrameSpareShare,
@@ -53,7 +53,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void ShippedSettings_BakeEightCollidersPerBatch(){
-            // The owner's pick of 2026-11-18 from batches 4, 6 and 8 (DEC-117): 8 halves the collider queue peak of a
+            // The owner's pick from batches 4, 6 and 8 (DEC-117): 8 halves the collider queue peak of a
             // sprint flight at the same bake item cost; the class default is the same value
             Assert.AreEqual(8, Shipped().colliderBatchSize, "collider batch of the shipped settings");
             Assert.AreEqual(Shipped().colliderBatchSize, new SchedulerSettings().colliderBatchSize, "class default");

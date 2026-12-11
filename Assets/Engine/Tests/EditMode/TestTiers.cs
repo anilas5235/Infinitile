@@ -1,6 +1,6 @@
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     Test tiers (2026-11-29). A plain run leaves out every explicit test, so it holds only the fast tests; the
+    ///     Test tiers. A plain run leaves out every explicit test, so it holds only the fast tests; the
     ///     Editor's runner cannot exclude a category, so the slower tiers are explicit as well as categorised.
     ///     <list type="bullet">
     ///         <item>No Unity run: a pull request that changes only spec or docs files.</item>

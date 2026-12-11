@@ -10,7 +10,7 @@ namespace Engine.Tests.Performance{
     /// <summary>
     ///     The pool's partition eviction queue after a one-chunk focus step (DEC-233/236): the generic heap it
     ///     replaced against <see cref="EvictionQueue" />. The queue is full at draw distance 14 (29² columns × 16
-    ///     partitions, about the 13 400 entries the H1 goal run saw).
+    ///     partitions, about the 13 400 entries the goal run at build height 512 saw).
     /// </summary>
     [TestFixture]
     internal class EvictionQueueBenchmark{

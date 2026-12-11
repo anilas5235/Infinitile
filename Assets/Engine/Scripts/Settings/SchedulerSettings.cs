@@ -61,7 +61,7 @@ namespace Engine.Scripts.Settings{
         ///     for. At another draw distance both are scaled with the side of the draw window (2 x distance + 1):
         ///     flying across a chunk border exposes one row of the window, so that is the work the mesh stage has
         ///     to keep up with. 0 turns the scaling off.
-        ///     The sizes are the smallest that kept up with a sprint flight (80 units per second, 2026-11-14): 16 and
+        ///     The sizes are the smallest that kept up with a sprint flight (80 units per second): 16 and
         ///     8 at draw distance 12 (with 12 and 6 the mesh queue grew to 1195), 8 and 4 at 6 (with 4 and 2 it
         ///     still held 82 partitions at the end). Larger ones did not shorten a frame, they only take GPU memory.
         /// </summary>
@@ -78,7 +78,7 @@ namespace Engine.Scripts.Settings{
         ///     The value is the budget of an uncapped frame. A frame under a frame cap whose period is longer than
         ///     8.33 ms adds <see cref="cappedFrameSpareShare" /> of the rest of its period (shipped, 60 frames cap:
         ///     6.17 ms), so a capped game builds the world about as fast as without the limit.
-        ///     2 ms is the owner's pick of 2026-11-15 from a comparison of 2, 3 and 4 ms in a sprint flight at draw
+        ///     2 ms is the owner's pick from a comparison of 2, 3 and 4 ms in a sprint flight at draw
         ///     distance 12 (Editor): the shortest frames of the three, with the columns around the focus fully
         ///     meshed; the far edge of the draw window and the collider queue fill later than with a larger value.
         /// </summary>
@@ -92,9 +92,9 @@ namespace Engine.Scripts.Settings{
         ///     none. The cap is the one in force in each frame (vertical sync with the display's refresh rate, else
         ///     <see cref="Application.targetFrameRate" />), so a cap changed at run time is followed. Without a cap
         ///     the budget is <see cref="mainThreadBudgetMs" />. 0 keeps the budget at <see cref="mainThreadBudgetMs" />
-        ///     under every cap (the behaviour of the budget as it was introduced on 2026-11-15). Read once when the
+        ///     under every cap (the behaviour of the budget as it was first introduced). Read once when the
         ///     world is built.
-        ///     0.5 is the owner's pick of 2026-11-15 from 0, 0.5 and 1, measured under the 60 frames cap at draw
+        ///     0.5 is the owner's pick from 0, 0.5 and 1, measured under the 60 frames cap at draw
         ///     distance 12 (Editor): budget 6.17 ms, a fresh world in 703 frames as without a budget (799 to 804
         ///     with 0), the draw window in a sprint flight meshed 0.59 on average (0.60 with 1 and without a budget,
         ///     0.40 with 0), complete 5.2 to 5.4 s after the flight (4.6 to 4.7 s with 1), the scheduler's time per

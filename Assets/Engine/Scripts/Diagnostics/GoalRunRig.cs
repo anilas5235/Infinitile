@@ -13,11 +13,11 @@ namespace Engine.Scripts.Diagnostics{
     /// </summary>
     internal static class GoalRunRig{
         /// <summary>
-        ///     Height of every flight: above the terrain along the path (the world's top is at 512 since H1, which keeps
+        ///     Height of every flight: above the terrain along the path (the world's top is at 512, which keeps
         ///     245 so its numbers stay comparable with master's, AD-41). It was 200
         ///     with the v1 generator (highest block y 123 to 139 near the spawn); the v2 ranges reach y 206 to 216 on
-        ///     the path and about 240 at most, so since v2 became the shipped setting (DEC-167) the rig flies at 245
-        ///     (owner 2026-11-22). Goal-run timings before and after the change are not comparable.
+        ///     the path and about 240 at most, so since v2 became the shipped setting (DEC-167) the rig flies at 245.
+        ///     Goal-run timings at another height are not comparable.
         /// </summary>
         internal const float FlightHeight = 245f;
 

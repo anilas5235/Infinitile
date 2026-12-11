@@ -139,7 +139,7 @@ float2 voxel_tex_uv_wrap(const float2 uv)
 // The lookup uv for a block face (uv inside 0..1), kept inside the tile: half a texel from its edge, or half the
 // pixel's footprint where that is larger (distance, so the filter footprint does not reach past the edge either).
 // With the wrap a filtered lookup on a face's edge blended in up to half of the tile's opposite edge: a thin line on
-// tiles whose edges differ (grass side, sandstone side; review of PR #96, fixed 2026-11-29). Point filtering never
+// tiles whose edges differ (grass side, sandstone side). Point filtering never
 // blended, but a uv of exactly 1 wrapped to the first texel.
 float2 voxel_tex_uv(const float2 uv)
 {

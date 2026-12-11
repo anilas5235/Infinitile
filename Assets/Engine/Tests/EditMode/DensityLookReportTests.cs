@@ -18,7 +18,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     What the density terrain of WorldGen v2 looks like (§5, phase V2) over 4096² columns around the origin, seed
+    ///     What the density terrain of WorldGen v2 looks like (§5) over 4096² columns around the origin, seed
     ///     1337, with the shipped graph and the shipped water level: the top terrain height (percentiles, per 512²
     ///     region), the share under water, the connected areas of high ground above y 180 and the ground at the snow
     ///     line (210), sampled every 4 columns like the v1 terrain look report (so the numbers compare with DEC-108),

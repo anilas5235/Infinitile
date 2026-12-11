@@ -299,7 +299,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         public uint Provinces;
 
-        /// <summary>G5: blocks from a fault trace within which the vein is fully present (third vein; 0: none).</summary>
+        /// <summary>Blocks from a fault trace within which the vein is fully present (third vein; 0: none).</summary>
         public float FaultReach;
 
         public bool Active => Ore != 0 && MaxY >= MinY;

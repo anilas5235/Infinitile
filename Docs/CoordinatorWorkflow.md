@@ -66,9 +66,9 @@ How the specs are written (owner picks, 2026-12-09):
   sessions never take the same number. DEC-370 was used twice before this rule and stays as "DEC-370 (Video)"
   and "DEC-370 (Steep faces)"; numbers are never reused or renumbered.
 - **Code comments** may cite DEC, AD and § numbers, but not requirement IDs (`W2-…`, `PERF-…`, `GEN-…` and the
-  like stay out; a later code PR removes the ones still there). A § citation that does not point into the WorldGen
-  v2 spec names its spec, for example "Engine spec §16.16". Keep citations short: no dates, no owner quotes, no
-  project history. Text the Editor shows (tooltips, labels, messages) carries no spec references at all (rule R8 in
+  like stay out; PR #161 and the R8 follow-up code PR remove the ones in the code). A § citation that does not point into the WorldGen
+  v2 spec names its spec, for example "Engine spec §16.16". Keep citations short: no dates, no phase names, no owner
+  quotes, no project history. Text the Editor shows (tooltips, labels, messages) carries no spec references at all (rule R8 in
   the Engine spec, owner's answers of 2026-12-09, PR #151). A wrong citation is a bug to fix.
 - Doc dates are absolute (2026-12-09, not "today"). A task session edits a spec only when its brief says so;
   otherwise it hands the text to the coordinator.

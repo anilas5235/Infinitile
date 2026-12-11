@@ -17,7 +17,7 @@ namespace Engine.Scripts.Jobs.Core{
     /// </summary>
     internal sealed class FrameBudget{
         /// <summary>
-        ///     The frame of the frame-time goal (120 frames per second, owner 2026-11-14). An uncapped frame is
+        ///     The frame of the frame-time goal (120 frames per second). An uncapped frame is
         ///     meant to fit in it with the budget; the part of a capped frame's period above it is spare time.
         /// </summary>
         internal const float GoalFrameMs = 1000f / 120f;

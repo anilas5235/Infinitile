@@ -243,7 +243,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void VoxelAtTheWorldTop_Y511_ProducesSixQuads(){
-            // H1: the top partition (15) of a 512-high chunk; the face above the world's top stays (nothing lies above).
+            // The top partition (15) of a 512-high chunk; the face above the world's top stays (nothing lies above).
             AddAirNeighbours(int2.zero);
             int3 top = new(5, ChunkHeight - 1, 5);
             AddChunk(int2.zero, Voxels(top));
@@ -332,7 +332,7 @@ namespace Engine.Tests.EditMode{
             int vertexTotal = 0;
             for (int i = 0; i < partitions.Length; i++){
                 Mesh.MeshData mesh = _meshData[i];
-                // The terrain keeps the 256-high world of the recording (H1): the partitions above it stay empty and
+                // The terrain keeps the 256-high world of the recording: the partitions above it stay empty and
                 // the hash runs over the old 8 per chunk, so it still equals the recorded one.
                 if (partitions[i].y >= LegacyHeight / PartitionHeight){
                     Assert.AreEqual(0, mesh.vertexCount, $"partition {partitions[i]} above y 256");
