@@ -72,7 +72,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///             Stamp in world order; a multi-block plant whose ground the carvers carved is left out (the raw carve,
     ///             before the rock skin and the seal). A solid flora voxel replaces water, ice and a snow layer; a standing
     ///             trunk reaches down at most <see cref="TrunkReachDown" /> voxels of air or water in its own columns; the
-    ///             top leaves of a snowy column take its snow layer.
+    ///             top leaves of a snowy column take one snow layer.
     ///         </item>
     ///     </list>
     /// </summary>
@@ -90,7 +90,7 @@ namespace Engine.Scripts.WorldGen.Density{
         private const int RuleReach = SurfaceRules.MaxDepthBound + 1;
 
         private const int MaxGridSide = N + 2 * DensityLayout.FloraRing;
-        private const int MaxCovers = 8;
+        private const int MaxCovers = 32;
 
         private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
 
@@ -538,13 +538,20 @@ namespace Engine.Scripts.WorldGen.Density{
             ushort* vox = (ushort*)voxels.GetUnsafePtr();
             SurfaceRules rules = cfg.SurfaceRules;
 
-            // The snow layers the rules put on a top, and the one of every chunk column (0 none).
+            // The snow layers the rules put on a top, every height of a layered one with its one-layer form, and
+            // the one-layer form of every chunk column's (0 none): snowy top leaves carry one layer
             ushort* covers = stackalloc ushort[MaxCovers];
+            ushort* coverOne = stackalloc ushort[MaxCovers];
             int coverCount = 0;
             for (int a = 0; a < rules.Actions.Length; a++){
-                ushort cover = rules.Actions[a].Cover;
-                if (cover == 0 || IsCover(cover, covers, coverCount)) continue;
-                if (coverCount < MaxCovers) covers[coverCount++] = cover;
+                SurfaceAction action = rules.Actions[a];
+                for (int layers = 1; layers <= math.max(1, (int)action.CoverLayerCount); layers++){
+                    ushort cover = layers == 1 ? action.Cover : (ushort)(action.CoverTwoLayers + layers - 2);
+                    if (cover == 0 || IsCover(cover, covers, coverCount)) continue;
+                    if (coverCount >= MaxCovers) break;
+                    coverOne[coverCount] = action.Cover;
+                    covers[coverCount++] = cover;
+                }
             }
 
             ushort* snow = stackalloc ushort[DensityLayout.Columns];
@@ -552,7 +559,10 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int c = 0; c < DensityLayout.Columns; c++){
                 int t = b.Heightmap[c];
                 ushort above = t >= 0 && t + 1 < H ? vox[c * H + t + 1] : (ushort)0;
-                snow[c] = IsCover(above, covers, coverCount) ? above : (ushort)0;
+                snow[c] = 0;
+                if (above != 0)
+                    for (int i = 0; i < coverCount; i++)
+                        if (covers[i] == above) snow[c] = coverOne[i];
                 stampTop[c] = -1;
             }
 
@@ -589,7 +599,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
             if (grid.Pad > 0) StampAnchors(ref ctx, cfg, ref grid, ref ring, vox, covers, coverCount, stampTop, ref b, ref counters);
 
-            // The top leaves of a snowy column take its snow layer.
+            // The top leaves of a snowy column take one snow layer.
             int airFrom = 0;
             for (int c = 0; c < DensityLayout.Columns; c++){
                 int y = stampTop[c];

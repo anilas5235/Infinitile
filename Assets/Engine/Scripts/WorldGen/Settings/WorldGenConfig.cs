@@ -275,13 +275,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         public CaveConfig Caves;
 
         /// <summary>
-        ///     The feature rows (§10.11, V6g G2). Owned; empty for v1. Their conditions are bound to the noise graph by the
+        ///     The feature rows (§10.11). Owned; empty for v1. Their conditions are bound to the noise graph by the
         ///     chunk scheduler (or a tool) with <see cref="Geology.FeatureList.Bind" />; unbound, the chunks list no features.
         /// </summary>
         public Geology.FeatureConfig Features;
 
         /// <summary>
-        ///     The strata rules (§10.10, V6g G3). Owned; empty for v1. Bound to the noise graph like <see cref="Features" />
+        ///     The strata rules (§10.10). Owned; empty for v1. Bound to the noise graph like <see cref="Features" />
         ///     (<see cref="Geology.Strata.Bind" />); unbound, P6b writes nothing.
         /// </summary>
         public Geology.StrataConfig Strata;

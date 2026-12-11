@@ -73,7 +73,7 @@ Compare two variants in the order **A B B A** (or A M B B M A for three), so dri
   LocalLow copy (one Editor only during a timing window) and tell the coordinator.
 - **Look-neutral optimisations need a bit-identical proof:** run the same voxel-hash report on both refs and
   compare the hashes. For P6 it is `unity cmd test run --mode editor --filter P6VoxelHash_Report --include-explicit true`
-  (`Engine.Tests.Performance.P6ProfileReport`, Report tier, on the P6 branch until that PR merges). It prints
+  (`Engine.Tests.Performance.P6ProfileReport`, Report tier). It prints
   "P6 voxel hash over 240 chunks: 0x…" plus a hash and voxel counts per seed in Editor.log. A hash run is not a
   timing run, so it needs no focus and no owner go, but it still needs an Editor slot.
 - If all rows shift by a similar amount, suspect focus or a second process before you suspect the code.

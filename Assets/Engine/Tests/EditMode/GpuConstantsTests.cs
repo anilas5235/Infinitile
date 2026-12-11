@@ -38,7 +38,8 @@ namespace Engine.Tests.EditMode{
             ["RANDOM_ROTATION_BIT"] = RandomRotationBit,
             ["QUAD_GLOW_MASK"] = QuadGlowMask,
             ["QUAD_EMISSION_SHIFT"] = QuadEmissionShift,
-            ["QUAD_FLAG_NO_AO"] = QuadFlagNoAo
+            ["QUAD_FLAG_NO_AO"] = QuadFlagNoAo,
+            ["QUAD_FLAG_INSET"] = QuadFlagInset
         };
 
         private static Dictionary<string, int> ParseDefines(){
@@ -100,7 +101,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>H1: chunks 512 high, x · 32 · 512 + z · 512 + y (the HLSL values are checked against these above).</summary>
+        /// <summary>Chunks 512 high, x · 32 · 512 + z · 512 + y (the HLSL values are checked against these above).</summary>
         [Test]
         public void ChunkIndexShifts_Are14And9(){
             Assert.AreEqual(512, ChunkHeight);

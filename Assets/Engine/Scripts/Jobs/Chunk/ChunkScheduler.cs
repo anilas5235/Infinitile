@@ -52,7 +52,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         private bool _added;
 
         /// <summary>
-        ///     For measurements only (the comparison with the collect before 2026-11-18): true adds the whole batch to
+        ///     For measurements only (the comparison with the old collect): true adds the whole batch to
         ///     the chunk store in one item of work, with every eviction it needs, and uploads the chunks one item
         ///     each after it. False (the default) makes every eviction and every add its own item. Change it only
         ///     between two batches.
@@ -301,7 +301,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     The collect before 2026-11-18 (see <see cref="BatchAddInOneItem" />): the whole batch with its
+        ///     The old collect (see <see cref="BatchAddInOneItem" />): the whole batch with its
         ///     evictions is one item, then the upload of every chunk is one item.
         /// </summary>
         /// <returns>False when the budget cut the call.</returns>

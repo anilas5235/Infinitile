@@ -12,7 +12,7 @@ using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>The river measures of one seed (§9.2, phase V5).</summary>
+    /// <summary>The river measures of one seed (§9.2).</summary>
     public sealed class RiverReportSeed{
         public uint Seed;
 
@@ -49,7 +49,7 @@ namespace Engine.Editor.WorldGen{
     }
 
     /// <summary>
-    ///     The river measures of WorldGen v2 (§9.2, phase V5) on straight lines at stride 1: 32 lines along x and 32 along z,
+    ///     The river measures of WorldGen v2 (§9.2) on straight lines at stride 1: 32 lines along x and 32 along z,
     ///     256 blocks apart, 8192 blocks long, around the origin. A river crossing is a sign change of W where the river
     ///     output (the river weight, as |W| ≈ 0 there) is at least 0.75. Spacing is the along-line distance between neighbouring
     ///     river crossings with no other W crossing and no ocean (C &lt; −0.19) between them. Widths are the runs of the valleys

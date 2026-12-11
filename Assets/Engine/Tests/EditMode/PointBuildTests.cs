@@ -61,12 +61,16 @@ namespace Engine.Tests.EditMode{
         }
 
         [TestCase(0, 2953, 0, 0, 1102910112564121940UL)] // cave pockets on the world bottom
-        // Partition 3 re-recorded 2026-11-25: DEC-203 removed seven of the first 63 base voxels, so others fill the set
-        // Partition 3 re-recorded 2026-12-06: its plants carry the random offset now (same point counts)
-        // Partition 3 re-recorded 2026-12-09: faces under its water carry the caustics flag (same point counts)
-        [TestCase(3, 12170, 1254, 398, 16680231557749543493UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids from the V6a voxel review: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded: DEC-203 removed seven of the first 63 base voxels, so others fill the set
+        // Partition 3 re-recorded: its plants carry the random offset now (same point counts)
+        // Partition 3 re-recorded: faces under its water carry the caustics flag (same point counts)
+        // Partition 3 re-recorded: snow layer occlusion (no AO from layers and slabs, culling by floor
+        // height hides 3 solid faces, inset tops lit from their own cell)
+        // Partition 3 re-recorded: inset tops take their AO from the voxels at their own level, counting those that rise half
+        // a block above them (same point counts)
+        [TestCase(3, 12167, 1254, 398, 2549699915291933240UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
-        [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511, H1)
+        [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
             ulong hash){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
@@ -355,10 +359,14 @@ namespace Engine.Tests.EditMode{
 
             ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
             Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");
-            int firstInLiquid = defs.Length - inLiquid.Length;
+            // The in-liquid variants are one block of ids after the turned ones; only the height variants follow them.
+            int firstInLiquid = inLiquid.Min(), endInLiquid = firstInLiquid + inLiquid.Length;
+            Assert.AreEqual(endInLiquid - 1, inLiquid.Max(), "the in-liquid variants are consecutive ids");
+            for (ushort id = (ushort)endInLiquid; id < defs.Length; id++)
+                Assert.Greater(registry.LayersOf(id), 1, $"id {id} after the in-liquid variants is a height variant");
             for (ushort id = 1; id < defs.Length; id++){
                 ushort dry = registry.DryOf(id);
-                if (id < firstInLiquid){
+                if (id < firstInLiquid || id >= endInLiquid){
                     Assert.AreEqual(id, dry, $"dry id {id}");
                     Assert.AreEqual(0, defs[id].InLiquid, $"dry id {id}");
                     ushort wet = registry.InLiquidOf(id);
@@ -388,8 +396,8 @@ namespace Engine.Tests.EditMode{
         public void GpuVoxelDefs_CarryTheBaseVoxel(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             GraphicsBuffer buffer = registry.VoxelRenderDefBuffer;
-            Assert.AreEqual(108, buffer.stride, "GPUVoxelDef stride");
-            const int words = 27, baseIdWord = 24;
+            Assert.AreEqual(112, buffer.stride, "GPUVoxelDef stride");
+            const int words = 28, baseIdWord = 25;
             uint[] data = new uint[buffer.count * words];
             buffer.GetData(data);
             Assert.Greater(buffer.count, registry.BaseCount, "the package has turned variants");
@@ -536,6 +544,101 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     Faces among full blocks keep the classic occlusion: random clusters of stone, every face's eight neighbour
+        ///     bits (packed.z bits 0-7) set exactly for the filled cells around the cell in front.
+        /// </summary>
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void BuildPoints_FullBlocks_KeepTheClassicOcclusion(int seed){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort stone = registry.GetIdOrThrow("std:Stone");
+            System.Random random = new(seed);
+            HashSet<int3> filled = new();
+            for (int x = 0; x < 6; x++)
+            for (int y = 0; y < 6; y++)
+            for (int z = 0; z < 6; z++)
+                if (random.NextDouble() < 0.5)
+                    filled.Add(new int3(x, y, z));
+            RawPoint[] points = BuildBlocks(registry, (int)MeshLayer.Solid,
+                filled.Select(c => (c.x, c.y, c.z, stone)).ToArray());
+            Assert.Greater(points.Length, 100);
+
+            // Points sit at their cell; the lowest filled cell on each axis has an outward face there
+            int3 shift = new((int)points.Min(p => p.X), (int)points.Min(p => p.Y), (int)points.Min(p => p.Z));
+            shift -= new int3(filled.Min(c => c.x), filled.Min(c => c.y), filled.Min(c => c.z));
+            int S(int3 c) => filled.Contains(c) ? 1 : 0;
+
+            int occluded = 0;
+            foreach (RawPoint p in points){
+                QuadDef quad = registry.QuadArray[p.D & 0xFFFF];
+                int3 front = new int3((int)p.X, (int)p.Y, (int)p.Z) - shift + (int3)quad.normal;
+                int3 up = (int3)quad.up, right = (int3)quad.right;
+                uint expected = (uint)(S(front + up) | S(front + up + right) << 1 | S(front + right) << 2 |
+                                       S(front + right - up) << 3 | S(front - up) << 4 | S(front - up - right) << 5 |
+                                       S(front - right) << 6 | S(front + up - right) << 7);
+                Assert.AreEqual(expected.ToString("X2"), (p.F & 0xFF).ToString("X2"), $"face at {p.X} {p.Y} {p.Z} normal {quad.normal}");
+                if (expected != 0u) occluded++;
+            }
+            Assert.Greater(occluded, 10, "the clusters occlude some corners");
+        }
+
+        /// <summary>
+        ///     The snow layer fixes: a snow layer casts no ambient occlusion on the ground beside it (a full stone
+        ///     does); its inset top takes its occlusion from the blocks at its own level and its smooth light from the cells
+        ///     around its own (a torch-lit cell beside it lights the near corners only); between layers and on the ground
+        ///     under them the hidden faces are not built.
+        /// </summary>
+        [Test]
+        public void BuildPoints_SnowLayers_OcclusionLightAndHiddenFaces(){
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ushort snow = registry.GetIdOrThrow("std:SnowLayer"), stone = registry.GetIdOrThrow("std:Stone");
+            ushort snow3 = registry.WithLayers(snow, 3);
+            Assert.AreNotEqual(0, snow3);
+            const int solid = (int)MeshLayer.Solid;
+            bool Up(RawPoint p) => registry.QuadArray[p.D & 0xFFFF].normal.y > 0.5f;
+            bool West(RawPoint p) => registry.QuadArray[p.D & 0xFFFF].normal.x < -0.5f;
+
+            // B1: the ground's top beside a snow layer stays unoccluded; a stone there occludes it
+            RawPoint ground = BuildBlocks(registry, solid, (0, 0, 0, stone), (1, 0, 0, stone), (1, 1, 0, snow))
+                .Where(Up).OrderBy(p => p.Y).First();
+            Assert.AreEqual(0u, ground.F & 0xFF, "a snow layer casts no ambient occlusion");
+            ground = BuildBlocks(registry, solid, (0, 0, 0, stone), (1, 0, 0, stone), (1, 1, 0, stone)).Where(Up).OrderBy(p => p.Y).First();
+            Assert.AreNotEqual(0u, ground.F & 0xFF, "a stone does");
+
+            // B3: a neighbour at the layer's level occludes its top if it rises at least half a block above it; a block one
+            // level higher does not (the neighbour's own top lies at the same y or higher, east of the layer's)
+            uint TopMask(int layers, int x, int y, ushort beside) =>
+                BuildBlocks(registry, solid, (0, -1, 0, stone), (0, 0, 0, registry.WithLayers(snow, layers)), (x, y, 0, beside))
+                    .Where(Up).OrderBy(p => p.Y).ThenBy(p => p.X).First().F & 0xFF;
+            Assert.AreNotEqual(0u, TopMask(1, 1, 0, stone), "a wall beside one layer (14 texels above)");
+            Assert.AreNotEqual(0u, TopMask(4, 1, 0, stone), "a wall beside four layers (8 texels above)");
+            Assert.AreEqual(0u, TopMask(5, 1, 0, stone), "a wall beside five layers (6 texels above)");
+            Assert.AreEqual(0u, TopMask(7, 1, 0, stone), "a wall beside seven layers (2 texels above)");
+            Assert.AreNotEqual(0u, TopMask(1, 1, 0, registry.WithLayers(snow, 7)), "seven layers beside one (12 texels above)");
+            Assert.AreNotEqual(0u, TopMask(1, 1, 0, registry.WithLayers(snow, 5)), "five layers beside one (8 texels above)");
+            Assert.AreEqual(0u, TopMask(1, 1, 0, registry.WithLayers(snow, 4)), "four layers beside one (6 texels above)");
+            Assert.AreEqual(0u, TopMask(7, 1, 0, snow), "a lower layer does not occlude a higher one");
+            Assert.AreEqual(0u, TopMask(1, 1, 1, stone), "a block one level up does not");
+
+            // B2: smooth light around the layer's own cell: a red-lit air cell to the west lights the west corners only
+            RawPoint top = BuildBlocks(registry, solid, new[]{ (-1, 0, 0, (ushort)0xFF00) }, (0, -1, 0, stone), (0, 0, 0, snow)).Where(Up).Single();
+            uint red = top.E >> 16;
+            uint[] corners = { red & 0xF, red >> 4 & 0xF, red >> 8 & 0xF, red >> 12 & 0xF };
+            Assert.IsTrue(corners.Any(c => c > 0) && corners.Any(c => c == 0), $"red corners {red:X4}: lit on one side only");
+
+            // B4: two stones under a three-layer and a one-layer snow: 4 faces per stone (no top under the layers), the
+            // three-layer's top and four sides (its east side stands over the lower neighbour), the one-layer's top and three
+            // sides (none towards the higher neighbour)
+            RawPoint[] points = BuildBlocks(registry, solid, (0, -1, 0, stone), (1, -1, 0, stone), (0, 0, 0, snow3), (1, 0, 0, snow));
+            Assert.AreEqual(4 + 4 + 5 + 4, points.Length, "hidden faces between the layers and under them");
+            float layerY = points.Where(Up).Min(p => p.Y);
+            Assert.IsTrue(points.Where(Up).All(p => p.Y == layerY), "no stone top under a layer");
+            float eastX = points.Max(p => p.X);
+            Assert.IsFalse(points.Any(p => West(p) && p.X == eastX), "the one-layer has no face towards the three-layer");
+        }
+
         private static int Round(float value){
             return (int)math.round(value);
         }
@@ -560,6 +663,15 @@ namespace Engine.Tests.EditMode{
         /// <paramref name="registry" />.</summary>
         private static RawPoint[] BuildBlocks(VoxelRegistry registry, int layer,
             params (int x, int y, int z, ushort id)[] blocks){
+            return BuildBlocks(registry, layer, Array.Empty<(int, int, int, ushort)>(), blocks);
+        }
+
+        /// <summary>
+        ///     As <see cref="BuildBlocks(VoxelRegistry, int, ValueTuple{int, int, int, ushort}[])" />, with the light
+        ///     (sky|R|G|B) of the given cells set; every other cell has full sky light.
+        /// </summary>
+        private static RawPoint[] BuildBlocks(VoxelRegistry registry, int layer, (int x, int y, int z, ushort light)[] lights,
+            params (int x, int y, int z, ushort id)[] blocks){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
                 "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
@@ -571,6 +683,12 @@ namespace Engine.Tests.EditMode{
             ushort[] main = new ushort[VoxelsPerChunk];
             foreach ((int x, int y, int z, ushort id) in blocks)
                 main[((origin.x + x) * ChunkDepth + origin.z + z) * ChunkHeight + origin.y + y] = id;
+            ushort[] mainLight = light;
+            if (lights.Length > 0){
+                mainLight = (ushort[])light.Clone();
+                foreach ((int x, int y, int z, ushort value) in lights)
+                    mainLight[((origin.x + x) * ChunkDepth + origin.z + z) * ChunkHeight + origin.y + y] = value;
+            }
 
             ChunkIntervalStore store = new(64, 32, shader);
             PointBuilderHandler handler = new(shader, registry.VoxelRenderDefBuffer, registry.QuadTexPairBuffer,
@@ -583,7 +701,7 @@ namespace Engine.Tests.EditMode{
                     int2 chunk = mainChunk + new int2(dx, dz);
                     IntervalRange voxels = default, lightRange = default;
                     Upload(store, ref voxels, dx == 0 && dz == 0 ? main : air);
-                    Upload(store, ref lightRange, light);
+                    Upload(store, ref lightRange, dx == 0 && dz == 0 ? mainLight : light);
                     voxelLists[chunk] = voxels;
                     lightLists[chunk] = lightRange;
                 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -162,7 +163,9 @@ namespace Engine.Tests.EditMode{
             foreach (OldQuad o in old){
                 int match = left.FindIndex(b => b.Condition == o.Condition && SameQuad(b.Quad, o.Quad, 2e-5f));
                 Assert.GreaterOrEqual(match, 0, $"{name}: no baked quad like the old {o.Condition} quad at {o.Quad.position00}");
-                Assert.AreEqual(0u, left[match].Quad.flags, "a plain face has no flags");
+                // The always-drawn top of a slab or a layer lies across the block inside it
+                uint inset = name is "Half" or "Layer" && o.Condition == QuadDrawCondition.Always ? QuadFlags.Inset : 0u;
+                Assert.AreEqual(inset, left[match].Quad.flags, "a plain face has no flags, an inset top only the inset bit");
                 left.RemoveAt(match);
             }
         }
@@ -412,6 +415,53 @@ namespace Engine.Tests.EditMode{
         }
 
         #endregion
+
+        /// <summary>
+        ///     A horizontal face across the whole block at a height inside it (a snow layer's or a slab's top, a turned
+        ///     plane) is inset; faces on the block's boundary, upright faces and small parts are not.
+        /// </summary>
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,2,16], \"faces\": {\"up\": {}}}]}", true)]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,8,16], \"faces\": {\"down\": {}}}]}", false)]
+        [TestCase("{\"elements\": [{\"from\": [0,8,0], \"to\": [16,16,16], \"faces\": {\"down\": {}}}]}", true)]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {}}}]}", false)]
+        [TestCase("{\"elements\": [{\"from\": [7,0,7], \"to\": [9,10,9], \"faces\": {\"up\": {}}}]}", false)]
+        [TestCase("{\"elements\": [{\"from\": [0,0,1], \"to\": [16,16,1], \"faces\": {\"south\": {}}}]}", false)]
+        public void InsetFlag_MarksHorizontalFacesAcrossTheBlockInsideIt(string json, bool inset){
+            List<BakedQuad> quads = Bake(json);
+            Assert.AreEqual(1, quads.Count);
+            Assert.AreEqual(inset, QuadFlags.IsInset(quads[0].Quad.flags));
+            Assert.AreEqual(QuadFlags.Inset, QuadFlags.Make(0, 0, true) | QuadFlags.Inset, "the inset bit is its own");
+            Assert.AreEqual(0u, QuadFlags.Inset & (QuadFlags.NoAo | QuadFlags.GlowMask | (15u << QuadFlags.EmissionShift)));
+        }
+
+        /// <summary>
+        ///     One unturned box on the floor across the block with all faces has a floor height (a layer 2,
+        ///     a slab 8, a cube 16); other models none. A model stretched n times stands n times as high, its side's tile
+        ///     part following the height.
+        /// </summary>
+        [Test]
+        public void FloorHeight_AndStretched_FollowTheBox(){
+            Assert.AreEqual(2, VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + "Layer").text, "Layer").FloorHeight);
+            Assert.AreEqual(8, VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + "Half").text, "Half").FloorHeight);
+            Assert.AreEqual(16, VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + "Cube").text, "Cube").FloorHeight);
+            foreach (string name in new[]{ "Torch", "Cross", "Flat", "SeaPickle1" })
+                Assert.AreEqual(0, VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + name).text, name).FloorHeight, name);
+            Assert.AreEqual(0, VoxelModel.Parse("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,4,16], \"faces\": {\"up\": {}}}]}", "open").FloorHeight,
+                "a box with a missing face");
+
+            VoxelModel layer = VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + "Layer").text, "Layer");
+            for (int n = 1; n <= 8; n++){
+                VoxelModel stretched = layer.Stretched(n);
+                Assert.AreEqual(2 * n, stretched.FloorHeight, $"{n} layers");
+                List<BakedQuad> quads = stretched.Bake();
+                QuadDef top = quads.Single(q => q.Face == QuadDrawCondition.Up).Quad;
+                Assert.AreEqual(n / 8f, top.position00.y, 1e-6f, $"{n} layers: the top");
+                Assert.AreEqual(n < 8, QuadFlags.IsInset(top.flags), $"{n} layers: inset until the top reaches the block's");
+                QuadDef side = quads.Single(q => q.Face == QuadDrawCondition.Forward).Quad;
+                float vMax = math.max(math.max(side.uv00.y, side.uv01.y), math.max(side.uv02.y, side.uv03.y));
+                Assert.AreEqual(n / 8f, vMax, 1e-6f, $"{n} layers: the side shows the tile up to its height");
+            }
+        }
 
         #region Registry
 

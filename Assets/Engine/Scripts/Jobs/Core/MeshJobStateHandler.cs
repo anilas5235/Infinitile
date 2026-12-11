@@ -25,7 +25,7 @@ namespace Engine.Scripts.Jobs.Core{
         private readonly List<int3> _emptyPartitions; // the partitions without a voxel of the current turn
 
         /// <summary>
-        ///     Entries the dequeue loop takes from the queue per item of the frame's budget. Measured on 2026-11-15
+        ///     Entries the dequeue loop takes from the queue per item of the frame's budget. Measured
         ///     in the Editor in a capped flight at draw distance 12: 5.2 to 5.4 us per entry (an upper bound, the
         ///     Editor was not focused), so a slice of 32 stays below 0.2 ms; a loop takes 79 entries at most. (With
         ///     the priority queue's heap check in every Dequeue, which ran under DEBUG until then and now needs the
@@ -86,7 +86,7 @@ namespace Engine.Scripts.Jobs.Core{
 
         /// <summary>
         ///     Entries the dequeue loop takes per item of the frame's budget (<see cref="DefaultDequeueSlice" />);
-        ///     0 takes the whole batch as one item, as before 2026-11-15. Not a setting: tests and the measurement
+        ///     0 takes the whole batch as one item, the loop in one piece. Not a setting: tests and the measurement
         ///     rig change it.
         /// </summary>
         internal int DequeueSlice{ get; set; } = DefaultDequeueSlice;

@@ -16,7 +16,7 @@ using Unity.PerformanceTesting;
 
 namespace Engine.Tests.Performance{
     /// <summary>
-    ///     The parts of P2 that §2.4 lists apart (WorldGen v2 V3): the compiled biome lookup alone, on every column of the
+    ///     The parts of P2 that §2.4 lists apart: the compiled biome lookup alone, on every column of the
     ///     padded 88 × 88 biome map as if no cell were uniform (the pass itself looks up far fewer), and the 256-bit
     ///     biome masks of DEC-144 against a 64-bit mask, one test per padded column. The pass rows themselves (P2, P3)
     ///     are in <see cref="DensityChunkBenchmark" />.

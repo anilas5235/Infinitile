@@ -175,16 +175,16 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Per-voxel roll of the air-exposure discard of an ore vein (§10.6).</summary>
         public const uint OreDiscard = 0xB3E50719u;
 
-        /// <summary>The keep roll of a vein voxel outside its ore's preferred hosts (V6g G3, AD-70).</summary>
+        /// <summary>The keep roll of a vein voxel outside its ore's preferred hosts (AD-70).</summary>
         public const uint OrePrefer = 0x6A1D3C47u;
 
         /// <summary>Ore region noises (§10.6), mixed with the hash of the region row's name.</summary>
         public const uint OreRegion = 0x2F81C6E3u;
 
-        /// <summary>The strata rules' noises (V6g G3): rule salt base, the shared edge noise and the fold noise.</summary>
+        /// <summary>The strata rules' noises: rule salt base, the shared edge noise and the fold noise.</summary>
         public const uint StrataRule = 0x2B7E5F91u, StrataEdge = 0x9C4A1D63u, StrataFold = 0x3F8B6E25u;
 
-        /// <summary>The strata bodies' and ribbons' noise salt bases (V6g G4).</summary>
+        /// <summary>The strata bodies' and ribbons' noise salt bases.</summary>
         public const uint StrataBody = 0x5E2C9A73u, StrataRibbon = 0x8D41B6E9u;
 
         /// <summary>Per-voxel roll of the deep slate gradient between DeepSlateFull and DeepSlateTop (§10.6).</summary>
@@ -211,14 +211,14 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Shell noise of a geode (Minecraft's ±0.05 wobble).</summary>
         public const uint GeodeShell = 0x3B6D8F91u;
 
-        // --- Geology (V6g) ----------------------------------------------------------------------------------------
+        // --- Geology ----------------------------------------------------------------------------------------------
         /// <summary>Feature cells (§10.11): mixed with each feature type's own salt, so the types never share candidates.</summary>
         public const uint FeatureCell = 0x4C7E9A1Bu;
 
         /// <summary>The rolls of a feature candidate from its cell hash: rarity, centre, priority, radius.</summary>
         public const uint FeatureRoll = 0x5D8FAB2Cu;
 
-        // --- Canyons (V6a2) ---------------------------------------------------------------------------------------
+        // --- Canyons ----------------------------------------------------------------------------------------------
         /// <summary>Whether a chunk holds a canyon start, and the start's rolls (place, direction, length, width, depth).</summary>
         public const uint CanyonStart = 0x6E90BC3Du;
 
@@ -228,11 +228,11 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The width divisors of a canyon's layers: when a layer rolls a new one, and its two rolls.</summary>
         public const uint CanyonWidth = 0x80B2DE5Fu;
 
-        // --- Cave carver (V6a2) -----------------------------------------------------------------------------------
+        // --- Cave carver ------------------------------------------------------------------------------------------
         /// <summary>Whether a cell holds carver caves, and the seed of the generator that draws its caves and tunnels.</summary>
         public const uint CarverStart = 0xC4F61293u;
 
-        // --- Water in carved space (V6a2) ------------------------------------------------------------------------
+        // --- Water in carved space -------------------------------------------------------------------------------
         /// <summary>The rock skin's value noise (the width between carved space and water).</summary>
         public const uint WaterSkin = 0x91C3EF60u;
 

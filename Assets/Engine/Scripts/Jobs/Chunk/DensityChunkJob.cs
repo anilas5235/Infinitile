@@ -20,8 +20,8 @@ using static Engine.Scripts.Utils.VoxelConstants;
 namespace Engine.Scripts.Jobs.Chunk{
     /// <summary>
     ///     The chunk job of the v2 density generator (WorldGen v2 §2), beside <see cref="ChunkJob" />: P1 and P4's terrain
-    ///     from the noise graph (<see cref="DensityPasses" />), the biomes and the blend (<see cref="BiomePasses" />, V3),
-    ///     then the fluids, ice and surface rules (<see cref="SurfacePass" />, V4); the bottom layer as in v1. The chunk keeps its hard
+    ///     from the noise graph (<see cref="DensityPasses" />), the biomes and the blend (<see cref="BiomePasses" />),
+    ///     then the fluids, ice and surface rules (<see cref="SurfacePass" />); the bottom layer as in v1. The chunk keeps its hard
     ///     biome per column (§6.8).
     /// </summary>
     [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
@@ -105,13 +105,13 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>
         ///     [x · 32 + z], with surface rules and <see cref="DensityChunk.PassFill" />: the column's T, snow line, tree
-        ///     line, heightmap rise and ice flag (0 no ice, else 1 + the snow on it: 0, half, full layer) as the rules see them (<see cref="SurfacePass.ColumnClimate" />),
-        ///     and the bank rule's <c>frozen_river</c> flag (<see cref="SurfacePass.FrozenRiverAt" />).
+        ///     line, heightmap rise, ice flag (0 no ice, else 1 + the snow layers on it) and snow depth on the top as the rules see them
+        ///     (<see cref="SurfacePass.ColumnClimate" />), and the bank rule's <c>frozen_river</c> flag (<see cref="SurfacePass.FrozenRiverAt" />).
         /// </summary>
         public NativeArray<float> ColumnTemperature;
 
         public NativeArray<short> SnowLine, TreeLine;
-        public NativeArray<byte> Rise, IceCold, FrozenRiver;
+        public NativeArray<byte> Rise, IceCold, FrozenRiver, SnowDepth;
 
         /// <summary>[value][lz][lx] over the padded lattice: P1's values.</summary>
         public NativeArray<float> Lattice;
@@ -123,7 +123,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<sbyte> FaultSide;
         public NativeArray<float> FaultDistance;
 
-        /// <summary>[x · 32 + z]: P1g's datum jump on the fault's up side (G5); 0 elsewhere.</summary>
+        /// <summary>[x · 32 + z]: P1g's datum jump on the fault's up side; 0 elsewhere.</summary>
         public NativeArray<float> FaultThrow;
 
         /// <summary>[x · 32 + z]: P1g's strata datum (AD-80); NaN without the geology outputs or strata rules.</summary>
@@ -205,12 +205,14 @@ namespace Engine.Scripts.Jobs.Chunk{
                 for (int x = 0; x < DensityLayout.ChunkSize; x++)
                 for (int z = 0; z < DensityLayout.ChunkSize; z++){
                     int c = x * DensityLayout.ChunkSize + z;
-                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel, out float t, out int snow, out int tree, out int rise, out bool ice, out int iceSnow);
+                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel, out float t, out int snow, out int tree, out int rise, out bool ice, out int iceSnow,
+                        out int snowDepth);
                     ColumnTemperature[c] = t;
                     SnowLine[c] = (short)snow;
                     TreeLine[c] = (short)tree;
                     Rise[c] = (byte)math.min(255, rise);
-                    IceCold[c] = ice ? (byte)(1 + iceSnow) : (byte)0;
+                    IceCold[c] = ice ? (byte)math.min(255, 1 + iceSnow) : (byte)0;
+                    SnowDepth[c] = (byte)math.min(255, snowDepth);
                     FrozenRiver[c] = SurfacePass.FrozenRiverAt(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel) ? (byte)1 : (byte)0;
                 }
 
@@ -250,7 +252,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         /// <summary>
         ///     The passes up to <paramref name="passes" />, on buffers the caller allocated. The terrain runs before the
         ///     biomes (they only share P1's lattice), so the terrain rows of the benchmark keep their meaning. Without a
-        ///     layout (v1 settings, tests of the terrain alone) the biome passes are skipped and the fill is V2's.
+        ///     layout (v1 settings, tests of the terrain alone) the biome passes are skipped and the fill is the plain density fill.
         /// </summary>
         /// <returns>
         ///     After the fill, the layer from which on every voxel of the chunk is air: the highest
@@ -261,10 +263,10 @@ namespace Engine.Scripts.Jobs.Chunk{
             where TPrograms : struct, IGraphPrograms{
             GraphCode code = GraphCode.Of(terrain.Graph);
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
-            // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80, V6g G3).
+            // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80).
             GeologyPass.Run(terrain.Geology, ref b);
             Strata.Datum(programs, code, terrain, worldGen, origin, ref b);
-            // The feature list (§10.11, V6g G2): the strata bodies of P6b read it (G4).
+            // The feature list (§10.11): the strata bodies of P6b read it.
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
@@ -319,7 +321,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 ChunkJob.PlaceDeepSlate(voxels, at, worldGen, airFrom - 1);
             }
 
-            // P6b (§10.10, V6g G3): the strata over the rock hosts, before the veins and ores that cut them.
+            // P6b (§10.10): the strata over the rock hosts, before the veins and ores that cut them.
             Strata.OreFreeSkin oreFree = default;
             if (layout && terrain.Geology.IsCreated){
                 Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
@@ -367,7 +369,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         /// <summary>
-        ///     The fill without a layout or surface rules (V2): terrain is <see cref="WorldGenConfig.DensityStoneVoxel" />, an open voxel below
+        ///     The fill without a layout or surface rules: terrain is <see cref="WorldGenConfig.DensityStoneVoxel" />, an open voxel below
         ///     the water level is water, the rest air. Same [x][z][y] layout as the voxel buffer.
         /// </summary>
         private static void Fill(byte* solid, NativeArray<ushort> voxels, in WorldGenConfig worldGen){

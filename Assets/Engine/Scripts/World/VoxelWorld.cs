@@ -524,7 +524,7 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     What <see cref="TryLocate" /> finds: the biome names of the layout, the provinces and <see cref="FaultTarget" />
-        ///     when the graph has the geology outputs (§10.11), the feature types (their centres, V6g G2), <see cref="RiverTarget" />, <see cref="FrozenRiverTarget" /> (when
+        ///     when the graph has the geology outputs (§10.11), the feature types (their centres), <see cref="RiverTarget" />, <see cref="FrozenRiverTarget" /> (when
         ///     rivers freeze) when the graph has a river output, <see cref="CaveTarget" /> and <see cref="SeaCaveTarget" /> when the world has caves, and <see cref="PeakTarget" />; empty
         ///     unless the density generator runs.
         /// </summary>

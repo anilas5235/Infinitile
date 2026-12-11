@@ -12,7 +12,7 @@ using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>The snow, ice and tree line measures of one seed (WorldGen v2 §8, phase V4).</summary>
+    /// <summary>The snow, ice and tree line measures of one seed (WorldGen v2 §8).</summary>
     public sealed class SnowReportSeed{
         public uint Seed;
         public string[] Names;
@@ -51,7 +51,7 @@ namespace Engine.Editor.WorldGen{
     }
 
     /// <summary>
-    ///     The snow measures of the world report (§13.4, phase V4) on a grid of columns with the column sampler: T, the
+    ///     The snow measures of the world report (§13.4) on a grid of columns with the column sampler: T, the
     ///     snow and tree line per column from the compiled rules' climate, and the hard biome as the surface biome (the
     ///     blend can move it a few blocks at borders). Snow lies on a dry top at or above the column's snow line in a
     ///     biome that may snow, as the snow rule puts it.
@@ -234,7 +234,7 @@ namespace Engine.Editor.WorldGen{
             return r;
         }
 
-        /// <summary>The snow line at the pooled median Mountain T: y 255, by the peaks (DEC-244; V4: 210).</summary>
+        /// <summary>The snow line at the pooled median Mountain T: y 255, by the peaks (DEC-244).</summary>
         public const int CalibrationSnowLine = 255;
 
         /// <summary>T_snow that puts the snow line at <see cref="CalibrationSnowLine" /> at the median Mountain T (DEC-175, DEC-244): T_med − (255 − lapseFrom) · L = T_med − 128 L.</summary>

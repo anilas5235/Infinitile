@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The biome layout of WorldGen v2 §6 (phase V3): the compiled lookup against brute force (§6.3), nearest
+    ///     The biome layout of WorldGen v2 §6: the compiled lookup against brute force (§6.3), nearest
     ///     box and ties, overlaps per source and across sources (§6.2, DEC-157), the validator's implausible
     ///     neighbours at corners, in the gap fill and among dry-column substitutes (§6.6), the biome limit, the
     ///     shipped starting layout and the test mod (§14).

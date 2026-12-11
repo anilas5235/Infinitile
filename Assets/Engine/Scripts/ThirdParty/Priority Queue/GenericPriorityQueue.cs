@@ -309,7 +309,7 @@ namespace Engine.Scripts.ThirdParty.Priority_Queue{
 #endif
 #if PRIORITY_QUEUE_VALIDATE
             // The check of the whole heap is O(capacity) per Dequeue; under DEBUG it made every Dequeue in the Editor
-            // cost 37 to 57 us at the mesh queue's size (2026-11-15). Switch it on with the scripting define
+            // cost 37 to 57 us at the mesh queue's size. Switch it on with the scripting define
             // PRIORITY_QUEUE_VALIDATE (Project Settings > Player > Scripting Define Symbols) to hunt a corrupted queue.
             if (!IsValidQueue()){
                 throw new InvalidOperationException(

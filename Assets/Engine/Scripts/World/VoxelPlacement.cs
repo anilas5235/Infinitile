@@ -31,15 +31,31 @@ namespace Engine.Scripts.World{
         ///     The id to write when <paramref name="id" /> (a dry id, as <see cref="Resolve" /> gives it) goes into a
         ///     cell that holds <paramref name="current" />: its in-liquid variant when the cell holds the liquid it can
         ///     stand in (the liquid or an in-liquid variant of it), else the id itself; 0 (place nothing) for a voxel
-        ///     that exists only in a liquid outside that liquid.
+        ///     that exists only in a liquid outside that liquid. A layered voxel (a snow layer) placed into a cell that
+        ///     holds the same voxel stacks onto it: the layers add up, and one past the highest height becomes its
+        ///     full block (eight snow layers make Snow).
         /// </summary>
         public static ushort InCell(VoxelRegistry registry, ushort id, ushort current){
+            ushort stacked = Stacked(registry, id, current);
+            if (stacked != 0) return stacked;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
             ushort inLiquid = registry.InLiquidOf(id);
             if (inLiquid != 0 && defs.IsCreated && inLiquid < defs.Length &&
                 LiquidIn(registry, current) == registry.BaseOf(defs[inLiquid].InLiquid))
                 return inLiquid;
             return registry.TryGet(id, out Voxel voxel) && voxel.onlyInLiquid ? (ushort)0 : id;
+        }
+
+        /// <summary>
+        ///     <paramref name="id" /> stacked onto <paramref name="current" /> when both are heights of one layered voxel:
+        ///     the sum of their layers, at most its full block (or its highest height when it has none); 0 otherwise.
+        /// </summary>
+        public static ushort Stacked(VoxelRegistry registry, ushort id, ushort current){
+            int add = registry.LayersOf(id), have = registry.LayersOf(current);
+            if (add == 0 || have == 0 || registry.BaseOf(id) != registry.BaseOf(current)) return 0;
+            int count = registry.GetVariantTable().LayerCount(registry.BaseOf(id));
+            ushort full = registry.WithLayers(id, math.min(add + have, count + 1));
+            return full != 0 ? full : registry.WithLayers(id, count);
         }
 
         /// <summary>What a broken voxel leaves: the liquid an in-liquid variant stands in, else air.</summary>

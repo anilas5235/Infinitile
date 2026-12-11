@@ -85,7 +85,7 @@ namespace Engine.Scripts.Settings{
         /// </summary>
         [Range(0f, 1f)] public float faceShadeStrength = DefaultFaceShadeStrength;
 
-        /// <summary>The shipped <see cref="faceShadeStrength" /> (owner's pick, 2026-11-18).</summary>
+        /// <summary>The shipped <see cref="faceShadeStrength" /> (owner's pick).</summary>
         public const float DefaultFaceShadeStrength = 0.65f;
 
         /// <summary>
@@ -128,7 +128,7 @@ namespace Engine.Scripts.Settings{
         ///     How the voxel shaders look up the voxel textures and the tint masks (VoxelRegistry.SetTextureFilter),
         ///     applied when the world loads. Sharp texels keep the crisp Kenney texels but blend their edges over one
         ///     screen pixel, and trilinear plus anisotropic filtering stops the shimmer on ground seen at a grazing
-        ///     angle (owner's comparison, 2026-11-29).
+        ///     angle (owner's comparison).
         /// </summary>
         [Header("Textures")]
         public VoxelTextureFilter textureFilter = new(VoxelTextureFilterMode.SharpTexels, 16);

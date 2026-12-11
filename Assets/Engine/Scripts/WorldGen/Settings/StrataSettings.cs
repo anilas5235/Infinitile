@@ -20,7 +20,7 @@ namespace Engine.Scripts.WorldGen.Settings{
     }
 
     /// <summary>
-    ///     The rock layers of WorldGen v2 (§10.10, V6g G3): the datum and the strata rule list. P6b
+    ///     The rock layers of WorldGen v2 (§10.10): the datum and the strata rule list. P6b
     ///     (<see cref="Geology.Strata.Run" />) rewrites the host voxels of each column by the rules, first rule first.
     /// </summary>
     [Serializable]
@@ -62,10 +62,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The rules in list order: where two overlap, the first one wins.")]
         public List<StrataRule> Rules = new();
 
-        [Tooltip("Rock bodies carried by feature types (G4): written before the rules, so the layers wrap around them.")]
+        [Tooltip("Rock bodies carried by feature types: written before the rules, so the layers wrap around them.")]
         public List<StrataBody> Bodies = new();
 
-        [Tooltip("Thin vertical ribbons along one noise's zero line (dykes, veins; G4): written after the rules, through the layers.")]
+        [Tooltip("Thin vertical ribbons along one noise's zero line (dykes, veins): written after the rules, through the layers.")]
         public List<StrataRibbon> Ribbons = new();
 
         [Tooltip("Small shallow ponds cut into flat open ground, dry salt pans in the dry biomes (P6c).")]
@@ -162,7 +162,7 @@ namespace Engine.Scripts.WorldGen.Settings{
     }
 
     /// <summary>
-    ///     A rock body of a feature type (§10.10 bodies, V6g G4): every feature of <see cref="Feature" /> gets the body
+    ///     A rock body of a feature type (§10.10 bodies): every feature of <see cref="Feature" /> gets the body
     ///     inside its radius (minus the halo), an optional halo around it and an optional upward bend of the datum. The
     ///     feature radius is the outer edge, halo included, and the bend fades within <see cref="StrataRules.BendFade" />
     ///     blocks outside it, so a body never reaches past the feature list's margin (AD-67).
@@ -230,7 +230,7 @@ namespace Engine.Scripts.WorldGen.Settings{
     }
 
     /// <summary>
-    ///     A thin vertical ribbon of rock (§10.10, V6g G4): the voxels within half the width of the zero line of one 2D
+    ///     A thin vertical ribbon of rock (§10.10): the voxels within half the width of the zero line of one 2D
     ///     noise, a single ribbon like the rivers, never periodic bands. Dykes and quartz veins.
     /// </summary>
     [Serializable]
@@ -347,7 +347,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Voxels the layer may replace; empty: the rock hosts of the caves settings.")]
         public List<VoxelAsset> Hosts = new();
 
-        [Tooltip("The unconformity cut (G5): the layer only below datum + CutOffset (the old tilted layers), or only above it with CutAbove (the young cover).")]
+        [Tooltip("The unconformity cut: the layer only below datum + CutOffset (the old tilted layers), or only above it with CutAbove (the young cover).")]
         public bool UseCut;
 
         public float CutOffset;

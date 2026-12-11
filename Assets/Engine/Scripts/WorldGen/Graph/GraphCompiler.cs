@@ -420,7 +420,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             private void CheckTerrain(List<GraphOutputInfo> outputs){
                 GraphOutputInfo Find(string name) => outputs.FirstOrDefault(o => o.Name == name);
                 GraphOutputInfo density = Find(GraphOutputs.TerrainDensity);
-                // terrain_density alone is an ordinary 3D output (the V1 test graphs); any of the other four makes the
+                // terrain_density alone is an ordinary 3D output (the terrain-only test graphs); any of the other four makes the
                 // graph a terrain graph, which needs all five.
                 bool any = GraphOutputs.Terrain.Any(n => n != GraphOutputs.TerrainDensity && Find(n) != null);
                 if (!any) return;

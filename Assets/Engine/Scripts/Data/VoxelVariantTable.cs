@@ -7,8 +7,9 @@ namespace Engine.Scripts.Data{
     ///     Base voxel and orientation of every voxel id, the variant id of every base and orientation, and the
     ///     dry and in-liquid form of every id, for Burst code. Built by the voxel registry: base voxels keep their ids,
     ///     their turned variants follow after all bases (see <see cref="VoxelOrientation" />), and the in-liquid
-    ///     variants of every base and turned id after those. Variant ids depend on the package, so callers resolve
-    ///     them here at bake or test time and never store them.
+    ///     variants of every base and turned id after those, and last the height variants of the layered voxels
+    ///    . Variant ids depend on the package, so callers resolve them here at bake or test time and never
+    ///     store them.
     /// </summary>
     public struct VoxelVariantTable : IDisposable{
         [ReadOnly] private NativeArray<ushort> _baseOf;
@@ -21,12 +22,21 @@ namespace Engine.Scripts.Data{
         [ReadOnly] private NativeArray<ushort> _dryOf;
         [ReadOnly] private NativeArray<ushort> _inLiquidOf;
 
+        // The layers of every id (0 = not layered), and per base its count and the id of its two-layer variant;
+        // the height variants of one base have consecutive ids
+        [ReadOnly] private NativeArray<byte> _layersOf;
+        [ReadOnly] private NativeArray<byte> _layerCount;
+        [ReadOnly] private NativeArray<ushort> _twoLayers;
+
         public VoxelVariantTable(int voxelCount, int baseCount, Allocator allocator){
             _baseOf = new NativeArray<ushort>(voxelCount, allocator);
             _orientationOf = new NativeArray<byte>(voxelCount, allocator);
             _variants = new NativeArray<ushort>(baseCount * VoxelOrientation.Slots, allocator);
             _dryOf = new NativeArray<ushort>(voxelCount, allocator);
             _inLiquidOf = new NativeArray<ushort>(voxelCount, allocator);
+            _layersOf = new NativeArray<byte>(voxelCount, allocator);
+            _layerCount = new NativeArray<byte>(baseCount, allocator);
+            _twoLayers = new NativeArray<ushort>(baseCount, allocator);
             for (int id = 0; id < voxelCount; id++) _baseOf[id] = _dryOf[id] = (ushort)id;
             for (int i = 0; i < _variants.Length; i++) _variants[i] = (ushort)(i / VoxelOrientation.Slots);
         }
@@ -56,6 +66,34 @@ namespace Engine.Scripts.Data{
             _dryOf[id] = dryId;
             _inLiquidOf[dryId] = id;
             _inLiquidOf[id] = id;
+        }
+
+        /// <summary>
+        ///     Records a layered voxel's id with <paramref name="layers" /> layers: once for the base (1), then its
+        ///     height variants in order, with consecutive ids.
+        /// </summary>
+        public void SetLayers(ushort id, ushort baseId, byte layers){
+            _baseOf[id] = baseId;
+            _layersOf[id] = layers;
+            if (layers == 2) _twoLayers[baseId] = id;
+            if (layers > _layerCount[baseId]) _layerCount[baseId] = layers;
+        }
+
+        /// <summary>The layers of an id of a layered voxel, 1 … its count; 0 for any other id.</summary>
+        public readonly int LayersOf(ushort id){
+            return id < _layersOf.Length ? _layersOf[id] : 0;
+        }
+
+        /// <summary>The number of heights of a layered base voxel; 0 for any other id.</summary>
+        public readonly int LayerCount(ushort baseId){
+            return baseId < _layerCount.Length ? _layerCount[baseId] : 0;
+        }
+
+        /// <summary>The id of a layered base voxel with <paramref name="layers" /> layers; 0 outside 1 … its count.</summary>
+        public readonly ushort WithLayers(ushort baseId, int layers){
+            int count = LayerCount(baseId);
+            if (layers < 1 || layers > count) return 0;
+            return layers == 1 ? baseId : (ushort)(_twoLayers[baseId] + layers - 2);
         }
 
         /// <summary>The dry form of an id: the id itself unless it is an in-liquid variant.</summary>
@@ -93,6 +131,9 @@ namespace Engine.Scripts.Data{
             if (_variants.IsCreated) _variants.Dispose();
             if (_dryOf.IsCreated) _dryOf.Dispose();
             if (_inLiquidOf.IsCreated) _inLiquidOf.Dispose();
+            if (_layersOf.IsCreated) _layersOf.Dispose();
+            if (_layerCount.IsCreated) _layerCount.Dispose();
+            if (_twoLayers.IsCreated) _twoLayers.Dispose();
         }
     }
 }

@@ -42,6 +42,41 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             }
         }
 
+        /// <summary>
+        ///     Height in texels of a model that is one unturned box standing on the block's floor, filling its width and
+        ///     depth, with all six faces (a snow layer, a slab, a cube); 0 for any other model (<c>VoxelDef.FloorHeight</c>).
+        /// </summary>
+        public int FloorHeight{
+            get{
+                if (Elements.Count != 1) return 0;
+                ModelElement e = Elements[0];
+                if (e.Rotation.HasValue || math.any(math.abs(e.From) > Epsilon) || math.abs(e.To.x - 16f) > Epsilon ||
+                    math.abs(e.To.z - 16f) > Epsilon || e.To.y < 1f - Epsilon || e.To.y > 16f + Epsilon ||
+                    math.abs(e.To.y - math.round(e.To.y)) > Epsilon) return 0;
+                foreach (ModelFace? face in e.Faces)
+                    if (!face.HasValue) return 0;
+                return (int)math.round(e.To.y);
+            }
+        }
+
+        /// <summary>
+        ///     This model with every box (and box rotation origin) stretched <paramref name="factor" /> times upward from
+        ///     the block's floor: the shape of a voxel <paramref name="factor" /> layers high. Faces keep their
+        ///     settings, so a side without a UV shows the part of the tile at its new height.
+        /// </summary>
+        public VoxelModel Stretched(int factor){
+            List<ModelElement> elements = new(Elements.Count);
+            foreach (ModelElement e in Elements){
+                float3 scale = new(1f, factor, 1f);
+                ModelRotation? rotation = e.Rotation is{ } r
+                    ? new ModelRotation(r.Origin * scale, r.Axis, r.Angle, r.Rescale)
+                    : null;
+                elements.Add(new ModelElement(e.From * scale, e.To * scale, rotation, e.Faces));
+            }
+
+            return new VoxelModel($"{Name} x{factor}", elements, AmbientOcclusion, RandomRotation);
+        }
+
         /// <summary>The default for faces without an <c>ao</c> of their own.</summary>
         public bool AmbientOcclusion{ get; }
 
@@ -281,8 +316,24 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
             for (int i = 0; i < 4; i++) p[i] = Turn(p[i], element.Rotation) * Texel;
             uint flags = QuadFlags.Make(face.Glow, face.LightEmission, face.AmbientOcclusion ?? AmbientOcclusion);
+            if (IsInset(p)) flags |= QuadFlags.Inset;
             quad = QuadDef.FromCorners(p[0], p[1], p[2], p[3], uv[0], uv[1], uv[2], uv[3], flags);
             return true;
+        }
+
+        /// <summary>
+        ///     A horizontal quad (corners in voxels) across the whole block at a height strictly inside it: the top of a
+        ///     snow layer or a slab (<see cref="QuadFlags.Inset" />). Faces on the block's boundary, upright faces and
+        ///     small parts (a torch's tip) are not inset.
+        /// </summary>
+        private static bool IsInset(float3[] p){
+            float y = p[0].y;
+            for (int i = 1; i < 4; i++)
+                if (math.abs(p[i].y - y) > Epsilon) return false;
+            if (y < Epsilon || y > 1f - Epsilon) return false;
+            float2 min = math.min(math.min(p[0].xz, p[1].xz), math.min(p[2].xz, p[3].xz));
+            float2 max = math.max(math.max(p[0].xz, p[1].xz), math.max(p[2].xz, p[3].xz));
+            return math.all(min <= Epsilon) && math.all(max >= 1f - Epsilon);
         }
 
         /// <summary>A face's corners in texels, in the order its triangles and UVs use.</summary>
