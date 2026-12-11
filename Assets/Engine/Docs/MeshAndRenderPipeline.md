@@ -1602,9 +1602,15 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   - the clouds take one more multiply;
   - the colour shift, vignette and wobble are a few ops in the existing full-screen fog pass, which runs only under
     water;
-  - the distance-weighted wobble reads one more depth sample.
+  - the distance-weighted wobble reads one more depth sample;
+  - seen from above, a water top adds the Fresnel term, the sight fade (the scene-depth read was already there),
+    four sine swells and one value noise; the turned second pattern sample replaces the old one.
   `UnderwaterCostReport` (PlayMode, Report tier, explicit) measures the look against the plain one
-  (`VoxelPostProcessHandler.PlainLook`) in 12 interleaved rounds, four 1920 × 1080 views per frame.
+  (`VoxelPostProcessHandler.PlainLook`, which also turns off the look from above) in 12 interleaved rounds, four
+  1920 × 1080 views per frame, one focused Editor. Measured 2026-12-11 on 24c8ae78 (DEC-666), GPU median on /
+  plain for four views, cost per view: 3 above the sea at the horizon 5.544 / 5.429 ms, **+0.029 ms**; 2 deep along
+  the floor 8.371 / 8.331 ms, +0.010 ms (only 67 + 46 frames gave GPU times there); 2 deep looking up 5.006 /
+  5.020 ms, −0.003 ms; 20 deep ahead 5.463 / 5.441 ms, +0.006 ms.
 - **Tests.**
   - `WaterRenderingTests`: `WaterAsset_LosesRedFirstUnderWater`, `SnellWindow_MatchesWatersCriticalAngle`,
     `LiquidView_EdgeSoftensAndMirrorDarkensWithDepth`, `WindowFade_RunsFromClearToGlow`,

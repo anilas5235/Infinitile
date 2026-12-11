@@ -85,7 +85,7 @@ namespace Engine.Tests.PlayMode{
                     root.transform.SetPositionAndRotation(position, Quaternion.Euler(euler));
                     yield return WaitUntilBuilt();
                     SetWaterFog();
-                    yield return new WaitForEndOfFrame();
+                    yield return ShowLook(position); // the look on, as the measured rounds set it
                     SaveView(target, name); // proof of what was measured, in Temp/
 
                     List<double> on = new(), plain = new();
@@ -166,11 +166,27 @@ namespace Engine.Tests.PlayMode{
             Object.Destroy(picture);
         }
 
-        /// <summary>Measures one round with the look on or plain; the globals are set again every frame.</summary>
-        private static IEnumerator Measure(List<double> into, bool plain, Vector3 position){
+        /// <summary>Sets the look on for a view, as <see cref="Measure" /> does, and waits for a drawn frame.</summary>
+        private static IEnumerator ShowLook(Vector3 position){
+            SetLook(false, position);
+            for (int i = 0; i < 3; i++){
+                VoxelPostProcessHandler.SetLiquidGlobals(Mathf.Max(SeaSurface - position.y, 0f));
+                yield return null;
+            }
+
+            yield return new WaitForEndOfFrame();
+        }
+
+        /// <summary>The look on or plain at a view: the surface globals, and the fog pass only under the sea.</summary>
+        private static void SetLook(bool plain, Vector3 position){
             VoxelPostProcessHandler.PlainLook = plain;
             VoxelPostProcessHandler.ApplySettings(VoxelWorld.Instance.Settings.Renderer); // the surface globals
             UnderwaterFogFeature.Enabled = position.y < SeaSurface; // above the sea, no fog pass
+        }
+
+        /// <summary>Measures one round with the look on or plain; the globals are set again every frame.</summary>
+        private static IEnumerator Measure(List<double> into, bool plain, Vector3 position){
+            SetLook(plain, position);
             float depth = Mathf.Max(SeaSurface - position.y, 0f);
             var timing = new FrameTiming[1];
             for (int i = 0; i < WarmupFrames; i++){
