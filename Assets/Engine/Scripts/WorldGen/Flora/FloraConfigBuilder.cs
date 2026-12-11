@@ -107,6 +107,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                             Probability = math.max(rule.Probability, 0f),
                             DensityNoise = (byte)math.clamp((int)rule.DensityNoise, 0, 3),
                             Influence = densityNoise ? math.saturate(rule.DensityInfluence) : 0f,
+                            DensityMin = math.clamp(rule.DensityMin, 0f, 2f),
                             RequiresSurfaceFromSameBiome = rule.RequiresSurfaceFromSameBiome ? (byte)1 : (byte)0,
                             BeachGround = rule.RequiresBeachGround ? (byte)1 : (byte)0,
                             MultiBlock = rule.IsMultiBlock ? (byte)1 : (byte)0,

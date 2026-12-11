@@ -281,6 +281,12 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>True: the ground under every contact column must be level; false: within one block.</summary>
         public bool Level;
 
+        /// <summary>
+        ///     True: the plant floats; its ground layer lies at the water level (the first air voxel above the sea), the
+        ///     layers below it in the water, and it stands only where the floor lies below its lowest voxel.
+        /// </summary>
+        public bool Water;
+
         public int SinkMin, SinkMax;
 
         /// <summary>A sunk plant on a slope sinks further, to the lowest ground under its contact columns.</summary>
@@ -335,7 +341,8 @@ namespace Engine.Scripts.WorldGen.Flora{
 
             if (root.TryGetValue("ground", out object ground)){
                 if (ground is "level") s.Level = true;
-                else if (!(ground is "near")) errors.Add($"{file}: \"ground\" must be \"near\" or \"level\".");
+                else if (ground is "water") s.Water = true;
+                else if (!(ground is "near")) errors.Add($"{file}: \"ground\" must be \"near\", \"level\" or \"water\".");
             }
 
             if (root.ContainsKey("sink")){
@@ -369,7 +376,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             sb.Append("  \"altLeaf\": ").Append(PlantTemplate.Quote(AltLeaf)).Append(",\n");
             sb.Append("  \"altLeafChance\": ").Append(AltLeafChance.ToString("R", inv)).Append(",\n");
             sb.Append("  \"band\": [").Append(BandMin).Append(", ").Append(BandMax).Append("],\n");
-            sb.Append("  \"ground\": ").Append(Level ? "\"level\"" : "\"near\"").Append(",\n");
+            sb.Append("  \"ground\": ").Append(Water ? "\"water\"" : Level ? "\"level\"" : "\"near\"").Append(",\n");
             sb.Append("  \"sink\": [").Append(SinkMin).Append(", ").Append(SinkMax).Append("],\n");
             sb.Append("  \"sinkToLowestGround\": ").Append(SinkToLowestGround ? "true" : "false").Append(",\n");
             sb.Append("  \"spacing\": ").Append(Spacing).Append('\n');

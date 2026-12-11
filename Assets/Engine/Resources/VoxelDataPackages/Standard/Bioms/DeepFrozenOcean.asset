@@ -23,6 +23,9 @@ MonoBehaviour:
   BeachHeight: 4
   RockBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   NeverSnows: 0
+  OwnSeaIce: 1
+  SeaIceTemperature: -0.28
+  SeaIceWobble: 2.5
   TargetHumidity: 0.35
   TargetTemperature: 0.5
   TargetContinental: 0.28
@@ -48,7 +51,25 @@ MonoBehaviour:
     ErosionRange: {x: -1, y: 1}
     WeirdnessRange: {x: -1, y: 1}
     DepthRange: {x: 0, y: 0}
-  FloraRules: []
+  FloraRules:
+  - SpeciesVoxel: {fileID: 11400000, guid: a0254e99cf594614496c8d97c76c38f0, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 4900000, guid: 8b4a0d4dee7a40c080b801e051fa5d4d, type: 3}
+    TemplateSwaps: []
+    Probability: 0.0004
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -255
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 0
+    DensityInfluence: 0
+    DensityMin: 0
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
   RepresentativeColor: {r: 0.383, g: 0.425, b: 0.637, a: 1}
   WaterColor: {r: 0.2, g: 0.39, b: 0.8, a: 1}
   WaterFogColor: {r: 0.03, g: 0.19, b: 0.72, a: 1}
