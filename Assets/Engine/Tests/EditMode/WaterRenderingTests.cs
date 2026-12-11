@@ -95,15 +95,15 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void WaterAsset_LosesRedFirstUnderWater(){
-            // Owner's pick 2026-12-09 (C): the hue shifts with the path through the water, red first, then green
+            // DEC-665: the hue shifts with the path through the water, red first, then green
             Voxel water = AssetDatabase.LoadAssetAtPath<Voxel>(
                 "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Water.asset");
             Vector3 absorption = water.postProcess.absorption;
             Assert.Greater(absorption.x, absorption.y, "red before green");
             Assert.Greater(absorption.y, absorption.z, "green before blue");
             Assert.Greater(absorption.z, 0f);
-            Assert.AreEqual(0.011f, water.postProcess.fogDensity, 1e-6f, "owner 2026-12-11: about 2.3 times as far as 0.025");
-            // Owner 2026-12-10 (review): red goes faster, so the floor 8 deep no longer looks like land
+            Assert.AreEqual(0.011f, water.postProcess.fogDensity, 1e-6f, "DEC-665: the shipped sight under water");
+            // DEC-665: red goes fast, so the floor 8 deep no longer looks like land
             Assert.AreEqual(0.15f, absorption.x, 1e-6f);
         }
 
