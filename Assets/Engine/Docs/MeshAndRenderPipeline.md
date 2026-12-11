@@ -26,7 +26,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16),
    caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`. Seen from inside a liquid, the
-   surface is Snell's window with a mirror around it, and the fog pass shifts the hue, adds a vignette and a wobble;
+   surface is Snell's window with a mirror around it, and the fog pass takes light out per block of water and per channel (1.21), adds a vignette and a wobble;
    seen from above, the surface hides what the fog would, and water tops carry anti-tiling and shading waves (1.19).
    The player targets voxels with a voxel ray against each voxel's drawn box, plants and corals included, and the hit
    box gets a thin outline (1.20).
@@ -1656,3 +1656,32 @@ could not be broken, placed against or picked. Version 1.20 (DEC-690…694, 2026
   on a block, stacked layers, a block beside a layer), `VoxelRaycastTests` (faces, a layer's height, plants and
   liquids, the start inside a box, the reach, shifted plants), `VoxelVariantTests` (target boxes of the shipped
   voxels, snow layers collide), `HudTests` (placing through the new ray).
+
+# Version 1.21 (Light Lost per Water Block)
+
+## Description
+
+The owner's goal (2026-12-11): bright, vibrant shallows and dark deeps. Under 1.19, pink and yellow coral on the
+Coral Reef shelf (9–11 deep) read dark purple and olive. A flat tint (`sceneTint` 0.5) halved red at every depth,
+even 1 block below the surface, and the colour shift moved only the hue, normalised by its largest channel. A
+first fix with less red loss (#170) brought some colour back but was "still way off", and it was closed. A live
+sketch of real light loss per block had "the right direction"; its values were picked live (DEC-695…698, which
+also close DEC-643).
+
+- **Light loss** (`UnderwaterFog.shader`, `_UnderwaterLightLoss`). What is seen through the liquid loses light per
+  block of path, per channel, as real brightness: `seen = scene × exp(−k × path)`. The path runs from the surface
+  down to the point and on to the eye, as in 1.19. The hue-only shift and `VoxelPostProcessData.absorption` are
+  removed.
+- **Loss from the water colour** (`UnderwaterFogFeature.LossPerChannel`). A channel at a fraction f of the fog
+  colour's brightest channel loses `base + strength × −ln f` per block (−ln f capped at 4). The fog colour is the
+  biome-averaged one, so ocean blue loses red first, then green, and a green swamp keeps its green. Water:
+  `lightLossBase` 0.005, `lightLossStrength` 0.0065. Ocean blue (0.03, 0.30, 0.80) loses about R 0.026, G 0.011
+  and B 0.005 per block.
+- **No flat tint.** Water's `sceneTint` 0.5 → 0; blue comes only with the path. The field stays for other liquids.
+- **Fog** 0.011 → 0.008 (see further). Its darkening with depth (0.03) and the voxel sky light in water (−1 level per 3
+  blocks) stay. From above, the surface's sight (1 / fog density) grows from 91 to 125 blocks.
+- **Model** (a block 6 blocks away, R / G / B, voxel light included): 1 deep about 0.83 / 0.92 / 0.97, 10 deep about
+  0.40 / 0.51 / 0.57 and 40 deep about 0.04 / 0.07 / 0.10. Under 1.19 the same block read 0.20 / 0.57 / 0.99,
+  0.03 / 0.25 / 0.53 and 0.00 / 0.02 / 0.08.
+- **Tests.** `WaterRenderingTests`: `LossPerChannel_FollowsTheLiquidsColour` (ocean and swamp, cap, off), and
+  `WaterAsset_LosesRedFirstUnderWater` (red before green before blue, the picked values, no flat tint).
