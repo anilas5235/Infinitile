@@ -125,6 +125,65 @@ namespace Engine.Scripts.Settings{
         [Range(0, 64)] public int causticsTexelsPerBlock;
 
         /// <summary>
+        ///     The view from inside a liquid (VoxelPostProcessHandler, UnderwaterFogFeature): the surface seen from below
+        ///     shows the sky only through Snell's window and mirrors the deep liquid around it, and the window fades into
+        ///     a glow with depth. Read every frame, so it can be tuned in Play mode. The fog itself is the liquid's
+        ///     (Voxel.postProcess).
+        /// </summary>
+        [Header("Under water")]
+        public bool underwaterSurfaceMirror = true;
+
+        /// <summary>
+        ///     Brightness of the mirror around the window against the deep liquid it shows (the fog colour one fog length
+        ///     below the camera, darkened like the fog).
+        /// </summary>
+        [Range(0f, 2f)] public float underwaterMirrorBrightness = 1f;
+
+        /// <summary>Depth in blocks at which the window has faded fully into its glow (it starts fading at once).</summary>
+        [Range(1f, 64f)] public float underwaterWindowFadeDepth = 24f;
+
+        /// <summary>Brightness of the window's glow (the fog colour drawn 15 % of the way to the sky's light).</summary>
+        [Range(0f, 3f)] public float underwaterWindowGlow = 1.6f;
+
+        /// <summary>Half-width of the window's edge in cosine near the surface (0.02 = a hard ring).</summary>
+        [Range(0.005f, 0.3f)] public float underwaterWindowEdge = 0.12f;
+
+        /// <summary>How far the surface's wave pattern bends the window's edge, in cosine (0 = a clean circle).</summary>
+        [Range(0f, 0.3f)] public float underwaterWindowRipple = 0.08f;
+
+        /// <summary>Darkening of the screen's corners under water (0 = off).</summary>
+        [Range(0f, 1f)] public float underwaterVignette = 0.25f;
+
+        /// <summary>Sway of the picture under water in screen uv, only for points beyond 4 blocks, full from 16 (0 = off).</summary>
+        [Range(0f, 0.01f)] public float underwaterWobble = 0.0006f;
+
+        /// <summary>
+        ///     Seconds the eyes take to get used to the liquid after diving in: the fog starts
+        ///     <see cref="underwaterAdjustDensity" /> times as dense and thins to the liquid's own; out of the liquid it
+        ///     comes back at the same pace, so a short breath at the surface keeps most of it. 0 = off.
+        /// </summary>
+        [Range(0f, 30f)] public float underwaterAdjustSeconds = 5f;
+
+        /// <summary>How many times as dense the fog is right after diving in.</summary>
+        [Range(1f, 5f)] public float underwaterAdjustDensity = 2.5f;
+
+        /// <summary>
+        ///     How strongly gentle waves shade a water top against the sky and the sun (0 = a flat surface). The waves
+        ///     are four long, slow swells in the fragment shader; the surface's geometry stays flat (DEC-119).
+        /// </summary>
+        [Header("Water surface")]
+        [Range(0f, 1f)] public float waterWaveShade = 0.5f;
+
+        /// <summary>Speed of the waves (1 = deep-water swell speed slowed to 35 %).</summary>
+        [Range(0f, 3f)] public float waterWaveSpeed = 1f;
+
+        /// <summary>
+        ///     How much the water pattern's tiling is broken up: a turned second sample, a slow large-scale contrast
+        ///     and a calmer pattern far away (0 = the plain repeating tile).
+        /// </summary>
+        [Range(0f, 1f)] public float waterAntiTiling = 1f;
+
+        /// <summary>
         ///     How the voxel shaders look up the voxel textures and the tint masks (VoxelRegistry.SetTextureFilter),
         ///     applied when the world loads. Sharp texels keep the crisp Kenney texels but blend their edges over one
         ///     screen pixel, and trilinear plus anisotropic filtering stops the shimmer on ground seen at a grazing

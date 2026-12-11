@@ -28,6 +28,8 @@ Shader "Hidden/Engine/UnderwaterFog"
             float _UnderwaterFogDensity;
             float _UnderwaterFogEmission;
             float4 _UnderwaterFogSurface; // x = height of the liquid's surface, y = depth darkening per block, z = scene tint
+            float4 _UnderwaterAbsorb; // rgb = light lost per block of path through the liquid, w = strength of the shift
+            float4 _UnderwaterExtras; // x = wobble (uv), y = vignette
 
             // Voxel lighting globals (VoxelShaderCommon.hlsl)
             float _VoxelSkyBrightness;
@@ -37,7 +39,23 @@ Shader "Hidden/Engine/UnderwaterFog"
             half4 frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                const float2 uv = input.texcoord;
+                float2 uv = input.texcoord;
+                // --- Wobble: the far picture sways a little, as seen through moving water; near blocks (under 4
+                // blocks, full from 16) stay still, so the block at the crosshair does not swim ---
+                const float wobble = _UnderwaterExtras.x;
+                if (wobble > 0.0)
+                {
+                    const float raw_near = SAMPLE_TEXTURE2D_X(_UnderwaterFogDepth, sampler_PointClamp, uv).r;
+                    const float near_dist = length(ComputeWorldSpacePosition(uv, raw_near, UNITY_MATRIX_I_VP) -
+                                                   _WorldSpaceCameraPos);
+                    #if UNITY_REVERSED_Z
+                    const bool near_sky = raw_near <= 0.0;
+                    #else
+                    const bool near_sky = raw_near >= 1.0;
+                    #endif
+                    const float far = near_sky ? 1.0 : saturate((near_dist - 4.0) / 12.0);
+                    uv += wobble * far * float2(sin(uv.y * 23.0 + _Time.y * 1.7), sin(uv.x * 17.0 + _Time.y * 1.3));
+                }
                 const half4 scene = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
 
                 // --- Distance from the camera to the nearest surface; the sky is infinitely far ---
@@ -71,8 +89,24 @@ Shader "Hidden/Engine/UnderwaterFog"
                 const float3 hue = _UnderwaterFogColor.rgb /
                                    max(max(_UnderwaterFogColor.r, _UnderwaterFogColor.g), max(_UnderwaterFogColor.b, 1e-3));
                 const float tint = _UnderwaterFogSurface.z;
-                const float3 seen = scene.rgb * lerp(1.0, hue, tint) * lerp(1.0, darken, tint);
-                return half4(lerp(seen, fog_color, fog), scene.a);
+                float3 seen = scene.rgb * lerp(1.0, hue, tint) * lerp(1.0, darken, tint);
+
+                // --- Colour shift: along the light's path through the liquid (from the surface down to the point,
+                // then to the eye) red is lost first, then green; only the hue shifts, the light keeps the brightness ---
+                if (_UnderwaterAbsorb.w > 0.0)
+                {
+                    const float point_y = sky ? y : positionWS.y;
+                    const float path = (sky ? reach : dist) + max(_UnderwaterFogSurface.x - point_y, 0.0);
+                    const float3 t = exp(-_UnderwaterAbsorb.rgb * path);
+                    seen *= lerp(1.0, t / max(max(t.r, t.g), max(t.b, 1e-4)), _UnderwaterAbsorb.w);
+                }
+
+                float3 result = lerp(seen, fog_color, fog);
+
+                // --- Vignette ---
+                const float2 c = input.texcoord - 0.5;
+                result *= 1.0 - _UnderwaterExtras.y * smoothstep(0.25, 0.75, dot(c, c) * 2.0);
+                return half4(result, scene.a);
             }
             ENDHLSL
         }

@@ -684,7 +684,10 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 DepthFade = math.max(so.depthFadeDistance, 0f),
                 DepthAlpha = math.max(math.saturate(surface.depthAlpha), surfaceAlpha),
                 FlowSpeed = math.max(surface.flowSpeed, 0f),
-                PatternStrength = math.saturate(surface.patternStrength)
+                PatternStrength = math.saturate(surface.patternStrength),
+                Sight = so.usePostProcess && so.postProcess.enableFog && so.postProcess.fogDensity > 0f
+                    ? 1f / so.postProcess.fogDensity
+                    : 0f
             };
         }
 
@@ -876,7 +879,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
         /// <summary>
         ///     One <c>_VoxelVolumeFog</c> entry, as <c>VolumeFog</c> in TransparentVoxel.shader: the look of a liquid
-        ///     (or depth-faded) surface. 32 bytes.
+        ///     (or depth-faded) surface. 36 bytes.
         /// </summary>
         internal struct VolumeFogDef{
             public float3 Tint; // multiplied onto the texture, or onto the biome water colour
@@ -885,6 +888,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             public float DepthAlpha; // alpha reached over DepthFade blocks, never below the surface alpha
             public float FlowSpeed; // pattern scroll in blocks per second
             public float PatternStrength; // 0 = flat colour, 1 = full light/dark texture pattern
+            public float Sight; // the liquid's fog length (1 / its underwater fog density) in blocks, 0 = none
         }
 
         //TODO: Compacting?

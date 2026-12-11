@@ -10,7 +10,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
 1. **Chunk data on the GPU.** The voxel and light interval lists of every loaded chunk live in one paged buffer,
    the `ChunkIntervalStore` (Version 1.5).
 2. **Partition build.** When the scheduler's mesh step takes a partition (32 × 32 × 32 voxels, 16 per chunk), it
-   runs the collider mesh job (`CMeshBuildJob`) and requests the GPU build in the same dispatch; partitions without
+   runs the collider mesh job (`CMeshBuildJob`; snow layers and slabs collide at their height, 1.20) and requests the GPU build in the same dispatch; partitions without
    voxels are not built (Versions 1.8, 1.9). `PointBuilderHandler` decompresses only the box that the point builder
    reads from the 3 × 3 chunks' lists (`BuildPrepBox`, Version 1.6), and `PointBuilder.compute` writes a 28-byte
    point per visible face or model quad into a build slot. Turned voxels are ids of their own (1.7), shapes are JSON
@@ -25,7 +25,11 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    glass (1.11, 1.12).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16),
-   caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`.
+   caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`. Seen from inside a liquid, the
+   surface is Snell's window with a mirror around it, and the fog pass shifts the hue, adds a vignette and a wobble;
+   seen from above, the surface hides what the fog would, and water tops carry anti-tiling and shading waves (1.19).
+   The player targets voxels with a voxel ray against each voxel's drawn box, plants and corals included, and the hit
+   box gets a thin outline (1.20).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -1051,9 +1055,21 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
     multiplied by `tint`.
   - **Alpha** = texture alpha × `surfaceAlpha`. Seen from outside, one scene-depth read raises it towards
     `depthAlpha` over `depthFadeDistance` blocks of scene behind the surface (the short depth tint), so deep water
-    reads darker. Seen from below, the surface is the same tinted surface; the underwater fog covers the rest.
-- **Volume slot** (`VoxelRegistry.VolumeFogDef`, `_VoxelVolumeFog`, 32 bytes): tint (float3), biome tint, depth
-  fade, depth alpha, flow speed, pattern strength. A transparent voxel that is not cut out gets a slot when it is a
+    reads darker. Two more terms (v1.19, owner 2026-12-11: far kelp showed from above but not from inside): a
+    Schlick Fresnel term (F0 0.02) makes the surface opaque towards grazing angles, and the scene behind fades over
+    the liquid's sight like the underwater fog (alpha = 1 − (1 − alpha) × exp(−(path / sight)²), path = the view
+    ray's length through the liquid), so from above one sees no further into the water than from inside it.
+    Then the owner asked for less visible tiling and simple, gentle waves (2026-12-11, picked live): on a water top
+    the second pattern sample turns by 37° and scales by 0.77 (axis-aligned, the two samples beat every 4 blocks),
+    the pattern's contrast varies over about 23 blocks (value noise) and calms to 40 % by 80 blocks away; four long,
+    slow sine swells (wavelengths 17, 11, 7, 5 blocks, steepness 0.075, deep-water speed × 0.35) tilt the normal in
+    the fragment shader, which shades the surface against the sun and feeds the Fresnel term. The geometry stays flat
+    (DEC-119). `_VoxelLiquidWaves` (x wave shade, y speed, z anti-tiling, w = 1 for the look from above) is set by
+    `VoxelPostProcessHandler.ApplySettings` from `RendererSettings.waterWaveShade` (0.5), `waterWaveSpeed` (1) and
+    `waterAntiTiling` (1); `PlainLook` sets it to 0, the plain surface of DEC-119 (for the cost report).
+    Seen from below, the surface is the same tinted surface; the underwater fog covers the rest.
+- **Volume slot** (`VoxelRegistry.VolumeFogDef`, `_VoxelVolumeFog`, 36 bytes): tint (float3), biome tint, depth
+  fade, depth alpha, flow speed, pattern strength, sight (1 / the liquid's underwater fog density, 0 = none). A transparent voxel that is not cut out gets a slot when it is a
   liquid (category Liquids), has a depth fade or has underwater fog. The names stay from Version 1.11.
 - **Voxel settings.** `Voxel.liquidSurface` (`VoxelLiquidSurface`: tint, biomeTint, flowSpeed, patternStrength,
   depthAlpha), shown for liquids in the voxel inspector. `VoxelPostProcessData` keeps only the fog
@@ -1112,7 +1128,7 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
   layout and fallback, ensure/forget/new colours, a written chunk read back from the GPU, one mip rebuild after
   writes, the fog colour average, opaque copy off and depth on, the shipped water asset, biome colours close to one
   blue); `RegistryTests.VoxelRegistry_LiquidsAndDepthFades_GetVolumeSlots`
-  (slot rules and the 32-byte entries); `RenderDataTests.VolumeFogDef_Is32Bytes`,
+  (slot rules and the 36-byte entries); `RenderDataTests.VolumeFogDef_MatchesTheShadersVolumeFog`,
   `RenderDataTests.TransparentMaterial_HasGlassPassForTheGlassFeature` (also the liquid depth pass) and the shader
   compile check.
 - **Measured** (2026-11-20, Editor, focused, `FrameTimeGoal_MainThread_IsAttributed` at draw distance 12, uncapped;
@@ -1503,13 +1519,114 @@ heights of 2/16 each.
   stretch), `VoxelVariantTests` (seven heights + Snow, stacking, floor heights), `RenderDataTests` (112 B,
   offsets), `SurfaceRuleTests` (depth, drifts, caps, ice).
 
-# Version 1.19 (Collision at Partial Height, Targeting Every Voxel)
+# Version 1.19 (The View From Under Water)
+
+## Description
+
+Under water did not feel like water (owner, 2026-12-09, after the S3a oceans): looking up, the sky, the blocky clouds
+and the shore were seen crisp through the surface, and near blocks looked as in air, only dimmer. Two causes:
+
+- The underwater fog measures the distance to the nearest face in the depth attachment, which holds the liquid's own
+  faces. Looking up, it fogged only the few blocks to the surface, and the 60 % surface let the sky through.
+- The clouds (`VoxelClouds.shader`) are drawn after the transparents with `ZTest Always` and test only the opaque
+  depth texture, so they were drawn over the water surface.
+
+The owner picked from in-game variants (sheets in the coordinator's notes, `underwater-feel/shots-2026-12-09`).
+
+- **Snell's window and the mirror** (`TransparentVoxel.shader`, liquid forward pass, `!front` = seen from inside
+  the liquid; `VoxelShaderCommon.hlsl`, `liquid_mirror_amount`). Seen from inside, a liquid boundary shows what lies
+  beyond only within 48.6° of its outward normal (sin θ = 1 / 1.333, `SnellWindowCos` 0.661). Outside the window the
+  face is opaque and shows the deep liquid: the fog colour, lit like the fog and darkened like the fog one fog
+  length (1 / density) below the camera, as the fog pass darkens a ray looking down, at
+  `underwaterMirrorBrightness` (1.0). Inside it, the face stays the see-through surface. Both keep half of the
+  pattern's light and dark. The face's own normal is used, so a side face into an air pocket seen head-on is also a
+  window.
+- **The window's edge** is soft (`underwaterWindowEdge`, 0.12 in cosine) and bent by the surface's wave pattern
+  (`underwaterWindowRipple`, 0.08): the pattern's brightness around its mean moves the cosine the mirror is judged
+  at, so the edge breaks up in texel steps and moves with the waves.
+- **The window fades with depth** into a glow (`liquid_glow_color`: the fog colour drawn 15 % of the way to the
+  sky's light, times `underwaterWindowGlow` 1.6, so it can get brighter where the fog's blue is already full), fully
+  at `underwaterWindowFadeDepth` (24 blocks), with a smoothstep. Its edge softens to at least 0.12 on the way.
+- **Clouds under water** (`VoxelClouds.shader`, `liquid_window_clear`): their alpha is multiplied by how clearly the
+  window shows the sky at their direction, so they appear only in the window and fade with it.
+- **Colour shift** (`UnderwaterFog.shader`, `_UnderwaterAbsorb`; `VoxelPostProcessData.absorption`). The scene seen
+  through the liquid loses light per block of path, per channel. The path runs from the surface down to the point
+  and on to the eye. Water: (0.15, 0.04, 0.015), so red goes first, then green. The result is normalised by its
+  largest channel, so only the hue shifts: the brightness is the voxel light's, which already falls with depth (sky
+  light −1 per 3 water blocks, #144). Water's `sceneTint` 0.8 → 0.5 (the constant part) and `fogDensity`
+  0.02 → 0.025, then 0.011 (owner 2026-12-10/11: see further; exp² fog reaches 1 / density, and the owner
+  went from 0.018 (+40 %) over 0.014 (+80 %) to 0.011, about 2.3 times as far as 0.025).
+- **Water colour.** The fog colour was the most saturated blue there is (0.02, 0.30, 1.0), so the mirror read as a
+  neon plate. It is now (0.03, 0.30, 0.80) in Water.asset and `Biome.DefaultWaterFogColor`, and every biome's
+  `WaterFogColor` but the Swamp's moved the same way (red +0.01, blue ×0.8), keeping their differences. A greener
+  (0.04, 0.42, 0.85) was tried first and read too white.
+- **No light shafts.** Three versions were tried and dropped on the owner's word (2026-12-10, "take them out"): an
+  8-step march through drifting lit cells (read as glass slabs), streaks around the light at infinite distance like
+  the sky (stood still on the screen while swimming), and soft world columns along the bent light sampled at 6
+  distances (parallax right, still looked wrong in motion and was invisible at a strength that did not glare).
+- **Vignette and wobble** (`underwaterVignette` 0.25, `underwaterWobble` 0.0006 uv). The fog pass samples the
+  colour and the depth at a gently swaying uv and darkens the corners. The sway is weighted by the distance at the
+  unshifted uv (none under 4 blocks, full from 16, full for the sky), so near blocks and the block at the crosshair
+  stay still and stay sharp.
+- **Eyes adjust** (`VoxelPostProcessHandler.Update`). Right after diving in, the fog is `underwaterAdjustDensity`
+  (2.5) times as dense and thins to the liquid's own over `underwaterAdjustSeconds` (5 s, smoothstep). Out of the
+  liquid it comes back at the same pace, so a short breath at the surface keeps most of it. Inspired by Minecraft's
+  water vision.
+- **Globals** (set by `VoxelPostProcessHandler.SetLiquidGlobals` every frame while the camera is in a liquid with
+  fog, zero otherwise, also the value of an unset global):
+  - `_VoxelLiquidView`: on, window cosine, edge, mirror brightness;
+  - `_VoxelLiquidWindow`: fade, glow;
+  - `_VoxelLiquidFogColor`: linear fog colour, a = the liquid's own light.
+  Above water nothing changes: the DEC-119 surface and the horizon fog that meets the sky are untouched.
+- **Settings** (`RendererSettings`, header "Under water", read every frame through
+  `VoxelPostProcessHandler.ApplySettings` from `VoxelWorldRenderer`, like the caustics): `underwaterSurfaceMirror`,
+  `underwaterMirrorBrightness`, `underwaterWindowFadeDepth`, `underwaterWindowGlow`, `underwaterWindowEdge`,
+  `underwaterWindowRipple`,
+  `underwaterVignette`, `underwaterWobble`, `underwaterAdjustSeconds`, `underwaterAdjustDensity`.
+- **Owner picks (DEC-665, 2026-12-09).** Snell's window with the mirror (B, over the mirror everywhere, which is
+  what Minecraft does), the colour shift with fog 0.025 (C), the window fading with depth, softer and narrower
+  shafts than the prototype's (which read as glass slabs), vignette with a slight wobble, and the eyes adjusting.
+  The shafts' strength was tuned afterwards: after in-game shots at 0, 1 and 2 the owner picked 0.5.
+  Not picked: floating particles and a split waterline.
+- **Owner picks after the review (DEC-665, 2026-12-10).** The first build's hard ring "looked weird" and the wobble
+  seemed too strong. After an independent review (`underwater-feel/review-2026-12-10.md` in the coordinator's notes)
+  and shots of four edges, the owner picked: edge C (soft 0.12, wave bend 0.08, mirror 1.0), the less neon water
+  colour with the mirror as dark as the deep water, the glow toward the sky's light with the fade at 24, red absorbed
+  at 0.15, vignette 0.25, and the wobble at 0.0006 only in the distance. After the confirm shots the owner found the
+  shafts wrong in motion (fixed to the screen) and too strong, and the water too white: shafts as world columns at
+  0.3, water colour K (0.03, 0.30, 0.80) and the glow only 15 % towards the sky's light. The columns still looked
+  wrong in motion, so the owner had the shafts removed altogether. Last, the owner asked to see further:
+  `fogDensity` 0.025 → 0.011, picked from in-game shots at 0.018, 0.014 and 0.011. Seen from above, the surface
+  now hides what the fog would (Fresnel and sight), and water tops get anti-tiling and gentle shading waves (owner
+  2026-12-11).
+- **Cost.** No new pass and no per-frame allocation:
+  - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
+  - the clouds take one more multiply;
+  - the colour shift, vignette and wobble are a few ops in the existing full-screen fog pass, which runs only under
+    water;
+  - the distance-weighted wobble reads one more depth sample;
+  - seen from above, a water top adds the Fresnel term, the sight fade (the scene-depth read was already there),
+    four sine swells and one value noise; the turned second pattern sample replaces the old one.
+  `UnderwaterCostReport` (PlayMode, Report tier, explicit) measures the look against the plain one
+  (`VoxelPostProcessHandler.PlainLook`, which also turns off the look from above) in 12 interleaved rounds, four
+  1920 × 1080 views per frame, one focused Editor. Measured 2026-12-11 on 24c8ae78 (DEC-666), GPU median on /
+  plain for four views, cost per view: 3 above the sea at the horizon 5.544 / 5.429 ms, **+0.029 ms**; 2 deep along
+  the floor 8.371 / 8.331 ms, +0.010 ms (only 67 + 46 frames gave GPU times there); 2 deep looking up 5.006 /
+  5.020 ms, −0.003 ms; 20 deep ahead 5.463 / 5.441 ms, +0.006 ms.
+- **Tests.**
+  - `WaterRenderingTests`: `WaterAsset_LosesRedFirstUnderWater`, `SnellWindow_MatchesWatersCriticalAngle`,
+    `LiquidView_EdgeSoftensAndMirrorDarkensWithDepth`, `WindowFade_RunsFromClearToGlow`,
+    `AdjustedDensity_StartsDenseAndEasesToTheLiquids`;
+  - `RenderDataTests.VoxelShader_CompilesWithoutErrors` now also covers `Engine/VoxelClouds` and
+    `Hidden/Engine/UnderwaterFog`.
+
+# Version 1.20 (Collision at Partial Height, Targeting Every Voxel)
 
 ## Description
 
 Snow layers had no collision (the player sank through them), a slab collided as a full block, and the player's ray
 was a physics raycast against the chunk colliders, so voxels without collision (plants, corals, kelp, snow layers)
-could not be broken, placed against or picked. Version 1.19 (DEC-690…694, 2026-12-10) fixes both.
+could not be broken, placed against or picked. Version 1.20 (DEC-690…694, 2026-12-10) fixes both.
 
 - **Collision height** (DEC-691, `CMeshBuildJob`). The collision mask holds one byte per voxel: the height of its
   collision box in texels (0 = none, 16 = a full block; a voxel with a floor height below 16, such as a snow layer
