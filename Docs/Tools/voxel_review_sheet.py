@@ -924,25 +924,39 @@ def ocean_floor(sets):
 # coral_branch_<fam>_<code> and coral_fan_<fam>_<code> in the candidate dir; the shipped tiles are the set 'now'.
 CORAL_PARTS = ('coral_{}', 'coral_branch_{}', 'coral_fan_{}')
 WATER_LOOKS = {'tint': dict(fog=(.02, .41, 1.0), density=.02, darkening=.03, tint=.8, absorb=None),
-               'shift': dict(fog=(.03, .41, .8), density=.018, darkening=.03, tint=.5, absorb=(.15, .04, .015))}
+               'shift': dict(fog=(.03, .41, .8), density=.011, darkening=.03, tint=.5, absorb=(.15, .04, .015))}
 
 
-def water_view(im, look, depth=9.0, dist=9.0):
-    """im (RGBA; transparent = open water behind) seen from dist blocks away, the coral depth blocks below the surface:
-    scene tint and depth darkening, the colour shift along the path (look 'shift'), then exp2 fog toward the fog
-    colour; open water is the fog colour at the camera's depth. Noon light, no caustics, no eye adaptation."""
+REEF_FACE_LIGHT = .15  # a block face's light at about 9 deep at noon (linear), measured on an in-game reef frame
+
+
+def _to_linear(c):
+    import numpy as np
+    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+
+
+def _to_srgb(c):
+    import numpy as np
+    return np.where(c <= .0031308, c * 12.92, 1.055 * np.power(np.clip(c, 0, None), 1 / 2.4) - .055)
+
+
+def water_view(im, look, depth=9.0, dist=9.0, light=REEF_FACE_LIGHT):
+    """im (RGBA; transparent = open water behind) seen from dist blocks away, the coral depth blocks below the surface,
+    in linear colour like the fog pass: the face light, scene tint and depth darkening, the colour shift along the
+    path (look 'shift'), then exp2 fog toward the fog colour; open water is the fog colour at the camera's depth.
+    No caustics."""
     import numpy as np
     L = WATER_LOOKS[look]
     a = np.asarray(im.convert('RGBA'), float) / 255
     fog_rgb = np.array(L['fog']); hue = fog_rgb / fog_rgb.max()
     darken = math.exp(-L['darkening'] * depth)
-    seen = a[..., :3] * (1 - L['tint'] + L['tint'] * hue) * (1 - L['tint'] + L['tint'] * darken)
+    seen = _to_linear(a[..., :3]) * light * (1 - L['tint'] + L['tint'] * hue) * (1 - L['tint'] + L['tint'] * darken)
     if L['absorb']:
         t = np.exp(-np.array(L['absorb']) * (dist + depth)); seen = seen * (t / t.max())
     f = 1 - math.exp(-(dist * L['density']) ** 2)
-    fog_col = fog_rgb * darken
+    fog_col = _to_linear(fog_rgb) * darken
     out = seen * (1 - f) + fog_col * f
-    out = np.where(a[..., 3:] > 0, out, fog_col)
+    out = _to_srgb(np.where(a[..., 3:] > 0, out, fog_col))
     return Image.fromarray((np.clip(out, 0, 1) * 255).round().astype('uint8'), 'RGB').convert('RGBA')
 
 
