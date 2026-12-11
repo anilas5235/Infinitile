@@ -68,7 +68,8 @@ flora test relies on caves being off.
 
 ## Running and waiting
 
-- **Start the watchdog with every run** (`unity-cli`, "Fail fast"): `watch-editor.ps1` in the background, so a
+- **Start the watchdog with every run** (`unity-cli`, "Fail fast"): `watch-editor.ps1` in the background and
+  hidden (Bash tool, `-WindowStyle Hidden`, never a window of its own), so a
   dead, stalled or crashed Editor shows up within 2–3 minutes, and its DONE line tells you an async run ended.
 - **"Not responding" during a long EditMode run is normal.** Some single tests run for minutes on the main
   thread, so the Editor window stops answering while the run goes on. The watchdog in run mode counts that as

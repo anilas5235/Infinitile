@@ -12,7 +12,8 @@ in the game.
 
 ## The loop
 
-Start `watch-editor.ps1 -Mode health` in the background before Play mode (`unity-cli`, "Fail fast"), and wrap
+Start `watch-editor.ps1 -Mode health` in the background and hidden before Play mode (`unity-cli`, "Fail fast":
+Bash tool, `-WindowStyle Hidden`), and wrap
 every call below in `timeout 60` (`timeout 20` for evals), so a frozen Play session trips within minutes.
 
 ```bash

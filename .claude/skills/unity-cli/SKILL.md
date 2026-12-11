@@ -153,8 +153,14 @@ step, so its exit wakes you:
 
 ```bash
 # Bash tool with run_in_background: true. It exits with one line "WATCH <REASON>: ...".
-powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/watch-editor.ps1 -Worktree "$(pwd -W)"
+powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File .claude/skills/unity-cli/watch-editor.ps1 -Worktree "$(pwd -W)"
 ```
+
+- **No window, ever.** Windows that pop up get in the owner's way. Start the watchdog, its dry run and any
+  other helper PowerShell from the Bash tool (`run_in_background`), which gives it no console, with
+  `-NoProfile -NonInteractive -WindowStyle Hidden`. Never `Start-Process powershell` without
+  `-WindowStyle Hidden`, never `start`, `cmd /c start`, `run_in_terminal` or a terminal tab for it. As a safety
+  net both scripts hide a console they own alone. Kill only watchdogs you started, by PID.
 
 - It reads only process state, logs and `Temp/pipeline_test_status.json`, and sends nothing to the Editor, so
   it is safe next to a running test. It never prints the command line or tokens.
@@ -191,10 +197,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/wat
   8 BURST ERROR, 9 SILENT, 10 TEST ERROR, 11 BUSY TITLE, 20 no Editor found.
 - Tested read-only on 2026-11-29 against two open Editors: an idle one tripped STALL after 40 s
   (`-StallSeconds 40`), a busy one ran clean, and a missing PID gave DEAD.
-- `test-watch-editor.ps1` next to it is a dry run without Unity (about 4 min, Unity Hub must run): dummy
-  `powershell.exe` windows that are busy on CPU, busy on the log, hung, stalled, and blocked in health mode,
+- `test-watch-editor.ps1` next to it is a dry run without Unity (about 4 min, Unity Hub must run): hidden dummy
+  `powershell.exe` processes with transparent, off-screen windows that never take focus and have no taskbar
+  button. They are busy on CPU, busy on the log, hung, stalled, and blocked in health mode,
   watched with short thresholds through `-ProcessName powershell.exe`. Run it after every watchdog change:
-  `powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/test-watch-editor.ps1`
+  `powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File .claude/skills/unity-cli/test-watch-editor.ps1`
   (`-Only hung,stall` for single cases). Leave `-ProcessName` at `Unity.exe` for real runs.
 
 **3. On a trip, act. Never just wait longer.** Read the log tail (filter tokens), match it with the table below,

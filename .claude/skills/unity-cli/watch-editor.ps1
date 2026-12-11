@@ -29,8 +29,11 @@
   It never prints the Editor command line, headers or tokens. Matched log lines are cut
   to 160 characters and dropped if they look like they carry a credential.
 
+  It never shows a window: start it from the Bash tool (run_in_background), which gives it no console.
+  Started with Start-Process, always pass -WindowStyle Hidden; a console it owns alone is hidden anyway.
+
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/watch-editor.ps1 -Worktree "N:\...\my-worktree"
+  powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File .claude/skills/unity-cli/watch-editor.ps1 -Worktree "N:\...\my-worktree"
 
 .NOTES
   -ProcessName exists for test-watch-editor.ps1, which runs the checks against dummy processes.
@@ -53,6 +56,21 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+# Never show a window. Started from the Bash or PowerShell tool it has no console; started with
+# Start-Process without -WindowStyle Hidden it gets a console of its own, and that one is hidden here.
+# A console shared with the shell that started it (someone running it by hand) stays as it is.
+try {
+    Add-Type -Namespace WatchEditor -Name Con -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();
+[DllImport("kernel32.dll")] public static extern uint GetConsoleProcessList(uint[] list, uint count);
+[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int cmd);
+'@
+    $conWin = [WatchEditor.Con]::GetConsoleWindow()
+    if ($conWin -ne [IntPtr]::Zero -and [WatchEditor.Con]::GetConsoleProcessList((New-Object uint[] 4), 4) -le 1) {
+        [WatchEditor.Con]::ShowWindow($conWin, 0) | Out-Null
+    }
+} catch { }
 
 function Out-Trip([string]$reason, [string]$detail, [int]$code) {
     Write-Output ("WATCH {0}: {1} (pid {2}, {3})" -f $reason, $detail, $script:EditorPid, (Get-Date -Format "HH:mm:ss"))
