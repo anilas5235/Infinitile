@@ -90,21 +90,39 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(water.liquidSurface.biomeTint);
             Assert.Greater(water.depthFadeDistance, 0f, "the depth tint is on");
             Assert.GreaterOrEqual(water.liquidSurface.depthAlpha, water.surfaceAlpha);
-            Assert.Greater(water.postProcess.sceneTint, 0f, "the scene under water takes on the fog's blue");
+            Assert.AreEqual(0f, water.postProcess.sceneTint, "no flat tint: the colour comes from the light lost per block");
         }
 
         [Test]
         public void WaterAsset_LosesRedFirstUnderWater(){
-            // DEC-665: the hue shifts with the path through the water, red first, then green
+            // Light is lost per block of path through the water, red first, then green, blue least
             Voxel water = AssetDatabase.LoadAssetAtPath<Voxel>(
                 "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Water.asset");
-            Vector3 absorption = water.postProcess.absorption;
-            Assert.Greater(absorption.x, absorption.y, "red before green");
-            Assert.Greater(absorption.y, absorption.z, "green before blue");
-            Assert.Greater(absorption.z, 0f);
+            var loss = new Vector2(water.postProcess.lightLossBase, water.postProcess.lightLossStrength);
+            Vector4 k = UnderwaterFogFeature.LossPerChannel(water.postProcess.fogColor, loss);
+            Assert.AreEqual(1f, k.w, "the loss is on");
+            Assert.Greater(k.x, k.y, "red before green");
+            Assert.Greater(k.y, k.z, "green before blue");
+            Assert.Greater(k.z, 0f, "the deeps go dark in blue too");
             Assert.AreEqual(0.011f, water.postProcess.fogDensity, 1e-6f, "DEC-665: the shipped sight under water");
-            // DEC-665: red goes fast, so the floor 8 deep no longer looks like land
-            Assert.AreEqual(0.15f, absorption.x, 1e-6f);
+        }
+
+        [Test]
+        public void LossPerChannel_FollowsTheLiquidsColour(){
+            var loss = new Vector2(0.008f, 0.0128f);
+            // Ocean blue: the channel the colour lacks most goes first
+            Vector4 ocean = UnderwaterFogFeature.LossPerChannel(new Color(0.03f, 0.3f, 0.8f), loss);
+            Assert.AreEqual(0.008f + 0.0128f * -Mathf.Log(0.03f / 0.8f), ocean.x, 1e-6f);
+            Assert.AreEqual(0.008f + 0.0128f * -Mathf.Log(0.3f / 0.8f), ocean.y, 1e-6f);
+            Assert.AreEqual(0.008f, ocean.z, 1e-6f, "the brightest channel loses only the base");
+            // A green swamp keeps its green
+            Vector4 swamp = UnderwaterFogFeature.LossPerChannel(new Color(0.18f, 0.3f, 0.16f), loss);
+            Assert.Less(swamp.y, swamp.x);
+            Assert.Less(swamp.y, swamp.z);
+            // A missing channel is capped, and no loss means off
+            Vector4 pure = UnderwaterFogFeature.LossPerChannel(new Color(0f, 0f, 1f), loss);
+            Assert.AreEqual(0.008f + 0.0128f * 4f, pure.x, 1e-6f);
+            Assert.AreEqual(Vector4.zero, UnderwaterFogFeature.LossPerChannel(Color.blue, Vector2.zero));
         }
 
         [Test]

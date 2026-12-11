@@ -129,9 +129,9 @@ namespace Engine.Tests.PlayMode{
             UnderwaterFogFeature.FogColor = new Color(0.03f, 0.27f, 0.78f, 1f);
             UnderwaterFogFeature.FogDensity = 0.011f;
             UnderwaterFogFeature.DepthDarkening = 0.03f;
-            UnderwaterFogFeature.SceneTint = 0.5f;
+            UnderwaterFogFeature.SceneTint = 0f;
             UnderwaterFogFeature.SelfIllumination = 0f;
-            UnderwaterFogFeature.Absorption = new Vector4(0.15f, 0.04f, 0.015f, 1f);
+            UnderwaterFogFeature.LightLoss = new Vector2(0.008f, 0.0128f);
             UnderwaterFogFeature.SurfaceHeight = SeaSurface;
         }
 

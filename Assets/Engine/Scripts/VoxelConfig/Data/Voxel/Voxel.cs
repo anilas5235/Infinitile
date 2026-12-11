@@ -546,11 +546,17 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         [Range(0f, 1f)] public float sceneTint;
 
         /// <summary>
-        ///     Light lost per block of path through the liquid, per channel (r, g, b), from the surface down to what is
-        ///     seen and on to the eye: only the hue shifts with it (red goes first in water), the brightness stays the
-        ///     light's. Zero = no shift.
+        ///     Light lost per block of path through the liquid by every channel, from the surface down to what is seen
+        ///     and on to the eye (exponential). Zero with <see cref="lightLossStrength" /> = no loss.
         /// </summary>
-        public Vector3 absorption;
+        [Min(0f)] public float lightLossBase;
+
+        /// <summary>
+        ///     Extra light lost per block by the channels the liquid's colour lacks: a channel at a fraction f of the
+        ///     colour's brightest loses <c>strength × −ln f</c> more, so blue water takes red first, then green, and
+        ///     a green swamp keeps its green.
+        /// </summary>
+        [Min(0f)] public float lightLossStrength;
     }
 
     /// <summary>
