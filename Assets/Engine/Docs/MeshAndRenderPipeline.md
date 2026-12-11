@@ -26,8 +26,8 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16),
    caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`. Seen from inside a liquid, the
-   surface is Snell's window with a mirror around it, and the fog pass shifts the hue, adds light shafts, a vignette
-   and a wobble (1.18).
+   surface is Snell's window with a mirror around it, and the fog pass shifts the hue, adds a vignette and a wobble;
+   seen from above, the surface hides what the fog would, and water tops carry anti-tiling and shading waves (1.19).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -1053,7 +1053,7 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
     multiplied by `tint`.
   - **Alpha** = texture alpha × `surfaceAlpha`. Seen from outside, one scene-depth read raises it towards
     `depthAlpha` over `depthFadeDistance` blocks of scene behind the surface (the short depth tint), so deep water
-    reads darker. Two more terms (v1.18, owner 2026-12-11: far kelp showed from above but not from inside): a
+    reads darker. Two more terms (v1.19, owner 2026-12-11: far kelp showed from above but not from inside): a
     Schlick Fresnel term (F0 0.02) makes the surface opaque towards grazing angles, and the scene behind fades over
     the liquid's sight like the underwater fog (alpha = 1 − (1 − alpha) × exp(−(path / sight)²), path = the view
     ray's length through the liquid), so from above one sees no further into the water than from inside it.
@@ -1338,8 +1338,8 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | Model | Boxes | Used by |
 |---|---|---|
 | `Cube` | one full box, six culled faces | every block |
-| `Half` | lower half, top always drawn, five culled faces | StoneSlab, SnowLayerHalf |
-| `Layer` | 2/16 high, top always drawn | SnowLayer |
+| `Half` | lower half, top always drawn, five culled faces | StoneSlab (SnowLayerHalf until 1.18) |
+| `Layer` | 2/16 high, top always drawn | SnowLayer (stretched for its heights, Version 1.18) |
 | `Torch` | a 2/16 stick 10/16 high, four sides and the top (UV 7…9, 8…10) | torch |
 | `Flat` | one plane 1/16 in front of the back face, facing south | vines, wall moss, lichen, bracket fungus |
 | `Cross` | two planes turned ±45° about y with rescale | small plants, kelp, coral branches |
@@ -1465,7 +1465,59 @@ judges it in the game.
   `BuildPoints_MatchesRecordedPoints` (partition 3, which holds water) was re-recorded, because faces under its water
   carry the flag.
 
-# Version 1.18 (The View From Under Water)
+# Version 1.18 (Snow Layers: Eight Heights, Occlusion)
+
+## Description
+
+A snow layer was 2/16 high, with SnowLayerHalf as a second height, and both drew wrong next to other blocks: they
+cast ambient occlusion like full cubes, their top took a flat light, and faces against them that nobody could see
+were still built. Version 1.18 (DEC-682…685, 2026-12-09) fixes the occlusion and gives a layered voxel all eight
+heights of 2/16 each.
+
+- **Heights are voxel ids** (`Voxel.layers`, `Voxel.layersFull`, `VoxelRegistry.RegisterLayerVariants`). A voxel with
+  `layers` > 1 (SnowLayer: 7) gets height variants after the turned and the in-liquid variants: its model stretched
+  in y by 2…n (`VoxelModel.Stretched`), named `std:SnowLayer#2` … `#7`; the eighth height is the voxel in
+  `layersFull` (Snow). `VoxelVariantTable` keeps the heights of a base in consecutive ids
+  (`LayersOf`, `LayerCount`, `WithLayers`). Base ids stay as they were; SnowLayerHalf is removed (the base ids after
+  it move down by one). A layered voxel may have no facing, top/bottom or in-liquid variants.
+- **Stacking** (`VoxelPlacement.Stacked`). Placing a layer on a layer of the same base adds the heights; eight or more
+  becomes `layersFull`.
+- **Floor height** (`VoxelDef.FloorHeight`, `VoxelModel.FloorHeight`). A model that is one unturned box from the
+  floor across the whole block, all six faces present, has a floor height in texels (2 for one snow layer, 8 for a
+  slab, 16 for a cube); other shapes have 0. A turned variant that moves +y has 0. The GPU voxel definition carries it
+  after `HidesNeighbourFaces` and grows from 108 to 112 bytes.
+- **Faces between layers** (`should_render_face`, `PointBuilder.compute`). Between two solid voxels with a floor
+  height that do not hide faces, the up face is hidden (the one above covers it), the down face drawn, and a side
+  face drawn only where the neighbour is lower. Before, only full cubes culled.
+- **AO from full cubes only** (`ao_occludes`). A voxel darkens its neighbours' corners only if it hides faces (a full
+  cube), so slabs, snow layers and plants no longer cast AO.
+- **AO on inset tops: half a block** (DEC-687). The neighbour bits of an inset top come from the voxels at its own
+  level (its own cell's neighbours, also for a slab, whose light comes from the cell above). A voxel there counts if
+  its floor-standing box rises at least half a block (8 texels) above the top: a full block beside 1 to 4 layers or a
+  slab, 5 to 7 layers beside a one-layer snow, never a lower layer. A graded weight (a 32-byte point with a u8 per
+  corner) was built and dropped: the dark band it was meant for came from the uv blend below.
+- **Corner AO and light blend by the face position** (DEC-688). The fragment shaders blended the four corner AO
+  levels and the smooth corner light over the tile uv. A model face that turns or mirrors its texture (the layer and
+  slab tops, `"uv": [16, 0, 0, 16], "rotation": 90`) then put the corner values on the wrong corners, a dark diagonal
+  half on every block. `fetch_vertex_data` now gives `faceUv`, the corner's place along `quad.right` and `quad.up`
+  (0 to 1 across the block), and Solid, Cutout and Transparent blend AO and light over it. Cube faces render as
+  before; the point format stays 28 bytes.
+- **Inset tops** (`QuadFlags.Inset`, bit 13, `QUAD_FLAG_INSET`). A horizontal quad strictly inside the block that
+  spans it in x and z (the top of a slab or a layer) carries the flag. `add_quads` lights it with the smooth corner
+  light like a face, read from the voxel's own cell if that is not opaque (a snow layer) and from the cell in
+  front otherwise (a slab, whose own cell is opaque); its AO reads the own cell's neighbours (above). Before, such a quad took the cell above's light and AO, or the
+  flat inner light.
+- **Generator** (`SurfaceRules.SnowLayers`, `SurfaceAction.CoverWith`). The snow cover depth is
+  `1 + ⌊margin / snowLayerStep⌋` layers, where the margin is how far the column's temperature lies below the snow
+  limit; rules can add (`cover_add`, drifts at a slope's foot) and cap it (`cover_max`, ledges and steps). Ice gets
+  more snow the colder it is (`iceSnow`, capped by `iceSnowMaxLayers`). Snow on leaves stays one layer.
+- **Tests.** `PointBuildTests.BuildPoints_SnowLayers_OcclusionLightAndHiddenFaces` (no AO from a layer, the
+  half-block rule on its top, smooth light from the own cell, hidden faces between heights),
+  `PointBuildTests.BuildPoints_FullBlocks_KeepTheClassicOcclusion` (random stone clusters keep their neighbour bits), `VoxelModelTests` (inset flag, floor height,
+  stretch), `VoxelVariantTests` (seven heights + Snow, stacking, floor heights), `RenderDataTests` (112 B,
+  offsets), `SurfaceRuleTests` (depth, drifts, caps, ice).
+
+# Version 1.19 (The View From Under Water)
 
 ## Description
 

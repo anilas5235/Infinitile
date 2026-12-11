@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>
-    ///     One feature type (WorldGen v2 §10.11, AD-67, V6g G2): a data row like the ore rules, so a mod adds one without
+    ///     One feature type (WorldGen v2 §10.11, AD-67): a data row like the ore rules, so a mod adds one without
     ///     code. A cell of <see cref="CellSize" />² columns holds one candidate with the chance <see cref="Rarity" />, at a
     ///     hashed lattice column inside the cell. A candidate is dropped when a candidate of the same type with a higher
     ///     hash priority lies closer than <see cref="Spacing" /> (whether or not that one passes its conditions), and then
@@ -49,7 +49,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Ranges of lattice outputs at the candidate column (for example preliminary_surface for the height).")]
         public List<FeatureCondition> Conditions = new();
 
-        [Tooltip("G5: the candidate must lie inside the fault region within this many blocks of a fault trace (hot springs); 0: anywhere.")]
+        [Tooltip("The candidate must lie inside the fault region within this many blocks of a fault trace (hot springs); 0: anywhere.")]
         [Min(0f)]
         public float NearFault;
     }
@@ -66,7 +66,8 @@ namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>A lattice output of the noise graph that must lie in [<see cref="Min" />, <see cref="Max" />] at the candidate column.</summary>
     [Serializable]
     public class FeatureCondition{
-        [Tooltip("A 2D lattice output of the noise graph; never a feature output (feature_…, AD-68).")]
+        // AD-68
+        [Tooltip("A 2D lattice output of the noise graph; never a feature output (feature_…).")]
         public string Output = GraphOutputs.PreliminarySurface;
 
         public float Min;
@@ -76,7 +77,7 @@ namespace Engine.Scripts.WorldGen.Settings{
     /// <summary>The checks on the feature rows (§10.11): the builder refuses rows with an error, the asset warns about them.</summary>
     internal static class FeatureRules{
         /// <summary>
-        ///     The output-name prefix of feature outputs (AD-68): graph outputs that read the feature list (V6v's
+        ///     The output-name prefix of feature outputs (AD-68): graph outputs that read the feature list (the volcanoes'
         ///     <c>feature_volcano</c>). A condition must not read one, or the list would depend on itself.
         /// </summary>
         public const string FeatureOutputPrefix = "feature_";
@@ -124,7 +125,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         if (cond == null) yield return where + " is empty";
                         else if (string.IsNullOrEmpty(cond.Output)) yield return where + ".Output is empty";
                         else if (IsFeatureOutput(cond.Output))
-                            yield return $"{where}.Output \"{cond.Output}\" is a feature output: a feature cannot depend on the feature list (AD-68)";
+                            yield return $"{where}.Output \"{cond.Output}\" is a feature output: a feature cannot depend on the feature list";
                         else if (System.Text.Encoding.UTF8.GetByteCount(cond.Output) > FixedString32Bytes.UTF8MaxLengthInBytes)
                             yield return $"{where}.Output must be at most {FixedString32Bytes.UTF8MaxLengthInBytes} bytes";
                         else if (!(cond.Min <= cond.Max)) yield return $"{where} must have Min ≤ Max, got {cond.Min}…{cond.Max}";

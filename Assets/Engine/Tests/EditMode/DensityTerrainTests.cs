@@ -12,9 +12,9 @@ using static Engine.Tests.EditMode.NoiseGraphTestKit;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The density terrain of WorldGen v2 (§5, phase V2): the corner-column ranges and uniform cells against the
-    ///     interpolation of the full lattice (W2-DEN-03), the top slide, chunk borders, the heightmap, a voxel hash
-    ///     over the benchmark fixture's chunks (W2-ID-05) and the work counters per chunk class (W2-TST-05).
+    ///     The density terrain of WorldGen v2 (§5): the corner-column ranges and uniform cells against the
+    ///     interpolation of the full lattice (§5.4), the top slide, chunk borders, the heightmap, a voxel hash
+    ///     over the benchmark fixture's chunks (§15) and the work counters per chunk class (§2.4).
     /// </summary>
     public class DensityTerrainTests{
         private const int Height = DensityLayout.Height;
@@ -103,8 +103,8 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             using CompiledNoiseGraph graph = r.Graph;
             Assert.IsTrue(DensityTerrainGraph.TryCreate(graph, out DensityTerrainGraph terrain, out string error), error);
-            Assert.AreEqual(8, terrain.CellHeight, "DEC-159 starts with cells 4 × 8 × 4.");
-            Assert.AreEqual(352f, terrain.SlideStart, "H2: the top slide 352 → 383 lies above the peaks (DEC-238).");
+            Assert.AreEqual(8, terrain.CellHeight, "cells 4 × 8 × 4"); // DEC-159
+            Assert.AreEqual(352f, terrain.SlideStart, "the top slide 352 → 383 lies above the peaks"); // DEC-238
             Assert.That(terrain.NoiseBound, Is.GreaterThan(0f).And.LessThanOrEqualTo(1f));
             Assert.IsTrue(GraphEvaluator.HasGeneratedCode(graph), "The shipped graph should run as generated code; run Infinitile > Generate Noise Graph Code.");
         }
@@ -134,7 +134,7 @@ namespace Engine.Tests.EditMode{
 
         #endregion
 
-        #region Ranges and uniform cells (W2-DEN-03)
+        #region Ranges and uniform cells
 
         [Test]
         public void FixtureChunks_EqualFullLattice([Values(1337u, 7u)] uint seed){
@@ -213,7 +213,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void NoTerrainAboveTheGenerationTop(){
-            // The fixture's generation top is its top_slide_end (y 383 since H2, DEC-238); the chunk is 512 high since H1.
+            // The fixture's generation top is its top_slide_end (y 383, DEC-238); the chunk is 512 high.
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_fixture, out DensityTerrainGraph terrain, out string error), error);
             int top = (int)terrain.SlideEnd;
             Assert.AreEqual(383, top);
@@ -268,7 +268,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     FNV-1a over the voxel ids of every fixture chunk, in class and chunk order, per column (x, then z) the
         ///     voxels y 0 … <paramref name="height" /> − 1: with the full height the chunk's own order, with 256 the order
-        ///     of the 256-high chunks before H1.
+        ///     of 256-high chunks.
         /// </summary>
         private ulong VoxelHash(int height = Height){
             ulong h = 14695981039346656037UL;
@@ -286,9 +286,9 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The voxels of the fixture chunks (W2-ID-05). The fixture graph never moves with tuning, so a new hash means
+        ///     The voxels of the fixture chunks (§15). The fixture graph never moves with tuning, so a new hash means
         ///     the generator's code changed the world; update it only for a change that is meant to do that
-        ///     (re-recorded once for the 512-high chunks, H1).
+        ///     (re-recorded once for the 512-high chunks).
         /// </summary>
         [Test]
         public void VoxelHash_OfTheFixtureChunks(){
@@ -343,7 +343,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The work of P1 and P4's terrain per chunk class (W2-TST-05), summed over the class's chunks: a change in the
+        ///     The work of P1 and P4's terrain per chunk class (§2.4), summed over the class's chunks: a change in the
         ///     work shows up here without a timing run. Update a row only for a change that is meant to change the work.
         /// </summary>
         [Test]

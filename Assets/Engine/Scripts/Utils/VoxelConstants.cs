@@ -11,7 +11,7 @@ namespace Engine.Scripts.Utils{
 
         /// <summary>
         ///     The build height (DEC-210, §5.7): 512 keeps the flat index in powers of two (shifts 14 and 9) and gives
-        ///     16 partitions of 32. Every engine bound derives from it (W2-HGT-01).
+        ///     16 partitions of 32. Every engine bound derives from it (§5.7).
         /// </summary>
         public const int ChunkHeight = 512;
 
@@ -19,7 +19,7 @@ namespace Engine.Scripts.Utils{
 
         /// <summary>
         ///     The build height the v1 generator was made for (AD-39): its height clamps, worm climb, ore range and
-        ///     flora top keep it, so v1 stays byte-identical until it is deleted in V7 (W2-MIG-01).
+        ///     flora top keep it, so v1 stays byte-identical until it is deleted (§16).
         /// </summary>
         internal const int LegacyChunkHeight = 256;
 

@@ -16,9 +16,9 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The feature framework of WorldGen v2 (§10.11, AD-67, phase V6g G2) on the shipped graph: the chunk's list (generated
+    ///     The feature framework of WorldGen v2 (§10.11, AD-67) on the shipped graph: the chunk's list (generated
     ///     code) equals <see cref="FeatureList.Find" /> (interpreter) on every rectangle that overlaps it, across all four
-    ///     borders and the diagonal with a radius-800 row (the V6v size); the order of the search does not matter; the
+    ///     borders and the diagonal with a radius-800 row (a volcano's size); the order of the search does not matter; the
     ///     spacing follows its non-transitive rule; the rarity matches its row; the voxels (geodes included, AD-58) do not
     ///     change; the validator refuses a condition on a feature output (AD-68).
     /// </summary>
@@ -46,7 +46,7 @@ namespace Engine.Tests.EditMode{
             TestFixtures.DisposeGeneratorConfig(ref _config);
         }
 
-        /// <summary>The V6v-sized row: radius 700…800, so one feature reaches many chunks.</summary>
+        /// <summary>The volcano-sized row: radius 700…800, so one feature reaches many chunks.</summary>
         private static FeatureType BigRow => new(){ Name = "test_big", CellSize = 512, Rarity = 1f, Spacing = 600, RadiusMin = 700, RadiusMax = 800, Salt = 901 };
 
         /// <summary>A dense row with a province set and a height condition, so the point program decides in every chunk.</summary>
@@ -234,7 +234,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The list changes no voxel (nothing reads it before G4): the chunks with and without feature rows are the same,
+        ///     The list alone changes no voxel: the chunks with and without feature rows are the same,
         ///     geodes included (they keep their own cells, AD-58).
         /// </summary>
         [Test]
@@ -264,7 +264,7 @@ namespace Engine.Tests.EditMode{
             row.Conditions[0].Output = "feature_volcano";
             List<string> errors = FeatureRules.Errors(new[]{ row }).ToList();
             Assert.AreEqual(1, errors.Count, string.Join("\n", errors));
-            StringAssert.Contains("AD-68", errors[0]);
+            StringAssert.Contains("is a feature output", errors[0]);
             Assert.Throws<InvalidOperationException>(() => FeatureConfig.Create(new[]{ row }, _set, Allocator.Persistent).Dispose());
 
             FeatureConfig unknown = FeatureConfig.Create(new[]{ ConditionRow }, _set, Allocator.Persistent);
@@ -273,7 +273,7 @@ namespace Engine.Tests.EditMode{
                 FeatureConditionDef d = conditions[0];
                 d.Output = new FixedString32Bytes("feature_volcano");
                 conditions[0] = d;
-                StringAssert.Contains("AD-68", FeatureList.Bind(unknown, _graph));
+                StringAssert.Contains("reads a feature output", FeatureList.Bind(unknown, _graph));
                 d.Output = new FixedString32Bytes("no_such_output");
                 conditions[0] = d;
                 StringAssert.Contains("not a 2D lattice output", FeatureList.Bind(unknown, _graph));

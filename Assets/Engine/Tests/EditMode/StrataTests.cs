@@ -18,7 +18,7 @@ using VoxelAsset = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The strata core of WorldGen v2 (§10.10, §10.14, V6g G3) on the shipped graph and settings: the datum is a
+    ///     The strata core of WorldGen v2 (§10.10, §10.14) on the shipped graph and settings: the datum is a
     ///     world-anchored B-spline that the chunk and the tools compute alike (to the last bit between chunks, to 0.001 against the managed tools); P6b replaces only its hosts, never
     ///     a surface-top voxel, stays out of the deep slate (the basement rule aside) and keeps the rock skin on gentle bare
     ///     rock; the ores stay within ±10 % of the world without strata; the validator refuses surface-top hosts (AD-86).
@@ -35,7 +35,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The strata switched off: an empty rule list (a default config cannot be scheduled).</summary>
         private StrataConfig _noStrata;
 
-        /// <summary>Empty body and ribbon lists, to switch the G4 parts off one by one.</summary>
+        /// <summary>Empty body and ribbon lists, to switch the bodies and ribbons off one by one.</summary>
         private NativeArray<StrataBodyDef> _noBodies;
 
         private NativeArray<StrataRibbonDef> _noRibbons;
@@ -88,7 +88,7 @@ namespace Engine.Tests.EditMode{
             _testRibbons.Dispose();
         }
 
-        /// <summary>The shipped strata with or without the G4 bodies, and with the test ribbon or none; without the petrified logs (P6d, a pass of their own).</summary>
+        /// <summary>The shipped strata with or without the bodies, and with the test ribbon or none; without the petrified logs (P6d, a pass of their own).</summary>
         private StrataConfig StrataWith(bool bodies, bool ribbons){
             StrataConfig s = _worldGen.Strata;
             s.Logs = default;
@@ -241,7 +241,7 @@ namespace Engine.Tests.EditMode{
             }
 
             WorldGenConfig with = OnlyDeepSlate(true), without = OnlyDeepSlate(false);
-            // The G3 rules alone: the bodies and ribbons (G4) cut the deep slate and have their own tests below.
+            // The strata rules alone: the bodies and ribbons cut the deep slate and have their own tests below.
             with.Strata = StrataWith(false, false);
             long changed = 0;
             Dictionary<ushort, long> written = new();
@@ -751,7 +751,7 @@ namespace Engine.Tests.EditMode{
 
         #endregion
 
-        #region G4 bodies and ribbons
+        #region Bodies and ribbons
 
         /// <summary>Every voxel P6b may write or overwrite: the rock and deep-rock hosts and the voxels of every rule, body, halo and ribbon.</summary>
         private HashSet<ushort> RockLike(){
@@ -774,7 +774,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The landscape check of G4 (the owner's "careful review"): between <paramref name="a" /> and <paramref name="b" />
+        ///     The landscape check of the bodies and ribbons: between <paramref name="a" /> and <paramref name="b" />
         ///     only rock changes into rock, so air, water, lava, soil, sand, snow and ice stay where they are and the surface
         ///     keeps its shape; the first SkinDepth voxels of gentle bare rock keep the biome rock outside the no-skin biomes.
         /// </summary>
@@ -808,7 +808,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     §10.10 bodies (G4): the nearest salt dome is a RockSalt plug from y 30 up to at least 10 blocks under the
+        ///     §10.10 bodies: the nearest salt dome is a RockSalt plug from y 30 up to at least 10 blocks under the
         ///     surface, the nearest pluton a granite dome with a marble halo; around both only rock turns into rock (the
         ///     landscape keeps its shape, AD-86) and the gentle bare rock keeps its skin. The bodies' chunk is compared with
         ///     the same chunk without the bodies.
@@ -900,7 +900,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     §10.10 ribbons (G4): in the volcanic province the basalt dykes: some of the 5 × 5 chunks around the province's
+        ///     §10.10 ribbons: in the volcanic province the basalt dykes: some of the 5 × 5 chunks around the province's
         ///     nearest column get one, each is a wall no wider than its WidthMax (columns per chunk at most (WidthMax + 2) ·
         ///     1.5 chunk sides), it stays TopDepth under the column top, and only rock turns into rock. The chunks are
         ///     compared with the same chunks without the ribbons.
@@ -1027,7 +1027,7 @@ namespace Engine.Tests.EditMode{
                 Assert.IsEmpty(StrataRules.Errors(s, Strata.SurfaceTops(set)).ToList(), "the stone block is a host");
                 s.Rules[0].Hosts.Add(dirt);
                 List<string> errors = StrataRules.Errors(s, Strata.SurfaceTops(set)).ToList();
-                Assert.IsTrue(errors.Any(e => e.Contains("TestDirt") && e.Contains("AD-86")), string.Join("\n", errors));
+                Assert.IsTrue(errors.Any(e => e.Contains("TestDirt") && e.Contains("a surface-top voxel")), string.Join("\n", errors));
             }
             finally{
                 Object.DestroyImmediate(set);
@@ -1061,7 +1061,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>G4: a body names a feature type and keeps its halo inside the feature's smallest radius; a ribbon stays at most 8 wide.</summary>
+        /// <summary>A body names a feature type and keeps its halo inside the feature's smallest radius; a ribbon stays at most 8 wide.</summary>
         [Test]
         public void Validator_RefusesUnknownFeatureWideHaloAndWideRibbon(){
             VoxelAsset salt = Voxel("TestSalt"), rim = Voxel("TestRim"), dyke = Voxel("TestDyke"), water = Voxel("TestWater"), bedrock = Voxel("TestBedrock");

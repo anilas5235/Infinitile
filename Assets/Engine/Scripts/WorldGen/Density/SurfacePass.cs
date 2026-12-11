@@ -51,8 +51,9 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     (y = water level − 1) of a column open to the sky freezes where T + ice wobble &lt; T_ice and the surface
     ///     biome does not refuse snow. Each solid run is walked from its top: voxels within the biome's stone depth
     ///     bounds of the run's top or bottom walk the full decision graph, the rest take the interior plan's action
-    ///     for their y range (§7.6). Both give the same block (W2-SRF tests compare them on every voxel). The rules see
-    ///     the uncut terrain: carved voxels count as terrain, and the cut after the fill opens them (§10.16).
+    ///     for their y range (§7.6). Both give the same block (the surface-rule tests compare them on every voxel).
+    ///     The rules see the uncut terrain: carved voxels count as terrain, and the cut after the fill opens them
+    ///     (§10.16).
     /// </summary>
     public static unsafe class SurfacePass{
         private const int N = DensityLayout.ChunkSize;
@@ -198,7 +199,7 @@ namespace Engine.Scripts.WorldGen.Density{
                         RiverIceCold(rules, ref col, ref b, surface) && NearDry(ref b, x, z, rules.RiverIceReach)){
                         column[surface] = ice;
                         counters.IceVoxels++;
-                        // Snow on the ice, thicker the colder the column: half a layer, then a full one (H2).
+                        // Snow on the ice, thicker the colder the column (H2).
                         ushort snow = IceSnow(rules, ref col, ref b, surface, wobble);
                         if (snow != 0 && waterLevel < H) column[waterLevel] = snow;
                     }
@@ -296,7 +297,7 @@ namespace Engine.Scripts.WorldGen.Density{
             SurfaceAction a = rules.Actions[Walk(rules, worldGen, br.Root, ref col, ref b, v, waterLevel, ref counters)];
             if (a.Kind != RuleActionKind.Block) return;
             column[floor] = a.Block;
-            if (a.Cover != 0 && column[floor + 1] == 0) column[floor + 1] = a.Cover;
+            if (a.Cover != 0 && column[floor + 1] == 0) column[floor + 1] = CoverFor(rules, a, ref col, ref b, floor);
             counters.ExposedFloors++;
         }
 
@@ -314,25 +315,32 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     The snow layer on the sea ice of a column: the full layer where it is colder than the ice limit by
-        ///     <see cref="SurfaceRules.IceSnowFull" />, else the half layer from <see cref="SurfaceRules.IceSnowHalf" /> on, else
-        ///     none. The snow wobble moves both, so the snow does not follow the floe edges in rings.
+        ///     The snow layer on the sea ice of a column: from <see cref="SurfaceRules.IceSnow" /> colder than the
+        ///     ice limit on, one more layer every <see cref="SurfaceRules.SnowLayerStep" /> colder, so the colder ice carries
+        ///     the thicker snow; none where it is warmer. The snow wobble moves it, so the snow does not follow the floe
+        ///     edges in rings.
         /// </summary>
         private static ushort IceSnow(in SurfaceRules rules, ref Column col, ref DensityChunkBuffers b, int surface, float iceWobble){
-            if (rules.IceSnowHalfBlock == 0 && rules.IceSnowFullBlock == 0) return 0;
+            if (rules.IceSnowCover.Cover == 0) return 0;
             float snowWobble = rules.SnowWobble >= 0 ? Output(rules, ref col, ref b, rules.SnowWobble) : 0f;
-            return IceSnowLevel(rules, surface, col.Temperature, iceWobble + snowWobble) switch{
-                2 => rules.IceSnowFullBlock,
-                1 => rules.IceSnowHalfBlock,
-                _ => (ushort)0
-            };
+            int layers = IceSnowLayers(rules, surface, col.Temperature, iceWobble + snowWobble);
+            return layers > 0 ? rules.IceSnowCover.CoverWith(layers) : (ushort)0;
         }
 
-        /// <summary>The snow on the sea ice: 0 none, 1 the half layer, 2 the full layer (<paramref name="wobble" />: the ice plus the snow wobble).</summary>
-        private static int IceSnowLevel(in SurfaceRules rules, int surface, float temperature, float wobble){
-            if (rules.IceSnowFullBlock != 0 && rules.ColdAt(surface, temperature, wobble, rules.IceTemperature - rules.IceSnowFull)) return 2;
-            if (rules.IceSnowHalfBlock != 0 && rules.ColdAt(surface, temperature, wobble, rules.IceTemperature - rules.IceSnowHalf)) return 1;
-            return 0;
+        /// <summary>The snow layers on the sea ice before the cover's limit, 0 for none (<paramref name="wobble" />: the ice plus the snow wobble).</summary>
+        private static int IceSnowLayers(in SurfaceRules rules, int surface, float temperature, float wobble){
+            return rules.IceSnowCover.Cover != 0 ? rules.SnowLayers(surface, temperature, wobble, rules.IceTemperature - rules.IceSnow) : 0;
+        }
+
+        /// <summary>
+        ///     The cover of action <paramref name="a" /> on the top <paramref name="top" />: a layered one (a snow layer) as deep
+        ///     as the column's snow there (<see cref="SurfaceRules.SnowLayers" /> with the snow wobble), shifted and capped by
+        ///     the action; any other as it is.
+        /// </summary>
+        private static ushort CoverFor(in SurfaceRules rules, in SurfaceAction a, ref Column col, ref DensityChunkBuffers b, int top){
+            if (a.CoverLayerCount <= 1) return a.Cover;
+            float wobble = rules.SnowWobble >= 0 ? Output(rules, ref col, ref b, rules.SnowWobble) : 0f;
+            return a.CoverWith(rules.SnowLayers(top, col.Temperature, wobble, rules.SnowTemperature));
         }
 
         /// <summary>
@@ -346,7 +354,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     Frozen rivers (§8.3, DEC-207): a column in a river's band freezes where T is below the river limit, without
         ///     wobble. The band is the river output at the column or at a wet probe within the river ice reach (AD-48): the
-        ///     valley water is wider than the valleys slice since H2, so its edges and its banks lie outside the slice.
+        ///     valley water is wider than the valleys slice, so its edges and its banks lie outside the slice.
         /// </summary>
         private static bool RiverIceCold(in SurfaceRules rules, ref Column col, ref DensityChunkBuffers b, int surface){
             return rules.RiverIce >= 0 && rules.ColdAt(surface, col.Temperature, 0f, rules.RiverIceTemperature) &&
@@ -384,7 +392,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 SurfaceAction a = rules.Actions[Full(rules, worldGen, br.Root, ref col, ref b, v, y, top, bottom, waterLevel, ref counters)];
                 column[y] = Emit(a, keep);
                 // The top's cover (a snow layer) goes on the open voxel above it when that is air.
-                if (y == top && a.Cover != 0 && top + 1 < H && column[top + 1] == 0) column[top + 1] = a.Cover;
+                if (y == top && a.Cover != 0 && top + 1 < H && column[top + 1] == 0) column[top + 1] = CoverFor(rules, a, ref col, ref b, top);
             }
 
             for (int y = bottom; y <= fullBottom; y++)
@@ -577,10 +585,12 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     The climate of chunk column (x, z) as the rules see it, for tests and reports: T, the snow line (the lowest
         ///     y where the snow test holds, the chunk height for none), the tree line (y at and above it is above the tree
         ///     line), the heightmap's rise and whether the water surface (y <paramref name="waterLevel" /> − 1) is cold
-        ///     enough to freeze, and the snow on that ice (<paramref name="iceSnow" />: 0 none, 1 half, 2 full layer).
+        ///     enough to freeze, the snow on that ice (<paramref name="iceSnow" />: its layers before the cover's limit, 0 none)
+        ///     and the snow depth on the column's top terrain voxel (<paramref name="snowDepth" />: <see cref="SurfaceRules.SnowLayers" />
+        ///     before an action's add and limit, 0 where it is not cold or the column has no top).
         /// </summary>
         internal static void ColumnClimate(in SurfaceRules rules, ref DensityChunkBuffers b, int x, int z, int waterLevel, out float temperature,
-            out int snowLine, out int treeLine, out int rise, out bool iceCold, out int iceSnow){
+            out int snowLine, out int treeLine, out int rise, out bool iceCold, out int iceSnow, out int snowDepth){
             int surface = DensityLayout.WetnessY(waterLevel);
             temperature = rules.TemperatureSlot >= 0 ? Lattice(b.Lattice, rules.TemperatureSlot, x, z) : 0f;
             float snow = WobbleAt(rules, ref b, rules.SnowWobble, x, z);
@@ -593,7 +603,9 @@ namespace Engine.Scripts.WorldGen.Density{
                       rules.RiverIce >= 0 && rules.ColdAt(surface, temperature, 0f, rules.RiverIceTemperature) &&
                       (WobbleAt(rules, ref b, rules.RiverIce, x, z) >= rules.RiverIceMin || RiverNear(rules, ref b, x, z, rules.RiverIceReach)) &&
                       NearDry(ref b, x, z, rules.RiverIceReach);
-            iceSnow = iceCold ? IceSnowLevel(rules, surface, temperature, ice + snow) : 0;
+            iceSnow = iceCold ? IceSnowLayers(rules, surface, temperature, ice + snow) : 0;
+            int top = b.Heightmap[x * DensityLayout.ChunkSize + z];
+            snowDepth = top >= 0 ? rules.SnowLayers(top, temperature, snow, rules.SnowTemperature) : 0;
         }
 
         /// <summary>

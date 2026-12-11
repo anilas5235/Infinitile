@@ -59,6 +59,27 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>Block actions: the voxel placed on the open voxel above a run's top (a snow layer), 0 for none.</summary>
         public ushort Cover;
+
+        /// <summary>
+        ///     A layered cover (a snow layer): its number of heights (0 or 1: the cover is placed as it is) and the
+        ///     id of its two-layer height; the heights have consecutive ids (<c>VoxelVariantTable.WithLayers</c>).
+        /// </summary>
+        public byte CoverLayerCount;
+
+        public ushort CoverTwoLayers;
+
+        /// <summary>A layered cover: layers added to the column's snow depth (a drift at a step's foot), and the most it may have (0: its count).</summary>
+        public sbyte CoverAdd;
+
+        public byte CoverMax;
+
+        /// <summary>The cover with <paramref name="layers" /> layers, clamped to 1 … its count (or <see cref="CoverMax" />).</summary>
+        public readonly ushort CoverWith(int layers){
+            if (CoverLayerCount <= 1) return Cover;
+            int max = CoverMax != 0 ? math.min(CoverMax, (int)CoverLayerCount) : CoverLayerCount;
+            layers = math.clamp(layers + CoverAdd, 1, max);
+            return layers == 1 ? Cover : (ushort)(CoverTwoLayers + layers - 2);
+        }
     }
 
     public static class ColumnFlagKind{
@@ -211,10 +232,19 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>River ice needs a dry probe within this many blocks, so a river's ice stops at the coast instead of running out over the sea (AD-47).</summary>
         public int RiverIceReach;
 
-        /// <summary>Snow on the sea ice: the cold margins below <see cref="IceTemperature" /> of the half and the full layer, and their voxels (0: none).</summary>
-        public float IceSnowHalf, IceSnowFull;
+        /// <summary>
+        ///     The snow depth: one more layer every this much it is colder than the snow limit (temperature units;
+        ///     the lapse makes it a height above the snow line).
+        /// </summary>
+        public float SnowLayerStep;
 
-        public ushort IceSnowHalfBlock, IceSnowFullBlock;
+        /// <summary>
+        ///     Snow on the sea ice: it starts this cold margin below <see cref="IceTemperature" /> and thickens like the
+        ///     land's snow, up to <see cref="IceSnowCover" />'s most layers; a cover of 0: no snow on the ice.
+        /// </summary>
+        public float IceSnow;
+
+        public SurfaceAction IceSnowCover;
 
         /// <summary>1: ice forms where it is cold enough (some biome may snow).</summary>
         public byte Ice;
@@ -252,8 +282,19 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
 
         /// <summary>
+        ///     The snow layers of a cold y: 1, and one more for every <see cref="SnowLayerStep" /> it is colder than
+        ///     <paramref name="limit" /> (<see cref="ColdAt" />'s formula); 0 where it is not cold.
+        /// </summary>
+        public readonly int SnowLayers(int y, float temperature, float wobble, float limit){
+            float margin = limit - (temperature - Lapse * math.max(0f, y - LapseFrom) + wobble);
+            if (!(margin > 0f)) return 0;
+            if (!(SnowLayerStep > 0f)) return 1;
+            return 1 + (int)math.min(margin / SnowLayerStep, 64f);
+        }
+
+        /// <summary>
         ///     The lowest y in 0 … <see cref="Utils.VoxelConstants.ChunkHeight" /> that is cold (<see cref="ColdAt" />);
-        ///     the chunk height when none is (W2-HGT-01).
+        ///     the chunk height when none is (§5.7).
         /// </summary>
         public readonly int ColdThreshold(float temperature, float wobble, float limit){
             const int none = Utils.VoxelConstants.ChunkHeight;
@@ -269,7 +310,7 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>
         ///     The tree line: voxels at y ≥ this lie above it (§8.5). The floor applies after the wobble, so the line
-        ///     never lies below it (W2-CLM-04, DEC-139).
+        ///     never lies below it (§8.5, DEC-139).
         /// </summary>
         public readonly int TreeLine(float temperature, float wobble){
             float y = Lapse > 0f ? LapseFrom + (temperature - TreeTemperature) / Lapse : TreeLineFloor;

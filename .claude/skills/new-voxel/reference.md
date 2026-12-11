@@ -110,7 +110,7 @@ Rejected options and why (so nobody retries them): …
 ## Checks
 - [ ] In-game test wall in Play mode (owner checks the look)
 - [ ] `PointBuildTests` hash: unchanged / re-recorded because …
-- [ ] Voxel smoke set (category `Smoke` once test-tiers lands) green on the merged head (asset-only PR), or
+- [ ] Voxel smoke set (the Smoke tier, category `Smoke`) green on the merged head (asset-only PR), or
   EditMode + PlayMode tiers (code/shader changes too); spec-only follow-ups need no re-run
 
 Look-alikes (mean-colour ΔE < ~5, `compare_tiles.py --similar`): New/Old 2.9, … (placement note for the phase session)

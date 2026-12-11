@@ -31,10 +31,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The type's rows in <see cref="FeatureConfig.Conditions" />.</summary>
         public int ConditionStart, ConditionCount;
 
-        /// <summary>G5: the largest distance in blocks from the candidate to a fault trace inside the fault region; 0: no fault condition.</summary>
+        /// <summary>The largest distance in blocks from the candidate to a fault trace inside the fault region; 0: no fault condition.</summary>
         public float NearFault;
 
-        /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 27 (the padded lattice).</summary>
+        /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 31 (the padded lattice, <see cref="FeatureList.Padding" />).</summary>
         public readonly int ListMargin => RadiusMax + FeatureList.Padding;
 
         /// <summary>How far the candidates are searched: <see cref="ListMargin" /> + the spacing (AD-67).</summary>
@@ -164,8 +164,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     }
 
     /// <summary>
-    ///     <c>BuildFeatureList(rect)</c> (WorldGen v2 §10.11, AD-67, V6g G2): every feature whose centre lies within its
-    ///     type's radius + 27 of a rectangle. One function for the chunk (P1g, <see cref="Run{TPrograms}" />), the report,
+    ///     <c>BuildFeatureList(rect)</c> (WorldGen v2 §10.11, AD-67): every feature whose centre lies within its
+    ///     type's radius + 31 (<see cref="Padding" />) of a rectangle. One function for the chunk (P1g, <see cref="Run{TPrograms}" />), the report,
     ///     the preview and <c>locate</c> (<see cref="Find" />), so all four see the same features:
     ///     <list type="number">
     ///         <item>per type, one candidate per cell at a hashed lattice column, raw when its rarity roll passes;</item>
@@ -177,14 +177,14 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     </list>
     /// </summary>
     public static unsafe class FeatureList{
-        /// <summary>The padded lattice's reach past the chunk (chunk ± 27, §2.2): a feature this far out still shapes the chunk's lattice.</summary>
+        /// <summary>The padded lattice's reach past the chunk (chunk ± 31, §2.2): a feature this far out still shapes the chunk's lattice.</summary>
         public const int Padding = DensityLayout.Padding - 1;
 
         /// <summary>Limits of the rows (checked by <see cref="FeatureRules" />).</summary>
         public const int MaxTypes = 32, MaxConditions = 16, MinCellSize = 16, MaxReach = 4096;
 
         /// <summary>
-        ///     The values per candidate: province a and b, the five climate parameters, the fault field and region (G5), then
+        ///     The values per candidate: province a and b, the five climate parameters, the fault field and region, then
         ///     every condition's output.
         /// </summary>
         public const int FixedSlots = 9, MaxSlots = FixedSlots + MaxConditions;
@@ -315,7 +315,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 ref counters);
 
             float* climate = stackalloc float[BiomeBox.Parameters];
-            // G5: the candidates that still need the near-fault test keep their fault field; its gradient comes from the
+            // The candidates that still need the near-fault test keep their fault field; its gradient comes from the
             // lattice neighbours (+4, 0) and (0, +4), as P1g measures a column on a lattice point (GeologyPass).
             // The chunk's list fits the stack; the tools' larger lists (locate, the report) take Temp memory.
             float* fieldStack = stackalloc float[ChunkCapacity];
@@ -353,7 +353,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return kept;
         }
 
-        /// <summary>The near-fault test (G5) of the entries in state 2: state 1 when the fault trace lies within the type's NearFault, else 0.</summary>
+        /// <summary>The near-fault test of the entries in state 2: state 1 when the fault trace lies within the type's NearFault, else 0.</summary>
         private static void NearFault<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in FeatureScratch s, int count, float* field, byte* state, float* registers, float* scratchFloats, ref GraphWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
@@ -405,8 +405,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The chunk's list (P1g, §10.11) into <c>b.Features</c>, after P1 (its registers are free again). Nothing reads it
-        ///     before V6g G4, so the voxels do not change. The point program's work is not counted in the chunk's counters.
+        ///     The chunk's list (P1g, §10.11) into <c>b.Features</c>, after P1 (its registers are free again). The strata
+        ///     bodies and the feature outputs read it. The point program's work is not counted in the chunk's counters.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Run<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, in WorldGenConfig worldGen, int2 origin,
@@ -442,7 +442,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 FeatureConditionDef d = conditions[c];
                 string name = d.Output.ToString();
                 if (FeatureRules.IsFeatureOutput(name)){
-                    errors.Add($"{what} condition \"{name}\" reads a feature output: it cannot depend on the feature list (AD-68)");
+                    errors.Add($"{what} condition \"{name}\" reads a feature output: it cannot depend on the feature list");
                     continue;
                 }
 

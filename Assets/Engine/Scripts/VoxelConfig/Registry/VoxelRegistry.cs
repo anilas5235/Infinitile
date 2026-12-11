@@ -147,6 +147,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     math.clamp(so.lightEmission.y, 0, VoxelLightLimits.MaxLevel),
                     math.clamp(so.lightEmission.z, 0, VoxelLightLimits.MaxLevel)),
                 HidesNeighbourFaces = IsFullCube(quads),
+                FloorHeight = FloorHeightOf(so, model),
                 AlphaCutout = so.alphaCutout && so.meshLayer == MeshLayer.Transparent,
                 RandomOffset = so.randomOffset,
                 RandomRotation = model is{ RandomRotation: true },
@@ -196,8 +197,8 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         ///     right, left, up, down, front, back; with <see cref="Voxel.VoxelDef.RandomRotation" /> the always-drawn
         ///     quads are followed by their three quarter turns about the vertical axis.
         /// </summary>
-        private Voxel.VoxelDef WithQuads(Voxel so, Voxel.VoxelDef def, int3x3 rotation){
-            List<BakedQuad> quads = BakeModel(so, out _);
+        private Voxel.VoxelDef WithQuads(Voxel so, Voxel.VoxelDef def, int3x3 rotation, List<BakedQuad> quads = null){
+            quads ??= BakeModel(so, out _);
             List<(QuadDef quad, ushort tex)>[] pairs = new List<(QuadDef, ushort)>[(int)QuadDrawCondition.Right + 1];
             foreach (QuadDrawCondition condition in RegistrationOrder)
             foreach (BakedQuad baked in quads){
@@ -291,6 +292,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         ///     shape turned about the voxel centre; each quad keeps its texture and moves to the draw condition its
         ///     turned normal points to. Then the in-liquid variants of every base and turned id with a liquid, in id
         ///     order: a copy of the dry id's values that names the liquid and blocks light at least as the liquid does.
+        ///     Last the height variants of the layered voxels (<see cref="RegisterLayerVariants" />).
         /// </summary>
         private void RegisterVariants(){
             BaseCount = NameRegistry.Count;
@@ -327,11 +329,14 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 inLiquid.Add((id, dry));
             }
 
+            List<(ushort id, ushort baseId, byte layers)> layered = RegisterLayerVariants();
+
             _variantTable.Dispose();
             _variantTable = new VoxelVariantTable(NameRegistry.Count, BaseCount, Allocator.Domain);
             foreach ((ushort id, ushort baseId, byte orientation) in variants)
                 _variantTable.SetVariant(id, baseId, orientation);
             foreach ((ushort id, ushort dry) in inLiquid) _variantTable.SetInLiquid(id, dry);
+            foreach ((ushort id, ushort baseId, byte layers) in layered) _variantTable.SetLayers(id, baseId, layers);
         }
 
         /// <summary>
@@ -364,7 +369,67 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         private Voxel.VoxelDef BuildVariant(Voxel so, Voxel.VoxelDef baseDef, ushort id, int3x3 rotation){
             Voxel.VoxelDef def = baseDef;
             def.Id = id;
+            // A turn that tips the block over (an upper slab) takes it off the floor
+            if (!math.mul(rotation, new int3(0, 1, 0)).Equals(new int3(0, 1, 0))) def.FloorHeight = 0;
             return WithQuads(so, def, rotation);
+        }
+
+        /// <summary>
+        ///     <see cref="Voxel.VoxelDef.FloorHeight" /> of a solid voxel's model (<see cref="VoxelModel.FloorHeight" />);
+        ///     0 for the other mesh layers and for a voxel without a model.
+        /// </summary>
+        private static byte FloorHeightOf(Voxel so, VoxelModel model){
+            return so.meshLayer == MeshLayer.Solid && model != null ? (byte)model.FloorHeight : (byte)0;
+        }
+
+        /// <summary>
+        ///     Appends the height variants of every layered base voxel (<see cref="Voxel.layers" />) after
+        ///     every other id, so no turned or in-liquid id moves: base order, then 2 … layers. A height variant
+        ///     copies its base's values with the model stretched that many times upward, named
+        ///     <c>&lt;base&gt;#&lt;layers&gt;</c> (<c>std:SnowLayer#4</c>).
+        /// </summary>
+        private List<(ushort id, ushort baseId, byte layers)> RegisterLayerVariants(){
+            List<(ushort id, ushort baseId, byte layers)> layered = new();
+            for (ushort baseId = 0; baseId < BaseCount; baseId++){
+                if (!SoRegistry.TryGet(baseId, out Voxel so) || so.layers <= 1 ||
+                    !_voxelRenderDefRegistry.TryGet(baseId, out Voxel.VoxelDef baseDef)) continue;
+                if (so.facing != VoxelFacing.None || so.topBottom || so.inLiquid){
+                    VoxelEngineLogger.Warn<VoxelRegistry>(
+                        $"Voxel '{so.name}' has layers and turns or stands in a liquid; it gets no height variants.");
+                    continue;
+                }
+
+                BakeModel(so, out VoxelModel model);
+                if (model == null) continue;
+                layered.Add((baseId, baseId, 1));
+                int count = math.min(so.layers, Voxel.MaxLayers);
+                for (int layers = 2; layers <= count; layers++){
+                    VoxelModel stretched = model.Stretched(layers);
+                    if (stretched.Top > 1f + 1e-4f){
+                        VoxelEngineLogger.Warn<VoxelRegistry>(
+                            $"Voxel '{so.name}': {layers} layers reach above the block; it stops at {layers - 1}.");
+                        break;
+                    }
+
+                    NameRegistry.TryGet(baseId, out FixedString32Bytes baseName);
+                    FixedString32Bytes name = baseName;
+                    if (name.Append("#" + layers) != FormatError.None || NameRegistry.TryGetId(name, out _))
+                        name = $"#{baseId}.L{layers}";
+                    ushort id = NameRegistry.Register(name);
+                    List<string> warnings = new();
+                    List<BakedQuad> quads = stretched.Bake(warnings);
+                    foreach (string warning in warnings)
+                        VoxelEngineLogger.Warn<VoxelRegistry>($"Voxel model '{stretched.Name}' ({so.name}): {warning}");
+                    Voxel.VoxelDef def = baseDef;
+                    def.Id = id;
+                    def.HidesNeighbourFaces = IsFullCube(quads);
+                    def.FloorHeight = FloorHeightOf(so, stretched);
+                    _voxelRenderDefRegistry.Register(id, WithQuads(so, def, int3x3.identity, quads));
+                    layered.Add((id, baseId, (byte)layers));
+                }
+            }
+
+            return layered;
         }
 
         private ushort RegisterTexture(Texture2D tex, MeshLayer meshLayer, uint tintWord = 0u){
@@ -608,6 +673,25 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             return _variantTable.IsCreated ? _variantTable.VariantOf(baseId, orientation) : baseId;
         }
 
+        /// <summary>The layers of an id of a layered voxel (<see cref="Voxel.layers" />), 1 … its count; 0 for any other id.</summary>
+        public int LayersOf(ushort id){
+            return _variantTable.IsCreated ? _variantTable.LayersOf(id) : 0;
+        }
+
+        /// <summary>
+        ///     The id of <paramref name="id" />'s layered voxel with <paramref name="layers" /> layers: its base
+        ///     or height variant for 1 … its count, <see cref="Voxel.layersFull" /> for one more, else 0 (none, or not a
+        ///     layered voxel).
+        /// </summary>
+        public ushort WithLayers(ushort id, int layers){
+            if (!_variantTable.IsCreated || _variantTable.LayersOf(id) == 0) return 0;
+            ushort baseId = _variantTable.BaseOf(id);
+            ushort variant = _variantTable.WithLayers(baseId, layers);
+            if (variant != 0) return variant;
+            if (!TryGet(baseId, out Voxel so) || !so.layersFull || layers != _variantTable.LayerCount(baseId) + 1) return 0;
+            return SoRegistry.TryGetId(so.layersFull, out ushort full) ? full : (ushort)0;
+        }
+
         /// <summary>The dry form of an id: the id itself unless it is an in-liquid variant.</summary>
         public ushort DryOf(ushort id){
             return _variantTable.IsCreated ? _variantTable.DryOf(id) : id;
@@ -772,6 +856,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             private uint LightAttenuation; // the smooth light skips opaque (15) voxels
             private uint SurfaceAlpha; // unorm8
             private uint HidesNeighbourFaces; // full cube: a neighbour of the same or a lower layer skips its face
+            private uint FloorHeight; // texels of a box on the block's floor across the block (snow layer, slab, cube); 0 = other shape
             private uint AlphaCutout; // hard alpha edge, cut-out pass
             private uint Liquid; // the top layer's surface sits lower
             private uint BaseId; // the base voxel: turned variants of one block count as the same block
@@ -794,6 +879,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 LightAttenuation = lightAttenuation;
                 SurfaceAlpha = def.SurfaceAlpha;
                 HidesNeighbourFaces = def.HidesNeighbourFaces ? 1u : 0u;
+                FloorHeight = def.FloorHeight;
                 AlphaCutout = def.AlphaCutout ? 1u : 0u;
                 Liquid = def.Liquid ? 1u : 0u;
                 BaseId = baseId;

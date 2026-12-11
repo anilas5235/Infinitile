@@ -77,7 +77,7 @@ namespace Engine.Tests.EditMode{
             UniversalRenderPipelineAsset asset =
                 AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
             Assert.IsNotNull(asset);
-            Assert.IsFalse(asset.supportsCameraOpaqueTexture, "no shader reads the opaque colour copy since DEC-119");
+            Assert.IsFalse(asset.supportsCameraOpaqueTexture, "no shader reads the opaque colour copy");
             Assert.IsTrue(asset.supportsCameraDepthTexture, "the liquid's depth tint reads the scene depth");
         }
 
@@ -151,7 +151,7 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void BiomeWaterColors_StayCloseToOneBlue(){
-            // Owner 2026-11-20: subtle shifts around one blue, only the Swamp's water is murky.
+            // The owner's look: subtle shifts around one blue, only the Swamp's water is murky.
             string[] guids = AssetDatabase.FindAssets("t:Biome",
                 new[]{ "Assets/Engine/Resources/VoxelDataPackages/Standard/Bioms" });
             Assert.Greater(guids.Length, 5);

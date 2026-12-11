@@ -14,10 +14,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>a ≥ 0, b &lt; 0: sedimentary basin of an old sea (limestone, salt, chalk).</summary>
         OldSea = 1,
 
-        /// <summary>a &lt; 0, b ≥ 0: folded and tilted layers (the unconformity, G5).</summary>
+        /// <summary>a &lt; 0, b ≥ 0: folded and tilted layers (the unconformity).</summary>
         Folded = 2,
 
-        /// <summary>a &lt; 0, b &lt; 0: volcanic ground (basalt, tuff; volcanoes in V6v).</summary>
+        /// <summary>a &lt; 0, b &lt; 0: volcanic ground (basalt, tuff; the volcanoes' province).</summary>
         Volcanic = 3
     }
 
@@ -25,7 +25,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     public struct GeologySlots{
         public int ProvinceA, ProvinceB, FaultField, FaultRegion, RockAge, DatumSource;
 
-        /// <summary>The optional <c>fault_throw</c> output (G5); −1 without it (no layer jump).</summary>
+        /// <summary>The optional <c>fault_throw</c> output; −1 without it (no layer jump).</summary>
         public int FaultThrow;
 
         public readonly bool IsCreated => ProvinceA >= 0;
@@ -81,11 +81,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Largest fault distance kept, in blocks; farther columns read this.</summary>
         public const float MaxFaultDistance = 64f;
 
-        /// <summary>Blocks past a fault preference's reach (the quartz vein's FaultReach, G5) over which it fades out.</summary>
+        /// <summary>Blocks past a fault preference's reach (the quartz vein's FaultReach) over which it fades out.</summary>
         public const float FaultPreferenceFade = 16f;
 
         /// <summary>
-        ///     The fault preference at a column (G5): 1 within <paramref name="reach" /> blocks of the trace, 0 from
+        ///     The fault preference at a column: 1 within <paramref name="reach" /> blocks of the trace, 0 from
         ///     <paramref name="reach" /> + <see cref="FaultPreferenceFade" />; 0 for a reach of 0 and outside the fault region
         ///     (whose distance reads <see cref="MaxFaultDistance" />).
         /// </summary>
@@ -117,7 +117,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The datum's jump at a column (G5, AD-83): the bilinear <c>fault_throw</c> on the up side, 0 on the down side,
+        ///     The datum's jump at a column (AD-83): the bilinear <c>fault_throw</c> on the up side, 0 on the down side,
         ///     so the layers break sharply where the scarp (the same field's smoothstep) rises.
         /// </summary>
         public static float DatumThrow(float field, float faultThrow){

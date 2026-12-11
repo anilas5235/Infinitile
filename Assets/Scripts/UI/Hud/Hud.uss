@@ -385,7 +385,7 @@
 }
 
 /* ── Scrollbars: any ScrollView with .hud-scroll ───────────────────────
-   Variant A, Recessed track (DEC-113, owner's pick 2026-11-17): the track is a pocket like the slots (darker than
+   Variant A, Recessed track (DEC-113, owner's pick): the track is a pocket like the slots (darker than
    the panel, even frame, inner shadow ScrollShadow.png drawn by Docs/Tools/make_slot_shadow.py), the thumb a small
    grey block like the buttons, amber only while it is dragged. No arrow buttons. The slider is 4 px shorter at each
    end and the tracker reaches back over that, so the thumb stops inside the pocket. */

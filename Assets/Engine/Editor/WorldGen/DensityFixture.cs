@@ -14,7 +14,7 @@ using Unity.Mathematics;
 using UnityEditor;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>Chunk classes of the benchmark fixture (§17.5); the cavern and lava mask classes come in V6a.</summary>
+    /// <summary>Chunk classes of the benchmark fixture (§17.5).</summary>
     public enum DensityChunkClass{
         Ocean,
         Coast,
@@ -111,7 +111,7 @@ namespace Engine.Editor.WorldGen{
         public static readonly DensityChunkClass[] Classes = (DensityChunkClass[])Enum.GetValues(typeof(DensityChunkClass));
 
         // Chunk coordinates (in chunks), eight per class, from the finder on the fixture graph with Seed (radius 512, step 8,
-        // water level 127), made 2026-11-26 on the H2 graph (DEC-227).
+        // water level 127), made on the frozen fixture graph (DEC-227).
         private static readonly int2[] Ocean ={ new int2(0, -16), new int2(-16, 0), new int2(-8, -16), new int2(8, -16), new int2(-16, -8), new int2(-16, -16), new int2(0, -24), new int2(-24, 0) };
         private static readonly int2[] Coast ={ new int2(0, 0), new int2(-8, 0), new int2(8, 0), new int2(8, 8), new int2(0, 16), new int2(16, 8), new int2(16, 16), new int2(24, 0) };
         private static readonly int2[] Lowland ={ new int2(0, -8), new int2(-8, 16), new int2(8, 16), new int2(16, -16), new int2(-16, 16), new int2(24, -16), new int2(-24, 16), new int2(24, 16) };
@@ -121,7 +121,7 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>
         ///     The flora rows' extra class (AD-99): chunks with trees in Forest, Jungle and Taiga, from the flora report on the
-        ///     shipped graph with Seed (2026-12-05). Outside the six-class mean.
+        ///     shipped graph with Seed. Outside the six-class mean.
         /// </summary>
         public static readonly int2[] Forest ={ new int2(-6, 15), new int2(9, -12), new int2(-24, 3) };
 
@@ -219,6 +219,9 @@ namespace Engine.Editor.WorldGen{
 
         private readonly Dictionary<Voxel, string> _fullNames = new();
 
+        // The name of every height variant id (after all voxel assets), as the registry names them
+        private readonly Dictionary<int, string> _layerNames = new();
+
         public FixtureVoxelIds(){
             // Full names from the data packages (a voxel's package field is only set when its package validates).
             foreach (string path in AssetDatabase.FindAssets("t:VoxelDataPackage").Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p, StringComparer.Ordinal)){
@@ -236,6 +239,19 @@ namespace Engine.Editor.WorldGen{
                 _voxels.Add(v);
                 _ids.Add(v, id);
                 _byName.TryAdd(FullName(v), id);
+            }
+
+            // The height variants of the layered voxels follow, consecutive per voxel, like the registry's
+            int assets = _voxels.Count;
+            for (int i = 1; i < assets; i++){
+                Voxel v = _voxels[i];
+                for (int layers = 2; layers <= Math.Min(v.layers, Voxel.MaxLayers); layers++){
+                    ushort id = (ushort)_voxels.Count;
+                    _voxels.Add(v);
+                    string name = FullName(v) + "#" + layers;
+                    _layerNames.Add(id, name);
+                    _byName.TryAdd(name, id);
+                }
             }
         }
 
@@ -258,7 +274,7 @@ namespace Engine.Editor.WorldGen{
         /// <summary>The full name of an id ("air" for 0).</summary>
         public string Name(int id){
             if (id <= 0 || id >= _voxels.Count) return "air";
-            return FullName(_voxels[id]);
+            return _layerNames.TryGetValue(id, out string layer) ? layer : FullName(_voxels[id]);
         }
 
         private string FullName(Voxel v){

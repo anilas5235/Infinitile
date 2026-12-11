@@ -45,11 +45,11 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>[z · 32 + x]: the blend's border threshold (from <see cref="DensityChunk.PassBlend" />); NaN where the border did not run.</summary>
         public NativeArray<float> Border;
 
-        /// <summary>[x · 32 + z], with surface rules (from <see cref="DensityChunk.PassFill" />): T, snow line, tree line, rise, ice flag (0 no ice, else 1 + the snow on it: 0, half, full layer), the bank rule's frozen_river flag (0 / 1).</summary>
+        /// <summary>[x · 32 + z], with surface rules (from <see cref="DensityChunk.PassFill" />): T, snow line, tree line, rise, ice flag (0 no ice, else 1 + the snow layers on it before the cover's limit), the bank rule's frozen_river flag (0 / 1), and the snow depth on the column's top (<see cref="SurfaceRules.SnowLayers" />, before an action's add and limit; 0 where it is not cold).</summary>
         public NativeArray<float> ColumnTemperature;
 
         public NativeArray<short> SnowLine, TreeLine;
-        public NativeArray<byte> Rise, IceCold, FrozenRiver;
+        public NativeArray<byte> Rise, IceCold, FrozenRiver, SnowDepth;
 
         /// <summary>[value][lz][lx] over the padded lattice (25², chunk − 32, step 4): every lattice value P1 computed.</summary>
         public NativeArray<float> Lattice;
@@ -59,7 +59,7 @@ namespace Engine.Scripts.WorldGen.Density{
             return Lattice[(value * DensityLayout.LatticeSize + j) * DensityLayout.LatticeSize + i];
         }
 
-        /// <summary>[x · 32 + z], P1g (§10.11): the province, its border weights, the fault side, distance and region flag, and the datum's jump (G5).</summary>
+        /// <summary>[x · 32 + z], P1g (§10.11): the province, its border weights, the fault side, distance and region flag, and the datum's jump.</summary>
         public NativeArray<byte> Province, FaultRegion;
 
         public NativeArray<float4> ProvinceWeights;
@@ -123,6 +123,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (Rise.IsCreated) Rise.Dispose();
             if (IceCold.IsCreated) IceCold.Dispose();
             if (FrozenRiver.IsCreated) FrozenRiver.Dispose();
+            if (SnowDepth.IsCreated) SnowDepth.Dispose();
             if (Lattice.IsCreated) Lattice.Dispose();
             if (Province.IsCreated) Province.Dispose();
             if (FaultRegion.IsCreated) FaultRegion.Dispose();
@@ -222,6 +223,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Rise = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 IceCold = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 FrozenRiver = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
+                SnowDepth = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 Lattice = new NativeArray<float>(math.max(1, graph.Tables.LatticeValueCount) * DensityLayout.LatticeSize * DensityLayout.LatticeSize,
                     Allocator.TempJob),
                 Province = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
@@ -266,6 +268,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Rise = result.Rise,
                 IceCold = result.IceCold,
                 FrozenRiver = result.FrozenRiver,
+                SnowDepth = result.SnowDepth,
                 Lattice = result.Lattice,
                 Province = result.Province,
                 FaultRegion = result.FaultRegion,

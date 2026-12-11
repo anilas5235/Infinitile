@@ -420,7 +420,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             private void CheckTerrain(List<GraphOutputInfo> outputs){
                 GraphOutputInfo Find(string name) => outputs.FirstOrDefault(o => o.Name == name);
                 GraphOutputInfo density = Find(GraphOutputs.TerrainDensity);
-                // terrain_density alone is an ordinary 3D output (the V1 test graphs); any of the other four makes the
+                // terrain_density alone is an ordinary 3D output (the terrain-only test graphs); any of the other four makes the
                 // graph a terrain graph, which needs all five.
                 bool any = GraphOutputs.Terrain.Any(n => n != GraphOutputs.TerrainDensity && Find(n) != null);
                 if (!any) return;
@@ -444,7 +444,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                                       !(slide.Bounds.Max <= GraphLimits.WorldHeight)))
                     Error(null, $"Output \"{GraphOutputs.TopSlideStart}\" must be a bound-only constant between 0 and {GraphLimits.WorldHeight}.");
                 // The generation top (AD-45): the slide's end, under the world's top voxel, and preliminary_surface
-                // under it, so the ranges' solid-below shortcut never reaches past the top (W2-DEN-04).
+                // under it, so the ranges' solid-below shortcut never reaches past the top (§5.7).
                 GraphOutputInfo end = Find(GraphOutputs.TopSlideEnd);
                 bool endValid = end != null && end.BoundOnly && end.Bounds.Min == end.Bounds.Max && end.Bounds.Max <= GraphLimits.WorldHeight - 1 &&
                                 (slide == null || end.Bounds.Min >= slide.Bounds.Max);

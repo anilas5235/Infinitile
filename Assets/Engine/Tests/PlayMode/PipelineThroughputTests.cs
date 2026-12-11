@@ -40,14 +40,14 @@ namespace Engine.Tests.PlayMode{
         /// <summary>
         ///     Frames a fresh world at the shipped draw distance may take until every stage sleeps and no GPU build
         ///     waits. The scheduler that gave every stage one of three steps on every fourth frame needed 7553
-        ///     frames (125.9 s at 60 frames per second, measured 2026-11-14). The work-conserving one needs 2532
+        ///     frames (125.9 s at 60 frames per second). The work-conserving one needs 2532
         ///     with the mesh batch of 8 and the 4 GPU build slots of that time, and 1345 with the shipped 16 and 8;
         ///     the GPU build slots limit the mesh stage now. Without the partitions that hold no voxel (48 % of the
         ///     draw window, no mesh job and no GPU build) it needs 701 to 703. Under the main-thread budget of 2 ms
         ///     per frame it needed 799 to 820 while the budget left the spare time of a frame of the 60 frames cap
-        ///     unused; with half of it (shipped share 0.5) or all of it it needs 703 again (Editor, 2026-11-15). Since the
+        ///     unused; with half of it (shipped share 0.5) or all of it it needs 703 again (Editor). Since the
         ///     v2 density generator is the shipped setting (DEC-167) the world needs 798 frames (13.3 s, the same in a
-        ///     focused and an unfocused run, 2026-11-22), because its chunk job is heavier (about 0.9 ms per chunk). The limit
+        ///     focused and an unfocused run), because its chunk job is heavier (about 0.9 ms per chunk). The limit
         ///     leaves 8 % of slack over the v2 count and fails when the spare time is lost.
         /// </summary>
         private const int FreshBuildFrameBudget = 860;
@@ -137,7 +137,7 @@ namespace Engine.Tests.PlayMode{
             // the budget takes half the frame's spare time (2 ms + 4.17 ms with the shipped share 0.5): the draw
             // window is meshed 0.587 to 0.594 on average in the flight (0.60 without a budget, 0.40 with the budget
             // alone), the scheduler's 95th percentile is 6.2 ms against the limit of 8.17 ms, and 115 to 130
-            // frames are cut (Editor, 2026-11-15). This limit holds without a budget too (6.6 to 6.9 ms): that
+            // frames are cut (Editor). This limit holds without a budget too (6.6 to 6.9 ms): that
             // the budget works is held by Flight_Uncapped_SchedulerStaysWithinTwiceTheBudget.
             float budget = VoxelWorld.Instance.Settings.Scheduler.mainThreadBudgetMs;
             Assert.Greater(budget, 0f, "the shipped settings bound the main-thread work per frame");
@@ -156,7 +156,7 @@ namespace Engine.Tests.PlayMode{
             // Uncapped the effective budget is the budget itself, so a frame of the scheduler stays near it: a
             // turn stops once the budget is used, and a frame exceeds it by the one item that ran last. In a sprint
             // flight at draw distance 12 the scheduler's 95th percentile is 2.3 to 2.6 ms with the 2 ms budget and
-            // 6.5 to 7.0 ms without one (Editor, 2026-11-15), so twice the budget (4 ms) fails when the budget is
+            // 6.5 to 7.0 ms without one (Editor), so twice the budget (4 ms) fails when the budget is
             // lost.
             PipelineRun run = new();
             yield return FlyThroughBuildingWorld(0, run);

@@ -16,7 +16,7 @@ namespace Engine.Editor.WorldGen{
     ///     for one region of C, E and W (DEC-156). Each cell is the biome the compiled lookup gives at its centre; a
     ///     hatched cell is filled by the nearest box (a gap). Lines mark neighbour pairs, red lines the implausible ones.
     ///     The validator runs live (whenever the set, a biome or the graph changes) with the graph's ε and range, and
-    ///     its messages are listed. The tab is read-only: the boxes are edited in the biome assets (V3 deviation from
+    ///     its messages are listed. The tab is read-only: the boxes are edited in the biome assets (a deviation from
     ///     §13.2, which edits through the B overrides). The sweep and the world report run from here too.
     /// </summary>
     public partial class WorldGenerationPreviewWindow{

@@ -77,7 +77,7 @@ namespace Engine.Scripts.WorldGen.Density{
     }
 
     /// <summary>
-    ///     Scratch of the density passes for one chunk, allocated once per chunk (W2-ARC-03) and reused by every
+    ///     Scratch of the density passes for one chunk, allocated once per chunk (§2) and reused by every
     ///     pass. <see cref="Solid" /> is [x][z][y] (y contiguous, as the chunk's voxel buffer): 0 open (water or air),
     ///     1 terrain, and after the cave pass 2 carved air, 3 carved lava, after the aquifer 4 flooded (water,
     ///     <see cref="AquiferPass" />); non-zero is
@@ -243,7 +243,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
         ///     border weights (by province), the fault side (1 or −1), the distance to the fault trace in blocks and the
-        ///     fault-region flag, and the datum's jump on the up side (G5, 0 elsewhere). Unset without the geology outputs.
+        ///     fault-region flag, and the datum's jump on the up side (0 elsewhere). Unset without the geology outputs.
         /// </summary>
         public byte* Province;
 
@@ -464,8 +464,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     The density passes of one chunk (§2.2): P1 runs the graph's 2D program on the padded lattice and derives
     ///     Δup and Δdown per lattice point; P4 evaluates the terrain marker's corners within each corner column's
     ///     range and classifies the voxels block by block. Each pass is a function of world coordinates and its own
-    ///     loop (W2-ARC-01). Burst only (FloatMode.Strict): the classification must match the full-lattice
-    ///     interpolation bit for bit (W2-DEN-03).
+    ///     loop (§2.2). Burst only (FloatMode.Strict): the classification must match the full-lattice
+    ///     interpolation bit for bit (§5.4).
     /// </summary>
     public static unsafe class DensityPasses{
         private const int Lanes = GraphLimits.MaxLanes;

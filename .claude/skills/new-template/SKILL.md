@@ -20,8 +20,9 @@ Tool skills cover the rest; this skill doesn't repeat them:
 - `editor-queue-timing`: Editor slots, the owner's go and ABBA for timing.
 - `pr-workflow`: commits, files never to commit, updating and reporting a PR.
 
-The spec is `Docs/WorldGenV2Spec.html` §11.5 (the plan, "T1 as built", "T2 as built", "S1c as built") with
-DEC-504…514 and DEC-525…529 in §18.19/§18.19b and AD-105…109, AD-150…155 in §19.
+The spec is `Docs/WorldGenV2/flora-tools.html` §11.5 (the plan, "T1 as built", "T2 as built", "S1c as built"), with
+the decisions DEC-504…514 and DEC-525…529 in the register `Docs/Decisions.html` (their intros in
+`Docs/WorldGenV2/defaults-risks.html` §18.19/§18.19b) and AD-105…109, AD-150…155 in §19 of that file.
 
 ## 0. Process rules (read first)
 
@@ -46,7 +47,8 @@ DEC-504…514 and DEC-525…529 in §18.19/§18.19b and AD-105…109, AD-150…1
   what to look at, and stop. Never merge, never enable auto-merge. Update the branch by merging origin/master.
 - **Editor time is shared.** Generate, edit, render sheets and run `template_checks.py` without an Editor. Take a
   slot (`editor-queue-timing`) only for the candidate menu, in-game rounds, tests and the bench, and batch them.
-- **Code comments carry no spec IDs** (rule R8). DEC and AD numbers go into the spec and the PR body.
+- **Code comments** may cite `DEC-n`, `AD-n` and `§n`, never requirement IDs, dates, phase names or project history; a § outside the WorldGen v2 spec
+  names its spec ("Engine spec §16.16"); text the Editor shows carries no spec references (rule R8, Engine spec §2).
 
 ## 1. Template, voxel or rule?
 
@@ -193,7 +195,8 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
   - **B: with changes**, naming the maybes that could come in;
   - plus one question per real design fork, each with an A/B sheet (`Acacia_A_vs_B.jpg`, `ClawJoins.png`): the
     shape mix, the depth or ground gate, a weight.
-- Record every answer as a DEC row (numbers from the coordinator) and the rejected looks in the batch memory.
+- Record every answer as a DEC row in `Docs/Decisions.html` (numbers from the coordinator) and the rejected looks in
+  the batch memory.
 - The owner may override the recommendation (DEC-505 C, DEC-508 B). Build what they picked; if it has a cost,
   measure it and ask again (DEC-509).
 
@@ -230,8 +233,10 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
    never written, so the water stays. Leave a head out if its top would reach the surface (at least one water block
    above, as for kelp). *(S3b branch, not on master on 2026-12-09.)*
 5. **Odds** come last, from an in-game tour of interior biome spots (S1c, DEC-525), not from sheets.
-6. **Spec:** add a "<slice> as built" entry to §11.5 (sets, counts, weights, swaps, review, tests, cost) and the DEC
-   rows, or hand the text to the coordinator if your brief does not let you edit the HTML.
+6. **Spec:** add a "<slice> as built" entry to §11.5 in `Docs/WorldGenV2/flora-tools.html` (sets, counts, weights,
+   swaps, review, tests, cost), put the result once in the phase's §16 row (`Docs/WorldGenV2/plan.html`), and add the
+   DEC rows to `Docs/Decisions.html` in number order (the "Adding a decision" item there shows the row), or hand the
+   text to the coordinator if your brief does not let you edit the HTML.
 
 ## 8. Tests
 

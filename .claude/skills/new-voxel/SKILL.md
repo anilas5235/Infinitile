@@ -158,7 +158,7 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
 ## 3. Review
 
 - **Sheets:** `Docs/Tools/voxel_review_sheet.py <root> <out> [<candidate dir>] [--batch <name>] [--pick k=tile,…] [--options]`.
-  Add your batch's sections as a new `--batch` value; master's copy may not have `--batch` until PR #102 merges.
+  Add your batch's sections as a new `--batch` value.
   Name candidates `<tile>_<code>` so `--pick` needs no code change.
   - Old batches must still print the same sheets: run the old command (with its old flags or default) before and
     after your edit, and diff the PNGs.
@@ -189,7 +189,7 @@ twice (#102 waited for #103).
 **Which set (owner rule, 2026-11-29):** "if a PR only add more voxels and textures or simular- simple 'smoke test'
 will be enough".
 - **Asset-only voxel PR** (tiles, metas, voxel assets, `Standard.asset` lines, the Python tools): run the
-  **Smoke tier**, about 1 min of EditMode: `unity cmd test run --mode editor --filter Smoke --filter-type category`.
+  **Smoke tier**, about 20 s of EditMode: `unity cmd test run --mode editor --filter Smoke --filter-type category`.
   It holds the fixtures marked `[Category("Smoke")]`: `DataImporterTests`, `RegistryTests`, `TextureFilterTests`,
   `VoxelVariantTests`, `VoxelPlacementTests`, `BlockInventoryTests`, `BiomeTintTests`, `BottomLayerTests`,
   `VoxelModelTests` and `PointBuildTests`. A new fixture that guards voxels gets the category too (`TestTiers.Smoke`).

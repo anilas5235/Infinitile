@@ -12,7 +12,7 @@ using Unity.Collections;
 using Unity.Mathematics;
 
 namespace Engine.Editor.WorldGen{
-    /// <summary>The river measures of one seed (§9.2, phase V5).</summary>
+    /// <summary>The river measures of one seed (§9.2).</summary>
     public sealed class RiverReportSeed{
         public uint Seed;
 
@@ -49,7 +49,7 @@ namespace Engine.Editor.WorldGen{
     }
 
     /// <summary>
-    ///     The river measures of WorldGen v2 (§9.2, phase V5) on straight lines at stride 1: 32 lines along x and 32 along z,
+    ///     The river measures of WorldGen v2 (§9.2) on straight lines at stride 1: 32 lines along x and 32 along z,
     ///     256 blocks apart, 8192 blocks long, around the origin. A river crossing is a sign change of W where the river
     ///     output (the river weight, as |W| ≈ 0 there) is at least 0.75. Spacing is the along-line distance between neighbouring
     ///     river crossings with no other W crossing and no ocean (C &lt; −0.19) between them. Widths are the runs of the valleys
@@ -269,7 +269,7 @@ namespace Engine.Editor.WorldGen{
             sb.AppendLine("spacing along the lines (offline 553): " + Invariant($"median {Quantile(r.Spacing, 0.5):0} · mean {(r.Spacing.Count > 0 ? r.Spacing.Average() : double.NaN):0}") +
                           Invariant($" (n {r.Spacing.Count}) · plain-lowland line length per river crossing {(r.LowlandCrossings > 0 ? (double)r.LowlandSamples / r.LowlandCrossings : double.NaN):0}"));
             sb.AppendLine("valleys slice width across (|W| ≤ 0.04): " + Percentiles(r.SliceWidth));
-            sb.AppendLine("water width across (DEC-196): " + Percentiles(r.WetWidth));
+            sb.AppendLine("water width across: " + Percentiles(r.WetWidth));
             sb.AppendLine("dry gorge depth: " + Percentiles(r.GorgeDepth));
             sb.AppendLine($"valleys slice {BiomeWorldReport.P(Share(r.SliceSamples, r.Samples))} of the area · river columns {BiomeWorldReport.P(Share(r.RiverSamples, r.Samples), "0.00")}, " +
                           $"wet river columns {BiomeWorldReport.P(Share(r.RiverWetSamples, r.Samples), "0.00")} of the area ({BiomeWorldReport.P(Share(r.RiverWetSamples, r.RiverSamples))} of the river columns) · " +

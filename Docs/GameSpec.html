@@ -121,7 +121,7 @@ td > a:only-child{white-space:nowrap}
 <div class="layout">
 <nav class="toc" aria-label="Contents">
   <div class="brand">Game Spec</div>
-  <div class="ver">v1.3 · 2026-12-09 · links to the Engine spec</div>
+  <div class="ver">v1.4 · 2026-12-10 · fixes from the final docs review</div>
   <ol>
     <li><a href="#s0">0 · Why this spec exists</a></li>
     <li><a href="#s1">1 · Overview</a></li>
@@ -158,6 +158,7 @@ td > a:only-child{white-space:nowrap}
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.4</b> · 2026-12-10 · PR #164 — fixes from the final docs review: a dated note on the light figure (§3.2), 625 drawn and 961 loaded chunks (GAME-04), flora padding 13 and no cave worms (§3.3, §3.7), the R8 summary under IDs, the WorldGen v2 §5.7 link.</li>
   <li><b>v1.3</b> · 2026-12-09 · PR #157 — the v1 spec is archived: WorldGenSpec citations point at the Engine spec (R8, PERF-13, Part E, §16, §18), the WorldGen v2 spec or the archive; DEC-660…662 (GAME-37) moved to the decision register, GAME-37 links them.</li>
   <li><b>v1.2</b> · 2026-12-09 · PR #153 — stale facts fixed: Unity 28f1 (header, GAME-15), the status rule (GAME-37 is done), M.1 snapshot note, §3.2 chunk and generator rows (H1 and v2 are shipped), GAME-34 no longer waits on the leaf fix, GAME-43 line and upgrade, §9 marks the done items; the private link to the persistence concept page removed (owner 2026-12-09); §3.7 dated note (the v1 Burst test is gone, more transcendental code in v2).</li>
   <li><b>v1.1</b> · 2026-12-09 · PR #150 — GAME-37 sky done (DEC-660…662).</li>
@@ -186,7 +187,7 @@ td > a:only-child{white-space:nowrap}
 <h3>How to use this spec</h3>
 <ul>
   <li><strong>Status.</strong> Every item starts with status <span class="st">LATER</span>: not scheduled, no phase, no branch (GAME-37 is done, PR #149). Modding items are marked <span class="st hi">LATER · HIGH PRIORITY</span>: still not scheduled, but first in line. An item moves out of this state only when the owner schedules it. It then gets a phase section here (or in the Engine spec, for engine-side parts), and its entry keeps the original text and gains a <b>Done</b> list, as Engine spec §16 does.</li>
-  <li><strong>IDs.</strong> Items carry <code>GAME-nn</code>, grouped by tens per section; modding items carry <code>GAME-MOD-nn</code> (section M, which has a letter so the other section numbers stay stable). Groups: GAME-MOD-01… modding, GAME-01… mechanics, GAME-10… persistence, GAME-20… content, GAME-30… feel, GAME-40… UI, GAME-50… audio, GAME-60… input). IDs are stable; a new item takes the next free number of its group. Reference them in commit messages and PR descriptions only. Engine spec rule R8 holds here too: no requirement IDs, dates, quotes or history in code or anything the Editor shows; code comments may cite DEC, AD and § numbers only.</li>
+  <li><strong>IDs.</strong> Items carry <code>GAME-nn</code>, grouped by tens per section; modding items carry <code>GAME-MOD-nn</code> (section M, which has a letter so the other section numbers stay stable). Groups: GAME-MOD-01… modding, GAME-01… mechanics, GAME-10… persistence, GAME-20… content, GAME-30… feel, GAME-40… UI, GAME-50… audio, GAME-60… input). IDs are stable; a new item takes the next free number of its group. Reference them in commit messages and PR descriptions only. Engine spec rule R8 holds here too: no requirement IDs, dates, quotes or history in code or anything the Editor shows; code comments may cite DEC, AD and § numbers only, a § outside the WorldGen v2 spec names its spec, and text the Editor shows carries no spec references at all.</li>
   <li><strong>Fields of an item.</strong> What: a short description. Origin: the owner's words and the date. Depends on: other items or Engine or WorldGen v2 spec IDs. Open picks: design questions that go to the owner as options, recommendation first, before any code. Cost: a note against the frame-time goal where it matters.</li>
   <li><strong>Frame-time goal.</strong> Engine spec PERF-13 (DEC-104): 120 fps or more at p95, frame time ≤ 8.33 ms, no stutters the player notices. The scheduler's main-thread budget is 2 ms per frame (PERF-17); no managed allocations per frame in steady state (PERF-04). A feature that adds main-thread work per frame brings its own measurement and keeps the goal run at its numbers.</li>
   <li><strong>UI rule.</strong> No permanent how-to text in menus or panels (like <q>Esc: resume</q> or <q>Drag blocks here</q>). The key hint row is the exception. This holds for every UI item here.</li>
@@ -429,7 +430,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <dt>Origin</dt><dd>From the growing-plants item (GAME-05): <q>Needs a tick/update system for placed blocks, which doesn't exist yet</q> — coordinator's note on the owner's item, 2026-11-17.</dd>
 <dt>Depends on</dt><dd>—. Its changes go through the normal edit path, so the chunk is saved by GAME-11.</dd>
 <dt>Open picks</dt><dd><ul class="tight"><li>Random ticks (a few random voxels per loaded chunk per tick) or scheduled ticks (a queue of voxels with a due time), or both.</li><li>Tick rate, and which chunks tick (all loaded, or only near the player).</li><li>Whether ticks continue while a chunk is unloaded (catch up on load by elapsed time).</li></ul></dd>
-<dt>Cost</dt><dd>At draw distance 12 there are 625 loaded chunks. The search for tickable voxels runs in a Burst job on workers; applying the changes is main-thread edit work and goes under the frame budget (PERF-17), sliced across frames. Each changed voxel rebuilds its partition's mesh and light, so many changes in one frame cost mesh-stage time; changes are batched per partition. Needs its own benchmark row (PERF-03).</dd>
+<dt>Cost</dt><dd>At draw distance 12 there are 625 chunks in the draw window and 961 loaded (the load window is the draw distance + 3, <code>ChunkSettings.LoadDistanceAt</code>). The search for tickable voxels runs in a Burst job on workers; applying the changes is main-thread edit work and goes under the frame budget (PERF-17), sliced across frames. Each changed voxel rebuilds its partition's mesh and light, so many changes in one frame cost mesh-stage time; changes are batched per partition. Needs its own benchmark row (PERF-03).</dd>
 </dl>
 </div>
 
@@ -483,7 +484,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <div class="box note">
 <p><strong>Origin.</strong> <q>replaced standard "made with unity" intro, make game menu with + multiple worlds, persistance of worlds, worlds settings like seed and so on.</q> Then: <q>add to TODO list: main menu with world selection</q> and <q>add to TODO list: save game and load game</q> (world edits, player position, inventory and hotbar). On the first draft, which saved only the changed voxels: <q>huge problem if we only save deltas a generator change will destroy the world.</q> Moving the concept here: <q>Move all</q>, then <q>persistence-concept results to the new spec than can be archived.</q> — owner, 2026-11-17.</p>
 </div>
-<p class="small">Word use: in this engine a <strong>chunk is a whole column</strong>, 32 × 256 × 32 voxels (8 partitions of 32³); since WorldGen v2's phase H1 (PR #91) it is 32 × 512 × 32 (16 partitions, WorldGenV2Spec §5.7). A "world column" is one x/z column of the chunk's height. A <strong>kept chunk</strong> is a chunk saved whole and loaded from disk instead of being generated.</p>
+<p class="small">Word use: in this engine a <strong>chunk is a whole column</strong>, 32 × 256 × 32 voxels (8 partitions of 32³); since WorldGen v2's phase H1 (PR #91) it is 32 × 512 × 32 (16 partitions, <a href="WorldGenV2/design.html#s5-7">WorldGen v2 spec §5.7</a>). A "world column" is one x/z column of the chunk's height. A <strong>kept chunk</strong> is a chunk saved whole and loaded from disk instead of being generated.</p>
 
 <h3 id="s3-1">3.1 Persistence decisions (owner, 2026-11-17)</h3>
 <p>Asked as options; binding. The question numbers are those of the concept. The owner first picked deltas (Q1 A), regions 16 × 16 (Q2) and Deflate (Q3), then stopped at Q4 with the objection above. Q1 and Q4 were asked again as Q1′ and Q4′ (§3.7); Q2 and Q3 still hold.</p>
@@ -509,7 +510,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <tr><td>Generation</td><td><code>ChunkJob</code> (Burst, <code>FloatMode.Strict</code>, <code>CompileSynchronously</code>): a pure function of seed + <code>WorldGenConfig</code> + chunk position; about 5–7 ms per chunk per worker (forest species, DistanceBlend, caves on). <i>Note 2026-12-09: this is the v1 generator of 2026-11-17. The shipped generator is now WorldGen v2, <code>DensityChunkJob</code> (same Burst options, <code>WorldGenSettings.Generator</code> = Density, DEC-167); <code>ChunkJob</code> stays in the code until v2 phase V7. Where the concept below names <code>ChunkJob</code>, read the shipped generator.</i></td><td><code>Jobs/Chunk/ChunkJob.cs</code>, <code>Jobs/Chunk/DensityChunkJob.cs</code>; DEC-45, 71, 73</td></tr>
 <tr><td>Seed</td><td>One global value, <code>VoxelEngineSettings.Seed = 1337</code>, read in <code>VoxelEngineProvider.ChunkDataScheduler</code></td><td><code>Settings/VoxelEngineSettings.cs</code></td></tr>
 <tr><td>Generator settings</td><td><code>WorldGenSettings</code> asset; <code>ToCanonicalJson(seed)</code> gives a deterministic, hashable JSON snapshot</td><td><code>WorldGen/Settings</code></td></tr>
-<tr><td>Light</td><td>Derived: <code>LightJob</code> per chunk from its 3 × 3 data, 0.76–1.06 ms per chunk on workers; edits run <code>LightEditJob</code> synchronously</td><td><code>Jobs/Light</code></td></tr>
+<tr><td>Light</td><td>Derived: <code>LightJob</code> per chunk from its 3 × 3 data, 0.76–1.06 ms per chunk on workers; edits run <code>LightEditJob</code> synchronously. <i>Note 2026-12-10: 0.76–1.06 ms is the figure of 2026-11-17; after WorldGen v2 V6b S3a the light job measures 2.61 ms per chunk on the benchmark fixture mean (WorldGen v2 §11.5, DEC-630).</i></td><td><code>Jobs/Light</code></td></tr>
 <tr><td>Block edit</td><td><code>VoxelWorld.SetVoxel</code> → <code>ChunkManager.SetVoxel</code> writes into the loaded chunk's interval list and raises <code>VoxelEdited(position, oldId)</code></td><td><code>World/ChunkManager.cs</code></td></tr>
 <tr><td>Unload</td><td>Eviction by distance when the store is full → <code>UnloadChunk</code> disposes the data</td><td><code>ChunkManager.RemoveChunkData</code></td></tr>
 <tr><td>Edits lost on</td><td>unload (walk away and back), <code>Regenerate</code>, <code>ChangeDrawDistance</code> (Esc menu, DEC-111), quitting</td><td><code>VoxelWorld.cs</code></td></tr>
@@ -537,7 +538,7 @@ The <code>id</code> is the package prefix: lower case, short, unique.</dd>
 <h4>Kept chunks</h4>
 <ul class="tight">
   <li>The first edit in a chunk marks it <strong>edited</strong> and every chunk within 2 chunks of it (5 × 5 = 25) <strong>kept</strong>. A kept chunk is saved whole (its interval list as runs) and from then on loaded from disk.</li>
-  <li>The ring keeps the surroundings of a build (garden, path, the hill behind it) intact through a terrain update; the seam to regenerated land sits 64 blocks away. A ring of 1 would already cover all tree overhang (flora padding 11).</li>
+  <li>The ring keeps the surroundings of a build (garden, path, the hill behind it) intact through a terrain update; the seam to regenerated land sits 64 blocks away. A ring of 1 would already cover all tree overhang (flora padding at most 13 since WorldGen v2 V6b S1b, AD-151).</li>
   <li>Ring chunks are always loaded when the edit happens (they are within 2 chunks of the player's reach), so they come from the same generator as the edited chunk.</li>
   <li>Each record stores the generator version and settings hash that built it (diagnostics, a later "Update terrain").</li>
   <li>Cost: one lone block edit keeps 25 chunks ≈ 0.5 MB; a typical hour of building in one area ≈ 2.2 MB (§3.6).</li>
@@ -716,7 +717,7 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <tr><td>Float determinism needed</td><td>Yes, for every chunk with edits</td><td>No (neighbours only touch the frozen chunks)</td><td>No</td><td>No</td></tr>
 </table>
 <ul class="tight">
-  <li>Trees and cave worms cross chunk borders (flora padding 11, worm padding = reach + radius). A ring of N = 1 (32 blocks) covers all flora overhang from the build chunk.</li>
+  <li>Trees, canyons and the cave carver's tunnels cross chunk borders (flora padding at most 13 since WorldGen v2 V6b S1b, AD-151; canyons and carver tunnels are replayed from the chunks around, WorldGen v2 §10.9 and §10.15; the v1 cave worms are gone). A ring of N = 1 (32 blocks) covers all flora overhang from the build chunk.</li>
   <li>Seam smoothing (blending new terrain toward a frozen border) is possible with the blending code, but real work in the chunk job: P5.</li>
   <li>A middle way for C (snapshot visited chunks only within a radius of builds or spawn) is D with a large N.</li>
   <li>Any scheme can add an "Update terrain" action per world later: drop the unedited snapshots and regenerate (P5).</li>
