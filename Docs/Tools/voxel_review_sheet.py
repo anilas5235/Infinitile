@@ -924,7 +924,12 @@ def ocean_floor(sets):
 # coral_branch_<fam>_<code> and coral_fan_<fam>_<code> in the candidate dir; the shipped tiles are the set 'now'.
 CORAL_PARTS = ('coral_{}', 'coral_branch_{}', 'coral_fan_{}')
 WATER_LOOKS = {'tint': dict(fog=(.02, .41, 1.0), density=.02, darkening=.03, tint=.8, absorb=None),
-               'shift': dict(fog=(.03, .41, .8), density=.011, darkening=.03, tint=.5, absorb=(.15, .04, .015))}
+               'shift': dict(fog=(.03, .41, .8), density=.011, darkening=.03, tint=.5, absorb=(.15, .04, .015)),
+               'less_red': dict(fog=(.03, .41, .8), density=.011, darkening=.03, tint=.5, absorb=(.08, .03, .015))}
+# Water-side levers next to the tile options: (label, look, light levels gained at the coral). One light level is
+# x 1 / 0.85 (light_curve); the water's sky fall rate 3 -> 5 gives about 2 more levels at 9 deep.
+WATER_LEVERS = (('shipped', 'shift', 0), ('less red loss\nabsorption .08/.03/.015', 'less_red', 0),
+                ('more light\n+2 levels (fall rate 5)', 'shift', 2), ('both', 'less_red', 2))
 
 
 REEF_FACE_LIGHT = .15  # a block face's light at about 9 deep at noon (linear), measured on an in-game reef frame
@@ -1023,10 +1028,25 @@ def coral_warm_tiles(sets):
     return s
 
 
+def coral_warm_levers(sets, codes=('now', 'W3', 'W4')):
+    """Tile options (rows) against water-side levers (columns), all at a diver 9 off at 9 deep."""
+    rows = []
+    for code, p in sets:
+        if code not in codes: continue
+        near = _sprites(coral_reef_grid(p), 24)
+        rows.append((code, [water_view(near, look, light=REEF_FACE_LIGHT / .85 ** lv) for _, look, lv in WATER_LEVERS],
+                     ' | '.join(l.split('\n')[0] for l, _, _ in WATER_LEVERS).replace(' | ', '\n')))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Which lever works: tile options (rows) against the water (columns: '
+              + ' | '.join(l.replace('\n', ', ') for l, _, _ in WATER_LEVERS) + '), a diver 9 off at 9 deep', width)
+    for r in rows: s.row(*r)
+    return s
+
+
 def coral_warm_numbers(sets):
     """Mean colour of each pink and yellow tile in air and under water (shift, 9 off): RGB, hue, value."""
     import colorsys, numpy as np
-    lines = ['set  tile                     air rgb        hue  val | shift rgb      hue  val']
+    lines = ['set  tile                     air rgb        hue  val | shipped water  hue  val | val: less red | more light | both']
     for code, p in sets:
         for fam in ('pink', 'yellow'):
             for part in CORAL_PARTS:
@@ -1035,7 +1055,9 @@ def coral_warm_numbers(sets):
                 air = a[..., :3][m].mean(0)
                 uw = np.asarray(water_view(im, 'shift'), float)[..., :3][m].mean(0)
                 fmt = lambda c: '%3d %3d %3d  %4.0f %.2f' % (*c, colorsys.rgb_to_hsv(*(c / 255))[0] * 360, max(c) / 255)
-                lines.append(f'{code:4} {part.format(fam):24} {fmt(air)} | {fmt(uw)}')
+                lev = ' | '.join('%.2f' % (np.asarray(water_view(im, look, light=REEF_FACE_LIGHT / .85 ** lv), float)[..., :3][m].mean(0).max() / 255)
+                                 for _, look, lv in WATER_LEVERS[1:])
+                lines.append(f'{code:4} {part.format(fam):24} {fmt(air)} | {fmt(uw)} | {lev}')
     open(os.path.join(OUT, 'coral_warm_numbers.txt'), 'w').write('\n'.join(lines) + '\n')
     print('\n'.join(lines))
 
@@ -1044,6 +1066,7 @@ if BATCH == 'coral-warm':
     _codes = sorted({f[:-4].split('_')[-1] for f in os.listdir(EXTRA) if f.startswith('coral_') and f.endswith('.png')}) if EXTRA else []
     _sets = [('now', coral_set('now'))] + [(c, coral_set(c)) for c in _codes]
     coral_warm_reef(_sets).save('coral_warm_1_reef.png'); coral_warm_tiles(_sets).save('coral_warm_2_tiles.png')
+    coral_warm_levers(_sets).save('coral_warm_3_levers.png')
     coral_warm_numbers(_sets)
 elif BATCH == 'ocean':
     if OPTIONS:
