@@ -1,7 +1,8 @@
 ﻿using System;
-using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig;
+using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.World;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -31,28 +32,78 @@ namespace Player{
         /// </summary>
         public ushort voxelId = 1;
 
+        /// <summary>The chunk colliders' layers: placing ignores them when it checks the cell for the player.</summary>
         public LayerMask voxelLayerMask;
+
+        /// <summary>Shader of the frame drawn around the targeted voxel (Hidden/Engine/TargetOutline).</summary>
+        [SerializeField] private Shader outlineShader;
+
         private Camera _camera;
+        private Material _outlineMaterial;
+        private Mesh _outlineMesh;
+
+        // How far the frame stands off the targeted box, in blocks
+        private const float OutlinePad = 0.002f;
 
         private void FixedUpdate(){
             if (destruct){
-                if (!GetLookAtVoxelPos(out Vector3Int voxelWorldPos, out _)) return;
-                ushort broken = VoxelWorld.Instance.GetVoxel(voxelWorldPos.Int3());
-                if (IsUnbreakable(broken)) return;
-                VoxelWorld.Instance.SetVoxel(VoxelPlacement.AfterBreak(DataImporter.Instance.VoxelRegistry, broken),
-                    voxelWorldPos);
+                if (!TryGetLookedAt(out VoxelHit hit) || IsUnbreakable(hit.Id)) return;
+                VoxelWorld.Instance.SetVoxel(VoxelPlacement.AfterBreak(DataImporter.Instance.VoxelRegistry, hit.Id),
+                    ToVector(hit.Cell));
             }
             else if (place){
-                if (voxelId == 0) return;
-                if (!GetLookAtVoxelPos(out Vector3Int voxelWorldPos, out RaycastHit hitInfo, true)) return;
-                if (Physics.CheckBox(voxelWorldPos + Vector3.one * .5f, Vector3.one * 0.45f)) return;
-                ushort id = VoxelPlacement.Resolve(DataImporter.Instance.VoxelRegistry, voxelId, hitInfo.normal,
-                    hitInfo.point, _camera.transform.forward);
-                id = VoxelPlacement.InCell(DataImporter.Instance.VoxelRegistry, id,
-                    VoxelWorld.Instance.GetVoxel(voxelWorldPos.Int3()));
+                if (voxelId == 0 || !TryGetLookedAt(out VoxelHit hit)) return;
+                VoxelRegistry registry = DataImporter.Instance.VoxelRegistry;
+                ushort id = VoxelPlacement.Resolve(registry, voxelId, (float3)hit.Normal, hit.Point,
+                    _camera.transform.forward);
+                int3 cell = VoxelPlacement.PlaceCell(registry, id, hit.Id, hit.Cell, hit.Normal);
+                // Not into the player: every collider but the chunks' counts
+                if (Physics.CheckBox((float3)cell + 0.5f, Vector3.one * 0.45f, Quaternion.identity, ~voxelLayerMask,
+                        QueryTriggerInteraction.Ignore)) return;
+                ushort current = VoxelWorld.Instance.GetVoxel(cell);
+                if (!VoxelPlacement.CanReplace(registry, id, current)) return;
+                id = VoxelPlacement.InCell(registry, id, current);
                 if (id == 0) return;
-                VoxelWorld.Instance.SetVoxel(id, voxelWorldPos);
+                VoxelWorld.Instance.SetVoxel(id, ToVector(cell));
             }
+        }
+
+        private void LateUpdate(){
+            if (!TryGetLookedAt(out VoxelHit hit)) return;
+            if (!_outlineMaterial){
+                if (!outlineShader) outlineShader = Shader.Find("Hidden/Engine/TargetOutline");
+                if (!outlineShader) return;
+                _outlineMaterial = new Material(outlineShader){ hideFlags = HideFlags.HideAndDontSave };
+                _outlineMesh = CubeEdges();
+            }
+
+            Vector3 min = (float3)hit.BoxMin - OutlinePad, size = (float3)(hit.BoxMax - hit.BoxMin) + 2f * OutlinePad;
+            RenderParams rp = new(_outlineMaterial){
+                camera = _camera, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+                receiveShadows = false
+            };
+            Graphics.RenderMesh(rp, _outlineMesh, 0, Matrix4x4.TRS(min, Quaternion.identity, size));
+        }
+
+        private void OnDestroy(){
+            if (_outlineMaterial) Destroy(_outlineMaterial);
+            if (_outlineMesh) Destroy(_outlineMesh);
+        }
+
+        /// <summary>The twelve edges of the unit cube as a line mesh.</summary>
+        private static Mesh CubeEdges(){
+            Vector3[] corners = new Vector3[8];
+            for (int i = 0; i < 8; i++) corners[i] = new Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+            int[] lines = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 };
+            Mesh mesh = new(){ name = "TargetOutline", hideFlags = HideFlags.HideAndDontSave };
+            mesh.SetVertices(corners);
+            mesh.SetIndices(lines, MeshTopology.Lines, 0);
+            mesh.bounds = new Bounds(Vector3.one * 0.5f, Vector3.one);
+            return mesh;
+        }
+
+        private static Vector3Int ToVector(int3 p){
+            return new Vector3Int(p.x, p.y, p.z);
         }
 
         /// <summary>True when the voxel (or the base of a turned variant) is flagged unbreakable.</summary>
@@ -64,16 +115,6 @@ namespace Player{
         private void OnEnable(){
             _camera = Camera.main;
         }
-
-#if UNITY_EDITOR
-        private void OnDrawGizmos(){
-            if (!enabled) return;
-            if (Application.isPlaying && GetLookAtVoxelPos(out Vector3Int voxelWorldPos, out _)){
-                Gizmos.color = Color.yellow;
-                Gizmos.DrawWireCube(voxelWorldPos + Vector3.one * .5f, Vector3.one * 0.45f);
-            }
-        }
-#endif
 
         /// <summary>
         ///     Raised whenever <see cref="voxelId" /> changes (for example to update UI).
@@ -95,8 +136,8 @@ namespace Player{
         /// <param name="value">Button state indicating whether selection is triggered.</param>
         public void OnSelectVoxel(InputValue value){
             if (!value.isPressed) return;
-            if (!GetLookAtVoxelPos(out Vector3Int voxelWorldPos, out _)) return;
-            SelectVoxel(DataImporter.Instance.VoxelRegistry.BaseOf(VoxelWorld.Instance.GetVoxel(voxelWorldPos.Int3())));
+            if (!TryGetLookedAt(out VoxelHit hit)) return;
+            SelectVoxel(DataImporter.Instance.VoxelRegistry.BaseOf(hit.Id));
         }
 
         /// <summary>Makes <paramref name="id" /> the placed voxel (air is ignored) and raises <see cref="OnVoxelIdChanged" />.</summary>
@@ -120,34 +161,20 @@ namespace Player{
         }
 
         /// <summary>
-        ///     The voxel the player would break: the same ray and <see cref="Reach" /> as breaking.
+        ///     The voxel the player looks at within <see cref="Reach" />, the one breaking, placing and picking act on:
+        ///     a voxel DDA ray against each voxel's target box, so plants and corals count; air and liquids do not.
         /// </summary>
-        /// <param name="voxelWorldPos">World position of the voxel that was hit.</param>
-        /// <param name="hitInfo">The raycast hit on the voxel's face.</param>
+        /// <param name="hit">The hit voxel, its box and the face the ray entered through.</param>
         /// <returns><c>true</c> when a voxel is within reach.</returns>
-        public bool TryGetLookedAt(out Vector3Int voxelWorldPos, out RaycastHit hitInfo){
-            if (_camera) return GetLookAtVoxelPos(out voxelWorldPos, out hitInfo);
-            voxelWorldPos = Vector3Int.zero;
-            hitInfo = default;
-            return false;
-        }
-
-        /// <summary>
-        ///     Calculates the world voxel position the camera is currently looking at within a short range.
-        /// </summary>
-        /// <param name="voxelWorldPos">Resulting voxel world position when the raycast hits.</param>
-        /// <param name="hitInfo">The raycast hit on the voxel's face.</param>
-        /// <param name="placeMode">If true, the position is offset for placement in front of the hit surface.</param>
-        /// <returns><c>true</c> if a voxel position could be determined; otherwise, <c>false</c>.</returns>
-        private bool GetLookAtVoxelPos(out Vector3Int voxelWorldPos, out RaycastHit hitInfo, bool placeMode = false){
-            voxelWorldPos = Vector3Int.zero;
-            bool res = Physics.Raycast(_camera.transform.position, _camera.transform.forward, out hitInfo,
-                Reach, voxelLayerMask);
-            if (!res) return false;
-
-            Vector3 worldPos = hitInfo.point + _camera.transform.forward * (.001f * (placeMode ? -1 : 1));
-            voxelWorldPos = Vector3Int.FloorToInt(worldPos);
-            return true;
+        public bool TryGetLookedAt(out VoxelHit hit){
+            hit = default;
+            VoxelWorld world = VoxelWorld.Instance;
+            VoxelRegistry registry = DataImporter.Instance ? DataImporter.Instance.VoxelRegistry : null;
+            if (!_camera || !world || registry == null) return false;
+            Transform view = _camera.transform;
+            // Lambdas that capture nothing are cached, so a cast allocates nothing
+            return VoxelRaycast.Cast(view.position, view.forward, Reach, p => VoxelWorld.Instance.GetVoxel(p),
+                id => DataImporter.Instance.VoxelRegistry.TargetOf(id), out hit);
         }
     }
 }

@@ -383,6 +383,48 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     What the player targets: a cube whole, a snow layer and a slab at their height, a plant at its own shape
+        ///     without collision, an in-liquid plant as its dry voxel; air and liquids not at all.
+        /// </summary>
+        [Test]
+        public void StandardPackage_TargetBoxesFollowTheDrawnShape(){
+            VoxelRegistry registry = StandardRegistry(out _);
+            VoxelTarget stone = registry.TargetOf(registry.GetIdOrThrow("std:Stone"));
+            Assert.IsTrue(stone.Targetable && stone.Collision, "stone");
+            Assert.AreEqual(float3.zero, stone.Min);
+            Assert.AreEqual(new float3(1f), stone.Max);
+
+            ushort layer = registry.GetIdOrThrow("std:SnowLayer");
+            for (int n = 1; n <= 7; n++){
+                VoxelTarget t = registry.TargetOf(registry.WithLayers(layer, n));
+                Assert.IsTrue(t.Targetable && t.Collision, $"{n} layers");
+                Assert.AreEqual(new float3(0f), t.Min, $"{n} layers");
+                Assert.AreEqual(new float3(1f, n / 8f, 1f), t.Max, $"{n} layers");
+            }
+
+            VoxelTarget slab = registry.TargetOf(registry.GetIdOrThrow("std:StoneSlab"));
+            Assert.AreEqual(0.5f, slab.Max.y, 1e-6f, "slab");
+
+            Assert.IsFalse(registry.TargetOf(0).Targetable, "air");
+            Assert.IsFalse(registry.TargetOf(registry.GetIdOrThrow("std:Water")).Targetable, "water");
+            Assert.IsFalse(registry.TargetOf(ushort.MaxValue).Targetable, "unknown id");
+
+            foreach (string name in new[]{ "std:Flowers", "std:GrassF", "std:Torch", "std:CoralFanPink" }){
+                VoxelTarget t = registry.TargetOf(registry.GetIdOrThrow(name));
+                Assert.IsTrue(t.Targetable, name);
+                Assert.IsFalse(t.Collision, name);
+                Assert.IsTrue(math.all(t.Min < t.Max), name);
+            }
+
+            ushort kelp = registry.GetIdOrThrow("std:Kelp"), wet = registry.InLiquidOf(kelp);
+            Assert.AreNotEqual(0, wet, "kelp stands in water");
+            VoxelTarget dry = registry.TargetOf(kelp), inWater = registry.TargetOf(wet);
+            Assert.IsTrue(inWater.Targetable, "kelp in water");
+            Assert.AreEqual(dry.Min, inWater.Min);
+            Assert.AreEqual(dry.Max, inWater.Max);
+        }
+
+        /// <summary>
         ///     The shipped snow layer comes in seven heights, #2 … #7 after every other id, each its model
         ///     stretched (top at n/8, floor height 2n, open to its neighbours); eight layers are the Snow block.
         /// </summary>
@@ -405,7 +447,7 @@ namespace Engine.Tests.EditMode{
                 Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(id);
                 Assert.AreEqual(2 * n, def.FloorHeight, $"{n} layers");
                 Assert.IsFalse(def.HidesNeighbourFaces, $"{n} layers");
-                Assert.IsFalse(def.Collision, "as the base");
+                Assert.IsTrue(def.Collision, "as the base");
                 QuadDef top = Quads(registry, def.Always).Single().quad;
                 Assert.AreEqual(n / 8f, top.position00.y, 1e-6f, $"{n} layers: the top");
                 Assert.IsTrue(QuadFlags.IsInset(top.flags), $"{n} layers: the top is inset");
@@ -435,6 +477,30 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(layer, VoxelPlacement.InCell(registry, layer, 0), "into air");
             Assert.AreEqual(layer, VoxelPlacement.InCell(registry, layer, stone), "into another block: placed as it is");
             Assert.AreEqual(stone, VoxelPlacement.InCell(registry, stone, registry.WithLayers(layer, 3)), "another block replaces the layer");
+        }
+
+        /// <summary>
+        ///     A click places into the clicked cell for a voxel that gives way or a layer stacked from above, else in
+        ///     front of the face; it never replaces a solid voxel (the cell above a layer's top can hold stone).
+        /// </summary>
+        [Test]
+        public void Placing_GoesInFrontOfTheFace_AndNeverReplacesASolidVoxel(){
+            VoxelRegistry registry = StandardRegistry(out _);
+            ushort layer = registry.GetIdOrThrow("std:SnowLayer"), stone = registry.GetIdOrThrow("std:Stone");
+            ushort flowers = registry.GetIdOrThrow("std:Flowers"), water = registry.GetIdOrThrow("std:Water");
+            int3 up = new(0, 1, 0), east = new(1, 0, 0);
+            Assert.AreEqual(int3.zero, VoxelPlacement.PlaceCell(registry, stone, flowers, int3.zero, east), "into a flower");
+            Assert.AreEqual(int3.zero, VoxelPlacement.PlaceCell(registry, layer, layer, int3.zero, up), "a layer onto a layer");
+            Assert.AreEqual(east, VoxelPlacement.PlaceCell(registry, layer, layer, int3.zero, east), "beside a layer");
+            Assert.AreEqual(up, VoxelPlacement.PlaceCell(registry, stone, layer, int3.zero, up), "stone above a layer");
+
+            foreach (ushort current in new[]{ (ushort)0, water, flowers })
+                Assert.IsTrue(VoxelPlacement.CanReplace(registry, stone, current), $"stone into {current}");
+            Assert.IsTrue(VoxelPlacement.CanReplace(registry, layer, layer), "stacking");
+            Assert.IsFalse(VoxelPlacement.CanReplace(registry, stone, stone), "stone into stone");
+            Assert.IsFalse(VoxelPlacement.CanReplace(registry, layer, stone), "a layer into stone");
+            Assert.IsFalse(VoxelPlacement.CanReplace(registry, stone, layer), "stone into a layer");
+            Assert.IsFalse(VoxelPlacement.CanReplace(registry, layer, registry.GetIdOrThrow("std:Snow")), "a layer into Snow");
         }
 
         private static void VoxelEngineRenderGenDataAssert(VoxelRegistry registry, Voxel voxel, bool hides){

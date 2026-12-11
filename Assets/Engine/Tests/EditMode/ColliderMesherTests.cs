@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.VoxelConfig.Data.Internal;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -125,6 +126,94 @@ namespace Engine.Tests.EditMode{
         #endregion
 
         #region CMeshBuildJob
+
+        #region partial heights
+
+        /// <summary>Gives the test voxel <paramref name="id" /> a collision box <paramref name="texels" /> high.</summary>
+        private void SetHeight(ushort id, byte texels){
+            NativeArray<Voxel.VoxelDef> defs = _renderGenData.VoxelRenderDefs;
+            Voxel.VoxelDef def = defs[id];
+            def.FloorHeight = texels;
+            defs[id] = def;
+        }
+
+        private static Func<int3, ushort> Voxels(params (int3 p, ushort id)[] voxels){
+            Dictionary<int3, ushort> map = new();
+            foreach ((int3 p, ushort id) in voxels) map[p] = id;
+            return p => map.TryGetValue(p, out ushort id) ? id : TestFixtures.Air;
+        }
+
+        private SortedSet<float> Heights(){
+            SortedSet<float> heights = new();
+            foreach (CVertex vertex in _meshData[0].GetVertexData<CVertex>()) heights.Add((float)vertex.Position.y);
+            return heights;
+        }
+
+        [Test]
+        public void PartialVoxel_CollidesUpToItsHeight(){
+            SetHeight(TestFixtures.Dirt, 6); // three snow layers
+            AddAirNeighbours(int2.zero);
+            AddChunk(int2.zero, Voxels((new int3(5, 5, 5), TestFixtures.Dirt)));
+            RunJob(new int3(0, 0, 0));
+            Assert.AreEqual((24, 36), Counts(), "six faces");
+            CollectionAssert.AreEqual(new[]{ 5f, 5f + 6f / 16f }, Heights());
+        }
+
+        [Test]
+        public void PartialVoxelsOfOneHeight_MergeSideBySide(){
+            SetHeight(TestFixtures.Dirt, 6);
+            AddAirNeighbours(int2.zero);
+            AddChunk(int2.zero, Voxels((new int3(5, 5, 5), TestFixtures.Dirt), (new int3(6, 5, 5), TestFixtures.Dirt)));
+            RunJob(new int3(0, 0, 0));
+            Assert.AreEqual((24, 36), Counts(), "one box of six faces");
+        }
+
+        [Test]
+        public void PartialVoxelsOfTwoHeights_GetAStepBetweenThem(){
+            SetHeight(TestFixtures.Dirt, 6);
+            SetHeight(TestFixtures.Ice, 10);
+            AddAirNeighbours(int2.zero);
+            AddChunk(int2.zero, Voxels((new int3(5, 5, 5), TestFixtures.Dirt), (new int3(6, 5, 5), TestFixtures.Ice)));
+            RunJob(new int3(0, 0, 0));
+            // Two tops, one bottom, the two outer x ends, the step from 6 to 10 texels, two faces on each z side
+            Assert.AreEqual((40, 60), Counts());
+            CollectionAssert.AreEqual(new[]{ 5f, 5f + 6f / 16f, 5f + 10f / 16f }, Heights());
+        }
+
+        [Test]
+        public void PartialVoxelOnAFullBlock_SharesNoFace_AndDoesNotMergeWithItsSides(){
+            SetHeight(TestFixtures.Dirt, 6);
+            AddAirNeighbours(int2.zero);
+            AddChunk(int2.zero, Voxels((new int3(5, 5, 5), TestFixtures.Stone), (new int3(5, 6, 5), TestFixtures.Dirt)));
+            RunJob(new int3(0, 0, 0));
+            // The block: bottom and four sides; the layer on it: top and four sides
+            Assert.AreEqual((40, 60), Counts());
+            CollectionAssert.AreEqual(new[]{ 5f, 6f, 6f + 6f / 16f }, Heights());
+        }
+
+        [Test]
+        public void StackedPartialVoxels_DoNotMergeUpward(){
+            SetHeight(TestFixtures.Dirt, 6);
+            AddAirNeighbours(int2.zero);
+            AddChunk(int2.zero, Voxels((new int3(5, 5, 5), TestFixtures.Dirt), (new int3(5, 6, 5), TestFixtures.Dirt)));
+            RunJob(new int3(0, 0, 0));
+            // Each keeps all six faces: a merged side would bridge the gap between the lower top and the upper floor
+            Assert.AreEqual((48, 72), Counts());
+            CollectionAssert.AreEqual(new[]{ 5f, 5f + 6f / 16f, 6f, 6f + 6f / 16f }, Heights());
+        }
+
+        [Test]
+        public void FullBlockBesideAPartialVoxel_KeepsTheSideAboveIt(){
+            SetHeight(TestFixtures.Dirt, 6);
+            AddAirNeighbours(int2.zero);
+            AddChunk(int2.zero, Voxels((new int3(5, 5, 5), TestFixtures.Stone), (new int3(6, 5, 5), TestFixtures.Dirt)));
+            RunJob(new int3(0, 0, 0));
+            // Block: top, -x, the part of +x above the layer, two z sides; layer: top, +x, two z sides; one bottom
+            Assert.AreEqual((40, 60), Counts());
+            CollectionAssert.AreEqual(new[]{ 5f, 5f + 6f / 16f, 6f }, Heights());
+        }
+
+        #endregion
 
         [Test]
         public void SingleVoxel_ProducesSixQuads(){
