@@ -453,6 +453,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         [Category(TestTiers.Report)]
         [Explicit(TestTiers.ReportReason)]
+        [Timeout(600000)]
         public void SeaFloors_Cover_Report(){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
@@ -512,6 +513,71 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
+                TestContext.WriteLine(sb.ToString());
+                UnityEngine.Debug.Log(sb.ToString());
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     Tour spots for the sea floors: per look the chunk of a coarse grid that shows it best (most kelp in a Cold
+        ///     Ocean, most seagrass and pickles in a Lukewarm Ocean, most pickles on reef heads, and so on), with its centre
+        ///     column and the water level as a teleport target above the water.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(600000)]
+        public void SeaFloors_TourSpots_Report(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
+            try{
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                // Look, biome, what counts in a chunk of that biome.
+                (string look, string biome, System.Func<string, string, bool> counts)[] looks ={
+                    ("Cold kelp forest", "ColdOcean", (plant, under) => plant.StartsWith("std:Kelp")),
+                    ("Lukewarm meadow with pickles", "LukewarmOcean", (plant, under) => plant.StartsWith("std:Seagrass") || plant.StartsWith("std:SeaPickle")),
+                    ("Warm floor", "WarmOcean", (plant, under) => plant.StartsWith("std:SeaPickle") || plant.StartsWith("std:TubeSponge") || plant.StartsWith("std:Seagrass")),
+                    ("Coral reef, pickles on the heads", "CoralReef", (plant, under) => plant.StartsWith("std:SeaPickle") && under.StartsWith("std:CoralBlock")),
+                    ("Deep form (Deep Lukewarm)", "DeepLukewarmOcean", (plant, under) => plant.StartsWith("std:SeaPickle")),
+                    ("Deep form (Deep Cold)", "DeepColdOcean", (plant, under) => true),
+                    ("Plain Ocean floor", "Ocean", (plant, under) => plant.StartsWith("std:Kelp") || plant.StartsWith("std:Seagrass")),
+                };
+                int[] biomeIds = looks.Select(l => layout.IdOf(l.biome)).ToArray();
+                int[] best = new int[looks.Length];
+                string[] where = new string[looks.Length];
+                int waterLevel = cfg.WaterLevel;
+                for (int cx = -96; cx <= 96; cx += 6)
+                for (int cz = -96; cz <= 96; cz += 6){
+                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, new int2(cx, cz) * Size);
+                    for (int k = 0; k < looks.Length; k++){
+                        int inBiome = 0, n = 0;
+                        for (int c = 0; c < Size * Size; c++){
+                            if (p.Surface[c] != biomeIds[k]) continue;
+                            inBiome++;
+                            for (int y = 1; y < waterLevel; y++){
+                                string name = ids.Name(p.Voxels[c * Height + y]);
+                                if (name.StartsWith("std:Kelp") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:Kelp")) continue;
+                                if (looks[k].counts(name, ids.Name(p.Voxels[c * Height + y - 1])) && ids.VoxelOf(p.Voxels[c * Height + y]) is{ onlyInLiquid: true }) n++;
+                            }
+                        }
+
+                        // The whole chunk in the biome, so the spot sits inside it.
+                        if (inBiome < Size * Size * 9 / 10) continue;
+                        int score = looks[k].biome == "DeepColdOcean" ? inBiome : n;
+                        if (score <= best[k]) continue;
+                        best[k] = score;
+                        int floor = p.Heightmap[Size / 2 * Size + Size / 2];
+                        where[k] = $"tp {p.Origin.x + Size / 2} {waterLevel + 4} {p.Origin.y + Size / 2}  (floor y {floor}, {n} plants in the chunk)";
+                    }
+                }
+
+                System.Text.StringBuilder sb = new("Sea floor tour spots\n");
+                for (int k = 0; k < looks.Length; k++) sb.AppendLine($"{looks[k].look}: {where[k] ?? "none found"}");
                 TestContext.WriteLine(sb.ToString());
                 UnityEngine.Debug.Log(sb.ToString());
             }
