@@ -105,7 +105,16 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Config_UsesASetOnEveryTreeAndStructureRule(){
             if (_shipped) Assert.GreaterOrEqual(_worldGen.Templates.Sets.Length, 11, "a set per tree, bush, boulder and log kind");
-            else Assert.AreEqual(1, _worldGen.Templates.Sets.Length, "one set, shared by every rule");
+            else{
+                // Voxel rules with a set of their own (the icebergs) keep it; every tree and structure rule shares the test set.
+                int kept = AssetDatabase.FindAssets("t:Biome")
+                    .Select(g => AssetDatabase.LoadAssetAtPath<Biome>(AssetDatabase.GUIDToAssetPath(g)))
+                    .Where(b => b && b.FloraRules != null)
+                    .SelectMany(b => b.FloraRules)
+                    .Where(rule => rule != null && rule.SpeciesVoxel && rule.TemplateSet && rule.TemplateSet != _set)
+                    .Select(rule => rule.TemplateSet).Distinct().Count();
+                Assert.AreEqual(1 + kept, _worldGen.Templates.Sets.Length, "one set shared by every tree and structure rule, plus the voxel rules' own");
+            }
             int rules = 0;
             for (int i = 0; i < _worldGen.FloraRules.Length; i++){
                 FloraRuleDef d = _worldGen.FloraRules[i];

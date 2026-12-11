@@ -198,8 +198,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The icebergs of the frozen oceans float: every berg column keeps at least one water voxel between its lowest
-        ///     berg voxel and the floor, no snow layer is left under or inside a berg, and the bergs that stand at the water
-        ///     line replace the snow on the sea ice whatever its height.
+        ///     berg voxel and the floor, no snow layer lies inside a berg (berg above and below it) except in a notch at the water
+        ///     line, where the template leaves air and the sea ice's snow stays, and the bergs that stand at the water line
+        ///     replace the snow on the sea ice whatever its height.
         /// </summary>
         [Test]
         public void Icebergs_FloatInTheFrozenOceansAndReplaceTheSnowOnTheIce(){
@@ -208,7 +209,7 @@ namespace Engine.Tests.EditMode{
             using CompiledNoiseGraph graph = r.Graph;
             WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
             try{
-                int waterLevel = cfg.WaterLevel, columns = 0, overSnow = 0;
+                int waterLevel = cfg.WaterLevel, columns = 0, overSnow = 0, notches = 0;
                 int maxLayers = math.max(1, (int)cfg.SurfaceRules.IceSnowCover.CoverMax);
                 int[] replaced = new int[8];
                 List<string> failures = new();
@@ -221,8 +222,10 @@ namespace Engine.Tests.EditMode{
                             if (!IsBerg(id, ids)) continue;
                             if (lowest < 0) lowest = y;
                             string below = ids.Name(p.Voxels[c * Height + y - 1]);
-                            if (below.StartsWith("std:SnowLayer", System.StringComparison.Ordinal))
-                                failures.Add($"chunk {chunk}, column {c}, y {y}: berg on {below}");
+                            if (below.StartsWith("std:SnowLayer", System.StringComparison.Ordinal) && IsBerg(p.Voxels[c * Height + y - 2], ids)){
+                                if (y - 1 == waterLevel) notches++;
+                                else failures.Add($"chunk {chunk}, column {c}, y {y}: {below} inside a berg");
+                            }
                         }
 
                         if (lowest < 0) continue;
@@ -237,7 +240,7 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                TestContext.WriteLine($"{columns} berg columns, {overSnow} at the water line over snowy ice; by snow layers 1…7: " +
+                TestContext.WriteLine($"{columns} berg columns, {notches} water-line notches with snow, {overSnow} at the water line over snowy ice; by snow layers 1…7: " +
                                       string.Join(", ", replaced.Skip(1)));
                 Assert.IsEmpty(failures, $"{failures.Count} failures:\n" + string.Join("\n", failures.Take(12)));
                 Assert.Greater(columns, 50, "icebergs stand in the frozen oceans of the sample");
