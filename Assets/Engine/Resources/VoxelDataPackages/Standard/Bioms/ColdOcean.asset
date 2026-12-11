@@ -93,7 +93,7 @@ MonoBehaviour:
     Probability: 0.006
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: -20
+    MinHeightAboveWater: -30
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0
@@ -111,7 +111,7 @@ MonoBehaviour:
     Probability: 0.006
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: -20
+    MinHeightAboveWater: -30
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0
@@ -129,7 +129,7 @@ MonoBehaviour:
     Probability: 0.005
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: -20
+    MinHeightAboveWater: -30
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0
@@ -147,7 +147,7 @@ MonoBehaviour:
     Probability: 0.003
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: -20
+    MinHeightAboveWater: -30
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0

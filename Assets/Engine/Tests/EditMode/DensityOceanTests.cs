@@ -135,8 +135,10 @@ namespace Engine.Tests.EditMode{
                         Voxel v = ids.VoxelOf(id);
                         if (!v || !v.onlyInLiquid) continue;
                         string name = ids.Name(id);
-                        // The coral plants grow on the reef templates; Reefs_StayUnderWaterOnShallowFloors checks them.
+                        // The coral plants and the sea pickles on coral blocks grow on the reef templates;
+                        // Reefs_StayUnderWaterOnShallowFloors checks them.
                         if (name.Contains("Coral")) continue;
+                        if (name.StartsWith("std:SeaPickle") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:CoralBlock")) continue;
                         counts[name] = counts.TryGetValue(name, out int n) ? n + 1 : 1;
                         ushort below = p.Voxels[c * Height + y - 1], above = p.Voxels[c * Height + y + 1];
                         string where = $"chunk {chunk}, column {c}, y {y}: {name}";
@@ -307,7 +309,11 @@ namespace Engine.Tests.EditMode{
                         for (int y = 1; y < Height - 1; y++){
                             ushort id = p.Voxels[c * Height + y];
                             string name = ids.Name(id);
-                            if (name.StartsWith("std:SeaPickle") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:CoralBlock")) pickles++;
+                            if (name.StartsWith("std:SeaPickle") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:CoralBlock")){
+                                pickles++;
+                                if (y >= waterLevel) failures.Add($"chunk {chunk}, column {c}, y {y}: {name} on a reef above the water level {waterLevel}");
+                            }
+
                             ushort over = p.Voxels[c * Height + y + 1];
                             if (name.StartsWith("std:CoralBlock") && (over == water || ids.Name(over).StartsWith("std:SeaPickle"))) freeTops++;
                             if (!name.StartsWith("std:Coral") || name.Contains("Dead")) continue;
@@ -323,7 +329,9 @@ namespace Engine.Tests.EditMode{
                             else blocks++;
                         }
 
-                        if (highest >= 0 && (highest > waterLevel - 2 || p.Voxels[c * Height + highest + 1] != water))
+                        // A sea pickle may stand on the highest block; it stays in the water.
+                        bool pickleOnTop = highest >= 0 && ids.Name(p.Voxels[c * Height + highest + 1]).StartsWith("std:SeaPickle") && highest + 1 < waterLevel;
+                        if (highest >= 0 && !pickleOnTop && (highest > waterLevel - 2 || p.Voxels[c * Height + highest + 1] != water))
                             failures.Add($"chunk {chunk}, column {c}: the highest coral at y {highest} has {ids.Name(p.Voxels[c * Height + highest + 1])} above");
                     }
                 }
@@ -343,7 +351,7 @@ namespace Engine.Tests.EditMode{
         private const int MaxReefDepth = 21;
 
         /// <summary>The deepest floors seagrass and kelp grow on (their rules' MinHeightAboveWater).</summary>
-        private const int MaxSeagrassDepth = 20, MaxKelpDepth = 30;
+        private const int MaxSeagrassDepth = 30, MaxKelpDepth = 30;
 
         /// <summary>A voxel a coral plant can stand or hang on: one with collision that is not a water plant.</summary>
         private static bool IsSolid(ushort id, FixtureVoxelIds ids){
