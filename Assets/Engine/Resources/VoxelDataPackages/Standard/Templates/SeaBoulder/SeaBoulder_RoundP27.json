@@ -1,0 +1,22 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "SeaBoulder_RoundP27",
+  "size": [3, 2, 3],
+  "anchor": [1, 1],
+  "ground": 0,
+  "trunk": [[0, 0]],
+  "palette": ["std:Stone"],
+  "layers": [
+    [
+      "000",
+      "000",
+      "00."
+    ],
+    [
+      "000",
+      "000",
+      "00."
+    ]
+  ]
+}
