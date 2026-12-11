@@ -962,7 +962,7 @@ namespace Engine.Tests.EditMode{
                         expected = top;
                     }
                     // The floor disks come first under water: clay, then gravel, then sand.
-                    else if (depth >= 1 && Disk(r.Origin.x + x, r.Origin.y + z, out ushort disk)){
+                    else if (depth >= 1 && Disk(r.Origin.x + x, r.Origin.y + z, OceanFloors.Contains(_names[id]), out ushort disk)){
                         rule = "floor_disk";
                         expected = disk;
                     }
@@ -1092,29 +1092,36 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The first shipped floor disk that holds world column (<paramref name="wx" />, <paramref name="wz" />), in rule
-        ///     order (clay, gravel, sand). The compiled flags are found by their largest radius (3, 5, 6).
+        ///     order (clay, gravel, sand). The compiled flags are found by their largest radius (3, 5, 6). Clay has two flags of
+        ///     one salt: the oceans' at the lower chance, the rest at the higher one.
         /// </summary>
-        private bool Disk(int wx, int wz, out ushort block){
+        private bool Disk(int wx, int wz, bool ocean, out ushort block){
             (int rMax, string name)[] disks ={ (3, "std:Clay"), (5, "std:Gravel"), (6, "std:Sand") };
             SurfaceRules rules = _config.WorldGen.SurfaceRules;
             foreach ((int rMax, string name) in disks){
-                int found = 0;
+                List<ColumnFlagDef> flags = new();
                 for (int i = 0; i < rules.Flags.Length; i++){
                     ColumnFlagDef f = rules.Flags[i];
-                    if (f.Kind != ColumnFlagKind.Disk || (int)f.B != rMax) continue;
-                    found++;
-                    if (SurfaceDisks.Inside(wx, wz, _config.WorldGen.Seed, (uint)f.Output, (int)f.A, (int)f.B, (int)f.C, f.D)){
-                        block = (ushort)_ids.ByName(name);
-                        return true;
-                    }
+                    if (f.Kind == ColumnFlagKind.Disk && (int)f.B == rMax) flags.Add(f);
                 }
 
-                Assert.AreEqual(1, found, $"the shipped rules hold one disk of radius up to {rMax}");
+                Assert.AreEqual(rMax == 3 ? 2 : 1, flags.Count, $"the shipped rules' disks of radius up to {rMax}");
+                ColumnFlagDef flag = rMax == 3 ? ocean ? flags.OrderBy(f => f.D).First() : flags.OrderBy(f => f.D).Last() : flags[0];
+                if (SurfaceDisks.Inside(wx, wz, _config.WorldGen.Seed, (uint)flag.Output, (int)flag.A, (int)flag.B, (int)flag.C, flag.D)){
+                    block = (ushort)_ids.ByName(name);
+                    return true;
+                }
             }
 
             block = 0;
             return false;
         }
+
+        /// <summary>The biomes whose floors take the oceans' clay disks.</summary>
+        private static readonly HashSet<string> OceanFloors = new(){
+            "FrozenOcean", "DeepFrozenOcean", "ColdOcean", "DeepColdOcean", "Ocean", "DeepOcean", "LukewarmOcean", "DeepLukewarmOcean",
+            "WarmOcean", "DeepWarmOcean", "CoralReef"
+        };
 
         /// <summary>The <c>y_above</c> limit of the shipped meadow rule on the Mountain (DEC-257).</summary>
         private const int MountainGrassTop = 200;
