@@ -96,7 +96,7 @@ namespace Engine.Scripts.Render.Post{
             }
 
             Shader.SetGlobalVector(LiquidWavesId,
-                new Vector4(settings.waterWaveShade, settings.waterWaveSpeed, settings.waterAntiTiling));
+                new Vector4(settings.waterWaveShade, settings.waterWaveSpeed, settings.waterAntiTiling, 1f));
 
             _surfaceMirror = settings.underwaterSurfaceMirror;
             _mirrorBrightness = settings.underwaterMirrorBrightness;

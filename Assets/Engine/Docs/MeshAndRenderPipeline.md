@@ -1057,6 +1057,14 @@ of the scene behind, no depth fade to opaque, no Snell's window, no opaque colou
     Schlick Fresnel term (F0 0.02) makes the surface opaque towards grazing angles, and the scene behind fades over
     the liquid's sight like the underwater fog (alpha = 1 − (1 − alpha) × exp(−(path / sight)²), path = the view
     ray's length through the liquid), so from above one sees no further into the water than from inside it.
+    Then the owner asked for less visible tiling and simple, gentle waves (2026-12-11, picked live): on a water top
+    the second pattern sample turns by 37° and scales by 0.77 (axis-aligned, the two samples beat every 4 blocks),
+    the pattern's contrast varies over about 23 blocks (value noise) and calms to 40 % by 80 blocks away; four long,
+    slow sine swells (wavelengths 17, 11, 7, 5 blocks, steepness 0.075, deep-water speed × 0.35) tilt the normal in
+    the fragment shader, which shades the surface against the sun and feeds the Fresnel term. The geometry stays flat
+    (DEC-119). `_VoxelLiquidWaves` (x wave shade, y speed, z anti-tiling, w = 1 for the look from above) is set by
+    `VoxelPostProcessHandler.ApplySettings` from `RendererSettings.waterWaveShade` (0.5), `waterWaveSpeed` (1) and
+    `waterAntiTiling` (1); `PlainLook` sets it to 0, the plain surface of DEC-119 (for the cost report).
     Seen from below, the surface is the same tinted surface; the underwater fog covers the rest.
 - **Volume slot** (`VoxelRegistry.VolumeFogDef`, `_VoxelVolumeFog`, 36 bytes): tint (float3), biome tint, depth
   fade, depth alpha, flow speed, pattern strength, sight (1 / the liquid's underwater fog density, 0 = none). A transparent voxel that is not cut out gets a slot when it is a
@@ -1534,7 +1542,9 @@ The owner picked from in-game variants (sheets in the coordinator's notes, `unde
   shafts wrong in motion (fixed to the screen) and too strong, and the water too white: shafts as world columns at
   0.3, water colour K (0.03, 0.30, 0.80) and the glow only 15 % towards the sky's light. The columns still looked
   wrong in motion, so the owner had the shafts removed altogether. Last, the owner asked to see further:
-  `fogDensity` 0.025 → 0.011, picked from in-game shots at 0.018, 0.014 and 0.011.
+  `fogDensity` 0.025 → 0.011, picked from in-game shots at 0.018, 0.014 and 0.011. Seen from above, the surface
+  now hides what the fog would (Fresnel and sight), and water tops get anti-tiling and gentle shading waves (owner
+  2026-12-11).
 - **Cost.** No new pass and no per-frame allocation:
   - the mirror is a few ALU ops in the liquid's forward pass, on faces seen from inside only;
   - the clouds take one more multiply;

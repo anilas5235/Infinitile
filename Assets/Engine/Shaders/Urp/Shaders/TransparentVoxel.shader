@@ -261,7 +261,8 @@
 
             // The water surface's own motion (VoxelPostProcessHandler.ApplySettings from RendererSettings, all 0 =
             // off): x = how strongly the waves shade the surface, y = their speed, z = how much the pattern's tiling
-            // is broken up (a turned second sample, a slow large-scale contrast, a calmer pattern far away).
+            // is broken up (a turned second sample, a slow large-scale contrast, a calmer pattern far away), w = 1
+            // for the look from above (Fresnel and sight; 0 = the plain surface of DEC-119).
             float4 _VoxelLiquidWaves;
 
             // Smooth value noise in [0, 1] over a unit grid
@@ -404,14 +405,16 @@
                 }
 
                 // --- Seen from outside: how much of what lies behind the surface shows ---
+                const bool from_above = _VoxelLiquidWaves.w > 0.5f;
                 if (front)
                 {
                     const float3 to_camera = GetCameraPositionWS() - IN.positionWS;
                     // Fresnel (Schlick, water's F0 0.02): towards grazing angles the surface reflects almost all
                     // light; without reflections (DEC-119) it turns opaque in its own colour
                     const float c = saturate(dot(normalize(to_camera), surface_normal));
-                    alpha = lerp(alpha, 1.0f, 0.02f + 0.98f * pow(1.0f - c, 5.0f));
-                    if (liquid.depthFade > 0.0f || liquid.sight > 0.0f)
+                    if (from_above) alpha = lerp(alpha, 1.0f, 0.02f + 0.98f * pow(1.0f - c, 5.0f));
+                    const bool sight = from_above && liquid.sight > 0.0f;
+                    if (liquid.depthFade > 0.0f || sight)
                     {
                         const float2 screen_uv = IN.positionSS.xy / IN.positionSS.w;
                         const float behind = max(LinearEyeDepth(SampleSceneDepth(screen_uv), _ZBufferParams) -
@@ -422,7 +425,7 @@
                         // Sight: the view ray crosses this much liquid to what lies behind, which fades as it would
                         // under water (exp² over the liquid's fog length), so from above one sees no further into
                         // the liquid than from inside it (far kelp at a grazing angle)
-                        if (liquid.sight > 0.0f)
+                        if (sight)
                         {
                             const float path = behind * length(to_camera) / max(IN.positionSS.w, 1e-3f);
                             const float r = path / liquid.sight;

@@ -12,9 +12,10 @@ using Object = UnityEngine.Object;
 
 namespace Engine.Tests.PlayMode{
     /// <summary>
-    ///     GPU cost of the under-water look (DEC-665): the same views from inside the sea rendered with the look on and
-    ///     as before it (<see cref="VoxelPostProcessHandler.PlainLook" />: no mirror or window, no colour shift, no
-    ///     shafts, vignette or wobble) in interleaved rounds, the difference of the median GPU frame times per rendered
+    ///     GPU cost of the under-water look (DEC-665): the same views from inside the sea, and one from above it,
+    ///     rendered with the look on and as before it (<see cref="VoxelPostProcessHandler.PlainLook" />: no mirror or
+    ///     window, no colour shift, vignette or wobble; from above no Fresnel, sight, waves or anti-tiling) in
+    ///     interleaved rounds, the difference of the median GPU frame times per rendered
     ///     view. The fog is set as the handler sets it for Water; the player's handler is off while measuring. Prints
     ///     only; a timing run, so it needs one focused Editor.
     /// </summary>
@@ -35,6 +36,8 @@ namespace Engine.Tests.PlayMode{
         private const float SeaSurface = 126.9f;
 
         private static readonly (string name, Vector3 position, Vector3 euler)[] Views ={
+            ("3-above-horizon: Deep Ocean kelp, 3 above the surface, looking at the horizon",
+                new Vector3(1600f, 130f, -2624f), new Vector3(3f, 45f, 0f)),
             ("2-deep-side: Cold Ocean kelp, 2 deep, looking along the floor", new Vector3(-1280f, 125f, -704f),
                 new Vector3(-12f, 45f, 0f)),
             ("2-deep-up: Cold Ocean, 2 deep, looking up at the surface", new Vector3(-1280f, 125f, -704f),
@@ -166,6 +169,8 @@ namespace Engine.Tests.PlayMode{
         /// <summary>Measures one round with the look on or plain; the globals are set again every frame.</summary>
         private static IEnumerator Measure(List<double> into, bool plain, Vector3 position){
             VoxelPostProcessHandler.PlainLook = plain;
+            VoxelPostProcessHandler.ApplySettings(VoxelWorld.Instance.Settings.Renderer); // the surface globals
+            UnderwaterFogFeature.Enabled = position.y < SeaSurface; // above the sea, no fog pass
             float depth = Mathf.Max(SeaSurface - position.y, 0f);
             var timing = new FrameTiming[1];
             for (int i = 0; i < WarmupFrames; i++){
