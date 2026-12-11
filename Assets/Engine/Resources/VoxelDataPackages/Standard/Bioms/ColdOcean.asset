@@ -175,6 +175,26 @@ MonoBehaviour:
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
+  - SpeciesVoxel: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 4900000, guid: 4049e928fda94afdad22ffac81c6cce1, type: 3}
+    TemplateSwaps:
+    - From: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
+      To: {fileID: 11400000, guid: 526717fd768f4031bdae2c9ef5321082, type: 2}
+    Probability: 0.0006
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -255
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 0
+    DensityInfluence: 0
+    DensityMin: 0
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
   RepresentativeColor: {r: 0.08, g: 0.15, b: 0.55, a: 1}
   WaterColor: {r: 0.21, g: 0.4, b: 0.83, a: 1}
   WaterFogColor: {r: 0.03, g: 0.23, b: 0.75, a: 1}
