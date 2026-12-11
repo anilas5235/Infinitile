@@ -405,6 +405,9 @@ namespace Engine.Tests.EditMode{
                 tint = new Color(0.9f, 0.8f, 0.7f), biomeTint = true, flowSpeed = 0.3f, patternStrength = 0.6f,
                 depthAlpha = 0.9f
             };
+            water.usePostProcess = true;
+            water.postProcess.enableFog = true;
+            water.postProcess.fogDensity = 0.02f;
             lava.surfaceAlpha = 1f;
             lava.liquidSurface = new VoxelLiquidSurface{ flowSpeed = -1f, patternStrength = 2f, depthAlpha = 0.2f };
 
@@ -428,17 +431,18 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, Slot("fog:Leaves"), "cut-out voxels are drawn with the opaque blocks");
 
             Assert.AreEqual(4, registry.VolumeFogBuffer.count, "slot 0 plus water, lava and tinted glass");
-            // per slot: tint, biome tint, depth fade, depth alpha, flow speed, pattern strength
-            const int stride = 8;
+            // per slot: tint, biome tint, depth fade, depth alpha, flow speed, pattern strength, sight
+            const int stride = 9;
             float[] data = new float[4 * stride];
             registry.VolumeFogBuffer.GetData(data);
             Assert.That(data.Take(stride), Is.All.EqualTo(0f), "slot 0 is empty");
             float[] w = data.Skip(stride).Take(stride).ToArray();
-            Assert.That(w, Is.EqualTo(new[]{ 0.9f, 0.8f, 0.7f, 1f, 8f, 0.9f, 0.3f, 0.6f }).Within(1e-6f), "water");
+            Assert.That(w, Is.EqualTo(new[]{ 0.9f, 0.8f, 0.7f, 1f, 8f, 0.9f, 0.3f, 0.6f, 50f }).Within(1e-4f),
+                "water: sight = 1 / fog density");
 
             float[] l = data.Skip(2 * stride).Take(stride).ToArray();
-            Assert.That(l, Is.EqualTo(new[]{ 1f, 1f, 1f, 0f, 0f, 1f, 0f, 1f }).Within(1e-6f),
-                "lava: no biome tint, depth alpha never below the surface alpha, speed and strength clamped");
+            Assert.That(l, Is.EqualTo(new[]{ 1f, 1f, 1f, 0f, 0f, 1f, 0f, 1f, 0f }).Within(1e-6f),
+                "lava: no biome tint, depth alpha never below the surface alpha, speed and strength clamped, no fog");
 
             float[] t = data.Skip(3 * stride).Take(stride).ToArray();
             Assert.AreEqual(4f, t[4], "the tinted glass keeps its depth fade");

@@ -45,6 +45,18 @@ namespace Engine.Scripts.Render.Post{
         /// </summary>
         public static float SceneTint;
 
+        /// <summary>
+        ///     Light lost per block of path through the liquid, per channel (rgb), for the colour shift with distance
+        ///     and depth; w = strength of the shift (0 = off).
+        /// </summary>
+        public static Vector4 Absorption;
+
+        /// <summary>Sway of the picture in screen uv (0 = off).</summary>
+        public static float Wobble;
+
+        /// <summary>Darkening of the screen's corners (0 = off).</summary>
+        public static float Vignette;
+
         [SerializeField] private Shader shader;
 
         private Material _material;
@@ -78,6 +90,8 @@ namespace Engine.Scripts.Render.Post{
             private static readonly int FogEmissionId = Shader.PropertyToID("_UnderwaterFogEmission");
             private static readonly int FogDepthId = Shader.PropertyToID("_UnderwaterFogDepth");
             private static readonly int FogSurfaceId = Shader.PropertyToID("_UnderwaterFogSurface");
+            private static readonly int AbsorbId = Shader.PropertyToID("_UnderwaterAbsorb");
+            private static readonly int ExtrasId = Shader.PropertyToID("_UnderwaterExtras");
 
             private readonly Material _material;
 
@@ -100,6 +114,8 @@ namespace Engine.Scripts.Render.Post{
                 _material.SetFloat(FogDensityId, FogDensity);
                 _material.SetFloat(FogEmissionId, SelfIllumination);
                 _material.SetVector(FogSurfaceId, new Vector4(SurfaceHeight, DepthDarkening, SceneTint));
+                _material.SetVector(AbsorbId, VoxelPostProcessHandler.PlainLook ? Vector4.zero : Absorption);
+                _material.SetVector(ExtrasId, new Vector4(Wobble, Vignette));
 
                 TextureHandle source = resources.activeColorTexture;
                 TextureDesc desc = renderGraph.GetTextureDesc(source);

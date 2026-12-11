@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Engine.Scripts.Data;
+using Engine.Scripts.Render.Post;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils;
 using Engine.Scripts.Utils.Collections;
@@ -291,6 +292,7 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetSunDirection(sun ? -sun.transform.forward : Vector3.zero);
             VoxelLightingGlobals.SetFaceShadeStrength(rSettings.faceShadeStrength);
             VoxelCaustics.Apply(rSettings, DrawCaustics);
+            VoxelPostProcessHandler.ApplySettings(rSettings);
         }
 
         /// <summary>

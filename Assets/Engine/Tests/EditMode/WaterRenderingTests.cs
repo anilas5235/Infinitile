@@ -94,6 +94,62 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void WaterAsset_LosesRedFirstUnderWater(){
+            // DEC-665: the hue shifts with the path through the water, red first, then green
+            Voxel water = AssetDatabase.LoadAssetAtPath<Voxel>(
+                "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Water.asset");
+            Vector3 absorption = water.postProcess.absorption;
+            Assert.Greater(absorption.x, absorption.y, "red before green");
+            Assert.Greater(absorption.y, absorption.z, "green before blue");
+            Assert.Greater(absorption.z, 0f);
+            Assert.AreEqual(0.011f, water.postProcess.fogDensity, 1e-6f, "DEC-665: the shipped sight under water");
+            // DEC-665: red goes fast, so the floor 8 deep no longer looks like land
+            Assert.AreEqual(0.15f, absorption.x, 1e-6f);
+        }
+
+        [Test]
+        public void SnellWindow_MatchesWatersCriticalAngle(){
+            // Total internal reflection beyond sin θ = 1 / 1.333 (48.6°)
+            float critical = Mathf.Asin(1f / 1.333f);
+            Assert.AreEqual(Mathf.Cos(critical), VoxelPostProcessHandler.SnellWindowCos, 0.002f);
+        }
+
+        [Test]
+        public void LiquidView_EdgeSoftensAndMirrorDarkensWithDepth(){
+            Vector4 top = VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f, 0.02f, 40f);
+            Vector4 deep = VoxelPostProcessHandler.LiquidView(20f, 0.03f, 0.75f, 16f, 0.02f, 40f);
+            Assert.AreEqual(1f, top.x, "on");
+            Assert.AreEqual(VoxelPostProcessHandler.SnellWindowCos, top.y);
+            Assert.AreEqual(0.02f, top.z, 1e-6f);
+            Assert.AreEqual(VoxelPostProcessHandler.WindowEdgeFaded, deep.z, 1e-6f);
+            // The mirror shows the deep liquid: darkened like the fog one fog length (40) below the camera
+            Assert.AreEqual(0.75f * Mathf.Exp(-0.03f * 40f), top.w, 1e-5f);
+            Assert.AreEqual(0.75f * Mathf.Exp(-0.03f * 60f), deep.w, 1e-5f, "darkened like the fog");
+        }
+
+        [Test]
+        public void WindowFade_RunsFromClearToGlow(){
+            Assert.AreEqual(0f, VoxelPostProcessHandler.WindowFade(0f, 16f));
+            Assert.AreEqual(1f, VoxelPostProcessHandler.WindowFade(16f, 16f));
+            Assert.AreEqual(1f, VoxelPostProcessHandler.WindowFade(40f, 16f));
+            float last = -1f;
+            for (float depth = 0f; depth <= 16f; depth += 1f){
+                float fade = VoxelPostProcessHandler.WindowFade(depth, 16f);
+                Assert.GreaterOrEqual(fade, last, $"depth {depth}");
+                last = fade;
+            }
+        }
+
+        [Test]
+        public void AdjustedDensity_StartsDenseAndEasesToTheLiquids(){
+            Assert.AreEqual(2.5f, VoxelPostProcessHandler.AdjustedDensityFactor(0f, 2.5f), 1e-6f);
+            Assert.AreEqual(1f, VoxelPostProcessHandler.AdjustedDensityFactor(1f, 2.5f), 1e-6f);
+            float half = VoxelPostProcessHandler.AdjustedDensityFactor(0.5f, 2.5f);
+            Assert.Less(half, 2.5f);
+            Assert.Greater(half, 1f);
+        }
+
+        [Test]
         public void BiomeWaterColors_StayCloseToOneBlue(){
             // The owner's look: subtle shifts around one blue, only the Swamp's water is murky.
             string[] guids = AssetDatabase.FindAssets("t:Biome",
