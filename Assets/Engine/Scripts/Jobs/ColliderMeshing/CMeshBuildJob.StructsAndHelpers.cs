@@ -33,7 +33,7 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
 
             public CMeshBuffer CMeshBuffer;
 
-            /// <summary>Collision flag per voxel of the partition plus a 1-voxel border, see <see cref="MaskIndex" />.</summary>
+            /// <summary>Collision height per voxel of the partition plus a 1-voxel border, see <see cref="MaskIndex" />.</summary>
             public NativeArray<byte> CollisionMask;
 
             public int CollisionVertexCount;
@@ -60,7 +60,7 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
 
         [BurstCompile]
         private struct AxisInfo{
-            public int UAxis, VAxis, ULimit, VLimit;
+            public int MainAxis, UAxis, VAxis, ULimit, VLimit;
 
             /// <summary>Index steps in <see cref="PartitionJobData.CollisionMask" /> along the main, U and V axes.</summary>
             public int MainStride, UStride, VStride;
@@ -75,16 +75,27 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
             bool CompareTo(T other);
         }
 
+        /// <summary>
+        ///     One face of the slice: its normal along the main axis (0 = none) and the vertical part of the cell it
+        ///     covers, in texels: a side face runs from <see cref="Low" /> to <see cref="High" />, a top face lies at
+        ///     <see cref="High" />.
+        /// </summary>
         [BurstCompile]
         private readonly struct CMask : IMaskComparable<CMask>{
             internal readonly sbyte Normal;
+            internal readonly byte Low, High;
 
-            public CMask(sbyte normal){
+            public CMask(sbyte normal, byte low, byte high){
                 Normal = normal;
+                Low = low;
+                High = high;
             }
 
+            /// <summary>The face covers its cell from floor to top (a full side or any bottom face).</summary>
+            public bool Whole => Low == 0 && High == FullHeight;
+
             public bool CompareTo(CMask other){
-                return Normal == other.Normal;
+                return Normal == other.Normal && Low == other.Low && High == other.High;
             }
         }
 

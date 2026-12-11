@@ -269,6 +269,10 @@ namespace Engine.Tests.PlayMode{
         ///     stone target is built in front of the camera; with the slot empty, holding place leaves the cell before
         ///     it empty, and with stone in the slot the same press places stone there. The cells are restored.
         /// </summary>
+        private static Vector3Int Cell(VoxelHit hit){
+            return new Vector3Int(hit.Cell.x, hit.Cell.y, hit.Cell.z);
+        }
+
         [UnityTest]
         public IEnumerator EmptyHotbarSlot_PlacesNothing(){
             VisualElement hudRoot = FindHud(out UIDocument document);
@@ -299,36 +303,35 @@ namespace Engine.Tests.PlayMode{
             int selected = (int)Private(hud, "_selected");
             System.Reflection.FieldInfo place = editor.GetType().GetField("place");
             System.Reflection.FieldInfo voxelId = editor.GetType().GetField("voxelId");
-            System.Reflection.MethodInfo lookAt = editor.GetType().GetMethod("GetLookAtVoxelPos", Instance);
+            System.Reflection.MethodInfo lookAt = editor.GetType().GetMethod("TryGetLookedAt");
             VoxelRegistry registry = DataImporter.Instance.VoxelRegistry;
             Assert.IsTrue(registry.TryGetId("std:Stone", out ushort stone));
             VoxelWorld world = VoxelWorld.Instance;
 
-            // a stone 3.5 m ahead, and no solid block on the ray before it (water and air stay, so the player
-            // does not move); every changed cell is put back. The editor casts from the camera each fixed step.
+            // a stone 3.5 m ahead, and nothing the editor targets on the ray before it (water and air stay, so the
+            // player does not move); every changed cell is put back. The editor casts from the camera each fixed step.
             Vector3 eye = camera.transform.position, forward = camera.transform.forward;
             Vector3Int target = Vector3Int.FloorToInt(eye + forward * 3.5f);
             Dictionary<Vector3Int, ushort> saved = new(){ { target, VoxelAt(world, target) } };
             for (float t = 0.8f; t <= 3.5f; t += 0.05f){
                 Vector3Int cell = Vector3Int.FloorToInt(eye + forward * t);
                 ushort id = VoxelAt(world, cell);
-                if (!saved.ContainsKey(cell) && registry.TryGet(id, out Voxel voxel) && voxel.collision) saved[cell] = id;
+                if (!saved.ContainsKey(cell) && registry.TargetOf(id).Targetable) saved[cell] = id;
             }
 
             ushort slotBefore = blocks.Get(BlockInventory.Area.Hotbar, selected).Id;
             try{
                 foreach (Vector3Int cell in saved.Keys) world.SetVoxel(cell == target ? stone : (ushort)0, cell);
-                object[] args = { null, null, false };
-                deadline = Time.realtimeSinceStartup + 30f; // the collider bake of the edited partition
+                object[] args = { null };
+                deadline = Time.realtimeSinceStartup + 30f;
                 while (Time.realtimeSinceStartup < deadline){
                     yield return new WaitForFixedUpdate();
-                    if ((bool)lookAt.Invoke(editor, args) && (Vector3Int)args[0] == target) break;
+                    if ((bool)lookAt.Invoke(editor, args) && Cell((VoxelHit)args[0]) == target) break;
                 }
 
-                Assert.AreEqual(target, (Vector3Int)args[0], $"the editor looks at the stone (forward {forward})");
-                args[2] = true;
-                Assert.IsTrue((bool)lookAt.Invoke(editor, args));
-                Vector3Int cellBefore = (Vector3Int)args[0];
+                Assert.AreEqual(target, Cell((VoxelHit)args[0]), $"the editor looks at the stone (forward {forward})");
+                VoxelHit hit = (VoxelHit)args[0];
+                Vector3Int cellBefore = Cell(hit) + new Vector3Int(hit.Normal.x, hit.Normal.y, hit.Normal.z);
                 ushort original = VoxelAt(world, cellBefore);
                 if (!saved.ContainsKey(cellBefore)) saved[cellBefore] = original;
 

@@ -9,7 +9,8 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Scripts.Jobs.ColliderMeshing{
     internal partial struct CMeshBuildJob{
-        // Collision mask: the partition plus a 1-voxel border in x, y and z, one byte per voxel (1 = collision),
+        // Collision mask: the partition plus a 1-voxel border in x, y and z, one byte per voxel: the height of its
+        // collision box on the block's floor in texels (0 = none, FullHeight = a full block),
         // in the chunk's Flatten order (x, z, y) so a column is a contiguous run. The border is read
         // only along the face axes, so the four corner columns stay 0.
         private const int MaskWidth = PartitionWidth + 2;
@@ -24,6 +25,18 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
         /// <summary>Mask index of a partition-local position; each coordinate may be -1 or the partition size.</summary>
         private static int MaskIndex(int x, int y, int z){
             return (x + 1) * MaskStrideX + (z + 1) * MaskStrideZ + y + 1;
+        }
+
+        /// <summary>Collision height of a full block in the mask, in texels (1/16 block).</summary>
+        private const byte FullHeight = 16;
+
+        /// <summary>
+        ///     The collision height of a voxel in texels: 0 without collision, its floor box (a snow layer, a slab) for a
+        ///     voxel with a floor height, else a full block.
+        /// </summary>
+        private static byte CollisionHeight(in VoxelConfig.Data.Voxel.Voxel.VoxelDef def){
+            if (!def.Collision) return 0;
+            return def.FloorHeight > 0 && def.FloorHeight < FullHeight ? def.FloorHeight : FullHeight;
         }
 
         private static int MaskStride(int axis){
@@ -82,8 +95,9 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
                 while (i < end){
                     UnsafeIntervalList<ushort>.Node node = voxels.NodeAt(nodeIndex++);
                     int runEnd = math.min(node.Count, end);
-                    if (RenderGenData.VoxelRenderDefs[node.Value].Collision){
-                        UnsafeUtility.MemSet(mask + i - columnStart + maskY0, 1, runEnd - i);
+                    byte height = CollisionHeight(RenderGenData.VoxelRenderDefs[node.Value]);
+                    if (height != 0){
+                        UnsafeUtility.MemSet(mask + i - columnStart + maskY0, height, runEnd - i);
                         interior |= i - columnStart < baseY + PartitionHeight && runEnd - columnStart > baseY;
                     }
 
@@ -95,8 +109,10 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
         }
 
         /// <summary>
-        ///     Face masks of one slice: a collision voxel gets a positive (negative) face where its neighbour along
-        ///     the main axis has no collision. Returns true if the slice has any face.
+        ///     Face masks of one slice. Along y a voxel gets a top face at its height unless it is a full block under
+        ///     another collision box, and a bottom face unless a full block lies under it. Along x and z it gets a side
+        ///     face where its neighbour is lower, from the neighbour's height up to its own. Returns true if the slice
+        ///     has any face.
         /// </summary>
         private unsafe bool BuildColliderMasks(ref PartitionJobData jobData, int slice, AxisInfo axInfo,
             ref NativeArray<CMask> posNormalMask, ref NativeArray<CMask> negNormalMask){
@@ -108,16 +124,23 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
             for (int v = 0; v < axInfo.VLimit; v++)
             for (int u = 0; u < axInfo.ULimit; u++){
                 int i = sliceBase + v * axInfo.VStride + u * axInfo.UStride;
-                sbyte pos = 0;
-                sbyte neg = 0;
-                if (mask[i] != 0){
-                    if (mask[i + axInfo.MainStride] == 0) pos = 1;
-                    if (mask[i - axInfo.MainStride] == 0) neg = -1;
+                CMask pos = default, neg = default;
+                byte height = mask[i];
+                if (height != 0){
+                    byte after = mask[i + axInfo.MainStride], before = mask[i - axInfo.MainStride];
+                    if (axInfo.MainAxis == 1){
+                        if (height < FullHeight || after == 0) pos = new CMask(1, 0, height);
+                        if (before != FullHeight) neg = new CMask(-1, 0, FullHeight);
+                    }
+                    else{
+                        if (after < height) pos = new CMask(1, after, height);
+                        if (before < height) neg = new CMask(-1, before, height);
+                    }
                 }
 
-                posNormalMask[n] = new CMask(pos);
-                negNormalMask[n] = new CMask(neg);
-                hasCollision |= (pos | neg) != 0;
+                posNormalMask[n] = pos;
+                negNormalMask[n] = neg;
+                hasCollision |= (pos.Normal | neg.Normal) != 0;
                 n++;
             }
 
