@@ -164,8 +164,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/wat
 - `-Mode run` (default) expects work: **STALL** when neither log nor CPU moves for `-StallSeconds` (120).
   Imports, Burst compiles and long single tests write little, but they burn CPU, so they do not trip it.
   **SILENT** trips when the CPU is busy but no log line came for `-SilentSeconds` (600), the eval_file pattern.
-  `-Mode health` is for an Editor that should sit idle (a Play session between shots): only DEAD, NOT
-  RESPONDING, HUB and failure lines trip.
+- In run mode a window that does not answer is **busy, not hung**, as long as the Editor works: its CPU time
+  grows (at least `-MinCpuSeconds` 2 per 20 s check) or its own log grows or gets a newer write time.
+  **NOT RESPONDING** trips only when the window does not answer AND CPU and log have both been flat for
+  `-HungSeconds` (120). Long EditMode tests block the main thread, so Windows shows "Not responding" for
+  minutes while the run goes on. On 2026-12-11 the old rule (window silent 180 s, CPU ignored) tripped four
+  PR-tier runs at 227–272 s that then finished green.
+- `-Mode health` is for an Editor that should sit idle (a Play session between shots): only DEAD, NOT
+  RESPONDING (window silent for `-NotRespondingSeconds`, 180, whatever the CPU does), HUB and failure lines
+  trip.
 - It exits 0 with **DONE** when the run ends, so it doubles as the end signal of an async run. Start it right
   after you start the run you wait on, one watchdog per run:
   - **Async runs** (`--async-tests true`): only `Temp/pipeline_test_status.json` ends the wait, when it is
@@ -184,6 +191,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/wat
   8 BURST ERROR, 9 SILENT, 10 TEST ERROR, 11 BUSY TITLE, 20 no Editor found.
 - Tested read-only on 2026-11-29 against two open Editors: an idle one tripped STALL after 40 s
   (`-StallSeconds 40`), a busy one ran clean, and a missing PID gave DEAD.
+- `test-watch-editor.ps1` next to it is a dry run without Unity (about 4 min, Unity Hub must run): dummy
+  `powershell.exe` windows that are busy on CPU, busy on the log, hung, stalled, and blocked in health mode,
+  watched with short thresholds through `-ProcessName powershell.exe`. Run it after every watchdog change:
+  `powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/test-watch-editor.ps1`
+  (`-Only hung,stall` for single cases). Leave `-ProcessName` at `Unity.exe` for real runs.
 
 **3. On a trip, act. Never just wait longer.** Read the log tail (filter tokens), match it with the table below,
 then fix, restart (step 4 of "Open, close, restart") or report to the coordinator with the watchdog line. Stop
@@ -194,6 +206,8 @@ your own wait loop too. A tripped run is a failed run until you have shown other
 | HUB, BUSY TITLE, "Package Manager (busy for N:NN)…", `IPCStream (hubIPCService) … Timed out` | Unity Hub not running at a domain reload | Start the Hub (step 1). If the title stays busy, restart the Editor |
 | Every `unity cmd` times out, ≈150 % CPU, SILENT, after `eval_file` or another file-based eval | the file-eval hang at the next Refresh or reload | Restart. Never use file-based eval (Forbidden) |
 | Every `unity cmd` times out, CPU near 0, STALL | a modal dialog, or the Hub hang above | Look at the window title and the log tail. Start the Hub, otherwise restart |
+| NOT RESPONDING in run mode (window silent, CPU and log flat for 120 s) | a real main-thread hang, not a long test: those move CPU or log | Read the log tail, then restart |
+| Windows says "Not responding" during a long EditMode run, but the watchdog stays quiet | a long test holds the main thread; CPU and log still move | Nothing. Wait for DONE |
 | `unity cmd` finds no pipeline instance, DEAD or CRASH, `Crash!!!`, `DomainUnloadAutoFree` | Editor crash, often `Allocator.Domain` used inside a job | Restart, delete InitTestScene leftovers, read the crash log copy |
 | A synchronous `test run` prints nothing at its timeout (300–900 s), main-thread commands hang, unknown ones still answer 400 | the pipeline hung on a long sync run, for example the explicit tier | Restart. Run long runs async (`unity-tests`) |
 | `--mode playmode` refused, "cannot run synchronously over HTTP", or 0/0 | PlayMode needs `--async-tests true` | Rerun async and poll `test status` |

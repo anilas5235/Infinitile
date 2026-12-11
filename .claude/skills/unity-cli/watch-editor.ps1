@@ -15,8 +15,13 @@
 
   -Mode run    (default) work is expected (tests, imports, recompiles, eval loops):
                STALL trips when the log does not grow AND CPU stays near idle for -StallSeconds.
+               NOT RESPONDING trips only when the window does not answer AND the Editor is flat:
+               no CPU growth (-MinCpuSeconds per interval) and no log growth or log write time
+               for -HungSeconds. A long EditMode test blocks the main thread, so the window stops
+               answering for minutes while CPU and log keep moving: that is busy, not hung.
   -Mode health no work is expected (an idle Editor, a Play session between shots):
-               only DEAD, NOT RESPONDING, HUB and failure lines trip.
+               only DEAD, NOT RESPONDING (window silent for -NotRespondingSeconds, whatever the
+               CPU does), HUB and failure lines trip.
 
   Exit codes: 0 DONE, 1 STALL, 2 DEAD, 3 NOT RESPONDING, 4 COMPILE ERROR, 5 SAFE MODE,
               6 CRASH, 7 HUB, 8 BURST ERROR, 9 SILENT, 10 TEST ERROR, 11 BUSY TITLE, 20 usage.
@@ -26,6 +31,10 @@
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/unity-cli/watch-editor.ps1 -Worktree "N:\...\my-worktree"
+
+.NOTES
+  -ProcessName exists for test-watch-editor.ps1, which runs the checks against dummy processes.
+  Leave it at Unity.exe for real runs.
 #>
 param(
     [string]$Worktree = (Get-Location).Path,
@@ -34,11 +43,13 @@ param(
     [ValidateSet("run", "health")][string]$Mode = "run",
     [int]$StallSeconds = 120,
     [int]$NotRespondingSeconds = 180,
+    [int]$HungSeconds = 120,
     [int]$SilentSeconds = 600,
     [int]$IntervalSeconds = 20,
     [double]$MinCpuSeconds = 2.0,
     [double]$MaxMinutes = 0,
-    [switch]$Heartbeat
+    [switch]$Heartbeat,
+    [string]$ProcessName = "Unity.exe"
 )
 
 $ErrorActionPreference = "Stop"
@@ -62,7 +73,7 @@ function Get-NormPath([string]$p) {
 # --- find the Editor --------------------------------------------------------------------
 $wtNorm = Get-NormPath $Worktree
 $wtName = Split-Path $wtNorm -Leaf
-$cim = @(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'")
+$cim = @(Get-CimInstance Win32_Process -Filter "Name='$ProcessName'")
 $cmdLine = ""
 if ($EditorPid -eq 0) {
     foreach ($c in $cim) {
@@ -75,7 +86,7 @@ if ($EditorPid -eq 0) {
     if ($EditorPid -eq 0) { Write-Output "WATCH USAGE: no Editor found for worktree $wtName (pass -EditorPid)"; exit 20 }
 } else {
     $c = $cim | Where-Object { $_.ProcessId -eq $EditorPid } | Select-Object -First 1
-    if (-not $c) { Write-Output "WATCH DEAD: no Unity.exe with pid $EditorPid"; exit 2 }
+    if (-not $c) { Write-Output "WATCH DEAD: no $ProcessName with pid $EditorPid"; exit 2 }
     $cmdLine = [string]$c.CommandLine
 }
 $script:EditorPid = $EditorPid
@@ -121,6 +132,7 @@ function Test-LogHead {
     } finally { $fs.Close() }
 }
 $logOffset = if (Test-Path $LogFile) { (Get-Item $LogFile).Length } else { 0 }
+$logWritePrev = if (Test-Path $LogFile) { (Get-Item $LogFile).LastWriteTimeUtc } else { [DateTime]::MinValue }
 if (-not $logOwn) { $logOwn = Test-LogHead }
 $logNote = if ($logOwn) { "log checks on" } else { "shared Editor.log belongs to another Editor: log checks off, CPU only (open with -logFile, see unity-cli)" }
 
@@ -184,7 +196,8 @@ function Get-CpuSeconds {
     return $t
 }
 
-Write-Output ("WATCH START: {0} pid {1}, mode {2}, stall {3} s, {4}" -f $wtName, $EditorPid, $Mode, $StallSeconds, $logNote)
+$respNote = if ($Mode -eq "run") { "hung $HungSeconds s" } else { "not responding $NotRespondingSeconds s" }
+Write-Output ("WATCH START: {0} pid {1}, mode {2}, stall {3} s, {4}, {5}" -f $wtName, $EditorPid, $Mode, $StallSeconds, $respNote, $logNote)
 
 $start = Get-Date
 $lastActive = Get-Date
@@ -205,9 +218,11 @@ while ($true) {
         Out-Trip "HUB" "Unity Hub is not running; start it (unity-cli step 1) before the next domain reload hangs" 7
     }
 
+    # A window that does not answer is only a verdict in health mode. In run mode it is checked below,
+    # together with CPU and log: a long EditMode test blocks the main thread for minutes while it works.
     if (-not $p.Responding) {
         if (-not $notRespSince) { $notRespSince = $now }
-        if (($now - $notRespSince).TotalSeconds -ge $NotRespondingSeconds) {
+        if ($Mode -eq "health" -and ($now - $notRespSince).TotalSeconds -ge $NotRespondingSeconds) {
             Out-Trip "NOT RESPONDING" ("window not responding for {0:N0} s" -f ($now - $notRespSince).TotalSeconds) 3
         }
     } else { $notRespSince = $null }
@@ -271,15 +286,28 @@ while ($true) {
         }
     }
 
-    $active = ($logDelta -gt 0) -or ($cpuDelta -ge $MinCpuSeconds)
+    # The log also counts as moving when its write time advances (only our own log: a shared Editor.log
+    # written by another Editor must not keep this one alive).
+    $logWrote = $false
+    if ($logOwn -and (Test-Path $LogFile)) {
+        $wt = (Get-Item $LogFile).LastWriteTimeUtc
+        if ($wt -gt $logWritePrev) { $logWrote = $true; $logWritePrev = $wt }
+    }
+
+    $active = ($logDelta -gt 0) -or $logWrote -or ($cpuDelta -ge $MinCpuSeconds)
     if ($active) { $lastActive = $now }
 
     if ($Heartbeat) {
-        Write-Output ("{0} ok cpu+{1:N1}s log+{2}KB resp={3}" -f (Get-Date -Format "HH:mm:ss"), $cpuDelta, [int]($logDelta / 1024), $p.Responding)
+        Write-Output ("{0} ok cpu+{1:N1}s log+{2}KB resp={3} flat={4:N0}s" -f (Get-Date -Format "HH:mm:ss"), $cpuDelta, [int]($logDelta / 1024), $p.Responding, ($now - $lastActive).TotalSeconds)
     }
 
     if ($Mode -eq "run") {
         $idle = ($now - $lastActive).TotalSeconds
+        # Hung = the window does not answer AND CPU and log have both been flat for -HungSeconds.
+        # Not answering while CPU or log move is a busy main thread (a long test), never a trip.
+        if ($notRespSince -and $idle -ge $HungSeconds) {
+            Out-Trip "NOT RESPONDING" ("window not responding for {0:N0} s and no CPU or log growth for {1:N0} s: hung, not busy" -f ($now - $notRespSince).TotalSeconds, $idle) 3
+        }
         if ($idle -ge $StallSeconds) {
             Out-Trip "STALL" ("no log growth and CPU under {0} s per {1} s for {2:N0} s; nothing is happening" -f $MinCpuSeconds, $IntervalSeconds, $idle) 1
         }
