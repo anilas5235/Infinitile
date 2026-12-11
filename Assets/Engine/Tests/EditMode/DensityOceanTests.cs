@@ -297,7 +297,7 @@ namespace Engine.Tests.EditMode{
                 int waterLevel = cfg.WaterLevel;
                 // A reef stands on a floor at most MaxReefDepth water voxels deep; a mushroom sinks one layer into it.
                 int lowest = waterLevel - 1 - MaxReefDepth - 1 - 1;
-                int blocks = 0, plants = 0, pickles = 0;
+                int blocks = 0, plants = 0, pickles = 0, freeTops = 0;
                 List<string> failures = new();
                 IEnumerable<int2> chunks = DensityFixture.Chunks(DensityChunkClass.Ocean).Concat(DensityFixture.Chunks(DensityChunkClass.Coast));
                 foreach (int2 chunk in chunks){
@@ -308,6 +308,8 @@ namespace Engine.Tests.EditMode{
                             ushort id = p.Voxels[c * Height + y];
                             string name = ids.Name(id);
                             if (name.StartsWith("std:SeaPickle") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:CoralBlock")) pickles++;
+                            ushort over = p.Voxels[c * Height + y + 1];
+                            if (name.StartsWith("std:CoralBlock") && (over == water || ids.Name(over).StartsWith("std:SeaPickle"))) freeTops++;
                             if (!name.StartsWith("std:Coral") || name.Contains("Dead")) continue;
                             highest = y;
                             string where = $"chunk {chunk}, column {c}, y {y}: {name}";
@@ -326,7 +328,7 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                TestContext.WriteLine($"coral blocks {blocks}, coral plants {plants}, sea pickles on coral blocks {pickles}");
+                TestContext.WriteLine($"coral blocks {blocks}, coral plants {plants}, sea pickles on coral blocks {pickles} of {freeTops} free block tops");
                 Assert.IsEmpty(failures, $"{failures.Count} misplaced coral voxels:\n" + string.Join("\n", failures.Take(12)));
                 Assert.Greater(blocks, 0, "reefs grow in the fixture's warm shallow ocean");
                 Assert.Greater(plants, 0, "the reefs carry coral plants");
