@@ -93,6 +93,13 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void TinyDirectionComponent_DoesNotStepSideways(){
+            _world[new int3(0, 0, 3)] = Stone;
+            Assert.IsTrue(Cast(new float3(0.5f, 0.5f, 0.5f), new float3(-1e-10f, 0f, 1f), out VoxelHit hit));
+            Assert.AreEqual(new int3(0, 0, 3), hit.Cell);
+        }
+
+        [Test]
         public void ShiftedPlant_IsHitWhereItIsDrawn(){
             int3 cell = new(7, 0, -3);
             _world[cell] = Shifted;

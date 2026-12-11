@@ -60,7 +60,9 @@ namespace Player{
                 // Not into the player: every collider but the chunks' counts
                 if (Physics.CheckBox((float3)cell + 0.5f, Vector3.one * 0.45f, Quaternion.identity, ~voxelLayerMask,
                         QueryTriggerInteraction.Ignore)) return;
-                id = VoxelPlacement.InCell(registry, id, VoxelWorld.Instance.GetVoxel(cell));
+                ushort current = VoxelWorld.Instance.GetVoxel(cell);
+                if (!VoxelPlacement.CanReplace(registry, id, current)) return;
+                id = VoxelPlacement.InCell(registry, id, current);
                 if (id == 0) return;
                 VoxelWorld.Instance.SetVoxel(id, ToVector(cell));
             }
@@ -77,7 +79,8 @@ namespace Player{
 
             Vector3 min = (float3)hit.BoxMin - OutlinePad, size = (float3)(hit.BoxMax - hit.BoxMin) + 2f * OutlinePad;
             RenderParams rp = new(_outlineMaterial){
-                shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false
+                camera = _camera, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+                receiveShadows = false
             };
             Graphics.RenderMesh(rp, _outlineMesh, 0, Matrix4x4.TRS(min, Quaternion.identity, size));
         }

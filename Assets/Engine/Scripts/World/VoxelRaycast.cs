@@ -74,8 +74,9 @@ namespace Engine.Scripts.World{
             float3 dir = direction / length;
 
             int3 cell = (int3)math.floor(origin);
-            int3 step = (int3)math.sign(dir);
             float3 inv = new(Inverse(dir.x), Inverse(dir.y), Inverse(dir.z));
+            // An axis the inverse treats as parallel is never stepped along
+            int3 step = math.select((int3)math.sign(dir), int3.zero, inv == float.MaxValue);
             // Ray distance to the next cell border along each axis, and between two borders
             float3 next = new(Border(origin.x, cell.x, step.x, inv.x), Border(origin.y, cell.y, step.y, inv.y),
                 Border(origin.z, cell.z, step.z, inv.z));

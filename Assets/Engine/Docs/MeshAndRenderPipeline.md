@@ -1509,7 +1509,7 @@ heights of 2/16 each.
 
 Snow layers had no collision (the player sank through them), a slab collided as a full block, and the player's ray
 was a physics raycast against the chunk colliders, so voxels without collision (plants, corals, kelp, snow layers)
-could not be broken, placed against or picked. Version 1.19 (DEC-690…693, 2026-12-10) fixes both.
+could not be broken, placed against or picked. Version 1.19 (DEC-690…694, 2026-12-10) fixes both.
 
 - **Collision height** (DEC-691, `CMeshBuildJob`). The collision mask holds one byte per voxel: the height of its
   collision box in texels (0 = none, 16 = a full block; a voxel with a floor height below 16, such as a snow layer
@@ -1529,7 +1529,9 @@ could not be broken, placed against or picked. Version 1.19 (DEC-690…693, 2026
   box. A box the ray starts inside is not hit. The physics colliders are no longer used for targeting.
 - **Placing** (`VoxelPlacement.PlaceCell`). A click on a voxel without collision (grass, a flower, a coral) places into
   its cell; a layer clicked from above with the same layered voxel stacks in its cell; any other click places in
-  front of the hit face. The check that keeps a block out of the player tests every collider but the chunks'.
+  front of the hit face. The check that keeps a block out of the player tests every collider but the chunks'. A cell
+  that holds a voxel with collision is never replaced unless the placed voxel stacks onto it
+  (`VoxelPlacement.CanReplace`): the top of a snow layer seen at a slant can name a cell the ray never crossed.
 - **Selection outline** (DEC-693, `VoxelEditor`, `TargetOutline.shader`). The hit box gets a thin dark frame: a
   twelve-edge line mesh drawn each frame after the opaque voxels, depth tested and pulled 0.01 towards the camera so
   the edges show on the box's own faces.

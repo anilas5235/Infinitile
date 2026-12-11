@@ -479,6 +479,30 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(stone, VoxelPlacement.InCell(registry, stone, registry.WithLayers(layer, 3)), "another block replaces the layer");
         }
 
+        /// <summary>
+        ///     A click places into the clicked cell for a voxel that gives way or a layer stacked from above, else in
+        ///     front of the face; it never replaces a solid voxel (the cell above a layer's top can hold stone).
+        /// </summary>
+        [Test]
+        public void Placing_GoesInFrontOfTheFace_AndNeverReplacesASolidVoxel(){
+            VoxelRegistry registry = StandardRegistry(out _);
+            ushort layer = registry.GetIdOrThrow("std:SnowLayer"), stone = registry.GetIdOrThrow("std:Stone");
+            ushort flowers = registry.GetIdOrThrow("std:Flowers"), water = registry.GetIdOrThrow("std:Water");
+            int3 up = new(0, 1, 0), east = new(1, 0, 0);
+            Assert.AreEqual(int3.zero, VoxelPlacement.PlaceCell(registry, stone, flowers, int3.zero, east), "into a flower");
+            Assert.AreEqual(int3.zero, VoxelPlacement.PlaceCell(registry, layer, layer, int3.zero, up), "a layer onto a layer");
+            Assert.AreEqual(east, VoxelPlacement.PlaceCell(registry, layer, layer, int3.zero, east), "beside a layer");
+            Assert.AreEqual(up, VoxelPlacement.PlaceCell(registry, stone, layer, int3.zero, up), "stone above a layer");
+
+            foreach (ushort current in new[]{ (ushort)0, water, flowers })
+                Assert.IsTrue(VoxelPlacement.CanReplace(registry, stone, current), $"stone into {current}");
+            Assert.IsTrue(VoxelPlacement.CanReplace(registry, layer, layer), "stacking");
+            Assert.IsFalse(VoxelPlacement.CanReplace(registry, stone, stone), "stone into stone");
+            Assert.IsFalse(VoxelPlacement.CanReplace(registry, layer, stone), "a layer into stone");
+            Assert.IsFalse(VoxelPlacement.CanReplace(registry, stone, layer), "stone into a layer");
+            Assert.IsFalse(VoxelPlacement.CanReplace(registry, layer, registry.GetIdOrThrow("std:Snow")), "a layer into Snow");
+        }
+
         private static void VoxelEngineRenderGenDataAssert(VoxelRegistry registry, Voxel voxel, bool hides){
             Assert.AreEqual(hides, registry.GetVoxelGenData().GetRenderDef(Id(registry, voxel)).HidesNeighbourFaces,
                 voxel.name);

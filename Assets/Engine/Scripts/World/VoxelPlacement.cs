@@ -71,6 +71,16 @@ namespace Engine.Scripts.World{
             return cell + normal;
         }
 
+        /// <summary>
+        ///     Whether <paramref name="placed" /> may go into a cell that holds <paramref name="current" />: air, a liquid or
+        ///     a voxel that gives way (no collision), or a voxel <paramref name="placed" /> stacks onto. A click on a box
+        ///     that does not fill its cell (the top of a snow layer seen at a slant) can name a cell the ray never
+        ///     crossed, so a solid voxel there is kept.
+        /// </summary>
+        public static bool CanReplace(VoxelRegistry registry, ushort placed, ushort current){
+            return !registry.TargetOf(current).Collision || Stacked(registry, placed, current) != 0;
+        }
+
         /// <summary>What a broken voxel leaves: the liquid an in-liquid variant stands in, else air.</summary>
         public static ushort AfterBreak(VoxelRegistry registry, ushort id){
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
