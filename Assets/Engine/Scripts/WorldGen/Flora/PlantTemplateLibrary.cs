@@ -164,6 +164,9 @@ namespace Engine.Scripts.WorldGen.Flora{
     public static class PlantTemplateValidator{
         public const int MaxSpacing = 5;
 
+        /// <summary>The most plants a set may list in its <c>topPlants</c>.</summary>
+        public const int MaxTopPlants = 4;
+
         /// <summary>
         ///     Appends every problem of the set and its templates to <paramref name="errors" />: a voxel further than
         ///     <see cref="PlantTemplate.MaxExtent" /> from the anchor column (the same in every orientation), a plant
@@ -186,6 +189,9 @@ namespace Engine.Scripts.WorldGen.Flora{
 
             if (total <= 0f) errors.Add($"{file}: the template weights sum to 0.");
             if (!string.IsNullOrEmpty(set.AltLeaf)) Entry(set.AltLeaf, file);
+            Chance(set.TopPlantChance, "topPlantChance");
+            if (set.TopPlants.Count > MaxTopPlants) errors.Add($"{file}: \"topPlants\" lists {set.TopPlants.Count} plants, at most {MaxTopPlants}.");
+            foreach (string top in set.TopPlants) Entry(top, file);
 
             foreach (PlantTemplate t in templates){
                 string name = t.Name;
@@ -388,6 +394,19 @@ namespace Engine.Scripts.WorldGen.Flora{
                 def.AltLeafClass = cls;
             }
 
+            if (set.TopPlants.Count > 0 && set.TopPlantChance > 0f){
+                def.TopPlantChance = math.saturate(set.TopPlantChance);
+                def.TopPlantCount = math.min(set.TopPlants.Count, PlantTemplateValidator.MaxTopPlants);
+                for (int i = 0; i < def.TopPlantCount; i++){
+                    string entry = Swapped(set.TopPlants[i], swaps);
+                    def.TopPlants[i] = Palette(entry, out byte cls);
+                    // A water-only plant is written into water only, in its in-water form.
+                    if (PlantTemplatePalette.TrySplit(entry, out string name, out _) && PlantTemplateLibrary.Voxel(name) is{ onlyInLiquid: true })
+                        cls = FloraVoxelClass.InWater;
+                    if (i == 0) def.TopPlantClass = cls;
+                }
+            }
+
             float total = 0f;
             foreach ((string _, float w) in set.Templates) total += math.max(w, 0f);
             float cumulative = 0f;
@@ -473,6 +492,17 @@ namespace Engine.Scripts.WorldGen.Flora{
                 reach = math.max(reach, math.max(math.abs(offset.x), math.abs(offset.z)));
                 d.Top = math.max(d.Top, offset.y);
             }
+
+            // The free tops: the empty cell above a solid voxel may get one of the set's top plants. They do not
+            // count for the plant's top, so a set's fit under the water stays that of its blocks.
+            if (set.TopPlants.Count > 0 && set.TopPlantChance > 0f)
+                for (int y = 0; y < t.SizeY; y++)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++){
+                    int c = t.CellAt(x, y, z);
+                    if (c == 0 || classes[c - 1] != FloraVoxelClass.Solid || t.CellAt(x, y + 1, z) != 0) continue;
+                    _noise.Add(new TemplateNoiseCell{ Offset = new int3(x - t.AnchorX, y + 1 - t.Ground, z - t.AnchorZ), Kind = TemplateNoiseCell.Top });
+                }
 
             d.NoiseCount = _noise.Count - d.NoiseStart;
 

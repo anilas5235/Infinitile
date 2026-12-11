@@ -17,6 +17,13 @@ namespace Engine.Scripts.WorldGen.Flora{
 
         public byte AltLeafClass;
 
+        /// <summary>Chance per free solid top for a top plant; the palette entries of up to four plants and their replace class.</summary>
+        public float TopPlantChance;
+
+        public int4 TopPlants;
+        public int TopPlantCount;
+        public byte TopPlantClass;
+
         public int BandMin, BandMax, SinkMin, SinkMax;
 
         /// <summary>1: every contact column must lie at the anchor's height; 0: within one block.</summary>
@@ -63,14 +70,17 @@ namespace Engine.Scripts.WorldGen.Flora{
         public byte Outer;
     }
 
-    /// <summary>An air cell of a template that may get a leaf: beside or above a leaf (bump), or under one (hang).</summary>
+    /// <summary>
+    ///     An air cell of a template that may get a leaf: beside or above a leaf (bump), or under one (hang); or the free
+    ///     top of a solid voxel that may get one of its set's top plants (top).
+    /// </summary>
     public struct TemplateNoiseCell{
         public int3 Offset;
         public int Palette;
         public byte Class;
         public byte Kind;
 
-        public const byte Bump = 1, Hang = 2;
+        public const byte Bump = 1, Hang = 2, Top = 3;
     }
 
     /// <summary>A template plant's rolls at one anchor: its template, orientation, band growth and sink.</summary>
@@ -240,6 +250,15 @@ namespace Engine.Scripts.WorldGen.Flora{
 
             for (int i = d.NoiseStart; i < d.NoiseStart + d.NoiseCount; i++){
                 TemplateNoiseCell n = t.Noise[i];
+                if (n.Kind == TemplateNoiseCell.Top){
+                    if (set.TopPlantChance <= 0f || set.TopPlantCount <= 0) continue;
+                    float roll = Hash.Hash01(wx + n.Offset.x, n.Offset.y, wz + n.Offset.z, seed, HashSalts.TemplateTopPick);
+                    int k = math.min((int)(roll * set.TopPlantCount), set.TopPlantCount - 1);
+                    Emit(wx, wz, seed, n.Offset, set.TopPlants[k], set.TopPlantClass, set.TopPlantChance, HashSalts.TemplateTopPlant, true, pick, set, d, t,
+                        ref voxels);
+                    continue;
+                }
+
                 float chance = n.Kind == TemplateNoiseCell.Hang ? set.Hang : set.Bump;
                 if (chance <= 0f) continue;
                 Emit(wx, wz, seed, n.Offset, n.Palette, n.Class, chance, HashSalts.TemplateExtra, true, pick, set, d, t, ref voxels);

@@ -390,5 +390,17 @@ namespace Engine.Scripts.WorldGen.Flora{
             int span = math.max(d.MaxStackHeight - d.MinStackHeight, 0) + 1;
             return d.MinStackHeight + (int)(Hash.Hash32(x, z, cfg.Seed, HashSalts.FloraStackHeight) % (uint)span);
         }
+
+        /// <summary>
+        ///     Height of a water-plant stack at column (x, z) with <paramref name="room" /> voxels of water it may fill: half
+        ///     to all of the room, so the tops vary instead of meeting under the surface, within the rule's stack range and
+        ///     never above the room.
+        /// </summary>
+        public static int InWaterStackHeight(int x, int z, in WorldGenConfig cfg, in FloraRuleDef d, int room){
+            if (room < 1) return room;
+            float share = 0.5f + 0.5f * Hash.Hash01(x, z, cfg.Seed, HashSalts.FloraStackHeight);
+            int height = (int)math.ceil(room * share);
+            return math.min(math.clamp(height, d.MinStackHeight, math.max(d.MinStackHeight, d.MaxStackHeight)), room);
+        }
     }
 }

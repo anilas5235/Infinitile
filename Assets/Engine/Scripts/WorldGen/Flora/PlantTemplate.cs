@@ -275,6 +275,15 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>Alternative leaf voxel (full name), or empty.</summary>
         public string AltLeaf = "";
 
+        /// <summary>
+        ///     Plants (full names, at most <see cref="PlantTemplateValidator.MaxTopPlants" />) that may stand on the free top of
+        ///     a solid template voxel, one picked per cell; empty: none.
+        /// </summary>
+        public readonly List<string> TopPlants = new();
+
+        /// <summary>Chance per free solid top that one of <see cref="TopPlants" /> stands on it.</summary>
+        public float TopPlantChance;
+
         /// <summary>Layers the trunk band may drop (negative) or add.</summary>
         public int BandMin, BandMax;
 
@@ -331,6 +340,15 @@ namespace Engine.Scripts.WorldGen.Flora{
             s.AltLeafChance = PlantTemplate.Float(root, "altLeafChance", 0f, file, errors);
             if (root.TryGetValue("altLeaf", out object alt) && alt != null)
                 s.AltLeaf = alt as string ?? "";
+            if (root.TryGetValue("topPlants", out object tops) && tops != null){
+                if (tops is List<object> names)
+                    foreach (object o in names)
+                        if (o is string top) s.TopPlants.Add(top);
+                        else errors.Add($"{file}: \"topPlants\" must list voxel names.");
+                else errors.Add($"{file}: \"topPlants\" must be a list of voxel names.");
+            }
+
+            s.TopPlantChance = PlantTemplate.Float(root, "topPlantChance", 0f, file, errors);
             if (root.ContainsKey("band")){
                 int[] b = PlantTemplate.Ints(root, "band", 2, file, errors);
                 if (b != null){
@@ -375,6 +393,13 @@ namespace Engine.Scripts.WorldGen.Flora{
             sb.Append("  \"hangChance\": ").Append(HangChance.ToString("R", inv)).Append(",\n");
             sb.Append("  \"altLeaf\": ").Append(PlantTemplate.Quote(AltLeaf)).Append(",\n");
             sb.Append("  \"altLeafChance\": ").Append(AltLeafChance.ToString("R", inv)).Append(",\n");
+            if (TopPlants.Count > 0 || TopPlantChance != 0f){
+                sb.Append("  \"topPlants\": [");
+                for (int i = 0; i < TopPlants.Count; i++) sb.Append(i > 0 ? ", " : "").Append(PlantTemplate.Quote(TopPlants[i]));
+                sb.Append("],\n");
+                sb.Append("  \"topPlantChance\": ").Append(TopPlantChance.ToString("R", inv)).Append(",\n");
+            }
+
             sb.Append("  \"band\": [").Append(BandMin).Append(", ").Append(BandMax).Append("],\n");
             sb.Append("  \"ground\": ").Append(Water ? "\"water\"" : Level ? "\"level\"" : "\"near\"").Append(",\n");
             sb.Append("  \"sink\": [").Append(SinkMin).Append(", ").Append(SinkMax).Append("],\n");

@@ -57,12 +57,13 @@ MonoBehaviour:
     Probability: 0.075
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: -255
+    MinHeightAboveWater: -20
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0
     DensityNoise: 0
     DensityInfluence: 0
+    DensityMin: 0
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
@@ -74,12 +75,13 @@ MonoBehaviour:
     Probability: 0.075
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: -255
+    MinHeightAboveWater: -20
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0
     DensityNoise: 0
     DensityInfluence: 0
+    DensityMin: 0
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
@@ -91,12 +93,13 @@ MonoBehaviour:
     Probability: 0.0625
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: -255
+    MinHeightAboveWater: -20
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0
     DensityNoise: 0
     DensityInfluence: 0
+    DensityMin: 0
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
@@ -108,12 +111,13 @@ MonoBehaviour:
     Probability: 0.0375
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
-    MinHeightAboveWater: -255
+    MinHeightAboveWater: -20
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0
     DensityNoise: 0
     DensityInfluence: 0
+    DensityMin: 0
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}

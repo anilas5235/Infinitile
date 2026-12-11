@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: DeepLukewarmOcean
   m_EditorClassIdentifier: Assembly-CSharp::Engine.Scripts.VoxelConfig.Data.Generation.Biome
   TopBlock: {fileID: 11400000, guid: b5df436b2cc46cf419e666fccd2d96b3, type: 2}
-  UnderwaterTopBlock: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
+  UnderwaterTopBlock: {fileID: 11400000, guid: b5df436b2cc46cf419e666fccd2d96b3, type: 2}
   UnderBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   StoneBlock: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
   SnowTopBlock: {fileID: 0}
@@ -49,91 +49,6 @@ MonoBehaviour:
     WeirdnessRange: {x: -1, y: 1}
     DepthRange: {x: 0, y: 0}
   FloraRules:
-  - SpeciesVoxel: {fileID: 11400000, guid: a57c1e37717f4751abafeeaf1e5356dd, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
-    TemplateSet: {fileID: 0}
-    TemplateSwaps: []
-    Probability: 0.04
-    RequiresSurfaceFromSameBiome: 0
-    RequiresBeachGround: 0
-    MinHeightAboveWater: -255
-    RequiresWaterGround: 1
-    StopsAtTreeLine: 0
-    RequiresSoil: 0
-    DensityNoise: 1
-    DensityInfluence: 1
-    MinStackHeight: 3
-    MaxStackHeight: 20
-    StackTopVoxel: {fileID: 11400000, guid: cb54e4a5cc754f3d88d81a50c957506c, type: 2}
-  - SpeciesVoxel: {fileID: 11400000, guid: 077d42e5f9ea4b779fd908ad9e9dea11, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
-    TemplateSet: {fileID: 0}
-    TemplateSwaps: []
-    Probability: 0.04
-    RequiresSurfaceFromSameBiome: 0
-    RequiresBeachGround: 0
-    MinHeightAboveWater: -255
-    RequiresWaterGround: 1
-    StopsAtTreeLine: 0
-    RequiresSoil: 0
-    DensityNoise: 0
-    DensityInfluence: 0
-    MinStackHeight: 1
-    MaxStackHeight: 1
-    StackTopVoxel: {fileID: 0}
-  - SpeciesVoxel: {fileID: 11400000, guid: 4df77e7ded614241ac8e6ec5a1edcdb1, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
-    TemplateSet: {fileID: 0}
-    TemplateSwaps: []
-    Probability: 0.05
-    RequiresSurfaceFromSameBiome: 0
-    RequiresBeachGround: 0
-    MinHeightAboveWater: -255
-    RequiresWaterGround: 1
-    StopsAtTreeLine: 0
-    RequiresSoil: 0
-    DensityNoise: 0
-    DensityInfluence: 0
-    MinStackHeight: 1
-    MaxStackHeight: 1
-    StackTopVoxel: {fileID: 0}
-  - SpeciesVoxel: {fileID: 11400000, guid: 0c63bcf41b32462ba945657d3c4a342c, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
-    TemplateSet: {fileID: 0}
-    TemplateSwaps: []
-    Probability: 0.05
-    RequiresSurfaceFromSameBiome: 0
-    RequiresBeachGround: 0
-    MinHeightAboveWater: -255
-    RequiresWaterGround: 1
-    StopsAtTreeLine: 0
-    RequiresSoil: 0
-    DensityNoise: 0
-    DensityInfluence: 0
-    MinStackHeight: 1
-    MaxStackHeight: 1
-    StackTopVoxel: {fileID: 0}
-  - SpeciesVoxel: {fileID: 11400000, guid: d78daaae4bf14584af43f0b373527e9f, type: 2}
-    SpeciesStructure: {fileID: 0}
-    SpeciesTree: {fileID: 0}
-    TemplateSet: {fileID: 0}
-    TemplateSwaps: []
-    Probability: 0.06
-    RequiresSurfaceFromSameBiome: 0
-    RequiresBeachGround: 0
-    MinHeightAboveWater: -255
-    RequiresWaterGround: 1
-    StopsAtTreeLine: 0
-    RequiresSoil: 0
-    DensityNoise: 0
-    DensityInfluence: 0
-    MinStackHeight: 1
-    MaxStackHeight: 1
-    StackTopVoxel: {fileID: 0}
   - SpeciesVoxel: {fileID: 11400000, guid: 3f4af973f69c427aaaef09cae7f03649, type: 2}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 0}
