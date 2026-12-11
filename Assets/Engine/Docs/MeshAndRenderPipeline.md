@@ -26,7 +26,7 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16),
    caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`. Seen from inside a liquid, the
-   surface is Snell's window with a mirror around it, and the fog pass shifts the hue, adds a vignette and a wobble;
+   surface is Snell's window with a mirror around it, and the fog pass shifts the hue (red loss eased in 1.21), adds a vignette and a wobble;
    seen from above, the surface hides what the fog would, and water tops carry anti-tiling and shading waves (1.19).
    The player targets voxels with a voxel ray against each voxel's drawn box, plants and corals included, and the hit
    box gets a thin outline (1.20).
@@ -1656,3 +1656,20 @@ could not be broken, placed against or picked. Version 1.20 (DEC-690…694, 2026
   on a block, stacked layers, a block beside a layer), `VoxelRaycastTests` (faces, a layer's height, plants and
   liquids, the start inside a box, the reach, shifted plants), `VoxelVariantTests` (target boxes of the shipped
   voxels, snow layers collide), `HudTests` (placing through the new ray).
+
+# Version 1.21 (Less Red Loss Under Water)
+
+## Description
+
+On the shallow Coral Reef shelf (9–11 deep) pink coral read dark purple and yellow coral dark olive: the colour shift
+of 1.19 took almost all red out over the path from the surface to the coral and on to the eye (at 0.15 per block, red
+kept about 5 % of blue for a diver 9 blocks off). An A/B on the reef compared redrawn coral tiles (warmer, lighter,
+pastel) with two water-side levers, less red loss and more light (water sky fall rate 3 → 5). Only less red loss
+brought the hue back; lighter tiles turned pink greyish. The owner picked it (DEC-643, 2026-12-11).
+
+- **Water absorption** (`Water.asset`, `VoxelPostProcessData.absorption`): (0.15, 0.04, 0.015) → (0.08, 0.03, 0.015).
+  Red still goes first, then green; at the reef's depth pink reads magenta-pink and yellow a yellow olive, and every
+  ocean has a little less blue cast up close. The coral tiles stay as they are.
+- **Cost.** Only shader constants change (same pass, same instructions); no timing run.
+- **Tests.** `WaterRenderingTests.WaterAsset_LosesRedFirstUnderWater` checks the new red and green values;
+  `UnderwaterCostReport` sets the same constants.

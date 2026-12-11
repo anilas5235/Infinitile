@@ -103,8 +103,10 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(absorption.y, absorption.z, "green before blue");
             Assert.Greater(absorption.z, 0f);
             Assert.AreEqual(0.011f, water.postProcess.fogDensity, 1e-6f, "DEC-665: the shipped sight under water");
-            // DEC-665: red goes fast, so the floor 8 deep no longer looks like land
-            Assert.AreEqual(0.15f, absorption.x, 1e-6f);
+            // DEC-643: red goes slower than first picked (DEC-665), so pink and yellow coral keep their hue on a
+            // reef 9 to 11 deep
+            Assert.AreEqual(0.08f, absorption.x, 1e-6f);
+            Assert.AreEqual(0.03f, absorption.y, 1e-6f);
         }
 
         [Test]
