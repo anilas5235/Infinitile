@@ -1683,5 +1683,8 @@ also close DEC-643).
 - **Model** (a block 6 blocks away, R / G / B, voxel light included): 1 deep about 0.83 / 0.92 / 0.97, 10 deep about
   0.40 / 0.51 / 0.57 and 40 deep about 0.04 / 0.07 / 0.10. Under 1.19 the same block read 0.20 / 0.57 / 0.99,
   0.03 / 0.25 / 0.53 and 0.00 / 0.02 / 0.08.
+- **Cost** (DEC-699, `UnderwaterCostReport`, look vs plain, one focused Editor): per 1920 × 1080 view +0.014 ms
+  above the sea, +0.028 ms 2 deep along the floor, −0.073 ms 2 deep looking up, −0.003 ms 20 deep: within noise, as for
+  1.19 (DEC-666).
 - **Tests.** `WaterRenderingTests`: `LossPerChannel_FollowsTheLiquidsColour` (ocean and swamp, cap, off), and
   `WaterAsset_LosesRedFirstUnderWater` (red before green before blue, the picked values, no flat tint).
