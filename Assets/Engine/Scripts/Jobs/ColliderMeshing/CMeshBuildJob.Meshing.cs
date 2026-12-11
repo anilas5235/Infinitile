@@ -9,6 +9,39 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
     ///     to reduce vertex/index count. Produces collider quads.
     /// </summary>
     internal partial struct CMeshBuildJob{
+        /// <summary>
+        ///     Moves a face to the part of its cell it covers: a top face down to its height, a side face's lower edge up
+        ///     to <see cref="CMask.Low" /> and its upper edge down to <see cref="CMask.High" />. Faces of full blocks stay.
+        /// </summary>
+        private static void FitToHeight(ref VQuad quad, CMask mask, AxisInfo axInfo){
+            const float texel = 1f / FullHeight;
+            if (axInfo.MainAxis == 1){
+                if (mask.Normal < 0 || mask.High == FullHeight) return;
+                float drop = (FullHeight - mask.High) * texel;
+                quad.V1.y -= drop;
+                quad.V2.y -= drop;
+                quad.V3.y -= drop;
+                quad.V4.y -= drop;
+                return;
+            }
+
+            if (mask.Whole) return;
+            float raise = mask.Low * texel, lower = (FullHeight - mask.High) * texel;
+            if (axInfo.UAxis == 1){
+                // V1, V3 on the lower edge, V2, V4 one block up
+                quad.V1.y += raise;
+                quad.V3.y += raise;
+                quad.V2.y -= lower;
+                quad.V4.y -= lower;
+            }
+            else{
+                quad.V1.y += raise;
+                quad.V2.y += raise;
+                quad.V3.y -= lower;
+                quad.V4.y -= lower;
+            }
+        }
+
         private void MeshCollision(ref PartitionJobData jobData){
             ColliderSliceMeshBuild(ref jobData);
         }
@@ -23,6 +56,7 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
                 int mainAxisLimit = PartitionSize[mainAxis];
 
                 AxisInfo axisInfo = new(){
+                    MainAxis = mainAxis,
                     UAxis = uAxis,
                     VAxis = vAxis,
                     ULimit = PartitionSize[uAxis],
@@ -82,10 +116,16 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
                     pos[axInfo.UAxis] = u;
                     pos[axInfo.VAxis] = v;
 
-                    int quadWidth = FindColQuadWidth(colliderMask, maskIndex, current, u, axInfo.ULimit);
-                    int quadHeight = FindColQuadHeight(colliderMask, maskIndex, current, axInfo.ULimit,
-                        axInfo.VLimit,
-                        quadWidth, v);
+                    // A side face that covers only part of its cell does not merge upward: the next cell's part
+                    // would leave a gap
+                    bool partialSide = axInfo.MainAxis != 1 && !current.Whole;
+                    int quadWidth = partialSide && axInfo.UAxis == 1
+                        ? 1
+                        : FindColQuadWidth(colliderMask, maskIndex, current, u, axInfo.ULimit);
+                    int quadHeight = partialSide && axInfo.VAxis == 1
+                        ? 1
+                        : FindColQuadHeight(colliderMask, maskIndex, current, axInfo.ULimit, axInfo.VLimit,
+                            quadWidth, v);
 
                     uDelta[axInfo.UAxis] = quadWidth;
                     vDelta[axInfo.VAxis] = quadHeight;
@@ -96,6 +136,7 @@ namespace Engine.Scripts.Jobs.ColliderMeshing{
                         V3 = pos + vDelta,
                         V4 = pos + uDelta + vDelta
                     };
+                    FitToHeight(ref quadVerts, current, axInfo);
 
                     CreateColliderQuad(
                         ref jobData,

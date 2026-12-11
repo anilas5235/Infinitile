@@ -35,6 +35,6 @@ MonoBehaviour:
   left: {fileID: 0}
   side: {fileID: 0}
   all: {fileID: 2800000, guid: aedc5ee6348f429993d9d6dc63d7590a, type: 3}
-  collision: 0
+  collision: 1
   layers: 7
   layersFull: {fileID: 11400000, guid: 718e517cfa2f0b945a8f3566abd28090, type: 2}
