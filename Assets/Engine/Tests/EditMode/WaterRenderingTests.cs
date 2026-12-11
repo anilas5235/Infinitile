@@ -104,7 +104,9 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(k.x, k.y, "red before green");
             Assert.Greater(k.y, k.z, "green before blue");
             Assert.Greater(k.z, 0f, "the deeps go dark in blue too");
-            Assert.AreEqual(0.011f, water.postProcess.fogDensity, 1e-6f, "DEC-665: the shipped sight under water");
+            Assert.AreEqual(0.008f, water.postProcess.fogDensity, 1e-6f, "DEC-695: the shipped sight under water");
+            Assert.AreEqual(0.005f, water.postProcess.lightLossBase, 1e-6f, "DEC-695: picked live");
+            Assert.AreEqual(0.0065f, water.postProcess.lightLossStrength, 1e-6f, "DEC-695: picked live");
         }
 
         [Test]

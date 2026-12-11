@@ -127,11 +127,11 @@ namespace Engine.Tests.PlayMode{
         private static void SetWaterFog(){
             UnderwaterFogFeature.Enabled = true;
             UnderwaterFogFeature.FogColor = new Color(0.03f, 0.27f, 0.78f, 1f);
-            UnderwaterFogFeature.FogDensity = 0.011f;
+            UnderwaterFogFeature.FogDensity = 0.008f;
             UnderwaterFogFeature.DepthDarkening = 0.03f;
             UnderwaterFogFeature.SceneTint = 0f;
             UnderwaterFogFeature.SelfIllumination = 0f;
-            UnderwaterFogFeature.LightLoss = new Vector2(0.008f, 0.0128f);
+            UnderwaterFogFeature.LightLoss = new Vector2(0.005f, 0.0065f);
             UnderwaterFogFeature.SurfaceHeight = SeaSurface;
         }
 
