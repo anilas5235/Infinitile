@@ -544,6 +544,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         ///     fully), so near blocks look blue under water as well, not only the far ones.
         /// </summary>
         [Range(0f, 1f)] public float sceneTint;
+
+        /// <summary>
+        ///     Light lost per block of path through the liquid, per channel (r, g, b), from the surface down to what is
+        ///     seen and on to the eye: only the hue shifts with it (red goes first in water), the brightness stays the
+        ///     light's. Zero = no shift.
+        /// </summary>
+        public Vector3 absorption;
     }
 
     /// <summary>
