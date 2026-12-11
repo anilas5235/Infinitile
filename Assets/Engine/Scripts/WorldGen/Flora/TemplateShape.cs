@@ -252,7 +252,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                 TemplateNoiseCell n = t.Noise[i];
                 if (n.Kind == TemplateNoiseCell.Top){
                     if (set.TopPlantChance <= 0f || set.TopPlantCount <= 0) continue;
-                    float roll = Hash.Hash01(wx + n.Offset.x, n.Offset.y, wz + n.Offset.z, seed, HashSalts.TemplateTopPick);
+                    int2 at = Orient(n.Offset.xz, pick.Orientation);
+                    float roll = Hash.Hash01(wx + at.x, n.Offset.y, wz + at.y, seed, HashSalts.TemplateTopPick);
                     int k = math.min((int)(roll * set.TopPlantCount), set.TopPlantCount - 1);
                     Emit(wx, wz, seed, n.Offset, set.TopPlants[k], set.TopPlantClass, set.TopPlantChance, HashSalts.TemplateTopPlant, true, pick, set, d, t,
                         ref voxels);

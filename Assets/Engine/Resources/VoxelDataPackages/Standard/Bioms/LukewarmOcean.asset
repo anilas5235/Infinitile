@@ -126,6 +126,78 @@ MonoBehaviour:
     SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
+    Probability: 0.018
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -30
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 3
+    DensityInfluence: 1
+    DensityMin: 0.5
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
+  - SpeciesVoxel: {fileID: 11400000, guid: 4df77e7ded614241ac8e6ec5a1edcdb1, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 0}
+    TemplateSwaps: []
+    Probability: 0.018
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -30
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 3
+    DensityInfluence: 1
+    DensityMin: 0.5
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
+  - SpeciesVoxel: {fileID: 11400000, guid: 0c63bcf41b32462ba945657d3c4a342c, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 0}
+    TemplateSwaps: []
+    Probability: 0.015
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -30
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 3
+    DensityInfluence: 1
+    DensityMin: 0.5
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
+  - SpeciesVoxel: {fileID: 11400000, guid: d78daaae4bf14584af43f0b373527e9f, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 0}
+    TemplateSwaps: []
+    Probability: 0.009
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -30
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 3
+    DensityInfluence: 1
+    DensityMin: 0.5
+    MinStackHeight: 1
+    MaxStackHeight: 1
+    StackTopVoxel: {fileID: 0}
+  - SpeciesVoxel: {fileID: 11400000, guid: 077d42e5f9ea4b779fd908ad9e9dea11, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 0}
+    TemplateSwaps: []
     Probability: 0.006
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0

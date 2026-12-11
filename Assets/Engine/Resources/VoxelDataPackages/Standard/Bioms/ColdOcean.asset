@@ -54,7 +54,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
-    Probability: 0.3
+    Probability: 0.15
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: -30
@@ -64,6 +64,24 @@ MonoBehaviour:
     DensityNoise: 0
     DensityInfluence: 1
     DensityMin: 1
+    MinStackHeight: 3
+    MaxStackHeight: 26
+    StackTopVoxel: {fileID: 11400000, guid: cb54e4a5cc754f3d88d81a50c957506c, type: 2}
+  - SpeciesVoxel: {fileID: 11400000, guid: a57c1e37717f4751abafeeaf1e5356dd, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    TemplateSet: {fileID: 0}
+    TemplateSwaps: []
+    Probability: 0.04
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -30
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    DensityNoise: 0
+    DensityInfluence: 1
+    DensityMin: 0.5
     MinStackHeight: 3
     MaxStackHeight: 26
     StackTopVoxel: {fileID: 11400000, guid: cb54e4a5cc754f3d88d81a50c957506c, type: 2}
