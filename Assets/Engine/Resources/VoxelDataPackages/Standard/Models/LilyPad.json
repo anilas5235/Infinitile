@@ -1,0 +1,13 @@
+{
+  "comment": "A lily pad (V6b S4): one plane lying on the water below it. It stands in the air block above the water; a liquid top is lowered by 0.1 block (1.6 texels, LIQUID_SURFACE_DROP), so the pad lies 1 texel below the block's floor, 0.6 texel over the surface. Seen from above and from under the water; turned per column.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [0, -1, 0], "to": [16, -1, 16],
+      "faces": {
+        "up": {},
+        "down": {}
+      }
+    }
+  ]
+}

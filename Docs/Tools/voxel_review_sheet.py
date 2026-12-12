@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -916,7 +916,322 @@ def ocean_floor(sets):
     return s
 
 
-if BATCH == 'ocean':
+# --- Sections for the V6v volcano batch (voxel session, 2026-12-11; DEC-540) ---------------------------------------
+# Ash (cone ground), Sulfur (fumaroles, geothermal fields), Black sand (young island beaches), Sulfide (vent chimneys
+# with copper and gold ore) and Travertine (spring rims, terraces). V6v does not exist yet, so the scenes are mock
+# cross-sections. V6VPICK maps each voxel to its tile; --pick ash=<tile>,... swaps them for candidates.
+V6VPICK = {'ash': 'ash', 'sulfur': 'sulfur', 'black_sand': 'black_sand', 'sulfide': 'sulfide', 'travertine': 'travertine'}
+V6VPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in V6VPICK))
+V6V_RISKS = {'ash': ['diorite', 'snow', 'tuff', 'andesite', 'greysand', 'calcite', 'limestone', 'coral_dead', 'till',
+                     'trunk_acacia_side'],
+             'sulfur': ['sponge', 'terracotta_yellow', 'raw_gold', 'stone_gold', 'crystal_citrine', 'coral_yellow', 'sand'],
+             'black_sand': ['basalt', 'deepslate', 'deepslate_coal', 'bog_oak_side', 'mud', 'obsidian', 'gravel'],
+             'sulfide': ['deepslate', 'deepslate_iron', 'deepslate_tin', 'mud', 'peat', 'basalt', 'deepslate_gold'],
+             'travertine': ['sand', 'sandstone_top', 'limestone', 'calcite', 'chalk', 'kaolin', 'terracotta_white', 'loess',
+                            'trunk_white_side']}
+V6V_HOSTS = {'ash': ['basalt', 'tuff', 'stone', 'dirt', 'snow', 'gravel'],
+             'sulfur': ['basalt', 'tuff', 'stone', 'calcite', 'deepslate'],
+             'black_sand': ['sand', 'basalt', 'gravel', 'stone', 'greysand'],
+             'sulfide': ['basalt', 'deepslate', 'stone', 'tuff'],
+             'travertine': ['stone', 'dirt', 'sand', 'limestone', 'calcite', 'tuff']}
+WHITES = ['calcite', 'gypsum', 'terracotta_white', 'marble', 'diorite', 'chalk', 'kaolin', 'snow', 'limestone']
+
+
+def named(images, names, gap=4):
+    """Images side by side with a name under each (so a swatch row needs no list in the label column)."""
+    w = sum(i.width for i in images) + gap * (len(images) - 1); h = max(i.height for i in images)
+    out = Image.new('RGBA', (w, h + 30), BG + (255,)); d = ImageDraw.Draw(out); x = 0
+    for im, n in zip(images, names):
+        k = max(4, im.width // 6)  # characters per line; a long name wraps to a second line
+        d.text((x + 1, h + 2), n[:k] + ('\n' + n[k:2 * k] if len(n) > k else ''), fill=DIM, font=SMALL)
+        out.paste(im, (x, 0)); x += im.width + gap
+    return out
+
+
+def v6v_candidates(opts):
+    rows = []
+    for key, os_ in opts:
+        risks = V6V_RISKS[key]
+        rows.append((key, [named([at(o, 128) for o in os_], [o.split('_')[-1] for o in os_], 10),
+                           named([at(r, 64) for r in risks], risks)], 'each option at 1x |\nright: mixed up with?'))
+        rows.append(('', [named([tiled(o, 3, 128) for o in os_], [o.split('_')[-1] + ' 3x3 at 1x' for o in os_], 10)],
+                     'repeats?'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6v voxel candidates: each option at 1x with the blocks it may be mixed up with (64 px), then each '
+              'option as a 3x3 at 1x (repeats?)', width)
+    for r in rows: s.row(*r)
+    s.save('v6v_1_candidates.png')
+
+
+def v6v_neighbours(options):
+    """Every option as a 2-block layer in each host block: 32 px day | 16 px day | 16 px cave light x0.45; ash and
+    travertine also inside every white."""
+    rows = []
+    for key, new in options:
+        hosts = V6V_HOSTS[key]
+        rows.append((new, [named([wall(band(h, new, 4, 5), 32) for h in hosts], hosts),
+                           _hcat([wall(band(h, new, 4, 5), 16) for h in hosts], 4),
+                           _hcat([wall(band(h, new, 4, 5), 16, .45) for h in hosts], 4)], _lines(hosts)))
+        if key in ('ash', 'travertine'):
+            rows.append((new + ' in whites', [named([wall(band(h, new, 4, 5), 32) for h in WHITES], WHITES),
+                                              _hcat([wall(band(h, new, 4, 5), 16) for h in WHITES], 4)], _lines(WHITES)))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6v voxels as a 2-block layer inside their host blocks: 32 px day | 16 px day | 16 px cave light x0.45',
+              width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def _v6v_cone(p, w=34, h=16):
+    """A volcano flank face on: basalt and tuff cone, ash ground on the upper cone, sulfur at the crater rim, a basalt
+    flow, the forest soil at the foot."""
+    g = [[None] * w for _ in range(h)]
+    top = [max(2, min(h - 2, round(2 + abs(x - 9) * .75))) for x in range(w)]
+    for x in range(w):
+        for y in range(top[x], h):
+            d = y - top[x]
+            g[y][x] = 'tuff' if d > 2 and random.Random(x * 101 + y).random() < .18 else 'basalt'
+        if x < 18: g[top[x]][x] = p['ash']; g[min(h - 1, top[x] + 1)][x] = p['ash'] if x < 14 else 'basalt'
+        elif x < 25: g[top[x]][x] = p['ash'] if x < 21 else 'basalt'
+        else: g[top[x]][x] = GRASS; g[min(h - 1, top[x] + 1)][x] = 'dirt'
+    for x in range(7, 12):  # the crater: a dip with sulfur on its walls
+        g[top[x]][x] = None
+        if x in (7, 11): g[top[x] + 1][x] = p['sulfur']
+    g[top[8] + 1][8] = p['sulfur']; g[top[6]][6] = p['sulfur']; g[top[12]][12] = p['sulfur']
+    return g
+
+
+def _v6v_beach(p, w=34, h=12):
+    """A young island shore face on: basalt flow into the sea, black sand beach and shallow floor, then normal sand."""
+    g = [[None] * w for _ in range(h)]; sea = 5
+    for x in range(w):
+        t = 3 + x // 3 if x < 18 else 9
+        t = min(h - 2, t)
+        for y in range(t, h): g[y][x] = 'basalt' if y > t + 1 or x < 6 else p['black_sand']
+        if x >= 26: g[t][x] = 'sand'; g[t + 1][x] = 'sand'
+        for y in range(sea, t): g[y][x] = 'water'
+    return g
+
+
+def _v6v_vent(p, w=30, h=16, ores=False):
+    """A deep-sea vent field face on: basalt floor, sulfide crusts, three chimneys of sulfide; with `ores` the
+    deep-slate copper and gold ores in them (their grey host square shows on the sulfide)."""
+    g = [['water'] * w for _ in range(h)]
+    for x in range(w):
+        for y in range(13, h): g[y][x] = 'basalt'
+        if 4 <= x <= 25 and x % 3: g[13][x] = p['sulfide']
+    ore_at = {(6, 8): 'deepslate_copper', (15, 5): 'deepslate_gold', (16, 10): 'deepslate_copper', (23, 9): 'deepslate_copper'}
+    for cx, ht, r in ((6, 7, 1), (15, 10, 2), (23, 5, 1)):
+        for y in range(13 - ht, 13):
+            for x in range(cx - (r - 1 if y < 13 - ht + 2 else r) + 1, cx + r):
+                g[y][x] = ore_at.get((x, y), p['sulfide']) if ores else p['sulfide']
+    return g
+
+
+def _v6v_terraces(p, w=32, h=14):
+    """Travertine terraces down a slope face on: stepped travertine body with rims and shallow pools, a hot-spring
+    pool at the top with a sulfur crust, grass and stone round them."""
+    g = [[None] * w for _ in range(h)]
+    for x in range(w):
+        t = 2 + (x // 5) * 2
+        t = min(h - 3, t)
+        for y in range(t, h): g[y][x] = 'stone' if y > t + 3 else (p['travertine'] if x < 26 else 'dirt')
+        g[t][x] = GRASS if x >= 26 else p['travertine']
+        if x < 26:
+            if x % 5 == 4: g[t - 1][x] = p['travertine']  # the rim
+            elif x % 5 > 0: g[t][x] = 'water'; g[t + 1][x] = p['travertine']
+    g[2][1] = p['sulfur']
+    return g
+
+
+def v6v_scenes(sets):
+    rows = []
+    for tag, p in sets:
+        for name, g, bg, note in (('cone', _v6v_cone(p), SKY, 'ash upper cone,\nsulfur at the crater'),
+                                  ('beach', _v6v_beach(p), SKY, 'basalt flow, black\nsand, then sand'),
+                                  ('vent', _v6v_vent(p), SEA, 'sulfide chimneys,\nno ore in them'),
+                                  ('vent + ores', _v6v_vent(p, ores=True), SEA, 'deep-slate Cu/Au ore\nin the chimneys'),
+                                  ('terraces', _v6v_terraces(p), SKY, 'travertine terraces,\npools, sulfur at\nthe spring')):
+            rows.append((f'{tag} {name}', [scene(g, 24, bg), scene(g, 12, bg), scene(g, 12, bg, .45)],
+                         note + '\n24 | 12 | 12 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6v mock scenes (V6v does not exist yet): 24 px ~40 blocks | 12 px ~80 | 12 px cave light x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def v6v_family(p):
+    fams = [('pale greys and whites', [p['ash'], 'diorite', 'andesite', 'tuff', 'stone', 'gravel', 'limestone'] + WHITES[:-1]),
+            ('darks', [p['black_sand'], p['sulfide'], 'basalt', 'deepslate', 'deepslate_coal', 'obsidian', 'bog_oak_side',
+                       'mud', 'peat', 'gravel']),
+            ('creams', [p['travertine'], 'sand', 'sandstone_top', 'sandstone', 'loess', 'limestone', 'calcite', 'chalk',
+                        'kaolin', 'terracotta_white']),
+            ('yellows', [p['sulfur'], 'terracotta_yellow', 'raw_gold', 'crystal_citrine', 'coral_yellow', 'sand'])]
+    rows = []
+    for name, names in fams:
+        rows.append((name, [named([at(n, 40) for n in names], names, 12), named([at(n, 20) for n in names], [''] * len(names), 6),
+                            named([at(n, 20, .45) for n in names], [''] * len(names), 6)], ''))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6v voxels in their colour families (new block first): 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+# --- Sections for the V6b S4 batch (voxel session, 2026-12-12) -----------------------------------------------------
+# Cherry Grove (DEC-722): cherry leaves (cut-out, DEC-118), the cherry log (side + top, facing Axis) and pink petals (a
+# flat ground cover); banks (DEC-713): the lily pad (a flat pad on the water surface). The pads and petals turn by a
+# quarter turn per column in game (random_rotation), so their top views turn each cell. S4PICK maps each voxel to its
+# tile; --pick leaves_cherry=<tile>,... swaps them for candidates. --options reads the <voxel>_<code>.png candidates
+# (the log as trunk_cherry_side_<code> + trunk_cherry_top_<code>, or the first top for every side).
+S4PICK = {'leaves_cherry': 'leaves_cherry_transparent', 'trunk_cherry_side': 'trunk_cherry_side',
+          'trunk_cherry_top': 'trunk_cherry_top', 'lily_pad': 'lily_pad', 'pink_petals': 'pink_petals',
+          'trunk_pine_side': 'trunk_pine_side', 'trunk_pine_top': 'trunk_pine_top'}
+S4PICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in S4PICK))
+S4_RISKS = {'leaves_cherry': ['leaves_autumn_transparent', 'coral_pink', 'coral_branch_pink', 'kaolin', 'leaves_orange_transparent'],
+            'trunk_cherry_side': ['trunk_side', 'trunk_white_side', 'trunk_spruce_side', 'trunk_jungle_side', 'trunk_acacia_side',
+                                  'bog_oak_side', 'petrified_wood_side'],
+            'trunk_pine_side': ['trunk_side', 'trunk_spruce_side', 'trunk_jungle_side', 'trunk_acacia_side', 'trunk_cherry_side',
+                                'redstone', 'laterite'],
+            'trunk_pine_top': ['trunk_top', 'trunk_spruce_top', 'trunk_jungle_top', 'trunk_acacia_top', 'trunk_cherry_top'],
+            'trunk_cherry_top': ['trunk_top', 'trunk_white_top', 'trunk_spruce_top', 'trunk_jungle_top', 'trunk_acacia_top', 'bog_oak_top'],
+            'lily_pad': ['wall_moss', 'vines', 'leaves_swamp_transparent'],
+            'pink_petals': ['flowers_red', 'coral_fan_pink', 'lichen']}
+_RAMP = (0, 90, 180, 270, 90, 0, 270, 180, 180, 270, 0, 90)  # quarter turns per cell, no visible order
+
+
+def _tinted(name, tint, k=.55):
+    """A tile multiplied toward a colour (the in-game water: the ripple tile under the biome water tint)."""
+    key = f'_{name}_{tint}'
+    if key not in _cache:
+        from PIL import ImageChops
+        im = tile(name).convert('RGB'); col = Image.new('RGB', im.size, tint)
+        _cache[key] = Image.blend(col, ImageChops.multiply(im, col), k).convert('RGBA')
+    return key
+
+
+POND = (52, 112, 170); SWAMP = (70, 96, 64)
+
+
+def s4_ground(key):
+    return {'lily_pad': _tinted('water_ripples', POND), 'pink_petals': 'grass_top'}.get(key)
+
+
+def s4_turned(ground, over, i):
+    deg = _RAMP[i % len(_RAMP)]
+    return f'{ground}+{over}' + (f'@{deg}' if deg else '')
+
+
+def s4_candidates(opts):
+    rows = []
+    for key, os_ in opts:
+        if not os_: continue
+        risks = S4_RISKS.get(key, [])
+        g = s4_ground(key)
+        if g:
+            ims = [scene([[f'{g}+{o}']], 128, SKY) for o in os_]
+            ims += [scene([[s4_turned(g, o, x + 3 * y + 1) for x in range(3)] for y in range(3)], 48, SKY) for o in os_]
+            ims.append(scene([[f'{g}+{r}' if r.endswith(('moss', 'vines', 'lichen', 'red', 'pink')) else r for r in risks]], 64, SKY))
+        else:
+            ims = [scene([[o]], 128, SKY) for o in os_]
+            ims += [scene([[o] * 3 for _ in range(3)], 48, SKY) for o in os_]
+            ims.append(scene([risks], 64, SKY))
+        named = 'every shipped log' if key.startswith('trunk_cherry') else _lines(risks, 1)
+        rows.append((key, ims, '\n'.join(o.split('_')[-1] for o in os_) + '\nright: mixed up with?\n' + named))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b S4 voxel candidates: each option at 1x | 3x3 at 48 px (pads and petals turned per cell, as in game) | '
+              'right: the blocks it may be mixed up with, at 64 px', width)
+    for r in rows: s.row(*r)
+    s.save('s4_1_candidates.png')
+
+
+def s4_logs(sets):
+    """Every log as a standing trunk (3 sides under a top seen from above) and lying (side turned 90 degrees)."""
+    logs = [('oak', 'trunk_side', 'trunk_top'), ('birch', 'trunk_white_side', 'trunk_white_top'),
+            ('spruce', 'trunk_spruce_side', 'trunk_spruce_top'), ('jungle', 'trunk_jungle_side', 'trunk_jungle_top'),
+            ('acacia', 'trunk_acacia_side', 'trunk_acacia_top'), ('bog oak', 'bog_oak_side', 'bog_oak_top')]
+    rows = []
+    for tag, p in sets:
+        line = [(f'CHERRY {tag}', p['trunk_cherry_side'], p['trunk_cherry_top'])]
+        if 'trunk_pine_side' in p: line.append(('pine', p['trunk_pine_side'], p['trunk_pine_top']))
+        line += logs
+        tops = [[t for _, _, t in line]]; sides = [[s for _, s, _ in line] for _ in range(3)]
+        g = tops + [[None] * len(line)] + sides + [[None] * len(line)] + [[f'{s}@90' for _, s, _ in line]]
+        rows.append((tag, [scene(g, 64, BG), scene(g, 32, BG), scene(g, 16, BG), scene(g, 16, BG, .45)],
+                     'top | 3 sides | lying\ncherry, pine, then oak, birch,\nspruce, jungle, acacia, bog oak\n64 | 32 | 16 | 16 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b S4 cherry log next to every log: tops, standing sides, lying side; 64, 32, 16 px, cave light x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def s4_grove(sets):
+    """Cherry Grove face on (cherry trees beside oak, autumn and birch trees) and from above (petals on the grass)."""
+    rows = []
+    for tag, p in sets:
+        g = forest([('trunk_side', 'leaves_transparent', 2, 6), (p['trunk_cherry_side'], p['leaves_cherry'], 8, 6),
+                    (p['trunk_cherry_side'], p['leaves_cherry'], 13, 7), ('trunk_side', 'leaves_autumn_transparent', 18, 6),
+                    ('trunk_white_side', 'leaves_birch_transparent', 24, 6)])
+        top = [[(s4_turned('grass_top', p['pink_petals'], x * 5 + y * 3) if (x * 7 + y * 11) % 5 < 3 else 'grass_top')
+                for x in range(14)] for y in range(8)]
+        for x in range(4, 8):
+            for y in range(2, 5): top[y][x] = p['leaves_cherry']  # a crown seen from above over the petals
+        rows.append((f'{tag} face on', [scene(g, 32, SKY), scene(g, 16, SKY), scene(g, 8, SKY)],
+                     'oak | cherry | cherry |\nautumn (LeavesAutumn) |\nbirch; 32, 16, 8 px'))
+        rows.append((f'{tag} from above', [scene(top, 32, SKY), scene(top, 16, SKY), scene(top, 8, SKY)],
+                     'petals on 3 of 5 grass\nblocks, a cherry crown;\n32, 16, 8 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b S4 Cherry Grove mock-up: cherry trees beside the shipped trees, petals from above', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def s4_pond(sets):
+    """A bank seen from above: grass, then calm water with lily pads (a lake and a swamp tint)."""
+    rows = []
+    for tag, p in sets:
+        for wname, tint in (('lake', POND), ('swamp', SWAMP)):
+            w = _tinted('water_ripples', tint)
+            g = [['grass_top'] * 14 for _ in range(2)] + [[w] * 14 for _ in range(6)]
+            for i, (x, y) in enumerate(((2, 3), (3, 3), (3, 4), (6, 2), (9, 4), (10, 4), (10, 5), (11, 3), (5, 6), (12, 6))):
+                g[y][x] = s4_turned(w, p['lily_pad'], i)
+            rows.append((f'{tag} {wname}', [scene(g, 32, SKY), scene(g, 16, SKY), scene(g, 8, SKY)],
+                         f'bank from above, {wname}\nwater tint; 32, 16, 8 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b S4 lily pads on calm water from above (the pads turn per column, as in game)', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'v6b-s4':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _of = lambda pre: [f for f in _files if f.rsplit('_', 1)[0] == pre]
+        _opts = [(k, _of(k)) for k in ('leaves_cherry', 'trunk_cherry_side', 'trunk_cherry_top', 'lily_pad', 'pink_petals',
+                                       'trunk_pine_side', 'trunk_pine_top')]
+        s4_candidates(_opts)
+        _by = {k: o for k, o in _opts if o}; _n = max(len(o) for o in _by.values()); _sets = []
+        for i in range(_n):  # option i of every voxel together (the recommended first)
+            p = {k: (o[i] if i < len(o) else o[0]) for k, o in _by.items()}
+            _sets.append((f'set {i + 1}', p))
+        s4_logs(_sets).save('s4_2_logs_all.png'); s4_grove(_sets).save('s4_3_grove_all.png'); s4_pond(_sets).save('s4_4_pond_all.png')
+    else:
+        s4_logs([('pick', S4PICK)]).save('s4_2_logs.png'); s4_grove([('pick', S4PICK)]).save('s4_3_grove.png')
+        s4_pond([('pick', S4PICK)]).save('s4_4_pond.png')
+elif BATCH == 'v6v':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _opts = [(k, [f for f in _files if f.rsplit('_', 1)[0] == k]) for k in V6VPICK]
+        v6v_candidates(_opts)
+        v6v_neighbours([(k, o) for k, os_ in _opts for o in os_]).save('v6v_2_neighbours_all.png')
+        _n = max(len(o) for _, o in _opts); _sets = []
+        for i in range(_n):  # option i of every voxel together (the recommended first)
+            _sets.append((f'set {i + 1}', {k: (o[i] if i < len(o) else o[0]) for k, o in _opts}))
+        v6v_scenes(_sets).save('v6v_3_scenes_all.png')
+        for t, p in _sets: v6v_family(p).save(f"v6v_4_family_{t.replace(' ', '')}.png")
+    else:
+        v6v_neighbours(list(V6VPICK.items())).save('v6v_2_neighbours.png')
+        v6v_scenes([('pick', V6VPICK)]).save('v6v_3_scenes.png'); v6v_family(V6VPICK).save('v6v_4_family.png')
+elif BATCH == 'ocean':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _codes = lambda pre: sorted({f.split('_')[-1] for f in _files if f.startswith(pre)})

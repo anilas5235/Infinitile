@@ -1119,7 +1119,9 @@ tiles['raw_gold'] = ore_heap((168, 120, 16), (255, 196, 0), (255, 222, 110), (23
 LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06),
           # autumn leaves (V6b, DEC-517; owner picks AR1, AB1, AL1): red-orange broadleaf, golden birch, golden larch;
           # the red-orange redrawn darker and calmer as AR3 (owner, 2026-12-08: AR1 "a bit too vibrant")
-          'autumn': (12, 1.00, .92),'birch_gold': (50, 1.15, 1.32), 'larch': (36, 1.10, 1.12)}
+          'autumn': (12, 1.00, .92),'birch_gold': (50, 1.15, 1.32), 'larch': (36, 1.10, 1.12),
+          # cherry blossom (V6b S4, DEC-722; owner pick CL1): pale pink, far from LeavesAutumn and the coral pinks
+          'cherry': (335, .44, 1.44)}
 for n, (h, s, v) in LEAVES.items():
     tiles[f'leaves_{n}'] = recolour(load('leaves'), GREEN, h, s, v)
     tiles[f'leaves_{n}_transparent'] = recolour(load('leaves_transparent'), GREEN, h, s, v)
@@ -1350,6 +1352,133 @@ def glint_ice(h, s, v, streak=.6, glint=1.0):
 tiles['ice'] = glint_ice(*ICE_HSV)
 tiles['packed_ice'] = glint_ice(200, .36, .90)
 tiles['blue_ice'] = glint_ice(204, .55, .90)
+
+
+# --- Volcano voxels (WorldGen v2 V6v, DEC-540; owner picks 2026-12-11) ----------------------------------------------
+# Ash, Sulfur, Black sand, Sulfide and Travertine. Four review rounds (notes v6v-vx-voxels): the sand waves at .25
+# still showed as diagonal streaks, so the fine grounds keep them at .10; sulfur on the stone squares "looks like
+# sponge"; travertine with pores was "too noisy".
+def even_shapes(base, seed, count, rmin, rmax, colours, sides=(4, 4)):
+    """speckle(..., even=True) without LANCZOS's light ring: flat polygons at spread() spots, box-filtered by
+    flat_shapes()."""
+    rnd = random.Random(seed); n = base.width
+    radii = [rnd.uniform(rmin, rmax) for _ in range(count)]
+    shapes = []
+    for i, ((x, y), r) in enumerate(zip(spread(rnd, n, radii), radii)):
+        k = rnd.randint(*sides); a0 = rnd.uniform(0, math.tau)
+        pts = [(x + r * rnd.uniform(.8, 1.05) * math.cos(a0 + j * math.tau / k),
+                y + r * rnd.uniform(.8, 1.05) * math.sin(a0 + j * math.tau / k)) for j in range(k)]
+        shapes.append(([pts], colours[i % len(colours)]))
+    return flat_shapes(base, shapes)
+
+
+# Ash (AS1): fine pale grey ground on the sand tile (waves .10, grains 2.4x), between diorite and the whites, with six
+# small darker lapilli.
+_ash = _scaled(calm_grains('sand', waves=.10, grains=2.4), (190, 187, 183))
+tiles['ash'] = even_shapes(_ash, 301, 6, 3.0, 4.5, [tone(_ash, .74), tone(_ash, .82)], (4, 6))
+# Black sand (BS1): charcoal on the sand tile (grains 4x), a step lighter than basalt and darker than deep slate, with
+# eleven light grey grains (salt and pepper).
+_bsand = _scaled(calm_grains('sand', waves=.10, grains=4.0), (52, 51, 54))
+tiles['black_sand'] = even_shapes(_bsand, 311, 11, 1.5, 2.5, [tone(_bsand, 1.6), tone(_bsand, 1.45)], (4, 5))
+# Sulfur (SU4): the Kenney gravel pebbles in lemon yellow, a granular crust.
+tiles['sulfur'] = spread_tones(recolour(load('gravel_stone'), ALL, 56, sat_abs=.55, val=1.30), .8)
+# Sulfide (SF1): dark olive-neutral stone (off mud's red-brown) with twelve small brass flecks, every fourth copper:
+# the Cu/Au hint of the vent chimneys (no ore voxels in them).
+_sulfide = _scaled(recolour(load('stone'), ALL, 44, sat_abs=.12, val=.30), (47, 45, 39))
+tiles['sulfide'] = even_shapes(_sulfide, 331, 12, 3, 4.8, [(206, 170, 70, 255), (232, 206, 112, 255), (206, 170, 70, 255),
+                                                           (186, 112, 66, 255)], (4, 4))
+# Travertine (TR6): warm cream stone, the stone squares at .60, no pores, in the gap between sand, limestone, the white
+# terracotta and the sandstones.
+tiles['travertine'] = _scaled(spread_tones(recolour(load('stone'), ALL, 36, sat_abs=.16, val=1.38), .60), (222, 206, 186))
+# --- V6b S4 voxels (voxel session 2026-12-12; owner picks CL1, CK4, LP7, PP1) -------------------------------------
+# Cherry leaves are in LEAVES above. Cherry log (CK4): the Kenney trunk in dark plum-brown with 8 lighter lenticel
+# dashes 6 px high; its top the Kenney rings with pale pink heartwood (hue 350, the blossom's pink) in the plum rim.
+_cherry_bark = recolour(load('trunk_side'), ALL, 345, sat_abs=.30, val=.80)
+_rnd = random.Random(73); _lw = [14, 16, 18, 14, 16, 18, 14, 16]
+tiles['trunk_cherry_side'] = flat_shapes(_cherry_bark, [
+    ([[(x - w / 2, y - 3), (x + w / 2, y - 3), (x + w / 2, y + 3), (x - w / 2, y + 3)]], tone(_cherry_bark, 1.25))
+    for (x, y), w in zip(inside(_rnd, 128, [w / 2 for w in _lw], pad=4), _lw)])
+tiles['trunk_cherry_top'] = recolour(recolour(load('trunk_top'), lambda h, s, v: v > .65, 350, sat_abs=.30, val=1.10),
+                                     lambda h, s, v: v <= .65 and 20 <= h <= 40, 345, sat_abs=.30, val=.80)
+
+
+# Lily pad (LP7, owner: "look at mc's version"): a lobed dark-green pad with a slit notch to the centre, seven light
+# ribs (narrow wedges) and a darker rim to the lower right; the model LilyPad lays it flat on the water.
+def lily_pad(cx=64, cy=65, r=58, notch=-1.05, half=.16):
+    rim = lambda a: r * (1 + .045 * math.sin(5 * a + .7) + .03 * math.sin(9 * a + 2.1) - .02 * math.sin(3 * a))
+    a0, a1 = notch + half, notch + math.tau - half
+    outline = [(cx, cy)] + [(cx + rim(a) * math.cos(a), cy + rim(a) * math.sin(a))
+                            for a in (a0 + (a1 - a0) * i / 80 for i in range(81))]
+    sh = [('poly', [(x + 2.5, y + 2.5) for x, y in outline], hsv(112, .70, .38)), ('poly', outline, hsv(108, .64, .52))]
+    for k in range(1, 8):
+        a = a0 + (a1 - a0) * k / 8; w = 3.4 / (r * .8)
+        sh.append(('poly', [(cx + 3 * math.cos(a), cy + 3 * math.sin(a)),
+                            (cx + r * .80 * math.cos(a - w), cy + r * .80 * math.sin(a - w)),
+                            (cx + r * .80 * math.cos(a + w), cy + r * .80 * math.sin(a + w))], hsv(100, .58, .62)))
+    return sprite(sh)
+
+
+tiles['lily_pad'] = lily_pad()
+
+
+# Pink petals (PP1): eight five-petal blossoms in two cherry pinks with a darker centre, close together but inside
+# the tile edges; the model Petals lays them flat on the ground.
+def inside_gap(rnd, n, radii, pad=3, gap=2, tries=400):
+    """inside() with a smaller gap between shapes (a dense ground cover): of `tries` layouts, the one whose closest
+    pair is furthest apart."""
+    best, best_gap = None, -1e9
+    for _ in range(tries):
+        pts = []
+        for r in radii:
+            for _ in range(200):
+                x, y = rnd.uniform(r + pad, n - r - pad), rnd.uniform(r + pad, n - r - pad)
+                if all(math.hypot(x - px, y - py) >= r + pr + gap for (px, py), pr in zip(pts, radii)):
+                    pts.append((x, y)); break
+            else:
+                break
+        if len(pts) < len(radii): continue
+        g = min(math.hypot(x1 - x2, y1 - y2) - r1 - r2 for i, ((x1, y1), r1) in enumerate(zip(pts, radii))
+                for (x2, y2), r2 in zip(pts[i + 1:], radii[i + 1:]))
+        if g > best_gap: best, best_gap = pts, g
+    assert best, 'no layout'
+    return best
+
+
+def blossom(x, y, r, ang, petal, centre, k=5):
+    """A five-petal blossom of radius r: k round petals and a centre dot (sprite() 'ell' shapes)."""
+    sh = [('ell', (x + r * .55 * math.cos(ang + j * math.tau / k), y + r * .55 * math.sin(ang + j * math.tau / k),
+                   r * .45, r * .45), petal) for j in range(k)]
+    return sh + [('ell', (x, y, r * .26, r * .26), centre)]
+
+
+def pink_petals():
+    rnd = random.Random(81); radii = [16, 14, 15, 13, 16, 14, 15, 13]; sh = []
+    for i, ((x, y), r) in enumerate(zip(inside_gap(rnd, 128, radii, pad=3), radii)):
+        sh += blossom(x, y, r, rnd.uniform(0, math.tau), hsv(335, .30, 1.0) if i % 2 else hsv(340, .42, .94), hsv(345, .60, .70))
+    return sprite(sh)
+
+
+tiles['pink_petals'] = pink_petals()
+
+
+# Pine log (PN8, the Pine template set's trunk and branches, DEC-751): Scots-pine bark, the Kenney trunk in a warm
+# orange red-brown with five upright bark plates (12 x 20 px; PN2's 18 x 30 were "a little too much") a touch lighter, each with a Kenney-gravel shadow under its
+# lower right; the top pale straw rings in a red-brown rim (apart from the oak top).
+def bark_plates(seed, count, w, h, cols, pad=6):
+    """count upright bark plates (elongated hexagons about w x h px, each a little skewed), inside the tile edges."""
+    rnd = random.Random(seed); r = [max(w, h) / 2] * count; out = []
+    for i, (x, y) in enumerate(inside(rnd, 128, r, pad=pad)):
+        ww, hh = w * rnd.uniform(.8, 1.1) / 2, h * rnd.uniform(.85, 1.1) / 2; k = rnd.uniform(-3, 3)
+        out.append(([[(x - ww, y - hh * .55 + k), (x, y - hh), (x + ww, y - hh * .55 - k), (x + ww, y + hh * .55 - k),
+                      (x, y + hh), (x - ww, y + hh * .55 + k)]], cols[i % len(cols)]))
+    return out
+
+
+_pine_bark = recolour(load('trunk_side'), ALL, 18, sat_abs=.58, val=1.26)
+tiles['trunk_pine_side'] = flat_shapes(_pine_bark, bark_plates(91, 5, 12, 20, [tone(_pine_bark, 1.10), tone(_pine_bark, 1.05)]),
+                                       shadow=(.72, 2, 2))
+tiles['trunk_pine_top'] = recolour(recolour(load('trunk_top'), lambda h, s, v: v > .65, 45, sat_abs=.28, val=1.22),
+                                   lambda h, s, v: v <= .65 and 20 <= h <= 40, 14, sat_abs=.55, val=.90)
 
 
 

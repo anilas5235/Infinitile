@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "Pine",
+  "templates": [
+    {
+      "file": "Pine_UmbrellaA",
+      "weight": 1.0
+    },
+    {
+      "file": "Pine_t06",
+      "weight": 1.0
+    },
+    {
+      "file": "Pine_t04",
+      "weight": 1.0
+    },
+    {
+      "file": "Pine_f03",
+      "weight": 1.0
+    },
+    {
+      "file": "Pine_FlagA",
+      "weight": 0.35
+    }
+  ],
+  "holeChance": 0.1,
+  "bumpChance": 0.05,
+  "hangChance": 0,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    -1,
+    2
+  ],
+  "ground": "near",
+  "sink": [
+    0,
+    0
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 3
+}

@@ -232,6 +232,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         public bool collision = true;
 
         /// <summary>
+        ///     Height in texels (1/16 block) of the collision box on the floor of a voxel that is not solid (a lily pad: 1);
+        ///     0 = a full block. Solid voxels take theirs from the model's shape. Needs <see cref="collision" />.
+        /// </summary>
+        [Tooltip("Collision box on the block's floor in texels for a voxel that is not solid (a lily pad: 1); 0 = a full block")]
+        [Range(0, 16)]
+        public int collisionHeight;
+
+        /// <summary>
         ///     If true, the player cannot break this voxel. Generation and <c>VoxelWorld.SetVoxel</c> still replace it.
         /// </summary>
         [Tooltip("The player cannot break it; generation and scripts still can")]
@@ -420,7 +428,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
             ///     Height in texels (1/16) of a shape that is one box standing on the block's floor and filling its
             ///     width and depth (a snow layer 2 … 14, a slab 8, a full cube 16); 0 for every other shape. A face of
             ///     such a shape against a neighbour of this kind at least as high is hidden, and a face above it is
-            ///     hidden by its closed bottom.
+            ///     hidden by its closed bottom. For a voxel that is not solid, the height of its collision box
+            ///     (<see cref="Voxel.collisionHeight" />), which only the collider reads.
             /// </summary>
             public byte FloorHeight;
 

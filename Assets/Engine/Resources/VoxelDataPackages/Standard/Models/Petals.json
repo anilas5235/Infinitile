@@ -1,0 +1,12 @@
+{
+  "comment": "A flat ground cover (pink petals, V6b S4): one plane a quarter texel over the ground, seen from above (an inset top: smooth light and AO like the ground under it); turned per column.",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [0, 0.25, 0], "to": [16, 0.25, 16],
+      "faces": {
+        "up": {}
+      }
+    }
+  ]
+}
