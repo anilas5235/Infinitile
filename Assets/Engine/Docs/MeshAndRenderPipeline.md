@@ -1638,6 +1638,9 @@ could not be broken, placed against or picked. Version 1.20 (DEC-690…694, 2026
   height range, and a side face that covers part of its cell does not merge upward (it would bridge the gap to the
   cell above). Full blocks mesh exactly as before. SnowLayer has collision now; a turned slab (floor height 0)
   still collides as a full block.
+  A voxel that is not solid takes its collision box from `Voxel.collisionHeight` (texels, 0 = a full block; DEC-753,
+  2026-12-12): the registry writes it into `VoxelDef.FloorHeight`, which the shader reads only for solid blocks. The
+  lily pad collides on a box 1 texel high, so the player stands on it.
 - **Step offset 0.55** (DEC-692, the player's CharacterController in `SampleScene`). The player walks up a slab and up
   to four snow layers without jumping.
 - **Voxel ray** (DEC-690, `VoxelRaycast`, `VoxelRegistry.TargetOf`). Breaking, placing, picking and the looked-at panel
