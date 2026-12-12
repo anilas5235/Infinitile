@@ -1349,6 +1349,8 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | `Fan` | four blades leaning out 21.4° about x and z | coral fans |
 | `WallFan` | two blades off the back wall at −22.5° and +10.4° about x | coral wall fans |
 | `SeaPickle1` … `SeaPickle4`, `TubeSponge` | 1 to 4 upright boxes, written by `Docs/Tools/box_shapes.py` (sides show the box's rectangle of the tile, the top its top row or the square above it) | sea pickles, tube sponge |
+| `LilyPad` (added in V6b S4, 2026-12-12) | one plane at y −1 texel, up and down faces, `random_rotation`: the voxel stands in the air above the water, whose top is lowered by 1.6 texels (1.11), so the pad lies 0.6 texel over the surface | lily pad |
+| `Petals` (added in V6b S4, 2026-12-12) | one plane at y 0.25 texel, up face only, `random_rotation`; an inset top, so it takes the ground's smooth light and AO | pink petals |
 
 ### Removed
 

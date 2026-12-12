@@ -1119,7 +1119,9 @@ tiles['raw_gold'] = ore_heap((168, 120, 16), (255, 196, 0), (255, 222, 110), (23
 LEAVES = {'jungle': (112, 1.10, .84), 'acacia': (74, .82, .92), 'swamp': (96, .66, .62), 'birch': (92, .80, 1.06),
           # autumn leaves (V6b, DEC-517; owner picks AR1, AB1, AL1): red-orange broadleaf, golden birch, golden larch;
           # the red-orange redrawn darker and calmer as AR3 (owner, 2026-12-08: AR1 "a bit too vibrant")
-          'autumn': (12, 1.00, .92),'birch_gold': (50, 1.15, 1.32), 'larch': (36, 1.10, 1.12)}
+          'autumn': (12, 1.00, .92),'birch_gold': (50, 1.15, 1.32), 'larch': (36, 1.10, 1.12),
+          # cherry blossom (V6b S4, DEC-722; owner pick CL1): pale pink, far from LeavesAutumn and the coral pinks
+          'cherry': (335, .44, 1.44)}
 for n, (h, s, v) in LEAVES.items():
     tiles[f'leaves_{n}'] = recolour(load('leaves'), GREEN, h, s, v)
     tiles[f'leaves_{n}_transparent'] = recolour(load('leaves_transparent'), GREEN, h, s, v)
@@ -1350,6 +1352,97 @@ def glint_ice(h, s, v, streak=.6, glint=1.0):
 tiles['ice'] = glint_ice(*ICE_HSV)
 tiles['packed_ice'] = glint_ice(200, .36, .90)
 tiles['blue_ice'] = glint_ice(204, .55, .90)
+
+
+# --- V6b S4 voxels (voxel session 2026-12-12; owner picks CL1, CK4, LP7, PP1) -------------------------------------
+# Cherry leaves are in LEAVES above. Cherry log (CK4): the Kenney trunk in dark plum-brown with 8 lighter lenticel
+# dashes 6 px high; its top the Kenney rings with pale pink heartwood (hue 350, the blossom's pink) in the plum rim.
+_cherry_bark = recolour(load('trunk_side'), ALL, 345, sat_abs=.30, val=.80)
+_rnd = random.Random(73); _lw = [14, 16, 18, 14, 16, 18, 14, 16]
+tiles['trunk_cherry_side'] = flat_shapes(_cherry_bark, [
+    ([[(x - w / 2, y - 3), (x + w / 2, y - 3), (x + w / 2, y + 3), (x - w / 2, y + 3)]], tone(_cherry_bark, 1.25))
+    for (x, y), w in zip(inside(_rnd, 128, [w / 2 for w in _lw], pad=4), _lw)])
+tiles['trunk_cherry_top'] = recolour(recolour(load('trunk_top'), lambda h, s, v: v > .65, 350, sat_abs=.30, val=1.10),
+                                     lambda h, s, v: v <= .65 and 20 <= h <= 40, 345, sat_abs=.30, val=.80)
+
+
+# Lily pad (LP7, owner: "look at mc's version"): a lobed dark-green pad with a slit notch to the centre, seven light
+# ribs (narrow wedges) and a darker rim to the lower right; the model LilyPad lays it flat on the water.
+def lily_pad(cx=64, cy=65, r=58, notch=-1.05, half=.16):
+    rim = lambda a: r * (1 + .045 * math.sin(5 * a + .7) + .03 * math.sin(9 * a + 2.1) - .02 * math.sin(3 * a))
+    a0, a1 = notch + half, notch + math.tau - half
+    outline = [(cx, cy)] + [(cx + rim(a) * math.cos(a), cy + rim(a) * math.sin(a))
+                            for a in (a0 + (a1 - a0) * i / 80 for i in range(81))]
+    sh = [('poly', [(x + 2.5, y + 2.5) for x, y in outline], hsv(112, .70, .38)), ('poly', outline, hsv(108, .64, .52))]
+    for k in range(1, 8):
+        a = a0 + (a1 - a0) * k / 8; w = 3.4 / (r * .8)
+        sh.append(('poly', [(cx + 3 * math.cos(a), cy + 3 * math.sin(a)),
+                            (cx + r * .80 * math.cos(a - w), cy + r * .80 * math.sin(a - w)),
+                            (cx + r * .80 * math.cos(a + w), cy + r * .80 * math.sin(a + w))], hsv(100, .58, .62)))
+    return sprite(sh)
+
+
+tiles['lily_pad'] = lily_pad()
+
+
+# Pink petals (PP1): eight five-petal blossoms in two cherry pinks with a darker centre, close together but inside
+# the tile edges; the model Petals lays them flat on the ground.
+def inside_gap(rnd, n, radii, pad=3, gap=2, tries=400):
+    """inside() with a smaller gap between shapes (a dense ground cover): of `tries` layouts, the one whose closest
+    pair is furthest apart."""
+    best, best_gap = None, -1e9
+    for _ in range(tries):
+        pts = []
+        for r in radii:
+            for _ in range(200):
+                x, y = rnd.uniform(r + pad, n - r - pad), rnd.uniform(r + pad, n - r - pad)
+                if all(math.hypot(x - px, y - py) >= r + pr + gap for (px, py), pr in zip(pts, radii)):
+                    pts.append((x, y)); break
+            else:
+                break
+        if len(pts) < len(radii): continue
+        g = min(math.hypot(x1 - x2, y1 - y2) - r1 - r2 for i, ((x1, y1), r1) in enumerate(zip(pts, radii))
+                for (x2, y2), r2 in zip(pts[i + 1:], radii[i + 1:]))
+        if g > best_gap: best, best_gap = pts, g
+    assert best, 'no layout'
+    return best
+
+
+def blossom(x, y, r, ang, petal, centre, k=5):
+    """A five-petal blossom of radius r: k round petals and a centre dot (sprite() 'ell' shapes)."""
+    sh = [('ell', (x + r * .55 * math.cos(ang + j * math.tau / k), y + r * .55 * math.sin(ang + j * math.tau / k),
+                   r * .45, r * .45), petal) for j in range(k)]
+    return sh + [('ell', (x, y, r * .26, r * .26), centre)]
+
+
+def pink_petals():
+    rnd = random.Random(81); radii = [16, 14, 15, 13, 16, 14, 15, 13]; sh = []
+    for i, ((x, y), r) in enumerate(zip(inside_gap(rnd, 128, radii, pad=3), radii)):
+        sh += blossom(x, y, r, rnd.uniform(0, math.tau), hsv(335, .30, 1.0) if i % 2 else hsv(340, .42, .94), hsv(345, .60, .70))
+    return sprite(sh)
+
+
+tiles['pink_petals'] = pink_petals()
+
+
+# Pine log (PN2, the Pine template set's trunk and branches, DEC-751): Scots-pine bark, the Kenney trunk in a warm
+# orange red-brown with five large upright bark plates a touch lighter, each with a Kenney-gravel shadow under its
+# lower right; the top pale straw rings in a red-brown rim (apart from the oak top).
+def bark_plates(seed, count, w, h, cols, pad=6):
+    """count upright bark plates (elongated hexagons about w x h px, each a little skewed), inside the tile edges."""
+    rnd = random.Random(seed); r = [max(w, h) / 2] * count; out = []
+    for i, (x, y) in enumerate(inside(rnd, 128, r, pad=pad)):
+        ww, hh = w * rnd.uniform(.8, 1.1) / 2, h * rnd.uniform(.85, 1.1) / 2; k = rnd.uniform(-3, 3)
+        out.append(([[(x - ww, y - hh * .55 + k), (x, y - hh), (x + ww, y - hh * .55 - k), (x + ww, y + hh * .55 - k),
+                      (x, y + hh), (x - ww, y + hh * .55 + k)]], cols[i % len(cols)]))
+    return out
+
+
+_pine_bark = recolour(load('trunk_side'), ALL, 18, sat_abs=.58, val=1.26)
+tiles['trunk_pine_side'] = flat_shapes(_pine_bark, bark_plates(91, 5, 18, 30, [tone(_pine_bark, 1.10), tone(_pine_bark, 1.05)]),
+                                       shadow=(.72, 2, 2))
+tiles['trunk_pine_top'] = recolour(recolour(load('trunk_top'), lambda h, s, v: v > .65, 45, sat_abs=.28, val=1.22),
+                                   lambda h, s, v: v <= .65 and 20 <= h <= 40, 14, sat_abs=.55, val=.90)
 
 
 
