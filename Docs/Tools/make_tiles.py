@@ -1352,6 +1352,43 @@ tiles['packed_ice'] = glint_ice(200, .36, .90)
 tiles['blue_ice'] = glint_ice(204, .55, .90)
 
 
+# --- Volcano voxels (WorldGen v2 V6v, DEC-540; owner picks 2026-12-11) ----------------------------------------------
+# Ash, Sulfur, Black sand, Sulfide and Travertine. Four review rounds (notes v6v-vx-voxels): the sand waves at .25
+# still showed as diagonal streaks, so the fine grounds keep them at .10; sulfur on the stone squares "looks like
+# sponge"; travertine with pores was "too noisy".
+def even_shapes(base, seed, count, rmin, rmax, colours, sides=(4, 4)):
+    """speckle(..., even=True) without LANCZOS's light ring: flat polygons at spread() spots, box-filtered by
+    flat_shapes()."""
+    rnd = random.Random(seed); n = base.width
+    radii = [rnd.uniform(rmin, rmax) for _ in range(count)]
+    shapes = []
+    for i, ((x, y), r) in enumerate(zip(spread(rnd, n, radii), radii)):
+        k = rnd.randint(*sides); a0 = rnd.uniform(0, math.tau)
+        pts = [(x + r * rnd.uniform(.8, 1.05) * math.cos(a0 + j * math.tau / k),
+                y + r * rnd.uniform(.8, 1.05) * math.sin(a0 + j * math.tau / k)) for j in range(k)]
+        shapes.append(([pts], colours[i % len(colours)]))
+    return flat_shapes(base, shapes)
+
+
+# Ash (AS1): fine pale grey ground on the sand tile (waves .10, grains 2.4x), between diorite and the whites, with six
+# small darker lapilli.
+_ash = _scaled(calm_grains('sand', waves=.10, grains=2.4), (190, 187, 183))
+tiles['ash'] = even_shapes(_ash, 301, 6, 3.0, 4.5, [tone(_ash, .74), tone(_ash, .82)], (4, 6))
+# Black sand (BS1): charcoal on the sand tile (grains 4x), a step lighter than basalt and darker than deep slate, with
+# eleven light grey grains (salt and pepper).
+_bsand = _scaled(calm_grains('sand', waves=.10, grains=4.0), (52, 51, 54))
+tiles['black_sand'] = even_shapes(_bsand, 311, 11, 1.5, 2.5, [tone(_bsand, 1.6), tone(_bsand, 1.45)], (4, 5))
+# Sulfur (SU4): the Kenney gravel pebbles in lemon yellow, a granular crust.
+tiles['sulfur'] = spread_tones(recolour(load('gravel_stone'), ALL, 56, sat_abs=.55, val=1.30), .8)
+# Sulfide (SF1): dark olive-neutral stone (off mud's red-brown) with twelve small brass flecks, every fourth copper:
+# the Cu/Au hint of the vent chimneys (no ore voxels in them).
+_sulfide = _scaled(recolour(load('stone'), ALL, 44, sat_abs=.12, val=.30), (47, 45, 39))
+tiles['sulfide'] = even_shapes(_sulfide, 331, 12, 3, 4.8, [(206, 170, 70, 255), (232, 206, 112, 255), (206, 170, 70, 255),
+                                                           (186, 112, 66, 255)], (4, 4))
+# Travertine (TR6): warm cream stone, the stone squares at .60, no pores, in the gap between sand, limestone, the white
+# terracotta and the sandstones.
+tiles['travertine'] = _scaled(spread_tones(recolour(load('stone'), ALL, 36, sat_abs=.16, val=1.38), .60), (222, 206, 186))
+
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
