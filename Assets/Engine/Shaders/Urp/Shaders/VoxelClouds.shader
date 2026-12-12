@@ -1,9 +1,11 @@
 Shader "Engine/VoxelClouds"
 {
     // Blocky clouds: a layer of square cells `_CellSize` blocks wide and `_Thickness` blocks thick at `_Height`, the
-    // cells from a tiling cloud map (VoxelClouds.CreateMap, one texel per cell). A full-screen pass after the
-    // transparent voxels marches each pixel's ray through the layer cell by cell (2D DDA) and shades the face it hits
-    // like a voxel face. Terrain in front hides a cloud only as far as the terrain is not fogged, so fully fogged
+    // cells from a tiling cloud map (VoxelClouds.CreateMap, one texel per cell). A full-screen pass right after the
+    // skybox (VoxelGlassFeature, LightMode VoxelClouds) marches each pixel's ray through the layer cell by cell (2D
+    // DDA) and shades the face it hits like a voxel face. Where a cloud is at least half opaque and in front of the
+    // terrain it writes its depth, so every transparent drawn later (water, glass) sorts against it: one behind the
+    // cloud is hidden, one in front blends over it. Terrain in front hides a cloud only as far as the terrain is not fogged, so fully fogged
     // terrain shows the clouds behind it like the sky. The colour comes from the sky material
     // (_VoxelCloudColor, SkyPalette); the clouds fade out between _FadeStart and _FadeEnd blocks away.
     Properties
@@ -24,17 +26,17 @@ Shader "Engine/VoxelClouds"
         {
             "RenderPipeline" = "UniversalPipeline"
             "RenderType" = "Transparent"
-            "Queue" = "Transparent+100"
+            "Queue" = "Transparent"
             "IgnoreProjector" = "True"
         }
 
         Pass
         {
             Name "VoxelClouds"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "VoxelClouds" }
 
             Cull Off
-            ZWrite Off
+            ZWrite On
             ZTest Always
             Blend SrcAlpha OneMinusSrcAlpha
 
@@ -89,7 +91,10 @@ Shader "Engine/VoxelClouds"
                 return LOAD_TEXTURE2D(_VoxelCloudMap, uint2(cell & int2(w - 1, h - 1))).r > 0.5f;
             }
 
-            half4 frag(Varyings IN) : SV_Target
+            // Opacity from which a cloud writes its depth
+            static const float DEPTH_ALPHA = 0.5f;
+
+            half4 frag(Varyings IN, out float depth : SV_Depth) : SV_Target
             {
                 const float2 uv = GetNormalizedScreenSpaceUV(IN.positionCS);
                 const float3 origin = _WorldSpaceCameraPos;
@@ -143,15 +148,21 @@ Shader "Engine/VoxelClouds"
 
                 // --- terrain in front hides the cloud as far as it is not fogged ---
                 float visible = 1.0f;
+                bool in_front = true;
+                const float buffer_depth = SampleSceneDepth(uv);
                 #if UNITY_REVERSED_Z
-                const float raw = SampleSceneDepth(uv);
+                const float raw = buffer_depth;
                 #else
-                const float raw = lerp(UNITY_NEAR_CLIP_VALUE, 1.0f, SampleSceneDepth(uv));
+                const float raw = lerp(UNITY_NEAR_CLIP_VALUE, 1.0f, buffer_depth);
                 #endif
                 if (raw != UNITY_RAW_FAR_CLIP_VALUE)
                 {
                     const float3 scene = ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP);
-                    if (dot(scene - origin, dir) < t) visible = horizon_fog_amount(scene);
+                    if (dot(scene - origin, dir) < t)
+                    {
+                        visible = horizon_fog_amount(scene);
+                        in_front = false;
+                    }
                 }
 
                 // --- shade the face like a voxel face, fade with the horizontal distance ---
@@ -159,10 +170,20 @@ Shader "Engine/VoxelClouds"
                 if (axis < 0) shade = origin.y < y0 + 0.5f * _Thickness ? _FaceShade.y : _FaceShade.x;
                 else shade = axis == 0 ? _FaceShade.z : _FaceShade.w;
                 const float fade = 1.0f - smoothstep(_FadeStart, _FadeEnd, t * h);
-                // --- under water the clouds show only through Snell's window, until it fades with depth ---
-                const float window = liquid_window_clear(dir.y);
-                const float alpha = _Alpha * fade * visible * window;
+                const float alpha = _Alpha * fade * visible;
                 if (alpha <= 0.0f) discard;
+
+                // --- depth: the cloud's where it is opaque enough and in front, else the terrain's unchanged ---
+                depth = buffer_depth;
+                if (in_front && alpha >= DEPTH_ALPHA)
+                {
+                    const float4 hit = TransformWorldToHClip(origin + dir * t);
+                    #if UNITY_REVERSED_Z
+                    depth = hit.z / hit.w;
+                    #else
+                    depth = hit.z / hit.w * 0.5f + 0.5f;
+                    #endif
+                }
                 return half4(_VoxelCloudColor.rgb * shade, alpha);
             }
             ENDHLSL

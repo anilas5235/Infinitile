@@ -267,11 +267,6 @@
             // for the look from above (Fresnel and sight; 0 = the plain surface of DEC-119).
             float4 _VoxelLiquidWaves;
 
-            // Square of water's refractive index (1.333), for the light leaving it through its surface
-            static const float LIQUID_IOR_SQ = 1.777f;
-            // The least a clear surface seen from below covers, times its pattern's alpha
-            static const float LIQUID_CLEAR_TRACE = 0.15f;
-
             // Smooth value noise in [0, 1] over a unit grid
             float hash21(float2 p)
             {
@@ -396,32 +391,27 @@
                     color *= 1.0f + _VoxelLiquidWaves.x * 2.0f * (dot(surface_normal, sun) - sun.y);
                 }
 
-                // --- Seen from inside the liquid, the boundary itself is nearly clear: inside Snell's window only the
-                // light it reflects back down covers the world beyond (Fresnel from water into air, 2 % straight up,
-                // all of it at the window's edge), at least a faint trace of the pattern; without the mirror only the
-                // trace, in every direction ---
-                if (!front && _VoxelLiquidWindow.w > 0.0f)
-                {
-                    const float cos_in = saturate(dot(normalize(IN.positionWS - GetCameraPositionWS()), IN.normal));
-                    const float cos_out = sqrt(saturate(1.0f - LIQUID_IOR_SQ * (1.0f - cos_in * cos_in)));
-                    const float reflected = _VoxelLiquidView.x * (0.02f + 0.98f * pow(1.0f - cos_out, 5.0f));
-                    alpha = lerp(alpha, max(reflected, LIQUID_CLEAR_TRACE * pattern.a), _VoxelLiquidWindow.w);
-                }
-
-                // --- Seen from inside the liquid: outside Snell's window the boundary mirrors the deep liquid
-                // (total internal reflection), opaque and as dark as the fog; with depth the window fades into a
-                // glow. Both keep the pattern's light and dark ---
+                // --- Seen from inside the liquid: the surface's own alpha times _VoxelLiquidWindow.w (1 = as from
+                // above), so it reads as water. Outside Snell's window it mirrors the deep liquid (total internal
+                // reflection), as dark as the fog: past the window's soft edge the colour turns to the mirror's while
+                // the opacity runs on from the surface's and grows with the distance to that point and the angle; the window can fade into a glow with depth. Without the mirror only the alpha applies ---
                 if (!front && _VoxelLiquidView.x > 0.0f)
                 {
-                    const float3 view = normalize(IN.positionWS - GetCameraPositionWS());
+                    const float3 to_point = IN.positionWS - GetCameraPositionWS();
+                    const float3 view = normalize(to_point);
                     // The wave pattern, -1 to 1 around its mean, bends the window's edge and shades the mirror
                     const float wave = clamp(Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f) - 1.0f, -1.0f, 1.0f);
-                    const float mirror = liquid_mirror_amount(dot(view, IN.normal) + wave * _VoxelLiquidWindow.z);
-                    const float fade = _VoxelLiquidWindow.x;
                     const float k = 1.0f + wave * liquid.patternStrength * 0.5f;
-                    color = lerp(lerp(color, liquid_glow_color() * k, fade), liquid_mirror_color() * k, mirror);
-                    alpha = lerp(lerp(alpha, 1.0f, fade), 1.0f, mirror);
+                    alpha = saturate(alpha * _VoxelLiquidWindow.w);
+                    const float fade = _VoxelLiquidWindow.x;
+                    color = lerp(color, liquid_glow_color() * k, fade);
+                    alpha = lerp(alpha, 1.0f, fade);
+                    const float mirror = liquid_mirror_amount(dot(view, IN.normal) + wave * _VoxelLiquidWindow.z);
+                    color = lerp(color, liquid_mirror_color() * k, mirror);
+                    alpha = lerp(alpha, liquid_mirror_opacity(alpha, length(to_point), dot(view, IN.normal)), mirror);
                 }
+                else if (!front && _VoxelLiquidWindow.w > 0.0f)
+                    alpha = saturate(alpha * _VoxelLiquidWindow.w);
 
                 // --- Seen from outside: how much of what lies behind the surface shows ---
                 const bool from_above = _VoxelLiquidWaves.w > 0.5f;

@@ -363,17 +363,34 @@ float3 apply_horizon_fog(const float3 color, const float3 positionWS)
 // The camera inside a liquid (VoxelPostProcessHandler.UpdateLiquidView; all 0 = off, the value of an unset global).
 // Seen from inside, a liquid's boundary shows what lies beyond only inside Snell's window, the cone of 48.6° around
 // its outward normal for water; outside it, it mirrors the deep liquid (total internal reflection).
-// _VoxelLiquidView: x = how opaque the mirror is at most (0 = off: the camera is not in a liquid or the look is off),
-// y = cosine of the window's half-angle,
+// _VoxelLiquidView: x = 1 while the camera is in a liquid and the look is on, y = cosine of the window's half-angle,
 // z = half-width of the window's edge in cosine, w = brightness of the mirror (times the fog's depth darkening at the
 // camera).
 float4 _VoxelLiquidView;
 // rgb = the fog colour of the liquid the camera is in (linear, before the light), a = its own light (0-1).
 float4 _VoxelLiquidFogColor;
 // x = how far the window has faded into a glow by the camera's depth (0-1), y = brightness of the glow, z = how far the
-// surface's wave pattern bends the window's edge (in cosine), w = how clear the surface is seen from below (0-1, also
-// without the mirror).
+// surface's wave pattern bends the window's edge (in cosine), w = the factor on the surface's own alpha seen from below
+// (0.05-1.5, 1 = as from above, also without the mirror; 0 = the camera is not in a liquid).
 float4 _VoxelLiquidWindow;
+// The mirror around the window, starting at the surface's own opacity at the window's edge: x = how opaque it grows,
+// y = the distance in blocks from the eye at which it has grown 95 % of the way, z = how far it also grows with the
+// angle past the window's edge (0-1), w spare.
+float4 _VoxelLiquidMirror;
+// e-folds of the mirror's growth over _VoxelLiquidMirror.y: 1 - e^-3 = 95 % (VoxelPostProcessHandler.MirrorGrowthEFolds)
+#define MIRROR_GROWTH_E_FOLDS 3.0f
+
+// How opaque the mirror is at a point of the boundary dist blocks from the eye, seen at the cosine cos_out between the
+// view ray and the boundary's outward normal (VoxelPostProcessHandler.MirrorOpacity): the surface's own opacity
+// (start) at the window's edge, so the window runs into the mirror without a jump, growing towards _VoxelLiquidMirror.x
+// exponentially with the distance, as light is lost along a path through water, and with the angle past the edge (0 at
+// the edge, 1 at grazing); either can close it.
+float liquid_mirror_opacity(const float start, const float dist, const float cos_out)
+{
+    const float by_distance = 1.0f - exp(-MIRROR_GROWTH_E_FOLDS * dist / max(_VoxelLiquidMirror.y, 1e-3f));
+    const float by_angle = _VoxelLiquidMirror.z * saturate(1.0f - cos_out / max(_VoxelLiquidView.y, 1e-3f));
+    return lerp(start, max(start, _VoxelLiquidMirror.x), 1.0f - (1.0f - by_distance) * (1.0f - by_angle));
+}
 
 // How much of a liquid boundary seen from inside is a mirror, 0 to 1, from the cosine between the view ray and the
 // boundary's outward normal.
@@ -381,13 +398,6 @@ float liquid_mirror_amount(const float cos_out)
 {
     return _VoxelLiquidView.x * (1.0f - smoothstep(_VoxelLiquidView.y - _VoxelLiquidView.z,
                                                    _VoxelLiquidView.y + _VoxelLiquidView.z, cos_out));
-}
-
-// How clearly the world beyond a liquid boundary is seen from inside, 0 to 1: inside the window and before the window
-// has faded into its glow (1 when the camera is not in a liquid).
-float liquid_window_clear(const float cos_out)
-{
-    return (1.0f - liquid_mirror_amount(cos_out)) * (1.0f - _VoxelLiquidWindow.x);
 }
 
 // The fog's light: an open-sky voxel's, never below the ambient or the liquid's own light (as UnderwaterFog.shader).

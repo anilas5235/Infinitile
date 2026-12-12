@@ -138,9 +138,7 @@ namespace Engine.Tests.EditMode{
         public void LiquidView_EdgeSoftensAndMirrorDarkensWithDepth(){
             Vector4 top = VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f, 0.02f, 40f);
             Vector4 deep = VoxelPostProcessHandler.LiquidView(20f, 0.03f, 0.75f, 16f, 0.02f, 40f);
-            Assert.AreEqual(1f, top.x, "on, a full mirror");
-            Assert.AreEqual(0.6f, VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f, 0.02f, 40f, 0.6f).x, 1e-6f,
-                "the mirror lets the world beyond show through");
+            Assert.AreEqual(1f, top.x, "on");
             Assert.AreEqual(VoxelPostProcessHandler.SnellWindowCos, top.y);
             Assert.AreEqual(0.02f, top.z, 1e-6f);
             Assert.AreEqual(VoxelPostProcessHandler.WindowEdgeFaded, deep.z, 1e-6f);
@@ -150,29 +148,61 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void MirrorOpacity_GrowsWithDepth(){
-            Assert.AreEqual(0.35f, VoxelPostProcessHandler.MirrorOpacity(0f, 0.35f, 1f, 24f), 1e-6f, "see out near the top");
-            Assert.AreEqual(0.675f, VoxelPostProcessHandler.MirrorOpacity(12f, 0.35f, 1f, 24f), 1e-6f, "half way");
-            Assert.AreEqual(1f, VoxelPostProcessHandler.MirrorOpacity(40f, 0.35f, 1f, 24f), 1e-6f, "deep: a full mirror");
-            Assert.Less(VoxelPostProcessHandler.MirrorOpacity(3f, 0.35f, 1f, 24f),
-                VoxelPostProcessHandler.MirrorOpacity(6f, 0.35f, 1f, 24f));
+        public void MirrorOpacity_GrowsWithDistanceToTheSurfacePoint(){
+            float edge = VoxelPostProcessHandler.SnellWindowCos;
+            Assert.AreEqual(0.2f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, edge, 1f, 48f, 1f), 1e-6f,
+                "at the window's edge and close by: the surface's own opacity, no jump");
+            Assert.AreEqual(0.2f + 0.8f * (1f - Mathf.Exp(-1f)),
+                VoxelPostProcessHandler.MirrorOpacity(0.2f, 16f, edge, 1f, 48f, 1f), 1e-5f,
+                "exponential: one e-fold at a third of the distance");
+            Assert.AreEqual(0.2f + 0.8f * 0.9502f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 48f, edge, 1f, 48f, 1f),
+                1e-4f, "95 % of the way at the distance");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 300f, edge, 1f, 48f, 1f), 1e-4f,
+                "far: a full mirror");
+            Assert.Less(VoxelPostProcessHandler.MirrorOpacity(0.2f, 6f, edge, 1f, 48f, 1f),
+                VoxelPostProcessHandler.MirrorOpacity(0.2f, 12f, edge, 1f, 48f, 1f));
         }
 
         [Test]
-        public void LiquidWindow_ClearSurfaceKeepsTheWindowOpenAtDepth(){
-            Vector4 clear = VoxelPostProcessHandler.LiquidWindow(true, 40f, 24f, 1.6f, 0.08f, 1f);
-            Assert.AreEqual(0f, clear.x, 1e-6f, "a clear surface does not fade into the glow with depth");
-            Assert.AreEqual(1.6f, clear.y, 1e-6f);
-            Assert.AreEqual(0.08f, clear.z, 1e-6f);
-            Assert.AreEqual(1f, clear.w, 1e-6f);
-            Vector4 asAbove = VoxelPostProcessHandler.LiquidWindow(true, 40f, 24f, 1.6f, 0.08f, 0f);
-            Assert.AreEqual(1f, asAbove.x, 1e-6f, "clarity 0 keeps the fade into the glow");
-            Assert.AreEqual(0.5f, VoxelPostProcessHandler.LiquidWindow(true, 40f, 24f, 1.6f, 0.08f, 0.5f).x, 1e-6f);
-            Assert.AreEqual(new Vector4(0f, 0f, 0f, 1f),
-                VoxelPostProcessHandler.LiquidWindow(false, 40f, 24f, 1.6f, 0.08f, 1f),
-                "without the mirror only the clarity stays");
-            Assert.AreEqual(1f, new Engine.Scripts.Settings.RendererSettings().underwaterSurfaceClarity,
-                "shipped: the surface seen from below is clear");
+        public void MirrorOpacity_GrowsWithTheAnglePastTheWindowsEdge(){
+            float edge = VoxelPostProcessHandler.SnellWindowCos;
+            Assert.AreEqual(1f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, 0f, 1f, 48f, 1f), 1e-6f,
+                "grazing: a full mirror even close by");
+            Assert.AreEqual(0.6f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, edge * 0.5f, 1f, 48f, 1f), 1e-5f,
+                "half way from the edge to grazing");
+            Assert.AreEqual(0.6f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, 0f, 1f, 48f, 0.5f), 1e-5f,
+                "the angle's strength");
+            Assert.AreEqual(0.2f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, 0f, 1f, 48f, 0f), 1e-6f,
+                "strength 0: the distance alone");
+            float both = VoxelPostProcessHandler.MirrorOpacity(0.2f, 16f, edge * 0.5f, 1f, 48f, 1f);
+            Assert.Greater(both, VoxelPostProcessHandler.MirrorOpacity(0.2f, 16f, edge, 1f, 48f, 1f), "angle adds");
+            Assert.Greater(both, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, edge * 0.5f, 1f, 48f, 1f), "distance adds");
+            Assert.AreEqual(0.9f, VoxelPostProcessHandler.MirrorOpacity(0.9f, 300f, 0f, 0.5f, 48f, 1f), 1e-6f,
+                "never below the surface's own opacity");
+        }
+
+        [Test]
+        public void LiquidWindow_FadesIntoTheGlowAndCarriesTheSurfacesAlpha(){
+            Vector4 deep = VoxelPostProcessHandler.LiquidWindow(true, 40f, 24f, 1.6f, 0.08f, 1f);
+            Assert.AreEqual(1f, deep.x, 1e-6f, "faded fully into the glow below the fade depth");
+            Assert.AreEqual(1.6f, deep.y, 1e-6f);
+            Assert.AreEqual(0.08f, deep.z, 1e-6f);
+            Assert.AreEqual(1f, deep.w, 1e-6f, "the surface's alpha as from above");
+            Assert.AreEqual(0.5f, VoxelPostProcessHandler.LiquidWindow(true, 12f, 24f, 1.6f, 0.08f, 1f).x, 1e-6f,
+                "half way");
+            Assert.AreEqual(new Vector4(0f, 0f, 0f, 0.6f),
+                VoxelPostProcessHandler.LiquidWindow(false, 40f, 24f, 1.6f, 0.08f, 0.6f),
+                "without the mirror only the alpha stays");
+            Assert.AreEqual(0.05f, VoxelPostProcessHandler.LiquidWindow(true, 0f, 24f, 1.6f, 0.08f, 0f).w, 1e-6f,
+                "never fully clear: still water, not glass");
+            Assert.AreEqual(1.5f, VoxelPostProcessHandler.LiquidWindow(true, 0f, 24f, 1.6f, 0.08f, 3f).w, 1e-6f,
+                "at most half as opaque again as from above");
+            var shipped = new Engine.Scripts.Settings.RendererSettings();
+            Assert.AreEqual(1f, shipped.underwaterSurfaceAlpha, "shipped: as transparent from below as from above");
+            Assert.AreEqual(24f, shipped.underwaterMirrorDistance);
+            Assert.AreEqual(1f, shipped.underwaterMirrorAngle);
+            Assert.AreEqual(24f, shipped.underwaterWindowFadeDepth);
+            Assert.AreEqual(0.15f, shipped.underwaterNearHaze, "shallows read as under water (DEC-759)");
         }
 
         [Test]
