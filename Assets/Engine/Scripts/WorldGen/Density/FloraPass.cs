@@ -602,7 +602,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     continue;
                 }
 
-                int height = d.MaxStackHeight > 1 ? math.min(FloraPlacement.StackHeight(ctx.Origin.x + x, ctx.Origin.y + z, cfg, d), ctx.WaterLevel - 2 - t) : 1;
+                int height = d.MaxStackHeight > 1 ? FloraPlacement.InWaterStackHeight(ctx.Origin.x + x, ctx.Origin.y + z, cfg, d, ctx.WaterLevel - 2 - t) : 1;
                 // A plant drawn taller than its voxel needs water over its whole height, so its tip never sticks out.
                 if (height == 1 && d.DrawnHeight > 1 && !WaterAbove(vox, c, t + 2, d.DrawnHeight - 1, cfg.WaterVoxel)) continue;
                 int placed = 0;

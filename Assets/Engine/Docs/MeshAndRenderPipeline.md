@@ -24,12 +24,13 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    each point and expands it into its quad (1.2). Materials and passes per layer: solid, cut-out leaves, liquids,
    glass (1.11, 1.12).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
-   biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16),
-   caustics on shallow floors (1.17); underwater fog and glass in `Render/Post`. Seen from inside a liquid, the
-   surface is Snell's window with a mirror around it, and the fog pass takes light out per block of water and per channel (1.21), adds a vignette and a wobble;
-   seen from above, the surface hides what the fog would, and water tops carry anti-tiling and shading waves (1.19).
-   The player targets voxels with a voxel ray against each voxel's drawn box, plants and corals included, and the hit
-   box gets a thin outline (1.20).
+   biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
+   clouds right after the skybox, writing depth, 1.22), caustics on shallow floors (1.17); underwater fog and glass in
+   `Render/Post`. Seen from inside a clear liquid (water), the surface is Snell's window, as opaque as from above,
+   running into a mirror that closes with distance and angle; lava shows only its hot fog (1.22), and the fog pass takes light out per block of water and per
+   channel (1.21), adds a vignette and a wobble; seen from above, the surface hides what the fog would, and water tops
+   carry anti-tiling and shading waves (1.19). The player targets voxels with a voxel ray against each voxel's drawn
+   box, plants and corals included, and the hit box gets a thin outline (1.20).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -1693,3 +1694,81 @@ also close DEC-643).
   1.19 (DEC-666).
 - **Tests.** `WaterRenderingTests`: `LossPerChannel_FollowsTheLiquidsColour` (ocean and swamp, cap, off), and
   `WaterAsset_LosesRedFirstUnderWater` (red before green before blue, the picked values, no flat tint).
+
+# Version 1.22 (Seeing Out of the Water)
+
+## Description
+
+Under 1.19 the surface seen from below hid much of the world above it (owner, 2026-12-12: the view out was far less
+clear than the view in). The mirror around Snell's window was opaque everywhere, and the clouds were painted over the
+water surface instead of behind it. The owner wanted to see much more out of the water, with the view from above as
+it is. Real water and Minecraft were compared: real water is clear inside the window and a full mirror outside it;
+Minecraft has neither and draws the surface from below as from above. The owner picked a mix, tuned over several
+rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
+
+- **The window as from above** (`TransparentVoxel.shader`, liquid forward pass, `!front`; `underwaterSurfaceAlpha`, a
+  factor on the surface's own alpha, 1). Inside Snell's window the surface is as opaque as from above (0.8 tile × 0.6
+  Water `surfaceAlpha` = 0.48), its tint and pattern included, so water is equally transparent from both sides and
+  reads as water, not glass. On the way there a build clear but for Fresnel's reflection read as glass, and 0.6 and 0.7
+  of the alpha were "still too transparent". The factor goes from 0.05 to 1.5 for live tuning. Without the mirror
+  (`underwaterSurfaceMirror` off) only the factor applies, in every direction. As under 1.19 the window fades into its
+  glow with depth, fully at `underwaterWindowFadeDepth` (24); the owner missed that glow when a build kept the window
+  clear.
+- **Window and mirror are one curve** (`liquid_mirror_opacity`, `VoxelPostProcessHandler.MirrorOpacity`). The soft,
+  wave-bent edge of 1.19 at 48.6° switches only the colour, from the surface's to the mirror's (the deep liquid, as
+  dark as the fog). The opacity runs on from the surface's own at the edge, so there is no jump, and grows towards
+  `underwaterMirrorOpacityFar` (1) by two terms, either of which can close the mirror: the distance d from the eye to
+  the point of the surface looked at, exponentially as light is lost along a path through water, 95 % of the way at
+  `underwaterMirrorDistance` (D, 24 blocks), and the angle past the edge, 0 at the edge and `underwaterMirrorAngle` (1)
+  at grazing: `grown = 1 − e^(−3 d / D) · (1 − angle · (1 − cos / cos_window))`, `opacity = lerp(start, max(start, far), grown)`, never below the surface's own opacity, with the angle term
+  clamped, `saturate(1 − cos / cos_window)`.
+  Close to the surface and just past the edge the shore and sky show through the mirror, dimmed and blue; towards the
+  horizon, far off and from deep down it is a mirror. Earlier builds had a floor of 0.65 near the eye and a smoothstep
+  over 48 blocks; the owner asked for the exponential and for the angle, and then for one curve instead of the edge and
+  a separate mirror opacity.
+- **Clouds after the skybox, with depth** (`VoxelClouds.shader`, LightMode `VoxelClouds`; `VoxelGlassFeature`, pass
+  "Voxel Clouds" at `AfterRenderingSkybox`, before the glass). Under 1.16 the clouds were a full-screen pass after the
+  transparents that wrote no depth, so they were painted over every water surface and glass in front of them; under
+  1.19 only the window faded them (`liquid_window_clear`, removed). Seen through the window they stayed crisp white and
+  made it read as glass. Now they are drawn right after the skybox, still testing the opaque depth copy for terrain in
+  front, and where a cloud is at least half opaque (`DEPTH_ALPHA` 0.5) and in front of the terrain it writes its own
+  depth (`SV_Depth`, elsewhere the terrain's depth unchanged). Every transparent drawn later sorts against it: from
+  below, the water surface and its mirror cover the clouds as they cover the world above; seen from above the cloud
+  layer, water and glass behind a cloud are hidden. A transparent behind a cloud thinner than 0.5 still blends over it
+  (the clouds fade between 600 and 1200 blocks). The owner asked for this general fix over a first one that moved the
+  clouds before the transparents only while the camera was in a liquid.
+- **A near veil** (`UnderwaterFog.shader`; `underwaterNearHaze`, 0.15; `_UnderwaterExtras.w`). In a shallow river the
+  water's light loss per block (1.21) and its exp² fog barely act within a few blocks, so a dive looked as in air. A
+  veil of the fog's colour now builds up over the first blocks, `fog = 1 − (1 − h (1 − e^(−dist/2))) e^(−d²)`, 95 %
+  at 6, and then stays, so the far fog keeps its curve. It also lies over the window a few blocks up. The owner
+  picked 0.15 of 0.15 / 0.25 / 0.35; counting at least 24 blocks of water for the light loss hardly showed, and haze
+  growing with distance washed out the open sea. `PlainLook` turns it off.
+- **Only clear liquids show the window and mirror** (`VoxelPostProcessData.surfaceWindow`, on by default, off for
+  lava; `VoxelPostProcessHandler.MirrorOn`). Lava is opaque from above, and the mirror turned its surface seen from
+  below into a flat orange band. Without it, lava's surface from below keeps its own texture, as from above, so
+  the view from inside matches the view from outside, which is what the owner asked for. The near veil stays on but
+  does not show in lava, whose own fog covers it.
+- **Nothing is seen in lava** (`Lava.asset`: fog density 0.2 → 1.5, colour (1, 0.39, 0.12) → (1, 0.13, 0.015)). The
+  owner wants only a hot red-orange inside lava, with no sight at all. At 0.2 the exp² fog stayed thin for the first
+  blocks (30 % at 3), and the liquid's own faces write depth, so the lit walls and the glowing surface overhead showed
+  through. At 1.5 the fog is 89 % one block away and solid from two; the glowing surface and a wall right by the eye
+  still show faintly, which the owner picked over a flat 3. The colour read as a pale tan because the fog pass takes
+  `fogColor`'s numbers as linear (`Material.SetColor` converts only properties the shader declares, and the fog shader
+  declares none), while the mirror and glow get `.linear`. Lava has no mirror, so its asset now holds the red-orange as
+  drawn; water keeps its tuned look, and the mismatch is a follow-up (a before/after of every water look first).
+  When the fog pass takes `FogColor.linear`, lava's colour goes back to (1, 0.39, 0.12) in the same change, or it
+  turns crimson.
+  `LavaAsset_HidesEverythingFromInside` holds the density and the colour.
+- **Globals.** `_VoxelLiquidWindow.w` = the factor on the surface's alpha (0 = not in a liquid); new
+  `_VoxelLiquidMirror`: far opacity, the 95 % distance, the angle's strength, w spare. `PlainLook` turns the mirror off
+  and keeps the full alpha, so the cost report's baseline keeps the plain look.
+- **Owner picks** (DEC-757…759, 2026-12-12): only the view from below changes (757); the mirror grows exponentially
+  with the distance to the surface point, 95 % at 24 blocks, and with the angle past the edge, strength 1, as one curve
+  with the window (758); the window as opaque as from above, the soft edge and the glow with depth of 1.19, and the near veil 0.15 (759). The
+  cost (DEC-760, 2026-12-12) is within noise for the look (−0.028…0.000 ms per 1920 × 1080 view under water,
+  −0.007 above) and +0.030…0.056 ms per view for the whole cloud pass after the skybox.
+- **Above water** the surface is unchanged; the clouds' new place in the order changes only what lies behind them.
+- **Tests.** `WaterRenderingTests`: `MirrorOpacity_GrowsWithDistanceToTheSurfacePoint`,
+  `MirrorOpacity_GrowsWithTheAnglePastTheWindowsEdge`, `LiquidWindow_FadesIntoTheGlowAndCarriesTheSurfacesAlpha`,
+  `OnlyClearLiquids_ShowTheWindowAndMirrorFromInside`;
+  `RenderDataTests.CloudShader_IsDrawnByTheFeaturesCloudPass`.

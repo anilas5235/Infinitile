@@ -381,6 +381,59 @@ namespace Engine.Tests.EditMode{
             cfg.Dispose();
         }
 
+        /// <summary>
+        ///     A set's top plants stand only on the free tops of its solid voxels, picked among its plants, in their in-water
+        ///     form, with the set's chance; they do not raise the plant's top. The list round-trips, at most four plants.
+        /// </summary>
+        [Test]
+        public void Build_TopPlantsStandOnFreeSolidTops(){
+            Ids ids = new();
+            PlantTemplateSet set = new(){ Name = "Reef", HoleChance = 0f, BumpChance = 0f, HangChance = 0f, Spacing = 1, TopPlantChance = 1f };
+            set.TopPlants.Add("std:SeaPickle1");
+            set.TopPlants.Add("std:SeaPickle2");
+            set.Templates.Add(("Ledge", 1f));
+            // A block column two high with a branch on top, and a block beside its foot whose top is free.
+            PlantTemplate t = PlantTemplate.Create("Ledge", 2, 3, 1, 0, 0, 0);
+            t.Palette.Add("std:CoralBlockPink");
+            t.Palette.Add("std:CoralBranchPink");
+            t.Cells[t.Index(0, 0, 0)] = 1;
+            t.Cells[t.Index(0, 1, 0)] = 1;
+            t.Cells[t.Index(0, 2, 0)] = 2;
+            t.Cells[t.Index(1, 0, 0)] = 1;
+            PlantTemplateConfig cfg = Flatten(set, ids, out TemplateSetDef def, t);
+            Assert.AreEqual(2, cfg.Templates[def.TemplateStart].Top, "top plants do not raise the plant's top");
+            ushort one = ids.Id(PlantTemplateLibrary.Voxel("std:SeaPickle1")), two = ids.Id(PlantTemplateLibrary.Voxel("std:SeaPickle2"));
+            TemplatePick pick = new(){ Template = def.TemplateStart };
+            HashSet<ushort> seen = new();
+            for (int a = 0; a < 64; a++){
+                FloraVoxel top = Build(a * 7, a * 3, pick, def, cfg).Single(v => v.Voxel == one || v.Voxel == two);
+                Assert.AreEqual(new int3(1, 1, 0), top.Offset, "only the free block top gets one");
+                Assert.AreEqual(FloraVoxelClass.InWater, top.Class, "a water-only plant is written into water");
+                seen.Add(top.Voxel);
+            }
+
+            Assert.AreEqual(2, seen.Count, "both plants are picked");
+            TemplateSetDef rare = def;
+            rare.TopPlantChance = 0.05f;
+            int hits = 0;
+            for (int a = 0; a < 2000; a++) hits += Build(a * 31, a * 17, pick, rare, cfg).Count(v => v.Voxel == one || v.Voxel == two);
+            Assert.AreEqual(0.05f, hits / 2000f, 0.015f, "a free top gets a plant with the set's chance");
+            cfg.Dispose();
+
+            List<string> errors = new();
+            set.Name = "Tops";
+            PlantTemplateSet again = PlantTemplateSet.Parse(set.ToJson(), "again", errors);
+            Assert.IsEmpty(errors);
+            CollectionAssert.AreEqual(set.TopPlants, again.TopPlants);
+            Assert.AreEqual(set.TopPlantChance, again.TopPlantChance);
+            Assert.AreEqual(set.ToJson(), again.ToJson());
+            Assert.IsFalse(OakSet().ToJson().Contains("topPlants"), "a set without top plants writes no list");
+            for (int i = 3; i <= PlantTemplateValidator.MaxTopPlants; i++) set.TopPlants.Add("std:SeaPickle" + i);
+            set.TopPlants.Add("std:SeaPickle1");
+            PlantTemplateValidator.Validate(set, new[]{ t }, PlantTemplateLibrary.Voxel, errors);
+            Assert.IsTrue(errors.Any(e => e.Contains("topPlants")), "five top plants are refused");
+        }
+
         /// <summary>A voxel that lives only in water is marked for the in-water write; a coral block stays solid.</summary>
         [Test]
         public void Builder_MarksWaterOnlyVoxelsForTheInWaterWrite(){

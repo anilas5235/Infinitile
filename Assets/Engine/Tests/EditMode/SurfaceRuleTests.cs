@@ -78,6 +78,8 @@ namespace Engine.Tests.EditMode{
                          "std:Cobblestone", "std:Gravel", "std:Clay"
                      })
                 GroundVariety.Add((ushort)_ids.ByName(name));
+            FloorPatchBlocks.Clear();
+            foreach (string name in new[]{ "std:Sand", "std:Gravel", "std:Clay" }) FloorPatchBlocks.Add((ushort)_ids.ByName(name));
             _layout = BiomeLayoutTests.Shipped();
             _names = _layout.Palette();
             _defs = _config.WorldGen.Layout.Defs.ToArray();
@@ -961,10 +963,12 @@ namespace Engine.Tests.EditMode{
                         rule = "frozen_bank";
                         expected = top;
                     }
-                    // The floor disks come first under water: clay, then gravel, then sand.
-                    else if (depth >= 1 && Disk(r.Origin.x + x, r.Origin.y + z, out ushort disk)){
+                    // The floor patches come first under water: clay, gravel and sand by noise, which the oracle cannot see, so
+                    // any of the three passes where it differs from the plain floor the rules below would give.
+                    else if (depth >= 1 && FloorPatchBlocks.Contains(top) &&
+                             top != (depth <= 3 && def.beachBlock != 0 ? def.beachBlock : def.underwaterTopBlock != 0 ? def.underwaterTopBlock : Top(def))){
                         rule = "floor_disk";
-                        expected = disk;
+                        expected = top;
                     }
                     // The river bed (DEC-195): mud in a swamp, else sand, clay or gravel by ground_mix. The rule reads the
                     // river output bilinearly from the lattice; the test samples it at the column, so it accepts a bed block
@@ -1034,9 +1038,11 @@ namespace Engine.Tests.EditMode{
                             underRule = "snow rock";
                             under = def.rockBlock;
                         }
-                        else if (rule == "floor_disk" && d == 1){
+                        // A floor patch writes its block one voxel deep, also where it matches the plain floor; a top of the same block
+                        // from underwater_mix has the under block below.
+                        else if (depth >= 1 && d == 1 && FloorPatchBlocks.Contains(top) && VoxelAt(r, x, y, z) == top){
                             underRule = "floor_disk";
-                            under = expected;
+                            under = top;
                         }
                         else if (rule == "shore_cliff" && d <= 4){
                             underRule = "shore_cliff";
@@ -1090,31 +1096,8 @@ namespace Engine.Tests.EditMode{
 
         #endregion
 
-        /// <summary>
-        ///     The first shipped floor disk that holds world column (<paramref name="wx" />, <paramref name="wz" />), in rule
-        ///     order (clay, gravel, sand). The compiled flags are found by their largest radius (3, 5, 6).
-        /// </summary>
-        private bool Disk(int wx, int wz, out ushort block){
-            (int rMax, string name)[] disks ={ (3, "std:Clay"), (5, "std:Gravel"), (6, "std:Sand") };
-            SurfaceRules rules = _config.WorldGen.SurfaceRules;
-            foreach ((int rMax, string name) in disks){
-                int found = 0;
-                for (int i = 0; i < rules.Flags.Length; i++){
-                    ColumnFlagDef f = rules.Flags[i];
-                    if (f.Kind != ColumnFlagKind.Disk || (int)f.B != rMax) continue;
-                    found++;
-                    if (SurfaceDisks.Inside(wx, wz, _config.WorldGen.Seed, (uint)f.Output, (int)f.A, (int)f.B, (int)f.C, f.D)){
-                        block = (ushort)_ids.ByName(name);
-                        return true;
-                    }
-                }
-
-                Assert.AreEqual(1, found, $"the shipped rules hold one disk of radius up to {rMax}");
-            }
-
-            block = 0;
-            return false;
-        }
+        /// <summary>The blocks the water floors take in noise patches.</summary>
+        private readonly HashSet<ushort> FloorPatchBlocks = new();
 
         /// <summary>The <c>y_above</c> limit of the shipped meadow rule on the Mountain (DEC-257).</summary>
         private const int MountainGrassTop = 200;

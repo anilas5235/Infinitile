@@ -94,6 +94,38 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void OnlyClearLiquids_ShowTheWindowAndMirrorFromInside(){
+            // Lava is opaque from above, so from below its surface keeps its own look, not a flat mirror band
+            Voxel water = AssetDatabase.LoadAssetAtPath<Voxel>(
+                "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Water.asset");
+            Voxel lava = AssetDatabase.LoadAssetAtPath<Voxel>(
+                "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Lava.asset");
+            Assert.IsTrue(water.postProcess.surfaceWindow, "water shows Snell's window and the mirror");
+            Assert.IsFalse(lava.postProcess.surfaceWindow, "lava keeps its surface's own look from below");
+            Assert.IsTrue(VoxelPostProcessHandler.MirrorOn(true, true, false));
+            Assert.IsFalse(VoxelPostProcessHandler.MirrorOn(true, false, false), "no mirror in lava");
+            Assert.IsFalse(VoxelPostProcessHandler.MirrorOn(false, true, false), "the settings switch it off");
+            Assert.IsFalse(VoxelPostProcessHandler.MirrorOn(true, true, true), "the plain look has none");
+        }
+
+        [Test]
+        public void LavaAsset_HidesEverythingFromInside(){
+            // Owner: in lava nothing is seen, only a hot red-orange (fog 1.5 of 1.5 / 3, so the glowing surface and a
+            // wall right by the eye still show faintly). Exp² fog (UnderwaterFog.shader)
+            Voxel lava = AssetDatabase.LoadAssetAtPath<Voxel>(
+                "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Lava.asset");
+            float d = lava.postProcess.fogDensity;
+            Assert.GreaterOrEqual(1f - Mathf.Exp(-4f * d * d), 0.999f, "solid fog two blocks away");
+            Assert.GreaterOrEqual(1f - Mathf.Exp(-d * d), 0.85f, "nearly solid one block away");
+            // The fog pass takes the colour's numbers as linear (the review's S1, a follow-up for water), so the
+            // asset holds the red-orange as it is drawn: (1, 0.39, 0.12) read as a pale tan
+            Color c = lava.postProcess.fogColor;
+            Assert.Greater(c.r, c.g * 5f, "red-orange as drawn: red far above green");
+            Assert.Greater(c.g, c.b * 5f, "orange, not crimson");
+            Assert.Greater(lava.lightEmission.x, 0, "lit by its own glow, so the fog stays hot in the dark");
+        }
+
+        [Test]
         public void WaterAsset_LosesRedFirstUnderWater(){
             // Light is lost per block of path through the water, red first, then green, blue least
             Voxel water = AssetDatabase.LoadAssetAtPath<Voxel>(
@@ -145,6 +177,64 @@ namespace Engine.Tests.EditMode{
             // The mirror shows the deep liquid: darkened like the fog one fog length (40) below the camera
             Assert.AreEqual(0.75f * Mathf.Exp(-0.03f * 40f), top.w, 1e-5f);
             Assert.AreEqual(0.75f * Mathf.Exp(-0.03f * 60f), deep.w, 1e-5f, "darkened like the fog");
+        }
+
+        [Test]
+        public void MirrorOpacity_GrowsWithDistanceToTheSurfacePoint(){
+            float edge = VoxelPostProcessHandler.SnellWindowCos;
+            Assert.AreEqual(0.2f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, edge, 1f, 48f, 1f), 1e-6f,
+                "at the window's edge and close by: the surface's own opacity, no jump");
+            Assert.AreEqual(0.2f + 0.8f * (1f - Mathf.Exp(-1f)),
+                VoxelPostProcessHandler.MirrorOpacity(0.2f, 16f, edge, 1f, 48f, 1f), 1e-5f,
+                "exponential: one e-fold at a third of the distance");
+            Assert.AreEqual(0.2f + 0.8f * 0.9502f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 48f, edge, 1f, 48f, 1f),
+                1e-4f, "95 % of the way at the distance");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 300f, edge, 1f, 48f, 1f), 1e-4f,
+                "far: a full mirror");
+            Assert.Less(VoxelPostProcessHandler.MirrorOpacity(0.2f, 6f, edge, 1f, 48f, 1f),
+                VoxelPostProcessHandler.MirrorOpacity(0.2f, 12f, edge, 1f, 48f, 1f));
+        }
+
+        [Test]
+        public void MirrorOpacity_GrowsWithTheAnglePastTheWindowsEdge(){
+            float edge = VoxelPostProcessHandler.SnellWindowCos;
+            Assert.AreEqual(1f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, 0f, 1f, 48f, 1f), 1e-6f,
+                "grazing: a full mirror even close by");
+            Assert.AreEqual(0.6f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, edge * 0.5f, 1f, 48f, 1f), 1e-5f,
+                "half way from the edge to grazing");
+            Assert.AreEqual(0.6f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, 0f, 1f, 48f, 0.5f), 1e-5f,
+                "the angle's strength");
+            Assert.AreEqual(0.2f, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, 0f, 1f, 48f, 0f), 1e-6f,
+                "strength 0: the distance alone");
+            float both = VoxelPostProcessHandler.MirrorOpacity(0.2f, 16f, edge * 0.5f, 1f, 48f, 1f);
+            Assert.Greater(both, VoxelPostProcessHandler.MirrorOpacity(0.2f, 16f, edge, 1f, 48f, 1f), "angle adds");
+            Assert.Greater(both, VoxelPostProcessHandler.MirrorOpacity(0.2f, 0f, edge * 0.5f, 1f, 48f, 1f), "distance adds");
+            Assert.AreEqual(0.9f, VoxelPostProcessHandler.MirrorOpacity(0.9f, 300f, 0f, 0.5f, 48f, 1f), 1e-6f,
+                "never below the surface's own opacity");
+        }
+
+        [Test]
+        public void LiquidWindow_FadesIntoTheGlowAndCarriesTheSurfacesAlpha(){
+            Vector4 deep = VoxelPostProcessHandler.LiquidWindow(true, 40f, 24f, 1.6f, 0.08f, 1f);
+            Assert.AreEqual(1f, deep.x, 1e-6f, "faded fully into the glow below the fade depth");
+            Assert.AreEqual(1.6f, deep.y, 1e-6f);
+            Assert.AreEqual(0.08f, deep.z, 1e-6f);
+            Assert.AreEqual(1f, deep.w, 1e-6f, "the surface's alpha as from above");
+            Assert.AreEqual(0.5f, VoxelPostProcessHandler.LiquidWindow(true, 12f, 24f, 1.6f, 0.08f, 1f).x, 1e-6f,
+                "half way");
+            Assert.AreEqual(new Vector4(0f, 0f, 0f, 0.6f),
+                VoxelPostProcessHandler.LiquidWindow(false, 40f, 24f, 1.6f, 0.08f, 0.6f),
+                "without the mirror only the alpha stays");
+            Assert.AreEqual(0.05f, VoxelPostProcessHandler.LiquidWindow(true, 0f, 24f, 1.6f, 0.08f, 0f).w, 1e-6f,
+                "never fully clear: still water, not glass");
+            Assert.AreEqual(1.5f, VoxelPostProcessHandler.LiquidWindow(true, 0f, 24f, 1.6f, 0.08f, 3f).w, 1e-6f,
+                "at most half as opaque again as from above");
+            var shipped = new Engine.Scripts.Settings.RendererSettings();
+            Assert.AreEqual(1f, shipped.underwaterSurfaceAlpha, "shipped: as transparent from below as from above");
+            Assert.AreEqual(24f, shipped.underwaterMirrorDistance);
+            Assert.AreEqual(1f, shipped.underwaterMirrorAngle);
+            Assert.AreEqual(24f, shipped.underwaterWindowFadeDepth);
+            Assert.AreEqual(0.15f, shipped.underwaterNearHaze, "shallows read as under water (DEC-759)");
         }
 
         [Test]
