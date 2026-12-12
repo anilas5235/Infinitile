@@ -77,9 +77,10 @@ namespace Engine.Scripts.Render.Post{
         private static float _adjustDensity = 1f;
 
         /// <summary>
-        ///     Draws the view from inside a liquid as before the under-water look (DEC-665): no mirror or window, no
-        ///     colour shift, no shafts, vignette or wobble; the fog and its scene tint stay. For the cost report, which
-        ///     compares the two; the settings are left as they are.
+        ///     Draws the view from inside a liquid as before the under-water look (DEC-665): no window, mirror or glow,
+        ///     no light loss, near veil, vignette or wobble, the surface's alpha as from above; the fog, its scene tint
+        ///     and the eyes' adjustment stay. For the cost report, which compares the two; the settings are left as
+        ///     they are.
         /// </summary>
         public static bool PlainLook;
 

@@ -360,7 +360,7 @@ float3 apply_horizon_fog(const float3 color, const float3 positionWS)
     return result;
 }
 
-// The camera inside a liquid (VoxelPostProcessHandler.UpdateLiquidView; all 0 = off, the value of an unset global).
+// The camera inside a liquid (VoxelPostProcessHandler.SetLiquidGlobals; all 0 = off, the value of an unset global).
 // Seen from inside, a liquid's boundary shows what lies beyond only inside Snell's window, the cone of 48.6° around
 // its outward normal for water; outside it, it mirrors the deep liquid (total internal reflection).
 // _VoxelLiquidView: x = 1 while the camera is in a liquid and the look is on, y = cosine of the window's half-angle,

@@ -110,15 +110,18 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void LavaAsset_HidesEverythingFromInside(){
-            // Owner: in lava nothing is seen, only a hot red-orange. Exp² fog (UnderwaterFog.shader) 1 block away
+            // Owner: in lava nothing is seen, only a hot red-orange (fog 1.5 of 1.5 / 3, so the glowing surface and a
+            // wall right by the eye still show faintly). Exp² fog (UnderwaterFog.shader)
             Voxel lava = AssetDatabase.LoadAssetAtPath<Voxel>(
                 "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Lava.asset");
             float d = lava.postProcess.fogDensity;
-            Assert.GreaterOrEqual(1f - Mathf.Exp(-d * d), 0.999f, "solid fog one block away");
-            Assert.GreaterOrEqual(1f - Mathf.Exp(-0.25f * d * d), 0.89f, "nearly solid half a block away");
+            Assert.GreaterOrEqual(1f - Mathf.Exp(-4f * d * d), 0.999f, "solid fog two blocks away");
+            Assert.GreaterOrEqual(1f - Mathf.Exp(-d * d), 0.85f, "nearly solid one block away");
+            // The fog pass takes the colour's numbers as linear (the review's S1, a follow-up for water), so the
+            // asset holds the red-orange as it is drawn: (1, 0.39, 0.12) read as a pale tan
             Color c = lava.postProcess.fogColor;
-            Assert.Greater(c.r, c.g * 2f, "red-orange: red well above green");
-            Assert.Greater(c.g, c.b, "orange, not crimson");
+            Assert.Greater(c.r, c.g * 5f, "red-orange as drawn: red far above green");
+            Assert.Greater(c.g, c.b * 5f, "orange, not crimson");
             Assert.Greater(lava.lightEmission.x, 0, "lit by its own glow, so the fog stays hot in the dark");
         }
 

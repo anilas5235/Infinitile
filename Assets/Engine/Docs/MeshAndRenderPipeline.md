@@ -26,8 +26,8 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
    clouds right after the skybox, writing depth, 1.22), caustics on shallow floors (1.17); underwater fog and glass in
-   `Render/Post`. Seen from inside a liquid, the surface is Snell's window, as opaque as from above, running into a
-   mirror that closes with distance and angle (1.22), and the fog pass takes light out per block of water and per
+   `Render/Post`. Seen from inside a clear liquid (water), the surface is Snell's window, as opaque as from above,
+   running into a mirror that closes with distance and angle; lava shows only its hot fog (1.22), and the fog pass takes light out per block of water and per
    channel (1.21), adds a vignette and a wobble; seen from above, the surface hides what the fog would, and water tops
    carry anti-tiling and shading waves (1.19). The player targets voxels with a voxel ray against each voxel's drawn
    box, plants and corals included, and the hit box gets a thin outline (1.20).
@@ -1720,7 +1720,8 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
   `underwaterMirrorOpacityFar` (1) by two terms, either of which can close the mirror: the distance d from the eye to
   the point of the surface looked at, exponentially as light is lost along a path through water, 95 % of the way at
   `underwaterMirrorDistance` (D, 24 blocks), and the angle past the edge, 0 at the edge and `underwaterMirrorAngle` (1)
-  at grazing: `grown = 1 − e^(−3 d / D) · (1 − angle · (1 − cos / cos_window))`, `opacity = lerp(start, far, grown)`.
+  at grazing: `grown = 1 − e^(−3 d / D) · (1 − angle · (1 − cos / cos_window))`, `opacity = lerp(start, max(start, far), grown)`, never below the surface's own opacity, with the angle term
+  clamped, `saturate(1 − cos / cos_window)`.
   Close to the surface and just past the edge the shore and sky show through the mirror, dimmed and blue; towards the
   horizon, far off and from deep down it is a mirror. Earlier builds had a floor of 0.65 near the eye and a smoothstep
   over 48 blocks; the owner asked for the exponential and for the angle, and then for one curve instead of the edge and
@@ -1747,11 +1748,15 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
   below into a flat orange band. Without it, lava's surface from below keeps its own texture, as from above, so
   the view from inside matches the view from outside, which is what the owner asked for. The near veil stays on but
   does not show in lava, whose own fog covers it.
-- **Nothing is seen in lava** (`Lava.asset` fog density 0.2 → 3). The owner wants only a hot red-orange inside lava,
-  with no sight at all. At 0.2 the exp² fog stayed thin for the first blocks (30 % at 3), and the liquid's own faces
-  write depth, so the lit walls and the glowing surface overhead showed through as a pale tan. At 3 the fog is 89 %
-  half a block away and solid from one block. Its colour stays the asset's red-orange, lit at least by lava's own glow.
-  `LavaAsset_HidesEverythingFromInside` holds both.
+- **Nothing is seen in lava** (`Lava.asset`: fog density 0.2 → 1.5, colour (1, 0.39, 0.12) → (1, 0.13, 0.015)). The
+  owner wants only a hot red-orange inside lava, with no sight at all. At 0.2 the exp² fog stayed thin for the first
+  blocks (30 % at 3), and the liquid's own faces write depth, so the lit walls and the glowing surface overhead showed
+  through. At 1.5 the fog is 89 % one block away and solid from two; the glowing surface and a wall right by the eye
+  still show faintly, which the owner picked over a flat 3. The colour read as a pale tan because the fog pass takes
+  `fogColor`'s numbers as linear (`Material.SetColor` converts only properties the shader declares, and the fog shader
+  declares none), while the mirror and glow get `.linear`. Lava has no mirror, so its asset now holds the red-orange as
+  drawn; water keeps its tuned look, and the mismatch is a follow-up (a before/after of every water look first).
+  `LavaAsset_HidesEverythingFromInside` holds the density and the colour.
 - **Globals.** `_VoxelLiquidWindow.w` = the factor on the surface's alpha (0 = not in a liquid); new
   `_VoxelLiquidMirror`: far opacity, the 95 % distance, the angle's strength, w spare. `PlainLook` turns the mirror off
   and keeps the full alpha, so the cost report's baseline keeps the plain look.
