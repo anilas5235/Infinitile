@@ -383,6 +383,35 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     A voxel that is not solid collides on its collision box (DEC-753): the floor height is its
+        ///     <c>collisionHeight</c>, 0 (a full block) when unset, and 0 without collision.
+        /// </summary>
+        [Test]
+        public void FloorHeight_OfANonSolidVoxel_IsItsCollisionBox(){
+            Voxel pad = _fixtures.CreateVoxel("Pad", _package, Shape("Cross"), _tex, MeshLayer.Foliage);
+            pad.collision = true;
+            pad.collisionHeight = 1;
+            Voxel leaves = _fixtures.CreateVoxel("Leaves", _package, Shape("Cube"), _tex, MeshLayer.Transparent);
+            leaves.collision = true;
+            Voxel grass = _fixtures.CreateVoxel("Grass", _package, Shape("Cross"), _tex, MeshLayer.Foliage);
+            grass.collision = false;
+            grass.collisionHeight = 4;
+            VoxelRegistry registry = Registry(pad, leaves, grass);
+            Assert.AreEqual(1, registry.GetVoxelGenData().GetRenderDef(Id(registry, pad)).FloorHeight);
+            Assert.AreEqual(0, registry.GetVoxelGenData().GetRenderDef(Id(registry, leaves)).FloorHeight, "a full block");
+            Assert.AreEqual(0, registry.GetVoxelGenData().GetRenderDef(Id(registry, grass)).FloorHeight, "no collision");
+        }
+
+        /// <summary>The shipped lily pad collides on a box 1 texel high (DEC-753), so the player stands on it.</summary>
+        [Test]
+        public void StandardPackage_LilyPadCollidesOnAThinBox(){
+            VoxelRegistry registry = StandardRegistry(out _);
+            Voxel.VoxelDef def = registry.GetVoxelGenData().GetRenderDef(registry.GetIdOrThrow("std:LilyPad"));
+            Assert.IsTrue(def.Collision);
+            Assert.AreEqual(1, def.FloorHeight);
+        }
+
+        /// <summary>
         ///     What the player targets: a cube whole, a snow layer and a slab at their height, a plant at its own shape
         ///     without collision, an in-liquid plant as its dry voxel; air and liquids not at all.
         /// </summary>

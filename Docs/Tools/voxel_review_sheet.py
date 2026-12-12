@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -1077,7 +1077,147 @@ def v6v_family(p):
     return s
 
 
-if BATCH == 'v6v':
+# --- Sections for the V6b S4 batch (voxel session, 2026-12-12) -----------------------------------------------------
+# Cherry Grove (DEC-722): cherry leaves (cut-out, DEC-118), the cherry log (side + top, facing Axis) and pink petals (a
+# flat ground cover); banks (DEC-713): the lily pad (a flat pad on the water surface). The pads and petals turn by a
+# quarter turn per column in game (random_rotation), so their top views turn each cell. S4PICK maps each voxel to its
+# tile; --pick leaves_cherry=<tile>,... swaps them for candidates. --options reads the <voxel>_<code>.png candidates
+# (the log as trunk_cherry_side_<code> + trunk_cherry_top_<code>, or the first top for every side).
+S4PICK = {'leaves_cherry': 'leaves_cherry_transparent', 'trunk_cherry_side': 'trunk_cherry_side',
+          'trunk_cherry_top': 'trunk_cherry_top', 'lily_pad': 'lily_pad', 'pink_petals': 'pink_petals',
+          'trunk_pine_side': 'trunk_pine_side', 'trunk_pine_top': 'trunk_pine_top'}
+S4PICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in S4PICK))
+S4_RISKS = {'leaves_cherry': ['leaves_autumn_transparent', 'coral_pink', 'coral_branch_pink', 'kaolin', 'leaves_orange_transparent'],
+            'trunk_cherry_side': ['trunk_side', 'trunk_white_side', 'trunk_spruce_side', 'trunk_jungle_side', 'trunk_acacia_side',
+                                  'bog_oak_side', 'petrified_wood_side'],
+            'trunk_pine_side': ['trunk_side', 'trunk_spruce_side', 'trunk_jungle_side', 'trunk_acacia_side', 'trunk_cherry_side',
+                                'redstone', 'laterite'],
+            'trunk_pine_top': ['trunk_top', 'trunk_spruce_top', 'trunk_jungle_top', 'trunk_acacia_top', 'trunk_cherry_top'],
+            'trunk_cherry_top': ['trunk_top', 'trunk_white_top', 'trunk_spruce_top', 'trunk_jungle_top', 'trunk_acacia_top', 'bog_oak_top'],
+            'lily_pad': ['wall_moss', 'vines', 'leaves_swamp_transparent'],
+            'pink_petals': ['flowers_red', 'coral_fan_pink', 'lichen']}
+_RAMP = (0, 90, 180, 270, 90, 0, 270, 180, 180, 270, 0, 90)  # quarter turns per cell, no visible order
+
+
+def _tinted(name, tint, k=.55):
+    """A tile multiplied toward a colour (the in-game water: the ripple tile under the biome water tint)."""
+    key = f'_{name}_{tint}'
+    if key not in _cache:
+        from PIL import ImageChops
+        im = tile(name).convert('RGB'); col = Image.new('RGB', im.size, tint)
+        _cache[key] = Image.blend(col, ImageChops.multiply(im, col), k).convert('RGBA')
+    return key
+
+
+POND = (52, 112, 170); SWAMP = (70, 96, 64)
+
+
+def s4_ground(key):
+    return {'lily_pad': _tinted('water_ripples', POND), 'pink_petals': 'grass_top'}.get(key)
+
+
+def s4_turned(ground, over, i):
+    deg = _RAMP[i % len(_RAMP)]
+    return f'{ground}+{over}' + (f'@{deg}' if deg else '')
+
+
+def s4_candidates(opts):
+    rows = []
+    for key, os_ in opts:
+        if not os_: continue
+        risks = S4_RISKS.get(key, [])
+        g = s4_ground(key)
+        if g:
+            ims = [scene([[f'{g}+{o}']], 128, SKY) for o in os_]
+            ims += [scene([[s4_turned(g, o, x + 3 * y + 1) for x in range(3)] for y in range(3)], 48, SKY) for o in os_]
+            ims.append(scene([[f'{g}+{r}' if r.endswith(('moss', 'vines', 'lichen', 'red', 'pink')) else r for r in risks]], 64, SKY))
+        else:
+            ims = [scene([[o]], 128, SKY) for o in os_]
+            ims += [scene([[o] * 3 for _ in range(3)], 48, SKY) for o in os_]
+            ims.append(scene([risks], 64, SKY))
+        named = 'every shipped log' if key.startswith('trunk_cherry') else _lines(risks, 1)
+        rows.append((key, ims, '\n'.join(o.split('_')[-1] for o in os_) + '\nright: mixed up with?\n' + named))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b S4 voxel candidates: each option at 1x | 3x3 at 48 px (pads and petals turned per cell, as in game) | '
+              'right: the blocks it may be mixed up with, at 64 px', width)
+    for r in rows: s.row(*r)
+    s.save('s4_1_candidates.png')
+
+
+def s4_logs(sets):
+    """Every log as a standing trunk (3 sides under a top seen from above) and lying (side turned 90 degrees)."""
+    logs = [('oak', 'trunk_side', 'trunk_top'), ('birch', 'trunk_white_side', 'trunk_white_top'),
+            ('spruce', 'trunk_spruce_side', 'trunk_spruce_top'), ('jungle', 'trunk_jungle_side', 'trunk_jungle_top'),
+            ('acacia', 'trunk_acacia_side', 'trunk_acacia_top'), ('bog oak', 'bog_oak_side', 'bog_oak_top')]
+    rows = []
+    for tag, p in sets:
+        line = [(f'CHERRY {tag}', p['trunk_cherry_side'], p['trunk_cherry_top'])]
+        if 'trunk_pine_side' in p: line.append(('pine', p['trunk_pine_side'], p['trunk_pine_top']))
+        line += logs
+        tops = [[t for _, _, t in line]]; sides = [[s for _, s, _ in line] for _ in range(3)]
+        g = tops + [[None] * len(line)] + sides + [[None] * len(line)] + [[f'{s}@90' for _, s, _ in line]]
+        rows.append((tag, [scene(g, 64, BG), scene(g, 32, BG), scene(g, 16, BG), scene(g, 16, BG, .45)],
+                     'top | 3 sides | lying\ncherry, pine, then oak, birch,\nspruce, jungle, acacia, bog oak\n64 | 32 | 16 | 16 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b S4 cherry log next to every log: tops, standing sides, lying side; 64, 32, 16 px, cave light x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def s4_grove(sets):
+    """Cherry Grove face on (cherry trees beside oak, autumn and birch trees) and from above (petals on the grass)."""
+    rows = []
+    for tag, p in sets:
+        g = forest([('trunk_side', 'leaves_transparent', 2, 6), (p['trunk_cherry_side'], p['leaves_cherry'], 8, 6),
+                    (p['trunk_cherry_side'], p['leaves_cherry'], 13, 7), ('trunk_side', 'leaves_autumn_transparent', 18, 6),
+                    ('trunk_white_side', 'leaves_birch_transparent', 24, 6)])
+        top = [[(s4_turned('grass_top', p['pink_petals'], x * 5 + y * 3) if (x * 7 + y * 11) % 5 < 3 else 'grass_top')
+                for x in range(14)] for y in range(8)]
+        for x in range(4, 8):
+            for y in range(2, 5): top[y][x] = p['leaves_cherry']  # a crown seen from above over the petals
+        rows.append((f'{tag} face on', [scene(g, 32, SKY), scene(g, 16, SKY), scene(g, 8, SKY)],
+                     'oak | cherry | cherry |\nautumn (LeavesAutumn) |\nbirch; 32, 16, 8 px'))
+        rows.append((f'{tag} from above', [scene(top, 32, SKY), scene(top, 16, SKY), scene(top, 8, SKY)],
+                     'petals on 3 of 5 grass\nblocks, a cherry crown;\n32, 16, 8 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b S4 Cherry Grove mock-up: cherry trees beside the shipped trees, petals from above', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def s4_pond(sets):
+    """A bank seen from above: grass, then calm water with lily pads (a lake and a swamp tint)."""
+    rows = []
+    for tag, p in sets:
+        for wname, tint in (('lake', POND), ('swamp', SWAMP)):
+            w = _tinted('water_ripples', tint)
+            g = [['grass_top'] * 14 for _ in range(2)] + [[w] * 14 for _ in range(6)]
+            for i, (x, y) in enumerate(((2, 3), (3, 3), (3, 4), (6, 2), (9, 4), (10, 4), (10, 5), (11, 3), (5, 6), (12, 6))):
+                g[y][x] = s4_turned(w, p['lily_pad'], i)
+            rows.append((f'{tag} {wname}', [scene(g, 32, SKY), scene(g, 16, SKY), scene(g, 8, SKY)],
+                         f'bank from above, {wname}\nwater tint; 32, 16, 8 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6b S4 lily pads on calm water from above (the pads turn per column, as in game)', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'v6b-s4':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _of = lambda pre: [f for f in _files if f.rsplit('_', 1)[0] == pre]
+        _opts = [(k, _of(k)) for k in ('leaves_cherry', 'trunk_cherry_side', 'trunk_cherry_top', 'lily_pad', 'pink_petals',
+                                       'trunk_pine_side', 'trunk_pine_top')]
+        s4_candidates(_opts)
+        _by = {k: o for k, o in _opts if o}; _n = max(len(o) for o in _by.values()); _sets = []
+        for i in range(_n):  # option i of every voxel together (the recommended first)
+            p = {k: (o[i] if i < len(o) else o[0]) for k, o in _by.items()}
+            _sets.append((f'set {i + 1}', p))
+        s4_logs(_sets).save('s4_2_logs_all.png'); s4_grove(_sets).save('s4_3_grove_all.png'); s4_pond(_sets).save('s4_4_pond_all.png')
+    else:
+        s4_logs([('pick', S4PICK)]).save('s4_2_logs.png'); s4_grove([('pick', S4PICK)]).save('s4_3_grove.png')
+        s4_pond([('pick', S4PICK)]).save('s4_4_pond.png')
+elif BATCH == 'v6v':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _opts = [(k, [f for f in _files if f.rsplit('_', 1)[0] == k]) for k in V6VPICK]
