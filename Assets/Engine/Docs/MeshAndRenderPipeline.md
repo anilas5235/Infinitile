@@ -1746,7 +1746,12 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
   lava; `VoxelPostProcessHandler.MirrorOn`). Lava is opaque from above, and the mirror turned its surface seen from
   below into a flat orange band. Without it, lava's surface from below keeps its own texture, as from above, so
   the view from inside matches the view from outside, which is what the owner asked for. The near veil stays on but
-  does not show in lava, whose own fog (0.2) covers it.
+  does not show in lava, whose own fog covers it.
+- **Nothing is seen in lava** (`Lava.asset` fog density 0.2 → 3). The owner wants only a hot red-orange inside lava,
+  with no sight at all. At 0.2 the exp² fog stayed thin for the first blocks (30 % at 3), and the liquid's own faces
+  write depth, so the lit walls and the glowing surface overhead showed through as a pale tan. At 3 the fog is 89 %
+  half a block away and solid from one block. Its colour stays the asset's red-orange, lit at least by lava's own glow.
+  `LavaAsset_HidesEverythingFromInside` holds both.
 - **Globals.** `_VoxelLiquidWindow.w` = the factor on the surface's alpha (0 = not in a liquid); new
   `_VoxelLiquidMirror`: far opacity, the 95 % distance, the angle's strength, w spare. `PlainLook` turns the mirror off
   and keeps the full alpha, so the cost report's baseline keeps the plain look.

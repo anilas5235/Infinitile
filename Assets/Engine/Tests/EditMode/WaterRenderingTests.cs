@@ -109,6 +109,20 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void LavaAsset_HidesEverythingFromInside(){
+            // Owner: in lava nothing is seen, only a hot red-orange. Exp² fog (UnderwaterFog.shader) 1 block away
+            Voxel lava = AssetDatabase.LoadAssetAtPath<Voxel>(
+                "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Lava.asset");
+            float d = lava.postProcess.fogDensity;
+            Assert.GreaterOrEqual(1f - Mathf.Exp(-d * d), 0.999f, "solid fog one block away");
+            Assert.GreaterOrEqual(1f - Mathf.Exp(-0.25f * d * d), 0.89f, "nearly solid half a block away");
+            Color c = lava.postProcess.fogColor;
+            Assert.Greater(c.r, c.g * 2f, "red-orange: red well above green");
+            Assert.Greater(c.g, c.b, "orange, not crimson");
+            Assert.Greater(lava.lightEmission.x, 0, "lit by its own glow, so the fog stays hot in the dark");
+        }
+
+        [Test]
         public void WaterAsset_LosesRedFirstUnderWater(){
             // Light is lost per block of path through the water, red first, then green, blue least
             Voxel water = AssetDatabase.LoadAssetAtPath<Voxel>(
