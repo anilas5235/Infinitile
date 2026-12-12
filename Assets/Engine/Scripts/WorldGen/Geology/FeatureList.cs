@@ -34,6 +34,36 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The largest distance in blocks from the candidate to a fault trace inside the fault region; 0: no fault condition.</summary>
         public float NearFault;
 
+        /// <summary>
+        ///     The <see cref="FeatureShape" /> the row draws into the feature channels and the local fluid; 0 (none): a
+        ///     list-only row. A row with a shape is a node row (AD-146).
+        /// </summary>
+        public byte Shape;
+
+        /// <summary>
+        ///     1: the candidates read their conditions before the spacing (AD-142), so a candidate that fails them never
+        ///     blocks another; 0: spacing first.
+        /// </summary>
+        public byte ConditionsFirst;
+
+        /// <summary>A node row's shape radius R range, hashed per feature.</summary>
+        public int ShapeRadiusMin, ShapeRadiusMax;
+
+        /// <summary>A node row's list radius: ⌈scale · R + add⌉, at most <see cref="RadiusMax" />.</summary>
+        public float ListRadiusScale;
+
+        public int ListRadiusAdd;
+
+        /// <summary>A node row's variant and activity weights, cumulative and normalised (1 after the last used entry).</summary>
+        public float4 VariantCdf, ActivityCdf;
+
+        /// <summary>The <see cref="LocalFluidKind" /> a node row's shape holds, and its level where the shape gives none.</summary>
+        public byte Fluid;
+
+        public short FluidLevel;
+
+        public readonly bool IsNode => Shape != (byte)FeatureShape.None;
+
         /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 31 (the padded lattice, <see cref="FeatureList.Padding" />).</summary>
         public readonly int ListMargin => RadiusMax + FeatureList.Padding;
 
@@ -48,15 +78,41 @@ namespace Engine.Scripts.WorldGen.Geology{
         public float Min, Max;
     }
 
-    /// <summary>One placed feature: its type (index in <see cref="FeatureConfig.Types" />), lattice centre, radius and hash for later rolls.</summary>
+    /// <summary>
+    ///     One placed feature: its type (index in <see cref="FeatureConfig.Types" />), lattice centre, list radius and
+    ///     hash for later rolls; a node row's feature also its shape radius, base height, variant, activity and direction.
+    /// </summary>
     public struct Feature : IEquatable<Feature>{
         public int Type;
         public int2 Centre;
+
+        /// <summary>The list radius: how far the feature reaches (strata bodies, the list margin).</summary>
         public int Radius;
+
         public uint Hash;
 
+        /// <summary>A node row's shape radius R (0 for a list-only row).</summary>
+        public int ShapeRadius;
+
+        /// <summary>A node row's <c>surface_unfeatured</c> at the centre (NaN without that output); 0 for a list-only row.</summary>
+        public float BaseY;
+
+        /// <summary>A node row's hashed variant and activity (indices into its weights).</summary>
+        public byte Variant, Activity;
+
+        /// <summary>The member index within its parent (0 for a feature of its own).</summary>
+        public byte Member;
+
+        /// <summary>The list index of the parent, −1 for a feature of its own.</summary>
+        public short Parent;
+
+        /// <summary>A node row's hashed unit direction (notch, flows, chains); 0 for a list-only row.</summary>
+        public float2 Dir;
+
         public bool Equals(Feature o){
-            return Type == o.Type && Centre.Equals(o.Centre) && Radius == o.Radius && Hash == o.Hash;
+            return Type == o.Type && Centre.Equals(o.Centre) && Radius == o.Radius && Hash == o.Hash && ShapeRadius == o.ShapeRadius &&
+                   math.asuint(BaseY) == math.asuint(o.BaseY) && Variant == o.Variant && Activity == o.Activity && Member == o.Member &&
+                   Parent == o.Parent && math.all(math.asuint(Dir) == math.asuint(o.Dir));
         }
 
         public override bool Equals(object obj){
@@ -114,7 +170,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                 FeatureTypeDef d = new(){
                     Name = new FixedString32Bytes(t.Name), CellSize = t.CellSize, Spacing = t.Spacing, RadiusMin = t.RadiusMin, RadiusMax = t.RadiusMax,
                     Rarity = t.Rarity, Salt = FeatureList.TypeSalt(t.Salt), Provinces = (byte)t.Provinces, ConditionStart = conditions.Count,
-                    NearFault = t.NearFault
+                    NearFault = t.NearFault, Shape = (byte)t.Shape, ConditionsFirst = (byte)(t.ConditionsFirst ? 1 : 0), ShapeRadiusMin = t.ShapeRadiusMin,
+                    ShapeRadiusMax = t.ShapeRadiusMax, ListRadiusScale = t.ListRadiusScale, ListRadiusAdd = t.ListRadiusAdd,
+                    VariantCdf = FeatureRules.Cdf(t.VariantWeights), ActivityCdf = FeatureRules.Cdf(t.ActivityWeights), Fluid = (byte)t.Fluid,
+                    FluidLevel = (short)t.FluidLevel
                 };
                 if (t.Biomes != null)
                     foreach (VoxelConfig.Data.Generation.Biome b in t.Biomes){
@@ -194,6 +253,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>A chunk's working memory: the candidate cells of one type, and the features of all types.</summary>
         public const int ChunkRawCells = 1024, ChunkCapacity = 128;
 
+        /// <summary>A conditions-first row's candidates read their conditions in batches of at most this many.</summary>
+        private const int ConditionBatch = 64;
+
         /// <summary>The most cells a chunk-sized rectangle (32 columns) at any position overlaps on one axis, squared, for a margin and cell size.</summary>
         public static int ChunkCells(int margin, int cellSize){
             int axis = (DensityLayout.ChunkSize - 1 + 2 * margin) / cellSize + 2;
@@ -245,24 +307,58 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     The features of every type whose centre lies within that type's <see cref="FeatureTypeDef.ListMargin" /> of
         ///     the columns [<paramref name="lo" />, <paramref name="hi" />] (inclusive), into <c>s.List</c>; −1 when the
-        ///     scratch is too small. <paramref name="reverse" /> walks the cells backwards (tests: the order never matters).
+        ///     scratch is too small. <paramref name="reverse" /> walks the cells backwards and <paramref name="staged" /> false reads the conditions-first rows with the lattice program (tests: neither changes the list).
         ///     The registers and scratch floats are the caller's, as for <see cref="GraphPoints.Run{TPrograms}" />.
         /// </summary>
         internal static int Build<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in BiomeLayoutData layout, int2 lo, int2 hi, in FeatureScratch s, float* registers, float* scratchFloats, ref GraphWorkCounters counters,
-            bool reverse = false) where TPrograms : struct, IGraphPrograms{
+            bool reverse = false, bool staged = true) where TPrograms : struct, IGraphPrograms{
+            // Spacing-first rows: the spacing on the raw candidates, then the conditions on the survivors.
             int count = 0;
             for (int type = 0; type < features.Count; type++){
-                FeatureTypeDef t = features.Types[type];
-                CellRange(lo, hi, t.SearchMargin, t.CellSize, out int2 first, out int2 last);
-                int2 n = last - first + 1;
-                if ((long)n.x * n.y > s.CellCapacity) return -1;
-                for (int gz = 0; gz < n.y; gz++)
-                for (int gx = 0; gx < n.x; gx++){
-                    FeatureCell* c = s.Cells + gz * n.x + gx;
-                    c->Raw = Candidate(t, seed, first.x + gx, first.y + gz, out c->Centre, out _, out c->Priority) ? 1 : 0;
-                }
+                if (features.Types[type].ConditionsFirst != 0) continue;
+                count = Spaced(features.Types[type], type, seed, lo, hi, s, count, reverse);
+                if (count < 0) return -1;
+            }
 
+            if (count > 0) count = Conditions(programs, code, terrain, seed, features, layout, s, count, registers, scratchFloats, ref counters, false);
+
+            // Conditions-first rows (AD-142): the conditions on every raw candidate of the search area, then the spacing
+            // among those that pass; their entries need no second read.
+            for (int type = 0; type < features.Count; type++){
+                if (features.Types[type].ConditionsFirst == 0) continue;
+                count = ConditionsFirst(programs, code, terrain, seed, features, layout, type, lo, hi, s, count, registers, scratchFloats, ref counters, reverse,
+                    staged);
+                if (count < 0) return -1;
+            }
+
+            if (count > 0) NodeFields(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
+            return count;
+        }
+
+        /// <summary>The raw candidates of type <paramref name="type" /> over the search area into <c>s.Cells</c>; false when they do not fit.</summary>
+        private static bool RawCells(in FeatureTypeDef t, uint seed, int2 lo, int2 hi, in FeatureScratch s, out int2 first, out int2 n){
+            CellRange(lo, hi, t.SearchMargin, t.CellSize, out first, out int2 last);
+            n = last - first + 1;
+            if ((long)n.x * n.y > s.CellCapacity) return false;
+            for (int gz = 0; gz < n.y; gz++)
+            for (int gx = 0; gx < n.x; gx++){
+                FeatureCell* c = s.Cells + gz * n.x + gx;
+                c->Raw = Candidate(t, seed, first.x + gx, first.y + gz, out c->Centre, out _, out c->Priority) ? 1 : 0;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     Appends the raw candidates of <c>s.Cells</c> (type <paramref name="type" />) that lie within the list margin
+        ///     and that no raw candidate of higher priority lies closer to than the spacing; the new count, −1 when the list is full.
+        /// </summary>
+        private static int Spaced(in FeatureTypeDef t, int type, uint seed, int2 lo, int2 hi, in FeatureScratch s, int count, bool reverse, bool cellsReady = false,
+            int2 readyFirst = default, int2 readyN = default){
+            int2 first = readyFirst, n = readyN;
+            if (!cellsReady && !RawCells(t, seed, lo, hi, s, out first, out n)) return -1;
+            {
                 CellRange(lo, hi, t.ListMargin, t.CellSize, out int2 listFirst, out int2 listLast);
                 int2 listLo = lo - t.ListMargin, listHi = hi + t.ListMargin;
                 int2 m = listLast - listFirst + 1;
@@ -290,29 +386,116 @@ namespace Engine.Scripts.WorldGen.Geology{
                     if (count >= s.ListCapacity) return -1;
                     int2 cell = first + g;
                     uint hash = Hash.Hash32(cell.x, cell.y, seed, t.Salt);
-                    s.List[count++] = new Feature{ Type = type, Centre = c.Centre, Radius = Radius(t, hash), Hash = hash };
+                    s.List[count++] = new Feature{ Type = type, Centre = c.Centre, Radius = Radius(t, hash), Hash = hash, Parent = -1 };
                 }
             }
 
-            if (count == 0) return 0;
-            return Conditions(programs, code, terrain, seed, features, layout, s, count, registers, scratchFloats, ref counters);
+            return count;
         }
 
-        /// <summary>Keeps the first <paramref name="count" /> list entries whose centre passes its type's conditions; returns how many.</summary>
+        /// <summary>
+        ///     A conditions-first row (AD-142): every raw candidate of the search area reads its conditions (in batches, as
+        ///     list entries after the first <paramref name="count" />); those that fail are no longer raw, then the spacing
+        ///     runs among the rest. The new count, −1 when the scratch is too small.
+        /// </summary>
+        private static int ConditionsFirst<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in BiomeLayoutData layout, int type, int2 lo, int2 hi, in FeatureScratch s, int count, float* registers, float* scratchFloats,
+            ref GraphWorkCounters counters, bool reverse, bool staged) where TPrograms : struct, IGraphPrograms{
+            FeatureTypeDef t = features.Types[type];
+            if (!RawCells(t, seed, lo, hi, s, out int2 first, out int2 n)) return -1;
+            int batch = math.min(ConditionBatch, s.ListCapacity - count);
+            if (batch <= 0) return -1;
+            FeatureScratch sub = s;
+            sub.List = s.List + count;
+            sub.ListCapacity = s.ListCapacity - count;
+            int cells = n.x * n.y;
+            for (int start = 0; start < cells;){
+                int m = 0;
+                for (; start < cells && m < batch; start++){
+                    if (s.Cells[start].Raw == 0) continue;
+                    sub.List[m++] = new Feature{ Type = type, Centre = s.Cells[start].Centre, Parent = -1 };
+                }
+
+                if (m == 0) break;
+                int kept = Conditions(programs, code, terrain, seed, features, layout, sub, m, registers, scratchFloats, ref counters, staged);
+                // A kept candidate's cell is the one its centre lies in.
+                for (int k = 0; k < kept; k++){
+                    int2 g = new int2(FloorDiv(sub.List[k].Centre.x, t.CellSize), FloorDiv(sub.List[k].Centre.y, t.CellSize)) - first;
+                    s.Cells[g.y * n.x + g.x].Raw = 2;
+                }
+            }
+
+            for (int i = 0; i < cells; i++) s.Cells[i].Raw = s.Cells[i].Raw == 2 ? 1 : 0;
+            return Spaced(t, type, seed, lo, hi, s, count, reverse, true, first, n);
+        }
+
+        /// <summary>True when program <paramref name="program" /> writes lattice slot <paramref name="slot" />.</summary>
+        private static bool Writes(in GraphCode code, int program, int slot){
+            if (program < 0 || slot < 0) return false;
+            GraphProgram p = code.Programs[program];
+            for (int o = 0; o < p.OutputCount; o++)
+                if (code.Slots[p.OutputStart + o].Slot == slot)
+                    return true;
+            return false;
+        }
+
+        /// <summary>
+        ///     The point program that gives every value a type's conditions read: the placement program when it writes
+        ///     them all (it computes only the placement outputs), else the lattice program.
+        /// </summary>
+        private static int ReadProgram(in GraphCode code, in DensityTerrainGraph terrain, in FeatureConfig features, in FeatureTypeDef t, int* slots){
+            int placement = terrain.Graph.PlacementProgram;
+            if (placement < 0) return terrain.Graph.LatticeProgram;
+            bool all = true;
+            if (t.Provinces != 0) all &= Writes(code, placement, slots[0]) && Writes(code, placement, slots[1]);
+            if (!t.Biomes.IsEmpty)
+                for (int p = 0; p < BiomeBox.Parameters; p++)
+                    all &= Writes(code, placement, slots[2 + p]);
+            if (t.NearFault > 0f) all &= Writes(code, placement, slots[SlotFaultField]) && Writes(code, placement, slots[SlotFaultRegion]);
+            for (int c = t.ConditionStart; c < t.ConditionStart + t.ConditionCount; c++) all &= Writes(code, placement, slots[FixedSlots + c]);
+            return all ? placement : terrain.Graph.LatticeProgram;
+        }
+
+        /// <summary>
+        ///     Keeps the first <paramref name="count" /> list entries whose centre passes its type's conditions; returns how
+        ///     many. <paramref name="staged" /> (entries of one type, the conditions-first rows): the province program
+        ///     drops the entries outside the type's provinces first, then the cheapest program that gives the rest reads
+        ///     them; every program gives the lattice program's values bit for bit, so staged and unstaged keep the same entries.
+        /// </summary>
         private static int Conditions<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
-            in BiomeLayoutData layout, in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters)
+            in BiomeLayoutData layout, in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters, bool staged)
             where TPrograms : struct, IGraphPrograms{
             int slotCount = FixedSlots + features.Conditions.Length;
             int* slots = stackalloc int[MaxSlots];
             slots[0] = terrain.Geology.IsCreated ? terrain.Geology.ProvinceA : -1;
             slots[1] = terrain.Geology.IsCreated ? terrain.Geology.ProvinceB : -1;
-            for (int p = 0; p < BiomeBox.Parameters; p++) slots[2 + p] = terrain.ClimateSlot(p);
+            for (int p = 0; p < BiomeBox.Parameters; p++) slots[2 + p] = terrain.PlacementClimateSlot(p);
             slots[SlotFaultField] = terrain.Geology.IsCreated ? terrain.Geology.FaultField : -1;
             slots[SlotFaultRegion] = terrain.Geology.IsCreated ? terrain.Geology.FaultRegion : -1;
             for (int c = 0; c < features.Conditions.Length; c++) slots[FixedSlots + c] = features.Conditions[c].Slot;
+            int program = terrain.Graph.LatticeProgram;
+            if (staged){
+                FeatureTypeDef t = features.Types[s.List[0].Type];
+                int province = terrain.Graph.ProvinceProgram;
+                if (t.Provinces != 0 && province >= 0){
+                    for (int i = 0; i < count; i++) s.Points[i] = s.List[i].Centre;
+                    GraphPoints.Run(programs, code, province, seed, s.Points, count, slots, 2, s.Values, registers, scratchFloats, ref counters);
+                    int inside = 0;
+                    for (int i = 0; i < count; i++){
+                        float a = s.Values[2 * i], b = s.Values[2 * i + 1];
+                        if (math.isnan(a) || math.isnan(b) || ((t.Provinces >> (int)GeologyLayer.ProvinceOf(a, b)) & 1) == 0) continue;
+                        s.List[inside++] = s.List[i];
+                    }
+
+                    count = inside;
+                    if (count == 0) return 0;
+                }
+
+                program = ReadProgram(code, terrain, features, t, slots);
+            }
+
             for (int i = 0; i < count; i++) s.Points[i] = s.List[i].Centre;
-            GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, s.Points, count, slots, slotCount, s.Values, registers, scratchFloats,
-                ref counters);
+            GraphPoints.Run(programs, code, program, seed, s.Points, count, slots, slotCount, s.Values, registers, scratchFloats, ref counters);
 
             float* climate = stackalloc float[BiomeBox.Parameters];
             // The candidates that still need the near-fault test keep their fault field; its gradient comes from the
@@ -381,6 +564,52 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
+        /// <summary>
+        ///     A node row's own fields (AD-146): its hashed shape radius, variant, activity and direction, its list radius
+        ///     from the shape radius, and its base height (<c>surface_unfeatured</c> at the centre, read with the feature
+        ///     channels neutral: the unfeatured world, so no feature shapes another's base).
+        /// </summary>
+        private static void NodeFields<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int nodes = 0;
+            for (int i = 0; i < count; i++){
+                FeatureTypeDef t = features.Types[s.List[i].Type];
+                if (!t.IsNode) continue;
+                ref Feature f = ref s.List[i];
+                f.ShapeRadius = t.ShapeRadiusMin + (int)(Roll(f.Hash, 5) % (uint)(t.ShapeRadiusMax - t.ShapeRadiusMin + 1));
+                f.Radius = math.min(t.RadiusMax, (int)math.ceil(t.ListRadiusScale * f.ShapeRadius + t.ListRadiusAdd));
+                f.Variant = Pick(t.VariantCdf, Roll(f.Hash, 6));
+                f.Activity = Pick(t.ActivityCdf, Roll(f.Hash, 7));
+                f.Dir = Direction(f.Hash);
+                s.Points[nodes++] = f.Centre;
+            }
+
+            if (nodes == 0) return;
+            int slot = terrain.SurfaceUnfeaturedSlot;
+            int program = Writes(code, terrain.Graph.PlacementProgram, slot) ? terrain.Graph.PlacementProgram : terrain.Graph.LatticeProgram;
+            GraphPoints.Run(programs, code, program, seed, s.Points, nodes, &slot, 1, s.Values, registers, scratchFloats, ref counters);
+            for (int i = 0, k = 0; i < count; i++)
+                if (features.Types[s.List[i].Type].IsNode)
+                    s.List[i].BaseY = s.Values[k++];
+        }
+
+        /// <summary>The index of the cumulative weights <paramref name="cdf" /> a hash roll falls in.</summary>
+        private static byte Pick(float4 cdf, uint roll){
+            float u = (roll & 0xFFFFFF) / 16777216f;
+            return u < cdf.x ? (byte)0 : u < cdf.y ? (byte)1 : u < cdf.z ? (byte)2 : (byte)3;
+        }
+
+        /// <summary>A hashed unit direction: hashed points in the square until one lies in the ring ¼…1, normalised (no trigonometry).</summary>
+        private static float2 Direction(uint hash){
+            for (int roll = 8; roll < 40; roll += 2){
+                float2 v = new float2((Roll(hash, roll) & 0xFFFF) / 32768f - 1f, (Roll(hash, roll + 1) & 0xFFFF) / 32768f - 1f);
+                float l2 = math.dot(v, v);
+                if (l2 >= 0.0625f && l2 <= 1f) return v / math.sqrt(l2);
+            }
+
+            return new float2(1f, 0f);
+        }
+
         private static bool Passes(in FeatureTypeDef t, in FeatureConfig features, in BiomeLayoutData layout, float* v, float* climate){
             if (t.Provinces != 0){
                 if (math.isnan(v[0]) || math.isnan(v[1])) return false;
@@ -405,13 +634,16 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The chunk's list (P1g, §10.11) into <c>b.Features</c>, after P1 (its registers are free again). The strata
-        ///     bodies and the feature outputs read it. The point program's work is not counted in the chunk's counters.
+        ///     The chunk's list (§10.11) into <c>b.Features</c>, before P1: its node features fill the feature channels of
+        ///     P1's programs (<see cref="FeatureField" />, AD-148) and the local fluid (<see cref="LocalFluid" />); the
+        ///     strata bodies read it too. It sets <c>b.FeatureTypes</c> and <c>b.FeatureNodes</c>. The point programs' work is
+        ///     not counted in the chunk's counters.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Run<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, in WorldGenConfig worldGen, int2 origin,
             ref DensityChunkBuffers b) where TPrograms : struct, IGraphPrograms{
             b.FeatureCount = 0;
+            b.FeatureNodes = 0;
             if (worldGen.Features.Count == 0 || !worldGen.Features.IsBound) return;
             GraphWorkCounters counters = default;
             FeatureScratch s = new(){
@@ -421,6 +653,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             int n = Build(programs, code, terrain, worldGen.Seed, worldGen.Features, worldGen.Layout, origin,
                 origin + (DensityLayout.ChunkSize - 1), s, b.Registers, b.Scratch, ref counters);
             b.FeatureCount = math.max(n, 0);
+            b.FeatureTypes = (FeatureTypeDef*)worldGen.Features.Types.GetUnsafeReadOnlyPtr();
+            b.FeatureNodes = FeatureField.AnyShape(b.Features, b.FeatureCount, b.FeatureTypes) ? 1 : 0;
         }
 
         /// <summary>
@@ -429,14 +663,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     the config enters a job.
         /// </summary>
         public static string Bind(in FeatureConfig features, CompiledNoiseGraph graph){
-            return features.Conditions.IsCreated ? BindConditions(features.Conditions, graph, "feature") : null;
+            return features.Conditions.IsCreated ? BindConditions(features.Conditions, graph, "feature", true) : null;
         }
 
         /// <summary>
         ///     Sets the lattice slot of every row of <paramref name="conditions" /> (feature or strata conditions); the
-        ///     problems, each starting with <paramref name="what" />, or null.
+        ///     problems, each starting with <paramref name="what" />, or null. <paramref name="unfeatured" />: the conditions must read the unfeatured world (the feature list's own).
         /// </summary>
-        public static string BindConditions(NativeArray<FeatureConditionDef> conditions, CompiledNoiseGraph graph, string what){
+        public static string BindConditions(NativeArray<FeatureConditionDef> conditions, CompiledNoiseGraph graph, string what, bool unfeatured = false){
             List<string> errors = new();
             for (int c = 0; c < conditions.Length; c++){
                 FeatureConditionDef d = conditions[c];
@@ -449,6 +683,15 @@ namespace Engine.Scripts.WorldGen.Geology{
                 GraphOutputInfo o = graph.Output(name);
                 if (o is not{ BoundOnly: false, Is3D: false, LatticeValue: >= 0 }){
                     errors.Add($"{what} condition \"{name}\" is not a 2D lattice output of the noise graph");
+                    continue;
+                }
+
+                // A feature condition reads the unfeatured world (AD-188): an output that no feature channel reaches,
+                // or one flagged placement, which the point programs read with the channels neutral. (Strata conditions
+                // read the chunk's lattice per column, features included: AD-199.)
+                if (unfeatured && o.DependsOnInput && !o.Placement){
+                    errors.Add($"{what} condition \"{name}\" depends on the feature channels: it cannot depend on the feature list " +
+                               "(read an output without them, or flag it \"placement\")");
                     continue;
                 }
 
@@ -467,7 +710,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     columns [<paramref name="lo" />, <paramref name="hi" />] in the interpreter (bit-equal to the generated code),
         ///     with the same rule as the chunk. Binds <paramref name="worldGen" />'s conditions to <paramref name="graph" />.
         /// </summary>
-        public static Feature[] Find(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int2 lo, int2 hi, bool reverse = false){
+        public static Feature[] Find(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int2 lo, int2 hi, bool reverse = false, bool staged = true){
             FeatureConfig f = worldGen.Features;
             if (f.Count == 0) return Array.Empty<Feature>();
             if (!DensityTerrainGraph.TryCreate(graph, out DensityTerrainGraph terrain, out string error)) throw new ArgumentException(error);
@@ -484,7 +727,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             if (cells > int.MaxValue / 64 || list > int.MaxValue / (64 * MaxSlots)) throw new ArgumentException("The rectangle is too large for the feature search.");
-            list = math.max(1, list);
+            // A conditions-first row reads its candidates in batches past the list's end.
+            list += ConditionBatch;
             NativeArray<FeatureCell> cellArray = new((int)cells, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             NativeArray<Feature> features = new((int)list, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             NativeArray<int2> points = new((int)list, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
@@ -492,7 +736,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             NativeArray<int> result = new(1, Allocator.TempJob);
             try{
                 new FeatureListJob{
-                    Terrain = terrain, WorldGen = worldGen, Lo = lo, Hi = hi, Reverse = reverse, Cells = cellArray, Features = features, Points = points,
+                    Terrain = terrain, WorldGen = worldGen, Lo = lo, Hi = hi, Reverse = reverse, Staged = staged, Cells = cellArray, Features = features, Points = points,
                     Values = values, Count = result
                 }.Run();
                 if (result[0] < 0) throw new InvalidOperationException("The feature search ran out of memory.");
@@ -572,7 +816,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public DensityTerrainGraph Terrain;
         public WorldGenConfig WorldGen;
         public int2 Lo, Hi;
-        public bool Reverse;
+        public bool Reverse, Staged;
         public NativeArray<FeatureCell> Cells;
         public NativeArray<Feature> Features;
         public NativeArray<int2> Points;
@@ -583,13 +827,13 @@ namespace Engine.Scripts.WorldGen.Geology{
             GraphWorkCounters counters = default;
             float* registers = (float*)UnsafeUtility.Malloc(GraphInterpreter.RegisterFloats * sizeof(float), 64, Allocator.Temp);
             float* scratch = (float*)UnsafeUtility.Malloc(GraphInterpreter.ScratchFloats * sizeof(float), 64, Allocator.Temp);
-            UnsafeUtility.MemClear(registers, GraphInterpreter.RegisterFloats * sizeof(float));
+            GraphInterpreter.ClearRegisters(registers);
             FeatureScratch s = new(){
                 Cells = (FeatureCell*)Cells.GetUnsafePtr(), CellCapacity = Cells.Length, List = (Feature*)Features.GetUnsafePtr(), ListCapacity = Features.Length,
                 Points = (int2*)Points.GetUnsafePtr(), Values = (float*)Values.GetUnsafePtr()
             };
             Count[0] = FeatureList.Build(new InterpretedPrograms(), GraphCode.Of(Terrain.Graph), Terrain, WorldGen.Seed, WorldGen.Features, WorldGen.Layout, Lo,
-                Hi, s, registers, scratch, ref counters, Reverse);
+                Hi, s, registers, scratch, ref counters, Reverse, Staged);
             UnsafeUtility.Free(registers, Allocator.Temp);
             UnsafeUtility.Free(scratch, Allocator.Temp);
         }

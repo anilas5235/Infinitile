@@ -3,6 +3,7 @@ using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Blending;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
@@ -113,7 +114,26 @@ namespace Engine.Scripts.WorldGen.Density{
             public GraphCode Code;
             public uint Seed;
             public int2 Origin;
+
+            /// <summary>The sea's level, clamped to the world; a column's own level is <see cref="Level{TPrograms}" />.</summary>
             public int WaterLevel;
+        }
+
+        /// <summary>
+        ///     The water level of chunk-relative column (x, z) (the chunk or its ring): the sea's, or a local fluid's above
+        ///     it (§10.18).
+        /// </summary>
+        private static int Level<TPrograms>(in Context<TPrograms> ctx, in DensityChunkBuffers b, int x, int z) where TPrograms : struct, IGraphPrograms{
+            return LocalFluid.Covers(x, z) ? LocalFluid.Level(b, x, z, ctx.WaterLevel) : ctx.WaterLevel;
+        }
+
+        /// <summary>
+        ///     The level <see cref="Roll" /> reads for column (x, z): the configured sea level (not clamped, as before), or a
+        ///     local fluid's above it; <see cref="int.MinValue" /> where the column holds local lava, where nothing grows.
+        /// </summary>
+        private static int RollLevel(in WorldGenConfig cfg, in DensityChunkBuffers b, int x, int z){
+            if (b.LocalAny == 0 || !LocalFluid.Covers(x, z)) return cfg.WaterLevel;
+            return LocalFluid.IsLava(b, x, z, cfg.WaterLevel) ? int.MinValue : LocalFluid.Level(b, x, z, cfg.WaterLevel);
         }
 
         /// <summary>A multi-block anchor in world order, with the ring voxels under it the carved test answers.</summary>
@@ -280,7 +300,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int c = x * N + z, g = grid.Index(x, z);
                 int top = b.Heightmap[c];
                 grid.Top[g] = (short)top;
-                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, cfg);
+                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, RollLevel(cfg, b, x, z), cfg);
                 if (r >= 0 && cfg.FloraRules[r].MultiBlock != 0){
                     SurfacePass.ColumnInputs at = new(){
                         X = x, Z = z, Biome = b.Surface[c], Heights = SurfacePass.HeightView.Chunk(b.Heightmap), Values = b.ColumnValues,
@@ -372,7 +392,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 byte surface = BiomePasses.SurfaceOf(ids[i], weights[i], border >= 0 ? values[border * count + i] : .5f);
                 int top = HeightAt(ref ctx, ref ring, x, z, ref b, ref counters);
                 grid.Top[g] = (short)top;
-                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids[i], weights[i], top, cfg);
+                int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids[i], weights[i], top, RollLevel(cfg, b, x, z), cfg);
                 if (r < 0 || cfg.FloraRules[r].MultiBlock == 0) continue;
 
                 SurfacePass.HeightView view = ring.View(x, z);
@@ -494,7 +514,7 @@ namespace Engine.Scripts.WorldGen.Density{
             FloraRuleDef d = cfg.FloraRules[r];
             if (d.TemplateSet < 0) return top + 1 + FloraPlacement.TopOffset(wx, wz, r, cfg) > GenerationTop ? (byte)0 : (byte)1;
             TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
-            int maxTop = MaxTop(d, top, ctx.WaterLevel);
+            int maxTop = MaxTop(d, top, Level(ctx, b, x, z));
             int offset = TemplateShape.TopOffset(TemplateShape.Pick(wx, wz, cfg.Seed, set, cfg.Templates, maxTop), cfg.Templates);
             if (top + 1 + offset > GenerationTop || offset > maxTop) return 0;
             return TemplateFits(ref ctx, cfg, ref ring, x, z, top, set, maxTop, ref b, ref counters);
@@ -536,7 +556,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         private static byte FloatFits<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref FloraRing ring, int x, int z, int top,
             in TemplatePick pick, in TemplateDef t, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            int lowest = ctx.WaterLevel - pick.Sink + t.Bottom;
+            int lowest = Level(ctx, b, x, z) - pick.Sink + t.Bottom;
             if (top > lowest - 2) return 0;
             for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount; i++){
                 int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[i], pick.Orientation);
@@ -597,12 +617,13 @@ namespace Engine.Scripts.WorldGen.Density{
                 int t = b.Heightmap[c];
                 if (t < 0 || t + 1 >= H) continue;
                 if ((Need(d, b.Surface[c], cfg) & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
+                int level = Level(ctx, b, x, z);
                 if (d.InWater == 0){
-                    if (Put(vox, x, math.max(t + 1, ctx.WaterLevel), z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
+                    if (Put(vox, x, math.max(t + 1, level), z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
                     continue;
                 }
 
-                int height = d.MaxStackHeight > 1 ? math.min(FloraPlacement.StackHeight(ctx.Origin.x + x, ctx.Origin.y + z, cfg, d), ctx.WaterLevel - 2 - t) : 1;
+                int height = d.MaxStackHeight > 1 ? math.min(FloraPlacement.StackHeight(ctx.Origin.x + x, ctx.Origin.y + z, cfg, d), level - 2 - t) : 1;
                 // A plant drawn taller than its voxel needs water over its whole height, so its tip never sticks out.
                 if (height == 1 && d.DrawnHeight > 1 && !WaterAbove(vox, c, t + 2, d.DrawnHeight - 1, cfg.WaterVoxel)) continue;
                 int placed = 0;
@@ -657,11 +678,11 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (d.TemplateSet >= 0){
                     TemplateSetDef set = cfg.Templates.Sets[d.TemplateSet];
                     p.Template = true;
-                    p.Pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, MaxTop(d, grid.Top[g], ctx.WaterLevel));
+                    p.Pick = TemplateShape.Pick(ctx.Origin.x + x, ctx.Origin.y + z, cfg.Seed, set, cfg.Templates, MaxTop(d, grid.Top[g], Level(ctx, b, x, z)));
                     TemplateDef t = cfg.Templates.Templates[p.Pick.Template];
                     if (set.Water != 0){
                         // A floating plant sits on the water surface; nothing under it is carved ground.
-                        p.BaseY = ctx.WaterLevel - p.Pick.Sink;
+                        p.BaseY = Level(ctx, b, x, z) - p.Pick.Sink;
                         p.QueryCount = 0;
                         plants.Add(p);
                         continue;
@@ -739,7 +760,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 else{
                     // A stacked voxel (cactus) stays on its column; one that is not solid starts above the water.
                     int height = FloraPlacement.StackHeight(wx, wz, cfg, d);
-                    if (d.VoxelClass != FloraVoxelClass.Solid) baseY = math.max(baseY, ctx.WaterLevel);
+                    if (d.VoxelClass != FloraVoxelClass.Solid) baseY = math.max(baseY, Level(ctx, b, x, z));
                     for (int k = 0; k < height; k++) any |= Put(vox, x, baseY + k, z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop);
                 }
 
@@ -769,10 +790,10 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     The flora rule column (wx, wz) passes on the roll (step 1), or -1: the flora biome picked from its blend, the
         ///     species, then the same-biome, ground-biome and water-height conditions. <paramref name="top" /> is its top
-        ///     terrain voxel (−1 none).
+        ///     terrain voxel (−1 none), <paramref name="waterLevel" /> its water level (<see cref="RollLevel" />).
         /// </summary>
-        private static int Roll(int wx, int wz, int surface, int4 ids, float4 w, int top, in WorldGenConfig cfg){
-            if (top < 0 || surface >= cfg.BiomeCount) return -1;
+        private static int Roll(int wx, int wz, int surface, int4 ids, float4 w, int top, int waterLevel, in WorldGenConfig cfg){
+            if (top < 0 || waterLevel == int.MinValue || surface >= cfg.BiomeCount) return -1;
             int biome = Pick(wx, wz, cfg.Seed, ids, w);
             if (biome < 0 || biome >= cfg.BiomeCount) return -1;
             float u = Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraSpecies);
@@ -782,7 +803,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (d.RequiresSurfaceFromSameBiome != 0 && surface != biome) return -1;
             if (cfg.Biomes[surface].floraGround == 0) return -1;
             // Water fills y < WaterLevel: the top face of the top voxel lies top + 1 − WaterLevel above the surface.
-            int aboveWater = top + 1 - cfg.WaterLevel;
+            int aboveWater = top + 1 - waterLevel;
             return aboveWater >= d.MinHeightAboveWater && (d.WaterGround == 0 || aboveWater < 0) ? rule : -1;
         }
 

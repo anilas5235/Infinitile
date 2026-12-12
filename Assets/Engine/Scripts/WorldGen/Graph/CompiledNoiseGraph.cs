@@ -31,6 +31,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// <summary>Only the bound is known: no program computes the values (LatticeValue and VoxelOutput are −1).</summary>
         public bool BoundOnly;
 
+        /// <summary>True when the output's values depend on a feature input channel (<see cref="GraphOp.Input" />).</summary>
+        public bool DependsOnInput;
+
+        /// <summary>The feature placement reads it with the feature rows neutral (the output's "placement" flag): a condition may read it.</summary>
+        public bool Placement;
+
         /// <summary>The output's node in the uncompiled node list (for the direct evaluation).</summary>
         public int ReferenceNode;
 
@@ -69,6 +75,12 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>Program indices, −1 when the graph has no such program.</summary>
         public int LatticeProgram, ColumnProgram, CornerProgram4, CornerProgram8, VoxelProgram;
+
+        /// <summary>
+        ///     The cut point programs (AD-149), lattice programs for a subset of the lattice outputs, −1 when absent: the
+        ///     provinces (province_a and province_b) and the placement outputs (flagged "placement").
+        /// </summary>
+        public int ProvinceProgram, PlacementProgram;
 
         public int LatticeValueCount, ColumnOutputCount, MarkerCount, VoxelOutputCount;
     }
@@ -126,6 +138,8 @@ namespace Engine.Scripts.WorldGen.Graph{
         public static ulong Of(in GraphData d){
             ulong h = Offset;
             Mix(ref h, d.LatticeProgram, d.ColumnProgram, d.CornerProgram4, d.CornerProgram8, d.VoxelProgram);
+            // Graphs without cut point programs keep the hash they had before there were any.
+            if (d.ProvinceProgram >= 0 || d.PlacementProgram >= 0) Mix(ref h, d.ProvinceProgram, d.PlacementProgram);
             Mix(ref h, d.LatticeValueCount, d.ColumnOutputCount, d.MarkerCount, d.VoxelOutputCount);
             Mix(ref h, Length(d.Instructions));
             for (int k = 0; k < Length(d.Instructions); k++){

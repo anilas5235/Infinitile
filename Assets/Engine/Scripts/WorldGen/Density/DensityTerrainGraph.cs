@@ -43,6 +43,16 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public int ClimateW;
 
+        /// <summary>
+        ///     The continentalness the feature placement reads (<see cref="GraphOutputs.ContinentalnessUnlifted" />, AD-188):
+        ///     the value before any feature lifts it, so a feature's own land never decides where features go; the biome
+        ///     continentalness slot when the graph has no unlifted one.
+        /// </summary>
+        public int PlacementC;
+
+        /// <summary>The lattice slot of <see cref="GraphOutputs.SurfaceUnfeatured" /> (a node feature's base height), −1 without it.</summary>
+        public int SurfaceUnfeaturedSlot;
+
         /// <summary>The column output of the blend's border noise (§12, <see cref="GraphOutputs.BlendBorder" />), −1 without it.</summary>
         public int BorderColumn;
 
@@ -94,6 +104,11 @@ namespace Engine.Scripts.WorldGen.Density{
             return p < 4 ? ClimateA[p] : ClimateW;
         }
 
+        /// <summary>Lattice slot of climate parameter <paramref name="p" /> as the feature placement reads it (C unlifted).</summary>
+        public readonly int PlacementClimateSlot(int p){
+            return p == 2 ? PlacementC : ClimateSlot(p);
+        }
+
         /// <summary>Corner layers per corner column: y 0 to the world height in steps of the cell height.</summary>
         public int Layers => GraphLimits.WorldHeight / CellHeight + 1;
 
@@ -140,6 +155,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 ClimateA = new int4(Slot(graph, GraphOutputs.Temperature), Slot(graph, GraphOutputs.Humidity), Slot(graph, GraphOutputs.Continentalness),
                     Slot(graph, GraphOutputs.Erosion)),
                 ClimateW = Slot(graph, GraphOutputs.Weirdness),
+                PlacementC = Slot(graph, GraphOutputs.ContinentalnessUnlifted) is >= 0 and var unlifted ? unlifted : Slot(graph, GraphOutputs.Continentalness),
+                SurfaceUnfeaturedSlot = Slot(graph, GraphOutputs.SurfaceUnfeatured),
                 BorderColumn = graph.Output(GraphOutputs.BlendBorder) is{ PerColumn: true, ColumnOutput: >= 0 } border ? border.ColumnOutput : -1,
                 CaveRegister = -1,
                 CoverGuard = -1,
@@ -332,6 +349,7 @@ namespace Engine.Scripts.WorldGen.Density{
         internal static IEnumerable<int> Operands(GraphData d, GraphInstruction ins){
             switch (ins.Op){
                 case GraphOp.Const:
+                case GraphOp.Input:
                     yield break;
                 case GraphOp.Noise:
                     if (ins.A >= 0) yield return ins.A;

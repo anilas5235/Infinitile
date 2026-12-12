@@ -126,7 +126,8 @@ namespace Engine.Scripts.WorldGen.Graph{
 
                 List<GraphOutputInfo> outputs = Stage(foldedBounds);
                 CheckTerrain(outputs);
-                int instructions = _code.Count;
+                // The cut point programs repeat parts of the lattice program; they do not count against the limit.
+                int instructions = _code.Count - _pointInstructions;
                 if (instructions > GraphLimits.MaxInstructions)
                     Error(null, $"The graph compiles to {instructions} instructions; the limit is {GraphLimits.MaxInstructions}.");
 
@@ -156,6 +157,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                         CornerProgram4 = ProgramIndex(GraphStage.Corner, 4),
                         CornerProgram8 = ProgramIndex(GraphStage.Corner, 8),
                         VoxelProgram = ProgramIndex(GraphStage.Voxel, 0),
+                        ProvinceProgram = _provinceProgram,
+                        PlacementProgram = _placementProgram,
                         LatticeValueCount = _latticeNodes.Count,
                         ColumnOutputCount = outputs.Count(o => o.ColumnOutput >= 0),
                         MarkerCount = _markerNodes.Count,
@@ -233,7 +236,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                         continue;
                     }
 
-                    if (op is GraphOp.X or GraphOp.Y or GraphOp.Z or GraphOp.Noise) continue;
+                    if (op is GraphOp.X or GraphOp.Y or GraphOp.Z or GraphOp.Noise or GraphOp.Input) continue;
                     bool all = true;
                     foreach (int o in GraphResolver.Operands(_ir, i)) all &= constant[o] != 0;
                     constant[i] = (byte)(all ? 1 : 0);
@@ -290,6 +293,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                     _nodes.Add(n);
                     _names.Add(_ir.NodeNames[i]);
                     _dependsY.Add(DependsOnY(_nodes.Count - 1));
+                    _dependsInput.Add(DependsOnInput(_nodes.Count - 1));
                 }
 
                 for (int o = 0; o < _ir.Outputs.Count; o++){
@@ -299,6 +303,8 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
 
             private readonly List<int> _foldedOutputs = new();
+            private readonly List<bool> _dependsInput = new();
+            private int _provinceProgram = -1, _placementProgram = -1, _pointInstructions;
 
             private static int Bits(float v){
                 return BitConverter.SingleToInt32Bits(v);
@@ -310,6 +316,14 @@ namespace Engine.Scripts.WorldGen.Graph{
                 if (n.Op == GraphOp.Noise && _ir.Entries[n.Aux].Dimensions == 3) return true;
                 foreach (int o in Operands(f))
                     if (_dependsY[o])
+                        return true;
+                return false;
+            }
+
+            private bool DependsOnInput(int f){
+                if (_nodes[f].Op == GraphOp.Input) return true;
+                foreach (int o in Operands(f))
+                    if (_dependsInput[o])
                         return true;
                 return false;
             }
@@ -346,7 +360,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                     ResolvedOutput r = _ir.Outputs[o];
                     int f = _foldedOutputs[o];
                     GraphOutputInfo info = new(){
-                        Name = r.Name, Is3D = _dependsY[f], PerColumn = r.PerColumn, BoundOnly = r.BoundOnly, ReferenceNode = r.Node, Bounds = bounds[f]
+                        Name = r.Name, Is3D = _dependsY[f], PerColumn = r.PerColumn, BoundOnly = r.BoundOnly, ReferenceNode = r.Node, Bounds = bounds[f],
+                        DependsOnInput = _dependsInput[f], Placement = r.Placement
                     };
                     if (info.BoundOnly){
                         // Only the bound is read; no program computes the values.
@@ -407,7 +422,38 @@ namespace Engine.Scripts.WorldGen.Graph{
                 if (_latticeNodes.Count > 0)
                     BuildProgram(GraphStage.Lattice, 0, _latticeNodes.Select((n, i) => (n, i)).ToList(), _ => (false, GraphSlotSource.Lattice, -1));
                 if (columnRoots.Count > 0) BuildProgram(GraphStage.Column, 0, columnRoots, _ => (false, GraphSlotSource.Lattice, -1));
+                PointPrograms(outputs);
                 return outputs;
+            }
+
+            /// <summary>
+            ///     The cut point programs (AD-149): lattice programs whose roots are a subset of the lattice outputs, so a
+            ///     placement read computes only what it needs. Each gives its outputs' lattice slots, the same values as the
+            ///     lattice program bit for bit (same folded nodes, same operations).
+            /// </summary>
+            private void PointPrograms(List<GraphOutputInfo> outputs){
+                int start = _code.Count;
+                List<(int node, int slot)> Roots(Func<GraphOutputInfo, bool> wanted){
+                    List<(int node, int slot)> roots = new();
+                    for (int o = 0; o < outputs.Count; o++)
+                        if (outputs[o].LatticeValue >= 0 && wanted(outputs[o]) && roots.All(r => r.slot != outputs[o].LatticeValue))
+                            roots.Add((_latticeNodes[outputs[o].LatticeValue], outputs[o].LatticeValue));
+                    return roots;
+                }
+
+                List<(int node, int slot)> province = Roots(o => o.Name is GraphOutputs.ProvinceA or GraphOutputs.ProvinceB);
+                if (province.Count == 2){
+                    _provinceProgram = _programs.Count;
+                    BuildProgram(GraphStage.Point, 0, province, _ => (false, GraphSlotSource.Lattice, -1));
+                }
+
+                List<(int node, int slot)> placement = Roots(o => o.Placement);
+                if (placement.Count > 0){
+                    _placementProgram = _programs.Count;
+                    BuildProgram(GraphStage.Point, 0, placement, _ => (false, GraphSlotSource.Lattice, -1));
+                }
+
+                _pointInstructions = _code.Count - start;
             }
 
             /// <summary>

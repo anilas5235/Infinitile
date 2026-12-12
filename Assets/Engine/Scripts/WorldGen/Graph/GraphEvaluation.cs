@@ -125,7 +125,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             GraphWorkCounters counters = default;
             float* registers = (float*)UnsafeUtility.Malloc(GraphInterpreter.RegisterFloats * sizeof(float), 64, Allocator.Temp);
             float* scratch = (float*)UnsafeUtility.Malloc(GraphInterpreter.ScratchFloats * sizeof(float), 64, Allocator.Temp);
-            UnsafeUtility.MemClear(registers, GraphInterpreter.RegisterFloats * sizeof(float));
+            GraphInterpreter.ClearRegisters(registers);
             int lx = Size.x / 4 + 1, lz = Size.y / 4 + 1;
             GraphCode code = GraphCode.Of(Graph);
             float* lattice = (float*)Lattice.GetUnsafePtr();
@@ -389,7 +389,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             const int lanes = GraphLimits.MaxLanes;
             float* registers = (float*)UnsafeUtility.Malloc(GraphInterpreter.RegisterFloats * sizeof(float), 64, Allocator.Temp);
             float* scratch = (float*)UnsafeUtility.Malloc(GraphInterpreter.ScratchFloats * sizeof(float), 64, Allocator.Temp);
-            UnsafeUtility.MemClear(registers, GraphInterpreter.RegisterFloats * sizeof(float));
+            GraphInterpreter.ClearRegisters(registers);
             GraphProgram program = Graph.Programs[Graph.LatticeProgram];
             int count = Points.Length;
             for (int p0 = 0; p0 < count; p0 += lanes){
@@ -559,24 +559,29 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// <summary>
         ///     The point program (AD-61, AD-89, <see cref="GraphPoints" />): the lattice outputs <paramref name="outputs" />
         ///     at lattice-snapped <paramref name="points" />, [point][k], equal to the chunk's lattice values there. Throws
-        ///     for a point off the lattice or a name that is not a lattice output.
+        ///     for a point off the lattice or a name that is not a lattice output. <paramref name="program" /> runs one of the
+        ///     cut point programs instead (<see cref="GraphData.ProvinceProgram" />, <see cref="GraphData.PlacementProgram" />;
+        ///     −1: the lattice program); an output it does not compute reads NaN.
         /// </summary>
-        public static float[] SamplePoints(CompiledNoiseGraph graph, uint seed, int2[] points, string[] outputs, out GraphWorkCounters counters){
+        public static float[] SamplePoints(CompiledNoiseGraph graph, uint seed, int2[] points, string[] outputs, out GraphWorkCounters counters, int program = -1){
             using NativeArray<int2> p = new(points, Allocator.TempJob);
-            using NativeArray<float> values = SamplePoints(graph, seed, p, outputs, out counters, Allocator.TempJob);
+            using NativeArray<float> values = SamplePoints(graph, seed, p, outputs, out counters, Allocator.TempJob, program);
             return values.ToArray();
         }
 
         /// <summary><see cref="SamplePoints(CompiledNoiseGraph, uint, int2[], string[], out GraphWorkCounters)" /> on native points; the caller disposes the values.</summary>
         public static NativeArray<float> SamplePoints(CompiledNoiseGraph graph, uint seed, NativeArray<int2> points, string[] outputs, out GraphWorkCounters counters,
-            Allocator allocator){
+            Allocator allocator, int program = -1){
             for (int i = 0; i < points.Length; i++)
                 if (!GraphPoints.IsSnapped(points[i]))
                     throw new ArgumentException($"Point {points[i]} is off the lattice; snap it with GraphPoints.Snap.");
             using NativeArray<int> slots = new(GraphPoints.Slots(graph, outputs), Allocator.TempJob);
             NativeArray<float> values = new(math.max(1, points.Length * outputs.Length), allocator);
             using NativeArray<GraphWorkCounters> c = new(1, Allocator.TempJob);
-            new GraphPointJob{ Graph = graph.Data, Seed = seed, Points = points, Slots = slots, Values = values, Counters = c }.Run();
+            new GraphPointJob{
+                Graph = graph.Data, Program = program >= 0 ? program : graph.Data.LatticeProgram, Seed = seed, Points = points, Slots = slots, Values = values,
+                Counters = c
+            }.Run();
             counters = c[0];
             return values;
         }

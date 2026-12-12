@@ -106,7 +106,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             byte s = b.Surface[c];
             if (s == 255 || !biomes.Contains(s)) return -1;
             int column = c * H;
-            int y = math.min(H - 2, math.max(b.Heightmap[c] + 2, cfg.WaterLevel + 1));
+            int y = math.min(H - 2, math.max(b.Heightmap[c] + 2, LocalFluid.ColumnLevel(b, c, cfg.WaterLevel) + 1));
             while (y > 0 && voxels[column + y] == 0) y--;
             return y > 0 && b.Solid[column + y] == 1 ? y : -1;
         }

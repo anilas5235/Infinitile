@@ -5,13 +5,30 @@ namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>
     ///     The batched interpreter: one switch per instruction and inside each case a loop over the lanes, four at a
     ///     time. Registers are <see cref="GraphLimits.MaxRegisters" /> rows of <see cref="GraphLimits.MaxLanes" />
-    ///     floats; rows 0, 1, 2 hold x, y, z and the input rows are filled by the caller. Only called from Burst jobs.
+    ///     floats; rows 0, 1, 2 hold x, y, z and the input rows are filled by the caller. After them come the
+    ///     <see cref="GraphInputs.Count" /> feature input rows (<see cref="GraphLimits.InputRow0" />), which hold their
+    ///     neutral values unless a caller fills them (<see cref="ClearRegisters" />). Only called from Burst jobs.
     /// </summary>
     internal static unsafe class GraphInterpreter{
         public const int Lanes = GraphLimits.MaxLanes;
 
         /// <summary>Floats of register scratch one interpreter needs.</summary>
-        public const int RegisterFloats = GraphLimits.MaxRegisters * Lanes;
+        public const int RegisterFloats = (GraphLimits.MaxRegisters + GraphInputs.Count) * Lanes;
+
+        /// <summary>Clears a register file and sets its feature input rows to their neutral values.</summary>
+        public static void ClearRegisters(float* registers){
+            Unity.Collections.LowLevel.Unsafe.UnsafeUtility.MemClear(registers, RegisterFloats * sizeof(float));
+            NeutralInputs(registers);
+        }
+
+        /// <summary>Sets every lane of the feature input rows to the channels' neutral values.</summary>
+        public static void NeutralInputs(float* registers){
+            for (int k = 0; k < GraphInputs.Count; k++){
+                float4 v = GraphInputs.Neutral(k);
+                float4* row = (float4*)(registers + (GraphLimits.InputRow0 + k) * Lanes);
+                for (int q = 0; q < Lanes / 4; q++) row[q] = v;
+            }
+        }
 
         /// <summary>Floats of coordinate scratch (shifted noise coordinates) one interpreter needs.</summary>
         public const int ScratchFloats = 3 * Lanes;
@@ -156,6 +173,11 @@ namespace Engine.Scripts.WorldGen.Graph{
                     case GraphOp.ClampedMap:
                         for (int q = 0; q < quads; q++) d[q] = GraphKernels.ClampedMap(a[q], k, ins.P1, ins.P2, ins.P3);
                         break;
+                    case GraphOp.Input:{
+                        float4* row = (float4*)(registers + (GraphLimits.InputRow0 + ins.Aux) * Lanes);
+                        for (int q = 0; q < quads; q++) d[q] = row[q];
+                        break;
+                    }
                     case GraphOp.Spline:{
                         // Aux: first point in the program's point table; B: point count; C: the SplineMode.
                         SplinePoint* p = points + ins.Aux;

@@ -99,6 +99,10 @@ namespace Engine.Scripts.WorldGen.Graph{
     [BurstCompile(FloatMode = FloatMode.Strict, CompileSynchronously = true)]
     public unsafe struct GraphPointJob : IJob{
         public GraphData Graph;
+
+        /// <summary>The program to run: the graph's lattice program, or one of its cut point programs.</summary>
+        public int Program;
+
         public uint Seed;
         [ReadOnly] public NativeArray<int2> Points;
         [ReadOnly] public NativeArray<int> Slots;
@@ -109,8 +113,8 @@ namespace Engine.Scripts.WorldGen.Graph{
             GraphWorkCounters counters = default;
             float* registers = (float*)UnsafeUtility.Malloc(GraphInterpreter.RegisterFloats * sizeof(float), 64, Allocator.Temp);
             float* scratch = (float*)UnsafeUtility.Malloc(GraphInterpreter.ScratchFloats * sizeof(float), 64, Allocator.Temp);
-            UnsafeUtility.MemClear(registers, GraphInterpreter.RegisterFloats * sizeof(float));
-            GraphPoints.Run(new InterpretedPrograms(), GraphCode.Of(Graph), Graph.LatticeProgram, Seed, (int2*)Points.GetUnsafeReadOnlyPtr(), Points.Length,
+            GraphInterpreter.ClearRegisters(registers);
+            GraphPoints.Run(new InterpretedPrograms(), GraphCode.Of(Graph), Program, Seed, (int2*)Points.GetUnsafeReadOnlyPtr(), Points.Length,
                 (int*)Slots.GetUnsafeReadOnlyPtr(), Slots.Length, (float*)Values.GetUnsafePtr(), registers, scratch, ref counters);
             Counters[0] = counters;
             UnsafeUtility.Free(registers, Allocator.Temp);

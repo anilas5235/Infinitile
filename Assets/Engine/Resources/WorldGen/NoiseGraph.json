@@ -375,6 +375,23 @@
         }
       ]
     },
+    "continentalness_lifted": {
+      "a": "continentalness_curve",
+      "b": {
+        "a": "feature_land",
+        "b": {
+          "a": 0,
+          "b": {
+            "a": 1,
+            "b": "continentalness_curve",
+            "op": "sub"
+          },
+          "op": "max"
+        },
+        "op": "min"
+      },
+      "op": "add"
+    },
     "continentalness_warped": {
       "in": {
         "noise": "continentalness",
@@ -512,7 +529,7 @@
         },
         "b": {
           "from": 0.03,
-          "in": "continentalness_curve",
+          "in": "continentalness_lifted",
           "op": "smoothstep",
           "to": 0.12
         },
@@ -570,6 +587,38 @@
       },
       "op": "mul"
     },
+    "feature_activity": {
+      "channel": "activity",
+      "op": "feature"
+    },
+    "feature_add": {
+      "channel": "add",
+      "op": "feature"
+    },
+    "feature_cone": {
+      "channel": "cone",
+      "op": "feature"
+    },
+    "feature_crater": {
+      "channel": "crater",
+      "op": "feature"
+    },
+    "feature_distance": {
+      "channel": "distance",
+      "op": "feature"
+    },
+    "feature_land": {
+      "channel": "land",
+      "op": "feature"
+    },
+    "feature_ribbon": {
+      "channel": "ribbon",
+      "op": "feature"
+    },
+    "feature_weight": {
+      "channel": "weight",
+      "op": "feature"
+    },
     "hall_base": {
       "a": {
         "in": {
@@ -626,14 +675,14 @@
       },
       "b": {
         "from": -0.11,
-        "in": "continentalness_curve",
+        "in": "continentalness_lifted",
         "op": "smoothstep",
         "to": 0.03
       },
       "op": "mul"
     },
     "offset_rows": {
-      "coordinate": "continentalness_curve",
+      "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -1904,14 +1953,14 @@
       },
       "b": {
         "from": -0.45,
-        "in": "continentalness_curve",
+        "in": "continentalness_lifted",
         "op": "smoothstep",
         "to": -0.39
       },
       "op": "mul"
     },
     "ridge_offset": {
-      "coordinate": "continentalness_curve",
+      "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -3137,7 +3186,7 @@
       "op": "mul"
     },
     "river_weight": {
-      "coordinate": "continentalness_curve",
+      "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -3183,7 +3232,7 @@
       "op": "interpolated"
     },
     "terrain_factor": {
-      "coordinate": "continentalness_curve",
+      "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -3918,7 +3967,7 @@
       ]
     },
     "terrain_jaggedness": {
-      "coordinate": "continentalness_curve",
+      "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -4372,7 +4421,7 @@
       "op": "lerp",
       "t": {
         "from": 0.03,
-        "in": "continentalness_curve",
+        "in": "continentalness_lifted",
         "op": "smoothstep",
         "to": 0.12
       }
@@ -4917,13 +4966,37 @@
     },
     "cave_cover": "cave_cover",
     "cave_density": "cave_density",
-    "continentalness": "continentalness_curve",
-    "erosion": "erosion_value",
+    "continentalness": "continentalness_lifted",
+    "continentalness_unlifted": {
+      "node": "continentalness_curve",
+      "placement": true
+    },
+    "erosion": {
+      "node": "erosion_value",
+      "placement": true
+    },
     "factor": "terrain_factor",
-    "fault_field": "fault_field_value",
-    "fault_region": "fault_region_value",
+    "fault_field": {
+      "node": "fault_field_value",
+      "placement": true
+    },
+    "fault_region": {
+      "node": "fault_region_value",
+      "placement": true
+    },
     "fault_scarp": "fault_scarp",
     "fault_throw": "fault_throw",
+    "feature_activity": "feature_activity",
+    "feature_add": "feature_add",
+    "feature_cone": "feature_cone",
+    "feature_crater": "feature_crater",
+    "feature_distance": "feature_distance",
+    "feature_land": "feature_land",
+    "feature_ribbon": {
+      "node": "feature_ribbon",
+      "perColumn": true
+    },
+    "feature_weight": "feature_weight",
     "ground_mix": {
       "node": {
         "noise": "ground_mix",
@@ -4931,7 +5004,10 @@
       },
       "perColumn": true
     },
-    "humidity": "humidity_value",
+    "humidity": {
+      "node": "humidity_value",
+      "placement": true
+    },
     "ice_wobble": {
       "node": {
         "noise": "ice_wobble",
@@ -4987,7 +5063,8 @@
           "z": -2371
         },
         "op": "add"
-      }
+      },
+      "placement": true
     },
     "province_b": {
       "node": {
@@ -5010,7 +5087,8 @@
           "z": 1453
         },
         "op": "add"
-      }
+      },
+      "placement": true
     },
     "pv": "peaks_valleys",
     "river": "river_value",
@@ -5040,7 +5118,14 @@
       "perColumn": true
     },
     "strata_datum_source": "terrain_offset_base",
-    "temperature": "temperature_value",
+    "surface_unfeatured": {
+      "node": "preliminary_surface",
+      "placement": true
+    },
+    "temperature": {
+      "node": "temperature_value",
+      "placement": true
+    },
     "terrain_density": "terrain_density",
     "terrain_noise": {
       "boundOnly": true,
@@ -5061,6 +5146,9 @@
       },
       "perColumn": true
     },
-    "weirdness": "weirdness_value"
+    "weirdness": {
+      "node": "weirdness_value",
+      "placement": true
+    }
   }
 }
