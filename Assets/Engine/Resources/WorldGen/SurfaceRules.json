@@ -122,11 +122,10 @@
             "then": {
               "sequence": [
                 { "name": "disk_sponge", "if": { "all": [{ "biome": ["WarmOcean", "DeepWarmOcean"] }, { "disk": { "radius": [2, 4], "spacing": 20, "chance": 0.3, "salt": "sponge" } }] }, "then": { "block": "@sponge" } },
-                { "name": "disk_clay_ocean", "if": { "all": [{ "biome": ["FrozenOcean", "DeepFrozenOcean", "ColdOcean", "DeepColdOcean", "Ocean", "DeepOcean", "LukewarmOcean", "DeepLukewarmOcean", "WarmOcean", "DeepWarmOcean", "CoralReef"] }, { "disk": { "radius": [2, 3], "spacing": 16, "chance": 0.2, "salt": "clay" } }] }, "then": { "block": "@clay" } },
-                { "name": "disk_clay", "if": { "all": [{ "not": { "biome": ["FrozenOcean", "DeepFrozenOcean", "ColdOcean", "DeepColdOcean", "Ocean", "DeepOcean", "LukewarmOcean", "DeepLukewarmOcean", "WarmOcean", "DeepWarmOcean", "CoralReef"] } }, { "disk": { "radius": [2, 3], "spacing": 16, "chance": 0.4, "salt": "clay" } }] }, "then": { "block": "@clay" } },
-                { "name": "sand_patch_ocean", "if": { "all": [{ "biome": ["FrozenOcean", "DeepFrozenOcean", "DeepColdOcean", "DeepOcean"] }, { "noise_threshold": { "name": "patch_mix", "min": 0.2 } }] }, "then": { "block": "@sand" } },
-                { "name": "disk_gravel", "if": { "disk": { "radius": [2, 5], "spacing": 16, "chance": 0.4, "salt": "gravel" } }, "then": { "block": "@gravel" } },
-                { "name": "disk_sand", "if": { "all": [{ "not": { "biome": ["FrozenOcean", "DeepFrozenOcean", "DeepColdOcean", "DeepOcean"] } }, { "disk": { "radius": [2, 6], "spacing": 12, "chance": 0.6, "salt": "sand" } }] }, "then": { "block": "@sand" } }
+                { "name": "clay_patch_sea", "if": { "all": [{ "biome": ["ColdOcean", "Ocean", "LukewarmOcean", "DeepLukewarmOcean", "WarmOcean", "DeepWarmOcean", "CoralReef"] }, { "noise_threshold": { "name": "patch_mix", "min": 0.5 } }] }, "then": { "block": "@clay" } },
+                { "name": "clay_patch_gravel_sea", "if": { "all": [{ "biome": ["FrozenOcean", "DeepFrozenOcean", "DeepColdOcean", "DeepOcean"] }, { "noise_threshold": { "name": "patch_mix", "max": -0.5 } }] }, "then": { "block": "@clay" } },
+                { "name": "gravel_patch", "if": { "all": [{ "not": { "biome": ["FrozenOcean", "DeepFrozenOcean", "DeepColdOcean", "DeepOcean"] } }, { "noise_threshold": { "name": "patch_mix", "max": -0.3 } }] }, "then": { "block": "@gravel" } },
+                { "name": "sand_patch", "if": { "all": [{ "not": { "biome": ["ColdOcean", "Ocean", "LukewarmOcean", "DeepLukewarmOcean", "WarmOcean", "DeepWarmOcean", "CoralReef"] } }, { "noise_threshold": { "name": "patch_mix", "min": 0.2 } }] }, "then": { "block": "@sand" } }
               ]
             }
           },
