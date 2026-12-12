@@ -963,9 +963,10 @@ namespace Engine.Tests.EditMode{
                         rule = "frozen_bank";
                         expected = top;
                     }
-                    // The floor patches come first under water: clay, gravel and sand by patch_mix, which the oracle cannot see,
-                    // so any of the three passes.
-                    else if (depth >= 1 && FloorPatchBlocks.Contains(top)){
+                    // The floor patches come first under water: clay, gravel and sand by noise, which the oracle cannot see, so
+                    // any of the three passes where it differs from the plain floor the rules below would give.
+                    else if (depth >= 1 && FloorPatchBlocks.Contains(top) &&
+                             top != (depth <= 3 && def.beachBlock != 0 ? def.beachBlock : def.underwaterTopBlock != 0 ? def.underwaterTopBlock : Top(def))){
                         rule = "floor_disk";
                         expected = top;
                     }
@@ -1037,9 +1038,11 @@ namespace Engine.Tests.EditMode{
                             underRule = "snow rock";
                             under = def.rockBlock;
                         }
-                        else if (rule == "floor_disk" && d == 1){
+                        // A floor patch writes its block one voxel deep, also where it matches the plain floor; a top of the same block
+                        // from underwater_mix has the under block below.
+                        else if (depth >= 1 && d == 1 && FloorPatchBlocks.Contains(top) && VoxelAt(r, x, y, z) == top){
                             underRule = "floor_disk";
-                            under = expected;
+                            under = top;
                         }
                         else if (rule == "shore_cliff" && d <= 4){
                             underRule = "shore_cliff";
