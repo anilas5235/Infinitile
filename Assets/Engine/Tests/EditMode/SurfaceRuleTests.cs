@@ -962,7 +962,7 @@ namespace Engine.Tests.EditMode{
                         expected = top;
                     }
                     // The floor disks come first under water: clay, then gravel, then sand.
-                    else if (depth >= 1 && Disk(r.Origin.x + x, r.Origin.y + z, OceanFloors.Contains(_names[id]), out ushort disk)){
+                    else if (depth >= 1 && Disk(r.Origin.x + x, r.Origin.y + z, OceanFloors.Contains(_names[id]), SandPatchFloors.Contains(_names[id]), out ushort disk)){
                         rule = "floor_disk";
                         expected = disk;
                     }
@@ -1019,6 +1019,9 @@ namespace Engine.Tests.EditMode{
                     if (top != expected && (GroundVariety.Contains(top) || steep && top == def.rockBlock) &&
                         (dry && !alpine && rule is "top" or "meadow" or "forest_floor" || rule == "underwater_top" && depth >= 4))
                         Count(dry ? "ground" : "underwater mix");
+                    // The gravel sea floors take sand in patch_mix patches (the oracle cannot see the noise).
+                    else if (top != expected && top == _ids.ByName("std:Sand") && depth >= 1 && SandPatchFloors.Contains(_names[id]))
+                        Count("sea sand patch");
                     else{
                         Assert.IsTrue(Writes(def, expected, top), $"{where}: rule {rule} wants {Name(expected)}, found {Name(top)}");
                         Count(rule);
@@ -1093,9 +1096,10 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The first shipped floor disk that holds world column (<paramref name="wx" />, <paramref name="wz" />), in rule
         ///     order (clay, gravel, sand). The compiled flags are found by their largest radius (3, 5, 6). Clay has two flags of
-        ///     one salt: the oceans' at the lower chance, the rest at the higher one.
+        ///     one salt: the oceans' at the lower chance, the rest at the higher one. The gravel sea floors take sand in noise
+        ///     patches instead of the sand disks.
         /// </summary>
-        private bool Disk(int wx, int wz, bool ocean, out ushort block){
+        private bool Disk(int wx, int wz, bool ocean, bool sandPatches, out ushort block){
             (int rMax, string name)[] disks ={ (3, "std:Clay"), (5, "std:Gravel"), (6, "std:Sand") };
             SurfaceRules rules = _config.WorldGen.SurfaceRules;
             foreach ((int rMax, string name) in disks){
@@ -1106,6 +1110,7 @@ namespace Engine.Tests.EditMode{
                 }
 
                 Assert.AreEqual(rMax == 3 ? 2 : 1, flags.Count, $"the shipped rules' disks of radius up to {rMax}");
+                if (rMax == 6 && sandPatches) continue;
                 ColumnFlagDef flag = rMax == 3 ? ocean ? flags.OrderBy(f => f.D).First() : flags.OrderBy(f => f.D).Last() : flags[0];
                 if (SurfaceDisks.Inside(wx, wz, _config.WorldGen.Seed, (uint)flag.Output, (int)flag.A, (int)flag.B, (int)flag.C, flag.D)){
                     block = (ushort)_ids.ByName(name);
@@ -1122,6 +1127,9 @@ namespace Engine.Tests.EditMode{
             "FrozenOcean", "DeepFrozenOcean", "ColdOcean", "DeepColdOcean", "Ocean", "DeepOcean", "LukewarmOcean", "DeepLukewarmOcean",
             "WarmOcean", "DeepWarmOcean", "CoralReef"
         };
+
+        /// <summary>The sea floors of gravel, whose sand comes in noise patches.</summary>
+        private static readonly HashSet<string> SandPatchFloors = new(){ "FrozenOcean", "DeepFrozenOcean", "DeepColdOcean", "DeepOcean" };
 
         /// <summary>The <c>y_above</c> limit of the shipped meadow rule on the Mountain (DEC-257).</summary>
         private const int MountainGrassTop = 200;
