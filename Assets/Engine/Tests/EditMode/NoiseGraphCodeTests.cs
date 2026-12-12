@@ -5,6 +5,7 @@ using Engine.Editor.WorldGen;
 using Engine.Scripts.WorldGen.Graph;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using static Engine.Tests.EditMode.NoiseGraphTestKit;
 
@@ -24,7 +25,8 @@ namespace Engine.Tests.EditMode{
         ///     Every operation a program can hold: noises 2D and 3D (simplex, fBm, ridged, shifted on each axis, by a
         ///     node and by a constant), the constant forms of the arithmetic, the unary kernels, clamp, smoothstep,
         ///     range choice, lerp, y gradient, cubic and linear splines with node values, markers of both cell heights,
-        ///     a per-column output and a noise in the voxel program.
+        ///     a per-column output and a noise in the voxel program, the feature input channels (lattice, per column and
+        ///     through the lattice into the voxel program) and a placement output (a cut point program).
         /// </summary>
         internal static GraphBuilder AllOperations(){
             return new GraphBuilder()
@@ -57,7 +59,8 @@ namespace Engine.Tests.EditMode{
                 .Node("steps", Spline("ridge", true, Point(0, 0.0), Point(0.5, "clamped"), Point(1, 1.0)))
                 .Node("flat_sum", Op("add", ("a", Op("add", ("a", Op("add", ("a", "k6"), ("b", "u2"))), ("b", Op("add", ("a", "u5"), ("b", "u6"))))),
                     ("b", Op("add", ("a", Op("add", ("a", "choice"), ("b", "mix"))), ("b", Op("add", ("a", "curve"), ("b", "steps")))))))
-                .Node("surface", Op("add", ("a", 64.0), ("b", Op("mul", ("a", "curve"), ("b", 40.0)))))
+                .Node("surface", Op("add", ("a", Op("add", ("a", 64.0), ("b", Op("mul", ("a", "curve"), ("b", 40.0))))),
+                    ("b", Op("mul", ("a", Op("feature", ("channel", "weight"))), ("b", 10.0)))))
                 .Node("density_in", Op("add", ("a", Op("mul", ("a", Op("sub", ("a", "surface"), ("b", "y"))), ("b", 1.0 / 64.0))),
                     ("b", Op("mul", ("a", Op("shift", ("in", Noise("fbm", "volume")), ("y", Op("mul", ("a", "warped"), ("b", 12.0))))), ("b", 0.5)))))
                 .Node("density", Op("interpolated", ("in", "density_in"), ("cellHeight", 8.0)))
@@ -66,6 +69,9 @@ namespace Engine.Tests.EditMode{
                 .Node("cave", Op("interpolated", ("in", "cave_in"), ("cellHeight", 4.0)))
                 .Output("flat", "flat_sum")
                 .Output("u1", "u1")
+                .Output("fed", Op("add", ("a", "k1"), ("b", Op("min", ("a", Op("feature", ("channel", "land"))), ("b", 1.0)))))
+                .Output("ribbon", new Dictionary<string, object>{ ["node"] = Op("mul", ("a", Op("feature", ("channel", "ribbon"))), ("b", 2.0)), ["perColumn"] = true })
+                .Output("placed", new Dictionary<string, object>{ ["node"] = "k6", ["placement"] = true })
                 .Output("surface", new Dictionary<string, object>{ ["node"] = "surface", ["perColumn"] = true })
                 .Output("density", Op("soft_clamp", ("in", "density")))
                 .Output("cave", Op("min", ("a", "cave"), ("b", Op("max", ("a", "density"), ("b", Op("mul", ("a", Op("sub", ("a", "y"), ("b", "surface"))), ("b", -0.05)))))))
@@ -139,8 +145,161 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void AllOperations_GeneratedCodeEqualsTheInterpreter_BitForBit(){
             using CompiledNoiseGraph graph = CompileOrFail(AllOperations().Graph);
-            CollectionAssert.IsSupersetOf(graph.Programs.Select(p => p.Stage), new[]{ GraphStage.Lattice, GraphStage.Column, GraphStage.Corner, GraphStage.Voxel });
+            CollectionAssert.IsSupersetOf(graph.Programs.Select(p => p.Stage),
+                new[]{ GraphStage.Lattice, GraphStage.Column, GraphStage.Corner, GraphStage.Voxel, GraphStage.Point });
             CheckAgainstInterpreter<AllOperationsGraphCode>(graph, "all operations");
+        }
+
+        /// <summary>
+        ///     The feature input rows (AD-148) as a chunk fills them: the lattice, column and placement programs of the
+        ///     generated code read the same channel values as the interpreter, bit for bit, at values inside each channel's bounds.
+        /// </summary>
+        [Test]
+        public unsafe void FeatureInputs_GeneratedCodeEqualsTheInterpreter_WithFilledRows(){
+            using CompiledNoiseGraph graph = CompileOrFail(AllOperations().Graph);
+            GraphData data = graph.Data;
+            Assert.GreaterOrEqual(data.PlacementProgram, 0, "the placement output gives a cut point program");
+            GraphCode code = GraphCode.Of(data);
+            const int lanes = GraphLimits.MaxLanes;
+            int floats = GraphInterpreter.RegisterFloats;
+            float* a = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* b = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* scratch = (float*)UnsafeUtility.Malloc(GraphInterpreter.ScratchFloats * sizeof(float), 64, Allocator.Temp);
+            try{
+                Unity.Mathematics.Random random = new(12345u);
+                foreach (int program in new[]{ data.LatticeProgram, data.ColumnProgram, data.PlacementProgram }){
+                    Assert.GreaterOrEqual(program, 0);
+                    GraphInterpreter.ClearRegisters(a);
+                    for (int i = 0; i < lanes; i++){
+                        a[i] = 4 * random.NextInt(-4000, 4000);
+                        a[2 * lanes + i] = 4 * random.NextInt(-4000, 4000);
+                        for (int k = 0; k < GraphInputs.Count; k++){
+                            GraphBounds bounds = GraphInputs.Bounds(k);
+                            a[(GraphLimits.InputRow0 + k) * lanes + i] = random.NextFloat(bounds.Min, bounds.Max);
+                        }
+                    }
+
+                    UnsafeUtility.MemCpy(b, a, floats * sizeof(float));
+                    GraphWorkCounters ca = default, cb = default;
+                    new InterpretedPrograms().Run(program, code, a, scratch, lanes, Seeds[1], ref ca);
+                    default(AllOperationsGraphCode).Run(program, code, b, scratch, lanes, Seeds[1], ref cb);
+                    GraphProgram p = code.Programs[program];
+                    for (int o = 0; o < p.OutputCount; o++){
+                        int register = code.Slots[p.OutputStart + o].Register;
+                        for (int i = 0; i < lanes; i++)
+                            Assert.AreEqual(BitConverter.SingleToInt32Bits(a[register * lanes + i]), BitConverter.SingleToInt32Bits(b[register * lanes + i]),
+                                $"program {program} output {o} lane {i}");
+                    }
+                }
+            }
+            finally{
+                UnsafeUtility.Free(a, Allocator.Temp);
+                UnsafeUtility.Free(b, Allocator.Temp);
+                UnsafeUtility.Free(scratch, Allocator.Temp);
+            }
+        }
+
+        /// <summary>
+        ///     The shipped graph with every feature channel filled (random values within each channel's bound, on 10⁵
+        ///     lattice columns): every lattice output stays inside its static bound (the interval rules, AD-148), and the
+        ///     generated code gives the interpreter's bits on a sample of the batches.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Slow)]
+        [Explicit(TestTiers.SlowReason)]
+        public unsafe void ShippedCode_WithFilledRows_EqualsTheInterpreterAndKeepsItsStaticBounds(){
+            GraphCompileResult result = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(result.Succeeded, string.Join("\n", result.Messages));
+            using CompiledNoiseGraph graph = result.Graph;
+            GraphData data = graph.Data;
+            GraphCode code = GraphCode.Of(data);
+            GraphProgram p = code.Programs[data.LatticeProgram];
+            // The bound of each lattice value, from the outputs that name it.
+            Dictionary<int, GraphBounds> bounds = new();
+            foreach (GraphOutputInfo o in graph.Outputs)
+                if (!o.BoundOnly && !o.Is3D && o.LatticeValue >= 0)
+                    bounds[o.LatticeValue] = o.Bounds;
+            const int lanes = GraphLimits.MaxLanes, batches = 100000 / lanes + 1, compareEvery = 32;
+            int floats = GraphInterpreter.RegisterFloats;
+            float* a = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* b = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* scratch = (float*)UnsafeUtility.Malloc(GraphInterpreter.ScratchFloats * sizeof(float), 64, Allocator.Temp);
+            try{
+                Unity.Mathematics.Random random = new(4242u);
+                int checkedValues = 0;
+                for (int batch = 0; batch < batches; batch++){
+                    GraphInterpreter.ClearRegisters(a);
+                    for (int i = 0; i < lanes; i++){
+                        a[i] = 4 * random.NextInt(-50000, 50000);
+                        a[2 * lanes + i] = 4 * random.NextInt(-50000, 50000);
+                        for (int k = 0; k < GraphInputs.Count; k++){
+                            GraphBounds c = GraphInputs.Bounds(k);
+                            // Mostly inside, sometimes exactly on an end of the bound.
+                            float v = random.NextFloat(c.Min, c.Max);
+                            int end = random.NextInt(8);
+                            a[(GraphLimits.InputRow0 + k) * lanes + i] = end == 0 ? c.Min : end == 1 ? c.Max : v;
+                        }
+                    }
+
+                    bool compare = batch % compareEvery == 0;
+                    if (compare) UnsafeUtility.MemCpy(b, a, floats * sizeof(float));
+                    GraphWorkCounters cb = default, ca = default;
+                    default(ShippedNoiseGraphCode).Run(data.LatticeProgram, code, a, scratch, lanes, Seeds[0], ref ca);
+                    if (compare) new InterpretedPrograms().Run(data.LatticeProgram, code, b, scratch, lanes, Seeds[0], ref cb);
+                    for (int o = 0; o < p.OutputCount; o++){
+                        GraphSlot slot = code.Slots[p.OutputStart + o];
+                        bool bounded = bounds.TryGetValue(slot.Slot, out GraphBounds bound);
+                        for (int i = 0; i < lanes; i++){
+                            float v = a[slot.Register * lanes + i];
+                            if (bounded && !(v >= bound.Min && v <= bound.Max))
+                                Assert.Fail($"lattice value {slot.Slot} = {v:R} outside its bound [{bound.Min:R}, {bound.Max:R}] at ({a[i]}, {a[2 * lanes + i]})");
+                            if (compare && BitConverter.SingleToInt32Bits(v) != BitConverter.SingleToInt32Bits(b[slot.Register * lanes + i]))
+                                Assert.Fail($"lattice value {slot.Slot}: generated {v:R}, interpreter {b[slot.Register * lanes + i]:R}");
+                            checkedValues++;
+                        }
+                    }
+                }
+
+                Assert.Greater(checkedValues, 100000);
+            }
+            finally{
+                UnsafeUtility.Free(a, Allocator.Temp);
+                UnsafeUtility.Free(b, Allocator.Temp);
+                UnsafeUtility.Free(scratch, Allocator.Temp);
+            }
+        }
+
+        /// <summary>
+        ///     The cut point programs (AD-149) give every output they compute with the bits of the lattice program, so a
+        ///     placement read equals the chunk's (unfeatured) lattice value.
+        /// </summary>
+        [Test]
+        public void CutPointPrograms_EqualTheLatticeProgram(){
+            GraphCompileResult result = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(result.Succeeded, string.Join("\n", result.Messages));
+            using CompiledNoiseGraph graph = result.Graph;
+            GraphData data = graph.Data;
+            Assert.GreaterOrEqual(data.ProvinceProgram, 0);
+            Assert.GreaterOrEqual(data.PlacementProgram, 0);
+            string[] placed = graph.Outputs.Where(o => o.Placement).Select(o => o.Name).ToArray();
+            CollectionAssert.IsSupersetOf(placed, new[]{ GraphOutputs.ContinentalnessUnlifted, GraphOutputs.SurfaceUnfeatured, GraphOutputs.ProvinceA });
+            Assert.IsTrue(graph.Output(GraphOutputs.Continentalness).DependsOnInput, "C is lifted");
+            Assert.IsFalse(graph.Output(GraphOutputs.ContinentalnessUnlifted).DependsOnInput);
+            Assert.IsTrue(graph.Programs[data.PlacementProgram].Instructions < graph.Programs[data.LatticeProgram].Instructions,
+                "the placement program is a cut of the lattice program");
+            Unity.Mathematics.Random random = new(777u);
+            int2[] points = Enumerable.Range(0, 300).Select(_ => 4 * random.NextInt2(-20000, 20000)).ToArray();
+            int[] slots = GraphPoints.Slots(graph, placed);
+            foreach (int program in new[]{ data.ProvinceProgram, data.PlacementProgram }){
+                float[] cut = GraphEvaluator.SamplePoints(graph, Seeds[0], points, placed, out _, program);
+                float[] full = GraphEvaluator.SamplePoints(graph, Seeds[0], points, placed, out _);
+                for (int i = 0; i < points.Length; i++)
+                for (int k = 0; k < slots.Length; k++){
+                    float c = cut[i * slots.Length + k];
+                    if (float.IsNaN(c)) continue; // not computed by this program
+                    Assert.AreEqual(BitConverter.SingleToInt32Bits(full[i * slots.Length + k]), BitConverter.SingleToInt32Bits(c), $"{placed[k]} at {points[i]}");
+                }
+            }
         }
 
         [Test]

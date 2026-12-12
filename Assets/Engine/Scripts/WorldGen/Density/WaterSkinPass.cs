@@ -1,5 +1,6 @@
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
@@ -8,7 +9,8 @@ namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     The rock skin (§10.17): after every carver and before the aquifer, a carved air voxel
     ///     (<see cref="DensityChunkBuffers.Solid" /> 2) closer than s to water goes back to terrain (1). Water is terrain
-    ///     water (terrain class open below the water level: the sea, lakes and rivers) and the sea caves' volume.
+    ///     water (terrain class open below the column's water level: the sea, lakes and rivers, and a local fluid's
+    ///     level above the sea, §10.18, lava too: AD-198) and the sea caves' volume.
     ///     s lies in <see cref="CaveConfig.WaterSkin" /> and comes from a smooth 3D value
     ///     noise of the world position, so the skin is uneven and tunnels end at different distances.
     ///     <para>
@@ -52,7 +54,9 @@ namespace Engine.Scripts.WorldGen.Density{
         private const int FarD2 = (MaxReach + 1) * (MaxReach + 1);
 
         internal static void Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, in CaveConfig caves, uint seed, int2 chunk,
-            int waterLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int sea, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            // The highest water level within reach: the sea's, or a local fluid's above it.
+            int waterLevel = LocalFluid.MaxLevel(b, sea);
             if (!terrain.HasCaves || caves.WaterSkin.y <= 0f || waterLevel < 1) return;
             int reach = math.min(MaxReach, (int)math.ceil(caves.WaterSkin.y));
             // A carved voxel at y ≥ waterLevel − 1 + reach lies at least reach (≥ s) from every water voxel.
@@ -79,7 +83,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int e = math.min(cHi, s + SlabRows - 1);
                 int gLo = math.max(0, s - reach), gHi = math.min(H - 1, e + reach);
                 int rows = gHi - gLo + 1;
-                if (!WaterGrid(terrain, chunk, reach, gLo, rows, math.min(gHi, waterLevel - 1), ref b)) continue;
+                if (!WaterGrid(terrain, chunk, reach, gLo, rows, math.min(gHi, waterLevel - 1), sea, ref b)) continue;
                 Distances(reach, rows, ref b);
                 Revert(caves, seed, chunk, reach, s, e, gLo, rows, ref b, ref counters);
             }
@@ -226,9 +230,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The water grid of rows <paramref name="gLo" /> … gLo + rows − 1 over the chunk and the reach around it:
-        ///     1 where a voxel at y ≤ <paramref name="wTop" /> is terrain water. Whether any voxel is.
+        ///     1 where a voxel at y ≤ <paramref name="wTop" /> and below its column's water level is terrain water. Whether any voxel is.
         /// </summary>
-        private static bool WaterGrid(in DensityTerrainGraph terrain, int2 chunk, int reach, int gLo, int rows, int wTop, ref DensityChunkBuffers b){
+        private static bool WaterGrid(in DensityTerrainGraph terrain, int2 chunk, int reach, int gLo, int rows, int wTop, int sea, ref DensityChunkBuffers b){
             byte* grid = b.SkinWater;
             for (int gx = -reach; gx < N + reach; gx++) UnsafeUtility.MemClear(grid + GridIndex(gx, -reach) * GridRows, (N + 2 * reach) * GridRows);
             if (wTop < gLo) return false;
@@ -238,7 +242,8 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int z = 0; z < N; z++){
                 byte* column = b.Solid + (x * N + z) * H;
                 byte* cell = grid + GridIndex(x, z) * GridRows;
-                for (int y = gLo; y <= wTop; y++){
+                int top = math.min(wTop, LocalFluid.Level(b, x, z, sea) - 1);
+                for (int y = gLo; y <= top; y++){
                     byte w = column[y] == 0 ? (byte)1 : (byte)0;
                     cell[y - gLo] = w;
                     any |= w != 0;
@@ -284,7 +289,8 @@ namespace Engine.Scripts.WorldGen.Density{
                         int gx = x0 + vx, gz = z0 + vz;
                         if (gx < -reach || gx >= N + reach || gz < -reach || gz >= N + reach) continue;
                         byte* cell = grid + GridIndex(gx, gz) * GridRows;
-                        for (int y = yA; y <= yB; y++){
+                        int yTop = math.min(yB, LocalFluid.Level(b, gx, gz, sea) - 1);
+                        for (int y = yA; y <= yTop; y++){
                             bool w = !mixed || b.Block[(y - baseY) * 16 + vz * 4 + vx] <= 0f;
                             if (!w) continue;
                             cell[y - gLo] = 1;
@@ -295,7 +301,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             // The sea caves' whole volume counts as water.
-            any |= SeaCavePass.MarkWater(ref b, chunk, reach, gLo, wTop, grid, GridSide, GridRows, MaxReach);
+            any |= SeaCavePass.MarkWater(ref b, chunk, reach, gLo, math.min(wTop, sea - 1), grid, GridSide, GridRows, MaxReach);
             return any;
         }
 

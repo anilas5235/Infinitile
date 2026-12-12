@@ -45,6 +45,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                 case GraphOp.X:
                 case GraphOp.Z: return 1f;
                 case GraphOp.Y: return 0f;
+                // The layout validator checks the world without features: the feature channels are constants there (AD-201).
+                case GraphOp.Input: return 0f;
                 case GraphOp.Noise:{
                     NoiseEntry e = graph.Data.Entries[n.Aux];
                     float sum = 0f;

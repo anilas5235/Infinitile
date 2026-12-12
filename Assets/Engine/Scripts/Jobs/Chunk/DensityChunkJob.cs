@@ -207,14 +207,18 @@ namespace Engine.Scripts.Jobs.Chunk{
                     int c = x * DensityLayout.ChunkSize + z;
                     Biome.BiomeDef surfaceDef = WorldGen.Layout.Defs[b.Surface[c]];
                     float iceLimit = SurfacePass.IceLimit(WorldGen.SurfaceRules, surfaceDef);
-                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel, iceLimit, surfaceDef.SeaIceWobble, out float t, out int snow,
+                    // The ice at the column's water level, a local lake's included (§10.18); lava never freezes.
+                    int level = LocalFluid.Level(b, x, z, WorldGen.WaterLevel);
+                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, level, iceLimit, surfaceDef.SeaIceWobble, out float t, out int snow,
                         out int tree, out int rise, out bool ice, out int iceSnow, out int snowDepth);
+                    if (LocalFluid.IsLava(b, x, z, WorldGen.WaterLevel)) ice = false;
                     ColumnTemperature[c] = t;
                     SnowLine[c] = (short)snow;
                     TreeLine[c] = (short)tree;
                     Rise[c] = (byte)math.min(255, rise);
                     IceCold[c] = ice ? (byte)math.min(255, 1 + iceSnow) : (byte)0;
                     SnowDepth[c] = (byte)math.min(255, snowDepth);
+                    // Rivers follow the sea's level, as the surface pass's frozen_river flag does.
                     FrozenRiver[c] = SurfacePass.FrozenRiverAt(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel) ? (byte)1 : (byte)0;
                 }
 
@@ -264,12 +268,15 @@ namespace Engine.Scripts.Jobs.Chunk{
             NativeArray<ushort> voxels, NativeArray<byte> biomes, ref DensityChunkBuffers b, ref DensityWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
             GraphCode code = GraphCode.Of(terrain.Graph);
+            // The feature list (§10.11) first: its point programs read the unfeatured world, and its node features
+            // shape P1's lattice through the feature channels (AD-148) and hold the local fluid (AD-189). The
+            // strata bodies of P6b read it too.
+            FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
+            LocalFluid.Build(b.FeatureTypes, origin, ref b);
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
             // P1g (§10.11): the geology facts per column from P1's lattice, then the strata datum (AD-80).
             GeologyPass.Run(terrain.Geology, ref b);
             Strata.Datum(programs, code, terrain, worldGen, origin, ref b);
-            // The feature list (§10.11): the strata bodies of P6b read it.
-            FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             if (passes < PassTerrain) return ChunkHeight;
             DensityPasses.Terrain(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
             // The caves decide every carved voxel here (Solid 2, 3, 4, or 1 where sealed); the surface pass fills the
@@ -304,7 +311,7 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             if (passes < PassSurface) return ChunkHeight;
             if (layout && worldGen.SurfaceRules.HasRules) SurfacePass.Run(worldGen.SurfaceRules, worldGen, origin, ref b, voxels, ref counters.Surface);
-            else Fill(b.Solid, voxels, worldGen);
+            else Fill(b, voxels, worldGen);
             int waterLevel = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
             int airFrom = 0;
             for (int c = 0; c < DensityLayout.Columns; c++) airFrom = math.max(airFrom, SurfacePass.AirFrom(b, c, waterLevel));
@@ -372,16 +379,18 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>
         ///     The fill without a layout or surface rules: terrain is <see cref="WorldGenConfig.DensityStoneVoxel" />, an open voxel below
-        ///     the water level is water, the rest air. Same [x][z][y] layout as the voxel buffer.
+        ///     the column's water level (the sea's or a local fluid's, §10.18) is its fluid, the rest air. Same [x][z][y] layout as the voxel buffer.
         /// </summary>
-        private static void Fill(byte* solid, NativeArray<ushort> voxels, in WorldGenConfig worldGen){
+        private static void Fill(in DensityChunkBuffers b, NativeArray<ushort> voxels, in WorldGenConfig worldGen){
             ushort stone = worldGen.DensityStoneVoxel, water = worldGen.WaterVoxel, lava = worldGen.Caves.LavaVoxel;
-            int waterLevel = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
+            int sea = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
             ushort* to = (ushort*)voxels.GetUnsafePtr();
             for (int c = 0; c < DensityLayout.Columns; c++){
-                byte* from = solid + c * ChunkHeight;
+                byte* from = b.Solid + c * ChunkHeight;
                 ushort* column = to + c * ChunkHeight;
-                for (int y = 0; y < ChunkHeight; y++) column[y] = from[y] == 1 ? stone : SurfacePass.Open(from[y], y, waterLevel, water, lava);
+                int waterLevel = LocalFluid.ColumnLevel(b, c, sea);
+                ushort fluid = LocalFluid.IsLava(b, c / DensityLayout.ChunkSize, c % DensityLayout.ChunkSize, sea) ? lava : water;
+                for (int y = 0; y < ChunkHeight; y++) column[y] = from[y] == 1 ? stone : SurfacePass.Open(from[y], y, waterLevel, water, lava, fluid);
             }
         }
     }

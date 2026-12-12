@@ -40,6 +40,23 @@
         }
       ]
     },
+    "continentalness_lifted": {
+      "a": "continentalness_curve",
+      "b": {
+        "a": "feature_land",
+        "b": {
+          "a": 0,
+          "b": {
+            "a": 1,
+            "b": "continentalness_curve",
+            "op": "sub"
+          },
+          "op": "max"
+        },
+        "op": "min"
+      },
+      "op": "add"
+    },
     "continentalness_warped": {
       "in": {
         "noise": "continentalness",
@@ -117,6 +134,38 @@
         }
       ]
     },
+    "feature_activity": {
+      "channel": "activity",
+      "op": "feature"
+    },
+    "feature_add": {
+      "channel": "add",
+      "op": "feature"
+    },
+    "feature_cone": {
+      "channel": "cone",
+      "op": "feature"
+    },
+    "feature_crater": {
+      "channel": "crater",
+      "op": "feature"
+    },
+    "feature_distance": {
+      "channel": "distance",
+      "op": "feature"
+    },
+    "feature_land": {
+      "channel": "land",
+      "op": "feature"
+    },
+    "feature_ribbon": {
+      "channel": "ribbon",
+      "op": "feature"
+    },
+    "feature_weight": {
+      "channel": "weight",
+      "op": "feature"
+    },
     "humidity_value": {
       "noise": "humidity",
       "op": "fbm"
@@ -134,7 +183,7 @@
       },
       "b": {
         "from": -0.11,
-        "in": "continentalness_curve",
+        "in": "continentalness_lifted",
         "op": "smoothstep",
         "to": 0.03
       },
@@ -222,7 +271,7 @@
       "op": "mul"
     },
     "river_weight": {
-      "coordinate": "continentalness_curve",
+      "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -268,7 +317,7 @@
       "op": "interpolated"
     },
     "terrain_factor": {
-      "coordinate": "continentalness_curve",
+      "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -1003,7 +1052,7 @@
       ]
     },
     "terrain_jaggedness": {
-      "coordinate": "continentalness_curve",
+      "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -1219,7 +1268,7 @@
     },
     "terrain_offset": {
       "a": {
-        "coordinate": "continentalness_curve",
+        "coordinate": "continentalness_lifted",
         "interpolation": "monotone",
         "op": "spline",
         "points": [
@@ -2697,9 +2746,27 @@
       },
       "perColumn": true
     },
-    "continentalness": "continentalness_curve",
-    "erosion": "erosion_value",
+    "continentalness": "continentalness_lifted",
+    "continentalness_unlifted": {
+      "node": "continentalness_curve",
+      "placement": true
+    },
+    "erosion": {
+      "node": "erosion_value",
+      "placement": true
+    },
     "factor": "terrain_factor",
+    "feature_activity": "feature_activity",
+    "feature_add": "feature_add",
+    "feature_cone": "feature_cone",
+    "feature_crater": "feature_crater",
+    "feature_distance": "feature_distance",
+    "feature_land": "feature_land",
+    "feature_ribbon": {
+      "node": "feature_ribbon",
+      "perColumn": true
+    },
+    "feature_weight": "feature_weight",
     "ground_mix": {
       "node": {
         "noise": "ground_mix",
@@ -2707,7 +2774,10 @@
       },
       "perColumn": true
     },
-    "humidity": "humidity_value",
+    "humidity": {
+      "node": "humidity_value",
+      "placement": true
+    },
     "ice_wobble": {
       "node": {
         "noise": "ice_wobble",
@@ -2772,7 +2842,14 @@
       },
       "perColumn": true
     },
-    "temperature": "temperature_value",
+    "surface_unfeatured": {
+      "node": "preliminary_surface",
+      "placement": true
+    },
+    "temperature": {
+      "node": "temperature_value",
+      "placement": true
+    },
     "terrain_density": "terrain_density",
     "terrain_noise": {
       "boundOnly": true,
@@ -2793,6 +2870,9 @@
       },
       "perColumn": true
     },
-    "weirdness": "weirdness_value"
+    "weirdness": {
+      "node": "weirdness_value",
+      "placement": true
+    }
   }
 }

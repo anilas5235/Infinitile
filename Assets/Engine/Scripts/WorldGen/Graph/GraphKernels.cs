@@ -195,6 +195,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                 case GraphOp.X: return x;
                 case GraphOp.Y: return y;
                 case GraphOp.Z: return z;
+                // The direct evaluation has no feature list: every channel is neutral.
+                case GraphOp.Input: return GraphInputs.Neutral(n.Aux);
                 case GraphOp.Noise:{
                     float4 px = n.A >= 0 ? x + values[n.A] : x;
                     float4 py = n.B >= 0 ? y + values[n.B] : y;
