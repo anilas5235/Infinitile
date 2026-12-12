@@ -379,11 +379,13 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         }
 
         /// <summary>
-        ///     <see cref="Voxel.VoxelDef.FloorHeight" /> of a solid voxel's model (<see cref="VoxelModel.FloorHeight" />);
-        ///     0 for the other mesh layers and for a voxel without a model.
+        ///     <see cref="Voxel.VoxelDef.FloorHeight" /> of a solid voxel's model (<see cref="VoxelModel.FloorHeight" />),
+        ///     0 for a solid voxel without a model; for the other mesh layers the collision box
+        ///     (<see cref="Voxel.collisionHeight" />, DEC-753), 0 without collision.
         /// </summary>
         private static byte FloorHeightOf(Voxel so, VoxelModel model){
-            return so.meshLayer == MeshLayer.Solid && model != null ? (byte)model.FloorHeight : (byte)0;
+            if (so.meshLayer != MeshLayer.Solid) return so.collision ? (byte)math.clamp(so.collisionHeight, 0, 16) : (byte)0;
+            return model != null ? (byte)model.FloorHeight : (byte)0;
         }
 
         /// <summary>
