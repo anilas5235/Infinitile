@@ -363,14 +363,16 @@ float3 apply_horizon_fog(const float3 color, const float3 positionWS)
 // The camera inside a liquid (VoxelPostProcessHandler.UpdateLiquidView; all 0 = off, the value of an unset global).
 // Seen from inside, a liquid's boundary shows what lies beyond only inside Snell's window, the cone of 48.6° around
 // its outward normal for water; outside it, it mirrors the deep liquid (total internal reflection).
-// _VoxelLiquidView: x = 1 while the camera is in a liquid and the look is on, y = cosine of the window's half-angle,
+// _VoxelLiquidView: x = how opaque the mirror is at most (0 = off: the camera is not in a liquid or the look is off),
+// y = cosine of the window's half-angle,
 // z = half-width of the window's edge in cosine, w = brightness of the mirror (times the fog's depth darkening at the
 // camera).
 float4 _VoxelLiquidView;
 // rgb = the fog colour of the liquid the camera is in (linear, before the light), a = its own light (0-1).
 float4 _VoxelLiquidFogColor;
 // x = how far the window has faded into a glow by the camera's depth (0-1), y = brightness of the glow, z = how far the
-// surface's wave pattern bends the window's edge (in cosine).
+// surface's wave pattern bends the window's edge (in cosine), w = how clear the surface is seen from below (0-1, also
+// without the mirror).
 float4 _VoxelLiquidWindow;
 
 // How much of a liquid boundary seen from inside is a mirror, 0 to 1, from the cosine between the view ray and the

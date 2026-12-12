@@ -267,6 +267,11 @@
             // for the look from above (Fresnel and sight; 0 = the plain surface of DEC-119).
             float4 _VoxelLiquidWaves;
 
+            // Square of water's refractive index (1.333), for the light leaving it through its surface
+            static const float LIQUID_IOR_SQ = 1.777f;
+            // The least a clear surface seen from below covers, times its pattern's alpha
+            static const float LIQUID_CLEAR_TRACE = 0.15f;
+
             // Smooth value noise in [0, 1] over a unit grid
             float hash21(float2 p)
             {
@@ -389,6 +394,18 @@
                     surface_normal = normalize(float3(-slope.x, 1.0f, -slope.y));
                     const float3 sun = _VoxelSunDirection.y > 0.0f ? _VoxelSunDirection.xyz : float3(0.6f, 0.8f, 0.0f);
                     color *= 1.0f + _VoxelLiquidWaves.x * 2.0f * (dot(surface_normal, sun) - sun.y);
+                }
+
+                // --- Seen from inside the liquid, the boundary itself is nearly clear: inside Snell's window only the
+                // light it reflects back down covers the world beyond (Fresnel from water into air, 2 % straight up,
+                // all of it at the window's edge), at least a faint trace of the pattern; without the mirror only the
+                // trace, in every direction ---
+                if (!front && _VoxelLiquidWindow.w > 0.0f)
+                {
+                    const float cos_in = saturate(dot(normalize(IN.positionWS - GetCameraPositionWS()), IN.normal));
+                    const float cos_out = sqrt(saturate(1.0f - LIQUID_IOR_SQ * (1.0f - cos_in * cos_in)));
+                    const float reflected = _VoxelLiquidView.x * (0.02f + 0.98f * pow(1.0f - cos_out, 5.0f));
+                    alpha = lerp(alpha, max(reflected, LIQUID_CLEAR_TRACE * pattern.a), _VoxelLiquidWindow.w);
                 }
 
                 // --- Seen from inside the liquid: outside Snell's window the boundary mirrors the deep liquid

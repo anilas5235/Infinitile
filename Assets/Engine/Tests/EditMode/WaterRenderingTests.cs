@@ -138,13 +138,41 @@ namespace Engine.Tests.EditMode{
         public void LiquidView_EdgeSoftensAndMirrorDarkensWithDepth(){
             Vector4 top = VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f, 0.02f, 40f);
             Vector4 deep = VoxelPostProcessHandler.LiquidView(20f, 0.03f, 0.75f, 16f, 0.02f, 40f);
-            Assert.AreEqual(1f, top.x, "on");
+            Assert.AreEqual(1f, top.x, "on, a full mirror");
+            Assert.AreEqual(0.6f, VoxelPostProcessHandler.LiquidView(0f, 0.03f, 0.75f, 16f, 0.02f, 40f, 0.6f).x, 1e-6f,
+                "the mirror lets the world beyond show through");
             Assert.AreEqual(VoxelPostProcessHandler.SnellWindowCos, top.y);
             Assert.AreEqual(0.02f, top.z, 1e-6f);
             Assert.AreEqual(VoxelPostProcessHandler.WindowEdgeFaded, deep.z, 1e-6f);
             // The mirror shows the deep liquid: darkened like the fog one fog length (40) below the camera
             Assert.AreEqual(0.75f * Mathf.Exp(-0.03f * 40f), top.w, 1e-5f);
             Assert.AreEqual(0.75f * Mathf.Exp(-0.03f * 60f), deep.w, 1e-5f, "darkened like the fog");
+        }
+
+        [Test]
+        public void MirrorOpacity_GrowsWithDepth(){
+            Assert.AreEqual(0.35f, VoxelPostProcessHandler.MirrorOpacity(0f, 0.35f, 1f, 24f), 1e-6f, "see out near the top");
+            Assert.AreEqual(0.675f, VoxelPostProcessHandler.MirrorOpacity(12f, 0.35f, 1f, 24f), 1e-6f, "half way");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.MirrorOpacity(40f, 0.35f, 1f, 24f), 1e-6f, "deep: a full mirror");
+            Assert.Less(VoxelPostProcessHandler.MirrorOpacity(3f, 0.35f, 1f, 24f),
+                VoxelPostProcessHandler.MirrorOpacity(6f, 0.35f, 1f, 24f));
+        }
+
+        [Test]
+        public void LiquidWindow_ClearSurfaceKeepsTheWindowOpenAtDepth(){
+            Vector4 clear = VoxelPostProcessHandler.LiquidWindow(true, 40f, 24f, 1.6f, 0.08f, 1f);
+            Assert.AreEqual(0f, clear.x, 1e-6f, "a clear surface does not fade into the glow with depth");
+            Assert.AreEqual(1.6f, clear.y, 1e-6f);
+            Assert.AreEqual(0.08f, clear.z, 1e-6f);
+            Assert.AreEqual(1f, clear.w, 1e-6f);
+            Vector4 asAbove = VoxelPostProcessHandler.LiquidWindow(true, 40f, 24f, 1.6f, 0.08f, 0f);
+            Assert.AreEqual(1f, asAbove.x, 1e-6f, "clarity 0 keeps the fade into the glow");
+            Assert.AreEqual(0.5f, VoxelPostProcessHandler.LiquidWindow(true, 40f, 24f, 1.6f, 0.08f, 0.5f).x, 1e-6f);
+            Assert.AreEqual(new Vector4(0f, 0f, 0f, 1f),
+                VoxelPostProcessHandler.LiquidWindow(false, 40f, 24f, 1.6f, 0.08f, 1f),
+                "without the mirror only the clarity stays");
+            Assert.AreEqual(1f, new Engine.Scripts.Settings.RendererSettings().underwaterSurfaceClarity,
+                "shipped: the surface seen from below is clear");
         }
 
         [Test]

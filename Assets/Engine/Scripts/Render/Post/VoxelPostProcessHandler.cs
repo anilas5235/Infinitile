@@ -61,6 +61,10 @@ namespace Engine.Scripts.Render.Post{
         internal const float WindowEdgeFaded = 0.12f;
 
         private static bool _surfaceMirror = true;
+        private static float _surfaceClarity = 1f;
+        private static float _mirrorOpacity = 1f;
+        private static float _mirrorOpacityDeep = 1f;
+        private static float _mirrorDepth = 24f;
         private static float _mirrorBrightness = 1f;
         private static float _windowFadeDepth = 24f;
         private static float _windowGlow = 1.6f;
@@ -90,6 +94,7 @@ namespace Engine.Scripts.Render.Post{
         public static void ApplySettings(RendererSettings settings){
             if (PlainLook){
                 _surfaceMirror = false;
+                _surfaceClarity = 0f;
                 UnderwaterFogFeature.Vignette = UnderwaterFogFeature.Wobble = 0f;
                 Shader.SetGlobalVector(LiquidWavesId, Vector4.zero);
                 return;
@@ -99,6 +104,10 @@ namespace Engine.Scripts.Render.Post{
                 new Vector4(settings.waterWaveShade, settings.waterWaveSpeed, settings.waterAntiTiling, 1f));
 
             _surfaceMirror = settings.underwaterSurfaceMirror;
+            _surfaceClarity = settings.underwaterSurfaceClarity;
+            _mirrorOpacity = settings.underwaterMirrorOpacity;
+            _mirrorOpacityDeep = settings.underwaterMirrorOpacityDeep;
+            _mirrorDepth = settings.underwaterMirrorDepth;
             _mirrorBrightness = settings.underwaterMirrorBrightness;
             _windowFadeDepth = settings.underwaterWindowFadeDepth;
             _windowGlow = settings.underwaterWindowGlow;
@@ -164,13 +173,25 @@ namespace Engine.Scripts.Render.Post{
             bool on = _surfaceMirror && !PlainLook;
             Shader.SetGlobalVector(LiquidViewId,
                 on ? LiquidView(depth, UnderwaterFogFeature.DepthDarkening, _mirrorBrightness, _windowFadeDepth,
-                    _windowEdge, _fogReach)
+                    _windowEdge, _fogReach, MirrorOpacity(depth, _mirrorOpacity, _mirrorOpacityDeep, _mirrorDepth))
                     : Vector4.zero);
-            Shader.SetGlobalVector(LiquidWindowId,
-                on ? new Vector4(WindowFade(depth, _windowFadeDepth), _windowGlow, _windowRipple) : Vector4.zero);
+            Shader.SetGlobalVector(LiquidWindowId, LiquidWindow(on, depth, _windowFadeDepth, _windowGlow,
+                _windowRipple, PlainLook ? 0f : _surfaceClarity));
             Color fog = UnderwaterFogFeature.FogColor.linear;
             fog.a = UnderwaterFogFeature.SelfIllumination;
             Shader.SetGlobalVector(LiquidFogColorId, fog);
+        }
+
+        /// <summary>
+        ///     The <c>_VoxelLiquidWindow</c> global for a camera <paramref name="depth" /> blocks below the surface: how
+        ///     far the window has faded into its glow (none at full <paramref name="clarity" />), the glow, the ripple
+        ///     of its edge, and the clarity of the surface seen from below, which stays when the mirror is off.
+        /// </summary>
+        internal static Vector4 LiquidWindow(bool mirror, float depth, float fadeDepth, float glow, float ripple,
+            float clarity){
+            clarity = Mathf.Clamp01(clarity);
+            if (!mirror) return new Vector4(0f, 0f, 0f, clarity);
+            return new Vector4(WindowFade(depth, fadeDepth) * (1f - clarity), glow, ripple, clarity);
         }
 
         /// <summary>
@@ -181,22 +202,30 @@ namespace Engine.Scripts.Render.Post{
             return Mathf.Lerp(startDensity, 1f, Mathf.SmoothStep(0f, 1f, adjust));
         }
 
+        /// <summary>
+        ///     How opaque the mirror is at <paramref name="depth" /> blocks below the surface: <paramref name="near" />
+        ///     at the surface, growing (smoothstep) to <paramref name="deep" /> at <paramref name="fullDepth" />.
+        /// </summary>
+        internal static float MirrorOpacity(float depth, float near, float deep, float fullDepth){
+            return Mathf.Clamp01(Mathf.Lerp(near, deep, WindowFade(depth, fullDepth)));
+        }
+
         /// <summary>How far the window has faded into its glow at <paramref name="depth" /> blocks below the surface, 0 to 1.</summary>
         internal static float WindowFade(float depth, float fadeDepth){
             return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(depth / Mathf.Max(fadeDepth, 1e-3f)));
         }
 
         /// <summary>
-        ///     The <c>_VoxelLiquidView</c> global for a camera <paramref name="depth" /> blocks below the surface: on,
-        ///     the window's cosine, its edge (<paramref name="edgeNear" />, softer as it fades) and the mirror's
+        ///     The <c>_VoxelLiquidView</c> global for a camera <paramref name="depth" /> blocks below the surface: how
+        ///     opaque the mirror is at most (<paramref name="opacity" />, 1 = a full mirror), the window's cosine, its edge (<paramref name="edgeNear" />, softer as it fades) and the mirror's
         ///     brightness. The mirror shows the deep liquid, so it is darkened like the fog one fog length
         ///     (<paramref name="reachDown" />) below the camera, as the fog pass darkens a ray looking down.
         /// </summary>
         internal static Vector4 LiquidView(float depth, float depthDarkening, float mirrorBrightness, float fadeDepth,
-            float edgeNear, float reachDown){
+            float edgeNear, float reachDown, float opacity = 1f){
             float edge = Mathf.Lerp(edgeNear, Mathf.Max(edgeNear, WindowEdgeFaded), WindowFade(depth, fadeDepth));
             float mirror = mirrorBrightness * Mathf.Exp(-depthDarkening * (depth + reachDown));
-            return new Vector4(1f, SnellWindowCos, edge, mirror);
+            return new Vector4(Mathf.Clamp01(opacity), SnellWindowCos, edge, mirror);
         }
 
         /// <summary>

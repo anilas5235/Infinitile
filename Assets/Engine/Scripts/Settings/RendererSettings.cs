@@ -134,6 +134,29 @@ namespace Engine.Scripts.Settings{
         public bool underwaterSurfaceMirror = true;
 
         /// <summary>
+        ///     How clear the surface is seen from below, 0 to 1. At 1 it is nearly see-through, as real water: inside
+        ///     Snell's window only the light it reflects back down covers the world above (2 % straight up, all of it at
+        ///     the window's edge), at least a faint trace of the surface's pattern, and the window no longer fades into
+        ///     its glow with depth; without the mirror only the trace stays, in every direction. At 0 the surface looks
+        ///     as from above and the window fades over <see cref="underwaterWindowFadeDepth" />.
+        /// </summary>
+        [Range(0f, 1f)] public float underwaterSurfaceClarity = 1f;
+
+        /// <summary>
+        ///     How opaque the mirror around Snell's window is just below the surface (1 = it hides the world beyond
+        ///     completely, as real water; lower lets the shore and the sky show through it, nearer Minecraft, which
+        ///     has no mirror). It grows to <see cref="underwaterMirrorOpacityDeep" /> by
+        ///     <see cref="underwaterMirrorDepth" /> blocks below the surface.
+        /// </summary>
+        [Range(0.05f, 1f)] public float underwaterMirrorOpacity = 0.35f;
+
+        /// <summary>How opaque the mirror is from <see cref="underwaterMirrorDepth" /> blocks below the surface on.</summary>
+        [Range(0.05f, 1f)] public float underwaterMirrorOpacityDeep = 1f;
+
+        /// <summary>Depth in blocks at which the mirror has grown to <see cref="underwaterMirrorOpacityDeep" />.</summary>
+        [Range(1f, 64f)] public float underwaterMirrorDepth = 24f;
+
+        /// <summary>
         ///     Brightness of the mirror around the window against the deep liquid it shows (the fog colour one fog length
         ///     below the camera, darkened like the fog).
         /// </summary>
