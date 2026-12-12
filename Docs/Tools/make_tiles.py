@@ -1425,6 +1425,26 @@ def pink_petals():
 tiles['pink_petals'] = pink_petals()
 
 
+# Pine log (PN2, the Pine template set's trunk and branches, DEC-751): Scots-pine bark, the Kenney trunk in a warm
+# orange red-brown with five large upright bark plates a touch lighter, each with a Kenney-gravel shadow under its
+# lower right; the top pale straw rings in a red-brown rim (apart from the oak top).
+def bark_plates(seed, count, w, h, cols, pad=6):
+    """count upright bark plates (elongated hexagons about w x h px, each a little skewed), inside the tile edges."""
+    rnd = random.Random(seed); r = [max(w, h) / 2] * count; out = []
+    for i, (x, y) in enumerate(inside(rnd, 128, r, pad=pad)):
+        ww, hh = w * rnd.uniform(.8, 1.1) / 2, h * rnd.uniform(.85, 1.1) / 2; k = rnd.uniform(-3, 3)
+        out.append(([[(x - ww, y - hh * .55 + k), (x, y - hh), (x + ww, y - hh * .55 - k), (x + ww, y + hh * .55 - k),
+                      (x, y + hh), (x - ww, y + hh * .55 + k)]], cols[i % len(cols)]))
+    return out
+
+
+_pine_bark = recolour(load('trunk_side'), ALL, 18, sat_abs=.58, val=1.26)
+tiles['trunk_pine_side'] = flat_shapes(_pine_bark, bark_plates(91, 5, 18, 30, [tone(_pine_bark, 1.10), tone(_pine_bark, 1.05)]),
+                                       shadow=(.72, 2, 2))
+tiles['trunk_pine_top'] = recolour(recolour(load('trunk_top'), lambda h, s, v: v > .65, 45, sat_abs=.28, val=1.22),
+                                   lambda h, s, v: v <= .65 and 20 <= h <= 40, 14, sat_abs=.55, val=.90)
+
+
 
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))

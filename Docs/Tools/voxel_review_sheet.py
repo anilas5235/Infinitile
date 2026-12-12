@@ -923,11 +923,15 @@ def ocean_floor(sets):
 # tile; --pick leaves_cherry=<tile>,... swaps them for candidates. --options reads the <voxel>_<code>.png candidates
 # (the log as trunk_cherry_side_<code> + trunk_cherry_top_<code>, or the first top for every side).
 S4PICK = {'leaves_cherry': 'leaves_cherry_transparent', 'trunk_cherry_side': 'trunk_cherry_side',
-          'trunk_cherry_top': 'trunk_cherry_top', 'lily_pad': 'lily_pad', 'pink_petals': 'pink_petals'}
+          'trunk_cherry_top': 'trunk_cherry_top', 'lily_pad': 'lily_pad', 'pink_petals': 'pink_petals',
+          'trunk_pine_side': 'trunk_pine_side', 'trunk_pine_top': 'trunk_pine_top'}
 S4PICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in S4PICK))
 S4_RISKS = {'leaves_cherry': ['leaves_autumn_transparent', 'coral_pink', 'coral_branch_pink', 'kaolin', 'leaves_orange_transparent'],
             'trunk_cherry_side': ['trunk_side', 'trunk_white_side', 'trunk_spruce_side', 'trunk_jungle_side', 'trunk_acacia_side',
                                   'bog_oak_side', 'petrified_wood_side'],
+            'trunk_pine_side': ['trunk_side', 'trunk_spruce_side', 'trunk_jungle_side', 'trunk_acacia_side', 'trunk_cherry_side',
+                                'redstone', 'laterite'],
+            'trunk_pine_top': ['trunk_top', 'trunk_spruce_top', 'trunk_jungle_top', 'trunk_acacia_top', 'trunk_cherry_top'],
             'trunk_cherry_top': ['trunk_top', 'trunk_white_top', 'trunk_spruce_top', 'trunk_jungle_top', 'trunk_acacia_top', 'bog_oak_top'],
             'lily_pad': ['wall_moss', 'vines', 'leaves_swamp_transparent'],
             'pink_petals': ['flowers_red', 'coral_fan_pink', 'lichen']}
@@ -970,7 +974,7 @@ def s4_candidates(opts):
             ims = [scene([[o]], 128, SKY) for o in os_]
             ims += [scene([[o] * 3 for _ in range(3)], 48, SKY) for o in os_]
             ims.append(scene([risks], 64, SKY))
-        named = 'every shipped log' if key.startswith('trunk_') else _lines(risks, 1)
+        named = 'every shipped log' if key.startswith('trunk_cherry') else _lines(risks, 1)
         rows.append((key, ims, '\n'.join(o.split('_')[-1] for o in os_) + '\nright: mixed up with?\n' + named))
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('V6b S4 voxel candidates: each option at 1x | 3x3 at 48 px (pads and petals turned per cell, as in game) | '
@@ -986,11 +990,13 @@ def s4_logs(sets):
             ('acacia', 'trunk_acacia_side', 'trunk_acacia_top'), ('bog oak', 'bog_oak_side', 'bog_oak_top')]
     rows = []
     for tag, p in sets:
-        line = [(f'CHERRY {tag}', p['trunk_cherry_side'], p['trunk_cherry_top'])] + logs
+        line = [(f'CHERRY {tag}', p['trunk_cherry_side'], p['trunk_cherry_top'])]
+        if 'trunk_pine_side' in p: line.append(('pine', p['trunk_pine_side'], p['trunk_pine_top']))
+        line += logs
         tops = [[t for _, _, t in line]]; sides = [[s for _, s, _ in line] for _ in range(3)]
         g = tops + [[None] * len(line)] + sides + [[None] * len(line)] + [[f'{s}@90' for _, s, _ in line]]
         rows.append((tag, [scene(g, 64, BG), scene(g, 32, BG), scene(g, 16, BG), scene(g, 16, BG, .45)],
-                     'top | 3 sides | lying\ncherry first, then oak, birch,\nspruce, jungle, acacia, bog oak\n64 | 32 | 16 | 16 cave'))
+                     'top | 3 sides | lying\ncherry, pine, then oak, birch,\nspruce, jungle, acacia, bog oak\n64 | 32 | 16 | 16 cave'))
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('V6b S4 cherry log next to every log: tops, standing sides, lying side; 64, 32, 16 px, cave light x0.45', width)
     for r in rows: s.row(*r)
@@ -1039,7 +1045,8 @@ if BATCH == 'v6b-s4':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _of = lambda pre: [f for f in _files if f.rsplit('_', 1)[0] == pre]
-        _opts = [(k, _of(k)) for k in ('leaves_cherry', 'trunk_cherry_side', 'trunk_cherry_top', 'lily_pad', 'pink_petals')]
+        _opts = [(k, _of(k)) for k in ('leaves_cherry', 'trunk_cherry_side', 'trunk_cherry_top', 'lily_pad', 'pink_petals',
+                                       'trunk_pine_side', 'trunk_pine_top')]
         s4_candidates(_opts)
         _by = {k: o for k, o in _opts if o}; _n = max(len(o) for o in _by.values()); _sets = []
         for i in range(_n):  # option i of every voxel together (the recommended first)
