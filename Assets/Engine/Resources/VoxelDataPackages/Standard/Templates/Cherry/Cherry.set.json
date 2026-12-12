@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "Cherry",
+  "templates": [
+    {
+      "file": "Cherry_c10",
+      "weight": 1.0
+    },
+    {
+      "file": "Cherry_w09",
+      "weight": 1.0
+    },
+    {
+      "file": "Cherry_l01",
+      "weight": 1.0
+    },
+    {
+      "file": "Cherry_w07",
+      "weight": 1.0
+    },
+    {
+      "file": "Cherry_GrandA",
+      "weight": 0.35
+    }
+  ],
+  "holeChance": 0.2,
+  "bumpChance": 0.1,
+  "hangChance": 0.05,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    0,
+    1
+  ],
+  "ground": "near",
+  "sink": [
+    0,
+    0
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 4
+}
