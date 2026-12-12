@@ -106,7 +106,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The ocean and coast chunks of the fixture: every water plant stands in water below the surface, on the floor
         ///     or on its own stack; a kelp stack ends with its top under at least one water voxel; seagrass and kelp grow. A plant drawn two
-        ///     voxels tall has water in the voxel above it.
+        ///     voxels tall has water in the voxel above it. Seagrass grows at most <see cref="MaxSeagrassDepth" /> and kelp at most
+        ///     <see cref="MaxKelpDepth" /> water voxels deep, and kelp tops vary: a stack fills half to all of the water above it,
+        ///     so few tall stacks end right under the surface.
         /// </summary>
         [Test]
         public void WaterPlants_StandInTheWaterBelowTheSurface(){
@@ -123,6 +125,7 @@ namespace Engine.Tests.EditMode{
                 int waterLevel = cfg.WaterLevel;
                 Dictionary<string, int> counts = new();
                 List<string> failures = new();
+                int tallStacks = 0, tallAtSurface = 0;
                 IEnumerable<int2> chunks = DensityFixture.Chunks(DensityChunkClass.Ocean).Concat(DensityFixture.Chunks(DensityChunkClass.Coast));
                 foreach (int2 chunk in chunks){
                     using DensityProbeResult p = DensityProbe.Run(graph, cfg, chunk * Size);
@@ -132,8 +135,10 @@ namespace Engine.Tests.EditMode{
                         Voxel v = ids.VoxelOf(id);
                         if (!v || !v.onlyInLiquid) continue;
                         string name = ids.Name(id);
-                        // The coral plants grow on the reef templates; Reefs_StayUnderWaterOnShallowFloors checks them.
+                        // The coral plants and the sea pickles on coral blocks grow on the reef templates;
+                        // Reefs_StayUnderWaterOnShallowFloors checks them.
                         if (name.Contains("Coral")) continue;
+                        if (name.StartsWith("std:SeaPickle") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:CoralBlock")) continue;
                         counts[name] = counts.TryGetValue(name, out int n) ? n + 1 : 1;
                         ushort below = p.Voxels[c * Height + y - 1], above = p.Voxels[c * Height + y + 1];
                         string where = $"chunk {chunk}, column {c}, y {y}: {name}";
@@ -146,13 +151,27 @@ namespace Engine.Tests.EditMode{
                         if (id != kelp && id != kelpTop && above != water && !(above == 0 && y == waterLevel - 1))
                             failures.Add($"{where} under {ids.Name(above)}");
                         if (DrawnTall(v) && above != water) failures.Add($"{where} is drawn two voxels tall under {ids.Name(above)}");
+                        // The water above the plant's ground: the plant stands at y, its ground below it.
+                        int depth = waterLevel - y;
+                        if (name.StartsWith("std:Seagrass") && depth > MaxSeagrassDepth) failures.Add($"{where} grows {depth} deep");
+                        bool stackBase = (id == kelp || id == kelpTop) && below != kelp;
+                        if (stackBase && depth > MaxKelpDepth) failures.Add($"{where} grows {depth} deep");
+                        if (stackBase && depth - 1 >= 8){
+                            int top = y;
+                            while (top + 1 < Height && (p.Voxels[c * Height + top + 1] == kelp || p.Voxels[c * Height + top + 1] == kelpTop)) top++;
+                            tallStacks++;
+                            if (top == waterLevel - 2) tallAtSurface++;
+                        }
                     }
                 }
 
                 TestContext.WriteLine(string.Join(", ", counts.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")));
+                TestContext.WriteLine($"kelp stacks with room for 8 or more: {tallStacks}, {tallAtSurface} of them end right under the surface");
                 Assert.IsEmpty(failures, $"{failures.Count} misplaced water plants:\n" + string.Join("\n", failures.Take(12)));
                 Assert.IsTrue(counts.Keys.Any(k => k.StartsWith("std:Seagrass")), "seagrass grows");
                 Assert.IsTrue(counts.ContainsKey("std:KelpTop"), "kelp grows");
+                Assert.Greater(tallStacks, 0, "kelp grows in water 9 or more deep");
+                Assert.Less(tallAtSurface, tallStacks / 3, "kelp tops vary instead of meeting under the surface");
             }
             finally{
                 cfg.Dispose();
@@ -280,7 +299,7 @@ namespace Engine.Tests.EditMode{
                 int waterLevel = cfg.WaterLevel;
                 // A reef stands on a floor at most MaxReefDepth water voxels deep; a mushroom sinks one layer into it.
                 int lowest = waterLevel - 1 - MaxReefDepth - 1 - 1;
-                int blocks = 0, plants = 0;
+                int blocks = 0, plants = 0, pickles = 0, freeTops = 0;
                 List<string> failures = new();
                 IEnumerable<int2> chunks = DensityFixture.Chunks(DensityChunkClass.Ocean).Concat(DensityFixture.Chunks(DensityChunkClass.Coast));
                 foreach (int2 chunk in chunks){
@@ -290,6 +309,13 @@ namespace Engine.Tests.EditMode{
                         for (int y = 1; y < Height - 1; y++){
                             ushort id = p.Voxels[c * Height + y];
                             string name = ids.Name(id);
+                            if (name.StartsWith("std:SeaPickle") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:CoralBlock")){
+                                pickles++;
+                                if (y >= waterLevel) failures.Add($"chunk {chunk}, column {c}, y {y}: {name} on a reef above the water level {waterLevel}");
+                            }
+
+                            ushort over = p.Voxels[c * Height + y + 1];
+                            if (name.StartsWith("std:CoralBlock") && (over == water || ids.Name(over).StartsWith("std:SeaPickle"))) freeTops++;
                             if (!name.StartsWith("std:Coral") || name.Contains("Dead")) continue;
                             highest = y;
                             string where = $"chunk {chunk}, column {c}, y {y}: {name}";
@@ -303,15 +329,18 @@ namespace Engine.Tests.EditMode{
                             else blocks++;
                         }
 
-                        if (highest >= 0 && (highest > waterLevel - 2 || p.Voxels[c * Height + highest + 1] != water))
+                        // A sea pickle may stand on the highest block; it stays in the water.
+                        bool pickleOnTop = highest >= 0 && ids.Name(p.Voxels[c * Height + highest + 1]).StartsWith("std:SeaPickle") && highest + 1 < waterLevel;
+                        if (highest >= 0 && !pickleOnTop && (highest > waterLevel - 2 || p.Voxels[c * Height + highest + 1] != water))
                             failures.Add($"chunk {chunk}, column {c}: the highest coral at y {highest} has {ids.Name(p.Voxels[c * Height + highest + 1])} above");
                     }
                 }
 
-                TestContext.WriteLine($"coral blocks {blocks}, coral plants {plants}");
+                TestContext.WriteLine($"coral blocks {blocks}, coral plants {plants}, sea pickles on coral blocks {pickles} of {freeTops} free block tops");
                 Assert.IsEmpty(failures, $"{failures.Count} misplaced coral voxels:\n" + string.Join("\n", failures.Take(12)));
                 Assert.Greater(blocks, 0, "reefs grow in the fixture's warm shallow ocean");
                 Assert.Greater(plants, 0, "the reefs carry coral plants");
+                Assert.Greater(pickles, 0, "sea pickles stand on some free tops of the reef heads");
             }
             finally{
                 cfg.Dispose();
@@ -320,6 +349,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The deepest floor, in water voxels above it, a reef may stand on (the reef rules' MinHeightAboveWater).</summary>
         private const int MaxReefDepth = 21;
+
+        /// <summary>The deepest floors seagrass and kelp grow on (their rules' MinHeightAboveWater).</summary>
+        private const int MaxSeagrassDepth = 30, MaxKelpDepth = 30;
 
         /// <summary>A voxel a coral plant can stand or hang on: one with collision that is not a water plant.</summary>
         private static bool IsSolid(ushort id, FixtureVoxelIds ids){
@@ -406,6 +438,147 @@ namespace Engine.Tests.EditMode{
                     if (d > 0) sb.AppendLine($"{cx}, {cz}: {d}, {f}");
                 }
 
+                UnityEngine.Debug.Log(sb.ToString());
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     The sea floor per ocean biome on a coarse chunk grid, for tuning: floor depths, the share of floor columns with
+        ///     seagrass, kelp, pickles and sponges, the floor blocks, and for the patch rules the cover inside and outside
+        ///     their patches (density factor at least 1).
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(600000)]
+        public void SeaFloors_Cover_Report(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
+            try{
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                string[] names ={ "ColdOcean", "DeepColdOcean", "Ocean", "DeepOcean", "LukewarmOcean", "DeepLukewarmOcean", "WarmOcean", "DeepWarmOcean", "CoralReef" };
+                // The density noise each biome's patch rule follows (-1: none).
+                Dictionary<string, int> patchNoise = new(){ ["ColdOcean"] = 0, ["DeepColdOcean"] = 0, ["LukewarmOcean"] = 3 };
+                Dictionary<int, string> byId = names.ToDictionary(n => layout.IdOf(n), n => n);
+                Dictionary<string, Dictionary<string, int>> tally = names.ToDictionary(n => n, _ => new Dictionary<string, int>());
+                Dictionary<string, List<int>> depths = names.ToDictionary(n => n, _ => new List<int>());
+                int waterLevel = cfg.WaterLevel;
+                void Add(string biome, string key) => tally[biome][key] = tally[biome].TryGetValue(key, out int n) ? n + 1 : 1;
+                for (int cx = -96; cx <= 96; cx += 6)
+                for (int cz = -96; cz <= 96; cz += 6){
+                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, new int2(cx, cz) * Size);
+                    for (int c = 0; c < Size * Size; c++){
+                        if (!byId.TryGetValue(p.Surface[c], out string biome)) continue;
+                        int floor = p.Heightmap[c];
+                        if (floor < 0 || floor >= waterLevel - 1) continue;
+                        int depth = waterLevel - 1 - floor;
+                        depths[biome].Add(depth);
+                        Add(biome, "floor");
+                        Add(biome, "block " + ids.Name(p.Voxels[c * Height + floor]));
+                        string plant = ids.Name(p.Voxels[c * Height + floor + 1]);
+                        string kind = plant.StartsWith("std:Seagrass") ? "seagrass" : plant.StartsWith("std:Kelp") ? "kelp" :
+                            plant.StartsWith("std:SeaPickle") ? "pickles" : plant.StartsWith("std:TubeSponge") ? "sponge" : plant.StartsWith("std:Coral") ? "coral" : null;
+                        if (kind != null) Add(biome, kind);
+                        if (depth <= 20) Add(biome, "depth<=20");
+                        if (depth <= 30) Add(biome, "depth<=30");
+                        if (!patchNoise.TryGetValue(biome, out int noise)) continue;
+                        int x = p.Origin.x + c / Size, z = p.Origin.y + c % Size;
+                        bool inPatch = Engine.Scripts.WorldGen.Flora.FloraPlacement.DensityFactor(x, z, cfg.Seed, noise, cfg.FloraDensityWavelength[noise], cfg.FloraDensityContrast[noise]) >= 1f;
+                        string where = inPatch ? "in" : "out";
+                        Add(biome, where);
+                        if (kind != null) Add(biome, where + " " + kind);
+                    }
+                }
+
+                System.Text.StringBuilder sb = new("Sea floors per biome (share of floor columns)\n");
+                foreach (string n in names){
+                    Dictionary<string, int> t = tally[n];
+                    if (!t.TryGetValue("floor", out int floors)) continue;
+                    string Pct(string key, int of) => of > 0 ? $"{100f * (t.TryGetValue(key, out int v) ? v : 0) / of:F1} %" : "-";
+                    List<int> d = depths[n];
+                    d.Sort();
+                    sb.AppendLine($"{n}: {floors} floors, depth p25/p50/p75 {d[d.Count / 4]}/{d[d.Count / 2]}/{d[d.Count * 3 / 4]}, ≤20 {Pct("depth<=20", floors)}, ≤30 {Pct("depth<=30", floors)}");
+                    sb.AppendLine($"  seagrass {Pct("seagrass", floors)}, kelp {Pct("kelp", floors)}, pickles {Pct("pickles", floors)}, sponge {Pct("sponge", floors)}, coral {Pct("coral", floors)}");
+                    sb.AppendLine("  blocks: " + string.Join(", ", t.Where(k => k.Key.StartsWith("block ")).OrderByDescending(k => k.Value)
+                        .Select(k => $"{k.Key.Substring(6)} {100f * k.Value / floors:F1} %")));
+                    if (t.TryGetValue("in", out int inside)){
+                        int outside = t.TryGetValue("out", out int o) ? o : 0;
+                        sb.AppendLine($"  patches {100f * inside / floors:F1} % of the floor; inside: seagrass {Pct("in seagrass", inside)}, kelp {Pct("in kelp", inside)}; " +
+                                      $"outside: seagrass {Pct("out seagrass", outside)}, kelp {Pct("out kelp", outside)}");
+                    }
+                }
+
+                TestContext.WriteLine(sb.ToString());
+                UnityEngine.Debug.Log(sb.ToString());
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     Tour spots for the sea floors: per look the chunk of a coarse grid that shows it best (most kelp in a Cold
+        ///     Ocean, most seagrass and pickles in a Lukewarm Ocean, most pickles on reef heads, and so on), with its centre
+        ///     column and the water level as a teleport target above the water.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(600000)]
+        public void SeaFloors_TourSpots_Report(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
+            try{
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                // Look, biome, what counts in a chunk of that biome.
+                (string look, string biome, System.Func<string, string, bool> counts)[] looks ={
+                    ("Cold kelp forest", "ColdOcean", (plant, under) => plant.StartsWith("std:Kelp")),
+                    ("Lukewarm meadow with pickles", "LukewarmOcean", (plant, under) => plant.StartsWith("std:Seagrass") || plant.StartsWith("std:SeaPickle")),
+                    ("Warm floor", "WarmOcean", (plant, under) => plant.StartsWith("std:SeaPickle") || plant.StartsWith("std:TubeSponge") || plant.StartsWith("std:Seagrass")),
+                    ("Coral reef, pickles on the heads", "CoralReef", (plant, under) => plant.StartsWith("std:SeaPickle") && under.StartsWith("std:CoralBlock")),
+                    ("Deep form (Deep Lukewarm)", "DeepLukewarmOcean", (plant, under) => plant.StartsWith("std:SeaPickle")),
+                    ("Deep form (Deep Cold)", "DeepColdOcean", (plant, under) => true),
+                    ("Plain Ocean floor", "Ocean", (plant, under) => plant.StartsWith("std:Kelp") || plant.StartsWith("std:Seagrass")),
+                };
+                int[] biomeIds = looks.Select(l => layout.IdOf(l.biome)).ToArray();
+                int[] best = new int[looks.Length];
+                string[] where = new string[looks.Length];
+                int waterLevel = cfg.WaterLevel;
+                for (int cx = -96; cx <= 96; cx += 6)
+                for (int cz = -96; cz <= 96; cz += 6){
+                    using DensityProbeResult p = DensityProbe.Run(graph, cfg, new int2(cx, cz) * Size);
+                    for (int k = 0; k < looks.Length; k++){
+                        int inBiome = 0, n = 0;
+                        for (int c = 0; c < Size * Size; c++){
+                            if (p.Surface[c] != biomeIds[k]) continue;
+                            inBiome++;
+                            for (int y = 1; y < waterLevel; y++){
+                                string name = ids.Name(p.Voxels[c * Height + y]);
+                                if (name.StartsWith("std:Kelp") && ids.Name(p.Voxels[c * Height + y - 1]).StartsWith("std:Kelp")) continue;
+                                if (looks[k].counts(name, ids.Name(p.Voxels[c * Height + y - 1])) && ids.VoxelOf(p.Voxels[c * Height + y]) is{ onlyInLiquid: true }) n++;
+                            }
+                        }
+
+                        // The whole chunk in the biome, so the spot sits inside it.
+                        if (inBiome < Size * Size * 9 / 10) continue;
+                        int score = looks[k].biome == "DeepColdOcean" ? inBiome : n;
+                        if (score <= best[k]) continue;
+                        best[k] = score;
+                        int floor = p.Heightmap[Size / 2 * Size + Size / 2];
+                        where[k] = $"tp {p.Origin.x + Size / 2} {waterLevel + 4} {p.Origin.y + Size / 2}  (floor y {floor}, {n} plants in the chunk)";
+                    }
+                }
+
+                System.Text.StringBuilder sb = new("Sea floor tour spots\n");
+                for (int k = 0; k < looks.Length; k++) sb.AppendLine($"{looks[k].look}: {where[k] ?? "none found"}");
+                TestContext.WriteLine(sb.ToString());
                 UnityEngine.Debug.Log(sb.ToString());
             }
             finally{

@@ -74,6 +74,9 @@ namespace Engine.Scripts.Render.Post{
         /// <summary>Darkening of the screen's corners (0 = off).</summary>
         public static float Vignette;
 
+        /// <summary>Veil of the fog's colour over near blocks, 0 to 1, full from about 6 blocks (0 = off).</summary>
+        public static float NearHaze;
+
         [SerializeField] private Shader shader;
 
         private Material _material;
@@ -133,7 +136,8 @@ namespace Engine.Scripts.Render.Post{
                 _material.SetVector(FogSurfaceId, new Vector4(SurfaceHeight, DepthDarkening, SceneTint));
                 _material.SetVector(LightLossId,
                     VoxelPostProcessHandler.PlainLook ? Vector4.zero : LossPerChannel(FogColor, LightLoss));
-                _material.SetVector(ExtrasId, new Vector4(Wobble, Vignette));
+                _material.SetVector(ExtrasId, new Vector4(Wobble, Vignette, 0f,
+                    VoxelPostProcessHandler.PlainLook ? 0f : NearHaze));
 
                 TextureHandle source = resources.activeColorTexture;
                 TextureDesc desc = renderGraph.GetTextureDesc(source);

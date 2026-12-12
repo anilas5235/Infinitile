@@ -13,8 +13,8 @@ using Object = UnityEngine.Object;
 namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     GPU cost of the under-water look (DEC-665): the same views from inside the sea, and one from above it,
-    ///     rendered with the look on and as before it (<see cref="VoxelPostProcessHandler.PlainLook" />: no mirror or
-    ///     window, no colour shift, vignette or wobble; from above no Fresnel, sight, waves or anti-tiling) in
+    ///     rendered with the look on and as before it (<see cref="VoxelPostProcessHandler.PlainLook" />: no window,
+    ///     mirror or glow, no light loss, near veil, vignette or wobble; from above no Fresnel, sight, waves or anti-tiling) in
     ///     interleaved rounds, the difference of the median GPU frame times per rendered
     ///     view. The fog is set as the handler sets it for Water; the player's handler is off while measuring. Prints
     ///     only; a timing run, so it needs one focused Editor.

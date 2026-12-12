@@ -134,6 +134,33 @@ namespace Engine.Scripts.Settings{
         public bool underwaterSurfaceMirror = true;
 
         /// <summary>
+        ///     How much of its own alpha the surface has seen from below, as a factor (1 = as opaque as from above, so
+        ///     water looks equally transparent from both sides). Lower lets more of the world above show through
+        ///     Snell's window, higher less; the surface's tint and pattern stay, so it reads as water, not glass.
+        ///     Without the mirror it applies in every direction.
+        /// </summary>
+        [Range(0.05f, 1.5f)] public float underwaterSurfaceAlpha = 1f;
+
+        /// <summary>
+        ///     How opaque the mirror around Snell's window grows (1 = it hides the world beyond, as real water). At the
+        ///     window's edge it starts at the surface's own opacity, so the window runs into it without a jump, and grows
+        ///     towards this with the distance to the point of the surface (<see cref="underwaterMirrorDistance" />) and
+        ///     the angle past the edge (<see cref="underwaterMirrorAngle" />); close by and just past the edge the shore
+        ///     and sky show through it, nearer Minecraft, which has no mirror.
+        /// </summary>
+        [Range(0f, 1f)] public float underwaterMirrorOpacityFar = 1f;
+
+        /// <summary>Distance in blocks from the eye to a point of the surface at which the mirror has grown 95 % of the way.</summary>
+        [Range(1f, 256f)] public float underwaterMirrorDistance = 24f;
+
+        /// <summary>
+        ///     How strongly the mirror also grows with the angle past the window's edge, 0 to 1: none at the edge, this
+        ///     much of the way to <see cref="underwaterMirrorOpacityFar" /> at grazing angles. Distance and angle combine,
+        ///     so either can close the mirror.
+        /// </summary>
+        [Range(0f, 1f)] public float underwaterMirrorAngle = 1f;
+
+        /// <summary>
         ///     Brightness of the mirror around the window against the deep liquid it shows (the fog colour one fog length
         ///     below the camera, darkened like the fog).
         /// </summary>
@@ -156,6 +183,13 @@ namespace Engine.Scripts.Settings{
 
         /// <summary>Sway of the picture under water in screen uv, only for points beyond 4 blocks, full from 16 (0 = off).</summary>
         [Range(0f, 0.01f)] public float underwaterWobble = 0.0006f;
+
+        /// <summary>
+        ///     A veil of the fog's colour over near blocks under water, 0 to 1: it builds up over the first blocks (95 %
+        ///     at 6) and then stays, on top of the liquid's exp² fog, which is nearly clear close by, so the shallows
+        ///     read as under water while the far fog keeps its curve. 0 = off.
+        /// </summary>
+        [Range(0f, 0.6f)] public float underwaterNearHaze = 0.15f;
 
         /// <summary>
         ///     Seconds the eyes take to get used to the liquid after diving in: the fog starts

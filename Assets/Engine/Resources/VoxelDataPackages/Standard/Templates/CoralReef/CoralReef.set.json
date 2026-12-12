@@ -69,6 +69,8 @@
   "hangChance": 0,
   "altLeaf": "",
   "altLeafChance": 0,
+  "topPlants": ["std:SeaPickle1", "std:SeaPickle2", "std:SeaPickle3", "std:SeaPickle4"],
+  "topPlantChance": 0.05,
   "band": [
     0,
     0
