@@ -55,6 +55,20 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("When true, the plant never grows on a snow-covered column or on bare stone (ground of a biome whose top block is its stone block).")]
         public bool RequiresSoil;
 
+        [Tooltip("Density generator: the plant thins out over this many blocks under the column's tree line, from its full probability down to none at the line (0 = no thinning).")]
+        [Min(0)]
+        public int TreeLineFade;
+
+        [Tooltip("Density generator: the plant grows only within this many blocks under the column's tree line (0 = at any height), e.g. low bushes right below the line.")]
+        [Min(0)]
+        public int TreeLineBand;
+
+        [Tooltip("Density generator: the plant grows only where the column's temperature (the one the tree line reads) lies in [x, y). Both 0 = any temperature.")]
+        public Vector2 TemperatureRange;
+
+        [Tooltip("Density generator: the plant grows only in the foot belt, in front of a steep rise of the massifs. A belt rule beside a rule of the same species makes that species denser there.")]
+        public bool OnlyInFootBelt;
+
         [Tooltip("Density noise whose groves and clearings this rule follows (WorldGenSettings flora density).")]
         public FloraDensity DensityNoise;
 
@@ -158,6 +172,24 @@ namespace Engine.Scripts.WorldGen.Flora{
         public byte GroundChecks;
 
         public const byte CheckBeach = 1, CheckTreeLine = 2, CheckSoil = 4;
+
+        /// <summary>Blocks under the tree line over which the plant thins out to none (density generator); 0 none.</summary>
+        public int TreeLineFade;
+
+        /// <summary>The plant grows only within this many blocks under the tree line (density generator); 0 at any height.</summary>
+        public int TreeLineBand;
+
+        /// <summary>The column temperature range [x, y) the plant grows in (density generator); used where <see cref="PositionChecks" /> has <see cref="CheckTemperature" />.</summary>
+        public float2 TemperatureRange;
+
+        /// <summary>
+        ///     The density generator's position conditions, one bit each: <see cref="CheckFade" /> (<see cref="TreeLineFade" />),
+        ///     <see cref="CheckBand" /> (<see cref="TreeLineBand" />), <see cref="CheckTemperature" /> and
+        ///     <see cref="CheckFootBelt" />. All are pure functions of the position, so every chunk decides a column alike.
+        /// </summary>
+        public byte PositionChecks;
+
+        public const byte CheckFade = 1, CheckBand = 2, CheckTemperature = 4, CheckFootBelt = 8;
 
         /// <summary>Index into <c>WorldGenConfig.FloraStructures</c>, or -1.</summary>
         public int Structure;

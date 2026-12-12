@@ -226,6 +226,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// </summary>
         public int FloraPadding;
 
+        /// <summary>True when a flora rule grows only in the foot belt: the density generator then computes the foot field per chunk.</summary>
+        public bool FloraFootBelt;
+
         /// <summary>Flora rules of every active biome, addressed by <c>BiomeDef.floraRuleStart/floraRuleCount</c>. Owned.</summary>
         [ReadOnly] public NativeArray<FloraRuleDef> FloraRules;
 
