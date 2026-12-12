@@ -1765,7 +1765,8 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
 - **Owner picks** (DEC-757…759, 2026-12-12): only the view from below changes (757); the mirror grows exponentially
   with the distance to the surface point, 95 % at 24 blocks, and with the angle past the edge, strength 1, as one curve
   with the window (758); the window as opaque as from above, the soft edge and the glow with depth of 1.19, and the near veil 0.15 (759). The
-  cost (DEC-760) is held for a timing run.
+  cost (DEC-760, 2026-12-12) is within noise for the look (−0.028…0.000 ms per 1920 × 1080 view under water,
+  −0.007 above) and +0.030…0.056 ms per view for the whole cloud pass after the skybox.
 - **Above water** the surface is unchanged; the clouds' new place in the order changes only what lies behind them.
 - **Tests.** `WaterRenderingTests`: `MirrorOpacity_GrowsWithDistanceToTheSurfacePoint`,
   `MirrorOpacity_GrowsWithTheAnglePastTheWindowsEdge`, `LiquidWindow_FadesIntoTheGlowAndCarriesTheSurfacesAlpha`,
