@@ -1756,6 +1756,8 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
   `fogColor`'s numbers as linear (`Material.SetColor` converts only properties the shader declares, and the fog shader
   declares none), while the mirror and glow get `.linear`. Lava has no mirror, so its asset now holds the red-orange as
   drawn; water keeps its tuned look, and the mismatch is a follow-up (a before/after of every water look first).
+  When the fog pass takes `FogColor.linear`, lava's colour goes back to (1, 0.39, 0.12) in the same change, or it
+  turns crimson.
   `LavaAsset_HidesEverythingFromInside` holds the density and the colour.
 - **Globals.** `_VoxelLiquidWindow.w` = the factor on the surface's alpha (0 = not in a liquid); new
   `_VoxelLiquidMirror`: far opacity, the 95 % distance, the angle's strength, w spare. `PlainLook` turns the mirror off
