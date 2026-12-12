@@ -397,20 +397,22 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>Dense discs of radius 30…40 (one per 64 × 64 cell), so many lie near every chunk's lattice edge.</summary>
         private static FeatureType MarginRow => new(){
-            Name = "v6v_test_margin", CellSize = 64, Rarity = 1f, Spacing = 0, RadiusMin = 0, RadiusMax = 40, Salt = 908,
-            Shape = FeatureShape.Disc, ShapeRadiusMin = 30, ShapeRadiusMax = 40, ListRadiusScale = 1f
+            Name = "v6v_test_margin", CellSize = 32, Rarity = .15f, Spacing = 0, RadiusMin = 0, RadiusMax = 41, Salt = 908,
+            Shape = FeatureShape.Disc, ShapeRadiusMin = 41, ShapeRadiusMax = 41, ListRadiusScale = 1f
         };
 
         /// <summary>
         ///     The chunk's list reaches its whole padded lattice (chunk − 32 … + 33): on a 6 × 6 block of chunks every
         ///     lattice point's feature channels equal the disc field of a large rectangle's list, and neighbouring chunks
         ///     (+x, +z and the diagonal) give the same bits on the lattice points they share. Some discs reach a lattice
-        ///     point from more than their radius + 31 outside the chunk, the case a margin of 31 missed.
+        ///     point from more than their radius + 31 outside the chunk, the case a margin of 31 missed, and decide its
+        ///     value there (they are the nearest disc). Centres and lattice points lie on the stride-4 grid, so that case
+        ///     needs a radius of 1 mod 4: a disc of 41 at chunk + 104 reaches the lattice's last row at + 64.
         /// </summary>
         [Test]
         public void NodeRows_ChunkListsCoverTheWholePaddedLattice(){
             WorldGenConfig cfg = With(MarginRow);
-            const int side = 6, L = DensityLayout.LatticeSize, step = DensityLayout.CellXZ, shift = Size / DensityLayout.CellXZ;
+            const int side = 8, L = DensityLayout.LatticeSize, step = DensityLayout.CellXZ, shift = Size / DensityLayout.CellXZ;
             int2 start = new(1024, -2048);
             DensityProbeResult[,] probes = new DensityProbeResult[side, side];
             try{
@@ -418,7 +420,7 @@ namespace Engine.Tests.EditMode{
                 Assert.GreaterOrEqual(weight, 0);
                 Assert.GreaterOrEqual(distance, 0);
                 Feature[] big = FeatureList.Find(_graph, cfg, start - 256, start + side * Size + 256);
-                Assert.Greater(big.Length, 30);
+                Assert.Greater(big.Length, 50);
                 int beyondOldMargin = 0;
                 for (int cx = 0; cx < side; cx++)
                 for (int cz = 0; cz < side; cz++){
@@ -427,7 +429,7 @@ namespace Engine.Tests.EditMode{
                     for (int i = 0; i < L; i++)
                     for (int j = 0; j < L; j++){
                         float2 at = origin - DensityLayout.Padding + new float2(i, j) * step;
-                        float w = 0f, d = 1f;
+                        float w = 0f, d = 1f, tBeyond = 2f;
                         foreach (Feature f in big){
                             float dx = at.x - f.Centre.x, dz = at.y - f.Centre.y, d2 = dx * dx + dz * dz, r = f.ShapeRadius;
                             if (d2 >= r * r) continue;
@@ -436,8 +438,11 @@ namespace Engine.Tests.EditMode{
                             d = math.min(d, t);
                             // The centre's distance outside the chunk (on the farther axis).
                             int2 outside = math.max(origin - f.Centre, f.Centre - (origin + Size - 1));
-                            if (math.cmax(outside) > MarginRow.RadiusMax + 31) beyondOldMargin++;
+                            if (math.cmax(outside) > MarginRow.RadiusMax + 31) tBeyond = math.min(tBeyond, t);
                         }
+
+                        // A disc from beyond the old margin decides the point where it is the nearest (distance and weight).
+                        if (tBeyond == d) beyondOldMargin++;
 
                         float gw = p.LatticeAt(weight, i, j), gd = p.LatticeAt(distance, i, j);
                         if (math.abs(gw - w) > 1e-6f || math.abs(gd - d) > 1e-6f)
@@ -461,8 +466,8 @@ namespace Engine.Tests.EditMode{
                             }
                     }
 
-                TestContext.WriteLine($"{big.Length} discs, {shared} shared lattice values, {beyondOldMargin} lattice points reached by a disc from beyond radius + 31");
-                Assert.Greater(beyondOldMargin, 0, "some disc reaches a lattice point from beyond the old margin");
+                TestContext.WriteLine($"{big.Length} discs, {shared} shared lattice values, {beyondOldMargin} lattice points decided by a disc from beyond radius + 31");
+                Assert.Greater(beyondOldMargin, 0, "some disc from beyond the old margin decides a lattice point");
             }
             finally{
                 foreach (DensityProbeResult p in probes) p?.Dispose();

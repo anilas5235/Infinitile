@@ -690,10 +690,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                     continue;
                 }
 
-                // A feature condition reads the unfeatured world (AD-188): an output that no feature channel reaches.
-                // (A placement output never depends on them: the compiler refuses that. Strata conditions read the
-                // chunk's lattice per column, features included: AD-199.)
-                if (unfeatured && o.DependsOnInput){
+                // A feature condition reads the unfeatured world (AD-188): an output that no feature channel reaches,
+                // or a placement output, which the list reads only through the point programs, where the channels are
+                // neutral (AD-202, AD-203). Strata conditions read the chunk's lattice per column, features included
+                // (AD-199).
+                if (unfeatured && o.DependsOnInput && !o.Placement){
                     errors.Add($"{what} condition \"{name}\" depends on the feature channels: it cannot depend on the feature list " +
                                "(read an output without them, such as continentalness_unlifted or surface_unfeatured)");
                     continue;

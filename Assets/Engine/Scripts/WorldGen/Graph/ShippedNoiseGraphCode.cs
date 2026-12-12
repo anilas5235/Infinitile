@@ -15,7 +15,7 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ShippedNoiseGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x858155C792933CCCUL;
+        public ulong CodeHash => 0x011FD944C3636C64UL;
         public GraphTableSizes Sizes => new(548, 15, 109, 45, 76, 888, 8);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){

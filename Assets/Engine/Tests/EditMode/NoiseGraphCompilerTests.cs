@@ -87,14 +87,21 @@ namespace Engine.Tests.EditMode{
             StringAssert.Contains("a → b → c → a", r.Errors.First(m => m.Text.Contains("Cycle")).Text);
         }
 
-        /// <summary>A placement output must not read the feature channels: placement sees the world without them (AD-203).</summary>
+        /// <summary>A placement output may read the feature channels: its point reads see them neutral (AD-203).</summary>
         [Test]
-        public void Validator_RejectsAPlacementOutputThatReadsTheFeatureChannels(){
+        public void Compiler_FlagsAPlacementOutputThatReadsTheFeatureChannels(){
             GraphBuilder g = new GraphBuilder()
                 .Noise("base", NoiseKind.Simplex2, 1, 300f)
                 .Node("lifted", Op("add", ("a", Op("feature", ("channel", "land"))), ("b", Noise("simplex2", "base"))))
-                .Output("o", new Dictionary<string, object>{ ["node"] = "lifted", ["placement"] = true });
-            AssertError(Compile(g.Graph), null, "flagged placement but depends on the feature channels");
+                .Output("o", new Dictionary<string, object>{ ["node"] = "lifted", ["placement"] = true })
+                .Output("plain", Noise("simplex2", "base"));
+            GraphCompileResult r = Compile(g.Graph);
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            // AD-203: allowed, and both flags reach the feature list's validator, which lets a condition read it.
+            GraphOutputInfo o = graph.Output("o");
+            Assert.IsTrue(o.Placement && o.DependsOnInput);
+            Assert.IsFalse(graph.Output("plain").DependsOnInput);
         }
 
         [Test]

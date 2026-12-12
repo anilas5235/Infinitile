@@ -13,7 +13,7 @@ using Unity.Mathematics;
 namespace Engine.Tests.EditMode{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct AllOperationsGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0xA71A5C65E64EA7CAUL;
+        public ulong CodeHash => 0x838F0B827F2453E2UL;
         public GraphTableSizes Sizes => new(84, 6, 20, 6, 11, 11, 2);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
@@ -302,7 +302,7 @@ namespace Engine.Tests.EditMode{
 
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct TerrainCavesGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x91C98DB914155E42UL;
+        public ulong CodeHash => 0x6E41E57EE2EE1D2AUL;
         public GraphTableSizes Sizes => new(41, 7, 17, 6, 15, 17, 3);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){

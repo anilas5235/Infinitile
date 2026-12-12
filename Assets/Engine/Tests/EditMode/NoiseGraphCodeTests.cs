@@ -205,6 +205,8 @@ namespace Engine.Tests.EditMode{
         ///     generated code gives the interpreter's bits on a sample of the batches.
         /// </summary>
         [Test]
+        [Category(TestTiers.Slow)]
+        [Explicit(TestTiers.SlowReason)]
         public unsafe void ShippedCode_WithFilledRows_EqualsTheInterpreterAndKeepsItsStaticBounds(){
             GraphCompileResult result = ShippedNoiseGraph.Compile();
             Assert.IsTrue(result.Succeeded, string.Join("\n", result.Messages));
