@@ -1,0 +1,47 @@
+{
+  "formatVersion": 1,
+  "kind": "set",
+  "name": "CloudTree",
+  "templates": [
+    {
+      "file": "CloudTree_s04",
+      "weight": 1.0
+    },
+    {
+      "file": "CloudTree_s06",
+      "weight": 1.0
+    },
+    {
+      "file": "CloudTree_f02",
+      "weight": 1.0
+    },
+    {
+      "file": "CloudTree_k04",
+      "weight": 1.0
+    },
+    {
+      "file": "CloudTree_l04",
+      "weight": 0.7
+    },
+    {
+      "file": "CloudTree_o01",
+      "weight": 0.35
+    }
+  ],
+  "holeChance": 0,
+  "bumpChance": 0.1,
+  "hangChance": 0.05,
+  "altLeaf": "",
+  "altLeafChance": 0,
+  "band": [
+    0,
+    1
+  ],
+  "ground": "near",
+  "sink": [
+    0,
+    0
+  ],
+  "sinkToLowestGround": false,
+  "spacing": 4
+}
