@@ -64,7 +64,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public readonly bool IsNode => Shape != (byte)FeatureShape.None;
 
-        /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 31 (the padded lattice, <see cref="FeatureList.Padding" />).</summary>
+        /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 33 (the padded lattice, <see cref="FeatureList.Padding" />).</summary>
         public readonly int ListMargin => RadiusMax + FeatureList.Padding;
 
         /// <summary>How far the candidates are searched: <see cref="ListMargin" /> + the spacing (AD-67).</summary>
@@ -224,7 +224,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
     /// <summary>
     ///     <c>BuildFeatureList(rect)</c> (WorldGen v2 §10.11, AD-67): every feature whose centre lies within its
-    ///     type's radius + 31 (<see cref="Padding" />) of a rectangle. One function for the chunk (P1g, <see cref="Run{TPrograms}" />), the report,
+    ///     type's radius + 33 (<see cref="Padding" />) of a rectangle. One function for the chunk (P1g, <see cref="Run{TPrograms}" />), the report,
     ///     the preview and <c>locate</c> (<see cref="Find" />), so all four see the same features:
     ///     <list type="number">
     ///         <item>per type, one candidate per cell at a hashed lattice column, raw when its rarity roll passes;</item>
@@ -236,8 +236,12 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     </list>
     /// </summary>
     public static unsafe class FeatureList{
-        /// <summary>The padded lattice's reach past the chunk (chunk ± 31, §2.2): a feature this far out still shapes the chunk's lattice.</summary>
-        public const int Padding = DensityLayout.Padding - 1;
+        /// <summary>
+        ///     The padded lattice's reach past the chunk: its points run from the chunk's first column − 32 to its last
+        ///     column + 33 (origin − 32 … origin + 64, §2.2), so a feature whose centre lies its radius + 33 outside still
+        ///     reaches a lattice point the chunk interpolates.
+        /// </summary>
+        public const int Padding = DensityLayout.Padding + 1;
 
         /// <summary>Limits of the rows (checked by <see cref="FeatureRules" />).</summary>
         public const int MaxTypes = 32, MaxConditions = 16, MinCellSize = 16, MaxReach = 4096;
@@ -686,12 +690,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                     continue;
                 }
 
-                // A feature condition reads the unfeatured world (AD-188): an output that no feature channel reaches,
-                // or one flagged placement, which the point programs read with the channels neutral. (Strata conditions
-                // read the chunk's lattice per column, features included: AD-199.)
-                if (unfeatured && o.DependsOnInput && !o.Placement){
+                // A feature condition reads the unfeatured world (AD-188): an output that no feature channel reaches.
+                // (A placement output never depends on them: the compiler refuses that. Strata conditions read the
+                // chunk's lattice per column, features included: AD-199.)
+                if (unfeatured && o.DependsOnInput){
                     errors.Add($"{what} condition \"{name}\" depends on the feature channels: it cannot depend on the feature list " +
-                               "(read an output without them, or flag it \"placement\")");
+                               "(read an output without them, such as continentalness_unlifted or surface_unfeatured)");
                     continue;
                 }
 

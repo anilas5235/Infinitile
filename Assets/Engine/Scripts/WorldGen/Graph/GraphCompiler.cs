@@ -363,6 +363,9 @@ namespace Engine.Scripts.WorldGen.Graph{
                         Name = r.Name, Is3D = _dependsY[f], PerColumn = r.PerColumn, BoundOnly = r.BoundOnly, ReferenceNode = r.Node, Bounds = bounds[f],
                         DependsOnInput = _dependsInput[f], Placement = r.Placement
                     };
+                    // A placement output is read where the features are not known yet (AD-188).
+                    if (r.Placement && _dependsInput[f])
+                        Error(null, $"Output \"{r.Name}\" is flagged placement but depends on the feature channels; placement reads the world without features.");
                     if (info.BoundOnly){
                         // Only the bound is read; no program computes the values.
                     }

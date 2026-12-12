@@ -138,8 +138,10 @@ namespace Engine.Scripts.WorldGen.Graph{
         public static ulong Of(in GraphData d){
             ulong h = Offset;
             Mix(ref h, d.LatticeProgram, d.ColumnProgram, d.CornerProgram4, d.CornerProgram8, d.VoxelProgram);
-            // Graphs without cut point programs keep the hash they had before there were any.
+            // The cut point programs, where the graph has any.
             if (d.ProvinceProgram >= 0 || d.PlacementProgram >= 0) Mix(ref h, d.ProvinceProgram, d.PlacementProgram);
+            // The register file's input rows (AD-148): generated code that reads them must match their place.
+            Mix(ref h, GraphLimits.InputRow0, GraphInputs.Count);
             Mix(ref h, d.LatticeValueCount, d.ColumnOutputCount, d.MarkerCount, d.VoxelOutputCount);
             Mix(ref h, Length(d.Instructions));
             for (int k = 0; k < Length(d.Instructions); k++){

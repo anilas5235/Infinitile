@@ -21,7 +21,10 @@ namespace Engine.Scripts.WorldGen.Geology{
     public static unsafe class LocalFluid{
         private const int N = DensityLayout.ChunkSize;
 
-        /// <summary>Columns of the ring around the chunk: the flora ring, which also covers the rock skin's reach.</summary>
+        /// <summary>
+        ///     Columns of the ring around the chunk: the flora ring, which also covers the rock skin's reach; the map is
+        ///     the chunk ± 16, 64 × 64 columns.
+        /// </summary>
         public const int Ring = DensityLayout.FloraRing;
 
         /// <summary>Columns per side of the chunk and its ring.</summary>
@@ -66,14 +69,17 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
-        /// <summary>A flat lake at the row's level over the disc of the shape radius (column centres inside it).</summary>
+        /// <summary>
+        ///     A flat lake at the row's level over the disc of the shape radius: the columns closer than the radius, the
+        ///     same edge as <see cref="FeatureField.Fill" />.
+        /// </summary>
         private static void Disc(in Feature f, in FeatureTypeDef t, int2 origin, ref DensityChunkBuffers b){
             long r2 = (long)f.ShapeRadius * f.ShapeRadius;
             int2 lo = math.max(f.Centre - f.ShapeRadius - origin, -Ring), hi = math.min(f.Centre + f.ShapeRadius - origin, N + Ring - 1);
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
                 long dx = origin.x + x - f.Centre.x, dz = origin.y + z - f.Centre.y;
-                if (dx * dx + dz * dz > r2) continue;
+                if (dx * dx + dz * dz >= r2) continue;
                 int c = Index(x, z);
                 // The higher level wins where two lakes meet; at equal levels lava wins.
                 if (t.FluidLevel < b.LocalLevel[c] || t.FluidLevel == b.LocalLevel[c] && t.Fluid <= b.LocalKind[c]) continue;

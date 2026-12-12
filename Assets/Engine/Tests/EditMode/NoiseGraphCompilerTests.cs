@@ -87,6 +87,16 @@ namespace Engine.Tests.EditMode{
             StringAssert.Contains("a → b → c → a", r.Errors.First(m => m.Text.Contains("Cycle")).Text);
         }
 
+        /// <summary>A placement output must not read the feature channels: placement sees the world without them (AD-203).</summary>
+        [Test]
+        public void Validator_RejectsAPlacementOutputThatReadsTheFeatureChannels(){
+            GraphBuilder g = new GraphBuilder()
+                .Noise("base", NoiseKind.Simplex2, 1, 300f)
+                .Node("lifted", Op("add", ("a", Op("feature", ("channel", "land"))), ("b", Noise("simplex2", "base"))))
+                .Output("o", new Dictionary<string, object>{ ["node"] = "lifted", ["placement"] = true });
+            AssertError(Compile(g.Graph), null, "flagged placement but depends on the feature channels");
+        }
+
         [Test]
         public void Validator_RejectsUnknownNamesOpsAndFields(){
             GraphBuilder g = new GraphBuilder()

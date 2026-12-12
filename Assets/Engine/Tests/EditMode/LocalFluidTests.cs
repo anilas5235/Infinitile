@@ -1,13 +1,16 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityEditor;
 
@@ -53,10 +56,10 @@ namespace Engine.Tests.EditMode{
             _worldGen.Dispose();
         }
 
-        private static FeatureType LakeRow(LocalFluidKind fluid){
+        private static FeatureType LakeRow(LocalFluidKind fluid, int level = Level){
             return new FeatureType{
                 Name = "v6v_test_lake", CellSize = 1024, Rarity = 1f, Spacing = 0, RadiusMin = 0, RadiusMax = 40, Salt = 911, Shape = FeatureShape.Disc,
-                ShapeRadiusMin = 24, ShapeRadiusMax = 30, ListRadiusScale = 1f, Fluid = fluid, FluidLevel = Level
+                ShapeRadiusMin = 24, ShapeRadiusMax = 30, ListRadiusScale = 1f, Fluid = fluid, FluidLevel = level
             };
         }
 
@@ -72,14 +75,56 @@ namespace Engine.Tests.EditMode{
         private Feature Lake(in WorldGenConfig cfg, int2 near, out int2[] chunks){
             Feature lake = FeatureList.Find(_graph, cfg, near - 600, near + 600).Where(f => f.Type == _rows.Count)
                 .OrderBy(f => math.lengthsq((float2)(f.Centre - near))).First();
-            HashSet<int2> set = new();
-            foreach (int2 corner in new[]{ new int2(-1, -1), new int2(1, -1), new int2(-1, 1), new int2(1, 1) }){
-                int2 c = lake.Centre + corner * lake.ShapeRadius;
-                set.Add((int2)math.floor((float2)c / N) * N);
+            int2 lo = (int2)math.floor((float2)(lake.Centre - lake.ShapeRadius) / N), hi = (int2)math.floor((float2)(lake.Centre + lake.ShapeRadius) / N);
+            List<int2> list = new();
+            for (int cx = lo.x; cx <= hi.x; cx++)
+            for (int cz = lo.y; cz <= hi.y; cz++)
+                list.Add(new int2(cx, cz) * N);
+            chunks = list.ToArray();
+            return lake;
+        }
+
+        /// <summary>Probes of a set of chunks, looked up by world position.</summary>
+        private sealed class Block : IDisposable{
+            private readonly Dictionary<int2, DensityProbeResult> _chunks = new();
+
+            public Block(CompiledNoiseGraph graph, in WorldGenConfig cfg, IEnumerable<int2> origins){
+                foreach (int2 o in origins)
+                    if (!_chunks.ContainsKey(o))
+                        _chunks[o] = DensityProbe.Run(graph, cfg, o);
             }
 
-            chunks = set.ToArray();
-            return lake;
+            public DensityProbeResult this[int2 origin] => _chunks[origin];
+
+            /// <summary>The probe holding world column <paramref name="column" />, null when none does; <paramref name="c" /> its column index.</summary>
+            public DensityProbeResult At(int2 column, out int c){
+                int2 origin = (int2)math.floor((float2)column / N) * N;
+                int2 l = column - origin;
+                c = l.x * N + l.y;
+                return _chunks.TryGetValue(origin, out DensityProbeResult p) ? p : null;
+            }
+
+            public void Dispose(){
+                foreach (DensityProbeResult p in _chunks.Values) p.Dispose();
+            }
+        }
+
+        /// <summary>The voxels of land plants and tree trunks: none may stand in a lake.</summary>
+        private static HashSet<ushort> LandFlora(in WorldGenConfig cfg){
+            HashSet<ushort> set = new();
+            for (int i = 0; i < cfg.FloraRules.Length; i++){
+                FloraRuleDef r = cfg.FloraRules[i];
+                if (r.WaterGround == 0 && r.MinHeightAboveWater >= 0 && r.Voxel != 0) set.Add(r.Voxel);
+            }
+
+            for (int i = 0; i < cfg.TreeVariants.Length; i++){
+                set.Add(cfg.TreeVariants[i].TrunkVoxel);
+                set.Add(cfg.TreeVariants[i].TrunkVoxelX);
+                set.Add(cfg.TreeVariants[i].TrunkVoxelZ);
+            }
+
+            set.Remove(0);
+            return set;
         }
 
         private static readonly int3[] Sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) };
@@ -89,6 +134,11 @@ namespace Engine.Tests.EditMode{
             return dx * dx + dz * dz;
         }
 
+        /// <summary>
+        ///     Inside the disc every terrain-air voxel below the level holds the fluid, no land plant or trunk stands in
+        ///     it, and no carved cave air touches it, also across the chunk borders (the rock skin of the neighbours, all
+        ///     four sides and the diagonal); outside the disc the water and lava are those of the world without the row.
+        /// </summary>
         [Test]
         public void Lake_FillsTheTerrainAirBelowItsLevel_InEveryChunkItCrosses([Values(LocalFluidKind.Water, LocalFluidKind.Lava)] LocalFluidKind fluid){
             WorldGenConfig none = _worldGen;
@@ -96,14 +146,19 @@ namespace Engine.Tests.EditMode{
             try{
                 int sea = with.WaterLevel;
                 ushort water = with.WaterVoxel, lava = with.Caves.LavaVoxel, ice = with.IceVoxel;
-                int checkedChunks = 0;
+                HashSet<ushort> land = LandFlora(with);
+                Assert.Greater(land.Count, 0);
+                int checkedChunks = 0, seamNeighbours = 0;
                 foreach (int2 near in new[]{ new int2(0, 0), new int2(3000, -2000) }){
                     Feature lake = Lake(with, near, out int2[] chunks);
                     Assert.That(lake.ShapeRadius, Is.InRange(24, 30));
                     long inside2 = (long)lake.ShapeRadius * lake.ShapeRadius, outside2 = (long)(lake.ShapeRadius + 1) * (lake.ShapeRadius + 1);
+                    // The disc's chunks and their neighbours, for the skin across the borders.
+                    IEnumerable<int2> around = chunks.SelectMany(o => Enumerable.Range(0, 9).Select(k => o + new int2(k / 3 - 1, k % 3 - 1) * N));
+                    using Block withBlock = new(_graph, with, around);
+                    using Block noneBlock = new(_graph, none, chunks);
                     foreach (int2 origin in chunks){
-                        using DensityProbeResult a = DensityProbe.Run(_graph, none, origin);
-                        using DensityProbeResult b = DensityProbe.Run(_graph, with, origin);
+                        DensityProbeResult a = noneBlock[origin], b = withBlock[origin];
                         int filled = 0;
                         for (int x = 0; x < N; x++)
                         for (int z = 0; z < N; z++){
@@ -111,20 +166,25 @@ namespace Engine.Tests.EditMode{
                             long d2 = D2(origin + new int2(x, z), lake.Centre);
                             for (int y = 0; y < H; y++){
                                 int i = c * H + y;
-                                if (d2 <= inside2){
+                                if (d2 < inside2){
                                     if (y >= Level || b.Solid[i] != 0) continue;
-                                    if (b.Voxels[i] == 0) Assert.Fail($"chunk {origin} column ({x}, {z}) y {y}: terrain air below the lake's level");
+                                    ushort v = b.Voxels[i];
+                                    if (v == 0) Assert.Fail($"chunk {origin} column ({x}, {z}) y {y}: terrain air below the lake's level");
+                                    if (y >= sea && land.Contains(v)) Assert.Fail($"chunk {origin} ({x}, {y}, {z}): land plant or trunk {v} in the lake");
                                     if (fluid == LocalFluidKind.Lava){
-                                        if (b.Voxels[i] == ice) Assert.Fail($"chunk {origin} ({x}, {y}, {z}): lava never freezes");
-                                        if (y >= sea && b.Voxels[i] != lava) Assert.Fail($"chunk {origin} ({x}, {y}, {z}): {b.Voxels[i]} instead of lava");
+                                        if (v == ice) Assert.Fail($"chunk {origin} ({x}, {y}, {z}): lava never freezes");
+                                        if (y >= sea && v != lava) Assert.Fail($"chunk {origin} ({x}, {y}, {z}): {v} instead of lava");
                                     }
 
-                                    if (y >= sea && (b.Voxels[i] == water || b.Voxels[i] == lava)) filled++;
-                                    // The rock skin (§10.17) keeps carved cave air off the lake.
+                                    if (y >= sea && (v == water || v == lava)) filled++;
+                                    // The rock skin (§10.17) keeps carved cave air off the lake, in this chunk and its neighbours.
                                     foreach (int3 d in Sides){
-                                        int3 q = new int3(x, y, z) + d;
-                                        if (math.any(q.xz < 0) || math.any(q.xz >= N) || q.y < 0 || q.y >= H) continue;
-                                        if (b.Solid[(q.x * N + q.z) * H + q.y] == 2) Assert.Fail($"chunk {origin} ({q}): cave air beside the lake");
+                                        int3 q = new int3(origin.x + x, y, origin.y + z) + d;
+                                        if (q.y < 0 || q.y >= H) continue;
+                                        DensityProbeResult n = withBlock.At(q.xz, out int qc);
+                                        if (n == null) continue;
+                                        if (n != b) seamNeighbours++;
+                                        if (n.Solid[qc * H + q.y] == 2) Assert.Fail($"world {q}: cave air beside the lake (chunk {origin} column ({x}, {z}))");
                                     }
                                 }
                                 else if (d2 > outside2 && y >= sea){
@@ -139,10 +199,120 @@ namespace Engine.Tests.EditMode{
                 }
 
                 Assert.GreaterOrEqual(checkedChunks, 2, "the lakes fill voxels above the sea in at least two chunks");
+                Assert.Greater(seamNeighbours, 0, "the lakes reach a chunk border");
             }
             finally{
                 with.Features.Dispose();
             }
+        }
+
+        /// <summary>
+        ///     A water lake high enough to be cold freezes at its surface (ice at level − 1 where the column is open, with
+        ///     snow or air on it, never water above); a lava lake there never does.
+        /// </summary>
+        [Test]
+        public void Lake_FreezesWhenCold_LavaNever([Values(LocalFluidKind.Water, LocalFluidKind.Lava)] LocalFluidKind fluid){
+            const int level = 400;
+            WorldGenConfig with = With(LakeRow(fluid, level));
+            try{
+                ushort water = with.WaterVoxel, lava = with.Caves.LavaVoxel, ice = with.IceVoxel;
+                int frozen = 0, open = 0;
+                foreach (int2 near in new[]{ new int2(0, 0), new int2(3000, -2000) }){
+                    Feature lake = Lake(with, near, out int2[] chunks);
+                    long inside2 = (long)lake.ShapeRadius * lake.ShapeRadius;
+                    using Block block = new(_graph, with, chunks);
+                    foreach (int2 origin in chunks){
+                        DensityProbeResult b = block[origin];
+                        for (int x = 0; x < N; x++)
+                        for (int z = 0; z < N; z++){
+                            int c = x * N + z;
+                            if (D2(origin + new int2(x, z), lake.Centre) >= inside2 || b.Heightmap[c] >= level - 2) continue;
+                            open++;
+                            ushort top = b.Voxels[c * H + level - 1], above = b.Voxels[c * H + level];
+                            if (above == water || above == lava) Assert.Fail($"chunk {origin} column ({x}, {z}): fluid above the lake's level");
+                            if (fluid == LocalFluidKind.Lava){
+                                for (int y = with.WaterLevel; y < level; y++)
+                                    if (b.Voxels[c * H + y] == ice)
+                                        Assert.Fail($"chunk {origin} ({x}, {y}, {z}): lava never freezes");
+                                continue;
+                            }
+
+                            if (top != ice) continue;
+                            frozen++;
+                            ushort under = b.Voxels[c * H + level - 2];
+                            if (under != water && b.Solid[c * H + level - 2] == 0) Assert.Fail($"chunk {origin} column ({x}, {z}): {under} under the ice");
+                        }
+                    }
+                }
+
+                Assert.Greater(open, 0, "the lakes have open columns");
+                if (fluid == LocalFluidKind.Water) Assert.Greater(frozen, 0, $"a lake at y {level} freezes somewhere ({open} open columns)");
+            }
+            finally{
+                with.Features.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     Two neighbouring chunks (all four sides and the diagonal) give every column their maps share the same level
+        ///     and kind (AD-189): the map is a function of the records, and both chunks list the same lakes.
+        /// </summary>
+        [Test]
+        public unsafe void LocalFluidMaps_AgreeAcrossAllBordersAndTheDiagonal(){
+            FeatureType dense = LakeRow(LocalFluidKind.Water);
+            dense.Name = "v6v_test_lakes";
+            dense.CellSize = 64;
+            FeatureType lavaRow = LakeRow(LocalFluidKind.Lava, Level + 10);
+            lavaRow.CellSize = 96;
+            lavaRow.Salt = 912;
+            WorldGenConfig with = With(dense, lavaRow);
+            NativeArray<short> levelA = new(LocalFluid.Columns, Allocator.Temp), levelB = new(LocalFluid.Columns, Allocator.Temp);
+            NativeArray<byte> kindA = new(LocalFluid.Columns, Allocator.Temp), kindB = new(LocalFluid.Columns, Allocator.Temp);
+            try{
+                int sea = with.WaterLevel, shared = 0, held = 0, lavaHeld = 0;
+                FeatureTypeDef* types = (FeatureTypeDef*)with.Features.Types.GetUnsafeReadOnlyPtr();
+                foreach (int2 centre in new[]{ new int2(0, 0), new int2(2048, -1024) })
+                foreach (int2 n in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1), new int2(1, 1) }){
+                    int2 oa = centre, ob = centre + n * N;
+                    using DensityProbeResult pa = DensityProbe.Run(_graph, with, oa, DensityChunk.PassP1);
+                    using DensityProbeResult pb = DensityProbe.Run(_graph, with, ob, DensityChunk.PassP1);
+                    DensityChunkBuffers a = Map(pa, types, oa, levelA, kindA), b = Map(pb, types, ob, levelB, kindB);
+                    for (int x = -LocalFluid.Ring; x < N + LocalFluid.Ring; x++)
+                    for (int z = -LocalFluid.Ring; z < N + LocalFluid.Ring; z++){
+                        int bx = x - n.x * N, bz = z - n.y * N;
+                        if (!LocalFluid.Covers(bx, bz)) continue;
+                        int la = LocalFluid.Level(a, x, z, sea), lb = LocalFluid.Level(b, bx, bz, sea);
+                        bool va = LocalFluid.IsLava(a, x, z, sea), vb = LocalFluid.IsLava(b, bx, bz, sea);
+                        if (la != lb || va != vb)
+                            Assert.Fail($"chunk {oa} column ({x}, {z}) / neighbour {ob} ({bx}, {bz}): level {la} / {lb}, lava {va} / {vb}");
+                        shared++;
+                        if (la > sea) held++;
+                        if (va) lavaHeld++;
+                    }
+                }
+
+                TestContext.WriteLine($"{shared} shared map columns, {held} under a lake, {lavaHeld} of them lava");
+                Assert.Greater(held, 0, "the lakes reach the shared columns");
+                Assert.Greater(lavaHeld, 0, "a lava lake reaches the shared columns");
+            }
+            finally{
+                levelA.Dispose();
+                levelB.Dispose();
+                kindA.Dispose();
+                kindB.Dispose();
+                with.Features.Dispose();
+            }
+        }
+
+        /// <summary>The chunk's local fluid map from its probed list, in <paramref name="level" /> and <paramref name="kind" />.</summary>
+        private static unsafe DensityChunkBuffers Map(DensityProbeResult p, FeatureTypeDef* types, int2 origin, NativeArray<short> level, NativeArray<byte> kind){
+            DensityChunkBuffers b = default;
+            b.Features = (Feature*)p.Features.GetUnsafeReadOnlyPtr();
+            b.FeatureCount = p.FeatureCount;
+            b.LocalLevel = (short*)level.GetUnsafePtr();
+            b.LocalKind = (byte*)kind.GetUnsafePtr();
+            LocalFluid.Build(types, origin, ref b);
+            return b;
         }
 
         /// <summary>A shaped row without a fluid changes no voxel of the shipped graph (no terrain output reads the channels yet).</summary>

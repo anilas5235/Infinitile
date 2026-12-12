@@ -200,6 +200,74 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The shipped graph with every feature channel filled (random values within each channel's bound, on 10⁵
+        ///     lattice columns): every lattice output stays inside its static bound (the interval rules, AD-148), and the
+        ///     generated code gives the interpreter's bits on a sample of the batches.
+        /// </summary>
+        [Test]
+        public unsafe void ShippedCode_WithFilledRows_EqualsTheInterpreterAndKeepsItsStaticBounds(){
+            GraphCompileResult result = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(result.Succeeded, string.Join("\n", result.Messages));
+            using CompiledNoiseGraph graph = result.Graph;
+            GraphData data = graph.Data;
+            GraphCode code = GraphCode.Of(data);
+            GraphProgram p = code.Programs[data.LatticeProgram];
+            // The bound of each lattice value, from the outputs that name it.
+            Dictionary<int, GraphBounds> bounds = new();
+            foreach (GraphOutputInfo o in graph.Outputs)
+                if (!o.BoundOnly && !o.Is3D && o.LatticeValue >= 0)
+                    bounds[o.LatticeValue] = o.Bounds;
+            const int lanes = GraphLimits.MaxLanes, batches = 100000 / lanes + 1, compareEvery = 32;
+            int floats = GraphInterpreter.RegisterFloats;
+            float* a = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* b = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* scratch = (float*)UnsafeUtility.Malloc(GraphInterpreter.ScratchFloats * sizeof(float), 64, Allocator.Temp);
+            try{
+                Unity.Mathematics.Random random = new(4242u);
+                int checkedValues = 0;
+                for (int batch = 0; batch < batches; batch++){
+                    GraphInterpreter.ClearRegisters(a);
+                    for (int i = 0; i < lanes; i++){
+                        a[i] = 4 * random.NextInt(-50000, 50000);
+                        a[2 * lanes + i] = 4 * random.NextInt(-50000, 50000);
+                        for (int k = 0; k < GraphInputs.Count; k++){
+                            GraphBounds c = GraphInputs.Bounds(k);
+                            // Mostly inside, sometimes exactly on an end of the bound.
+                            float v = random.NextFloat(c.Min, c.Max);
+                            int end = random.NextInt(8);
+                            a[(GraphLimits.InputRow0 + k) * lanes + i] = end == 0 ? c.Min : end == 1 ? c.Max : v;
+                        }
+                    }
+
+                    bool compare = batch % compareEvery == 0;
+                    if (compare) UnsafeUtility.MemCpy(b, a, floats * sizeof(float));
+                    GraphWorkCounters cb = default, ca = default;
+                    default(ShippedNoiseGraphCode).Run(data.LatticeProgram, code, a, scratch, lanes, Seeds[0], ref ca);
+                    if (compare) new InterpretedPrograms().Run(data.LatticeProgram, code, b, scratch, lanes, Seeds[0], ref cb);
+                    for (int o = 0; o < p.OutputCount; o++){
+                        GraphSlot slot = code.Slots[p.OutputStart + o];
+                        bool bounded = bounds.TryGetValue(slot.Slot, out GraphBounds bound);
+                        for (int i = 0; i < lanes; i++){
+                            float v = a[slot.Register * lanes + i];
+                            if (bounded && !(v >= bound.Min && v <= bound.Max))
+                                Assert.Fail($"lattice value {slot.Slot} = {v:R} outside its bound [{bound.Min:R}, {bound.Max:R}] at ({a[i]}, {a[2 * lanes + i]})");
+                            if (compare && BitConverter.SingleToInt32Bits(v) != BitConverter.SingleToInt32Bits(b[slot.Register * lanes + i]))
+                                Assert.Fail($"lattice value {slot.Slot}: generated {v:R}, interpreter {b[slot.Register * lanes + i]:R}");
+                            checkedValues++;
+                        }
+                    }
+                }
+
+                Assert.Greater(checkedValues, 100000);
+            }
+            finally{
+                UnsafeUtility.Free(a, Allocator.Temp);
+                UnsafeUtility.Free(b, Allocator.Temp);
+                UnsafeUtility.Free(scratch, Allocator.Temp);
+            }
+        }
+
+        /// <summary>
         ///     The cut point programs (AD-149) give every output they compute with the bits of the lattice program, so a
         ///     placement read equals the chunk's (unfeatured) lattice value.
         /// </summary>

@@ -207,14 +207,18 @@ namespace Engine.Scripts.Jobs.Chunk{
                     int c = x * DensityLayout.ChunkSize + z;
                     Biome.BiomeDef surfaceDef = WorldGen.Layout.Defs[b.Surface[c]];
                     float iceLimit = SurfacePass.IceLimit(WorldGen.SurfaceRules, surfaceDef);
-                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel, iceLimit, surfaceDef.SeaIceWobble, out float t, out int snow,
+                    // The ice at the column's water level, a local lake's included (§10.18); lava never freezes.
+                    int level = LocalFluid.Level(b, x, z, WorldGen.WaterLevel);
+                    SurfacePass.ColumnClimate(WorldGen.SurfaceRules, ref b, x, z, level, iceLimit, surfaceDef.SeaIceWobble, out float t, out int snow,
                         out int tree, out int rise, out bool ice, out int iceSnow, out int snowDepth);
+                    if (LocalFluid.IsLava(b, x, z, WorldGen.WaterLevel)) ice = false;
                     ColumnTemperature[c] = t;
                     SnowLine[c] = (short)snow;
                     TreeLine[c] = (short)tree;
                     Rise[c] = (byte)math.min(255, rise);
                     IceCold[c] = ice ? (byte)math.min(255, 1 + iceSnow) : (byte)0;
                     SnowDepth[c] = (byte)math.min(255, snowDepth);
+                    // Rivers follow the sea's level, as the surface pass's frozen_river flag does.
                     FrozenRiver[c] = SurfacePass.FrozenRiverAt(WorldGen.SurfaceRules, ref b, x, z, WorldGen.WaterLevel) ? (byte)1 : (byte)0;
                 }
 

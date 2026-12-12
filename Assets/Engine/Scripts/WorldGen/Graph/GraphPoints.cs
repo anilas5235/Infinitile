@@ -28,9 +28,10 @@ namespace Engine.Scripts.WorldGen.Graph{
         }
 
         /// <summary>
-        ///     Runs the lattice program at <paramref name="count" /> columns and writes
-        ///     <c>values[point · slotCount + k]</c> = lattice value <c>slots[k]</c> (NaN for a slot the program does not
-        ///     write). The registers and scratch are the caller's (<see cref="GraphInterpreter.RegisterFloats" />,
+        ///     Runs program <paramref name="latticeProgram" /> (the lattice program, or a point program cut from it, AD-149)
+        ///     at <paramref name="count" /> columns and writes <c>values[point · slotCount + k]</c> = lattice value
+        ///     <c>slots[k]</c> (NaN for a slot the program does not write). The feature channels hold their neutral values:
+        ///     a point read sees the world without features (AD-202). The registers and scratch are the caller's (<see cref="GraphInterpreter.RegisterFloats" />,
         ///     <see cref="GraphInterpreter.ScratchFloats" />); a chunk job passes its own after P1.
         /// </summary>
         internal static void Run<TPrograms>(TPrograms programs, in GraphCode code, int latticeProgram, uint seed, int2* points, int count, int* slots,
