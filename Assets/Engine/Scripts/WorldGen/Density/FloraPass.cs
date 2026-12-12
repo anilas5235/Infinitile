@@ -103,7 +103,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         internal const int FootBeltCells = 3;
 
-        internal const float FootBeltRise = 16f, FootBeltMinContinentalness = -0.11f;
+        internal const float FootBeltRise = 10f, FootBeltMinContinentalness = -0.11f;
 
         private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
 

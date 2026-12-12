@@ -22,7 +22,7 @@ namespace Engine.Tests.EditMode{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
 
         /// <summary>FNV-1a over every voxel of the chunks, in class order.</summary>
-        private const ulong ExpectedVoxels = 0x5D29A393364248CEUL;
+        private const ulong ExpectedVoxels = 0x6F78918E4BD72591UL;
 
         /// <summary>FNV-1a over the features with their centre in the square (type, centre, radius), sorted.</summary>
         private const ulong ExpectedLists = 0x5954CF00C380EE4AUL;

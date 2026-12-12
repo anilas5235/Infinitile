@@ -46,8 +46,10 @@ namespace Engine.Tests.EditMode{
             _graph?.Dispose();
         }
 
+        /// <summary>Chunks at the foot of steep rises in the shipped world (<see cref="FootField_Report" />'s belt spots), and two fixture massifs.</summary>
         private static IEnumerable<int2> Centres(){
-            return DensityFixture.Chunks(DensityChunkClass.Massif).Take(4).Concat(DensityFixture.Chunks(DensityChunkClass.TallMassif).Take(2));
+            return new[]{ new int2(23, -16), new int2(9, -12), new int2(16, -9), new int2(9, -3), new int2(21, 6), new int2(12, 18) }
+                .Concat(DensityFixture.Chunks(DensityChunkClass.Massif).Take(1)).Concat(DensityFixture.Chunks(DensityChunkClass.TallMassif).Take(1));
         }
 
         private DensityProbeResult Probe(int2 chunk){
@@ -85,7 +87,8 @@ namespace Engine.Tests.EditMode{
                     Assert.IsTrue(rule.StopsAtTreeLine, "the krummholz band ends at the tree line");
                 }
 
-                bool granite = rule.TemplateSwaps != null && rule.TemplateSwaps.Any(s => s.To && s.To.name == "Granite");
+                bool granite = rule.TemplateSet && rule.TemplateSet.name == "Boulder.set" && rule.TemplateSwaps != null &&
+                               rule.TemplateSwaps.Any(s => s.To && s.To.name == "Granite");
                 if (!granite) continue;
                 cold++;
                 // DEC-719: lone granite erratics in the Taiga and in Plains colder than T −0.087, spread evenly.
@@ -98,6 +101,47 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(4, fade, "Mountain spruce, pine and the belt's spruce and larch thin out");
             Assert.AreEqual(1, band, "one krummholz rule");
             Assert.AreEqual(2, cold, "one erratic rule each in the Taiga and the Plains");
+        }
+
+        /// <summary>The foot field's spread over a land square of the shipped world: the share of lattice points per rise, for tuning AD-181.</summary>
+        [Test, Explicit, Category(TestTiers.Report)]
+        public void FootField_Report(){
+            const int half = 1024, step = DensityLayout.CellXZ, r = FloraPass.FootBeltCells;
+            int side = 2 * half / step + 1;
+            int2[] points = new int2[side * side];
+            for (int j = 0; j < side; j++)
+            for (int i = 0; i < side; i++) points[j * side + i] = new int2(-half + i * step, -half + j * step);
+            float[] v = GraphEvaluator.SamplePoints(_graph, DensityFixture.Seed, points, new[]{ GraphOutputs.PreliminarySurface, GraphOutputs.Continentalness }, out _);
+            int[] limits ={ 4, 8, 10, 12, 16, 24 };
+            long land = 0, massif = 0;
+            long[] over = new long[limits.Length], overMassif = new long[limits.Length];
+            List<int2> spots = new();
+            for (int j = r; j < side - r; j++)
+            for (int i = r; i < side - r; i++){
+                float own = v[(j * side + i) * 2], c = v[(j * side + i) * 2 + 1];
+                if (own < _worldGen.WaterLevel) continue;
+                float top = own;
+                for (int dj = -r; dj <= r; dj++)
+                for (int di = -r; di <= r; di++)
+                    if (di * di + dj * dj <= r * r) top = math.max(top, v[((j + dj) * side + i + di) * 2]);
+                land++;
+                bool m = c >= FloraPass.FootBeltMinContinentalness;
+                if (m) massif++;
+                if (top - own >= FloraPass.FootBeltRise && m && spots.Count < 40 && spots.All(q => math.distance(q, points[j * side + i]) > 256f))
+                    spots.Add(points[j * side + i]);
+                for (int k = 0; k < limits.Length; k++)
+                    if (top - own >= limits[k]){
+                        over[k]++;
+                        if (m) overMassif[k]++;
+                    }
+            }
+
+            System.Text.StringBuilder sb = new();
+            sb.AppendLine($"foot field over {2 * half}² blocks: land points {land}, of them C ≥ {FloraPass.FootBeltMinContinentalness}: {massif}");
+            for (int k = 0; k < limits.Length; k++)
+                sb.AppendLine($"rise ≥ {limits[k]}: land {100.0 * over[k] / math.max(1, land):F1} %, massif {100.0 * overMassif[k] / math.max(1, massif):F1} %");
+            sb.AppendLine("belt spots (chunk): " + string.Join(" ", spots.Select(q => $"{q.x},{q.y}({(int)math.floor(q.x / 32f)},{(int)math.floor(q.y / 32f)})")));
+            TestContext.WriteLine(sb.ToString());
         }
 
         [Test]
