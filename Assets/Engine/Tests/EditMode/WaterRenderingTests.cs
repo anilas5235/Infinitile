@@ -94,6 +94,21 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void OnlyClearLiquids_ShowTheWindowAndMirrorFromInside(){
+            // Lava is opaque from above, so from below its surface keeps its own look, not a flat mirror band
+            Voxel water = AssetDatabase.LoadAssetAtPath<Voxel>(
+                "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Water.asset");
+            Voxel lava = AssetDatabase.LoadAssetAtPath<Voxel>(
+                "Assets/Engine/Resources/VoxelDataPackages/Standard/Transparent/Lava.asset");
+            Assert.IsTrue(water.postProcess.surfaceWindow, "water shows Snell's window and the mirror");
+            Assert.IsFalse(lava.postProcess.surfaceWindow, "lava keeps its surface's own look from below");
+            Assert.IsTrue(VoxelPostProcessHandler.MirrorOn(true, true, false));
+            Assert.IsFalse(VoxelPostProcessHandler.MirrorOn(true, false, false), "no mirror in lava");
+            Assert.IsFalse(VoxelPostProcessHandler.MirrorOn(false, true, false), "the settings switch it off");
+            Assert.IsFalse(VoxelPostProcessHandler.MirrorOn(true, true, true), "the plain look has none");
+        }
+
+        [Test]
         public void WaterAsset_LosesRedFirstUnderWater(){
             // Light is lost per block of path through the water, red first, then green, blue least
             Voxel water = AssetDatabase.LoadAssetAtPath<Voxel>(

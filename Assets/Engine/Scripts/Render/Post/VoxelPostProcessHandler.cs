@@ -62,6 +62,7 @@ namespace Engine.Scripts.Render.Post{
         internal const float WindowEdgeFaded = 0.12f;
 
         private static bool _surfaceMirror = true;
+        private static bool _liquidWindow = true; // the camera's liquid shows a window and mirror (water, not lava)
         private static float _surfaceAlpha = 1f;
         private static float _mirrorOpacityFar = 1f;
         private static float _mirrorDistance = 24f;
@@ -174,7 +175,7 @@ namespace Engine.Scripts.Render.Post{
         ///     <c>_VoxelLiquidMirror</c> and <c>_VoxelLiquidFogColor</c> (linear, a = the liquid's own light).
         /// </summary>
         internal static void SetLiquidGlobals(float depth){
-            bool on = _surfaceMirror && !PlainLook;
+            bool on = MirrorOn(_surfaceMirror, _liquidWindow, PlainLook);
             Shader.SetGlobalVector(LiquidViewId,
                 on ? LiquidView(depth, UnderwaterFogFeature.DepthDarkening, _mirrorBrightness, _windowFadeDepth,
                     _windowEdge, _fogReach)
@@ -187,6 +188,15 @@ namespace Engine.Scripts.Render.Post{
             Color fog = UnderwaterFogFeature.FogColor.linear;
             fog.a = UnderwaterFogFeature.SelfIllumination;
             Shader.SetGlobalVector(LiquidFogColorId, fog);
+        }
+
+        /// <summary>
+        ///     True when the surface seen from inside the camera's liquid shows Snell's window and the mirror: the
+        ///     settings' mirror is on, the liquid has a window (<see cref="VoxelPostProcessData.surfaceWindow" />;
+        ///     water, not lava) and the plain look is off.
+        /// </summary>
+        internal static bool MirrorOn(bool settingsMirror, bool liquidWindow, bool plainLook){
+            return settingsMirror && liquidWindow && !plainLook;
         }
 
         /// <summary>
@@ -354,6 +364,7 @@ namespace Engine.Scripts.Render.Post{
             UnderwaterFogFeature.Enabled = false;
             UnderwaterFogFeature.SelfIllumination = 0f;
             _biomeFog = false;
+            _liquidWindow = true;
 
             if (!_voxelRegistry.TryGet(voxelId, out Voxel info)) return;
 
@@ -362,6 +373,7 @@ namespace Engine.Scripts.Render.Post{
 
             UnderwaterFogFeature.Enabled = info.postProcess.enableFog;
             UnderwaterFogFeature.FogColor = info.postProcess.fogColor;
+            _liquidWindow = info.postProcess.surfaceWindow;
             _biomeFog = info.postProcess.enableFog && info.liquidSurface is{ biomeTint: true } &&
                         info.category == VoxelCategory.Liquids;
             _fogColumn = new Vector2Int(int.MinValue, int.MinValue); // the biome colour is looked up afresh

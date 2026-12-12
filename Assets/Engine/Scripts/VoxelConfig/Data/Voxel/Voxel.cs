@@ -566,6 +566,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Voxel{
         ///     a green swamp keeps its green.
         /// </summary>
         [Min(0f)] public float lightLossStrength;
+
+        /// <summary>
+        ///     Seen from inside, the surface shows Snell's window and the mirror around it, as a clear liquid like
+        ///     water does. Off for a liquid nobody sees through, like lava: its surface keeps its own look from below,
+        ///     as from above.
+        /// </summary>
+        public bool surfaceWindow = true;
     }
 
     /// <summary>

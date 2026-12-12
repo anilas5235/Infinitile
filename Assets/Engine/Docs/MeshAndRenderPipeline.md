@@ -1742,6 +1742,11 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
   at 6, and then stays, so the far fog keeps its curve. It also lies over the window a few blocks up. The owner
   picked 0.15 of 0.15 / 0.25 / 0.35; counting at least 24 blocks of water for the light loss hardly showed, and haze
   growing with distance washed out the open sea. `PlainLook` turns it off.
+- **Only clear liquids show the window and mirror** (`VoxelPostProcessData.surfaceWindow`, on by default, off for
+  lava; `VoxelPostProcessHandler.MirrorOn`). Lava is opaque from above, and the mirror turned its surface seen from
+  below into a flat orange band. Without it, lava's surface from below keeps its own texture, as from above, so
+  the view from inside matches the view from outside, which is what the owner asked for. The near veil stays on but
+  does not show in lava, whose own fog (0.2) covers it.
 - **Globals.** `_VoxelLiquidWindow.w` = the factor on the surface's alpha (0 = not in a liquid); new
   `_VoxelLiquidMirror`: far opacity, the 95 % distance, the angle's strength, w spare. `PlainLook` turns the mirror off
   and keeps the full alpha, so the cost report's baseline keeps the plain look.
@@ -1751,5 +1756,6 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
   cost (DEC-760) is held for a timing run.
 - **Above water** the surface is unchanged; the clouds' new place in the order changes only what lies behind them.
 - **Tests.** `WaterRenderingTests`: `MirrorOpacity_GrowsWithDistanceToTheSurfacePoint`,
-  `MirrorOpacity_GrowsWithTheAnglePastTheWindowsEdge`, `LiquidWindow_FadesIntoTheGlowAndCarriesTheSurfacesAlpha`;
+  `MirrorOpacity_GrowsWithTheAnglePastTheWindowsEdge`, `LiquidWindow_FadesIntoTheGlowAndCarriesTheSurfacesAlpha`,
+  `OnlyClearLiquids_ShowTheWindowAndMirrorFromInside`;
   `RenderDataTests.CloudShader_IsDrawnByTheFeaturesCloudPass`.
