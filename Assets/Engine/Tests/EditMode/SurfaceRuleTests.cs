@@ -254,6 +254,21 @@ namespace Engine.Tests.EditMode{
             return false;
         }
 
+        /// <summary>The block the shipped bank rule writes in a biome at a rise, or 0 (DEC-711, DEC-775).</summary>
+        private ushort BankBlock(string biome, int rise){
+            return biome switch{
+                "Jungle" or "Swamp" => (ushort)_ids.ByName("std:Mud"),
+                "Taiga" or "Mountain" when rise >= 2 => (ushort)_ids.ByName("std:Gravel"),
+                "Plains" or "Forest" or "Savanna" when rise >= 2 => (ushort)_ids.ByName("std:DirtCoarse"),
+                _ => 0
+            };
+        }
+
+        /// <summary>A dry top 0 to 2 above the water near a wet probe, where the bank rule may fire (acceptance only).</summary>
+        private bool OnBank(DensityProbeResult r, int x, int z, int h){
+            return h - WetY >= 0 && h - WetY <= 2 && WetWithin(r, x, z, 20);
+        }
+
         /// <summary>A glacier top (DEC-215, DEC-228): std:Ice on a dry Mountain floor.</summary>
         private bool IsGlacier(DensityProbeResult r, int x, int z, int h){
             return h >= 0 && h + 1 >= _waterLevel && VoxelAt(r, x, h, z) == _config.WorldGen.IceVoxel && _names[r.Surface[x * Size + z]] == "Mountain";
@@ -688,6 +703,8 @@ namespace Engine.Tests.EditMode{
                     columns++;
                     ushort top = VoxelAt(r, x, h, z);
                     string where = $"{name} at chunk {r.Origin} ({x}, {z}) y {h}";
+                    // The coarse dirt lip of a steep bank (DEC-711) is no patch.
+                    if (top == BankBlock(name, r.Rise[c]) && OnBank(r, x, z, h)) continue;
                     Assert.IsFalse(patches.Contains(top), $"{Name(top)} patch in {where}");
                     if (name != "Taiga") Assert.AreNotEqual(litter, top, $"litter patch in {where}");
                 }
@@ -962,10 +979,14 @@ namespace Engine.Tests.EditMode{
                     // The beach rule could fire here (its band noise is not visible to the test).
                     bool beachPossible = dry && def.beachBlock != 0 && h - WetY < math.max(1, (int)def.beachHeight) && WetWithin(r, x, z, 20);
 
+                    // The bank rule (DEC-711, DEC-775) after the beach: a lip on steep banks, mud in Jungle and Swamp.
+                    ushort bankBlock = BankBlock(_names[id], r.Rise[c]);
+                    bool bankPossible = dry && bankBlock != 0 && OnBank(r, x, z, h);
+
                     // The floor.
                     string rule;
                     ushort expected;
-                    bool beachTop = false;
+                    bool beachTop = false, bankTop = false;
                     if (dry && h >= r.SnowLine[c] && def.neverSnows == 0){
                         rule = "snow";
                         bool foot = StepFoot(r, x, z);
@@ -1013,6 +1034,11 @@ namespace Engine.Tests.EditMode{
                         rule = "beach";
                         expected = def.beachBlock;
                         beachTop = true;
+                    }
+                    else if (bankPossible && top == bankBlock){
+                        rule = "bank";
+                        expected = bankBlock;
+                        bankTop = true;
                     }
                     // Steep slopes keep their top (DEC-177): only the layers under it turn to rock.
                     else if (alpine && def.rockBlock != 0){
@@ -1070,6 +1096,10 @@ namespace Engine.Tests.EditMode{
                             under = def.rockBlock;
                             if (d == 1) Count("frozen_bank_cliff (under)");
                         }
+                        else if (bankTop && d <= 2){
+                            underRule = "bank";
+                            under = bankBlock;
+                        }
                         else if (dry && beachTop && d <= 2){
                             underRule = "beach";
                             under = def.beachBlock;
@@ -1078,6 +1108,11 @@ namespace Engine.Tests.EditMode{
                                  d <= 2 && VoxelAt(r, x, y, z) == def.beachBlock){
                             underRule = "beach under snow";
                             under = def.beachBlock;
+                        }
+                        // Under a frozen or snowy bank's floor (written before) the bank rule still writes the two voxels below.
+                        else if (rule is "snow" or "frozen_bank" && bankPossible && d <= 2 && VoxelAt(r, x, y, z) == bankBlock){
+                            underRule = "bank under snow";
+                            under = bankBlock;
                         }
                         // below_tree_line is a per-voxel test: the rock under an alpine top stops at the tree line.
                         else if (dry && !beachTop && (steep || y >= r.TreeLine[c]) && def.rockBlock != 0 && d <= 4){

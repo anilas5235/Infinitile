@@ -24,7 +24,7 @@ namespace Engine.Tests.EditMode{
         private const int Height = DensityLayout.Height;
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
 
-        /// <summary>The coast band's edge in the rules, and the margin kept from it (the rules read the lattice, the test the exact value).</summary>
+        /// <summary>The coast band's edge in the rules, and the margin kept from it (the test interpolates the lattice corners itself).</summary>
         private const float CoastEdge = -0.11f, Margin = 0.02f;
 
         /// <summary>The rules' near_water distance, the mud strip's, and the shore rule's cliff rise.</summary>
@@ -113,13 +113,24 @@ namespace Engine.Tests.EditMode{
             return false;
         }
 
-        /// <summary>The exact continentalness of every chunk column, [x · 32 + z].</summary>
+        /// <summary>The continentalness of every chunk column, [x · 32 + z], bilinear between the lattice corners as the rules read it.</summary>
         private float[] Continentalness(int2 chunk){
-            int2[] points = new int2[Size * Size];
+            const int cell = DensityLayout.CellXZ, n = Size / cell + 1;
+            int2[] corners = new int2[n * n];
+            for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+                corners[i * n + j] = chunk * Size + new int2(i, j) * cell;
+            float[] l = GraphEvaluator.SamplePoints(_graph, DensityFixture.Seed, corners, new[]{ GraphOutputs.Continentalness }, out _);
+            float[] c = new float[Size * Size];
             for (int x = 0; x < Size; x++)
-            for (int z = 0; z < Size; z++)
-                points[x * Size + z] = chunk * Size + new int2(x, z);
-            return GraphEvaluator.SamplePoints(_graph, DensityFixture.Seed, points, new[]{ GraphOutputs.Continentalness }, out _);
+            for (int z = 0; z < Size; z++){
+                int i = x / cell, j = z / cell;
+                float fx = (x - i * cell) / (float)cell, fz = (z - j * cell) / (float)cell;
+                float a = math.lerp(l[i * n + j], l[(i + 1) * n + j], fx), b = math.lerp(l[i * n + j + 1], l[(i + 1) * n + j + 1], fx);
+                c[x * Size + z] = math.lerp(a, b, fz);
+            }
+
+            return c;
         }
 
         private bool Named(int biome, params string[] names){
@@ -243,6 +254,34 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(failures, $"{failures.Count} bank plants:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(reedCount, 0, "reeds grow along the rivers");
             Assert.Greater(lilyCount, 0, "lily pads grow on calm water");
+        }
+
+        /// <summary>
+        ///     Tour spots: inland water (wet, continentalness ≥ 0) per land biome in an 8 × 8 km square of the shipped world,
+        ///     up to four per biome at least 512 blocks apart, nearest to the origin first, with the river output.
+        /// </summary>
+        [Test, Explicit, Category(TestTiers.Report)]
+        public void BankSpots_Report(){
+            const int half = 4096, step = 32;
+            List<float2> points = new();
+            for (int x = -half; x <= half; x += step)
+            for (int z = -half; z <= half; z += step)
+                points.Add(new float2(x, z));
+            float2[] sorted = points.OrderBy(q => math.abs(q.x) + math.abs(q.y)).ToArray();
+            using BiomeColumns c = BiomeColumnSampler.Sample(_graph, _worldGen.Layout, DensityFixture.Seed, sorted, true, true, _worldGen.WaterLevel);
+            Dictionary<string, List<float2>> spots = new();
+            System.Text.StringBuilder sb = new();
+            for (int i = 0; i < c.Count; i++){
+                if (c.Wet[i] == 0 || c.Biome[i] == byte.MaxValue || _layout.Biomes[c.Biome[i]].IsWater) continue;
+                if (c.Climate[2 * c.Count + i] < 0f) continue;
+                string name = _layout.NameOf(c.Biome[i]);
+                if (!spots.TryGetValue(name, out List<float2> list)) spots[name] = list = new List<float2>();
+                if (list.Count >= 4 || list.Any(q => math.distance(q, sorted[i]) < 512f)) continue;
+                list.Add(sorted[i]);
+                sb.AppendLine($"{name} {sorted[i].x} {sorted[i].y} top {c.Top[i]} river {(c.River.Length > i ? c.River[i] : 0f):F2}");
+            }
+
+            TestContext.WriteLine(sb.ToString());
         }
 
         private static int2 Owner(int x, int z, out int lx, out int lz){

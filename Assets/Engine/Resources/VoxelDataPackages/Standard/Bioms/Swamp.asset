@@ -247,7 +247,7 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 11400000, guid: 92b8fdd95337442c997695c0b7c86dad, type: 2}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 0}
-    Probability: 0.08
+    Probability: 0.06
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: -3
