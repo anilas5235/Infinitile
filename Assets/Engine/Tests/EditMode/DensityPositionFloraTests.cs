@@ -46,7 +46,11 @@ namespace Engine.Tests.EditMode{
             _graph?.Dispose();
         }
 
-        /// <summary>Chunks at the foot of steep rises in the shipped world (<see cref="FootField_Report" />'s belt spots), and two fixture massifs.</summary>
+        /// <summary>
+        ///     Chunks at the foot of steep rises in the shipped world, and two fixture massifs. The six belt chunks are belt
+        ///     spots that <see cref="FootField_Report" /> lists (its last line gives each spot's chunk); pick new ones from it
+        ///     when the terrain or the foot field changes.
+        /// </summary>
         private static IEnumerable<int2> Centres(){
             return new[]{ new int2(23, -16), new int2(9, -12), new int2(16, -9), new int2(9, -3), new int2(21, 6), new int2(12, 18) }
                 .Concat(DensityFixture.Chunks(DensityChunkClass.Massif).Take(1)).Concat(DensityFixture.Chunks(DensityChunkClass.TallMassif).Take(1));
@@ -167,11 +171,13 @@ namespace Engine.Tests.EditMode{
                     int rule = a.FloraRule[ia];
                     bool own = x >= 0 && x < Size && z >= 0 && z < Size;
                     if (rule >= 0 && a.FloraAnchor[ia] != 0){
-                        byte checks = _worldGen.FloraRules[rule].PositionChecks;
+                        FloraRuleDef def = _worldGen.FloraRules[rule];
+                        byte checks = def.PositionChecks;
                         if (own && (checks & FloraRuleDef.CheckFootBelt) != 0) beltAnchors++;
                         if (own && (checks & FloraRuleDef.CheckFade) != 0) fadeAnchors++;
                         if (own && (checks & FloraRuleDef.CheckBand) != 0) bandAnchors++;
                         if (!own && checks != 0) ringPositionAnchors++;
+                        if (own) CheckLine(def, a, x, z, a.FloraTop[ia], $"chunk {centre}, column ({x}, {z}), rule {rule}", failures);
                     }
 
                     if (own) continue;
@@ -188,10 +194,30 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"anchors in the centre chunks: foot belt {beltAnchors}, thinning {fadeAnchors}, krummholz {bandAnchors}; " +
                                   $"position-rule anchors in the rings {ringPositionAnchors}");
-            Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
+            Assert.IsEmpty(failures, $"{failures.Count} decisions differ or lie off their line:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(beltAnchors, 0, "the foot belt grows plants on the massif chunks");
             Assert.Greater(fadeAnchors, 0, "the thinning mountain forest grows on the massif chunks");
+            Assert.Greater(bandAnchors, 0, "the krummholz grows on the massif chunks");
             Assert.Greater(ringPositionAnchors, 0, "the rings hold position-rule anchors, so the equality covers them");
+        }
+
+        /// <summary>
+        ///     The line an anchor's tree-line checks measured from, checked against the probe's own climate: below the
+        ///     meadow edge (floor(ceiling + tree-line wobble)) for a rule with a ceiling, and 1 … band blocks under the line
+        ///     for a band rule (DEC-777, AD-180).
+        /// </summary>
+        private static void CheckLine(in FloraRuleDef d, DensityProbeResult p, int x, int z, int top, string where, List<string> failures){
+            if ((d.PositionChecks & (FloraRuleDef.CheckCeiling | FloraRuleDef.CheckBand)) == 0) return;
+            int c = x * Size + z;
+            int line = p.TreeLine[c];
+            if ((d.PositionChecks & FloraRuleDef.CheckCeiling) != 0){
+                int meadow = (int)math.floor(d.TreeLineCeiling + p.TreeLineWobble[c]);
+                if (top >= meadow) failures.Add($"{where}: top {top} at or above the meadow edge {meadow}");
+                line = math.min(line, meadow);
+            }
+
+            if ((d.PositionChecks & FloraRuleDef.CheckBand) != 0 && (line - top < 1 || line - top > d.TreeLineBand))
+                failures.Add($"{where}: top {top} is {line - top} under the line {line}, outside the band 1…{d.TreeLineBand}");
         }
     }
 }
