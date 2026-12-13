@@ -773,7 +773,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     DEC-229: the dry banks of frozen rivers carry a snow layer below the snow line. A bank is a dry column next to
+        ///     DEC-229, DEC-780: the dry banks of frozen rivers carry snow. River ice forms only where the land at the water's
+        ///     height snows, so the snow rule covers most banks and the bank rule the rest. A bank is a dry column next to
         ///     river ice, with rise under 4 (steeper faces stay bare, as above the snow line) outside the never-snow biomes.
         ///     The valley water is wider than the valleys slice, so the rule reads the river band at the wet probes
         ///     nearby (AD-48); a few banks miss it where the nearest wet probe lies outside the band.
@@ -786,7 +787,7 @@ namespace Engine.Tests.EditMode{
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
                     int c = x * Size + z, h = r.Heightmap[c];
-                    if (h < 0 || h + 1 < _waterLevel || h >= r.SnowLine[c] || r.Rise[c] >= 4 || _defs[r.Surface[c]].neverSnows != 0) continue;
+                    if (h < 0 || h + 1 < _waterLevel || r.Rise[c] >= 4 || _defs[r.Surface[c]].neverSnows != 0) continue;
                     bool besideIce = false;
                     for (int k = 0; k < 4; k++){
                         int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
@@ -795,10 +796,10 @@ namespace Engine.Tests.EditMode{
 
                     if (!besideIce) continue;
                     banks++;
-                    if (IsFrozenBank(r, x, z, h)) snowy++;
+                    if (IsFrozenBank(r, x, z, h) || Name(VoxelAt(r, x, h, z)).StartsWith("std:Snow") || Name(VoxelAt(r, x, h + 1, z)).StartsWith("std:Snow")) snowy++;
                 }
 
-            TestContext.WriteLine($"{snowy} of {banks} banks beside river ice carry a snow layer");
+            TestContext.WriteLine($"{snowy} of {banks} banks beside river ice carry snow");
             Assert.Greater(banks, 0, "no bank beside river ice in the frozen-river chunks");
             Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow");
         }
