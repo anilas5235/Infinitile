@@ -470,14 +470,15 @@ CORAL_HSV = {'pink': (346, .48, 1.0), 'yellow': (46, .70, 1.0), 'blue': (222, .5
 # depth.
 HM_SAGE = (136, 163, 101, 255)   # hsv(86, .38, .64)
 # (x, width, sway, phase, tip depth, back) per rope; a back rope is a little darker
-HM_ROPES = ((26, 20, 4, 0.0, 96, False), (66, 16, 3, 2.1, 58, True), (102, 20, 5, 4.0, 80, False))
+HM_ROPES = ((18, 15, 3, 0.4, 94, False), (50, 13, 2, 2.0, 62, True), (80, 15, 3, 3.3, 100, False),
+            (110, 13, 3, 4.8, 74, True))
 
 
 def _hm_rope(x0, w0, sway, ph, depth, back, seed, step=8, pack0=16):
     """One rope on the strand canvas (base 0..128, body 128..384, tip from 384): its sway and width repeat every 128 px."""
     tip0, end = 3 * N, 3 * N + depth
-    f = .84 if back else 1.0
-    lit, dark = sh(HM_SAGE, 1.08 * f), sh(HM_SAGE, .72 * f)
+    f = .93 if back else 1.0
+    lit, dark = sh(HM_SAGE, 1.03 * f), sh(HM_SAGE, .88 * f)
     cx = lambda y: x0 + sway * math.sin(2 * math.pi * y / N + ph)
 
     def width(y):  # thick and thin in turn
