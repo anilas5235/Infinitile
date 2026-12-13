@@ -1565,6 +1565,8 @@ MonoBehaviour:
       Biomes:
       - {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
       - {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+      - {fileID: 11400000, guid: 039a9427a326406eb3bde61f8a468e05, type: 2}
+      - {fileID: 11400000, guid: c9eb1c9c8b4b4da78f544ecf7d9f04da, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
       Conditions: []
@@ -1590,6 +1592,8 @@ MonoBehaviour:
       Biomes:
       - {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
       - {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+      - {fileID: 11400000, guid: 039a9427a326406eb3bde61f8a468e05, type: 2}
+      - {fileID: 11400000, guid: c9eb1c9c8b4b4da78f544ecf7d9f04da, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
       Conditions: []
@@ -1615,6 +1619,8 @@ MonoBehaviour:
       Biomes:
       - {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
       - {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+      - {fileID: 11400000, guid: 039a9427a326406eb3bde61f8a468e05, type: 2}
+      - {fileID: 11400000, guid: c9eb1c9c8b4b4da78f544ecf7d9f04da, type: 2}
       - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
@@ -1922,6 +1928,12 @@ MonoBehaviour:
         Floor: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
         Dry: 0
       - Biome: {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+        Floor: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: 039a9427a326406eb3bde61f8a468e05, type: 2}
+        Floor: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: c9eb1c9c8b4b4da78f544ecf7d9f04da, type: 2}
         Floor: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
         Dry: 0
       - Biome: {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}

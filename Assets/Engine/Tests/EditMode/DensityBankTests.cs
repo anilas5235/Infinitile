@@ -159,8 +159,8 @@ namespace Engine.Tests.EditMode{
                     Assert.GreaterOrEqual(rule.MinHeightAboveWater, -1, $"{what}: bank reeds stand in water at most 1 deep");
             }
 
-            CollectionAssert.AreEquivalent(new[]{ "Plains", "Forest", "Taiga", "Savanna", "Jungle", "Swamp", "Desert" }, bank, "the biomes with bank flora");
-            CollectionAssert.AreEquivalent(new[]{ "Plains", "Forest", "Swamp" }, lilies, "lily pads: the Swamp and calm water in Forest and Plains (DEC-713)");
+            CollectionAssert.AreEquivalent(new[]{ "Plains", "Forest", "BirchForest", "AutumnForest", "Taiga", "Savanna", "Jungle", "Swamp", "Desert" }, bank, "the biomes with bank flora");
+            CollectionAssert.AreEquivalent(new[]{ "Plains", "Forest", "BirchForest", "AutumnForest", "Swamp" }, lilies, "lily pads: the Swamp and calm water in Forest (and its children, AD-184) and Plains (DEC-713)");
         }
 
         /// <summary>
@@ -196,7 +196,7 @@ namespace Engine.Tests.EditMode{
                             if (block != mud) failures.Add($"{where}: no mud in the strip along the water");
                         }
                     }
-                    else if (c[col] < CoastEdge - Margin && Named(biome, "Plains", "Forest", "Taiga", "Savanna", "Jungle")){
+                    else if (c[col] < CoastEdge - Margin && Named(biome, "Plains", "Forest", "BirchForest", "AutumnForest", "Taiga", "Savanna", "Jungle")){
                         shore++;
                         if (block == sand) shoreSand++;
                     }
@@ -364,7 +364,7 @@ namespace Engine.Tests.EditMode{
             for (int i = 0; i < n; i++){
                 float t = s.Climate[BiomeBox.Temperature * n + i], cc = s.Climate[BiomeBox.Continentalness * n + i];
                 if (s.Wet[i] == 0 || s.River.Length <= i || s.River[i] < 0.5f || cc < 0f || t < -0.585f || t >= -0.45f) continue;
-                if (s.Biome[i] == byte.MaxValue || !Named(s.Biome[i], "Forest", "Plains")) continue;
+                if (s.Biome[i] == byte.MaxValue || !Named(s.Biome[i], "Forest", "BirchForest", "AutumnForest", "Plains")) continue;
                 cold++;
                 if (spots.Count < 8 && spots.All(q => math.distance(q, sorted[i]) >= 1024f)) spots.Add(sorted[i]);
             }
