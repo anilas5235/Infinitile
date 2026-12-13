@@ -30,7 +30,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0f, border.z, 1e-6f);
 
             Vector4 inside = VoxelPostProcessHandler.AverageBiomeFog(40, 0, BiomeAt, i => fogs[i], fallback);
-            Assert.AreEqual(fogs[1], inside);
+            for (int k = 0; k < 4; k++) Assert.AreEqual(fogs[1][k], inside[k], 1e-6f, "inside the foggy biome: its fog");
 
             Vector4 clear = VoxelPostProcessHandler.AverageBiomeFog(-40, 0, BiomeAt, i => fogs[i], fallback);
             Assert.AreEqual(0f, clear.w, "no fog");

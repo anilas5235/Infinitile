@@ -47,13 +47,15 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Chunks at the foot of steep rises in the shipped world, and two fixture massifs. The six belt chunks are belt
-        ///     spots that <see cref="FootField_Report" /> lists (its last line gives each spot's chunk); pick new ones from it
-        ///     when the terrain or the foot field changes.
+        ///     Chunks at the foot of steep rises in the shipped world, two fixture massifs and one Mountain chunk under its
+        ///     meadow edge. The six belt chunks are belt spots that <see cref="FootField_Report" /> lists (its last line gives
+        ///     each spot's chunk); pick new ones from it when the terrain or the foot field changes. Some belt chunks lie in
+        ///     the cloud forest, which has no krummholz band, so the last chunk brings krummholz anchors of the Mountain.
         /// </summary>
         private static IEnumerable<int2> Centres(){
             return new[]{ new int2(23, -16), new int2(9, -12), new int2(16, -9), new int2(9, -3), new int2(21, 6), new int2(12, 18) }
-                .Concat(DensityFixture.Chunks(DensityChunkClass.Massif).Take(1)).Concat(DensityFixture.Chunks(DensityChunkClass.TallMassif).Take(1));
+                .Concat(DensityFixture.Chunks(DensityChunkClass.Massif).Take(1)).Concat(DensityFixture.Chunks(DensityChunkClass.TallMassif).Take(1))
+                .Append(new int2(60, 52));
         }
 
         private DensityProbeResult Probe(int2 chunk){
