@@ -291,7 +291,7 @@ namespace Engine.Tests.EditMode{
                 else others++;
             }
 
-            Assert.AreEqual(79, trees, "tree rules of the shipped biomes (the cloud forest grows cloud trees, jungle-leaved bushes and fallen jungle logs, and cloud trees in its foot belt, DEC-725; the Birch Forest copies the Forest's 14, the Autumn Forest the 14 plus a larch and two belt rules with autumn leaves, AD-184, DEC-724; the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces, pines and krummholz; the foot belt adds 13 tree rules: Mountain spruce and larch, Taiga spruce and larch, Forest oak, birch, spruce and larch, Plains oak, birch and bush, Savanna acacia, Jungle tree, AD-181; the banks of the Plains and the Forest add a willow and a birch rule each, DEC-714)");
+            Assert.AreEqual(82, trees, "tree rules of the shipped biomes (the Cherry Grove grows cherries, in its foot belt and on its banks too, DEC-722; the cloud forest grows cloud trees, jungle-leaved bushes and fallen jungle logs, and cloud trees in its foot belt, DEC-725; the Birch Forest copies the Forest's 14, the Autumn Forest the 14 plus a larch and two belt rules with autumn leaves, AD-184, DEC-724; the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces, pines and krummholz; the foot belt adds 13 tree rules: Mountain spruce and larch, Taiga spruce and larch, Forest oak, birch, spruce and larch, Plains oak, birch and bush, Savanna acacia, Jungle tree, AD-181; the banks of the Plains and the Forest add a willow and a birch rule each, DEC-714)");
             Assert.Greater(others, 20);
         }
 
@@ -306,6 +306,33 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(taiga, "Taiga");
             List<string> species = taiga.FloraRules.Where(r => r.SpeciesTree).Select(r => r.SpeciesTree.name).Distinct().ToList();
             CollectionAssert.AreEquivalent(new[]{ "Spruce", "FallenLogSpruce", "BoulderMossy", "Boulder" }, species);
+        }
+
+        [Test]
+        public void ShippedWorldGenSettings_CherryGroveGrowsCherriesOnPetalPatches(){
+            // DEC-722: the Cherry Grove's trees are cherries only (no oak, birch or bush of the Plains), on open ground, in
+            // its foot belt and on its banks; the Cherry set grows nowhere else. Its floor has pink petals in patches (a
+            // density noise with a minimum), and no other biome has petals.
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(settings, ShippedSettingsPath);
+            Biome grove = settings.Biomes.Biomes.Find(b => b && b.name == "CherryGrove");
+            Assert.IsNotNull(grove, "CherryGrove");
+            FloraRule[] trees = grove.FloraRules.Where(r => r.StopsAtTreeLine).ToArray();
+            Assert.AreEqual(3, trees.Length, "cherries on open ground, in the foot belt and on the banks");
+            foreach (FloraRule r in trees)
+                Assert.AreEqual("Cherry.set", r.TemplateSet ? r.TemplateSet.name : "", "the Cherry Grove's trees are cherries");
+            Assert.AreEqual(1, trees.Count(r => r.OnlyInFootBelt), "one belt cherry");
+            Assert.AreEqual(1, trees.Count(r => r.RequiresBankGround), "one bank cherry");
+
+            FloraRule petals = grove.FloraRules.SingleOrDefault(r => r.SpeciesVoxel && r.SpeciesVoxel.name == "PinkPetals");
+            Assert.IsNotNull(petals, "the Cherry Grove has a petal rule");
+            Assert.Greater(petals.DensityInfluence, 0f, "petals follow a density noise");
+            Assert.GreaterOrEqual(petals.DensityMin, 1f, "petals lie in patches, not everywhere (their share: BiomeChildrenTests)");
+            foreach (Biome biome in settings.Biomes.Biomes.Where(b => b && b != grove))
+            foreach (FloraRule r in biome.FloraRules){
+                Assert.IsFalse(r.TemplateSet && r.TemplateSet.name == "Cherry.set", $"{biome.name} grows no cherries");
+                Assert.IsFalse(r.SpeciesVoxel && r.SpeciesVoxel.name == "PinkPetals", $"{biome.name} has no petals");
+            }
         }
 
         [Test]

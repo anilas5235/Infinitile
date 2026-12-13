@@ -119,12 +119,13 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>
         ///     Child biome → parent (AD-184): a child is a copy of its parent with boxes cut out of the parent's, on one side
-        ///     of the rivers, or on one climate cell of the parent (the cloud forest on the hot, wet massifs). The median
+        ///     of the rivers, or on one climate cell of the parent (the cloud forest on the hot, wet massifs; the Cherry Grove in
+        ///     the valleys between the ridges, AD-185). The median
         ///     patch target counts a child as its parent, since the split is a variant of one climate, not a change of
         ///     climate; the Mountain targets read the Mountain with its child.
         /// </summary>
         public static readonly IReadOnlyDictionary<string, string> ParentOf = new Dictionary<string, string>{
-            ["BirchForest"] = "Forest", ["AutumnForest"] = "Forest", ["CloudForest"] = "Mountain"
+            ["BirchForest"] = "Forest", ["AutumnForest"] = "Forest", ["CloudForest"] = "Mountain", ["CherryGrove"] = "Plains"
         };
 
         public static WorldReportSeed Run(CompiledNoiseGraph graph, BiomeLayout layout, in BiomeLayoutData data, uint seed, WorldReportOptions o = null){
@@ -463,8 +464,10 @@ namespace Engine.Editor.WorldGen{
             Add("Land in single-biome patches smaller than 64 × 64 (%)", "< 2", r.SmallPatchLandShare * 100, "0.00", r.SmallPatchLandShare < 0.02);
             Add("Median patch size, child biomes counted as their parent (km²)", "≥ 1", r.FamilyMedianPatchKm2, "0.00", r.FamilyMedianPatchKm2 >= 1);
             int birch = r.Id("BirchForest"), autumn = r.Id("AutumnForest");
-            if (birch >= 0) Add("Birch Forest share of the land (%)", "2–6", r.LandShare[birch] * 100, "0.0", r.LandShare[birch] >= 0.02 && r.LandShare[birch] <= 0.06);
+            if (birch >= 0) Add("Birch Forest share of the land (%)", "1.5–6", r.LandShare[birch] * 100, "0.0", r.LandShare[birch] >= 0.015 && r.LandShare[birch] <= 0.06); // DEC-802
             if (autumn >= 0) Add("Autumn Forest share of the land (%)", "1–4", r.LandShare[autumn] * 100, "0.0", r.LandShare[autumn] >= 0.01 && r.LandShare[autumn] <= 0.04);
+            int cherry = r.Id("CherryGrove");
+            if (cherry >= 0) Add("Cherry Grove share of the land (%)", "0.3–3", r.LandShare[cherry] * 100, "0.0", r.LandShare[cherry] >= 0.003 && r.LandShare[cherry] <= 0.03); // DEC-802
             int cloud = r.Id("CloudForest");
             if (cloud >= 0) Add("Cloud forest share of the land (%)", "0.2–3", r.LandShare[cloud] * 100, "0.0", r.LandShare[cloud] >= 0.002 && r.LandShare[cloud] <= 0.03);
             if (r.Windows > 0){

@@ -34,9 +34,13 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Children with a flora of their own instead of the parent's (DEC-500, DEC-725: the cloud forest grows cloud trees,
-        ///     not the Mountain's conifers); their tree rules still end where the parent's do.
+        ///     not the Mountain's conifers; DEC-722: the Cherry Grove grows cherries instead of the Plains trees); their tree
+        ///     rules still end where the parent's do.
         /// </summary>
-        private static readonly HashSet<string> OwnFlora = new(){ "CloudForest" };
+        private static readonly HashSet<string> OwnFlora = new(){ "CloudForest", "CherryGrove" };
+
+        /// <summary>Children with trees of their own that keep every other rule of the parent: its plants, stones and bank flora.</summary>
+        private static readonly HashSet<string> OwnTreesOnly = new(){ "CherryGrove" };
 
         [TestCaseSource(nameof(Parents))]
         public void SurfaceRules_NameTheChildrenWhereverTheyNameTheParent(string parent){
@@ -134,6 +138,13 @@ namespace Engine.Tests.EditMode{
                 Biome c = settings.Biomes.Biomes.Single(b => b && b.name == name);
                 if (OwnFlora.Contains(name)){
                     AssertTreesEndLikeTheParents(p, c);
+                    if (OwnTreesOnly.Contains(name)){
+                        List<string> kept = c.FloraRules.Select(Structure).ToList();
+                        for (int i = 0; i < p.FloraRules.Count; i++)
+                            if (!p.FloraRules[i].StopsAtTreeLine)
+                                Assert.Contains(own[i], kept, $"{parent} rule {i} (no tree) has a copy in {name}");
+                    }
+
                     continue;
                 }
 
@@ -148,17 +159,20 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     A child with a flora of its own: its tree rules (those that stop at the tree line) need soil and thin out and end
-        ///     at the same line as the parent's tree rules (fade and ceiling, DEC-716, DEC-777).
+        ///     at the same line as the parent's tree rules (fade and ceiling, DEC-716, DEC-777; a parent whose trees do not thin
+        ///     out, as the Plains', gives no fade and no ceiling).
         /// </summary>
         private static void AssertTreesEndLikeTheParents(Biome parent, Biome child){
-            FloraRule[] own = parent.FloraRules.Where(r => r.StopsAtTreeLine && r.TreeLineFade > 0).ToArray();
+            FloraRule[] own = parent.FloraRules.Where(r => r.StopsAtTreeLine).ToArray();
             FloraRule[] trees = child.FloraRules.Where(r => r.StopsAtTreeLine).ToArray();
-            Assert.IsNotEmpty(own, $"{parent.name} has thinning tree rules");
+            Assert.IsNotEmpty(own, $"{parent.name} has tree rules");
             Assert.IsNotEmpty(trees, $"{child.name} has tree rules");
+            FloraRule reference = own.FirstOrDefault(r => r.TreeLineFade > 0);
+            int fade = reference?.TreeLineFade ?? 0, ceiling = reference?.TreeLineCeiling ?? 0;
             foreach (FloraRule r in trees){
                 Assert.IsTrue(r.RequiresSoil, $"{child.name}: a tree rule needs soil");
-                Assert.AreEqual(own[0].TreeLineFade, r.TreeLineFade, $"{child.name}: a tree rule thins out like {parent.name}'s");
-                Assert.AreEqual(own[0].TreeLineCeiling, r.TreeLineCeiling, $"{child.name}: a tree rule ends at {parent.name}'s line");
+                Assert.AreEqual(fade, r.TreeLineFade, $"{child.name}: a tree rule thins out like {parent.name}'s");
+                Assert.AreEqual(ceiling, r.TreeLineCeiling, $"{child.name}: a tree rule ends at {parent.name}'s line");
             }
 
             TestContext.WriteLine($"{child.name}: {child.FloraRules.Count} rules of its own, {trees.Length} tree rules");
@@ -174,6 +188,63 @@ namespace Engine.Tests.EditMode{
 
         private static List<string> PairsOf(BiomeSet set, Biome b){
             return set.ImplausibleNeighbours.Where(x => x.First == b || x.Second == b).Select(x => (x.First == b ? x.Second : x.First).name).ToList();
+        }
+
+        /// <summary>
+        ///     DEC-799: the Cherry Grove's petals lie in patches on about a quarter of its ground. The share of columns that
+        ///     roll petals, over a 64 × 64 grid of columns 40 blocks apart (the density noises do not depend on the biome),
+        ///     with the per-column scaling of the rule intervals when they sum past 1 (<see cref="FloraPlacement" />).
+        /// </summary>
+        [Test]
+        public void CherryGrove_PetalsCoverAboutAQuarter(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            Biome grove = shipped.Biomes.Biomes.Find(b => b && b.name == "CherryGrove");
+            Assert.IsNotNull(grove, "CherryGrove");
+            int petal = grove.FloraRules.FindIndex(r => r.SpeciesVoxel && r.SpeciesVoxel.name == "PinkPetals");
+            Assert.GreaterOrEqual(petal, 0, "the Cherry Grove has a petal rule");
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            try{
+                float4[] factors = new float4[64 * 64];
+                for (int i = 0; i < 64; i++)
+                for (int j = 0; j < 64; j++){
+                    float4 f = 1f;
+                    for (int n = 0; n < 4; n++) f[n] = FloraPlacement.DensityFactor(-1280 + 40 * i, -1280 + 40 * j, n, cfg);
+                    factors[i * 64 + j] = f;
+                }
+
+                FloraRule rule = grove.FloraRules[petal];
+                float share = RuleShare(grove, petal, factors, rule.Probability, rule.DensityMin);
+                TestContext.WriteLine($"petal share {100 * share:0.0} %");
+                Assert.That(share, Is.InRange(0.2f, 0.3f), "petals on about a quarter of the grove's ground");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     The mean share of columns that roll rule <paramref name="rule" /> of <paramref name="biome" /> with its
+        ///     probability and minimum set to <paramref name="p" /> and <paramref name="min" />, over columns with the
+        ///     density factors <paramref name="factors" />: p' = p · lerp(1, m, k) per rule, scaled to a sum of 1 when the
+        ///     column's rules exceed it, as <see cref="FloraPlacement" /> rolls them.
+        /// </summary>
+        private static float RuleShare(Biome biome, int rule, float4[] factors, float p, float min){
+            double sum = 0;
+            foreach (float4 f in factors){
+                float total = 0, own = 0;
+                for (int r = 0; r < biome.FloraRules.Count; r++){
+                    FloraRule d = biome.FloraRules[r];
+                    float rp = r == rule ? p : d.Probability, rmin = r == rule ? min : d.DensityMin;
+                    float m = f[(int)d.DensityNoise], q = d.DensityInfluence > 0f ? m < rmin ? 0f : rp * math.lerp(1f, m, d.DensityInfluence) : rp;
+                    total += q;
+                    if (r == rule) own = q;
+                }
+
+                sum += own / math.max(1f, total);
+            }
+
+            return (float)(sum / factors.Length);
         }
 
         /// <summary>
@@ -257,6 +328,48 @@ namespace Engine.Tests.EditMode{
                     int[] tops = cl.Select(k => (int)c.Top[k]).OrderBy(h => h).ToArray();
                     sb.AppendLine($"CloudForest tops: p10 {tops[tops.Length / 10]}, p50 {tops[tops.Length / 2]}, p90 {tops[tops.Length * 9 / 10]}; " +
                                   $"under y 192 {100.0 * tops.Count(h => h < 192) / tops.Length:0.0} %, under 200 {100.0 * tops.Count(h => h < 200) / tops.Length:0.0} %, under 208 {100.0 * tops.Count(h => h < 208) / tops.Length:0.0} %");
+                }
+
+                // The Cherry Grove's petal patches: the share of its dry columns that roll petals (off the banks, before the
+                // ground checks), for the shipped rule and a few probabilities and minimums around it.
+                int grove = layout.Biomes.FindIndex(b => b.Name == "CherryGrove");
+                Biome groveAsset = shipped.Biomes.Biomes.Find(b => b && b.name == "CherryGrove");
+                int[] gs = Enumerable.Range(0, c.Count).Where(k => c.Wet[k] == 0 && c.Biome[k] == grove).ToArray();
+                // Grove spots for the tour: dry samples below the tree line ranked by the Cherry Grove samples in the 5 × 5
+                // square around them (32 apart), at least 512 blocks from each other.
+                List<float2> groveSpots = new();
+                foreach (int k in gs.Where(k => c.Top[k] < 190).OrderByDescending(k => {
+                             int n = 0;
+                             for (int di = -2; di <= 2; di++)
+                             for (int dj = -2; dj <= 2; dj++)
+                                 if (Id(k / side + di, k % side + dj) == grove) n++;
+                             return n;
+                         }).ThenBy(k => math.abs(grid[k].x) + math.abs(grid[k].y))){
+                    if (groveSpots.Count >= 8) break;
+                    if (groveSpots.Any(q => math.distance(q, grid[k]) < 512f)) continue;
+                    groveSpots.Add(grid[k]);
+                    int same = 0;
+                    for (int di = -2; di <= 2; di++)
+                    for (int dj = -2; dj <= 2; dj++)
+                        if (Id(k / side + di, k % side + dj) == grove) same++;
+                    sb.AppendLine($"  grove spot {grid[k].x} {grid[k].y} top {c.Top[k]} ({same}/25 around)");
+                }
+
+                if (gs.Length > 0 && groveAsset){
+                    int petal = groveAsset.FloraRules.FindIndex(r => r.SpeciesVoxel && r.SpeciesVoxel.name == "PinkPetals");
+                    float4[] factors = gs.Select(k => {
+                        float4 f = 1f;
+                        for (int n = 0; n < 4; n++) f[n] = FloraPlacement.DensityFactor((int)grid[k].x, (int)grid[k].y, n, cfg);
+                        return f;
+                    }).ToArray();
+
+                    float Share(float p, float min) => RuleShare(groveAsset, petal, factors, p, min);
+
+                    FloraRule shippedPetal = groveAsset.FloraRules[petal];
+                    sb.AppendLine($"CherryGrove petals over {gs.Length} dry samples: shipped p {shippedPetal.Probability} min {shippedPetal.DensityMin} → {100 * Share(shippedPetal.Probability, shippedPetal.DensityMin):0.0} %; " +
+                                  $"nominal sum {groveAsset.FloraRules.Sum(r => r.Probability):0.000}");
+                    foreach (float p in new[]{ 0.2f, 0.25f, 0.3f, 0.35f, 0.45f, 0.55f })
+                        sb.AppendLine($"  p {p:0.00}: " + string.Join(", ", new[]{ 0.6f, 0.8f, 1f, 1.2f, 1.4f }.Select(min => $"min {min:0.0} {100 * Share(p, min):0.0} %")));
                 }
 
                 sb.AppendLine("dry shares: " + string.Join(", ", dry.OrderByDescending(x => x.Value).Select(x => $"{layout.NameOf(x.Key)} {100.0 * x.Value / dryAll:0.0} %")));

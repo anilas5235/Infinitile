@@ -107,16 +107,16 @@ namespace Engine.Tests.EditMode{
                 cold++;
                 Assert.IsTrue(rule.TemplateSwaps != null && rule.TemplateSwaps.Any(s => s.To && s.To.name == "Granite"), $"{biome.name}: erratics are granite");
                 // DEC-719: lone granite erratics, only the big boulder shapes, in the Taiga and in Plains colder than T −0.087, spread evenly.
-                Assert.That(biome.name, Is.EqualTo("Taiga").Or.EqualTo("Plains"));
+                Assert.That(biome.name, Is.EqualTo("Taiga").Or.EqualTo("Plains").Or.EqualTo("CherryGrove"), "the Cherry Grove copies the Plains erratic (AD-184)");
                 Assert.AreEqual(0f, rule.DensityInfluence, $"{biome.name}: erratics follow no density noise");
-                if (biome.name == "Plains") Assert.LessOrEqual(rule.TemperatureRange.y, -0.087f, "Plains erratics only on the cold side");
+                if (biome.name is "Plains" or "CherryGrove") Assert.LessOrEqual(rule.TemperatureRange.y, -0.087f, "Plains erratics only on the cold side");
             }
 
-            CollectionAssert.AreEquivalent(new[]{ "Mountain", "CloudForest", "Taiga", "Forest", "BirchForest", "AutumnForest", "Plains", "Savanna", "Jungle" }, belt.Keys, "the biomes with a foot belt (DEC-717; the Forest's children copy it, AD-184)");
+            CollectionAssert.AreEquivalent(new[]{ "Mountain", "CloudForest", "Taiga", "Forest", "BirchForest", "AutumnForest", "Plains", "CherryGrove", "Savanna", "Jungle" }, belt.Keys, "the biomes with a foot belt (DEC-717; the children copy it, AD-184)");
             Assert.AreEqual(8, fade, "Mountain spruce, pine and the belt's spruce and larch thin out; so do the cloud forest's trees, bushes, fallen logs and belt trees");
             Assert.AreEqual(1, band, "one krummholz rule");
             Assert.AreEqual(9, ceiling, "the thinning rules of the Mountain and the cloud forest and the krummholz");
-            Assert.AreEqual(2, cold, "one erratic rule each in the Taiga and the Plains");
+            Assert.AreEqual(3, cold, "one erratic rule each in the Taiga, the Plains and its Cherry Grove");
         }
 
         /// <summary>The foot field's spread over a land square of the shipped world: the share of lattice points per rise, for tuning AD-181.</summary>

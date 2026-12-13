@@ -216,7 +216,7 @@ namespace Engine.Tests.EditMode{
             return best;
         }
 
-        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain", "CloudForest", "Plains", "Forest", "BirchForest", "AutumnForest", "Taiga", "Swamp", "Jungle", "Ocean" };
+        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain", "CloudForest", "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest", "Taiga", "Swamp", "Jungle", "Ocean" };
 
         /// <summary>
         ///     DEC-312, AD-86: every voxel P6b changes held a host of its rule (an explicit host or the rock class) and no
