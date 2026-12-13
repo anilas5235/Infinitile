@@ -86,6 +86,11 @@ namespace Engine.Editor.WorldGen{
             int tSlot = rules.TemperatureSlot, snowSlot = Slot(climate.SnowWobble), treeSlot = Slot(climate.TreeLineWobble), iceSlot = Slot(climate.IceWobble), riverIceSlot = Slot(climate.RiverIceWobble);
             int surfaceY = DensityLayout.WetnessY(waterLevel);
             int mountain = Array.IndexOf(r.Names, "Mountain");
+            // The Mountain family: the Mountain and its child biomes (AD-184), so the median takes the warm cloud forest too
+            bool[] mountainFamily = new bool[r.Names.Length];
+            for (int b = 0; b < r.Names.Length; b++)
+                mountainFamily[b] = b == mountain || (mountain >= 0 && r.Names[b] != null &&
+                                                      BiomeWorldReport.ParentOf.TryGetValue(r.Names[b], out string parent) && parent == "Mountain");
 
             bool[] snow = new bool[n], dry = new bool[n], never = new bool[n], above = new bool[n];
             int[] snowLine = new int[n], treeLine = new int[n];
@@ -134,7 +139,7 @@ namespace Engine.Editor.WorldGen{
                 r.Dry[b]++;
                 if (snow[i]) snowy[b]++;
                 if (above[i] && never[i]) would[b]++;
-                if (b == mountain){
+                if (mountainFamily[b]){
                     mountainT.Add(t);
                     if (top >= 200) high.Add((t, snow[i]));
                 }
@@ -211,7 +216,7 @@ namespace Engine.Editor.WorldGen{
                 int best = -1, alpine = -1, peak = -1;
                 float bestScore = float.MaxValue;
                 for (int i = 0; i < n; i++){
-                    if (c.Biome[i] != mountain || !dry[i]) continue;
+                    if (c.Biome[i] >= mountainFamily.Length || !mountainFamily[c.Biome[i]] || !dry[i]) continue;
                     float t = Value(tSlot, i);
                     float score = math.abs(t - r.MedianMountainT) * 100f + math.abs(c.Top[i] - snowLine[i]);
                     if (math.abs(c.Top[i] - snowLine[i]) <= 2 && score < bestScore){

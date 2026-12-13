@@ -333,11 +333,72 @@ float4 _VoxelFogCurve;
 
 #include "VoxelSky.hlsl"
 
-// The sky colour in the view direction, as VoxelSky.shader draws it (gradient, glow, stars, sun and moon), so fully
-// fogged terrain disappears into the sky behind it. The clouds see the fog through VoxelClouds.shader.
+// The biomes' own air fog (AD-186), set by VoxelPostProcessHandler from the biomes around the camera: rgb = its colour
+// (linear, before the light), a = its density per block (0 = off; also while the camera is in a liquid).
+float4 _VoxelBiomeFog;
+// x = the most it hides (0-1), y = the sky's sine up to which it veils the sky (0 = not at all), z = 1 when it fades
+// into the sky colour behind the terrain instead of its own colour (then the sky stays clear), w = the veil's strength
+// (0-1): the drawn density against the densest biome fog, so the sky mists over as the fog grows.
+float4 _VoxelBiomeFogParams;
+
+// The biome fog's colour in the light of an open-sky voxel (as the liquid fog's), so it darkens at night.
+float3 biome_fog_color()
+{
+    return _VoxelBiomeFog.rgb * max(_VoxelSkyBrightness * _VoxelSkyTint.rgb, _VoxelAmbient);
+}
+
+// How much of the sky in a direction the biome fog veils (0-1): its most at and under the horizon, fading out up to
+// the sine _VoxelBiomeFogParams.y, times its strength _VoxelBiomeFogParams.w. 0 when the fog is off, fades into the sky
+// or leaves the sky alone.
+float biome_fog_sky_veil(const float3 dir)
+{
+    const bool veil = _VoxelBiomeFog.a > 0.0f && _VoxelBiomeFogParams.z < 0.5f && _VoxelBiomeFogParams.y > 0.0f;
+    return veil
+        ? _VoxelBiomeFogParams.x * _VoxelBiomeFogParams.w * (1.0f - saturate(dir.y / max(_VoxelBiomeFogParams.y, 1e-3f)))
+        : 0.0f;
+}
+
+// The sky colour in a direction behind the biome fog, as VoxelSky.shader draws it.
+float3 veiled_sky_color(const float3 dir)
+{
+    float3 sky = sky_color(dir);
+    const float veil = biome_fog_sky_veil(dir);
+    UNITY_BRANCH
+    if (veil > 0.0f) sky = lerp(sky, biome_fog_color(), veil);
+    return sky;
+}
+
+// Amount of biome fog over dist blocks from the camera, 0 to _VoxelBiomeFogParams.x.
+float biome_fog_amount(const float dist)
+{
+    return _VoxelBiomeFogParams.x * (1.0f - exp(-_VoxelBiomeFog.a * dist));
+}
+
+// Sky light levels between which the biome fog fades in, at a surface as at the camera
+// (VoxelPostProcessHandler.AirFogSkyLightMin / AirFogSkyLightFull): none at the lower or below (underground: caves,
+// halls, deep overhangs), all from the upper up.
+#define BIOME_FOG_SKY_MIN 2.0f
+#define BIOME_FOG_SKY_FULL 8.0f
+
+// How much of the biome fog lies on a surface with sky light level sky (0-15, its corners over the face), 0 to 1: the
+// mist hangs in the open air, so it neither veils nor lights up the walls of a cave seen from outside.
+float biome_fog_exposure(const float sky)
+{
+    return saturate((sky - BIOME_FOG_SKY_MIN) / (BIOME_FOG_SKY_FULL - BIOME_FOG_SKY_MIN));
+}
+
+// The sky light level at a face, 0-15, interpolated over its corners like the light.
+float face_sky_light(const uint4 packed, const float2 face_uv)
+{
+    return interpolate_corners(get_sky_light(packed), face_uv);
+}
+
+// The sky colour in the view direction, as VoxelSky.shader draws it (gradient, glow, stars, sun and moon, the biome
+// fog's veil), so fully fogged terrain disappears into the sky behind it. The clouds see the fog through
+// VoxelClouds.shader.
 float3 horizon_fog_color(const float3 viewDirWS)
 {
-    return sky_color(viewDirWS);
+    return veiled_sky_color(viewDirWS);
 }
 
 // Amount of horizon fog at a world position, 0 to 1. Only the horizontal distance counts, measured as a square like
@@ -350,14 +411,29 @@ float horizon_fog_amount(const float3 positionWS)
     return (exp(_VoxelFogCurve.x * t) - 1.0f) * _VoxelFogCurve.y * _VoxelFogParams.z;
 }
 
-// Blends color into the horizon fog. The sky colour is only worked out where there is fog.
-float3 apply_horizon_fog(const float3 color, const float3 positionWS)
+// Blends color into the biome fog (AD-186), as far as the surface's sky light sky (0-15) lets it
+// (biome_fog_exposure), then into the horizon fog. The sky colour is only worked out where there is fog.
+float3 apply_horizon_fog(const float3 color, const float3 positionWS, const float sky)
 {
-    const float fog = horizon_fog_amount(positionWS);
+    const float3 to = positionWS - _WorldSpaceCameraPos;
     float3 result = color;
     UNITY_BRANCH
-    if (fog > 0.0f) result = lerp(color, horizon_fog_color(normalize(positionWS - _WorldSpaceCameraPos)), fog);
+    if (_VoxelBiomeFog.a > 0.0f)
+    {
+        const float3 mist = _VoxelBiomeFogParams.z > 0.5f ? veiled_sky_color(normalize(to)) : biome_fog_color();
+        result = lerp(result, mist, biome_fog_amount(length(to)) * biome_fog_exposure(sky));
+    }
+
+    const float fog = horizon_fog_amount(positionWS);
+    UNITY_BRANCH
+    if (fog > 0.0f) result = lerp(result, horizon_fog_color(normalize(to)), fog);
     return result;
+}
+
+// apply_horizon_fog for a surface in the open air (full sky light).
+float3 apply_horizon_fog(const float3 color, const float3 positionWS)
+{
+    return apply_horizon_fog(color, positionWS, 15.0f);
 }
 
 // The camera inside a liquid (VoxelPostProcessHandler.SetLiquidGlobals; all 0 = off, the value of an unset global).

@@ -184,7 +184,8 @@ Shader "Engine/VoxelClouds"
                     depth = hit.z / hit.w * 0.5f + 0.5f;
                     #endif
                 }
-                return half4(_VoxelCloudColor.rgb * shade, alpha);
+                // the biome fog veils the clouds as it veils the sky behind them (AD-186)
+                return half4(lerp(_VoxelCloudColor.rgb * shade, biome_fog_color(), biome_fog_sky_veil(dir)), alpha);
             }
             ENDHLSL
         }

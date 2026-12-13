@@ -52,6 +52,7 @@ namespace Engine.Scripts.World{
         private string[] _biomeNames = Array.Empty<string>(); // of the config the chunk jobs use
         private BiomeTintPalette _biomeTintPalette = BiomeTintPalette.FromBiomes(null, 0); // same order, tint map
         private Color[] _biomeWaterFogColors = Array.Empty<Color>(); // same order, for the underwater fog
+        private Vector4[] _biomeAirFogs = Array.Empty<Vector4>(); // same order: the air fog, linear colour and density
 
         private VoxelEngineScheduler _scheduler;
 
@@ -206,17 +207,22 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     Biome names and colours in config order, for <see cref="BiomeName" />,
-        ///     <see cref="BiomeTintPalette" /> and <see cref="BiomeWaterFogColor" />. A missing biome gets the
+        ///     <see cref="BiomeTintPalette" />, <see cref="BiomeWaterFogColor" /> and <see cref="BiomeAirFog" />. A missing biome gets the
         ///     default colours.
         /// </summary>
         private void RememberBiomeNames(WorldGenSettings worldGen){
             List<Biome> biomes = worldGen.ActiveBiomes();
             _biomeNames = new string[biomes.Count];
             _biomeWaterFogColors = new Color[biomes.Count];
+            _biomeAirFogs = new Vector4[biomes.Count];
+            MaxBiomeAirFogDensity = 0f;
             for (int i = 0; i < biomes.Count; i++){
                 Biome biome = biomes[i];
                 _biomeNames[i] = biome ? biome.name : null;
                 _biomeWaterFogColors[i] = biome ? biome.WaterFogColor : Biome.DefaultWaterFogColor;
+                Color fog = (biome ? biome.FogColor : Biome.DefaultFogColor).linear;
+                _biomeAirFogs[i] = new Vector4(fog.r, fog.g, fog.b, biome ? Mathf.Max(biome.FogDensity, 0f) : 0f);
+                MaxBiomeAirFogDensity = Mathf.Max(MaxBiomeAirFogDensity, _biomeAirFogs[i].w);
             }
 
             BiomeColorsVersion++;
@@ -237,6 +243,17 @@ namespace Engine.Scripts.World{
         internal Color BiomeWaterFogColor(int index){
             return index >= 0 && index < _biomeWaterFogColors.Length ? _biomeWaterFogColors[index] : Biome.DefaultWaterFogColor;
         }
+
+        /// <summary>
+        ///     Air fog of biome <paramref name="index" /> (AD-186): xyz = its colour (linear), w = its density per block;
+        ///     none when out of range.
+        /// </summary>
+        internal Vector4 BiomeAirFog(int index){
+            return index >= 0 && index < _biomeAirFogs.Length ? _biomeAirFogs[index] : Vector4.zero;
+        }
+
+        /// <summary>The densest air fog of the active biomes, per block; 0 when none has one.</summary>
+        internal float MaxBiomeAirFogDensity{ get; private set; }
 
         /// <summary>
         ///     Hard biome of the loaded column (<paramref name="x" />, <paramref name="z" />) as the chunk job kept it;

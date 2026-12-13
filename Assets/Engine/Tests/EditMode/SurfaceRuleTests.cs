@@ -257,7 +257,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The block the shipped bank rule writes in a biome at a rise, or 0 (DEC-711, DEC-775).</summary>
         private ushort BankBlock(string biome, int rise){
             return biome switch{
-                "Jungle" or "Swamp" => (ushort)_ids.ByName("std:Mud"),
+                "Jungle" or "Swamp" or "CloudForest" => (ushort)_ids.ByName("std:Mud"),
                 "Taiga" or "Mountain" when rise >= 2 => (ushort)_ids.ByName("std:Gravel"),
                 "Plains" or "Forest" or "BirchForest" or "AutumnForest" or "Savanna" when rise >= 2 => (ushort)_ids.ByName("std:DirtCoarse"),
                 _ => 0
@@ -270,12 +270,12 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private bool OnBank(DensityProbeResult r, int x, int z, int h){
             string name = _names[r.Surface[x * Size + z]];
-            return h - WetY >= 0 && h - WetY <= 1 && WetWithin(r, x, z, name is "Jungle" or "Swamp" ? 6 : 16);
+            return h - WetY >= 0 && h - WetY <= 1 && WetWithin(r, x, z, name is "Jungle" or "Swamp" or "CloudForest" ? 6 : 16);
         }
 
         /// <summary>A glacier top (DEC-215, DEC-228): std:Ice on a dry Mountain floor.</summary>
         private bool IsGlacier(DensityProbeResult r, int x, int z, int h){
-            return h >= 0 && h + 1 >= _waterLevel && VoxelAt(r, x, h, z) == _config.WorldGen.IceVoxel && _names[r.Surface[x * Size + z]] == "Mountain";
+            return h >= 0 && h + 1 >= _waterLevel && VoxelAt(r, x, h, z) == _config.WorldGen.IceVoxel && _names[r.Surface[x * Size + z]] is "Mountain" or "CloudForest";
         }
 
         /// <summary>
@@ -997,8 +997,8 @@ namespace Engine.Tests.EditMode{
                     bool steep = r.Rise[c] >= 4, alpine = h >= r.TreeLine[c];
                     ushort top = VoxelAt(r, x, h, z);
                     // DEC-257: the Mountain's alpine grass ends at y 200 plus the tree-line wobble (±8); inside the wobble
-                    // band either block is right.
-                    bool mountain = _names[id] == "Mountain";
+                    // band either block is right. So does the cloud forest's (AD-184).
+                    bool mountain = _names[id] is "Mountain" or "CloudForest";
                     bool aboveAlpineGrass = mountain && (h >= MountainGrassTop + TreeLineWobble ||
                                                          h >= MountainGrassTop - TreeLineWobble && top != def.meadowBlock);
                     string where = $"chunk {r.Origin} column ({x}, {z}) y {h} {_names[id]} (water {depth}, rise {r.Rise[c]}, tree line {r.TreeLine[c]}, snow line {r.SnowLine[c]})";

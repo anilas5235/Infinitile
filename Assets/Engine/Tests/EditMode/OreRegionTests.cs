@@ -215,13 +215,13 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Each gem has its own home: emerald the Mountain, ruby Jungle and Savanna, sapphire Taiga (the cold biome), so no two
+        ///     Each gem has its own home: emerald the Mountain (and its child, the cloud forest), ruby Jungle and Savanna, sapphire Taiga (the cold biome), so no two
         ///     gems share a biome; the config builder resolves the same masks.
         /// </summary>
         [Test]
         public void Shipped_GemsHaveTheirOwnHomes(){
             Dictionary<string, string[]> homes = new(){
-                ["StoneEmeraldOre"] = new[]{ "Mountain" },
+                ["StoneEmeraldOre"] = new[]{ "Mountain", "CloudForest" },
                 ["StoneRubyOre"] = new[]{ "Jungle", "Savanna" },
                 ["StoneSapphireOre"] = new[]{ "Taiga" }
             };

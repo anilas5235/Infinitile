@@ -817,6 +817,7 @@ MonoBehaviour:
       AirExposureDiscard: 0
       Biomes:
       - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+      - {fileID: 11400000, guid: 09563129a57c41469ac678963536aeee, type: 2}
       Region: Emerald
     - Ore: {fileID: 11400000, guid: 5d04e55e9e4942a29c023dff42da2931, type: 2}
       Host: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
@@ -1043,6 +1044,7 @@ MonoBehaviour:
       Biomes:
       - {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
       - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+      - {fileID: 11400000, guid: 09563129a57c41469ac678963536aeee, type: 2}
       Provinces: 1
       FaultReach: 32
     ThirdVeinPositive: 0
@@ -1098,6 +1100,7 @@ MonoBehaviour:
     FoldWavelength: 320
     FoldBiomes:
     - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+    - {fileID: 11400000, guid: 09563129a57c41469ac678963536aeee, type: 2}
     NoSkinBiomes:
     - {fileID: 11400000, guid: c00e6755db5f4ec28afff2acc4726395, type: 2}
     - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
@@ -1370,6 +1373,7 @@ MonoBehaviour:
       Provinces: 8
       Biomes:
       - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+      - {fileID: 11400000, guid: 09563129a57c41469ac678963536aeee, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
       Conditions:
@@ -1397,6 +1401,7 @@ MonoBehaviour:
       Provinces: 0
       Biomes:
       - {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+      - {fileID: 11400000, guid: 09563129a57c41469ac678963536aeee, type: 2}
       BiomeMinWeight: 0.5
       BiomeEdge: 0.15
       Conditions: []
@@ -1949,6 +1954,9 @@ MonoBehaviour:
         Floor: {fileID: 11400000, guid: 4c5d16a533e33ceca25a4271e39d70aa, type: 2}
         Dry: 0
       - Biome: {fileID: 11400000, guid: 9b90f8f4bb36b954da12fca61983155d, type: 2}
+        Floor: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
+        Dry: 0
+      - Biome: {fileID: 11400000, guid: 09563129a57c41469ac678963536aeee, type: 2}
         Floor: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
         Dry: 0
       - Biome: {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}

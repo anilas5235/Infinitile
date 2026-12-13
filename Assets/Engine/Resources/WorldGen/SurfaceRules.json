@@ -39,7 +39,7 @@
   "globalBefore": [
     {
       "name": "glacier",
-      "if": { "all": [{ "stone_depth_above": 2 }, "dry", "sky_open", { "biome": "Mountain" }, { "temperature": { "below": -0.75, "wobble": "snow_wobble" } }, { "not": { "steep": 2 } }] },
+      "if": { "all": [{ "stone_depth_above": 2 }, "dry", "sky_open", { "biome": ["Mountain", "CloudForest"] }, { "temperature": { "below": -0.75, "wobble": "snow_wobble" } }, { "not": { "steep": 2 } }] },
       "then": { "block": "@glacier" }
     },
     {
@@ -52,7 +52,7 @@
             "if": "steep",
             "then": {
               "sequence": [
-                { "name": "snow_cliff_dark", "if": { "all": [{ "biome": "Mountain" }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
+                { "name": "snow_cliff_dark", "if": { "all": [{ "biome": ["Mountain", "CloudForest"] }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
                 { "name": "snow_cliff_rock", "then": { "block": "@rock" } }
               ]
             }
@@ -62,7 +62,7 @@
             "if": { "steep": 2 },
             "then": {
               "sequence": [
-                { "name": "snow_ledge_dark", "if": { "all": [{ "biome": "Mountain" }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock", "cover": "@snow_layer", "cover_max": 2 } },
+                { "name": "snow_ledge_dark", "if": { "all": [{ "biome": ["Mountain", "CloudForest"] }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock", "cover": "@snow_layer", "cover_max": 2 } },
                 { "name": "snow_ledge_rock", "then": { "block": "@rock", "cover": "@snow_layer", "cover_max": 2 } }
               ]
             }
@@ -94,7 +94,7 @@
       "if": { "all": [{ "stone_depth_above": 4 }, { "not": "floor" }, "dry", { "steep": 2 }, { "temperature": "snow" }, { "not": "never_snows" }] },
       "then": {
         "sequence": [
-          { "name": "snow_rock_under_dark", "if": { "all": [{ "biome": "Mountain" }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
+          { "name": "snow_rock_under_dark", "if": { "all": [{ "biome": ["Mountain", "CloudForest"] }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
           { "name": "snow_rock_under_rock", "then": { "block": "@rock" } }
         ]
       }
@@ -182,8 +182,8 @@
             "if": { "all": [{ "stone_depth_above": 2 }, "dry", "near_water", { "top_above_water": [0, 2] }] },
             "then": {
               "sequence": [
-                { "name": "bank_mud", "if": { "all": [{ "biome": ["Jungle", "Swamp"] }, { "near_water": 6 }] }, "then": { "block": "@mud" } },
-                { "name": "bank_lip_gravel", "if": { "all": [{ "biome": ["Taiga", "Mountain"] }, { "steep": 2 }] }, "then": { "block": "@gravel" } },
+                { "name": "bank_mud", "if": { "all": [{ "biome": ["Jungle", "Swamp", "CloudForest"] }, { "near_water": 6 }] }, "then": { "block": "@mud" } },
+                { "name": "bank_lip_gravel", "if": { "all": [{ "biome": ["Taiga", "Mountain", "CloudForest"] }, { "steep": 2 }] }, "then": { "block": "@gravel" } },
                 { "name": "bank_lip", "if": { "all": [{ "biome": ["Plains", "Forest", "BirchForest", "AutumnForest", "Savanna"] }, { "steep": 2 }] }, "then": { "block": "@coarse_dirt" } }
               ]
             }
@@ -193,7 +193,7 @@
             "if": { "all": [{ "stone_depth_above": 4 }, { "not": "floor" }, "dry", "steep"] },
             "then": {
               "sequence": [
-                { "name": "steep_dark", "if": { "all": [{ "biome": "Mountain" }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
+                { "name": "steep_dark", "if": { "all": [{ "biome": ["Mountain", "CloudForest"] }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
                 { "name": "steep_rock", "then": { "block": "@rock" } }
               ]
             }
@@ -205,7 +205,7 @@
           },
           {
             "name": "mountain_slope",
-            "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "biome": "Mountain" }, { "steep": 3 }] },
+            "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "biome": ["Mountain", "CloudForest"] }, { "steep": 3 }] },
             "then": {
               "sequence": [
                 { "name": "mountain_slope_dark", "if": { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }, "then": { "block": "@dark_rock" } },
@@ -218,7 +218,7 @@
             "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "not": "below_tree_line" }] },
             "then": {
               "sequence": [
-                { "name": "alpine_dark", "if": { "all": [{ "biome": "Mountain" }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
+                { "name": "alpine_dark", "if": { "all": [{ "biome": ["Mountain", "CloudForest"] }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
                 { "name": "alpine_rock", "then": { "block": "@rock" } }
               ]
             }
@@ -231,6 +231,7 @@
                 { "name": "ground_steep_rock", "if": { "all": ["steep", { "biome": ["Forest", "BirchForest", "AutumnForest", "Jungle", "Plains", "Savanna", "Swamp", "Taiga"] }] }, "then": { "block": "@rock" } },
                 { "name": "ground_moss_jungle", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "max": -0.72 } }] }, "then": { "block": "@moss" } },
                 { "name": "ground_moss", "if": { "all": [{ "biome": "Swamp" }, { "noise_threshold": { "name": "rock_mix", "max": -0.55 } }] }, "then": { "block": "@moss" } },
+                { "name": "ground_moss_cloud", "if": { "all": [{ "biome": "CloudForest" }, { "not": { "y_above": { "y": 200, "wobble": "tree_line_wobble" } } }, { "noise_threshold": { "name": "patch_mix", "max": -0.31 } }] }, "then": { "block": "@moss" } },
                 { "name": "ground_leaves", "if": { "all": [{ "biome": "Jungle" }, { "noise_threshold": { "name": "patch_mix", "min": 0.44 } }] }, "then": { "block": "@leaf_litter" } },
                 { "name": "ground_leaves_autumn", "if": { "all": [{ "biome": "AutumnForest" }, { "noise_threshold": { "name": "patch_mix", "min": 0.49 } }] }, "then": { "block": "@leaf_litter" } },
                 { "name": "ground_coarse", "if": { "all": [{ "biome": "Savanna" }, { "noise_threshold": { "name": "patch_mix", "min": 0.55 } }, { "noise_threshold": { "name": "ground_mix", "min": 0.35 } }] }, "then": { "block": "@coarse_dirt" } },
@@ -246,7 +247,7 @@
           },
           {
             "name": "meadow",
-            "if": { "all": ["floor", "dry", "below_tree_line", { "not": { "all": [{ "biome": "Mountain" }, { "y_above": { "y": 200, "wobble": "tree_line_wobble" } }] } }] },
+            "if": { "all": ["floor", "dry", "below_tree_line", { "not": { "all": [{ "biome": ["Mountain", "CloudForest"] }, { "y_above": { "y": 200, "wobble": "tree_line_wobble" } }] } }] },
             "then": { "block": "@meadow" }
           },
           {

@@ -293,6 +293,7 @@ namespace Engine.Scripts.Render{
             VoxelLightingGlobals.SetFaceShadeStrength(rSettings.faceShadeStrength);
             VoxelCaustics.Apply(rSettings, DrawCaustics);
             VoxelPostProcessHandler.ApplySettings(rSettings);
+            VoxelPostProcessHandler.ApplyAirFogSettings(rSettings);
         }
 
         /// <summary>

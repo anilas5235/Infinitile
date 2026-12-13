@@ -191,10 +191,12 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     Three chunks well inside <paramref name="biome" />: of the 13 × 13 chunks around its column nearest to the origin
         ///     (which lies on a border), the three with the most columns where its blend weight is at least 0.6 (the rules ask 0.5 ± the edge noise).
+        ///     The Mountain is searched from a massif of its own: its patch nearest to the origin is a sliver beside the cloud forest.
         /// </summary>
         private IEnumerable<int2> ChunksOf(string biome){
             byte id = BiomeId(biome);
-            Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, int2.zero, id, out int2 at, out _, out _), biome);
+            int2 from = biome == "Mountain" ? new int2(60, 52) * Size : int2.zero;
+            Assert.IsTrue(BiomeLocator.FindBiome(_graph, _worldGen.Layout, _worldGen.Seed, from, id, out int2 at, out _, out _), biome);
             int2 o = (int2)math.floor((float2)at / Size) * Size;
             List<(int2 origin, int inside)> found = new();
             for (int i = -6; i <= 6; i++)
@@ -214,7 +216,7 @@ namespace Engine.Tests.EditMode{
             return best;
         }
 
-        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain", "Plains", "Forest", "BirchForest", "AutumnForest", "Taiga", "Swamp", "Jungle", "Ocean" };
+        private static readonly string[] StrataBiomes ={ "Badlands", "Desert", "Mountain", "CloudForest", "Plains", "Forest", "BirchForest", "AutumnForest", "Taiga", "Swamp", "Jungle", "Ocean" };
 
         /// <summary>
         ///     DEC-312, AD-86: every voxel P6b changes held a host of its rule (an explicit host or the rock class) and no

@@ -16,7 +16,8 @@ namespace Engine.Scripts.Render.Post{
     ///     the underwater fog of a liquid (no colour grading). A biome-tinted liquid takes the fog colour of the
     ///     biomes around the camera, as its surface takes their water colour. Inside a liquid it also sets the
     ///     globals of the view of its surface from below (Snell's window, the mirror, the window's glow) and lets the
-    ///     eyes get used to the liquid after diving in.
+    ///     eyes get used to the liquid after diving in. Out of liquids it sets the biomes' own air fog (AD-186): the fog of
+    ///     the biomes around the camera, settling over a moment when the camera moves into or out of a foggy biome.
     /// </summary>
     public class VoxelPostProcessHandler : MonoBehaviour{
         /// <summary>
@@ -51,6 +52,50 @@ namespace Engine.Scripts.Render.Post{
         private static readonly int LiquidWindowId = Shader.PropertyToID("_VoxelLiquidWindow");
         private static readonly int LiquidMirrorId = Shader.PropertyToID("_VoxelLiquidMirror");
         private static readonly int LiquidWavesId = Shader.PropertyToID("_VoxelLiquidWaves");
+        private static readonly int BiomeFogId = Shader.PropertyToID("_VoxelBiomeFog");
+        private static readonly int BiomeFogParamsId = Shader.PropertyToID("_VoxelBiomeFogParams");
+
+        private static bool _airFogOn = true;
+        private static float _airFogMax = 0.8f;
+        private static float _airFogSkyVeil = 0.3f;
+        private static bool _airFogIntoSky;
+        private static float _airFogSeconds = 1.5f;
+
+        /// <summary>The air fog of the biomes around the camera (linear colour, density), what <see cref="_airFog" /> moves towards.</summary>
+        private Vector4 _airFogTarget;
+
+        /// <summary>The air fog drawn now.</summary>
+        private Vector4 _airFog;
+
+        private Vector2Int _airFogColumn = new(int.MinValue, int.MinValue);
+        private int _airFogVersion = -1;
+
+        /// <summary>The densest air fog of any biome: the sky veil grows with the drawn density up to it.</summary>
+        private static float _airFogFull;
+
+        /// <summary>How much of the open sky reaches the camera, 0 (a cave) to 1, from the sky light at its voxel.</summary>
+        private float _airFogExposure = 1f;
+
+        /// <summary>Sky light at which the air fog starts (below it, as in a cave, there is none).</summary>
+        internal const int AirFogSkyLightMin = 2;
+
+        /// <summary>Sky light at which the air fog is full: a little shade under the crowns keeps all of it.</summary>
+        internal const int AirFogSkyLightFull = 8;
+
+        /// <summary>Blocks above the ground up to which the air fog is full (DEC-797).</summary>
+        internal const int AirFogHeightFull = 30;
+
+        /// <summary>Blocks above the ground from which there is no air fog: it lies on the land, not in the sky (DEC-797).</summary>
+        internal const int AirFogHeightGone = 60;
+
+        /// <summary>How much of the air fog the camera's height above the ground leaves, 0 to 1.</summary>
+        private float _airFogHeight = 1f;
+
+        // Method groups bound once: a new delegate per column change would allocate.
+        private VoxelWorld _delegateWorld;
+        private ColumnBiome _columnBiome;
+        private Func<int, Vector4> _airFogOf;
+        private Func<int, Color> _waterFogOf;
 
         /// <summary>
         ///     Cosine of the half-angle of Snell's window seen from inside water against its surface's normal: sin θ =
@@ -124,6 +169,15 @@ namespace Engine.Scripts.Render.Post{
             UnderwaterFogFeature.NearHaze = Mathf.Max(settings.underwaterNearHaze, 0f);
         }
 
+        /// <summary>Takes the biome air fog settings (AD-186), every frame (VoxelWorldRenderer).</summary>
+        public static void ApplyAirFogSettings(RendererSettings settings){
+            _airFogOn = settings.biomeFog;
+            _airFogMax = Mathf.Clamp01(settings.biomeFogMax);
+            _airFogSkyVeil = Mathf.Clamp01(settings.biomeFogSkyVeil);
+            _airFogIntoSky = settings.biomeFogIntoSky;
+            _airFogSeconds = Mathf.Max(settings.biomeFogSeconds, 0f);
+        }
+
         private void FixedUpdate(){
             if (!target){
                 Debug.LogWarning("VoxelPostProcessHandler: Target camera is not assigned.");
@@ -147,7 +201,12 @@ namespace Engine.Scripts.Render.Post{
                 UpdatePostProcessing(currentVoxelId);
             }
 
+            BindWorld(VoxelWorld.Instance);
             if (_biomeFog) UpdateBiomeFogColor(camPos.x, camPos.z);
+            UpdateAirFogTarget(camPos.x, camPos.z);
+            if (VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light))
+                _airFogExposure = SkyExposure(Engine.Scripts.Data.VoxelLight.GetSky(light));
+            _airFogHeight = HeightFade(position.y - GroundTop(VoxelWorld.Instance, camPos));
 
             if (UnderwaterFogFeature.Enabled)
                 UnderwaterFogFeature.SurfaceHeight = FindSurface(_voxelRegistry, camPos, voxelId);
@@ -155,6 +214,11 @@ namespace Engine.Scripts.Render.Post{
 
         private void Update(){
             if (!target) return;
+
+            Vector4 aim = _airFogTarget;
+            aim.w *= _airFogExposure * _airFogHeight;
+            _airFog = SettleAirFog(_airFog, aim, Time.deltaTime, _airFogSeconds);
+            SetAirFogGlobals(_airFog, _airFogOn && !UnderwaterFogFeature.Enabled);
 
             // The eyes get used to the liquid while in it and lose it again at the same pace out of it
             float step = _adjustSeconds > 0f ? Time.deltaTime / _adjustSeconds : 1f;
@@ -308,10 +372,128 @@ namespace Engine.Scripts.Render.Post{
             VoxelWorld world = VoxelWorld.Instance;
             Vector2Int column = new(x, z);
             if (column == _fogColumn && world.BiomeColorsVersion == _fogColorsVersion) return;
+            UnderwaterFogFeature.FogColor = AverageBiomeColor(x, z, _columnBiome, _waterFogOf,
+                UnderwaterFogFeature.FogColor, out int count);
+            if (count < FogColorSamples) return; // sampled again until every column around is loaded
             _fogColumn = column;
             _fogColorsVersion = world.BiomeColorsVersion;
-            UnderwaterFogFeature.FogColor = AverageBiomeColor(x, z, world.TryGetColumnBiome,
-                world.BiomeWaterFogColor, UnderwaterFogFeature.FogColor);
+        }
+
+        /// <summary>Binds the biome lookups to <paramref name="world" /> once, so a column change allocates nothing.</summary>
+        private void BindWorld(VoxelWorld world){
+            if (world == _delegateWorld) return;
+            _delegateWorld = world;
+            _columnBiome = world.TryGetColumnBiome;
+            _airFogOf = world.BiomeAirFog;
+            _waterFogOf = world.BiomeWaterFogColor;
+        }
+
+        /// <summary>The biome air fog at the camera's column, again only when the column or the biome colours changed.</summary>
+        private void UpdateAirFogTarget(int x, int z){
+            VoxelWorld world = VoxelWorld.Instance;
+            Vector2Int column = new(x, z);
+            if (column == _airFogColumn && world.BiomeColorsVersion == _airFogVersion) return;
+            _airFogFull = world.MaxBiomeAirFogDensity;
+            _airFogTarget = AverageBiomeFog(x, z, _columnBiome, _airFogOf, _airFogTarget, out int count);
+            if (count < FogColorSamples) return; // sampled again until every column around is loaded
+            _airFogColumn = column;
+            _airFogVersion = world.BiomeColorsVersion;
+        }
+
+        /// <summary>Columns sampled around the camera for the biome fogs (4 × 4).</summary>
+        internal const int FogColorSamples = FogColorBlend / FogColorStep * (FogColorBlend / FogColorStep);
+
+        /// <summary>
+        ///     How much air fog the camera gets from the sky light at its voxel: none at <see cref="AirFogSkyLightMin" />
+        ///     or less (a cave), all from <see cref="AirFogSkyLightFull" /> up, linear between.
+        /// </summary>
+        internal static float SkyExposure(int skyLight){
+            return Mathf.Clamp01((skyLight - AirFogSkyLightMin) / (float)(AirFogSkyLightFull - AirFogSkyLightMin));
+        }
+
+        /// <summary>
+        ///     How much air fog the camera keeps at <paramref name="height" /> blocks above the ground: all up to
+        ///     <see cref="AirFogHeightFull" />, none from <see cref="AirFogHeightGone" />, linear between.
+        /// </summary>
+        internal static float HeightFade(float height){
+            return 1f - Mathf.Clamp01((height - AirFogHeightFull) / (AirFogHeightGone - AirFogHeightFull));
+        }
+
+        /// <summary>
+        ///     The top of the first voxel that is not air at or below <paramref name="camPos" /> (ground, a crown, a
+        ///     liquid's surface), looked for at most <see cref="AirFogHeightGone" /> blocks down; below that (or
+        ///     over chunks that are not loaded) a point so low that <see cref="HeightFade" /> gives 0.
+        /// </summary>
+        private static float GroundTop(VoxelWorld world, Vector3Int camPos){
+            for (int dy = 0; dy <= AirFogHeightGone; dy++)
+                if (world.GetVoxel(new Vector3Int(camPos.x, camPos.y - dy, camPos.z).Int3()) != 0)
+                    return camPos.y - dy + 1;
+            return float.MinValue;
+        }
+
+        /// <summary>
+        ///     Strength of the sky and cloud veil for a drawn density: the density against the densest biome fog
+        ///     <paramref name="full" />, so the low sky mists over as the fog grows instead of at its first trace.
+        /// </summary>
+        internal static float SkyVeilStrength(float density, float full){
+            if (density <= 0f) return 0f;
+            return full > 0f ? Mathf.Clamp01(density / full) : 1f;
+        }
+
+        /// <summary>
+        ///     The air fog of the biomes in the <see cref="FogColorBlend" /> square around (<paramref name="x" />,
+        ///     <paramref name="z" />), sampled as <see cref="AverageBiomeColor" /> does: the mean density (a biome without fog
+        ///     counts as 0, so the fog fades over the border) and the colour weighted by the density, so a biome without
+        ///     fog does not tint it. xyz = linear colour, w = density; <paramref name="fallback" /> when no column is loaded.
+        /// </summary>
+        internal static Vector4 AverageBiomeFog(int x, int z, ColumnBiome biomeAt, Func<int, Vector4> fogOf, Vector4 fallback){
+            return AverageBiomeFog(x, z, biomeAt, fogOf, fallback, out _);
+        }
+
+        /// <inheritdoc cref="AverageBiomeFog(int, int, ColumnBiome, Func{int, Vector4}, Vector4)" />
+        /// <param name="count">How many of the <see cref="FogColorSamples" /> columns were loaded.</param>
+        internal static Vector4 AverageBiomeFog(int x, int z, ColumnBiome biomeAt, Func<int, Vector4> fogOf, Vector4 fallback,
+            out int count){
+            Vector3 colour = Vector3.zero;
+            float density = 0f;
+            count = 0;
+            int first = -FogColorBlend / 2 + FogColorStep / 2;
+            for (int dx = first; dx < FogColorBlend / 2; dx += FogColorStep)
+            for (int dz = first; dz < FogColorBlend / 2; dz += FogColorStep){
+                if (!biomeAt(x + dx, z + dz, out int biome)) continue;
+                Vector4 fog = fogOf(biome);
+                colour += (Vector3)fog * fog.w;
+                density += fog.w;
+                count++;
+            }
+
+            if (count == 0) return fallback;
+            if (density <= 0f) return new Vector4(fallback.x, fallback.y, fallback.z, 0f);
+            colour /= density;
+            return new Vector4(colour.x, colour.y, colour.z, density / count);
+        }
+
+        /// <summary>
+        ///     Moves the drawn air fog <paramref name="current" /> towards <paramref name="target" /> over
+        ///     <paramref name="deltaTime" />: 63 % of the way in <paramref name="seconds" /> (0 = at once). The colour of a fog
+        ///     that was off jumps to the target's, so a fog only fades in, never through the old colour.
+        /// </summary>
+        internal static Vector4 SettleAirFog(Vector4 current, Vector4 target, float deltaTime, float seconds){
+            if (current.w <= 0f) current = new Vector4(target.x, target.y, target.z, 0f);
+            float k = seconds > 0f ? 1f - Mathf.Exp(-Mathf.Max(deltaTime, 0f) / seconds) : 1f;
+            return Vector4.Lerp(current, target, k);
+        }
+
+        /// <summary>
+        ///     Sets <c>_VoxelBiomeFog</c> (linear colour, density; density 0 when off or in a liquid) and
+        ///     <c>_VoxelBiomeFogParams</c> (the most it hides, the sky veil, 1 when it fades into the sky colour, the veil's
+        ///     strength from the density, <see cref="SkyVeilStrength" />).
+        /// </summary>
+        internal static void SetAirFogGlobals(Vector4 fog, bool on){
+            if (!on || fog.w < 1e-5f) fog.w = 0f;
+            Shader.SetGlobalVector(BiomeFogId, fog);
+            Shader.SetGlobalVector(BiomeFogParamsId, new Vector4(_airFogMax, _airFogSkyVeil, _airFogIntoSky ? 1f : 0f,
+                SkyVeilStrength(fog.w, _airFogFull)));
         }
 
         /// <summary>Looks up the biome of column (x, z); false when it is not loaded.</summary>
@@ -325,8 +507,15 @@ namespace Engine.Scripts.Render.Post{
         /// </summary>
         internal static Color AverageBiomeColor(int x, int z, ColumnBiome biomeAt, Func<int, Color> colorOf,
             Color fallback){
+            return AverageBiomeColor(x, z, biomeAt, colorOf, fallback, out _);
+        }
+
+        /// <inheritdoc cref="AverageBiomeColor(int, int, ColumnBiome, Func{int, Color}, Color)" />
+        /// <param name="count">How many of the <see cref="FogColorSamples" /> columns were loaded.</param>
+        internal static Color AverageBiomeColor(int x, int z, ColumnBiome biomeAt, Func<int, Color> colorOf,
+            Color fallback, out int count){
             Color sum = Color.clear;
-            int count = 0;
+            count = 0;
             int first = -FogColorBlend / 2 + FogColorStep / 2; // -6, -2, 2, 6
             for (int dx = first; dx < FogColorBlend / 2; dx += FogColorStep)
             for (int dz = first; dz < FogColorBlend / 2; dz += FogColorStep){
@@ -348,6 +537,11 @@ namespace Engine.Scripts.Render.Post{
         private void OnDisable(){
             // The fog state is static and would outlive Play mode.
             UnderwaterFogFeature.Enabled = false;
+            Shader.SetGlobalVector(BiomeFogId, Vector4.zero);
+            _airFog = _airFogTarget = Vector4.zero;
+            _airFogExposure = 1f;
+            _airFogHeight = 1f;
+            _airFogColumn = new Vector2Int(int.MinValue, int.MinValue);
             Shader.SetGlobalVector(LiquidViewId, Vector4.zero);
             Shader.SetGlobalVector(LiquidWindowId, Vector4.zero);
             Shader.SetGlobalVector(LiquidMirrorId, Vector4.zero);

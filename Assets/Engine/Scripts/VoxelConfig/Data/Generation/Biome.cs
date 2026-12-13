@@ -160,6 +160,17 @@ namespace Engine.Scripts.VoxelConfig.Data.Generation{
         [Tooltip("Mean colour of the biome-tinted leaf litter (std:LitterLeaves) in this biome; blended like the grass.")]
         [SerializeField] public Color LitterColor = DefaultLitterColor;
 
+        // --- Air fog (AD-186) --------------------------------------------------------------------------------------------
+
+        [Tooltip("Colour of this biome's own air fog, before the sky light; blended with the biomes around the camera.")]
+        [SerializeField] public Color FogColor = DefaultFogColor;
+
+        [Tooltip("Density of this biome's own air fog per block around the camera (0 = none, the horizon fog only); 0.012 hides about half at 60 blocks.")]
+        [Min(0f)] [SerializeField] public float FogDensity;
+
+        /// <summary>Air fog colour of a new biome, and of a missing one: a pale grey mist.</summary>
+        public static readonly Color DefaultFogColor = new(0.8f, 0.84f, 0.84f);
+
         /// <summary>Grass colour of a new biome, and of a missing one (Plains, #7cc24a).</summary>
         public static readonly Color DefaultGrassColor = new(0x7c / 255f, 0xc2 / 255f, 0x4a / 255f);
 
