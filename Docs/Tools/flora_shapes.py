@@ -463,27 +463,18 @@ def _kelp(top):
 CORAL_HSV = {'pink': (346, .48, 1.0), 'yellow': (46, .70, 1.0), 'blue': (222, .55, .95)}
 
 
-def _moss_strand(x, l, light, dark, leaf, clumps, seed, step=9):
-    """A hanging strand: a thin stem bending a little every 14 px, small square leaves in turn, hexagon clumps."""
+def _hanging_moss(seed=3):
+    """Hanging moss (HG, DEC-769): five strands from the top edge, 64-118 px, each a thin bar with two or three clumps of
+    two overlapping hexagons (radius 7-9), sage grey-green; no band at the top edge (it drew a line under every leaf
+    block). Few big parts instead of many small leaflets."""
     rnd = random.Random(seed); s = []
-    pts = [(x, -1)]; y = -1
-    while y < l:
-        y = min(l, y + 14); pts.append((x + rnd.choice((-2, 2)), y))
-    s += stem(pts, 2.5, light, dark)
-    for i, yy in enumerate(range(8, int(l) - 2, step)): s += sq(x + (4 if i % 2 else -4), yy, leaf, light, dark)
-    for cy in clumps:
-        for dx, dy, r in ((-4, 0, 5), (4, 3, 5), (0, -4, 6), (0, 6, 4)): s += gon(x + dx, cy + dy, r, 6, light, dark, 0)
-    return s
-
-
-def _hanging_moss():  # strands of moss hanging from the block above, a thin dark band where they grow from
-    ml, mm, md = (156, 188, 94, 255), (120, 154, 66, 255), (88, 118, 50, 255)
-    s = []
-    for i, (x, l) in enumerate(((10, 70), (40, 100), (74, 84), (104, 62), (124, 40))):
-        s += _moss_strand(x, l, sh(mm, .82), sh(md, .82), 3, (l * .6,), 10 + i)
-    for i, (x, l) in enumerate(((24, 92), (56, 120), (88, 106), (116, 74), (2, 52))):
-        s += _moss_strand(x, l, ml, mm, 3.5, (l * .35, l * .8), 20 + i)
-    s += [('poly', [(-1, -1), (N + 1, -1), (N + 1, 5), (-1, 5)], md)]
+    col = (155, 178, 132, 255)
+    lit, dark, stem_c = sh(col, 1.12), sh(col, .80), sh(col, .66)
+    for x, l in ((14, 86), (40, 118), (66, 64), (92, 104), (118, 76)):
+        s += facet_bar(x, -2, x + rnd.choice((-3, 3)), l, 3, stem_c, stem_c)
+        for t in (.30, .62, .92)[:3 if l > 80 else 2]:
+            cy = l * t; r = rnd.uniform(7, 9)
+            s += gon(x - 3, cy, r, 6, lit, dark, 0) + gon(x + 3, cy + 5, r * .85, 6, lit, dark, 0)
     return sprite(s)
 
 

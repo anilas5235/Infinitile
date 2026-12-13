@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -1202,7 +1202,99 @@ def s4_pond(sets):
     return s
 
 
-if BATCH == 'v6b-s4':
+# --- Sections for the moss and vines redraw (voxel session, 2026-12-12; DEC-767...769) -----------------------------
+# The CloudTree decorations (DEC-763): wall moss on the trunks' wet side and as pads on limbs, vines beside the pad
+# rims, hanging moss under pads and limbs (also under the swamp willows). MVPICK maps each voxel to its tile; --pick
+# wall_moss=<tile>,... swaps them; --options reads <voxel>_<code>.png candidates and shows the shipped tile ("now")
+# first on every row for comparison.
+MVPICK = {'wall_moss': 'wall_moss', 'vines': 'vines', 'hanging_moss': 'hanging_moss'}
+MVPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in MVPICK))
+MV_RISKS = {'wall_moss': ['moss_top', 'dirt_moss', 'leaves_jungle_transparent', 'leaves_bush_swamp_transparent'],
+            'vines': ['leaves_jungle_transparent', 'leaves_swamp_transparent', 'leaves_transparent'],
+            'hanging_moss': ['lichen', 'leaves_swamp_transparent', 'grass_brown']}
+
+
+def mv_context(key, o):
+    """A candidate where it grows: moss on a trunk column (one cell bare) and as a pad on a log top; vines 3 cells
+    down beside a leaf rim (the middle one over a trunk); hanging moss under a row of jungle and swamp leaves."""
+    if key == 'wall_moss':
+        col = [[f'trunk_jungle_side+{o}', 'trunk_jungle_side'], [f'trunk_jungle_side+{o}', f'trunk_jungle_side+{o}'],
+               ['trunk_jungle_side', f'trunk_jungle_side+{o}'], [f'trunk_jungle_side+{o}', f'trunk_jungle_side+{o}']]
+        return [scene(col, 48, SKY), scene([[f'trunk_jungle_top+{o}', 'trunk_jungle_top']], 64, SKY)]
+    if key == 'vines':
+        g = [['leaves_jungle_transparent'] * 3] + [[o, f'trunk_jungle_side+{o}', o] for _ in range(3)]
+        return [scene(g, 48, SKY)]
+    return [scene([['leaves_jungle_transparent'] * 2 + ['leaves_swamp_transparent'] * 2, [o] * 4], 48, SKY)]
+
+
+def mv_candidates(opts):
+    rows = []
+    for key, os_ in opts:
+        if not os_: continue
+        all_ = [MVPICK[key]] + os_
+        host = 'trunk_jungle_side+' if key == 'wall_moss' else ''
+        ims = [scene([[host + o]], 128, SKY) for o in all_]
+        ims += [im for o in all_ for im in mv_context(key, o)]
+        ims.append(scene([MV_RISKS[key]], 64, SKY))
+        rows.append((key, ims, 'now, ' + ', '.join(o.split('_')[-1] for o in os_) + ' at 1x;\nthen the same where it\n'
+                     'grows (48 px);\nright: mixed up with?\n' + _lines(MV_RISKS[key], 1)))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Moss and vines candidates: the shipped tile ("now") and each option at 1x | where it grows: moss on a '
+              'trunk column and as a pad on a log top, vines down a leaf rim, hanging moss under jungle and swamp leaves | '
+              'right: mixed up with?, at 64 px', width)
+    for r in rows: s.row(*r)
+    s.save('mv_1_candidates.png')
+
+
+def mv_tree(p):
+    """A CloudTree seen face on: a trunk with wall moss on its wet side and bracket fungus, a limb, a two-layer pad
+    with vines down both rims and hanging moss under the pad and the limb, on a moss floor."""
+    w, h = 15, 12
+    g = [[None] * w for _ in range(h)]
+    for x in range(w): g[11][x] = 'moss_top'
+    for y in range(5, 11): g[y][7] = 'trunk_jungle_side'
+    for y in (10, 9, 7): g[y][7] = f"trunk_jungle_side+{p['wall_moss']}"
+    g[8][7] = f"trunk_jungle_side+{p['bracket_fungus']}"
+    for x in (8, 9, 10): g[6][x] = 'trunk_jungle_side@90'
+    g[6][9] = f"trunk_jungle_side@90+{p['wall_moss']}"
+    for x in range(2, 13):
+        for y in (3, 4): g[y][x] = 'leaves_jungle_transparent'
+    for x in range(4, 11): g[2][x] = 'leaves_jungle_transparent'
+    for x, ys in ((1, (3, 4, 5, 6)), (13, (3, 4, 5)), (3, (5, 6)), (12, (5,))):
+        for y in ys: g[y][x] = p['vines']
+    for x in (4, 5, 6, 9, 11): g[5][x] = p['hanging_moss']
+    g[7][9] = p['hanging_moss']; g[7][10] = p['hanging_moss']
+    return g
+
+
+def mv_scene(sets):
+    rows = []
+    for tag, p in sets:
+        q = {'bracket_fungus': 'bracket_fungus', **p}
+        g = mv_tree(q)
+        rows.append((tag, [scene(g, 48, SKY), scene(g, 24, SKY), scene(g, 12, SKY), scene(g, 24, SKY, .45)],
+                     f"{p['wall_moss'].split('_')[-1]} / {p['vines'].split('_')[-1]} / {p['hanging_moss'].split('_')[-1]}\n"
+                     '48 px (~6 blocks away),\n24, 12 px; cave light\nx0.45 at 24 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Moss and vines on a CloudTree, face on (wall moss / vines / hanging moss): trunk with moss on the wet '
+              'side and bracket fungus, a limb with a moss pad, vines down the pad rims, hanging moss under pad and limb', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'moss-vines':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _opts = [(k, [f for f in _files if f.rsplit('_', 1)[0] == k]) for k in MVPICK]
+        mv_candidates(_opts)
+        _by = {k: o for k, o in _opts if o}; _n = max(len(o) for o in _by.values())
+        _sets = [('now', dict(MVPICK))]
+        for i in range(_n):  # option i of every voxel together (the recommended first)
+            _sets.append((f'set {i + 1}', {k: (_by[k][i] if k in _by and i < len(_by[k]) else MVPICK[k]) for k in MVPICK}))
+        mv_scene(_sets).save('mv_2_cloudtree_all.png')
+    else:
+        mv_scene([('pick', MVPICK)]).save('mv_2_cloudtree.png')
+elif BATCH == 'v6b-s4':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _of = lambda pre: [f for f in _files if f.rsplit('_', 1)[0] == pre]
