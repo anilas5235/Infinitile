@@ -63,6 +63,10 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Min(0)]
         public int TreeLineBand;
 
+        [Tooltip("Density generator: a height the line of the fade and the band never lies above, moved by the tree-line wobble as the surface rules move it (0 = the tree line alone). Mountain meadows end at 200, so its trees thin out and its krummholz grows under the meadow edge.")]
+        [Min(0)]
+        public int TreeLineCeiling;
+
         [Tooltip("Density generator: the plant grows only where the column's temperature (the one the tree line reads) lies in [x, y). Both 0 = any temperature.")]
         public Vector2 TemperatureRange;
 
@@ -179,17 +183,20 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>The plant grows only within this many blocks under the tree line (density generator); 0 at any height.</summary>
         public int TreeLineBand;
 
+        /// <summary>The line of the tree-line checks never lies above this y plus the tree-line wobble (density generator); 0 the tree line alone.</summary>
+        public int TreeLineCeiling;
+
         /// <summary>The column temperature range [x, y) the plant grows in (density generator); used where <see cref="PositionChecks" /> has <see cref="CheckTemperature" />.</summary>
         public float2 TemperatureRange;
 
         /// <summary>
         ///     The density generator's position conditions, one bit each: <see cref="CheckFade" /> (<see cref="TreeLineFade" />),
-        ///     <see cref="CheckBand" /> (<see cref="TreeLineBand" />), <see cref="CheckTemperature" /> and
-        ///     <see cref="CheckFootBelt" />. All are pure functions of the position, so every chunk decides a column alike.
+        ///     <see cref="CheckBand" /> (<see cref="TreeLineBand" />), <see cref="CheckTemperature" />,
+        ///     <see cref="CheckFootBelt" /> and <see cref="CheckCeiling" /> (<see cref="TreeLineCeiling" />). All are pure functions of the position, so every chunk decides a column alike.
         /// </summary>
         public byte PositionChecks;
 
-        public const byte CheckFade = 1, CheckBand = 2, CheckTemperature = 4, CheckFootBelt = 8;
+        public const byte CheckFade = 1, CheckBand = 2, CheckTemperature = 4, CheckFootBelt = 8, CheckCeiling = 16;
 
         /// <summary>Index into <c>WorldGenConfig.FloraStructures</c>, or -1.</summary>
         public int Structure;

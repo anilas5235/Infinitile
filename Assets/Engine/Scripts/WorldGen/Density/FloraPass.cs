@@ -877,7 +877,8 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     The rule's tree line and position conditions (<see cref="FloraRuleDef.PositionChecks" />, AD-180) at a column
         ///     with top terrain voxel <paramref name="top" />: below the tree line if it stops there; within
         ///     <see cref="FloraRuleDef.TreeLineBand" /> blocks under it; thinned out over <see cref="FloraRuleDef.TreeLineFade" />
-        ///     blocks under it (kept where a column hash lies below (line − top) / fade); the column temperature (the one the
+        ///     blocks under it (kept where a column hash lies below (line − top) / fade), the line no higher than the rule's
+        ///     <see cref="FloraRuleDef.TreeLineCeiling" /> plus the tree-line wobble; the column temperature (the one the
         ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />). Each input is a pure function
         ///     of the position, so the ring decides a column as its own chunk does.
         /// </summary>
@@ -893,7 +894,10 @@ namespace Engine.Scripts.WorldGen.Density{
             if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0 && (foot == null || !InFootBelt(foot, at.X, at.Z))) return false;
             if (d.TreeLine == 0 && (d.PositionChecks & (FloraRuleDef.CheckFade | FloraRuleDef.CheckBand)) == 0) return true;
 
-            int below = SurfacePass.TreeLineAt(rules, ref b, at) - top;
+            int line = SurfacePass.TreeLineAt(rules, ref b, at);
+            if ((d.PositionChecks & FloraRuleDef.CheckCeiling) != 0)
+                line = math.min(line, (int)math.floor(d.TreeLineCeiling + SurfacePass.TreeLineWobbleAt(rules, ref b, at)));
+            int below = line - top;
             if (d.TreeLine != 0 && below <= 0) return false;
             if ((d.PositionChecks & FloraRuleDef.CheckBand) != 0 && below > d.TreeLineBand) return false;
             return (d.PositionChecks & FloraRuleDef.CheckFade) == 0 ||

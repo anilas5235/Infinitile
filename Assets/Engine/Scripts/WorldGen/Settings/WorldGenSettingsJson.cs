@@ -530,6 +530,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         private static Dictionary<string, object> WithPositionConditions(FloraRule rule, Dictionary<string, object> tree){
             if (rule.TreeLineFade != 0) tree["TreeLineFade"] = rule.TreeLineFade;
             if (rule.TreeLineBand != 0) tree["TreeLineBand"] = rule.TreeLineBand;
+            if (rule.TreeLineCeiling != 0) tree["TreeLineCeiling"] = rule.TreeLineCeiling;
             if (rule.TemperatureRange != Vector2.zero) tree["TemperatureRange"] = new List<object>{ rule.TemperatureRange.x, rule.TemperatureRange.y };
             if (rule.OnlyInFootBelt) tree["OnlyInFootBelt"] = true;
             return tree;

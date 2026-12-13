@@ -383,7 +383,7 @@ MonoBehaviour:
   - SpeciesVoxel: {fileID: 0}
     SpeciesStructure: {fileID: 0}
     SpeciesTree: {fileID: 11400000, guid: 2904966c836544142994d7f63d04d07b, type: 2}
-    TemplateSet: {fileID: 4900000, guid: 1745cc82081f4d5bb30931c6de9f8c8d, type: 3}
+    TemplateSet: {fileID: 4900000, guid: 8e077c551424495f8cc259973ee65ed3, type: 3}
     TemplateSwaps:
     - From: {fileID: 11400000, guid: 4208763aab69ac240aee81f153582696, type: 2}
       To: {fileID: 11400000, guid: 47f3043a7fae447b93d5ec1b2a000f31, type: 2}

@@ -73,7 +73,7 @@ namespace Engine.Tests.EditMode{
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
             Dictionary<string, int> belt = new();
-            int fade = 0, band = 0, cold = 0;
+            int fade = 0, band = 0, cold = 0, ceiling = 0;
             foreach (Biome biome in settings.Biomes.Biomes)
             foreach (FloraRule rule in biome.FloraRules){
                 if (rule.OnlyInFootBelt) belt[biome.name] = belt.TryGetValue(biome.name, out int n) ? n + 1 : 1;
@@ -87,11 +87,20 @@ namespace Engine.Tests.EditMode{
                     Assert.IsTrue(rule.StopsAtTreeLine, "the krummholz band ends at the tree line");
                 }
 
-                bool granite = rule.TemplateSet && rule.TemplateSet.name == "Boulder.set" && rule.TemplateSwaps != null &&
-                               rule.TemplateSwaps.Any(s => s.To && s.To.name == "Granite");
-                if (!granite) continue;
+                if (rule.TreeLineCeiling > 0){
+                    ceiling++;
+                    // The Mountain meadow ends at y 200 plus the tree-line wobble (surface rule "meadow").
+                    Assert.AreEqual("Mountain", biome.name, "only the Mountain caps its tree line at the meadow edge");
+                    Assert.AreEqual(200, rule.TreeLineCeiling, "the ceiling is the meadow edge");
+                }
+
+                if (biome.name == "Mountain" && (rule.TreeLineFade > 0 || rule.TreeLineBand > 0))
+                    Assert.Greater(rule.TreeLineCeiling, 0, "a Mountain thinning or band rule measures from the meadow edge");
+
+                if (!rule.TemplateSet || rule.TemplateSet.name != "Erratic.set") continue;
                 cold++;
-                // DEC-719: lone granite erratics in the Taiga and in Plains colder than T −0.087, spread evenly.
+                Assert.IsTrue(rule.TemplateSwaps != null && rule.TemplateSwaps.Any(s => s.To && s.To.name == "Granite"), $"{biome.name}: erratics are granite");
+                // DEC-719: lone granite erratics, only the big boulder shapes, in the Taiga and in Plains colder than T −0.087, spread evenly.
                 Assert.That(biome.name, Is.EqualTo("Taiga").Or.EqualTo("Plains"));
                 Assert.AreEqual(0f, rule.DensityInfluence, $"{biome.name}: erratics follow no density noise");
                 if (biome.name == "Plains") Assert.LessOrEqual(rule.TemperatureRange.y, -0.087f, "Plains erratics only on the cold side");
@@ -100,6 +109,7 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.AreEquivalent(new[]{ "Mountain", "Taiga", "Forest", "Plains", "Savanna", "Jungle" }, belt.Keys, "the biomes with a foot belt (DEC-717)");
             Assert.AreEqual(4, fade, "Mountain spruce, pine and the belt's spruce and larch thin out");
             Assert.AreEqual(1, band, "one krummholz rule");
+            Assert.AreEqual(5, ceiling, "the Mountain's thinning rules and its krummholz");
             Assert.AreEqual(2, cold, "one erratic rule each in the Taiga and the Plains");
         }
 
