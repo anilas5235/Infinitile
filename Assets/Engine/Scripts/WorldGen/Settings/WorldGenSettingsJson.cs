@@ -523,11 +523,24 @@ namespace Engine.Scripts.WorldGen.Settings{
             return palette;
         }
 
+        /// <summary>
+        ///     Adds the density generator's position conditions of <paramref name="rule" /> to its tree, each only when it is
+        ///     set, so the text of a rule without them stays as it was.
+        /// </summary>
+        private static Dictionary<string, object> WithPositionConditions(FloraRule rule, Dictionary<string, object> tree){
+            if (rule.TreeLineFade != 0) tree["TreeLineFade"] = rule.TreeLineFade;
+            if (rule.TreeLineBand != 0) tree["TreeLineBand"] = rule.TreeLineBand;
+            if (rule.TreeLineCeiling != 0) tree["TreeLineCeiling"] = rule.TreeLineCeiling;
+            if (rule.TemperatureRange != Vector2.zero) tree["TemperatureRange"] = new List<object>{ rule.TemperatureRange.x, rule.TemperatureRange.y };
+            if (rule.OnlyInFootBelt) tree["OnlyInFootBelt"] = true;
+            return tree;
+        }
+
         private static Dictionary<string, object> BiomeTree(Biome b){
             List<object> flora = new();
             if (b.FloraRules != null)
                 foreach (FloraRule rule in b.FloraRules)
-                    flora.Add(new Dictionary<string, object>{
+                    flora.Add(WithPositionConditions(rule, new Dictionary<string, object>{
                         ["SpeciesVoxel"] = VoxelName(rule.SpeciesVoxel),
                         ["SpeciesStructure"] = rule.SpeciesStructure ? rule.SpeciesStructure.name : null,
                         ["SpeciesTree"] = rule.SpeciesTree ? TreeTree(rule.SpeciesTree) : null,
@@ -543,7 +556,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         ["DensityMin"] = rule.DensityMin,
                         ["MinStackHeight"] = rule.MinStackHeight,
                         ["MaxStackHeight"] = rule.MaxStackHeight
-                    });
+                    }));
 
             return new Dictionary<string, object>{
                 ["Name"] = b.name,

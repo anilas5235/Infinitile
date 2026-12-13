@@ -274,5 +274,8 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Which of its set's top plants a free solid top gets.</summary>
         public const uint TemplateTopPick = 0xB84C27D3u;
+
+        /// <summary>Whether a plant that thins out under the tree line still grows on its column (AD-180).</summary>
+        public const uint FloraFade = 0x4B9E2D17u;
     }
 }
