@@ -91,6 +91,18 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void AirFog_FadesOutAboveTheGround(){
+            Assert.AreEqual(30, VoxelPostProcessHandler.AirFogHeightFull, "full fog up to 30 blocks above the ground (DEC-797)");
+            Assert.AreEqual(60, VoxelPostProcessHandler.AirFogHeightGone, "none from 60 blocks above the ground (DEC-797)");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.HeightFade(0f), "on the ground");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.HeightFade(30f), "30 above: still all of it");
+            Assert.AreEqual(0.5f, VoxelPostProcessHandler.HeightFade(45f), 1e-6f, "45 above: half");
+            Assert.AreEqual(0f, VoxelPostProcessHandler.HeightFade(60f), "60 above: gone");
+            Assert.AreEqual(0f, VoxelPostProcessHandler.HeightFade(float.MaxValue), "no ground found below");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.HeightFade(-3f), "below a ledge: all of it");
+        }
+
+        [Test]
         public void Shaders_FadeTheMistBySkyLight_SoNoSurfaceUndergroundGetsIt(){
             const string dir = "Assets/Engine/Shaders/Urp/Shaders/";
             string common = File.ReadAllText(dir + "VoxelShaderCommon.hlsl");

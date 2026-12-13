@@ -82,6 +82,15 @@ namespace Engine.Scripts.Render.Post{
         /// <summary>Sky light at which the air fog is full: a little shade under the crowns keeps all of it.</summary>
         internal const int AirFogSkyLightFull = 8;
 
+        /// <summary>Blocks above the ground up to which the air fog is full (DEC-797).</summary>
+        internal const int AirFogHeightFull = 30;
+
+        /// <summary>Blocks above the ground from which there is no air fog: it lies on the land, not in the sky (DEC-797).</summary>
+        internal const int AirFogHeightGone = 60;
+
+        /// <summary>How much of the air fog the camera's height above the ground leaves, 0 to 1.</summary>
+        private float _airFogHeight = 1f;
+
         // Method groups bound once: a new delegate per column change would allocate.
         private VoxelWorld _delegateWorld;
         private ColumnBiome _columnBiome;
@@ -197,6 +206,7 @@ namespace Engine.Scripts.Render.Post{
             UpdateAirFogTarget(camPos.x, camPos.z);
             if (VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light))
                 _airFogExposure = SkyExposure(Engine.Scripts.Data.VoxelLight.GetSky(light));
+            _airFogHeight = HeightFade(position.y - GroundTop(VoxelWorld.Instance, camPos));
 
             if (UnderwaterFogFeature.Enabled)
                 UnderwaterFogFeature.SurfaceHeight = FindSurface(_voxelRegistry, camPos, voxelId);
@@ -206,7 +216,7 @@ namespace Engine.Scripts.Render.Post{
             if (!target) return;
 
             Vector4 aim = _airFogTarget;
-            aim.w *= _airFogExposure;
+            aim.w *= _airFogExposure * _airFogHeight;
             _airFog = SettleAirFog(_airFog, aim, Time.deltaTime, _airFogSeconds);
             SetAirFogGlobals(_airFog, _airFogOn && !UnderwaterFogFeature.Enabled);
 
@@ -402,6 +412,26 @@ namespace Engine.Scripts.Render.Post{
         }
 
         /// <summary>
+        ///     How much air fog the camera keeps at <paramref name="height" /> blocks above the ground: all up to
+        ///     <see cref="AirFogHeightFull" />, none from <see cref="AirFogHeightGone" />, linear between.
+        /// </summary>
+        internal static float HeightFade(float height){
+            return 1f - Mathf.Clamp01((height - AirFogHeightFull) / (AirFogHeightGone - AirFogHeightFull));
+        }
+
+        /// <summary>
+        ///     The top of the first voxel that is not air at or below <paramref name="camPos" /> (ground, a crown, a
+        ///     liquid's surface), looked for at most <see cref="AirFogHeightGone" /> blocks down; below that (or
+        ///     over chunks that are not loaded) a point so low that <see cref="HeightFade" /> gives 0.
+        /// </summary>
+        private static float GroundTop(VoxelWorld world, Vector3Int camPos){
+            for (int dy = 0; dy <= AirFogHeightGone; dy++)
+                if (world.GetVoxel(new Vector3Int(camPos.x, camPos.y - dy, camPos.z).Int3()) != 0)
+                    return camPos.y - dy + 1;
+            return float.MinValue;
+        }
+
+        /// <summary>
         ///     Strength of the sky and cloud veil for a drawn density: the density against the densest biome fog
         ///     <paramref name="full" />, so the low sky mists over as the fog grows instead of at its first trace.
         /// </summary>
@@ -510,6 +540,7 @@ namespace Engine.Scripts.Render.Post{
             Shader.SetGlobalVector(BiomeFogId, Vector4.zero);
             _airFog = _airFogTarget = Vector4.zero;
             _airFogExposure = 1f;
+            _airFogHeight = 1f;
             _airFogColumn = new Vector2Int(int.MinValue, int.MinValue);
             Shader.SetGlobalVector(LiquidViewId, Vector4.zero);
             Shader.SetGlobalVector(LiquidWindowId, Vector4.zero);

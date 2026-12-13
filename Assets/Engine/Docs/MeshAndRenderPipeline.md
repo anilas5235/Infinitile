@@ -1789,7 +1789,9 @@ path of every voxel shader, so there is no new pass.
   (`AverageBiomeFog`); a column whose biome is not known yet keeps the last target, and while any of the 16 sampled
   columns is not loaded the square is sampled again each tick (so a still camera after a teleport or spawn gets its
   fog once the chunks arrive). The target is scaled by the camera's sky exposure, the sky light at its voxel from 2
-  (none) to 8 (all; `SkyExposure`), so a cave under the cloud forest has no mist. The shown fog settles toward the
+  (none) to 8 (all; `SkyExposure`), so a cave under the cloud forest has no mist, and by the camera's height over the
+  first voxel below it that is not air: all up to 30 blocks, none from 60, linear between (`HeightFade`, DEC-797), so
+  the fog lies on the land and a flight high over the forest leaves it. The shown fog settles toward the
   target with 63 % in `RendererSettings.biomeFogSeconds` (1.5 s, `SettleAirFog`), so a border fades instead of popping;
   entering from clear air it takes the mist's own colour at once and only the density grows.
 - **Globals.** `_VoxelBiomeFog` = linear colour and density; `_VoxelBiomeFogParams` = `biomeFogMax` (0.8, the most of a
@@ -1815,4 +1817,4 @@ path of every voxel shader, so there is no new pass.
   on a uniform branch. Accepted by the owner.
 - **Tests.** `BiomeAirFogTests`: `AirFog_AveragesTheDensity_AndWeighsTheColourByIt`,
   `AirFog_SettlesOverItsSeconds_AndFadesInWithItsOwnColour`, `AirFog_CountsTheLoadedColumns_SoAPartlyLoadedSquareIsSampledAgain`,
-  `SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist`, `Shaders_FadeTheMistBySkyLight_SoNoSurfaceUndergroundGetsIt`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
+  `SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist`, `AirFog_FadesOutAboveTheGround`, `Shaders_FadeTheMistBySkyLight_SoNoSurfaceUndergroundGetsIt`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
