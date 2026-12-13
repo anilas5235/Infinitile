@@ -429,6 +429,21 @@ namespace Engine.Tests.EditMode{
                 "river takes a number");
         }
 
+        /// <summary>near_water takes an optional distance of its own (the mud strip along the water), 1 … 16 (the biome padding).</summary>
+        [Test]
+        public void NearWater_TakesADistanceUpToTheBiomePadding(){
+            SurfaceRuleSet set = WithDefault("{ 'name': 'a', 'if': { 'near_water': 6 }, 'then': { 'block': '@top' } }, " +
+                                             "{ 'name': 'b', 'if': 'near_water', 'then': { 'block': '@top' } }");
+            Assert.IsFalse(set.Messages.Any(m => m.Severity == LayoutSeverity.Error), string.Join("\n", set.Messages));
+            Assert.AreEqual(6, (set.Default[0].Condition as NearWaterCondition)?.Distance, "the rule's own distance");
+            Assert.AreEqual(0, (set.Default[1].Condition as NearWaterCondition)?.Distance, "the climate's distance");
+            using (SurfaceRuleCompileResult r = Compile(set))
+                Assert.IsTrue(r.Succeeded, Errors(r));
+            foreach (string bad in new[]{ "0", "17", "'x'" })
+                Assert.IsTrue(WithDefault("{ 'name': 'a', 'if': { 'near_water': " + bad + " }, 'then': { 'block': '@top' } }").Messages
+                    .Any(m => m.Severity == LayoutSeverity.Error), $"near_water {bad}");
+        }
+
         [Test]
         public void Validator_ReportsDuplicateNamesAndUnknownBiomes(){
             // Twice in one list: the merge refuses the second; the same name in globalBefore and a biome list: the compiler.

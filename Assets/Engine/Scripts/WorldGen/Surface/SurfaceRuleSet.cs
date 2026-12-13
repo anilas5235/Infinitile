@@ -155,10 +155,16 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>near_water: a water probe (columns at multiples of 4, wet one block below the water level) lies within the climate's distance.</summary>
+    /// <summary>
+    ///     near_water: a water probe (columns at multiples of 4, wet one block below the water level) lies within the
+    ///     climate's distance, or within <see cref="Distance" /> blocks (<c>{"near_water": 6}</c>, 1 … 16).
+    /// </summary>
     public sealed class NearWaterCondition : RuleCondition{
+        /// <summary>The distance in blocks; 0 takes the climate's nearWaterDistance.</summary>
+        public int Distance;
+
         public override RuleCondition Clone(){
-            return new NearWaterCondition();
+            return (NearWaterCondition)MemberwiseClone();
         }
     }
 
@@ -914,6 +920,11 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "river": {
                         // river(min) (§7.2, §9.2): the graph's river output is at least min; sugar for noise_threshold.
                         if (v is double min) return new NoiseCondition{ Name = RiverOutput, Min = (float)min };
+                        break;
+                    }
+                    case "near_water": {
+                        // A distance of its own (a narrow strip along the water); at most the biome padding's 16.
+                        if (v is double distance && distance >= 1 && distance <= 16) return new NearWaterCondition{ Distance = (int)distance };
                         break;
                     }
                     case "top_above_water": {

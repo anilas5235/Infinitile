@@ -64,7 +64,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         <item>
     ///             Ground: the plant ground class of the block the rules give the top voxel (<see cref="VoxelPlantGround" />)
     ///             fits the rule, a rule that stops at the tree line ends there, and the rule's position conditions hold
-    ///             (AD-180: thinning under the tree line, a band under it, a temperature range, the foot belt).
+    ///             (AD-180: thinning under the tree line, a band under it, a temperature range, the foot belt, a bank).
     ///         </item>
     ///         <item>
     ///             Spacing and fit: anchor priority, a template's contact columns within one block of its anchor's top
@@ -104,6 +104,13 @@ namespace Engine.Scripts.WorldGen.Density{
         internal const int FootBeltCells = 3;
 
         internal const float FootBeltRise = 10f, FootBeltMinContinentalness = -0.11f;
+
+        /// <summary>
+        ///     A bank column (<see cref="FloraRuleDef.CheckBank" />, AD-182): a wet probe lies within <see cref="BankReach" />
+        ///     blocks (the probes of the rules' near_water) and the top voxel lies less than <see cref="BankHeight" /> blocks
+        ///     above the water surface (y = water level − 1). The reach is the one of the mud banks in the surface rules.
+        /// </summary>
+        internal const int BankReach = 6, BankHeight = 3;
 
         private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
 
@@ -878,7 +885,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     with top terrain voxel <paramref name="top" />: below the tree line if it stops there; within
         ///     <see cref="FloraRuleDef.TreeLineBand" /> blocks under it; thinned out over <see cref="FloraRuleDef.TreeLineFade" />
         ///     blocks under it (kept where a column hash lies below (line − top) / fade); the column temperature (the one the
-        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />). Each input is a pure function
+        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />); on a bank (<see cref="OnBank" />). Each input is a pure function
         ///     of the position, so the ring decides a column as its own chunk does.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -891,6 +898,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0 && (foot == null || !InFootBelt(foot, at.X, at.Z))) return false;
+            if ((d.PositionChecks & FloraRuleDef.CheckBank) != 0 && !OnBank(at.X, at.Z, top, cfg, ref b)) return false;
             if (d.TreeLine == 0 && (d.PositionChecks & (FloraRuleDef.CheckFade | FloraRuleDef.CheckBand)) == 0) return true;
 
             int below = SurfacePass.TreeLineAt(rules, ref b, at) - top;
@@ -930,6 +938,15 @@ namespace Engine.Scripts.WorldGen.Density{
                         highest = math.max(highest, surface[l + dj * size + di]);
                 rise[l] = highest - own;
             }
+        }
+
+        /// <summary>
+        ///     Whether chunk-relative column (x, z) of the chunk or its ring, with top terrain voxel <paramref name="top" />, is a
+        ///     bank column (<see cref="BankReach" />, <see cref="BankHeight" />). The wet probes cover the padded biome map, which
+        ///     reaches past the ring by more than <see cref="BankReach" />, so the ring decides as the owning chunk does.
+        /// </summary>
+        internal static bool OnBank(int x, int z, int top, in WorldGenConfig cfg, ref DensityChunkBuffers b){
+            return top - (cfg.WaterLevel - 1) < BankHeight && SurfacePass.NearWater(ref b, x, z, BankReach);
         }
 
         /// <summary>Whether chunk-relative column (x, z) of the chunk or its ring lies in the foot belt: the foot field, bilinear at the column, reaches <see cref="FootBeltRise" />.</summary>

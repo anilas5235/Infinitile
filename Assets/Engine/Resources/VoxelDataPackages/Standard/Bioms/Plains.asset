@@ -396,6 +396,87 @@ MonoBehaviour:
     DensityInfluence: 0
     MinStackHeight: 1
     MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 11400000, guid: db98f7eae87a93b0738de66b37941f0e, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    Probability: 0.12
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -1
+    RequiresWaterGround: 0
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    TemperatureRange: {x: -0.45, y: 10}
+    RequiresBankGround: 1
+    DensityNoise: 2
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 11400000, guid: 6eb8f68ebf89897c220771c664c07acc, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    Probability: 0.25
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    RequiresWaterGround: 0
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    RequiresBankGround: 1
+    DensityNoise: 1
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 0}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 11400000, guid: a7b3a57f2c0a068bbff8eeb047110adc, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 5b366c01c0f34740b17a544178cdeeee, type: 3}
+    TemplateSwaps: []
+    Probability: 0.004
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    RequiresWaterGround: 0
+    StopsAtTreeLine: 1
+    RequiresSoil: 1
+    RequiresBankGround: 1
+    DensityNoise: 0
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 0}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 11400000, guid: 338081b0e08f4e0db216d7faed96a3ad, type: 2}
+    TemplateSet: {fileID: 4900000, guid: 11ff057e7626b34419ac3a7d795b9a93, type: 3}
+    TemplateSwaps: []
+    Probability: 0.002
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: 1
+    RequiresWaterGround: 0
+    StopsAtTreeLine: 1
+    RequiresSoil: 1
+    RequiresBankGround: 1
+    DensityNoise: 0
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
+  - SpeciesVoxel: {fileID: 11400000, guid: 92b8fdd95337442c997695c0b7c86dad, type: 2}
+    SpeciesStructure: {fileID: 0}
+    SpeciesTree: {fileID: 0}
+    Probability: 0.012
+    RequiresSurfaceFromSameBiome: 0
+    RequiresBeachGround: 0
+    MinHeightAboveWater: -3
+    RequiresWaterGround: 1
+    StopsAtTreeLine: 0
+    RequiresSoil: 0
+    TemperatureRange: {x: -0.45, y: 10}
+    RequiresBankGround: 0
+    DensityNoise: 2
+    DensityInfluence: 1
+    MinStackHeight: 1
+    MaxStackHeight: 1
   RepresentativeColor: {r: 0.67952645, g: 0.83396226, b: 0.27536482, a: 1}
   WaterColor: {r: 0.24, g: 0.46, b: 0.86, a: 1}
   WaterFogColor: {r: 0.03, g: 0.3, b: 0.8, a: 1}

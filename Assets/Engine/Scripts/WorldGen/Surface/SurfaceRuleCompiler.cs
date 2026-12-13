@@ -260,8 +260,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.Steep, A = s.Rise }), 0, t, f, rule);
                     case StepFootCondition s:
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.StepFoot, A = s.Rise }), 0, t, f, rule);
-                    case NearWaterCondition:
-                        return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.NearWater, A = _set.Climate.NearWaterDistance }), 0, t, f, rule);
+                    case NearWaterCondition near:
+                        return Leaf(RuleNodeKind.Flag,
+                            Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.NearWater, A = near.Distance > 0 ? near.Distance : _set.Climate.NearWaterDistance }), 0, t, f,
+                            rule);
                     case SkyOpenCondition:
                         return Leaf(RuleNodeKind.SkyOpen, 0, 0, t, f, rule);
                     case FrozenRiverCondition:
