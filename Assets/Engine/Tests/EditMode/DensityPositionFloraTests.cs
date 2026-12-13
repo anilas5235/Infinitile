@@ -110,7 +110,7 @@ namespace Engine.Tests.EditMode{
                 if (biome.name == "Plains") Assert.LessOrEqual(rule.TemperatureRange.y, -0.087f, "Plains erratics only on the cold side");
             }
 
-            CollectionAssert.AreEquivalent(new[]{ "Mountain", "Taiga", "Forest", "Plains", "Savanna", "Jungle" }, belt.Keys, "the biomes with a foot belt (DEC-717)");
+            CollectionAssert.AreEquivalent(new[]{ "Mountain", "Taiga", "Forest", "BirchForest", "AutumnForest", "Plains", "Savanna", "Jungle" }, belt.Keys, "the biomes with a foot belt (DEC-717; the Forest's children copy it, AD-184)");
             Assert.AreEqual(4, fade, "Mountain spruce, pine and the belt's spruce and larch thin out");
             Assert.AreEqual(1, band, "one krummholz rule");
             Assert.AreEqual(5, ceiling, "the Mountain's thinning rules and its krummholz");

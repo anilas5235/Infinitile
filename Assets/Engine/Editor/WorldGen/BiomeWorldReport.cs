@@ -66,8 +66,17 @@ namespace Engine.Editor.WorldGen{
         /// <summary>Area-weighted median of the land patches, and the land in patches smaller than 64 × 64.</summary>
         public double MedianPatchKm2, SmallPatchLandShare;
 
+        /// <summary>The median with every child biome counted as its parent (<see cref="BiomeWorldReport.ParentOf" />, AD-184).</summary>
+        public double FamilyMedianPatchKm2;
+
         /// <summary>Per biome: the share of the 8 km windows it appears in (NaN without windows).</summary>
         public double[] WindowCoverage;
+
+        /// <summary>
+        ///     Per biome: the share of the 8 km windows in which it or one of its children appears (NaN without windows);
+        ///     the common-biome window target reads this for parents and skips children.
+        /// </summary>
+        public double[] FamilyWindowCoverage;
 
         public int Windows;
 
@@ -85,6 +94,13 @@ namespace Engine.Editor.WorldGen{
         public int Id(string name){
             return Array.IndexOf(Names, name);
         }
+
+        /// <summary>The parent's id of a child biome (<see cref="BiomeWorldReport.ParentOf" />), else the biome itself.</summary>
+        public int FamilyOf(int b){
+            if (!BiomeWorldReport.ParentOf.TryGetValue(Names[b], out string parent)) return b;
+            int id = Id(parent);
+            return id >= 0 ? id : b;
+        }
     }
 
     /// <summary>
@@ -101,6 +117,15 @@ namespace Engine.Editor.WorldGen{
         /// <summary>A biome is common when it holds at least this share of the land on average.</summary>
         public const double CommonLandShare = 0.03;
 
+        /// <summary>
+        ///     Child biome → parent (AD-184): a child is a copy of its parent with boxes cut out of the parent's, on one side
+        ///     of the rivers. The median patch target counts a child as its parent, since the split is a variant of one
+        ///     climate, not a change of climate.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> ParentOf = new Dictionary<string, string>{
+            ["BirchForest"] = "Forest", ["AutumnForest"] = "Forest"
+        };
+
         public static WorldReportSeed Run(CompiledNoiseGraph graph, BiomeLayout layout, in BiomeLayoutData data, uint seed, WorldReportOptions o = null){
             o ??= new WorldReportOptions();
             int nb = layout.Biomes.Count;
@@ -112,6 +137,7 @@ namespace Engine.Editor.WorldGen{
                 LandShare = new double[nb],
                 WetShare = new double[nb],
                 WindowCoverage = Enumerable.Repeat(double.NaN, nb).ToArray(),
+                FamilyWindowCoverage = Enumerable.Repeat(double.NaN, nb).ToArray(),
                 HeightP50 = Enumerable.Repeat(double.NaN, nb).ToArray(),
                 HeightP95 = Enumerable.Repeat(double.NaN, nb).ToArray()
             };
@@ -172,6 +198,16 @@ namespace Engine.Editor.WorldGen{
             // Patches: 4-connected samples of one biome.
             List<Patch> patches = Patches(map, side);
             double km2 = (double)o.Stride * o.Stride / 1e6;
+            byte[] family = (byte[])map.Clone();
+            for (int b = 0; b < nb; b++){
+                int parent = ParentOf.TryGetValue(r.Names[b], out string name) ? r.Id(name) : -1;
+                if (parent < 0) continue;
+                for (int i = 0; i < n; i++)
+                    if (family[i] == b)
+                        family[i] = (byte)parent;
+            }
+
+            r.FamilyMedianPatchKm2 = MedianLandPatch(Patches(family, side), r, km2);
             int small = (int)math.ceil(64.0 * 64.0 / (o.Stride * o.Stride));
             List<Patch> landPatches = patches.Where(p => p.Biome < nb && !r.IsWater[p.Biome]).OrderBy(p => p.Size).ToList();
             long landSamples = landPatches.Sum(p => (long)p.Size);
@@ -287,12 +323,15 @@ namespace Engine.Editor.WorldGen{
             using NativeArray<float2> points = Grid(o.WindowExtent, o.WindowStride, out int side);
             using BiomeColumns c = BiomeColumnSampler.Sample(graph, data, seed, points, waterLevel: o.WaterLevel);
             int size = WorldReportOptions.WindowSize / o.WindowStride, step = WorldReportOptions.WindowStep / o.WindowStride;
-            int[] present = new int[nb];
+            int[] present = new int[nb], familyPresent = new int[nb];
+            int[] family = new int[nb];
+            for (int b = 0; b < nb; b++) family[b] = r.FamilyOf(b);
             int windows = 0;
-            bool[] seen = new bool[nb];
+            bool[] seen = new bool[nb], familySeen = new bool[nb];
             for (int z0 = 0; z0 + size <= side; z0 += step)
             for (int x0 = 0; x0 + size <= side; x0 += step){
                 Array.Clear(seen, 0, nb);
+                Array.Clear(familySeen, 0, nb);
                 for (int z = z0; z < z0 + size; z++)
                 for (int x = x0; x < x0 + size; x++){
                     byte b = c.Biome[z * side + x];
@@ -301,18 +340,40 @@ namespace Engine.Editor.WorldGen{
 
                 windows++;
                 for (int b = 0; b < nb; b++)
-                    if (seen[b])
+                    if (seen[b]){
                         present[b]++;
+                        familySeen[family[b]] = true;
+                    }
+
+                for (int b = 0; b < nb; b++)
+                    if (familySeen[b])
+                        familyPresent[b]++;
             }
 
             r.Windows = windows;
-            for (int b = 0; b < nb; b++) r.WindowCoverage[b] = windows > 0 ? (double)present[b] / windows : double.NaN;
+            for (int b = 0; b < nb; b++){
+                r.WindowCoverage[b] = windows > 0 ? (double)present[b] / windows : double.NaN;
+                r.FamilyWindowCoverage[b] = windows > 0 ? (double)familyPresent[b] / windows : double.NaN;
+            }
         }
 
         private sealed class Patch{
             public int Biome, Size, Index, X, Z;
             public bool TouchesEdge;
             public List<int> Ring;
+        }
+
+        /// <summary>The area-weighted median size of the land patches (km²).</summary>
+        private static double MedianLandPatch(List<Patch> patches, WorldReportSeed r, double km2){
+            int nb = r.Names.Length;
+            List<Patch> land = patches.Where(p => p.Biome < nb && !r.IsWater[p.Biome]).OrderBy(p => p.Size).ToList();
+            long half = land.Sum(p => (long)p.Size) / 2, run = 0;
+            foreach (Patch p in land){
+                run += p.Size;
+                if (run >= half) return p.Size * km2;
+            }
+
+            return 0;
         }
 
         /// <summary>4-connected patches of one biome; each with a sample near its centroid and its outer ring.</summary>
@@ -396,19 +457,25 @@ namespace Engine.Editor.WorldGen{
             if (plains >= 0) Add("Plains columns under water (%)", "< 28", r.WetShare[plains] * 100, "0.0", !(r.WetShare[plains] >= 0.28));
             if (savanna >= 0) Add("Savanna columns under water (%)", "< 32", r.WetShare[savanna] * 100, "0.0", !(r.WetShare[savanna] >= 0.32));
             Add("Land in single-biome patches smaller than 64 × 64 (%)", "< 2", r.SmallPatchLandShare * 100, "0.00", r.SmallPatchLandShare < 0.02);
-            Add("Median patch size (km²)", "≥ 1", r.MedianPatchKm2, "0.00", r.MedianPatchKm2 >= 1);
+            Add("Median patch size, child biomes counted as their parent (km²)", "≥ 1", r.FamilyMedianPatchKm2, "0.00", r.FamilyMedianPatchKm2 >= 1);
+            int birch = r.Id("BirchForest"), autumn = r.Id("AutumnForest");
+            if (birch >= 0) Add("Birch Forest share of the land (%)", "2–6", r.LandShare[birch] * 100, "0.0", r.LandShare[birch] >= 0.02 && r.LandShare[birch] <= 0.06);
+            if (autumn >= 0) Add("Autumn Forest share of the land (%)", "1–4", r.LandShare[autumn] * 100, "0.0", r.LandShare[autumn] >= 0.01 && r.LandShare[autumn] <= 0.04);
             if (r.Windows > 0){
                 double worst = double.MaxValue;
                 string worstName = "-";
+                double[] familyLand = new double[r.Names.Length];
+                for (int b = 0; b < r.Names.Length; b++) familyLand[r.FamilyOf(b)] += r.LandShare[b];
                 for (int b = 0; b < r.Names.Length; b++){
-                    if (r.IsWater[b] || r.LandShare[b] < CommonLandShare) continue;
-                    if (r.WindowCoverage[b] < worst){
-                        worst = r.WindowCoverage[b];
+                    // A child counts with its parent's family (DEC-790): it splits one climate, so its own windows are not a target.
+                    if (r.IsWater[b] || r.FamilyOf(b) != b || familyLand[b] < CommonLandShare) continue;
+                    if (r.FamilyWindowCoverage[b] < worst){
+                        worst = r.FamilyWindowCoverage[b];
                         worstName = r.Names[b];
                     }
                 }
 
-                if (worstName != "-") Add($"Common biomes in 8 km windows (lowest: {worstName}, %)", "≥ 90", worst * 100, "0", worst >= 0.90);
+                if (worstName != "-") Add($"Common biome families in 8 km windows (lowest: {worstName}, %)", "≥ 90", worst * 100, "0", worst >= 0.90);
             }
         }
 
@@ -417,7 +484,7 @@ namespace Engine.Editor.WorldGen{
         public static string Text(WorldReportSeed r, string title = null){
             StringBuilder sb = new();
             sb.AppendLine($"=== World report{(title != null ? " · " + title : "")} · seed {r.Seed} ===");
-            sb.AppendLine($"water {P(r.WaterShare)} · ocean bands {P(r.OceanBandShare)} · dry-column rule {P(r.SubstituteShare, "0.00")} · median land patch {r.MedianPatchKm2.ToString("0.00", CultureInfo.InvariantCulture)} km² · " +
+            sb.AppendLine($"water {P(r.WaterShare)} · ocean bands {P(r.OceanBandShare)} · dry-column rule {P(r.SubstituteShare, "0.00")} · median land patch {r.MedianPatchKm2.ToString("0.00", CultureInfo.InvariantCulture)} km² (families {r.FamilyMedianPatchKm2.ToString("0.00", CultureInfo.InvariantCulture)}) · " +
                           $"small patches {P(r.SmallPatchLandShare, "0.00")} of the land · windows {r.Windows}");
             sb.AppendLine("biome        area   land  wet   p50  p95  windows");
             for (int b = 0; b < r.Names.Length; b++)
