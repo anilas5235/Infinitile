@@ -273,6 +273,64 @@ namespace Engine.Tests.EditMode{
                                   $"under y 192 {100.0 * tops.Count(h => h < 192) / tops.Length:0.0} %, under 200 {100.0 * tops.Count(h => h < 200) / tops.Length:0.0} %, under 208 {100.0 * tops.Count(h => h < 208) / tops.Length:0.0} %");
                 }
 
+                // The Cherry Grove's petal patches: the share of its dry columns that roll petals (off the banks, before the
+                // ground checks), for the shipped rule and a few probabilities and minimums around it.
+                int grove = layout.Biomes.FindIndex(b => b.Name == "CherryGrove");
+                Biome groveAsset = shipped.Biomes.Biomes.Find(b => b && b.name == "CherryGrove");
+                int[] gs = Enumerable.Range(0, c.Count).Where(k => c.Wet[k] == 0 && c.Biome[k] == grove).ToArray();
+                // Grove spots for the tour: dry samples below the tree line with the most Cherry Grove samples in the 5 × 5
+                // square around them (32 apart), at least 512 blocks from each other.
+                List<float2> groveSpots = new();
+                foreach (int k in gs.Where(k => c.Top[k] < 190).OrderByDescending(k => {
+                             int n = 0;
+                             for (int di = -2; di <= 2; di++)
+                             for (int dj = -2; dj <= 2; dj++)
+                                 if (Id(k / side + di, k % side + dj) == grove) n++;
+                             return n;
+                         }).ThenBy(k => math.abs(grid[k].x) + math.abs(grid[k].y))){
+                    if (groveSpots.Count >= 8) break;
+                    if (groveSpots.Any(q => math.distance(q, grid[k]) < 512f)) continue;
+                    groveSpots.Add(grid[k]);
+                    int same = 0;
+                    for (int di = -2; di <= 2; di++)
+                    for (int dj = -2; dj <= 2; dj++)
+                        if (Id(k / side + di, k % side + dj) == grove) same++;
+                    sb.AppendLine($"  grove spot {grid[k].x} {grid[k].y} top {c.Top[k]} ({same}/25 around)");
+                }
+
+                if (gs.Length > 0 && groveAsset){
+                    int petal = groveAsset.FloraRules.FindIndex(r => r.SpeciesVoxel && r.SpeciesVoxel.name == "PinkPetals");
+                    float4[] factors = gs.Select(k => {
+                        float4 f = 1f;
+                        for (int n = 0; n < 4; n++) f[n] = FloraPlacement.DensityFactor((int)grid[k].x, (int)grid[k].y, n, cfg);
+                        return f;
+                    }).ToArray();
+
+                    float Share(float p, float min){
+                        double sum = 0;
+                        foreach (float4 f in factors){
+                            float total = 0, own = 0;
+                            for (int r = 0; r < groveAsset.FloraRules.Count; r++){
+                                FloraRule rule = groveAsset.FloraRules[r];
+                                float rp = r == petal ? p : rule.Probability, rmin = r == petal ? min : rule.DensityMin;
+                                float m = f[(int)rule.DensityNoise], q = rule.DensityInfluence > 0f ? m < rmin ? 0f : rp * math.lerp(1f, m, rule.DensityInfluence) : rp;
+                                total += q;
+                                if (r == petal) own = q;
+                            }
+
+                            sum += own / math.max(1f, total);
+                        }
+
+                        return (float)(sum / factors.Length);
+                    }
+
+                    FloraRule shippedPetal = groveAsset.FloraRules[petal];
+                    sb.AppendLine($"CherryGrove petals over {gs.Length} dry samples: shipped p {shippedPetal.Probability} min {shippedPetal.DensityMin} → {100 * Share(shippedPetal.Probability, shippedPetal.DensityMin):0.0} %; " +
+                                  $"nominal sum {groveAsset.FloraRules.Sum(r => r.Probability):0.000}");
+                    foreach (float p in new[]{ 0.2f, 0.25f, 0.3f, 0.35f, 0.45f, 0.55f })
+                        sb.AppendLine($"  p {p:0.00}: " + string.Join(", ", new[]{ 0.6f, 0.8f, 1f, 1.2f, 1.4f }.Select(min => $"min {min:0.0} {100 * Share(p, min):0.0} %")));
+                }
+
                 sb.AppendLine("dry shares: " + string.Join(", ", dry.OrderByDescending(x => x.Value).Select(x => $"{layout.NameOf(x.Key)} {100.0 * x.Value / dryAll:0.0} %")));
                 TestContext.WriteLine(sb.ToString());
             }

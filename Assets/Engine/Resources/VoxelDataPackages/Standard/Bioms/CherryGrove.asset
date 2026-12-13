@@ -61,7 +61,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
-    Probability: 0.3
+    Probability: 0.15
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
@@ -176,7 +176,7 @@ MonoBehaviour:
     SpeciesTree: {fileID: 0}
     TemplateSet: {fileID: 0}
     TemplateSwaps: []
-    Probability: 0.55
+    Probability: 0.4
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
@@ -190,7 +190,7 @@ MonoBehaviour:
     OnlyInFootBelt: 0
     DensityNoise: 3
     DensityInfluence: 1
-    DensityMin: 1.4
+    DensityMin: 1
     MinStackHeight: 1
     MaxStackHeight: 1
     StackTopVoxel: {fileID: 0}
