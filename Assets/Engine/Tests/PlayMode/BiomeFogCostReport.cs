@@ -153,20 +153,31 @@ namespace Engine.Tests.PlayMode{
             }
         }
 
-        /// <summary>Measures one round with the fog on or off; the globals are set again every frame.</summary>
+        /// <summary>
+        ///     Measures one round with the fog on or off; the globals are set again every frame. GPU times arrive a few
+        ///     frames late and not for every frame, so each frame reads the latest eight and keeps every frame of this
+        ///     round (started after the warm-up) once.
+        /// </summary>
         private static IEnumerator Measure(List<double> into, Vector4 fog, bool on){
-            var timing = new FrameTiming[1];
+            var timing = new FrameTiming[8];
             for (int i = 0; i < WarmupFrames; i++){
                 VoxelPostProcessHandler.SetAirFogGlobals(fog, on);
                 yield return null;
             }
 
-            for (int i = 0; i < FramesPerRound; i++){
-                VoxelPostProcessHandler.SetAirFogGlobals(fog, on);
+            FrameTimingManager.CaptureFrameTimings();
+            ulong after = 0;
+            uint n = FrameTimingManager.GetLatestTimings((uint)timing.Length, timing);
+            for (int k = 0; k < n; k++) after = System.Math.Max(after, timing[k].frameStartTimestamp);
+            var seen = new HashSet<ulong>();
+            for (int i = 0; i < FramesPerRound + 4; i++){
+                if (i < FramesPerRound) VoxelPostProcessHandler.SetAirFogGlobals(fog, on);
                 yield return null;
                 FrameTimingManager.CaptureFrameTimings();
-                if (FrameTimingManager.GetLatestTimings(1, timing) == 1 && timing[0].gpuFrameTime > 0)
-                    into.Add(timing[0].gpuFrameTime);
+                n = FrameTimingManager.GetLatestTimings((uint)timing.Length, timing);
+                for (int k = 0; k < n; k++)
+                    if (timing[k].gpuFrameTime > 0 && timing[k].frameStartTimestamp > after && seen.Add(timing[k].frameStartTimestamp))
+                        into.Add(timing[k].gpuFrameTime);
             }
         }
 

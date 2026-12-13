@@ -1800,5 +1800,9 @@ path of every voxel shader, so there is no new pass.
   toward the horizon.
 - **Owner pick** (DEC-792, 2026-12-13, an A/B of off / 0.004 / 0.008 / 0.012 / into the sky in the cloud forest):
   0.004 in its own colour, a light haze with the near trees clear.
+- **Cost** (DEC-796, `BiomeFogCostReport`: fog on vs off in 12 interleaved rounds, four 1920 × 1080 views per frame,
+  one focused Editor): +0.176 and +0.188 ms per view in two runs, in the cloud forest at eye height with every pixel
+  covered; the views from 16 and 46 above the ground gave no GPU times. Outside a fog biome the shaders skip the mist
+  on a uniform branch. Accepted by the owner.
 - **Tests.** `BiomeAirFogTests`: `AirFog_AveragesTheDensity_AndWeighsTheColourByIt`,
   `AirFog_SettlesOverItsSeconds_AndFadesInWithItsOwnColour`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
