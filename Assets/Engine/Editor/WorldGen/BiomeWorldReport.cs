@@ -465,6 +465,8 @@ namespace Engine.Editor.WorldGen{
             int birch = r.Id("BirchForest"), autumn = r.Id("AutumnForest");
             if (birch >= 0) Add("Birch Forest share of the land (%)", "2–6", r.LandShare[birch] * 100, "0.0", r.LandShare[birch] >= 0.02 && r.LandShare[birch] <= 0.06);
             if (autumn >= 0) Add("Autumn Forest share of the land (%)", "1–4", r.LandShare[autumn] * 100, "0.0", r.LandShare[autumn] >= 0.01 && r.LandShare[autumn] <= 0.04);
+            int cloud = r.Id("CloudForest");
+            if (cloud >= 0) Add("Cloud forest share of the land (%)", "0.2–3", r.LandShare[cloud] * 100, "0.0", r.LandShare[cloud] >= 0.002 && r.LandShare[cloud] <= 0.03);
             if (r.Windows > 0){
                 double worst = double.MaxValue;
                 string worstName = "-";
