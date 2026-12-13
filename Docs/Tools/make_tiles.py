@@ -1168,7 +1168,7 @@ tiles['torch'] = torch()
 
 # --- Flora for WorldGen v2 V6b (voxel session 2026-12-05, DEC-515...521) -------------------------------------------
 # Owner picks from the review sheets (Docs/Tools/voxel_review_sheet.py --batch v6b): coral blocks CB2, autumn leaves
-# AR1 / AB1 / AL1 (in LEAVES above), the flat flora vines VN2 (redrawn: VL), wall moss WM1 (redrawn: WM8), bracket fungus BF2, lichen LI4. The sea
+# AR1 / AB1 / AL1 (in LEAVES above), the flat flora vines VN2 (redrawn: VQ), wall moss WM1 (redrawn: WM8), bracket fungus BF2, lichen LI4. The sea
 # plants and the hanging moss are cross plants from flora_shapes.py. Flat sprites are drawn at 4x and
 # box-filtered like the Kenney sprites (alpha in 16 steps).
 N = 128
@@ -1232,36 +1232,37 @@ def _mean(im):
 
 
 # Moss and vines redraw (DEC-767/768): few big shapes in the cross plants' block-style language (flora_shapes.py).
-# Vines (VL): two stems of straight 4 px bars that bend at the nodes, a drooping strap leaf (flora_shapes.sleaf,
-# 30-36 px) out to alternate sides at every node, and two runners per block in a soft S (they leave one stem going down
-# and bend over to the other: left -> right, then lower right -> left), in the jungle crown's colour; tiles up and
-# down, so vines run down a wall.
-def _vine_path(pts, rnd, jungle, leaf_every=1, l=(28, 34), w=(11, 13), side0=1):
-    s = []
-    lit, mid, dark = _rgb(jungle, 1.14), jungle, _rgb(jungle, .72)
-    for a, b in zip(pts, pts[1:]): s += flora_shapes.facet_bar(*a, *b, 4, _rgb(jungle, .60), _rgb(jungle, .48))
-    for i, (x, y) in enumerate(pts[:-1]):
-        if i % leaf_every: continue
-        side = side0 if (i // leaf_every) % 2 else -side0
-        s += flora_shapes.sleaf(x, y, side, rnd.uniform(*l), rnd.uniform(*w), lit if i % 3 else mid, dark, rise=-.45)
-    return s
-
-
+# Vines (VQ): two stems of straight 4 px bars that bend at the nodes, a drooping strap leaf (flora_shapes.sleaf,
+# 30-36 px) out to alternate sides at every node, and two runners per block in a soft S, bare but for one leaf at their start (they leave one stem going
+# down and bend over to the other: left -> right, then lower right -> left), in the jungle crown's colour with low
+# contrast (lit x1.06, shaded x0.88, stems x0.74 / x0.64); then the leaves_jungle tile's light and dark laid over every
+# pixel at 30 %, so the vine carries the crown's triangles faintly. Tiles up and down, so vines run down a wall.
 def _bezier(p0, p1, p2, n):
     return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
              (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]) for t in (i / n for i in range(n + 1))]
 
 
-def vines(seed=8, step=30, stems=(36, 96)):
+def vines(seed=8, step=30, stems=(36, 96), strength=.30):
+    import numpy as np
     rnd = random.Random(seed); s = []
     jungle = _mean(tiles['leaves_jungle'])
+    lit, dark, s1, s2 = _rgb(jungle, 1.06), _rgb(jungle, .88), _rgb(jungle, .74), _rgb(jungle, .64)
+
+    def path(pts, leaf_every, l, w, side0=1):
+        for a, b in zip(pts, pts[1:]): s.extend(flora_shapes.facet_bar(*a, *b, 4, s1, s2))
+        for i, (x, y) in enumerate(pts[:-1]):
+            if i % leaf_every: continue
+            side = side0 if (i // leaf_every) % 2 else -side0
+            s.extend(flora_shapes.sleaf(x, y, side, rnd.uniform(*l), rnd.uniform(*w), lit if i % 3 else jungle, dark, rise=-.45))
     for j, x0 in enumerate(stems):
         ys = list(range(-step + (j * step) // 2, N + step + 1, step))
-        pts = [(x0 + (4 if (i + j) % 2 else -4), y) for i, y in enumerate(ys)]
-        s += _vine_path(pts, rnd, jungle, l=(30, 36), w=(12, 14))
-    s += _vine_path(_bezier((38, 4), (44, 52), (94, 58), 5), rnd, jungle, leaf_every=2, l=(20, 24), w=(9, 10))
-    s += _vine_path(_bezier((94, 68), (88, 118), (38, 124), 5), rnd, jungle, leaf_every=2, l=(20, 24), w=(9, 10), side0=-1)
-    return flora_shapes.sprite_wrap(s)
+        path([(x0 + (4 if (i + j) % 2 else -4), y) for i, y in enumerate(ys)], 1, (30, 36), (12, 14))
+    for pts, side0 in ((_bezier((38, 4), (44, 52), (94, 58), 5), 1), (_bezier((94, 68), (88, 118), (38, 124), 5), -1)):
+        path(pts, 99, (20, 24), (9, 10), side0)  # runners: one leaf where they leave the stem, bare after
+    a = np.asarray(flora_shapes.sprite_wrap(s)).astype(float)
+    t = np.asarray(tiles['leaves_jungle'].convert('RGB')).astype(float).mean(axis=2)
+    a[..., :3] = np.clip(a[..., :3] * (1 + strength * (t / t.mean() - 1))[..., None], 0, 255)
+    return Image.fromarray(a.round().astype('uint8'), 'RGBA')
 tiles['vines'] = vines()
 
 
