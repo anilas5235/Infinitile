@@ -193,7 +193,7 @@ namespace Engine.Editor.WorldGen{
                     }
 
                 int passed = r.Seeds.Sum(s => s.Targets.Count(t => t.Pass)), total = r.Seeds.Sum(s => s.Targets.Count);
-                sb.AppendLine($"{r.Candidate.Name,-43} | {P(r.Mean(s => s.OceanBandShare)),8} | {P(r.Mean(s => s.WaterShare)),5} | {P(r.Mean(s => s.AreaShare[mountain])),6} | " +
+                sb.AppendLine($"{r.Candidate.Name,-43} | {P(r.Mean(s => s.OceanBandShare)),8} | {P(r.Mean(s => s.WaterShare)),5} | {P(r.Mean(s => Enumerable.Range(0, s.Names.Length).Where(k => s.FamilyOf(k) == mountain).Sum(k => s.AreaShare[k]))),6} | " +
                               $"{P(r.Mean(s => s.LandShare[badlands])),10} | {P(r.Mean(s => s.Badlands180Share)),10} | {P(r.Mean(s => s.Other204Share)),10} | " +
                               $"{r.Mean(s => s.FamilyMedianPatchKm2),14:0.00} | {P(r.Mean(s => s.SmallPatchLandShare), "0.00"),5} | {P(lowestWindow, "0") + " " + lowestName,16} | " +
                               $"{P(r.Mean(s => s.WetShare[jungle]), "0")}/{P(r.Mean(s => s.WetShare[plains]), "0")}/{P(r.Mean(s => s.WetShare[savanna]), "0"),-12} | " +

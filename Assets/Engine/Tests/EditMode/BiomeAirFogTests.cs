@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The biomes' own air fog (AD-186): averaged over the square around the camera like the underwater fog colour,
-    ///     settling over a moment, and only the cloud forest has one (DEC-726).
+    ///     settling over a moment, veiling the sky as it grows, none in caves, and only the cloud forest has one (DEC-726).
     /// </summary>
     public class BiomeAirFogTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
@@ -55,6 +55,36 @@ namespace Engine.Tests.EditMode{
 
             Vector4 fading = VoxelPostProcessHandler.SettleAirFog(target, new Vector4(1f, 0.5f, 0f, 0f), 100f, 1.5f);
             Assert.AreEqual(0f, fading.w, 1e-6f, "it fades out");
+        }
+
+        [Test]
+        public void AirFog_CountsTheLoadedColumns_SoAPartlyLoadedSquareIsSampledAgain(){
+            bool HalfLoaded(int x, int z, out int biome){
+                biome = 1;
+                return x >= 0;
+            }
+
+            Vector4[] fogs ={ Vector4.zero, new(1f, 0f, 0f, 0.004f) };
+            VoxelPostProcessHandler.AverageBiomeFog(0, 0, HalfLoaded, i => fogs[i], Vector4.zero, out int count);
+            Assert.AreEqual(VoxelPostProcessHandler.FogColorSamples / 2, count, "half of the square is loaded");
+            Assert.Less(count, VoxelPostProcessHandler.FogColorSamples, "so the handler keeps the column open and samples again");
+            VoxelPostProcessHandler.AverageBiomeColor(40, 0, HalfLoaded, i => Color.white, Color.black, out count);
+            Assert.AreEqual(VoxelPostProcessHandler.FogColorSamples, count, "all loaded: the column is kept");
+        }
+
+        [Test]
+        public void SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist(){
+            Assert.AreEqual(0f, VoxelPostProcessHandler.SkyVeilStrength(0f, 0.004f), "no fog, no veil");
+            Assert.AreEqual(0.0025f, VoxelPostProcessHandler.SkyVeilStrength(1e-5f, 0.004f), 1e-6f,
+                "a trace of fog at the border veils the sky only as much");
+            Assert.AreEqual(0.25f, VoxelPostProcessHandler.SkyVeilStrength(0.001f, 0.004f), 1e-6f, "a quarter of the density, a quarter of the veil");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.SkyVeilStrength(0.004f, 0.004f), "inside the biome: the full veil");
+
+            Assert.AreEqual(0f, VoxelPostProcessHandler.SkyExposure(0), "a dark cave: no mist");
+            Assert.AreEqual(0f, VoxelPostProcessHandler.SkyExposure(VoxelPostProcessHandler.AirFogSkyLightMin), "deep in a cave mouth: none yet");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.SkyExposure(VoxelPostProcessHandler.AirFogSkyLightFull), "a little shade: all of it");
+            Assert.AreEqual(1f, VoxelPostProcessHandler.SkyExposure(15), "open sky: all of it");
+            Assert.AreEqual(0.5f, VoxelPostProcessHandler.SkyExposure(5), 1e-6f, "between: linear");
         }
 
         [Test]

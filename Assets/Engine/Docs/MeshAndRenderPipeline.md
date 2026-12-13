@@ -1786,12 +1786,17 @@ path of every voxel shader, so there is no new pass.
   (0.82, 0.86, 0.84), 0.004.
 - **Camera side** (`VoxelPostProcessHandler`). When the camera enters a new column (or the biome palettes change), the
   target is the density mean over the 16-block square around it, the colour weighted by density
-  (`AverageBiomeFog`); a column whose biome is not known yet keeps the last target. The shown fog settles toward the
+  (`AverageBiomeFog`); a column whose biome is not known yet keeps the last target, and while any of the 16 sampled
+  columns is not loaded the square is sampled again each tick (so a still camera after a teleport or spawn gets its
+  fog once the chunks arrive). The target is scaled by the camera's sky exposure, the sky light at its voxel from 2
+  (none) to 8 (all; `SkyExposure`), so a cave under the cloud forest has no mist. The shown fog settles toward the
   target with 63 % in `RendererSettings.biomeFogSeconds` (1.5 s, `SettleAirFog`), so a border fades instead of popping;
   entering from clear air it takes the mist's own colour at once and only the density grows.
 - **Globals.** `_VoxelBiomeFog` = linear colour and density; `_VoxelBiomeFogParams` = `biomeFogMax` (0.8, the most of a
   view the mist takes), `biomeFogSkyVeil` (0.3, how much of the low sky and the clouds it veils), `biomeFogIntoSky`
-  (off: lerp to the mist's own colour; on: to the sky colour), w spare. The density is 0 while the camera is in a
+  (off: lerp to the mist's own colour; on: to the sky colour), w = the veil's strength, the shown density against the
+  densest biome fog (`SkyVeilStrength`), so the low sky and the clouds mist over with the terrain mist and clear with it
+  instead of jumping at the first trace of fog. The density is 0 while the camera is in a
   liquid (the underwater look applies there) and when `RendererSettings.biomeFog` is off.
 - **Shaders** (`VoxelShaderCommon.hlsl`). `apply_horizon_fog` first lerps to the mist by
   `max · (1 − e^(−density · distance))`, its colour lit by `max(sky brightness · tint, ambient)` so it darkens at night,
@@ -1805,4 +1810,5 @@ path of every voxel shader, so there is no new pass.
   covered; the views from 16 and 46 above the ground gave no GPU times. Outside a fog biome the shaders skip the mist
   on a uniform branch. Accepted by the owner.
 - **Tests.** `BiomeAirFogTests`: `AirFog_AveragesTheDensity_AndWeighsTheColourByIt`,
-  `AirFog_SettlesOverItsSeconds_AndFadesInWithItsOwnColour`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
+  `AirFog_SettlesOverItsSeconds_AndFadesInWithItsOwnColour`, `AirFog_CountsTheLoadedColumns_SoAPartlyLoadedSquareIsSampledAgain`,
+  `SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.

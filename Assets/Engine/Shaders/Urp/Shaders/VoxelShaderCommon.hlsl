@@ -337,7 +337,8 @@ float4 _VoxelFogCurve;
 // (linear, before the light), a = its density per block (0 = off; also while the camera is in a liquid).
 float4 _VoxelBiomeFog;
 // x = the most it hides (0-1), y = the sky's sine up to which it veils the sky (0 = not at all), z = 1 when it fades
-// into the sky colour behind the terrain instead of its own colour (then the sky stays clear), w unused.
+// into the sky colour behind the terrain instead of its own colour (then the sky stays clear), w = the veil's strength
+// (0-1): the drawn density against the densest biome fog, so the sky mists over as the fog grows.
 float4 _VoxelBiomeFogParams;
 
 // The biome fog's colour in the light of an open-sky voxel (as the liquid fog's), so it darkens at night.
@@ -347,11 +348,14 @@ float3 biome_fog_color()
 }
 
 // How much of the sky in a direction the biome fog veils (0-1): its most at and under the horizon, fading out up to
-// the sine _VoxelBiomeFogParams.y. 0 when the fog is off, fades into the sky or leaves the sky alone.
+// the sine _VoxelBiomeFogParams.y, times its strength _VoxelBiomeFogParams.w. 0 when the fog is off, fades into the sky
+// or leaves the sky alone.
 float biome_fog_sky_veil(const float3 dir)
 {
     const bool veil = _VoxelBiomeFog.a > 0.0f && _VoxelBiomeFogParams.z < 0.5f && _VoxelBiomeFogParams.y > 0.0f;
-    return veil ? _VoxelBiomeFogParams.x * (1.0f - saturate(dir.y / max(_VoxelBiomeFogParams.y, 1e-3f))) : 0.0f;
+    return veil
+        ? _VoxelBiomeFogParams.x * _VoxelBiomeFogParams.w * (1.0f - saturate(dir.y / max(_VoxelBiomeFogParams.y, 1e-3f)))
+        : 0.0f;
 }
 
 // The sky colour in a direction behind the biome fog, as VoxelSky.shader draws it.

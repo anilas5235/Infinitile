@@ -215,12 +215,14 @@ namespace Engine.Scripts.World{
             _biomeNames = new string[biomes.Count];
             _biomeWaterFogColors = new Color[biomes.Count];
             _biomeAirFogs = new Vector4[biomes.Count];
+            MaxBiomeAirFogDensity = 0f;
             for (int i = 0; i < biomes.Count; i++){
                 Biome biome = biomes[i];
                 _biomeNames[i] = biome ? biome.name : null;
                 _biomeWaterFogColors[i] = biome ? biome.WaterFogColor : Biome.DefaultWaterFogColor;
                 Color fog = (biome ? biome.FogColor : Biome.DefaultFogColor).linear;
                 _biomeAirFogs[i] = new Vector4(fog.r, fog.g, fog.b, biome ? Mathf.Max(biome.FogDensity, 0f) : 0f);
+                MaxBiomeAirFogDensity = Mathf.Max(MaxBiomeAirFogDensity, _biomeAirFogs[i].w);
             }
 
             BiomeColorsVersion++;
@@ -249,6 +251,9 @@ namespace Engine.Scripts.World{
         internal Vector4 BiomeAirFog(int index){
             return index >= 0 && index < _biomeAirFogs.Length ? _biomeAirFogs[index] : Vector4.zero;
         }
+
+        /// <summary>The densest air fog of the active biomes, per block; 0 when none has one.</summary>
+        internal float MaxBiomeAirFogDensity{ get; private set; }
 
         /// <summary>
         ///     Hard biome of the loaded column (<paramref name="x" />, <paramref name="z" />) as the chunk job kept it;
