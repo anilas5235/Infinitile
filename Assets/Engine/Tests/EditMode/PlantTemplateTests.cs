@@ -563,6 +563,57 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     Every package template has a straight trunk: in the bare stem (the layers under the lowest leaf) no two upright
+        ///     logs touch only at a corner, which reads as two thin trunks glued together, and the lowest log layer is 1 × 1 or
+        ///     2 × 2 unless its footprint changes in the next layer (a flare). Upright logs are logs without an #x or #z
+        ///     suffix. Corner contacts inside the crown are allowed.
+        /// </summary>
+        [Test]
+        public void PackageTemplates_TrunksAreStraight(){
+            PlantTemplateLibrary.Clear();
+            List<string> failures = new();
+            int checkedTemplates = 0;
+            foreach (string name in PlantTemplateLibrary.TemplateNames()){
+                if (PlantTemplateLibrary.Extra.ContainsKey(name)) continue;
+                List<string> errors = new();
+                PlantTemplate t = PlantTemplateLibrary.Template(name, errors);
+                Assert.IsNotNull(t, $"{name}: " + string.Join("\n", errors));
+                int stemTop = t.SizeY;
+                var logs = new HashSet<int2>[t.SizeY];
+                for (int y = 0; y < t.SizeY; y++){
+                    logs[y] = new HashSet<int2>();
+                    for (int z = 0; z < t.SizeZ; z++)
+                    for (int x = 0; x < t.SizeX; x++){
+                        int c = t.CellAt(x, y, z);
+                        if (c == 0) continue;
+                        string voxel = t.Palette[c - 1];
+                        if (voxel.Contains("Leaves")) stemTop = math.min(stemTop, y);
+                        if (voxel.Contains("Log") && !voxel.EndsWith("#x") && !voxel.EndsWith("#z")) logs[y].Add(new int2(x, z));
+                    }
+                }
+
+                int base0 = System.Array.FindIndex(logs, l => l.Count > 0);
+                if (base0 < 0) continue;
+                checkedTemplates++;
+                for (int y = base0; y < stemTop; y++)
+                    foreach (int2 p in logs[y])
+                    foreach (int dz in new[]{ 1, -1 })
+                        if (logs[y].Contains(new int2(p.x + 1, p.y + dz)) && !logs[y].Contains(new int2(p.x + 1, p.y))
+                            && !logs[y].Contains(new int2(p.x, p.y + dz)))
+                            failures.Add($"{name}: upright logs at {p} and {new int2(p.x + 1, p.y + dz)} in layer {y} touch only at a corner");
+
+                HashSet<int2> foot = logs[base0];
+                int width = foot.Max(p => p.x) - foot.Min(p => p.x) + 1, depth = foot.Max(p => p.y) - foot.Min(p => p.y) + 1;
+                bool proper = foot.Count == 1 || (foot.Count == 4 && width == 2 && depth == 2);
+                if (!proper && base0 < stemTop && base0 + 1 < t.SizeY && logs[base0 + 1].SetEquals(foot))
+                    failures.Add($"{name}: the trunk is {foot.Count} columns ({width} × {depth}), not 1 × 1 or 2 × 2");
+            }
+
+            Assert.Greater(checkedTemplates, 0, "the packages have templates with logs");
+            Assert.IsEmpty(failures, $"{failures.Count} trunk faults:\n" + string.Join("\n", failures.Take(20)));
+        }
+
+        /// <summary>
         ///     The iceberg sets float: every berg stands out of the water and sits in it, and every voxel joins the water-line
         ///     layer through faces, so nothing floats loose. The plain set's bergs sink at most 20 layers, so they fit the
         ///     Frozen Ocean, whose floor lies about 25 below the surface (the floor must lie 2 below the keel).
