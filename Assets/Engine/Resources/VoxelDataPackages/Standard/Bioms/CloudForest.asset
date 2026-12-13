@@ -351,4 +351,4 @@ MonoBehaviour:
   FoliageColor: {r: 0.24, g: 0.57, b: 0.21, a: 1}
   LitterColor: {r: 0.36, g: 0.37, b: 0.2, a: 1}
   FogColor: {r: 0.82, g: 0.86, b: 0.84, a: 1}
-  FogDensity: 0.012
+  FogDensity: 0.004

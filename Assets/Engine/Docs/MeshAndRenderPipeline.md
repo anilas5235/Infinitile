@@ -29,7 +29,8 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    `Render/Post`. Seen from inside a clear liquid (water), the surface is Snell's window, as opaque as from above,
    running into a mirror that closes with distance and angle; lava shows only its hot fog (1.22), and the fog pass takes light out per block of water and per
    channel (1.21), adds a vignette and a wobble; seen from above, the surface hides what the fog would, and water tops
-   carry anti-tiling and shading waves (1.19). The player targets voxels with a voxel ray against each voxel's drawn
+   carry anti-tiling and shading waves (1.19). In a biome with an air fog (the cloud forest) a mist lies over the
+   world, the low sky and the clouds before the horizon fog (1.23). The player targets voxels with a voxel ray against each voxel's drawn
    box, plants and corals included, and the hit box gets a thin outline (1.20).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
@@ -1772,3 +1773,32 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
   `MirrorOpacity_GrowsWithTheAnglePastTheWindowsEdge`, `LiquidWindow_FadesIntoTheGlowAndCarriesTheSurfacesAlpha`,
   `OnlyClearLiquids_ShowTheWindowAndMirrorFromInside`;
   `RenderDataTests.CloudShader_IsDrawnByTheFeaturesCloudPass`.
+
+# Version 1.23 (Biome Air Fog)
+
+## Description
+
+The cloud forest has a light mist of its own (WorldGen v2 DEC-726, DEC-792, AD-186, AD-204). It reuses the horizon-fog
+path of every voxel shader, so there is no new pass.
+
+- **Data.** `Biome.FogColor` (sRGB) and `Biome.FogDensity` (per block, 0 = none). `VoxelWorld` keeps them per biome id
+  as linear colour and density (`BiomeAirFog`), next to the tint and water-fog palettes. Only the cloud forest has one:
+  (0.82, 0.86, 0.84), 0.004.
+- **Camera side** (`VoxelPostProcessHandler`). When the camera enters a new column (or the biome palettes change), the
+  target is the density mean over the 16-block square around it, the colour weighted by density
+  (`AverageBiomeFog`); a column whose biome is not known yet keeps the last target. The shown fog settles toward the
+  target with 63 % in `RendererSettings.biomeFogSeconds` (1.5 s, `SettleAirFog`), so a border fades instead of popping;
+  entering from clear air it takes the mist's own colour at once and only the density grows.
+- **Globals.** `_VoxelBiomeFog` = linear colour and density; `_VoxelBiomeFogParams` = `biomeFogMax` (0.8, the most of a
+  view the mist takes), `biomeFogSkyVeil` (0.3, how much of the low sky and the clouds it veils), `biomeFogIntoSky`
+  (off: lerp to the mist's own colour; on: to the sky colour), w spare. The density is 0 while the camera is in a
+  liquid (the underwater look applies there) and when `RendererSettings.biomeFog` is off.
+- **Shaders** (`VoxelShaderCommon.hlsl`). `apply_horizon_fog` first lerps to the mist by
+  `max · (1 − e^(−density · distance))`, its colour lit by `max(sky brightness · tint, ambient)` so it darkens at night,
+  then applies the horizon fog as before; the horizon fog's colour is the veiled sky (`veiled_sky_color`).
+  `VoxelSky.shader` draws the veiled sky and `VoxelClouds.shader` lerps the clouds toward the mist by the same veil, more
+  toward the horizon.
+- **Owner pick** (DEC-792, 2026-12-13, an A/B of off / 0.004 / 0.008 / 0.012 / into the sky in the cloud forest):
+  0.004 in its own colour, a light haze with the near trees clear.
+- **Tests.** `BiomeAirFogTests`: `AirFog_AveragesTheDensity_AndWeighsTheColourByIt`,
+  `AirFog_SettlesOverItsSeconds_AndFadesInWithItsOwnColour`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
