@@ -7,7 +7,7 @@
   "ground": 0,
   "band": [1, 1],
   "trunk": [[0, 0]],
-  "palette": ["std:LogJungle", "std:LogJungle#x", "std:LogJungle#z", "std:HangingMoss", "std:Vines#+x", "std:Vines#+z", "std:Vines#-x", "std:Vines#-z", "std:WallMoss#+y", "std:WallMoss#+z", "std:WallMoss#-x", "std:LeavesJungle"],
+  "palette": ["std:LogJungle", "std:LogJungle#x", "std:LogJungle#z", "std:HangingMoss", "std:Vines#+x", "std:Vines#+z", "std:Vines#-x", "std:Vines#-z", "std:WallMoss#+y", "std:WallMoss#+z", "std:WallMoss#-x", "std:LeavesJungle", "std:HangingMossBase", "std:HangingMossTip"],
   "layers": [
     [
       "..............",
@@ -50,9 +50,9 @@
       "..............",
       "..............",
       "...01110110...",
-      "..3.9.92.90...",
-      ".....3.0.....4",
-      ".6............",
+      "..d.9.92.90...",
+      ".d...dd0.....4",
+      ".6d...........",
       "...........5..",
       "..............",
       ".............."
@@ -62,11 +62,11 @@
       "..............",
       "..............",
       "...0.8808.8...",
-      "..39......0...",
-      ".3...330..9..4",
-      ".63....9......",
+      "..c9......0...",
+      ".c...cc0..9..4",
+      ".6c....9......",
       "...........5..",
-      "......3.......",
+      "......d.......",
       ".............."
     ],
     [
@@ -78,7 +78,7 @@
       ".bbbbbb0.bbbb4",
       ".6bb..b..bbb..",
       "...........5..",
-      "......3.......",
+      "......c.......",
       ".......5......"
     ],
     [

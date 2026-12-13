@@ -463,28 +463,64 @@ def _kelp(top):
 CORAL_HSV = {'pink': (346, .48, 1.0), 'yellow': (46, .70, 1.0), 'blue': (222, .55, .95)}
 
 
-def _moss_strand(x, l, light, dark, leaf, clumps, seed, step=9):
-    """A hanging strand: a thin stem bending a little every 14 px, small square leaves in turn, hexagon clumps."""
-    rnd = random.Random(seed); s = []
-    pts = [(x, -1)]; y = -1
-    while y < l:
-        y = min(l, y + 14); pts.append((x + rnd.choice((-2, 2)), y))
-    s += stem(pts, 2.5, light, dark)
-    for i, yy in enumerate(range(8, int(l) - 2, step)): s += sq(x + (4 if i % 2 else -4), yy, leaf, light, dark)
-    for cy in clumps:
-        for dx, dy, r in ((-4, 0, 5), (4, 3, 5), (0, -4, 6), (0, 6, 4)): s += gon(x + dx, cy + dy, r, 6, light, dark, 0)
+# Hanging moss (DEC-781...784): one strand cut into three voxels. The base hangs under the leaf block, the body repeats
+# in y, the tip ends the strand. Three lumpy ropes of moss ("Bartmoos-Zotteln"): a wavy core with octagon lobes left
+# and right in turn, every lobe split along the rope's centre (left lit, right shaded); a clump where each rope grows
+# out of the leaf; in the tip the lobes pack by their own size, so each rope narrows to a lumpy point at its own depth.
+HM_SAGE = (136, 163, 101, 255)   # hsv(86, .38, .64)
+# (x, width, sway, phase, tip depth, back) per rope; a back rope is a little darker
+HM_ROPES = ((26, 20, 4, 0.0, 96, False), (66, 16, 3, 2.1, 58, True), (102, 20, 5, 4.0, 80, False))
+HM_CLUMPS = ((46, 6, 12), (86, 5, 11), (26, 20, 19), (66, 15, 16), (102, 22, 20))  # (x, y, r): the base mat
+
+
+def _hm_rope(x0, w0, sway, ph, depth, back, seed, step=8, pack0=16):
+    """One rope on the strand canvas (base 0..128, body 128..384, tip from 384): its sway and width repeat every 128 px."""
+    tip0, end = 3 * N, 3 * N + depth
+    f = .84 if back else 1.0
+    lit, dark = sh(HM_SAGE, 1.08 * f), sh(HM_SAGE, .72 * f)
+    cx = lambda y: x0 + sway * math.sin(2 * math.pi * y / N + ph)
+
+    def width(y):  # thick and thin in turn; in the base wider towards the clump
+        w = w0 * (1 + .18 * math.sin(4 * math.pi * y / N + ph * 2))
+        return w * (1 + .45 * (1 - y / N) ** 2) if y < N else w
+
+    def lobe(y, r, side, taper, w):
+        poly = ngon(cx(y) + side * w * .22 * taper, y, r, 8, 22.5 + 10 * side)
+        return [('poly', poly, dark), ('poly', clip_left(poly, cx(y)), lit)]
+
+    ys = list(range(-8, end + 1, 8))
+    s = leafy([(cx(y), y) for y in ys], [width(y) * (1 - .55 * max(0, y - tip0) / depth) * .6 for y in ys], lit, dark)
+    rnd = random.Random(seed * 50 + x0)
+    per = [(j * step + rnd.uniform(-2, 2), rnd.uniform(.8, 1.2)) for j in range(N // step)]
+    for p in range(4):  # the lobes repeat every 128 px down to a little into the tip
+        for j, (ty, sc) in enumerate(per):
+            y = p * N + ty
+            if y > end - 4 or y > tip0 + pack0: break
+            if y < 22: continue
+            taper = 1 - .5 * max(0, y - tip0) / depth; w = width(y)
+            s += lobe(y, w * .5 * sc * taper, -1 if j % 2 else 1, taper, w)
+    y, j = tip0 + pack0 + step, 0
+    while True:  # the tip: lobes packed by their own size, the last one ends the rope
+        taper = 1 - .5 * max(0, y - tip0) / depth; w = width(y)
+        r = w * .5 * rnd.uniform(.9, 1.1) * taper
+        if y + r > end: break
+        s += lobe(y, r, -1 if j % 2 else 1, taper, w)
+        y += max(3.0, r * .75); j += 1
     return s
 
 
-def _hanging_moss():  # strands of moss hanging from the block above, a thin dark band where they grow from
-    ml, mm, md = (156, 188, 94, 255), (120, 154, 66, 255), (88, 118, 50, 255)
+def _hanging_moss(seed=4):
+    """{'hanging_moss_base', 'hanging_moss', 'hanging_moss_tip'}: the strand drawn once on a 128 x 512 canvas (base,
+    body, body, tip) and cropped, so base -> body -> body -> tip and base -> tip join without seams."""
     s = []
-    for i, (x, l) in enumerate(((10, 70), (40, 100), (74, 84), (104, 62), (124, 40))):
-        s += _moss_strand(x, l, sh(mm, .82), sh(md, .82), 3, (l * .6,), 10 + i)
-    for i, (x, l) in enumerate(((24, 92), (56, 120), (88, 106), (116, 74), (2, 52))):
-        s += _moss_strand(x, l, ml, mm, 3.5, (l * .35, l * .8), 20 + i)
-    s += [('poly', [(-1, -1), (N + 1, -1), (N + 1, 5), (-1, 5)], md)]
-    return sprite(s)
+    for rope in sorted(HM_ROPES, key=lambda r: not r[5]): s += _hm_rope(*rope, seed)
+    rnd = random.Random(seed)
+    for i, (x, y, r) in enumerate(HM_CLUMPS):
+        f = .9 if i % 2 else 1.0
+        s += gon(x, y, r, 8, sh(HM_SAGE, 1.08 * f), sh(HM_SAGE, .72 * f), 22.5 + rnd.uniform(-8, 8))
+    c = sprite(s, 4 * N)
+    return {'hanging_moss_base': c.crop((0, 0, N, N)), 'hanging_moss': c.crop((0, 2 * N, N, 3 * N)),
+            'hanging_moss_tip': c.crop((0, 3 * N, N, 4 * N))}
 
 
 def draw():
@@ -493,7 +529,8 @@ def draw():
          'reeds_tint': _reeds(), 'grass_tan_tint': _dry_grass(), 'grass2_tint': _fern(),
          'grass_brown': _dead_grass(), 'dead_bush': _dead_bush(), 'rock': _rock(), 'rock_moss': _rock_moss(),
          'flowers_red': _poppy(), 'flowers_white': _daisy(), 'flowers_blue': _cornflower(), 'flowers_yellow': _sunflower(),
-         'kelp': _kelp(False), 'kelp_top': _kelp(True), 'hanging_moss': _hanging_moss()}
+         'kelp': _kelp(False), 'kelp_top': _kelp(True)}
+    t.update(_hanging_moss())
     t['seagrass_stage1'], t['seagrass_stage2'], t['seagrass'], t['seagrass_tall'] = _seagrass_stages()
     t.update(_mushrooms()); t.update(_wheat())
     return t
