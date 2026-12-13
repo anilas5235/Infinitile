@@ -141,7 +141,7 @@ namespace Engine.Tests.EditMode{
                 string kind = s >= snowLine + 8f && s >= 160f ? "snow"
                     : s >= treeLine + 4f && s < snowLine - 6f ? "alpine"
                     : t < -0.68f && s < 112f ? "ice"
-                    : river >= 0.3f && s < _waterLevel && Rules.ColdAt(WetY, t, 0f, Rules.RiverIceTemperature) ? "frozen river"
+                    : river >= 0.3f && s < _waterLevel && Rules.RiverIceColdAnyWobble(WetY, t) ? "frozen river"
                     : math.abs(s - _waterLevel) < 2f ? "coast"
                     : s >= 135f && s <= 165f && t <= 0.45f ? "lowland"
                     : t > 0.45f && s > _waterLevel + 4 ? "hot"
@@ -252,6 +252,25 @@ namespace Engine.Tests.EditMode{
             }
 
             return false;
+        }
+
+        /// <summary>The block the shipped bank rule writes in a biome at a rise, or 0 (DEC-711, DEC-775).</summary>
+        private ushort BankBlock(string biome, int rise){
+            return biome switch{
+                "Jungle" or "Swamp" => (ushort)_ids.ByName("std:Mud"),
+                "Taiga" or "Mountain" when rise >= 2 => (ushort)_ids.ByName("std:Gravel"),
+                "Plains" or "Forest" or "Savanna" when rise >= 2 => (ushort)_ids.ByName("std:DirtCoarse"),
+                _ => 0
+            };
+        }
+
+        /// <summary>
+        ///     A dry top 0 or 1 above the water near a wet column, where the bank rule may fire (acceptance only): within the
+        ///     rules' near_water distance 16, the mud strip's 6 in Jungle and Swamp (every wet column, not only the rule's probes).
+        /// </summary>
+        private bool OnBank(DensityProbeResult r, int x, int z, int h){
+            string name = _names[r.Surface[x * Size + z]];
+            return h - WetY >= 0 && h - WetY <= 1 && WetWithin(r, x, z, name is "Jungle" or "Swamp" ? 6 : 16);
         }
 
         /// <summary>A glacier top (DEC-215, DEC-228): std:Ice on a dry Mountain floor.</summary>
@@ -429,6 +448,21 @@ namespace Engine.Tests.EditMode{
                 "river takes a number");
         }
 
+        /// <summary>near_water takes an optional distance of its own (the mud strip along the water), 1 … 16 (the biome padding).</summary>
+        [Test]
+        public void NearWater_TakesADistanceUpToTheBiomePadding(){
+            SurfaceRuleSet set = WithDefault("{ 'name': 'a', 'if': { 'near_water': 6 }, 'then': { 'block': '@top' } }, " +
+                                             "{ 'name': 'b', 'if': 'near_water', 'then': { 'block': '@top' } }");
+            Assert.IsFalse(set.Messages.Any(m => m.Severity == LayoutSeverity.Error), string.Join("\n", set.Messages));
+            Assert.AreEqual(6, (set.Default[0].Condition as NearWaterCondition)?.Distance, "the rule's own distance");
+            Assert.AreEqual(0, (set.Default[1].Condition as NearWaterCondition)?.Distance, "the climate's distance");
+            using (SurfaceRuleCompileResult r = Compile(set))
+                Assert.IsTrue(r.Succeeded, Errors(r));
+            foreach (string bad in new[]{ "0", "17", "'x'" })
+                Assert.IsTrue(WithDefault("{ 'name': 'a', 'if': { 'near_water': " + bad + " }, 'then': { 'block': '@top' } }").Messages
+                    .Any(m => m.Severity == LayoutSeverity.Error), $"near_water {bad}");
+        }
+
         [Test]
         public void Validator_ReportsDuplicateNamesAndUnknownBiomes(){
             // Twice in one list: the merge refuses the second; the same name in globalBefore and a biome list: the compiler.
@@ -467,13 +501,17 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void RiverIce_IsOptional_AndShippedFreezesRiversAtTemperatureLevelZero(){
-            // DEC-207: frozen rivers like Minecraft's, a whole sheet where T < −0.45 on the valleys slice; without the
+        public void RiverIce_IsOptional_AndShippedFreezesRiversWhereTheLandSnows(){
+            // DEC-207: frozen rivers as a sheet on the valleys slice where the river limit holds; without the
             // setting rivers freeze like the sea.
             using (SurfaceRuleCompileResult shipped = SurfaceRuleCompiler.CompileShipped(_layout, _defs, _graph, _ids.ByName, Allocator.Persistent)){
                 Assert.IsTrue(shipped.Succeeded, shipped.ErrorText());
                 Assert.GreaterOrEqual(shipped.Rules.RiverIce, 0, "the shipped rules read the river output for the ice");
-                Assert.AreEqual(-0.45f, shipped.Rules.RiverIceTemperature, 1e-6f);
+                // DEC-780: the river freezes at the snow limit with the snow wobble, so it freezes where the land at the water's height has snow.
+                Assert.AreEqual(shipped.Rules.SnowTemperature, shipped.Rules.RiverIceTemperature, 1e-6f, "the river ice limit is the snow limit");
+                Assert.GreaterOrEqual(shipped.Rules.RiverIceWobble, 0, "the river ice has a wobble");
+                Assert.AreEqual(shipped.Rules.SnowWobble, shipped.Rules.RiverIceWobble, "the river ice wobble is the snow wobble");
+                Assert.Greater(shipped.Rules.RiverIceWobbleBound, 0f);
                 Assert.Greater(shipped.Rules.RiverIceMin, 0f, "a minimum of 0 would freeze the sea too");
             }
 
@@ -673,6 +711,8 @@ namespace Engine.Tests.EditMode{
                     columns++;
                     ushort top = VoxelAt(r, x, h, z);
                     string where = $"{name} at chunk {r.Origin} ({x}, {z}) y {h}";
+                    // The coarse dirt lip of a steep bank (DEC-711) is no patch.
+                    if (top == BankBlock(name, r.Rise[c]) && OnBank(r, x, z, h)) continue;
                     Assert.IsFalse(patches.Contains(top), $"{Name(top)} patch in {where}");
                     if (name != "Taiga") Assert.AreNotEqual(litter, top, $"litter patch in {where}");
                 }
@@ -737,7 +777,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     DEC-229: the dry banks of frozen rivers carry a snow layer below the snow line. A bank is a dry column next to
+        ///     DEC-229, DEC-780: the dry banks of frozen rivers carry snow. River ice forms only where the land at the water's
+        ///     height snows, so the snow rule covers most banks and the bank rule the rest. A bank is a dry column next to
         ///     river ice, with rise under 4 (steeper faces stay bare, as above the snow line) outside the never-snow biomes.
         ///     The valley water is wider than the valleys slice, so the rule reads the river band at the wet probes
         ///     nearby (AD-48); a few banks miss it where the nearest wet probe lies outside the band.
@@ -750,7 +791,7 @@ namespace Engine.Tests.EditMode{
                 for (int x = 0; x < Size; x++)
                 for (int z = 0; z < Size; z++){
                     int c = x * Size + z, h = r.Heightmap[c];
-                    if (h < 0 || h + 1 < _waterLevel || h >= r.SnowLine[c] || r.Rise[c] >= 4 || _defs[r.Surface[c]].neverSnows != 0) continue;
+                    if (h < 0 || h + 1 < _waterLevel || r.Rise[c] >= 4 || _defs[r.Surface[c]].neverSnows != 0) continue;
                     bool besideIce = false;
                     for (int k = 0; k < 4; k++){
                         int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
@@ -759,12 +800,12 @@ namespace Engine.Tests.EditMode{
 
                     if (!besideIce) continue;
                     banks++;
-                    if (IsFrozenBank(r, x, z, h)) snowy++;
+                    if (IsFrozenBank(r, x, z, h) || Name(VoxelAt(r, x, h, z)).StartsWith("std:Snow") || Name(VoxelAt(r, x, h + 1, z)).StartsWith("std:Snow")) snowy++;
                 }
 
-            TestContext.WriteLine($"{snowy} of {banks} banks beside river ice carry a snow layer");
+            TestContext.WriteLine($"{snowy} of {banks} banks beside river ice carry snow");
             Assert.Greater(banks, 0, "no bank beside river ice in the frozen-river chunks");
-            Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow");
+            Assert.AreEqual(banks, snowy, "every frozen-river bank carries snow");
         }
 
         /// <summary>
@@ -827,7 +868,7 @@ namespace Engine.Tests.EditMode{
 
             using BiomeColumns n = BiomeColumnSampler.Sample(_graph, cfg.Layout, cfg.Seed, closer.ToArray(), climate: true, waterLevel: _waterLevel);
             for (int i = 0; i < closer.Count; i++)
-                Assert.IsFalse(n.River[i] >= BiomeLocator.RiverMin && n.Wet[i] != 0 && Rules.ColdAt(WetY, n.Climate[i], 0f, Rules.RiverIceTemperature),
+                Assert.IsFalse(n.River[i] >= BiomeLocator.RiverMin && n.Wet[i] != 0 && Rules.RiverIceColdAnyWobble(WetY, n.Climate[i]),
                     $"frozen river at {closer[i]} is nearer than {at}");
         }
 
@@ -947,10 +988,14 @@ namespace Engine.Tests.EditMode{
                     // The beach rule could fire here (its band noise is not visible to the test).
                     bool beachPossible = dry && def.beachBlock != 0 && h - WetY < math.max(1, (int)def.beachHeight) && WetWithin(r, x, z, 20);
 
+                    // The bank rule (DEC-711, DEC-775) after the beach: a lip on steep banks, mud in Jungle and Swamp.
+                    ushort bankBlock = BankBlock(_names[id], r.Rise[c]);
+                    bool bankPossible = dry && bankBlock != 0 && OnBank(r, x, z, h);
+
                     // The floor.
                     string rule;
                     ushort expected;
-                    bool beachTop = false;
+                    bool beachTop = false, bankTop = false;
                     if (dry && h >= r.SnowLine[c] && def.neverSnows == 0){
                         rule = "snow";
                         bool foot = StepFoot(r, x, z);
@@ -998,6 +1043,11 @@ namespace Engine.Tests.EditMode{
                         rule = "beach";
                         expected = def.beachBlock;
                         beachTop = true;
+                    }
+                    else if (bankPossible && top == bankBlock){
+                        rule = "bank";
+                        expected = bankBlock;
+                        bankTop = true;
                     }
                     // Steep slopes keep their top (DEC-177): only the layers under it turn to rock.
                     else if (alpine && def.rockBlock != 0){
@@ -1055,6 +1105,10 @@ namespace Engine.Tests.EditMode{
                             under = def.rockBlock;
                             if (d == 1) Count("frozen_bank_cliff (under)");
                         }
+                        else if (bankTop && d <= 2){
+                            underRule = "bank";
+                            under = bankBlock;
+                        }
                         else if (dry && beachTop && d <= 2){
                             underRule = "beach";
                             under = def.beachBlock;
@@ -1063,6 +1117,11 @@ namespace Engine.Tests.EditMode{
                                  d <= 2 && VoxelAt(r, x, y, z) == def.beachBlock){
                             underRule = "beach under snow";
                             under = def.beachBlock;
+                        }
+                        // Under a frozen or snowy bank's floor (written before) the bank rule still writes the two voxels below.
+                        else if (rule is "snow" or "frozen_bank" && bankPossible && d <= 2 && VoxelAt(r, x, y, z) == bankBlock){
+                            underRule = "bank under snow";
+                            under = bankBlock;
                         }
                         // below_tree_line is a per-voxel test: the rock under an alpine top stops at the tree line.
                         else if (dry && !beachTop && (steep || y >= r.TreeLine[c]) && def.rockBlock != 0 && d <= 4){

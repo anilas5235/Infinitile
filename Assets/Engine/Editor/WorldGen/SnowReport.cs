@@ -83,7 +83,7 @@ namespace Engine.Editor.WorldGen{
                 return o != null ? o.LatticeValue : -1;
             }
 
-            int tSlot = rules.TemperatureSlot, snowSlot = Slot(climate.SnowWobble), treeSlot = Slot(climate.TreeLineWobble), iceSlot = Slot(climate.IceWobble);
+            int tSlot = rules.TemperatureSlot, snowSlot = Slot(climate.SnowWobble), treeSlot = Slot(climate.TreeLineWobble), iceSlot = Slot(climate.IceWobble), riverIceSlot = Slot(climate.RiverIceWobble);
             int surfaceY = DensityLayout.WetnessY(waterLevel);
             int mountain = Array.IndexOf(r.Names, "Mountain");
 
@@ -109,7 +109,7 @@ namespace Engine.Editor.WorldGen{
                     water++;
                     bool river = c.River[i] >= riverMin && riverMin > 0f;
                     bool seaCold = rules.ColdAt(surfaceY, t, Value(iceSlot, i), rules.IceTemperature);
-                    bool riverCold = rules.RiverIce >= 0 && river && rules.ColdAt(surfaceY, t, 0f, rules.RiverIceTemperature);
+                    bool riverCold = rules.RiverIce >= 0 && river && rules.ColdAt(surfaceY, t, Value(riverIceSlot, i), rules.RiverIceTemperature);
                     if (river){
                         r.RiverWater++;
                         if (!never[i] && seaCold) riverSeaRule++;
@@ -161,7 +161,7 @@ namespace Engine.Editor.WorldGen{
                     // The snow line or the bank rule's temperature test (DEC-229). The neighbour has nearly the river sample's T, so
                     // this share mostly counts the banks outside the never-snow biomes; the rule's band, near_water and steep tests
                     // are not applied here. The game's banks are checked by SurfaceRuleTests.FrozenRiverBanks_CarryASnowLayer.
-                    bankSnow |= snow[j] || !never[j] && rules.RiverIce >= 0 && rules.ColdAt(surfaceY, Value(tSlot, j), 0f, rules.RiverIceTemperature);
+                    bankSnow |= snow[j] || !never[j] && rules.RiverIce >= 0 && rules.ColdAt(surfaceY, Value(tSlot, j), Value(riverIceSlot, j), rules.RiverIceTemperature);
                 }
 
                 if (!any) continue;

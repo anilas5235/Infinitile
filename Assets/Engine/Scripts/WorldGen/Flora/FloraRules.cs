@@ -73,6 +73,9 @@ namespace Engine.Scripts.WorldGen.Flora{
         [Tooltip("Density generator: the plant grows only in the foot belt, in front of a steep rise of the massifs. A belt rule beside a rule of the same species makes that species denser there.")]
         public bool OnlyInFootBelt;
 
+        [Tooltip("Density generator: the plant grows only on banks: within a few blocks of water and at most 2 blocks above its surface (with a negative MinHeightAboveWater also in the shallows). Reeds, tall grass and trees along rivers and lakes.")]
+        public bool RequiresBankGround;
+
         [Tooltip("Density noise whose groves and clearings this rule follows (WorldGenSettings flora density).")]
         public FloraDensity DensityNoise;
 
@@ -192,11 +195,11 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// <summary>
         ///     The density generator's position conditions, one bit each: <see cref="CheckFade" /> (<see cref="TreeLineFade" />),
         ///     <see cref="CheckBand" /> (<see cref="TreeLineBand" />), <see cref="CheckTemperature" />,
-        ///     <see cref="CheckFootBelt" /> and <see cref="CheckCeiling" /> (<see cref="TreeLineCeiling" />). All are pure functions of the position, so every chunk decides a column alike.
+        ///     <see cref="CheckFootBelt" />, <see cref="CheckCeiling" /> (<see cref="TreeLineCeiling" />) and <see cref="CheckBank" />. All are pure functions of the position, so every chunk decides a column alike.
         /// </summary>
         public byte PositionChecks;
 
-        public const byte CheckFade = 1, CheckBand = 2, CheckTemperature = 4, CheckFootBelt = 8, CheckCeiling = 16;
+        public const byte CheckFade = 1, CheckBand = 2, CheckTemperature = 4, CheckFootBelt = 8, CheckCeiling = 16, CheckBank = 32;
 
         /// <summary>Index into <c>WorldGenConfig.FloraStructures</c>, or -1.</summary>
         public int Structure;

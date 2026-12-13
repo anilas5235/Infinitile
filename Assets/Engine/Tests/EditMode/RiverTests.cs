@@ -30,7 +30,7 @@ namespace Engine.Tests.EditMode{
         private const float MassifE = -0.4f;
 
         /// <summary>C where the river weight is 1 (the plain lowland, DEC-192): −0.11 … 0.03.</summary>
-        private const float LowlandCMin = -0.11f, LowlandCMax = 0.03f;
+        private const float LowlandCMin = -0.11f, LowlandCMax = 0.03f, CoastMargin = 0.02f;
 
         private CompiledNoiseGraph _graph;
         private GeneratorConfig _config;
@@ -255,7 +255,7 @@ namespace Engine.Tests.EditMode{
         ///     (DEC-195); its gentle dry banks at the water line (top 0 … 2 above it, rise &lt; 3) take the shore sand.
         /// </summary>
         [Test]
-        public void RiverBeds_TakeGravelSandClayOrMud_AndGentleBanksTheShoreSand(){
+        public void RiverBeds_TakeGravelSandClayOrMud_AndInlandBanksNoSand(){
             ushort gravel = (ushort)_ids.ByName("std:Gravel"), clay = (ushort)_ids.ByName("std:Clay"), mud = (ushort)_ids.ByName("std:Mud");
             Dictionary<string, int> beds = new();
             int banks = 0;
@@ -287,8 +287,16 @@ namespace Engine.Tests.EditMode{
                         besideRiver = r.Heightmap[nc] < WetY && _c[i][nc] >= LowlandCMin;
                     }
 
-                    if (!besideRiver || h < WetY || h > WetY + 2 || r.Rise[c] >= 3 || h >= r.SnowLine[c] || def.beachBlock == 0) continue;
-                    Assert.AreEqual(def.beachBlock, top, $"{where}: a gentle river bank wants {_ids.Name(def.beachBlock)}, found {_ids.Name(top)}");
+                    // The rules read the continentalness on the lattice; the test keeps a margin from the coast band's edge.
+                    if (!besideRiver || h < WetY || h > WetY + 2 || r.Rise[c] >= 3 || h >= r.SnowLine[c] || def.beachBlock == 0 || _c[i][c] < LowlandCMin + CoastMargin) continue;
+                    // Inland banks are grass (or mud, or a lip); only the dry biomes keep their sand at inland water (DEC-774).
+                    string biome = _names[r.Surface[c]];
+                    // A bank under a snow layer belongs to the snow rules (DEC-780), not to the bank rule.
+                    if (_ids.Name(r.Voxels[c * Height + h + 1]).StartsWith("std:SnowLayer")) continue;
+                    if (biome is "Desert" or "Badlands")
+                        Assert.AreEqual(def.beachBlock, top, $"{where}: a gentle {biome} bank wants {_ids.Name(def.beachBlock)}, found {_ids.Name(top)}");
+                    else
+                        Assert.AreNotEqual(def.beachBlock, top, $"{where}: an inland {biome} bank is no beach, found {_ids.Name(top)}");
                     banks++;
                 }
             }

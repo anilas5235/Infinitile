@@ -56,6 +56,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             if (rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) checks |= FloraRuleDef.CheckTemperature;
             if (rule.OnlyInFootBelt) checks |= FloraRuleDef.CheckFootBelt;
             if (rule.TreeLineCeiling > 0) checks |= FloraRuleDef.CheckCeiling;
+            if (rule.RequiresBankGround) checks |= FloraRuleDef.CheckBank;
             return (byte)checks;
         }
 
@@ -118,8 +119,8 @@ namespace Engine.Scripts.WorldGen.Flora{
                         if ((rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) && rule.TemperatureRange.x >= rule.TemperatureRange.y)
                             Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has an empty temperature range [{rule.TemperatureRange.x}, {rule.TemperatureRange.y}); it never grows.", owner);
 
-                        // v1 has no foot field and no tree-line band; such a rule would grow everywhere there.
-                        if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0)) continue;
+                        // v1 has no foot field, no tree-line band and no bank test; such a rule would grow everywhere there.
+                        if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0 || rule.RequiresBankGround)) continue;
 
                         // Cumulative per-column probabilities; both bounds are stored, so every reader compares
                         // against the same floats.

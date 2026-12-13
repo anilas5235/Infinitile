@@ -291,7 +291,7 @@ namespace Engine.Tests.EditMode{
                 else others++;
             }
 
-            Assert.AreEqual(40, trees, "tree rules of the shipped biomes (the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces, pines and krummholz; the foot belt adds 13 tree rules: Mountain spruce and larch, Taiga spruce and larch, Forest oak, birch, spruce and larch, Plains oak, birch and bush, Savanna acacia, Jungle tree, AD-181)");
+            Assert.AreEqual(44, trees, "tree rules of the shipped biomes (the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces, pines and krummholz; the foot belt adds 13 tree rules: Mountain spruce and larch, Taiga spruce and larch, Forest oak, birch, spruce and larch, Plains oak, birch and bush, Savanna acacia, Jungle tree, AD-181; the banks of the Plains and the Forest add a willow and a birch rule each, DEC-714)");
             Assert.Greater(others, 20);
         }
 

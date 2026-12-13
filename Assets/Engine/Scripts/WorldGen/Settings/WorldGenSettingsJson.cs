@@ -533,6 +533,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (rule.TreeLineCeiling != 0) tree["TreeLineCeiling"] = rule.TreeLineCeiling;
             if (rule.TemperatureRange != Vector2.zero) tree["TemperatureRange"] = new List<object>{ rule.TemperatureRange.x, rule.TemperatureRange.y };
             if (rule.OnlyInFootBelt) tree["OnlyInFootBelt"] = true;
+            if (rule.RequiresBankGround) tree["RequiresBankGround"] = true;
             return tree;
         }
 

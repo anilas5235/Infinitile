@@ -155,10 +155,16 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>near_water: a water probe (columns at multiples of 4, wet one block below the water level) lies within the climate's distance.</summary>
+    /// <summary>
+    ///     near_water: a water probe (columns at multiples of 4, wet one block below the water level) lies within the
+    ///     climate's distance, or within <see cref="Distance" /> blocks (<c>{"near_water": 6}</c>, 1 … 16).
+    /// </summary>
     public sealed class NearWaterCondition : RuleCondition{
+        /// <summary>The distance in blocks; 0 takes the climate's nearWaterDistance.</summary>
+        public int Distance;
+
         public override RuleCondition Clone(){
-            return new NearWaterCondition();
+            return (NearWaterCondition)MemberwiseClone();
         }
     }
 
@@ -306,10 +312,16 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>
         ///     Frozen rivers (§8.3, DEC-207): water where the graph's <c>river</c> output, at the column or at a wet probe
-        ///     within <see cref="NearWaterDistance" /> (AD-48), is at least <see cref="RiverIceMin" /> freezes where T &lt; this, without the wobble (Minecraft's temperature level 0),
+        ///     within <see cref="NearWaterDistance" /> (AD-48), is at least <see cref="RiverIceMin" /> freezes where T plus <see cref="RiverIceWobble" /> &lt; this,
         ///     so a cold river is one ice sheet. NaN (the default): rivers freeze like the sea.
         /// </summary>
         public float RiverIceTemperature = float.NaN;
+
+        /// <summary>
+        ///     The wobble of the river ice limit (a graph output; null: none). Naming the snow wobble with the snow
+        ///     temperature as the limit freezes a river exactly where the land at the water's height has snow (DEC-780).
+        /// </summary>
+        public string RiverIceWobble;
 
         public float RiverIceMin = 0.3f;
 
@@ -617,6 +629,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "iceSnowMaxLayers": Climate.IceSnowMaxLayers = (int)Number(p, source, file); break;
                     case "riverIceTemperature": Climate.RiverIceTemperature = Number(p, source, file); break;
                     case "riverIceMin": Climate.RiverIceMin = Number(p, source, file); break;
+                    case "riverIceWobble": Climate.RiverIceWobble = Text(p, source, file); break;
                     case "treeLineBelowSnow": Climate.TreeLineBelowSnow = Number(p, source, file); break;
                     case "treeLineFloor": Climate.TreeLineFloor = Number(p, source, file); break;
                     case "treeLineWobble": Climate.TreeLineWobble = Text(p, source, file); break;
@@ -914,6 +927,11 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "river": {
                         // river(min) (§7.2, §9.2): the graph's river output is at least min; sugar for noise_threshold.
                         if (v is double min) return new NoiseCondition{ Name = RiverOutput, Min = (float)min };
+                        break;
+                    }
+                    case "near_water": {
+                        // A distance of its own (a narrow strip along the water); at most 16, so the flora ring (16) plus the reach stays inside the biome padding (32).
+                        if (v is double distance && distance >= 1 && distance <= 16) return new NearWaterCondition{ Distance = (int)distance };
                         break;
                     }
                     case "top_above_water": {
