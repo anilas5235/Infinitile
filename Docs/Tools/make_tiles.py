@@ -1168,7 +1168,7 @@ tiles['torch'] = torch()
 
 # --- Flora for WorldGen v2 V6b (voxel session 2026-12-05, DEC-515...521) -------------------------------------------
 # Owner picks from the review sheets (Docs/Tools/voxel_review_sheet.py --batch v6b): coral blocks CB2, autumn leaves
-# AR1 / AB1 / AL1 (in LEAVES above), the flat flora vines VN2, wall moss WM1, bracket fungus BF2, lichen LI4. The sea
+# AR1 / AB1 / AL1 (in LEAVES above), the flat flora vines VN2 (redrawn: VQ), wall moss WM1 (redrawn: WM8), bracket fungus BF2, lichen LI4. The sea
 # plants and the hanging moss are cross plants from flora_shapes.py. Flat sprites are drawn at 4x and
 # box-filtered like the Kenney sprites (alpha in 16 steps).
 N = 128
@@ -1223,36 +1223,76 @@ tiles.update(coral_shapes.draw())
 
 # --- Flat flora (V6b, cloud forest and more; DEC-518...520): tiles for a quad that lies flat on a block face (shape
 # Flat). The owner asked for this kind instead of a mossy log; ivy and an epiphyte were tried and dropped.
-LG, LM, ST = hsv(118, .62, .62), hsv(128, .68, .48), hsv(90, .55, .38)
-def _small_leaf(x, y, r, ang, col):
-    a = math.radians(ang)
-    return ('poly', [(x + r * math.cos(a + t) * (1.4 if t == 0 else .8), y + r * math.sin(a + t) * (1.4 if t == 0 else .8))
-                     for t in (0, 2.1, 3.14, 4.2)], col)
-# Vines (VN2): three swaying strands with larger leaves; tiles up and down, so vines run down a wall.
-def vines():
-    rnd = random.Random(32); sh = []
-    for j, x0 in enumerate((26, 64, 100)):
-        xs = lambda y, x0=x0, j=j: x0 + 5 * math.sin(math.tau * y / N + j * 1.7)
-        sh.append(('poly', [(xs(y) - 2, y) for y in range(N + 4, -5, -4)] + [(xs(y) + 2, y) for y in range(-4, N + 5, 4)], ST))
-        for y in range(6 + j * 9, N, 16):
-            side = 1 if (y // 11 + j) % 2 else -1; r = rnd.uniform(8, 10)
-            sh.append(_small_leaf(xs(y) + side * r, y, r, 90 + side * 70 + rnd.uniform(-15, 15), LM if (y + j) % 3 else LG))
-    return sprite(sh, wrap_y=True)
+def _rgb(c, f=1.0):
+    return tuple(min(255, round(v * f)) for v in c[:3]) + (255,)
+
+
+def _mean(im):
+    return tuple(round(c * 255) for c in mean_colour(im)) + (255,)
+
+
+# Moss and vines redraw (DEC-767/768): few big shapes in the cross plants' block-style language (flora_shapes.py).
+# Vines (VQ): two stems of straight 4 px bars that bend at the nodes, a drooping strap leaf (flora_shapes.sleaf,
+# 30-36 px) out to alternate sides at every node, and two runners per block in a soft S, bare but for one leaf at their start (they leave one stem going
+# down and bend over to the other: left -> right, then lower right -> left), in the jungle crown's colour with low
+# contrast (lit x1.06, shaded x0.88, stems x0.74 / x0.64); then the leaves_jungle tile's light and dark laid over every
+# pixel at 30 %, so the vine carries the crown's triangles faintly. Tiles up and down, so vines run down a wall.
+def _bezier(p0, p1, p2, n):
+    return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
+             (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]) for t in (i / n for i in range(n + 1))]
+
+
+def vines(seed=8, step=30, stems=(36, 96), strength=.30):
+    import numpy as np
+    rnd = random.Random(seed); s = []
+    jungle = _mean(tiles['leaves_jungle'])
+    lit, dark, s1, s2 = _rgb(jungle, 1.06), _rgb(jungle, .88), _rgb(jungle, .74), _rgb(jungle, .64)
+
+    def path(pts, leaf_every, l, w, side0=1):
+        for a, b in zip(pts, pts[1:]): s.extend(flora_shapes.facet_bar(*a, *b, 4, s1, s2))
+        for i, (x, y) in enumerate(pts[:-1]):
+            if i % leaf_every: continue
+            side = side0 if (i // leaf_every) % 2 else -side0
+            s.extend(flora_shapes.sleaf(x, y, side, rnd.uniform(*l), rnd.uniform(*w), lit if i % 3 else jungle, dark, rise=-.45))
+    for j, x0 in enumerate(stems):
+        ys = list(range(-step + (j * step) // 2, N + step + 1, step))
+        path([(x0 + (4 if (i + j) % 2 else -4), y) for i, y in enumerate(ys)], 1, (30, 36), (12, 14))
+    for pts, side0 in ((_bezier((38, 4), (44, 52), (94, 58), 5), 1), (_bezier((94, 68), (88, 118), (38, 124), 5), -1)):
+        path(pts, 99, (20, 24), (9, 10), side0)  # runners: one leaf where they leave the stem, bare after
+    a = np.asarray(flora_shapes.sprite_wrap(s)).astype(float)
+    t = np.asarray(tiles['leaves_jungle'].convert('RGB')).astype(float).mean(axis=2)
+    a[..., :3] = np.clip(a[..., :3] * (1 + strength * (t / t.mean() - 1))[..., None], 0, 255)
+    return Image.fromarray(a.round().astype('uint8'), 'RGBA')
 tiles['vines'] = vines()
 
 
-# Wall moss (WM1): soft lobed moss patches in the moss_top olive, two with a lighter cushion, inside the tile.
-MO, MOL = hsv(74, .66, .52), hsv(70, .58, .66)
-def wall_moss():
-    rnd = random.Random(5); sh = []
-    for (x, y, r), col in zip([(44, 46, 34), (88, 84, 30), (30, 96, 18), (96, 30, 16), (44, 46, 14), (88, 84, 12)],
-                              [MO, MO, MO, MO, MOL, MOL]):
-        ph = [rnd.uniform(0, math.tau) for _ in range(3)]; pts = []
-        for i in range(24):
-            a = i / 24 * math.tau; rr = r * (1 + .16 * math.sin(7 * a + ph[0]) + .08 * math.sin(3 * a + ph[1]))
-            pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
-        sh.append(('poly', pts, col))
-    return sprite(sh)
+# Wall moss (WM8): the outlines of the first wall moss (WM1: four lobed patches, seed 5) filled with the Moss block's top
+# tile, with a 4 px rim in its darker olive (as the Moss block's dirt side), so it reads as the same moss; every patch
+# stays inside the tile. The small top right patch takes the tile from 40 px lower, so it does not land on one dark
+# cushion of moss_top and show as a flat disc.
+def _lobed(x, y, r, ph, amp=.16):
+    pts = []
+    for i in range(24):
+        a = i / 24 * math.tau; rr = r * (1 + amp * math.sin(7 * a + ph[0]) + amp / 2 * math.sin(3 * a + ph[1]))
+        pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
+    return pts
+
+
+def wall_moss(seed=5, rim=4, shift={3: (0, 40)}):
+    rnd = random.Random(seed); spots = []
+    for (x, y, r) in [(44, 46, 34), (88, 84, 30), (30, 96, 18), (96, 30, 16), (44, 46, 14), (88, 84, 12)]:
+        spots.append((x, y, r, [rnd.uniform(0, math.tau) for _ in range(3)]))  # WM1's draws; its two light cushions go
+    S = 4; q = lambda m: m.resize((N, N), Image.BOX).point(lambda v: (v * 15 // 255) * 17)
+    top = tiles['moss_top'].convert('RGBA'); rimc = Image.new('RGBA', (N, N), (100, 120, 52, 255))
+    out = Image.new('RGBA', (N, N), (0, 0, 0, 0)); alpha = Image.new('L', (N, N), 0)
+    for k, (x, y, r, ph) in enumerate(spots[:4]):
+        inner = Image.new('L', (N * S, N * S), 0); outer = Image.new('L', (N * S, N * S), 0)
+        ImageDraw.Draw(outer).polygon([(u * S, v * S) for u, v in _lobed(x, y, r, ph)], fill=255)
+        ImageDraw.Draw(inner).polygon([(u * S, v * S) for u, v in _lobed(x, y, r - rim, ph)], fill=255)
+        patch = Image.composite(ImageChops.offset(top, *shift.get(k, (0, 0))), rimc, q(inner)); a = q(outer)
+        out = Image.composite(patch, out, a); alpha = ImageChops.lighter(alpha, a)
+    out.putalpha(alpha)
+    return out
 tiles['wall_moss'] = wall_moss()
 
 
