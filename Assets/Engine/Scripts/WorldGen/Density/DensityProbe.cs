@@ -51,6 +51,9 @@ namespace Engine.Scripts.WorldGen.Density{
         public NativeArray<short> SnowLine, TreeLine;
         public NativeArray<byte> Rise, IceCold, FrozenRiver, SnowDepth;
 
+        /// <summary>[x · 32 + z], with surface rules (from <see cref="DensityChunk.PassFill" />): the tree-line wobble the rules add to the tree line and to a <c>y_above</c> with that wobble.</summary>
+        public NativeArray<float> TreeLineWobble;
+
         /// <summary>[value][lz][lx] over the padded lattice (25², chunk − 32, step 4): every lattice value P1 computed.</summary>
         public NativeArray<float> Lattice;
 
@@ -120,6 +123,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (ColumnTemperature.IsCreated) ColumnTemperature.Dispose();
             if (SnowLine.IsCreated) SnowLine.Dispose();
             if (TreeLine.IsCreated) TreeLine.Dispose();
+            if (TreeLineWobble.IsCreated) TreeLineWobble.Dispose();
             if (Rise.IsCreated) Rise.Dispose();
             if (IceCold.IsCreated) IceCold.Dispose();
             if (FrozenRiver.IsCreated) FrozenRiver.Dispose();
@@ -220,6 +224,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 ColumnTemperature = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
                 SnowLine = new NativeArray<short>(DensityLayout.Columns, Allocator.TempJob),
                 TreeLine = new NativeArray<short>(DensityLayout.Columns, Allocator.TempJob),
+                TreeLineWobble = new NativeArray<float>(DensityLayout.Columns, Allocator.TempJob),
                 Rise = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 IceCold = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
                 FrozenRiver = new NativeArray<byte>(DensityLayout.Columns, Allocator.TempJob),
@@ -265,6 +270,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 ColumnTemperature = result.ColumnTemperature,
                 SnowLine = result.SnowLine,
                 TreeLine = result.TreeLine,
+                TreeLineWobble = result.TreeLineWobble,
                 Rise = result.Rise,
                 IceCold = result.IceCold,
                 FrozenRiver = result.FrozenRiver,

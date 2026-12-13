@@ -255,13 +255,19 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         internal static int TreeLineAt(in SurfaceRules rules, ref DensityChunkBuffers b, in ColumnInputs at){
             float t = rules.TemperatureSlot >= 0 ? Lattice(b.Lattice, rules.TemperatureSlot, at.X, at.Z) : 0f;
-            float wobble = 0f;
-            if (rules.TreeLineWobble >= 0){
-                RuleOutput o = rules.Outputs[rules.TreeLineWobble];
-                wobble = o.Column >= 0 ? at.Values[o.Column * at.Stride + at.Index] : Lattice(b.Lattice, o.Lattice, at.X, at.Z);
-            }
+            return rules.TreeLine(t, TreeLineWobbleAt(rules, ref b, at));
+        }
 
-            return rules.TreeLine(t, wobble);
+        /// <summary>The tree-line wobble of chunk column (x, z) (0 without one), for tests and reports.</summary>
+        internal static float TreeLineWobble(in SurfaceRules rules, ref DensityChunkBuffers b, int x, int z){
+            return WobbleAt(rules, ref b, rules.TreeLineWobble, x, z);
+        }
+
+        /// <summary>The tree-line wobble of <paramref name="at" /> (0 without one), the value a rule's <c>y_above</c> with that wobble adds.</summary>
+        internal static float TreeLineWobbleAt(in SurfaceRules rules, ref DensityChunkBuffers b, in ColumnInputs at){
+            if (rules.TreeLineWobble < 0) return 0f;
+            RuleOutput o = rules.Outputs[rules.TreeLineWobble];
+            return o.Column >= 0 ? at.Values[o.Column * at.Stride + at.Index] : Lattice(b.Lattice, o.Lattice, at.X, at.Z);
         }
 
         /// <summary>A floor this steep (<see cref="Rise" />) keeps what the cut revealed: the rules' <c>steep(3)</c>.</summary>

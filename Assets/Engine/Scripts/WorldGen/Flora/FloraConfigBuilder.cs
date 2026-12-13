@@ -48,6 +48,17 @@ namespace Engine.Scripts.WorldGen.Flora{
             return (byte)math.clamp((int)math.ceil(top - 0.001f), 1, 8);
         }
 
+        /// <summary>The density generator's position conditions a rule asks for (<see cref="FloraRuleDef.PositionChecks" />).</summary>
+        private static byte PositionChecks(FloraRule rule){
+            int checks = 0;
+            if (rule.TreeLineFade > 0) checks |= FloraRuleDef.CheckFade;
+            if (rule.TreeLineBand > 0) checks |= FloraRuleDef.CheckBand;
+            if (rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) checks |= FloraRuleDef.CheckTemperature;
+            if (rule.OnlyInFootBelt) checks |= FloraRuleDef.CheckFootBelt;
+            if (rule.TreeLineCeiling > 0) checks |= FloraRuleDef.CheckCeiling;
+            return (byte)checks;
+        }
+
         private static Object Species(FloraRule rule){
             if (rule.SpeciesTree) return rule.SpeciesTree;
             return rule.SpeciesStructure ? rule.SpeciesStructure : rule.SpeciesVoxel;
@@ -61,7 +72,9 @@ namespace Engine.Scripts.WorldGen.Flora{
         ///     (base id, orientation → variant id) gives the lying logs of the trees; null keeps every log upright.
         ///     <paramref name="templates" /> true (the density generator) places a rule's template set where it has one. A tree
         ///     or structure rule without a usable set places nothing there: a missing set is logged as a warning, a set
-        ///     that fails to load or validate as an error. Single voxels and stacks need no set.
+        ///     that fails to load or validate as an error. Single voxels and stacks need no set. The position conditions
+        ///     (AD-180) are the density generator's; without <paramref name="templates" /> a foot-belt or tree-line-band rule
+        ///     is left out, and the others grow without their fade or temperature limit.
         /// </summary>
         internal static void Build(IReadOnlyList<Biome> biomes, Func<VoxelSo, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
@@ -82,6 +95,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             int reach = 0;
             int spacing = 0;
             bool anyMultiBlock = false;
+            cfg.FloraFootBelt = false;
 
             for (int b = 0; b < biomes.Count; b++){
                 Biome biome = biomes[b];
@@ -95,6 +109,17 @@ namespace Engine.Scripts.WorldGen.Flora{
                             Debug.LogWarning($"{biome.name}: flora rule {r} needs exactly one of SpeciesVoxel, SpeciesStructure and SpeciesTree (a tree with at least one variant); it is skipped.", owner);
                             continue;
                         }
+
+                        if (rule.TreeLineBand > 0 && !rule.StopsAtTreeLine){
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has a tree-line band but does not stop at the tree line; it is skipped.", owner);
+                            continue;
+                        }
+
+                        if ((rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) && rule.TemperatureRange.x >= rule.TemperatureRange.y)
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has an empty temperature range [{rule.TemperatureRange.x}, {rule.TemperatureRange.y}); it never grows.", owner);
+
+                        // v1 has no foot field and no tree-line band; such a rule would grow everywhere there.
+                        if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0)) continue;
 
                         // Cumulative per-column probabilities; both bounds are stored, so every reader compares
                         // against the same floats.
@@ -118,6 +143,11 @@ namespace Engine.Scripts.WorldGen.Flora{
                             GroundChecks = (byte)((rule.RequiresBeachGround ? FloraRuleDef.CheckBeach : 0) |
                                                   (rule.StopsAtTreeLine ? FloraRuleDef.CheckTreeLine : 0) |
                                                   (rule.RequiresSoil ? FloraRuleDef.CheckSoil : 0)),
+                            TreeLineFade = math.max(rule.TreeLineFade, 0),
+                            TreeLineBand = math.max(rule.TreeLineBand, 0),
+                            TreeLineCeiling = math.max(rule.TreeLineCeiling, 0),
+                            TemperatureRange = new float2(rule.TemperatureRange.x, rule.TemperatureRange.y),
+                            PositionChecks = PositionChecks(rule),
                             Structure = -1,
                             Tree = -1,
                             TemplateSet = -1,
@@ -177,6 +207,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                         }
 
                         if (d.MultiBlock != 0) anyMultiBlock = true;
+                        if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0) cfg.FloraFootBelt = true;
                         if (d.Influence > 0f) def.floraDensity = 1;
                         rules.Add(d);
                     }

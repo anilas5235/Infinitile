@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Blending;
@@ -62,7 +63,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         </item>
     ///         <item>
     ///             Ground: the plant ground class of the block the rules give the top voxel (<see cref="VoxelPlantGround" />)
-    ///             fits the rule, and a rule that stops at the tree line ends there.
+    ///             fits the rule, a rule that stops at the tree line ends there, and the rule's position conditions hold
+    ///             (AD-180: thinning under the tree line, a band under it, a temperature range, the foot belt).
     ///         </item>
     ///         <item>
     ///             Spacing and fit: anchor priority, a template's contact columns within one block of its anchor's top
@@ -93,6 +95,16 @@ namespace Engine.Scripts.WorldGen.Density{
         private const int MaxGridSide = N + 2 * DensityLayout.FloraRing;
         private const int MaxCovers = 32;
 
+        /// <summary>
+        ///     The foot belt (AD-181): a column lies in it where the highest preliminary surface within
+        ///     <see cref="FootBeltCells" /> lattice cells (a disc, about 12 blocks) lies at least <see cref="FootBeltRise" />
+        ///     blocks above the column's own, and its continentalness is at least <see cref="FootBeltMinContinentalness" />
+        ///     (the massif footprint).
+        /// </summary>
+        internal const int FootBeltCells = 3;
+
+        internal const float FootBeltRise = 10f, FootBeltMinContinentalness = -0.11f;
+
         private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
 
         /// <summary>Chunk columns ± the padding: the rule each passes (-1 none), its spacing radius, anchor code and top terrain voxel.</summary>
@@ -117,6 +129,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
             /// <summary>The sea's level, clamped to the world; a column's own level is <see cref="Level{TPrograms}" />.</summary>
             public int WaterLevel;
+
+            /// <summary>The foot field (<see cref="FootField" />) in the layout of one lattice slot, or null when no rule needs it.</summary>
+            public float* Foot;
         }
 
         /// <summary>
@@ -154,6 +169,12 @@ namespace Engine.Scripts.WorldGen.Density{
             Context<TPrograms> ctx = new(){
                 Programs = programs, Terrain = terrain, Code = code, Seed = cfg.Seed, Origin = origin, WaterLevel = math.clamp(cfg.WaterLevel, 0, H)
             };
+            float* foot = stackalloc float[DensityLayout.LatticeSize * DensityLayout.LatticeSize];
+            if (cfg.FloraFootBelt){
+                FootField(terrain, ref b, foot);
+                ctx.Foot = foot;
+            }
+
             FloraRing ring = FloraRing.Allocate(Allocator.Persistent);
             ring.Reset(terrain, code, ref b);
 
@@ -214,6 +235,12 @@ namespace Engine.Scripts.WorldGen.Density{
             Context<TPrograms> ctx = new(){
                 Programs = programs, Terrain = terrain, Code = code, Seed = cfg.Seed, Origin = origin, WaterLevel = math.clamp(cfg.WaterLevel, 0, H)
             };
+            float* foot = stackalloc float[DensityLayout.LatticeSize * DensityLayout.LatticeSize];
+            if (cfg.FloraFootBelt){
+                FootField(terrain, ref b, foot);
+                ctx.Foot = foot;
+            }
+
             FloraRing ring = FloraRing.Allocate(Allocator.Persistent);
             ring.Reset(terrain, code, ref b);
             int pad = cfg.FloraPadding;
@@ -301,12 +328,15 @@ namespace Engine.Scripts.WorldGen.Density{
                 int top = b.Heightmap[c];
                 grid.Top[g] = (short)top;
                 int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, RollLevel(cfg, b, x, z), cfg);
-                if (r >= 0 && cfg.FloraRules[r].MultiBlock != 0){
+                if (r >= 0 && (cfg.FloraRules[r].MultiBlock | cfg.FloraRules[r].PositionChecks) != 0){
                     SurfacePass.ColumnInputs at = new(){
                         X = x, Z = z, Biome = b.Surface[c], Heights = SurfacePass.HeightView.Chunk(b.Heightmap), Values = b.ColumnValues,
                         Stride = DensityLayout.Columns, Index = z * N + x, BlendIds = b.BlendBiomes[c], BlendWeights = b.BlendWeights[c]
                     };
-                    if (!GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, cfg, ref b)) r = -1;
+                    bool allows = cfg.FloraRules[r].MultiBlock != 0
+                        ? GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, ctx.Foot, cfg, ref b)
+                        : PositionAllows(cfg.FloraRules[r], at, top, ctx.Origin, ctx.Foot, cfg, ref b);
+                    if (!allows) r = -1;
                 }
 
                 grid.Rule[g] = r;
@@ -401,7 +431,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 SurfacePass.ColumnInputs at = new(){
                     X = x, Z = z, Biome = surface, Heights = view, Values = values, Stride = count, Index = i, BlendIds = ids[i], BlendWeights = weights[i]
                 };
-                if (GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, cfg, ref b)) grid.Rule[g] = r;
+                if (GroundAllows(r, at, top, ring.RunBelow[FloraRing.Index(x, z)], ctx.Origin, ctx.Foot, cfg, ref b)) grid.Rule[g] = r;
             }
 
             UnsafeUtility.Free(values, Allocator.Persistent);
@@ -830,16 +860,85 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Step 2 for a multi-block candidate: the block the rules give its top voxel has a plant ground class the rule
-        ///     takes (<see cref="Need" />; a biome without rules keeps the generator's stone), and a rule that stops at the
-        ///     tree line stands below it.
+        ///     takes (<see cref="Need" />; a biome without rules keeps the generator's stone), a rule that stops at the
+        ///     tree line stands below it, and the position conditions hold (<see cref="PositionAllows" />).
         /// </summary>
-        private static bool GroundAllows(int rule, in SurfacePass.ColumnInputs at, int top, int runBelow, int2 origin, in WorldGenConfig cfg,
+        private static bool GroundAllows(int rule, in SurfacePass.ColumnInputs at, int top, int runBelow, int2 origin, float* foot, in WorldGenConfig cfg,
             ref DensityChunkBuffers b){
             FloraRuleDef d = cfg.FloraRules[rule];
             SurfaceAction action = SurfacePass.TopAction(cfg.SurfaceRules, cfg, ref b, at, origin, top, runBelow);
             ushort block = action.Kind == RuleActionKind.Keep ? cfg.DensityStoneVoxel : action.Block;
             if ((Need(d, at.Biome, cfg) & (1 << cfg.PlantGroundOf(block))) == 0) return false;
+            if (d.PositionChecks != 0) return PositionAllows(d, at, top, origin, foot, cfg, ref b);
             return d.TreeLine == 0 || top < SurfacePass.TreeLineAt(cfg.SurfaceRules, ref b, at);
+        }
+
+        /// <summary>
+        ///     The rule's tree line and position conditions (<see cref="FloraRuleDef.PositionChecks" />, AD-180) at a column
+        ///     with top terrain voxel <paramref name="top" />: below the tree line if it stops there; within
+        ///     <see cref="FloraRuleDef.TreeLineBand" /> blocks under it; thinned out over <see cref="FloraRuleDef.TreeLineFade" />
+        ///     blocks under it (kept where a column hash lies below (line − top) / fade), the line no higher than the rule's
+        ///     <see cref="FloraRuleDef.TreeLineCeiling" /> plus the tree-line wobble; the column temperature (the one the
+        ///     tree line reads) in the rule's range; in the foot belt (<see cref="InFootBelt" />). Each input is a pure function
+        ///     of the position, so the ring decides a column as its own chunk does.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool PositionAllows(in FloraRuleDef d, in SurfacePass.ColumnInputs at, int top, int2 origin, float* foot, in WorldGenConfig cfg,
+            ref DensityChunkBuffers b){
+            SurfaceRules rules = cfg.SurfaceRules;
+            if ((d.PositionChecks & FloraRuleDef.CheckTemperature) != 0){
+                float t = rules.TemperatureSlot >= 0 ? SurfacePass.Lattice(b.Lattice, rules.TemperatureSlot, at.X, at.Z) : 0f;
+                if (!(t >= d.TemperatureRange.x && t < d.TemperatureRange.y)) return false;
+            }
+
+            if ((d.PositionChecks & FloraRuleDef.CheckFootBelt) != 0 && (foot == null || !InFootBelt(foot, at.X, at.Z))) return false;
+            if (d.TreeLine == 0 && (d.PositionChecks & (FloraRuleDef.CheckFade | FloraRuleDef.CheckBand)) == 0) return true;
+
+            int line = SurfacePass.TreeLineAt(rules, ref b, at);
+            if ((d.PositionChecks & FloraRuleDef.CheckCeiling) != 0)
+                line = math.min(line, (int)math.floor(d.TreeLineCeiling + SurfacePass.TreeLineWobbleAt(rules, ref b, at)));
+            int below = line - top;
+            if (d.TreeLine != 0 && below <= 0) return false;
+            if ((d.PositionChecks & FloraRuleDef.CheckBand) != 0 && (below <= 0 || below > d.TreeLineBand)) return false;
+            return (d.PositionChecks & FloraRuleDef.CheckFade) == 0 ||
+                   Hash.Hash01(origin.x + at.X, origin.y + at.Z, cfg.Seed, HashSalts.FloraFade) < math.saturate((float)below / d.TreeLineFade);
+        }
+
+        /// <summary>
+        ///     The foot field (AD-181) into <paramref name="rise" />, in the layout of one lattice slot: at every lattice point a
+        ///     ring column's cell can touch, how much higher the highest preliminary surface within <see cref="FootBeltCells" />
+        ///     cells (a disc) lies than the point's own; 0 where the point's continentalness lies below
+        ///     <see cref="FootBeltMinContinentalness" /> (outside the massifs). The lattice points are world-aligned and the same
+        ///     in every chunk, so the field is too. Its own loop, after the lattice outputs.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void FootField(in DensityTerrainGraph terrain, ref DensityChunkBuffers b, float* rise){
+            const int size = DensityLayout.LatticeSize, r = FootBeltCells;
+            const int from = (DensityLayout.Padding - DensityLayout.FloraRing) / DensityLayout.CellXZ;
+            const int to = (DensityLayout.Padding + N + DensityLayout.FloraRing) / DensityLayout.CellXZ;
+            float* surface = b.Lattice + terrain.PreliminarySurface * size * size;
+            int cSlot = terrain.ClimateA.z;
+            float* continental = cSlot >= 0 ? b.Lattice + cSlot * size * size : null;
+            for (int j = from; j <= to; j++)
+            for (int i = from; i <= to; i++){
+                int l = j * size + i;
+                if (continental != null && !(continental[l] >= FootBeltMinContinentalness)){
+                    rise[l] = 0f;
+                    continue;
+                }
+
+                float own = surface[l], highest = own;
+                for (int dj = -r; dj <= r; dj++)
+                for (int di = -r; di <= r; di++)
+                    if (di * di + dj * dj <= r * r)
+                        highest = math.max(highest, surface[l + dj * size + di]);
+                rise[l] = highest - own;
+            }
+        }
+
+        /// <summary>Whether chunk-relative column (x, z) of the chunk or its ring lies in the foot belt: the foot field, bilinear at the column, reaches <see cref="FootBeltRise" />.</summary>
+        internal static bool InFootBelt(float* foot, int x, int z){
+            return SurfacePass.Lattice(foot, 0, x, z) >= FootBeltRise;
         }
 
         /// <summary>

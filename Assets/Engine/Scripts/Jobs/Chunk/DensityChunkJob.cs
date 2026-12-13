@@ -113,6 +113,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<short> SnowLine, TreeLine;
         public NativeArray<byte> Rise, IceCold, FrozenRiver, SnowDepth;
 
+        /// <summary>[x · 32 + z], with surface rules: the tree-line wobble (<see cref="SurfacePass.TreeLineWobble" />).</summary>
+        public NativeArray<float> TreeLineWobble;
+
         /// <summary>[value][lz][lx] over the padded lattice: P1's values.</summary>
         public NativeArray<float> Lattice;
 
@@ -215,6 +218,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                     ColumnTemperature[c] = t;
                     SnowLine[c] = (short)snow;
                     TreeLine[c] = (short)tree;
+                    TreeLineWobble[c] = SurfacePass.TreeLineWobble(WorldGen.SurfaceRules, ref b, x, z);
                     Rise[c] = (byte)math.min(255, rise);
                     IceCold[c] = ice ? (byte)math.min(255, 1 + iceSnow) : (byte)0;
                     SnowDepth[c] = (byte)math.min(255, snowDepth);
