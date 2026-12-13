@@ -8,8 +8,13 @@ Usage: python .claude/skills/new-template/template_checks.py <dir> [<dir> ...] [
   --strict exit 1 on any limit error, floating voxel or copy pair (for a script); default: report only.
 
 Per template: size as x × z × height, extent from the anchor column (at most 8), height (at most 40, without the set's band growth),
-floating voxels (not joined to the ground layer), and how many distinct looks its 8 orientations give
+floating voxels (not joined to the ground layer), trunk shape faults, and how many distinct looks its 8 orientations give
 (3D and side silhouette, Jaccard distance; 1 look = it reads the same turned or mirrored).
+Trunk faults (upright logs: a Log voxel without an #x/#z suffix): in the bare stem (the layers below the lowest
+leaf layer) two upright logs that touch only at a corner (DIAGONAL TRUNK: reads as two thin trunks glued together),
+and a ground-layer trunk that is not 1 x 1 or 2 x 2 and keeps that footprint into the next layer (TRUNK: a 1 x 2 or
+an L; a flare that changes from layer to layer passes). Upright logs touching only at a corner inside the crown are
+listed as a note, not counted.
 Per kind folder: pairs whose best side-silhouette distance over the 8 orientations is under 0.2 ("reads as a copy").
 The numbers are hints for the reviewer; the in-game shots decide."""
 import glob
@@ -91,6 +96,36 @@ def floating(cells):
     return sorted(p for p in cells if p not in seen)
 
 
+def upright_log(v):
+    return 'Log' in v and v.split('#')[1] not in ('x', 'z') if '#' in v else 'Log' in v
+
+
+def trunk_faults(cells):
+    """Stem diagonals, a ground footprint that is neither 1 x 1 nor 2 x 2, and crown diagonals (a note)."""
+    logs = {}
+    for (x, y, z), v in cells.items():
+        if upright_log(v):
+            logs.setdefault(y, set()).add((x, z))
+    if not logs:
+        return [], []
+    leaf_ys = [y for (x, y, z), v in cells.items() if 'Leaves' in v]
+    stem_top = min(leaf_ys) if leaf_ys else max(logs) + 1
+    faults, notes = [], []
+    for y in sorted(logs):
+        s = logs[y]
+        for (x, z) in sorted(s):
+            for dz in (1, -1):
+                if (x + 1, z + dz) in s and (x + 1, z) not in s and (x, z + dz) not in s:
+                    (faults if y < stem_top else notes).append(f'y{y} ({x},{z})-({x + 1},{z + dz})')
+    base = min(logs)
+    foot = logs[base]
+    xs, zs = {x for x, z in foot}, {z for x, z in foot}
+    proper = len(foot) == 1 or (len(foot) == 4 and len(xs) == 2 and len(zs) == 2)
+    if not proper and logs.get(base + 1) == foot and base < stem_top:
+        faults.append(f'TRUNK {len(foot)} columns {sorted(foot)} not 1x1 or 2x2')
+    return faults, notes
+
+
 folders = []
 for a in args:
     subs = [s for s in sorted(glob.glob(os.path.join(a, '*'))) if os.path.isdir(s)]
@@ -122,11 +157,17 @@ for folder in folders:
         lost = floating(cells)
         if lost:
             flags.append(f'FLOATING {len(lost)}: {lost[:4]}')
+        faults, notes = trunk_faults(cells)
+        diag = [f for f in faults if not f.startswith('TRUNK')]
+        if diag:
+            flags.append(f'DIAGONAL TRUNK {len(diag)}: {diag[:3]}')
+        flags += [f for f in faults if f.startswith('TRUNK')]
         problems += len(flags)
         typed = [set((p, kind_of(v)) for p, v in orient(cells, o).items()) for o in range(8)]
         sils = [silhouette(orient(cells, o)) for o in range(8)]
         print(f'  {name:24s} {size[0]}x{size[2]}x{size[1]:<3d} {len(cells):4d} voxels  extent {extent}  '
-              f'looks 3D {looks(typed, VARIANT_3D)}/8 sil {looks(sils, VARIANT_SIL)}/8  ' + '  '.join(flags))
+              f'looks 3D {looks(typed, VARIANT_3D)}/8 sil {looks(sils, VARIANT_SIL)}/8  ' + '  '.join(flags)
+              + (f'  (note: crown diagonal logs {notes[:2]})' if notes else ''))
     for i in range(len(templates)):
         for j in range(i + 1, len(templates)):
             a = silhouette(templates[i][2])

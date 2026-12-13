@@ -153,7 +153,7 @@ size, band and palette. The dark floor is the footprint. Run it from the worktre
 
 **Checks:** `python .claude/skills/new-template/template_checks.py <dir>` on every round and every edit before it
 goes back (`--edges` for shapes that join at edges, like Minecraft's coral trees). It prints per template the size,
-extent, floating voxels and how many distinct looks the 8 orientations give, and per kind the pairs that read as
+extent, floating voxels, trunk faults (`DIAGONAL TRUNK`, `TRUNK`) and how many distinct looks the 8 orientations give, and per kind the pairs that read as
 copies (side-silhouette distance under 0.2). The numbers are hints; the shipped Bush_MoundA and Bush_v1c1 read
 0.17 and passed in game.
 
@@ -172,6 +172,9 @@ copies (side-silhouette distance under 0.2). The numbers are hints; the shipped 
 **What the reviews judged** (the owner's points so far; check every new set against them):
 - **Earth-like** (DEC-231, the terrain look reference): Minecraft's vanilla silhouettes as the base, Kenney block
   style, nothing physically impossible. For coral: "a reef that looks good and detailed in the world, not realism".
+- **Straight trunks:** a stem is 1 × 1 or 2 × 2; two upright logs that touch only at a corner, a 1 × 2 or an L read
+  as two thin trunks glued together (Birch_TwinA, Acacia_DoubleA, 2026-12-13). Forks branch off under or in the crown
+  and join the trunk by faces. The checks and a test guard it.
 - **Nothing floating:** no leaf without support, no log hanging in the air, every trunk reaches the ground; a block
   joined only at a corner reads as floating.
 - **No bare log stubs and no end grain:** every lying log has wood or leaves at both ends, every upright log from
@@ -249,6 +252,7 @@ template JSON; run the PR tier unless the owner or coordinator says otherwise.
 | `PlantTemplateTests.PackageTemplateSets_Validate` | every set file loads and passes the validator | a limit, an unknown voxel, a bad suffix, a missing template file |
 | `PlantTemplateTests.PackageTemplateNames_AreUnique` | one file per name per package | a copy left in `_Candidates`, two kinds using one name |
 | `PlantTemplateTests.PackageTemplates_LogEndsDoNotFaceAir` | end grain in every template with leaves | a lying log end or a high upright log top faces air |
+| `PlantTemplateTests.PackageTemplates_TrunksAreStraight` | no corner-only upright logs under the crown, a 1 × 1 or 2 × 2 trunk | a twin stem joined at a corner, a 1 × 2 or L trunk |
 | `DensityTemplateFloraTests` (runs twice: shipped sets, and a test set on every tree and structure rule) | ring decisions equal the owning chunk's, only flora and template voxels written, determinism | a stamp change, a set that differs per chunk |
 | `DataImporterTests.ShippedWorldGenSettings_FloraTablesResolveThroughTheRegistry` | ≥ 11 sets, reach + spacing = padding ≤ ring, every palette id resolves | an unknown voxel in a wired set, fewer sets |
 | `DataImporterTests.ShippedWorldGenSettings_TreesStopAtTheTreeLineAndNeedSoil` | tree rules carry both flags; **counts tree rules (25)** | you add or split a tree rule: update the count and its comment |
