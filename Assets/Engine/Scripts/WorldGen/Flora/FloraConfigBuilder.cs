@@ -110,6 +110,14 @@ namespace Engine.Scripts.WorldGen.Flora{
                             continue;
                         }
 
+                        if (rule.TreeLineBand > 0 && !rule.StopsAtTreeLine){
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has a tree-line band but does not stop at the tree line; it is skipped.", owner);
+                            continue;
+                        }
+
+                        if ((rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) && rule.TemperatureRange.x >= rule.TemperatureRange.y)
+                            Debug.LogWarning($"{biome.name}: flora rule {r} ({Species(rule).name}) has an empty temperature range [{rule.TemperatureRange.x}, {rule.TemperatureRange.y}); it never grows.", owner);
+
                         // v1 has no foot field and no tree-line band; such a rule would grow everywhere there.
                         if (!templates && (rule.OnlyInFootBelt || rule.TreeLineBand > 0)) continue;
 

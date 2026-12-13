@@ -258,6 +258,11 @@ namespace Engine.Scripts.WorldGen.Density{
             return rules.TreeLine(t, TreeLineWobbleAt(rules, ref b, at));
         }
 
+        /// <summary>The tree-line wobble of chunk column (x, z) (0 without one), for tests and reports.</summary>
+        internal static float TreeLineWobble(in SurfaceRules rules, ref DensityChunkBuffers b, int x, int z){
+            return WobbleAt(rules, ref b, rules.TreeLineWobble, x, z);
+        }
+
         /// <summary>The tree-line wobble of <paramref name="at" /> (0 without one), the value a rule's <c>y_above</c> with that wobble adds.</summary>
         internal static float TreeLineWobbleAt(in SurfaceRules rules, ref DensityChunkBuffers b, in ColumnInputs at){
             if (rules.TreeLineWobble < 0) return 0f;

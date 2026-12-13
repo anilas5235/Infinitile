@@ -899,7 +899,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 line = math.min(line, (int)math.floor(d.TreeLineCeiling + SurfacePass.TreeLineWobbleAt(rules, ref b, at)));
             int below = line - top;
             if (d.TreeLine != 0 && below <= 0) return false;
-            if ((d.PositionChecks & FloraRuleDef.CheckBand) != 0 && below > d.TreeLineBand) return false;
+            if ((d.PositionChecks & FloraRuleDef.CheckBand) != 0 && (below <= 0 || below > d.TreeLineBand)) return false;
             return (d.PositionChecks & FloraRuleDef.CheckFade) == 0 ||
                    Hash.Hash01(origin.x + at.X, origin.y + at.Z, cfg.Seed, HashSalts.FloraFade) < math.saturate((float)below / d.TreeLineFade);
         }
