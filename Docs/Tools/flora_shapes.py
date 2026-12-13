@@ -465,12 +465,12 @@ CORAL_HSV = {'pink': (346, .48, 1.0), 'yellow': (46, .70, 1.0), 'blue': (222, .5
 
 # Hanging moss (DEC-781...784): one strand cut into three voxels. The base hangs under the leaf block, the body repeats
 # in y, the tip ends the strand. Three lumpy ropes of moss ("Bartmoos-Zotteln"): a wavy core with octagon lobes left
-# and right in turn, every lobe split along the rope's centre (left lit, right shaded); a clump where each rope grows
-# out of the leaf; in the tip the lobes pack by their own size, so each rope narrows to a lumpy point at its own depth.
+# and right in turn, every lobe split along the rope's centre (left lit, right shaded), hanging straight from the leaf
+# (no clump at the top); in the tip the lobes pack by their own size, so each rope narrows to a lumpy point at its own
+# depth.
 HM_SAGE = (136, 163, 101, 255)   # hsv(86, .38, .64)
 # (x, width, sway, phase, tip depth, back) per rope; a back rope is a little darker
 HM_ROPES = ((26, 20, 4, 0.0, 96, False), (66, 16, 3, 2.1, 58, True), (102, 20, 5, 4.0, 80, False))
-HM_CLUMPS = ((46, 6, 12), (86, 5, 11), (26, 20, 19), (66, 15, 16), (102, 22, 20))  # (x, y, r): the base mat
 
 
 def _hm_rope(x0, w0, sway, ph, depth, back, seed, step=8, pack0=16):
@@ -480,9 +480,8 @@ def _hm_rope(x0, w0, sway, ph, depth, back, seed, step=8, pack0=16):
     lit, dark = sh(HM_SAGE, 1.08 * f), sh(HM_SAGE, .72 * f)
     cx = lambda y: x0 + sway * math.sin(2 * math.pi * y / N + ph)
 
-    def width(y):  # thick and thin in turn; in the base wider towards the clump
-        w = w0 * (1 + .18 * math.sin(4 * math.pi * y / N + ph * 2))
-        return w * (1 + .45 * (1 - y / N) ** 2) if y < N else w
+    def width(y):  # thick and thin in turn
+        return w0 * (1 + .18 * math.sin(4 * math.pi * y / N + ph * 2))
 
     def lobe(y, r, side, taper, w):
         poly = ngon(cx(y) + side * w * .22 * taper, y, r, 8, 22.5 + 10 * side)
@@ -496,7 +495,7 @@ def _hm_rope(x0, w0, sway, ph, depth, back, seed, step=8, pack0=16):
         for j, (ty, sc) in enumerate(per):
             y = p * N + ty
             if y > end - 4 or y > tip0 + pack0: break
-            if y < 22: continue
+            if y < 2: continue
             taper = 1 - .5 * max(0, y - tip0) / depth; w = width(y)
             s += lobe(y, w * .5 * sc * taper, -1 if j % 2 else 1, taper, w)
     y, j = tip0 + pack0 + step, 0
@@ -514,10 +513,6 @@ def _hanging_moss(seed=4):
     body, body, tip) and cropped, so base -> body -> body -> tip and base -> tip join without seams."""
     s = []
     for rope in sorted(HM_ROPES, key=lambda r: not r[5]): s += _hm_rope(*rope, seed)
-    rnd = random.Random(seed)
-    for i, (x, y, r) in enumerate(HM_CLUMPS):
-        f = .9 if i % 2 else 1.0
-        s += gon(x, y, r, 8, sh(HM_SAGE, 1.08 * f), sh(HM_SAGE, .72 * f), 22.5 + rnd.uniform(-8, 8))
     c = sprite(s, 4 * N)
     return {'hanging_moss_base': c.crop((0, 0, N, N)), 'hanging_moss': c.crop((0, 2 * N, N, 3 * N)),
             'hanging_moss_tip': c.crop((0, 3 * N, N, 4 * N))}
