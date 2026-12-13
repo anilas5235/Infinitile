@@ -1800,7 +1800,11 @@ path of every voxel shader, so there is no new pass.
   liquid (the underwater look applies there) and when `RendererSettings.biomeFog` is off.
 - **Shaders** (`VoxelShaderCommon.hlsl`). `apply_horizon_fog` first lerps to the mist by
   `max · (1 − e^(−density · distance))`, its colour lit by `max(sky brightness · tint, ambient)` so it darkens at night,
-  then applies the horizon fog as before; the horizon fog's colour is the veiled sky (`veiled_sky_color`).
+  then applies the horizon fog as before; the horizon fog's colour is the veiled sky (`veiled_sky_color`). The mist on
+  a surface is scaled by the surface's own sky light (`face_sky_light`, the corners over the face, as for the light;
+  `biome_fog_exposure`, the camera's ramp 2–8 as `BIOME_FOG_SKY_MIN`/`_FULL`), so cave walls seen from the surface are
+  neither veiled nor lit up; the horizon fog and the liquid fog stay as they were. It costs one multiply on values the
+  light already reads, inside the fog branch.
   `VoxelSky.shader` draws the veiled sky and `VoxelClouds.shader` lerps the clouds toward the mist by the same veil, more
   toward the horizon.
 - **Owner pick** (DEC-792, 2026-12-13, an A/B of off / 0.004 / 0.008 / 0.012 / into the sky in the cloud forest):
@@ -1811,4 +1815,4 @@ path of every voxel shader, so there is no new pass.
   on a uniform branch. Accepted by the owner.
 - **Tests.** `BiomeAirFogTests`: `AirFog_AveragesTheDensity_AndWeighsTheColourByIt`,
   `AirFog_SettlesOverItsSeconds_AndFadesInWithItsOwnColour`, `AirFog_CountsTheLoadedColumns_SoAPartlyLoadedSquareIsSampledAgain`,
-  `SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
+  `SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist`, `Shaders_FadeTheMistBySkyLight_SoNoSurfaceUndergroundGetsIt`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.

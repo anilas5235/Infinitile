@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Engine.Scripts.Render.Post;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
@@ -85,6 +88,34 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(1f, VoxelPostProcessHandler.SkyExposure(VoxelPostProcessHandler.AirFogSkyLightFull), "a little shade: all of it");
             Assert.AreEqual(1f, VoxelPostProcessHandler.SkyExposure(15), "open sky: all of it");
             Assert.AreEqual(0.5f, VoxelPostProcessHandler.SkyExposure(5), 1e-6f, "between: linear");
+        }
+
+        [Test]
+        public void Shaders_FadeTheMistBySkyLight_SoNoSurfaceUndergroundGetsIt(){
+            const string dir = "Assets/Engine/Shaders/Urp/Shaders/";
+            string common = File.ReadAllText(dir + "VoxelShaderCommon.hlsl");
+            Assert.AreEqual(VoxelPostProcessHandler.AirFogSkyLightMin, Define(common, "BIOME_FOG_SKY_MIN"),
+                "the surfaces fade in from the same sky light as the camera");
+            Assert.AreEqual(VoxelPostProcessHandler.AirFogSkyLightFull, Define(common, "BIOME_FOG_SKY_FULL"));
+            StringAssert.Contains("biome_fog_amount(length(to)) * biome_fog_exposure(sky)", common, "the mist is scaled by the surface's sky light");
+            StringAssert.Contains("if (fog > 0.0f) result = lerp(result, horizon_fog_color(normalize(to)), fog);", common,
+                "the horizon fog stays as it is: far overhangs and crown undersides still fade into the sky");
+            Assert.AreEqual(1, Regex.Matches(common, @"biome_fog_exposure\(").Count - 1, "only the biome mist uses the sky light ramp");
+
+            // every lit voxel surface passes its own sky light; the plain overload is for the open air only
+            foreach (string shader in new[]{ "SolidVoxel.shader", "CutoutVoxel.shader", "TransparentVoxel.shader" }){
+                string code = File.ReadAllText(dir + shader);
+                MatchCollection calls = Regex.Matches(code, @"apply_horizon_fog\(([^;]*?)\)\s*,\s*[^;]*;|apply_horizon_fog\(([^;]*)\);");
+                Assert.Greater(calls.Count, 0, shader);
+                foreach (Match call in calls)
+                    StringAssert.Contains("face_sky_light(IN.packed, IN.faceUv)", call.Value, $"{shader}: {call.Value.Trim()}");
+            }
+        }
+
+        private static int Define(string code, string name){
+            Match m = Regex.Match(code, $@"#define\s+{name}\s+([0-9.]+)f?");
+            Assert.IsTrue(m.Success, name);
+            return (int)float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
         }
 
         [Test]

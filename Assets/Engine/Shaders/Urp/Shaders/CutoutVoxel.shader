@@ -141,7 +141,8 @@
                 const float glow = calc_glow(get_glow(IN.packed));
 
                 // --- Final colour ---
-                return half4(apply_horizon_fog(ao_color.rgb * light * glow, IN.positionWS), 1);
+                return half4(apply_horizon_fog(ao_color.rgb * light * glow, IN.positionWS,
+                    face_sky_light(IN.packed, IN.faceUv)), 1);
             }
             ENDHLSL
         }

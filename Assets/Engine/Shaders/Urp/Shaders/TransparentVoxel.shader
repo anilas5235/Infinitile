@@ -130,7 +130,7 @@
         {
             const float4 color = surface_color(IN, front);
             clip(color.a - 0.001f);
-            return half4(apply_horizon_fog(color.rgb, IN.positionWS), color.a);
+            return half4(apply_horizon_fog(color.rgb, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), color.a);
         }
         ENDHLSL
 
@@ -444,7 +444,7 @@
                 }
 
                 clip(alpha - 0.001f);
-                return half4(apply_horizon_fog(color, IN.positionWS), alpha);
+                return half4(apply_horizon_fog(color, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), alpha);
             }
             ENDHLSL
         }
