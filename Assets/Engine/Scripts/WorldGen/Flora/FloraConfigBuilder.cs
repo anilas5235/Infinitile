@@ -55,6 +55,7 @@ namespace Engine.Scripts.WorldGen.Flora{
             if (rule.TreeLineBand > 0) checks |= FloraRuleDef.CheckBand;
             if (rule.TemperatureRange.x != 0f || rule.TemperatureRange.y != 0f) checks |= FloraRuleDef.CheckTemperature;
             if (rule.OnlyInFootBelt) checks |= FloraRuleDef.CheckFootBelt;
+            if (rule.TreeLineCeiling > 0) checks |= FloraRuleDef.CheckCeiling;
             if (rule.RequiresBankGround) checks |= FloraRuleDef.CheckBank;
             return (byte)checks;
         }
@@ -137,6 +138,7 @@ namespace Engine.Scripts.WorldGen.Flora{
                                                   (rule.RequiresSoil ? FloraRuleDef.CheckSoil : 0)),
                             TreeLineFade = math.max(rule.TreeLineFade, 0),
                             TreeLineBand = math.max(rule.TreeLineBand, 0),
+                            TreeLineCeiling = math.max(rule.TreeLineCeiling, 0),
                             TemperatureRange = new float2(rule.TemperatureRange.x, rule.TemperatureRange.y),
                             PositionChecks = PositionChecks(rule),
                             Structure = -1,

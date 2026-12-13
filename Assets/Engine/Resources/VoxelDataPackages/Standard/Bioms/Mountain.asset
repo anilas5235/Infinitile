@@ -112,6 +112,7 @@ MonoBehaviour:
     StopsAtTreeLine: 1
     RequiresSoil: 1
     TreeLineFade: 24
+    TreeLineCeiling: 200
     DensityNoise: 0
     DensityInfluence: 1
     MinStackHeight: 1
@@ -161,6 +162,7 @@ MonoBehaviour:
     StopsAtTreeLine: 1
     RequiresSoil: 1
     TreeLineFade: 24
+    TreeLineCeiling: 200
     DensityNoise: 0
     DensityInfluence: 1
     MinStackHeight: 1
@@ -174,13 +176,14 @@ MonoBehaviour:
       To: {fileID: 11400000, guid: c9593473d96e4ed79c2ffe473de517b2, type: 2}
     - From: {fileID: 11400000, guid: 717e752d88b00d64eb6f6f5e6622a136, type: 2}
       To: {fileID: 11400000, guid: dfef6113e57f47ce9289382a494cde6c, type: 2}
-    Probability: 0.006
+    Probability: 0.018
     RequiresSurfaceFromSameBiome: 0
     RequiresBeachGround: 0
     MinHeightAboveWater: 1
     StopsAtTreeLine: 1
     RequiresSoil: 1
     TreeLineBand: 12
+    TreeLineCeiling: 200
     DensityNoise: 0
     DensityInfluence: 1
     MinStackHeight: 1
@@ -197,6 +200,7 @@ MonoBehaviour:
     StopsAtTreeLine: 1
     RequiresSoil: 1
     TreeLineFade: 24
+    TreeLineCeiling: 200
     OnlyInFootBelt: 1
     DensityNoise: 0
     DensityInfluence: 1
@@ -216,6 +220,7 @@ MonoBehaviour:
     StopsAtTreeLine: 1
     RequiresSoil: 1
     TreeLineFade: 24
+    TreeLineCeiling: 200
     OnlyInFootBelt: 1
     DensityNoise: 0
     DensityInfluence: 1

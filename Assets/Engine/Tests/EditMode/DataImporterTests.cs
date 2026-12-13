@@ -299,7 +299,7 @@ namespace Engine.Tests.EditMode{
         public void ShippedWorldGenSettings_TaigaTreesAreSpruces(){
             // The only standing tree of the Taiga is the Spruce (no Birch, whose lime crowns stood out there), some of
             // them with larch crowns through a leaf swap; its other tree species are the fallen spruce log, the
-            // mossy boulder and the granite erratic (the grey boulder with a granite swap, DEC-719).
+            // mossy boulder and the granite erratic (the big boulder shapes of the Erratic set with a granite swap, DEC-719).
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(settings, ShippedSettingsPath);
             Biome taiga = settings.Biomes.Biomes.Find(b => b.name == "Taiga");
