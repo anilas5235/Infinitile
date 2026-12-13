@@ -12,6 +12,7 @@ using Engine.Scripts.VoxelConfig.Data.Internal;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using NUnit.Framework;
 using Unity.Collections;
@@ -53,6 +54,9 @@ namespace Engine.Tests.Performance{
 
         private FixtureVoxelIds _gameIds;
 
+        /// <summary>The game's config with volcano-like test rows after the shipped feature rows (only its <c>Features</c> are its own).</summary>
+        private GeneratorConfig _v6v;
+
         private static readonly DensityChunkClass[] Classes = DensityFixture.Classes;
 
         [OneTimeSetUp]
@@ -79,6 +83,28 @@ namespace Engine.Tests.Performance{
             _game.WorldGen.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref _game.WorldGen, _shipped);
             Assert.IsTrue(_game.WorldGen.Caves.Enabled, "the shipped settings carve caves");
+            _v6v = _game;
+            _v6v.WorldGen.Features = FeatureConfig.Create(settings.Features.Concat(V6vRows()).ToList(), settings.Biomes, Allocator.Persistent);
+            string bind = FeatureList.Bind(_v6v.WorldGen.Features, _shipped);
+            Assert.IsNull(bind, bind);
+        }
+
+        /// <summary>
+        ///     Rows shaped like V6v's: a conditions-first volcano row (cell 700, rarity 0.25, spacing 3 km, a 300…600 disc)
+        ///     and a denser maar-like lake row, so the list's staged conditions, the node fields, the field fill and the
+        ///     local fluid map all run.
+        /// </summary>
+        private static IEnumerable<FeatureType> V6vRows(){
+            yield return new FeatureType{
+                Name = "v6v_bench_volcano", CellSize = 700, Rarity = .25f, Spacing = 3000, RadiusMin = 0, RadiusMax = 800, Salt = 921, ConditionsFirst = true,
+                Shape = FeatureShape.Disc, ShapeRadiusMin = 300, ShapeRadiusMax = 600, ListRadiusScale = 1.25f, ListRadiusAdd = 40,
+                VariantWeights = new List<float>{ 3f, 1f }, ActivityWeights = new List<float>{ 0f, 1f, 2f, 1f },
+                Conditions = new List<FeatureCondition>{ new(){ Output = GraphOutputs.SurfaceUnfeatured, Min = 130f, Max = 240f } }
+            };
+            yield return new FeatureType{
+                Name = "v6v_bench_maar", CellSize = 256, Rarity = .1f, Spacing = 500, RadiusMin = 0, RadiusMax = 60, Salt = 922,
+                Shape = FeatureShape.Disc, ShapeRadiusMin = 30, ShapeRadiusMax = 60, ListRadiusScale = 1f, Fluid = LocalFluidKind.Water, FluidLevel = 150
+            };
         }
 
         [OneTimeTearDown]
@@ -89,6 +115,7 @@ namespace Engine.Tests.Performance{
             BenchmarkFixtures.DisposeGeneratorConfig(ref _config);
             BenchmarkFixtures.DisposeGeneratorConfig(ref _rules);
             if (_game.Voxels.IsCreated) _game.Voxels.Dispose();
+            _v6v.WorldGen.Features.Dispose();
             _game.WorldGen.Dispose();
         }
 
@@ -176,6 +203,17 @@ namespace Engine.Tests.Performance{
         [Performance]
         public void DensityChunkJob_Run_Shipped_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c){
             MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run shipped graph {c} ms/chunk", _rules);
+        }
+
+        /// <summary>
+        ///     The feature list and P1 of the game's config with and without the V6v-shaped rows: the list, the node fields,
+        ///     the field fill of the lattice and the local fluid map cost the difference.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void FeatureList_Build_V6vRows_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values(false, true)] bool v6vRows){
+            MeasureProbe<ShippedNoiseGraphCode>(_shipped, c, DensityChunk.PassP1, $"Game P1 with the feature list{(v6vRows ? " + V6v rows" : "")} {c} ms/chunk",
+                v6vRows ? _v6v : _game);
         }
 
         /// <summary>The shipped job without surface rules (the placeholder fill): the rule cost is the difference to the row above.</summary>

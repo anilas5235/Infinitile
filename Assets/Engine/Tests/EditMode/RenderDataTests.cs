@@ -87,6 +87,19 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void CloudShader_IsDrawnByTheFeaturesCloudPass(){
+            VoxelEngineSettings settings =
+                AssetDatabase.LoadAssetAtPath<VoxelEngineSettings>("Assets/EngineSettings/VoxelEngineSettings.asset");
+            Assert.IsNotNull(settings, "shipped engine settings missing");
+            Assert.IsNotNull(settings.Renderer.cloudMaterial, "shipped cloud material missing");
+            Shader shader = settings.Renderer.cloudMaterial.shader;
+            Assert.AreEqual(1, shader.passCount);
+            Assert.AreEqual(VoxelGlassFeature.CloudsLightMode,
+                shader.FindPassTagValue(0, new UnityEngine.Rendering.ShaderTagId("LightMode")).name,
+                "the clouds must run in the feature's pass after the skybox, before every transparent");
+        }
+
+        [Test]
         public void TransparentLayer_WithoutCutoutMaterial_Warns(){
             _material = new Material(Shader.Find("Custom/TransparentVoxel")){ name = "TestTransparent" };
             LogAssert.Expect(LogType.Warning, new Regex("No cut-out material next to 'TestTransparent'"));
@@ -142,7 +155,7 @@ namespace Engine.Tests.EditMode{
                 AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>(path);
             Assert.IsNotNull(data, path);
             Assert.IsTrue(data.rendererFeatures.Exists(f => f is VoxelGlassFeature && f.isActive),
-                "glass is drawn only by VoxelGlassFeature");
+                "glass and clouds are drawn only by VoxelGlassFeature");
         }
 
         #endregion

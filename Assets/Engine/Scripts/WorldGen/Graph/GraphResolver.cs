@@ -13,6 +13,9 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>Only the output's bound is wanted: no program computes its values.</summary>
         public bool BoundOnly;
+
+        /// <summary>The feature placement reads it, with the feature rows neutral: it joins the placement point program.</summary>
+        public bool Placement;
     }
 
     /// <summary>A graph as a node list in topological order, with its splines and noise entries (no float math done yet).</summary>
@@ -70,7 +73,8 @@ namespace Engine.Scripts.WorldGen.Graph{
             ["range_choice"] = (new[]{ "in", "min", "max", "inRange", "outRange" }, Array.Empty<string>()),
             ["y_gradient"] = (new[]{ "fromY", "toY", "fromValue", "toValue" }, Array.Empty<string>()),
             ["spline"] = (new[]{ "coordinate", "points" }, new[]{ "interpolation" }),
-            ["interpolated"] = (new[]{ "in", "cellHeight" }, Array.Empty<string>())
+            ["interpolated"] = (new[]{ "in", "cellHeight" }, Array.Empty<string>()),
+            ["feature"] = (new[]{ "channel" }, Array.Empty<string>())
         };
 
         private static readonly Dictionary<string, GraphOp> Binary = new(){
@@ -161,11 +165,11 @@ namespace Engine.Scripts.WorldGen.Graph{
 
             foreach (KeyValuePair<string, object> output in _graph.Outputs){
                 object reference = output.Value;
-                bool perColumn = false, boundOnly = false;
+                bool perColumn = false, boundOnly = false, placement = false;
                 if (reference is Dictionary<string, object> o && !o.ContainsKey("op")){
                     foreach (string key in o.Keys)
-                        if (key != "node" && key != "perColumn" && key != "boundOnly")
-                            Error(null, $"Output \"{output.Key}\": unknown field \"{key}\" (allowed: node, perColumn, boundOnly).");
+                        if (key != "node" && key != "perColumn" && key != "boundOnly" && key != "placement")
+                            Error(null, $"Output \"{output.Key}\": unknown field \"{key}\" (allowed: node, perColumn, boundOnly, placement).");
                     if (!o.TryGetValue("node", out reference)){
                         Error(null, $"Output \"{output.Key}\" has no \"node\".");
                         continue;
@@ -181,6 +185,12 @@ namespace Engine.Scripts.WorldGen.Graph{
                         else Error(null, $"Output \"{output.Key}\": \"boundOnly\" must be true or false.");
                     }
 
+                    if (o.TryGetValue("placement", out object place)){
+                        if (place is bool b) placement = b;
+                        else Error(null, $"Output \"{output.Key}\": \"placement\" must be true or false.");
+                    }
+
+                    if (placement && boundOnly) Error(null, $"Output \"{output.Key}\": a bound-only output cannot be read by the placement.");
                     if (boundOnly && (perColumn || GraphOutputs.IsClimate(output.Key)))
                         Error(null, $"Output \"{output.Key}\": a bound-only output cannot be a climate output or evaluated per column.");
                 }
@@ -198,7 +208,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                     }
                 }
 
-                _ir.Outputs.Add(new ResolvedOutput{ Name = output.Key, Node = node, PerColumn = perColumn, BoundOnly = boundOnly });
+                _ir.Outputs.Add(new ResolvedOutput{ Name = output.Key, Node = node, PerColumn = perColumn, BoundOnly = boundOnly, Placement = placement });
             }
 
             CheckStructure();
@@ -259,7 +269,7 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>Fields that hold a number or a noise name, never a node reference.</summary>
         private static readonly HashSet<string> ValueFields = new(StringComparer.Ordinal){
-            "noise", "interpolation", "min", "max", "from", "to", "fromY", "toY", "fromValue", "toValue", "cellHeight"
+            "noise", "interpolation", "min", "max", "from", "to", "fromY", "toY", "fromValue", "toValue", "cellHeight", "channel"
         };
 
         /// <summary>
@@ -492,6 +502,17 @@ namespace Engine.Scripts.WorldGen.Graph{
                 }
                 case "spline":
                     return SplineNode(fields, name);
+                case "feature":{
+                    int channel = fields["channel"] is string c ? GraphInputs.Of(c) : -1;
+                    if (channel < 0){
+                        Error(Owner(name), $"{name}: \"channel\" must be one of {string.Join(", ", GraphInputs.Names)}.");
+                        return -1;
+                    }
+
+                    GraphNode n = GraphNode.Make(GraphOp.Input);
+                    n.Aux = channel;
+                    return _ir.Add(n, name);
+                }
                 case "interpolated":{
                     int a = Reference(fields["in"], $"{name}.in");
                     if (!Number(fields, "cellHeight", name, out float h) || a < 0) return -1;

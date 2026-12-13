@@ -268,5 +268,11 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>A template plant's leaf swapped for its set's alternative leaf, per voxel.</summary>
         public const uint TemplateAltLeaf = 0xD1B6F07Cu;
+
+        /// <summary>A top plant on a free solid top of a template plant, per cell.</summary>
+        public const uint TemplateTopPlant = 0x6E1F3A95u;
+
+        /// <summary>Which of its set's top plants a free solid top gets.</summary>
+        public const uint TemplateTopPick = 0xB84C27D3u;
     }
 }

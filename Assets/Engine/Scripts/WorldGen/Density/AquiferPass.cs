@@ -1,4 +1,5 @@
 using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
@@ -145,7 +146,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.MemClear(b.HaloDone, HaloBlocks);
             for (int h = 0; h < HaloColumns; h++) b.HaloFirst[h] = int.MinValue;
 
-            Context ctx = new(){ WaterLevel = waterLevel, LavaLevel = lavaLevel, Chunk = chunk, Seed = seed };
+            Context ctx = new(){ WaterLevel = waterLevel, MaxLevel = LocalFluid.MaxLevel(b, waterLevel), LavaLevel = lavaLevel, Chunk = chunk, Seed = seed };
             for (int cell = 0; cell < DensityLayout.CellColumns * DensityLayout.CellColumns; cell++){
                 int bx = cell % DensityLayout.CellColumns, bz = cell / DensityLayout.CellColumns;
                 for (int k = byLo; k <= byHi; k++){
@@ -173,7 +174,8 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         private struct Context{
-            public int WaterLevel, LavaLevel;
+            /// <summary>The sea's level, and the highest water level of the chunk and its ring (a local fluid's, §10.18).</summary>
+            public int WaterLevel, MaxLevel, LavaLevel;
             public int2 Chunk;
             public uint Seed;
         }
@@ -209,7 +211,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 top && k + 1 < Blocks && HasFluid(bx, k + 1, bz, ref ctx, ref b, ref counters))
                 return false;
 
-            if (y0 >= ctx.WaterLevel) return true;
+            if (y0 >= ctx.MaxLevel) return true;
             // Outside the chunk: the side neighbours lie in halo block k, which is closed below the halo column's open range.
             const int columns = DensityLayout.CellColumns;
             if (west && bx == 0 && !ClosedHalo(terrain, 0, bz, -1, bz, k, ref b)) return false;
@@ -217,11 +219,12 @@ namespace Engine.Scripts.WorldGen.Density{
             if (south && bz == 0 && !ClosedHalo(terrain, 2, bx, bx, -1, k, ref b)) return false;
             if (north && bz == columns - 1 && !ClosedHalo(terrain, 3, bx, bx, columns, k, ref b)) return false;
             // Inside the chunk: the seal's neighbours lie at y0 … y0 + 8 in the block's columns and the ring around them.
-            int yHi = math.min(y0 + DensityLayout.BlockHeight, ctx.WaterLevel - 1);
+            int yHi = math.min(y0 + DensityLayout.BlockHeight, ctx.MaxLevel - 1);
             for (int x = math.max(0, 4 * bx - 1); x <= math.min(N - 1, 4 * bx + 4); x++)
             for (int z = math.max(0, 4 * bz - 1); z <= math.min(N - 1, 4 * bz + 4); z++){
                 byte* column = b.Solid + (x * N + z) * Height;
-                for (int y = y0; y <= yHi; y++)
+                int colTop = math.min(yHi, LocalFluid.Level(b, x, z, ctx.WaterLevel) - 1);
+                for (int y = y0; y <= colTop; y++)
                     if (column[y] == 0)
                         return false;
             }
@@ -256,8 +259,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 bool dry = false;
                 for (int d = 0; d < 6 && !dry; d++){
                     int3 q = Neighbour(x, y, z, d);
-                    // Open sky right over the sea level is the water's surface; anything else open above the sea dries it.
-                    if (q.y >= ctx.WaterLevel && q.y < Height && !(d == 1 && q.y == ctx.WaterLevel) &&
+                    int level = Level(ref ctx, q, ref b);
+                    // Open sky right over the water level is the water's surface; anything else open above it dries it.
+                    if (q.y >= level && q.y < Height && !(d == 1 && q.y == level) &&
                         Open(programs, terrain, code, ref ctx, q, ref b, ref counters)) dry = true;
                 }
 
@@ -265,7 +269,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     for (int d = 0; d < 6; d++){
                         int3 q = Neighbour(x, y, z, d);
                         if (q.y < 0 || q.y >= Height) continue;
-                        if (q.y < ctx.WaterLevel && Open(programs, terrain, code, ref ctx, q, ref b, ref counters)){
+                        if (q.y < Level(ref ctx, q, ref b) && Open(programs, terrain, code, ref ctx, q, ref b, ref counters)){
                             counters.Caves.LavaSealedVoxels++;
                             return 1;
                         }
@@ -283,13 +287,18 @@ namespace Engine.Scripts.WorldGen.Density{
                 int3 q = Neighbour(x, y, z, d);
                 if (q.y >= Height) continue;
                 if (Pred(q, ref ctx, ref b, ref counters) != Air ||
-                    q.y < ctx.WaterLevel && Open(programs, terrain, code, ref ctx, q, ref b, ref counters)){
+                    q.y < Level(ref ctx, q, ref b) && Open(programs, terrain, code, ref ctx, q, ref b, ref counters)){
                     counters.Caves.SealedVoxels++;
                     return 1;
                 }
             }
 
             return 2;
+        }
+
+        /// <summary>The water level of q's column (inside the chunk or one voxel outside it): the sea's, or a local fluid's above it.</summary>
+        private static int Level(ref Context ctx, int3 q, ref DensityChunkBuffers b){
+            return LocalFluid.Level(b, q.x, q.z, ctx.WaterLevel);
         }
 
         /// <summary>Neighbour d of (x, y, z): 0 below, 1 above, 2…5 the sides.</summary>

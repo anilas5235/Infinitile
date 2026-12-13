@@ -235,6 +235,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                     return new GraphBounds(-coordinate, coordinate);
                 case GraphOp.Y:
                     return new GraphBounds(0f, GraphLimits.WorldHeight);
+                case GraphOp.Input:
+                    return GraphInputs.Bounds(n.Aux);
                 case GraphOp.Noise:{
                     NoiseEntry e = Entries[n.Aux];
                     float lo = 0f, hi = 0f;

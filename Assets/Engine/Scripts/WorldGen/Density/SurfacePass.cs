@@ -1,6 +1,7 @@
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
 using Unity.Collections;
@@ -123,7 +124,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public static void Run(in SurfaceRules rules, in WorldGenConfig worldGen, int2 origin, ref DensityChunkBuffers b, NativeArray<ushort> voxels,
             ref SurfaceWorkCounters counters){
             ushort water = worldGen.WaterVoxel, ice = worldGen.IceVoxel, keep = worldGen.DensityStoneVoxel, lava = worldGen.Caves.LavaVoxel;
-            int waterLevel = math.clamp(worldGen.WaterLevel, 0, H);
+            int sea = math.clamp(worldGen.WaterLevel, 0, H);
             ushort* to = (ushort*)voxels.GetUnsafePtr();
 
             byte* flagState = stackalloc byte[SurfaceRules.MaxColumnFlags];
@@ -140,13 +141,17 @@ namespace Engine.Scripts.WorldGen.Density{
                 byte* solid = b.Solid + c * H;
                 ushort* column = to + c * H;
                 int biome = b.Surface[c];
+                // The column's water level: the sea's, or a local fluid's above it (§10.18), which may be lava.
+                int waterLevel = LocalFluid.ColumnLevel(b, c, sea);
+                bool localLava = LocalFluid.IsLava(b, x, z, sea);
+                ushort fluid = localLava ? lava : water;
 
                 // Above the column's top solid voxel, its snow layer and the water only air: cleared at once (DEC-232)
-                int airFrom = AirFrom(b, c, waterLevel);
+                int airFrom = AirFrom(b, c, sea);
                 UnsafeUtility.MemClear(column + airFrom, (H - airFrom) * sizeof(ushort));
 
                 if (!rules.HasRulesFor(biome)){
-                    for (int y = 0; y < airFrom; y++) column[y] = solid[y] == 1 ? keep : Open(solid[y], y, waterLevel, water, lava);
+                    for (int y = 0; y < airFrom; y++) column[y] = solid[y] == 1 ? keep : Open(solid[y], y, waterLevel, water, lava, fluid);
                     counters.FallbackColumns++;
                     continue;
                 }
@@ -175,7 +180,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int yy = airFrom - 1;
                 while (yy >= 0){
                     if (solid[yy] == 0){
-                        column[yy] = Open(0, yy, waterLevel, water, lava);
+                        column[yy] = Open(0, yy, waterLevel, water, lava, fluid);
                         yy--;
                         continue;
                     }
@@ -190,11 +195,11 @@ namespace Engine.Scripts.WorldGen.Density{
                     nextSolidAbove = bottom;
                 }
 
-                if (b.CutCells[(z >> 2) * DensityLayout.CellColumns + (x >> 2)] != 0) Cut(rules, worldGen, br, ref col, ref b, solid, column, airFrom, waterLevel, water, lava, ref counters);
+                if (b.CutCells[(z >> 2) * DensityLayout.CellColumns + (x >> 2)] != 0) Cut(rules, worldGen, br, ref col, ref b, solid, column, airFrom, waterLevel, water, lava, fluid, ref counters);
 
-                // Ice (§8.3): the water surface of a column open to the sky, where it is cold enough.
+                // Ice (§8.3): the water surface of a column open to the sky, where it is cold enough; lava never freezes.
                 int surface = waterLevel - 1;
-                if (rules.Ice != 0 && ice != 0 && surface >= 0 && b.Heightmap[c] < surface && worldGen.Layout.Defs[biome].neverSnows == 0){
+                if (rules.Ice != 0 && ice != 0 && !localLava && surface >= 0 && b.Heightmap[c] < surface && worldGen.Layout.Defs[biome].neverSnows == 0){
                     float wobble = rules.IceWobble >= 0 ? Output(rules, ref col, ref b, rules.IceWobble) * worldGen.Layout.Defs[biome].SeaIceWobble : 0f;
                     float limit = IceLimit(rules, worldGen.Layout.Defs[biome]);
                     if (rules.ColdAt(surface, col.Temperature, wobble, limit) ||
@@ -235,7 +240,8 @@ namespace Engine.Scripts.WorldGen.Density{
             col.Temperature = rules.TemperatureSlot >= 0 ? Lattice(b.Lattice, rules.TemperatureSlot, at.X, at.Z) : 0f;
             col.Preliminary = Lattice(b.Lattice, rules.PreliminarySurfaceSlot, at.X, at.Z);
             col.DeltaDown = Lattice(b.DeltaDown, 0, at.X, at.Z);
-            int waterLevel = math.clamp(worldGen.WaterLevel, 0, H);
+            int sea = math.clamp(worldGen.WaterLevel, 0, H);
+            int waterLevel = LocalFluid.Covers(at.X, at.Z) ? LocalFluid.Level(b, at.X, at.Z, sea) : sea;
             Voxel v = new(){
                 Y = top, RunTop = top, DepthAbove = 0, DepthBelow = runBelow, WaterDepth = math.max(0, waterLevel - (top + 1)), Sky = true
             };
@@ -269,7 +275,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     one the biome's top, one under water the underwater floor. Covered cave floors keep what the fill gave them.
         /// </summary>
         private static void Cut(in SurfaceRules rules, in WorldGenConfig worldGen, in BiomeRules br, ref Column col, ref DensityChunkBuffers b, byte* solid,
-            ushort* column, int airFrom, int waterLevel, ushort water, ushort lava, ref SurfaceWorkCounters counters){
+            ushort* column, int airFrom, int waterLevel, ushort water, ushort lava, ushort fluid, ref SurfaceWorkCounters counters){
             int floor = -1;
             for (int y = airFrom - 1; y >= 0; y--){
                 byte s = solid[y];
@@ -278,7 +284,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     continue;
                 }
 
-                column[y] = Open(s, y, waterLevel, water, lava);
+                column[y] = Open(s, y, waterLevel, water, lava, fluid);
                 // Above the water level an open voxel holds air or the cover of the run top below it.
                 if (y + 1 < H && y + 1 >= waterLevel && solid[y + 1] == 0) column[y + 1] = 0;
                 counters.CutVoxels++;
@@ -308,8 +314,16 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     are water below the water level and air above, carved ones air or lava, flooded ones (the aquifer) water.
         /// </summary>
         public static ushort Open(byte solid, int y, int waterLevel, ushort water, ushort lava){
+            return Open(solid, y, waterLevel, water, lava, water);
+        }
+
+        /// <summary>
+        ///     <see cref="Open(byte, int, int, ushort, ushort)" /> for a column whose water level holds
+        ///     <paramref name="fluid" />: the sea's water, or a local fluid (§10.18) that may be lava. Flooded voxels stay water.
+        /// </summary>
+        public static ushort Open(byte solid, int y, int waterLevel, ushort water, ushort lava, ushort fluid){
             return solid switch{
-                0 => y < waterLevel ? water : (ushort)0,
+                0 => y < waterLevel ? fluid : (ushort)0,
                 3 => lava,
                 CavePass.Flooded => water,
                 _ => 0
@@ -356,9 +370,10 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     The first layer of column <paramref name="c" /> from which on the fill writes only air: above the top
         ///     solid voxel (<see cref="DensityChunkBuffers.Heightmap" />), the snow layer on it, the water and the snow on its ice (DEC-232).
+        ///     <paramref name="sea" /> is the sea's level; a local fluid's level above it counts (§10.18).
         /// </summary>
-        internal static int AirFrom(in DensityChunkBuffers b, int c, int waterLevel){
-            return math.min(H, math.max(b.Heightmap[c] + 2, waterLevel + 1));
+        internal static int AirFrom(in DensityChunkBuffers b, int c, int sea){
+            return math.min(H, math.max(b.Heightmap[c] + 2, LocalFluid.ColumnLevel(b, c, sea) + 1));
         }
 
         /// <summary>

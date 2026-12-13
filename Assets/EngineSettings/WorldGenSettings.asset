@@ -1075,7 +1075,7 @@ MonoBehaviour:
     Biomes:
     - {fileID: 11400000, guid: b56e988584e3a2a45bd91098ebd3fdc7, type: 2}
     Conditions:
-    - Output: preliminary_surface
+    - Output: surface_unfeatured
       Min: 127
       Max: 160
   - Name: pluton
@@ -1088,7 +1088,7 @@ MonoBehaviour:
     Provinces: 1
     Biomes: []
     Conditions:
-    - Output: preliminary_surface
+    - Output: surface_unfeatured
       Min: 160
       Max: 1000
   Strata:

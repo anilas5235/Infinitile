@@ -165,7 +165,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
                 float* layers = (float*)UnsafeUtility.Malloc(Batch * MaxLayers * sizeof(float), 64, Allocator.Temp);
                 int* lanePoint = (int*)UnsafeUtility.Malloc(Lanes * sizeof(int), 16, Allocator.Temp);
                 int* laneLayer = (int*)UnsafeUtility.Malloc(Lanes * sizeof(int), 16, Allocator.Temp);
-                UnsafeUtility.MemClear(registers, GraphInterpreter.RegisterFloats * sizeof(float));
+                GraphInterpreter.ClearRegisters(registers);
 
                 // The 2D program at the batch's points.
                 GraphProgram lp = code.Programs[g.LatticeProgram];

@@ -182,7 +182,7 @@
 <tr><td>Cave density</td><td>Chunk corners; the top voxel of each ring anchor</td><td>Carving; a ring anchor must not be carved</td></tr>
 <tr><td>T, snow and tree-line wobble</td><td>Chunk ± 13 (± 11 before V6b S1b)</td><td>Tree line and snow under the ring anchors</td></tr>
 <tr><td>Aquifer noises and surface samples (built, V6a2 step 3)</td><td>The cell centres of the 2 × 4 × 2 window of every block, chunk −12…+44, and their surface samples ±16</td><td>The padded lattice of P1 (chunk −32…+64 since V6b S1b T1, was −28…+60) holds them all (AD-77)</td></tr>
-<tr><td>Feature list (built, V6g G2)</td><td>Chunk ± (largest radius + 31 + largest spacing; 27 before V6b S1b T1)</td><td><code>BuildFeatureList(rect)</code> (AD-67)</td></tr>
+<tr><td>Feature list (built, V6g G2)</td><td>Chunk ± (largest radius + 33 + largest spacing: the lattice reaches the chunk − 32 … + 33; 31 before V6v S1, 27 before V6b S1b T1)</td><td><code>BuildFeatureList(rect)</code> (AD-67)</td></tr>
 <tr><td>Geology outputs (V6g G1, built)</td><td>Chunk ± 31, as every lattice output</td><td>Plain lattice outputs; no compiler change (§10.11)</td></tr>
 <tr><td>Datum samples (built, V6g G3)</td><td>The coarse grid points of stride S whose B-spline support reaches the chunk (about 36 points)</td><td>Point program on <code>strata_datum_source</code> (AD-80)</td></tr>
 <tr><td>Strata rule noises (built, V6g G3)</td><td>The chunk's 9 × 9 world lattice</td><td>Read bilinearly per column (AD-82)</td></tr>

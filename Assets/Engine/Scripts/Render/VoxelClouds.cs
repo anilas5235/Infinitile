@@ -45,8 +45,10 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>
-        ///     Queues the cloud pass for <paramref name="cam" />; it runs after the transparent voxels. A camera without
-        ///     the depth texture gets no clouds, since the pass could not tell terrain in front of a cloud.
+        ///     Queues the cloud pass for <paramref name="cam" />; <see cref="Post.VoxelGlassFeature" /> draws it right
+        ///     after the skybox, before every transparent, and the clouds write their depth where they are opaque
+        ///     enough. A camera without the depth texture gets no clouds, since the pass could not tell terrain in
+        ///     front of a cloud.
         /// </summary>
         public void Draw(Camera cam){
             if (_map == null || _material == null || !HasDepthTexture(cam)) return;

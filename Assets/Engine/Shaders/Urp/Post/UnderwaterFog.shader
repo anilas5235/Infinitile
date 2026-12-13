@@ -29,7 +29,7 @@ Shader "Hidden/Engine/UnderwaterFog"
             float _UnderwaterFogEmission;
             float4 _UnderwaterFogSurface; // x = height of the liquid's surface, y = depth darkening per block, z = scene tint
             float4 _UnderwaterLightLoss; // rgb = light lost per block of path through the liquid, w = 1 when on
-            float4 _UnderwaterExtras; // x = wobble (uv), y = vignette
+            float4 _UnderwaterExtras; // x = wobble (uv), y = vignette, z spare, w = near haze (0-1)
 
             // Voxel lighting globals (VoxelShaderCommon.hlsl)
             float _VoxelSkyBrightness;
@@ -83,7 +83,9 @@ Shader "Hidden/Engine/UnderwaterFog"
                 const float3 fog_color = _UnderwaterFogColor.rgb * light * darken;
 
                 // --- Exp² fog ---
-                const float fog = sky ? 1.0 : 1.0 - exp(-d * d);
+                // Near haze: a veil of the fog's colour that builds up over the first blocks (95 % at 6) and then
+                // stays, so near blocks read as under water while the far fog keeps its own curve
+                const float fog = sky ? 1.0 : 1.0 - (1.0 - _UnderwaterExtras.w * (1.0 - exp(-0.5 * dist))) * exp(-d * d);
                 // --- Scene tint: what is seen through the liquid takes on the fog's hue (its colour at full
                 // brightness) and the depth darkening, so near blocks look blue too, not only the far ones ---
                 const float3 hue = _UnderwaterFogColor.rgb /

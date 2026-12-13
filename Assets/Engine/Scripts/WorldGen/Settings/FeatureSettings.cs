@@ -52,6 +52,36 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The candidate must lie inside the fault region within this many blocks of a fault trace (hot springs); 0: anywhere.")]
         [Min(0f)]
         public float NearFault;
+
+        [Tooltip("Read the conditions before the spacing: a candidate that fails them blocks no other (node rows such as volcanoes).")]
+        public bool ConditionsFirst;
+
+        [Tooltip("The shape the feature draws into the feature channels and the local fluid; None: a list-only row.")]
+        public FeatureShape Shape;
+
+        [Tooltip("A shaped row's shape radius range R in blocks, hashed per feature; at most RadiusMax.")]
+        [Min(0)]
+        public int ShapeRadiusMin;
+
+        [Min(0)] public int ShapeRadiusMax;
+
+        [Tooltip("A shaped row's list radius ⌈scale · R + add⌉, at most RadiusMax: how far its effects reach.")]
+        [Min(0f)]
+        public float ListRadiusScale = 1f;
+
+        [Min(0)] public int ListRadiusAdd;
+
+        [Tooltip("A shaped row's variant weights (at most 4); empty: variant 0.")]
+        public List<float> VariantWeights = new();
+
+        [Tooltip("A shaped row's activity weights (at most 4); empty: activity 0.")]
+        public List<float> ActivityWeights = new();
+
+        [Tooltip("The fluid a shaped row's shape holds above its floor (lakes, lava lakes); None: no fluid.")]
+        public LocalFluidKind Fluid;
+
+        [Tooltip("The fluid's level: it fills the open blocks below this height inside the shape.")]
+        public int FluidLevel;
     }
 
     /// <summary>A set of provinces (bit p for <see cref="Province" /> p); none means any province.</summary>
@@ -67,7 +97,7 @@ namespace Engine.Scripts.WorldGen.Settings{
     [Serializable]
     public class FeatureCondition{
         // AD-68
-        [Tooltip("A 2D lattice output of the noise graph; never a feature output (feature_…).")]
+        [Tooltip("A 2D lattice output of the noise graph that no feature channel reaches, or one flagged placement; never a feature output (feature_…).")]
         public string Output = GraphOutputs.PreliminarySurface;
 
         public float Min;
@@ -84,6 +114,30 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         public static bool IsFeatureOutput(string output){
             return output != null && output.StartsWith(FeatureOutputPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>The cumulative weights of a row's variants or activities, normalised; (1, 1, 1, 1) when none are given.</summary>
+        public static Unity.Mathematics.float4 Cdf(List<float> weights){
+            Unity.Mathematics.float4 cdf = 1f;
+            if (weights == null || weights.Count == 0) return cdf;
+            float sum = 0f;
+            for (int i = 0; i < weights.Count && i < 4; i++) sum += Mathf.Max(0f, weights[i]);
+            if (!(sum > 0f)) return cdf;
+            float run = 0f;
+            for (int i = 0; i < weights.Count && i < 3; i++){
+                run += Mathf.Max(0f, weights[i]);
+                cdf[i] = run / sum;
+            }
+
+            for (int i = weights.Count; i < 4; i++) cdf[i] = 1f;
+            return cdf;
+        }
+
+        private static IEnumerable<string> WeightErrors(string at, List<float> weights){
+            if (weights == null || weights.Count == 0) yield break;
+            if (weights.Count > 4) yield return $"{at} holds at most 4 weights, got {weights.Count}";
+            if (weights.Any(w => !(w >= 0f))) yield return $"{at} must not hold a negative weight";
+            else if (!(weights.Sum() > 0f)) yield return $"{at} must hold a weight above 0";
         }
 
         /// <summary>Every problem of <paramref name="rows" />, as "Features[i].Field: problem".</summary>
@@ -131,6 +185,20 @@ namespace Engine.Scripts.WorldGen.Settings{
                         else if (!(cond.Min <= cond.Max)) yield return $"{where} must have Min ≤ Max, got {cond.Min}…{cond.Max}";
                     }
                 }
+
+                if (t.Shape != FeatureShape.None){
+                    if (t.ShapeRadiusMin < 1 || t.ShapeRadiusMax < t.ShapeRadiusMin || t.ShapeRadiusMax > t.RadiusMax)
+                        yield return $"{at}.ShapeRadiusMin must be 1 ≤ min ≤ max ≤ RadiusMax ({t.RadiusMax}), got {t.ShapeRadiusMin}…{t.ShapeRadiusMax}";
+                    else if (!(t.ListRadiusScale >= 1f) || t.ListRadiusAdd < 0 || t.ListRadiusScale * t.ShapeRadiusMax + t.ListRadiusAdd > t.RadiusMax)
+                        yield return $"{at}.ListRadiusScale must be ≥ 1 with ListRadiusAdd ≥ 0, and scale · ShapeRadiusMax + add at most RadiusMax " +
+                                     $"({t.RadiusMax}), got {t.ListRadiusScale} · {t.ShapeRadiusMax} + {t.ListRadiusAdd}";
+                    foreach (string e in WeightErrors($"{at}.VariantWeights", t.VariantWeights)) yield return e;
+                    foreach (string e in WeightErrors($"{at}.ActivityWeights", t.ActivityWeights)) yield return e;
+                }
+                else if (t.Fluid != LocalFluidKind.None) yield return $"{at}.Fluid needs a Shape: a list-only row holds no fluid";
+
+                if (t.Fluid != LocalFluidKind.None && (t.FluidLevel < 1 || t.FluidLevel >= GraphLimits.WorldHeight))
+                    yield return $"{at}.FluidLevel must lie in [1, {GraphLimits.WorldHeight}), got {t.FluidLevel}";
 
                 if (t.CellSize < FeatureList.MinCellSize || t.Spacing < 0 || t.RadiusMax < 0) continue;
                 FeatureTypeDef def = new(){ CellSize = t.CellSize, Spacing = t.Spacing, RadiusMax = t.RadiusMax };

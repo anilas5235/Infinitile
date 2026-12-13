@@ -129,6 +129,7 @@ namespace Engine.Editor.WorldGen{
 
         private static string MethodName(GraphData d, int index){
             GraphProgram program = d.Programs[index];
+            if (program.Stage == GraphStage.Point) return $"Point{index}";
             if (program.Stage != GraphStage.Corner) return program.Stage.ToString();
             // The per-marker programs (AD-56) are named after their marker; the per-height ones after the height.
             if (index == d.CornerProgram4 || index == d.CornerProgram8) return $"Corner{program.CellHeight}";
@@ -152,6 +153,8 @@ namespace Engine.Editor.WorldGen{
         private static IEnumerable<int> Reads(GraphData d, GraphInstruction ins){
             switch (ins.Op){
                 case GraphOp.Const:
+                case GraphOp.Input:
+                    // An input reads its feature row directly, outside the program's registers.
                     yield break;
                 case GraphOp.Noise:
                     yield return 0;
@@ -259,6 +262,7 @@ namespace Engine.Editor.WorldGen{
             const string indent = "                ";
             switch (ins.Op){
                 case GraphOp.Const: Line($"{dst} = {K(ins.P0)};"); break;
+                case GraphOp.Input: Line($"{dst} = {Row(GraphLimits.InputRow0 + ins.Aux)}[q];"); break;
                 case GraphOp.Add: Line($"{dst} = {a} + {b};"); break;
                 case GraphOp.Sub: Line($"{dst} = {a} - {b};"); break;
                 case GraphOp.Mul: Line($"{dst} = {a} * {b};"); break;

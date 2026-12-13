@@ -228,6 +228,16 @@ namespace Engine.Scripts.WorldGen.Graph{
                     case GraphOp.Spline:
                         Spline(ins, points, lo, hi, dl, dh, al, ah, lanes);
                         break;
+                    case GraphOp.Input:{
+                        // Input instructions run only in lattice programs; their values reach a voxel program as lattice inputs.
+                        GraphBounds channel = GraphInputs.Bounds(ins.Aux);
+                        for (int q = 0; q < quads; q++){
+                            dl[q] = channel.Min;
+                            dh[q] = channel.Max;
+                        }
+
+                        break;
+                    }
                     case GraphOp.Marker:
                         for (int q = 0; q < quads; q++){
                             float4 l = al[q], h = ah[q];

@@ -53,7 +53,7 @@ namespace Engine.Tests.EditMode{
         private static FeatureType ConditionRow => new(){
             Name = "test_cond", CellSize = 128, Rarity = .5f, Spacing = 200, RadiusMin = 10, RadiusMax = 20, Salt = 902,
             Provinces = ProvinceMask.Shield | ProvinceMask.OldSea,
-            Conditions = new List<FeatureCondition>{ new(){ Output = GraphOutputs.PreliminarySurface, Min = 110f, Max = 400f } }
+            Conditions = new List<FeatureCondition>{ new(){ Output = GraphOutputs.SurfaceUnfeatured, Min = 110f, Max = 400f } }
         };
 
         /// <summary>The fixture config with <paramref name="rows" /> as its feature rows, bound to the graph; dispose only its <c>Features</c>.</summary>
@@ -189,7 +189,7 @@ namespace Engine.Tests.EditMode{
                         continue;
                     }
 
-                    expected.Add(new Feature{ Type = 0, Centre = a.centre, Radius = 0, Hash = a.hash });
+                    expected.Add(new Feature{ Type = 0, Centre = a.centre, Radius = 0, Hash = a.hash, Parent = -1 });
                 }
 
                 // Count drops whose every blocker is itself dropped: a transitive rule would have kept them.
@@ -319,7 +319,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(f.Types[pluton].Biomes.IsEmpty);
             Assert.AreEqual(1, f.Types[pluton].ConditionCount);
             FeatureConditionDef high = f.Conditions[f.Types[pluton].ConditionStart];
-            Assert.AreEqual(GraphOutputs.PreliminarySurface, high.Output.ToString());
+            Assert.AreEqual(GraphOutputs.SurfaceUnfeatured, high.Output.ToString());
             Assert.AreEqual(160f, high.Min);
             Assert.AreEqual((10, 20), (f.Types[salt].RadiusMin, f.Types[salt].RadiusMax));
             Assert.AreEqual((30, 75), (f.Types[pluton].RadiusMin, f.Types[pluton].RadiusMax));
@@ -374,6 +374,248 @@ namespace Engine.Tests.EditMode{
             finally{
                 cfg.Features.Dispose();
             }
+        }
+
+        /// <summary>The condition row read before the spacing (AD-142): a failing candidate blocks no other.</summary>
+        private static FeatureType ConditionsFirstRow{
+            get{
+                FeatureType row = ConditionRow;
+                row.Name = "test_cond_first";
+                row.Salt = 906;
+                row.ConditionsFirst = true;
+                return row;
+            }
+        }
+
+        /// <summary>A node row (AD-146): a disc of radius 40…60 with weights for its variant and activity.</summary>
+        private static FeatureType DiscRow => new(){
+            Name = "v6v_test_disc", CellSize = 1024, Rarity = .8f, Spacing = 700, RadiusMin = 0, RadiusMax = 80, Salt = 907, ConditionsFirst = true,
+            Shape = FeatureShape.Disc, ShapeRadiusMin = 40, ShapeRadiusMax = 60, ListRadiusScale = 1.25f, ListRadiusAdd = 4,
+            VariantWeights = new List<float>{ 1f, 2f, 1f }, ActivityWeights = new List<float>{ 0f, 1f },
+            Conditions = new List<FeatureCondition>{ new(){ Output = GraphOutputs.SurfaceUnfeatured, Min = 120f, Max = 400f } }
+        };
+
+        /// <summary>Dense discs of radius 30…40 (one per 64 × 64 cell), so many lie near every chunk's lattice edge.</summary>
+        private static FeatureType MarginRow => new(){
+            Name = "v6v_test_margin", CellSize = 32, Rarity = .15f, Spacing = 0, RadiusMin = 0, RadiusMax = 41, Salt = 908,
+            Shape = FeatureShape.Disc, ShapeRadiusMin = 41, ShapeRadiusMax = 41, ListRadiusScale = 1f
+        };
+
+        /// <summary>
+        ///     The chunk's list reaches its whole padded lattice (chunk − 32 … + 33): on a 6 × 6 block of chunks every
+        ///     lattice point's feature channels equal the disc field of a large rectangle's list, and neighbouring chunks
+        ///     (+x, +z and the diagonal) give the same bits on the lattice points they share. Some discs reach a lattice
+        ///     point from more than their radius + 31 outside the chunk, the case a margin of 31 missed, and decide its
+        ///     value there (they are the nearest disc). Centres and lattice points lie on the stride-4 grid, so that case
+        ///     needs a radius of 1 mod 4: a disc of 41 at chunk + 104 reaches the lattice's last row at + 64.
+        /// </summary>
+        [Test]
+        public void NodeRows_ChunkListsCoverTheWholePaddedLattice(){
+            WorldGenConfig cfg = With(MarginRow);
+            const int side = 8, L = DensityLayout.LatticeSize, step = DensityLayout.CellXZ, shift = Size / DensityLayout.CellXZ;
+            int2 start = new(1024, -2048);
+            DensityProbeResult[,] probes = new DensityProbeResult[side, side];
+            try{
+                int weight = _graph.Output("feature_weight").LatticeValue, distance = _graph.Output("feature_distance").LatticeValue;
+                Assert.GreaterOrEqual(weight, 0);
+                Assert.GreaterOrEqual(distance, 0);
+                Feature[] big = FeatureList.Find(_graph, cfg, start - 256, start + side * Size + 256);
+                Assert.Greater(big.Length, 50);
+                int beyondOldMargin = 0;
+                for (int cx = 0; cx < side; cx++)
+                for (int cz = 0; cz < side; cz++){
+                    int2 origin = start + new int2(cx, cz) * Size;
+                    DensityProbeResult p = probes[cx, cz] = DensityProbe.Run(_graph, cfg, origin, DensityChunk.PassP1);
+                    for (int i = 0; i < L; i++)
+                    for (int j = 0; j < L; j++){
+                        float2 at = origin - DensityLayout.Padding + new float2(i, j) * step;
+                        float w = 0f, d = 1f, tBeyond = 2f;
+                        foreach (Feature f in big){
+                            float dx = at.x - f.Centre.x, dz = at.y - f.Centre.y, d2 = dx * dx + dz * dz, r = f.ShapeRadius;
+                            if (d2 >= r * r) continue;
+                            float t = math.sqrt(d2) / r;
+                            w = math.max(w, 1f - t);
+                            d = math.min(d, t);
+                            // The centre's distance outside the chunk (on the farther axis).
+                            int2 outside = math.max(origin - f.Centre, f.Centre - (origin + Size - 1));
+                            if (math.cmax(outside) > MarginRow.RadiusMax + 31) tBeyond = math.min(tBeyond, t);
+                        }
+
+                        // A disc from beyond the old margin decides the point where it is the nearest (distance and weight).
+                        if (tBeyond == d) beyondOldMargin++;
+
+                        float gw = p.LatticeAt(weight, i, j), gd = p.LatticeAt(distance, i, j);
+                        if (math.abs(gw - w) > 1e-6f || math.abs(gd - d) > 1e-6f)
+                            Assert.Fail($"chunk {origin}, lattice point {at}: weight {gw:R} / distance {gd:R}, the rectangle's discs give {w:R} / {d:R}");
+                    }
+                }
+
+                // Neighbours share lattice points: chunk + 32 is 8 points on.
+                int shared = 0;
+                foreach (int2 n in new[]{ new int2(1, 0), new int2(0, 1), new int2(1, 1) })
+                    for (int cx = 0; cx + n.x < side; cx++)
+                    for (int cz = 0; cz + n.y < side; cz++){
+                        DensityProbeResult a = probes[cx, cz], b = probes[cx + n.x, cz + n.y];
+                        for (int i = n.x * shift; i < L; i++)
+                        for (int j = n.y * shift; j < L; j++)
+                            foreach (int value in new[]{ weight, distance }){
+                                float va = a.LatticeAt(value, i, j), vb = b.LatticeAt(value, i - n.x * shift, j - n.y * shift);
+                                if (BitConverter.SingleToInt32Bits(va) != BitConverter.SingleToInt32Bits(vb))
+                                    Assert.Fail($"chunks {start + new int2(cx, cz) * Size} and its {n} neighbour, point ({i}, {j}): {va:R} / {vb:R}");
+                                shared++;
+                            }
+                    }
+
+                TestContext.WriteLine($"{big.Length} discs, {shared} shared lattice values, {beyondOldMargin} lattice points decided by a disc from beyond radius + 31");
+                Assert.Greater(beyondOldMargin, 0, "some disc from beyond the old margin decides a lattice point");
+            }
+            finally{
+                foreach (DensityProbeResult p in probes) p?.Dispose();
+                cfg.Features.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     The conditions-first path keeps the same list staged (province program first, then the placement program) and
+        ///     unstaged (the lattice program), backwards and forwards, and in the chunk (generated code) as in the rectangle.
+        /// </summary>
+        [Test]
+        public void ConditionsFirst_StagedUnstagedReverseAndChunk_Agree(){
+            WorldGenConfig cfg = With(ConditionRow, ConditionsFirstRow, DiscRow);
+            try{
+                int2 lo = new(-2000, -1500), hi = new(2999, 2499);
+                Feature[] staged = FeatureList.Find(_graph, cfg, lo, hi);
+                HashSet<Feature> forward = Set(staged);
+                Assert.IsTrue(forward.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, false, false)), "unstaged");
+                Assert.IsTrue(forward.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, true)), "backwards");
+                Assert.Greater(staged.Count(f => f.Type == 1), 10);
+                Assert.Greater(staged.Count(f => f.Type == 2), 0);
+
+                foreach (int2 origin in new[]{ new int2(0, 0), new int2(-1024, 512), new int2(1536, 1024) }){
+                    using DensityProbeResult probe = DensityProbe.Run(_graph, cfg, origin, DensityChunk.PassP1);
+                    HashSet<Feature> chunk = Set(ChunkList(probe));
+                    HashSet<Feature> expected = ExpectedFor(staged, cfg.Features, origin);
+                    Assert.IsTrue(expected.SetEquals(chunk),
+                        $"chunk {origin}: missing [{string.Join("; ", expected.Except(chunk))}], extra [{string.Join("; ", chunk.Except(expected))}]");
+                }
+            }
+            finally{
+                cfg.Features.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     A conditions-first row keeps only candidates that pass, keeps the spacing among them, and never keeps fewer
+        ///     than the same row with the spacing first (a failing candidate blocks nothing).
+        /// </summary>
+        [Test]
+        public void ConditionsFirst_KeepsPassingCandidatesAtTheSpacing(){
+            WorldGenConfig cfg = With(ConditionRow, ConditionsFirstRow);
+            try{
+                int2 lo = new(-3000, -3000), hi = new(2999, 2999);
+                Feature[] all = FeatureList.Find(_graph, cfg, lo, hi).Where(f => math.all(f.Centre >= lo) && math.all(f.Centre <= hi)).ToArray();
+                Feature[] first = all.Where(f => f.Type == 1).ToArray();
+                Assert.GreaterOrEqual(first.Length, all.Count(f => f.Type == 0), "conditions first keeps at least as many");
+                float[] surface = GraphEvaluator.SamplePoints(_graph, cfg.Seed, first.Select(f => f.Centre).ToArray(), new[]{ GraphOutputs.SurfaceUnfeatured },
+                    out _);
+                for (int i = 0; i < first.Length; i++) Assert.That(surface[i], Is.InRange(110f, 400f), $"{first[i]}");
+                int spacing = cfg.Features.Types[1].Spacing;
+                foreach (Feature a in first)
+                foreach (Feature b in first)
+                    if (!a.Equals(b))
+                        Assert.GreaterOrEqual(math.lengthsq((float2)(a.Centre - b.Centre)), (float)spacing * spacing, $"{a} and {b}");
+            }
+            finally{
+                cfg.Features.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     A node row's own fields (AD-146): the shape radius in its range, the list radius from it, the variant and
+        ///     activity from their weights, a unit direction, and the base height = <c>surface_unfeatured</c> at the centre.
+        /// </summary>
+        [Test]
+        public void NodeRow_HashesItsFieldsAndReadsItsBase(){
+            WorldGenConfig cfg = With(DiscRow);
+            try{
+                Feature[] found = FeatureList.Find(_graph, cfg, new int2(-6000), new int2(5999));
+                Assert.Greater(found.Length, 10);
+                float[] surface = GraphEvaluator.SamplePoints(_graph, cfg.Seed, found.Select(f => f.Centre).ToArray(), new[]{ GraphOutputs.SurfaceUnfeatured }, out _);
+                HashSet<int> variants = new();
+                for (int i = 0; i < found.Length; i++){
+                    Feature f = found[i];
+                    Assert.That(f.ShapeRadius, Is.InRange(40, 60), $"{f}");
+                    Assert.AreEqual((int)math.ceil(1.25f * f.ShapeRadius + 4), f.Radius, $"{f}");
+                    Assert.That((int)f.Variant, Is.InRange(0, 2), $"{f}");
+                    Assert.AreEqual(1, f.Activity, $"{f}: activity 0 has weight 0");
+                    Assert.AreEqual(1f, math.length(f.Dir), 1e-5f, $"{f}");
+                    Assert.AreEqual(-1, f.Parent);
+                    Assert.AreEqual(BitConverter.SingleToInt32Bits(surface[i]), BitConverter.SingleToInt32Bits(f.BaseY), $"{f}");
+                    variants.Add(f.Variant);
+                }
+
+                Assert.AreEqual(3, variants.Count, "every variant with a weight occurs");
+            }
+            finally{
+                cfg.Features.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     AD-188: a feature condition reads the unfeatured world. The lifted <c>continentalness</c> (it reads the
+        ///     feature channels) is refused; <c>continentalness_unlifted</c> and <c>surface_unfeatured</c> are accepted, and
+        ///     the list's climate reads the unlifted C.
+        /// </summary>
+        [Test]
+        public void Validator_RefusesAConditionThatReadsTheFeatureChannels(){
+            FeatureConfig f = FeatureConfig.Create(new[]{ ConditionRow }, _set, Allocator.Persistent);
+            try{
+                NativeArray<FeatureConditionDef> conditions = f.Conditions;
+                FeatureConditionDef d = conditions[0];
+                d.Output = new FixedString32Bytes(GraphOutputs.Continentalness);
+                conditions[0] = d;
+                StringAssert.Contains("depends on the feature channels", FeatureList.Bind(f, _graph));
+                foreach (string ok in new[]{ GraphOutputs.ContinentalnessUnlifted, GraphOutputs.SurfaceUnfeatured }){
+                    d.Output = new FixedString32Bytes(ok);
+                    conditions[0] = d;
+                    Assert.IsNull(FeatureList.Bind(f, _graph), ok);
+                }
+
+                // Strata conditions read the chunk's lattice, features included: they may read any 2D output.
+                d.Output = new FixedString32Bytes(GraphOutputs.PreliminarySurface);
+                conditions[0] = d;
+                Assert.IsNull(FeatureList.BindConditions(conditions, _graph, "strata"));
+                Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
+                Assert.AreEqual(_graph.Output(GraphOutputs.ContinentalnessUnlifted).LatticeValue, terrain.PlacementClimateSlot(2));
+                Assert.AreEqual(_graph.Output(GraphOutputs.Continentalness).LatticeValue, terrain.ClimateSlot(2));
+            }
+            finally{
+                f.Dispose();
+            }
+        }
+
+        /// <summary>The node-row checks: the shape radius within the list radius, the weights, a fluid only with a shape.</summary>
+        [Test]
+        public void Validator_RefusesBrokenNodeRows(){
+            FeatureType wide = DiscRow;
+            wide.ShapeRadiusMax = 90;
+            FeatureType farList = DiscRow;
+            farList.Salt = 908;
+            farList.Name = "far";
+            farList.ListRadiusAdd = 30;
+            FeatureType weights = DiscRow;
+            weights.Salt = 909;
+            weights.Name = "weights";
+            weights.VariantWeights = new List<float>{ 1f, -1f };
+            FeatureType fluid = ConditionRow;
+            fluid.Fluid = LocalFluidKind.Water;
+            fluid.FluidLevel = 200;
+            string all = string.Join("\n", FeatureRules.Errors(new[]{ wide, farList, weights, fluid }));
+            StringAssert.Contains("Features[0].ShapeRadiusMin", all);
+            StringAssert.Contains("Features[1].ListRadiusScale", all);
+            StringAssert.Contains("Features[2].VariantWeights", all);
+            StringAssert.Contains("Features[3].Fluid needs a Shape", all);
+            Assert.IsEmpty(FeatureRules.Errors(new[]{ DiscRow }).ToArray());
         }
     }
 }

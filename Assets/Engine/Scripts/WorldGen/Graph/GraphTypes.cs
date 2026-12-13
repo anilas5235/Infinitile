@@ -78,7 +78,13 @@ namespace Engine.Scripts.WorldGen.Graph{
         Spline,
 
         /// <summary>The interpolated marker with cell height Aux; identity in a direct evaluation.</summary>
-        Marker
+        Marker,
+
+        /// <summary>
+        ///     Feature input channel Aux (<see cref="GraphInputs" />): register row <see cref="GraphLimits.InputRow0" /> + Aux,
+        ///     filled by the caller before a lattice or column program runs; its neutral value where nobody fills it.
+        /// </summary>
+        Input
     }
 
     /// <summary>A node of a resolved graph. Node lists are in topological order: operands come before their users.</summary>
@@ -171,7 +177,10 @@ namespace Engine.Scripts.WorldGen.Graph{
         Corner = 2,
 
         /// <summary>The voxels of one cell (4 × 8 × 4).</summary>
-        Voxel = 3
+        Voxel = 3,
+
+        /// <summary>A cut point program: the lattice program for a subset of the lattice outputs (AD-149); y is 0.</summary>
+        Point = 4
     }
 
     /// <summary>Where an input register of a program is filled from.</summary>
@@ -280,6 +289,65 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>Relative margin every rounding bound is widened by (times max(1, |bound|)).</summary>
         public const float BoundsMargin = 1e-4f;
+
+        /// <summary>
+        ///     The first of the <see cref="GraphInputs.Count" /> input rows of the register file, after the program
+        ///     registers: the feature channels (<see cref="GraphOp.Input" />) a caller fills per lane.
+        /// </summary>
+        public const int InputRow0 = MaxRegisters;
+    }
+
+    /// <summary>
+    ///     The feature input channels (AD-148): values the feature list gives a column, read by the graph's
+    ///     <c>feature</c> op. The caller fills them per lattice point or column with
+    ///     <see cref="Engine.Scripts.WorldGen.Geology.FeatureField" />; where nobody does they hold their neutral value,
+    ///     the world without features. Each channel has a static bound for the interval rules.
+    /// </summary>
+    public static class GraphInputs{
+        public const int Cone = 0, Crater = 1, Add = 2, Weight = 3, Distance = 4, Activity = 5, Land = 6, Ribbon = 7;
+        public const int Count = 8;
+
+        /// <summary>The channel names the <c>feature</c> op's "channel" field takes, by channel.</summary>
+        public static readonly string[] Names ={ "cone", "crater", "add", "weight", "distance", "activity", "land", "ribbon" };
+
+        /// <summary>A cone height far under the world: smooth_max with it is the other operand.</summary>
+        public const float NoCone = -1000f;
+
+        /// <summary>A ribbon distance far outside every flow (in half-widths).</summary>
+        public const float NoRibbon = 1000f;
+
+        /// <summary>
+        ///     The value of channel <paramref name="channel" /> outside every feature (AD-197): no cone, distance 1 (the
+        ///     shape's edge), no ribbon, 0 for the rest.
+        /// </summary>
+        public static float Neutral(int channel){
+            return channel switch{
+                Cone => NoCone,
+                Distance => 1f,
+                Ribbon => NoRibbon,
+                _ => 0f
+            };
+        }
+
+        /// <summary>Every value channel <paramref name="channel" /> can take.</summary>
+        public static GraphBounds Bounds(int channel){
+            return channel switch{
+                Cone => new GraphBounds(NoCone, 330f),
+                Crater => new GraphBounds(0f, 1f),
+                Add => new GraphBounds(-64f, 64f),
+                Weight => new GraphBounds(0f, 1f),
+                Distance => new GraphBounds(0f, 1f),
+                Activity => new GraphBounds(0f, 3f),
+                Land => new GraphBounds(0f, 2f),
+                Ribbon => new GraphBounds(0f, NoRibbon),
+                _ => new GraphBounds(0f, 0f)
+            };
+        }
+
+        /// <summary>The channel named <paramref name="name" />, −1 when none.</summary>
+        public static int Of(string name){
+            return Array.IndexOf(Names, name);
+        }
     }
 
     /// <summary>The named outputs the generator reads; climate outputs and PV are clamped to [−1, 1].</summary>
@@ -373,6 +441,18 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>The fault scarp (§10.10), an optional lattice output for the tools: the term P1 adds to terrain_offset, 0…10 blocks.</summary>
         public const string FaultScarp = "fault_scarp";
+
+        /// <summary>
+        ///     The continentalness without the feature list's island lift (AD-139): what the feature placement reads, so a
+        ///     feature never depends on the list. Optional; without it the placement reads <see cref="Continentalness" />.
+        /// </summary>
+        public const string ContinentalnessUnlifted = "continentalness_unlifted";
+
+        /// <summary>
+        ///     The surface without the feature terms, read by the placement with the feature rows neutral (a feature's
+        ///     BaseY and its height conditions). Optional.
+        /// </summary>
+        public const string SurfaceUnfeatured = "surface_unfeatured";
 
         /// <summary>The geology layer's outputs; a graph has all of them or none is read.</summary>
         public static readonly string[] Geology ={ ProvinceA, ProvinceB, FaultField, FaultRegion, RockAge, StrataDatumSource };

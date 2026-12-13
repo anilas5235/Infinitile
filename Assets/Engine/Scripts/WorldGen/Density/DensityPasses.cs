@@ -265,6 +265,26 @@ namespace Engine.Scripts.WorldGen.Density{
         public float* FeatureValues;
 
         /// <summary>
+        ///     The feature rows <see cref="Features" /> index (set by <see cref="Engine.Scripts.WorldGen.Geology.FeatureList.Run{TPrograms}" />),
+        ///     and 1 when a listed feature draws a shape (AD-146): only then do the programs fill the feature channels
+        ///     (<see cref="Engine.Scripts.WorldGen.Geology.FeatureField" />); without one they stay neutral.
+        /// </summary>
+        public Engine.Scripts.WorldGen.Geology.FeatureTypeDef* FeatureTypes;
+
+        public int FeatureNodes;
+
+        /// <summary>
+        ///     The local fluid per column of chunk ± <see cref="Engine.Scripts.WorldGen.Geology.LocalFluid.Ring" />
+        ///     (<see cref="Engine.Scripts.WorldGen.Geology.LocalFluid" />): its level (−1 none; the fluid fills the open
+        ///     blocks below it) and kind. Valid only when <see cref="LocalAny" /> is 1; without a local fluid every
+        ///     reader takes the sea level, as before.
+        /// </summary>
+        public short* LocalLevel;
+
+        public byte* LocalKind;
+        public byte LocalAny;
+
+        /// <summary>
         ///     P1g's datum per column (x · 32 + z, AD-80, <see cref="Engine.Scripts.WorldGen.Geology.Strata.Datum{TPrograms}" />),
         ///     with its control points and their values; P6b's noises (<see cref="Engine.Scripts.WorldGen.Geology.Strata.NoiseFloats" />).
         ///     NaN without the geology outputs or strata rules.
@@ -360,6 +380,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     Engine.Scripts.WorldGen.Geology.FeatureList.ChunkRawCells * sizeof(Engine.Scripts.WorldGen.Geology.FeatureCell), 64, allocator),
                 FeaturePoints = (int2*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * sizeof(int2), 64, allocator),
                 FeatureValues = Floats(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity * Engine.Scripts.WorldGen.Geology.FeatureList.MaxSlots, allocator),
+                LocalLevel = (short*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.LocalFluid.Columns * sizeof(short), 64, allocator),
+                LocalKind = (byte*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.LocalFluid.Columns, 64, allocator),
                 Datum = Floats(DensityLayout.Columns, allocator),
                 DatumPoints = (int2*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.Strata.MaxDatumPoints * sizeof(int2), 64, allocator),
                 DatumValues = Floats(Engine.Scripts.WorldGen.Geology.Strata.MaxDatumPoints, allocator),
@@ -369,7 +391,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.MemClear(b.IntervalHi, GraphInterpreter.RegisterFloats * sizeof(float));
             UnsafeUtility.MemClear(b.BlendSums, 256 * sizeof(float));
             // Lanes past a program's count are read (padded to four) but never used; clear them once.
-            UnsafeUtility.MemClear(b.Registers, GraphInterpreter.RegisterFloats * sizeof(float));
+            GraphInterpreter.ClearRegisters(b.Registers);
             return b;
         }
 
@@ -453,6 +475,8 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(FeatureCells, _allocator);
             UnsafeUtility.Free(FeaturePoints, _allocator);
             UnsafeUtility.Free(FeatureValues, _allocator);
+            UnsafeUtility.Free(LocalLevel, _allocator);
+            UnsafeUtility.Free(LocalKind, _allocator);
             UnsafeUtility.Free(Datum, _allocator);
             UnsafeUtility.Free(DatumPoints, _allocator);
             UnsafeUtility.Free(DatumValues, _allocator);
@@ -489,6 +513,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     registers[2 * Lanes + i] = origin.y + 4 * z;
                 }
 
+                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, padded);
                 programs.Run(graph.LatticeProgram, code, registers, b.Scratch, n, seed, ref counters);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];
@@ -500,6 +525,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 counters.LatticePoints += n;
             }
 
+            // The point programs after P1 read the unfeatured world.
+            if (b.FeatureNodes != 0) GraphInterpreter.NeutralInputs(registers);
             float* factor = b.Lattice + terrain.Factor * size * size;
             float scale = 64f * terrain.NoiseBound;
             for (int i = 0; i < size * size; i++){
@@ -529,6 +556,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     registers[2 * Lanes + i] = chunk.y + z0 + i / n;
                 }
 
+                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, Lanes);
                 programs.Run(graph.ColumnProgram, code, registers, b.Scratch, Lanes, seed, ref counters);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];
@@ -539,6 +567,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
                 counters.ColumnPoints += Lanes;
             }
+
+            if (b.FeatureNodes != 0) GraphInterpreter.NeutralInputs(registers);
         }
 
         /// <summary>
