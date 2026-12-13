@@ -141,7 +141,7 @@ namespace Engine.Tests.EditMode{
                 string kind = s >= snowLine + 8f && s >= 160f ? "snow"
                     : s >= treeLine + 4f && s < snowLine - 6f ? "alpine"
                     : t < -0.68f && s < 112f ? "ice"
-                    : river >= 0.3f && s < _waterLevel && Rules.ColdAt(WetY, t, 0f, Rules.RiverIceTemperature) ? "frozen river"
+                    : river >= 0.3f && s < _waterLevel && Rules.RiverIceColdAnyWobble(WetY, t) ? "frozen river"
                     : math.abs(s - _waterLevel) < 2f ? "coast"
                     : s >= 135f && s <= 165f && t <= 0.45f ? "lowland"
                     : t > 0.45f && s > _waterLevel + 4 ? "hot"
@@ -497,13 +497,17 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void RiverIce_IsOptional_AndShippedFreezesRiversAtTemperatureLevelZero(){
-            // DEC-207: frozen rivers like Minecraft's, a whole sheet where T < −0.45 on the valleys slice; without the
+        public void RiverIce_IsOptional_AndShippedFreezesRiversWhereTheLandSnows(){
+            // DEC-207: frozen rivers as a sheet on the valleys slice where the river limit holds; without the
             // setting rivers freeze like the sea.
             using (SurfaceRuleCompileResult shipped = SurfaceRuleCompiler.CompileShipped(_layout, _defs, _graph, _ids.ByName, Allocator.Persistent)){
                 Assert.IsTrue(shipped.Succeeded, shipped.ErrorText());
                 Assert.GreaterOrEqual(shipped.Rules.RiverIce, 0, "the shipped rules read the river output for the ice");
-                Assert.AreEqual(-0.45f, shipped.Rules.RiverIceTemperature, 1e-6f);
+                // DEC-780: the river freezes at the snow limit with the snow wobble, so it freezes where the land at the water's height has snow.
+                Assert.AreEqual(shipped.Rules.SnowTemperature, shipped.Rules.RiverIceTemperature, 1e-6f, "the river ice limit is the snow limit");
+                Assert.GreaterOrEqual(shipped.Rules.RiverIceWobble, 0, "the river ice has a wobble");
+                Assert.AreEqual(shipped.Rules.SnowWobble, shipped.Rules.RiverIceWobble, "the river ice wobble is the snow wobble");
+                Assert.Greater(shipped.Rules.RiverIceWobbleBound, 0f);
                 Assert.Greater(shipped.Rules.RiverIceMin, 0f, "a minimum of 0 would freeze the sea too");
             }
 
@@ -859,7 +863,7 @@ namespace Engine.Tests.EditMode{
 
             using BiomeColumns n = BiomeColumnSampler.Sample(_graph, cfg.Layout, cfg.Seed, closer.ToArray(), climate: true, waterLevel: _waterLevel);
             for (int i = 0; i < closer.Count; i++)
-                Assert.IsFalse(n.River[i] >= BiomeLocator.RiverMin && n.Wet[i] != 0 && Rules.ColdAt(WetY, n.Climate[i], 0f, Rules.RiverIceTemperature),
+                Assert.IsFalse(n.River[i] >= BiomeLocator.RiverMin && n.Wet[i] != 0 && Rules.RiverIceColdAnyWobble(WetY, n.Climate[i]),
                     $"frozen river at {closer[i]} is nearer than {at}");
         }
 

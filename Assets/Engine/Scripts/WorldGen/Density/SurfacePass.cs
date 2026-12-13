@@ -377,12 +377,13 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     Frozen rivers (§8.3, DEC-207): a column in a river's band freezes where T is below the river limit, without
-        ///     wobble. The band is the river output at the column or at a wet probe within the river ice reach (AD-48): the
+        ///     Frozen rivers (§8.3, DEC-207): a column in a river's band freezes where T plus the river ice wobble (DEC-780)
+        ///     is below the river limit. The band is the river output at the column or at a wet probe within the river ice reach (AD-48): the
         ///     valley water is wider than the valleys slice, so its edges and its banks lie outside the slice.
         /// </summary>
         private static bool RiverIceCold(in SurfaceRules rules, ref Column col, ref DensityChunkBuffers b, int surface){
-            return rules.RiverIce >= 0 && rules.ColdAt(surface, col.Temperature, 0f, rules.RiverIceTemperature) &&
+            float wobble = rules.RiverIceWobble >= 0 ? Output(rules, ref col, ref b, rules.RiverIceWobble) : 0f;
+            return rules.RiverIce >= 0 && rules.ColdAt(surface, col.Temperature, wobble, rules.RiverIceTemperature) &&
                    (Output(rules, ref col, ref b, rules.RiverIce) >= rules.RiverIceMin || RiverNear(rules, ref b, col.X, col.Z, rules.RiverIceReach));
         }
 
@@ -626,7 +627,7 @@ namespace Engine.Scripts.WorldGen.Density{
             treeLine = rules.TreeLine(temperature, tree);
             rise = Rise(ref b, x, z);
             iceCold = rules.ColdAt(surface, temperature, ice, iceLimit) ||
-                      rules.RiverIce >= 0 && rules.ColdAt(surface, temperature, 0f, rules.RiverIceTemperature) &&
+                      rules.RiverIce >= 0 && rules.ColdAt(surface, temperature, WobbleAt(rules, ref b, rules.RiverIceWobble, x, z), rules.RiverIceTemperature) &&
                       (WobbleAt(rules, ref b, rules.RiverIce, x, z) >= rules.RiverIceMin || RiverNear(rules, ref b, x, z, rules.RiverIceReach)) &&
                       NearDry(ref b, x, z, rules.RiverIceReach);
             iceSnow = iceCold ? IceSnowLayers(rules, surface, temperature, ice + snow, iceLimit) : 0;
@@ -641,7 +642,7 @@ namespace Engine.Scripts.WorldGen.Density{
         internal static bool FrozenRiverAt(in SurfaceRules rules, ref DensityChunkBuffers b, int x, int z, int waterLevel){
             if (rules.RiverIce < 0) return false;
             float temperature = rules.TemperatureSlot >= 0 ? Lattice(b.Lattice, rules.TemperatureSlot, x, z) : 0f;
-            return rules.ColdAt(DensityLayout.WetnessY(waterLevel), temperature, 0f, rules.RiverIceTemperature) &&
+            return rules.ColdAt(DensityLayout.WetnessY(waterLevel), temperature, WobbleAt(rules, ref b, rules.RiverIceWobble, x, z), rules.RiverIceTemperature) &&
                    (WobbleAt(rules, ref b, rules.RiverIce, x, z) >= rules.RiverIceMin || RiverNear(rules, ref b, x, z, rules.RiverIceReach));
         }
 

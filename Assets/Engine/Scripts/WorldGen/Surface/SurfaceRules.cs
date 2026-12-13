@@ -229,6 +229,11 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         public float RiverIceMin, RiverIceTemperature;
 
+        /// <summary>The rule output of the river ice limit's wobble (−1 none, DEC-780) and its largest magnitude.</summary>
+        public int RiverIceWobble;
+
+        public float RiverIceWobbleBound;
+
         /// <summary>River ice needs a dry probe within this many blocks, so a river's ice stops at the coast instead of running out over the sea (AD-47).</summary>
         public int RiverIceReach;
 
@@ -265,7 +270,7 @@ namespace Engine.Scripts.WorldGen.Surface{
             return new SurfaceRules{
                 Biomes = new NativeArray<BiomeRules>(0, allocator), Nodes = new NativeArray<RuleNode>(0, allocator), Actions = new NativeArray<SurfaceAction>(0, allocator),
                 Flags = new NativeArray<ColumnFlagDef>(0, allocator), Ints = new NativeArray<ColumnIntDef>(0, allocator), Outputs = new NativeArray<RuleOutput>(0, allocator),
-                Thresholds = new NativeArray<int>(0, allocator), TemperatureSlot = -1, PreliminarySurfaceSlot = -1, IceWobble = -1, SnowWobble = -1, TreeLineWobble = -1, RiverIce = -1
+                Thresholds = new NativeArray<int>(0, allocator), TemperatureSlot = -1, PreliminarySurfaceSlot = -1, IceWobble = -1, SnowWobble = -1, TreeLineWobble = -1, RiverIce = -1, RiverIceWobble = -1
             };
         }
 
@@ -279,6 +284,14 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// </summary>
         public readonly bool ColdAt(int y, float temperature, float wobble, float limit){
             return temperature - Lapse * math.max(0f, y - LapseFrom) + wobble < limit;
+        }
+
+        /// <summary>
+        ///     Whether river water at y freezes whatever the river ice wobble is (its largest positive value): the test of
+        ///     searches that read T alone, such as the frozen river locator.
+        /// </summary>
+        public readonly bool RiverIceColdAnyWobble(int y, float temperature){
+            return RiverIce >= 0 && ColdAt(y, temperature, RiverIceWobbleBound, RiverIceTemperature);
         }
 
         /// <summary>

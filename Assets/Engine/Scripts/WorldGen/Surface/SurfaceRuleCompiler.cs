@@ -167,7 +167,10 @@ namespace Engine.Scripts.WorldGen.Surface{
                 // Ice is always on: its wobble must exist when named, and T is needed.
                 _needsTemperature = true;
                 Output(climate.IceWobble);
-                if (!float.IsNaN(climate.RiverIceTemperature)) Output(GraphOutputs.River);
+                if (!float.IsNaN(climate.RiverIceTemperature)){
+                    Output(GraphOutputs.River);
+                    Output(climate.RiverIceWobble);
+                }
                 _iceSnowCover = IceSnowCover(climate);
                 if (_iceSnowCover.Cover != 0) Output(climate.SnowWobble);
                 if (!(climate.SnowLayerStep >= 0f)) Error(null, "snowLayerStep must be at least 0.", "climate");
@@ -711,6 +714,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                 r.RiverIce = riverIce ? Output(GraphOutputs.River) : -1;
                 r.RiverIceMin = _set.Climate.RiverIceMin;
                 r.RiverIceTemperature = riverIce ? _set.Climate.RiverIceTemperature : 0f;
+                r.RiverIceWobble = riverIce ? Output(_set.Climate.RiverIceWobble) : -1;
+                r.RiverIceWobbleBound = riverIce ? WobbleBound(_set.Climate.RiverIceWobble) : 0f;
                 r.RiverIceReach = _set.Climate.NearWaterDistance;
                 r.IceSnow = _iceSnowCover.Cover != 0 ? _set.Climate.IceSnow : 0f;
                 r.IceSnowCover = _iceSnowCover;

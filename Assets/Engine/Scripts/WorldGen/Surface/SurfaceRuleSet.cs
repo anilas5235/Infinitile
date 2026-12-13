@@ -312,10 +312,16 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         /// <summary>
         ///     Frozen rivers (§8.3, DEC-207): water where the graph's <c>river</c> output, at the column or at a wet probe
-        ///     within <see cref="NearWaterDistance" /> (AD-48), is at least <see cref="RiverIceMin" /> freezes where T &lt; this, without the wobble (Minecraft's temperature level 0),
+        ///     within <see cref="NearWaterDistance" /> (AD-48), is at least <see cref="RiverIceMin" /> freezes where T plus <see cref="RiverIceWobble" /> &lt; this,
         ///     so a cold river is one ice sheet. NaN (the default): rivers freeze like the sea.
         /// </summary>
         public float RiverIceTemperature = float.NaN;
+
+        /// <summary>
+        ///     The wobble of the river ice limit (a graph output; null: none). Naming the snow wobble with the snow
+        ///     temperature as the limit freezes a river exactly where the land at the water's height has snow (DEC-780).
+        /// </summary>
+        public string RiverIceWobble;
 
         public float RiverIceMin = 0.3f;
 
@@ -623,6 +629,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                     case "iceSnowMaxLayers": Climate.IceSnowMaxLayers = (int)Number(p, source, file); break;
                     case "riverIceTemperature": Climate.RiverIceTemperature = Number(p, source, file); break;
                     case "riverIceMin": Climate.RiverIceMin = Number(p, source, file); break;
+                    case "riverIceWobble": Climate.RiverIceWobble = Text(p, source, file); break;
                     case "treeLineBelowSnow": Climate.TreeLineBelowSnow = Number(p, source, file); break;
                     case "treeLineFloor": Climate.TreeLineFloor = Number(p, source, file); break;
                     case "treeLineWobble": Climate.TreeLineWobble = Text(p, source, file); break;

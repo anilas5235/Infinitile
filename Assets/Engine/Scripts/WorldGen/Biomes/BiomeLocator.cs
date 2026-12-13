@@ -76,8 +76,8 @@ namespace Engine.Scripts.WorldGen.Biomes{
 
         /// <summary>
         ///     The nearest frozen river water within <see cref="MaxBiomeRadius" />: a <see cref="FindRiver" /> column that is
-        ///     cold enough for river ice at the wetness layer (<see cref="SurfaceRules.RiverIceTemperature" />, DEC-207), the
-        ///     same temperature test the chunks' <c>frozen_river</c> flag makes (AD-48). False when none is found, or the graph
+        ///     cold enough for river ice at the wetness layer (<see cref="SurfaceRules.RiverIceTemperature" />, DEC-207) whatever
+        ///     the river ice wobble is (DEC-780), so the chunks' <c>frozen_river</c> flag holds there too (AD-48). False when none is found, or the graph
         ///     has no river or temperature output, or the rules freeze no rivers.
         /// </summary>
         public static bool FindFrozenRiver(CompiledNoiseGraph graph, in BiomeLayoutData layout, uint seed, int2 from, in SurfaceRules rules, out int2 at,
@@ -94,7 +94,7 @@ namespace Engine.Scripts.WorldGen.Biomes{
             int y = DensityLayout.WetnessY(waterLevel);
             // Climate parameter 0 is the temperature: the graph output the rules' temperature slot reads.
             return FindNearest(graph, layout, seed, from,
-                (c, i) => c.River[i] >= RiverMin && c.Wet[i] != 0 && r.ColdAt(y, c.Climate[i], 0f, r.RiverIceTemperature), out at, out top, out wet,
+                (c, i) => c.River[i] >= RiverMin && c.Wet[i] != 0 && r.RiverIceColdAnyWobble(y, c.Climate[i]), out at, out top, out wet,
                 waterLevel, true, count, places);
         }
 
