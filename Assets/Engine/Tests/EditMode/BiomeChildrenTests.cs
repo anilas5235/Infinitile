@@ -4,6 +4,7 @@ using Engine.Editor.WorldGen;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
@@ -88,11 +89,7 @@ namespace Engine.Tests.EditMode{
                 Assert.IsNotNull(c, $"{name} is in the active set");
                 Assert.Greater(set.IndexOf(c), set.IndexOf(p), $"{name} comes after {parent}, so no id moves (AD-176)");
                 Assert.IsNotEmpty(c.Boxes, $"{name} has boxes");
-                foreach (BiomePair pair in set.ImplausibleNeighbours.Where(x => x.First == p || x.Second == p)){
-                    Biome other = pair.First == p ? pair.Second : pair.First;
-                    Assert.IsTrue(set.ImplausibleNeighbours.Any(x => x.First == c && x.Second == other || x.First == other && x.Second == c),
-                        $"{name} takes {parent}'s implausible pair with {other.name}");
-                }
+                CollectionAssert.AreEquivalent(PairsOf(set, p), PairsOf(set, c), $"{name} has exactly {parent}'s implausible pairs");
 
                 Assert.AreEqual(p.TopBlock, c.TopBlock, name + " TopBlock");
                 Assert.AreEqual(p.UnderwaterTopBlock, c.UnderwaterTopBlock, name + " UnderwaterTopBlock");
@@ -107,6 +104,42 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(p.IsUnderwaterBiome, c.IsUnderwaterBiome, name + " IsUnderwaterBiome");
                 CollectionAssert.AreEqual(p.StrataPalette, c.StrataPalette, name + " StrataPalette");
             }
+        }
+
+        /// <summary>
+        ///     The child's flora is the parent's with other odds and leaf swaps (DEC-721, DEC-724): every rule of the child
+        ///     equals a rule of the parent and every rule of the parent has one in the child, compared field by field without
+        ///     <see cref="FloraRule.Probability" />, <see cref="FloraRule.TemplateSwaps" /> and
+        ///     <see cref="FloraRule.OnlyInFootBelt" /> (the Autumn Forest's larch is the belt larch outside the belt).
+        /// </summary>
+        [TestCaseSource(nameof(Parents))]
+        public void Children_HaveTheParentsFloraRules_UpToOddsAndLeafSwaps(string parent){
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(settings, ShippedSettingsPath);
+            Biome p = settings.Biomes.Biomes.Single(b => b && b.name == parent);
+            List<string> own = p.FloraRules.Select(Structure).ToList();
+            Assert.IsNotEmpty(own, $"{parent} has flora rules");
+            foreach (string name in Children[parent]){
+                Biome c = settings.Biomes.Biomes.Single(b => b && b.name == name);
+                List<string> child = c.FloraRules.Select(Structure).ToList();
+                for (int i = 0; i < child.Count; i++)
+                    Assert.Contains(child[i], own, $"{name} rule {i} is a rule of {parent} up to odds and leaf swaps");
+                for (int i = 0; i < own.Count; i++)
+                    Assert.Contains(own[i], child, $"{parent} rule {i} has a copy in {name}");
+                TestContext.WriteLine($"{name}: {child.Count} rules, {parent}: {own.Count}");
+            }
+        }
+
+        private static string Structure(FloraRule rule){
+            FloraRule copy = UnityEngine.JsonUtility.FromJson<FloraRule>(UnityEngine.JsonUtility.ToJson(rule));
+            copy.Probability = 0;
+            copy.TemplateSwaps = null;
+            copy.OnlyInFootBelt = false;
+            return UnityEngine.JsonUtility.ToJson(copy);
+        }
+
+        private static List<string> PairsOf(BiomeSet set, Biome b){
+            return set.ImplausibleNeighbours.Where(x => x.First == b || x.Second == b).Select(x => (x.First == b ? x.Second : x.First).name).ToList();
         }
 
         /// <summary>

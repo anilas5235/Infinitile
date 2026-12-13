@@ -721,6 +721,31 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(columns, 0, "no Forest, Plains or Taiga column in the sample chunks");
         }
 
+        [Test]
+        public void AutumnForest_HasLeafLitterPatches(){
+            // DEC-789: leaf-litter patches (ground_leaves_autumn, patch_mix ≥ 0.49) on about 18 % of the Autumn Forest's
+            // dry ground. 3 × 3 chunks around an Autumn Forest spot of the shipped seed (3712, −1632).
+            ushort leaves = (ushort)_ids.ByName("std:LitterLeaves");
+            int2 centre = new int2(3712, -1632) / Size;
+            int columns = 0, litter = 0;
+            for (int cz = -1; cz <= 1; cz++)
+            for (int cx = -1; cx <= 1; cx++){
+                using DensityProbeResult r = DensityProbe.Run(_graph, _config.WorldGen, (centre + new int2(cx, cz)) * Size);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int c = x * Size + z, h = r.Heightmap[c];
+                    if (h < _waterLevel || _names[r.Surface[c]] != "AutumnForest" || VoxelAt(r, x, h + 1, z) == _config.WorldGen.WaterVoxel) continue;
+                    columns++;
+                    if (VoxelAt(r, x, h, z) == leaves) litter++;
+                }
+            }
+
+            double share = columns > 0 ? (double)litter / columns : 0;
+            TestContext.WriteLine($"{litter} leaf-litter tops in {columns} dry Autumn Forest columns ({share:P1})");
+            Assert.Greater(columns, 1000, "the spot lies in the Autumn Forest");
+            Assert.That(share, Is.InRange(0.08, 0.30), "leaf litter on about 18 % of the Autumn Forest ground");
+        }
+
         /// <summary>
         ///     Every height of the snow layer on the sea ice counts as the ice's snow, so a solid template voxel (an iceberg)
         ///     replaces it; the full snow block, water and ice do not.

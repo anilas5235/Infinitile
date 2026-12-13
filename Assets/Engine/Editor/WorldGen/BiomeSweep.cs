@@ -183,9 +183,11 @@ namespace Engine.Editor.WorldGen{
                 string lowestName = "-";
                 foreach (WorldReportSeed s in r.Seeds)
                     for (int b = 0; b < s.Names.Length; b++){
-                        if (s.IsWater[b] || r.Mean(x => x.LandShare[b]) < BiomeWorldReport.CommonLandShare || double.IsNaN(s.WindowCoverage[b])) continue;
-                        if (double.IsNaN(lowestWindow) || s.WindowCoverage[b] < lowestWindow){
-                            lowestWindow = s.WindowCoverage[b];
+                        if (s.IsWater[b] || s.FamilyOf(b) != b || double.IsNaN(s.FamilyWindowCoverage[b])) continue;
+                        int fam = b;
+                        if (r.Mean(x => Enumerable.Range(0, x.Names.Length).Where(c => x.FamilyOf(c) == fam).Sum(c => x.LandShare[c])) < BiomeWorldReport.CommonLandShare) continue;
+                        if (double.IsNaN(lowestWindow) || s.FamilyWindowCoverage[b] < lowestWindow){
+                            lowestWindow = s.FamilyWindowCoverage[b];
                             lowestName = s.Names[b];
                         }
                     }
@@ -193,7 +195,7 @@ namespace Engine.Editor.WorldGen{
                 int passed = r.Seeds.Sum(s => s.Targets.Count(t => t.Pass)), total = r.Seeds.Sum(s => s.Targets.Count);
                 sb.AppendLine($"{r.Candidate.Name,-43} | {P(r.Mean(s => s.OceanBandShare)),8} | {P(r.Mean(s => s.WaterShare)),5} | {P(r.Mean(s => s.AreaShare[mountain])),6} | " +
                               $"{P(r.Mean(s => s.LandShare[badlands])),10} | {P(r.Mean(s => s.Badlands180Share)),10} | {P(r.Mean(s => s.Other204Share)),10} | " +
-                              $"{r.Mean(s => s.MedianPatchKm2),14:0.00} | {P(r.Mean(s => s.SmallPatchLandShare), "0.00"),5} | {P(lowestWindow, "0") + " " + lowestName,16} | " +
+                              $"{r.Mean(s => s.FamilyMedianPatchKm2),14:0.00} | {P(r.Mean(s => s.SmallPatchLandShare), "0.00"),5} | {P(lowestWindow, "0") + " " + lowestName,16} | " +
                               $"{P(r.Mean(s => s.WetShare[jungle]), "0")}/{P(r.Mean(s => s.WetShare[plains]), "0")}/{P(r.Mean(s => s.WetShare[savanna]), "0"),-12} | " +
                               $"{r.Mean(s => s.HeightP50[jungle]):0}/{r.Mean(s => s.HeightP95[jungle]):0}{"",-8} | {P(r.Mean(s => s.ImplausibleEdgeShare), "0.000"),14} | {passed}/{total}");
             }

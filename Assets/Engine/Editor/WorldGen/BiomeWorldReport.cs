@@ -72,6 +72,12 @@ namespace Engine.Editor.WorldGen{
         /// <summary>Per biome: the share of the 8 km windows it appears in (NaN without windows).</summary>
         public double[] WindowCoverage;
 
+        /// <summary>
+        ///     Per biome: the share of the 8 km windows in which it or one of its children appears (NaN without windows);
+        ///     the common-biome window target reads this for parents and skips children.
+        /// </summary>
+        public double[] FamilyWindowCoverage;
+
         public int Windows;
 
         /// <summary>Per biome: top-voxel percentiles (p50, p95) on the height map, or NaN.</summary>
@@ -87,6 +93,13 @@ namespace Engine.Editor.WorldGen{
 
         public int Id(string name){
             return Array.IndexOf(Names, name);
+        }
+
+        /// <summary>The parent's id of a child biome (<see cref="BiomeWorldReport.ParentOf" />), else the biome itself.</summary>
+        public int FamilyOf(int b){
+            if (!BiomeWorldReport.ParentOf.TryGetValue(Names[b], out string parent)) return b;
+            int id = Id(parent);
+            return id >= 0 ? id : b;
         }
     }
 
@@ -124,6 +137,7 @@ namespace Engine.Editor.WorldGen{
                 LandShare = new double[nb],
                 WetShare = new double[nb],
                 WindowCoverage = Enumerable.Repeat(double.NaN, nb).ToArray(),
+                FamilyWindowCoverage = Enumerable.Repeat(double.NaN, nb).ToArray(),
                 HeightP50 = Enumerable.Repeat(double.NaN, nb).ToArray(),
                 HeightP95 = Enumerable.Repeat(double.NaN, nb).ToArray()
             };
@@ -309,12 +323,15 @@ namespace Engine.Editor.WorldGen{
             using NativeArray<float2> points = Grid(o.WindowExtent, o.WindowStride, out int side);
             using BiomeColumns c = BiomeColumnSampler.Sample(graph, data, seed, points, waterLevel: o.WaterLevel);
             int size = WorldReportOptions.WindowSize / o.WindowStride, step = WorldReportOptions.WindowStep / o.WindowStride;
-            int[] present = new int[nb];
+            int[] present = new int[nb], familyPresent = new int[nb];
+            int[] family = new int[nb];
+            for (int b = 0; b < nb; b++) family[b] = r.FamilyOf(b);
             int windows = 0;
-            bool[] seen = new bool[nb];
+            bool[] seen = new bool[nb], familySeen = new bool[nb];
             for (int z0 = 0; z0 + size <= side; z0 += step)
             for (int x0 = 0; x0 + size <= side; x0 += step){
                 Array.Clear(seen, 0, nb);
+                Array.Clear(familySeen, 0, nb);
                 for (int z = z0; z < z0 + size; z++)
                 for (int x = x0; x < x0 + size; x++){
                     byte b = c.Biome[z * side + x];
@@ -323,12 +340,21 @@ namespace Engine.Editor.WorldGen{
 
                 windows++;
                 for (int b = 0; b < nb; b++)
-                    if (seen[b])
+                    if (seen[b]){
                         present[b]++;
+                        familySeen[family[b]] = true;
+                    }
+
+                for (int b = 0; b < nb; b++)
+                    if (familySeen[b])
+                        familyPresent[b]++;
             }
 
             r.Windows = windows;
-            for (int b = 0; b < nb; b++) r.WindowCoverage[b] = windows > 0 ? (double)present[b] / windows : double.NaN;
+            for (int b = 0; b < nb; b++){
+                r.WindowCoverage[b] = windows > 0 ? (double)present[b] / windows : double.NaN;
+                r.FamilyWindowCoverage[b] = windows > 0 ? (double)familyPresent[b] / windows : double.NaN;
+            }
         }
 
         private sealed class Patch{
@@ -438,15 +464,18 @@ namespace Engine.Editor.WorldGen{
             if (r.Windows > 0){
                 double worst = double.MaxValue;
                 string worstName = "-";
+                double[] familyLand = new double[r.Names.Length];
+                for (int b = 0; b < r.Names.Length; b++) familyLand[r.FamilyOf(b)] += r.LandShare[b];
                 for (int b = 0; b < r.Names.Length; b++){
-                    if (r.IsWater[b] || r.LandShare[b] < CommonLandShare) continue;
-                    if (r.WindowCoverage[b] < worst){
-                        worst = r.WindowCoverage[b];
+                    // A child counts with its parent's family (DEC-790): it splits one climate, so its own windows are not a target.
+                    if (r.IsWater[b] || r.FamilyOf(b) != b || familyLand[b] < CommonLandShare) continue;
+                    if (r.FamilyWindowCoverage[b] < worst){
+                        worst = r.FamilyWindowCoverage[b];
                         worstName = r.Names[b];
                     }
                 }
 
-                if (worstName != "-") Add($"Common biomes in 8 km windows (lowest: {worstName}, %)", "≥ 90", worst * 100, "0", worst >= 0.90);
+                if (worstName != "-") Add($"Common biome families in 8 km windows (lowest: {worstName}, %)", "≥ 90", worst * 100, "0", worst >= 0.90);
             }
         }
 
