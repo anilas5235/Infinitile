@@ -73,7 +73,7 @@ Shader "Engine/VoxelSky"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                return half4(sky_color(normalize(IN.direction)), 1);
+                return half4(veiled_sky_color(normalize(IN.direction)), 1);
             }
             ENDHLSL
         }

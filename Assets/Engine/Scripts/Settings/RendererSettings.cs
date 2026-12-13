@@ -79,6 +79,31 @@ namespace Engine.Scripts.Settings{
         [Min(0.01f)] public float fogSteepness = 3f;
 
         /// <summary>
+        ///     The biomes' own air fog (<c>Biome.FogDensity</c>, AD-186): a mist around the camera that thickens with the
+        ///     distance, for the biomes around the camera, blended over their border and off in liquids. Read every
+        ///     frame, so all its values can be tuned in Play mode.
+        /// </summary>
+        public bool biomeFog = true;
+
+        /// <summary>The most the biome fog hides of far terrain (0–1); the rest still shows through.</summary>
+        [Range(0f, 1f)] public float biomeFogMax = 0.8f;
+
+        /// <summary>
+        ///     How high the biome fog veils the sky: the sine of the elevation up to which it fades out (0.3 ≈ 17°); the
+        ///     sky above stays clear. 0 leaves the sky as it is.
+        /// </summary>
+        [Range(0f, 1f)] public float biomeFogSkyVeil = 0.3f;
+
+        /// <summary>
+        ///     Fades the terrain into the sky colour behind it instead of the fog's own colour, so the horizon fog only
+        ///     comes nearer; the sky and the clouds stay as they are.
+        /// </summary>
+        public bool biomeFogIntoSky;
+
+        /// <summary>Seconds the biome fog takes to settle (to 63 %) after the camera moves into or out of a foggy biome.</summary>
+        [Range(0f, 10f)] public float biomeFogSeconds = 1.5f;
+
+        /// <summary>
         ///     How strongly the face shade darkens the sides of a block (the <c>_FaceShade</c> values of the voxel
         ///     materials and the shade by the sun's angle): 0 lights every face alike, 1 is the full shade. Read every
         ///     frame, so it can be tuned in Play mode.

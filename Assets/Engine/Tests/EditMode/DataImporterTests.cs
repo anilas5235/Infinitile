@@ -291,7 +291,7 @@ namespace Engine.Tests.EditMode{
                 else others++;
             }
 
-            Assert.AreEqual(75, trees, "tree rules of the shipped biomes (the Birch Forest copies the Forest's 14, the Autumn Forest the 14 plus a larch and two belt rules with autumn leaves, AD-184, DEC-724; the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces, pines and krummholz; the foot belt adds 13 tree rules: Mountain spruce and larch, Taiga spruce and larch, Forest oak, birch, spruce and larch, Plains oak, birch and bush, Savanna acacia, Jungle tree, AD-181; the banks of the Plains and the Forest add a willow and a birch rule each, DEC-714)");
+            Assert.AreEqual(79, trees, "tree rules of the shipped biomes (the cloud forest grows cloud trees, jungle-leaved bushes and fallen jungle logs, and cloud trees in its foot belt, DEC-725; the Birch Forest copies the Forest's 14, the Autumn Forest the 14 plus a larch and two belt rules with autumn leaves, AD-184, DEC-724; the fallen logs of the Forest and the Plains have an oak and a birch rule each; the Forest also grows autumn oaks, golden birches and spruces, the Taiga larches, the Mountain spruces, pines and krummholz; the foot belt adds 13 tree rules: Mountain spruce and larch, Taiga spruce and larch, Forest oak, birch, spruce and larch, Plains oak, birch and bush, Savanna acacia, Jungle tree, AD-181; the banks of the Plains and the Forest add a willow and a birch rule each, DEC-714)");
             Assert.Greater(others, 20);
         }
 
@@ -317,7 +317,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(settings, ShippedSettingsPath);
             Dictionary<string, string[]> expected = new(){
                 ["Forest"] = new[]{ "LogBirch", "LogOak" }, ["BirchForest"] = new[]{ "LogBirch", "LogOak" }, ["AutumnForest"] = new[]{ "LogBirch", "LogOak" }, ["Plains"] = new[]{ "LogBirch", "LogOak" },
-                ["Taiga"] = new[]{ "LogSpruce" }, ["Jungle"] = new[]{ "LogJungle" }, ["Swamp"] = new[]{ "LogOak" }
+                ["Taiga"] = new[]{ "LogSpruce" }, ["Jungle"] = new[]{ "LogJungle" }, ["CloudForest"] = new[]{ "LogJungle" }, ["Swamp"] = new[]{ "LogOak" }
             };
             int withLogs = 0;
             foreach (Biome biome in settings.Biomes.Biomes){

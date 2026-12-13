@@ -83,7 +83,7 @@ namespace Engine.Tests.EditMode{
                 if (rule.OnlyInFootBelt) belt[biome.name] = belt.TryGetValue(biome.name, out int n) ? n + 1 : 1;
                 if (rule.TreeLineFade > 0){
                     fade++;
-                    Assert.AreEqual("Mountain", biome.name, "only the mountain forest thins out under the tree line");
+                    Assert.That(biome.name, Is.EqualTo("Mountain").Or.EqualTo("CloudForest"), "only the mountain forest and the cloud forest thin out under the tree line");
                 }
 
                 if (rule.TreeLineBand > 0){
@@ -94,11 +94,11 @@ namespace Engine.Tests.EditMode{
                 if (rule.TreeLineCeiling > 0){
                     ceiling++;
                     // The Mountain meadow ends at y 200 plus the tree-line wobble (surface rule "meadow").
-                    Assert.AreEqual("Mountain", biome.name, "only the Mountain caps its tree line at the meadow edge");
+                    Assert.That(biome.name, Is.EqualTo("Mountain").Or.EqualTo("CloudForest"), "only the Mountain and its child cap the tree line at the meadow edge");
                     Assert.AreEqual(200, rule.TreeLineCeiling, "the ceiling is the meadow edge");
                 }
 
-                if (biome.name == "Mountain" && (rule.TreeLineFade > 0 || rule.TreeLineBand > 0))
+                if (biome.name is "Mountain" or "CloudForest" && (rule.TreeLineFade > 0 || rule.TreeLineBand > 0))
                     Assert.Greater(rule.TreeLineCeiling, 0, "a Mountain thinning or band rule measures from the meadow edge");
 
                 if (!rule.TemplateSet || rule.TemplateSet.name != "Erratic.set") continue;
@@ -110,10 +110,10 @@ namespace Engine.Tests.EditMode{
                 if (biome.name == "Plains") Assert.LessOrEqual(rule.TemperatureRange.y, -0.087f, "Plains erratics only on the cold side");
             }
 
-            CollectionAssert.AreEquivalent(new[]{ "Mountain", "Taiga", "Forest", "BirchForest", "AutumnForest", "Plains", "Savanna", "Jungle" }, belt.Keys, "the biomes with a foot belt (DEC-717; the Forest's children copy it, AD-184)");
-            Assert.AreEqual(4, fade, "Mountain spruce, pine and the belt's spruce and larch thin out");
+            CollectionAssert.AreEquivalent(new[]{ "Mountain", "CloudForest", "Taiga", "Forest", "BirchForest", "AutumnForest", "Plains", "Savanna", "Jungle" }, belt.Keys, "the biomes with a foot belt (DEC-717; the Forest's children copy it, AD-184)");
+            Assert.AreEqual(8, fade, "Mountain spruce, pine and the belt's spruce and larch thin out; so do the cloud forest's trees, bushes, fallen logs and belt trees");
             Assert.AreEqual(1, band, "one krummholz rule");
-            Assert.AreEqual(5, ceiling, "the Mountain's thinning rules and its krummholz");
+            Assert.AreEqual(9, ceiling, "the thinning rules of the Mountain and the cloud forest and the krummholz");
             Assert.AreEqual(2, cold, "one erratic rule each in the Taiga and the Plains");
         }
 

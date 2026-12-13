@@ -119,11 +119,12 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>
         ///     Child biome → parent (AD-184): a child is a copy of its parent with boxes cut out of the parent's, on one side
-        ///     of the rivers. The median patch target counts a child as its parent, since the split is a variant of one
-        ///     climate, not a change of climate.
+        ///     of the rivers, or on one climate cell of the parent (the cloud forest on the hot, wet massifs). The median
+        ///     patch target counts a child as its parent, since the split is a variant of one climate, not a change of
+        ///     climate; the Mountain targets read the Mountain with its child.
         /// </summary>
         public static readonly IReadOnlyDictionary<string, string> ParentOf = new Dictionary<string, string>{
-            ["BirchForest"] = "Forest", ["AutumnForest"] = "Forest"
+            ["BirchForest"] = "Forest", ["AutumnForest"] = "Forest", ["CloudForest"] = "Mountain"
         };
 
         public static WorldReportSeed Run(CompiledNoiseGraph graph, BiomeLayout layout, in BiomeLayoutData data, uint seed, WorldReportOptions o = null){
@@ -264,7 +265,7 @@ namespace Engine.Editor.WorldGen{
 
                 if (top >= 204){
                     above204++;
-                    if (b != badlands && b != mountain) other204++;
+                    if (b != badlands && (b >= nb || r.FamilyOf(b) != mountain)) other204++;
                 }
 
                 if (top > c.Top[peak]) peak = i;
@@ -300,10 +301,10 @@ namespace Engine.Editor.WorldGen{
 
             r.ImplausibleEdgeShare = r.DifferentEdges > 0 ? (double)r.ImplausibleEdges / r.DifferentEdges : 0;
 
-            // Mountain patches whose outer ring is more than half Badlands.
+            // Mountain patches (with the Mountain's child biomes) whose outer ring is more than half Badlands.
             if (mountain >= 0 && badlands >= 0){
                 byte[] map = new byte[n];
-                for (int i = 0; i < n; i++) map[i] = c.Biome[i];
+                for (int i = 0; i < n; i++) map[i] = c.Biome[i] < nb ? (byte)r.FamilyOf(c.Biome[i]) : c.Biome[i];
                 foreach (Patch p in Patches(map, side).Where(p => p.Biome == mountain)){
                     int ring = 0, bad = 0;
                     foreach (int i in p.Ring){
@@ -451,7 +452,10 @@ namespace Engine.Editor.WorldGen{
                 }
             }
 
-            if (mountain >= 0) Add("Mountain share of the area (%)", "3–6", r.AreaShare[mountain] * 100, "0.0", r.AreaShare[mountain] >= 0.03 && r.AreaShare[mountain] <= 0.06); // DEC-248, DEC-258
+            double mountainShare = 0;
+            for (int b = 0; b < r.Names.Length; b++)
+                if (mountain >= 0 && r.FamilyOf(b) == mountain) mountainShare += r.AreaShare[b];
+            if (mountain >= 0) Add("Mountain share of the area, its child biomes included (%)", "3–6", mountainShare * 100, "0.0", mountainShare >= 0.03 && mountainShare <= 0.06); // DEC-248, DEC-258
             if (badlands >= 0) Add("Badlands share of the land (%)", "< 7", r.LandShare[badlands] * 100, "0.0", r.LandShare[badlands] < 0.07);
             if (jungle >= 0) Add("Jungle columns under water (%)", "< 25", r.WetShare[jungle] * 100, "0.0", !(r.WetShare[jungle] >= 0.25)); // DEC-199 (was 20)
             if (plains >= 0) Add("Plains columns under water (%)", "< 28", r.WetShare[plains] * 100, "0.0", !(r.WetShare[plains] >= 0.28));

@@ -29,6 +29,15 @@ namespace Engine.Tests.EditMode{
 
         private static IEnumerable<string> Parents => Children.Keys;
 
+        /// <summary>Implausible pairs a child takes beyond its parent's (AD-184: the cloud forest also takes the Jungle's).</summary>
+        private static readonly Dictionary<string, string[]> ExtraPairs = new(){ ["CloudForest"] = new[]{ "Badlands", "Desert" } };
+
+        /// <summary>
+        ///     Children with a flora of their own instead of the parent's (DEC-500, DEC-725: the cloud forest grows cloud trees,
+        ///     not the Mountain's conifers); their tree rules still end where the parent's do.
+        /// </summary>
+        private static readonly HashSet<string> OwnFlora = new(){ "CloudForest" };
+
         [TestCaseSource(nameof(Parents))]
         public void SurfaceRules_NameTheChildrenWhereverTheyNameTheParent(string parent){
             SurfaceRuleSet set = SurfaceRuleSet.Shipped();
@@ -89,7 +98,9 @@ namespace Engine.Tests.EditMode{
                 Assert.IsNotNull(c, $"{name} is in the active set");
                 Assert.Greater(set.IndexOf(c), set.IndexOf(p), $"{name} comes after {parent}, so no id moves (AD-176)");
                 Assert.IsNotEmpty(c.Boxes, $"{name} has boxes");
-                CollectionAssert.AreEquivalent(PairsOf(set, p), PairsOf(set, c), $"{name} has exactly {parent}'s implausible pairs");
+                List<string> pairs = PairsOf(set, p);
+                if (ExtraPairs.TryGetValue(name, out string[] extra)) pairs.AddRange(extra);
+                CollectionAssert.AreEquivalent(pairs, PairsOf(set, c), $"{name} has exactly {parent}'s implausible pairs and its own extra ones");
 
                 Assert.AreEqual(p.TopBlock, c.TopBlock, name + " TopBlock");
                 Assert.AreEqual(p.UnderwaterTopBlock, c.UnderwaterTopBlock, name + " UnderwaterTopBlock");
@@ -121,6 +132,11 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotEmpty(own, $"{parent} has flora rules");
             foreach (string name in Children[parent]){
                 Biome c = settings.Biomes.Biomes.Single(b => b && b.name == name);
+                if (OwnFlora.Contains(name)){
+                    AssertTreesEndLikeTheParents(p, c);
+                    continue;
+                }
+
                 List<string> child = c.FloraRules.Select(Structure).ToList();
                 for (int i = 0; i < child.Count; i++)
                     Assert.Contains(child[i], own, $"{name} rule {i} is a rule of {parent} up to odds and leaf swaps");
@@ -128,6 +144,24 @@ namespace Engine.Tests.EditMode{
                     Assert.Contains(own[i], child, $"{parent} rule {i} has a copy in {name}");
                 TestContext.WriteLine($"{name}: {child.Count} rules, {parent}: {own.Count}");
             }
+        }
+
+        /// <summary>
+        ///     A child with a flora of its own: its tree rules (those that stop at the tree line) need soil and thin out and end
+        ///     at the same line as the parent's tree rules (fade and ceiling, DEC-716, DEC-777).
+        /// </summary>
+        private static void AssertTreesEndLikeTheParents(Biome parent, Biome child){
+            FloraRule[] own = parent.FloraRules.Where(r => r.StopsAtTreeLine && r.TreeLineFade > 0).ToArray();
+            FloraRule[] trees = child.FloraRules.Where(r => r.StopsAtTreeLine).ToArray();
+            Assert.IsNotEmpty(own, $"{parent.name} has thinning tree rules");
+            Assert.IsNotEmpty(trees, $"{child.name} has tree rules");
+            foreach (FloraRule r in trees){
+                Assert.IsTrue(r.RequiresSoil, $"{child.name}: a tree rule needs soil");
+                Assert.AreEqual(own[0].TreeLineFade, r.TreeLineFade, $"{child.name}: a tree rule thins out like {parent.name}'s");
+                Assert.AreEqual(own[0].TreeLineCeiling, r.TreeLineCeiling, $"{child.name}: a tree rule ends at {parent.name}'s line");
+            }
+
+            TestContext.WriteLine($"{child.name}: {child.FloraRules.Count} rules of its own, {trees.Length} tree rules");
         }
 
         private static string Structure(FloraRule rule){
@@ -210,6 +244,19 @@ namespace Engine.Tests.EditMode{
                     System.Array.Sort(mix);
                     sb.AppendLine($"AutumnForest patch_mix over {mix.Length} dry samples: " + string.Join(", ",
                         new[]{ 0.7, 0.75, 0.8, 0.82, 0.85, 0.9 }.Select(q => $"q{q:0.00} {mix[(int)(q * (mix.Length - 1))]:0.000}")));
+                }
+
+                // The cloud forest's moss patches (ground_moss_cloud, low patch_mix) and how much of it lies under the meadow edge.
+                int cloud = layout.Biomes.FindIndex(b => b.Name == "CloudForest");
+                int[] cl = Enumerable.Range(0, c.Count).Where(k => c.Wet[k] == 0 && c.Biome[k] == cloud).ToArray();
+                if (cl.Length > 0){
+                    float[] mix = GraphEvaluator.SamplePoints(graph, DensityFixture.Seed, cl.Select(k => (int2)grid[k]).ToArray(), new[]{ "patch_mix" }, out _);
+                    System.Array.Sort(mix);
+                    sb.AppendLine($"CloudForest patch_mix over {mix.Length} dry samples: " + string.Join(", ",
+                        new[]{ 0.2, 0.25, 0.3, 0.33, 0.35, 0.4 }.Select(q => $"q{q:0.00} {mix[(int)(q * (mix.Length - 1))]:0.000}")));
+                    int[] tops = cl.Select(k => (int)c.Top[k]).OrderBy(h => h).ToArray();
+                    sb.AppendLine($"CloudForest tops: p10 {tops[tops.Length / 10]}, p50 {tops[tops.Length / 2]}, p90 {tops[tops.Length * 9 / 10]}; " +
+                                  $"under y 192 {100.0 * tops.Count(h => h < 192) / tops.Length:0.0} %, under 200 {100.0 * tops.Count(h => h < 200) / tops.Length:0.0} %, under 208 {100.0 * tops.Count(h => h < 208) / tops.Length:0.0} %");
                 }
 
                 sb.AppendLine("dry shares: " + string.Join(", ", dry.OrderByDescending(x => x.Value).Select(x => $"{layout.NameOf(x.Key)} {100.0 * x.Value / dryAll:0.0} %")));

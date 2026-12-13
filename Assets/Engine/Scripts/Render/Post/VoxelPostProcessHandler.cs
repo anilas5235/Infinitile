@@ -16,7 +16,8 @@ namespace Engine.Scripts.Render.Post{
     ///     the underwater fog of a liquid (no colour grading). A biome-tinted liquid takes the fog colour of the
     ///     biomes around the camera, as its surface takes their water colour. Inside a liquid it also sets the
     ///     globals of the view of its surface from below (Snell's window, the mirror, the window's glow) and lets the
-    ///     eyes get used to the liquid after diving in.
+    ///     eyes get used to the liquid after diving in. Out of liquids it sets the biomes' own air fog (AD-186): the fog of
+    ///     the biomes around the camera, settling over a moment when the camera moves into or out of a foggy biome.
     /// </summary>
     public class VoxelPostProcessHandler : MonoBehaviour{
         /// <summary>
@@ -51,6 +52,23 @@ namespace Engine.Scripts.Render.Post{
         private static readonly int LiquidWindowId = Shader.PropertyToID("_VoxelLiquidWindow");
         private static readonly int LiquidMirrorId = Shader.PropertyToID("_VoxelLiquidMirror");
         private static readonly int LiquidWavesId = Shader.PropertyToID("_VoxelLiquidWaves");
+        private static readonly int BiomeFogId = Shader.PropertyToID("_VoxelBiomeFog");
+        private static readonly int BiomeFogParamsId = Shader.PropertyToID("_VoxelBiomeFogParams");
+
+        private static bool _airFogOn = true;
+        private static float _airFogMax = 0.8f;
+        private static float _airFogSkyVeil = 0.3f;
+        private static bool _airFogIntoSky;
+        private static float _airFogSeconds = 1.5f;
+
+        /// <summary>The air fog of the biomes around the camera (linear colour, density), what <see cref="_airFog" /> moves towards.</summary>
+        private Vector4 _airFogTarget;
+
+        /// <summary>The air fog drawn now.</summary>
+        private Vector4 _airFog;
+
+        private Vector2Int _airFogColumn = new(int.MinValue, int.MinValue);
+        private int _airFogVersion = -1;
 
         /// <summary>
         ///     Cosine of the half-angle of Snell's window seen from inside water against its surface's normal: sin θ =
@@ -124,6 +142,15 @@ namespace Engine.Scripts.Render.Post{
             UnderwaterFogFeature.NearHaze = Mathf.Max(settings.underwaterNearHaze, 0f);
         }
 
+        /// <summary>Takes the biome air fog settings (AD-186), every frame (VoxelWorldRenderer).</summary>
+        public static void ApplyAirFogSettings(RendererSettings settings){
+            _airFogOn = settings.biomeFog;
+            _airFogMax = Mathf.Clamp01(settings.biomeFogMax);
+            _airFogSkyVeil = Mathf.Clamp01(settings.biomeFogSkyVeil);
+            _airFogIntoSky = settings.biomeFogIntoSky;
+            _airFogSeconds = Mathf.Max(settings.biomeFogSeconds, 0f);
+        }
+
         private void FixedUpdate(){
             if (!target){
                 Debug.LogWarning("VoxelPostProcessHandler: Target camera is not assigned.");
@@ -148,6 +175,7 @@ namespace Engine.Scripts.Render.Post{
             }
 
             if (_biomeFog) UpdateBiomeFogColor(camPos.x, camPos.z);
+            UpdateAirFogTarget(camPos.x, camPos.z);
 
             if (UnderwaterFogFeature.Enabled)
                 UnderwaterFogFeature.SurfaceHeight = FindSurface(_voxelRegistry, camPos, voxelId);
@@ -155,6 +183,9 @@ namespace Engine.Scripts.Render.Post{
 
         private void Update(){
             if (!target) return;
+
+            _airFog = SettleAirFog(_airFog, _airFogTarget, Time.deltaTime, _airFogSeconds);
+            SetAirFogGlobals(_airFog, _airFogOn && !UnderwaterFogFeature.Enabled);
 
             // The eyes get used to the liquid while in it and lose it again at the same pace out of it
             float step = _adjustSeconds > 0f ? Time.deltaTime / _adjustSeconds : 1f;
@@ -314,6 +345,63 @@ namespace Engine.Scripts.Render.Post{
                 world.BiomeWaterFogColor, UnderwaterFogFeature.FogColor);
         }
 
+        /// <summary>The biome air fog at the camera's column, again only when the column or the biome colours changed.</summary>
+        private void UpdateAirFogTarget(int x, int z){
+            VoxelWorld world = VoxelWorld.Instance;
+            Vector2Int column = new(x, z);
+            if (column == _airFogColumn && world.BiomeColorsVersion == _airFogVersion) return;
+            _airFogColumn = column;
+            _airFogVersion = world.BiomeColorsVersion;
+            _airFogTarget = AverageBiomeFog(x, z, world.TryGetColumnBiome, world.BiomeAirFog, _airFogTarget);
+        }
+
+        /// <summary>
+        ///     The air fog of the biomes in the <see cref="FogColorBlend" /> square around (<paramref name="x" />,
+        ///     <paramref name="z" />), sampled as <see cref="AverageBiomeColor" /> does: the mean density (a biome without fog
+        ///     counts as 0, so the fog fades over the border) and the colour weighted by the density, so a biome without
+        ///     fog does not tint it. xyz = linear colour, w = density; <paramref name="fallback" /> when no column is loaded.
+        /// </summary>
+        internal static Vector4 AverageBiomeFog(int x, int z, ColumnBiome biomeAt, Func<int, Vector4> fogOf, Vector4 fallback){
+            Vector3 colour = Vector3.zero;
+            float density = 0f;
+            int count = 0;
+            int first = -FogColorBlend / 2 + FogColorStep / 2;
+            for (int dx = first; dx < FogColorBlend / 2; dx += FogColorStep)
+            for (int dz = first; dz < FogColorBlend / 2; dz += FogColorStep){
+                if (!biomeAt(x + dx, z + dz, out int biome)) continue;
+                Vector4 fog = fogOf(biome);
+                colour += (Vector3)fog * fog.w;
+                density += fog.w;
+                count++;
+            }
+
+            if (count == 0) return fallback;
+            if (density <= 0f) return new Vector4(fallback.x, fallback.y, fallback.z, 0f);
+            colour /= density;
+            return new Vector4(colour.x, colour.y, colour.z, density / count);
+        }
+
+        /// <summary>
+        ///     Moves the drawn air fog <paramref name="current" /> towards <paramref name="target" /> over
+        ///     <paramref name="deltaTime" />: 63 % of the way in <paramref name="seconds" /> (0 = at once). The colour of a fog
+        ///     that was off jumps to the target's, so a fog only fades in, never through the old colour.
+        /// </summary>
+        internal static Vector4 SettleAirFog(Vector4 current, Vector4 target, float deltaTime, float seconds){
+            if (current.w <= 0f) current = new Vector4(target.x, target.y, target.z, 0f);
+            float k = seconds > 0f ? 1f - Mathf.Exp(-Mathf.Max(deltaTime, 0f) / seconds) : 1f;
+            return Vector4.Lerp(current, target, k);
+        }
+
+        /// <summary>
+        ///     Sets <c>_VoxelBiomeFog</c> (linear colour, density; density 0 when off or in a liquid) and
+        ///     <c>_VoxelBiomeFogParams</c> (the most it hides, the sky veil, 1 when it fades into the sky colour).
+        /// </summary>
+        private static void SetAirFogGlobals(Vector4 fog, bool on){
+            if (!on || fog.w < 1e-5f) fog.w = 0f;
+            Shader.SetGlobalVector(BiomeFogId, fog);
+            Shader.SetGlobalVector(BiomeFogParamsId, new Vector4(_airFogMax, _airFogSkyVeil, _airFogIntoSky ? 1f : 0f, 0f));
+        }
+
         /// <summary>Looks up the biome of column (x, z); false when it is not loaded.</summary>
         internal delegate bool ColumnBiome(int x, int z, out int biome);
 
@@ -348,6 +436,9 @@ namespace Engine.Scripts.Render.Post{
         private void OnDisable(){
             // The fog state is static and would outlive Play mode.
             UnderwaterFogFeature.Enabled = false;
+            Shader.SetGlobalVector(BiomeFogId, Vector4.zero);
+            _airFog = _airFogTarget = Vector4.zero;
+            _airFogColumn = new Vector2Int(int.MinValue, int.MinValue);
             Shader.SetGlobalVector(LiquidViewId, Vector4.zero);
             Shader.SetGlobalVector(LiquidWindowId, Vector4.zero);
             Shader.SetGlobalVector(LiquidMirrorId, Vector4.zero);
