@@ -66,6 +66,9 @@ namespace Engine.Editor.WorldGen{
         /// <summary>Area-weighted median of the land patches, and the land in patches smaller than 64 × 64.</summary>
         public double MedianPatchKm2, SmallPatchLandShare;
 
+        /// <summary>The median with every child biome counted as its parent (<see cref="BiomeWorldReport.ParentOf" />, AD-184).</summary>
+        public double FamilyMedianPatchKm2;
+
         /// <summary>Per biome: the share of the 8 km windows it appears in (NaN without windows).</summary>
         public double[] WindowCoverage;
 
@@ -100,6 +103,15 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>A biome is common when it holds at least this share of the land on average.</summary>
         public const double CommonLandShare = 0.03;
+
+        /// <summary>
+        ///     Child biome → parent (AD-184): a child is a copy of its parent with boxes cut out of the parent's, on one side
+        ///     of the rivers. The median patch target counts a child as its parent, since the split is a variant of one
+        ///     climate, not a change of climate.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> ParentOf = new Dictionary<string, string>{
+            ["BirchForest"] = "Forest", ["AutumnForest"] = "Forest"
+        };
 
         public static WorldReportSeed Run(CompiledNoiseGraph graph, BiomeLayout layout, in BiomeLayoutData data, uint seed, WorldReportOptions o = null){
             o ??= new WorldReportOptions();
@@ -172,6 +184,16 @@ namespace Engine.Editor.WorldGen{
             // Patches: 4-connected samples of one biome.
             List<Patch> patches = Patches(map, side);
             double km2 = (double)o.Stride * o.Stride / 1e6;
+            byte[] family = (byte[])map.Clone();
+            for (int b = 0; b < nb; b++){
+                int parent = ParentOf.TryGetValue(r.Names[b], out string name) ? r.Id(name) : -1;
+                if (parent < 0) continue;
+                for (int i = 0; i < n; i++)
+                    if (family[i] == b)
+                        family[i] = (byte)parent;
+            }
+
+            r.FamilyMedianPatchKm2 = MedianLandPatch(Patches(family, side), r, km2);
             int small = (int)math.ceil(64.0 * 64.0 / (o.Stride * o.Stride));
             List<Patch> landPatches = patches.Where(p => p.Biome < nb && !r.IsWater[p.Biome]).OrderBy(p => p.Size).ToList();
             long landSamples = landPatches.Sum(p => (long)p.Size);
@@ -315,6 +337,19 @@ namespace Engine.Editor.WorldGen{
             public List<int> Ring;
         }
 
+        /// <summary>The area-weighted median size of the land patches (km²).</summary>
+        private static double MedianLandPatch(List<Patch> patches, WorldReportSeed r, double km2){
+            int nb = r.Names.Length;
+            List<Patch> land = patches.Where(p => p.Biome < nb && !r.IsWater[p.Biome]).OrderBy(p => p.Size).ToList();
+            long half = land.Sum(p => (long)p.Size) / 2, run = 0;
+            foreach (Patch p in land){
+                run += p.Size;
+                if (run >= half) return p.Size * km2;
+            }
+
+            return 0;
+        }
+
         /// <summary>4-connected patches of one biome; each with a sample near its centroid and its outer ring.</summary>
         private static List<Patch> Patches(byte[] map, int side){
             int[] label = new int[map.Length];
@@ -396,7 +431,10 @@ namespace Engine.Editor.WorldGen{
             if (plains >= 0) Add("Plains columns under water (%)", "< 28", r.WetShare[plains] * 100, "0.0", !(r.WetShare[plains] >= 0.28));
             if (savanna >= 0) Add("Savanna columns under water (%)", "< 32", r.WetShare[savanna] * 100, "0.0", !(r.WetShare[savanna] >= 0.32));
             Add("Land in single-biome patches smaller than 64 × 64 (%)", "< 2", r.SmallPatchLandShare * 100, "0.00", r.SmallPatchLandShare < 0.02);
-            Add("Median patch size (km²)", "≥ 1", r.MedianPatchKm2, "0.00", r.MedianPatchKm2 >= 1);
+            Add("Median patch size, child biomes counted as their parent (km²)", "≥ 1", r.FamilyMedianPatchKm2, "0.00", r.FamilyMedianPatchKm2 >= 1);
+            int birch = r.Id("BirchForest"), autumn = r.Id("AutumnForest");
+            if (birch >= 0) Add("Birch Forest share of the land (%)", "2–6", r.LandShare[birch] * 100, "0.0", r.LandShare[birch] >= 0.02 && r.LandShare[birch] <= 0.06);
+            if (autumn >= 0) Add("Autumn Forest share of the land (%)", "1–4", r.LandShare[autumn] * 100, "0.0", r.LandShare[autumn] >= 0.01 && r.LandShare[autumn] <= 0.04);
             if (r.Windows > 0){
                 double worst = double.MaxValue;
                 string worstName = "-";
@@ -417,7 +455,7 @@ namespace Engine.Editor.WorldGen{
         public static string Text(WorldReportSeed r, string title = null){
             StringBuilder sb = new();
             sb.AppendLine($"=== World report{(title != null ? " · " + title : "")} · seed {r.Seed} ===");
-            sb.AppendLine($"water {P(r.WaterShare)} · ocean bands {P(r.OceanBandShare)} · dry-column rule {P(r.SubstituteShare, "0.00")} · median land patch {r.MedianPatchKm2.ToString("0.00", CultureInfo.InvariantCulture)} km² · " +
+            sb.AppendLine($"water {P(r.WaterShare)} · ocean bands {P(r.OceanBandShare)} · dry-column rule {P(r.SubstituteShare, "0.00")} · median land patch {r.MedianPatchKm2.ToString("0.00", CultureInfo.InvariantCulture)} km² (families {r.FamilyMedianPatchKm2.ToString("0.00", CultureInfo.InvariantCulture)}) · " +
                           $"small patches {P(r.SmallPatchLandShare, "0.00")} of the land · windows {r.Windows}");
             sb.AppendLine("biome        area   land  wet   p50  p95  windows");
             for (int b = 0; b < r.Names.Length; b++)

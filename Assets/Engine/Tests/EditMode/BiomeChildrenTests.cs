@@ -1,9 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Editor.WorldGen;
 using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
 using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
 using UnityEditor;
 
 namespace Engine.Tests.EditMode{
@@ -16,10 +22,9 @@ namespace Engine.Tests.EditMode{
     public class BiomeChildrenTests{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
 
-        /// <summary>Parent → children. The cloud forest (Mountain) and the Cherry Grove (Plains) join with their slices.</summary>
-        private static readonly Dictionary<string, string[]> Children = new(){
-            ["Forest"] = new[]{ "BirchForest", "AutumnForest" } // DEC-720, DEC-723
-        };
+        /// <summary>Parent → children, from the world report's table (<see cref="BiomeWorldReport.ParentOf" />).</summary>
+        private static readonly Dictionary<string, string[]> Children =
+            BiomeWorldReport.ParentOf.GroupBy(p => p.Value).ToDictionary(g => g.Key, g => g.Select(p => p.Key).ToArray());
 
         private static IEnumerable<string> Parents => Children.Keys;
 
@@ -101,6 +106,84 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(p.FreezesWater, c.FreezesWater, name + " FreezesWater");
                 Assert.AreEqual(p.IsUnderwaterBiome, c.IsUnderwaterBiome, name + " IsUnderwaterBiome");
                 CollectionAssert.AreEqual(p.StrataPalette, c.StrataPalette, name + " StrataPalette");
+            }
+        }
+
+        /// <summary>
+        ///     Tour spots of the children in a 16 × 16 km square of the shipped world: per child up to six dry columns deep
+        ///     inside it (every sample 64 and 128 blocks away in the eight directions is the same biome), at least 1024 blocks
+        ///     apart, nearest to the origin first; then up to six river points where a child meets its parent; and the dry
+        ///     share of each biome in the square.
+        /// </summary>
+        [Test, Explicit, Category(TestTiers.Report)]
+        public void ChildSpots_Report(){
+            GraphCompileResult compiled = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compiled.Succeeded, string.Join("\n", compiled.Messages));
+            using CompiledNoiseGraph graph = compiled.Graph;
+            FixtureVoxelIds ids = new();
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            try{
+                BiomeLayout layout = BiomeLayout.FromBiomeSet(AssetDatabase.LoadAssetAtPath<BiomeSet>(DensityFixture.BiomeSetPath));
+                const int half = 8192, step = 32, side = 2 * half / step + 1;
+                float2[] grid = new float2[side * side];
+                for (int i = 0; i < side; i++)
+                for (int j = 0; j < side; j++)
+                    grid[i * side + j] = new float2(-half + i * step, -half + j * step);
+                using BiomeColumns c = BiomeColumnSampler.Sample(graph, cfg.Layout, DensityFixture.Seed, grid, true, true, cfg.WaterLevel);
+                int Id(int i, int j) => i < 0 || j < 0 || i >= side || j >= side ? -1 : c.Biome[i * side + j];
+                System.Text.StringBuilder sb = new();
+                Dictionary<int, int> dry = new();
+                int dryAll = 0;
+                for (int k = 0; k < c.Count; k++){
+                    if (c.Wet[k] != 0 || c.Biome[k] == byte.MaxValue) continue;
+                    dryAll++;
+                    dry[c.Biome[k]] = dry.TryGetValue(c.Biome[k], out int n) ? n + 1 : 1;
+                }
+
+                IEnumerable<int> order = Enumerable.Range(0, c.Count).OrderBy(k => math.abs(grid[k].x) + math.abs(grid[k].y));
+                foreach ((string parent, string[] children) in Children)
+                foreach (string child in children){
+                    int id = layout.Biomes.FindIndex(b => b.Name == child), pid = layout.Biomes.FindIndex(b => b.Name == parent);
+                    sb.AppendLine($"{child}: dry share {(dry.TryGetValue(id, out int d) ? 100.0 * d / dryAll : 0):0.00} % of the dry samples");
+                    List<float2> inside = new(), border = new();
+                    foreach (int k in order){
+                        int i = k / side, j = k % side;
+                        if (c.Biome[k] != id) continue;
+                        if (c.Wet[k] == 0 && inside.Count < 6 && inside.All(q => math.distance(q, grid[k]) >= 1024f)){
+                            bool deep = true;
+                            for (int di = -4; di <= 4 && deep; di += 2)
+                            for (int dj = -4; dj <= 4 && deep; dj += 2)
+                                deep = Id(i + di, j + dj) == id;
+                            if (deep){
+                                inside.Add(grid[k]);
+                                sb.AppendLine($"  inside {grid[k].x} {grid[k].y} top {c.Top[k]}");
+                            }
+                        }
+
+                        if (c.Wet[k] != 0 && border.Count < 6 && border.All(q => math.distance(q, grid[k]) >= 1024f) &&
+                            (Id(i + 2, j) == pid || Id(i - 2, j) == pid || Id(i, j + 2) == pid || Id(i, j - 2) == pid)){
+                            border.Add(grid[k]);
+                            sb.AppendLine($"  river by {parent} {grid[k].x} {grid[k].y} top {c.Top[k]}");
+                        }
+                    }
+                }
+
+                // The Autumn Forest's leaf-litter patches (surface rule ground_leaves_autumn): patch_mix over its dry samples.
+                int autumn = layout.Biomes.FindIndex(b => b.Name == "AutumnForest");
+                int2[] at = Enumerable.Range(0, c.Count).Where(k => c.Wet[k] == 0 && c.Biome[k] == autumn).Select(k => (int2)grid[k]).ToArray();
+                if (at.Length > 0){
+                    float[] mix = GraphEvaluator.SamplePoints(graph, DensityFixture.Seed, at, new[]{ "patch_mix" }, out _);
+                    System.Array.Sort(mix);
+                    sb.AppendLine($"AutumnForest patch_mix over {mix.Length} dry samples: " + string.Join(", ",
+                        new[]{ 0.7, 0.75, 0.8, 0.82, 0.85, 0.9 }.Select(q => $"q{q:0.00} {mix[(int)(q * (mix.Length - 1))]:0.000}")));
+                }
+
+                sb.AppendLine("dry shares: " + string.Join(", ", dry.OrderByDescending(x => x.Value).Select(x => $"{layout.NameOf(x.Key)} {100.0 * x.Value / dryAll:0.0} %")));
+                TestContext.WriteLine(sb.ToString());
+            }
+            finally{
+                cfg.Dispose();
             }
         }
 
