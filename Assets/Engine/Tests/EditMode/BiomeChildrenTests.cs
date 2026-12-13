@@ -191,6 +191,63 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     DEC-799: the Cherry Grove's petals lie in patches on about a quarter of its ground. The share of columns that
+        ///     roll petals, over a 64 × 64 grid of columns 40 blocks apart (the density noises do not depend on the biome),
+        ///     with the per-column scaling of the rule intervals when they sum past 1 (<see cref="FloraPlacement" />).
+        /// </summary>
+        [Test]
+        public void CherryGrove_PetalsCoverAboutAQuarter(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            Biome grove = shipped.Biomes.Biomes.Find(b => b && b.name == "CherryGrove");
+            Assert.IsNotNull(grove, "CherryGrove");
+            int petal = grove.FloraRules.FindIndex(r => r.SpeciesVoxel && r.SpeciesVoxel.name == "PinkPetals");
+            Assert.GreaterOrEqual(petal, 0, "the Cherry Grove has a petal rule");
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            try{
+                float4[] factors = new float4[64 * 64];
+                for (int i = 0; i < 64; i++)
+                for (int j = 0; j < 64; j++){
+                    float4 f = 1f;
+                    for (int n = 0; n < 4; n++) f[n] = FloraPlacement.DensityFactor(-1280 + 40 * i, -1280 + 40 * j, n, cfg);
+                    factors[i * 64 + j] = f;
+                }
+
+                FloraRule rule = grove.FloraRules[petal];
+                float share = RuleShare(grove, petal, factors, rule.Probability, rule.DensityMin);
+                TestContext.WriteLine($"petal share {100 * share:0.0} %");
+                Assert.That(share, Is.InRange(0.2f, 0.3f), "petals on about a quarter of the grove's ground");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     The mean share of columns that roll rule <paramref name="rule" /> of <paramref name="biome" /> with its
+        ///     probability and minimum set to <paramref name="p" /> and <paramref name="min" />, over columns with the
+        ///     density factors <paramref name="factors" />: p' = p · lerp(1, m, k) per rule, scaled to a sum of 1 when the
+        ///     column's rules exceed it, as <see cref="FloraPlacement" /> rolls them.
+        /// </summary>
+        private static float RuleShare(Biome biome, int rule, float4[] factors, float p, float min){
+            double sum = 0;
+            foreach (float4 f in factors){
+                float total = 0, own = 0;
+                for (int r = 0; r < biome.FloraRules.Count; r++){
+                    FloraRule d = biome.FloraRules[r];
+                    float rp = r == rule ? p : d.Probability, rmin = r == rule ? min : d.DensityMin;
+                    float m = f[(int)d.DensityNoise], q = d.DensityInfluence > 0f ? m < rmin ? 0f : rp * math.lerp(1f, m, d.DensityInfluence) : rp;
+                    total += q;
+                    if (r == rule) own = q;
+                }
+
+                sum += own / math.max(1f, total);
+            }
+
+            return (float)(sum / factors.Length);
+        }
+
+        /// <summary>
         ///     Tour spots of the children in a 16 × 16 km square of the shipped world: per child up to six dry columns deep
         ///     inside it (every sample 64 and 128 blocks away in the eight directions is the same biome), at least 1024 blocks
         ///     apart, nearest to the origin first; then up to six river points where a child meets its parent; and the dry
@@ -278,7 +335,7 @@ namespace Engine.Tests.EditMode{
                 int grove = layout.Biomes.FindIndex(b => b.Name == "CherryGrove");
                 Biome groveAsset = shipped.Biomes.Biomes.Find(b => b && b.name == "CherryGrove");
                 int[] gs = Enumerable.Range(0, c.Count).Where(k => c.Wet[k] == 0 && c.Biome[k] == grove).ToArray();
-                // Grove spots for the tour: dry samples below the tree line with the most Cherry Grove samples in the 5 × 5
+                // Grove spots for the tour: dry samples below the tree line ranked by the Cherry Grove samples in the 5 × 5
                 // square around them (32 apart), at least 512 blocks from each other.
                 List<float2> groveSpots = new();
                 foreach (int k in gs.Where(k => c.Top[k] < 190).OrderByDescending(k => {
@@ -306,23 +363,7 @@ namespace Engine.Tests.EditMode{
                         return f;
                     }).ToArray();
 
-                    float Share(float p, float min){
-                        double sum = 0;
-                        foreach (float4 f in factors){
-                            float total = 0, own = 0;
-                            for (int r = 0; r < groveAsset.FloraRules.Count; r++){
-                                FloraRule rule = groveAsset.FloraRules[r];
-                                float rp = r == petal ? p : rule.Probability, rmin = r == petal ? min : rule.DensityMin;
-                                float m = f[(int)rule.DensityNoise], q = rule.DensityInfluence > 0f ? m < rmin ? 0f : rp * math.lerp(1f, m, rule.DensityInfluence) : rp;
-                                total += q;
-                                if (r == petal) own = q;
-                            }
-
-                            sum += own / math.max(1f, total);
-                        }
-
-                        return (float)(sum / factors.Length);
-                    }
+                    float Share(float p, float min) => RuleShare(groveAsset, petal, factors, p, min);
 
                     FloraRule shippedPetal = groveAsset.FloraRules[petal];
                     sb.AppendLine($"CherryGrove petals over {gs.Length} dry samples: shipped p {shippedPetal.Probability} min {shippedPetal.DensityMin} → {100 * Share(shippedPetal.Probability, shippedPetal.DensityMin):0.0} %; " +

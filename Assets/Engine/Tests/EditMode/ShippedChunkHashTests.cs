@@ -27,6 +27,15 @@ namespace Engine.Tests.EditMode{
         /// <summary>FNV-1a over the features with their centre in the square (type, centre, radius), sorted.</summary>
         private const ulong ExpectedLists = 0x5954CF00C380EE4AUL;
 
+        /// <summary>
+        ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
+        ///     a child biome of the valleys, so these pin the grove's ground, petals and cherries.
+        /// </summary>
+        private const ulong ExpectedGroveVoxels = 0xB23607EA9A339BA1UL;
+
+        /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
+        private static readonly int2[] GroveChunks ={ new(-55, 174) };
+
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
         [Test]
@@ -66,6 +75,46 @@ namespace Engine.Tests.EditMode{
                 UnityEngine.Debug.Log(sb.ToString());
                 Assert.AreEqual(ExpectedVoxels, voxels, $"the shipped voxels moved: 0x{voxels:X16}");
                 Assert.AreEqual(ExpectedLists, lists, $"the shipped feature lists moved: 0x{lists:X16}");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        [Test]
+        public void ShippedGroveChunks_KeepTheirHash(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            FixtureVoxelIds ids = new();
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            cfg.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref cfg, graph);
+            try{
+                int petals = ids.ByName("std:PinkPetals"), leaves = ids.ByName("std:LeavesCherry");
+                ulong voxels = Offset;
+                StringBuilder sb = new();
+                foreach (int2 chunk in GroveChunks){
+                    using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, chunk * DensityLayout.ChunkSize);
+                    ulong own = Offset;
+                    int petalCount = 0, leafCount = 0;
+                    for (int i = 0; i < DensityLayout.Voxels; i++){
+                        own = (own ^ p.Voxels[i]) * Prime;
+                        if (p.Voxels[i] == petals) petalCount++;
+                        if (p.Voxels[i] == leaves) leafCount++;
+                    }
+
+                    voxels = (voxels ^ own) * Prime;
+                    sb.AppendLine($"grove {chunk}: voxels 0x{own:X16}, {petalCount} petals, {leafCount} cherry leaves");
+                    Assert.Greater(petalCount, 0, $"petals in the grove chunk {chunk}");
+                    Assert.Greater(leafCount, 0, $"cherries in the grove chunk {chunk}");
+                }
+
+                sb.Insert(0, $"grove chunks: {GroveChunks.Length}, voxel hash 0x{voxels:X16}\n");
+                TestContext.WriteLine(sb.ToString());
+                Assert.AreEqual(ExpectedGroveVoxels, voxels, $"the shipped grove voxels moved: 0x{voxels:X16}");
             }
             finally{
                 cfg.Dispose();

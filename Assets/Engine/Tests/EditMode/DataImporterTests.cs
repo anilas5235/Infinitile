@@ -327,7 +327,7 @@ namespace Engine.Tests.EditMode{
             FloraRule petals = grove.FloraRules.SingleOrDefault(r => r.SpeciesVoxel && r.SpeciesVoxel.name == "PinkPetals");
             Assert.IsNotNull(petals, "the Cherry Grove has a petal rule");
             Assert.Greater(petals.DensityInfluence, 0f, "petals follow a density noise");
-            Assert.Greater(petals.DensityMin, 1f, "petals lie in patches, not everywhere");
+            Assert.GreaterOrEqual(petals.DensityMin, 1f, "petals lie in patches, not everywhere (their share: BiomeChildrenTests)");
             foreach (Biome biome in settings.Biomes.Biomes.Where(b => b && b != grove))
             foreach (FloraRule r in biome.FloraRules){
                 Assert.IsFalse(r.TemplateSet && r.TemplateSet.name == "Cherry.set", $"{biome.name} grows no cherries");
