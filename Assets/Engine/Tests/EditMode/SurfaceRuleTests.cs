@@ -259,7 +259,7 @@ namespace Engine.Tests.EditMode{
             return biome switch{
                 "Jungle" or "Swamp" or "CloudForest" => (ushort)_ids.ByName("std:Mud"),
                 "Taiga" or "Mountain" when rise >= 2 => (ushort)_ids.ByName("std:Gravel"),
-                "Plains" or "Forest" or "BirchForest" or "AutumnForest" or "Savanna" when rise >= 2 => (ushort)_ids.ByName("std:DirtCoarse"),
+                "Plains" or "CherryGrove" or "Forest" or "BirchForest" or "AutumnForest" or "Savanna" when rise >= 2 => (ushort)_ids.ByName("std:DirtCoarse"),
                 _ => 0
             };
         }
@@ -707,7 +707,7 @@ namespace Engine.Tests.EditMode{
                 for (int z = 0; z < Size; z++){
                     int c = x * Size + z, h = r.Heightmap[c];
                     string name = _names[r.Surface[c]];
-                    if (h < 0 || name is not ("Forest" or "BirchForest" or "Plains" or "Taiga")) continue;
+                    if (h < 0 || name is not ("Forest" or "BirchForest" or "Plains" or "CherryGrove" or "Taiga")) continue;
                     columns++;
                     ushort top = VoxelAt(r, x, h, z);
                     string where = $"{name} at chunk {r.Origin} ({x}, {z}) y {h}";

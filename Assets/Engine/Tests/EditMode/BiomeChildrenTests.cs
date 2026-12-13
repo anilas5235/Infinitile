@@ -34,9 +34,13 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Children with a flora of their own instead of the parent's (DEC-500, DEC-725: the cloud forest grows cloud trees,
-        ///     not the Mountain's conifers); their tree rules still end where the parent's do.
+        ///     not the Mountain's conifers; DEC-722: the Cherry Grove grows cherries instead of the Plains trees); their tree
+        ///     rules still end where the parent's do.
         /// </summary>
-        private static readonly HashSet<string> OwnFlora = new(){ "CloudForest" };
+        private static readonly HashSet<string> OwnFlora = new(){ "CloudForest", "CherryGrove" };
+
+        /// <summary>Children with trees of their own that keep every other rule of the parent: its plants, stones and bank flora.</summary>
+        private static readonly HashSet<string> OwnTreesOnly = new(){ "CherryGrove" };
 
         [TestCaseSource(nameof(Parents))]
         public void SurfaceRules_NameTheChildrenWhereverTheyNameTheParent(string parent){
@@ -134,6 +138,13 @@ namespace Engine.Tests.EditMode{
                 Biome c = settings.Biomes.Biomes.Single(b => b && b.name == name);
                 if (OwnFlora.Contains(name)){
                     AssertTreesEndLikeTheParents(p, c);
+                    if (OwnTreesOnly.Contains(name)){
+                        List<string> kept = c.FloraRules.Select(Structure).ToList();
+                        for (int i = 0; i < p.FloraRules.Count; i++)
+                            if (!p.FloraRules[i].StopsAtTreeLine)
+                                Assert.Contains(own[i], kept, $"{parent} rule {i} (no tree) has a copy in {name}");
+                    }
+
                     continue;
                 }
 
@@ -148,17 +159,20 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     A child with a flora of its own: its tree rules (those that stop at the tree line) need soil and thin out and end
-        ///     at the same line as the parent's tree rules (fade and ceiling, DEC-716, DEC-777).
+        ///     at the same line as the parent's tree rules (fade and ceiling, DEC-716, DEC-777; a parent whose trees do not thin
+        ///     out, as the Plains', gives no fade and no ceiling).
         /// </summary>
         private static void AssertTreesEndLikeTheParents(Biome parent, Biome child){
-            FloraRule[] own = parent.FloraRules.Where(r => r.StopsAtTreeLine && r.TreeLineFade > 0).ToArray();
+            FloraRule[] own = parent.FloraRules.Where(r => r.StopsAtTreeLine).ToArray();
             FloraRule[] trees = child.FloraRules.Where(r => r.StopsAtTreeLine).ToArray();
-            Assert.IsNotEmpty(own, $"{parent.name} has thinning tree rules");
+            Assert.IsNotEmpty(own, $"{parent.name} has tree rules");
             Assert.IsNotEmpty(trees, $"{child.name} has tree rules");
+            FloraRule reference = own.FirstOrDefault(r => r.TreeLineFade > 0);
+            int fade = reference?.TreeLineFade ?? 0, ceiling = reference?.TreeLineCeiling ?? 0;
             foreach (FloraRule r in trees){
                 Assert.IsTrue(r.RequiresSoil, $"{child.name}: a tree rule needs soil");
-                Assert.AreEqual(own[0].TreeLineFade, r.TreeLineFade, $"{child.name}: a tree rule thins out like {parent.name}'s");
-                Assert.AreEqual(own[0].TreeLineCeiling, r.TreeLineCeiling, $"{child.name}: a tree rule ends at {parent.name}'s line");
+                Assert.AreEqual(fade, r.TreeLineFade, $"{child.name}: a tree rule thins out like {parent.name}'s");
+                Assert.AreEqual(ceiling, r.TreeLineCeiling, $"{child.name}: a tree rule ends at {parent.name}'s line");
             }
 
             TestContext.WriteLine($"{child.name}: {child.FloraRules.Count} rules of its own, {trees.Length} tree rules");

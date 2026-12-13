@@ -521,7 +521,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(package);
             Assert.IsTrue(package.voxel.All(v => v), "no missing voxel in the package list");
             Voxel grass = LoadVoxel("Solid/Grass");
-            foreach (string biome in new[]{ "Savanna", "Jungle", "Swamp", "Taiga", "Plains", "Forest", "BirchForest", "AutumnForest" }){
+            foreach (string biome in new[]{ "Savanna", "Jungle", "Swamp", "Taiga", "Plains", "CherryGrove", "Forest", "BirchForest", "AutumnForest" }){
                 Biome asset = AssetDatabase.LoadAssetAtPath<Biome>($"{Standard}/Bioms/{biome}.asset");
                 Assert.AreEqual(grass, asset.TopBlock, biome + " grows the one tinted grass");
             }

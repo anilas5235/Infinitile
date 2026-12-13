@@ -119,12 +119,13 @@ namespace Engine.Editor.WorldGen{
 
         /// <summary>
         ///     Child biome → parent (AD-184): a child is a copy of its parent with boxes cut out of the parent's, on one side
-        ///     of the rivers, or on one climate cell of the parent (the cloud forest on the hot, wet massifs). The median
+        ///     of the rivers, or on one climate cell of the parent (the cloud forest on the hot, wet massifs; the Cherry Grove in
+        ///     the valleys between the ridges, AD-185). The median
         ///     patch target counts a child as its parent, since the split is a variant of one climate, not a change of
         ///     climate; the Mountain targets read the Mountain with its child.
         /// </summary>
         public static readonly IReadOnlyDictionary<string, string> ParentOf = new Dictionary<string, string>{
-            ["BirchForest"] = "Forest", ["AutumnForest"] = "Forest", ["CloudForest"] = "Mountain"
+            ["BirchForest"] = "Forest", ["AutumnForest"] = "Forest", ["CloudForest"] = "Mountain", ["CherryGrove"] = "Plains"
         };
 
         public static WorldReportSeed Run(CompiledNoiseGraph graph, BiomeLayout layout, in BiomeLayoutData data, uint seed, WorldReportOptions o = null){
