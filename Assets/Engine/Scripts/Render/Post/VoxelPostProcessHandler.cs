@@ -396,7 +396,7 @@ namespace Engine.Scripts.Render.Post{
         ///     Sets <c>_VoxelBiomeFog</c> (linear colour, density; density 0 when off or in a liquid) and
         ///     <c>_VoxelBiomeFogParams</c> (the most it hides, the sky veil, 1 when it fades into the sky colour).
         /// </summary>
-        private static void SetAirFogGlobals(Vector4 fog, bool on){
+        internal static void SetAirFogGlobals(Vector4 fog, bool on){
             if (!on || fog.w < 1e-5f) fog.w = 0f;
             Shader.SetGlobalVector(BiomeFogId, fog);
             Shader.SetGlobalVector(BiomeFogParamsId, new Vector4(_airFogMax, _airFogSkyVeil, _airFogIntoSky ? 1f : 0f, 0f));
