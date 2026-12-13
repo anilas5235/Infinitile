@@ -264,9 +264,13 @@ namespace Engine.Tests.EditMode{
             };
         }
 
-        /// <summary>A dry top 0 to 2 above the water near a wet probe, where the bank rule may fire (acceptance only).</summary>
+        /// <summary>
+        ///     A dry top 0 or 1 above the water near a wet column, where the bank rule may fire (acceptance only): within the
+        ///     rules' near_water distance 16, the mud strip's 6 in Jungle and Swamp (every wet column, not only the rule's probes).
+        /// </summary>
         private bool OnBank(DensityProbeResult r, int x, int z, int h){
-            return h - WetY >= 0 && h - WetY <= 2 && WetWithin(r, x, z, 20);
+            string name = _names[r.Surface[x * Size + z]];
+            return h - WetY >= 0 && h - WetY <= 1 && WetWithin(r, x, z, name is "Jungle" or "Swamp" ? 6 : 16);
         }
 
         /// <summary>A glacier top (DEC-215, DEC-228): std:Ice on a dry Mountain floor.</summary>
@@ -801,7 +805,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{snowy} of {banks} banks beside river ice carry snow");
             Assert.Greater(banks, 0, "no bank beside river ice in the frozen-river chunks");
-            Assert.GreaterOrEqual(snowy, 0.85f * banks, "too few frozen-river banks carry snow");
+            Assert.AreEqual(banks, snowy, "every frozen-river bank carries snow");
         }
 
         /// <summary>

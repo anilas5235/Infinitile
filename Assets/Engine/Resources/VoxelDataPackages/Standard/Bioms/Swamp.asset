@@ -254,7 +254,7 @@ MonoBehaviour:
     RequiresWaterGround: 1
     StopsAtTreeLine: 0
     RequiresSoil: 0
-    RequiresBankGround: 0
+    RequiresBankGround: 1
     DensityNoise: 2
     DensityInfluence: 1
     MinStackHeight: 1

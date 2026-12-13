@@ -157,7 +157,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                 if (_ints.Count > SurfaceRules.MaxColumnInts) Error(null, $"The rules need {_ints.Count} column values; at most {SurfaceRules.MaxColumnInts} are allowed.", "limit");
                 if (_outputs.Count > SurfaceRules.MaxOutputs) Error(null, $"The rules read {_outputs.Count} graph outputs; at most {SurfaceRules.MaxOutputs} are allowed.", "limit");
                 if (climate.NearWaterDistance < 0 || climate.NearWaterDistance > 16)
-                    Error(null, $"nearWaterDistance {climate.NearWaterDistance} is outside 0 … 16 (the biome padding).", "climate");
+                    Error(null, $"nearWaterDistance {climate.NearWaterDistance} is outside 0 … 16 (the flora ring plus this reach must stay inside the biome padding).", "climate");
                 // River ice reads the river band at the wet probes within nearWaterDistance, which lie on a 4-block grid
                 // (AD-48): below 4 most columns have no probe in reach, and frozen rivers and their banks would vanish.
                 if (!float.IsNaN(climate.RiverIceTemperature) && climate.NearWaterDistance < 4)
@@ -171,6 +171,8 @@ namespace Engine.Scripts.WorldGen.Surface{
                     Output(GraphOutputs.River);
                     Output(climate.RiverIceWobble);
                 }
+                else if (climate.RiverIceWobble != null)
+                    Warning("river-ice-wobble-unused", "riverIceWobble is set without riverIceTemperature: rivers freeze like the sea and the wobble is not read.", "climate");
                 _iceSnowCover = IceSnowCover(climate);
                 if (_iceSnowCover.Cover != 0) Output(climate.SnowWobble);
                 if (!(climate.SnowLayerStep >= 0f)) Error(null, "snowLayerStep must be at least 0.", "climate");
@@ -458,7 +460,11 @@ namespace Engine.Scripts.WorldGen.Surface{
             }
 
             private int TemperatureSlot(){
-                GraphOutputInfo o = _graph?.Output(GraphOutputs.Temperature);
+                return LatticeSlot(GraphOutputs.Temperature);
+            }
+
+            private int LatticeSlot(string name){
+                GraphOutputInfo o = _graph?.Output(name);
                 return o is{ BoundOnly: false, Is3D: false } ? o.LatticeValue : -1;
             }
 
@@ -709,6 +715,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                 r.Thresholds = ToArray(_thresholds, allocator);
                 r.TemperatureSlot = TemperatureSlot();
                 r.PreliminarySurfaceSlot = PreliminarySlot();
+                r.ContinentalnessSlot = LatticeSlot(GraphOutputs.Continentalness);
                 r.IceWobble = Output(_set.Climate.IceWobble);
                 bool riverIce = !float.IsNaN(_set.Climate.RiverIceTemperature);
                 r.RiverIce = riverIce ? Output(GraphOutputs.River) : -1;

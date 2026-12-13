@@ -108,9 +108,13 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     A bank column (<see cref="FloraRuleDef.CheckBank" />, AD-182): a wet probe lies within <see cref="BankReach" />
         ///     blocks (the probes of the rules' near_water) and the top voxel lies less than <see cref="BankHeight" /> blocks
-        ///     above the water surface (y = water level − 1). The reach is the one of the mud banks in the surface rules.
+        ///     above the water surface (y = water level − 1), inland of the coast band: the column's continentalness is at least
+        ///     <see cref="BankMinContinentalness" /> (DEC-785). The reach is the one of the mud banks in the surface rules, the
+        ///     edge the one of their coast band (DEC-774).
         /// </summary>
         internal const int BankReach = 6, BankHeight = 3;
+
+        internal const float BankMinContinentalness = -0.11f;
 
         private const int SoilBit = 1 << (int)VoxelPlantGround.Soil, SandBit = 1 << (int)VoxelPlantGround.Sand, RockBit = 1 << (int)VoxelPlantGround.Rock;
 
@@ -947,9 +951,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     Whether chunk-relative column (x, z) of the chunk or its ring, with top terrain voxel <paramref name="top" />, is a
         ///     bank column (<see cref="BankReach" />, <see cref="BankHeight" />). The wet probes cover the padded biome map, which
-        ///     reaches past the ring by more than <see cref="BankReach" />, so the ring decides as the owning chunk does.
+        ///     reaches past the ring by more than <see cref="BankReach" />, so the ring decides as the owning chunk does; the
+        ///     continentalness is a lattice output, the same in every chunk.
         /// </summary>
         internal static bool OnBank(int x, int z, int top, in WorldGenConfig cfg, ref DensityChunkBuffers b){
+            int c = cfg.SurfaceRules.ContinentalnessSlot;
+            if (c >= 0 && !(SurfacePass.Lattice(b.Lattice, c, x, z) >= BankMinContinentalness)) return false;
             return top - (cfg.WaterLevel - 1) < BankHeight && SurfacePass.NearWater(ref b, x, z, BankReach);
         }
 

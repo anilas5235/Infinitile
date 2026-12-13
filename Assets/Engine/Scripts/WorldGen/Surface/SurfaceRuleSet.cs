@@ -930,7 +930,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                         break;
                     }
                     case "near_water": {
-                        // A distance of its own (a narrow strip along the water); at most the biome padding's 16.
+                        // A distance of its own (a narrow strip along the water); at most 16, so the flora ring (16) plus the reach stays inside the biome padding (32).
                         if (v is double distance && distance >= 1 && distance <= 16) return new NearWaterCondition{ Distance = (int)distance };
                         break;
                     }

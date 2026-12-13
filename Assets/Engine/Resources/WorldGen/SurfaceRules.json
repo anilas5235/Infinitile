@@ -105,7 +105,7 @@
       "then": {
         "sequence": [
           { "name": "frozen_bank_cliff", "if": { "all": [{ "top_above_water": [0, 4] }, { "steep": 3 }] }, "then": { "block": "@rock", "cover": "@snow_layer", "cover_max": 2 } },
-          { "name": "frozen_bank_sand", "if": { "any": [{ "top_above_water": [0, 2] }, "beach_band"] }, "then": { "block": "@beach", "cover": "@snow_layer", "cover_max": 2 } },
+          { "name": "frozen_bank_sand", "if": { "all": [{ "any": [{ "top_above_water": [0, 2] }, "beach_band"] }, { "any": [{ "noise_threshold": { "name": "continentalness", "max": -0.11 } }, { "biome": ["Desert", "Badlands"] }] }] }, "then": { "block": "@beach", "cover": "@snow_layer", "cover_max": 2 } },
           { "name": "frozen_bank_ground", "then": { "block": "@under", "cover": "@snow_layer", "cover_max": 2 } }
         ]
       }
