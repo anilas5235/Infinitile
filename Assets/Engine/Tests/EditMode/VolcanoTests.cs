@@ -529,6 +529,124 @@ namespace Engine.Tests.EditMode{
             File.WriteAllText("Temp/volcano-spots.txt", s.ToString());
         }
 
+        /// <summary>
+        ///     The owner's sheet (§10.18, S2a): two volcanoes per activity, one a caldera, from the five seeds. Per volcano a
+        ///     top view of the built heights round the crater (hill-shaded, contours every 10, water blue, lava orange, ice
+        ///     white) and an x-ray cut along x through the centre over the whole list radius (every voxel coloured by
+        ///     kind). Writes Temp/volcano-sheet/v&lt;k&gt;-top.png, v&lt;k&gt;-cut.png and spots.txt.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(3600000)]
+        public void VolcanoSheet_Report(){
+            const string dir = "Temp/volcano-sheet";
+            Directory.CreateDirectory(dir);
+            List<(uint seed, Feature f)> picked = new();
+            foreach (byte activity in new[]{ VolcanoShapes.Active, VolcanoShapes.Dormant, VolcanoShapes.Extinct })
+                picked.AddRange(BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f)))
+                    .Where(p => p.f.Activity == activity && p.f.Variant == VolcanoShapes.Strato).Take(2));
+            (uint seed, Feature f)? caldera = BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f)))
+                .Cast<(uint, Feature)?>().FirstOrDefault(p => p.Value.Item2.Variant == VolcanoShapes.Caldera);
+            if (caldera != null) picked[picked.Count - 1] = caldera.Value;
+            StringBuilder text = new();
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            for (int k = 0; k < picked.Count; k++){
+                (uint seed, Feature f) = picked[k];
+                WorldGenConfig cfg = _configs[seed];
+                int half = (int)math.min(math.ceil(f.Crater + VolcanoShapes.Band) + 120, 440);
+                TopView(cfg, f, half, Path.Combine(dir, $"v{k}-top.png"));
+                Cut(cfg, f, Path.Combine(dir, $"v{k}-cut.png"));
+                text.AppendLine(string.Format(inv, "v{0}: seed {1} {2}: R {3}, list {4}, base {5:0}, top {6:0}, foot {7:0}, crater {8:0} wide {9:0} deep, notch {10:0}, " +
+                                                   "young {11:0}, {12}; top view +-{13}; cut along x over the list radius; goto {14} {15} {16}",
+                    k, seed, Name(f), f.ShapeRadius, f.Radius, f.BaseY, f.Top, f.Foot, 2 * f.Crater, f.Depth, f.Notch, f.Young,
+                    f.Fluid == 0 ? "no lake" : $"{(LocalFluidKind)f.Fluid} lake at {f.Level}", half, f.Centre.x + (int)(f.Crater + 40), (int)f.Top + 40, f.Centre.y));
+            }
+
+            File.WriteAllText(Path.Combine(dir, "spots.txt"), text.ToString());
+            TestContext.WriteLine(text.ToString());
+        }
+
+        private static readonly UnityEngine.Color32 Sky = new(150, 190, 235, 255), CaveAir = new(20, 20, 20, 255), WaterColour = new(40, 90, 220, 255),
+            LavaColour = new(255, 110, 20, 255), IceColour = new(235, 245, 255, 255);
+
+        /// <summary>A voxel's sheet colour: the fluids fixed, every other voxel a muted colour from its name.</summary>
+        private UnityEngine.Color32 Colour(in WorldGenConfig cfg, ushort v){
+            if (v == cfg.WaterVoxel) return WaterColour;
+            if (v == cfg.Caves.LavaVoxel) return LavaColour;
+            if (v == cfg.IceVoxel) return IceColour;
+            uint h = 2166136261u;
+            foreach (char c in _ids.Name(v) ?? "?") h = (h ^ c) * 16777619u;
+            return new UnityEngine.Color32((byte)(70 + h % 120), (byte)(70 + (h >> 8) % 120), (byte)(60 + (h >> 16) % 110), 255);
+        }
+
+        private void TopView(in WorldGenConfig cfg, in Feature f, int half, string path){
+            int side = 2 * half;
+            int[] height = new int[side * side];
+            UnityEngine.Color32[] fluid = new UnityEngine.Color32[side * side];
+            int2 lo = f.Centre - half;
+            for (int ox = Origin(lo).x; ox < lo.x + side; ox += N)
+            for (int oz = Origin(lo).y; oz < lo.y + side; oz += N){
+                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, new int2(ox, oz));
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
+                    int i = ox + x - lo.x, j = oz + z - lo.y;
+                    if (i < 0 || j < 0 || i >= side || j >= side) continue;
+                    int c = x * N + z, top = p.Heightmap[c];
+                    height[j * side + i] = top;
+                    ushort above = top + 1 < H ? p.Voxels[c * H + top + 1] : (ushort)0;
+                    if (above == cfg.WaterVoxel || above == cfg.Caves.LavaVoxel || above == cfg.IceVoxel){
+                        int y = top + 1;
+                        while (y + 1 < H && p.Voxels[c * H + y + 1] != 0) y++;
+                        fluid[j * side + i] = Colour(cfg, p.Voxels[c * H + y]);
+                    }
+                }
+            }
+
+            UnityEngine.Color32[] px = new UnityEngine.Color32[side * side];
+            for (int j = 0; j < side; j++)
+            for (int i = 0; i < side; i++){
+                int h = height[j * side + i];
+                if (fluid[j * side + i].a != 0){
+                    px[j * side + i] = fluid[j * side + i];
+                    continue;
+                }
+
+                int w = height[j * side + math.max(i - 1, 0)], e = height[j * side + math.min(i + 1, side - 1)];
+                int s = height[math.max(j - 1, 0) * side + i], n = height[math.min(j + 1, side - 1) * side + i];
+                float shade = math.saturate(.6f + .08f * (w - e + s - n));
+                bool contour = h / 10 != w / 10 || h / 10 != s / 10;
+                byte g = (byte)(contour ? 60 : 90 + 150 * shade);
+                px[j * side + i] = new UnityEngine.Color32(g, g, g, 255);
+            }
+
+            GeologyReport.WritePng(px, side, side, path);
+        }
+
+        private void Cut(in WorldGenConfig cfg, in Feature f, string path){
+            int from = f.Centre.x - f.Radius, length = 2 * f.Radius, y0 = math.max(0, (int)f.Foot - 60), y1 = math.min(H, 345);
+            int rows = y1 - y0;
+            UnityEngine.Color32[] px = new UnityEngine.Color32[length * rows];
+            int oz = Origin(f.Centre).y, lz = f.Centre.y - oz;
+            for (int ox = Origin(new int2(from, 0)).x; ox < from + length; ox += N){
+                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, new int2(ox, oz));
+                for (int x = 0; x < N; x++){
+                    int i = ox + x - from;
+                    if (i < 0 || i >= length) continue;
+                    int c = x * N + lz, top = p.Heightmap[c];
+                    for (int y = y0; y < y1; y++){
+                        ushort v = p.Voxels[c * H + y];
+                        UnityEngine.Color32 col = v == 0 ? y <= top ? CaveAir : Sky : Colour(cfg, v);
+                        // The levels: the top (red), the soft cap 330 and the lake level (dotted).
+                        if ((y == (int)f.Top || y == (int)VolcanoShapes.SoftCap || (f.Fluid != 0 && y == f.Level)) && v == 0 && (i & 3) == 0) col = new UnityEngine.Color32(200, 30, 30, 255);
+                        px[(y - y0) * length + i] = col;
+                    }
+                }
+            }
+
+            GeologyReport.WritePng(px, length, rows, path);
+        }
+
         private static string Spread(float[] sorted, CultureInfo inv){
             if (sorted.Length == 0) return "-";
             float At(double q) => sorted[(int)math.min(sorted.Length - 1, math.floor(q * sorted.Length))];
