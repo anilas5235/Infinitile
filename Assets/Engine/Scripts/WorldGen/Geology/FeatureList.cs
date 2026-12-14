@@ -109,10 +109,26 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>A node row's hashed unit direction (notch, flows, chains); 0 for a list-only row.</summary>
         public float2 Dir;
 
+        /// <summary>
+        ///     A volcano's shape in S (<see cref="VolcanoShapes" />): the crest height (a cinder cone: its height), the foot at
+        ///     R, the crater radius and depth, the notch depth and a caldera's young cone height (0 none).
+        /// </summary>
+        public float Top, Foot, Crater, Depth, Notch, Young;
+
+        /// <summary>The level of the feature's own lake (−1 none; its fluid fills the open blocks below it) and its <see cref="LocalFluidKind" />.</summary>
+        public short Level;
+
+        public byte Fluid;
+
+        /// <summary>True for a member (a cinder cone of a volcano), listed only with its parent.</summary>
+        public readonly bool IsMember => Parent >= 0;
+
         public bool Equals(Feature o){
             return Type == o.Type && Centre.Equals(o.Centre) && Radius == o.Radius && Hash == o.Hash && ShapeRadius == o.ShapeRadius &&
                    math.asuint(BaseY) == math.asuint(o.BaseY) && Variant == o.Variant && Activity == o.Activity && Member == o.Member &&
-                   Parent == o.Parent && math.all(math.asuint(Dir) == math.asuint(o.Dir));
+                   Parent == o.Parent && math.all(math.asuint(Dir) == math.asuint(o.Dir)) && math.asuint(Top) == math.asuint(o.Top) &&
+                   math.asuint(Foot) == math.asuint(o.Foot) && math.asuint(Crater) == math.asuint(o.Crater) && math.asuint(Depth) == math.asuint(o.Depth) &&
+                   math.asuint(Notch) == math.asuint(o.Notch) && math.asuint(Young) == math.asuint(o.Young) && Level == o.Level && Fluid == o.Fluid;
         }
 
         public override bool Equals(object obj){
@@ -266,6 +282,18 @@ namespace Engine.Scripts.WorldGen.Geology{
             return axis * axis;
         }
 
+        /// <summary>
+        ///     The most features of one row a chunk lists: its cells, and with a spacing s no more than discs of diameter s
+        ///     can pack (density at most π / √12) into the listed square grown by s / 2 on every side.
+        /// </summary>
+        public static int ChunkListed(int margin, int cellSize, int spacing){
+            int cells = ChunkCells(margin, cellSize);
+            if (spacing <= 0) return cells;
+            double side = DensityLayout.ChunkSize - 1 + 2.0 * margin + spacing;
+            double packed = side * side * 0.9069 / (Math.PI * spacing * spacing / 4.0);
+            return (int)Math.Min(cells, Math.Floor(packed));
+        }
+
         internal static uint TypeSalt(int rowSalt){
             return Hash.Mix(HashSalts.FeatureCell + (uint)rowSalt * 0x9E3779B9u);
         }
@@ -275,7 +303,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return a >= 0 ? a / b : -((-a + b - 1) / b);
         }
 
-        private static uint Roll(uint hash, int roll){
+        internal static uint Roll(uint hash, int roll){
             return Hash.Hash32(roll, 0, hash, HashSalts.FeatureRoll);
         }
 
@@ -336,7 +364,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (count < 0) return -1;
             }
 
-            if (count > 0) NodeFields(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
+            if (count > 0) count = NodeFields(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
             return count;
         }
 
@@ -571,11 +599,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     A node row's own fields (AD-146): its hashed shape radius, variant, activity and direction, its list radius
         ///     from the shape radius, and its base height (<c>surface_unfeatured</c> at the centre, read with the feature
-        ///     channels neutral: the unfeatured world, so no feature shapes another's base).
+        ///     channels neutral: the unfeatured world, so no feature shapes another's base). A volcano then reads the
+        ///     unfeatured ground on a ring at R for its foot, takes its heights and lake (<see cref="VolcanoShapes" />), and
+        ///     appends its cinder cones as members (AD-133). The new count, −1 when the list is full.
         /// </summary>
-        private static void NodeFields<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+        private static int NodeFields<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            int nodes = 0;
+            int nodes = 0, volcanoes = 0;
             for (int i = 0; i < count; i++){
                 FeatureTypeDef t = features.Types[s.List[i].Type];
                 if (!t.IsNode) continue;
@@ -585,16 +615,61 @@ namespace Engine.Scripts.WorldGen.Geology{
                 f.Variant = Pick(t.VariantCdf, Roll(f.Hash, 6));
                 f.Activity = Pick(t.ActivityCdf, Roll(f.Hash, 7));
                 f.Dir = Direction(f.Hash);
+                f.Level = -1;
+                if (t.Shape == (byte)FeatureShape.Volcano){
+                    VolcanoShapes.Radii(ref f, t);
+                    volcanoes++;
+                }
+
                 s.Points[nodes++] = f.Centre;
             }
 
-            if (nodes == 0) return;
+            if (nodes == 0) return count;
             int slot = terrain.SurfaceUnfeaturedSlot;
             int program = Writes(code, terrain.Graph.PlacementProgram, slot) ? terrain.Graph.PlacementProgram : terrain.Graph.LatticeProgram;
             GraphPoints.Run(programs, code, program, seed, s.Points, nodes, &slot, 1, s.Values, registers, scratchFloats, ref counters);
             for (int i = 0, k = 0; i < count; i++)
                 if (features.Types[s.List[i].Type].IsNode)
                     s.List[i].BaseY = s.Values[k++];
+            if (volcanoes == 0) return count;
+
+            // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
+            const int ring = VolcanoShapes.FootSamples;
+            int perBatch = math.max(1, s.ListCapacity / ring);
+            int* batch = stackalloc int[ChunkCapacity];
+            for (int start = 0; start < count;){
+                int m = 0;
+                for (; start < count && m < math.min(perBatch, ChunkCapacity); start++){
+                    if (features.Types[s.List[start].Type].Shape != (byte)FeatureShape.Volcano) continue;
+                    Feature f = s.List[start];
+                    for (int k = 0; k < ring; k++)
+                        s.Points[m * ring + k] = f.Centre + (int2)math.round(VolcanoShapes.RingDirection(k) * f.ShapeRadius);
+                    batch[m++] = start;
+                }
+
+                if (m == 0) break;
+                GraphPoints.Run(programs, code, program, seed, s.Points, m * ring, &slot, 1, s.Values, registers, scratchFloats, ref counters);
+                for (int j = 0; j < m; j++){
+                    float low = float.NaN;
+                    for (int k = 0; k < ring; k++){
+                        float v = s.Values[j * ring + k];
+                        if (!math.isnan(v)) low = math.isnan(low) ? v : math.min(low, v);
+                    }
+
+                    VolcanoShapes.Heights(ref s.List[batch[j]], low);
+                }
+            }
+
+            // The cinder cones, listed with their volcano only (AD-133).
+            int listed = count;
+            for (int i = 0; i < listed; i++){
+                if (features.Types[s.List[i].Type].Shape != (byte)FeatureShape.Volcano) continue;
+                int n = VolcanoShapes.CinderCount(s.List[i]);
+                if (count + n > s.ListCapacity) return -1;
+                for (int k = 0; k < n; k++) s.List[count++] = VolcanoShapes.Cinder(s.List[i], i, k, n);
+            }
+
+            return count;
         }
 
         /// <summary>The index of the cumulative weights <paramref name="cdf" /> a hash roll falls in.</summary>
@@ -728,7 +803,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 CellRange(lo, hi, t.SearchMargin, t.CellSize, out int2 a, out int2 b);
                 cells = math.max(cells, (long)(b.x - a.x + 1) * (b.y - a.y + 1));
                 CellRange(lo, hi, t.ListMargin, t.CellSize, out a, out b);
-                list += (long)(b.x - a.x + 1) * (b.y - a.y + 1);
+                // A volcano lists its cinder cones after it (AD-133).
+                list += (long)(b.x - a.x + 1) * (b.y - a.y + 1) * (t.Shape == (byte)FeatureShape.Volcano ? 1 + VolcanoShapes.CinderMax : 1);
             }
 
             if (cells > int.MaxValue / 64 || list > int.MaxValue / (64 * MaxSlots)) throw new ArgumentException("The rectangle is too large for the feature search.");
@@ -759,19 +835,29 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
+        ///     Whether <paramref name="f" /> is a feature of type <paramref name="type" /> that a search wants: its members
+        ///     (cinder cones) when <paramref name="members" />, else the features themselves, of variant
+        ///     <paramref name="variant" /> when that is 0 or more.
+        /// </summary>
+        public static bool Matches(in Feature f, int type, int variant, bool members){
+            if (f.Type != type || f.IsMember != members) return false;
+            return variant < 0 || f.Variant == variant;
+        }
+
+        /// <summary>
         ///     Up to <paramref name="count" /> centres of feature type <paramref name="type" /> within
         ///     <paramref name="radius" />, nearest first, into <paramref name="into" />; the search square doubles until the
         ///     last of them is inside it. False when there is none.
         /// </summary>
         public static bool FindNearest(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int type, int2 from, int radius, int count,
-            List<Feature> into){
+            List<Feature> into, int variant = -1, bool members = false){
             if (type < 0 || type >= worldGen.Features.Count || count < 1) return false;
             int ownMargin = worldGen.Features.Types[type].ListMargin;
             List<(long d, Feature feature)> found = new();
             for (int r = math.min(2048, radius); ; r = math.min(r * 2, radius)){
                 found.Clear();
                 foreach (Feature x in Find(graph, worldGen, from - math.max(0, r - ownMargin), from + math.max(0, r - ownMargin))){
-                    if (x.Type != type) continue;
+                    if (!Matches(x, type, variant, members)) continue;
                     long dx = x.Centre.x - from.x, dz = x.Centre.y - from.y;
                     found.Add((dx * dx + dz * dz, x));
                 }
@@ -791,7 +877,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The feature of type <paramref name="type" /> nearest to <paramref name="from" /> within <paramref name="radius" />
         ///     (Chebyshev rings that double from 2 km), for <c>locate</c>; false when none is found.
         /// </summary>
-        public static bool FindNearest(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int type, int2 from, int radius, out Feature nearest){
+        public static bool FindNearest(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int type, int2 from, int radius, out Feature nearest,
+            int variant = -1, bool members = false){
             nearest = default;
             if (type < 0 || type >= worldGen.Features.Count) return false;
             FeatureConfig f = worldGen.Features;
@@ -800,7 +887,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 long best = long.MaxValue;
                 // The list holds centres up to ListMargin outside the rectangle; shrink it so only centres within r count.
                 foreach (Feature x in Find(graph, worldGen, from - math.max(0, r - ownMargin), from + math.max(0, r - ownMargin))){
-                    if (x.Type != type) continue;
+                    if (!Matches(x, type, variant, members)) continue;
                     long dx = x.Centre.x - from.x, dz = x.Centre.y - from.y, d = dx * dx + dz * dz;
                     if (d < best || (d == best && (x.Centre.y < nearest.Centre.y || (x.Centre.y == nearest.Centre.y && x.Centre.x < nearest.Centre.x)))){
                         best = d;

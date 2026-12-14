@@ -192,6 +192,17 @@ namespace Engine.Scripts.WorldGen.Settings{
                     else if (!(t.ListRadiusScale >= 1f) || t.ListRadiusAdd < 0 || t.ListRadiusScale * t.ShapeRadiusMax + t.ListRadiusAdd > t.RadiusMax)
                         yield return $"{at}.ListRadiusScale must be ≥ 1 with ListRadiusAdd ≥ 0, and scale · ShapeRadiusMax + add at most RadiusMax " +
                                      $"({t.RadiusMax}), got {t.ListRadiusScale} · {t.ShapeRadiusMax} + {t.ListRadiusAdd}";
+                    if (t.Shape == FeatureShape.Volcano){
+                        // The volcano draws its own radii by variant (VolcanoShapes); its list radius must cover the
+                        // largest one and the cinder cones round it (ring 1.6 R, radius 80).
+                        int r = VolcanoShapes.CalderaRadiusMax;
+                        if (t.ListRadiusScale < VolcanoShapes.CinderRingMax || t.ListRadiusAdd < VolcanoShapes.CinderRadiusMax ||
+                            t.ListRadiusScale * r + t.ListRadiusAdd > t.RadiusMax)
+                            yield return $"{at}: a volcano row needs ListRadiusScale ≥ {VolcanoShapes.CinderRingMax}, ListRadiusAdd ≥ {VolcanoShapes.CinderRadiusMax} " +
+                                         $"and scale · {r} + add at most RadiusMax ({t.RadiusMax})";
+                        if (t.Fluid != LocalFluidKind.None) yield return $"{at}.Fluid must be None: a volcano holds its own lake";
+                    }
+
                     foreach (string e in WeightErrors($"{at}.VariantWeights", t.VariantWeights)) yield return e;
                     foreach (string e in WeightErrors($"{at}.ActivityWeights", t.ActivityWeights)) yield return e;
                 }
@@ -206,7 +217,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (raw > FeatureList.ChunkRawCells)
                     yield return $"{at}: a chunk searches {raw} cells of {t.CellSize} (radius {t.RadiusMax} + {FeatureList.Padding} + spacing {t.Spacing}), "
                                  + $"more than {FeatureList.ChunkRawCells}; use larger cells";
-                chunkList += FeatureList.ChunkCells(def.ListMargin, def.CellSize);
+                chunkList += FeatureList.ChunkListed(def.ListMargin, def.CellSize, t.Spacing) *
+                             (t.Shape == FeatureShape.Volcano ? 1 + VolcanoShapes.CinderMax : 1);
             }
 
             if (conditions > FeatureList.MaxConditions) yield return $"Features: at most {FeatureList.MaxConditions} conditions in all, got {conditions}";

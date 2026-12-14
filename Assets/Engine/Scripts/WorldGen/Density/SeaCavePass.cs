@@ -58,6 +58,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 int3 hi = math.min(seg.Hi, new int3(chunk.x + N + reach - 1, wTop, chunk.y + N + reach - 1));
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.z; z <= hi.z; z++){
+                    // AD-202: no sea cave inside a feature shape (a volcano's R).
+                    if (b.FeatureNodes != 0 && Engine.Scripts.WorldGen.Geology.FeatureField.InsideShape(b.Features, b.FeatureCount, b.FeatureTypes, x, z)) continue;
                     byte* cell = grid + ((x - chunk.x + gridMargin) * gridSide + z - chunk.y + gridMargin) * gridRows;
                     for (int y = lo.y; y <= hi.y; y++){
                         if (!seg.Contains(new int3(x, y, z))) continue;
@@ -80,6 +82,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 for (int z = lo.z; z <= hi.z; z++){
                     int c = (x - chunk.x) * N + z - chunk.y;
                     if (b.Heightmap[c] >= waterLevel - 1) continue;
+                    if (b.FeatureNodes != 0 && Engine.Scripts.WorldGen.Geology.FeatureField.InsideShape(b.Features, b.FeatureCount, b.FeatureTypes, x, z)) continue;
                     byte* column = b.Solid + c * H;
                     bool any = false;
                     for (int y = lo.y; y <= hi.y; y++){

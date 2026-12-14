@@ -520,7 +520,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 StrataBodyDef bd = s.Bodies[i];
                 for (int f = 0; f < b.FeatureCount && pairCount < MaxBodyPairs; f++){
                     Feature ft = b.Features[f];
-                    if (ft.Type != bd.FeatureType) continue;
+                    if (ft.Type != bd.FeatureType || ft.IsMember) continue;
                     float reach = bd.Reach(ft.Radius);
                     int2 nearest = math.clamp(ft.Centre, origin, origin + (n - 1));
                     if (math.lengthsq((float2)(nearest - ft.Centre)) < reach * reach) pairs[pairCount++] = new int2(i, f);
