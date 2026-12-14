@@ -28,6 +28,8 @@ namespace Engine.Tests.Performance{
         private const int MeasurementCount = 15;
         private const int ChunksPerSample = 4;
 
+        internal const string ShaderPath = "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute";
+
         private VoxelRegistry _registry;
 
         [SetUp]
@@ -44,8 +46,7 @@ namespace Engine.Tests.Performance{
         [Test]
         [Performance]
         public void PointBuild_Shipped_MsPerChunk(){
-            ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
-                "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
+            ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(ShaderPath);
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
 
             ushort[] all = AllDrawn(_registry);
@@ -118,7 +119,7 @@ namespace Engine.Tests.Performance{
             }
         }
 
-        private static VoxelRegistry LoadShipped(){
+        internal static VoxelRegistry LoadShipped(){
             VoxelDataPackage[] packages = Resources.LoadAll<VoxelDataPackage>("VoxelDataPackages");
             Assert.IsNotEmpty(packages, "no VoxelDataPackage in Resources/VoxelDataPackages");
             Texture2D texError = Resources.Load<Texture2D>("Artwork/TexError");
@@ -175,7 +176,7 @@ namespace Engine.Tests.Performance{
             return values;
         }
 
-        private static void Upload(ChunkIntervalStore store, ref IntervalRange range, ushort[] values){
+        internal static void Upload(ChunkIntervalStore store, ref IntervalRange range, ushort[] values){
             UnsafeIntervalList<ushort> list = new(64, Allocator.Temp);
             int start = 0;
             for (int v = 1; v <= values.Length; v++){

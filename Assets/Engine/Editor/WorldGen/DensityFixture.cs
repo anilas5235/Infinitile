@@ -120,10 +120,16 @@ namespace Engine.Editor.WorldGen{
         private static readonly int2[] CoastalCliff ={ new int2(-24, 48), new int2(-16, -104), new int2(-112, 0), new int2(-112, 24), new int2(-96, -80), new int2(-40, 120), new int2(48, 120), new int2(24, -128) };
 
         /// <summary>
-        ///     The flora rows' extra class (AD-99): chunks with trees in Forest, Jungle and Taiga, from the flora report on the
-        ///     shipped graph with Seed. Outside the six-class mean.
+        ///     The flora rows' extra class (AD-99): chunks with trees in Forest, Jungle and Taiga on the shipped world with
+        ///     Seed, checked for their crowns in the game (AD-207). Outside the six-class mean.
         /// </summary>
-        public static readonly int2[] Forest ={ new int2(-6, 15), new int2(9, -12), new int2(-24, 3) };
+        public static readonly int2[] Forest ={ new int2(9, -12), new int2(24, -17), new int2(-35, 26) };
+
+        /// <summary>
+        ///     The cloud-forest class of the flora rows (AD-207): chunks inside the cloud forest with its trees, on the shipped
+        ///     world with Seed, checked for their crowns in the game. Outside the six-class mean.
+        /// </summary>
+        public static readonly int2[] CloudForest ={ new int2(27, -14), new int2(35, -23), new int2(94, 115) };
 
         /// <summary>The chunks of <paramref name="c" />, in chunk coordinates.</summary>
         public static IReadOnlyList<int2> Chunks(DensityChunkClass c){
