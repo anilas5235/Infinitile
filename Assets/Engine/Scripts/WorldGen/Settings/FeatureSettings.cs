@@ -106,6 +106,9 @@ namespace Engine.Scripts.WorldGen.Settings{
 
     /// <summary>The checks on the feature rows (§10.11): the builder refuses rows with an error, the asset warns about them.</summary>
     internal static class FeatureRules{
+        /// <summary>How far a row's list reach may pass RadiusMax by float rounding alone (1.6f · 800 + 80 is 1360.00002); the list radius is clamped to RadiusMax.</summary>
+        private const float ReachSlack = .01f;
+
         /// <summary>
         ///     The output-name prefix of feature outputs (AD-68): graph outputs that read the feature list (the volcanoes'
         ///     <c>feature_volcano</c>). A condition must not read one, or the list would depend on itself.
@@ -189,7 +192,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (t.Shape != FeatureShape.None){
                     if (t.ShapeRadiusMin < 1 || t.ShapeRadiusMax < t.ShapeRadiusMin || t.ShapeRadiusMax > t.RadiusMax)
                         yield return $"{at}.ShapeRadiusMin must be 1 ≤ min ≤ max ≤ RadiusMax ({t.RadiusMax}), got {t.ShapeRadiusMin}…{t.ShapeRadiusMax}";
-                    else if (!(t.ListRadiusScale >= 1f) || t.ListRadiusAdd < 0 || t.ListRadiusScale * t.ShapeRadiusMax + t.ListRadiusAdd > t.RadiusMax)
+                    else if (!(t.ListRadiusScale >= 1f) || t.ListRadiusAdd < 0 || t.ListRadiusScale * t.ShapeRadiusMax + t.ListRadiusAdd > t.RadiusMax + ReachSlack)
                         yield return $"{at}.ListRadiusScale must be ≥ 1 with ListRadiusAdd ≥ 0, and scale · ShapeRadiusMax + add at most RadiusMax " +
                                      $"({t.RadiusMax}), got {t.ListRadiusScale} · {t.ShapeRadiusMax} + {t.ListRadiusAdd}";
                     if (t.Shape == FeatureShape.Volcano){
@@ -197,7 +200,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         // largest one and the cinder cones round it (ring 1.6 R, radius 80).
                         int r = VolcanoShapes.CalderaRadiusMax;
                         if (t.ListRadiusScale < VolcanoShapes.CinderRingMax || t.ListRadiusAdd < VolcanoShapes.CinderRadiusMax ||
-                            t.ListRadiusScale * r + t.ListRadiusAdd > t.RadiusMax)
+                            t.ListRadiusScale * r + t.ListRadiusAdd > t.RadiusMax + ReachSlack)
                             yield return $"{at}: a volcano row needs ListRadiusScale ≥ {VolcanoShapes.CinderRingMax}, ListRadiusAdd ≥ {VolcanoShapes.CinderRadiusMax} " +
                                          $"and scale · {r} + add at most RadiusMax ({t.RadiusMax})";
                         if (t.Fluid != LocalFluidKind.None) yield return $"{at}.Fluid must be None: a volcano holds its own lake";
