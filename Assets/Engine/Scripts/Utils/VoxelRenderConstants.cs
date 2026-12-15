@@ -220,5 +220,7 @@ namespace Engine.Scripts.Utils{
         public static readonly int FrustumPlanesNameID = Shader.PropertyToID("_FrustumPlanes");
         public static readonly int ShadowExtrusionNameID = Shader.PropertyToID("_ShadowExtrusion");
         public static readonly int CullingEnabledNameID = Shader.PropertyToID("_CullingEnabled");
+        public static readonly int CameraPositionNameID = Shader.PropertyToID("_CameraPosition");
+        public static readonly int MaxDistanceSqNameID = Shader.PropertyToID("_MaxDistanceSq");
     }
 }

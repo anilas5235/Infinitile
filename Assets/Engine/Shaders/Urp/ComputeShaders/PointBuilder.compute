@@ -158,6 +158,7 @@ RWStructuredBuffer<PointData> _SolidPointsOut;
 RWStructuredBuffer<PointData> _TransparentPointsOut;
 RWStructuredBuffer<PointData> _FoliagePointsOut;
 uint _PointCapacity;
+uint _HideCutoutPairFaces; // diagnostics: 1 hides the face between two cut-out blocks (leaves) like between solids
 
 // The prepared box holds id | light << 16; the lookups below return the whole cell, use
 // cell_id / cell_light to split it.
@@ -227,7 +228,8 @@ bool should_render_face(in VoxelDef currentVoxel, in VoxelDef neighborVoxel, uin
     }
     if (currentVoxel.MeshLayer != MESH_LAYER_TRANSPARENT || neighborVoxel.MeshLayer != MESH_LAYER_TRANSPARENT)
         return false;
-    if (currentVoxel.AlphaCutout != 0u && neighborVoxel.AlphaCutout != 0u) return (dir & 1u) == 0u;
+    if (currentVoxel.AlphaCutout != 0u && neighborVoxel.AlphaCutout != 0u)
+        return _HideCutoutPairFaces == 0u && (dir & 1u) == 0u;
     return currentVoxel.BaseId != neighborVoxel.BaseId;
 }
 

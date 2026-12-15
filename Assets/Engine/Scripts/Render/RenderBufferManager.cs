@@ -57,6 +57,15 @@ namespace Engine.Scripts.Render{
             return new RenderBufferManager(mat, new[]{ cutout, mat });
         }
 
+        /// <summary>Points held by this layer's partitions.</summary>
+        internal long AllocatedPoints{
+            get{
+                long points = 0;
+                foreach (AllocInfo allocation in _partitionAllocations.Values) points += allocation.PointCount;
+                return points;
+            }
+        }
+
         /// <summary>Name of the material, used to label this layer in the culling stats.</summary>
         public string LayerName => _layerName;
 
@@ -92,9 +101,12 @@ namespace Engine.Scripts.Render{
         /// <param name="culler">The culler that dispatches the kernels.</param>
         /// <param name="state">The camera's culling state for this frame.</param>
         /// <param name="parameters">Culling switches and the shadow extrusion for this frame.</param>
-        internal void Draw(Camera cam, GpuCuller culler, CameraCullState state, in CullingParameters parameters){
+        /// <param name="skipMaterials">Bit i set: the layer's material i is not drawn (diagnostics).</param>
+        /// <param name="maxDistance">Pages farther from the camera are not drawn; 0 = no limit.</param>
+        internal void Draw(Camera cam, GpuCuller culler, CameraCullState state, in CullingParameters parameters,
+            int skipMaterials = 0, float maxDistance = 0f){
             foreach (RenderBuffer renderBuffer in _renderBuffers)
-                renderBuffer.Draw(_passes, cam, culler, state, parameters);
+                renderBuffer.Draw(_passes, cam, culler, state, parameters, skipMaterials, maxDistance);
         }
 
         /// <summary>

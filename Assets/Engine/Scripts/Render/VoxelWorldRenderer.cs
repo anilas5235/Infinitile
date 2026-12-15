@@ -141,6 +141,24 @@ namespace Engine.Scripts.Render{
         /// <summary>Diagnostics: the most pages of the interval store in use at once.</summary>
         internal int IntervalStorePeakPages => _intervalStore?.Pages.PeakUsedPageCount ?? 0;
 
+        /// <summary>
+        ///     Diagnostics: per layer (solid 0, transparent 1, foliage 2) the materials not drawn, bit i for the
+        ///     layer's material i (the transparent layer draws the cut-out material first, then the transparent one).
+        ///     All zero in the game.
+        /// </summary>
+        internal readonly int[] DiagnosticSkipMaterials = new int[3];
+
+        /// <summary>
+        ///     Diagnostics: per layer the distance in blocks beyond which its pages are not drawn; 0 = no limit (the
+        ///     game).
+        /// </summary>
+        internal readonly float[] DiagnosticMaxDistance = new float[3];
+
+        /// <summary>Diagnostics: points held by a layer's partitions (solid 0, transparent 1, foliage 2).</summary>
+        internal long AllocatedPoints(int layer){
+            return _layers != null && layer >= 0 && layer < _layers.Length ? _layers[layer].AllocatedPoints : 0;
+        }
+
         /// <summary>Diagnostics: render buffers of the layers solid (0), transparent (1) and foliage (2).</summary>
         internal int RenderBufferCount(int layer){
             return _layers != null && layer >= 0 && layer < _layers.Length ? _layers[layer].Buffers.Count : 0;
@@ -461,9 +479,8 @@ namespace Engine.Scripts.Render{
             CameraCullState state = _culler.BeginCamera(cam, FreezeCulling, Time.frameCount);
             CullingParameters parameters = BuildCullingParameters();
 
-            _solidBufferManager.Draw(cam, _culler, state, parameters);
-            _transparentBufferManager.Draw(cam, _culler, state, parameters);
-            _foliageBufferManager.Draw(cam, _culler, state, parameters);
+            for (int l = 0; l < _layers.Length; l++)
+                _layers[l].Draw(cam, _culler, state, parameters, DiagnosticSkipMaterials[l], DiagnosticMaxDistance[l]);
             if (DrawClouds) _clouds?.Draw(cam);
 
             if (CollectCullingStats && cam.cameraType == CameraType.Game) UpdateStatsReadbacks(cam, state);

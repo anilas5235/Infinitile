@@ -38,6 +38,16 @@ namespace Engine.Scripts.Render{
 
         public bool IsEmpty => _pages == null || _pages.Count == 0;
 
+        /// <summary>The points held by all pages of this allocation.</summary>
+        internal int PointCount{
+            get{
+                int points = 0;
+                if (_pages == null) return 0;
+                foreach (AllocPage page in _pages) points += page.PointCount;
+                return points;
+            }
+        }
+
         /// <summary>
         ///     Adds a page to this allocation.
         /// </summary>
