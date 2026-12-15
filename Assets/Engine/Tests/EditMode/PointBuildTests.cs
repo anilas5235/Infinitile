@@ -114,17 +114,21 @@ namespace Engine.Tests.EditMode{
                 AsyncGPUReadback.WaitAllRequests();
                 Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
 
-                GraphicsBuffer[] outputs = { handler.SolidPointsOut, handler.TransparentPointsOut, handler.FoliagePointsOut };
+                for (int layer = 0; layer < RenderLayerCount; layer++)
+                    Assert.Less(counts[layer], MaxPointsPerPartition, $"layer {layer} overflowed");
+                // The recorded values count the cut-out points (leaves) with the transparent layer, their mesh layer
+                int[] meshCounts = { counts[0], counts[1] + counts[RenderLayerCutout], counts[2] };
                 ulong actual = 14695981039346656037UL;
                 for (int layer = 0; layer < 3; layer++){
-                    Assert.Less(counts[layer], MaxPointsPerPartition, $"layer {layer} overflowed");
-                    actual = Fnv(actual, counts[layer]);
-                    foreach (uint word in SortedPoints(outputs[layer], counts[layer])) actual = Fnv(actual, (int)word);
+                    actual = Fnv(actual, meshCounts[layer]);
+                    foreach (uint word in MeshLayerPoints(handler, counts, layer).SelectMany(p => p.Words()))
+                        actual = Fnv(actual, (int)word);
                 }
 
                 // One string, so a failure shows every recorded value at once
                 Assert.AreEqual($"{solid} {transparent} {foliage} {hash}",
-                    $"{counts[0]} {counts[1]} {counts[2]} {actual}", "solid, transparent, foliage points and hash");
+                    $"{meshCounts[0]} {meshCounts[1]} {meshCounts[2]} {actual}",
+                    "solid, transparent, foliage points and hash");
             }
             finally{
                 handler.Dispose();
@@ -714,10 +718,7 @@ namespace Engine.Tests.EditMode{
                 AsyncGPUReadback.WaitAllRequests();
                 Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
 
-                GraphicsBuffer[] outputs = { handler.SolidPointsOut, handler.TransparentPointsOut, handler.FoliagePointsOut };
-                RawPoint[] points = new RawPoint[counts[layer]];
-                if (counts[layer] > 0) outputs[layer].GetData(points, 0, 0, counts[layer]);
-                return points;
+                return MeshLayerPoints(handler, counts, layer);
             }
             finally{
                 handler.Dispose();
@@ -842,11 +843,31 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>The first <paramref name="count" /> points of a layer, sorted word by word.</summary>
-        private static IEnumerable<uint> SortedPoints(GraphicsBuffer buffer, int count){
+        /// <summary>
+        ///     The sorted points of mesh layer <paramref name="layer" /> (0 solid, 1 transparent, 2 foliage) of the last
+        ///     build: the transparent layer's are its blended output and its cut-out output (leaves) together.
+        /// </summary>
+        private static RawPoint[] MeshLayerPoints(PointBuilderHandler handler, int[] counts, int layer){
+            List<RawPoint> points = new(Read(OutputOf(handler, layer), counts[layer]));
+            if (layer == (int)MeshLayer.Transparent)
+                points.AddRange(Read(handler.CutoutPointsOut, counts[RenderLayerCutout]));
+            RawPoint[] sorted = points.ToArray();
+            Array.Sort(sorted);
+            return sorted;
+        }
+
+        private static GraphicsBuffer OutputOf(PointBuilderHandler handler, int layer){
+            return layer switch{
+                0 => handler.SolidPointsOut,
+                1 => handler.TransparentPointsOut,
+                _ => handler.FoliagePointsOut
+            };
+        }
+
+        private static RawPoint[] Read(GraphicsBuffer buffer, int count){
             RawPoint[] points = new RawPoint[count];
             if (count > 0) buffer.GetData(points, 0, 0, count);
-            Array.Sort(points);
-            return points.SelectMany(p => p.Words());
+            return points;
         }
 
         private static ulong Fnv(ulong hash, int value){

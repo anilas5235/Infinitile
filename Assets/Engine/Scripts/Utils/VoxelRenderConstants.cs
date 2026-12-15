@@ -57,6 +57,16 @@ namespace Engine.Scripts.Utils{
         internal const int MeshLayerTransparent = (int)MeshLayer.Transparent;
 
         /// <summary>
+        ///     The render layers of a partition's points: the three mesh layers (solid 0, transparent 1, foliage 2) and
+        ///     the transparent layer's cut-out points (leaves) in a layer of their own, 3, so the blended passes of the
+        ///     transparent material never walk them.
+        /// </summary>
+        internal const int RenderLayerCount = 4;
+
+        /// <summary>The render layer of the cut-out points (see <see cref="RenderLayerCount" />).</summary>
+        internal const int RenderLayerCutout = 3;
+
+        /// <summary>
         ///     Volume fog slots fit in 6 bits of a point; the two bits above them flag alpha cut-out and the top
         ///     layer of a liquid (VoxelCommon.hlsl). The registry hands out slots 1 to this value.
         /// </summary>
@@ -129,6 +139,7 @@ namespace Engine.Scripts.Utils{
         public static readonly int SolidPointsOutNameID = Shader.PropertyToID("_SolidPointsOut");
         public static readonly int TransparentPointsOutNameID = Shader.PropertyToID("_TransparentPointsOut");
         public static readonly int FoliagePointsOutNameID = Shader.PropertyToID("_FoliagePointsOut");
+        public static readonly int CutoutPointsOutNameID = Shader.PropertyToID("_CutoutPointsOut");
         public static readonly int PartitionIndexNameID = Shader.PropertyToID("_PartitionIndex");
         public static readonly int PointCapacityNameID = Shader.PropertyToID("_PointCapacity");
 
@@ -205,6 +216,9 @@ namespace Engine.Scripts.Utils{
         public static readonly int FoliagePointsInNameID = Shader.PropertyToID("_FoliagePointsIn");
         public static readonly int FoliagePointsCopyOutNameID = Shader.PropertyToID("_FoliagePointsCopyOut");
         public static readonly int FoliagePagesNameID = Shader.PropertyToID("_FoliagePages");
+        public static readonly int CutoutPointsInNameID = Shader.PropertyToID("_CutoutPointsIn");
+        public static readonly int CutoutPointsCopyOutNameID = Shader.PropertyToID("_CutoutPointsCopyOut");
+        public static readonly int CutoutPagesNameID = Shader.PropertyToID("_CutoutPages");
 
         public static readonly int PageCountsNameID = Shader.PropertyToID("_PageCounts");
         public static readonly int CountsPerPageNameID = Shader.PropertyToID("_CountsPerPage");

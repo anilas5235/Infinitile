@@ -38,8 +38,7 @@ namespace Engine.Scripts.Diagnostics{
         private const float WarmSeconds = 1.5f;
         private const float SettleSeconds = 5f;
 
-        private const int Solid = 0, Transparent = 1, Foliage = 2;
-        private const int CutoutMaterial = 1, BlendedMaterial = 2; // bits of the transparent layer's materials
+        private const int Solid = 0, Transparent = 1, Foliage = 2, Cutout = 3, Layers = 4;
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -54,8 +53,8 @@ namespace Engine.Scripts.Diagnostics{
         /// <summary>One variant: what is switched off, and whether a screenshot is taken.</summary>
         private sealed class Variant{
             internal string Name;
-            internal readonly int[] Skip = new int[3];
-            internal readonly float[] MaxDistance = new float[3];
+            internal readonly int[] Skip = new int[Layers];
+            internal readonly float[] MaxDistance = new float[Layers];
             internal bool NoClouds;
             internal float RenderScale = 1f;
             internal bool Shot;
@@ -151,38 +150,37 @@ namespace Engine.Scripts.Diagnostics{
             return new List<Variant>{
                 V("base", shot: true),
                 V("solid off", v => v.Skip[Solid] = 1),
-                V("leaves off (cut-out material of the transparent layer)", v => v.Skip[Transparent] = CutoutMaterial,
-                    true),
-                V("blended transparent material off (water, glass; its 4 passes)",
-                    v => v.Skip[Transparent] = BlendedMaterial),
-                V("transparent layer off", v => v.Skip[Transparent] = CutoutMaterial | BlendedMaterial),
+                V("leaves off (cut-out layer)", v => v.Skip[Cutout] = 1, true),
+                V("blended transparent off (water, glass; its 4 passes)", v => v.Skip[Transparent] = 1),
+                V("transparent + cut-out off", v => {
+                    v.Skip[Transparent] = 1;
+                    v.Skip[Cutout] = 1;
+                }),
                 V("foliage off", v => v.Skip[Foliage] = 1, true),
                 V("leaves + foliage off", v => {
-                    v.Skip[Transparent] = CutoutMaterial;
+                    v.Skip[Cutout] = 1;
                     v.Skip[Foliage] = 1;
                 }),
                 V("clouds off", v => v.NoClouds = true),
                 V("all voxel layers + clouds off", v => {
-                    v.Skip[Solid] = 1;
-                    v.Skip[Transparent] = CutoutMaterial | BlendedMaterial;
-                    v.Skip[Foliage] = 1;
+                    for (int l = 0; l < Layers; l++) v.Skip[l] = 1;
                     v.NoClouds = true;
                 }),
                 V("base (drift check)"),
                 V("render scale 0.5", v => v.RenderScale = 0.5f),
                 V("render scale 0.5, leaves + foliage off", v => {
                     v.RenderScale = 0.5f;
-                    v.Skip[Transparent] = CutoutMaterial;
+                    v.Skip[Cutout] = 1;
                     v.Skip[Foliage] = 1;
                 }),
                 V("foliage within 32 blocks", v => v.MaxDistance[Foliage] = 32f, true),
                 V("foliage within 64 blocks", v => v.MaxDistance[Foliage] = 64f),
                 V("foliage within 96 blocks", v => v.MaxDistance[Foliage] = 96f),
-                V("transparent layer within 64 blocks", v => v.MaxDistance[Transparent] = 64f, true),
-                V("transparent layer within 96 blocks", v => v.MaxDistance[Transparent] = 96f),
-                V("transparent layer within 128 blocks", v => v.MaxDistance[Transparent] = 128f),
-                V("transparent + foliage within 64 blocks", v => {
-                    v.MaxDistance[Transparent] = 64f;
+                V("leaves within 64 blocks", v => v.MaxDistance[Cutout] = 64f, true),
+                V("leaves within 96 blocks", v => v.MaxDistance[Cutout] = 96f),
+                V("leaves within 128 blocks", v => v.MaxDistance[Cutout] = 128f),
+                V("leaves + foliage within 64 blocks", v => {
+                    v.MaxDistance[Cutout] = 64f;
                     v.MaxDistance[Foliage] = 64f;
                 }),
                 V("base (drift check, end)")
@@ -192,7 +190,7 @@ namespace Engine.Scripts.Diagnostics{
         private static List<Variant> HiddenPairVariants(){
             return new List<Variant>{
                 V("hidden pair faces: base", shot: true),
-                V("hidden pair faces: leaves off", v => v.Skip[Transparent] = CutoutMaterial),
+                V("hidden pair faces: leaves off", v => v.Skip[Cutout] = 1),
                 V("hidden pair faces: render scale 0.5", v => v.RenderScale = 0.5f),
                 V("hidden pair faces: base (drift check)")
             };
@@ -246,12 +244,15 @@ namespace Engine.Scripts.Diagnostics{
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
             _text.AppendLine();
             _text.AppendLine(string.Format(Inv, "World {0}: draw {1}, built in {2:0.0} s; focus at {3}; points per layer " +
-                                                "(all partitions): solid {4:N0}, transparent {5:N0}, foliage {6:N0}",
+                                                "(all partitions): solid {4:N0}, transparent {5:N0}, foliage {6:N0}, " +
+                                                "cut-out {7:N0}",
                 hidePairFaces ? "with the face between two cut-out blocks hidden" : "as shipped",
                 world.Settings.Chunk.DrawDistance, built, world.FocusTransform.position,
-                renderer.AllocatedPoints(Solid), renderer.AllocatedPoints(Transparent), renderer.AllocatedPoints(Foliage)));
+                renderer.AllocatedPoints(Solid), renderer.AllocatedPoints(Transparent), renderer.AllocatedPoints(Foliage),
+                renderer.AllocatedPoints(Cutout)));
             _text.AppendLine("| variant | frame p50 | frame p95 | GPU p50 | GPU p95 | CPU main p50 | render thread p50 | " +
-                             "draw calls | SetPass | visible points solid / transp. / foliage (pages × 256) | unfocused |");
+                             "draw calls | SetPass | visible points solid / transp. / foliage / cut-out (pages × 256) | " +
+                             "unfocused frames |");
             _text.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
         }
 
@@ -264,7 +265,7 @@ namespace Engine.Scripts.Diagnostics{
             using ProfilerRecorder setPass = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
 
             foreach (Variant variant in variants){
-                for (int l = 0; l < 3; l++){
+                for (int l = 0; l < Layers; l++){
                     renderer.DiagnosticSkipMaterials[l] = variant.Skip[l];
                     renderer.DiagnosticMaxDistance[l] = variant.MaxDistance[l];
                 }
@@ -300,13 +301,13 @@ namespace Engine.Scripts.Diagnostics{
                 }
 
                 string visible = "n/a";
-                if (renderer.GetCullingStats(stats) && stats.Count == 3)
-                    visible = string.Format(Inv, "{0:N0} / {1:N0} / {2:N0}", stats[0].VisiblePages * 256L,
-                        stats[1].VisiblePages * 256L, stats[2].VisiblePages * 256L);
+                if (renderer.GetCullingStats(stats) && stats.Count == Layers)
+                    visible = string.Format(Inv, "{0:N0} / {1:N0} / {2:N0} / {3:N0}", stats[0].VisiblePages * 256L,
+                        stats[1].VisiblePages * 256L, stats[2].VisiblePages * 256L, stats[3].VisiblePages * 256L);
                 string counters = s.CounterFrames > 0
                     ? string.Format(Inv, "{0:0} | {1:0}", s.DrawCalls / s.CounterFrames, s.SetPass / s.CounterFrames)
                     : "n/a | n/a";
-                _text.AppendLine(string.Format(Inv, "| {0} | {1} | {2} | {3} | {4} | {5} | {6} | {7} | {8} | {9} of {10} |",
+                _text.AppendLine(string.Format(Inv, "| {0} | {1} | {2} | {3} | {4} | {5} | {6} | {7} | {8} | {9} | {10} of {11} |",
                     variant.Name, Ms(s.Frame, 0.5f), Ms(s.Frame, 0.95f), Ms(s.Gpu, 0.5f), Ms(s.Gpu, 0.95f),
                     Ms(s.Main, 0.5f), Ms(s.RenderThread, 0.5f), counters.Split('|')[0].Trim(),
                     counters.Split('|')[1].Trim(), visible, s.Unfocused, s.Frame.Count));
@@ -323,7 +324,7 @@ namespace Engine.Scripts.Diagnostics{
                 File.WriteAllText(_outPath, _text.ToString()); // keep what is measured if the player dies
             }
 
-            for (int l = 0; l < 3; l++){
+            for (int l = 0; l < Layers; l++){
                 renderer.DiagnosticSkipMaterials[l] = 0;
                 renderer.DiagnosticMaxDistance[l] = 0f;
             }

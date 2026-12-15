@@ -72,6 +72,7 @@ namespace Engine.Scripts.Render{
 
         private CopyPointsHandler _copyPointsHandler;
         private RenderBufferManager _foliageBufferManager;
+        private RenderBufferManager _cutoutBufferManager;
 
         private GpuCuller _culler;
         private Camera _statsCamera; // the game camera whose page counts GetCullingStats reports
@@ -142,24 +143,23 @@ namespace Engine.Scripts.Render{
         internal int IntervalStorePeakPages => _intervalStore?.Pages.PeakUsedPageCount ?? 0;
 
         /// <summary>
-        ///     Diagnostics: per layer (solid 0, transparent 1, foliage 2) the materials not drawn, bit i for the
-        ///     layer's material i (the transparent layer draws the cut-out material first, then the transparent one).
-        ///     All zero in the game.
+        ///     Diagnostics: per render layer (solid 0, transparent 1, foliage 2, cut-out 3) the materials not drawn,
+        ///     bit i for the layer's material i. All zero in the game.
         /// </summary>
-        internal readonly int[] DiagnosticSkipMaterials = new int[3];
+        internal readonly int[] DiagnosticSkipMaterials = new int[VoxelRenderConstants.RenderLayerCount];
 
         /// <summary>
         ///     Diagnostics: per layer the distance in blocks beyond which its pages are not drawn; 0 = no limit (the
         ///     game).
         /// </summary>
-        internal readonly float[] DiagnosticMaxDistance = new float[3];
+        internal readonly float[] DiagnosticMaxDistance = new float[VoxelRenderConstants.RenderLayerCount];
 
-        /// <summary>Diagnostics: points held by a layer's partitions (solid 0, transparent 1, foliage 2).</summary>
+        /// <summary>Diagnostics: points held by a render layer's partitions (solid 0, transparent 1, foliage 2, cut-out 3).</summary>
         internal long AllocatedPoints(int layer){
             return _layers != null && layer >= 0 && layer < _layers.Length ? _layers[layer].AllocatedPoints : 0;
         }
 
-        /// <summary>Diagnostics: render buffers of the layers solid (0), transparent (1) and foliage (2).</summary>
+        /// <summary>Diagnostics: render buffers of the layers solid (0), transparent (1), foliage (2) and cut-out (3).</summary>
         internal int RenderBufferCount(int layer){
             return _layers != null && layer >= 0 && layer < _layers.Length ? _layers[layer].Buffers.Count : 0;
         }
@@ -181,9 +181,10 @@ namespace Engine.Scripts.Render{
                 if (importer && importer.VoxelRegistry != null) otherBytes += importer.VoxelRegistry.GpuBytes;
                 return new GpuMemory(
                     _intervalStore.GpuBytes, IntervalStorePages, IntervalStoreUsedPages, IntervalStorePeakPages,
-                    IntervalStoreGrowCount, RenderBufferCount(0), RenderBufferCount(1), RenderBufferCount(2),
+                    IntervalStoreGrowCount, RenderBufferCount(0), RenderBufferCount(1) + RenderBufferCount(3),
+                    RenderBufferCount(2),
                     (_solidBufferManager?.GpuBytes ?? 0L) + (_transparentBufferManager?.GpuBytes ?? 0L) +
-                    (_foliageBufferManager?.GpuBytes ?? 0L),
+                    (_foliageBufferManager?.GpuBytes ?? 0L) + (_cutoutBufferManager?.GpuBytes ?? 0L),
                     _maxInFlight, buildSlotBytes, otherBytes);
             }
         }
@@ -247,11 +248,13 @@ namespace Engine.Scripts.Render{
             // Two solid buffers from the start: the varied surfaces of WorldGen v2 fill one at the baseline draw
             // distance 6, and a buffer made mid-flight allocates; the shipped draw distance makes more anyway.
             _solidBufferManager = new RenderBufferManager(rSettings.solidMaterial, SolidInitialBuffers);
-            // the transparent layer's buffer holds the cut-out blocks (leaves) too, drawn with the opaque blocks
-            _transparentBufferManager =
-                RenderBufferManager.WithCutoutPass(rSettings.transparentMaterial, rSettings.cutoutMaterial);
+            // The transparent layer's cut-out blocks (leaves) have a buffer of their own, drawn with the opaque
+            // blocks; the blended passes of the transparent material then walk only glass and liquids.
+            _transparentBufferManager = new RenderBufferManager(rSettings.transparentMaterial);
             _foliageBufferManager = new RenderBufferManager(rSettings.foliageMaterial);
-            _layers = new[]{ _solidBufferManager, _transparentBufferManager, _foliageBufferManager };
+            _cutoutBufferManager = new RenderBufferManager(rSettings.cutoutMaterial);
+            WarnIfNoCutoutMaterial(rSettings.transparentMaterial, rSettings.cutoutMaterial);
+            _layers = new[]{ _solidBufferManager, _transparentBufferManager, _foliageBufferManager, _cutoutBufferManager };
 
             _culler = new GpuCuller(rSettings.pageCulling);
             GpuCulling = rSettings.gpuCulling;
@@ -270,7 +273,8 @@ namespace Engine.Scripts.Render{
                 rSettings.copyPoints,
                 _solidBufferManager,
                 _transparentBufferManager,
-                _foliageBufferManager
+                _foliageBufferManager,
+                _cutoutBufferManager
             );
 
             _biomeTint = new BiomeTintMap(_settings.Chunk.ActiveDrawDistance, world.BiomeTintPalette);
@@ -343,6 +347,7 @@ namespace Engine.Scripts.Render{
             _solidBufferManager.RebuildBuffers();
             _transparentBufferManager.RebuildBuffers();
             _foliageBufferManager.RebuildBuffers();
+            _cutoutBufferManager.RebuildBuffers();
             _buffersRebuildPending = false;
         }
 
@@ -415,6 +420,7 @@ namespace Engine.Scripts.Render{
             SafeDispose(_solidBufferManager);
             SafeDispose(_transparentBufferManager);
             SafeDispose(_foliageBufferManager);
+            SafeDispose(_cutoutBufferManager);
 
             SafeDispose(_intervalStore);
             SafeDispose(_biomeTint);
@@ -428,6 +434,14 @@ namespace Engine.Scripts.Render{
 
             _voxelLists.Clear();
             _lightLists.Clear();
+        }
+
+        /// <summary>Without a cut-out material the leaves and other cut-out blocks are not drawn.</summary>
+        internal static void WarnIfNoCutoutMaterial(Material transparent, Material cutout){
+            if (transparent != null && cutout == null)
+                VoxelEngineLogger.Warn<VoxelWorldRenderer>(
+                    $"No cut-out material next to '{transparent.name}' (RendererSettings.cutoutMaterial): leaves and " +
+                    "other cut-out blocks are not drawn.");
         }
 
         private static void SafeDispose(IDisposable resource){
@@ -790,6 +804,7 @@ namespace Engine.Scripts.Render{
             changed |= _solidBufferManager.ReleasePartition(partition);
             changed |= _transparentBufferManager.ReleasePartition(partition);
             changed |= _foliageBufferManager.ReleasePartition(partition);
+            changed |= _cutoutBufferManager.ReleasePartition(partition);
 
             if (!changed) return;
 

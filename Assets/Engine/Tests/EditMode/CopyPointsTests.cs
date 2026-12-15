@@ -34,28 +34,35 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(28, Marshal.SizeOf<TestPoint>());
 
             // (target page, point count) per source page. Solid spans more than one thread group and has an
-            // empty page and a count above the page size (clamped); foliage has no pages at all.
+            // empty page and a count above the page size (clamped); foliage has no pages at all; the cut-out layer
+            // (leaves) has a page of its own.
             uint2[][] layers ={
                 new uint2[]{
                     new(9, 256), new(2, 256), new(14, 0), new(0, 256), new(7, 1),
                     new(11, 255), new(4, 300), new(15, 256), new(1, 256), new(12, 77)
                 },
                 new uint2[]{ new(5, 256), new(3, 17) },
-                new uint2[0]
+                new uint2[0],
+                new uint2[]{ new(6, 200) }
             };
-            int[] pointsIn ={ SolidPointsInNameID, TransparentPointsInNameID, FoliagePointsInNameID };
-            int[] pointsOut ={ SolidPointsCopyOutNameID, TransparentPointsCopyOutNameID, FoliagePointsCopyOutNameID };
-            int[] pagesIds ={ SolidPagesNameID, TransparentPagesNameID, FoliagePagesNameID };
+            int[] pointsIn ={ SolidPointsInNameID, TransparentPointsInNameID, FoliagePointsInNameID, CutoutPointsInNameID };
+            int[] pointsOut ={
+                SolidPointsCopyOutNameID, TransparentPointsCopyOutNameID, FoliagePointsCopyOutNameID,
+                CutoutPointsCopyOutNameID
+            };
+            int[] pagesIds ={ SolidPagesNameID, TransparentPagesNameID, FoliagePagesNameID, CutoutPagesNameID };
 
             int kernel = shader.FindKernel("CopyPoints");
             int stride = Marshal.SizeOf<TestPoint>();
-            GraphicsBuffer[] inputs = new GraphicsBuffer[3], outputs = new GraphicsBuffer[3], pages = new GraphicsBuffer[3];
-            TestPoint[][] sources = new TestPoint[3][];
-            using GraphicsBuffer pageCounts = new(GraphicsBuffer.Target.Structured, 3, sizeof(uint));
+            const int layerCount = RenderLayerCount;
+            GraphicsBuffer[] inputs = new GraphicsBuffer[layerCount], outputs = new GraphicsBuffer[layerCount],
+                pages = new GraphicsBuffer[layerCount];
+            TestPoint[][] sources = new TestPoint[layerCount][];
+            using GraphicsBuffer pageCounts = new(GraphicsBuffer.Target.Structured, layerCount, sizeof(uint));
             try{
-                uint[] counts = new uint[3];
+                uint[] counts = new uint[layerCount];
                 int maxPageCount = 0;
-                for (int layer = 0; layer < 3; layer++){
+                for (int layer = 0; layer < layerCount; layer++){
                     uint2[] table = layers[layer];
                     counts[layer] = (uint)table.Length;
                     maxPageCount = math.max(maxPageCount, table.Length);
@@ -83,7 +90,7 @@ namespace Engine.Tests.EditMode{
                 shader.SetBuffer(kernel, PageCountsNameID, pageCounts);
                 CopyPointsHandler.Dispatch(shader, kernel, maxPageCount);
 
-                for (int layer = 0; layer < 3; layer++){
+                for (int layer = 0; layer < layerCount; layer++){
                     TestPoint[] expected = new TestPoint[TargetPages * PointsPerPage];
                     for (int i = 0; i < expected.Length; i++) expected[i] = TestPoint.Of(Untouched - 6);
                     for (int page = 0; page < layers[layer].Length; page++){
@@ -102,7 +109,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
             finally{
-                for (int layer = 0; layer < 3; layer++){
+                for (int layer = 0; layer < layerCount; layer++){
                     inputs[layer]?.Dispose();
                     outputs[layer]?.Dispose();
                     pages[layer]?.Dispose();

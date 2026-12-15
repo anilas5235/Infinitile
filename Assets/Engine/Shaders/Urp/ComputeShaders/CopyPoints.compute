@@ -17,6 +17,9 @@ StructuredBuffer<uint2> _TransparentPages;
 StructuredBuffer<PointData> _FoliagePointsIn;
 RWStructuredBuffer<PointData> _FoliagePointsCopyOut;
 StructuredBuffer<uint2> _FoliagePages;
+StructuredBuffer<PointData> _CutoutPointsIn;
+RWStructuredBuffer<PointData> _CutoutPointsCopyOut;
+StructuredBuffer<uint2> _CutoutPages;
 
 StructuredBuffer<uint> _PageCounts;
 
@@ -37,6 +40,8 @@ void CopyPoints(uint3 group : SV_GroupID, uint inPage : SV_GroupIndex)
         break;
     case 2: indexAndCount = _FoliagePages[page];
         break;
+    case 3: indexAndCount = _CutoutPages[page];
+        break;
     default:
         return;
     }
@@ -56,6 +61,9 @@ void CopyPoints(uint3 group : SV_GroupID, uint inPage : SV_GroupIndex)
         break;
     case 2: // Foliage
         _FoliagePointsCopyOut[dst] = _FoliagePointsIn[src];
+        break;
+    case 3: // Cut-out
+        _CutoutPointsCopyOut[dst] = _CutoutPointsIn[src];
         break;
     default: break;
     }

@@ -13,7 +13,7 @@ namespace Engine.Scripts.Render{
     public class RenderBufferManager : IDisposable{
         private readonly string _layerName; // Material.name allocates on every read
         private readonly Material _material;
-        private readonly Material[] _passes; // drawn in order from the same culled pages
+        private readonly Material[] _passes; // the one material, as the list RenderBuffer.Draw takes
         private readonly Dictionary<int3, AllocInfo> _partitionAllocations = new();
         private readonly List<RenderBuffer> _renderBuffers = new();
         private bool _isDisposed;
@@ -28,33 +28,6 @@ namespace Engine.Scripts.Render{
             _layerName = mat != null ? mat.name : "<no material>";
             _passes = new[]{ mat };
             for (int i = 0; i < initialBuffers; i++) AddNewBuffer();
-        }
-
-        private RenderBufferManager(Material mat, Material[] passes){
-            _material = mat;
-            _layerName = mat != null ? mat.name : "<no material>";
-            _passes = passes;
-            AddNewBuffer();
-        }
-
-        /// <summary>
-        ///     A manager for the transparent layer that draws its pages twice: with <paramref name="cutout" />
-        ///     (CutoutVoxel.shader, _VoxelPass 3) the cut-out points such as leaves, with the opaque blocks; with
-        ///     <paramref name="mat" /> (TransparentVoxel.shader) the blended ones, glass and liquids. Each material's
-        ///     passes skip the other points.
-        /// </summary>
-        /// <param name="mat">The transparent material.</param>
-        /// <param name="cutout">
-        ///     The cut-out material; without one, only <paramref name="mat" /> draws and the cut-out points (leaves)
-        ///     are not drawn at all, which logs a warning.
-        /// </param>
-        public static RenderBufferManager WithCutoutPass(Material mat, Material cutout){
-            if (mat != null && cutout == null)
-                VoxelEngineLogger.Warn<RenderBufferManager>(
-                    $"No cut-out material next to '{mat.name}' (RendererSettings.cutoutMaterial): leaves and other " +
-                    "cut-out blocks are not drawn.");
-            if (mat == null || cutout == null) return new RenderBufferManager(mat);
-            return new RenderBufferManager(mat, new[]{ cutout, mat });
         }
 
         /// <summary>Points held by this layer's partitions.</summary>
