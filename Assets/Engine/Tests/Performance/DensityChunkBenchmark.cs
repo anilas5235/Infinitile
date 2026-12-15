@@ -302,15 +302,19 @@ namespace Engine.Tests.Performance{
 
         /// <summary>
         ///     The game's job on volcano chunks, beside the six-class mean (DEC-541: a volcano chunk may cost up to 1 ms more
-        ///     than its neighbours). The caldera row builds its own config on seed 1, since the climate is built per seed.
+        ///     than its neighbours), split like <see cref="DensityChunkJob_Run_Game_MsPerChunk" />. The caldera row builds its
+        ///     own config on seed 1, since the climate is built per seed.
         /// </summary>
         [Test]
         [Performance]
-        public void DensityChunkJob_Run_Game_Volcano_MsPerChunk([Values("Volcano", "Caldera")] string row){
+        public void DensityChunkJob_Run_Game_Volcano_MsPerChunk([Values("Volcano", "Caldera")] string row, [Values] GameCaves part){
             bool caldera = row == "Caldera";
             int2[] chunks = (caldera ? CalderaBlocks : VolcanoBlocks).Select(b => new int2((int)math.floor(b.x / (float)ChunkWidth), (int)math.floor(b.y / (float)ChunkDepth))).ToArray();
+            using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
             if (!caldera){
-                MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config {row} ms/chunk", _game);
+                GeneratorConfig game = _game;
+                CavesPart(ref game, part, noOres);
+                MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config, caves {part} {row} ms/chunk", game);
                 return;
             }
 
@@ -322,11 +326,29 @@ namespace Engine.Tests.Performance{
             try{
                 config.WorldGen.Seed = CalderaSeed;
                 DensityFixture.UseShippedSurface(ref config.WorldGen, _shipped);
-                MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config {row} ms/chunk", config);
+                GeneratorConfig run = config; // the switched copy; config keeps the containers to dispose
+                CavesPart(ref run, part, noOres);
+                MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config, caves {part} {row} ms/chunk", run);
             }
             finally{
                 config.Voxels.Dispose();
                 config.WorldGen.Dispose();
+            }
+        }
+
+        /// <summary>Switches the caves of <paramref name="config" /> as <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> does.</summary>
+        private static void CavesPart(ref GeneratorConfig config, GameCaves part, NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres){
+            switch (part){
+                case GameCaves.None:
+                    config.WorldGen.Caves.Enabled = false;
+                    break;
+                case GameCaves.WithoutOres:
+                    config.WorldGen.Caves.Ores = noOres;
+                    config.WorldGen.Caves.LargeVeins = false;
+                    config.WorldGen.Caves.Geodes = false;
+                    config.WorldGen.Caves.ObsidianVoxel = 0;
+                    config.WorldGen.Caves.DeepSlateVoxel = 0;
+                    break;
             }
         }
 
