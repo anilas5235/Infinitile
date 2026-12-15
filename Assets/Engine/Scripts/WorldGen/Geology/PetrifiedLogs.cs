@@ -47,7 +47,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 uint salt = HashSalts.PetrifiedLog + 16u + (uint)k * 8u;
                 Roll(origin, k, seed, salt, d.LengthMin, d.LengthMax, out bool alongX, out int len, out int x0, out int z0);
                 int mx = alongX ? x0 + len / 2 : x0, mz = alongX ? z0 : z0 + len / 2;
-                int top = Top(voxels, cfg, ref b, mx, mz, d.Biomes);
+                int top = Top(voxels, cfg, ref b, mx, mz, d.Biomes, origin);
                 if (top < 0) continue;
                 int y = top - (d.DepthMin + (int)(Hash.Hash01(origin.x, k, origin.y, seed, salt + 4u) * (d.DepthMax - d.DepthMin + 1)));
                 if (y < 1) continue;
@@ -64,7 +64,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 Roll(origin, k, seed, salt, d.SurfaceLengthMin, d.SurfaceLengthMax, out bool alongX, out int len, out int x0, out int z0);
                 int level = -1;
                 for (int i = 0; i < len; i++){
-                    int t = Top(voxels, cfg, ref b, alongX ? x0 + i : x0, alongX ? z0 : z0 + i, d.Biomes);
+                    int t = Top(voxels, cfg, ref b, alongX ? x0 + i : x0, alongX ? z0 : z0 + i, d.Biomes, origin);
                     if (t < 0 || (level >= 0 && t != level) || t + 1 >= H){
                         level = -2;
                         break;
@@ -99,12 +99,14 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The column's dry open top in the log biomes: its highest non-air voxel when that is solid terrain (not water,
-        ///     lava or carved); −1 otherwise.
+        ///     lava or carved) outside every feature shape; −1 otherwise.
         /// </summary>
-        private static int Top(NativeArray<ushort> voxels, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z, in BiomeMask biomes){
+        private static int Top(NativeArray<ushort> voxels, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z, in BiomeMask biomes, int2 origin){
             int c = x * N + z;
             byte s = b.Surface[c];
             if (s == 255 || !biomes.Contains(s)) return -1;
+            // No log inside a feature shape (a volcano's R, §10.18).
+            if (b.FeatureNodes != 0 && FeatureField.InsideShape(b.Features, b.FeatureCount, b.FeatureTypes, origin.x + x, origin.y + z)) return -1;
             int column = c * H;
             int y = math.min(H - 2, math.max(b.Heightmap[c] + 2, LocalFluid.ColumnLevel(b, c, cfg.WaterLevel) + 1));
             while (y > 0 && voxels[column + y] == 0) y--;

@@ -291,22 +291,35 @@ namespace Engine.Editor.WorldGen{
             }
 
             int[] perType = new int[names.Length];
+            int members = 0;
             foreach (Feature f in features){
-                perType[f.Type]++;
+                if (f.IsMember) members++;
+                else perType[f.Type]++;
                 Color32 colour = GeologyReport.FeatureColors[f.Type % GeologyReport.FeatureColors.Length];
-                float cx = (f.Centre.x - origin.x) / (float)stride, cz = (f.Centre.y - origin.y) / (float)stride, r = f.Radius / (float)stride;
-                int reach = Mathf.CeilToInt(r) + 1;
-                for (int z = Mathf.FloorToInt(cz) - reach; z <= Mathf.CeilToInt(cz) + reach; z++)
-                for (int x = Mathf.FloorToInt(cx) - reach; x <= Mathf.CeilToInt(cx) + reach; x++){
-                    if (x < 0 || z < 0 || x >= size || z >= size) continue;
-                    float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
-                    if (d <= 1.5f) pixels[z * size + x] = new Color32(0, 0, 0, 255);
-                    else if (Mathf.Abs(d - r) <= 0.75f || d < r && (x + z) % 3 == 0) pixels[z * size + x] = colour;
-                }
+                float cx = (f.Centre.x - origin.x) / (float)stride, cz = (f.Centre.y - origin.y) / (float)stride;
+                // The list radius as a dotted disc; a shaped feature's radius R as a ring, a volcano's crater as a dark ring.
+                Ring(pixels, size, cx, cz, f.Radius / (float)stride, colour, !f.IsMember && f.ShapeRadius > 0 ? 9 : 3, f.IsMember ? 0f : 1.5f);
+                if (f.ShapeRadius > 0 && !f.IsMember) Ring(pixels, size, cx, cz, f.ShapeRadius / (float)stride, colour, 0, 0f);
+                if (f.Crater > 0f && !f.IsMember) Ring(pixels, size, cx, cz, math.max(1f, f.Crater / stride), new Color32(40, 40, 40, 255), 0, 0f);
             }
 
-            string counts = string.Join(" · ", Enumerable.Range(0, names.Length).Select(i => $"{names[i]} {perType[i]}"));
+            string counts = string.Join(" · ", Enumerable.Range(0, names.Length).Select(i => $"{names[i]} {perType[i]}")) + (members > 0 ? $" · members {members}" : "");
             _graphViews.Add(new GraphOutputView{ Output = graph.Output(GraphOutputs.ProvinceA), Texture = Texture(size, pixels), Title = "geology features · " + counts });
+        }
+
+        /// <summary>
+        ///     A ring of radius <paramref name="r" /> (pixels) round (cx, cz): its outline, every <paramref name="dots" />-th
+        ///     pixel inside (0: none) and a black centre of <paramref name="centre" /> pixels.
+        /// </summary>
+        private static void Ring(Color32[] pixels, int size, float cx, float cz, float r, Color32 colour, int dots, float centre){
+            int reach = Mathf.CeilToInt(r) + 1;
+            for (int z = Mathf.FloorToInt(cz) - reach; z <= Mathf.CeilToInt(cz) + reach; z++)
+            for (int x = Mathf.FloorToInt(cx) - reach; x <= Mathf.CeilToInt(cx) + reach; x++){
+                if (x < 0 || z < 0 || x >= size || z >= size) continue;
+                float d = Mathf.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                if (d <= centre) pixels[z * size + x] = new Color32(0, 0, 0, 255);
+                else if (Mathf.Abs(d - r) <= 0.75f || dots > 0 && d < r && (x + z) % dots == 0) pixels[z * size + x] = colour;
+            }
         }
 
         private static Texture2D Texture(int size, Color32[] pixels){

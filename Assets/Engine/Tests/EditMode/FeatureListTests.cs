@@ -301,14 +301,18 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(FeatureRules.Errors(new[]{ BigRow, ConditionRow }).ToArray());
         }
 
-        /// <summary>The shipped rows (DEC-346, DEC-358): salt_dome (Desert, old sea, low coast) and pluton (shield, high ground), valid and bound in the fixture.</summary>
+        /// <summary>
+        ///     The shipped rows (DEC-346, DEC-358, DEC-735): salt_dome (Desert, old sea, low coast), pluton (shield, high
+        ///     ground) and volcano (volcanic mountains, its own test in <c>VolcanoTests</c>), valid and bound in the fixture.
+        /// </summary>
         [Test]
-        public void ShippedRows_AreSaltDomeAndPluton(){
+        public void ShippedRows_AreSaltDomePlutonAndVolcano(){
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             Assert.IsEmpty(FeatureRules.Errors(shipped.Features).ToArray());
             FeatureConfig f = _config.WorldGen.Features;
-            Assert.AreEqual(2, f.Count);
+            Assert.AreEqual(3, f.Count);
             Assert.IsTrue(f.IsBound);
+            Assert.GreaterOrEqual(f.TypeIndex("volcano"), 0);
             int salt = f.TypeIndex("salt_dome"), pluton = f.TypeIndex("pluton");
             Assert.GreaterOrEqual(salt, 0);
             Assert.GreaterOrEqual(pluton, 0);

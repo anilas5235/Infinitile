@@ -67,7 +67,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float r2 = math.lerp(p.RadiusMin, p.RadiusMax, Hash.Hash01(origin.x, k, origin.y, seed, salt + 3u));
                 math.sincos(Hash.Hash01(origin.x, k, origin.y, seed, salt + 4u) * math.PI, out float sin, out float cos);
                 float2 phase = new float2(Hash.Hash01(origin.x, k, origin.y, seed, salt + 5u), Hash.Hash01(origin.x, k, origin.y, seed, salt + 6u)) * 2f * math.PI;
-                int centre = Top(voxels, cfg, ref b, top, cx, cz, p.Biomes);
+                int centre = Top(voxels, cfg, ref b, top, cx, cz, p.Biomes, origin);
                 if (centre < 3) continue;
                 byte biome = b.Surface[cx * N + cz];
                 bool dry = p.Dry.Contains(biome);
@@ -77,7 +77,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int x = cx - reach; x <= cx + reach && hMax - h <= MaxStep && h >= 0; x++)
                 for (int z = cz - reach; z <= cz + reach; z++){
                     if (Inside(x - cx, z - cz, a + Shore, r2 + Shore, sin, cos, phase) > 1f) continue;
-                    int t = Top(voxels, cfg, ref b, top, x, z, p.Biomes);
+                    int t = Top(voxels, cfg, ref b, top, x, z, p.Biomes, origin);
                     if (b.Surface[x * N + z] != biome) t = -1;
                     h = math.min(h, t);
                     hMax = math.max(hMax, t);
@@ -137,14 +137,16 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The column's dry open top: its highest non-air voxel when that is solid terrain (not water, lava or carved)
-        ///     with two solid voxels under it, in the pond biomes; −1 otherwise, also on a column a pond already took.
+        ///     with two solid voxels under it, in the pond biomes and outside every feature shape (a volcano's R, §10.18); −1
+        ///     otherwise, also on a column a pond already took.
         /// </summary>
-        private static int Top(NativeArray<ushort> voxels, in WorldGenConfig cfg, ref DensityChunkBuffers b, int* top, int x, int z, in BiomeMask biomes){
+        private static int Top(NativeArray<ushort> voxels, in WorldGenConfig cfg, ref DensityChunkBuffers b, int* top, int x, int z, in BiomeMask biomes, int2 origin){
             int c = x * N + z;
             if (top[c] != -2) return top[c];
             int found = -1;
             byte s = b.Surface[c];
-            if (s != 255 && biomes.Contains(s)){
+            if (s != 255 && biomes.Contains(s) &&
+                (b.FeatureNodes == 0 || !FeatureField.InsideShape(b.Features, b.FeatureCount, b.FeatureTypes, origin.x + x, origin.y + z))){
                 int column = c * H;
                 int y = math.min(H - 2, math.max(b.Heightmap[c] + 2, LocalFluid.ColumnLevel(b, c, cfg.WaterLevel) + 1));
                 while (y > 0 && voxels[column + y] == 0) y--;

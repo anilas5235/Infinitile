@@ -54,37 +54,55 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int i = 0; i < b.FeatureCount; i++){
                 Feature f = b.Features[i];
                 FeatureTypeDef t = types[f.Type];
-                if (t.Fluid == (byte)LocalFluidKind.None || f.ShapeRadius <= 0) continue;
+                FeatureShape shape = (FeatureShape)t.Shape;
+                byte kind;
+                short level;
+                float radius;
+                switch (shape){
+                    case FeatureShape.Disc:
+                        kind = t.Fluid;
+                        level = t.FluidLevel;
+                        radius = f.ShapeRadius;
+                        break;
+                    case FeatureShape.Volcano:
+                        // A volcano's own lake (crater, lava or caldera lake); its cinder cones hold none.
+                        if (f.IsMember) continue;
+                        kind = f.Fluid;
+                        level = f.Level;
+                        radius = VolcanoShapes.LakeRadius(f);
+                        break;
+                    default:
+                        continue;
+                }
+
+                if (kind == (byte)LocalFluidKind.None || f.ShapeRadius <= 0 || level < 1) continue;
                 if (b.LocalAny == 0){
                     for (int c = 0; c < Columns; c++) b.LocalLevel[c] = -1;
                     UnsafeUtility.MemClear(b.LocalKind, Columns);
                     b.LocalAny = 1;
                 }
 
-                switch ((FeatureShape)t.Shape){
-                    case FeatureShape.Disc:
-                        Disc(f, t, origin, ref b);
-                        break;
-                }
+                Disc(f.Centre, radius, kind, level, origin, ref b);
             }
         }
 
         /// <summary>
-        ///     A flat lake at the row's level over the disc of the shape radius: the columns closer than the radius, the
-        ///     same edge as <see cref="FeatureField.Fill" />.
+        ///     A flat lake at <paramref name="level" /> over the columns closer than <paramref name="radius" /> to
+        ///     <paramref name="centre" />: the same edge as <see cref="FeatureField.Fill" /> (d² &lt; r²).
         /// </summary>
-        private static void Disc(in Feature f, in FeatureTypeDef t, int2 origin, ref DensityChunkBuffers b){
-            long r2 = (long)f.ShapeRadius * f.ShapeRadius;
-            int2 lo = math.max(f.Centre - f.ShapeRadius - origin, -Ring), hi = math.min(f.Centre + f.ShapeRadius - origin, N + Ring - 1);
+        private static void Disc(int2 centre, float radius, byte kind, short level, int2 origin, ref DensityChunkBuffers b){
+            float r2 = radius * radius;
+            int reach = (int)math.ceil(radius);
+            int2 lo = math.max(centre - reach - origin, -Ring), hi = math.min(centre + reach - origin, N + Ring - 1);
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
-                long dx = origin.x + x - f.Centre.x, dz = origin.y + z - f.Centre.y;
+                float dx = origin.x + x - centre.x, dz = origin.y + z - centre.y;
                 if (dx * dx + dz * dz >= r2) continue;
                 int c = Index(x, z);
                 // The higher level wins where two lakes meet; at equal levels lava wins.
-                if (t.FluidLevel < b.LocalLevel[c] || t.FluidLevel == b.LocalLevel[c] && t.Fluid <= b.LocalKind[c]) continue;
-                b.LocalLevel[c] = t.FluidLevel;
-                b.LocalKind[c] = t.Fluid;
+                if (level < b.LocalLevel[c] || level == b.LocalLevel[c] && kind <= b.LocalKind[c]) continue;
+                b.LocalLevel[c] = level;
+                b.LocalKind[c] = kind;
             }
         }
 
