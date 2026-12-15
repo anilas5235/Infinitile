@@ -286,6 +286,50 @@ namespace Engine.Tests.Performance{
             MeasureJob<ShippedNoiseGraphCode>(_shipped, c, $"DensityChunkJob.Run game config without P6, aquifers {(aquifers ? "on" : "off")} {c} ms/chunk", config);
         }
 
+        /// <summary>
+        ///     Volcano blocks on the fixture seed, one chunk each: an active crater with its lava lake, an active upper flank,
+        ///     a dormant crater with its water lake, a dormant mid flank, a dormant skirt near R, an extinct crater, a cinder
+        ///     cone and a skirt past R. On a build without volcanoes the same columns are plain mountain ground.
+        /// </summary>
+        private static readonly int2[] VolcanoBlocks ={
+            new(-6316, -392), new(-11586, 5980), new(4060, -1872), new(4350, -1872), new(3500, -1872), new(-9464, -6496), new(3452, -1652), new(-5716, -392)
+        };
+
+        /// <summary>A caldera on seed 1, one chunk each: the lake's middle, the rim and the flank.</summary>
+        private static readonly int2[] CalderaBlocks ={ new(-10736, -9696), new(-10466, -9696), new(-10236, -9696) };
+
+        private const uint CalderaSeed = 1u;
+
+        /// <summary>
+        ///     The game's job on volcano chunks, beside the six-class mean (DEC-541: a volcano chunk may cost up to 1 ms more
+        ///     than its neighbours). The caldera row builds its own config on seed 1, since the climate is built per seed.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Volcano_MsPerChunk([Values("Volcano", "Caldera")] string row){
+            bool caldera = row == "Caldera";
+            int2[] chunks = (caldera ? CalderaBlocks : VolcanoBlocks).Select(b => new int2((int)math.floor(b.x / (float)ChunkWidth), (int)math.floor(b.y / (float)ChunkDepth))).ToArray();
+            if (!caldera){
+                MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config {row} ms/chunk", _game);
+                return;
+            }
+
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>("Assets/EngineSettings/WorldGenSettings.asset");
+            GeneratorConfig config = new(){
+                Voxels = new NativeHashMap<FixedString32Bytes, Voxel.VoxelDef>(1, Allocator.Persistent),
+                WorldGen = settings.ToConfigWithVoxelIds((int)CalderaSeed, _gameIds.Id, Allocator.Persistent)
+            };
+            try{
+                config.WorldGen.Seed = CalderaSeed;
+                DensityFixture.UseShippedSurface(ref config.WorldGen, _shipped);
+                MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config {row} ms/chunk", config);
+            }
+            finally{
+                config.Voxels.Dispose();
+                config.WorldGen.Dispose();
+            }
+        }
+
         /// <summary>The flora rows: the six classes and the forest class (AD-99, outside the mean).</summary>
         private static IEnumerable<string> FloraRows => Classes.Select(c => c.ToString()).Append("Forest");
 
