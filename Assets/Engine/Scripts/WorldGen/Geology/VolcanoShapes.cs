@@ -1,0 +1,363 @@
+using System.Runtime.CompilerServices;
+using Engine.Scripts.WorldGen.Graph;
+using Unity.Mathematics;
+
+namespace Engine.Scripts.WorldGen.Geology{
+    /// <summary>
+    ///     The land volcano's shape (§10.18): its record fields from the hash and the base height, the channels it draws
+    ///     at a column, its cinder cones and its lake. Every height is in the pre-knee coordinate S. Arithmetic, square
+    ///     roots and divisions only (W2-ID-02), so every chunk and every tool computes the same bits.
+    ///     <para>
+    ///         The cone: the crest T = BaseY + rise (≤ 320, DEC-545) on a ring <see cref="Band" /> wide round the crater,
+    ///         a concave flank down to the foot F at the shape radius R, then a skirt that keeps falling to the list
+    ///         radius, where the cone is far under the ground. F lies under the unfeatured ground on a ring at R
+    ///         (<see cref="FootSamples" /> reads), so the flank meets the mountains round it inside R and never stands on a
+    ///         pedestal. The crater bowl rises from its floor to the crest; one notch along the feature's direction lowers
+    ///         the crest and fades down the flank. The crest never lies under T − notch, so a lake at that height − 2 is held
+    ///         by the rim the graph builds (AD-189).
+    ///     </para>
+    /// </summary>
+    public static class VolcanoShapes{
+        /// <summary>The variants (<see cref="Feature.Variant" />, the row's variant weights in this order).</summary>
+        public const byte Strato = 0, Caldera = 1;
+
+        /// <summary>The activities (<see cref="Feature.Activity" />, the row's activity weights in this order); the channel holds activity + 1.</summary>
+        public const byte Extinct = 0, Dormant = 1, Active = 2;
+
+        /// <summary>The crest's highest value in S: base + rise ≤ 320 (DEC-545); the graph's soft cap toward 330 then rounds it by about a block.</summary>
+        public const float Cap = 320f;
+
+        /// <summary>The graph's soft cap (DEC-314, DEC-543): smooth_min(cone, 330) with k = 20.</summary>
+        public const float SoftCap = 330f, SoftCapK = 20f;
+
+        /// <summary>The smallest rise above the base (DEC-545).</summary>
+        public const float MinRise = 80f;
+
+        /// <summary>The shape radius R in blocks per variant (DEC-531): stratovolcano 300…600, caldera 400…800.</summary>
+        public const int StratoRadiusMin = 300, StratoRadiusMax = 600, CalderaRadiusMin = 400, CalderaRadiusMax = 800;
+
+        /// <summary>The rise drawn from the hash before the cap clamps it: stratovolcano 120…220 (DEC-545), caldera 80…140 (a lower rim).</summary>
+        public const float StratoRiseMin = 120f, StratoRiseMax = 220f, CalderaRiseMin = 80f, CalderaRiseMax = 140f;
+
+        /// <summary>The stratovolcano's crater width 20…60, × rise / 120 under a rise of 120, never under 16 (AD-196).</summary>
+        public const float CraterWidthMin = 20f, CraterWidthMax = 60f, CraterWidthFloor = 16f;
+
+        /// <summary>The caldera's radius as a share of R, and its depth under the crest in blocks.</summary>
+        public const float CalderaShareMin = .35f, CalderaShareMax = .45f, CalderaDepthMin = 30f, CalderaDepthMax = 60f;
+
+        /// <summary>The crest band round the crater: flat at the crest, so the lattice never undercuts the rim next to the lake.</summary>
+        public const float Band = 8f;
+
+        /// <summary>The flank's concavity a: p(u) = (1 + a) u / (1 + a u), steep under the crest, gentle at the foot.</summary>
+        public const float Profile = 1.2f;
+
+        /// <summary>
+        ///     How far the skirt falls under the foot between R and the list radius beyond the flank's own slope, and the
+        ///     least depth under the foot it reaches at the list radius, where the cone stops: that deep it lies more than
+        ///     the smooth max's reach under any ground, so the stop leaves no step.
+        /// </summary>
+        public const float SkirtDrop = 150f, SkirtFloor = 300f;
+
+        /// <summary>The foot lies this far under the lowest unfeatured ground of the ring at R (and under BaseY).</summary>
+        public const float FootMargin = 10f;
+
+        /// <summary>The reads of the unfeatured ground on the ring at R.</summary>
+        public const int FootSamples = 16;
+
+        /// <summary>The lake's level under the crest's lowest point: water 2 (AD-189), lava 3 (§10.18).</summary>
+        public const int WaterMargin = 2, LavaMargin = 3;
+
+        /// <summary>The cinder cones round a volcano (members, AD-133): 3…8 in a ring of 1…1.6 R, radius 40…80, 25…60 high.</summary>
+        public const int CinderMin = 3, CinderMax = 8, CinderRadiusMin = 40, CinderRadiusMax = 80;
+
+        public const float CinderHeightMin = 25f, CinderHeightMax = 60f, CinderRingMin = 1f, CinderRingMax = 1.6f;
+
+        /// <summary>A cinder cone's weight at its vent: under the fades of the graph (0.3), so it keeps its ground's detail.</summary>
+        public const float CinderWeight = .25f;
+
+        /// <summary>The share of the volcano's weight 1 that reaches past the crest band, so the 3D noise is 0 over every lattice corner of the lake.</summary>
+        public const float WeightPad = 4f;
+
+        /// <summary>
+        ///     The gullies (DEC-561): 12…20 radial grooves down the flank, spread evenly round the volcano from its direction
+        ///     (each nudged a little, one near the notch), 3…8 deep, from 8 blocks past the crest band, full 40 past it, gone at R;
+        ///     their half width grows from 3 by 0.04 per block down the slope.
+        /// </summary>
+        public const int GullyMin = 12, GullyMax = 20;
+
+        public const float GullyDepthMin = 3f, GullyDepthMax = 8f, GullyStart = 8f, GullyFull = 40f, GullyWidth = 3f, GullyWidthGrowth = .04f;
+
+        /// <summary>The roll indices of the volcano's own fields (the list's rolls end at 39).</summary>
+        private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollDepth = 51, RollYoung = 52, RollYoungHeight = 53, RollCinders = 54,
+            RollGullies = 55, RollGullyPhase = 47, RollGullyWobble = 46, RollCinder0 = 56;
+
+        /// <summary>cos and sin of 2π / n for n = 3…8: constants, no trigonometry at run time.</summary>
+        private static float2 Step(int n){
+            switch (n){
+                case 3: return new float2(-.5f, .8660254f);
+                case 4: return new float2(0f, 1f);
+                case 5: return new float2(.309017f, .95105654f);
+                case 6: return new float2(.5f, .8660254f);
+                case 7: return new float2(.6234898f, .7818315f);
+                default: return new float2(.70710677f, .70710677f);
+            }
+        }
+
+        /// <summary>cos and sin of 2π / n for n = 12…20 (the gullies' spacing).</summary>
+        private static float2 GullyStep(int n){
+            switch (n){
+                case 12: return new float2(.8660254f, .5f);
+                case 13: return new float2(.885456f, .4647232f);
+                case 14: return new float2(.9009689f, .4338837f);
+                case 15: return new float2(.9135455f, .4067366f);
+                case 16: return new float2(.9238795f, .3826834f);
+                case 17: return new float2(.9324722f, .3612417f);
+                case 18: return new float2(.9396926f, .3420201f);
+                case 19: return new float2(.9458172f, .3246995f);
+                default: return new float2(.9510565f, .309017f);
+            }
+        }
+
+        /// <summary>
+        ///     How deep the gullies cut the flank at (<paramref name="dx" />, <paramref name="dz" />) from the centre,
+        ///     distance <paramref name="r" /> past the crest band's start <paramref name="rin" />, at flank share
+        ///     <paramref name="u" />: the deepest groove there (cross and dot products, no angle). 0 on the crest band, so the
+        ///     rim and the lake keep their heights.
+        /// </summary>
+        public static float Gullies(in Feature f, float dx, float dz, float r, float rin, float u){
+            if (r <= rin + GullyStart || u >= 1f) return 0f;
+            float ramp = Smooth(rin + GullyStart, rin + GullyFull, r) * (1f - u);
+            int n = GullyMin + (int)(FeatureList.Roll(f.Hash, RollGullies) % (uint)(GullyMax - GullyMin + 1));
+            float2 step = GullyStep(n);
+            float phase = U(f.Hash, RollGullyPhase), wobble = U(f.Hash, RollGullyWobble);
+            float width = GullyWidth + GullyWidthGrowth * (r - rin);
+            float2 g = f.Dir;
+            float deepest = 0f;
+            for (int k = 0; k < n; k++){
+                // Each groove leaves its even spot by up to ±0.12 rad (tan), so the flank does not read as spokes.
+                float j = .24f * Frac(wobble + .754878f * k) - .12f, inv = 1f / math.sqrt(1f + j * j);
+                float2 gk = new float2(g.x - g.y * j, g.y + g.x * j) * inv;
+                float along = gk.x * dx + gk.y * dz;
+                if (along > 0f){
+                    float side = math.abs(gk.x * dz - gk.y * dx);
+                    if (side < width){
+                        float q = side / width, t = 1f - q * q;
+                        // The golden-ratio sequence gives each groove its own depth without a roll per groove.
+                        float depth = GullyDepthMin + (GullyDepthMax - GullyDepthMin) * Frac(phase + .618034f * k);
+                        deepest = math.max(deepest, depth * t * t);
+                    }
+                }
+
+                g = new float2(g.x * step.x - g.y * step.y, g.x * step.y + g.y * step.x);
+            }
+
+            return deepest * ramp;
+        }
+
+        private static float Frac(float x) => x - math.floor(x);
+
+        /// <summary>The unit direction k · π / 8 (k = 0…15) of the foot ring.</summary>
+        public static float2 RingDirection(int k){
+            const float c1 = .9238795f, s1 = .38268343f, c2 = .70710677f;
+            float2 q;
+            switch (k & 3){
+                case 0: q = new float2(1f, 0f); break;
+                case 1: q = new float2(c1, s1); break;
+                case 2: q = new float2(c2, c2); break;
+                default: q = new float2(s1, c1); break;
+            }
+
+            // Quarter turns: (x, z) → (−z, x).
+            for (int i = 0; i < (k >> 2); i++) q = new float2(-q.y, q.x);
+            return q;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float U(uint hash, int roll){
+            return (FeatureList.Roll(hash, roll) & 0xFFFFFF) / 16777216f;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Smooth(float from, float to, float x){
+            float t = math.saturate((x - from) / (to - from));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>smooth_min(a, b) with width k, as the graph builds it: min(a, b) − max(k − |a − b|, 0)² / (4 k).</summary>
+        public static float SmoothMin(float a, float b, float k){
+            float m = math.max(k - math.abs(a - b), 0f);
+            return math.min(a, b) - m * m * (.25f / k);
+        }
+
+        /// <summary>
+        ///     A volcano's shape radius R by variant, and its list radius from the row's rule (⌈scale · R + add⌉, at most
+        ///     the row's largest radius).
+        /// </summary>
+        public static void Radii(ref Feature f, in FeatureTypeDef t){
+            bool caldera = f.Variant == Caldera;
+            int lo = caldera ? CalderaRadiusMin : StratoRadiusMin, hi = caldera ? CalderaRadiusMax : StratoRadiusMax;
+            f.ShapeRadius = lo + (int)(FeatureList.Roll(f.Hash, RollRadius) % (uint)(hi - lo + 1));
+            f.Radius = math.min(t.RadiusMax, (int)math.ceil(t.ListRadiusScale * f.ShapeRadius + t.ListRadiusAdd));
+        }
+
+        /// <summary>
+        ///     A volcano's heights from its base height (<see cref="Feature.BaseY" />) and the lowest unfeatured ground
+        ///     <paramref name="ringMin" /> on the ring at R (NaN when unknown): crest, foot, crater, depth, notch, the
+        ///     caldera's young cone and the lake.
+        /// </summary>
+        public static void Heights(ref Feature f, float ringMin){
+            bool caldera = f.Variant == Caldera;
+            float baseY = f.BaseY;
+            float riseHash = caldera ? math.lerp(CalderaRiseMin, CalderaRiseMax, U(f.Hash, RollRise)) : math.lerp(StratoRiseMin, StratoRiseMax, U(f.Hash, RollRise));
+            float rise = math.min(riseHash, Cap - baseY);
+            f.Top = baseY + rise;
+            float lowest = math.isnan(ringMin) ? baseY : math.min(baseY, ringMin);
+            f.Foot = lowest - FootMargin;
+            if (caldera){
+                f.Crater = f.ShapeRadius * math.lerp(CalderaShareMin, CalderaShareMax, U(f.Hash, RollCrater));
+                f.Depth = math.lerp(CalderaDepthMin, CalderaDepthMax, U(f.Hash, RollDepth));
+                f.Notch = .2f * f.Depth;
+                // About 1 in 3 calderas hold a young cone that stands 4…10 over the lake.
+                f.Young = U(f.Hash, RollYoung) < 1f / 3f ? f.Depth - f.Notch - WaterMargin + math.lerp(4f, 10f, U(f.Hash, RollYoungHeight)) : 0f;
+            }
+            else{
+                float width = math.lerp(CraterWidthMin, CraterWidthMax, U(f.Hash, RollCrater)) * math.min(1f, rise / 120f);
+                width = math.max(CraterWidthFloor, width);
+                f.Crater = width / 2f;
+                f.Depth = .4f * width + 4f;
+                if (f.Activity == Extinct) f.Depth *= .5f;
+                f.Notch = .35f * f.Depth;
+                f.Young = 0f;
+            }
+
+            // The lake (AD-189): its level from the crest's lowest point after the soft cap, never from a noise.
+            float crest = SmoothMin(f.Top - f.Notch, SoftCap, SoftCapK);
+            if (caldera || f.Activity == Dormant){
+                f.Fluid = (byte)LocalFluidKind.Water;
+                f.Level = (short)((int)math.floor(crest) - WaterMargin);
+            }
+            else if (f.Activity == Active){
+                f.Fluid = (byte)LocalFluidKind.Lava;
+                f.Level = (short)((int)math.floor(crest) - LavaMargin);
+            }
+            else{
+                f.Fluid = (byte)LocalFluidKind.None;
+                f.Level = -1;
+            }
+        }
+
+        /// <summary>The radius of a volcano's lake: the crater and half the crest band (the columns that take its level).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float LakeRadius(in Feature f){
+            return f.Crater + Band / 2f;
+        }
+
+        /// <summary>The number of cinder cones of volcano <paramref name="f" />.</summary>
+        public static int CinderCount(in Feature f){
+            return CinderMin + (int)(FeatureList.Roll(f.Hash, RollCinders) % (uint)(CinderMax - CinderMin + 1));
+        }
+
+        /// <summary>
+        ///     Cinder cone <paramref name="i" /> of volcano <paramref name="parent" /> (list index <paramref name="parentIndex" />):
+        ///     a member (AD-133) in the ring 1…1.6 R, its directions spread evenly round the volcano's from its direction
+        ///     and turned a little by the hash.
+        /// </summary>
+        public static Feature Cinder(in Feature parent, int parentIndex, int i, int count){
+            uint h = FeatureList.Roll(parent.Hash, RollCinder0 + i);
+            float2 step = Step(count);
+            // The direction of cone i: the parent's turned i times by 2π / count, then by a hashed small turn.
+            float2 d = parent.Dir;
+            for (int k = 0; k < i; k++) d = new float2(d.x * step.x - d.y * step.y, d.x * step.y + d.y * step.x);
+            float j = .7f * U(h, 0) - .35f;
+            float2 turn = new float2(1f, j) / math.sqrt(1f + j * j);
+            d = new float2(d.x * turn.x - d.y * turn.y, d.x * turn.y + d.y * turn.x);
+            float ring = parent.ShapeRadius * math.lerp(CinderRingMin, CinderRingMax, U(h, 1));
+            int radius = CinderRadiusMin + (int)(FeatureList.Roll(h, 2) % (uint)(CinderRadiusMax - CinderRadiusMin + 1));
+            float height = math.clamp(radius * math.lerp(.5f, .75f, U(h, 3)), CinderHeightMin, CinderHeightMax);
+            return new Feature{
+                Type = parent.Type, Centre = parent.Centre + (int2)math.round(d * ring), Radius = radius, Hash = h, ShapeRadius = radius, BaseY = parent.BaseY,
+                Variant = parent.Variant, Activity = parent.Activity, Member = (byte)(i + 1), Parent = (short)parentIndex, Dir = d, Top = height, Level = -1
+            };
+        }
+
+        /// <summary>
+        ///     The volcano's weight at distance <paramref name="r" />: 1 over the crater, the crest band and a lattice step
+        ///     past it, smooth to 0 at R.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float Weight(in Feature f, float r){
+            float full = f.Crater + Band + WeightPad;
+            if (r <= full) return 1f;
+            if (r >= f.ShapeRadius) return 0f;
+            float u = (r - full) / (f.ShapeRadius - full);
+            return 1f - u * u * (3f - 2f * u);
+        }
+
+        /// <summary>
+        ///     A volcano's channels at a column (<paramref name="dx" />, <paramref name="dz" />) from its centre, distance
+        ///     <paramref name="r" /> inside its list radius, into <paramref name="channels" />; returns its weight there.
+        /// </summary>
+        public static unsafe float Volcano(in Feature f, float dx, float dz, float r, float* channels){
+            float radius = f.ShapeRadius;
+            float rc = f.Crater, rin = rc + Band;
+            float top = f.Top, foot = f.Foot;
+            bool caldera = f.Variant == Caldera;
+            // The notch along the direction (a dot product, no angle): 1 on the line, 0 past about 25° (a caldera's narrower).
+            float along = r > 1e-3f ? (f.Dir.x * dx + f.Dir.y * dz) / r : 0f;
+            float notch = f.Notch * Smooth(caldera ? .95f : .9f, 1f, along);
+            float rim = top - notch;
+            float cone;
+            if (r < rc){
+                float s = r / rc, s2 = s * s;
+                float shape = caldera ? s2 * s2 * s2 : s2;
+                float floor = top - f.Depth;
+                cone = floor + (rim - floor) * shape;
+            }
+            else if (r <= rin) cone = rim;
+            else if (r <= radius){
+                float u = (r - rin) / (radius - rin);
+                float p = (1f + Profile) * u / (1f + Profile * u);
+                cone = top - (top - foot) * p - notch * (1f - u) - Gullies(f, dx, dz, r, rin, u);
+            }
+            else{
+                float v = r - radius, span = math.max(1f, f.Radius - radius);
+                float slope = (top - foot) / ((1f + Profile) * (radius - rin));
+                float drop = math.max(SkirtDrop, SkirtFloor - slope * span);
+                cone = foot - slope * v - drop / (span * span) * v * v;
+            }
+
+            channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
+            float crater = r <= rin ? 1f : r >= rin + Band ? 0f : 1f - (r - rin) / Band;
+            channels[GraphInputs.Crater] = math.max(channels[GraphInputs.Crater], crater);
+            if (f.Young > 0f){
+                float ry = .2f * rc;
+                if (r < ry) channels[GraphInputs.Add] += f.Young * (1f - r / ry);
+            }
+
+            float w = Weight(f, r);
+            channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], w);
+            channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, r / radius));
+            return w;
+        }
+
+        /// <summary>
+        ///     A cinder cone's channels at distance <paramref name="r" /> inside its radius: an added cone with a flat-topped
+        ///     crater and a soft foot (it stands on whatever ground lies there), and a small weight.
+        /// </summary>
+        public static unsafe void CinderCone(in Feature f, float r, float* channels){
+            const float tc = .25f, a = .3f;
+            float t = r / f.ShapeRadius;
+            float x = math.min(1f, (1f - t) / (1f - tc));
+            float g = (x < a ? x * x / (2f * a) : x - a / 2f) / (1f - a / 2f);
+            float h = f.Top * g;
+            if (t < tc){
+                float q = t / tc;
+                h -= .3f * f.Top * (1f - q * q);
+            }
+
+            // Overlapping cones take the higher one (h ≥ 0.7 · top inside the crater), so they never stack into a plateau.
+            channels[GraphInputs.Add] = math.max(channels[GraphInputs.Add], h);
+            channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], CinderWeight * (1f - t));
+        }
+    }
+}

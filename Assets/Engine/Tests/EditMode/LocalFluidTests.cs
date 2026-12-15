@@ -315,19 +315,34 @@ namespace Engine.Tests.EditMode{
             return b;
         }
 
-        /// <summary>A shaped row without a fluid changes no voxel of the shipped graph (no terrain output reads the channels yet).</summary>
+        /// <summary>
+        ///     A shaped row without a fluid changes no voxel away from its disc: its weight smooths the terrain only where
+        ///     it is above 0 (inside the disc), plus the reach of a lattice cell and a canopy.
+        /// </summary>
         [Test]
-        public void ShapeWithoutFluid_ChangesNoVoxel(){
+        public void ShapeWithoutFluid_ChangesNoVoxelAwayFromItsDisc(){
             WorldGenConfig none = _worldGen;
             WorldGenConfig with = With(LakeRow(LocalFluidKind.None));
             try{
                 Feature lake = Lake(with, int2.zero, out int2[] chunks);
                 Assert.Greater(lake.ShapeRadius, 0);
+                long away2 = (long)(lake.ShapeRadius + 12) * (lake.ShapeRadius + 12);
+                int compared = 0;
                 foreach (int2 origin in chunks){
                     using DensityProbeResult a = DensityProbe.Run(_graph, none, origin);
                     using DensityProbeResult b = DensityProbe.Run(_graph, with, origin);
-                    Assert.IsTrue(a.Voxels.SequenceEqual(b.Voxels), $"chunk {origin}");
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        if (D2(origin + new int2(x, z), lake.Centre) < away2) continue;
+                        int c = x * N + z;
+                        for (int y = 0; y < H; y++)
+                            if (a.Voxels[c * H + y] != b.Voxels[c * H + y])
+                                Assert.Fail($"chunk {origin} ({x}, {y}, {z}): changed away from the disc");
+                        compared++;
+                    }
                 }
+
+                Assert.Greater(compared, 0, "columns away from the disc were compared");
             }
             finally{
                 with.Features.Dispose();
@@ -335,13 +350,13 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     W2-ID-02 for the feature field and the local fluid: arithmetic, square roots and divisions only, so every
+        ///     W2-ID-02 for the feature field, the volcano shapes and the local fluid: arithmetic, square roots and divisions only, so every
         ///     machine computes the same bits (no trigonometry, exponentials, logarithms, powers or UnityEngine.Mathf).
         /// </summary>
         [Test]
         public void FeatureFieldAndLocalFluid_UseOnlyExactMath(){
             System.Text.RegularExpressions.Regex banned = new(@"math\.(sin|cos|tan|asin|acos|atan2?|sinh|cosh|tanh|exp2?|exp10|log2?|log10|pow|sincos)\s*\(|Mathf\.");
-            foreach (string file in new[]{ "FeatureField.cs", "LocalFluid.cs" }){
+            foreach (string file in new[]{ "FeatureField.cs", "LocalFluid.cs", "VolcanoShapes.cs" }){
                 string path = System.IO.Path.Combine(UnityEngine.Application.dataPath, "Engine/Scripts/WorldGen/Geology", file);
                 string[] lines = System.IO.File.ReadAllLines(path);
                 for (int i = 0; i < lines.Length; i++) Assert.IsFalse(banned.IsMatch(lines[i]), $"{file}:{i + 1}: {lines[i].Trim()}");

@@ -12,7 +12,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     A flat disc of the shape radius R: weight 1 − r / R and distance r / R inside it. With a fluid it holds a
         ///     flat lake at the row's fluid level over the disc. For tests and mods; the shipped rows draw none.
         /// </summary>
-        Disc = 1
+        Disc = 1,
+
+        /// <summary>
+        ///     A land volcano (§10.18, <see cref="VolcanoShapes" />): a stratovolcano or caldera with its crater, notch, lake and
+        ///     cinder cones (members).
+        /// </summary>
+        Volcano = 2
     }
 
     /// <summary>
@@ -36,23 +42,79 @@ namespace Engine.Scripts.WorldGen.Geology{
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Fill(Feature* list, int count, FeatureTypeDef* types, float x, float z, float* channels){
             for (int k = 0; k < GraphInputs.Count; k++) channels[k] = GraphInputs.Neutral(k);
+            // AD-191: the activity of the volcano with the highest weight here, constant over its list radius.
+            float best = -1f;
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
                 FeatureShape shape = (FeatureShape)types[f.Type].Shape;
                 if (shape == FeatureShape.None || f.ShapeRadius <= 0) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y;
                 float d2 = dx * dx + dz * dz;
-                float radius = f.ShapeRadius;
-                if (d2 >= radius * radius) continue;
-                float t = math.sqrt(d2) / radius;
                 switch (shape){
-                    case FeatureShape.Disc:
+                    case FeatureShape.Disc:{
+                        float radius = f.ShapeRadius;
+                        if (d2 >= radius * radius) continue;
+                        float t = math.sqrt(d2) / radius;
                         // The strongest feature wins.
                         channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], 1f - t);
                         channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], t);
                         break;
+                    }
+                    case FeatureShape.Volcano:{
+                        if (f.IsMember){
+                            float radius = f.ShapeRadius;
+                            if (d2 >= radius * radius) continue;
+                            VolcanoShapes.CinderCone(f, math.sqrt(d2), channels);
+                            break;
+                        }
+
+                        float reach = f.Radius;
+                        if (d2 >= reach * reach) continue;
+                        float w = VolcanoShapes.Volcano(f, dx, dz, math.sqrt(d2), channels);
+                        if (w > best){
+                            best = w;
+                            channels[GraphInputs.Activity] = f.Activity + 1;
+                        }
+
+                        break;
+                    }
                 }
             }
+
+            channels[GraphInputs.Add] = math.clamp(channels[GraphInputs.Add], -64f, 64f);
+        }
+
+        /// <summary>
+        ///     Whether column (x, z) lies inside the shape radius of a feature that draws a shape (where its weight is above
+        ///     0): no pond, log, canyon or sea cave there.
+        /// </summary>
+        public static bool InsideShape(Feature* list, int count, FeatureTypeDef* types, float x, float z){
+            for (int i = 0; i < count; i++){
+                Feature f = list[i];
+                if (types[f.Type].Shape == (byte)FeatureShape.None || f.ShapeRadius <= 0) continue;
+                float dx = x - f.Centre.x, dz = z - f.Centre.y, radius = f.ShapeRadius;
+                if (dx * dx + dz * dz < radius * radius) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     The chunk's columns inside a feature shape (<see cref="InsideShape" />) into <paramref name="mask" /> (x · 32 + z,
+        ///     1 inside); false, with the mask untouched, when the chunk lists no shape.
+        /// </summary>
+        public static bool ShapeColumns(ref Density.DensityChunkBuffers b, int2 origin, byte* mask){
+            if (b.FeatureNodes == 0) return false;
+            const int n = Density.DensityLayout.ChunkSize;
+            bool any = false;
+            for (int x = 0; x < n; x++)
+            for (int z = 0; z < n; z++){
+                bool inside = InsideShape(b.Features, b.FeatureCount, b.FeatureTypes, origin.x + x, origin.y + z);
+                mask[x * n + z] = inside ? (byte)1 : (byte)0;
+                any |= inside;
+            }
+
+            return any;
         }
 
         /// <summary>

@@ -539,6 +539,17 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region.</summary>
         public const string FaultTarget = "fault";
 
+        /// <summary>The volcanoes' variant and member targets (§10.18): calderas and the cinder cones round a volcano.</summary>
+        public const string CalderaTarget = "caldera", CinderConeTarget = "cinder_cone";
+
+        /// <summary>The first feature row that draws volcanoes, −1 when none.</summary>
+        private static int VolcanoType(in FeatureConfig features){
+            for (int i = 0; i < features.Count; i++)
+                if (features.Types[i].Shape == (byte)FeatureShape.Volcano)
+                    return i;
+            return -1;
+        }
+
         /// <summary>
         ///     What <see cref="TryLocate" /> finds: the biome names of the layout, the provinces and <see cref="FaultTarget" />
         ///     when the graph has the geology outputs (§10.11), the feature types (their centres), <see cref="RiverTarget" />, <see cref="FrozenRiverTarget" /> (when
@@ -569,6 +580,10 @@ namespace Engine.Scripts.World{
 
                 FeatureConfig features = _chunkScheduler.WorldGen.Features;
                 for (int i = 0; i < features.Count; i++) targets.Add(features.Types[i].Name.ToString());
+                if (VolcanoType(features) >= 0){
+                    targets.Add(CalderaTarget);
+                    targets.Add(CinderConeTarget);
+                }
 
                 targets.Add(PeakTarget);
                 return targets;
@@ -606,6 +621,17 @@ namespace Engine.Scripts.World{
             int2 start = new(Mathf.FloorToInt(from.x), Mathf.FloorToInt(from.z));
             List<LocatedColumn> places = new(count);
             int feature = cfg.Features.TypeIndex(target);
+            int variant = -1;
+            bool members = false;
+            if (feature < 0 && string.Equals(target, CalderaTarget, StringComparison.OrdinalIgnoreCase)){
+                feature = VolcanoType(cfg.Features);
+                variant = VolcanoShapes.Caldera;
+            }
+            else if (feature < 0 && string.Equals(target, CinderConeTarget, StringComparison.OrdinalIgnoreCase)){
+                feature = VolcanoType(cfg.Features);
+                members = true;
+            }
+
             if (string.Equals(target, PeakTarget, StringComparison.OrdinalIgnoreCase)){
                 if (count == 1){
                     if (BiomeLocator.FindPeak(graph, cfg.Layout, cfg.Seed, start, out int2 peak, out int peakTop, cfg.WaterLevel))
@@ -659,19 +685,23 @@ namespace Engine.Scripts.World{
             else if (feature >= 0){
                 List<Feature> found = new(count);
                 if (count == 1){
-                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest)) found.Add(nearest);
+                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest, variant, members)) found.Add(nearest);
                 }
                 else{
-                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found);
+                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found, variant, members);
                 }
 
                 if (found.Count == 0){
-                    error = $"No {cfg.Features.Types[feature].Name} within {BiomeLocator.MaxBiomeRadius} blocks.";
+                    string what = variant >= 0 || members ? target.ToLowerInvariant() : cfg.Features.Types[feature].Name.ToString();
+                    error = $"No {what} within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
 
                 foreach (Feature f in found){
                     BiomeLocator.Top(graph, cfg.Layout, cfg.Seed, f.Centre, out int top, out bool wet, cfg.WaterLevel);
+                    // A volcano's centre is its crater: arrive over the crest, not inside the unfeatured ground's cone.
+                    if (cfg.Features.Types[f.Type].Shape == (byte)FeatureShape.Volcano)
+                        top = Math.Max(top, (int)Math.Ceiling(f.IsMember ? top + f.Top : f.Top) + 1);
                     places.Add(new LocatedColumn(f.Centre, top, wet));
                 }
             }

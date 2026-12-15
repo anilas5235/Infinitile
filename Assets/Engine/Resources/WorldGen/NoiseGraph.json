@@ -599,6 +599,37 @@
       "channel": "cone",
       "op": "feature"
     },
+    "feature_cone_capped": {
+      "a": {
+        "a": "feature_cone",
+        "b": 330,
+        "op": "min"
+      },
+      "b": {
+        "a": {
+          "in": {
+            "a": {
+              "a": 20,
+              "b": {
+                "in": {
+                  "a": "feature_cone",
+                  "b": 330,
+                  "op": "sub"
+                },
+                "op": "abs"
+              },
+              "op": "sub"
+            },
+            "b": 0,
+            "op": "max"
+          },
+          "op": "square"
+        },
+        "b": 0.0125,
+        "op": "mul"
+      },
+      "op": "sub"
+    },
     "feature_crater": {
       "channel": "crater",
       "op": "feature"
@@ -607,6 +638,18 @@
       "channel": "distance",
       "op": "feature"
     },
+    "feature_fade_j": {
+      "from": 0.3,
+      "in": "feature_weight",
+      "op": "smoothstep",
+      "to": 0.8
+    },
+    "feature_fade_noise": {
+      "from": 0.6,
+      "in": "feature_weight",
+      "op": "smoothstep",
+      "to": 1
+    },
     "feature_land": {
       "channel": "land",
       "op": "feature"
@@ -614,6 +657,46 @@
     "feature_ribbon": {
       "channel": "ribbon",
       "op": "feature"
+    },
+    "feature_surface": {
+      "a": {
+        "a": {
+          "a": {
+            "a": "surface_mountain",
+            "b": "feature_cone_capped",
+            "op": "max"
+          },
+          "b": {
+            "a": {
+              "in": {
+                "a": {
+                  "a": 20,
+                  "b": {
+                    "in": {
+                      "a": "surface_mountain",
+                      "b": "feature_cone_capped",
+                      "op": "sub"
+                    },
+                    "op": "abs"
+                  },
+                  "op": "sub"
+                },
+                "b": 0,
+                "op": "max"
+              },
+              "op": "square"
+            },
+            "b": 0.0125,
+            "op": "mul"
+          },
+          "op": "add"
+        },
+        "b": "feature_cone_capped",
+        "op": "lerp",
+        "t": "feature_crater"
+      },
+      "b": "feature_add",
+      "op": "add"
     },
     "feature_weight": {
       "channel": "weight",
@@ -1884,19 +1967,7 @@
       "op": "sub"
     },
     "preliminary_surface": {
-      "coordinate": {
-        "a": {
-          "a": 127,
-          "b": "terrain_offset",
-          "op": "add"
-        },
-        "b": {
-          "a": "terrain_jaggedness",
-          "b": "peaks",
-          "op": "mul"
-        },
-        "op": "add"
-      },
+      "coordinate": "feature_surface",
       "interpolation": "monotone",
       "op": "spline",
       "points": [
@@ -3222,6 +3293,27 @@
         }
       ]
     },
+    "surface_mountain": {
+      "a": {
+        "a": 127,
+        "b": "terrain_offset",
+        "op": "add"
+      },
+      "b": {
+        "a": {
+          "a": 1,
+          "b": "feature_fade_j",
+          "op": "sub"
+        },
+        "b": {
+          "a": "terrain_jaggedness",
+          "b": "peaks",
+          "op": "mul"
+        },
+        "op": "mul"
+      },
+      "op": "add"
+    },
     "temperature_value": {
       "noise": "temperature",
       "op": "fbm"
@@ -4172,14 +4264,22 @@
       "op": "fbm"
     },
     "terrain_noise_weight": {
-      "from": -32,
-      "in": {
-        "a": "y",
-        "b": "preliminary_surface",
+      "a": {
+        "from": -32,
+        "in": {
+          "a": "y",
+          "b": "preliminary_surface",
+          "op": "sub"
+        },
+        "op": "smoothstep",
+        "to": -16
+      },
+      "b": {
+        "a": 1,
+        "b": "feature_fade_noise",
         "op": "sub"
       },
-      "op": "smoothstep",
-      "to": -16
+      "op": "mul"
     },
     "terrain_offset": {
       "a": {
