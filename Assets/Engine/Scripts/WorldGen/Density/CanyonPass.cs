@@ -51,6 +51,9 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if (count == 0) return;
+            // AD-202: no canyon inside a feature shape (a volcano's R); the chunk's list decides per column.
+            byte* blocked = stackalloc byte[N * N];
+            bool anyBlocked = Engine.Scripts.WorldGen.Geology.FeatureField.ShapeColumns(ref b, chunk, blocked);
             // The ground starts' heights: the preliminary surface through the point program, bit-equal in every chunk.
             if (grounds > 0){
                 int slot = terrain.PreliminarySurface;
@@ -74,7 +77,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     }
                 }
 
-                Carve(starts[i], length, CanyonPath.StartY(starts[i], surface, caves), caves, seed, chunk, waterLevel, ref b, ref counters);
+                Carve(starts[i], length, CanyonPath.StartY(starts[i], surface, caves), caves, seed, chunk, waterLevel, anyBlocked ? blocked : null, ref b,
+                    ref counters);
             }
         }
 
@@ -119,7 +123,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
 
                 CanyonPath.LayerDivisors(start.Id, seed, caves, divisors, H);
-                CarveQueries(start, length, CanyonPath.StartY(start, surface, caves), caves, seed, chunk, waterLevel, divisors, queries, tops, carved, count);
+                CarveQueries(start, length, CanyonPath.StartY(start, surface, caves), caves, seed, chunk, waterLevel, divisors, queries, tops, carved, count, ref b);
             }
         }
 
@@ -139,7 +143,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary><see cref="Carve" />'s steps tested against the queries instead of carving the chunk.</summary>
         private static void CarveQueries(in CanyonPath.Start start, int length, int y0, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, float* divisors,
-            int3* queries, short* tops, byte* carved, int count){
+            int3* queries, short* tops, byte* carved, int count, ref DensityChunkBuffers b){
             float3 p = new(start.Column.x + .5f, y0 + .5f, start.Column.y + .5f);
             CanyonPath.Heading h = new(start.Direction);
             int roof = caves.CanyonRoofUnderWater;
@@ -162,6 +166,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     if (ex * ex + ez * ez >= r2) continue;
                     int top = tops[i];
                     if (roof > 0 && top < waterLevel && y > top - roof) continue;
+                    if (b.FeatureNodes != 0 && Engine.Scripts.WorldGen.Geology.FeatureField.InsideShape(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz)) continue;
                     carved[i] = 1;
                 }
 
@@ -206,7 +211,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     Walks the first <paramref name="length" /> steps of the path of <paramref name="start" /> and carves the
         ///     ellipsoid of every step that reaches the chunk; the radius bulges over those steps.
         /// </summary>
-        private static void Carve(in CanyonPath.Start start, int length, int y0, in CaveConfig caves, uint seed, int2 chunk, int waterLevel,
+        private static void Carve(in CanyonPath.Start start, int length, int y0, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, byte* blocked,
             ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             float3 p = new(start.Column.x + .5f, y0 + .5f, start.Column.y + .5f);
             CanyonPath.Heading h = new(start.Direction);
@@ -232,7 +237,7 @@ namespace Engine.Scripts.WorldGen.Density{
                             if (ex * ex + ez * ez >= r2) continue;
                             int c = x * N + z;
                             byte* column = b.Solid + c * H;
-                            if (column[y] != 1) continue;
+                            if (column[y] != 1 || (blocked != null && blocked[c] != 0)) continue;
                             int top = b.Heightmap[c];
                             if (roof > 0 && top < waterLevel && y > top - roof) continue;
                             counters.Caves.CanyonVoxels++;
