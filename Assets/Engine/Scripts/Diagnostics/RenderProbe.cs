@@ -236,6 +236,7 @@ namespace Engine.Scripts.Diagnostics{
                 }
 
                 yield return null;
+                stages.SampleCompletion(Time.realtimeSinceStartup - start, Time.frameCount);
             }
 
             float built = Time.realtimeSinceStartup - start;
