@@ -51,8 +51,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The flank's concavity a: p(u) = (1 + a) u / (1 + a u), steep under the crest, gentle at the foot.</summary>
         public const float Profile = 1.2f;
 
-        /// <summary>How far the skirt falls under the foot between R and the list radius.</summary>
-        public const float SkirtDrop = 150f;
+        /// <summary>
+        ///     How far the skirt falls under the foot between R and the list radius beyond the flank's own slope, and the
+        ///     least depth under the foot it reaches at the list radius, where the cone stops: that deep it lies more than
+        ///     the smooth max's reach under any ground, so the stop leaves no step.
+        /// </summary>
+        public const float SkirtDrop = 150f, SkirtFloor = 300f;
 
         /// <summary>The foot lies this far under the lowest unfeatured ground of the ring at R (and under BaseY).</summary>
         public const float FootMargin = 10f;
@@ -318,7 +322,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             else{
                 float v = r - radius, span = math.max(1f, f.Radius - radius);
                 float slope = (top - foot) / ((1f + Profile) * (radius - rin));
-                cone = foot - slope * v - SkirtDrop / (span * span) * v * v;
+                float drop = math.max(SkirtDrop, SkirtFloor - slope * span);
+                cone = foot - slope * v - drop / (span * span) * v * v;
             }
 
             channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
@@ -350,7 +355,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 h -= .3f * f.Top * (1f - q * q);
             }
 
-            channels[GraphInputs.Add] += h;
+            // Overlapping cones take the higher one (h ≥ 0.7 · top inside the crater), so they never stack into a plateau.
+            channels[GraphInputs.Add] = math.max(channels[GraphInputs.Add], h);
             channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], CinderWeight * (1f - t));
         }
     }

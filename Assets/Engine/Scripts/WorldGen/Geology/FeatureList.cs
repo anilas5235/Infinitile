@@ -126,7 +126,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public bool Equals(Feature o){
             return Type == o.Type && Centre.Equals(o.Centre) && Radius == o.Radius && Hash == o.Hash && ShapeRadius == o.ShapeRadius &&
                    math.asuint(BaseY) == math.asuint(o.BaseY) && Variant == o.Variant && Activity == o.Activity && Member == o.Member &&
-                   Parent == o.Parent && math.all(math.asuint(Dir) == math.asuint(o.Dir)) && math.asuint(Top) == math.asuint(o.Top) &&
+                   IsMember == o.IsMember && math.all(math.asuint(Dir) == math.asuint(o.Dir)) && math.asuint(Top) == math.asuint(o.Top) &&
                    math.asuint(Foot) == math.asuint(o.Foot) && math.asuint(Crater) == math.asuint(o.Crater) && math.asuint(Depth) == math.asuint(o.Depth) &&
                    math.asuint(Notch) == math.asuint(o.Notch) && math.asuint(Young) == math.asuint(o.Young) && Level == o.Level && Fluid == o.Fluid;
         }

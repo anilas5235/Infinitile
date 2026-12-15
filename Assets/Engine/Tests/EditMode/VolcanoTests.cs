@@ -221,6 +221,50 @@ namespace Engine.Tests.EditMode{
                 yield return Origin(centre + new int2(math.min(x, to), s * N));
         }
 
+        /// <summary>The chunks round a line from <paramref name="centre" /> along <paramref name="dir" />, <paramref name="from" /> to <paramref name="to" /> blocks out, with their eight neighbours (the notch, the rim's lowest side).</summary>
+        private static IEnumerable<int2> Along(int2 centre, float2 dir, int from, int to){
+            for (int d = from; d <= to + N / 2; d += N / 2){
+                int2 o = Origin(centre + (int2)math.round(dir * math.min(d, to)));
+                for (int k = 0; k < 9; k++) yield return o + new int2(k / 3 - 1, k % 3 - 1) * N;
+            }
+        }
+
+        /// <summary>
+        ///     The list of a volcano row is one list (AD-133): the chunks round a volcano list it with all its cinder cones,
+        ///     every member after its parent in the chunk's own list, and every feature a chunk lists is in the list of a
+        ///     rectangle round them; the rectangle's list is the same searched backwards and unstaged.
+        /// </summary>
+        [Test]
+        public void VolcanoList_IsTheSameInChunksRectanglesAndEveryOrder(){
+            uint seed = BiomeWorldReport.Seeds[0];
+            WorldGenConfig cfg = _configs[seed];
+            (Feature f, int index) = Volcanoes(seed).First();
+            int2 lo = f.Centre - 3000, hi = f.Centre + 3000;
+            Feature[] rect = FeatureList.Find(_graph, cfg, lo, hi);
+            HashSet<Feature> forward = new(rect);
+            Assert.IsTrue(forward.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, true)), "backwards");
+            Assert.IsTrue(forward.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, false, false)), "unstaged");
+            Feature[] family = _lists[seed].Where(m => m.Type == _type && (m.Centre.Equals(f.Centre) || (m.IsMember && _lists[seed][m.Parent].Centre.Equals(f.Centre))))
+                .ToArray();
+            Assert.Greater(family.Length, VolcanoShapes.CinderMin, "the volcano and its cinder cones");
+            foreach (int2 n in new[]{ int2.zero, new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1), new int2(1, 1) }){
+                int2 origin = Origin(f.Centre) + n * N;
+                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin, DensityChunk.PassP1);
+                Feature[] chunk = p.Features.GetSubArray(0, p.FeatureCount).ToArray();
+                HashSet<Feature> listed = new(chunk);
+                foreach (Feature m in family) Assert.IsTrue(listed.Contains(m), $"chunk {origin} misses {m.Centre} (member {m.Member})");
+                for (int i = 0; i < chunk.Length; i++){
+                    Assert.IsTrue(forward.Contains(chunk[i]), $"chunk {origin}: {chunk[i].Centre} is not in the rectangle's list");
+                    if (!chunk[i].IsMember) continue;
+                    Assert.That((int)chunk[i].Parent, Is.InRange(0, i - 1), $"chunk {origin}: a member before its parent");
+                    Feature parent = chunk[chunk[i].Parent];
+                    Assert.IsFalse(parent.IsMember);
+                    Assert.AreEqual(chunk[i].Type, parent.Type);
+                    Assert.That(math.distance(chunk[i].Centre, parent.Centre), Is.LessThanOrEqualTo(VolcanoShapes.CinderRingMax * parent.ShapeRadius + 1f));
+                }
+            }
+        }
+
         /// <summary>
         ///     On one volcano of each kind: the built crater floor lies at least the crater depth − 2 under the rim's crest
         ///     (a cut through the centre along x), the crest stays under the soft cap 330, and no column of the probed
@@ -292,7 +336,7 @@ namespace Engine.Tests.EditMode{
                 float radius = VolcanoShapes.LakeRadius(f);
                 int reach = (int)math.ceil(radius) + 4;
                 IEnumerable<int2> chunks = f.Variant == VolcanoShapes.Caldera
-                    ? Strip(f.Centre, reach - 40, reach, 1).Concat(Strip(f.Centre, -reach, -reach + 40, 1)).Append(Origin(f.Centre))
+                    ? Strip(f.Centre, reach - 40, reach, 1).Concat(Strip(f.Centre, -reach, -reach + 40, 1)).Append(Origin(f.Centre)).Concat(Along(f.Centre, f.Dir, reach - 40, reach))
                     : Enumerable.Range(0, (2 * reach / N + 2) * (2 * reach / N + 2))
                         .Select(k => Origin(f.Centre - reach + new int2(k % (2 * reach / N + 2), k / (2 * reach / N + 2)) * N));
                 using Block block = new(_graph, cfg, chunks);
@@ -530,7 +574,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The owner's sheet (§10.18, S2a): two volcanoes per activity, one a caldera, from the five seeds. Per volcano a
+        ///     The owner's sheet (§10.18): two volcanoes per activity, one a caldera, from the five seeds. Per volcano a
         ///     top view of the built heights round the crater (hill-shaded, contours every 10, water blue, lava orange, ice
         ///     white) and an x-ray cut along x through the centre over the whole list radius (every voxel coloured by
         ///     kind). Writes Temp/volcano-sheet/v&lt;k&gt;-top.png, v&lt;k&gt;-cut.png and spots.txt.
