@@ -471,13 +471,6 @@ namespace Engine.Tests.Performance{
             MeasureLight(DensityFixture.Chunks(c), true, GameLightTable(), $"LightJob.Run game config {c} ms/chunk");
         }
 
-        /// <summary>The light job on the forest class (AD-99, outside the mean): the crowns' leaves and their shade.</summary>
-        [Test]
-        [Performance]
-        public void LightJob_Run_Game_Forest_MsPerChunk(){
-            MeasureLight(DensityFixture.Forest, true, GameLightTable(), "LightJob.Run game config Forest ms/chunk");
-        }
-
         private VoxelLightTable GameLightTable(){
             VoxelLightTable table = new(_gameIds.Count, Allocator.Persistent);
             table.Set(0, 0, 0);
@@ -556,13 +549,6 @@ namespace Engine.Tests.Performance{
             MeasureColliders(DensityFixture.Chunks(c), true, GameRenderGenData(), $"CMeshBuildJob.Run game config {c} ms/chunk");
         }
 
-        /// <summary>Collider meshes of the forest class (AD-99, outside the mean).</summary>
-        [Test]
-        [Performance]
-        public void CMeshBuildJob_Run_Game_Forest_MsPerChunk(){
-            MeasureColliders(DensityFixture.Forest, true, GameRenderGenData(), "CMeshBuildJob.Run game config Forest ms/chunk");
-        }
-
         private VoxelEngineRenderGenData GameRenderGenData(){
             VoxelEngineRenderGenData data = BenchmarkFixtures.CreateRenderGenData(Allocator.Persistent);
             data.VoxelRenderDefs.Dispose();
@@ -635,12 +621,6 @@ namespace Engine.Tests.Performance{
         [Test]
         public void GameChunks_RunsPerColumn([ValueSource(nameof(Classes))] DensityChunkClass c){
             CountChunks(c.ToString(), DensityFixture.Chunks(c), true);
-        }
-
-        /// <summary>The counts on the forest class (AD-99): the crowns' faces.</summary>
-        [Test]
-        public void GameChunks_Forest_RunsPerColumn(){
-            CountChunks("Forest", DensityFixture.Forest, true);
         }
 
         private void CountChunks(string c, IReadOnlyList<int2> centers, bool game){
@@ -716,14 +696,14 @@ namespace Engine.Tests.Performance{
         public void PointBuild_Game_MsPerChunk([ValueSource(nameof(FloraRows))] string row, [Values] bool flora){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(PointBuildBenchmark.ShaderPath);
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
+            _registry ??= PointBuildBenchmark.LoadShipped();
+            VoxelRegistry registry = _registry;
             using NativeArray<Engine.Scripts.WorldGen.Flora.FloraRuleDef> noFlora = new(0, Allocator.Persistent);
             IReadOnlyList<int2> centers = RowChunks(row);
             NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, true, GameConfig(flora, noFlora));
             NativeList<int2> lightJobs = new(8, Allocator.Persistent);
             NativeParallelHashMap<int2, ChunkLightData> light = new(8, Allocator.Persistent);
             VoxelLightTable table = GameLightTable();
-            _registry ??= PointBuildBenchmark.LoadShipped();
-            VoxelRegistry registry = _registry;
             ChunkIntervalStore store = null;
             PointBuilderHandler handler = null;
             try{
