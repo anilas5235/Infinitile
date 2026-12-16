@@ -1949,4 +1949,15 @@ direction, so most pages hold one direction, and skips the pages that face away.
   back faces) and orthographic cameras. While culling is frozen, the facing is judged from the game camera's last
   position. `VoxelWorldRenderer.CullBackFacePages` (default on, Inspector "Cull Back Face Pages") switches it off
   for comparisons.
-- **Look.** No change by construction: only quads that Cull Back would drop are skipped.
+- **Look.** No change by construction: only quads that Cull Back would drop are skipped. A screenshot diff with
+  the switch on, off and on again at eight poses (forest, canopy, far land, river from above, sea, underwater)
+  differs only on the water and clouds, which move with time; terrain, leaves, trunks and grass are identical.
+- **Measured** (goal run of the release Mono player, two focused runs, against the 1.25 gate): draw 12 stand p95
+  3.75 / 3.73 → 3.28 / 3.26 ms (−0.47 ms, −13 %), flight 80 3.56 / 3.54 → 3.20 / 3.19, flight 40 2.71 / 2.70 →
+  2.36 / 2.23; draw 6 stand 1.24 / 1.23 → 1.17 / 1.17. No frame over 16.67 ms in a judged phase. In the copy test
+  a surface partition fills 12 solid pages, 7 of them with one direction; a deeper one 48 pages, 43 with one.
+- **Tests.** `FaceDirectionTests` (directions of axis and other quads, the winding of every shipped axis quad,
+  page masks, `ToFaceCounts`, `FacesAway` and its margin against the kernel); `PointBuildTests`
+  `CopyPoints_GroupsSolidPagesByFaceDirection_AndKeepsEveryPoint` (each solid page's mask matches its points, the
+  point set is unchanged); `GpuCullingTests.BackFacingPages_MatchTheFacingReference` (the kernel against the CPU
+  rule over 50 poses); `RenderDataTests.PageBounds_Is28Bytes`.
