@@ -54,4 +54,12 @@
 #define QUAD_FLAG_NO_AO 4096
 #define QUAD_FLAG_INSET 8192
 
+// Render layers of a partition's points: solid, transparent, foliage, cut-out (RenderLayerCount)
+#define RENDER_LAYER_COUNT 4
+
+// Face directions of a solid point's quad, grouped in the render pages: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z on an axis
+// plane, 6 any other (FaceDirectionCount, FaceDirectionOther)
+#define FACE_DIRECTION_COUNT 7
+#define FACE_DIRECTION_OTHER 6
+
 #endif

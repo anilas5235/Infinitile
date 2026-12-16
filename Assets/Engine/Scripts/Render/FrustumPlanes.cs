@@ -53,10 +53,38 @@ namespace Engine.Scripts.Render{
     }
 
     /// <summary>
-    ///     C# reference of the AABB-frustum test that <c>PageCulling.compute</c> runs per page; the tests compare the
-    ///     GPU visible set against it.
+    ///     C# reference of the AABB-frustum test and the facing test that <c>PageCulling.compute</c> runs per page;
+    ///     the tests compare the GPU visible set against it.
     /// </summary>
     public static class FrustumCulling{
+        /// <summary>
+        ///     A face direction counts as facing away only when the viewpoint lies this far behind the page's AABB
+        ///     (blocks; <c>BACK_FACE_MARGIN</c> in <c>PageCulling.compute</c>), so rounding never hides a face the GPU
+        ///     would still draw edge-on.
+        /// </summary>
+        public const float BackFaceMargin = 0.0625f;
+
+        /// <summary>
+        ///     True when every face direction in the page's <see cref="PageBounds.FaceMask" /> faces away from
+        ///     <paramref name="viewpoint" />: each such quad lies on an axis plane inside the AABB, so a viewpoint
+        ///     beyond the AABB on the quads' back side sees all of them from behind. A page with an unknown mask (0) or
+        ///     with quads of no axis direction never faces away.
+        /// </summary>
+        public static bool FacesAway(in PageBounds bounds, float3 viewpoint){
+            uint mask = bounds.FaceMask;
+            if (mask == 0u || (mask & (1u << Utils.VoxelRenderConstants.FaceDirectionOther)) != 0u) return false;
+            float3 behindMin = bounds.Min - BackFaceMargin - viewpoint;
+            float3 behindMax = viewpoint - bounds.Max - BackFaceMargin;
+            bool away = true;
+            if ((mask & 1u) != 0u) away &= behindMin.x > 0f;
+            if ((mask & 2u) != 0u) away &= behindMax.x > 0f;
+            if ((mask & 4u) != 0u) away &= behindMin.y > 0f;
+            if ((mask & 8u) != 0u) away &= behindMax.y > 0f;
+            if ((mask & 16u) != 0u) away &= behindMin.z > 0f;
+            if ((mask & 32u) != 0u) away &= behindMax.z > 0f;
+            return away;
+        }
+
         /// <summary>
         ///     Positive-vertex test: for each plane take the box corner furthest along the inward normal; if even that
         ///     corner is behind the plane (dot(n, p) + d &lt; 0) the box is completely outside. Boxes that merely

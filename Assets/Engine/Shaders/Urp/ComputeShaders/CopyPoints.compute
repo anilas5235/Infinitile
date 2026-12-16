@@ -5,10 +5,18 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Copy Points Kernel - Copy points to final buffer for rendering
+// The solid points are grouped by face direction on the way (face_direction): a counting sort whose per-direction
+// starts the CPU knows from the build's read-back, so the render pages hold one direction each (two or three where a
+// direction's run ends inside a page) and the culling can skip a page whose directions all face away from the camera.
+// The order inside a direction is not kept.
 // ─────────────────────────────────────────────────────────────────────────────
 StructuredBuffer<PointData> _SolidPointsIn;
 RWStructuredBuffer<PointData> _SolidPointsCopyOut;
 StructuredBuffer<uint2> _SolidPages; //Index & Count
+// Per face direction: the partition's next free point slot, starting at the direction's first slot (the counts of
+// the directions before it); bumped as the groups claim their slots
+RWStructuredBuffer<uint> _SolidFaceCursors;
+uint _SortSolidByFace; // 0: the build's face counts did not add up, the solid points are copied in build order
 
 StructuredBuffer<PointData> _TransparentPointsIn;
 RWStructuredBuffer<PointData> _TransparentPointsCopyOut;
@@ -23,47 +31,80 @@ StructuredBuffer<uint2> _CutoutPages;
 
 StructuredBuffer<uint> _PageCounts;
 
+groupshared uint gs_face_count[FACE_DIRECTION_COUNT];
+groupshared uint gs_face_start[FACE_DIRECTION_COUNT];
+
 [numthreads(COPY_POINTS_THREADS, 1, 1)] // one group per page and mesh layer, one thread per point of the page
 void CopyPoints(uint3 group : SV_GroupID, uint inPage : SV_GroupIndex)
 {
     uint page = group.x;
     uint layer = group.y; // the dispatch has one row of groups per mesh layer
-    if (page >= _PageCounts[layer]) return; // No more pages to process in this layer
 
     // The layer is the same for the whole group, so these branches never diverge
-    uint2 indexAndCount;
-    switch (layer)
+    uint2 indexAndCount = 0;
+    if (page < _PageCounts[layer])
     {
-    case 0: indexAndCount = _SolidPages[page];
-        break;
-    case 1: indexAndCount = _TransparentPages[page];
-        break;
-    case 2: indexAndCount = _FoliagePages[page];
-        break;
-    case 3: indexAndCount = _CutoutPages[page];
-        break;
-    default:
-        return;
+        switch (layer)
+        {
+        case 0: indexAndCount = _SolidPages[page];
+            break;
+        case 1: indexAndCount = _TransparentPages[page];
+            break;
+        case 2: indexAndCount = _FoliagePages[page];
+            break;
+        case 3: indexAndCount = _CutoutPages[page];
+            break;
+        default: break;
+        }
     }
 
-    if (inPage >= min(indexAndCount.y, POINTS_PER_PAGE)) return;
-
+    bool valid = inPage < min(indexAndCount.y, POINTS_PER_PAGE);
     uint src = page * POINTS_PER_PAGE + inPage;
-    uint dst = indexAndCount.x * POINTS_PER_PAGE + inPage;
+
+    // Solid points: the group counts its points per direction, claims a run of slots per direction from the
+    // partition's cursors and hands them out. The barriers stay outside any branch on the thread's data.
+    bool sort = layer == 0 && _SortSolidByFace != 0;
+    PointData solid = (PointData)0;
+    uint direction = 0;
+    uint rank = 0;
+    if (inPage < FACE_DIRECTION_COUNT) gs_face_count[inPage] = 0;
+    GroupMemoryBarrierWithGroupSync();
+    if (sort && valid)
+    {
+        solid = _SolidPointsIn[src];
+        direction = face_direction(_Quad_buffer[get_quad_index(solid.packed)]);
+        InterlockedAdd(gs_face_count[direction], 1u, rank);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (inPage < FACE_DIRECTION_COUNT)
+    {
+        uint start = 0;
+        if (gs_face_count[inPage] != 0u) InterlockedAdd(_SolidFaceCursors[inPage], gs_face_count[inPage], start);
+        gs_face_start[inPage] = start;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (!valid) return;
 
     switch (layer)
     {
     case 0: // Solid
-        _SolidPointsCopyOut[dst] = _SolidPointsIn[src];
+        if (sort)
+        {
+            uint slot = gs_face_start[direction] + rank; // among the partition's solid points
+            uint2 target = _SolidPages[slot / POINTS_PER_PAGE];
+            _SolidPointsCopyOut[target.x * POINTS_PER_PAGE + slot % POINTS_PER_PAGE] = solid;
+        }
+        else _SolidPointsCopyOut[indexAndCount.x * POINTS_PER_PAGE + inPage] = _SolidPointsIn[src];
         break;
     case 1: // Transparent
-        _TransparentPointsCopyOut[dst] = _TransparentPointsIn[src];
+        _TransparentPointsCopyOut[indexAndCount.x * POINTS_PER_PAGE + inPage] = _TransparentPointsIn[src];
         break;
     case 2: // Foliage
-        _FoliagePointsCopyOut[dst] = _FoliagePointsIn[src];
+        _FoliagePointsCopyOut[indexAndCount.x * POINTS_PER_PAGE + inPage] = _FoliagePointsIn[src];
         break;
     case 3: // Cut-out
-        _CutoutPointsCopyOut[dst] = _CutoutPointsIn[src];
+        _CutoutPointsCopyOut[indexAndCount.x * POINTS_PER_PAGE + inPage] = _CutoutPointsIn[src];
         break;
     default: break;
     }

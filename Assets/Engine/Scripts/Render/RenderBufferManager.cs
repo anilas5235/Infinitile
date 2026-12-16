@@ -88,10 +88,14 @@ namespace Engine.Scripts.Render{
         /// </summary>
         /// <param name="partitionPos">The position of the partition.</param>
         /// <param name="pointCount">The number of points to allocate space for.</param>
+        /// <param name="faceCounts">
+        ///     Points per face direction when the copy groups them by direction in that order (the solid layer): the
+        ///     pages get the masks of the directions they hold. Empty: the pages are never skipped for their facing.
+        /// </param>
         /// <returns>Allocation information, or default if pointCount is 0.</returns>
         /// <exception cref="ObjectDisposedException">Thrown if this manager has been disposed.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown if pointCount is negative.</exception>
-        public AllocInfo AllocBufferSpace(int3 partitionPos, int pointCount){
+        public AllocInfo AllocBufferSpace(int3 partitionPos, int pointCount, ReadOnlySpan<int> faceCounts = default){
             ThrowIfDisposed();
 
             if (pointCount < 0) throw new ArgumentOutOfRangeException(nameof(pointCount), "Point count must be >= 0.");
@@ -106,7 +110,7 @@ namespace Engine.Scripts.Render{
             int numPages = (int)math.ceil(pointCount / (float)PointsPerPage);
 
             if (hasAlloc) Release(allocInfo, partitionPos);
-            AllocInfo allocation = AllocPages(pointCount, numPages, PageBounds.FromPartition(partitionPos));
+            AllocInfo allocation = AllocPages(pointCount, numPages, PageBounds.FromPartition(partitionPos), faceCounts);
             _partitionAllocations[partitionPos] = allocation;
             return allocation;
         }
@@ -132,16 +136,17 @@ namespace Engine.Scripts.Render{
         /// <param name="pointCount">The total number of points.</param>
         /// <param name="numPages">The number of pages needed.</param>
         /// <param name="bounds">Bounds of the owning partition, stored per page.</param>
+        /// <param name="faceCounts">Points per face direction, grouped in that order; empty for none.</param>
         /// <returns>The allocation info for the allocated pages.</returns>
-        private AllocInfo AllocPages(int pointCount, int numPages, in PageBounds bounds){
+        private AllocInfo AllocPages(int pointCount, int numPages, in PageBounds bounds, ReadOnlySpan<int> faceCounts){
             bool success = false;
             AllocInfo allocation = default;
             foreach (RenderBuffer rBuffer in _renderBuffers){
-                success = rBuffer.TryAllocPages(pointCount, numPages, bounds, out allocation);
+                success = rBuffer.TryAllocPages(pointCount, numPages, bounds, out allocation, faceCounts);
                 if (success) break;
             }
 
-            if (!success) AddNewBuffer().TryAllocPages(pointCount, numPages, bounds, out allocation);
+            if (!success) AddNewBuffer().TryAllocPages(pointCount, numPages, bounds, out allocation, faceCounts);
 
             return allocation;
         }

@@ -72,8 +72,20 @@ namespace Engine.Scripts.Utils{
         /// </summary>
         internal const int RenderLayerCount = 4;
 
+        /// <summary>The render layer of the solid points (see <see cref="RenderLayerCount" />).</summary>
+        internal const int RenderLayerSolid = 0;
+
         /// <summary>The render layer of the cut-out points (see <see cref="RenderLayerCount" />).</summary>
         internal const int RenderLayerCutout = 3;
+
+        /// <summary>
+        ///     Face directions the solid points are grouped by in their render pages: +x, -x, +y, -y, +z, -z on an
+        ///     axis plane, and <see cref="FaceDirectionOther" /> (see <see cref="Render.FaceDirections" />).
+        /// </summary>
+        internal const int FaceDirectionCount = 7;
+
+        /// <summary>The face direction of a quad that does not lie on an axis plane.</summary>
+        internal const int FaceDirectionOther = 6;
 
         /// <summary>
         ///     Volume fog slots fit in 6 bits of a point; the two bits above them flag alpha cut-out and the top
@@ -228,6 +240,9 @@ namespace Engine.Scripts.Utils{
         public static readonly int CutoutPointsInNameID = Shader.PropertyToID("_CutoutPointsIn");
         public static readonly int CutoutPointsCopyOutNameID = Shader.PropertyToID("_CutoutPointsCopyOut");
         public static readonly int CutoutPagesNameID = Shader.PropertyToID("_CutoutPages");
+        public static readonly int SolidFaceCountsOutNameID = Shader.PropertyToID("_SolidFaceCountsOut");
+        public static readonly int SolidFaceCursorsNameID = Shader.PropertyToID("_SolidFaceCursors");
+        public static readonly int SortSolidByFaceNameID = Shader.PropertyToID("_SortSolidByFace");
 
         public static readonly int PageCountsNameID = Shader.PropertyToID("_PageCounts");
         public static readonly int CountsPerPageNameID = Shader.PropertyToID("_CountsPerPage");
@@ -245,5 +260,7 @@ namespace Engine.Scripts.Utils{
         public static readonly int CullingEnabledNameID = Shader.PropertyToID("_CullingEnabled");
         public static readonly int CameraPositionNameID = Shader.PropertyToID("_CameraPosition");
         public static readonly int MaxDistanceSqNameID = Shader.PropertyToID("_MaxDistanceSq");
+        public static readonly int CullBackFacesNameID = Shader.PropertyToID("_CullBackFaces");
+        public static readonly int FacingViewpointNameID = Shader.PropertyToID("_FacingViewpoint");
     }
 }

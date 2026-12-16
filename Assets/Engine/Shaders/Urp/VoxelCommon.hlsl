@@ -40,6 +40,24 @@ struct QuadData
 
 StructuredBuffer<QuadData> _Quad_buffer;
 
+// The face direction a quad's points are grouped by in the solid render pages (FaceDirections.Of on the C# side): the
+// axis direction of its normal when all four corners lie on one plane of that axis, else FACE_DIRECTION_OTHER. The
+// normal follows the winding of the triangle 00-01-02, so such a quad faces away from every point behind its plane.
+uint face_direction(in QuadData quad)
+{
+    uint direction = FACE_DIRECTION_OTHER;
+    if (quad.position00.x == quad.position01.x && quad.position00.x == quad.position02.x &&
+        quad.position00.x == quad.position03.x && quad.normal.x != 0.0f)
+        direction = quad.normal.x > 0.0f ? 0u : 1u;
+    else if (quad.position00.y == quad.position01.y && quad.position00.y == quad.position02.y &&
+        quad.position00.y == quad.position03.y && quad.normal.y != 0.0f)
+        direction = quad.normal.y > 0.0f ? 2u : 3u;
+    else if (quad.position00.z == quad.position01.z && quad.position00.z == quad.position02.z &&
+        quad.position00.z == quad.position03.z && quad.normal.z != 0.0f)
+        direction = quad.normal.z > 0.0f ? 4u : 5u;
+    return direction;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Packed data accessors
 // ─────────────────────────────────────────────────────────────────────────────

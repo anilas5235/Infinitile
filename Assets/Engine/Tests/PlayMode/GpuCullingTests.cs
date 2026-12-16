@@ -20,9 +20,10 @@ using RenderBuffer = Engine.Scripts.Render.RenderBuffer;
 namespace Engine.Tests.PlayMode{
     /// <summary>
     ///     The GPU visible-page set of <c>PageCulling.compute</c> read back for random camera poses equals the C#
-    ///     reference <see cref="FrustumCulling" /> on the live render buffers; the "all pages visible" fallback, the
-    ///     shadow list, per-camera state life-cycle, freeze, the allocation rule for the draw path and a culling
-    ///     on/off frame-time comparison at a fixed viewpoint.
+    ///     reference <see cref="FrustumCulling" /> on the live render buffers, with and without skipping the pages that
+    ///     face away from the camera; the draw path keeps the facing test out of the shadow list and away from
+    ///     orthographic cameras; the "all pages visible" fallback, the shadow list, per-camera state life-cycle, freeze,
+    ///     the allocation rule for the draw path and a culling on/off frame-time comparison at a fixed viewpoint.
     /// </summary>
     public class GpuCullingTests{
         private const int RandomPoses = 50;
@@ -144,8 +145,13 @@ namespace Engine.Tests.PlayMode{
 
         /// <summary>Runs the kernel for one buffer and reads back the visible page set and the args.</summary>
         private uint CullAndReadBack(GpuCuller culler, RenderBuffer buffer, CullList list, in FrustumPlanes planes,
-            float3 extrusion, bool cullingEnabled){
-            culler.Cull(buffer, list, planes, extrusion, cullingEnabled);
+            float3 extrusion, bool cullingEnabled, bool cullBackFaces = false, float3 viewpoint = default){
+            culler.Cull(buffer, list, planes, extrusion, cullingEnabled, default, 0f, cullBackFaces, viewpoint);
+            return ReadBack(list);
+        }
+
+        /// <summary>Reads back the visible page set and the args of a list the kernel has filled.</summary>
+        private uint ReadBack(CullList list){
             list.Args.GetData(_args);
             uint count = _args[CullList.VisibleCountIndex];
             Assert.LessOrEqual(count, (uint)PagesPerBuffer, "visible count exceeds the page count");
@@ -179,23 +185,42 @@ namespace Engine.Tests.PlayMode{
         }
 
         /// <summary>
+        ///     Distance of the viewpoint from the nearest plane the facing test of the page's mask compares against;
+        ///     near zero means borderline.
+        /// </summary>
+        private static float FacingMargin(in PageBounds bounds, float3 viewpoint){
+            float3 behindMin = bounds.Min - FrustumCulling.BackFaceMargin - viewpoint;
+            float3 behindMax = viewpoint - bounds.Max - FrustumCulling.BackFaceMargin;
+            float margin = float.MaxValue;
+            for (int axis = 0; axis < 3; axis++){
+                if ((bounds.FaceMask >> (2 * axis) & 1u) != 0u) margin = math.min(margin, math.abs(behindMin[axis]));
+                if ((bounds.FaceMask >> (2 * axis + 1) & 1u) != 0u) margin = math.min(margin, math.abs(behindMax[axis]));
+            }
+
+            return margin;
+        }
+
+        /// <summary>
         ///     Compares the GPU set with the C# reference for every page of the buffer; returns the number of
-        ///     reference-visible pages. Borderline pages are reported but tolerated.
+        ///     reference-visible pages. Borderline pages are reported but tolerated. With a
+        ///     <paramref name="viewpoint" />, pages that face away from it are not visible either.
         /// </summary>
         private int CompareWithReference(RenderBuffer buffer, in FrustumPlanes planes, float3 extrusion,
-            string context){
+            string context, float3? viewpoint = null){
             int referenceVisible = 0;
             for (int page = 0; page < PagesPerBuffer; page++){
                 bool hasPoints = buffer.Pages.CountsPerPage[page] > 0;
                 PageBounds bounds = buffer.Pages.BoundsPerPage[page].Extrude(extrusion);
-                bool expected = hasPoints && FrustumCulling.IsVisible(bounds, planes);
+                bool facesAway = viewpoint.HasValue && FrustumCulling.FacesAway(bounds, viewpoint.Value);
+                bool expected = hasPoints && FrustumCulling.IsVisible(bounds, planes) && !facesAway;
                 if (expected) referenceVisible++;
                 bool actual = _gpuVisible.Contains((uint)page);
                 if (expected == actual) continue;
 
                 float margin = Margin(bounds, planes);
-                Assert.Less(math.abs(margin), BorderlineMargin,
-                    $"{context}: page {page} {bounds} reference={expected} gpu={actual} (margin {margin})");
+                float facing = viewpoint.HasValue ? FacingMargin(bounds, viewpoint.Value) : float.MaxValue;
+                Assert.Less(math.min(math.abs(margin), facing), BorderlineMargin,
+                    $"{context}: page {page} {bounds} reference={expected} gpu={actual} (margin {margin}, facing {facing})");
             }
 
             return referenceVisible;
@@ -246,6 +271,50 @@ namespace Engine.Tests.PlayMode{
 
         [UnityTest]
         [Timeout(180000)]
+        public IEnumerator BackFacingPages_MatchTheFacingReference(){
+            // The solid pages carry face masks; with the facing test on, the GPU set must equal the reference that
+            // also drops the pages whose directions all face away from the viewpoint, and some pages must go
+            VoxelWorldRenderer renderer = Renderer();
+            GpuCuller culler = Culler(renderer);
+            yield return WaitForPages(renderer, MinPagesForComparison, 90f);
+
+            Random random = new(Seed + 2);
+            float3 centre = GameCamera().transform.position;
+            RenderBufferManager solid = Layers(renderer)[RenderLayerSolid];
+            solid.RebuildBuffers();
+            int maskedPages = 0, skippedPages = 0, comparedBuffers = 0;
+            foreach (RenderBuffer buffer in solid.Buffers){
+                if (!buffer.ShouldDraw) continue;
+                comparedBuffers++;
+                for (int page = 0; page < PagesPerBuffer; page++)
+                    if (buffer.Pages.BoundsPerPage[page].FaceMask != 0u) maskedPages++;
+
+                CullList list = new(buffer);
+                try{
+                    for (int pose = 0; pose < RandomPoses; pose++){
+                        (float3 position, quaternion rotation) = RandomPose(ref random, centre);
+                        FrustumPlanes planes = PlanesFor(position, rotation);
+                        uint frustumOnly = CullAndReadBack(culler, buffer, list, planes, float3.zero, true);
+                        uint facing = CullAndReadBack(culler, buffer, list, planes, float3.zero, true, true, position);
+                        CompareWithReference(buffer, planes, float3.zero,
+                            $"{solid.LayerName}[{buffer.BufferIndex}] facing pose {pose}", position);
+                        Assert.LessOrEqual(facing, frustumOnly, "the facing test only removes pages");
+                        skippedPages += (int)(frustumOnly - facing);
+                    }
+                }
+                finally{
+                    list.Dispose();
+                }
+            }
+
+            Assert.Greater(comparedBuffers, 0, "no solid buffer had pages to cull");
+            Assert.Greater(maskedPages, 0, "no solid page carries a face mask");
+            Assert.Greater(skippedPages, 0, "no pose skipped a page that faces away");
+            Debug.Log($"{maskedPages} masked solid pages; {skippedPages} page skips over {RandomPoses} poses per buffer");
+        }
+
+        [UnityTest]
+        [Timeout(180000)]
         public IEnumerator ShadowList_MatchesExtrudedReference(){
             // The shadow list tests the bounds extruded along the light; compared with IsVisibleExtruded
             VoxelWorldRenderer renderer = Renderer();
@@ -277,6 +346,94 @@ namespace Engine.Tests.PlayMode{
             }
 
             Debug.Log($"{grewByExtrusion}/{ShadowPoses} shadow poses added pages beyond the main list");
+        }
+
+        [UnityTest]
+        [Timeout(180000)]
+        public IEnumerator Draw_SkipsBackFacingPagesInTheMainList_ButNotInTheShadowList(){
+            // Through the real draw path with the facing test and shadows on: the main list must match the reference
+            // that drops the pages facing away from the camera, the shadow list the extruded reference without it
+            VoxelWorldRenderer renderer = Renderer();
+            ComputeShader shader = PlayModeFixtures.GetPrivateField<ComputeShader>(Culler(renderer), "_shader");
+            using GpuCuller culler = new(shader);
+            yield return WaitForPages(renderer, MinPagesForComparison, 90f);
+
+            Random random = new(Seed + 3);
+            float3 centre = GameCamera().transform.position;
+            RenderBufferManager solid = Layers(renderer)[RenderLayerSolid];
+            solid.RebuildBuffers();
+            int skippedPages = 0, comparedBuffers = 0;
+            for (int pose = 0; pose < ShadowPoses; pose++){
+                (float3 position, quaternion rotation) = RandomPose(ref random, centre);
+                FrustumPlanes planes = PlanesFor(position, rotation);
+                float3 extrusion = math.normalize(random.NextFloat3Direction()) * 50f;
+                CameraCullState state = culler.BeginCamera(_camera, false, pose + 1);
+                Assert.IsTrue(state.CanCullBackFaces, "a perspective camera judges the facing");
+                Assert.AreEqual(position, state.FacingViewpoint, "the facing is judged from the camera position");
+                solid.Draw(_camera, culler, state, new CullingParameters(true, true, extrusion));
+
+                foreach (RenderBuffer buffer in solid.Buffers){
+                    if (!buffer.ShouldDraw || !state.TryGetLists(buffer, out BufferCullLists lists)) continue;
+                    comparedBuffers++;
+                    string context = $"{solid.LayerName}[{buffer.BufferIndex}] draw pose {pose}";
+                    uint main = ReadBack(lists.Main);
+                    int frustumOnly = 0;
+                    for (int page = 0; page < PagesPerBuffer; page++)
+                        if (buffer.Pages.CountsPerPage[page] > 0 &&
+                            FrustumCulling.IsVisible(buffer.Pages.BoundsPerPage[page], planes)) frustumOnly++;
+                    CompareWithReference(buffer, planes, float3.zero, context, position);
+                    skippedPages += math.max(0, frustumOnly - (int)main);
+
+                    Assert.IsTrue(lists.HasShadow, $"{context}: shadows are on, so the shadow list must exist");
+                    ReadBack(lists.Shadow);
+                    CompareWithReference(buffer, planes, extrusion, context + " shadow");
+                }
+            }
+
+            Assert.Greater(comparedBuffers, 0, "no solid buffer was drawn");
+            Assert.Greater(skippedPages, 0, "no pose skipped a page that faces away in the main list");
+            Debug.Log($"{comparedBuffers} buffer draws; {skippedPages} main-list skips, none in the shadow list");
+        }
+
+        [UnityTest]
+        public IEnumerator Draw_WithAnOrthographicCamera_DoesNotJudgeTheFacing(){
+            // An orthographic view has no single viewpoint, so the draw path must not skip pages by facing there
+            VoxelWorldRenderer renderer = Renderer();
+            ComputeShader shader = PlayModeFixtures.GetPrivateField<ComputeShader>(Culler(renderer), "_shader");
+            using GpuCuller culler = new(shader);
+            yield return WaitForPages(renderer, MinPagesForComparison, 90f);
+
+            RenderBufferManager solid = Layers(renderer)[RenderLayerSolid];
+            solid.RebuildBuffers();
+            float3 position = (float3)GameCamera().transform.position + new float3(0f, 64f, 0f);
+            _camera.orthographic = true;
+            _camera.orthographicSize = 96f;
+            FrustumPlanes planes = PlanesFor(position, quaternion.Euler(math.radians(60f), 0f, 0f));
+            CameraCullState state = culler.BeginCamera(_camera, false, 1);
+            Assert.IsFalse(state.CanCullBackFaces, "an orthographic camera must not judge the facing");
+            solid.Draw(_camera, culler, state, new CullingParameters(true, false, float3.zero));
+
+            int masked = 0, comparedBuffers = 0;
+            foreach (RenderBuffer buffer in solid.Buffers){
+                if (!buffer.ShouldDraw || !state.TryGetLists(buffer, out BufferCullLists lists)) continue;
+                comparedBuffers++;
+                ReadBack(lists.Main);
+                CompareWithReference(buffer, planes, float3.zero, $"{solid.LayerName}[{buffer.BufferIndex}] orthographic");
+                for (int page = 0; page < PagesPerBuffer; page++)
+                    if (buffer.Pages.BoundsPerPage[page].FaceMask != 0u && _gpuVisible.Contains((uint)page) &&
+                        FrustumCulling.FacesAway(buffer.Pages.BoundsPerPage[page], position)) masked++;
+            }
+
+            Assert.Greater(comparedBuffers, 0, "no solid buffer was drawn");
+            Assert.Greater(masked, 0, "no drawn page would have been skipped by a perspective camera at this spot");
+
+            // frozen: the game camera's state decides, so an orthographic game camera turns the test off for all
+            _camera.orthographic = false;
+            Assert.IsTrue(culler.BeginCamera(_camera, false, 2).CanCullBackFaces);
+            _camera.orthographic = true;
+            culler.BeginCamera(_camera, false, 3);
+            Assert.IsFalse(culler.BeginCamera(_camera, true, 4).CanCullBackFaces,
+                "while frozen, the facing follows the game camera's projection");
         }
 
         [UnityTest]

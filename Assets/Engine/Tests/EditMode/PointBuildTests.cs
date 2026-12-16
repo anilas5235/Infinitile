@@ -21,6 +21,7 @@ using UnityEngine.Rendering;
 using static Engine.Scripts.Utils.VoxelConstants;
 using static Engine.Scripts.Utils.VoxelRenderConstants;
 using Object = UnityEngine.Object;
+using RenderBuffer = Engine.Scripts.Render.RenderBuffer;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
@@ -79,40 +80,11 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(Marshal.SizeOf<Vertex>(), Marshal.SizeOf<RawPoint>());
 
             VoxelRegistry registry = _importer.VoxelRegistry;
-            // The base voxels the values were recorded with (air included), so voxels appended to the package later
-            // and turned variants leave the recorded world unchanged
-            Assert.GreaterOrEqual(registry.BaseCount, RecordedBaseCount);
-            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs.GetSubArray(0, RecordedBaseCount);
-            ushort[] solids = Ids(defs, d => d.MeshLayer == MeshLayer.Solid);
-            ushort[] liquids = Ids(defs, d => d.MeshLayer == MeshLayer.Transparent);
-            ushort[] all = Ids(defs, d => d.MeshLayer != MeshLayer.Air);
-            Assert.GreaterOrEqual(solids.Length, 3);
-            Assert.IsNotEmpty(liquids);
-
             ChunkIntervalStore store = new(64, 32, shader);
             PointBuilderHandler handler = new(shader, registry.VoxelRenderDefBuffer, registry.QuadTexPairBuffer,
                 registry.QuadBuffer);
-            Dictionary<int2, IntervalRange> voxelLists = new(), lightLists = new();
             try{
-                // The main chunk is not at the origin, so world and chunk coordinates differ
-                int2 mainChunk = new(3, -2);
-                for (int dx = -1; dx <= 1; dx++)
-                for (int dz = -1; dz <= 1; dz++){
-                    int2 chunk = mainChunk + new int2(dx, dz);
-                    IntervalRange voxels = default, light = default;
-                    Upload(store, ref voxels, ChunkValues(chunk, (x, y, z) => Voxel(x, y, z, solids, liquids, all)));
-                    Upload(store, ref light, ChunkValues(chunk, Light));
-                    voxelLists[chunk] = voxels;
-                    lightLists[chunk] = light;
-                }
-
-                PartitionBuildRequest request = new(new int3(mainChunk.x, partitionY, mainChunk.y));
-                request.CollectLists(voxelLists, lightLists);
-                Assert.IsTrue(request.IsValid);
-
-                handler.BuildPoints(request, store);
-                AsyncGPUReadback.WaitAllRequests();
-                Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
+                int[] counts = BuildRecordedPartition(registry, store, handler, partitionY);
 
                 for (int layer = 0; layer < RenderLayerCount; layer++)
                     Assert.Less(counts[layer], MaxPointsPerPartition, $"layer {layer} overflowed");
@@ -134,6 +106,86 @@ namespace Engine.Tests.EditMode{
                     "solid, transparent, foliage points and hash");
             }
             finally{
+                handler.Dispose();
+                store.Dispose();
+            }
+        }
+
+        /// <summary>
+        ///     The copy into the render buffers groups the solid points by face direction: every page holds exactly the
+        ///     directions its mask says (most hold one; a page where a direction's run ends holds two or more), and
+        ///     every layer's render pages hold the same points as the build output, only in another order. The other
+        ///     layers' pages carry no mask.
+        /// </summary>
+        [TestCase(0)] // cave pockets on the world bottom
+        [TestCase(3)] // surface, water and every voxel type
+        public void CopyPoints_GroupsSolidPagesByFaceDirection_AndKeepsEveryPoint(int partitionY){
+            ComputeShader builder = AssetDatabase.LoadAssetAtPath<ComputeShader>(
+                "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
+            ComputeShader copy = AssetDatabase.LoadAssetAtPath<ComputeShader>(
+                "Assets/Engine/Shaders/Urp/ComputeShaders/CopyPoints.compute");
+            Assert.IsNotNull(builder, "PointBuilder.compute not found");
+            Assert.IsNotNull(copy, "CopyPoints.compute not found");
+
+            VoxelRegistry registry = _importer.VoxelRegistry;
+            ChunkIntervalStore store = new(64, 32, builder);
+            PointBuilderHandler handler = new(builder, registry.VoxelRenderDefBuffer, registry.QuadTexPairBuffer,
+                registry.QuadBuffer);
+            Material material = new(Shader.Find("Hidden/InternalErrorShader")){ name = "PointBuildTests" };
+            RenderBufferManager[] layers = new RenderBufferManager[RenderLayerCount];
+            for (int l = 0; l < RenderLayerCount; l++) layers[l] = new RenderBufferManager(material);
+            CopyPointsHandler copier = new(copy, layers[0], layers[1], layers[2], layers[3]);
+            try{
+                int[] counts = BuildRecordedPartition(registry, store, handler, partitionY);
+                ReadOnlySpan<int> faces = handler.SolidFaceCounts;
+                Assert.AreEqual(FaceDirectionCount, faces.Length, "the face counts must add up to the solid points");
+                int faceSum = 0;
+                foreach (int count in faces) faceSum += count;
+                Assert.AreEqual(counts[0], faceSum);
+                Assert.Greater(counts[0], PointsPerPage * 4, "enough solid points for several pages");
+
+                copier.CopyJob(handler, new int3(RecordedMainChunk.x, partitionY, RecordedMainChunk.y), counts);
+
+                int singlePages = 0, mixedPages = 0;
+                for (int l = 0; l < RenderLayerCount; l++){
+                    List<RawPoint> copied = new();
+                    foreach (RenderBuffer buffer in layers[l].Buffers)
+                        for (int page = 0; page < PagesPerBuffer; page++){
+                            int pagePoints = (int)buffer.Pages.CountsPerPage[page];
+                            if (pagePoints == 0) continue;
+                            RawPoint[] points = new RawPoint[pagePoints];
+                            buffer.PointBuffer.GetData(points, 0, page * PointsPerPage, pagePoints);
+                            copied.AddRange(points);
+
+                            uint mask = buffer.Pages.BoundsPerPage[page].FaceMask;
+                            if (l != RenderLayerSolid){
+                                Assert.AreEqual(0u, mask, $"layer {l} page {page} carries a face mask");
+                                continue;
+                            }
+
+                            uint held = 0u;
+                            foreach (RawPoint p in points) held |= 1u << FaceDirections.Of(registry.QuadArray[p.D & 0xFFFF]);
+                            Assert.AreEqual(mask, held, $"solid page {page}: mask 0x{mask:X2}, points 0x{held:X2}");
+                            if (math.countbits(held) == 1) singlePages++;
+                            else mixedPages++;
+                        }
+
+                    RawPoint[] built = Read(OutputOf(handler, l), counts[l]);
+                    RawPoint[] sortedCopy = copied.ToArray();
+                    Array.Sort(built);
+                    Array.Sort(sortedCopy);
+                    CollectionAssert.AreEqual(built, sortedCopy, $"layer {l}: the render pages must hold the built points");
+                }
+
+                // A direction's run ends inside at most one page, so at most six pages mix directions
+                Assert.LessOrEqual(mixedPages, FaceDirectionCount - 1, "mixed solid pages");
+                TestContext.WriteLine($"solid pages: {singlePages} with one direction, {mixedPages} mixed; " +
+                                      $"faces {string.Join(" ", handler.SolidFaceCounts.ToArray())}");
+            }
+            finally{
+                copier.Dispose();
+                foreach (RenderBufferManager layer in layers) layer.Dispose();
+                Object.DestroyImmediate(material);
                 handler.Dispose();
                 store.Dispose();
             }
@@ -688,6 +740,46 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private RawPoint[] BuildBlocks(int layer, params (int x, int y, int z, ushort id)[] blocks){
             return BuildBlocks(_importer.VoxelRegistry, layer, blocks);
+        }
+
+        /// <summary>The main chunk of the recorded world; not at the origin, so world and chunk coordinates differ.</summary>
+        private static readonly int2 RecordedMainChunk = new(3, -2);
+
+        /// <summary>
+        ///     Builds partition <paramref name="partitionY" /> of the recorded 3 × 3 chunk world around
+        ///     <see cref="RecordedMainChunk" /> and returns the point counts per render layer.
+        /// </summary>
+        private static int[] BuildRecordedPartition(VoxelRegistry registry, ChunkIntervalStore store,
+            PointBuilderHandler handler, int partitionY){
+            // The base voxels the values were recorded with (air included), so voxels appended to the package later
+            // and turned variants leave the recorded world unchanged
+            Assert.GreaterOrEqual(registry.BaseCount, RecordedBaseCount);
+            NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs.GetSubArray(0, RecordedBaseCount);
+            ushort[] solids = Ids(defs, d => d.MeshLayer == MeshLayer.Solid);
+            ushort[] liquids = Ids(defs, d => d.MeshLayer == MeshLayer.Transparent);
+            ushort[] all = Ids(defs, d => d.MeshLayer != MeshLayer.Air);
+            Assert.GreaterOrEqual(solids.Length, 3);
+            Assert.IsNotEmpty(liquids);
+
+            Dictionary<int2, IntervalRange> voxelLists = new(), lightLists = new();
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++){
+                int2 chunk = RecordedMainChunk + new int2(dx, dz);
+                IntervalRange voxels = default, light = default;
+                Upload(store, ref voxels, ChunkValues(chunk, (x, y, z) => Voxel(x, y, z, solids, liquids, all)));
+                Upload(store, ref light, ChunkValues(chunk, Light));
+                voxelLists[chunk] = voxels;
+                lightLists[chunk] = light;
+            }
+
+            PartitionBuildRequest request = new(new int3(RecordedMainChunk.x, partitionY, RecordedMainChunk.y));
+            request.CollectLists(voxelLists, lightLists);
+            Assert.IsTrue(request.IsValid);
+
+            handler.BuildPoints(request, store);
+            AsyncGPUReadback.WaitAllRequests();
+            Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
+            return counts;
         }
 
         /// <summary>As <see cref="BuildBlocks(int, ValueTuple{int, int, int, ushort}[])" />, with the voxels of
