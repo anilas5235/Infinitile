@@ -580,9 +580,25 @@ def ore_on(ore, base, new_base, face=None):
 # the first blue-grey stone recolour read teal in cave light).
 _deepslate = recolour(load('greystone'), ALL, 240, sat_abs=.04, val=.54)
 tiles['deepslate'] = speckle(_deepslate, 91, 8, [tone(_deepslate, .74), tone(_deepslate, 1.18)], 5, 9, (4, 4), True)
-# Obsidian (where lava meets water): near-black purple with a few lighter purple shapes.
-_obsidian = recolour(load('stone'), ALL, 266, sat_abs=.45, val=.20)
-tiles['obsidian'] = inner_shapes(_obsidian, 113, 7, 6, 12, [(58, 40, 86, 255), (36, 26, 56, 255), (82, 60, 120, 255)], (3, 5), (.8, 1.0))
+# Obsidian (where lava meets water, the volcano crater rim and the cone nests). Redrawn 2026-12-16 (owner in-game: the
+# first near-black purple, stone val .20 sat .45 with lighter purple shapes, was "too violet"; pick OB1V50, notes
+# obsidian-redraw): near black (mean ~17, basalt ~34; mean dE to basalt 8.0, at val .16 it was 3.3 and read as basalt),
+# the Kenney stone squares pushed 2x so they still show, five medium facets with a light grey top rim (the Kenney bevel,
+# a glassy edge), then the base and facets turned to the old hue at half its saturation; the grey rims stay grey.
+def _facets(base, seed, count, rmin, rmax, cols, rim):
+    """Flat facets kept inside the tile edges (inside()), each with a light top rim (flat_shapes light band)."""
+    rnd = random.Random(seed); rad = [rnd.uniform(rmin, rmax) for _ in range(count)]; sh = []
+    for i, ((x, y), r) in enumerate(zip(inside(rnd, base.width, rad, pad=6), rad)):
+        k = rnd.randint(4, 5); a0 = rnd.uniform(0, math.tau)
+        pts = [(x + r * rnd.uniform(.75, 1.0) * math.cos(a0 + j * math.tau / k),
+                y + r * rnd.uniform(.75, 1.0) * math.sin(a0 + j * math.tau / k)) for j in range(k)]
+        sh.append(([pts], cols[i % len(cols)]))
+    return flat_shapes(base, sh, light=rim)
+
+
+_obsidian = spread_tones(recolour(load('stone'), ALL, 235, sat_abs=.06, val=.10), 2.0)
+_obsidian = _facets(_obsidian, 113, 5, 8, 12, [(30, 30, 34, 255), (24, 24, 28, 255)], (3.0, 3))
+tiles['obsidian'] = recolour(_obsidian, lambda h, s, v: v < 50 / 255, 266, sat_abs=.45 * 50 / 100)
 _tuff = recolour(load('stone'), ALL, 58, sat_abs=.13, val=.80)
 tiles['tuff'] = speckle(_tuff, 97, 12, [tone(_tuff, .76), tone(_tuff, 1.20), (150, 146, 120, 255)], 4.5, 9, (4, 6), True)
 _calcite = recolour(load('stone'), ALL, 48, sat_abs=.05, val=1.40)
