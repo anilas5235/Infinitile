@@ -115,10 +115,18 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const float TreeLineCeiling = 200f;
 
+        /// <summary>
+        ///     The irregular outline (DEC-565): past the crest band the cone reaches R · (1 − <see cref="Lobe" /> · q) in each
+        ///     direction, q in 0…1 from the 2nd…4th harmonics of the direction with hashed phases and weights; the flank's
+        ///     profile is <see cref="Profile" /> times <see cref="ProfileSpreadMin" />…<see cref="ProfileSpreadMax" /> by a
+        ///     second such mix. The crater and the crest band stay round, so the lake keeps its rim.
+        /// </summary>
+        public const float Lobe = .3f, ProfileSpreadMin = .5f, ProfileSpreadMax = 1.5f;
+
         /// <summary>The roll indices of the volcano's own fields (the list's rolls end at 39).</summary>
         private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollCinders = 54,
             RollGullies = 55, RollGullyPhase = 47, RollGullyWobble = 46, RollCinder0 = 56, RollRibbons = 64, RollRibbon0 = 65, RollRibbonLength0 = 72,
-            RollChannel = 79, RollWiggle0 = 128;
+            RollChannel = 79, RollWiggle0 = 128, RollLobe = 80, RollProfile = 86;
 
         /// <summary>cos and sin of 2π / n for n = 3…8: constants, no trigonometry at run time.</summary>
         private static float2 Step(int n){
@@ -184,6 +192,43 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         private static float Frac(float x) => x - math.floor(x);
+
+        /// <summary>A hashed unit vector (a phase without trigonometry): two 16-bit halves of a roll, normalised.</summary>
+        private static float2 Phase(uint hash, int roll){
+            uint h = FeatureList.Roll(hash, roll);
+            float2 v = new float2((h & 0xFFFF) / 32768f - 1f, (h >> 16) / 32768f - 1f);
+            float l = v.x * v.x + v.y * v.y;
+            return l > 1e-4f ? v / math.sqrt(l) : new float2(1f, 0f);
+        }
+
+        /// <summary>
+        ///     The outline share <paramref name="lobes" /> and the profile share <paramref name="profile" /> (both 0…1) in
+        ///     direction (<paramref name="c" />, <paramref name="s" />), a unit vector: cos and sin of 2θ, 3θ and 4θ by the
+        ///     double- and triple-angle products, no trigonometry.
+        /// </summary>
+        private static void Harmonics(in Feature f, float c, float s, out float lobes, out float profile){
+            float c2 = c * c - s * s, s2 = 2f * c * s;
+            float c3 = c2 * c - s2 * s, s3 = s2 * c + c2 * s;
+            float c4 = c2 * c2 - s2 * s2, s4 = 2f * c2 * s2;
+            float2 p2 = Phase(f.Hash, RollLobe), p3 = Phase(f.Hash, RollLobe + 1), p4 = Phase(f.Hash, RollLobe + 2);
+            float a2 = .5f + U(f.Hash, RollLobe + 3), a3 = .25f + .5f * U(f.Hash, RollLobe + 4), a4 = .35f * U(f.Hash, RollLobe + 5);
+            float l = (a2 * (c2 * p2.x + s2 * p2.y) + a3 * (c3 * p3.x + s3 * p3.y) + a4 * (c4 * p4.x + s4 * p4.y)) / (a2 + a3 + a4);
+            lobes = .5f + .5f * l;
+            float2 q2 = Phase(f.Hash, RollProfile), q3 = Phase(f.Hash, RollProfile + 1);
+            profile = .5f + .5f * (.6f * (c2 * q2.x + s2 * q2.y) + .4f * (c3 * q3.x + s3 * q3.y));
+        }
+
+        /// <summary>
+        ///     The column's distance on the round cone (DEC-565): <paramref name="r" /> inside the crest band, past it
+        ///     stretched so the irregular outline maps to R. Weight, flora share, cone rock and distance channel read it.
+        /// </summary>
+        public static float Reach(in Feature f, float dx, float dz, float r){
+            float rin = f.Crater + Band;
+            if (r <= rin) return r;
+            Harmonics(f, dx / r, dz / r, out float lobes, out _);
+            float outline = f.ShapeRadius * (1f - Lobe * lobes);
+            return rin + (r - rin) * (f.ShapeRadius - rin) / (outline - rin);
+        }
 
         /// <summary>The unit direction k · π / 8 (k = 0…15) of the foot ring.</summary>
         public static float2 RingDirection(int k){
@@ -297,7 +342,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The volcano's weight at distance <paramref name="r" />: 1 over the crater, the crest band and a lattice step
+        ///     The volcano's weight at distance <paramref name="r" /> on the round cone (<see cref="Reach" />): 1 over the crater, the crest band and a lattice step
         ///     past it, smooth to 0 at R.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -317,6 +362,15 @@ namespace Engine.Scripts.WorldGen.Geology{
             float radius = f.ShapeRadius;
             float rc = f.Crater, rin = rc + Band;
             float top = f.Top, foot = f.Foot;
+            // Past the crest band the round cone is read at the stretched distance, with this direction's profile.
+            float rs = r, profile = Profile;
+            if (r > rin){
+                Harmonics(f, dx / r, dz / r, out float lobes, out float share);
+                float outline = radius * (1f - Lobe * lobes);
+                rs = rin + (r - rin) * (radius - rin) / (outline - rin);
+                profile = Profile * math.lerp(ProfileSpreadMin, ProfileSpreadMax, share);
+            }
+
             // The notch along the direction (a dot product, no angle): 1 on the line, 0 past about 25°.
             float along = r > 1e-3f ? (f.Dir.x * dx + f.Dir.y * dz) / r : 0f;
             float notch = f.Notch * Smooth(.9f, 1f, along);
@@ -328,14 +382,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 cone = floor + (rim - floor) * s * s;
             }
             else if (r <= rin) cone = rim;
-            else if (r <= radius){
-                float u = (r - rin) / (radius - rin);
-                float p = (1f + Profile) * u / (1f + Profile * u);
+            else if (rs <= radius){
+                float u = (rs - rin) / (radius - rin);
+                float p = (1f + profile) * u / (1f + profile * u);
                 cone = top - (top - foot) * p - notch * (1f - u) - Gullies(f, dx, dz, r, rin, u);
             }
             else{
-                float v = r - radius, span = math.max(1f, f.Radius - radius);
-                float slope = (top - foot) / ((1f + Profile) * (radius - rin));
+                float v = rs - radius, span = math.max(1f, f.Radius - radius);
+                float slope = (top - foot) / ((1f + profile) * (radius - rin));
                 float drop = math.max(SkirtDrop, SkirtFloor - slope * span);
                 cone = foot - slope * v - drop / (span * span) * v * v;
             }
@@ -343,9 +397,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
             float crater = r <= rin ? 1f : r >= rin + Band ? 0f : 1f - (r - rin) / Band;
             channels[GraphInputs.Crater] = math.max(channels[GraphInputs.Crater], crater);
-            float w = Weight(f, r);
+            float w = Weight(f, rs);
             channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], w);
-            channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, r / radius));
+            channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, rs / radius));
             return w;
         }
 

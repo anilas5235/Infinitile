@@ -551,6 +551,13 @@ namespace Engine.Scripts.WorldGen.Density{
                     value = o >= d.A && o < d.B;
                     break;
                 }
+                case ColumnFlagKind.NoiseWobble: {
+                    float o = d.Output >= 0 ? Output(rules, ref col, ref b, d.Output) : 0f;
+                    int wobble = (int)d.D;
+                    if (wobble >= 0) o += d.C * Output(rules, ref col, ref b, wobble);
+                    value = o >= d.A && o < d.B;
+                    break;
+                }
                 default: { // Density
                     int noise = math.clamp(d.Output, 0, 3);
                     float f = FloraPlacement.DensityFactor(col.WorldX, col.WorldZ, worldGen.Seed, noise, worldGen.FloraDensityWavelength[noise],
@@ -577,7 +584,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     value = (int)d.A + (int)math.floor(o);
                     break;
                 case ColumnIntKind.YAbove:
-                    value = (int)math.floor(d.A + o);
+                    value = (int)math.floor(d.A + (d.B != 0f ? d.B : 1f) * o);
                     break;
                 case ColumnIntKind.AbovePreliminary:
                     value = (int)math.floor(col.Preliminary - (d.B != 0f ? col.DeltaDown + d.A : d.A));

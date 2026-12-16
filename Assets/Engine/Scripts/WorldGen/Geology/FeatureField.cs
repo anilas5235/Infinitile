@@ -106,7 +106,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (f.IsMember || types[f.Type].Shape != (byte)FeatureShape.Volcano || f.ShapeRadius <= 0) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
                 if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;
-                keep = math.min(keep, VolcanoShapes.FloraKeep(f, math.sqrt(d2)));
+                float r = math.sqrt(d2);
+                keep = math.min(keep, VolcanoShapes.FloraKeep(f, VolcanoShapes.Reach(f, dx, dz, r)));
             }
 
             return keep;

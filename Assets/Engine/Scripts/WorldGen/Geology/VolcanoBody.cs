@@ -19,13 +19,16 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>1 per voxel id the cone takes over: the rock hosts, the ores, veins and geodes, the strata rock. Ids past its end stay.</summary>
         [ReadOnly] public NativeArray<byte> Foreign;
 
+        /// <summary>The deepslate ore an ore turns into inside the cone (DEC-566); 0: the cone rock. As long as <see cref="Foreign" />.</summary>
+        [ReadOnly] public NativeArray<ushort> Deep;
+
         public readonly bool IsCreated => Foreign.IsCreated;
 
         /// <summary>True when the cone rock is written.</summary>
         public readonly bool On => Rock != 0 && Foreign.IsCreated && Foreign.Length > 0;
 
         public static VolcanoBodyConfig Empty(Allocator allocator){
-            return new VolcanoBodyConfig{ Foreign = new NativeArray<byte>(0, allocator) };
+            return new VolcanoBodyConfig{ Foreign = new NativeArray<byte>(0, allocator), Deep = new NativeArray<ushort>(0, allocator) };
         }
 
         /// <summary>
@@ -84,19 +87,34 @@ namespace Engine.Scripts.WorldGen.Geology{
             foreach (ushort own in new[]{ c.Rock, c.FootRock, c.Obsidian, c.Sulfur, c.Ash })
                 if (own < length) table[own] = 0;
             c.Foreign = new NativeArray<byte>(table, allocator);
+            // The ores stay as their deepslate kind, which suits the dark rock; an ore without one becomes cone rock.
+            ushort[] deep = new ushort[length];
+            void Deepen(ushort ore, ushort deepOre){
+                if (ore != 0 && deepOre != 0 && ore < length && deepOre < length){
+                    deep[ore] = deepOre;
+                    deep[deepOre] = deepOre;
+                }
+            }
+
+            if (caves.Ores.IsCreated)
+                foreach (OreRuleDef o in caves.Ores) Deepen(o.Ore, o.DeepOre);
+            foreach (LargeVeinDef d in new[]{ caves.VeinPositive, caves.VeinNegative, caves.VeinThird }) Deepen(d.Ore, d.DeepOre);
+            c.Deep = new NativeArray<ushort>(deep, allocator);
             return c;
         }
 
         public void Dispose(){
             if (Foreign.IsCreated) Foreign.Dispose();
+            if (Deep.IsCreated) Deep.Dispose();
         }
     }
 
     /// <summary>
     ///     The land volcanoes' cone rock (§10.18, DEC-558, DEC-559), after the ores and the ore-free skin: inside a volcano's
     ///     shape radius every foreign rock (<see cref="VolcanoBodyConfig.Foreign" />) from a little under the volcano's base
-    ///     up to the top becomes the cone's rock, its foot rock on the outer flank; the surface dress, soil, snow and
-    ///     fluids stay. Then small nests of obsidian, sulfur and ash inside the cone, never at its surface. Everything
+    ///     up to the top becomes the cone's rock, its foot rock on the outer flank, an ore its deepslate kind (DEC-566);
+    ///     under the top voxel soil and sand go too; the top's dress, snow and fluids stay. Then small nests of obsidian,
+    ///     sulfur and ash inside the cone, never at its surface. Everything
     ///     reads only the world position and the chunk's feature list, so chunks agree at their borders.
     /// </summary>
     public static unsafe class VolcanoBody{
@@ -115,13 +133,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const int NestCell = 10, NestDepth = 3;
 
-        public const float NestChance = .2f, SulfurReach = .35f, SulfurShare = .4f, ObsidianReach = .55f, ObsidianShare = .5f;
+        public const float NestChance = .4f, SulfurReach = .35f, SulfurShare = .2f, ObsidianReach = .55f, ObsidianShare = .5f;
 
         public static void Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b, int top){
             VolcanoBodyConfig body = cfg.VolcanoBody;
             if (b.FeatureNodes == 0 || !body.On) return;
             ushort* to = (ushort*)voxels.GetUnsafePtr();
             byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
+            ushort* deep = (ushort*)body.Deep.GetUnsafeReadOnlyPtr();
             int length = body.Foreign.Length, upTo = math.min(top, H - 1);
             byte* ground = cfg.PlantGround.IsCreated ? (byte*)cfg.PlantGround.GetUnsafeReadOnlyPtr() : null;
             int grounds = cfg.PlantGround.IsCreated ? cfg.PlantGround.Length : 0;
@@ -151,7 +170,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         take = g == (byte)VoxelPlantGround.Soil || g == (byte)VoxelPlantGround.Sand;
                     }
 
-                    if (take) column[y] = rock;
+                    if (take) column[y] = v < length && deep[v] != 0 ? deep[v] : rock;
                 }
 
                 from[c] = (short)start;
@@ -214,7 +233,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (f.IsMember || b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Volcano || f.ShapeRadius <= 0) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
                 if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;
-                float r = math.sqrt(d2), w = VolcanoShapes.Weight(f, r);
+                float r = VolcanoShapes.Reach(f, dx, dz, math.sqrt(d2)), w = VolcanoShapes.Weight(f, r);
                 if (w <= bestW) continue;
                 best = f;
                 bestR = r;

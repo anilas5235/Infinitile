@@ -538,9 +538,15 @@ namespace Engine.Tests.EditMode{
             return set;
         }
 
-        /// <summary>True when the cone takes voxel <paramref name="v" /> over (an ore, a rock host, a strata rock).</summary>
+        /// <summary>True for a deepslate ore, the cone's own kind of ore (DEC-566).</summary>
+        private static bool ConeOre(in WorldGenConfig cfg, ushort v){
+            return v != 0 && v < cfg.VolcanoBody.Deep.Length && cfg.VolcanoBody.Deep[v] == v;
+        }
+
+        /// <summary>True when the cone takes voxel <paramref name="v" /> over (a rock host, a strata rock, an ore that is not deepslate).</summary>
         private static bool Foreign(in WorldGenConfig cfg, ushort v){
-            return v < cfg.VolcanoBody.Foreign.Length && cfg.VolcanoBody.Foreign[v] != 0;
+            // A deepslate ore is the cone's own kind of ore (DEC-566).
+            return v < cfg.VolcanoBody.Foreign.Length && cfg.VolcanoBody.Foreign[v] != 0 && cfg.VolcanoBody.Deep[v] != v;
         }
 
         /// <summary>The voxel ids the dress tests read.</summary>
@@ -647,8 +653,8 @@ namespace Engine.Tests.EditMode{
                         if (top < 0) continue;
                         ushort v = p.Voxels[c * H + top];
                         columns++;
-                        if (top > f.BaseY && VolcanoShapes.Weight(f, r) >= .2f && Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} on top at {column}, r {r:0}, top {top}");
-                        if (v == meadow && top > VolcanoShapes.TreeLineCeiling + TreeLineWobbleMax)
+                        if (top > f.BaseY && VolcanoShapes.Weight(f, VolcanoShapes.Reach(f, d.x, d.y, r)) >= .2f && Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} on top at {column}, r {r:0}, top {top}");
+                        if (v == meadow && top > MeadowCap + 2f * TreeLineWobbleMax)
                             Assert.Fail($"{at}: meadow at {column} on top {top}, over the mountain ceiling");
                         if (v == ash){
                             ashTops++;
@@ -684,6 +690,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>The tree-line wobble's largest value (the graph's tree_line_wobble amplitude).</summary>
         private const float TreeLineWobbleMax = 8f;
 
+        /// <summary>The meadow line on a volcano (rules volcano_green and volcano_summit): y 200 plus twice the tree-line wobble (DEC-562).</summary>
+        private const float MeadowCap = 200f;
+
         /// <summary>
         ///     The cone rock (DEC-558, DEC-559, AD-216, AD-217) on one volcano of each activity, along four lines from the
         ///     centre to R: from the body's start under the base up to the top no voxel is foreign rock (an ore, a rock host
@@ -694,7 +703,7 @@ namespace Engine.Tests.EditMode{
         public void Cone_IsVolcanicRock_WithNestsInside(){
             List<(uint seed, Feature f)> kinds = OnePerKind();
             Assert.GreaterOrEqual(kinds.Count, 3, "at least three kinds of volcano on the five seeds");
-            int nestVoxels = 0, bodyVoxels = 0;
+            int nestVoxels = 0, bodyVoxels = 0, oreVoxels = 0;
             foreach ((uint seed, Feature f) in kinds){
                 WorldGenConfig cfg = _configs[seed];
                 Assert.IsTrue(cfg.VolcanoBody.On, "the shipped settings carry the cone rock");
@@ -707,13 +716,15 @@ namespace Engine.Tests.EditMode{
                     for (int x = 0; x < N; x++)
                     for (int z = 0; z < N; z++){
                         int2 column = chunk.Key + new int2(x, z);
-                        float r = math.length((float2)(column - f.Centre)), w = VolcanoShapes.Weight(f, r);
+                        float2 d = column - f.Centre;
+                        float r = math.length(d), w = VolcanoShapes.Weight(f, VolcanoShapes.Reach(f, d.x, d.y, r));
                         int c = x * N + z, top = p.Heightmap[c];
                         if (w < .2f || top < 0) continue;
                         int start = math.max(1, (int)math.floor(f.BaseY - VolcanoBody.BodyDepth * w) + 1);
                         for (int y = start; y <= top; y++){
                             ushort v = p.Voxels[c * H + y];
                             bodyVoxels++;
+                            if (ConeOre(cfg, v)) oreVoxels++;
                             if (Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} in the cone at ({column.x}, {y}, {column.y}), r {r:0}, top {top}");
                             byte ground = cfg.PlantGroundOf(v);
                             if (y < top && p.Solid[c * H + y] != 0 && (ground == (byte)Engine.Scripts.VoxelConfig.Data.Voxel.VoxelPlantGround.Soil
@@ -728,8 +739,9 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{bodyVoxels} cone voxels, {nestVoxels} nest voxels");
+            TestContext.WriteLine($"{bodyVoxels} cone voxels, {nestVoxels} nest voxels, {oreVoxels} deepslate ore voxels");
             Assert.Greater(nestVoxels, 0, "nests inside the cones");
+            Assert.Greater(oreVoxels, 0, "deepslate ores inside the cones");
         }
 
         /// <summary>
@@ -794,7 +806,7 @@ namespace Engine.Tests.EditMode{
                         while (top - depth >= 0 && p.Voxels[c * H + top - depth] == lava) depth++;
                         Assert.That(depth, Is.InRange(1, 2), $"{at}: lava {depth} deep at {column}");
                         int under = c * H + top - depth;
-                        Assert.IsTrue(p.Voxels[under] == basalt || p.Solid[under] == 2, $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
+                        Assert.IsTrue(p.Voxels[under] == basalt || p.Solid[under] == 2 || ConeOre(cfg, p.Voxels[under]), $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
                         for (int k = 0; k < depth; k++){
                             int y = top - k;
                             foreach (int3 side in Sides){
@@ -806,7 +818,7 @@ namespace Engine.Tests.EditMode{
                                 int nt = n.Heightmap[qc];
                                 if (nt - y > 3) continue;
                                 ushort w = n.Voxels[qc * H + y];
-                                if (w != lava && w != basalt && w != 0 && !nests.Contains(w))
+                                if (w != lava && w != basalt && w != 0 && !nests.Contains(w) && !ConeOre(cfg, w))
                                     Assert.Fail($"{at}: beside the lava at ({column.x}, {y}, {column.y}): {_ids.Name(w)} at {q}, its top {nt}: "
                                                 + string.Join(", ", Enumerable.Range(0, 14).Select(k2 => nt + 2 - k2).Where(yy => yy >= 0 && yy < H)
                                                     .Select(yy => $"{yy} {_ids.Name(n.Voxels[qc * H + yy])} s{n.Solid[qc * H + yy]}"))
@@ -987,7 +999,8 @@ namespace Engine.Tests.EditMode{
                                 if (r >= f.ShapeRadius) continue;
                                 int c = x * N + z, top = p.Heightmap[c];
                                 if (top < 0 || top + 1 >= H) continue;
-                                float w = VolcanoShapes.Weight(f, r);
+                                float2 dd = column - f.Centre;
+                                float w = VolcanoShapes.Weight(f, VolcanoShapes.Reach(f, dd.x, dd.y, r));
                                 int band = 0;
                                 while (band < bandCount - 1 && w >= bands[band + 1]) band++;
                                 ushort v = p.Voxels[c * H + top], above = p.Voxels[c * H + top + 1];
