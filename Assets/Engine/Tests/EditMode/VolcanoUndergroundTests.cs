@@ -139,7 +139,8 @@ namespace Engine.Tests.EditMode{
         ///     W2-ARC-04: two probes that overlap by half a chunk build the overlap alike, voxel for voxel (the terrain classes
         ///     and the final ids, caves, carver, canyons, skin, aquifer and flora on; off are the floor pools, which are placed per
         ///     chunk, and the ores, whose air-exposure discard looks only inside the chunk: a half-chunk shift moves both), across
-        ///     all four borders and the diagonal: once over an active volcano's chamber and pipe and once over a tube. The work counters count the work.
+        ///     all four borders and the diagonal: over an active volcano's chamber and pipe, across the chamber's side wall (its shell and
+        ///     seal) and over a tube. The work counters count the work.
         /// </summary>
         [Test]
         public void Underground_IsTheSameFromOverlappingChunks(){
@@ -153,8 +154,10 @@ namespace Engine.Tests.EditMode{
             LavaTubes.Segment mid = tubes[math.min(3, tubes.Length - 1)];
             int2 tube = (int2)math.floor((mid.A.xz + mid.B.xz) * .5f) & ~3;
             int2 vent = f.Centre & ~3;
+            // The chamber's side wall with its shell and seal, on the chamber's x axis.
+            int2 side = new int2(f.Centre.x + (int)math.round(VolcanoUnderground.ChamberOf(f).HalfWidth), f.Centre.y) & ~3;
             int2[] shifts ={ new(16, 0), new(-16, 0), new(0, 16), new(0, -16), new(16, 16) };
-            foreach ((string what, int2 at) in new[]{ ("chamber and pipe", vent - 16), ("tube", tube - 16) }){
+            foreach ((string what, int2 at) in new[]{ ("chamber and pipe", vent - 16), ("chamber side", side - 16), ("tube", tube - 16) }){
                 using DensityProbeResult a = DensityProbe.Run(_graph, cfg, at);
                 CaveWorkCounters k = a.Counters.Caves;
                 TestContext.WriteLine($"{what} at {at}: {k}");
@@ -167,7 +170,7 @@ namespace Engine.Tests.EditMode{
                 else{
                     Assert.Greater(k.VolcanoDeep, 0, "a chamber or pipe reaches the chunk");
                     Assert.Greater(k.ChamberVoxels, 0, "chamber voxels");
-                    Assert.Greater(k.PipeVoxels, 0, "pipe voxels");
+                    if (what != "chamber side") Assert.Greater(k.PipeVoxels, 0, "pipe voxels");
                 }
 
                 foreach (int2 shift in shifts){
@@ -207,12 +210,14 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     DEC-813, AD-192, AD-219: on an active and a dormant volcano every voxel inside the chamber's ellipsoid (not
         ///     terrain air) is carved lava at or under the chamber's level and dome air over it (lava where the active pipe
-        ///     crosses the dome), and no lava of the chamber or the pipe touches another carver's air or water outside them
-        ///     (their seal). An extinct volcano has no chamber.
+        ///     crosses the dome), no lava of the chamber or the pipe touches another carver's air or water outside them, and no
+        ///     dome air touches another carver's lava or water (their seal, which runs on these volcanoes). An extinct volcano
+        ///     has no chamber.
         /// </summary>
         [Test]
         public void Chamber_HoldsLavaOnlyInsideItsEllipsoid_UnderItsLevel(){
             Assert.IsFalse(VolcanoUnderground.HasChamber(First(VolcanoShapes.Extinct).f), "an extinct volcano has no chamber");
+            long sealed_ = 0;
             foreach (byte activity in new[]{ VolcanoShapes.Active, VolcanoShapes.Dormant }){
                 (uint seed, Feature f) = First(activity);
                 string at = $"seed {seed} {Name(f)}";
@@ -237,23 +242,28 @@ namespace Engine.Tests.EditMode{
                         Assert.AreEqual(expected, s, $"{at}: ({x}, {y}, {z}), level {ch.Level}, in the pipe {inPipe}");
                         if (s == 3) lava++;
                         else dome++;
-                        if (s != 3) continue;
                         foreach (int3 d in Six){
                             int3 q = new int3(x, y, z) + d;
                             byte n = block.SolidAt(q.x, q.y, q.z);
-                            if (n != 2 && n != 4) continue;
+                            // Lava beside foreign air or water; dome air beside foreign lava or water.
+                            if (s == 3 ? n != 2 && n != 4 : n != 3 && n != 4) continue;
                             DensityProbeResult pq = block.At(q.xz, out int cq);
                             bool own = ch.Value(new float3(q.x + .5f, q.y + .5f, q.z + .5f)) < 1f ||
                                        pipe && pq != null && q.y >= shape.Lowest && q.y <= pq.Heightmap[cq] && shape.Inside(q.x, q.y, q.z);
-                            if (!own) Assert.Fail($"{at}: lava at ({x}, {y}, {z}) beside {(n == 2 ? "cave air" : "water")} at {q}");
+                            if (!own)
+                                Assert.Fail($"{at}: {(s == 3 ? "lava" : "dome air")} at ({x}, {y}, {z}) beside {(n == 2 ? "cave air" : n == 3 ? "lava" : "water")} at {q}");
                         }
                     }
                 }
 
-                TestContext.WriteLine($"{at}: chamber at y {ch.Centre.y:0} {2 * ch.HalfWidth:0} wide {2 * ch.HalfHeight:0} high, level {ch.Level}: {lava} lava, {dome} dome air");
+                long seal = block.Chunks.Sum(k => (long)k.Value.Counters.Caves.VolcanoSealVoxels);
+                sealed_ += seal;
+                TestContext.WriteLine($"{at}: chamber at y {ch.Centre.y:0} {2 * ch.HalfWidth:0} wide {2 * ch.HalfHeight:0} high, level {ch.Level}: {lava} lava, {dome} dome air, {seal} voxels sealed");
                 Assert.Greater(lava, 0, at);
                 Assert.Greater(dome, 0, $"{at}: the dome");
             }
+
+            Assert.Greater(sealed_, 0, "the seal ran");
         }
 
         /// <summary>
@@ -348,7 +358,9 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void Tubes_ArePassableUnderTheSurface_OpenAtTheirMouths_AwayFromWater(){
-            int tubesSeen = 0, mouths = 0, open = 0, closed = 0, under = 0, over = 0, lights = 0, lightsOpen = 0;
+            int tubesSeen = 0, mouths = 0, open = 0, closed = 0, under = 0, over = 0, lights = 0, lightsOpen = 0, breaches = 0;
+            float worstRoof = float.MinValue;
+            string worstAt = "";
             foreach (byte activity in new[]{ VolcanoShapes.Active, VolcanoShapes.Dormant, VolcanoShapes.Extinct }){
                 (uint seed, Feature f) = First(activity);
                 WorldGenConfig cfg = _configs[seed];
@@ -386,11 +398,13 @@ namespace Engine.Tests.EditMode{
                     Assert.GreaterOrEqual(LavaTubes.NodeSurface(f, at2[i].x, at2[i].y, m[i]), Sea(seed) + LavaTubes.SeaMargin, $"{at}: a node over the sea");
 
                 using Block block = new(_graph, cfg, Along(segs));
+                HashSet<(float3, float3)> mouthPieces = new();
                 foreach (List<LavaTubes.Segment> tube in tubes){
                     tubesSeen++;
                     for (int i = 0; i < tube.Count; i++){
                         LavaTubes.Segment s = tube[i];
                         bool mouth = i >= tube.Count - LavaTubes.MouthNodes;
+                        if (mouth) mouthPieces.Add((s.A, s.B));
                         for (float t = 0f; t < 1f; t += 1f / LavaTubes.NodeStep){
                             float3 q = math.lerp(s.A, s.B, t);
                             int x = (int)math.floor(q.x), z = (int)math.floor(q.z);
@@ -399,7 +413,13 @@ namespace Engine.Tests.EditMode{
                             else closed++;
                             if (mouth) continue;
                             DensityProbeResult p = block.At(new int2(x, z), out int c);
-                            if (p.Heightmap[c] > q.y + s.HalfHeight) under++;
+                            float roof = q.y + s.HalfHeight - p.Heightmap[c];
+                            if (roof > worstRoof){
+                                worstRoof = roof;
+                                worstAt = $"{at} at ({x}, {q.y:0}, {z})";
+                            }
+
+                            if (roof < 0f) under++;
                             else over++;
                         }
                     }
@@ -428,9 +448,16 @@ namespace Engine.Tests.EditMode{
                     if (p.Solid[c * H + p.Heightmap[c]] != 1) lightsOpen++;
                 }
 
-                // No tube air beside water.
+                // No tube air beside water; no tube air under the open sky away from the mouths and the skylights.
                 ushort water = cfg.WaterVoxel;
+                List<(int3 lo, int3 hi)> shafts = new();
+                foreach (LavaTubes.Segment s in segs.Where(s => s.Kind == LavaTubes.Skylight)){
+                    s.Bounds(H, out int3 slo, out int3 shi);
+                    shafts.Add((slo - 2, shi + 2));
+                }
+
                 foreach (LavaTubes.Segment s in segs){
+                    bool exempt = s.Kind == LavaTubes.Skylight || mouthPieces.Contains((s.A, s.B));
                     s.Bounds(H, out int3 lo, out int3 hi);
                     for (int x = lo.x; x <= hi.x; x++)
                     for (int z = lo.z; z <= hi.z; z++){
@@ -443,16 +470,22 @@ namespace Engine.Tests.EditMode{
                             foreach (int3 d in Six)
                                 if (block.SolidAt(x + d.x, y + d.y, z + d.z) == 0 && block.VoxelAt(x + d.x, y + d.y, z + d.z) == water)
                                     Assert.Fail($"{at}: tube air at ({x}, {y}, {z}) beside water");
+                            if (exempt || block.SolidAt(x, y + 1, z) != 0) continue;
+                            int3 v = new(x, y, z);
+                            if (shafts.Any(b => math.all(v >= b.lo) && math.all(v <= b.hi))) continue;
+                            if (breaches++ < 5) TestContext.WriteLine($"{at}: tube air at ({x}, {y}, {z}) under the sky");
                         }
                     }
                 }
             }
 
-            TestContext.WriteLine($"{tubesSeen} tubes: floor open at {open} of {open + closed} centre-line samples, roof under the ground at {under} of {under + over}, " +
+            TestContext.WriteLine($"{tubesSeen} tubes: floor open at {open} of {open + closed} centre-line samples, roof under the ground at {under} of {under + over} " +
+                                  $"(highest roof {worstRoof:0.0} over the ground, {worstAt}), {breaches} tube voxels under the open sky away from the mouths and skylights, " +
                                   $"{mouths} mouths open, {lightsOpen} of {lights} skylights open");
+            Assert.AreEqual(0, breaches, "the roof stays closed away from the mouths and the skylights");
             Assert.Greater(tubesSeen, 0, "tubes on the three volcanoes");
             Assert.GreaterOrEqual(open, .95 * (open + closed), "the floor is open along the centre line");
-            Assert.GreaterOrEqual(under, .85 * (under + over), "the roof lies under the built ground");
+            Assert.GreaterOrEqual(under, .97 * (under + over), "the roof lies under the built ground");
             Assert.GreaterOrEqual(mouths, (int)math.ceil(.8 * tubesSeen), "the mouths open to the sky");
             Assert.AreEqual(lights, lightsOpen, "every skylight opens its column's top");
         }
@@ -516,7 +549,43 @@ namespace Engine.Tests.EditMode{
             }
         }
         /// <summary>
-        ///     The owner's x-ray sheet (§10.18 S3): one volcano per activity and a second active one. Per volcano a cut along x
+        ///     DEC-821: the cone rock takes a biome's own rock fill too. The active volcano of seed 1337 at (−11736, 5980) stands
+        ///     half on Badlands, whose fill is terracotta (no strata rule): along x from 150 blocks west of the vent to the vent,
+        ///     no voxel between the cone rock's start and its ceiling (under the top) is terracotta or other foreign rock.
+        /// </summary>
+        [Test]
+        public void ConeRock_TakesTheBiomeRockFill_OnBadlands(){
+            const uint seed = 1337;
+            Feature f = _lists[seed].First(v => v.Type == _type && !v.IsMember && math.all(v.Centre == new int2(-11736, 5980)));
+            WorldGenConfig cfg = _configs[seed];
+            int terracotta = _ids.ByName("std:TerracottaOrange");
+            Assert.IsTrue(terracotta < cfg.VolcanoBody.Foreign.Length && cfg.VolcanoBody.Foreign[terracotta] != 0, "the Badlands' fill is foreign rock");
+            int z = f.Centre.y;
+            using Block block = new(_graph, cfg, Box(new int2(f.Centre.x - 150, z), new int2(f.Centre.x, z)));
+            long checkedVoxels = 0;
+            for (int x = f.Centre.x - 150; x <= f.Centre.x; x++){
+                DensityProbeResult p = block.At(new int2(x, z), out int c);
+                float dx = x - f.Centre.x, d = math.abs(dx);
+                float w = VolcanoShapes.Weight(f, VolcanoShapes.Reach(f, dx, 0f, d));
+                int start = math.max(1, (int)math.floor(f.BaseY - VolcanoBody.BodyDepth * w) + 1);
+                int end = math.min(p.Heightmap[c] - 1, VolcanoBody.Ceiling(f, x, z));
+                for (int y = start; y <= end; y++){
+                    if (p.Solid[c * H + y] == 0) continue;
+                    ushort v = p.Voxels[c * H + y];
+                    // An ore stays as its deepslate kind (DEC-566).
+                    bool deep = v < cfg.VolcanoBody.Deep.Length && cfg.VolcanoBody.Deep[v] == v;
+                    if (!deep && v < cfg.VolcanoBody.Foreign.Length && cfg.VolcanoBody.Foreign[v] != 0)
+                        Assert.Fail($"{Name(f)}: foreign rock {_ids.Name(v)} at ({x}, {y}, {z}) inside the cone");
+                    checkedVoxels++;
+                }
+            }
+
+            TestContext.WriteLine($"{Name(f)}: {checkedVoxels} cone voxels west of the vent, no foreign rock");
+            Assert.Greater(checkedVoxels, 1000);
+        }
+
+        /// <summary>
+        ///     The owner's x-ray sheet (§10.18): one volcano per activity and a second active one. Per volcano a cut along x
         ///     through the axis from y 0 to 345 (pipe, plug, chamber, dykes), a plan of its square with the tubes drawn under the
         ///     hill-shaded ground (black: open tube air, white: skylights and mouths, red: tube space the skin or another pass
         ///     filled) and a slice at the dykes' middle height, and a section along tube 0 (the ground, the tube, its skylights and

@@ -461,7 +461,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             return Spaced(t, type, seed, lo, hi, s, count, reverse, true, first, n);
         }
 
-        /// <summary>True when program <paramref name="program" /> writes lattice slot <paramref name="slot" />.</summary>
         /// <summary>Whether program <paramref name="program" /> writes lattice slot <paramref name="slot" /> (a cut point program may not).</summary>
         internal static bool Writes(in GraphCode code, int program, int slot){
             if (program < 0 || slot < 0) return false;

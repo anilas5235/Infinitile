@@ -6,7 +6,7 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Caves{
     /// <summary>
     ///     The lava tubes of a land volcano (§10.18, DEC-814, DEC-815, AD-135, AD-221): 1…3 per volcano, one under each of
-    ///     its first flow ribbons (the hidden centre lines of S2b, AD-213), as a path of nodes every <see cref="NodeStep" />
+    ///     its first flow ribbons (their hidden centre lines, AD-213), as a path of nodes every <see cref="NodeStep" />
     ///     blocks replayed from the volcano's record by every chunk that lists it. A node's depth is measured from the
     ///     node surface: the feature-free mountain M (<c>surface_unfeatured</c> at the node's lattice column) joined to
     ///     the volcano's own cone and its cinder cones as the graph joins them (<see cref="NodeSurface" />), so it depends
@@ -16,7 +16,7 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///     <para>
     ///         The pieces are <see cref="Segment" />s: a tube segment is a capsule between two nodes with an elliptic
     ///         cross-section and a flat floor; a skylight is a vertical shaft from the tube's centre line up to the column's
-    ///         top voxel. <see cref="Contains" /> is the carve: the tube pass carves exactly its terrain voxels, V6c dresses
+    ///         top voxel. <see cref="Contains" /> is the carve: the tube pass carves exactly its terrain voxels, the cave dressing dresses
     ///         beside them (DEC-818) and the flora's carved test asks it for the ring.
     ///     </para>
     /// </summary>
@@ -257,7 +257,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>
         ///     Whether voxel (x, y, z) (world) lies in one of the <paramref name="count" /> segments, its column's top voxel
-        ///     <paramref name="top" />: the tubes' carve (V6c's test, DEC-818).
+        ///     <paramref name="top" />: the tubes' carve (the cave dressing's test, DEC-818).
         /// </summary>
         public static bool Contains(Segment* segments, int count, int x, int y, int z, int top){
             for (int i = 0; i < count; i++)

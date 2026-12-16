@@ -36,7 +36,45 @@ namespace Engine.Tests.EditMode{
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
 
+        /// <summary>
+        ///     FNV-1a over every voxel of the eight volcano chunks of <see cref="DensityFixture.VolcanoChunks" /> (craters,
+        ///     flanks, a skirt, a cinder cone): no fixture chunk lies on a volcano, so these pin the cone, its rock, the crater
+        ///     lakes and the underground (chamber, pipe, plug, dykes) of the shipped world. Recorded with the volcano
+        ///     underground and its review fixes (DEC-569, DEC-813…821).
+        /// </summary>
+        private const ulong ExpectedVolcanoVoxels = 0xD32B4B7B397AD345UL;
+
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
+
+        [Test]
+        public void ShippedVolcanoChunks_KeepTheirHash(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            cfg.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref cfg, graph);
+            try{
+                ulong voxels = Offset;
+                StringBuilder sb = new();
+                foreach ((int2 chunk, Feature _, string what) in DensityFixture.VolcanoChunks(graph, cfg)){
+                    using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, chunk * DensityLayout.ChunkSize);
+                    ulong own = Offset;
+                    for (int i = 0; i < DensityLayout.Voxels; i++) own = (own ^ p.Voxels[i]) * Prime;
+                    voxels = (voxels ^ own) * Prime;
+                    sb.AppendLine($"{what} {chunk}: voxels 0x{own:X16}, chamber {p.Counters.Caves.ChamberVoxels}, pipe {p.Counters.Caves.PipeVoxels}, tubes {p.Counters.Caves.TubeVoxels}");
+                }
+
+                sb.Insert(0, $"volcano chunks: voxel hash 0x{voxels:X16}\n");
+                TestContext.WriteLine(sb.ToString());
+                Assert.AreEqual(ExpectedVolcanoVoxels, voxels, $"the shipped volcano voxels moved: 0x{voxels:X16}");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
 
         [Test]
         public void ShippedChunks_VoxelsAndFeatureListsKeepTheirHashes(){

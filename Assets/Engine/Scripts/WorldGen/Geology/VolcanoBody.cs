@@ -36,7 +36,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <paramref name="strata" />; empty without a rock or without <paramref name="voxelId" />.
         /// </summary>
         public static VolcanoBodyConfig Create(VolcanoBodySettings s, in CaveConfig caves, in StrataConfig strata, Func<VoxelAsset, ushort> voxelId,
-            Allocator allocator){
+            Allocator allocator, NativeArray<VoxelConfig.Data.Generation.Biome.BiomeDef> biomes = default){
             if (s == null || voxelId == null || !s.Rock) return Empty(allocator);
             ushort Id(VoxelAsset v){
                 return v ? voxelId(v) : (ushort)0;
@@ -77,6 +77,15 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             if (strata.Ribbons.IsCreated)
                 foreach (StrataRibbonDef r in strata.Ribbons) ids.Add(r.Voxel);
+            // Each biome's own rock fill and its band palette (DEC-821: the Badlands' terracotta is no strata rule).
+            if (biomes.IsCreated)
+                foreach (VoxelConfig.Data.Generation.Biome.BiomeDef b in biomes){
+                    ids.Add(b.stoneBlock);
+                    ids.Add(b.strataBlock);
+                    ids.Add(b.strataBlock1);
+                    ids.Add(b.strataBlock2);
+                    ids.Add(b.strataBlock3);
+                }
 
             int length = 1;
             foreach (ushort id in ids) length = math.max(length, id + 1);

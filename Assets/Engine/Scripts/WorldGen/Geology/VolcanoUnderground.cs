@@ -36,7 +36,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     (wavelength <see cref="PipeWobbleWavelength" />); no voxel of the pipe lies more than radius +
         ///     <see cref="PipeSwing" /> from the volcano's centre.
         /// </summary>
-        public const float PipeWander = 3f, PipeWanderWavelength = 40f, PipeWobble = 1f, PipeWobbleWavelength = 16f, PipeSwing = PipeWander + PipeWobble;
+        public const float PipeWander = 3f, PipeWanderWavelength = 40f, PipeWobble = 1f, PipeWobbleWavelength = 16f, PipeSwing = PipeWander * 1.4142136f + PipeWobble;
 
         /// <summary>An extinct volcano's plug starts at y 24…60 (it has no chamber).</summary>
         public const int PlugBottomMin = 24, PlugBottomMax = 60;
@@ -46,6 +46,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     their lava (outside the chamber) becomes rock, so no cave meets the lava from the side or below.
         /// </summary>
         public const float Shell = 1.5f;
+
+        /// <summary>No voxel of a chamber or a pipe lies farther than this from the volcano's axis (in x and z).</summary>
+        private const float ContainsReach = ChamberHalfWidthMax + PipeRadiusMax + PipeSwing + 1f;
 
         /// <summary>
         ///     The radial dykes (DEC-816, AD-222): 2…4 vertical basalt walls 2…4 thick along hashed directions, from two
@@ -159,7 +162,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public readonly float2 Axis(int y){
                 float w = PipeWander * Fade(y), s = math.max(0, y) / PipeWanderWavelength;
-                return Centre + w * new float2(Noise(Hash, RollWanderX, s), Noise(Hash, RollWanderZ, s));
+                // z on a lattice shifted by half a cell: the noise is zero on its own lattice, so a shared one would pull the
+                // axis back to the centre every wavelength.
+                return Centre + w * new float2(Noise(Hash, RollWanderX, s), Noise(Hash, RollWanderZ, s + .5f));
             }
 
             /// <summary>The radius at layer <paramref name="y" />, at least 1.5.</summary>
@@ -213,6 +218,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         public struct Dyke{
             public float2 Dir;
             public float HalfThick, Reach, Below;
+
+            /// <summary>Where the dyke starts along its direction: 2 blocks past the pipe's radius.</summary>
+            public float Inner;
         }
 
         /// <summary>Dyke <paramref name="k" /> of volcano <paramref name="f" />: a hashed direction (a point in the ring ¼…1 of the square, normalised).</summary>
@@ -223,7 +231,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             int thick = DykeThickMin + (int)(FeatureList.Roll(f.Hash, roll + 5) % (uint)(DykeThickMax - DykeThickMin + 1));
             return new Dyke{
                 Dir = v, HalfThick = thick * .5f, Reach = f.ShapeRadius * math.lerp(DykeReachMin, DykeReachMax, U(f.Hash, roll + 6)),
-                Below = math.lerp(DykeBelowMin, DykeBelowMax, U(f.Hash, roll + 7))
+                Below = math.lerp(DykeBelowMin, DykeBelowMax, U(f.Hash, roll + 7)), Inner = PipeRadius(f) + 2f
             };
         }
 
@@ -232,16 +240,18 @@ namespace Engine.Scripts.WorldGen.Geology{
         public static bool InDyke(in Feature f, in Dyke d, int x, int z){
             float dx = x - f.Centre.x, dz = z - f.Centre.y;
             float along = d.Dir.x * dx + d.Dir.y * dz;
-            if (along < PipeRadius(f) + 2f || along > d.Reach) return false;
+            if (along < d.Inner || along > d.Reach) return false;
             return math.abs(d.Dir.x * dz - d.Dir.y * dx) < d.HalfThick;
         }
 
         /// <summary>
         ///     Whether voxel (x, y, z) is carved by the chamber or the pipe of volcano <paramref name="f" /> (before their seal):
         ///     inside the chamber's ellipsoid, or inside an active volcano's pipe under its column's top voxel <paramref name="top" />.
-        ///     V6c reads it (DEC-818), and the flora's carved test.
+        ///     The cave dressing reads it (DEC-818), and the flora's carved test.
         /// </summary>
         public static bool Contains(in Feature f, int x, int y, int z, int top){
+            float dx = x - f.Centre.x, dz = z - f.Centre.y;
+            if (dx * dx + dz * dz > ContainsReach * ContainsReach) return false;
             if (HasChamber(f) && ChamberOf(f).Value(new float3(x + .5f, y + .5f, z + .5f)) < 1f) return true;
             return HasLavaPipe(f) && InPipe(f, x, y, z, top);
         }

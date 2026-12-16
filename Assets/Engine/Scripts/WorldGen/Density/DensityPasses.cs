@@ -242,7 +242,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The lava tubes' pieces (<see cref="VolcanoCarvePass.Tubes{TPrograms}" />, <see cref="LavaTubes" />) that reach the
-        ///     chunk or the flora ring round it; V6c reads them (DEC-818).
+        ///     chunk or the flora ring round it; the cave dressing reads them (DEC-818).
         /// </summary>
         public LavaTubes.Segment* TubeSegments;
 

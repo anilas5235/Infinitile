@@ -169,10 +169,12 @@ namespace Engine.Scripts.WorldGen.Density{
                         if (inPipe) now = 3;
                         else if (inChamber) now = y <= ch.Level ? (byte)3 : (byte)2;
                         else{
-                            // The seal: another carver's air or water beside the lava becomes rock.
-                            if (s != 2 && s != 4) continue;
-                            bool beside = chamber && y <= ch.Level + 1 && ch.Grown(p, VolcanoUnderground.Shell) < 1f ||
-                                          y <= top && d2 < (pr + VolcanoUnderground.Shell) * (pr + VolcanoUnderground.Shell);
+                            // The seal: another carver's air beside the lava, and its water or lava anywhere round the chamber
+                            // (over the dome they would hang as a face) or beside the pipe, becomes rock.
+                            if (s < 2) continue;
+                            bool shell = chamber && ch.Grown(p, VolcanoUnderground.Shell) < 1f;
+                            bool beside = shell && (s != 2 || y <= ch.Level + 1) ||
+                                          s != 3 && y <= top && d2 < (pr + VolcanoUnderground.Shell) * (pr + VolcanoUnderground.Shell);
                             if (!beside) continue;
                             column[y] = 1;
                             b.TrackCarve(x, y, z, s, 1);
