@@ -306,8 +306,8 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
-        public void PageBounds_Is24Bytes(){
-            Assert.AreEqual(24, Marshal.SizeOf<PageBounds>(), "must match the PageBounds struct in PageCulling.compute");
+        public void PageBounds_Is28Bytes(){
+            Assert.AreEqual(28, Marshal.SizeOf<PageBounds>(), "must match the PageBounds struct in PageCulling.compute");
         }
 
         #endregion

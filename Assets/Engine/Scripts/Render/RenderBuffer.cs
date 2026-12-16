@@ -90,9 +90,12 @@ namespace Engine.Scripts.Render{
         /// <param name="numPages">The number of pages to allocate.</param>
         /// <param name="bounds">Bounds of the partition the points belong to.</param>
         /// <param name="allocation">The allocation info if successful, default otherwise.</param>
+        /// <param name="faceCounts">Points per face direction, grouped in that order (solid layer); empty otherwise.</param>
         /// <returns>True if allocation was successful, false if not enough free pages.</returns>
-        public bool TryAllocPages(int pointCount, int numPages, in PageBounds bounds, out AllocInfo allocation){
-            if (!_pages.TryAllocPages(pointCount, numPages, BufferIndex, bounds, out allocation)) return false;
+        public bool TryAllocPages(int pointCount, int numPages, in PageBounds bounds, out AllocInfo allocation,
+            ReadOnlySpan<int> faceCounts = default){
+            if (!_pages.TryAllocPages(pointCount, numPages, BufferIndex, bounds, out allocation, faceCounts))
+                return false;
 
             _stateBufferDirty = true;
             if (!_shouldDraw) _shouldDraw = true;
@@ -115,7 +118,7 @@ namespace Engine.Scripts.Render{
         /// <summary>
         ///     Culls this buffer's pages for <paramref name="cam" /> and draws the visible ones with indexed indirect
         ///     rendering through the culler's shared <see cref="GpuCuller.QuadIndices" />. With shadows on, a second list of pages whose extruded bounds reach the frustum is drawn as
-        ///     shadow casters only.
+        ///     shadow casters only; that list keeps the pages that face away from the camera, the light sees them.
         /// </summary>
         /// <param name="materials">
         ///     The materials to draw the visible pages with, in order; the first also draws the shadow casters.
@@ -133,7 +136,8 @@ namespace Engine.Scripts.Render{
             BufferCullLists lists = state.GetLists(this);
 
             culler.Cull(this, lists.Main, state.Planes, float3.zero, parameters.CullingEnabled,
-                cam.transform.position, maxDistance);
+                cam.transform.position, maxDistance, parameters.CullBackFaces && state.CanCullBackFaces,
+                state.FacingViewpoint);
             // the main pass does not cast shadows, but still receives them when they are on
             for (int i = 0; i < materials.Count; i++)
                 if ((skipMaterials & (1 << i)) == 0)
@@ -172,10 +176,17 @@ namespace Engine.Scripts.Render{
         /// <summary>Main light direction times shadow distance.</summary>
         public readonly float3 ShadowExtrusion;
 
-        public CullingParameters(bool cullingEnabled, bool shadows, float3 shadowExtrusion){
+        /// <summary>
+        ///     True skips the pages of the main list whose face directions all face away from the camera (solid layer;
+        ///     the other layers' pages carry no face mask). The image must not change.
+        /// </summary>
+        public readonly bool CullBackFaces;
+
+        public CullingParameters(bool cullingEnabled, bool shadows, float3 shadowExtrusion, bool cullBackFaces = true){
             CullingEnabled = cullingEnabled;
             Shadows = shadows;
             ShadowExtrusion = shadowExtrusion;
+            CullBackFaces = cullBackFaces;
         }
     }
 }

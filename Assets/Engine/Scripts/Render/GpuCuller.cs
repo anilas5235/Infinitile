@@ -34,6 +34,8 @@ namespace Engine.Scripts.Render{
         private readonly Plane[] _planeScratch = new Plane[FrustumPlanes.Count];
         private readonly Vector4[] _planeUpload = new Vector4[FrustumPlanes.Count];
         private FrustumPlanes _gamePlanes; // last unfrozen game-camera frustum, used by every camera while frozen
+        private float3 _gameViewpoint; // and its position and projection, for the facing test while frozen
+        private bool _gameOrthographic;
         private Matrix4x4 _gameInverseViewProjection;
         private bool _hasGamePlanes;
         private bool _isDisposed;
@@ -99,9 +101,9 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Returns the state of <paramref name="cam" /> for this frame, creating it on first sight, and refreshes
-        ///     its frustum planes unless culling is frozen. While frozen, every camera culls with
-        ///     the last unfrozen frustum of the game camera, so the Scene view (or a detached game camera) shows
-        ///     exactly the pages the game camera kept and nothing it culled.
+        ///     its frustum planes and viewpoint unless culling is frozen. While frozen, every camera culls with
+        ///     the last unfrozen frustum and viewpoint of the game camera, so the Scene view (or a detached game camera)
+        ///     shows exactly the pages the game camera kept and nothing it culled.
         /// </summary>
         internal CameraCullState BeginCamera(Camera cam, bool freeze, int frame){
             if (!_cameras.TryGetValue(cam, out CameraCullState state)){
@@ -111,24 +113,32 @@ namespace Engine.Scripts.Render{
 
             state.LastUsedFrame = frame;
             if (!freeze){
-                state.Planes = FrustumPlanes.FromCamera(cam, _planeScratch);
-                state.HasPlanes = true;
+                SetOwnView(state, cam);
                 if (cam.cameraType == CameraType.Game){
                     _gamePlanes = state.Planes;
+                    _gameViewpoint = state.FacingViewpoint;
+                    _gameOrthographic = cam.orthographic;
                     _gameInverseViewProjection = (cam.projectionMatrix * cam.worldToCameraMatrix).inverse;
                     _hasGamePlanes = true;
                 }
             }
             else if (_hasGamePlanes){
                 state.Planes = _gamePlanes;
+                state.FacingViewpoint = _gameViewpoint;
+                state.CanCullBackFaces = !_gameOrthographic;
                 state.HasPlanes = true;
             }
-            else if (!state.HasPlanes){
-                state.Planes = FrustumPlanes.FromCamera(cam, _planeScratch);
-                state.HasPlanes = true;
-            }
+            else if (!state.HasPlanes) SetOwnView(state, cam);
 
             return state;
+        }
+
+        private void SetOwnView(CameraCullState state, Camera cam){
+            state.Planes = FrustumPlanes.FromCamera(cam, _planeScratch);
+            state.FacingViewpoint = cam.transform.position;
+            // the facing test judges from one point, which an orthographic view does not have
+            state.CanCullBackFaces = !cam.orthographic;
+            state.HasPlanes = true;
         }
 
         /// <summary>
@@ -142,8 +152,10 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Builds the visible page list and indirect args of <paramref name="list" /> for one render
-        ///     buffer: the cull kernel appends every page with points whose (extruded) AABB touches the frustum, the
-        ///     counter is copied into the args and the args kernel writes the index count.
+        ///     buffer: the cull kernel appends every page with points whose (extruded) AABB touches the frustum and,
+        ///     with <paramref name="cullBackFaces" />, whose face directions do not all face away from
+        ///     <paramref name="facingViewpoint" />; the counter is copied into the args and the args kernel writes the
+        ///     index count.
         /// </summary>
         /// <param name="buffer">Render buffer whose pages are tested.</param>
         /// <param name="list">Per-camera list and args for that buffer.</param>
@@ -155,8 +167,16 @@ namespace Engine.Scripts.Render{
         ///     Pages whose bounds lie farther than this from the camera are skipped; 0 or less = no limit. Only with
         ///     <paramref name="cullingEnabled" />.
         /// </param>
+        /// <param name="cullBackFaces">
+        ///     Skips the pages whose face directions (<see cref="PageBounds.FaceMask" />) all face away from
+        ///     <paramref name="facingViewpoint" />: the solid quads that Cull Back would drop after the vertex shader.
+        ///     Only for a list drawn from that viewpoint (not the shadow list), and only with
+        ///     <paramref name="cullingEnabled" />. Pages without a mask are never skipped for it.
+        /// </param>
+        /// <param name="facingViewpoint">The camera position the facing is judged from.</param>
         internal void Cull(RenderBuffer buffer, CullList list, in FrustumPlanes planes, float3 extrusion,
-            bool cullingEnabled, float3 cameraPosition = default, float maxDistance = 0f){
+            bool cullingEnabled, float3 cameraPosition = default, float maxDistance = 0f, bool cullBackFaces = false,
+            float3 facingViewpoint = default){
             using ProfilerMarker.AutoScope _ = VoxelProfilerMarkers.RenderCulling.Auto();
 
             planes.CopyTo(_planeUpload);
@@ -172,6 +192,9 @@ namespace Engine.Scripts.Render{
             _shader.SetInt(CullingEnabledNameID, cullingEnabled ? 1 : 0);
             _shader.SetVector(CameraPositionNameID, new Vector4(cameraPosition.x, cameraPosition.y, cameraPosition.z, 0f));
             _shader.SetFloat(MaxDistanceSqNameID, maxDistance > 0f ? maxDistance * maxDistance : 0f);
+            _shader.SetInt(CullBackFacesNameID, cullBackFaces ? 1 : 0);
+            _shader.SetVector(FacingViewpointNameID,
+                new Vector4(facingViewpoint.x, facingViewpoint.y, facingViewpoint.z, 0f));
             _shader.Dispatch(_cullKernel, CullGroups, 1, 1);
 
             GraphicsBuffer.CopyCount(list.VisiblePages, list.Args, CullList.VisibleCountOffsetBytes);
@@ -214,6 +237,12 @@ namespace Engine.Scripts.Render{
 
         internal FrustumPlanes Planes;
         internal bool HasPlanes;
+
+        /// <summary>The position page facing is judged from (the game camera's while culling is frozen).</summary>
+        internal float3 FacingViewpoint;
+
+        /// <summary>False for an orthographic view, which has no single viewpoint to judge the facing from.</summary>
+        internal bool CanCullBackFaces;
         internal int LastUsedFrame;
 
         public void Dispose(){

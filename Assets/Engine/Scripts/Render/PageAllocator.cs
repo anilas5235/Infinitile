@@ -59,9 +59,14 @@ namespace Engine.Scripts.Render{
         /// <param name="bufferIndex">Buffer index stored in the resulting <see cref="AllocInfo" />.</param>
         /// <param name="bounds">Bounds of the partition the pages belong to, stored for every page.</param>
         /// <param name="allocation">The allocation info if successful, an empty allocation otherwise.</param>
+        /// <param name="faceCounts">
+        ///     The points per face direction when they are grouped by direction in that order (solid layer): each page
+        ///     then gets the mask of the directions it holds (<see cref="FaceDirections.PageMask" />). Empty: the
+        ///     pages keep the mask of <paramref name="bounds" />.
+        /// </param>
         /// <returns>True if allocation was successful, false if not enough free pages.</returns>
         internal bool TryAllocPages(int pointCount, int numPages, int bufferIndex, in PageBounds bounds,
-            out AllocInfo allocation){
+            out AllocInfo allocation, ReadOnlySpan<int> faceCounts = default){
             allocation = default;
             if (numPages <= 0)
                 throw new ArgumentOutOfRangeException(nameof(numPages), "Must allocate at least one page.");
@@ -76,7 +81,9 @@ namespace Engine.Scripts.Render{
                 int pointsForPage = math.min(PointsPerPage, remainingPoints);
                 allocation.AddPage(new AllocInfo.AllocPage(pageIndex, pointsForPage));
                 SetPageCount(pageIndex, (uint)pointsForPage);
-                _boundsPerPage[pageIndex] = bounds;
+                _boundsPerPage[pageIndex] = faceCounts.IsEmpty
+                    ? bounds
+                    : bounds.WithFaceMask(FaceDirections.PageMask(faceCounts, i));
 
                 remainingPoints -= PointsPerPage;
             }

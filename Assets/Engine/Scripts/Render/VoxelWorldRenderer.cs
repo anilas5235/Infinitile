@@ -88,6 +88,9 @@ namespace Engine.Scripts.Render{
         [Tooltip("GPU page culling; off draws every page with points. Initialised from RendererSettings.gpuCulling.")]
         [SerializeField] private bool gpuCulling = true;
 
+        [Tooltip("Skips solid pages whose face directions all face away from the camera; the image must not change.")]
+        [SerializeField] private bool cullBackFacePages = true;
+
         [Tooltip("Keeps the game camera's frustum: every camera (Scene view included) then draws exactly what the game camera kept. A gizmo shows the frozen frustum.")]
         [SerializeField] private bool freezeCulling;
 
@@ -99,6 +102,12 @@ namespace Engine.Scripts.Render{
         ///     Off falls back to "every page with points is visible"; the image must not change.
         /// </summary>
         public bool GpuCulling{ get => gpuCulling; set => gpuCulling = value; }
+
+        /// <summary>
+        ///     Skips the solid pages whose face directions all face away from the camera (with <see cref="GpuCulling" />
+        ///     on). Off draws them and lets the rasteriser drop their back faces; the image must not change.
+        /// </summary>
+        public bool CullBackFacePages{ get => cullBackFacePages; set => cullBackFacePages = value; }
 
         /// <summary>
         ///     Keeps the last unfrozen frustum of the game camera and culls every camera with it, so you can
@@ -519,7 +528,7 @@ namespace Engine.Scripts.Render{
                 else extrusion = (float3)sun.transform.forward * ShadowDistance();
             }
 
-            return new CullingParameters(GpuCulling, shadows, extrusion);
+            return new CullingParameters(GpuCulling, shadows, extrusion, CullBackFacePages);
         }
 
         private static float ShadowDistance(){

@@ -4,18 +4,22 @@
 #include "../VoxelGpuConstants.hlsl"
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Per camera and RenderBuffer, one thread per page. A page is appended to _VisiblePages when it holds points and
-// its AABB (optionally extruded along the light for the shadow list) touches the camera frustum. WriteArgs then
+// Per camera and RenderBuffer, one thread per page. A page is appended to _VisiblePages when it holds points, its
+// AABB (optionally extruded along the light for the shadow list) touches the camera frustum and, in the main list,
+// not every face direction it holds faces away from the camera. WriteArgs then
 // turns the appended count (copied into _ArgsBuffer[5] by GraphicsBuffer.CopyCount) into the indexed draw's index
 // count: visiblePages × points per page × INDICES_PER_QUAD. The vertex shader pulls points through the visible page
 // list.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Mirrors Engine.Scripts.Render.PageBounds (24 bytes)
+// Mirrors Engine.Scripts.Render.PageBounds (28 bytes)
 struct PageBounds
 {
     float3 boundsMin;
     float3 boundsMax;
+    // Bit d: the page holds quads of face direction d (face_direction: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z,
+    // FACE_DIRECTION_OTHER any other). 0: not known, the page is never skipped for its facing.
+    uint faceMask;
 };
 
 StructuredBuffer<uint> _CountsPerPage; // points per page, 0 = free page
@@ -32,6 +36,12 @@ uint _PointsPerPage;
 uint _CullingEnabled; // 0 = every page with points is visible
 float3 _CameraPosition; // world position of the camera, for the distance limit
 float _MaxDistanceSq; // pages whose AABB lies farther than this (squared) from the camera are skipped; 0 = no limit
+uint _CullBackFaces; // 1: skip pages whose face directions all face away from _FacingViewpoint (main list, Cull Back)
+float3 _FacingViewpoint; // the camera position the facing is judged from
+
+// A page's face is skipped only when the viewpoint lies this far behind its plane, so a face the GPU would still see
+// edge-on through rounding of large world positions is never left out (blocks)
+static const float BACK_FACE_MARGIN = 0.0625f;
 
 // Positive-vertex test, same as FrustumCulling.IsVisible on the C# side.
 bool intersects_frustum(float3 boundsMin, float3 boundsMax)
@@ -47,6 +57,25 @@ bool intersects_frustum(float3 boundsMin, float3 boundsMax)
         if (dot(n, positive) + plane.w < 0) return false;
     }
     return true;
+}
+
+// Every quad of face direction +x lies on a plane x = c inside the page's AABB, so a viewpoint left of the AABB's
+// minimum x sees all of them from behind, and Cull Back would drop them after the vertex shader; likewise for the
+// other five axis directions. A page with any quad of another direction, or with an unknown mask, is always drawn.
+bool faces_away(in PageBounds b, float3 viewpoint)
+{
+    uint mask = b.faceMask;
+    if (mask == 0u || (mask & (1u << FACE_DIRECTION_OTHER)) != 0u) return false;
+    float3 behindMin = b.boundsMin - BACK_FACE_MARGIN - viewpoint; // > 0: the viewpoint lies below the minimum
+    float3 behindMax = viewpoint - b.boundsMax - BACK_FACE_MARGIN; // > 0: the viewpoint lies above the maximum
+    bool away = true;
+    if ((mask & 1u) != 0u) away = away && behindMin.x > 0.0f;
+    if ((mask & 2u) != 0u) away = away && behindMax.x > 0.0f;
+    if ((mask & 4u) != 0u) away = away && behindMin.y > 0.0f;
+    if ((mask & 8u) != 0u) away = away && behindMax.y > 0.0f;
+    if ((mask & 16u) != 0u) away = away && behindMin.z > 0.0f;
+    if ((mask & 32u) != 0u) away = away && behindMax.z > 0.0f;
+    return away;
 }
 
 [numthreads(CULL_THREADS, 1, 1)]
@@ -69,6 +98,7 @@ void CullPages(uint3 id : SV_DispatchThreadID)
             float3 d = nearest - _CameraPosition;
             if (dot(d, d) > _MaxDistanceSq) return;
         }
+        if (_CullBackFaces != 0 && faces_away(b, _FacingViewpoint)) return;
     }
 
     _VisiblePages.Append(page);

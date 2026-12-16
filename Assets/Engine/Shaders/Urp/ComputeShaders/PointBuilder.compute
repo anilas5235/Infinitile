@@ -158,6 +158,9 @@ RWStructuredBuffer<PointData> _SolidPointsOut;
 RWStructuredBuffer<PointData> _TransparentPointsOut;
 RWStructuredBuffer<PointData> _FoliagePointsOut;
 RWStructuredBuffer<PointData> _CutoutPointsOut; // the transparent layer's cut-out points (leaves), drawn on their own
+// The read-back counts: RENDER_LAYER_COUNT point counters (copied in after the dispatch), then the written solid points
+// per face direction, so the copy can group them by direction (zeroed before the dispatch)
+RWByteAddressBuffer _SolidFaceCountsOut;
 uint _PointCapacity;
 // Render probe only, 0 in the game: 1 hides the face between two cut-out blocks (leaves) like between solids. Not
 // taken for the game (DEC-808): the crowns keep their inner faces.
@@ -460,7 +463,11 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         switch (myDef.MeshLayer)
         {
         case 0: idx = _SolidPointsOut.IncrementCounter();
-            if (idx < _PointCapacity) _SolidPointsOut[idx] = p;
+            if (idx < _PointCapacity)
+            {
+                _SolidPointsOut[idx] = p;
+                _SolidFaceCountsOut.InterlockedAdd((RENDER_LAYER_COUNT + face_direction(quad)) << 2, 1u);
+            }
             break;
         case 1:
             // Cut-out points get their own buffer, so the blended passes of the transparent material never walk them

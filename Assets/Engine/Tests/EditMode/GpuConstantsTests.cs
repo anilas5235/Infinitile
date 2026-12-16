@@ -41,7 +41,10 @@ namespace Engine.Tests.EditMode{
             ["QUAD_GLOW_MASK"] = QuadGlowMask,
             ["QUAD_EMISSION_SHIFT"] = QuadEmissionShift,
             ["QUAD_FLAG_NO_AO"] = QuadFlagNoAo,
-            ["QUAD_FLAG_INSET"] = QuadFlagInset
+            ["QUAD_FLAG_INSET"] = QuadFlagInset,
+            ["RENDER_LAYER_COUNT"] = RenderLayerCount,
+            ["FACE_DIRECTION_COUNT"] = FaceDirectionCount,
+            ["FACE_DIRECTION_OTHER"] = FaceDirectionOther
         };
 
         private static Dictionary<string, int> ParseDefines(){

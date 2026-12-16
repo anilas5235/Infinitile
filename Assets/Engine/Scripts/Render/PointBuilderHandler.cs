@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Engine.Scripts.Utils.Logger;
 using Engine.Scripts.VoxelConfig;
 using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static Engine.Scripts.Utils.VoxelRenderConstants;
@@ -37,6 +38,14 @@ namespace Engine.Scripts.Render{
         private NativeArray<uint> _counts;
         private readonly PartitionMetadata[] _metadataUpload = new PartitionMetadata[1];
         private readonly int[] _pointCounts = new int[RenderLayerCount]; // result array reused per handler
+        private readonly int[] _solidFaceCounts = new int[FaceDirectionCount]; // result array reused per handler
+        private static readonly uint[] ZeroFaceCounts = new uint[FaceDirectionCount];
+
+        /// <summary>
+        ///     The read-back buffer: the <c>RenderLayerCount</c> point counters, then the
+        ///     written solid points per face direction (<see cref="FaceDirections" />).
+        /// </summary>
+        private const int ReadBackCounts = RenderLayerCount + FaceDirectionCount;
         private bool _disposed;
         private bool _readBackPending;
         private AsyncGPUReadbackRequest _readBackRequest; // polled, not awaited, so a build allocates nothing
@@ -71,10 +80,14 @@ namespace Engine.Scripts.Render{
             CutoutPointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
 
             _metadata = new GraphicsBuffer(Target.Structured, 1, Marshal.SizeOf<PartitionMetadata>());
-            _readBackCountBuffer = new GraphicsBuffer(Target.Raw, RenderLayerCount, sizeof(uint));
+            _readBackCountBuffer = new GraphicsBuffer(Target.Raw, ReadBackCounts, sizeof(uint));
             _counts = new NativeArray<uint>(_readBackCountBuffer.count, Allocator.Domain);
             pointBuilder.SetBuffer(_pointBuilderKernelID, QuadBufferNameID, quadBuffer);
+            QuadBuffer = quadBuffer;
         }
+
+        /// <summary>The quads the points index, also read by the copy to group the solid points by face direction.</summary>
+        internal GraphicsBuffer QuadBuffer{ get; }
 
         /// <summary>
         ///     Gets the GPU buffer containing solid (opaque) points.
@@ -152,6 +165,15 @@ namespace Engine.Scripts.Render{
         private static readonly int HideCutoutPairFacesNameID = Shader.PropertyToID("_HideCutoutPairFaces");
 
         /// <summary>
+        ///     The solid points of the last completed build per face direction (+x, -x, +y, -y, +z, -z, other), the
+        ///     order the copy groups them in; valid until the next build. Empty when they do not add up to the solid
+        ///     point count (the copy then keeps the build order and the pages get no face mask).
+        /// </summary>
+        internal ReadOnlySpan<int> SolidFaceCounts => _solidFacesValid ? _solidFaceCounts : ReadOnlySpan<int>.Empty;
+
+        private bool _solidFacesValid;
+
+        /// <summary>
         ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending).
         /// </summary>
         internal bool IsReadBackDone => !_readBackPending || _readBackRequest.done;
@@ -182,6 +204,7 @@ namespace Engine.Scripts.Render{
             _pointBuilder.SetBuffer(_pointBuilderKernelID, TransparentPointsOutNameID, TransparentPointsOut);
             _pointBuilder.SetBuffer(_pointBuilderKernelID, FoliagePointsOutNameID, FoliagePointsOut);
             _pointBuilder.SetBuffer(_pointBuilderKernelID, CutoutPointsOutNameID, CutoutPointsOut);
+            _pointBuilder.SetBuffer(_pointBuilderKernelID, SolidFaceCountsOutNameID, _readBackCountBuffer);
 
             _pointBuilder.SetInt(PartitionIndexNameID, 0);
             _pointBuilder.SetInt(PointCapacityNameID, MaxPointsPerPartition);
@@ -214,6 +237,7 @@ namespace Engine.Scripts.Render{
             counts = _pointCounts;
             if (!_readBackPending) return true;
             _readBackPending = false;
+            _solidFacesValid = false;
 
             if (_disposed){ // the handler was released while the read-back ran
                 Array.Clear(_pointCounts, 0, _pointCounts.Length);
@@ -227,7 +251,28 @@ namespace Engine.Scripts.Render{
             }
 
             ToPointCounts(_counts, _pointCounts);
+            _solidFacesValid = ToFaceCounts(_counts, _pointCounts[0], _solidFaceCounts);
             return true;
+        }
+
+        /// <summary>
+        ///     Reads the solid points per face direction from the read-back (after the point counters) into
+        ///     <paramref name="results" />; false when there are none or they do not add up to
+        ///     <paramref name="solidCount" />, the clamped solid point count.
+        /// </summary>
+        internal static bool ToFaceCounts(NativeArray<uint> counts, int solidCount, int[] results){
+            if (counts.Length < RenderLayerCount + results.Length) return false;
+            long sum = 0;
+            for (int d = 0; d < results.Length; d++){
+                uint count = counts[RenderLayerCount + d];
+                results[d] = (int)math.min(count, (uint)MaxPointsPerPartition);
+                sum += count;
+            }
+
+            if (sum == solidCount) return true;
+            VoxelEngineLogger.Warn<PointBuilderHandler>(
+                $"Solid face counts add up to {sum}, not {solidCount}: the points keep their build order");
+            return false;
         }
 
         /// <summary>
@@ -235,14 +280,14 @@ namespace Engine.Scripts.Render{
         ///     buffer allocation; separate so tests can check the read-back clamp.
         /// </summary>
         internal static int[] ToPointCounts(NativeArray<uint> counts){
-            int[] results = new int[counts.Length];
+            int[] results = new int[math.min(counts.Length, RenderLayerCount)];
             ToPointCounts(counts, results);
             return results;
         }
 
         /// <summary>Fills a caller-owned array instead of allocating one per read-back.</summary>
         internal static void ToPointCounts(NativeArray<uint> counts, int[] results){
-            for (int i = 0; i < counts.Length; i++){
+            for (int i = 0; i < results.Length; i++){
                 // The shader skips points beyond the buffer capacity, but the counter keeps growing
                 // (alwaysRenderAllFaces can emit up to 6 faces per voxel). Never request more than the buffer holds.
                 uint count = counts[i];
@@ -264,6 +309,7 @@ namespace Engine.Scripts.Render{
             TransparentPointsOut.SetCounterValue(0);
             FoliagePointsOut.SetCounterValue(0);
             CutoutPointsOut.SetCounterValue(0);
+            _readBackCountBuffer.SetData(ZeroFaceCounts, 0, RenderLayerCount, FaceDirectionCount);
         }
 
         /// <summary>The box <see cref="PrepareBox" /> writes (tests).</summary>

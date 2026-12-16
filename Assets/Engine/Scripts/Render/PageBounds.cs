@@ -5,18 +5,30 @@ using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Scripts.Render{
     /// <summary>
-    ///     World-space AABB of one render page, taken from the partition that owns the page. Mirrors the
-    ///     <c>PageBounds</c> struct in <c>PageCulling.compute</c> (two float3, 24 bytes); the GPU copy lives next to
-    ///     <c>_CountsPerPage</c> in every <see cref="RenderBuffer" />.
+    ///     World-space AABB of one render page, taken from the partition that owns the page, and the face directions
+    ///     of its quads. Mirrors the <c>PageBounds</c> struct in <c>PageCulling.compute</c> (two float3 and a uint,
+    ///     28 bytes); the GPU copy lives next to <c>_CountsPerPage</c> in every <see cref="RenderBuffer" />.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public readonly struct PageBounds{
         public readonly float3 Min;
         public readonly float3 Max;
 
-        public PageBounds(float3 min, float3 max){
+        /// <summary>
+        ///     Bit d: the page holds quads of face direction d (<see cref="FaceDirections" />); 0 = not known, the
+        ///     culling never skips the page for its facing.
+        /// </summary>
+        public readonly uint FaceMask;
+
+        public PageBounds(float3 min, float3 max, uint faceMask = 0u){
             Min = min;
             Max = max;
+            FaceMask = faceMask;
+        }
+
+        /// <summary>The same box with <paramref name="faceMask" /> as its face directions.</summary>
+        public PageBounds WithFaceMask(uint faceMask){
+            return new PageBounds(Min, Max, faceMask);
         }
 
         /// <summary>
@@ -38,11 +50,11 @@ namespace Engine.Scripts.Render{
         ///     frustum may shadow visible geometry. A zero extrusion returns the bounds unchanged.
         /// </summary>
         public PageBounds Extrude(float3 extrusion){
-            return new PageBounds(math.min(Min, Min + extrusion), math.max(Max, Max + extrusion));
+            return new PageBounds(math.min(Min, Min + extrusion), math.max(Max, Max + extrusion), FaceMask);
         }
 
         public override string ToString(){
-            return $"[{Min} .. {Max}]";
+            return FaceMask == 0u ? $"[{Min} .. {Max}]" : $"[{Min} .. {Max}] faces 0x{FaceMask:X2}";
         }
     }
 }
