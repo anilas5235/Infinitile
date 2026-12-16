@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -1282,7 +1282,105 @@ def mv_scene(sets):
     return s
 
 
-if BATCH == 'moss-vines':
+# --- Sections for the obsidian redraw (voxel session, 2026-12-16) -------------------------------------------------
+# Owner (in-game, V6v S2b): "obsidian too violet" -> near black, little or no violet, a few glassy grey highlights.
+# Obsidian sits where lava meets water (caves), at the volcano crater rim and in small nests in the basalt/tuff cone
+# (V6v S2b). OBSPICK['obsidian'] is the tile; --pick obsidian=<tile> swaps it. With --options every obsidian_<code>
+# in the candidate dir is shown (obsidian_OLD = the violet tile before the redraw, if present).
+OBSPICK = {'obsidian': 'obsidian'}
+OBSPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in OBSPICK))
+OBS_RISKS = ['basalt', 'black_sand', 'deepslate', 'deepslate_coal', 'sulfide', 'bog_oak_side', 'mud', 'peat']
+OBS_HOSTS = ['basalt', 'tuff', 'ash', 'deepslate', 'stone', 'black_sand', 'lava']
+
+
+def obs_candidates(opts):
+    rows = [('options', [named([at(o, 128) for o in opts], [o.split('_')[-1] for o in opts], 10),
+                         named([at(r, 64) for r in OBS_RISKS], OBS_RISKS)], 'each option at 1x |\nright: mixed up with?'),
+            ('', [named([tiled(o, 3, 128) for o in opts], [o.split('_')[-1] + ' 3x3 at 1x' for o in opts], 10)],
+             'repeats?')]
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Obsidian candidates: each option at 1x with the dark blocks it may be mixed up with (64 px), then each '
+              'option as a 3x3 at 1x (repeats?)', width)
+    for r in rows: s.row(*r)
+    s.save('obs_1_candidates.png')
+
+
+def obs_neighbours(opts):
+    """Every option as a 2-block layer in each host: 32 px day | 16 px day | 16 px cave light x0.45."""
+    rows = [(o, [named([wall(band(h, o, 4, 5), 32) for h in OBS_HOSTS], OBS_HOSTS),
+                 _hcat([wall(band(h, o, 4, 5), 16) for h in OBS_HOSTS], 4),
+                 _hcat([wall(band(h, o, 4, 5), 16, .45) for h in OBS_HOSTS], 4)], _lines(OBS_HOSTS)) for o in opts]
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Obsidian as a 2-block layer inside its neighbours: 32 px day | 16 px day | 16 px cave light x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def _obs_cone(o, w=34, h=16):
+    """A volcano flank cut face on (V6v S2b): basalt cone, tuff at the foot, ash on the upper cone, obsidian on the
+    crater rim and in small nests in the basalt and tuff."""
+    g = [[None] * w for _ in range(h)]
+    top = [max(2, min(h - 2, round(2 + abs(x - 9) * .75))) for x in range(w)]
+    for x in range(w):
+        for y in range(top[x], h):
+            g[y][x] = 'tuff' if x > 22 or y > 12 else 'basalt'
+        g[top[x]][x] = 'ash' if x < 22 else GRASS
+    for x in range(7, 12): g[top[x]][x] = None  # the crater
+    for x, y in ((6, 3), (12, 3), (7, 4), (11, 4), (8, 5), (9, 5), (10, 5)): g[y][x] = o  # rim and crater floor
+    for cx, cy in ((4, 9), (15, 10), (26, 13)):  # nests of 2-4 blocks
+        for dx, dy in ((0, 0), (1, 0), (0, 1)): g[cy + dy][cx + dx] = o
+    return g
+
+
+def _obs_cave(o, w=30, h=12):
+    """A deep-slate cave with a lava pool and a water pool: obsidian where they touch, a lava fall cooled to a crust."""
+    g = [['deepslate'] * w for _ in range(h)]
+    for y in range(2, 8):
+        for x in range(2, w - 2): g[y][x] = None
+    for x in range(4, 14): g[8][x] = 'lava'; g[9][x] = 'lava'
+    for x in range(16, 26): g[8][x] = 'water'
+    for x in (14, 15): g[8][x] = o; g[9][x] = o
+    for x in range(12, 16): g[7][x] = o  # the crust where the lava spilled toward the water
+    for x in range(26, 28): g[8][x] = 'stone'
+    return g
+
+
+def obs_scenes(opts):
+    rows = []
+    for o in opts:
+        for name, g, bg in (('cone', _obs_cone(o), SKY), ('cave', _obs_cave(o), (78, 80, 90))):
+            light = 1.0 if name == 'cone' else .6  # the cave air a lit grey, so the black crust reads against it
+            rows.append((f"{o.split('_')[-1]} {name}", [scene(g, 24, bg, light), scene(g, 12, bg, light), scene(g, 12, bg, .45)],
+                         ('crater rim + nests\nin basalt/tuff' if name == 'cone' else 'lava meets water\n(cave light x0.6)')
+                         + '\n24 | 12 | 12 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Obsidian mock scenes: 24 px ~40 blocks | 12 px ~80 | 12 px cave light x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def obs_family(opts):
+    names = OBS_RISKS[:4] + ['tuff', 'ash', 'stone', 'lava']
+    rows = [(o.split('_')[-1], [named([at(n, 40) for n in [o] + names], [o.split('_')[-1]] + names, 12),
+                                named([at(n, 20) for n in [o] + names], [''] * (len(names) + 1), 6),
+                                named([at(n, 20, .45) for n in [o] + names], [''] * (len(names) + 1), 6)], '') for o in opts]
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Obsidian with the darks and the volcano blocks (option first): 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'obsidian':
+    if OPTIONS:
+        _opts = sorted((f[:-4] for f in os.listdir(EXTRA) if f.startswith('obsidian_') and f.endswith('.png')),
+                       key=lambda f: (f.endswith('_OLD'), f))
+        obs_candidates(_opts); obs_neighbours(_opts).save('obs_2_neighbours_all.png')
+        obs_scenes(_opts).save('obs_3_scenes_all.png'); obs_family(_opts).save('obs_4_family_all.png')
+    else:
+        _o = [OBSPICK['obsidian']]
+        obs_neighbours(_o).save('obs_2_neighbours.png'); obs_scenes(_o).save('obs_3_scenes.png')
+        obs_family(_o).save('obs_4_family.png')
+elif BATCH == 'moss-vines':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _opts = [(k, [f for f in _files if f.rsplit('_', 1)[0] == k]) for k in MVPICK]
