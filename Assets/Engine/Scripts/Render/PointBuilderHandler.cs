@@ -144,16 +144,16 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>
-        ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending).
-        /// </summary>
-        /// <summary>
-        ///     Diagnostics: true hides the face between two cut-out blocks (leaves), as between two solid blocks; the
-        ///     game draws one face there. Read at every build.
+        ///     Render probe only: true hides the face between two cut-out blocks (leaves), as between two solid blocks;
+        ///     the game keeps one face there (DEC-808, not taken). Read at every build.
         /// </summary>
         internal static bool DiagnosticHideCutoutPairFaces;
 
         private static readonly int HideCutoutPairFacesNameID = Shader.PropertyToID("_HideCutoutPairFaces");
 
+        /// <summary>
+        ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending).
+        /// </summary>
         internal bool IsReadBackDone => !_readBackPending || _readBackRequest.done;
 
         /// <summary>
