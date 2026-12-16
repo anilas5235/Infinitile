@@ -126,11 +126,10 @@
           { "name": "frozen_bank_ground", "then": { "block": "@under", "cover": "@snow_layer", "cover_max": 2 } }
         ]
       }
-    }
- ,
+    },
     {
       "name": "volcano",
-      "if": { "all": [{ "noise_threshold": { "name": "feature_weight", "min": 0.001 } }, "sky_open", { "stone_depth_above": 3 }] },
+      "if": { "all": [{ "noise_threshold": { "name": "feature_weight", "min": 0.001 } }, "sky_open", { "stone_depth_above": 3 }, { "not": { "y_above": { "y": 7, "wobble": "feature_cone" } } }] },
       "then": {
         "sequence": [
           { "name": "volcano_lava_bed", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "water_depth": [1, 255] }] }, "then": { "block": "@basalt" } },

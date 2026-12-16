@@ -543,6 +543,9 @@ namespace Engine.Tests.EditMode{
             return v != 0 && v < cfg.VolcanoBody.Deep.Length && cfg.VolcanoBody.Deep[v] == v;
         }
 
+        /// <summary>The depth of the volcano gate's dress under a column's top (the surface rules' stone depth 4).</summary>
+        private const int DressDepth = 4;
+
         /// <summary>True when the cone takes voxel <paramref name="v" /> over (a rock host, a strata rock, an ore that is not deepslate).</summary>
         private static bool Foreign(in WorldGenConfig cfg, ushort v){
             // A deepslate ore is the cone's own kind of ore (DEC-566).
@@ -653,8 +656,10 @@ namespace Engine.Tests.EditMode{
                         if (top < 0) continue;
                         ushort v = p.Voxels[c * H + top];
                         columns++;
-                        if (top > f.BaseY && VolcanoShapes.Weight(f, VolcanoShapes.Reach(f, d.x, d.y, r)) >= .2f && Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} on top at {column}, r {r:0}, top {top}");
-                        if (v == meadow && top > MeadowCap + 2f * TreeLineWobbleMax)
+                        // Ground over the cone's own height plus its margin (a mountain spur) wears its own biome's dress (DEC-568).
+                        bool cone = top <= VolcanoBody.Ceiling(f, column.x, column.y);
+                        if (cone && top > f.BaseY && VolcanoShapes.Weight(f, VolcanoShapes.Reach(f, d.x, d.y, r)) >= .2f && Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} on top at {column}, r {r:0}, top {top}");
+                        if (cone && v == meadow && top > MeadowCap + 2f * TreeLineWobbleMax)
                             Assert.Fail($"{at}: meadow at {column} on top {top}, over the mountain ceiling");
                         if (v == ash){
                             ashTops++;
@@ -685,6 +690,12 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine(s.ToString());
+        }
+
+        /// <summary>Snow and ice: the snow rules lie under the volcano's dress and may fill a hollow deeper than its top voxels.</summary>
+        private bool SnowOrIce(ushort v){
+            string n = _ids.Name(v);
+            return n.Contains("Snow") || n.Contains("Ice");
         }
 
         /// <summary>The tree-line wobble's largest value (the graph's tree_line_wobble amplitude).</summary>
@@ -721,11 +732,15 @@ namespace Engine.Tests.EditMode{
                         int c = x * N + z, top = p.Heightmap[c];
                         if (w < .2f || top < 0) continue;
                         int start = math.max(1, (int)math.floor(f.BaseY - VolcanoBody.BodyDepth * w) + 1);
-                        for (int y = start; y <= top; y++){
+                        int end = math.min(top, VolcanoBody.Ceiling(f, column.x, column.y));
+                        for (int y = start; y <= end; y++){
                             ushort v = p.Voxels[c * H + y];
                             bodyVoxels++;
                             if (ConeOre(cfg, v)) oreVoxels++;
-                            if (Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} in the cone at ({column.x}, {y}, {column.y}), r {r:0}, top {top}");
+                            // The cone's own blocks only (DEC-558, DEC-566); open and carved voxels, fluids, snow and ice keep theirs, the dress its top.
+                            bool own = v == cfg.VolcanoBody.Rock || v == cfg.VolcanoBody.FootRock || nests.Contains(v) || ConeOre(cfg, v) || SnowOrIce(v);
+                            if (!own && p.Solid[c * H + y] == 1 && y <= top - DressDepth)
+                                Assert.Fail($"{at}: {_ids.Name(v)} in the cone at ({column.x}, {y}, {column.y}), r {r:0}, top {top}");
                             byte ground = cfg.PlantGroundOf(v);
                             if (y < top && p.Solid[c * H + y] != 0 && (ground == (byte)Engine.Scripts.VoxelConfig.Data.Voxel.VoxelPlantGround.Soil
                                                                      || ground == (byte)Engine.Scripts.VoxelConfig.Data.Voxel.VoxelPlantGround.Sand))
@@ -742,6 +757,73 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{bodyVoxels} cone voxels, {nestVoxels} nest voxels, {oreVoxels} deepslate ore voxels");
             Assert.Greater(nestVoxels, 0, "nests inside the cones");
             Assert.Greater(oreVoxels, 0, "deepslate ores inside the cones");
+        }
+
+        /// <summary>
+        ///     The cone rock changes nothing outside the volcano's outline (DEC-565) and nothing above the cone's own height
+        ///     plus its margin (DEC-568): ground standing higher inside the outline, a mountain spur, keeps its rock. Chunks
+        ///     on eight lines from the centre to past the outline on the first volcanoes of the five seeds, with the cone rock
+        ///     on and off.
+        /// </summary>
+        [Test]
+        public void ConeRock_StaysUnderTheConeAndInsideTheOutline(){
+            int volcanoes = 0;
+            long outside = 0, above = 0, spur = 0, changed = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds)
+            foreach ((Feature f, int _) in Volcanoes(seed).Take(2)){
+                volcanoes++;
+                WorldGenConfig cfg = _configs[seed], off = cfg;
+                off.VolcanoBody.Rock = 0;
+                Assert.IsFalse(off.VolcanoBody.On, "a config without the cone rock");
+                string at = $"seed {seed} {Name(f)}";
+                List<int2> origins = new();
+                for (int k = 0; k < 8; k++){
+                    float2 d = VolcanoShapes.RingDirection(k);
+                    foreach (float u in new[]{ .35f, .55f, .7f, .85f, 1f, 1.1f })
+                        origins.Add(Origin(f.Centre + (int2)math.round(d * u * f.ShapeRadius)));
+                }
+
+                using Block on = new(_graph, cfg, origins);
+                using Block bare = new(_graph, off, origins);
+                int2 spurAt = default;
+                int spurMost = 0;
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in on.Chunks){
+                    DensityProbeResult p = chunk.Value, q = bare.At(chunk.Key, out _);
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int2 column = chunk.Key + new int2(x, z);
+                        float2 d = column - f.Centre;
+                        int c = x * N + z, ceiling = VolcanoBody.Ceiling(f, column.x, column.y);
+                        bool inside = VolcanoShapes.Reach(f, d.x, d.y, math.length(d)) < f.ShapeRadius;
+                        if (inside && q.Heightmap[c] - ceiling > spurMost){
+                            spurMost = q.Heightmap[c] - ceiling;
+                            spurAt = column;
+                        }
+
+                        for (int y = 0; y < H; y++){
+                            int i = c * H + y;
+                            if (inside && y <= ceiling){
+                                if (p.Voxels[i] != q.Voxels[i]) changed++;
+                                continue;
+                            }
+
+                            if (inside) above++;
+                            else outside++;
+                            if (inside && q.Solid[i] != 0 && Foreign(cfg, q.Voxels[i])) spur++;
+                            if (p.Voxels[i] != q.Voxels[i])
+                                Assert.Fail($"{at}: ({column.x}, {y}, {column.y}) {_ids.Name(q.Voxels[i])} became {_ids.Name(p.Voxels[i])}, " +
+                                            $"{(inside ? $"above the ceiling {ceiling}" : "outside the outline")}");
+                        }
+                    }
+                }
+
+                if (spurMost > 0) TestContext.WriteLine($"{at}: ground up to {spurMost} over the ceiling at {spurAt}");
+            }
+
+            TestContext.WriteLine($"{volcanoes} volcanoes: {changed} voxels taken under the ceilings, {above} voxels above them " +
+                                  $"({spur} of foreign rock kept), {outside} outside the outlines");
+            Assert.Greater(changed, 0, "the cone rock takes voxels under the ceilings");
+            Assert.Greater(outside, 0, "columns outside the outlines compared");
         }
 
         /// <summary>
@@ -764,7 +846,8 @@ namespace Engine.Tests.EditMode{
                         int rule = p.FloraRule[(x + off) * side + z + off];
                         if (rule < 0 || cfg.FloraRules[rule].TreeLine == 0) continue;
                         int2 column = origin + new int2(x, z);
-                        if (math.length((float2)(column - f.Centre)) >= f.ShapeRadius) continue;
+                        float2 dd = column - f.Centre;
+                        if (VolcanoShapes.Reach(f, dd.x, dd.y, math.length(dd)) >= f.ShapeRadius) continue;
                         trees++;
                         int top = p.Heightmap[x * N + z];
                         Assert.LessOrEqual(top, VolcanoShapes.TreeLineCeiling + TreeLineWobbleMax, $"seed {seed} {Name(f)}: a tree-line plant at {column} on top {top}");

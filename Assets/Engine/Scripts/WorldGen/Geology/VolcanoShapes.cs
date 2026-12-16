@@ -359,11 +359,29 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <paramref name="r" /> inside its list radius, into <paramref name="channels" />; returns its weight there.
         /// </summary>
         public static unsafe float Volcano(in Feature f, float dx, float dz, float r, float* channels){
+            float radius = f.ShapeRadius, rin = f.Crater + Band;
+            float cone = ConeHeight(f, dx, dz, r, out float rs);
+            channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
+            float crater = r <= rin ? 1f : r >= rin + Band ? 0f : 1f - (r - rin) / Band;
+            channels[GraphInputs.Crater] = math.max(channels[GraphInputs.Crater], crater);
+            float w = Weight(f, rs);
+            channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], w);
+            channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, rs / radius));
+            return w;
+        }
+
+        /// <summary>
+        ///     The cone's height at a column (<paramref name="dx" />, <paramref name="dz" />) from the centre, distance
+        ///     <paramref name="r" />, before the graph's soft cap and blend; <paramref name="rs" /> is the distance on the round
+        ///     cone (<see cref="Reach" />).
+        /// </summary>
+        public static float ConeHeight(in Feature f, float dx, float dz, float r, out float rs){
             float radius = f.ShapeRadius;
             float rc = f.Crater, rin = rc + Band;
             float top = f.Top, foot = f.Foot;
             // Past the crest band the round cone is read at the stretched distance, with this direction's profile.
-            float rs = r, profile = Profile;
+            float profile = Profile;
+            rs = r;
             if (r > rin){
                 Harmonics(f, dx / r, dz / r, out float lobes, out float share);
                 float outline = radius * (1f - Lobe * lobes);
@@ -394,13 +412,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 cone = foot - slope * v - drop / (span * span) * v * v;
             }
 
-            channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
-            float crater = r <= rin ? 1f : r >= rin + Band ? 0f : 1f - (r - rin) / Band;
-            channels[GraphInputs.Crater] = math.max(channels[GraphInputs.Crater], crater);
-            float w = Weight(f, rs);
-            channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], w);
-            channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, rs / radius));
-            return w;
+            return cone;
         }
 
         /// <summary>The number of flow ribbons of volcano <paramref name="f" />.</summary>
@@ -450,17 +462,18 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The flows at (<paramref name="dx" />, <paramref name="dz" />) from the volcano's centre, distance <paramref name="r" />
         ///     inside its shape radius: the nearest ribbon's distance from its centre line in half widths (under 1 inside a flow,
         ///     <see cref="GraphInputs.NoRibbon" /> far from every flow) and the lava channel's (its own half width; active volcanoes
-        ///     only). Dot and cross products along each ribbon's direction, no angle.
+        ///     only). Dot and cross products along each ribbon's direction, no angle. With <paramref name="channelOnly" /> only
+        ///     ribbon 0, the one that carries the channel.
         /// </summary>
-        public static void Ribbons(in Feature f, float dx, float dz, float r, out float ribbon, out float lava){
+        public static void Ribbons(in Feature f, float dx, float dz, float r, out float ribbon, out float lava, bool channelOnly = false){
             ribbon = GraphInputs.NoRibbon;
             lava = GraphInputs.NoRibbon;
             // The channel starts round, so its banks close round its start as round its end.
             float rin = f.Crater + Band, start = -Band / 2f, channelStart = start - ChannelHalfWidth;
             if (r >= f.ShapeRadius || r < rin + channelStart) return;
             bool active = f.Activity == Active;
-            int n = RibbonCount(f);
-            for (int k = 0; k < n; k++){
+            int n = RibbonCount(f), last = channelOnly ? 1 : n;
+            for (int k = 0; k < last; k++){
                 float2 u = RibbonDirection(f, k, n);
                 float t = u.x * dx + u.y * dz - rin;
                 bool channel = active && k == 0;

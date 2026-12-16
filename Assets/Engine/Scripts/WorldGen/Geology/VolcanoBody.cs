@@ -123,6 +123,18 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The cone rock reaches this far under the volcano's base, × its weight (AD-216).</summary>
         public const float BodyDepth = 12f;
 
+        /// <summary>
+        ///     The cone rock reaches up to the cone's own height plus this margin (DEC-568), about the graph's smooth maximum of
+        ///     cone and ground: ground standing higher inside the outline, a mountain spur, keeps its rock.
+        /// </summary>
+        public const int ConeMargin = 6;
+
+        /// <summary>The highest y the cone rock of volcano <paramref name="f" /> takes at world column (<paramref name="x" />, <paramref name="z" />) (DEC-568).</summary>
+        public static int Ceiling(in Feature f, float x, float z){
+            float dx = x - f.Centre.x, dz = z - f.Centre.y;
+            return (int)math.floor(VolcanoShapes.ConeHeight(f, dx, dz, math.sqrt(dx * dx + dz * dz), out _)) + ConeMargin;
+        }
+
         /// <summary>The foot rock from r / R ≥ 0.7, the line moved by up to ±0.08 per column hash (AD-216).</summary>
         public const float FootFrom = .7f, FootJitter = .08f;
 
@@ -144,24 +156,27 @@ namespace Engine.Scripts.WorldGen.Geology{
             int length = body.Foreign.Length, upTo = math.min(top, H - 1);
             byte* ground = cfg.PlantGround.IsCreated ? (byte*)cfg.PlantGround.GetUnsafeReadOnlyPtr() : null;
             int grounds = cfg.PlantGround.IsCreated ? cfg.PlantGround.Length : 0;
-            short* from = stackalloc short[N * N];
+            short* from = stackalloc short[N * N], till = stackalloc short[N * N];
             int lo = H, hi = -1;
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
                 int c = x * N + z;
                 from[c] = -1;
+                till[c] = -1;
                 int wx = origin.x + x, wz = origin.y + z;
                 if (!Dominant(ref b, wx, wz, out Feature f, out float r, out float w) || b.Heightmap[c] < 0) continue;
                 int start = math.max(1, (int)math.floor(f.BaseY - BodyDepth * w) + 1);
-                if (start > upTo) continue;
-                float d = r / f.ShapeRadius + FootJitter * (2f * Hash.Hash01(wx, wz, cfg.Seed, HashSalts.VolcanoBody) - 1f);
-                ushort rock = d >= FootFrom ? body.FootRock : body.Rock;
+                int end = math.min(upTo, Ceiling(f, wx, wz));
+                if (start > end) continue;
+                ushort rock = body.Rock;
+                if (body.FootRock != body.Rock && r / f.ShapeRadius + FootJitter * (2f * Hash.Hash01(wx, wz, cfg.Seed, HashSalts.VolcanoBody) - 1f) >= FootFrom)
+                    rock = body.FootRock;
                 ushort* column = to + c * H;
                 byte* solid = b.Solid + c * H;
                 int surface = b.Heightmap[c];
                 // Only terrain: a frozen lake's ice or an open voxel keeps its block. Under the column's top voxel the
                 // soil and sand go too (no dirt band in the cone, DEC-558); the top keeps its dress.
-                for (int y = start; y <= upTo; y++){
+                for (int y = start; y <= end; y++){
                     ushort v = column[y];
                     if (solid[y] == 0) continue;
                     bool take = v < length && foreign[v] != 0;
@@ -174,15 +189,19 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 from[c] = (short)start;
+                till[c] = (short)end;
                 lo = math.min(lo, start);
-                hi = math.max(hi, b.Heightmap[c]);
+                hi = math.max(hi, math.min(end, b.Heightmap[c]));
             }
 
-            if (hi >= lo) Nests(to, body, cfg.Seed, origin, ref b, from, lo, hi - NestDepth);
+            if (hi >= lo) Nests(to, body, cfg.Seed, origin, ref b, from, till, lo, hi - NestDepth);
         }
 
-        /// <summary>The nests whose sphere reaches the chunk, written over the cone rock between each column's start and its top − <see cref="NestDepth" />.</summary>
-        private static void Nests(ushort* to, in VolcanoBodyConfig body, uint seed, int2 origin, ref DensityChunkBuffers b, short* from, int lo, int hi){
+        /// <summary>
+        ///     The nests whose sphere reaches the chunk, written over the cone rock between each column's start and the lower of
+        ///     its top − <see cref="NestDepth" /> and the cone rock's ceiling.
+        /// </summary>
+        private static void Nests(ushort* to, in VolcanoBodyConfig body, uint seed, int2 origin, ref DensityChunkBuffers b, short* from, short* till, int lo, int hi){
             if (hi < lo) return;
             const int reach = 2;
             int cx0 = FloorDiv(origin.x - reach, NestCell), cx1 = FloorDiv(origin.x + N - 1 + reach, NestCell);
@@ -210,7 +229,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int z = math.max(0, centre.z - radius - origin.y); z <= math.min(N - 1, centre.z + radius - origin.y); z++){
                     int c = x * N + z;
                     if (from[c] < 0) continue;
-                    int yMax = math.min(b.Heightmap[c] - NestDepth, H - 1);
+                    int yMax = math.min(math.min(b.Heightmap[c] - NestDepth, till[c]), H - 1);
                     float dx = origin.x + x - centre.x, dz = origin.y + z - centre.z;
                     ushort* column = to + c * H;
                     for (int y = math.max(from[c], centre.y - radius); y <= math.min(yMax, centre.y + radius); y++){

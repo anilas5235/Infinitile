@@ -76,8 +76,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                         if (d2 >= reach * reach) continue;
                         float r = math.sqrt(d2);
                         float w = VolcanoShapes.Volcano(f, dx, dz, r, channels);
-                        if (columns && r < f.ShapeRadius){
-                            VolcanoShapes.Ribbons(f, dx, dz, r, out float ribbon, out float lava);
+                        // No rule reads the flows since DEC-557: only the lava channel on ribbon 0 of an active volcano.
+                        if (columns && f.Activity == VolcanoShapes.Active && r < f.ShapeRadius){
+                            VolcanoShapes.Ribbons(f, dx, dz, r, out float ribbon, out float lava, true);
                             channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], ribbon);
                             channels[GraphInputs.Lava] = math.min(channels[GraphInputs.Lava], lava);
                         }
@@ -114,15 +115,16 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     Whether column (x, z) lies inside the shape radius of a volcano or one of its cinder cones, where the trees keep the
-        ///     mountain ceiling (<see cref="VolcanoShapes.TreeLineCeiling" />).
+        ///     Whether column (x, z) lies inside the outline of a volcano (<see cref="VolcanoShapes.Reach" />) or the shape
+        ///     radius of one of its cinder cones, where the trees keep the mountain ceiling (<see cref="VolcanoShapes.TreeLineCeiling" />).
         /// </summary>
         public static bool OnVolcano(Feature* list, int count, FeatureTypeDef* types, float x, float z){
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
                 if (types[f.Type].Shape != (byte)FeatureShape.Volcano || f.ShapeRadius <= 0) continue;
-                float dx = x - f.Centre.x, dz = z - f.Centre.y, radius = f.ShapeRadius;
-                if (dx * dx + dz * dz < radius * radius) return true;
+                float dx = x - f.Centre.x, dz = z - f.Centre.y, radius = f.ShapeRadius, d2 = dx * dx + dz * dz;
+                if (d2 >= radius * radius) continue;
+                if (f.IsMember || VolcanoShapes.Reach(f, dx, dz, math.sqrt(d2)) < radius) return true;
             }
 
             return false;

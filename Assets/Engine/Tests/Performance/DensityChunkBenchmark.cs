@@ -295,15 +295,6 @@ namespace Engine.Tests.Performance{
         }
 
         /// <summary>
-        ///     Volcano blocks on the fixture seed, one chunk each: an active crater with its lava lake, an active upper flank,
-        ///     a dormant crater with its water lake, a dormant mid flank, a dormant skirt near R, an extinct crater, a cinder
-        ///     cone and a skirt past R. On a build without volcanoes the same columns are plain mountain ground.
-        /// </summary>
-        private static readonly int2[] VolcanoBlocks ={
-            new(-6316, -392), new(-11586, 5980), new(4060, -1872), new(4350, -1872), new(3500, -1872), new(-9464, -6496), new(3452, -1652), new(-5716, -392)
-        };
-
-        /// <summary>
         ///     The game's job on volcano chunks, beside the six-class mean (DEC-541: a volcano chunk may cost up to 1 ms more
         ///     than its neighbours), split like <see cref="DensityChunkJob_Run_Game_MsPerChunk" />.
         /// </summary>
@@ -316,8 +307,14 @@ namespace Engine.Tests.Performance{
             MeasureJob<ShippedNoiseGraphCode>(_shipped, VolcanoChunks, $"DensityChunkJob.Run game config, caves {part} Volcano ms/chunk", game);
         }
 
-        /// <summary>The chunks of <see cref="VolcanoBlocks" />.</summary>
-        private static int2[] VolcanoChunks => VolcanoBlocks.Select(b => new int2((int)math.floor(b.x / (float)ChunkWidth), (int)math.floor(b.y / (float)ChunkDepth))).ToArray();
+        /// <summary>
+        ///     Eight volcano chunks on the fixture seed (<see cref="DensityFixture.VolcanoChunks" />): craters with their lava
+        ///     and water lakes, flanks, a skirt past R, an extinct crater and a cinder cone, picked from the shipped feature list
+        ///     at fixed shares of each cone. Both sides of a comparison pick their own, so each times its own cones.
+        /// </summary>
+        private int2[] VolcanoChunks => _volcanoChunks ??= DensityFixture.VolcanoChunks(_shipped, _game.WorldGen).Select(p => p.Chunk).ToArray();
+
+        private int2[] _volcanoChunks;
 
         /// <summary>Switches the caves of <paramref name="config" /> as <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> does.</summary>
         private static void CavesPart(ref GeneratorConfig config, GameCaves part, NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres){
