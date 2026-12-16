@@ -28,6 +28,12 @@ namespace Engine.Scripts.Render{
         internal const int SolidInitialBuffers = 2;
 
         /// <summary>
+        ///     Cut-out render buffers made at start, as for the solid layer: a buffer made mid-flight allocates, and the
+        ///     leaves at the shipped draw distance fill several.
+        /// </summary>
+        internal const int CutoutInitialBuffers = 2;
+
+        /// <summary>
         ///     Reference to the VoxelWorld instance.
         /// </summary>
         public VoxelWorld world;
@@ -252,7 +258,7 @@ namespace Engine.Scripts.Render{
             // blocks; the blended passes of the transparent material then walk only glass and liquids.
             _transparentBufferManager = new RenderBufferManager(rSettings.transparentMaterial);
             _foliageBufferManager = new RenderBufferManager(rSettings.foliageMaterial);
-            _cutoutBufferManager = new RenderBufferManager(rSettings.cutoutMaterial);
+            _cutoutBufferManager = new RenderBufferManager(rSettings.cutoutMaterial, CutoutInitialBuffers);
             WarnIfNoCutoutMaterial(rSettings.transparentMaterial, rSettings.cutoutMaterial);
             _layers = new[]{ _solidBufferManager, _transparentBufferManager, _foliageBufferManager, _cutoutBufferManager };
 

@@ -1848,7 +1848,15 @@ five times and was collapsed to nothing in four of them (the Version 1.11 scheme
 
 - **Look.** No change: the points are the same, only their buffer is (the recorded point hashes of
   `PointBuildTests` did not move). The face rules of 1.11 stay; two cut-out blocks still share one face.
-- **Memory.** `GpuMemory.TransparentBuffers` counts the cut-out buffers with the transparent ones.
+- **Memory.** The cut-out layer starts with two render buffers (`CutoutInitialBuffers`, as `SolidInitialBuffers`: a
+  buffer made mid-flight allocates), each 1024 pages × 256 points × 28 B ≈ 7 MiB plus its page tables; it then
+  grows like every layer. The transparent layer, which held the leaves before, now needs fewer buffers. Each build
+  slot has a fourth point output of `MaxPointsPerPartition` (98304) × 28 B ≈ 2.6 MiB, so a slot's point outputs
+  grow by a third (about 8 → 11 MB per slot, 66 → 88 MB for the 8 slots of draw 12). `GpuMemory` counts the
+  cut-out buffers with the transparent ones (`TransparentBuffers`, their bytes in `RenderBufferBytes`) and the
+  fourth output in `BuildSlotBytes`. Not timed again: the extra buffers are made at start and do not change the draws.
+- **No cut-out material.** A layer without a material draws nothing (`RenderBufferManager.Draw` returns), so a
+  missing cut-out material leaves the leaves out after one warning instead of failing every frame.
 - **Probe switches** (off in the game). `RenderBuffer.Draw` takes a mask of materials to skip and a distance:
   `PageCulling.compute` skips a page whose box is wholly farther away (`_CameraPosition`, `_MaxDistanceSq`, 0 = no
   limit). `VoxelWorldRenderer.DiagnosticSkipMaterials` and `DiagnosticMaxDistance` set them per layer.

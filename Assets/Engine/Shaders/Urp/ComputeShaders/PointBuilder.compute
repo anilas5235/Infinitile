@@ -159,7 +159,9 @@ RWStructuredBuffer<PointData> _TransparentPointsOut;
 RWStructuredBuffer<PointData> _FoliagePointsOut;
 RWStructuredBuffer<PointData> _CutoutPointsOut; // the transparent layer's cut-out points (leaves), drawn on their own
 uint _PointCapacity;
-uint _HideCutoutPairFaces; // diagnostics: 1 hides the face between two cut-out blocks (leaves) like between solids
+// Render probe only, 0 in the game: 1 hides the face between two cut-out blocks (leaves) like between solids. Not
+// taken for the game (DEC-808): the crowns keep their inner faces.
+uint _HideCutoutPairFaces;
 
 // The prepared box holds id | light << 16; the lookups below return the whole cell, use
 // cell_id / cell_light to split it.

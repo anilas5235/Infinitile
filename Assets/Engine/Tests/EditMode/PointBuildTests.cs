@@ -116,6 +116,9 @@ namespace Engine.Tests.EditMode{
 
                 for (int layer = 0; layer < RenderLayerCount; layer++)
                     Assert.Less(counts[layer], MaxPointsPerPartition, $"layer {layer} overflowed");
+                // The cut-out points (leaves) land in their own render layer, every other transparent point does not
+                Assert.IsFalse(Read(handler.TransparentPointsOut, counts[1]).Any(p => p.Cutout), "cut-out point in the transparent layer");
+                Assert.IsTrue(Read(handler.CutoutPointsOut, counts[RenderLayerCutout]).All(p => p.Cutout), "plain point in the cut-out layer");
                 // The recorded values count the cut-out points (leaves) with the transparent layer, their mesh layer
                 int[] meshCounts = { counts[0], counts[1] + counts[RenderLayerCutout], counts[2] };
                 ulong actual = 14695981039346656037UL;
@@ -188,6 +191,30 @@ namespace Engine.Tests.EditMode{
             RawPoint[] covered = BuildBlocks((0, 0, 0, water), (0, 1, 0, solid));
             Assert.AreEqual(5, covered.Length, "water under stone");
             Assert.IsFalse(covered.Any(p => p.LiquidTop), "water under stone");
+        }
+
+        /// <summary>
+        ///     Each see-through point lands in the render layer that draws it: a leaf's points in the cut-out layer, all
+        ///     with the cut-out flag; water's and glass's in the transparent layer, none with it; nothing in the solid
+        ///     and foliage layers.
+        /// </summary>
+        [Test]
+        public void BuildPoints_RoutesCutoutPointsToTheirOwnLayer(){
+            NativeArray<Voxel.VoxelDef> defs = _importer.VoxelRegistry.GetVoxelGenData().VoxelRenderDefs;
+            ushort leaf = Ids(defs, d => d.AlphaCutout)[0];
+            ushort water = Ids(defs, d => d.Liquid && d.MeshLayer == MeshLayer.Transparent)[0];
+            ushort pane = Ids(defs, d => d.MeshLayer == MeshLayer.Transparent && !d.AlphaCutout && !d.Liquid)[0];
+
+            // Apart, so no face is shared: 6 points each
+            RawPoint[][] layers = BuildRenderLayers(_importer.VoxelRegistry, Array.Empty<(int, int, int, ushort)>(),
+                (0, 0, 0, leaf), (3, 0, 0, water), (6, 0, 0, pane));
+
+            Assert.AreEqual(6, layers[RenderLayerCutout].Length, "leaf points in the cut-out layer");
+            Assert.IsTrue(layers[RenderLayerCutout].All(p => p.Cutout), "cut-out layer points carry the flag");
+            Assert.AreEqual(12, layers[(int)MeshLayer.Transparent].Length, "water and glass points in the transparent layer");
+            Assert.IsFalse(layers[(int)MeshLayer.Transparent].Any(p => p.Cutout), "no cut-out point in the transparent layer");
+            Assert.IsEmpty(layers[(int)MeshLayer.Solid], "solid layer");
+            Assert.IsEmpty(layers[(int)MeshLayer.Foliage], "foliage layer");
         }
 
         /// <summary>
@@ -676,6 +703,20 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private static RawPoint[] BuildBlocks(VoxelRegistry registry, int layer, (int x, int y, int z, ushort light)[] lights,
             params (int x, int y, int z, ushort id)[] blocks){
+            RawPoint[][] layers = BuildRenderLayers(registry, lights, blocks);
+            RawPoint[] points = layer == (int)MeshLayer.Transparent
+                ? layers[layer].Concat(layers[RenderLayerCutout]).ToArray()
+                : layers[layer];
+            Array.Sort(points);
+            return points;
+        }
+
+        /// <summary>
+        ///     The sorted points of every render layer (0 solid, 1 transparent, 2 foliage, 3 cut-out) of partition 3 of
+        ///     an air world holding only <paramref name="blocks" />, with the light of the given cells set.
+        /// </summary>
+        private static RawPoint[][] BuildRenderLayers(VoxelRegistry registry, (int x, int y, int z, ushort light)[] lights,
+            params (int x, int y, int z, ushort id)[] blocks){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(
                 "Assets/Engine/Shaders/Urp/ComputeShaders/PointBuilder.compute");
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
@@ -718,7 +759,13 @@ namespace Engine.Tests.EditMode{
                 AsyncGPUReadback.WaitAllRequests();
                 Assert.IsTrue(handler.TryCompleteBuild(out int[] counts));
 
-                return MeshLayerPoints(handler, counts, layer);
+                RawPoint[][] layers = new RawPoint[RenderLayerCount][];
+                for (int l = 0; l < RenderLayerCount; l++){
+                    layers[l] = Read(OutputOf(handler, l), counts[l]);
+                    Array.Sort(layers[l]);
+                }
+
+                return layers;
             }
             finally{
                 handler.Dispose();
@@ -842,7 +889,6 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>The first <paramref name="count" /> points of a layer, sorted word by word.</summary>
         /// <summary>
         ///     The sorted points of mesh layer <paramref name="layer" /> (0 solid, 1 transparent, 2 foliage) of the last
         ///     build: the transparent layer's are its blended output and its cut-out output (leaves) together.
@@ -860,10 +906,12 @@ namespace Engine.Tests.EditMode{
             return layer switch{
                 0 => handler.SolidPointsOut,
                 1 => handler.TransparentPointsOut,
-                _ => handler.FoliagePointsOut
+                2 => handler.FoliagePointsOut,
+                _ => handler.CutoutPointsOut
             };
         }
 
+        /// <summary>The first <paramref name="count" /> points of an output buffer, in build order.</summary>
         private static RawPoint[] Read(GraphicsBuffer buffer, int count){
             RawPoint[] points = new RawPoint[count];
             if (count > 0) buffer.GetData(points, 0, 0, count);
