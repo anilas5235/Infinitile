@@ -5,6 +5,7 @@ using System.Linq;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Blending;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Engine.Scripts.WorldGen.Surface;
@@ -130,6 +131,45 @@ namespace Engine.Editor.WorldGen{
         ///     world with Seed, checked for their crowns in the game. Outside the six-class mean.
         /// </summary>
         public static readonly int2[] CloudForest ={ new int2(27, -14), new int2(35, -23), new int2(94, 115) };
+
+        /// <summary>
+        ///     The volcano chunks beside the six classes (DEC-541), in chunk coordinates, with their volcano: picked from the
+        ///     shipped feature list of <paramref name="cfg" /> at fixed shares of each cone, so they stay on the cones when the
+        ///     shapes change. The active, dormant and extinct volcano nearest the origin; the active one's crater, upper flank
+        ///     and skirt past R, the dormant one's crater, mid and lower flank, the extinct one's crater, and the dormant one's
+        ///     nearest cinder cone. The flanks lie across the volcano's direction (off its notch) inside 0.7 R, where every
+        ///     outline still reaches (DEC-565).
+        /// </summary>
+        public static (int2 Chunk, Feature Volcano, string What)[] VolcanoChunks(CompiledNoiseGraph graph, in WorldGenConfig cfg){
+            int type = cfg.Features.TypeIndex("volcano");
+            if (type < 0) throw new InvalidOperationException("no volcano row in the settings");
+            Feature[] all = FeatureList.Find(graph, cfg, new int2(-16384, -16384), new int2(16383, 16383));
+            Feature Nearest(byte activity){
+                return all.Where(f => f.Type == type && !f.IsMember && f.Activity == activity).OrderBy(f => math.lengthsq((float2)f.Centre)).First();
+            }
+
+            Feature active = Nearest(VolcanoShapes.Active), dormant = Nearest(VolcanoShapes.Dormant), extinct = Nearest(VolcanoShapes.Extinct);
+            Feature cinder = all.Where(f => f.Type == type && f.IsMember).OrderBy(f => math.lengthsq((float2)(f.Centre - dormant.Centre))).First();
+            int2 Chunk(int2 column) => (int2)math.floor((float2)column / DensityLayout.ChunkSize);
+
+            int2 Flank(in Feature f, float u, float side){
+                float rin = f.Crater + VolcanoShapes.Band;
+                float2 across = new float2(-f.Dir.y, f.Dir.x) * side;
+                return Chunk(f.Centre + (int2)math.round(across * (rin + u * (.7f * f.ShapeRadius - rin))));
+            }
+
+            int2 Skirt(in Feature f){
+                float2 across = new float2(f.Dir.y, -f.Dir.x);
+                return Chunk(f.Centre + (int2)math.round(across * (f.ShapeRadius + .3f * (f.Radius - f.ShapeRadius))));
+            }
+
+            return new[]{
+                (Chunk(active.Centre), active, "active crater"), (Flank(active, .25f, 1f), active, "active upper flank"),
+                (Skirt(active), active, "active skirt past R"), (Chunk(dormant.Centre), dormant, "dormant crater"),
+                (Flank(dormant, .5f, 1f), dormant, "dormant mid flank"), (Flank(dormant, .9f, -1f), dormant, "dormant lower flank"),
+                (Chunk(extinct.Centre), extinct, "extinct crater"), (Chunk(cinder.Centre), dormant, "cinder cone")
+            };
+        }
 
         /// <summary>The chunks of <paramref name="c" />, in chunk coordinates.</summary>
         public static IReadOnlyList<int2> Chunks(DensityChunkClass c){

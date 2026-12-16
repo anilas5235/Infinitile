@@ -106,6 +106,9 @@ namespace Engine.Scripts.WorldGen.Surface{
         ///     Output is the salt (<see cref="SurfaceDisks" />).
         /// </summary>
         public const byte Disk = 6;
+
+        /// <summary>A ≤ output[Output] + C · output[(int)D] &lt; B: a threshold edge moved by a wobble output.</summary>
+        public const byte NoiseWobble = 7;
     }
 
     public struct ColumnFlagDef{
@@ -146,7 +149,7 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>A + floor(output[Output]).</summary>
         public const byte DepthNoise = 1;
 
-        /// <summary>floor(A + output[Output]) (no output: floor(A)).</summary>
+        /// <summary>floor(A + B · output[Output]) (no output: floor(A); B 0 reads as 1).</summary>
         public const byte YAbove = 2;
 
         /// <summary>

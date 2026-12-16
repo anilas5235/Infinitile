@@ -18,8 +18,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     </para>
     /// </summary>
     public static class VolcanoShapes{
-        /// <summary>The variants (<see cref="Feature.Variant" />, the row's variant weights in this order).</summary>
-        public const byte Strato = 0, Caldera = 1;
+        /// <summary>The one variant (<see cref="Feature.Variant" />): every land volcano is a stratovolcano (DEC-561).</summary>
+        public const byte Strato = 0;
 
         /// <summary>The activities (<see cref="Feature.Activity" />, the row's activity weights in this order); the channel holds activity + 1.</summary>
         public const byte Extinct = 0, Dormant = 1, Active = 2;
@@ -30,20 +30,17 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The graph's soft cap (DEC-314, DEC-543): smooth_min(cone, 330) with k = 20.</summary>
         public const float SoftCap = 330f, SoftCapK = 20f;
 
-        /// <summary>The smallest rise above the base (DEC-545).</summary>
-        public const float MinRise = 80f;
+        /// <summary>The smallest rise above the base (DEC-545, DEC-567).</summary>
+        public const float MinRise = 60f;
 
-        /// <summary>The shape radius R in blocks per variant (DEC-531): stratovolcano 300…600, caldera 400…800.</summary>
-        public const int StratoRadiusMin = 300, StratoRadiusMax = 600, CalderaRadiusMin = 400, CalderaRadiusMax = 800;
+        /// <summary>The shape radius R in blocks (DEC-531, DEC-567): 220…450.</summary>
+        public const int StratoRadiusMin = 220, StratoRadiusMax = 450;
 
-        /// <summary>The rise drawn from the hash before the cap clamps it: stratovolcano 120…220 (DEC-545), caldera 80…140 (a lower rim).</summary>
-        public const float StratoRiseMin = 120f, StratoRiseMax = 220f, CalderaRiseMin = 80f, CalderaRiseMax = 140f;
+        /// <summary>The rise drawn from the hash before the cap clamps it: 60…120 (DEC-545, DEC-567).</summary>
+        public const float StratoRiseMin = 60f, StratoRiseMax = 120f;
 
         /// <summary>The stratovolcano's crater width 20…60, × rise / 120 under a rise of 120, never under 16 (AD-196).</summary>
         public const float CraterWidthMin = 20f, CraterWidthMax = 60f, CraterWidthFloor = 16f;
-
-        /// <summary>The caldera's radius as a share of R, and its depth under the crest in blocks.</summary>
-        public const float CalderaShareMin = .35f, CalderaShareMax = .45f, CalderaDepthMin = 30f, CalderaDepthMax = 60f;
 
         /// <summary>The crest band round the crater: flat at the crest, so the lattice never undercuts the rim next to the lake.</summary>
         public const float Band = 8f;
@@ -87,9 +84,49 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public const float GullyDepthMin = 3f, GullyDepthMax = 8f, GullyStart = 8f, GullyFull = 40f, GullyWidth = 3f, GullyWidthGrowth = .04f;
 
+        /// <summary>
+        ///     The flows (§10.18, AD-213): 3…6 ribbons leave the notch. Ribbon 0 runs straight down the notch's direction, the
+        ///     others half on each side of it, spread over a fan of ±<see cref="RibbonFan" /> (a tangent, about 31°); each runs
+        ///     45…95 % of the flank (ribbon 0 at least 60 %), wiggles sideways by a 1D gradient noise of wavelength 80 whose
+        ///     reach grows from 0 at the notch to 12, widens from a half width of 3 by 0.02 per block and ends in a round tongue.
+        /// </summary>
+        public const int RibbonMin = 3, RibbonMax = 6;
+
+        public const float RibbonFan = .6f, RibbonLengthMin = .45f, RibbonLengthMax = .95f, RibbonZeroLengthMin = .6f, RibbonWidth = 3f,
+            RibbonWidthGrowth = .02f, RibbonWiggle = 12f, RibbonWiggleGrowth = .1f, RibbonWavelength = 80f;
+
+        /// <summary>
+        ///     The lava channel (AD-144, AD-214) on ribbon 0 of an active volcano: from the lake's edge (half the crest band before
+        ///     the notch) 30…80 blocks down the flank, half width 2.5, round at both ends (its banks close round its start too). The lava input channel holds the distance from
+        ///     its centre line in half widths, so the rules draw lava under 1 and its banks to 2.
+        /// </summary>
+        public const float ChannelLengthMin = 30f, ChannelLengthMax = 80f, ChannelHalfWidth = 2.5f;
+
+        /// <summary>
+        ///     The flora thinning (DEC-534, AD-215): an active volcano keeps every plant under weight 0.25 and none over 0.6;
+        ///     a dormant one every plant under 0.45 and a share fading to 30 % at 0.75; an extinct one every plant (its tree
+        ///     line and soil decide).
+        /// </summary>
+        public const float ActiveBare = .6f, ActiveFull = .25f, DormantThinFrom = .45f, DormantThinTo = .75f, DormantKeep = .3f;
+
+        /// <summary>
+        ///     The trees' ceiling on a volcano, the mountain trees' (DEC-560): whatever biome a cone stands in, no tree grows
+        ///     over it (plus the tree-line wobble); the surface rules lay meadow only below the same height.
+        /// </summary>
+        public const float TreeLineCeiling = 200f;
+
+        /// <summary>
+        ///     The irregular outline (DEC-565): past the crest band the cone reaches R · (1 − <see cref="Lobe" /> · q) in each
+        ///     direction, q in 0…1 from the 2nd…4th harmonics of the direction with hashed phases and weights; the flank's
+        ///     profile is <see cref="Profile" /> times <see cref="ProfileSpreadMin" />…<see cref="ProfileSpreadMax" /> by a
+        ///     second such mix. The crater and the crest band stay round, so the lake keeps its rim.
+        /// </summary>
+        public const float Lobe = .3f, ProfileSpreadMin = .5f, ProfileSpreadMax = 1.5f;
+
         /// <summary>The roll indices of the volcano's own fields (the list's rolls end at 39).</summary>
-        private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollDepth = 51, RollYoung = 52, RollYoungHeight = 53, RollCinders = 54,
-            RollGullies = 55, RollGullyPhase = 47, RollGullyWobble = 46, RollCinder0 = 56;
+        private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollCinders = 54,
+            RollGullies = 55, RollGullyPhase = 47, RollGullyWobble = 46, RollCinder0 = 56, RollRibbons = 64, RollRibbon0 = 65, RollRibbonLength0 = 72,
+            RollChannel = 79, RollWiggle0 = 128, RollLobe = 80, RollProfile = 86;
 
         /// <summary>cos and sin of 2π / n for n = 3…8: constants, no trigonometry at run time.</summary>
         private static float2 Step(int n){
@@ -156,6 +193,43 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         private static float Frac(float x) => x - math.floor(x);
 
+        /// <summary>A hashed unit vector (a phase without trigonometry): two 16-bit halves of a roll, normalised.</summary>
+        private static float2 Phase(uint hash, int roll){
+            uint h = FeatureList.Roll(hash, roll);
+            float2 v = new float2((h & 0xFFFF) / 32768f - 1f, (h >> 16) / 32768f - 1f);
+            float l = v.x * v.x + v.y * v.y;
+            return l > 1e-4f ? v / math.sqrt(l) : new float2(1f, 0f);
+        }
+
+        /// <summary>
+        ///     The outline share <paramref name="lobes" /> and the profile share <paramref name="profile" /> (both 0…1) in
+        ///     direction (<paramref name="c" />, <paramref name="s" />), a unit vector: cos and sin of 2θ, 3θ and 4θ by the
+        ///     double- and triple-angle products, no trigonometry.
+        /// </summary>
+        private static void Harmonics(in Feature f, float c, float s, out float lobes, out float profile){
+            float c2 = c * c - s * s, s2 = 2f * c * s;
+            float c3 = c2 * c - s2 * s, s3 = s2 * c + c2 * s;
+            float c4 = c2 * c2 - s2 * s2, s4 = 2f * c2 * s2;
+            float2 p2 = Phase(f.Hash, RollLobe), p3 = Phase(f.Hash, RollLobe + 1), p4 = Phase(f.Hash, RollLobe + 2);
+            float a2 = .5f + U(f.Hash, RollLobe + 3), a3 = .25f + .5f * U(f.Hash, RollLobe + 4), a4 = .35f * U(f.Hash, RollLobe + 5);
+            float l = (a2 * (c2 * p2.x + s2 * p2.y) + a3 * (c3 * p3.x + s3 * p3.y) + a4 * (c4 * p4.x + s4 * p4.y)) / (a2 + a3 + a4);
+            lobes = .5f + .5f * l;
+            float2 q2 = Phase(f.Hash, RollProfile), q3 = Phase(f.Hash, RollProfile + 1);
+            profile = .5f + .5f * (.6f * (c2 * q2.x + s2 * q2.y) + .4f * (c3 * q3.x + s3 * q3.y));
+        }
+
+        /// <summary>
+        ///     The column's distance on the round cone (DEC-565): <paramref name="r" /> inside the crest band, past it
+        ///     stretched so the irregular outline maps to R. Weight, flora share, cone rock and distance channel read it.
+        /// </summary>
+        public static float Reach(in Feature f, float dx, float dz, float r){
+            float rin = f.Crater + Band;
+            if (r <= rin) return r;
+            Harmonics(f, dx / r, dz / r, out float lobes, out _);
+            float outline = f.ShapeRadius * (1f - Lobe * lobes);
+            return rin + (r - rin) * (f.ShapeRadius - rin) / (outline - rin);
+        }
+
         /// <summary>The unit direction k · π / 8 (k = 0…15) of the foot ring.</summary>
         public static float2 RingDirection(int k){
             const float c1 = .9238795f, s1 = .38268343f, c2 = .70710677f;
@@ -190,49 +264,36 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A volcano's shape radius R by variant, and its list radius from the row's rule (⌈scale · R + add⌉, at most
-        ///     the row's largest radius).
+        ///     A volcano's shape radius R, and its list radius from the row's rule (⌈scale · R + add⌉, at most the row's
+        ///     largest radius).
         /// </summary>
         public static void Radii(ref Feature f, in FeatureTypeDef t){
-            bool caldera = f.Variant == Caldera;
-            int lo = caldera ? CalderaRadiusMin : StratoRadiusMin, hi = caldera ? CalderaRadiusMax : StratoRadiusMax;
-            f.ShapeRadius = lo + (int)(FeatureList.Roll(f.Hash, RollRadius) % (uint)(hi - lo + 1));
+            f.ShapeRadius = StratoRadiusMin + (int)(FeatureList.Roll(f.Hash, RollRadius) % (uint)(StratoRadiusMax - StratoRadiusMin + 1));
             f.Radius = math.min(t.RadiusMax, (int)math.ceil(t.ListRadiusScale * f.ShapeRadius + t.ListRadiusAdd));
         }
 
         /// <summary>
         ///     A volcano's heights from its base height (<see cref="Feature.BaseY" />) and the lowest unfeatured ground
-        ///     <paramref name="ringMin" /> on the ring at R (NaN when unknown): crest, foot, crater, depth, notch, the
-        ///     caldera's young cone and the lake.
+        ///     <paramref name="ringMin" /> on the ring at R (NaN when unknown): crest, foot, crater, depth, notch and
+        ///     the lake.
         /// </summary>
         public static void Heights(ref Feature f, float ringMin){
-            bool caldera = f.Variant == Caldera;
             float baseY = f.BaseY;
-            float riseHash = caldera ? math.lerp(CalderaRiseMin, CalderaRiseMax, U(f.Hash, RollRise)) : math.lerp(StratoRiseMin, StratoRiseMax, U(f.Hash, RollRise));
+            float riseHash = math.lerp(StratoRiseMin, StratoRiseMax, U(f.Hash, RollRise));
             float rise = math.min(riseHash, Cap - baseY);
             f.Top = baseY + rise;
             float lowest = math.isnan(ringMin) ? baseY : math.min(baseY, ringMin);
             f.Foot = lowest - FootMargin;
-            if (caldera){
-                f.Crater = f.ShapeRadius * math.lerp(CalderaShareMin, CalderaShareMax, U(f.Hash, RollCrater));
-                f.Depth = math.lerp(CalderaDepthMin, CalderaDepthMax, U(f.Hash, RollDepth));
-                f.Notch = .2f * f.Depth;
-                // About 1 in 3 calderas hold a young cone that stands 4…10 over the lake.
-                f.Young = U(f.Hash, RollYoung) < 1f / 3f ? f.Depth - f.Notch - WaterMargin + math.lerp(4f, 10f, U(f.Hash, RollYoungHeight)) : 0f;
-            }
-            else{
-                float width = math.lerp(CraterWidthMin, CraterWidthMax, U(f.Hash, RollCrater)) * math.min(1f, rise / 120f);
-                width = math.max(CraterWidthFloor, width);
-                f.Crater = width / 2f;
-                f.Depth = .4f * width + 4f;
-                if (f.Activity == Extinct) f.Depth *= .5f;
-                f.Notch = .35f * f.Depth;
-                f.Young = 0f;
-            }
+            float width = math.lerp(CraterWidthMin, CraterWidthMax, U(f.Hash, RollCrater)) * math.min(1f, rise / 120f);
+            width = math.max(CraterWidthFloor, width);
+            f.Crater = width / 2f;
+            f.Depth = .4f * width + 4f;
+            if (f.Activity == Extinct) f.Depth *= .5f;
+            f.Notch = .35f * f.Depth;
 
             // The lake (AD-189): its level from the crest's lowest point after the soft cap, never from a noise.
             float crest = SmoothMin(f.Top - f.Notch, SoftCap, SoftCapK);
-            if (caldera || f.Activity == Dormant){
+            if (f.Activity == Dormant){
                 f.Fluid = (byte)LocalFluidKind.Water;
                 f.Level = (short)((int)math.floor(crest) - WaterMargin);
             }
@@ -281,7 +342,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The volcano's weight at distance <paramref name="r" />: 1 over the crater, the crest band and a lattice step
+        ///     The volcano's weight at distance <paramref name="r" /> on the round cone (<see cref="Reach" />): 1 over the crater, the crest band and a lattice step
         ///     past it, smooth to 0 at R.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -298,46 +359,157 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <paramref name="r" /> inside its list radius, into <paramref name="channels" />; returns its weight there.
         /// </summary>
         public static unsafe float Volcano(in Feature f, float dx, float dz, float r, float* channels){
+            float radius = f.ShapeRadius, rin = f.Crater + Band;
+            float cone = ConeHeight(f, dx, dz, r, out float rs);
+            channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
+            float crater = r <= rin ? 1f : r >= rin + Band ? 0f : 1f - (r - rin) / Band;
+            channels[GraphInputs.Crater] = math.max(channels[GraphInputs.Crater], crater);
+            float w = Weight(f, rs);
+            channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], w);
+            channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, rs / radius));
+            return w;
+        }
+
+        /// <summary>
+        ///     The cone's height at a column (<paramref name="dx" />, <paramref name="dz" />) from the centre, distance
+        ///     <paramref name="r" />, before the graph's soft cap and blend; <paramref name="rs" /> is the distance on the round
+        ///     cone (<see cref="Reach" />).
+        /// </summary>
+        public static float ConeHeight(in Feature f, float dx, float dz, float r, out float rs){
             float radius = f.ShapeRadius;
             float rc = f.Crater, rin = rc + Band;
             float top = f.Top, foot = f.Foot;
-            bool caldera = f.Variant == Caldera;
-            // The notch along the direction (a dot product, no angle): 1 on the line, 0 past about 25° (a caldera's narrower).
+            // Past the crest band the round cone is read at the stretched distance, with this direction's profile.
+            float profile = Profile;
+            rs = r;
+            if (r > rin){
+                Harmonics(f, dx / r, dz / r, out float lobes, out float share);
+                float outline = radius * (1f - Lobe * lobes);
+                rs = rin + (r - rin) * (radius - rin) / (outline - rin);
+                profile = Profile * math.lerp(ProfileSpreadMin, ProfileSpreadMax, share);
+            }
+
+            // The notch along the direction (a dot product, no angle): 1 on the line, 0 past about 25°.
             float along = r > 1e-3f ? (f.Dir.x * dx + f.Dir.y * dz) / r : 0f;
-            float notch = f.Notch * Smooth(caldera ? .95f : .9f, 1f, along);
+            float notch = f.Notch * Smooth(.9f, 1f, along);
             float rim = top - notch;
             float cone;
             if (r < rc){
-                float s = r / rc, s2 = s * s;
-                float shape = caldera ? s2 * s2 * s2 : s2;
+                float s = r / rc;
                 float floor = top - f.Depth;
-                cone = floor + (rim - floor) * shape;
+                cone = floor + (rim - floor) * s * s;
             }
             else if (r <= rin) cone = rim;
-            else if (r <= radius){
-                float u = (r - rin) / (radius - rin);
-                float p = (1f + Profile) * u / (1f + Profile * u);
+            else if (rs <= radius){
+                float u = (rs - rin) / (radius - rin);
+                float p = (1f + profile) * u / (1f + profile * u);
                 cone = top - (top - foot) * p - notch * (1f - u) - Gullies(f, dx, dz, r, rin, u);
             }
             else{
-                float v = r - radius, span = math.max(1f, f.Radius - radius);
-                float slope = (top - foot) / ((1f + Profile) * (radius - rin));
+                float v = rs - radius, span = math.max(1f, f.Radius - radius);
+                float slope = (top - foot) / ((1f + profile) * (radius - rin));
                 float drop = math.max(SkirtDrop, SkirtFloor - slope * span);
                 cone = foot - slope * v - drop / (span * span) * v * v;
             }
 
-            channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
-            float crater = r <= rin ? 1f : r >= rin + Band ? 0f : 1f - (r - rin) / Band;
-            channels[GraphInputs.Crater] = math.max(channels[GraphInputs.Crater], crater);
-            if (f.Young > 0f){
-                float ry = .2f * rc;
-                if (r < ry) channels[GraphInputs.Add] += f.Young * (1f - r / ry);
-            }
+            return cone;
+        }
 
+        /// <summary>The number of flow ribbons of volcano <paramref name="f" />.</summary>
+        public static int RibbonCount(in Feature f){
+            return RibbonMin + (int)(FeatureList.Roll(f.Hash, RollRibbons) % (uint)(RibbonMax - RibbonMin + 1));
+        }
+
+        /// <summary>
+        ///     The unit direction of ribbon <paramref name="k" /> of <paramref name="n" />: the volcano's own for ribbon 0; the
+        ///     odd ones on one side of it and the even ones on the other, each side's spread evenly over the fan and nudged by
+        ///     the hash (a tangent turn, no angle).
+        /// </summary>
+        public static float2 RibbonDirection(in Feature f, int k, int n){
+            if (k == 0) return f.Dir;
+            int perSide = n / 2, m = (k + 1) / 2;
+            float j = RibbonFan * (m - .35f + .3f * U(f.Hash, RollRibbon0 + k)) / perSide;
+            if ((k & 1) == 0) j = -j;
+            return new float2(f.Dir.x - f.Dir.y * j, f.Dir.y + f.Dir.x * j) / math.sqrt(1f + j * j);
+        }
+
+        /// <summary>The length of ribbon <paramref name="k" /> along its direction from the crest band's start, a share of the flank.</summary>
+        public static float RibbonLength(in Feature f, int k){
+            float span = f.ShapeRadius - (f.Crater + Band);
+            return span * math.lerp(k == 0 ? RibbonZeroLengthMin : RibbonLengthMin, RibbonLengthMax, U(f.Hash, RollRibbonLength0 + k));
+        }
+
+        /// <summary>The lava channel's length from the notch (an active volcano's ribbon 0).</summary>
+        public static float ChannelLength(in Feature f){
+            return math.lerp(ChannelLengthMin, ChannelLengthMax, U(f.Hash, RollChannel));
+        }
+
+        /// <summary>
+        ///     The sideways wiggle of ribbon <paramref name="k" /> at <paramref name="t" /> blocks along it, in −1…1: a 1D gradient
+        ///     noise (quintic fade) of wavelength <see cref="RibbonWavelength" />, its gradients from the hash.
+        /// </summary>
+        public static float Wiggle(in Feature f, int k, float t){
+            float x = t / RibbonWavelength;
+            float cell = math.floor(x), q = x - cell;
+            int i = (int)cell;
+            float g0 = 2f * U(f.Hash, RollWiggle0 + 32 * k + i) - 1f, g1 = 2f * U(f.Hash, RollWiggle0 + 32 * k + i + 1) - 1f;
+            float s = q * q * q * (q * (q * 6f - 15f) + 10f);
+            float a = g0 * q, b = g1 * (q - 1f);
+            return 2f * (a + (b - a) * s);
+        }
+
+        /// <summary>
+        ///     The flows at (<paramref name="dx" />, <paramref name="dz" />) from the volcano's centre, distance <paramref name="r" />
+        ///     inside its shape radius: the nearest ribbon's distance from its centre line in half widths (under 1 inside a flow,
+        ///     <see cref="GraphInputs.NoRibbon" /> far from every flow) and the lava channel's (its own half width; active volcanoes
+        ///     only). Dot and cross products along each ribbon's direction, no angle. With <paramref name="channelOnly" /> only
+        ///     ribbon 0, the one that carries the channel.
+        /// </summary>
+        public static void Ribbons(in Feature f, float dx, float dz, float r, out float ribbon, out float lava, bool channelOnly = false){
+            ribbon = GraphInputs.NoRibbon;
+            lava = GraphInputs.NoRibbon;
+            // The channel starts round, so its banks close round its start as round its end.
+            float rin = f.Crater + Band, start = -Band / 2f, channelStart = start - ChannelHalfWidth;
+            if (r >= f.ShapeRadius || r < rin + channelStart) return;
+            bool active = f.Activity == Active;
+            int n = RibbonCount(f), last = channelOnly ? 1 : n;
+            for (int k = 0; k < last; k++){
+                float2 u = RibbonDirection(f, k, n);
+                float t = u.x * dx + u.y * dz - rin;
+                bool channel = active && k == 0;
+                if (t < (channel ? channelStart : start)) continue;
+                float length = RibbonLength(f, k);
+                float channelLength = channel ? ChannelLength(f) : 0f;
+                if (t > length && t > channelLength) continue;
+                float along = math.max(t, 0f);
+                float width = RibbonWidth + RibbonWidthGrowth * along, reach = math.min(RibbonWiggle, RibbonWiggleGrowth * along);
+                float side = u.x * dz - u.y * dx;
+                // Far to the side of this ribbon (and of its channel and banks): no noise needed.
+                if (math.abs(side) > reach + math.max(width, 2f * ChannelHalfWidth) + 1f) continue;
+                float s = side - reach * Wiggle(f, k, t);
+                if (t >= 0f && t <= length){
+                    float tongue = math.max(0f, t - (length - (RibbonWidth + RibbonWidthGrowth * length)));
+                    ribbon = math.min(ribbon, math.sqrt(s * s + tongue * tongue) / width);
+                }
+
+                if (channel && t <= channelLength){
+                    float end = math.max(0f, t - (channelLength - ChannelHalfWidth)) + math.max(0f, start + ChannelHalfWidth - t);
+                    lava = math.min(lava, math.sqrt(s * s + end * end) / ChannelHalfWidth);
+                }
+            }
+        }
+
+        /// <summary>
+        ///     The share of plants volcano <paramref name="f" /> keeps at distance <paramref name="r" /> from its centre (DEC-534),
+        ///     from its weight there and its activity.
+        /// </summary>
+        public static float FloraKeep(in Feature f, float r){
             float w = Weight(f, r);
-            channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], w);
-            channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, r / radius));
-            return w;
+            switch (f.Activity){
+                case Active: return 1f - Smooth(ActiveFull, ActiveBare, w);
+                case Dormant: return 1f - (1f - DormantKeep) * Smooth(DormantThinFrom, DormantThinTo, w);
+                default: return 1f;
+            }
         }
 
         /// <summary>

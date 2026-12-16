@@ -196,9 +196,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                         yield return $"{at}.ListRadiusScale must be ≥ 1 with ListRadiusAdd ≥ 0, and scale · ShapeRadiusMax + add at most RadiusMax " +
                                      $"({t.RadiusMax}), got {t.ListRadiusScale} · {t.ShapeRadiusMax} + {t.ListRadiusAdd}";
                     if (t.Shape == FeatureShape.Volcano){
-                        // The volcano draws its own radii by variant (VolcanoShapes); its list radius must cover the
-                        // largest one and the cinder cones round it (ring 1.6 R, radius 80).
-                        int r = VolcanoShapes.CalderaRadiusMax;
+                        // The volcano draws its own radius (VolcanoShapes); its list radius must cover the largest one and
+                        // the cinder cones round it (ring 1.6 R, radius 80).
+                        int r = VolcanoShapes.StratoRadiusMax;
                         if (t.ListRadiusScale < VolcanoShapes.CinderRingMax || t.ListRadiusAdd < VolcanoShapes.CinderRadiusMax ||
                             t.ListRadiusScale * r + t.ListRadiusAdd > t.RadiusMax + ReachSlack)
                             yield return $"{at}: a volcano row needs ListRadiusScale ≥ {VolcanoShapes.CinderRingMax}, ListRadiusAdd ≥ {VolcanoShapes.CinderRadiusMax} " +

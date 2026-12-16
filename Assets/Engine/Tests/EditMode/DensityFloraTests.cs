@@ -3,6 +3,7 @@ using System.Linq;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
@@ -54,10 +55,37 @@ namespace Engine.Tests.EditMode{
         ///     Centre chunks (chunk coordinates): one per land class of the benchmark fixture, the hall chunks of the cave
         ///     tests and the Desert lake over a canyon.
         /// </summary>
-        private static IEnumerable<int2> Centres(){
+        private IEnumerable<int2> Centres(){
             return new[]{ DensityChunkClass.Coast, DensityChunkClass.Lowland, DensityChunkClass.Massif, DensityChunkClass.CoastalCliff }
                 .Select(c => DensityFixture.Chunks(c)[0])
-                .Concat(new[]{ new int2(-4, -4), new int2(-5, -2), new int2(47, -24) });
+                .Concat(new[]{ new int2(-4, -4), new int2(-5, -2), new int2(47, -24) })
+                // An active volcano's upper flank and a dormant one's mid flank, where the volcano thins the flora.
+                .Concat(ThinningChunks().Select(p => p.Chunk));
+        }
+
+        /// <summary>The volcano chunks where the flora thins: the active upper flank and the dormant mid flank of the benchmark's picks.</summary>
+        private (int2 Chunk, Feature Volcano, string What)[] ThinningChunks(){
+            return _thinning ??= DensityFixture.VolcanoChunks(_graph, _worldGen).Where(p => p.What is "active upper flank" or "dormant mid flank").ToArray();
+        }
+
+        private (int2 Chunk, Feature Volcano, string What)[] _thinning;
+
+        /// <summary>Each volcano chunk of the ring tests lies where its volcano thins the flora: some column keeps under every plant.</summary>
+        [Test]
+        public void VolcanoChunks_LieWhereTheFloraThins(){
+            (int2 Chunk, Feature Volcano, string What)[] picks = ThinningChunks();
+            Assert.AreEqual(2, picks.Length, "two thinning chunks");
+            foreach ((int2 chunk, Feature f, string what) in picks){
+                float least = 1f;
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    float2 d = chunk * Size + new int2(x, z) - f.Centre;
+                    least = math.min(least, VolcanoShapes.FloraKeep(f, VolcanoShapes.Reach(f, d.x, d.y, math.length(d))));
+                }
+
+                TestContext.WriteLine($"{what} chunk {chunk} (volcano at {f.Centre}, R {f.ShapeRadius}): least keep {least:0.000}");
+                Assert.Less(least, 1f, $"{what} chunk {chunk}: the volcano thins the flora there");
+            }
         }
 
         private static readonly int2[] Neighbours ={

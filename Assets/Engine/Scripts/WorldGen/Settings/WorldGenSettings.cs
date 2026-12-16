@@ -317,6 +317,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The rock layers: the datum and the strata rules P6b writes over the rock hosts.")]
         public StrataSettings Strata = new();
 
+        // §10.18
+        [Tooltip("The land volcanoes' cone rock and the nests inside it.")]
+        public VolcanoBodySettings Volcano = new();
+
         [Header("Assets")]
         [Tooltip("Active biomes. Indices in jobs are indices into this set.")]
         public BiomeSet Biomes;

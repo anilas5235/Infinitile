@@ -501,6 +501,21 @@ namespace Engine.Tests.EditMode{
         }
 
         [Test]
+        public void Wobble_MovesANoiseThreshold_AndScalesAYLimit(){
+            // DEC-562: a threshold edge moved by a wobble output ("wobble", "by") swings in and out as one calm line.
+            using SurfaceRuleCompileResult r = Compile(WithDefault(
+                "{ 'name': 'a', 'if': { 'all': ['floor', { 'noise_threshold': { 'name': 'patch_mix', 'min': 0.5, 'wobble': 'tree_line_wobble', 'by': 0.01 } }, " +
+                "{ 'y_above': { 'y': 200, 'wobble': 'tree_line_wobble', 'by': 2 } }] }, 'then': { 'block': '@top' } }"));
+            Assert.IsTrue(r.Succeeded, r.ErrorText());
+            Assert.IsTrue(r.Rules.Flags.ToArray().Any(f => f.Kind == ColumnFlagKind.NoiseWobble && Math.Abs(f.C - .01f) < 1e-7f && f.D >= 0 && f.Output >= 0),
+                "a noise threshold with a wobble");
+            Assert.IsTrue(r.Rules.Ints.ToArray().Any(i => i.Kind == ColumnIntKind.YAbove && i.B == 2f && i.Output >= 0), "a y limit with a scaled wobble");
+            using SurfaceRuleCompileResult plain = Compile(WithDefault("{ 'name': 'a', 'if': { 'all': ['floor', { 'noise_threshold': { 'name': 'patch_mix', 'min': 0.5 } }] }, 'then': { 'block': '@top' } }"));
+            Assert.IsTrue(plain.Succeeded, plain.ErrorText());
+            Assert.IsFalse(plain.Rules.Flags.ToArray().Any(f => f.Kind == ColumnFlagKind.NoiseWobble), "no wobble: the plain noise threshold");
+        }
+
+        [Test]
         public void RiverIce_IsOptional_AndShippedFreezesRiversWhereTheLandSnows(){
             // DEC-207: frozen rivers as a sheet on the valleys slice where the river limit holds; without the
             // setting rivers freeze like the sea.

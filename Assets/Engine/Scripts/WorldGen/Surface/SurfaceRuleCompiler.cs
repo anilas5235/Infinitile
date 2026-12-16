@@ -244,7 +244,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                         return Leaf(RuleNodeKind.DepthAbove, limit, 0, t, f, rule);
                     }
                     case YAboveCondition y:
-                        return Leaf(RuleNodeKind.YAtLeast, Int(new ColumnIntDef{ Kind = ColumnIntKind.YAbove, A = y.Y, Output = Output(y.Wobble, rule) }), 0, t, f, rule);
+                        return Leaf(RuleNodeKind.YAtLeast, Int(new ColumnIntDef{ Kind = ColumnIntKind.YAbove, A = y.Y, B = y.By, Output = Output(y.Wobble, rule) }), 0, t, f, rule);
                     case AbovePreliminaryCondition p:
                         return Leaf(RuleNodeKind.YAtLeast,
                             Int(new ColumnIntDef{ Kind = ColumnIntKind.AbovePreliminary, A = p.DeltaDown ? _reach : p.Margin, B = p.DeltaDown ? 1f : 0f, Output = -1 }), 0, t, f, rule);
@@ -281,7 +281,11 @@ namespace Engine.Scripts.WorldGen.Surface{
                         int density = Array.IndexOf(DensityNames, n.Name);
                         ColumnFlagDef def = density >= 0
                             ? new ColumnFlagDef{ Kind = ColumnFlagKind.Density, A = n.Min, B = n.Max, Output = density }
-                            : new ColumnFlagDef{ Kind = ColumnFlagKind.Noise, A = n.Min, B = n.Max, Output = Output(n.Name, rule) };
+                            : n.Wobble != null
+                                ? new ColumnFlagDef{
+                                    Kind = ColumnFlagKind.NoiseWobble, A = n.Min, B = n.Max, C = n.By, D = Output(n.Wobble, rule), Output = Output(n.Name, rule)
+                                }
+                                : new ColumnFlagDef{ Kind = ColumnFlagKind.Noise, A = n.Min, B = n.Max, Output = Output(n.Name, rule) };
                         return Leaf(RuleNodeKind.Flag, Flag(def), 0, t, f, rule);
                     }
                     case DiskCondition disk:

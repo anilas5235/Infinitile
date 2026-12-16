@@ -99,6 +99,12 @@ namespace Engine.Scripts.WorldGen.Settings{
             // Likewise only with strata rules.
             if (s.Strata != null && (s.Strata.Rules is{ Count: > 0 } || s.Strata.Bodies is{ Count: > 0 } || s.Strata.Ribbons is{ Count: > 0 }))
                 tree["Strata"] = StrataTree(s.Strata);
+            // Likewise only with a cone rock.
+            if (s.Volcano != null && s.Volcano.Rock)
+                tree["Volcano"] = new Dictionary<string, object>{
+                    ["Rock"] = VoxelName(s.Volcano.Rock), ["FootRock"] = VoxelName(s.Volcano.FootRock), ["Obsidian"] = VoxelName(s.Volcano.Obsidian),
+                    ["Sulfur"] = VoxelName(s.Volcano.Sulfur), ["Ash"] = VoxelName(s.Volcano.Ash)
+                };
 
             if (seed.HasValue) tree["Seed"] = seed.Value;
             return tree;

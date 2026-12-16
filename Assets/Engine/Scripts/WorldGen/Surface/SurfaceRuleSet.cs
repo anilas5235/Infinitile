@@ -81,10 +81,11 @@ namespace Engine.Scripts.WorldGen.Surface{
         }
     }
 
-    /// <summary>y ≥ floor(<see cref="Y" /> + <see cref="Wobble" />).</summary>
+    /// <summary>y ≥ floor(<see cref="Y" /> + <see cref="By" /> · <see cref="Wobble" />).</summary>
     public sealed class YAboveCondition : RuleCondition{
         public float Y;
         public string Wobble;
+        public float By = 1f;
 
         public override RuleCondition Clone(){
             return (YAboveCondition)MemberwiseClone();
@@ -188,11 +189,15 @@ namespace Engine.Scripts.WorldGen.Surface{
 
     /// <summary>
     ///     noise_threshold: <see cref="Min" /> ≤ value &lt; <see cref="Max" /> for a 2D graph output, or a flora density
-    ///     factor ("density:trees", "density:undergrowth", "density:flowers", "density:ground_details").
+    ///     factor ("density:trees", "density:undergrowth", "density:flowers", "density:ground_details"). With a
+    ///     <see cref="Wobble" /> (a 2D graph output) the value is the output plus <see cref="By" /> · wobble, so a
+    ///     threshold edge swings in and out as one calm line.
     /// </summary>
     public sealed class NoiseCondition : RuleCondition{
         public string Name;
         public float Min = float.NegativeInfinity, Max = float.PositiveInfinity;
+        public string Wobble;
+        public float By = 1f;
 
         public override RuleCondition Clone(){
             return (NoiseCondition)MemberwiseClone();
@@ -864,6 +869,11 @@ namespace Engine.Scripts.WorldGen.Surface{
                                 if (w is string name) y.Wobble = name;
                                 else break;
                             }
+
+                            if (f.TryGetValue("by", out object by)){
+                                if (by is double scale && scale != 0 && y.Wobble != null) y.By = (float)scale;
+                                else break;
+                            }
                         }
                         else break;
 
@@ -911,6 +921,16 @@ namespace Engine.Scripts.WorldGen.Surface{
 
                         if (f.TryGetValue("max", out object max)){
                             if (max is double d) c.Max = (float)d;
+                            else break;
+                        }
+
+                        if (f.TryGetValue("wobble", out object w)){
+                            if (w is string wobble) c.Wobble = wobble;
+                            else break;
+                        }
+
+                        if (f.TryGetValue("by", out object by)){
+                            if (by is double scale && scale != 0 && c.Wobble != null) c.By = (float)scale;
                             else break;
                         }
 

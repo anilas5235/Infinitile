@@ -513,7 +513,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     registers[2 * Lanes + i] = origin.y + 4 * z;
                 }
 
-                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, padded);
+                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, padded, false);
                 programs.Run(graph.LatticeProgram, code, registers, b.Scratch, n, seed, ref counters);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];
@@ -556,7 +556,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     registers[2 * Lanes + i] = chunk.y + z0 + i / n;
                 }
 
-                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, Lanes);
+                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, Lanes, true);
                 programs.Run(graph.ColumnProgram, code, registers, b.Scratch, Lanes, seed, ref counters);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];
