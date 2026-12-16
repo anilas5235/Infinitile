@@ -687,7 +687,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The cone rock (DEC-558, DEC-559, AD-216, AD-217) on one volcano of each activity, along four lines from the
         ///     centre to R: from the body's start under the base up to the top no voxel is foreign rock (an ore, a rock host
-        ///     other than the cone's, a strata rock); nests of obsidian, sulfur or ash sit only under the top 3 voxels of
+        ///     other than the cone's, a strata rock) and none under the top voxel is soil or sand; nests of obsidian, sulfur or ash sit only under the top 3 voxels of
         ///     their column (the dress wears the same blocks on top), sulfur never in an extinct cone.
         /// </summary>
         [Test]
@@ -715,6 +715,10 @@ namespace Engine.Tests.EditMode{
                             ushort v = p.Voxels[c * H + y];
                             bodyVoxels++;
                             if (Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} in the cone at ({column.x}, {y}, {column.y}), r {r:0}, top {top}");
+                            byte ground = cfg.PlantGroundOf(v);
+                            if (y < top && p.Solid[c * H + y] != 0 && (ground == (byte)Engine.Scripts.VoxelConfig.Data.Voxel.VoxelPlantGround.Soil
+                                                                     || ground == (byte)Engine.Scripts.VoxelConfig.Data.Voxel.VoxelPlantGround.Sand))
+                                Assert.Fail($"{at}: {_ids.Name(v)} under the top in the cone at ({column.x}, {y}, {column.y}), r {r:0}, top {top}");
                             // The dress wears the same blocks on top; a nest lies deeper.
                             if (!nests.Contains(v) || y > top - VolcanoBody.NestDepth) continue;
                             nestVoxels++;

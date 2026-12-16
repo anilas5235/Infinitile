@@ -8,6 +8,7 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using static Engine.Scripts.Utils.VoxelConstants;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using VoxelAsset = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 
 namespace Engine.Scripts.WorldGen.Geology{
@@ -122,6 +123,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             ushort* to = (ushort*)voxels.GetUnsafePtr();
             byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
             int length = body.Foreign.Length, upTo = math.min(top, H - 1);
+            byte* ground = cfg.PlantGround.IsCreated ? (byte*)cfg.PlantGround.GetUnsafeReadOnlyPtr() : null;
+            int grounds = cfg.PlantGround.IsCreated ? cfg.PlantGround.Length : 0;
             short* from = stackalloc short[N * N];
             int lo = H, hi = -1;
             for (int x = 0; x < N; x++)
@@ -136,10 +139,19 @@ namespace Engine.Scripts.WorldGen.Geology{
                 ushort rock = d >= FootFrom ? body.FootRock : body.Rock;
                 ushort* column = to + c * H;
                 byte* solid = b.Solid + c * H;
-                // Only terrain: a frozen lake's ice or an open voxel keeps its block.
+                int surface = b.Heightmap[c];
+                // Only terrain: a frozen lake's ice or an open voxel keeps its block. Under the column's top voxel the
+                // soil and sand go too (no dirt band in the cone, DEC-558); the top keeps its dress.
                 for (int y = start; y <= upTo; y++){
                     ushort v = column[y];
-                    if (v < length && foreign[v] != 0 && solid[y] != 0) column[y] = rock;
+                    if (solid[y] == 0) continue;
+                    bool take = v < length && foreign[v] != 0;
+                    if (!take && y < surface && v < grounds){
+                        byte g = ground[v];
+                        take = g == (byte)VoxelPlantGround.Soil || g == (byte)VoxelPlantGround.Sand;
+                    }
+
+                    if (take) column[y] = rock;
                 }
 
                 from[c] = (short)start;
