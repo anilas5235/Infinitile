@@ -1963,4 +1963,4 @@ direction, so most pages hold one direction, and skips the pages that face away.
   point set is unchanged); `GpuCullingTests.BackFacingPages_MatchTheFacingReference` (the kernel against the CPU
   rule over 50 poses); `GpuCullingTests.Draw_SkipsBackFacingPagesInTheMainList_ButNotInTheShadowList` and
   `Draw_WithAnOrthographicCamera_DoesNotJudgeTheFacing` (the draw path's off-switches); the shipped axis quads stay
-  inside their cell (`FaceDirectionTests`); `RenderDataTests.PageBounds_Is28Bytes`.
+  inside the padded page bounds (`FaceDirectionTests`); `RenderDataTests.PageBounds_Is28Bytes`.

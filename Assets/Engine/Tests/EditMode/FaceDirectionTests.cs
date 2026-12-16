@@ -22,8 +22,13 @@ namespace Engine.Tests.EditMode{
     ///     whose winding must agree with the direction the pages are culled by.
     /// </summary>
     public class FaceDirectionTests{
-        /// <summary>Rounding a turned voxel's corners may leave them this far outside the cell.</summary>
+        /// <summary>Rounding a turned voxel's corners may leave them this far outside the page bounds.</summary>
         private const float CellTolerance = 1e-4f;
+
+        /// <summary>The corners of one voxel's cell grown by the padding of <see cref="PageBounds.FromPartition" />.</summary>
+        private static readonly float3 CellMin = new(-PlantOffsetMax, -PlantOffsetDownMax, -PlantOffsetMax);
+
+        private static readonly float3 CellMax = new(1f + PlantOffsetMax, 1f, 1f + PlantOffsetMax);
 
         private static QuadDef Quad(float3 p00, float3 p01, float3 p02, float3 p03){
             return QuadDef.FromCorners(p00, p01, p02, p03, float2.zero, new float2(0f, 1f), new float2(1f, 0f),
@@ -63,7 +68,8 @@ namespace Engine.Tests.EditMode{
             // The culling skips a page when the camera lies behind the plane of every direction it holds. That is
             // exact only if Cull Back drops those quads too: both triangles (00-01-02 and 02-01-03, the index buffer's
             // order) must face the direction the quad is grouped by. Turned voxels included. The planes are compared
-            // with the page bounds, so the corners must also stay inside their voxel's cell.
+            // with the page bounds, so the corners must also stay inside the cell grown by the bounds' padding (a lily
+            // pad lies a texel below its cell).
             GameObject host = new("FaceDirectionTests");
             host.SetActive(false);
             try{
@@ -89,8 +95,8 @@ namespace Engine.Tests.EditMode{
                     }
 
                     foreach (float3 corner in new[]{ q.position00, q.position01, q.position02, q.position03 })
-                        Assert.IsTrue(math.all(corner >= -CellTolerance & corner <= 1f + CellTolerance),
-                            $"quad {i}: corner {corner} of a direction-{direction} quad lies outside its cell");
+                        Assert.IsTrue(math.all(corner >= CellMin - CellTolerance & corner <= CellMax + CellTolerance),
+                            $"quad {i}: corner {corner} of a direction-{direction} quad lies outside the page bounds");
                     float3 towards = float3.zero;
                     towards[direction >> 1] = (direction & 1) == 0 ? 1f : -1f;
                     float3 crossFirst = math.cross(q.position01 - q.position00, q.position02 - q.position00);

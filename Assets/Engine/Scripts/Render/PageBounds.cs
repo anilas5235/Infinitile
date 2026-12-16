@@ -37,7 +37,8 @@ namespace Engine.Scripts.Render{
         ///     random offset reaches up to <see cref="VoxelRenderConstants.PlantOffsetMax" /> further along x and z and
         ///     up to <see cref="VoxelRenderConstants.PlantOffsetDownMax" /> lower. Nothing reaches above the top, so
         ///     there is no padding there. The back-face test (DEC-810) compares the camera with these planes, so it is
-        ///     exact only while every axis quad stays inside its voxel's cell (<c>FaceDirectionTests</c>).
+        ///     exact only while every axis quad stays inside its voxel's cell grown by this padding
+        ///     (<c>FaceDirectionTests</c>).
         /// </summary>
         public static PageBounds FromPartition(int3 partitionPos){
             float3 min = PartitionToWorldPos(partitionPos);
