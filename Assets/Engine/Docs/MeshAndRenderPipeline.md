@@ -16,13 +16,13 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    point per visible face or model quad into a build slot. Turned voxels are ids of their own (1.7), shapes are JSON
    box models baked into the quad table (1.15), small plants get a random offset (1.14), points under water carry
    the caustics flag (1.17).
-3. **Render buffers.** `CopyPoints.compute` copies the points into pages of three global `RenderBuffer`s (solid,
-   transparent, foliage), each with a point count and a world-space box per page (`RenderBufferManager`,
-   Versions 1.2, 1.3).
+3. **Render buffers.** `CopyPoints.compute` copies the points into pages of four global `RenderBuffer`s (solid,
+   transparent, foliage, cut-out), each with a point count and a world-space box per page (`RenderBufferManager`,
+   Versions 1.2, 1.3, 1.24).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
    indirect arguments (1.3). Each layer is drawn with indirect draws, one per material, and the vertex shader pulls
-   each point and expands it into its quad (1.2). Materials and passes per layer: solid, cut-out leaves, liquids,
-   glass (1.11, 1.12).
+   each point and expands it into its quad (1.2). Materials and passes per layer: solid, liquids, glass (1.11,
+   1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
    clouds right after the skybox, writing depth, 1.22), caustics on shallow floors (1.17); underwater fog and glass in
@@ -1818,3 +1818,54 @@ path of every voxel shader, so there is no new pass.
 - **Tests.** `BiomeAirFogTests`: `AirFog_AveragesTheDensity_AndWeighsTheColourByIt`,
   `AirFog_SettlesOverItsSeconds_AndFadesInWithItsOwnColour`, `AirFog_CountsTheLoadedColumns_SoAPartlyLoadedSquareIsSampledAgain`,
   `SkyVeil_GrowsWithTheDensity_AndCavesGetNoMist`, `AirFog_FadesOutAboveTheGround`, `Shaders_FadeTheMistBySkyLight_SoNoSurfaceUndergroundGetsIt`, `ShippedBiomes_OnlyTheCloudForestHasAFog`.
+
+# Version 1.24 (Cut-Out Points in Their Own Layer)
+
+## Description
+
+With the flora, draw 12 missed 120 fps while standing over a forest: p95 9.7 ms, every frame over 8.33 ms, 2.9 ms
+without the flora. A render probe in the player (below) found the GPU the limit and the work vertex-bound: the
+transparent buffer held the leaves and was drawn by the cut-out material and by every pass of the transparent
+material (liquids, liquid depth, glass, glass over liquids), so each leaf point went through the vertex shader about
+five times and was collapsed to nothing in four of them (the Version 1.11 scheme). Version 1.24 (DEC-807 in
+`Docs/Decisions.html`) gives the cut-out points a buffer of their own.
+
+- **Layers.** `VoxelRenderConstants.RenderLayerCount` is 4: solid 0, transparent 1, foliage 2, cut-out 3
+  (`RenderLayerCutout`). `PointBuilder.compute` writes a transparent-layer point whose voxel has `AlphaCutout` to
+  `_CutoutPointsOut` and every other one to `_TransparentPointsOut`; a build slot's point counts and their readback
+  have four entries. `CopyPoints.compute` copies the fourth list into the cut-out pages (`_CutoutPages`);
+  `CopyPointsHandler` keeps its managers, page buffers and shader ids per layer.
+- **Draws.** `VoxelWorldRenderer` has a fourth `RenderBufferManager`, drawn by `RendererSettings.cutoutMaterial`
+  only. The transparent manager has only the transparent material. `RenderBufferManager.WithCutoutPass` is gone;
+  `VoxelWorldRenderer.WarnIfNoCutoutMaterial` warns when the cut-out material is missing (leaves would not be drawn).
+
+  | Layer | Material (shader) | Queue | What it draws |
+  | --- | --- | --- | --- |
+  | Solid | `VoxelSolidMat` (`Custom/VoxelShader`) | Geometry | everything |
+  | Transparent | `VoxelTransparent` (`Custom/TransparentVoxel`), its passes as in 1.11 | Transparent and the glass feature | liquids and glass |
+  | Foliage | `VoxelFoliage` (`Custom/CutoutVoxel`, `_VoxelPass` 0) | AlphaTest | everything |
+  | Cut-out | `VoxelCutout` (`Custom/CutoutVoxel`, `_VoxelPass` 3) | AlphaTest | the leaves |
+
+- **Look.** No change: the points are the same, only their buffer is (the recorded point hashes of
+  `PointBuildTests` did not move). The face rules of 1.11 stay; two cut-out blocks still share one face.
+- **Memory.** `GpuMemory.TransparentBuffers` counts the cut-out buffers with the transparent ones.
+- **Probe switches** (off in the game). `RenderBuffer.Draw` takes a mask of materials to skip and a distance:
+  `PageCulling.compute` skips a page whose box is wholly farther away (`_CameraPosition`, `_MaxDistanceSq`, 0 = no
+  limit). `VoxelWorldRenderer.DiagnosticSkipMaterials` and `DiagnosticMaxDistance` set them per layer.
+  `PointBuilderHandler.DiagnosticHideCutoutPairFaces` (`_HideCutoutPairFaces`) hides the face between two cut-out
+  blocks at the next build; that was lever B, not taken (DEC-808).
+- **Render probe** (`RenderProbe`, player flag `-renderprobe`, with `-renderprobe-out <file>`, `-renderprobe-draw`,
+  `-renderprobe-label`, `-renderprobe-seconds`). It loads the world at the goal run's stand pose (`GoalRunRig`), waits
+  until the world is built, then measures each variant for 4 s after 1.5 s of warm-up: a layer or material off, half
+  render scale, a distance cull, and in a second world the hidden pair faces. Per variant it writes frame and GPU p50
+  and p95, CPU main and render thread, draw calls, SetPass calls, visible points per layer and frames without focus,
+  and takes a few screenshots. GPU times need `PlayerSettings.enableFrameTimingStats`: the goal-run build turns it on
+  for one build with `-goalrunFrameTiming`, and `build-info.txt` says "frame timing stats: on/off". Measure without
+  it for the goal run.
+- **Measured** (draw 12, stand pose, release Mono player, focused). Before: GPU p50 9.48 ms; transparent material off
+  4.52, the whole transparent layer off 2.59, half render scale 9.26 (not pixel-bound). With 1.24: GPU p50 4.66 ms,
+  frame p95 9.75 → 4.91. Goal run: draw 12 stand p95 9.72…9.78 → 4.94 / 4.96 ms, flight 80 8.11…8.15 → 4.55,
+  draw 6 stand 2.80 → 1.44 / 1.45; no frame over 16.67 ms in a judged phase.
+- **Tests.** `PointBuildTests` merge the transparent and cut-out outputs (`MeshLayerPoints`), so the recorded counts
+  and hashes still hold for three mesh layers; `CopyPointsTests` copies four layers;
+  `RenderDataTests.TransparentLayer_WithoutCutoutMaterial_Warns` calls `WarnIfNoCutoutMaterial`.
