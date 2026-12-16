@@ -450,10 +450,10 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(values, Allocator.Persistent);
         }
 
-        /// <summary>Whether a volcano greens world column (origin + (x, z)) (<see cref="FeatureField.Greens" />).</summary>
+        /// <summary>Whether world column (origin + (x, z)) lies on a volcano (<see cref="FeatureField.OnVolcano" />).</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static bool VolcanoGreens(int2 origin, ref DensityChunkBuffers b, int x, int z){
-            return FeatureField.Greens(b.Features, b.FeatureCount, b.FeatureTypes, origin.x + x, origin.y + z);
+        private static bool OnVolcano(int2 origin, ref DensityChunkBuffers b, int x, int z){
+            return FeatureField.OnVolcano(b.Features, b.FeatureCount, b.FeatureTypes, origin.x + x, origin.y + z);
         }
 
         /// <summary>
@@ -928,9 +928,10 @@ namespace Engine.Scripts.WorldGen.Density{
             if (d.TreeLine == 0 && (d.PositionChecks & (FloraRuleDef.CheckFade | FloraRuleDef.CheckBand)) == 0) return true;
 
             int line = SurfacePass.TreeLineAt(rules, ref b, at);
-            // A green volcano flank lifts the ceiling: there only the tree line itself stops the rule.
-            if ((d.PositionChecks & FloraRuleDef.CheckCeiling) != 0 && !(b.FeatureNodes != 0 && VolcanoGreens(origin, ref b, at.X, at.Z)))
-                line = math.min(line, (int)math.floor(d.TreeLineCeiling + SurfacePass.TreeLineWobbleAt(rules, ref b, at)));
+            float ceiling = (d.PositionChecks & FloraRuleDef.CheckCeiling) != 0 ? d.TreeLineCeiling : float.PositiveInfinity;
+            // A volcano holds the mountain trees' ceiling whatever biome it stands in (DEC-560).
+            if (d.TreeLine != 0 && b.FeatureNodes != 0 && OnVolcano(origin, ref b, at.X, at.Z)) ceiling = math.min(ceiling, VolcanoShapes.TreeLineCeiling);
+            if (ceiling < float.PositiveInfinity) line = math.min(line, (int)math.floor(ceiling + SurfacePass.TreeLineWobbleAt(rules, ref b, at)));
             int below = line - top;
             if (d.TreeLine != 0 && below <= 0) return false;
             if ((d.PositionChecks & FloraRuleDef.CheckBand) != 0 && (below <= 0 || below > d.TreeLineBand)) return false;

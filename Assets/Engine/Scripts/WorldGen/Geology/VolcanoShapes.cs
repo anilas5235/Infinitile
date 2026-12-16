@@ -18,8 +18,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     </para>
     /// </summary>
     public static class VolcanoShapes{
-        /// <summary>The variants (<see cref="Feature.Variant" />, the row's variant weights in this order).</summary>
-        public const byte Strato = 0, Caldera = 1;
+        /// <summary>The one variant (<see cref="Feature.Variant" />): every land volcano is a stratovolcano (DEC-561).</summary>
+        public const byte Strato = 0;
 
         /// <summary>The activities (<see cref="Feature.Activity" />, the row's activity weights in this order); the channel holds activity + 1.</summary>
         public const byte Extinct = 0, Dormant = 1, Active = 2;
@@ -33,17 +33,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The smallest rise above the base (DEC-545).</summary>
         public const float MinRise = 80f;
 
-        /// <summary>The shape radius R in blocks per variant (DEC-531): stratovolcano 300…600, caldera 400…800.</summary>
-        public const int StratoRadiusMin = 300, StratoRadiusMax = 600, CalderaRadiusMin = 400, CalderaRadiusMax = 800;
+        /// <summary>The shape radius R in blocks (DEC-531): 300…600.</summary>
+        public const int StratoRadiusMin = 300, StratoRadiusMax = 600;
 
-        /// <summary>The rise drawn from the hash before the cap clamps it: stratovolcano 120…220 (DEC-545), caldera 80…140 (a lower rim).</summary>
-        public const float StratoRiseMin = 120f, StratoRiseMax = 220f, CalderaRiseMin = 80f, CalderaRiseMax = 140f;
+        /// <summary>The rise drawn from the hash before the cap clamps it: 120…220 (DEC-545).</summary>
+        public const float StratoRiseMin = 120f, StratoRiseMax = 220f;
 
         /// <summary>The stratovolcano's crater width 20…60, × rise / 120 under a rise of 120, never under 16 (AD-196).</summary>
         public const float CraterWidthMin = 20f, CraterWidthMax = 60f, CraterWidthFloor = 16f;
-
-        /// <summary>The caldera's radius as a share of R, and its depth under the crest in blocks.</summary>
-        public const float CalderaShareMin = .35f, CalderaShareMax = .45f, CalderaDepthMin = 30f, CalderaDepthMax = 60f;
 
         /// <summary>The crest band round the crater: flat at the crest, so the lattice never undercuts the rim next to the lake.</summary>
         public const float Band = 8f;
@@ -112,11 +109,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const float ActiveBare = .6f, ActiveFull = .25f, DormantThinFrom = .45f, DormantThinTo = .75f, DormantKeep = .3f;
 
-        /// <summary>The weight under which a dormant volcano's flank is green (the surface rule volcano_green reads the same).</summary>
-        public const float GreenDormantMax = .45f;
+        /// <summary>
+        ///     The trees' ceiling on a volcano, the mountain trees' (DEC-560): whatever biome a cone stands in, no tree grows
+        ///     over it (plus the tree-line wobble); the surface rules lay meadow only below the same height.
+        /// </summary>
+        public const float TreeLineCeiling = 200f;
 
         /// <summary>The roll indices of the volcano's own fields (the list's rolls end at 39).</summary>
-        private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollDepth = 51, RollYoung = 52, RollYoungHeight = 53, RollCinders = 54,
+        private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollCinders = 54,
             RollGullies = 55, RollGullyPhase = 47, RollGullyWobble = 46, RollCinder0 = 56, RollRibbons = 64, RollRibbon0 = 65, RollRibbonLength0 = 72,
             RollChannel = 79, RollWiggle0 = 128;
 
@@ -219,49 +219,36 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A volcano's shape radius R by variant, and its list radius from the row's rule (⌈scale · R + add⌉, at most
-        ///     the row's largest radius).
+        ///     A volcano's shape radius R, and its list radius from the row's rule (⌈scale · R + add⌉, at most the row's
+        ///     largest radius).
         /// </summary>
         public static void Radii(ref Feature f, in FeatureTypeDef t){
-            bool caldera = f.Variant == Caldera;
-            int lo = caldera ? CalderaRadiusMin : StratoRadiusMin, hi = caldera ? CalderaRadiusMax : StratoRadiusMax;
-            f.ShapeRadius = lo + (int)(FeatureList.Roll(f.Hash, RollRadius) % (uint)(hi - lo + 1));
+            f.ShapeRadius = StratoRadiusMin + (int)(FeatureList.Roll(f.Hash, RollRadius) % (uint)(StratoRadiusMax - StratoRadiusMin + 1));
             f.Radius = math.min(t.RadiusMax, (int)math.ceil(t.ListRadiusScale * f.ShapeRadius + t.ListRadiusAdd));
         }
 
         /// <summary>
         ///     A volcano's heights from its base height (<see cref="Feature.BaseY" />) and the lowest unfeatured ground
-        ///     <paramref name="ringMin" /> on the ring at R (NaN when unknown): crest, foot, crater, depth, notch, the
-        ///     caldera's young cone and the lake.
+        ///     <paramref name="ringMin" /> on the ring at R (NaN when unknown): crest, foot, crater, depth, notch and
+        ///     the lake.
         /// </summary>
         public static void Heights(ref Feature f, float ringMin){
-            bool caldera = f.Variant == Caldera;
             float baseY = f.BaseY;
-            float riseHash = caldera ? math.lerp(CalderaRiseMin, CalderaRiseMax, U(f.Hash, RollRise)) : math.lerp(StratoRiseMin, StratoRiseMax, U(f.Hash, RollRise));
+            float riseHash = math.lerp(StratoRiseMin, StratoRiseMax, U(f.Hash, RollRise));
             float rise = math.min(riseHash, Cap - baseY);
             f.Top = baseY + rise;
             float lowest = math.isnan(ringMin) ? baseY : math.min(baseY, ringMin);
             f.Foot = lowest - FootMargin;
-            if (caldera){
-                f.Crater = f.ShapeRadius * math.lerp(CalderaShareMin, CalderaShareMax, U(f.Hash, RollCrater));
-                f.Depth = math.lerp(CalderaDepthMin, CalderaDepthMax, U(f.Hash, RollDepth));
-                f.Notch = .2f * f.Depth;
-                // About 1 in 3 calderas hold a young cone that stands 4…10 over the lake.
-                f.Young = U(f.Hash, RollYoung) < 1f / 3f ? f.Depth - f.Notch - WaterMargin + math.lerp(4f, 10f, U(f.Hash, RollYoungHeight)) : 0f;
-            }
-            else{
-                float width = math.lerp(CraterWidthMin, CraterWidthMax, U(f.Hash, RollCrater)) * math.min(1f, rise / 120f);
-                width = math.max(CraterWidthFloor, width);
-                f.Crater = width / 2f;
-                f.Depth = .4f * width + 4f;
-                if (f.Activity == Extinct) f.Depth *= .5f;
-                f.Notch = .35f * f.Depth;
-                f.Young = 0f;
-            }
+            float width = math.lerp(CraterWidthMin, CraterWidthMax, U(f.Hash, RollCrater)) * math.min(1f, rise / 120f);
+            width = math.max(CraterWidthFloor, width);
+            f.Crater = width / 2f;
+            f.Depth = .4f * width + 4f;
+            if (f.Activity == Extinct) f.Depth *= .5f;
+            f.Notch = .35f * f.Depth;
 
             // The lake (AD-189): its level from the crest's lowest point after the soft cap, never from a noise.
             float crest = SmoothMin(f.Top - f.Notch, SoftCap, SoftCapK);
-            if (caldera || f.Activity == Dormant){
+            if (f.Activity == Dormant){
                 f.Fluid = (byte)LocalFluidKind.Water;
                 f.Level = (short)((int)math.floor(crest) - WaterMargin);
             }
@@ -330,17 +317,15 @@ namespace Engine.Scripts.WorldGen.Geology{
             float radius = f.ShapeRadius;
             float rc = f.Crater, rin = rc + Band;
             float top = f.Top, foot = f.Foot;
-            bool caldera = f.Variant == Caldera;
-            // The notch along the direction (a dot product, no angle): 1 on the line, 0 past about 25° (a caldera's narrower).
+            // The notch along the direction (a dot product, no angle): 1 on the line, 0 past about 25°.
             float along = r > 1e-3f ? (f.Dir.x * dx + f.Dir.y * dz) / r : 0f;
-            float notch = f.Notch * Smooth(caldera ? .95f : .9f, 1f, along);
+            float notch = f.Notch * Smooth(.9f, 1f, along);
             float rim = top - notch;
             float cone;
             if (r < rc){
-                float s = r / rc, s2 = s * s;
-                float shape = caldera ? s2 * s2 * s2 : s2;
+                float s = r / rc;
                 float floor = top - f.Depth;
-                cone = floor + (rim - floor) * shape;
+                cone = floor + (rim - floor) * s * s;
             }
             else if (r <= rin) cone = rim;
             else if (r <= radius){
@@ -358,11 +343,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
             float crater = r <= rin ? 1f : r >= rin + Band ? 0f : 1f - (r - rin) / Band;
             channels[GraphInputs.Crater] = math.max(channels[GraphInputs.Crater], crater);
-            if (f.Young > 0f){
-                float ry = .2f * rc;
-                if (r < ry) channels[GraphInputs.Add] += f.Young * (1f - r / ry);
-            }
-
             float w = Weight(f, r);
             channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], w);
             channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, r / radius));
@@ -463,15 +443,6 @@ namespace Engine.Scripts.WorldGen.Geology{
                 case Dormant: return 1f - (1f - DormantKeep) * Smooth(DormantThinFrom, DormantThinTo, w);
                 default: return 1f;
             }
-        }
-
-        /// <summary>
-        ///     Whether volcano <paramref name="f" /> greens its flank at distance <paramref name="r" /> from its centre: an
-        ///     extinct one everywhere, a dormant one under weight <see cref="GreenDormantMax" />. The surface rule
-        ///     volcano_green lays meadow there below the tree line, and trees may grow over their tree-line ceiling.
-        /// </summary>
-        public static bool Greens(in Feature f, float r){
-            return f.Activity == Extinct || (f.Activity == Dormant && Weight(f, r) < GreenDormantMax);
         }
 
         /// <summary>

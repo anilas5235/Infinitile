@@ -111,9 +111,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     A volcano's shape in S (<see cref="VolcanoShapes" />): the crest height (a cinder cone: its height), the foot at
-        ///     R, the crater radius and depth, the notch depth and a caldera's young cone height (0 none).
+        ///     R, the crater radius and depth, and the notch depth.
         /// </summary>
-        public float Top, Foot, Crater, Depth, Notch, Young;
+        public float Top, Foot, Crater, Depth, Notch;
 
         /// <summary>The level of the feature's own lake (−1 none; its fluid fills the open blocks below it) and its <see cref="LocalFluidKind" />.</summary>
         public short Level;
@@ -128,7 +128,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                    math.asuint(BaseY) == math.asuint(o.BaseY) && Variant == o.Variant && Activity == o.Activity && Member == o.Member &&
                    IsMember == o.IsMember && math.all(math.asuint(Dir) == math.asuint(o.Dir)) && math.asuint(Top) == math.asuint(o.Top) &&
                    math.asuint(Foot) == math.asuint(o.Foot) && math.asuint(Crater) == math.asuint(o.Crater) && math.asuint(Depth) == math.asuint(o.Depth) &&
-                   math.asuint(Notch) == math.asuint(o.Notch) && math.asuint(Young) == math.asuint(o.Young) && Level == o.Level && Fluid == o.Fluid;
+                   math.asuint(Notch) == math.asuint(o.Notch) && Level == o.Level && Fluid == o.Fluid;
         }
 
         public override bool Equals(object obj){

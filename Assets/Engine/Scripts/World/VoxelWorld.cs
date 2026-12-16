@@ -539,8 +539,8 @@ namespace Engine.Scripts.World{
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest fault trace in the fault region.</summary>
         public const string FaultTarget = "fault";
 
-        /// <summary>The volcanoes' variant and member targets (§10.18): calderas and the cinder cones round a volcano.</summary>
-        public const string CalderaTarget = "caldera", CinderConeTarget = "cinder_cone";
+        /// <summary>The volcanoes' member target (§10.18): the cinder cones round a volcano.</summary>
+        public const string CinderConeTarget = "cinder_cone";
 
         /// <summary>The volcanoes by activity (§10.18), in the order of <see cref="VolcanoShapes.Extinct" />, dormant and active.</summary>
         public static readonly string[] VolcanoActivityTargets ={ "extinct_volcano", "dormant_volcano", "active_volcano" };
@@ -584,7 +584,6 @@ namespace Engine.Scripts.World{
                 FeatureConfig features = _chunkScheduler.WorldGen.Features;
                 for (int i = 0; i < features.Count; i++) targets.Add(features.Types[i].Name.ToString());
                 if (VolcanoType(features) >= 0){
-                    targets.Add(CalderaTarget);
                     targets.Add(CinderConeTarget);
                     targets.AddRange(VolcanoActivityTargets);
                 }
@@ -625,13 +624,9 @@ namespace Engine.Scripts.World{
             int2 start = new(Mathf.FloorToInt(from.x), Mathf.FloorToInt(from.z));
             List<LocatedColumn> places = new(count);
             int feature = cfg.Features.TypeIndex(target);
-            int variant = -1, activity = -1;
+            int activity = -1;
             bool members = false;
-            if (feature < 0 && string.Equals(target, CalderaTarget, StringComparison.OrdinalIgnoreCase)){
-                feature = VolcanoType(cfg.Features);
-                variant = VolcanoShapes.Caldera;
-            }
-            else if (feature < 0 && string.Equals(target, CinderConeTarget, StringComparison.OrdinalIgnoreCase)){
+            if (feature < 0 && string.Equals(target, CinderConeTarget, StringComparison.OrdinalIgnoreCase)){
                 feature = VolcanoType(cfg.Features);
                 members = true;
             }
@@ -691,14 +686,14 @@ namespace Engine.Scripts.World{
             else if (feature >= 0){
                 List<Feature> found = new(count);
                 if (count == 1){
-                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest, variant, members, activity)) found.Add(nearest);
+                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest, -1, members, activity)) found.Add(nearest);
                 }
                 else{
-                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found, variant, members, activity);
+                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found, -1, members, activity);
                 }
 
                 if (found.Count == 0){
-                    string what = variant >= 0 || members || activity >= 0 ? target.ToLowerInvariant().Replace('_', ' ') : cfg.Features.Types[feature].Name.ToString();
+                    string what = members || activity >= 0 ? target.ToLowerInvariant().Replace('_', ' ') : cfg.Features.Types[feature].Name.ToString();
                     error = $"No {what} within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }

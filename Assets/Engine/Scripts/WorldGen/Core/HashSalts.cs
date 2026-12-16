@@ -280,5 +280,11 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Whether a plant on a volcano's flank still grows where the volcano thins the flora (DEC-534).</summary>
         public const uint FloraVolcano = 0x8E37C1A5u;
+
+        /// <summary>Where a volcano's foot rock begins on a column (<see cref="Geology.VolcanoBody" />).</summary>
+        public const uint VolcanoBody = 0x3C9B5E17u;
+
+        /// <summary>The nests inside a volcano's cone: the cell's chance, centre, radius and kind (salt + 0…6).</summary>
+        public const uint VolcanoNest = 0xA4D2716Bu;
     }
 }

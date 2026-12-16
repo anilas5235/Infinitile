@@ -175,6 +175,11 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ? Geology.StrataConfig.Create(settings.Strata, settings.Biomes, voxelId, allocator, settings.Features, variantOf)
                     : Geology.StrataConfig.Empty(allocator);
 
+                // The volcanoes' cone rock (§10.18): its foreign rock comes from the caves and strata just built.
+                cfg.VolcanoBody = settings.Generator == WorldGenerator.Density
+                    ? Geology.VolcanoBodyConfig.Create(settings.Volcano, cfg.Caves, cfg.Strata, voxelId, allocator)
+                    : Geology.VolcanoBodyConfig.Empty(allocator);
+
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
                 // Other generators get an empty layout, so the jobs that carry the config see valid containers.
                 cfg.Layout = settings.Generator == WorldGenerator.Density

@@ -303,45 +303,17 @@ namespace Engine.Tests.Performance{
             new(-6316, -392), new(-11586, 5980), new(4060, -1872), new(4350, -1872), new(3500, -1872), new(-9464, -6496), new(3452, -1652), new(-5716, -392)
         };
 
-        /// <summary>A caldera on seed 1, one chunk each: the lake's middle, the rim and the flank.</summary>
-        private static readonly int2[] CalderaBlocks ={ new(-10736, -9696), new(-10466, -9696), new(-10236, -9696) };
-
-        private const uint CalderaSeed = 1u;
-
         /// <summary>
         ///     The game's job on volcano chunks, beside the six-class mean (DEC-541: a volcano chunk may cost up to 1 ms more
-        ///     than its neighbours), split like <see cref="DensityChunkJob_Run_Game_MsPerChunk" />. The caldera row builds its
-        ///     own config on seed 1, since the climate is built per seed.
+        ///     than its neighbours), split like <see cref="DensityChunkJob_Run_Game_MsPerChunk" />.
         /// </summary>
         [Test]
         [Performance]
-        public void DensityChunkJob_Run_Game_Volcano_MsPerChunk([Values("Volcano", "Caldera")] string row, [Values] GameCaves part){
-            bool caldera = row == "Caldera";
-            int2[] chunks = (caldera ? CalderaBlocks : VolcanoBlocks).Select(b => new int2((int)math.floor(b.x / (float)ChunkWidth), (int)math.floor(b.y / (float)ChunkDepth))).ToArray();
+        public void DensityChunkJob_Run_Game_Volcano_MsPerChunk([Values] GameCaves part){
             using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
-            if (!caldera){
-                GeneratorConfig game = _game;
-                CavesPart(ref game, part, noOres);
-                MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config, caves {part} {row} ms/chunk", game);
-                return;
-            }
-
-            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>("Assets/EngineSettings/WorldGenSettings.asset");
-            GeneratorConfig config = new(){
-                Voxels = new NativeHashMap<FixedString32Bytes, Voxel.VoxelDef>(1, Allocator.Persistent),
-                WorldGen = settings.ToConfigWithVoxelIds((int)CalderaSeed, _gameIds.Id, Allocator.Persistent)
-            };
-            try{
-                config.WorldGen.Seed = CalderaSeed;
-                DensityFixture.UseShippedSurface(ref config.WorldGen, _shipped);
-                GeneratorConfig run = config; // the switched copy; config keeps the containers to dispose
-                CavesPart(ref run, part, noOres);
-                MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, $"DensityChunkJob.Run game config, caves {part} {row} ms/chunk", run);
-            }
-            finally{
-                config.Voxels.Dispose();
-                config.WorldGen.Dispose();
-            }
+            GeneratorConfig game = _game;
+            CavesPart(ref game, part, noOres);
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, VolcanoChunks, $"DensityChunkJob.Run game config, caves {part} Volcano ms/chunk", game);
         }
 
         /// <summary>The chunks of <see cref="VolcanoBlocks" />.</summary>

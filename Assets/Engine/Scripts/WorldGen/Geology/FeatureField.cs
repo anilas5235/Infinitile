@@ -15,7 +15,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         Disc = 1,
 
         /// <summary>
-        ///     A land volcano (§10.18, <see cref="VolcanoShapes" />): a stratovolcano or caldera with its crater, notch, lake and
+        ///     A land volcano (§10.18, <see cref="VolcanoShapes" />): a stratovolcano with its crater, notch, lake and
         ///     cinder cones (members).
         /// </summary>
         Volcano = 2
@@ -113,16 +113,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     Whether a volcano greens column (x, z) (<see cref="VolcanoShapes.Greens" />), so trees may grow over their tree-line
-        ///     ceiling there. The volcanoes themselves, not their cinder cones.
+        ///     Whether column (x, z) lies inside the shape radius of a volcano or one of its cinder cones, where the trees keep the
+        ///     mountain ceiling (<see cref="VolcanoShapes.TreeLineCeiling" />).
         /// </summary>
-        public static bool Greens(Feature* list, int count, FeatureTypeDef* types, float x, float z){
+        public static bool OnVolcano(Feature* list, int count, FeatureTypeDef* types, float x, float z){
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
-                if (f.IsMember || types[f.Type].Shape != (byte)FeatureShape.Volcano || f.ShapeRadius <= 0) continue;
-                float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
-                if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;
-                if (VolcanoShapes.Greens(f, math.sqrt(d2))) return true;
+                if (types[f.Type].Shape != (byte)FeatureShape.Volcano || f.ShapeRadius <= 0) continue;
+                float dx = x - f.Centre.x, dz = z - f.Centre.y, radius = f.ShapeRadius;
+                if (dx * dx + dz * dz < radius * radius) return true;
             }
 
             return false;

@@ -65,7 +65,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         radius = f.ShapeRadius;
                         break;
                     case FeatureShape.Volcano:
-                        // A volcano's own lake (crater, lava or caldera lake); its cinder cones hold none.
+                        // A volcano's own lake (a crater lake of water or lava); its cinder cones hold none.
                         if (f.IsMember) continue;
                         kind = f.Fluid;
                         level = f.Level;

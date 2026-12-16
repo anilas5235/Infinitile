@@ -21,8 +21,8 @@ using UnityEditor;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The land volcano (§10.18) on the shipped settings and five seeds: where the list puts it and its height budget
-    ///     (DEC-545), the locate range (DEC-315), the rate (DEC-735), the cone's cap and crater, the crater, lava and
-    ///     caldera lakes held exactly by their rim (AD-136), no ponds or petrified logs on it, and the chunk borders.
+    ///     (DEC-545), the locate range (DEC-315), the rate (DEC-735), the cone's cap and crater, the crater and lava
+    ///     lakes held exactly by their rim (AD-136), no ponds or petrified logs on it, and the chunk borders.
     /// </summary>
     public class VolcanoTests{
         private const int N = DensityLayout.ChunkSize;
@@ -76,31 +76,30 @@ namespace Engine.Tests.EditMode{
         }
 
         private static LocalFluidKind ExpectedFluid(in Feature f){
-            if (f.Variant == VolcanoShapes.Caldera || f.Activity == VolcanoShapes.Dormant) return LocalFluidKind.Water;
+            if (f.Activity == VolcanoShapes.Dormant) return LocalFluidKind.Water;
             return f.Activity == VolcanoShapes.Active ? LocalFluidKind.Lava : LocalFluidKind.None;
         }
 
         private static string Name(in Feature f){
-            string variant = f.Variant == VolcanoShapes.Caldera ? "caldera" : "strato";
             string activity = f.Activity switch{ VolcanoShapes.Active => "active", VolcanoShapes.Dormant => "dormant", _ => "extinct" };
-            return $"{variant} {activity} at {f.Centre}";
+            return $"{activity} at {f.Centre}";
         }
 
-        /// <summary>One volcano per variant and activity that the five seeds have, first seed first.</summary>
+        /// <summary>One volcano per activity that the five seeds have, first seed first.</summary>
         private List<(uint seed, Feature f)> OnePerKind(){
             List<(uint, Feature)> picked = new();
             HashSet<int> kinds = new();
             foreach (uint seed in BiomeWorldReport.Seeds)
             foreach ((Feature f, int _) in Volcanoes(seed))
-                if (kinds.Add(f.Variant * 3 + f.Activity))
+                if (kinds.Add(f.Activity))
                     picked.Add((seed, f));
             return picked;
         }
 
         /// <summary>
         ///     Every volcano stands on volcanic ground (AD-73) with BaseY ≤ 240, a rise of at least 80 and a top of at most
-        ///     320 (DEC-545); its shape radius is in its variant's range, its foot under its base, its fluid the one its
-        ///     variant and activity give (lava only on active volcanoes, water on dormant ones and calderas) at a level
+        ///     320 (DEC-545); every one is a stratovolcano with its shape radius in 300…600 (DEC-561), its foot under its
+        ///     base, its fluid the one its activity gives (lava only on active volcanoes, water on dormant ones) at a level
         ///     under its lowest crest; it carries 3…8 cinder cones in a ring 1…1.6 R; the rate lies within DEC-735's bounds.
         /// </summary>
         [Test]
@@ -122,10 +121,8 @@ namespace Engine.Tests.EditMode{
                     Assert.GreaterOrEqual(f.Top - f.BaseY, VolcanoShapes.MinRise, at);
                     Assert.LessOrEqual(f.Top, VolcanoShapes.Cap, at);
                     Assert.LessOrEqual(f.Foot, f.BaseY - VolcanoShapes.FootMargin, at);
-                    bool caldera = f.Variant == VolcanoShapes.Caldera;
-                    Assert.That(f.ShapeRadius, caldera
-                        ? Is.InRange(VolcanoShapes.CalderaRadiusMin, VolcanoShapes.CalderaRadiusMax)
-                        : Is.InRange(VolcanoShapes.StratoRadiusMin, VolcanoShapes.StratoRadiusMax), at);
+                    Assert.AreEqual(VolcanoShapes.Strato, f.Variant, at);
+                    Assert.That(f.ShapeRadius, Is.InRange(VolcanoShapes.StratoRadiusMin, VolcanoShapes.StratoRadiusMax), at);
                     Assert.GreaterOrEqual(f.Radius, f.ShapeRadius, at);
                     Assert.Greater(f.Crater, 0f, at);
                     Assert.Greater(f.Depth, 0f, at);
@@ -174,7 +171,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(GraphOutputs.SurfaceUnfeatured, row.Conditions[0].Output);
             Assert.AreEqual(240f, row.Conditions[0].Max);
             Assert.AreEqual(FeatureShape.Volcano, row.Shape);
-            Assert.LessOrEqual(row.ListRadiusScale * VolcanoShapes.CalderaRadiusMax + row.ListRadiusAdd, row.RadiusMax);
+            Assert.LessOrEqual(row.ListRadiusScale * VolcanoShapes.StratoRadiusMax + row.ListRadiusAdd, row.RadiusMax);
         }
 
         /// <summary>`locate volcano` finds one within 20 km of the origin on each of the five seeds (DEC-315).</summary>
@@ -279,15 +276,12 @@ namespace Engine.Tests.EditMode{
                 string at = $"seed {seed} {Name(f)}";
                 int reach = (int)math.ceil(f.Crater + VolcanoShapes.Band) + 8;
                 using Block block = new(_graph, _configs[seed], Strip(f.Centre, -reach, reach));
-                bool caldera = f.Variant == VolcanoShapes.Caldera;
                 int floor = int.MaxValue, crest = int.MinValue, highest = int.MinValue;
                 for (int x = -reach; x <= reach; x++){
                     DensityProbeResult p = block.At(f.Centre + new int2(x, 0), out int c);
                     int top = p.Heightmap[c];
                     float r = math.abs(x);
-                    // The caldera's young cone stands in its middle fifth.
-                    bool floorZone = caldera ? r >= .25f * f.Crater && r <= .9f * f.Crater : r <= .5f * f.Crater;
-                    if (floorZone) floor = math.min(floor, top);
+                    if (r <= .5f * f.Crater) floor = math.min(floor, top);
                     if (r >= f.Crater && r <= f.Crater + VolcanoShapes.Band){
                         crest = math.max(crest, top);
                         Assert.LessOrEqual(top, (int)VolcanoShapes.SoftCap, $"{at}: the rim at x {x}");
@@ -305,28 +299,26 @@ namespace Engine.Tests.EditMode{
         private static readonly int3[] Sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1), new(0, -1, 0) };
 
         /// <summary>
-        ///     The crater, lava and caldera lakes (AD-136): inside the lake every terrain-air voxel below the level holds
+        ///     The crater and lava lakes (AD-136): inside the lake every terrain-air voxel below the level holds
         ///     the fluid (lava never freezes), no fluid voxel touches terrain or cave air, and the built rim around the lake
-        ///     stands at least at the level. Small craters are probed whole, calderas on cuts through both rims.
+        ///     stands at least at the level. The craters are probed whole.
         /// </summary>
         [Test]
         public void Lakes_AreHeldExactlyByTheirRim(){
             List<(uint seed, Feature f)> lakes = new();
             foreach (LocalFluidKind kind in new[]{ LocalFluidKind.Lava, LocalFluidKind.Water }){
-                foreach (bool caldera in new[]{ false, true }){
-                    (uint seed, Feature f)? found = null;
-                    foreach (uint seed in BiomeWorldReport.Seeds){
-                        foreach ((Feature f, int _) in Volcanoes(seed))
-                            if (f.Fluid == (byte)kind && (f.Variant == VolcanoShapes.Caldera) == caldera){
-                                found = (seed, f);
-                                break;
-                            }
+                (uint seed, Feature f)? found = null;
+                foreach (uint seed in BiomeWorldReport.Seeds){
+                    foreach ((Feature f, int _) in Volcanoes(seed))
+                        if (f.Fluid == (byte)kind){
+                            found = (seed, f);
+                            break;
+                        }
 
-                        if (found != null) break;
-                    }
-
-                    if (found != null) lakes.Add(found.Value);
+                    if (found != null) break;
                 }
+
+                if (found != null) lakes.Add(found.Value);
             }
 
             Assert.IsTrue(lakes.Any(l => l.f.Fluid == (byte)LocalFluidKind.Lava), "a lava lake on the five seeds");
@@ -336,10 +328,8 @@ namespace Engine.Tests.EditMode{
                 string at = $"seed {seed} {Name(f)}, level {f.Level}";
                 float radius = VolcanoShapes.LakeRadius(f);
                 int reach = (int)math.ceil(radius) + 4;
-                IEnumerable<int2> chunks = f.Variant == VolcanoShapes.Caldera
-                    ? Strip(f.Centre, reach - 40, reach, 1).Concat(Strip(f.Centre, -reach, -reach + 40, 1)).Append(Origin(f.Centre)).Concat(Along(f.Centre, f.Dir, reach - 40, reach))
-                    : Enumerable.Range(0, (2 * reach / N + 2) * (2 * reach / N + 2))
-                        .Select(k => Origin(f.Centre - reach + new int2(k % (2 * reach / N + 2), k / (2 * reach / N + 2)) * N));
+                IEnumerable<int2> chunks = Enumerable.Range(0, (2 * reach / N + 2) * (2 * reach / N + 2))
+                    .Select(k => Origin(f.Centre - reach + new int2(k % (2 * reach / N + 2), k / (2 * reach / N + 2)) * N));
                 using Block block = new(_graph, cfg, chunks);
                 ushort water = cfg.WaterVoxel, ice = cfg.IceVoxel, lava = cfg.Caves.LavaVoxel;
                 bool isLava = f.Fluid == (byte)LocalFluidKind.Lava;
@@ -365,7 +355,7 @@ namespace Engine.Tests.EditMode{
                             int i = c * H + y;
                             if (p.Solid[i] != 0) continue;
                             ushort v = p.Voxels[i];
-                            if (isLava ? v != lava : v != water && v != ice) Assert.Fail($"{at}: ({column.x}, {y}, {column.y}) holds {v} under the level");
+                            if (isLava ? v != lava : v != water && v != ice) Assert.Fail($"{at}: ({column.x}, {y}, {column.y}) holds {_ids.Name(v)} under the level, solid {p.Solid[i]}, top {p.Heightmap[c]}");
                             filled++;
                             foreach (int3 s in Sides){
                                 int3 q = new int3(column.x, y, column.y) + s;
@@ -454,7 +444,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Around a lava volcano and a crater or caldera lake, each chunk and its neighbours on all four sides and the
+        ///     Around a lava volcano and a crater lake, each chunk and its neighbours on all four sides and the
         ///     diagonal agree on every shared lattice value of the preliminary surface (bit for bit) and on every shared
         ///     column of the local fluid map (AD-189).
         /// </summary>
@@ -541,16 +531,16 @@ namespace Engine.Tests.EditMode{
             return new float2(-d.y, d.x);
         }
 
-        /// <summary>The ores and rock blobs of the ore rules: they replace rock after the surface rules, so an outcrop of them may sit in a bank.</summary>
-        private static HashSet<ushort> Outcrops(in WorldGenConfig cfg){
-            HashSet<ushort> set = new();
-            foreach (OreRuleDef def in cfg.Caves.Ores){
-                set.Add(def.Ore);
-                if (def.DeepOre != 0) set.Add(def.DeepOre);
-            }
-
+        /// <summary>The cone's nests (<see cref="VolcanoBody" />): the only blocks besides its rock inside the cone.</summary>
+        private static HashSet<ushort> Nests(in WorldGenConfig cfg){
+            HashSet<ushort> set = new(){ cfg.VolcanoBody.Obsidian, cfg.VolcanoBody.Sulfur, cfg.VolcanoBody.Ash };
             set.Remove(0);
             return set;
+        }
+
+        /// <summary>True when the cone takes voxel <paramref name="v" /> over (an ore, a rock host, a strata rock).</summary>
+        private static bool Foreign(in WorldGenConfig cfg, ushort v){
+            return v < cfg.VolcanoBody.Foreign.Length && cfg.VolcanoBody.Foreign[v] != 0;
         }
 
         /// <summary>The voxel ids the dress tests read.</summary>
@@ -624,7 +614,8 @@ namespace Engine.Tests.EditMode{
         ///     The dress by activity (AD-143) on one volcano of each kind, along four lines from the centre to R: ash only out
         ///     to about 0.6 R on active volcanoes and inside the crater and rim on dormant ones, none on extinct ones; lava on top
         ///     of the ground outside the lake only on active volcanoes, inside the channel's reach down the notch; every kind
-        ///     shows basalt or tuff.
+        ///     shows basalt or tuff; meadow only under the mountain ceiling (DEC-560) and no foreign rock on top above the base
+        ///     (DEC-559).
         /// </summary>
         [Test]
         public unsafe void Dress_FollowsTheActivity(){
@@ -656,6 +647,9 @@ namespace Engine.Tests.EditMode{
                         if (top < 0) continue;
                         ushort v = p.Voxels[c * H + top];
                         columns++;
+                        if (top > f.BaseY && VolcanoShapes.Weight(f, r) >= .2f && Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} on top at {column}, r {r:0}, top {top}");
+                        if (v == meadow && top > VolcanoShapes.TreeLineCeiling + TreeLineWobbleMax)
+                            Assert.Fail($"{at}: meadow at {column} on top {top}, over the mountain ceiling");
                         if (v == ash){
                             ashTops++;
                             // Cinder cones wear their own ash (distance 0.95 and over).
@@ -687,10 +681,89 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine(s.ToString());
         }
 
+        /// <summary>The tree-line wobble's largest value (the graph's tree_line_wobble amplitude).</summary>
+        private const float TreeLineWobbleMax = 8f;
+
+        /// <summary>
+        ///     The cone rock (DEC-558, DEC-559, AD-216, AD-217) on one volcano of each activity, along four lines from the
+        ///     centre to R: from the body's start under the base up to the top no voxel is foreign rock (an ore, a rock host
+        ///     other than the cone's, a strata rock); nests of obsidian, sulfur or ash sit only under the top 3 voxels of
+        ///     their column (the dress wears the same blocks on top), sulfur never in an extinct cone.
+        /// </summary>
+        [Test]
+        public void Cone_IsVolcanicRock_WithNestsInside(){
+            List<(uint seed, Feature f)> kinds = OnePerKind();
+            Assert.GreaterOrEqual(kinds.Count, 3, "at least three kinds of volcano on the five seeds");
+            int nestVoxels = 0, bodyVoxels = 0;
+            foreach ((uint seed, Feature f) in kinds){
+                WorldGenConfig cfg = _configs[seed];
+                Assert.IsTrue(cfg.VolcanoBody.On, "the shipped settings carry the cone rock");
+                HashSet<ushort> nests = Nests(cfg);
+                string at = $"seed {seed} {Name(f)}";
+                float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
+                using Block block = new(_graph, cfg, Lines(f.Centre, dirs, f.ShapeRadius));
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
+                    DensityProbeResult p = chunk.Value;
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int2 column = chunk.Key + new int2(x, z);
+                        float r = math.length((float2)(column - f.Centre)), w = VolcanoShapes.Weight(f, r);
+                        int c = x * N + z, top = p.Heightmap[c];
+                        if (w < .2f || top < 0) continue;
+                        int start = math.max(1, (int)math.floor(f.BaseY - VolcanoBody.BodyDepth * w) + 1);
+                        for (int y = start; y <= top; y++){
+                            ushort v = p.Voxels[c * H + y];
+                            bodyVoxels++;
+                            if (Foreign(cfg, v)) Assert.Fail($"{at}: {_ids.Name(v)} in the cone at ({column.x}, {y}, {column.y}), r {r:0}, top {top}");
+                            // The dress wears the same blocks on top; a nest lies deeper.
+                            if (!nests.Contains(v) || y > top - VolcanoBody.NestDepth) continue;
+                            nestVoxels++;
+                            if (v == cfg.VolcanoBody.Sulfur) Assert.AreNotEqual(VolcanoShapes.Extinct, f.Activity, $"{at}: sulfur in an extinct cone");
+                        }
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{bodyVoxels} cone voxels, {nestVoxels} nest voxels");
+            Assert.Greater(nestVoxels, 0, "nests inside the cones");
+        }
+
+        /// <summary>
+        ///     The flora on a volcano keeps the mountain trees' ceiling whatever biome the cone stands in (DEC-560): on an
+        ///     extinct and a dormant volcano no plant of a tree-line rule grows over y 200 plus the wobble.
+        /// </summary>
+        [Test]
+        public void Flora_KeepsTheMountainCeilingOnVolcanoes(){
+            int trees = 0;
+            foreach (byte activity in new[]{ VolcanoShapes.Extinct, VolcanoShapes.Dormant }){
+                (uint seed, Feature f) = BiomeWorldReport.Seeds.SelectMany(s => Volcanoes(s).Select(p => (s, p.f))).First(p => p.f.Activity == activity);
+                WorldGenConfig cfg = _configs[seed];
+                float rin = f.Crater + VolcanoShapes.Band;
+                const int off = DensityLayout.FloraRing, side = FloraPass.ProbeGridSide;
+                foreach (float2 d in new[]{ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) })
+                foreach (int2 origin in new[]{ .1f, .3f, .5f, .7f }.Select(u => Origin(f.Centre + (int2)math.round(d * (rin + u * (f.ShapeRadius - rin))))).Distinct()){
+                    using DensityProbeResult p = DensityProbe.RunFlora(_graph, cfg, origin);
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int rule = p.FloraRule[(x + off) * side + z + off];
+                        if (rule < 0 || cfg.FloraRules[rule].TreeLine == 0) continue;
+                        int2 column = origin + new int2(x, z);
+                        if (math.length((float2)(column - f.Centre)) >= f.ShapeRadius) continue;
+                        trees++;
+                        int top = p.Heightmap[x * N + z];
+                        Assert.LessOrEqual(top, VolcanoShapes.TreeLineCeiling + TreeLineWobbleMax, $"seed {seed} {Name(f)}: a tree-line plant at {column} on top {top}");
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{trees} tree-line plants on the cones");
+            Assert.Greater(trees, 0, "plants of tree-line rules on the cones");
+        }
+
         /// <summary>
         ///     The lava channel (AD-144, AD-147) on two active volcanoes: every column with lava on its ground outside the lake
-        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt, an ore
-        ///     outcrop or air unless it lies deeper than the bank in higher ground, and the channel holds lava.
+        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt, a cone
+        ///     nest or air unless it lies deeper than the bank in higher ground, and the channel holds lava.
         /// </summary>
         [Test]
         public void LavaChannel_IsShallow_BetweenBasaltBanks(){
@@ -700,7 +773,7 @@ namespace Engine.Tests.EditMode{
             foreach ((uint seed, Feature f) in active){
                 WorldGenConfig cfg = _configs[seed];
                 (ushort _, ushort basalt, ushort _, ushort lava) = DressIds(cfg);
-                HashSet<ushort> outcrops = Outcrops(cfg);
+                HashSet<ushort> nests = Nests(cfg);
                 string at = $"seed {seed} {Name(f)}";
                 float rin = f.Crater + VolcanoShapes.Band, lake = VolcanoShapes.LakeRadius(f);
                 using Block block = new(_graph, cfg, Along(f.Centre, f.Dir, (int)rin - 8, (int)(rin + VolcanoShapes.ChannelLength(f)) + 8));
@@ -717,7 +790,7 @@ namespace Engine.Tests.EditMode{
                         while (top - depth >= 0 && p.Voxels[c * H + top - depth] == lava) depth++;
                         Assert.That(depth, Is.InRange(1, 2), $"{at}: lava {depth} deep at {column}");
                         int under = c * H + top - depth;
-                        Assert.IsTrue(p.Voxels[under] == basalt || p.Solid[under] == 2 || outcrops.Contains(p.Voxels[under]), $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
+                        Assert.IsTrue(p.Voxels[under] == basalt || p.Solid[under] == 2, $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
                         for (int k = 0; k < depth; k++){
                             int y = top - k;
                             foreach (int3 side in Sides){
@@ -729,7 +802,7 @@ namespace Engine.Tests.EditMode{
                                 int nt = n.Heightmap[qc];
                                 if (nt - y > 3) continue;
                                 ushort w = n.Voxels[qc * H + y];
-                                if (w != lava && w != basalt && w != 0 && !outcrops.Contains(w))
+                                if (w != lava && w != basalt && w != 0 && !nests.Contains(w))
                                     Assert.Fail($"{at}: beside the lava at ({column.x}, {y}, {column.y}): {_ids.Name(w)} at {q}, its top {nt}: "
                                                 + string.Join(", ", Enumerable.Range(0, 14).Select(k2 => nt + 2 - k2).Where(yy => yy >= 0 && yy < H)
                                                     .Select(yy => $"{yy} {_ids.Name(n.Voxels[qc * H + yy])} s{n.Solid[qc * H + yy]}"))
@@ -786,8 +859,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The thinning curve (DEC-534, AD-215): 1 off a volcano and on extinct ones; on an active one 1 under weight 0.25
-        ///     and 0 over 0.6; on a dormant one 1 under 0.45, 0.3 over 0.75, never rising up the cone. The green flanks: every
-        ///     extinct one, a dormant one under weight 0.45, no active one.
+        ///     and 0 over 0.6; on a dormant one 1 under 0.45, 0.3 over 0.75, never rising up the cone.
         /// </summary>
         [Test]
         public void FloraKeep_FollowsTheActivity(){
@@ -796,9 +868,6 @@ namespace Engine.Tests.EditMode{
                 for (float r = 0; r < f.ShapeRadius; r += 2f){
                     float w = VolcanoShapes.Weight(f, r), keep = VolcanoShapes.FloraKeep(f, r);
                     string at = $"{Name(f)} r {r} weight {w:0.000}";
-                    // Green flanks: every extinct one, a dormant one under weight 0.45, never an active one.
-                    bool green = f.Activity == VolcanoShapes.Extinct || (f.Activity == VolcanoShapes.Dormant && w < VolcanoShapes.GreenDormantMax);
-                    Assert.AreEqual(green, VolcanoShapes.Greens(f, r), at);
                     switch (f.Activity){
                         case VolcanoShapes.Active:
                             if (w <= VolcanoShapes.ActiveFull) Assert.AreEqual(1f, keep, at);
@@ -963,7 +1032,6 @@ namespace Engine.Tests.EditMode{
                 FeatureList.FindNearest(_graph, _configs[seed], _type, int2.zero, 20000, out Feature nearest);
                 float[] baseY = volcanoes.Select(p => p.f.BaseY).OrderBy(v => v).ToArray();
                 float[] rise = volcanoes.Select(p => p.f.Top - p.f.BaseY).OrderBy(v => v).ToArray();
-                int calderas = volcanoes.Count(p => p.f.Variant == VolcanoShapes.Caldera);
                 int[] activity = new int[3];
                 foreach ((Feature f, int _) in volcanoes) activity[f.Activity]++;
                 int water = volcanoes.Count(p => p.f.Fluid == (byte)LocalFluidKind.Water), lava = volcanoes.Count(p => p.f.Fluid == (byte)LocalFluidKind.Lava);
@@ -973,10 +1041,10 @@ namespace Engine.Tests.EditMode{
                 int cinders = volcanoes.Sum(p => list.Count(m => m.Parent == p.index));
                 s.AppendLine(string.Format(inv,
                     "seed {0}: {1} volcanoes = {2:0.00} per 100 km²; nearest from the origin {3:0} blocks ({4}); BaseY {5}; rise {6}; " +
-                    "calderas {7}, active {8}, dormant {9}, extinct {10}; water lakes {11} ({12:0} m²), lava lakes {13} ({14:0} m²); cinder cones {15}; " +
-                    "under a shape {16:0.00} %",
+                    "active {7}, dormant {8}, extinct {9}; water lakes {10} ({11:0} m²), lava lakes {12} ({13:0} m²); cinder cones {14}; " +
+                    "under a shape {15:0.00} %",
                     seed, volcanoes.Length, volcanoes.Length / area, math.length((float2)nearest.Centre), Name(nearest), Spread(baseY, inv), Spread(rise, inv),
-                    calderas, activity[VolcanoShapes.Active], activity[VolcanoShapes.Dormant], activity[VolcanoShapes.Extinct], water, waterArea, lava, lavaArea,
+                    activity[VolcanoShapes.Active], activity[VolcanoShapes.Dormant], activity[VolcanoShapes.Extinct], water, waterArea, lava, lavaArea,
                     cinders, 100 * shaped));
                 foreach ((Feature f, int _) in volcanoes.OrderBy(p => math.lengthsq((float2)p.f.Centre)))
                     spots.AppendLine(string.Format(inv, "{0} {1} {2} {3} R {4} top {5:0} crater {6:0} depth {7:0} {8}", seed, f.Centre.x, f.Centre.y, Name(f),
@@ -992,7 +1060,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The owner's sheet (§10.18): two volcanoes per activity, one a caldera, from the five seeds. Per volcano a
+        ///     The owner's sheet (§10.18): two volcanoes per activity from the five seeds. Per volcano a
         ///     top view of the built heights round the crater (hill-shaded, contours every 10, water blue, lava orange, ice
         ///     white) and an x-ray cut along x through the centre over the whole list radius (every voxel coloured by
         ///     kind). Writes Temp/volcano-sheet/v&lt;k&gt;-top.png, v&lt;k&gt;-cut.png and spots.txt.
@@ -1007,10 +1075,7 @@ namespace Engine.Tests.EditMode{
             List<(uint seed, Feature f)> picked = new();
             foreach (byte activity in new[]{ VolcanoShapes.Active, VolcanoShapes.Dormant, VolcanoShapes.Extinct })
                 picked.AddRange(BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f)))
-                    .Where(p => p.f.Activity == activity && p.f.Variant == VolcanoShapes.Strato).Take(2));
-            (uint seed, Feature f)? caldera = BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f)))
-                .Cast<(uint, Feature)?>().FirstOrDefault(p => p.Value.Item2.Variant == VolcanoShapes.Caldera);
-            if (caldera != null) picked[picked.Count - 1] = caldera.Value;
+                    .Where(p => p.f.Activity == activity).Take(2));
             StringBuilder text = new();
             CultureInfo inv = CultureInfo.InvariantCulture;
             for (int k = 0; k < picked.Count; k++){
@@ -1020,8 +1085,8 @@ namespace Engine.Tests.EditMode{
                 TopView(cfg, f, half, Path.Combine(dir, $"v{k}-top.png"));
                 Cut(cfg, f, Path.Combine(dir, $"v{k}-cut.png"));
                 text.AppendLine(string.Format(inv, "v{0}: seed {1} {2}: R {3}, list {4}, base {5:0}, top {6:0}, foot {7:0}, crater {8:0} wide {9:0} deep, notch {10:0}, " +
-                                                   "young {11:0}, {12}; top view +-{13}; cut along x over the list radius; goto {14} {15} {16}",
-                    k, seed, Name(f), f.ShapeRadius, f.Radius, f.BaseY, f.Top, f.Foot, 2 * f.Crater, f.Depth, f.Notch, f.Young,
+                                                   "{11}; top view +-{12}; cut along x over the list radius; goto {13} {14} {15}",
+                    k, seed, Name(f), f.ShapeRadius, f.Radius, f.BaseY, f.Top, f.Foot, 2 * f.Crater, f.Depth, f.Notch,
                     f.Fluid == 0 ? "no lake" : $"{(LocalFluidKind)f.Fluid} lake at {f.Level}", half, f.Centre.x + (int)(f.Crater + 40), (int)f.Top + 40, f.Centre.y));
             }
 

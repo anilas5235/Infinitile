@@ -289,6 +289,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// </summary>
         public Geology.StrataConfig Strata;
 
+        /// <summary>The land volcanoes' cone rock and nests (§10.18). Owned; empty for v1 and without a registry.</summary>
+        public Geology.VolcanoBodyConfig VolcanoBody;
+
         /// <summary>True when at least one active biome has a flora rule.</summary>
         public bool HasFlora => FloraRules.IsCreated && FloraRules.Length > 0;
 
@@ -341,6 +344,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             Caves.Dispose();
             Features.Dispose();
             Strata.Dispose();
+            VolcanoBody.Dispose();
             Layout.Dispose();
             SurfaceRules.Dispose();
         }
