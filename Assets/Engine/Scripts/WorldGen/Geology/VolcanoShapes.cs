@@ -30,14 +30,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The graph's soft cap (DEC-314, DEC-543): smooth_min(cone, 330) with k = 20.</summary>
         public const float SoftCap = 330f, SoftCapK = 20f;
 
-        /// <summary>The smallest rise above the base (DEC-545).</summary>
-        public const float MinRise = 80f;
+        /// <summary>The smallest rise above the base (DEC-545, DEC-567).</summary>
+        public const float MinRise = 60f;
 
-        /// <summary>The shape radius R in blocks (DEC-531): 300…600.</summary>
-        public const int StratoRadiusMin = 300, StratoRadiusMax = 600;
+        /// <summary>The shape radius R in blocks (DEC-531, DEC-567): 220…450.</summary>
+        public const int StratoRadiusMin = 220, StratoRadiusMax = 450;
 
-        /// <summary>The rise drawn from the hash before the cap clamps it: 120…220 (DEC-545).</summary>
-        public const float StratoRiseMin = 120f, StratoRiseMax = 220f;
+        /// <summary>The rise drawn from the hash before the cap clamps it: 60…120 (DEC-545, DEC-567).</summary>
+        public const float StratoRiseMin = 60f, StratoRiseMax = 120f;
 
         /// <summary>The stratovolcano's crater width 20…60, × rise / 120 under a rise of 120, never under 16 (AD-196).</summary>
         public const float CraterWidthMin = 20f, CraterWidthMax = 60f, CraterWidthFloor = 16f;

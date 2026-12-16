@@ -12,7 +12,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The cone's rock above its base; none switches the cone rock and the nests off.")]
         public VoxelAsset Rock;
 
-        [Tooltip("The rock of the cone's foot (the outer flank).")]
+        [Tooltip("The rock of the cone's foot (the outer flank); none: the cone's rock throughout.")]
         public VoxelAsset FootRock;
 
         [Tooltip("Glassy nests near the vent.")]

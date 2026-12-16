@@ -25,7 +25,7 @@ namespace Engine.Tests.EditMode{
         private const ulong ExpectedVoxels = 0x44725A31EF9644C7UL;
 
         /// <summary>FNV-1a over the features with their centre in the square (type, centre, radius), sorted.</summary>
-        private const ulong ExpectedLists = 0x1BFC723245299F40UL;
+        private const ulong ExpectedLists = 0x5C408CC2B7939DCBUL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in

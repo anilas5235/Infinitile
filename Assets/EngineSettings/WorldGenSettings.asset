@@ -1098,7 +1098,7 @@ MonoBehaviour:
     Rarity: 0.25
     Spacing: 3000
     RadiusMin: 0
-    RadiusMax: 1040
+    RadiusMax: 800
     Salt: 101
     Provinces: 8
     Biomes:
@@ -1111,8 +1111,8 @@ MonoBehaviour:
     NearFault: 0
     ConditionsFirst: 1
     Shape: 2
-    ShapeRadiusMin: 300
-    ShapeRadiusMax: 600
+    ShapeRadiusMin: 220
+    ShapeRadiusMax: 450
     ListRadiusScale: 1.6
     ListRadiusAdd: 80
     VariantWeights:
@@ -2026,7 +2026,7 @@ MonoBehaviour:
       SurfaceLengthMax: 7
   Volcano:
     Rock: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
-    FootRock: {fileID: 11400000, guid: 4776fb92ad5d418396f5e4b067955fcd, type: 2}
+    FootRock: {fileID: 0}
     Obsidian: {fileID: 11400000, guid: 7601d1d554e5497b8d9a2687f30bfc04, type: 2}
     Sulfur: {fileID: 11400000, guid: 536da29da8cc4f1eba9ac9f7ce9187e8, type: 2}
     Ash: {fileID: 11400000, guid: 9cf30521c6ae4728a489a1425ad1caf9, type: 2}

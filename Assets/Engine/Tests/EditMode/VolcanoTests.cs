@@ -97,8 +97,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Every volcano stands on volcanic ground (AD-73) with BaseY ≤ 240, a rise of at least 80 and a top of at most
-        ///     320 (DEC-545); every one is a stratovolcano with its shape radius in 300…600 (DEC-561), its foot under its
+        ///     Every volcano stands on volcanic ground (AD-73) with BaseY ≤ 240, a rise of at least 60 (DEC-567) and a top of at most
+        ///     320 (DEC-545); every one is a stratovolcano with its shape radius in 220…450 (DEC-561, DEC-567), its foot under its
         ///     base, its fluid the one its activity gives (lava only on active volcanoes, water on dormant ones) at a level
         ///     under its lowest crest; it carries 3…8 cinder cones in a ring 1…1.6 R; the rate lies within DEC-735's bounds.
         /// </summary>
