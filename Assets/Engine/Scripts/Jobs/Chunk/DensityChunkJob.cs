@@ -275,6 +275,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             // The feature list (§10.11) first: its point programs read the unfeatured world, and its node features
             // shape P1's lattice through the feature channels (AD-148) and hold the local fluid (AD-189). The
             // strata bodies of P6b read it too.
+            b.TubeSegmentCount = 0;
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             LocalFluid.Build(b.FeatureTypes, origin, ref b);
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
@@ -291,6 +292,9 @@ namespace Engine.Scripts.Jobs.Chunk{
                 CavePass.Run(programs, terrain, code, worldGen.Seed, origin, worldGen.Caves.LavaLevel, ref b, ref counters);
                 CanyonPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
                 CaveCarverPass.Run(terrain, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
+                // §10.18: the volcanoes' lava tubes, carved air before the skin keeps it from water.
+                VolcanoCarvePass.Tubes(programs, terrain, code, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), worldGen.Caves.LavaLevel,
+                    ref b, ref counters);
                 // §10.17: the sea caves' volume, rock between every carver's space and water (after all carvers), then the
                 // sea caves flood.
                 int sea = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
@@ -301,6 +305,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 AquiferPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
                 // §10.17: pools of water in flat cave and canyon floors, after the seal.
                 FloorPoolPass.Run(worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
+                // §10.18: the magma chambers and active vent pipes with their own seal, after the aquifer and the pools.
+                VolcanoCarvePass.Deep(origin, ref b, ref counters);
             }
 
             bool layout = worldGen.Layout.HasBoxes;

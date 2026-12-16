@@ -241,6 +241,14 @@ namespace Engine.Scripts.WorldGen.Density{
         public int SeaCaveSegmentCount;
 
         /// <summary>
+        ///     The lava tubes' pieces (<see cref="VolcanoCarvePass.Tubes{TPrograms}" />, <see cref="LavaTubes" />) that reach the
+        ///     chunk or the flora ring round it; the cave dressing reads them (DEC-818).
+        /// </summary>
+        public LavaTubes.Segment* TubeSegments;
+
+        public int TubeSegmentCount;
+
+        /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
         ///     border weights (by province), the fault side (1 or −1), the distance to the fault trace in blocks and the
         ///     fault-region flag, and the datum's jump on the up side (0 elsewhere). Unset without the geology outputs.
@@ -368,6 +376,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 SkinWater = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * WaterSkinPass.GridSide * WaterSkinPass.GridRows, 64, allocator),
                 SkinDist = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * DensityLayout.ChunkSize * WaterSkinPass.GridRows, 64, allocator),
                 SeaCaveSegments = (SeaCavePath.Segment*)UnsafeUtility.Malloc(SeaCavePass.MaxSegments * sizeof(SeaCavePath.Segment), 64, allocator),
+                TubeSegments = (LavaTubes.Segment*)UnsafeUtility.Malloc(VolcanoCarvePass.MaxSegments * sizeof(LavaTubes.Segment), 64, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
@@ -465,6 +474,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(SkinWater, _allocator);
             UnsafeUtility.Free(SkinDist, _allocator);
             UnsafeUtility.Free(SeaCaveSegments, _allocator);
+            UnsafeUtility.Free(TubeSegments, _allocator);
             UnsafeUtility.Free(Province, _allocator);
             UnsafeUtility.Free(ProvinceWeights, _allocator);
             UnsafeUtility.Free(FaultSide, _allocator);
