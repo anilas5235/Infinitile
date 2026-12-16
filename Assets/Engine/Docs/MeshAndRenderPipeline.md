@@ -18,9 +18,10 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    the caustics flag (1.17).
 3. **Render buffers.** `CopyPoints.compute` copies the points into pages of four global `RenderBuffer`s (solid,
    transparent, foliage, cut-out), each with a point count and a world-space box per page (`RenderBufferManager`,
-   Versions 1.2, 1.3, 1.24).
+   Versions 1.2, 1.3, 1.24). The solid points are grouped by face direction on the way, and each solid page carries
+   a mask of the directions it holds (1.26).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
-   indirect arguments (1.3). Each layer is drawn with indexed indirect draws, one per material, through one shared
+   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Each layer is drawn with indexed indirect draws, one per material, through one shared
    quad index buffer, and the vertex shader pulls each point and expands it into its quad, once per corner (1.2,
    1.25). Materials and passes per layer: solid, liquids, glass (1.11,
    1.12); the cut-out leaves have a layer of their own (1.24).
@@ -1912,3 +1913,40 @@ runs four times per quad.
   1.44 / 1.45 → 1.24 / 1.23. No frame over 16.67 ms in a judged phase.
 - **Tests.** `GpuCullingTests` reads the index count at [0] (visible pages × points × `IndicesPerQuad`) and checks
   that start index, base vertex and start instance are 0.
+
+# Version 1.26 (Back-Face Pages)
+
+## Description
+
+After 1.25 the frame at draw 12 was still vertex-bound, and about half of the solid points in view faced away from
+the camera: the rasteriser dropped them (Cull Back), but only after the vertex shader had run for them. Probe P4 of
+the render survey dropped those quads in the point builder and saved 1.01 ms GPU at the goal run's stand pose,
+pixel-identical. The points were appended in thread order, so a page held every direction and no page could be
+skipped as a whole. Version 1.26 (DEC-810 in `Docs/Decisions.html`) groups the solid points of a partition by face
+direction, so most pages hold one direction, and skips the pages that face away.
+
+- **Face direction.** `face_direction` (`VoxelCommon.hlsl`, mirrored by `FaceDirections.Of`) gives a quad
+  direction 0…5 (+x, −x, +y, −y, +z, −z) when its four corners lie on one plane of that axis, taken from the
+  normal, which follows the winding of the triangle 00-01-02. Every other quad (diagonal plants, models off the
+  axis planes) is direction 6, "other". `FACE_DIRECTION_COUNT` 7 and `FACE_DIRECTION_OTHER` 6 are in
+  `VoxelGpuConstants.hlsl` (`GpuConstantsTests`).
+- **Counts.** `PointBuilder.compute` counts each written solid point per direction into the read-back buffer, after
+  the four point counters (`_SolidFaceCountsOut`, zeroed before each build). `PointBuilderHandler.SolidFaceCounts`
+  hands them to the copy when they add up to the solid count; otherwise (never seen) the points keep their build
+  order and the pages get no mask.
+- **Copy.** `CopyPoints.compute` sorts the solid points by direction on the way: each thread group counts its
+  points per direction in group-shared memory, claims a run of slots per direction from `_SolidFaceCursors` (the
+  partition's per-direction starts, set by `CopyPointsHandler`) and writes each point to its slot. The order inside
+  a direction is not kept, and the build output and its hashes do not change.
+- **Masks.** `PageAllocator.TryAllocPages` gives each solid page the mask of the directions whose runs overlap it
+  (`FaceDirections.PageMask`), stored in `PageBounds.FaceMask` (28 bytes now). A page holds one direction except
+  where a run ends inside it, so at most six pages per partition mix directions, and no page is added. The other
+  layers' pages have mask 0.
+- **Cull.** In the main list, `CullPages` skips a page whose mask has only axis directions and whose AABB the camera
+  lies behind for every one of them (for +x: camera x below the AABB's minimum x, less `BACK_FACE_MARGIN`,
+  1/16 block). Every +x quad of the page lies on a plane inside the AABB, so the camera sees all of them from
+  behind. Pages with mask 0 or with "other" quads are always drawn, and so are the shadow list (the light sees the
+  back faces) and orthographic cameras. While culling is frozen, the facing is judged from the game camera's last
+  position. `VoxelWorldRenderer.CullBackFacePages` (default on, Inspector "Cull Back Face Pages") switches it off
+  for comparisons.
+- **Look.** No change by construction: only quads that Cull Back would drop are skipped.
