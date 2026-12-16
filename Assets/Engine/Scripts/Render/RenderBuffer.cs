@@ -124,17 +124,21 @@ namespace Engine.Scripts.Render{
         /// <param name="culler">The culler that dispatches the kernels.</param>
         /// <param name="state">The camera's culling state (planes and per-buffer lists).</param>
         /// <param name="parameters">Culling switches and the shadow extrusion for this frame.</param>
+        /// <param name="skipMaterials">Bit i set: <paramref name="materials" />[i] is not drawn (diagnostics).</param>
+        /// <param name="maxDistance">Pages farther from the camera are not drawn; 0 = no limit.</param>
         public void Draw(IReadOnlyList<Material> materials, Camera cam, GpuCuller culler, CameraCullState state,
-            in CullingParameters parameters){
+            in CullingParameters parameters, int skipMaterials = 0, float maxDistance = 0f){
             if (!_shouldDraw) return;
 
             BufferCullLists lists = state.GetLists(this);
 
-            culler.Cull(this, lists.Main, state.Planes, float3.zero, parameters.CullingEnabled);
+            culler.Cull(this, lists.Main, state.Planes, float3.zero, parameters.CullingEnabled,
+                cam.transform.position, maxDistance);
             // the main pass does not cast shadows, but still receives them when they are on
             for (int i = 0; i < materials.Count; i++)
-                Graphics.DrawProceduralIndirect(materials[i], DrawBounds, MeshTopology.Triangles, lists.Main.Args, 0,
-                    cam, lists.Main.PropertyBlock, ShadowCastingMode.Off, parameters.Shadows);
+                if ((skipMaterials & (1 << i)) == 0)
+                    Graphics.DrawProceduralIndirect(materials[i], DrawBounds, MeshTopology.Triangles, lists.Main.Args,
+                        0, cam, lists.Main.PropertyBlock, ShadowCastingMode.Off, parameters.Shadows);
 
             if (!parameters.Shadows) return;
             culler.Cull(this, lists.Shadow, state.Planes, parameters.ShadowExtrusion, parameters.CullingEnabled);

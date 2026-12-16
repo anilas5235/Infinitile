@@ -103,13 +103,10 @@ namespace Engine.Tests.EditMode{
         public void TransparentLayer_WithoutCutoutMaterial_Warns(){
             _material = new Material(Shader.Find("Custom/TransparentVoxel")){ name = "TestTransparent" };
             LogAssert.Expect(LogType.Warning, new Regex("No cut-out material next to 'TestTransparent'"));
-            LogAssert.Expect(LogType.Log, new Regex("Added new RenderBuffer for TestTransparent"));
-            _bufferManager = RenderBufferManager.WithCutoutPass(_material, null);
-            _bufferManager.Dispose();
+            VoxelWorldRenderer.WarnIfNoCutoutMaterial(_material, null);
 
             // The test fixtures' empty RendererSettings have no materials at all: no warning
-            LogAssert.Expect(LogType.Log, new Regex("Added new RenderBuffer for <no material>"));
-            _bufferManager = RenderBufferManager.WithCutoutPass(null, null);
+            VoxelWorldRenderer.WarnIfNoCutoutMaterial(null, null);
             LogAssert.NoUnexpectedReceived();
         }
 

@@ -27,6 +27,8 @@ float3 _ShadowExtrusion; // light direction × shadow distance, 0 for the main p
 uint _PagesPerBuffer;
 uint _PointsPerPage;
 uint _CullingEnabled; // 0 = every page with points is visible
+float3 _CameraPosition; // world position of the camera, for the distance limit
+float _MaxDistanceSq; // pages whose AABB lies farther than this (squared) from the camera are skipped; 0 = no limit
 
 // Positive-vertex test, same as FrustumCulling.IsVisible on the C# side.
 bool intersects_frustum(float3 boundsMin, float3 boundsMax)
@@ -58,6 +60,12 @@ void CullPages(uint3 id : SV_DispatchThreadID)
         float3 boundsMin = min(b.boundsMin, b.boundsMin + _ShadowExtrusion);
         float3 boundsMax = max(b.boundsMax, b.boundsMax + _ShadowExtrusion);
         if (!intersects_frustum(boundsMin, boundsMax)) return;
+        if (_MaxDistanceSq > 0)
+        {
+            float3 nearest = clamp(_CameraPosition, b.boundsMin, b.boundsMax);
+            float3 d = nearest - _CameraPosition;
+            if (dot(d, d) > _MaxDistanceSq) return;
+        }
     }
 
     _VisiblePages.Append(page);

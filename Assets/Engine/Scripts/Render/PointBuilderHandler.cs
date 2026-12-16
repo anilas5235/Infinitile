@@ -36,7 +36,7 @@ namespace Engine.Scripts.Render{
         private readonly GraphicsBuffer _voxelRenderDefBuffer;
         private NativeArray<uint> _counts;
         private readonly PartitionMetadata[] _metadataUpload = new PartitionMetadata[1];
-        private readonly int[] _pointCounts = new int[3]; // result array reused per handler
+        private readonly int[] _pointCounts = new int[RenderLayerCount]; // result array reused per handler
         private bool _disposed;
         private bool _readBackPending;
         private AsyncGPUReadbackRequest _readBackRequest; // polled, not awaited, so a build allocates nothing
@@ -68,9 +68,10 @@ namespace Engine.Scripts.Render{
             SolidPointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
             TransparentPointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
             FoliagePointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
+            CutoutPointsOut = new GraphicsBuffer(pointTarget, MaxPointsPerPartition, vSize);
 
             _metadata = new GraphicsBuffer(Target.Structured, 1, Marshal.SizeOf<PartitionMetadata>());
-            _readBackCountBuffer = new GraphicsBuffer(Target.Raw, 3, sizeof(uint));
+            _readBackCountBuffer = new GraphicsBuffer(Target.Raw, RenderLayerCount, sizeof(uint));
             _counts = new NativeArray<uint>(_readBackCountBuffer.count, Allocator.Domain);
             pointBuilder.SetBuffer(_pointBuilderKernelID, QuadBufferNameID, quadBuffer);
         }
@@ -90,11 +91,18 @@ namespace Engine.Scripts.Render{
         /// </summary>
         public GraphicsBuffer FoliagePointsOut{ get; }
 
+        /// <summary>
+        ///     Gets the GPU buffer containing the transparent layer's cut-out points (leaves), render layer
+        ///     <see cref="VoxelRenderConstants.RenderLayerCutout" />.
+        /// </summary>
+        public GraphicsBuffer CutoutPointsOut{ get; }
+
         /// <summary>Bytes of the buffers this handler owns (not the shared voxel definitions it reads).</summary>
         internal long GpuBytes => _disposed
             ? 0L
             : Render.GpuBytes.Of(SolidPointsOut) + Render.GpuBytes.Of(TransparentPointsOut) +
-              Render.GpuBytes.Of(FoliagePointsOut) + Render.GpuBytes.Of(_preparedBox) +
+              Render.GpuBytes.Of(FoliagePointsOut) + Render.GpuBytes.Of(CutoutPointsOut) +
+              Render.GpuBytes.Of(_preparedBox) +
               Render.GpuBytes.Of(_pageTable) + Render.GpuBytes.Of(_metadata) +
               Render.GpuBytes.Of(_readBackCountBuffer);
 
@@ -112,6 +120,7 @@ namespace Engine.Scripts.Render{
             SafeDispose(SolidPointsOut);
             SafeDispose(TransparentPointsOut);
             SafeDispose(FoliagePointsOut);
+            SafeDispose(CutoutPointsOut);
             SafeDispose(_metadata);
             SafeDispose(_readBackCountBuffer);
             SafeDispose(_pageTable);
@@ -133,6 +142,14 @@ namespace Engine.Scripts.Render{
                 VoxelEngineLogger.Error<PointBuilderHandler>($"Failed to release a GPU buffer: {e}");
             }
         }
+
+        /// <summary>
+        ///     Render probe only: true hides the face between two cut-out blocks (leaves), as between two solid blocks;
+        ///     the game keeps one face there (DEC-808, not taken). Read at every build.
+        /// </summary>
+        internal static bool DiagnosticHideCutoutPairFaces;
+
+        private static readonly int HideCutoutPairFacesNameID = Shader.PropertyToID("_HideCutoutPairFaces");
 
         /// <summary>
         ///     True once the read-back of the last <see cref="BuildPoints" /> call has finished (or none is pending).
@@ -164,9 +181,11 @@ namespace Engine.Scripts.Render{
             _pointBuilder.SetBuffer(_pointBuilderKernelID, SolidPointsOutNameID, SolidPointsOut);
             _pointBuilder.SetBuffer(_pointBuilderKernelID, TransparentPointsOutNameID, TransparentPointsOut);
             _pointBuilder.SetBuffer(_pointBuilderKernelID, FoliagePointsOutNameID, FoliagePointsOut);
+            _pointBuilder.SetBuffer(_pointBuilderKernelID, CutoutPointsOutNameID, CutoutPointsOut);
 
             _pointBuilder.SetInt(PartitionIndexNameID, 0);
             _pointBuilder.SetInt(PointCapacityNameID, MaxPointsPerPartition);
+            _pointBuilder.SetInt(HideCutoutPairFacesNameID, DiagnosticHideCutoutPairFaces ? 1 : 0);
 
             _pointBuilder.Dispatch(_pointBuilderKernelID, PartitionWidth / BuildPointsThreads,
                 PartitionHeight / BuildPointsThreads, PartitionDepth / BuildPointsThreads);
@@ -174,6 +193,7 @@ namespace Engine.Scripts.Render{
             CopyCount(SolidPointsOut, _readBackCountBuffer, sizeof(uint) * 0);
             CopyCount(TransparentPointsOut, _readBackCountBuffer, sizeof(uint) * 1);
             CopyCount(FoliagePointsOut, _readBackCountBuffer, sizeof(uint) * 2);
+            CopyCount(CutoutPointsOut, _readBackCountBuffer, sizeof(uint) * RenderLayerCutout);
 
             _readBackRequest = AsyncGPUReadback.RequestIntoNativeArray(ref _counts, _readBackCountBuffer);
             _readBackPending = true;
@@ -211,7 +231,7 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>
-        ///     Converts the GPU read-back counters (solid, transparent, foliage) to the point counts used for
+        ///     Converts the GPU read-back counters (solid, transparent, foliage, cut-out) to the point counts used for
         ///     buffer allocation; separate so tests can check the read-back clamp.
         /// </summary>
         internal static int[] ToPointCounts(NativeArray<uint> counts){
@@ -243,6 +263,7 @@ namespace Engine.Scripts.Render{
             SolidPointsOut.SetCounterValue(0);
             TransparentPointsOut.SetCounterValue(0);
             FoliagePointsOut.SetCounterValue(0);
+            CutoutPointsOut.SetCounterValue(0);
         }
 
         /// <summary>The box <see cref="PrepareBox" /> writes (tests).</summary>

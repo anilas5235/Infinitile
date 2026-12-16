@@ -370,7 +370,8 @@ namespace Engine.Scripts.Diagnostics{
             _storePages.Add(renderer ? renderer.IntervalStorePages : 0);
             _storeUsed.Add(renderer ? renderer.IntervalStoreUsedPages : 0);
             _buffers.Add(renderer
-                ? renderer.RenderBufferCount(0) | renderer.RenderBufferCount(1) << 10 | renderer.RenderBufferCount(2) << 20
+                ? renderer.RenderBufferCount(0) | (renderer.RenderBufferCount(1) + renderer.RenderBufferCount(3)) << 10 |
+                  renderer.RenderBufferCount(2) << 20
                 : 0);
             stages.SampleCompletion(Seconds, Frames);
         }

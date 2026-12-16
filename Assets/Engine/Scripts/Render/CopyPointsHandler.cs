@@ -8,23 +8,32 @@ using static UnityEngine.GraphicsBuffer;
 namespace Engine.Scripts.Render{
     /// <summary>
     ///     Handles copying of point data from point builders into render buffers using compute shaders.
-    ///     Manages point distribution across solid, transparent, and foliage buffer managers.
+    ///     Manages point distribution across the solid, transparent, foliage and cut-out buffer managers.
     /// </summary>
     public class CopyPointsHandler : IDisposable{
         private readonly int _copyKernelID;
         private readonly ComputeShader _copyPoints;
-        private readonly RenderBufferManager _foliageBufferManager;
-        private readonly GraphicsBuffer _foliagePagesBuffer;
-
         private readonly GraphicsBuffer _pageCountsBuffer;
-        private readonly RenderBufferManager _solidBufferManager;
-        private readonly GraphicsBuffer _solidPagesBuffer;
-        private readonly RenderBufferManager _transparentBufferManager;
-        private readonly GraphicsBuffer _transparentPagesBuffer;
+
+        // Per render layer (solid, transparent, foliage, cut-out; VoxelRenderConstants.RenderLayerCount)
+        private readonly RenderBufferManager[] _managers;
+        private readonly GraphicsBuffer[] _pagesBuffers;
+        private readonly AllocInfo[] _allocs = new AllocInfo[RenderLayerCount];
+
+        private static readonly int[] PointsInNameIDs =
+            { SolidPointsInNameID, TransparentPointsInNameID, FoliagePointsInNameID, CutoutPointsInNameID };
+
+        private static readonly int[] PointsCopyOutNameIDs ={
+            SolidPointsCopyOutNameID, TransparentPointsCopyOutNameID, FoliagePointsCopyOutNameID,
+            CutoutPointsCopyOutNameID
+        };
+
+        private static readonly int[] PagesNameIDs =
+            { SolidPagesNameID, TransparentPagesNameID, FoliagePagesNameID, CutoutPagesNameID };
 
         // upload staging, reused per copy
         internal const int MaxPagesPerPartition = (MaxPointsPerPartition + PointsPerPage - 1) / PointsPerPage;
-        private readonly uint[] _pageCounts = new uint[3];
+        private readonly uint[] _pageCounts = new uint[RenderLayerCount];
         private readonly uint2[] _pageData = new uint2[MaxPagesPerPartition];
 
         /// <summary>
@@ -32,20 +41,19 @@ namespace Engine.Scripts.Render{
         /// </summary>
         /// <param name="copyPoints">The compute shader used for copying points.</param>
         /// <param name="solidBufferManager">The render buffer manager for solid points.</param>
-        /// <param name="transparentBufferManager">The render buffer manager for transparent points.</param>
+        /// <param name="transparentBufferManager">The render buffer manager for blended transparent points.</param>
         /// <param name="foliageBufferManager">The render buffer manager for foliage points.</param>
+        /// <param name="cutoutBufferManager">The render buffer manager for the cut-out points (leaves).</param>
         public CopyPointsHandler(ComputeShader copyPoints, RenderBufferManager solidBufferManager,
-            RenderBufferManager transparentBufferManager, RenderBufferManager foliageBufferManager){
+            RenderBufferManager transparentBufferManager, RenderBufferManager foliageBufferManager,
+            RenderBufferManager cutoutBufferManager){
             _copyPoints = copyPoints;
             _copyKernelID = copyPoints.FindKernel("CopyPoints");
-            _solidBufferManager = solidBufferManager;
-            _transparentBufferManager = transparentBufferManager;
-            _foliageBufferManager = foliageBufferManager;
-
-            _pageCountsBuffer = new GraphicsBuffer(Target.Structured, 3, sizeof(uint));
-            _solidPagesBuffer = new GraphicsBuffer(Target.Structured, PagesPerBuffer, Marshal.SizeOf<uint2>());
-            _transparentPagesBuffer = new GraphicsBuffer(Target.Structured, PagesPerBuffer, Marshal.SizeOf<uint2>());
-            _foliagePagesBuffer = new GraphicsBuffer(Target.Structured, PagesPerBuffer, Marshal.SizeOf<uint2>());
+            _managers = new[]{ solidBufferManager, transparentBufferManager, foliageBufferManager, cutoutBufferManager };
+            _pageCountsBuffer = new GraphicsBuffer(Target.Structured, RenderLayerCount, sizeof(uint));
+            _pagesBuffers = new GraphicsBuffer[RenderLayerCount];
+            for (int l = 0; l < RenderLayerCount; l++)
+                _pagesBuffers[l] = new GraphicsBuffer(Target.Structured, PagesPerBuffer, Marshal.SizeOf<uint2>());
         }
 
         /// <summary>
@@ -53,9 +61,8 @@ namespace Engine.Scripts.Render{
         /// </summary>
         public void Dispose(){
             _pageCountsBuffer?.Dispose();
-            _solidPagesBuffer?.Dispose();
-            _transparentPagesBuffer?.Dispose();
-            _foliagePagesBuffer?.Dispose();
+            if (_pagesBuffers == null) return;
+            foreach (GraphicsBuffer buffer in _pagesBuffers) buffer?.Dispose();
         }
 
         /// <summary>
@@ -63,79 +70,57 @@ namespace Engine.Scripts.Render{
         /// </summary>
         /// <param name="pointBuilderHandler">The point builder handler containing built points.</param>
         /// <param name="partition">The partition coordinates for the data.</param>
-        /// <param name="counts">Array of point counts for solid, transparent, and foliage types.</param>
+        /// <param name="counts">Point counts per render layer: solid, transparent, foliage, cut-out.</param>
         internal void CopyJob(PointBuilderHandler pointBuilderHandler, int3 partition, int[] counts){
-            AllocInfo solidAlloc = _solidBufferManager.AllocBufferSpace(partition, counts[0]);
-            AllocInfo transparentAlloc = _transparentBufferManager.AllocBufferSpace(partition, counts[1]);
-            AllocInfo foliageAlloc = _foliageBufferManager.AllocBufferSpace(partition, counts[2]);
+            int maxPageCount = 0;
+            for (int l = 0; l < RenderLayerCount; l++){
+                _allocs[l] = _managers[l].AllocBufferSpace(partition, counts[l]);
+                _pageCounts[l] = (uint)_allocs[l].Count;
+                maxPageCount = math.max(maxPageCount, _allocs[l].Count);
+            }
 
-            int solidPagesCount = solidAlloc.Count;
-            int transparentPagesCount = transparentAlloc.Count;
-            int foliagePagesCount = foliageAlloc.Count;
-
-            _pageCounts[0] = (uint)solidPagesCount;
-            _pageCounts[1] = (uint)transparentPagesCount;
-            _pageCounts[2] = (uint)foliagePagesCount;
             _pageCountsBuffer.SetData(_pageCounts);
             _copyPoints.SetBuffer(_copyKernelID, PageCountsNameID, _pageCountsBuffer);
+            for (int l = 0; l < RenderLayerCount; l++) SetLayerBuffers(l, PointsOf(pointBuilderHandler, l), _allocs[l]);
 
-            SetSolidBuffers(pointBuilderHandler, solidAlloc);
-            SetTransparentBuffers(pointBuilderHandler, transparentAlloc);
-            SetFoliageBuffers(pointBuilderHandler, foliageAlloc);
-
-            int maxPageCount = math.max(solidPagesCount, math.max(transparentPagesCount, foliagePagesCount));
             Dispatch(_copyPoints, _copyKernelID, maxPageCount);
         }
 
         /// <summary>
         ///     Dispatches the CopyPoints kernel for up to <paramref name="maxPageCount" /> pages per layer: one group
-        ///     of <see cref="CopyPointsThreads" /> threads per page (x) and mesh layer (y).
+        ///     of <see cref="CopyPointsThreads" /> threads per page (x) and render layer (y).
         /// </summary>
         internal static void Dispatch(ComputeShader copyPoints, int kernel, int maxPageCount){
             if (maxPageCount <= 0) return;
-            copyPoints.Dispatch(kernel, maxPageCount, 3, 1);
+            copyPoints.Dispatch(kernel, maxPageCount, RenderLayerCount, 1);
         }
 
-        private void SetSolidBuffers(PointBuilderHandler pointBuilderHandler, AllocInfo solidAlloc){
-            _copyPoints.SetBuffer(_copyKernelID, SolidPointsInNameID, pointBuilderHandler.SolidPointsOut);
-            _copyPoints.SetBuffer(_copyKernelID, SolidPointsCopyOutNameID,
-                GetTargetBuffer(_solidBufferManager, solidAlloc));
-            _copyPoints.SetBuffer(_copyKernelID, SolidPagesNameID, _solidPagesBuffer);
-
-            if (solidAlloc.Count <= 0) return;
-
-            int count = solidAlloc.CopyIndexAndCount(_pageData);
-            _solidPagesBuffer.SetData(_pageData, 0, 0, count);
+        private static GraphicsBuffer PointsOf(PointBuilderHandler handler, int layer){
+            return layer switch{
+                0 => handler.SolidPointsOut,
+                1 => handler.TransparentPointsOut,
+                2 => handler.FoliagePointsOut,
+                _ => handler.CutoutPointsOut
+            };
         }
 
-        private void SetTransparentBuffers(PointBuilderHandler pointBuilderHandler, AllocInfo transparentAlloc){
-            _copyPoints.SetBuffer(_copyKernelID, TransparentPointsInNameID,
-                pointBuilderHandler.TransparentPointsOut);
-            _copyPoints.SetBuffer(_copyKernelID, TransparentPointsCopyOutNameID,
-                GetTargetBuffer(_transparentBufferManager, transparentAlloc));
-            _copyPoints.SetBuffer(_copyKernelID, TransparentPagesNameID, _transparentPagesBuffer);
-
-            if (transparentAlloc.Count <= 0) return;
-
-            int count = transparentAlloc.CopyIndexAndCount(_pageData);
-            _transparentPagesBuffer.SetData(_pageData, 0, 0, count);
-        }
-
-        private void SetFoliageBuffers(PointBuilderHandler pointBuilderHandler, AllocInfo foliageAlloc){
-            _copyPoints.SetBuffer(_copyKernelID, FoliagePointsInNameID, pointBuilderHandler.FoliagePointsOut);
-            _copyPoints.SetBuffer(_copyKernelID, FoliagePointsCopyOutNameID,
-                GetTargetBuffer(_foliageBufferManager, foliageAlloc));
-            _copyPoints.SetBuffer(_copyKernelID, FoliagePagesNameID, _foliagePagesBuffer);
-
-            if (foliageAlloc.Count <= 0) return;
-
-            int count = foliageAlloc.CopyIndexAndCount(_pageData);
-            _foliagePagesBuffer.SetData(_pageData, 0, 0, count);
+        private void SetLayerBuffers(int layer, GraphicsBuffer pointsIn, AllocInfo alloc){
+            _copyPoints.SetBuffer(_copyKernelID, PointsInNameIDs[layer], pointsIn);
+            _copyPoints.SetBuffer(_copyKernelID, PointsCopyOutNameIDs[layer], GetTargetBuffer(_managers[layer], alloc));
+            _copyPoints.SetBuffer(_copyKernelID, PagesNameIDs[layer], _pagesBuffers[layer]);
+            if (alloc.Count <= 0) return;
+            int count = alloc.CopyIndexAndCount(_pageData);
+            _pagesBuffers[layer].SetData(_pageData, 0, 0, count);
         }
 
         /// <summary>Bytes of the page and count buffers of the copy pass.</summary>
-        internal long GpuBytes => Render.GpuBytes.Of(_pageCountsBuffer) + Render.GpuBytes.Of(_solidPagesBuffer) +
-                                  Render.GpuBytes.Of(_transparentPagesBuffer) + Render.GpuBytes.Of(_foliagePagesBuffer);
+        internal long GpuBytes{
+            get{
+                long bytes = Render.GpuBytes.Of(_pageCountsBuffer);
+                foreach (GraphicsBuffer buffer in _pagesBuffers) bytes += Render.GpuBytes.Of(buffer);
+                return bytes;
+            }
+        }
 
         private GraphicsBuffer GetTargetBuffer(RenderBufferManager bufferManager, AllocInfo allocInfo){
             int bufferIndex = allocInfo.Count > 0 ? allocInfo.BufferIndex : 0;

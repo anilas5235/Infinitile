@@ -26,6 +26,7 @@ namespace Engine.Editor.Build{
     internal static class GoalRunPlayerBuild{
         private const string MenuRoot = "Infinitile/Goal Run/";
         private const string BackendArgument = "-goalrunBackend";
+        private const string FrameTimingArgument = "-goalrunFrameTiming";
         internal const string BuildInfoFile = "build-info.txt";
 
         // The Windows player's CPU architecture is an Editor user setting (it may be ARM64); the build pins x64.
@@ -61,7 +62,9 @@ namespace Engine.Editor.Build{
             ScriptingImplementation backend = string.Equals(name, "IL2CPP", StringComparison.OrdinalIgnoreCase)
                 ? ScriptingImplementation.IL2CPP
                 : ScriptingImplementation.Mono2x;
-            BuildReport report = Build(backend);
+            bool frameTiming = Array.Exists(args,
+                a => string.Equals(a, FrameTimingArgument, StringComparison.OrdinalIgnoreCase));
+            BuildReport report = Build(backend, frameTiming);
             if (Application.isBatchMode) EditorApplication.Exit(report != null && report.summary.result == BuildResult.Succeeded ? 0 : 1);
         }
 
@@ -75,7 +78,12 @@ namespace Engine.Editor.Build{
             return Path.Combine(root, "Builds", BackendName(backend));
         }
 
-        internal static BuildReport Build(ScriptingImplementation backend){
+        /// <param name="backend">The scripting backend of the player.</param>
+        /// <param name="frameTiming">
+        ///     True turns the frame timing stats on for this build only, so <see cref="FrameTimingManager" /> gives GPU
+        ///     times (the render probe, <c>-renderprobe</c>); goal-run builds leave them as the project has them.
+        /// </param>
+        internal static BuildReport Build(ScriptingImplementation backend, bool frameTiming = false){
             string[] scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             string folder = OutputFolder(backend);
             Directory.CreateDirectory(folder);
@@ -101,12 +109,16 @@ namespace Engine.Editor.Build{
             Debug.Log($"[GoalRunBuild] building a release {BackendName(backend)} player of {string.Join(", ", scenes)} " +
                       $"into {folder}");
             BuildReport report;
+            bool projectFrameTiming = PlayerSettings.enableFrameTimingStats;
             try{
+                if (frameTiming) PlayerSettings.enableFrameTimingStats = true;
                 if (projectBackend != backend) PlayerSettings.SetScriptingBackend(target, backend);
                 if (userArchitecture != X64) EditorUserBuildSettings.SetPlatformSettings(platform, ArchitectureSetting, X64);
                 report = BuildPipeline.BuildPlayer(options);
             }
             finally{
+                if (PlayerSettings.enableFrameTimingStats != projectFrameTiming)
+                    PlayerSettings.enableFrameTimingStats = projectFrameTiming;
                 if (PlayerSettings.GetScriptingBackend(target) != projectBackend)
                     PlayerSettings.SetScriptingBackend(target, projectBackend);
                 if (EditorUserBuildSettings.GetPlatformSettings(platform, ArchitectureSetting) != userArchitecture)
@@ -114,7 +126,7 @@ namespace Engine.Editor.Build{
             }
 
             BuildSummary summary = report.summary;
-            File.WriteAllText(infoPath, BuildInfo(backend, summary));
+            File.WriteAllText(infoPath, BuildInfo(backend, summary, frameTiming || projectFrameTiming));
             string text = string.Format(CultureInfo.InvariantCulture,
                 "[GoalRunBuild] {0}: {1} in {2:0} s, {3:0.0} MB, {4} error(s), {5} warning(s); {6}", BackendName(backend),
                 summary.result, summary.totalTime.TotalSeconds, summary.totalSize / (1024d * 1024d), summary.totalErrors,
@@ -124,7 +136,7 @@ namespace Engine.Editor.Build{
             return report;
         }
 
-        private static string BuildInfo(ScriptingImplementation backend, BuildSummary summary){
+        private static string BuildInfo(ScriptingImplementation backend, BuildSummary summary, bool frameTiming){
             StringBuilder text = new();
             text.AppendLine($"commit {Git("rev-parse --short HEAD")}{(Git("status --porcelain").Length > 0 ? " with uncommitted changes" : "")}" +
                             $" on branch {Git("rev-parse --abbrev-ref HEAD")}");
@@ -133,6 +145,7 @@ namespace Engine.Editor.Build{
                 DateTime.Now, Application.unityVersion, BackendName(backend)));
             string defines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Standalone);
             text.AppendLine($"scripting defines: {(defines.Length > 0 ? defines : "none")}");
+            text.AppendLine($"frame timing stats: {(frameTiming ? "on" : "off")}");
             text.AppendLine($"build result: {summary.result}, platform {summary.platform}");
             return text.ToString();
         }

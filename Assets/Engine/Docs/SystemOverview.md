@@ -198,7 +198,7 @@ Turned voxels (logs on their side, an oven facing the player, an upper slab) are
 
 ### `VoxelWorldRenderer`
 Owns the meshless GPU rendering path.
-It manages render buffers for solid, transparent, and foliage data, copies point data into global buffers, and issues indirect draws.
+It manages render buffers for solid, transparent, foliage, and cut-out (leaf) data, copies point data into global buffers, and issues indirect draws.
 
 ### `RenderBufferManager`
 Allocates and tracks global render buffers per material group.

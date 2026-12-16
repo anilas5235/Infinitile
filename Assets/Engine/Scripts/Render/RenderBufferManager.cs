@@ -13,7 +13,7 @@ namespace Engine.Scripts.Render{
     public class RenderBufferManager : IDisposable{
         private readonly string _layerName; // Material.name allocates on every read
         private readonly Material _material;
-        private readonly Material[] _passes; // drawn in order from the same culled pages
+        private readonly Material[] _passes; // the one material, as the list RenderBuffer.Draw takes
         private readonly Dictionary<int3, AllocInfo> _partitionAllocations = new();
         private readonly List<RenderBuffer> _renderBuffers = new();
         private bool _isDisposed;
@@ -30,31 +30,13 @@ namespace Engine.Scripts.Render{
             for (int i = 0; i < initialBuffers; i++) AddNewBuffer();
         }
 
-        private RenderBufferManager(Material mat, Material[] passes){
-            _material = mat;
-            _layerName = mat != null ? mat.name : "<no material>";
-            _passes = passes;
-            AddNewBuffer();
-        }
-
-        /// <summary>
-        ///     A manager for the transparent layer that draws its pages twice: with <paramref name="cutout" />
-        ///     (CutoutVoxel.shader, _VoxelPass 3) the cut-out points such as leaves, with the opaque blocks; with
-        ///     <paramref name="mat" /> (TransparentVoxel.shader) the blended ones, glass and liquids. Each material's
-        ///     passes skip the other points.
-        /// </summary>
-        /// <param name="mat">The transparent material.</param>
-        /// <param name="cutout">
-        ///     The cut-out material; without one, only <paramref name="mat" /> draws and the cut-out points (leaves)
-        ///     are not drawn at all, which logs a warning.
-        /// </param>
-        public static RenderBufferManager WithCutoutPass(Material mat, Material cutout){
-            if (mat != null && cutout == null)
-                VoxelEngineLogger.Warn<RenderBufferManager>(
-                    $"No cut-out material next to '{mat.name}' (RendererSettings.cutoutMaterial): leaves and other " +
-                    "cut-out blocks are not drawn.");
-            if (mat == null || cutout == null) return new RenderBufferManager(mat);
-            return new RenderBufferManager(mat, new[]{ cutout, mat });
+        /// <summary>Points held by this layer's partitions.</summary>
+        internal long AllocatedPoints{
+            get{
+                long points = 0;
+                foreach (AllocInfo allocation in _partitionAllocations.Values) points += allocation.PointCount;
+                return points;
+            }
         }
 
         /// <summary>Name of the material, used to label this layer in the culling stats.</summary>
@@ -92,9 +74,13 @@ namespace Engine.Scripts.Render{
         /// <param name="culler">The culler that dispatches the kernels.</param>
         /// <param name="state">The camera's culling state for this frame.</param>
         /// <param name="parameters">Culling switches and the shadow extrusion for this frame.</param>
-        internal void Draw(Camera cam, GpuCuller culler, CameraCullState state, in CullingParameters parameters){
+        /// <param name="skipMaterials">Bit i set: the layer's material i is not drawn (diagnostics).</param>
+        /// <param name="maxDistance">Pages farther from the camera are not drawn; 0 = no limit.</param>
+        internal void Draw(Camera cam, GpuCuller culler, CameraCullState state, in CullingParameters parameters,
+            int skipMaterials = 0, float maxDistance = 0f){
+            if (_material == null) return; // warned at start; an indirect draw without a material throws every frame
             foreach (RenderBuffer renderBuffer in _renderBuffers)
-                renderBuffer.Draw(_passes, cam, culler, state, parameters);
+                renderBuffer.Draw(_passes, cam, culler, state, parameters, skipMaterials, maxDistance);
         }
 
         /// <summary>

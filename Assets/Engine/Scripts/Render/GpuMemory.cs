@@ -25,7 +25,7 @@ namespace Engine.Scripts.Render{
         /// <summary>Render buffers of the solid layer.</summary>
         public readonly int SolidBuffers;
 
-        /// <summary>Render buffers of the transparent layer.</summary>
+        /// <summary>Render buffers of the transparent layer, its cut-out points (leaves) included.</summary>
         public readonly int TransparentBuffers;
 
         /// <summary>Render buffers of the foliage layer.</summary>

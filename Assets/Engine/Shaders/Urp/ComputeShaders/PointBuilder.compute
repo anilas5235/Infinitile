@@ -157,7 +157,11 @@ RWStructuredBuffer<PartitionMetadata> _Metadata;
 RWStructuredBuffer<PointData> _SolidPointsOut;
 RWStructuredBuffer<PointData> _TransparentPointsOut;
 RWStructuredBuffer<PointData> _FoliagePointsOut;
+RWStructuredBuffer<PointData> _CutoutPointsOut; // the transparent layer's cut-out points (leaves), drawn on their own
 uint _PointCapacity;
+// Render probe only, 0 in the game: 1 hides the face between two cut-out blocks (leaves) like between solids. Not
+// taken for the game (DEC-808): the crowns keep their inner faces.
+uint _HideCutoutPairFaces;
 
 // The prepared box holds id | light << 16; the lookups below return the whole cell, use
 // cell_id / cell_light to split it.
@@ -227,7 +231,8 @@ bool should_render_face(in VoxelDef currentVoxel, in VoxelDef neighborVoxel, uin
     }
     if (currentVoxel.MeshLayer != MESH_LAYER_TRANSPARENT || neighborVoxel.MeshLayer != MESH_LAYER_TRANSPARENT)
         return false;
-    if (currentVoxel.AlphaCutout != 0u && neighborVoxel.AlphaCutout != 0u) return (dir & 1u) == 0u;
+    if (currentVoxel.AlphaCutout != 0u && neighborVoxel.AlphaCutout != 0u)
+        return _HideCutoutPairFaces == 0u && (dir & 1u) == 0u;
     return currentVoxel.BaseId != neighborVoxel.BaseId;
 }
 
@@ -457,8 +462,18 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         case 0: idx = _SolidPointsOut.IncrementCounter();
             if (idx < _PointCapacity) _SolidPointsOut[idx] = p;
             break;
-        case 1: idx = _TransparentPointsOut.IncrementCounter();
-            if (idx < _PointCapacity) _TransparentPointsOut[idx] = p;
+        case 1:
+            // Cut-out points get their own buffer, so the blended passes of the transparent material never walk them
+            if (myDef.AlphaCutout != 0u)
+            {
+                idx = _CutoutPointsOut.IncrementCounter();
+                if (idx < _PointCapacity) _CutoutPointsOut[idx] = p;
+            }
+            else
+            {
+                idx = _TransparentPointsOut.IncrementCounter();
+                if (idx < _PointCapacity) _TransparentPointsOut[idx] = p;
+            }
             break;
         case 2: idx = _FoliagePointsOut.IncrementCounter();
             if (idx < _PointCapacity) _FoliagePointsOut[idx] = p;
