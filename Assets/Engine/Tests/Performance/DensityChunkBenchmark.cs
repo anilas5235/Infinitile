@@ -344,6 +344,9 @@ namespace Engine.Tests.Performance{
             }
         }
 
+        /// <summary>The chunks of <see cref="VolcanoBlocks" />.</summary>
+        private static int2[] VolcanoChunks => VolcanoBlocks.Select(b => new int2((int)math.floor(b.x / (float)ChunkWidth), (int)math.floor(b.y / (float)ChunkDepth))).ToArray();
+
         /// <summary>Switches the caves of <paramref name="config" /> as <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> does.</summary>
         private static void CavesPart(ref GeneratorConfig config, GameCaves part, NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres){
             switch (part){
@@ -572,6 +575,16 @@ namespace Engine.Tests.Performance{
             MeasureLight(RowChunks(row), true, GameLightTable(), $"LightJob.Run game config, flora {(flora ? "on" : "off")} {row} ms/chunk", GameConfig(flora, noFlora));
         }
 
+        /// <summary>
+        ///     The light job on the volcano chunks (W2-PERF-03): the crater's lava lake, the lava channel and its banks are
+        ///     emitters and shade; beside <see cref="LightJob_Run_Game_MsPerChunk" />.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void LightJob_Run_Game_Volcano_MsPerChunk(){
+            MeasureLight(VolcanoChunks, true, GameLightTable(), "LightJob.Run game config Volcano ms/chunk");
+        }
+
         /// <summary>Takes ownership of <paramref name="table" />.</summary>
         private void MeasureLight(IReadOnlyList<int2> centers, bool game, VoxelLightTable table, string sampleGroup, GeneratorConfig? gameConfig = null){
             NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, game, gameConfig);
@@ -629,6 +642,13 @@ namespace Engine.Tests.Performance{
             using NativeArray<Engine.Scripts.WorldGen.Flora.FloraRuleDef> noFlora = new(0, Allocator.Persistent);
             MeasureColliders(RowChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, flora {(flora ? "on" : "off")} {row} ms/chunk",
                 GameConfig(flora, noFlora));
+        }
+
+        /// <summary>Collider meshes of the volcano chunks (W2-PERF-03): the lava faces and the steep cone; beside <see cref="CMeshBuildJob_Run_Game_MsPerChunk" />.</summary>
+        [Test]
+        [Performance]
+        public void CMeshBuildJob_Run_Game_Volcano_MsPerChunk(){
+            MeasureColliders(VolcanoChunks, true, GameRenderGenData(), "CMeshBuildJob.Run game config Volcano ms/chunk");
         }
 
         /// <summary>Takes ownership of <paramref name="renderGenData" />.</summary>
