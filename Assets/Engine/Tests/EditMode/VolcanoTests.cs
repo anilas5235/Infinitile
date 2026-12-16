@@ -7,6 +7,7 @@ using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
@@ -540,6 +541,18 @@ namespace Engine.Tests.EditMode{
             return new float2(-d.y, d.x);
         }
 
+        /// <summary>The ores and rock blobs of the ore rules: they replace rock after the surface rules, so an outcrop of them may sit in a bank.</summary>
+        private static HashSet<ushort> Outcrops(in WorldGenConfig cfg){
+            HashSet<ushort> set = new();
+            foreach (OreRuleDef def in cfg.Caves.Ores){
+                set.Add(def.Ore);
+                if (def.DeepOre != 0) set.Add(def.DeepOre);
+            }
+
+            set.Remove(0);
+            return set;
+        }
+
         /// <summary>The voxel ids the dress tests read.</summary>
         private (ushort ash, ushort basalt, ushort tuff, ushort lava) DressIds(in WorldGenConfig cfg){
             return ((ushort)_ids.ByName("std:Ash"), (ushort)_ids.ByName("std:Basalt"), (ushort)_ids.ByName("std:Tuff"), cfg.Caves.LavaVoxel);
@@ -663,7 +676,7 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                s.AppendLine($"{at}: {columns} columns, ash {ashTops}, basalt/tuff {rockTops}, channel lava {lavaTops}");
+                s.AppendLine($"{at}: dir ({f.Dir.x:0.000}, {f.Dir.y:0.000}), crater {f.Crater:0}, R {f.ShapeRadius:0}, {columns} columns, ash {ashTops}, basalt/tuff {rockTops}, channel lava {lavaTops}");
                 Assert.Greater(rockTops, 0, $"{at}: basalt or tuff");
                 if (f.Activity == VolcanoShapes.Active) Assert.Greater(ashTops, 0, $"{at}: ash on an active volcano");
             }
@@ -673,8 +686,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The lava channel (AD-144, AD-147) on two active volcanoes: every column with lava on its ground outside the lake
-        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt or air,
-        ///     and the channel holds lava.
+        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt, an ore
+        ///     outcrop or air unless it lies deeper than the bank in higher ground, and the channel holds lava.
         /// </summary>
         [Test]
         public void LavaChannel_IsShallow_BetweenBasaltBanks(){
@@ -684,6 +697,7 @@ namespace Engine.Tests.EditMode{
             foreach ((uint seed, Feature f) in active){
                 WorldGenConfig cfg = _configs[seed];
                 (ushort _, ushort basalt, ushort _, ushort lava) = DressIds(cfg);
+                HashSet<ushort> outcrops = Outcrops(cfg);
                 string at = $"seed {seed} {Name(f)}";
                 float rin = f.Crater + VolcanoShapes.Band, lake = VolcanoShapes.LakeRadius(f);
                 using Block block = new(_graph, cfg, Along(f.Centre, f.Dir, (int)rin - 8, (int)(rin + VolcanoShapes.ChannelLength(f)) + 8));
@@ -700,7 +714,7 @@ namespace Engine.Tests.EditMode{
                         while (top - depth >= 0 && p.Voxels[c * H + top - depth] == lava) depth++;
                         Assert.That(depth, Is.InRange(1, 2), $"{at}: lava {depth} deep at {column}");
                         int under = c * H + top - depth;
-                        Assert.IsTrue(p.Voxels[under] == basalt || p.Solid[under] == 2, $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
+                        Assert.IsTrue(p.Voxels[under] == basalt || p.Solid[under] == 2 || outcrops.Contains(p.Voxels[under]), $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
                         for (int k = 0; k < depth; k++){
                             int y = top - k;
                             foreach (int3 side in Sides){
@@ -708,9 +722,17 @@ namespace Engine.Tests.EditMode{
                                 int2 q = column + side.xz;
                                 DensityProbeResult n = block.At(q, out int qc);
                                 if (n == null) continue;
+                                // Above the neighbour's ground: air; in its top 4 voxels: the bank; deeper: the wall of higher ground.
+                                int nt = n.Heightmap[qc];
+                                if (nt - y > 3) continue;
                                 ushort w = n.Voxels[qc * H + y];
-                                if (w != lava && w != basalt && w != 0)
-                                    Assert.Fail($"{at}: beside the lava at ({column.x}, {y}, {column.y}): {_ids.Name(w)} at {q}");
+                                if (w != lava && w != basalt && w != 0 && !outcrops.Contains(w))
+                                    Assert.Fail($"{at}: beside the lava at ({column.x}, {y}, {column.y}): {_ids.Name(w)} at {q}, its top {nt}: "
+                                                + string.Join(", ", Enumerable.Range(0, 14).Select(k2 => nt + 2 - k2).Where(yy => yy >= 0 && yy < H)
+                                                    .Select(yy => $"{yy} {_ids.Name(n.Voxels[qc * H + yy])} s{n.Solid[qc * H + yy]}"))
+                                                + $" | lava column top {top}: "
+                                                + string.Join(", ", Enumerable.Range(0, 10).Select(k2 => top + 2 - k2).Where(yy => yy >= 0 && yy < H)
+                                                    .Select(yy => $"{yy} {_ids.Name(p.Voxels[c * H + yy])} s{p.Solid[c * H + yy]}")));
                             }
 
                             voxels++;
@@ -720,7 +742,7 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                TestContext.WriteLine($"{at}: channel {VolcanoShapes.ChannelLength(f):0} long, {columns} lava columns, {voxels} lava voxels");
+                TestContext.WriteLine($"{at}: dir ({f.Dir.x:0.000}, {f.Dir.y:0.000}), crater {f.Crater:0}, R {f.ShapeRadius:0}, channel {VolcanoShapes.ChannelLength(f):0} long, {columns} lava columns, {voxels} lava voxels");
                 Assert.Greater(columns, 10, $"{at}: the channel holds lava");
             }
         }

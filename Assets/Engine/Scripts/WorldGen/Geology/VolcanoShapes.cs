@@ -418,16 +418,17 @@ namespace Engine.Scripts.WorldGen.Geology{
         public static void Ribbons(in Feature f, float dx, float dz, float r, out float ribbon, out float lava){
             ribbon = GraphInputs.NoRibbon;
             lava = GraphInputs.NoRibbon;
-            float rin = f.Crater + Band, start = -Band / 2f;
-            if (r >= f.ShapeRadius || r < rin + start) return;
+            // The channel starts round, so its banks close round its start as round its end.
+            float rin = f.Crater + Band, start = -Band / 2f, channelStart = start - ChannelHalfWidth;
+            if (r >= f.ShapeRadius || r < rin + channelStart) return;
             bool active = f.Activity == Active;
             int n = RibbonCount(f);
             for (int k = 0; k < n; k++){
                 float2 u = RibbonDirection(f, k, n);
                 float t = u.x * dx + u.y * dz - rin;
-                if (t < start) continue;
-                float length = RibbonLength(f, k);
                 bool channel = active && k == 0;
+                if (t < (channel ? channelStart : start)) continue;
+                float length = RibbonLength(f, k);
                 float channelLength = channel ? ChannelLength(f) : 0f;
                 if (t > length && t > channelLength) continue;
                 float along = math.max(t, 0f);
@@ -442,7 +443,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 if (channel && t <= channelLength){
-                    float end = math.max(0f, t - (channelLength - ChannelHalfWidth));
+                    float end = math.max(0f, t - (channelLength - ChannelHalfWidth)) + math.max(0f, start + ChannelHalfWidth - t);
                     lava = math.min(lava, math.sqrt(s * s + end * end) / ChannelHalfWidth);
                 }
             }
