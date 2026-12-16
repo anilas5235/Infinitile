@@ -339,6 +339,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int top = b.Heightmap[c];
                 grid.Top[g] = (short)top;
                 int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, RollLevel(cfg, b, x, z), cfg);
+                if (r >= 0 && b.FeatureNodes != 0 && !VolcanoKeeps(ctx.Origin, cfg, ref b, x, z)) r = -1;
                 if (r >= 0 && (cfg.FloraRules[r].MultiBlock | cfg.FloraRules[r].PositionChecks) != 0){
                     SurfacePass.ColumnInputs at = new(){
                         X = x, Z = z, Biome = b.Surface[c], Heights = SurfacePass.HeightView.Chunk(b.Heightmap), Values = b.ColumnValues,
@@ -435,6 +436,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 grid.Top[g] = (short)top;
                 int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids[i], weights[i], top, RollLevel(cfg, b, x, z), cfg);
                 if (r < 0 || cfg.FloraRules[r].MultiBlock == 0) continue;
+                if (b.FeatureNodes != 0 && !VolcanoKeeps(ctx.Origin, cfg, ref b, x, z)) continue;
 
                 SurfacePass.HeightView view = ring.View(x, z);
                 ring.Ensure(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, math.max(view.X0, x - RuleReach), math.max(view.Z0, z - RuleReach),
@@ -446,6 +448,19 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             UnsafeUtility.Free(values, Allocator.Persistent);
+        }
+
+        /// <summary>
+        ///     Whether the volcanoes keep the plant column (x, z) rolled (DEC-534): a column hash under the share
+        ///     <see cref="FeatureField.FloraKeep" /> gives there. It reads only the position and the chunk's feature list,
+        ///     which lists every volcano whose shape reaches the ring, so the ring decides a column as its own chunk does. Only
+        ///     where the chunk lists a shape, and not inlined, so the roll stays as small as before.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool VolcanoKeeps(int2 origin, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z){
+            int wx = origin.x + x, wz = origin.y + z;
+            float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz);
+            return keep >= 1f || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraVolcano) < keep;
         }
 
         /// <summary>

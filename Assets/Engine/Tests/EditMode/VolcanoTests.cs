@@ -525,6 +525,393 @@ namespace Engine.Tests.EditMode{
             return b;
         }
 
+        // ---------------------------------------------------------------------------------------------------------------
+        // The dress: surface rules, flows, the lava channel and the flora thinning.
+        // ---------------------------------------------------------------------------------------------------------------
+
+        /// <summary>Single chunks along lines from the volcano's centre out to <paramref name="to" /> blocks, one line per direction.</summary>
+        private static IEnumerable<int2> Lines(int2 centre, IEnumerable<float2> dirs, int to){
+            foreach (float2 d in dirs)
+                for (int s = 0; s <= to; s += N / 2)
+                    yield return Origin(centre + (int2)math.round(d * s));
+        }
+
+        private static float2 Perp(float2 d){
+            return new float2(-d.y, d.x);
+        }
+
+        /// <summary>The voxel ids the dress tests read.</summary>
+        private (ushort ash, ushort basalt, ushort tuff, ushort lava) DressIds(in WorldGenConfig cfg){
+            return ((ushort)_ids.ByName("std:Ash"), (ushort)_ids.ByName("std:Basalt"), (ushort)_ids.ByName("std:Tuff"), cfg.Caves.LavaVoxel);
+        }
+
+        /// <summary>
+        ///     The flows (§10.18): ribbon 0 leaves the notch straight down the volcano's direction, every ribbon runs inside
+        ///     its fan and length, no flow reaches the far side, and the lava channel lies on ribbon 0 of active volcanoes only,
+        ///     ending within its 30…80 blocks.
+        /// </summary>
+        [Test]
+        public void Ribbons_LeaveTheNotch_AndTheChannelIsShort(){
+            int checkedVolcanoes = 0, channels = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds)
+            foreach ((Feature f, int _) in Volcanoes(seed)){
+                string at = $"seed {seed} {Name(f)}";
+                float rin = f.Crater + VolcanoShapes.Band;
+                int n = VolcanoShapes.RibbonCount(f);
+                Assert.That(n, Is.InRange(VolcanoShapes.RibbonMin, VolcanoShapes.RibbonMax), at);
+                for (int k = 0; k < n; k++){
+                    float2 u = VolcanoShapes.RibbonDirection(f, k, n);
+                    Assert.AreEqual(1f, math.length(u), 1e-4f, at);
+                    // Inside the fan: the tangent of the turn from the notch's direction.
+                    float tan = math.abs(u.x * f.Dir.y - u.y * f.Dir.x) / math.dot(u, f.Dir);
+                    Assert.LessOrEqual(tan, VolcanoShapes.RibbonFan + 1e-4f, $"{at}: ribbon {k}");
+                    Assert.LessOrEqual(VolcanoShapes.RibbonLength(f, k), VolcanoShapes.RibbonLengthMax * (f.ShapeRadius - rin) + 1e-3f, at);
+                }
+
+                // Across ribbon 0, 10 blocks past the crest band's start (the wiggle moves it sideways): inside the flow;
+                // on the far side: no flow.
+                float ribbon = GraphInputs.NoRibbon, lava = GraphInputs.NoRibbon;
+                for (float side = -30f; side <= 30f; side += .5f){
+                    float2 q = f.Dir * (rin + 10f) + Perp(f.Dir) * side;
+                    VolcanoShapes.Ribbons(f, q.x, q.y, math.length(q), out float rb, out float lv);
+                    ribbon = math.min(ribbon, rb);
+                    lava = math.min(lava, lv);
+                }
+
+                Assert.Less(ribbon, .5f, $"{at}: on ribbon 0");
+                float2 p = -f.Dir * (rin + 60f);
+                VolcanoShapes.Ribbons(f, p.x, p.y, math.length(p), out float far, out float farLava);
+                Assert.AreEqual(GraphInputs.NoRibbon, far, $"{at}: no flow on the far side");
+                Assert.AreEqual(GraphInputs.NoRibbon, farLava, at);
+                if (f.Activity != VolcanoShapes.Active){
+                    Assert.AreEqual(GraphInputs.NoRibbon, lava, $"{at}: a channel off an active volcano");
+                }
+                else{
+                    Assert.Less(lava, .5f, $"{at}: the channel down the notch");
+                    float length = VolcanoShapes.ChannelLength(f);
+                    Assert.That(length, Is.InRange(VolcanoShapes.ChannelLengthMin, VolcanoShapes.ChannelLengthMax), at);
+                    // Past its end the channel is gone, wherever the wiggle puts it.
+                    for (float side = -20f; side <= 20f; side += .5f){
+                        float2 q = f.Dir * (rin + length + .5f) + Perp(f.Dir) * side;
+                        VolcanoShapes.Ribbons(f, q.x, q.y, math.length(q), out _, out float past);
+                        Assert.GreaterOrEqual(past, 1f, $"{at}: lava past the channel's end");
+                    }
+
+                    channels++;
+                }
+
+                checkedVolcanoes++;
+            }
+
+            TestContext.WriteLine($"{checkedVolcanoes} volcanoes, {channels} lava channels");
+            Assert.Greater(channels, 0, "an active volcano on the five seeds");
+        }
+
+        /// <summary>
+        ///     The dress by activity (AD-143) on one volcano of each kind, along four lines from the centre to R: ash only out
+        ///     to about 0.6 R on active volcanoes and inside the crater and rim on dormant ones, none on extinct ones; lava on top
+        ///     of the ground outside the lake only on active volcanoes, inside the channel's reach down the notch; every kind
+        ///     shows basalt or tuff.
+        /// </summary>
+        [Test]
+        public unsafe void Dress_FollowsTheActivity(){
+            List<(uint seed, Feature f)> kinds = OnePerKind();
+            Assert.GreaterOrEqual(kinds.Count, 3, "at least three kinds of volcano on the five seeds");
+            StringBuilder s = new();
+            foreach ((uint seed, Feature f) in kinds){
+                WorldGenConfig cfg = _configs[seed];
+                (ushort ash, ushort basalt, ushort tuff, ushort lava) = DressIds(cfg);
+                FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
+                float* channels = stackalloc float[GraphInputs.Count];
+                string at = $"seed {seed} {Name(f)}";
+                float rin = f.Crater + VolcanoShapes.Band, lake = VolcanoShapes.LakeRadius(f);
+                // The lattice blurs the rules' distance and crater by up to a cell.
+                float ashActive = .68f * f.ShapeRadius + 6f, ashDormant = rin + VolcanoShapes.Band / 2f + 6f;
+                float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
+                using Block block = new(_graph, cfg, Lines(f.Centre, dirs, f.ShapeRadius));
+                int columns = 0, ashTops = 0, rockTops = 0, lavaTops = 0;
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
+                    DensityProbeResult p = chunk.Value;
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int2 column = chunk.Key + new int2(x, z);
+                        float2 d = column - f.Centre;
+                        float r = math.length(d);
+                        if (r >= f.ShapeRadius) continue;
+                        int c = x * N + z, top = p.Heightmap[c];
+                        if (top < 0) continue;
+                        ushort v = p.Voxels[c * H + top];
+                        columns++;
+                        if (v == ash){
+                            ashTops++;
+                            // Cinder cones wear their own ash (distance 0.95 and over).
+                            FeatureField.Fill((Feature*)p.Features.GetUnsafeReadOnlyPtr(), p.FeatureCount, types, column.x, column.y, channels);
+                            if (channels[GraphInputs.Distance] >= .9f) continue;
+                            string where = $"{at}: ash at {column}, r {r:0}";
+                            if (f.Activity == VolcanoShapes.Extinct) Assert.Fail($"{where} on an extinct volcano");
+                            if (f.Activity == VolcanoShapes.Dormant) Assert.LessOrEqual(r, ashDormant, $"{where}, outside the dormant crater and rim");
+                            if (f.Activity == VolcanoShapes.Active) Assert.LessOrEqual(r, ashActive, $"{where}, past 0.68 R");
+                        }
+                        else if (v == basalt || v == tuff) rockTops++;
+                        else if (v == lava && r > lake){
+                            lavaTops++;
+                            string where = $"{at}: lava on the ground at {column}, r {r:0}";
+                            Assert.AreEqual(VolcanoShapes.Active, f.Activity, $"{where} off an active volcano");
+                            Assert.LessOrEqual(r, rin + VolcanoShapes.ChannelLength(f) + VolcanoShapes.RibbonWiggle + 2f, $"{where}, past the channel");
+                            Assert.Greater(math.dot(d, f.Dir), 0f, $"{where}, on the far side");
+                        }
+                    }
+                }
+
+                s.AppendLine($"{at}: {columns} columns, ash {ashTops}, basalt/tuff {rockTops}, channel lava {lavaTops}");
+                Assert.Greater(rockTops, 0, $"{at}: basalt or tuff");
+                if (f.Activity == VolcanoShapes.Active) Assert.Greater(ashTops, 0, $"{at}: ash on an active volcano");
+            }
+
+            TestContext.WriteLine(s.ToString());
+        }
+
+        /// <summary>
+        ///     The lava channel (AD-144, AD-147) on two active volcanoes: every column with lava on its ground outside the lake
+        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt or air,
+        ///     and the channel holds lava.
+        /// </summary>
+        [Test]
+        public void LavaChannel_IsShallow_BetweenBasaltBanks(){
+            List<(uint seed, Feature f)> active = BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f)))
+                .Where(p => p.f.Activity == VolcanoShapes.Active).Take(2).ToList();
+            Assert.Greater(active.Count, 0, "an active volcano on the five seeds");
+            foreach ((uint seed, Feature f) in active){
+                WorldGenConfig cfg = _configs[seed];
+                (ushort _, ushort basalt, ushort _, ushort lava) = DressIds(cfg);
+                string at = $"seed {seed} {Name(f)}";
+                float rin = f.Crater + VolcanoShapes.Band, lake = VolcanoShapes.LakeRadius(f);
+                using Block block = new(_graph, cfg, Along(f.Centre, f.Dir, (int)rin - 8, (int)(rin + VolcanoShapes.ChannelLength(f)) + 8));
+                int columns = 0, voxels = 0;
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
+                    DensityProbeResult p = chunk.Value;
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int2 column = chunk.Key + new int2(x, z);
+                        if (math.length((float2)(column - f.Centre)) <= lake) continue;
+                        int c = x * N + z, top = p.Heightmap[c];
+                        if (top < 0 || p.Voxels[c * H + top] != lava) continue;
+                        int depth = 0;
+                        while (top - depth >= 0 && p.Voxels[c * H + top - depth] == lava) depth++;
+                        Assert.That(depth, Is.InRange(1, 2), $"{at}: lava {depth} deep at {column}");
+                        int under = c * H + top - depth;
+                        Assert.IsTrue(p.Voxels[under] == basalt || p.Solid[under] == 2, $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
+                        for (int k = 0; k < depth; k++){
+                            int y = top - k;
+                            foreach (int3 side in Sides){
+                                if (side.y != 0) continue;
+                                int2 q = column + side.xz;
+                                DensityProbeResult n = block.At(q, out int qc);
+                                if (n == null) continue;
+                                ushort w = n.Voxels[qc * H + y];
+                                if (w != lava && w != basalt && w != 0)
+                                    Assert.Fail($"{at}: beside the lava at ({column.x}, {y}, {column.y}): {_ids.Name(w)} at {q}");
+                            }
+
+                            voxels++;
+                        }
+
+                        columns++;
+                    }
+                }
+
+                TestContext.WriteLine($"{at}: channel {VolcanoShapes.ChannelLength(f):0} long, {columns} lava columns, {voxels} lava voxels");
+                Assert.Greater(columns, 10, $"{at}: the channel holds lava");
+            }
+        }
+
+        /// <summary>
+        ///     The flora thinning (DEC-534): on an active volcano's upper flank no column whose share is 0 keeps a plant, while
+        ///     the columns the volcano does not thin keep their rolls.
+        /// </summary>
+        [Test]
+        public unsafe void Flora_NoPlantWhereTheActiveVolcanoIsBare(){
+            (uint seed, Feature f) = BiomeWorldReport.Seeds.SelectMany(s => Volcanoes(s).Select(p => (s, p.f))).First(p => p.f.Activity == VolcanoShapes.Active);
+            WorldGenConfig cfg = _configs[seed];
+            FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
+            float rin = f.Crater + VolcanoShapes.Band;
+            int bare = 0, thinned = 0, rolled = 0;
+            const int off = DensityLayout.FloraRing, side = FloraPass.ProbeGridSide;
+            foreach (float2 d in new[]{ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) })
+            foreach (int2 origin in new[]{ .2f, .45f, .7f }.Select(u => Origin(f.Centre + (int2)math.round(d * (rin + u * (f.ShapeRadius - rin))))).Distinct()){
+                using DensityProbeResult p = DensityProbe.RunFlora(_graph, cfg, origin);
+                Feature* list = (Feature*)p.Features.GetUnsafeReadOnlyPtr();
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
+                    int2 column = origin + new int2(x, z);
+                    float keep = FeatureField.FloraKeep(list, p.FeatureCount, types, column.x, column.y);
+                    int rule = p.FloraRule[(x + off) * side + z + off];
+                    if (rule >= 0) rolled++;
+                    if (keep > 0f && keep < 1f) thinned++;
+                    if (keep > 0f) continue;
+                    bare++;
+                    Assert.Less(rule, 0, $"seed {seed} {Name(f)}: a plant at {column}, where the volcano keeps none");
+                }
+            }
+
+            TestContext.WriteLine($"seed {seed} {Name(f)}: {bare} bare columns, {thinned} thinned, {rolled} with a plant");
+            Assert.Greater(bare, 0, "the probe reaches the bare upper flank");
+            Assert.Greater(rolled, 0, "plants grow where the volcano keeps them");
+        }
+
+        /// <summary>
+        ///     The thinning curve (DEC-534, AD-215): 1 off a volcano and on extinct ones; on an active one 1 under weight 0.25
+        ///     and 0 over 0.6; on a dormant one 1 under 0.45, 0.3 over 0.75, never rising up the cone.
+        /// </summary>
+        [Test]
+        public void FloraKeep_FollowsTheActivity(){
+            foreach ((uint _, Feature f) in OnePerKind()){
+                float last = 2f;
+                for (float r = 0; r < f.ShapeRadius; r += 2f){
+                    float w = VolcanoShapes.Weight(f, r), keep = VolcanoShapes.FloraKeep(f, r);
+                    string at = $"{Name(f)} r {r} weight {w:0.000}";
+                    switch (f.Activity){
+                        case VolcanoShapes.Active:
+                            if (w <= VolcanoShapes.ActiveFull) Assert.AreEqual(1f, keep, at);
+                            if (w >= VolcanoShapes.ActiveBare) Assert.AreEqual(0f, keep, at);
+                            break;
+                        case VolcanoShapes.Dormant:
+                            if (w <= VolcanoShapes.DormantThinFrom) Assert.AreEqual(1f, keep, at);
+                            if (w >= VolcanoShapes.DormantThinTo) Assert.AreEqual(VolcanoShapes.DormantKeep, keep, 1e-6f, at);
+                            break;
+                        default:
+                            Assert.AreEqual(1f, keep, at);
+                            break;
+                    }
+
+                    // Outward the share never falls.
+                    Assert.LessOrEqual(last == 2f ? keep : last, keep + 1e-6f, at);
+                    last = keep;
+                }
+            }
+        }
+
+        /// <summary>
+        ///     The flow channels of a chunk's list are the same in its neighbours on all four sides and the diagonal: a band of
+        ///     columns across each border near an active volcano's channel gets the same ribbon and lava values, bit for bit,
+        ///     from either chunk's list.
+        /// </summary>
+        [Test]
+        public unsafe void Borders_AgreeOnTheFlows(){
+            (uint seed, Feature f) = BiomeWorldReport.Seeds.SelectMany(s => Volcanoes(s).Select(p => (s, p.f))).First(p => p.f.Activity == VolcanoShapes.Active);
+            WorldGenConfig cfg = _configs[seed];
+            FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
+            int2 oa = Origin(f.Centre + (int2)math.round(f.Dir * (f.Crater + VolcanoShapes.Band + 20f)));
+            float* ca = stackalloc float[GraphInputs.Count], cb = stackalloc float[GraphInputs.Count];
+            int compared = 0, inFlow = 0;
+            using DensityProbeResult pa = DensityProbe.Run(_graph, cfg, oa, DensityChunk.PassP1);
+            foreach (int2 n in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1), new int2(1, 1) }){
+                using DensityProbeResult pb = DensityProbe.Run(_graph, cfg, oa + n * N, DensityChunk.PassP1);
+                for (int x = -LocalFluid.Ring; x < N + LocalFluid.Ring; x++)
+                for (int z = -LocalFluid.Ring; z < N + LocalFluid.Ring; z++){
+                    float wx = oa.x + x, wz = oa.y + z;
+                    FeatureField.Fill((Feature*)pa.Features.GetUnsafeReadOnlyPtr(), pa.FeatureCount, types, wx, wz, ca);
+                    FeatureField.Fill((Feature*)pb.Features.GetUnsafeReadOnlyPtr(), pb.FeatureCount, types, wx, wz, cb);
+                    for (int k = 0; k < GraphInputs.Count; k++)
+                        if (BitConverter.SingleToInt32Bits(ca[k]) != BitConverter.SingleToInt32Bits(cb[k]))
+                            Assert.Fail($"seed {seed}: channel {GraphInputs.Names[k]} at ({wx}, {wz}): {ca[k]} from {oa}, {cb[k]} from {oa + n * N}");
+                    compared++;
+                    if (ca[GraphInputs.Ribbon] < 1f) inFlow++;
+                }
+            }
+
+            TestContext.WriteLine($"{compared} columns compared, {inFlow} in a flow");
+            Assert.Greater(inFlow, 0, "the band crosses a flow");
+        }
+
+        /// <summary>The volcanic grounds carry no soil plants (AD-141): Ash, Sulfur, Sulfide, Black sand, Basalt, Tuff and Obsidian are rock.</summary>
+        [Test]
+        public void VolcanicGrounds_AreRock(){
+            WorldGenConfig cfg = _configs[BiomeWorldReport.Seeds[0]];
+            foreach (string name in new[]{ "std:Ash", "std:Sulfur", "std:Sulfide", "std:BlackSand", "std:Basalt", "std:Tuff", "std:Obsidian" }){
+                int id = _ids.ByName(name);
+                Assert.Greater(id, 0, name);
+                Assert.AreEqual((byte)Engine.Scripts.VoxelConfig.Data.Voxel.VoxelPlantGround.Rock, cfg.PlantGroundOf((ushort)id), name);
+            }
+        }
+
+        /// <summary>`locate active_volcano` and its kin find a volcano of that activity (§10.18) on the five seeds.</summary>
+        [Test]
+        public void Locate_FindsEachActivity(){
+            for (int activity = 0; activity < 3; activity++){
+                int found = 0;
+                foreach (uint seed in BiomeWorldReport.Seeds){
+                    if (!FeatureList.FindNearest(_graph, _configs[seed], _type, int2.zero, 20000, out Feature f, -1, false, activity)) continue;
+                    Assert.AreEqual(activity, f.Activity, $"seed {seed}");
+                    Assert.IsFalse(f.IsMember, $"seed {seed}");
+                    found++;
+                }
+
+                Assert.Greater(found, 0, $"{Engine.Scripts.World.VoxelWorld.VolcanoActivityTargets[activity]} on the five seeds");
+            }
+        }
+
+        /// <summary>
+        ///     The dress report (§10.18 report rows): per activity, on up to two volcanoes of the five seeds along four lines from
+        ///     the centre to R, the top blocks and the plant columns per weight band with the mean share the thinning keeps;
+        ///     the ground lava of each active volcano's channel. Writes Temp/volcano-dress.txt.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(3600000)]
+        public unsafe void VolcanoDressReport_FiveSeeds(){
+            float[] bands ={ 0f, .25f, .45f, .6f, .75f, 1.01f };
+            StringBuilder s = new();
+            s.AppendLine("Volcano dress report (four lines from the centre to R per volcano; top block shares and plant columns per weight band)");
+            foreach (byte activity in new[]{ VolcanoShapes.Active, VolcanoShapes.Dormant, VolcanoShapes.Extinct }){
+                foreach ((uint seed, Feature f) in BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f))).Where(p => p.f.Activity == activity).Take(2)){
+                    WorldGenConfig cfg = _configs[seed];
+                    (ushort ash, ushort basalt, ushort tuff, ushort lava) = DressIds(cfg);
+                    float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
+                    int bandCount = bands.Length - 1;
+                    int[] cols = new int[bandCount], ashN = new int[bandCount], rockN = new int[bandCount], plants = new int[bandCount];
+                    double[] keepSum = new double[bandCount];
+                    int groundLava = 0;
+                    float lake = VolcanoShapes.LakeRadius(f);
+                    using (Block block = new(_graph, cfg, Lines(f.Centre, dirs, f.ShapeRadius)))
+                        foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
+                            DensityProbeResult p = chunk.Value;
+                            for (int x = 0; x < N; x++)
+                            for (int z = 0; z < N; z++){
+                                int2 column = chunk.Key + new int2(x, z);
+                                float r = math.length((float2)(column - f.Centre));
+                                if (r >= f.ShapeRadius) continue;
+                                int c = x * N + z, top = p.Heightmap[c];
+                                if (top < 0 || top + 1 >= H) continue;
+                                float w = VolcanoShapes.Weight(f, r);
+                                int band = 0;
+                                while (band < bandCount - 1 && w >= bands[band + 1]) band++;
+                                ushort v = p.Voxels[c * H + top], above = p.Voxels[c * H + top + 1];
+                                cols[band]++;
+                                keepSum[band] += VolcanoShapes.FloraKeep(f, r);
+                                if (v == ash) ashN[band]++;
+                                if (v == basalt || v == tuff) rockN[band]++;
+                                if (v == lava && r > lake) groundLava++;
+                                string a = _ids.Name(above);
+                                if (above != 0 && above != lava && above != cfg.WaterVoxel && above != cfg.IceVoxel && !a.StartsWith("std:SnowLayer")) plants[band]++;
+                            }
+                        }
+
+                    s.AppendLine($"seed {seed} {Name(f)} R {f.ShapeRadius}: ground lava {groundLava} columns (channel {VolcanoShapes.ChannelLength(f):0})");
+                    for (int b = 0; b < bandCount; b++){
+                        if (cols[b] == 0) continue;
+                        s.AppendLine(FormattableString.Invariant(
+                            $"  weight {bands[b]:0.00}-{math.min(1f, bands[b + 1]):0.00}: {cols[b],6} columns, ash {100.0 * ashN[b] / cols[b],5:0.0} %, basalt/tuff {100.0 * rockN[b] / cols[b],5:0.0} %, plants {100.0 * plants[b] / cols[b],5:0.0} %, mean keep {keepSum[b] / cols[b]:0.00}"));
+                    }
+                }
+            }
+
+            TestContext.WriteLine(s.ToString());
+            Directory.CreateDirectory("Temp");
+            File.WriteAllText("Temp/volcano-dress.txt", s.ToString());
+        }
+
         /// <summary>
         ///     The volcano report (§10.18, the tuning tool): per seed in the 32 km square the rate per 100 km², the nearest
         ///     volcano from the origin, BaseY, rise and top, variants and activities, lakes and lava lakes (count, area),

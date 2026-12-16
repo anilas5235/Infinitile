@@ -87,9 +87,35 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public const float GullyDepthMin = 3f, GullyDepthMax = 8f, GullyStart = 8f, GullyFull = 40f, GullyWidth = 3f, GullyWidthGrowth = .04f;
 
+        /// <summary>
+        ///     The flows (§10.18, AD-213): 3…6 ribbons leave the notch. Ribbon 0 runs straight down the notch's direction, the
+        ///     others half on each side of it, spread over a fan of ±<see cref="RibbonFan" /> (a tangent, about 31°); each runs
+        ///     45…95 % of the flank (ribbon 0 at least 60 %), wiggles sideways by a 1D gradient noise of wavelength 80 whose
+        ///     reach grows from 0 at the notch to 12, widens from a half width of 3 by 0.02 per block and ends in a round tongue.
+        /// </summary>
+        public const int RibbonMin = 3, RibbonMax = 6;
+
+        public const float RibbonFan = .6f, RibbonLengthMin = .45f, RibbonLengthMax = .95f, RibbonZeroLengthMin = .6f, RibbonWidth = 3f,
+            RibbonWidthGrowth = .02f, RibbonWiggle = 12f, RibbonWiggleGrowth = .1f, RibbonWavelength = 80f;
+
+        /// <summary>
+        ///     The lava channel (AD-144, AD-214) on ribbon 0 of an active volcano: from the lake's edge (half the crest band before
+        ///     the notch) 30…80 blocks down the flank, half width 2.5, a round end. The lava input channel holds the distance from
+        ///     its centre line in half widths, so the rules draw lava under 1 and its banks to 2.
+        /// </summary>
+        public const float ChannelLengthMin = 30f, ChannelLengthMax = 80f, ChannelHalfWidth = 2.5f;
+
+        /// <summary>
+        ///     The flora thinning (DEC-534, AD-215): an active volcano keeps every plant under weight 0.25 and none over 0.6;
+        ///     a dormant one every plant under 0.45 and a share fading to 30 % at 0.75; an extinct one every plant (its tree
+        ///     line and soil decide).
+        /// </summary>
+        public const float ActiveBare = .6f, ActiveFull = .25f, DormantThinFrom = .45f, DormantThinTo = .75f, DormantKeep = .3f;
+
         /// <summary>The roll indices of the volcano's own fields (the list's rolls end at 39).</summary>
         private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollDepth = 51, RollYoung = 52, RollYoungHeight = 53, RollCinders = 54,
-            RollGullies = 55, RollGullyPhase = 47, RollGullyWobble = 46, RollCinder0 = 56;
+            RollGullies = 55, RollGullyPhase = 47, RollGullyWobble = 46, RollCinder0 = 56, RollRibbons = 64, RollRibbon0 = 65, RollRibbonLength0 = 72,
+            RollChannel = 79, RollWiggle0 = 128;
 
         /// <summary>cos and sin of 2π / n for n = 3…8: constants, no trigonometry at run time.</summary>
         private static float2 Step(int n){
@@ -338,6 +364,101 @@ namespace Engine.Scripts.WorldGen.Geology{
             channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], w);
             channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], math.min(1f, r / radius));
             return w;
+        }
+
+        /// <summary>The number of flow ribbons of volcano <paramref name="f" />.</summary>
+        public static int RibbonCount(in Feature f){
+            return RibbonMin + (int)(FeatureList.Roll(f.Hash, RollRibbons) % (uint)(RibbonMax - RibbonMin + 1));
+        }
+
+        /// <summary>
+        ///     The unit direction of ribbon <paramref name="k" /> of <paramref name="n" />: the volcano's own for ribbon 0; the
+        ///     odd ones on one side of it and the even ones on the other, each side's spread evenly over the fan and nudged by
+        ///     the hash (a tangent turn, no angle).
+        /// </summary>
+        public static float2 RibbonDirection(in Feature f, int k, int n){
+            if (k == 0) return f.Dir;
+            int perSide = n / 2, m = (k + 1) / 2;
+            float j = RibbonFan * (m - .35f + .3f * U(f.Hash, RollRibbon0 + k)) / perSide;
+            if ((k & 1) == 0) j = -j;
+            return new float2(f.Dir.x - f.Dir.y * j, f.Dir.y + f.Dir.x * j) / math.sqrt(1f + j * j);
+        }
+
+        /// <summary>The length of ribbon <paramref name="k" /> along its direction from the crest band's start, a share of the flank.</summary>
+        public static float RibbonLength(in Feature f, int k){
+            float span = f.ShapeRadius - (f.Crater + Band);
+            return span * math.lerp(k == 0 ? RibbonZeroLengthMin : RibbonLengthMin, RibbonLengthMax, U(f.Hash, RollRibbonLength0 + k));
+        }
+
+        /// <summary>The lava channel's length from the notch (an active volcano's ribbon 0).</summary>
+        public static float ChannelLength(in Feature f){
+            return math.lerp(ChannelLengthMin, ChannelLengthMax, U(f.Hash, RollChannel));
+        }
+
+        /// <summary>
+        ///     The sideways wiggle of ribbon <paramref name="k" /> at <paramref name="t" /> blocks along it, in −1…1: a 1D gradient
+        ///     noise (quintic fade) of wavelength <see cref="RibbonWavelength" />, its gradients from the hash.
+        /// </summary>
+        public static float Wiggle(in Feature f, int k, float t){
+            float x = t / RibbonWavelength;
+            float cell = math.floor(x), q = x - cell;
+            int i = (int)cell;
+            float g0 = 2f * U(f.Hash, RollWiggle0 + 32 * k + i) - 1f, g1 = 2f * U(f.Hash, RollWiggle0 + 32 * k + i + 1) - 1f;
+            float s = q * q * q * (q * (q * 6f - 15f) + 10f);
+            float a = g0 * q, b = g1 * (q - 1f);
+            return 2f * (a + (b - a) * s);
+        }
+
+        /// <summary>
+        ///     The flows at (<paramref name="dx" />, <paramref name="dz" />) from the volcano's centre, distance <paramref name="r" />
+        ///     inside its shape radius: the nearest ribbon's distance from its centre line in half widths (under 1 inside a flow,
+        ///     <see cref="GraphInputs.NoRibbon" /> far from every flow) and the lava channel's (its own half width; active volcanoes
+        ///     only). Dot and cross products along each ribbon's direction, no angle.
+        /// </summary>
+        public static void Ribbons(in Feature f, float dx, float dz, float r, out float ribbon, out float lava){
+            ribbon = GraphInputs.NoRibbon;
+            lava = GraphInputs.NoRibbon;
+            float rin = f.Crater + Band, start = -Band / 2f;
+            if (r >= f.ShapeRadius || r < rin + start) return;
+            bool active = f.Activity == Active;
+            int n = RibbonCount(f);
+            for (int k = 0; k < n; k++){
+                float2 u = RibbonDirection(f, k, n);
+                float t = u.x * dx + u.y * dz - rin;
+                if (t < start) continue;
+                float length = RibbonLength(f, k);
+                bool channel = active && k == 0;
+                float channelLength = channel ? ChannelLength(f) : 0f;
+                if (t > length && t > channelLength) continue;
+                float along = math.max(t, 0f);
+                float width = RibbonWidth + RibbonWidthGrowth * along, reach = math.min(RibbonWiggle, RibbonWiggleGrowth * along);
+                float side = u.x * dz - u.y * dx;
+                // Far to the side of this ribbon (and of its channel and banks): no noise needed.
+                if (math.abs(side) > reach + math.max(width, 2f * ChannelHalfWidth) + 1f) continue;
+                float s = side - reach * Wiggle(f, k, t);
+                if (t >= 0f && t <= length){
+                    float tongue = math.max(0f, t - (length - (RibbonWidth + RibbonWidthGrowth * length)));
+                    ribbon = math.min(ribbon, math.sqrt(s * s + tongue * tongue) / width);
+                }
+
+                if (channel && t <= channelLength){
+                    float end = math.max(0f, t - (channelLength - ChannelHalfWidth));
+                    lava = math.min(lava, math.sqrt(s * s + end * end) / ChannelHalfWidth);
+                }
+            }
+        }
+
+        /// <summary>
+        ///     The share of plants volcano <paramref name="f" /> keeps at distance <paramref name="r" /> from its centre (DEC-534),
+        ///     from its weight there and its activity.
+        /// </summary>
+        public static float FloraKeep(in Feature f, float r){
+            float w = Weight(f, r);
+            switch (f.Activity){
+                case Active: return 1f - Smooth(ActiveFull, ActiveBare, w);
+                case Dormant: return 1f - (1f - DormantKeep) * Smooth(DormantThinFrom, DormantThinTo, w);
+                default: return 1f;
+            }
         }
 
         /// <summary>

@@ -57,7 +57,9 @@ namespace Engine.Tests.EditMode{
         private static IEnumerable<int2> Centres(){
             return new[]{ DensityChunkClass.Coast, DensityChunkClass.Lowland, DensityChunkClass.Massif, DensityChunkClass.CoastalCliff }
                 .Select(c => DensityFixture.Chunks(c)[0])
-                .Concat(new[]{ new int2(-4, -4), new int2(-5, -2), new int2(47, -24) });
+                .Concat(new[]{ new int2(-4, -4), new int2(-5, -2), new int2(47, -24) })
+                // An active volcano's upper flank and a dormant one's mid flank, where the volcano thins the flora.
+                .Concat(new[]{ new int2(-363, 186), new int2(135, -59) });
         }
 
         private static readonly int2[] Neighbours ={

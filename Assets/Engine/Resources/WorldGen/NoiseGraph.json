@@ -654,6 +654,10 @@
       "channel": "land",
       "op": "feature"
     },
+    "feature_lava": {
+      "channel": "lava",
+      "op": "feature"
+    },
     "feature_ribbon": {
       "channel": "ribbon",
       "op": "feature"
@@ -5092,6 +5096,10 @@
     "feature_crater": "feature_crater",
     "feature_distance": "feature_distance",
     "feature_land": "feature_land",
+    "feature_lava": {
+      "node": "feature_lava",
+      "perColumn": true
+    },
     "feature_ribbon": {
       "node": "feature_ribbon",
       "perColumn": true

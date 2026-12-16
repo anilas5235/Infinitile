@@ -320,7 +320,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     registers[2 * Lanes + i] = chunk.y + c.y;
                 }
 
-                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, padded);
+                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, padded, true);
                 programs.Run(graph.ColumnProgram, code, registers, b.Scratch, n, seed, ref counters.Graph);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];

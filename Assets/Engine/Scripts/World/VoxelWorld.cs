@@ -542,6 +542,9 @@ namespace Engine.Scripts.World{
         /// <summary>The volcanoes' variant and member targets (§10.18): calderas and the cinder cones round a volcano.</summary>
         public const string CalderaTarget = "caldera", CinderConeTarget = "cinder_cone";
 
+        /// <summary>The volcanoes by activity (§10.18), in the order of <see cref="VolcanoShapes.Extinct" />, dormant and active.</summary>
+        public static readonly string[] VolcanoActivityTargets ={ "extinct_volcano", "dormant_volcano", "active_volcano" };
+
         /// <summary>The first feature row that draws volcanoes, −1 when none.</summary>
         private static int VolcanoType(in FeatureConfig features){
             for (int i = 0; i < features.Count; i++)
@@ -583,6 +586,7 @@ namespace Engine.Scripts.World{
                 if (VolcanoType(features) >= 0){
                     targets.Add(CalderaTarget);
                     targets.Add(CinderConeTarget);
+                    targets.AddRange(VolcanoActivityTargets);
                 }
 
                 targets.Add(PeakTarget);
@@ -621,7 +625,7 @@ namespace Engine.Scripts.World{
             int2 start = new(Mathf.FloorToInt(from.x), Mathf.FloorToInt(from.z));
             List<LocatedColumn> places = new(count);
             int feature = cfg.Features.TypeIndex(target);
-            int variant = -1;
+            int variant = -1, activity = -1;
             bool members = false;
             if (feature < 0 && string.Equals(target, CalderaTarget, StringComparison.OrdinalIgnoreCase)){
                 feature = VolcanoType(cfg.Features);
@@ -631,6 +635,8 @@ namespace Engine.Scripts.World{
                 feature = VolcanoType(cfg.Features);
                 members = true;
             }
+            else if (feature < 0 && (activity = Array.FindIndex(VolcanoActivityTargets, t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase))) >= 0)
+                feature = VolcanoType(cfg.Features);
 
             if (string.Equals(target, PeakTarget, StringComparison.OrdinalIgnoreCase)){
                 if (count == 1){
@@ -685,14 +691,14 @@ namespace Engine.Scripts.World{
             else if (feature >= 0){
                 List<Feature> found = new(count);
                 if (count == 1){
-                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest, variant, members)) found.Add(nearest);
+                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest, variant, members, activity)) found.Add(nearest);
                 }
                 else{
-                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found, variant, members);
+                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found, variant, members, activity);
                 }
 
                 if (found.Count == 0){
-                    string what = variant >= 0 || members ? target.ToLowerInvariant() : cfg.Features.Types[feature].Name.ToString();
+                    string what = variant >= 0 || members || activity >= 0 ? target.ToLowerInvariant().Replace('_', ' ') : cfg.Features.Types[feature].Name.ToString();
                     error = $"No {what} within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }

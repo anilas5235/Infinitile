@@ -277,5 +277,8 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>Whether a plant that thins out under the tree line still grows on its column (AD-180).</summary>
         public const uint FloraFade = 0x4B9E2D17u;
+
+        /// <summary>Whether a plant on a volcano's flank still grows where the volcano thins the flora (DEC-534).</summary>
+        public const uint FloraVolcano = 0x8E37C1A5u;
     }
 }

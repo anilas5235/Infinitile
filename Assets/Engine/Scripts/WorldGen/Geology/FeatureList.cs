@@ -837,11 +837,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     Whether <paramref name="f" /> is a feature of type <paramref name="type" /> that a search wants: its members
         ///     (cinder cones) when <paramref name="members" />, else the features themselves, of variant
-        ///     <paramref name="variant" /> when that is 0 or more.
+        ///     <paramref name="variant" /> and activity <paramref name="activity" /> where those are 0 or more.
         /// </summary>
-        public static bool Matches(in Feature f, int type, int variant, bool members){
+        public static bool Matches(in Feature f, int type, int variant, bool members, int activity = -1){
             if (f.Type != type || f.IsMember != members) return false;
-            return variant < 0 || f.Variant == variant;
+            return (variant < 0 || f.Variant == variant) && (activity < 0 || f.Activity == activity);
         }
 
         /// <summary>
@@ -850,14 +850,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     last of them is inside it. False when there is none.
         /// </summary>
         public static bool FindNearest(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int type, int2 from, int radius, int count,
-            List<Feature> into, int variant = -1, bool members = false){
+            List<Feature> into, int variant = -1, bool members = false, int activity = -1){
             if (type < 0 || type >= worldGen.Features.Count || count < 1) return false;
             int ownMargin = worldGen.Features.Types[type].ListMargin;
             List<(long d, Feature feature)> found = new();
             for (int r = math.min(2048, radius); ; r = math.min(r * 2, radius)){
                 found.Clear();
                 foreach (Feature x in Find(graph, worldGen, from - math.max(0, r - ownMargin), from + math.max(0, r - ownMargin))){
-                    if (!Matches(x, type, variant, members)) continue;
+                    if (!Matches(x, type, variant, members, activity)) continue;
                     long dx = x.Centre.x - from.x, dz = x.Centre.y - from.y;
                     found.Add((dx * dx + dz * dz, x));
                 }
@@ -878,7 +878,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     (Chebyshev rings that double from 2 km), for <c>locate</c>; false when none is found.
         /// </summary>
         public static bool FindNearest(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int type, int2 from, int radius, out Feature nearest,
-            int variant = -1, bool members = false){
+            int variant = -1, bool members = false, int activity = -1){
             nearest = default;
             if (type < 0 || type >= worldGen.Features.Count) return false;
             FeatureConfig f = worldGen.Features;
@@ -887,7 +887,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 long best = long.MaxValue;
                 // The list holds centres up to ListMargin outside the rectangle; shrink it so only centres within r count.
                 foreach (Feature x in Find(graph, worldGen, from - math.max(0, r - ownMargin), from + math.max(0, r - ownMargin))){
-                    if (!Matches(x, type, variant, members)) continue;
+                    if (!Matches(x, type, variant, members, activity)) continue;
                     long dx = x.Centre.x - from.x, dz = x.Centre.y - from.y, d = dx * dx + dz * dz;
                     if (d < best || (d == best && (x.Centre.y < nearest.Centre.y || (x.Centre.y == nearest.Centre.y && x.Centre.x < nearest.Centre.x)))){
                         best = d;
