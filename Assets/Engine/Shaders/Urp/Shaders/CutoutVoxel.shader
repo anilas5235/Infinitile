@@ -12,7 +12,7 @@
         [HideInInspector] _VoxelPass ("Pass filter (0 all, 3 cut-out points only)", Float) = 0
     }
 
-    // Blocks with a hard alpha edge: leaves (from the transparent layer, _VoxelPass 3) and the foliage layer
+    // Blocks with a hard alpha edge: leaves (the cut-out render layer, _VoxelPass 3) and the foliage layer
     // (_VoxelPass 0). Each pixel is either drawn or not, so nothing needs sorting; drawn with the opaque blocks
     // (queue AlphaTest), it is in the depth and colour copies the water surface reads.
     SubShader
@@ -67,8 +67,8 @@
 
             Varyings o = (Varyings)0;
 
-            // The transparent layer's buffer also holds glass and liquids, which TransparentVoxel draws; their quads
-            // collapse to a point here and are not rasterised.
+            // The cut-out layer's buffer holds only cut-out points, so this test only guards against a stray plain
+            // point (it collapses to a point and is not rasterised).
             if (_VoxelPass > 2.5f && !get_cutout(v.packed)) return o;
 
             o.positionCS = TransformObjectToHClip(v.positionOS);

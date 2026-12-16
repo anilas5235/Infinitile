@@ -10,7 +10,8 @@
         [NoScaleOffset] _Textures ("Textures", 2DArray) = "" {}
     }
 
-    // The blended blocks of the transparent layer, from its buffer (the cut-out leaves in it are CutoutVoxel's):
+    // The blended blocks of the transparent layer, from its buffer (the cut-out leaves have a render layer of their own,
+    // drawn by CutoutVoxel):
     // - VoxelGlass: glass and other plain see-through blocks, drawn by VoxelGlassFeature after the skybox, before
     //   the transparents, so a liquid surface in front blends over them. No depth write, so a liquid surface
     //   behind the glass is still drawn.
@@ -81,6 +82,7 @@
 
             Varyings o = (Varyings)0;
 
+            // The cut-out points are in a buffer of their own; the get_cutout test only guards against a stray one.
             if (get_cutout(v.packed) || (get_volume_fog(v.packed) != 0) != volume_pass) return o;
             o.positionWS = TransformObjectToWorld(v.positionOS);
             float3 drawn_ws = o.positionWS;

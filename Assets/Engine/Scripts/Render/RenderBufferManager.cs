@@ -78,6 +78,7 @@ namespace Engine.Scripts.Render{
         /// <param name="maxDistance">Pages farther from the camera are not drawn; 0 = no limit.</param>
         internal void Draw(Camera cam, GpuCuller culler, CameraCullState state, in CullingParameters parameters,
             int skipMaterials = 0, float maxDistance = 0f){
+            if (_material == null) return; // warned at start; an indirect draw without a material throws every frame
             foreach (RenderBuffer renderBuffer in _renderBuffers)
                 renderBuffer.Draw(_passes, cam, culler, state, parameters, skipMaterials, maxDistance);
         }

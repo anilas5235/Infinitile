@@ -159,10 +159,15 @@ RWStructuredBuffer<PointData> _TransparentPointsOut;
 RWStructuredBuffer<PointData> _FoliagePointsOut;
 RWStructuredBuffer<PointData> _CutoutPointsOut; // the transparent layer's cut-out points (leaves), drawn on their own
 uint _PointCapacity;
-uint _HideCutoutPairFaces; // diagnostics: 1 hides the face between two cut-out blocks (leaves) like between solids
-uint _DropDarkQuads; // diagnostics: 1 drops quads whose four corners have neither sky nor block light and do not glow
-uint _DropBackQuads; // diagnostics: 1 drops solid axis-aligned quads that face away from _BackQuadCamera
-float3 _BackQuadCamera; // diagnostics: the fixed camera position _DropBackQuads tests against, world space
+// Render probe only, 0 in the game: 1 hides the face between two cut-out blocks (leaves) like between solids. Not
+// taken for the game (DEC-808): the crowns keep their inner faces.
+uint _HideCutoutPairFaces;
+// Render probe only, 0 in the game: 1 drops quads whose four corners have neither sky nor block light and do not glow
+uint _DropDarkQuads;
+// Render probe only, 0 in the game: 1 drops solid axis-aligned quads that face away from _BackQuadCamera, the fixed
+// camera position (world space)
+uint _DropBackQuads;
+float3 _BackQuadCamera;
 
 // The prepared box holds id | light << 16; the lookups below return the whole cell, use
 // cell_id / cell_light to split it.
