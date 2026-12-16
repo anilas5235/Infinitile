@@ -13,6 +13,15 @@ namespace Engine.Scripts.Utils{
         public const int PagesPerBuffer = 1024;
 
         /// <summary>
+        ///     Corner vertices of a point's quad (VERTICES_PER_QUAD in VoxelGpuConstants.hlsl). The voxel layers draw
+        ///     indexed through one shared index buffer, so the vertex shader runs once per corner.
+        /// </summary>
+        public const int VerticesPerQuad = 4;
+
+        /// <summary>Indices of a point's quad, two triangles (INDICES_PER_QUAD in VoxelGpuConstants.hlsl).</summary>
+        public const int IndicesPerQuad = 6;
+
+        /// <summary>
         ///     How far the surface of a liquid sits below the top of its top block, in blocks (LIQUID_SURFACE_DROP in
         ///     VoxelShaderCommon.hlsl), so a full lake does not fill its top block.
         /// </summary>

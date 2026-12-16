@@ -149,8 +149,12 @@ namespace Engine.Tests.PlayMode{
             list.Args.GetData(_args);
             uint count = _args[CullList.VisibleCountIndex];
             Assert.LessOrEqual(count, (uint)PagesPerBuffer, "visible count exceeds the page count");
-            Assert.AreEqual(count * PointsPerPage * 6u, _args[0], "args[0] must be visible pages x points x 6");
+            Assert.AreEqual(count * PointsPerPage * IndicesPerQuad, _args[0],
+                "args[0] must be visible pages x points x indices per quad");
             Assert.AreEqual(1u, _args[1], "instance count");
+            Assert.AreEqual(0u, _args[2], "start index");
+            Assert.AreEqual(0u, _args[3], "base vertex");
+            Assert.AreEqual(0u, _args[4], "start instance");
 
             _gpuVisible.Clear();
             if (count > 0){
