@@ -49,7 +49,7 @@
 <p class="sub">Design spec for the rewrite of the world generator in <code>Assets/Engine</code>, written for a coding agent and for the owner's review. Minecraft Java 1.18 and later is the reference for the overall method; where v2 differs or adds something, the spec marks it as its own extension. Which phases are built and which are still design: <a href="#s0">§0</a> (Status) and <a href="plan.html#s16">§16</a>.</p>
 <div class="meta">
   <span class="chip">Unity · Burst · Jobs · C#</span>
-  <span class="chip">Built: V1–V5, H1, H2, V6a, V6a2, V6g, V6b; open: the V6b flora render follow-up (DEC-805/806, gate: the goal run at draw 12), V6v, V6c, V7, V8 (§16)</span>
+  <span class="chip">Built: V1–V5, H1, H2, V6a, V6a2, V6g, V6b; open: V6v, V6c, V7, V8 (§16)</span>
   <span class="chip">Owner decisions 2026-11-21…12-09: DEC-125…659 (rows in Docs/Decisions.html, intros in §18)</span>
   <span class="chip">Budget 10 ms per chunk on the benchmark fixture (DEC-147, DEC-235)</span>
   <span class="chip">Replaces Terrain-first biome selection, Biome-first and worm caves at the switch (V7)</span>
@@ -71,7 +71,7 @@
 <h2 id="versions">Version log</h2>
 <p>One line per merged PR that changed this spec, newest first. Up to v1.69 the spec was the single file <code>Docs/WorldGenV2Spec.html</code>; the version numbers come from its header, the dates and titles from the merge commits.</p>
 <ul class="tight">
-<li><b>v1.83</b> · 2026-12-16 · PR #192 — V6b render follow-up: the goal run green at draw 12 after the cut-out layer (&sect;11.4 &ldquo;Render follow-up&rdquo;, DEC-807, DEC-808 not taken); DEC-805 and DEC-806 stand</li>
+<li><b>v1.83</b> · 2026-12-16 · PR #192 — V6b render follow-up: the goal run green at draw 12 after the cut-out layer (&sect;11.4 &ldquo;Render follow-up&rdquo;, DEC-807, DEC-808 not taken); DEC-805 and DEC-806 stand; the follow-up leaves the open list; plan V6b result</li>
 <li><b>v1.82</b> · 2026-12-15 · PR #191 — V6b S5: the gate (fixture mean 8.2–8.5 ms p50 with the whole flora, DEC-804), downstream rows with the flora on and off, the Forest and CloudForest fixture classes (AD-207), world tour; the player goal run misses at draw 12 from the flora&rsquo;s render cost (follow-up, DEC-805/806 open); V6b closed (§11.4, §16)</li>
 <li><b>v1.81</b> · 2026-12-14 · PR #190 — V6v S2a: the land volcano's shape, crater, crater, lava and caldera lakes, cinder cones and gullies (§10.18 "S2a as built", DEC-552…554, AD-208…212)</li>
 <li><b>v1.80</b> · 2026-12-12 · PR #178 — V6v S1: plumbing, no look change: the feature input op, cut point programs, node rows, the lifted C, the local fluid map (§10.18, §16, AD-197…203)</li>
