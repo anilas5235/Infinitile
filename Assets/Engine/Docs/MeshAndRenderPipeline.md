@@ -20,8 +20,9 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    transparent, foliage, cut-out), each with a point count and a world-space box per page (`RenderBufferManager`,
    Versions 1.2, 1.3, 1.24).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
-   indirect arguments (1.3). Each layer is drawn with indirect draws, one per material, and the vertex shader pulls
-   each point and expands it into its quad (1.2). Materials and passes per layer: solid, liquids, glass (1.11,
+   indirect arguments (1.3). Each layer is drawn with indexed indirect draws, one per material, through one shared
+   quad index buffer, and the vertex shader pulls each point and expands it into its quad, once per corner (1.2,
+   1.25). Materials and passes per layer: solid, liquids, glass (1.11,
    1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
@@ -1877,3 +1878,37 @@ five times and was collapsed to nothing in four of them (the Version 1.11 scheme
 - **Tests.** `PointBuildTests` merge the transparent and cut-out outputs (`MeshLayerPoints`), so the recorded counts
   and hashes still hold for three mesh layers; `CopyPointsTests` copies four layers;
   `RenderDataTests.TransparentLayer_WithoutCutoutMaterial_Warns` calls `WarnIfNoCutoutMaterial`.
+
+# Version 1.25 (Indexed Quads)
+
+## Description
+
+After 1.24 the GPU was still the limit at draw 12, and the work was vertex-bound: half the render scale saved only
+0.16 ms. Each quad went through the vertex shader six times, once per vertex of its two triangles (`vertexID / 6`,
+the scheme of 1.3), so the two shared corners were computed and exported twice. Version 1.25 (DEC-809 in
+`Docs/Decisions.html`) draws every voxel layer indexed, so the GPU reuses the shared corners and the vertex shader
+runs four times per quad.
+
+- **Index buffer.** `GpuCuller.QuadIndices` is one static 32-bit `GraphicsBuffer` (`Target.Index`) made with the
+  culler: quad q is the triangles 4q, 4q+1, 4q+2 and 4q+2, 4q+1, 4q+3, for every point of a full render buffer
+  (`QuadIndexCount` = 1024 pages × 256 points × 6 = 1,572,864 indices, 6.3 MB). Every buffer, camera and layer
+  shares it; `GpuCuller.GpuBytes` counts it.
+- **Draw.** `RenderBuffer.Draw` calls the index-buffer overload of `Graphics.DrawProceduralIndirect` (main and
+  shadow pass).
+- **Args.** The indexed layout has five words: index count, instance count, start index, base vertex, start
+  instance. The visible page count moves from [4] to [5] (`CullList.ArgsCount` 6, `VisibleCountIndex` 5;
+  `GraphicsBuffer.CopyCount` writes there), and `WriteArgs` writes the index count, visible pages × 256 ×
+  `INDICES_PER_QUAD`.
+- **Vertex pulling.** `fetch_vertex_data` takes `slot = vertexID / VERTICES_PER_QUAD` and
+  `corner = vertexID % VERTICES_PER_QUAD`; corner c is the quad's `position0c` and `uv0c`, the same triangles
+  00-01-02 and 02-01-03 as before. Unused slots of a page still put all corners on one point.
+  `VERTICES_PER_QUAD` (4) and `INDICES_PER_QUAD` (6) are in `VoxelGpuConstants.hlsl`, mirrored by
+  `VoxelRenderConstants.VerticesPerQuad` and `IndicesPerQuad` (`GpuConstantsTests`).
+- **Look.** No change. A screenshot diff against the 1.24 build at eight poses (leaves, river, sea, glass in the sea,
+  underwater) differs on land only as much as two sessions of the same code do; the remaining differences are
+  the water, caustics and clouds, which move with time. The point hashes of `PointBuildTests` did not move.
+- **Measured** (goal run of the release Mono player, two focused runs, against the 1.24 gate): draw 12 stand p95
+  4.94 / 4.96 → 3.75 / 3.73 ms, flight 80 4.55 → 3.56 / 3.54, flight 40 3.13 / 3.19 → 2.71 / 2.70; draw 6 stand
+  1.44 / 1.45 → 1.24 / 1.23. No frame over 16.67 ms in a judged phase.
+- **Tests.** `GpuCullingTests` reads the index count at [0] (visible pages × points × `IndicesPerQuad`) and checks
+  that start index, base vertex and start instance are 0.
