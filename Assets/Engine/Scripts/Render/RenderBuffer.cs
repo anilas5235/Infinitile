@@ -114,8 +114,8 @@ namespace Engine.Scripts.Render{
 
         /// <summary>
         ///     Culls this buffer's pages for <paramref name="cam" /> and draws the visible ones with indexed indirect
-        ///     rendering through the culler's shared <see cref="GpuCuller.QuadIndices" />. With shadows on, a second list of pages whose extruded bounds reach the frustum is drawn as
-        ///     shadow casters only.
+        ///     rendering through the culler's shared <see cref="GpuCuller.QuadIndices" />. With shadows on, a second
+        ///     list of pages whose extruded bounds reach the frustum is drawn as shadow casters only.
         /// </summary>
         /// <param name="materials">
         ///     The materials to draw the visible pages with, in order; the first also draws the shadow casters.

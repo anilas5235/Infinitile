@@ -35,7 +35,8 @@ StructuredBuffer<uint> _CountsPerPage;
 // drawn as the triangles 0-1-2 and 2-1-3, so the GPU reuses the two shared corners and runs this once per corner.
 VoxelVertexData fetch_vertex_data(uint vertexID)
 {
-    // Slot = one point of one visible page; the indirect index count is visiblePages * POINTS_PER_PAGE * INDICES_PER_QUAD
+    // Slot = one point of one visible page; the indirect index count is
+    // visiblePages * POINTS_PER_PAGE * INDICES_PER_QUAD
     uint slot = vertexID / VERTICES_PER_QUAD;
     uint page = _VisiblePages[slot / POINTS_PER_PAGE];
     uint inPage = slot % POINTS_PER_PAGE;
