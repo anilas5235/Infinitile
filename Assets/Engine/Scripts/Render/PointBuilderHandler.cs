@@ -152,7 +152,26 @@ namespace Engine.Scripts.Render{
         /// </summary>
         internal static bool DiagnosticHideCutoutPairFaces;
 
+        /// <summary>
+        ///     Diagnostics: true drops every quad whose four corners have neither sky nor block light and that does not
+        ///     glow (cave walls), to measure their share. Read at every build; false in the game.
+        /// </summary>
+        internal static bool DiagnosticDropDarkQuads;
+
+        /// <summary>
+        ///     Diagnostics: true drops the solid quads on an axis plane that <see cref="DiagnosticBackQuadCamera" /> sees
+        ///     from behind, to measure the share that culling by face direction could skip. Only right for a camera
+        ///     that stays there. Read at every build; false in the game.
+        /// </summary>
+        internal static bool DiagnosticDropBackQuads;
+
+        /// <summary>Diagnostics: the fixed camera position (world space) of <see cref="DiagnosticDropBackQuads" />.</summary>
+        internal static Vector3 DiagnosticBackQuadCamera;
+
         private static readonly int HideCutoutPairFacesNameID = Shader.PropertyToID("_HideCutoutPairFaces");
+        private static readonly int DropDarkQuadsNameID = Shader.PropertyToID("_DropDarkQuads");
+        private static readonly int DropBackQuadsNameID = Shader.PropertyToID("_DropBackQuads");
+        private static readonly int BackQuadCameraNameID = Shader.PropertyToID("_BackQuadCamera");
 
         internal bool IsReadBackDone => !_readBackPending || _readBackRequest.done;
 
@@ -186,6 +205,9 @@ namespace Engine.Scripts.Render{
             _pointBuilder.SetInt(PartitionIndexNameID, 0);
             _pointBuilder.SetInt(PointCapacityNameID, MaxPointsPerPartition);
             _pointBuilder.SetInt(HideCutoutPairFacesNameID, DiagnosticHideCutoutPairFaces ? 1 : 0);
+            _pointBuilder.SetInt(DropDarkQuadsNameID, DiagnosticDropDarkQuads ? 1 : 0);
+            _pointBuilder.SetInt(DropBackQuadsNameID, DiagnosticDropBackQuads ? 1 : 0);
+            _pointBuilder.SetVector(BackQuadCameraNameID, DiagnosticBackQuadCamera);
 
             _pointBuilder.Dispatch(_pointBuilderKernelID, PartitionWidth / BuildPointsThreads,
                 PartitionHeight / BuildPointsThreads, PartitionDepth / BuildPointsThreads);

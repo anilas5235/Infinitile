@@ -70,12 +70,33 @@
 
         // The forward pass's vertex shader: also the biome tint of the face's texture (DEC-122); the depth pass
         // leaves it out.
+        // Diagnostics (RenderProbe): VOXEL_PROBE_NO_TINT leaves the tint out, to size its cost; VOXEL_PROBE_SLIM_EXPORT
+        // exports only the position and the packed point (wrong look), to tell attribute export from the rest.
+        #if defined(VOXEL_PROBE_SLIM_EXPORT)
+        struct SlimVaryings
+        {
+            float4 positionCS : SV_POSITION;
+            uint4 packed : TEXCOORD1;
+        };
+
+        SlimVaryings vert_tinted(uint vertexID : SV_VertexID)
+        {
+            VoxelVertexData v = fetch_vertex_data(vertexID);
+            SlimVaryings o;
+            o.positionCS = TransformObjectToHClip(v.positionOS);
+            o.packed = v.packed;
+            return o;
+        }
+        #else
         Varyings vert_tinted(uint vertexID : SV_VertexID)
         {
             Varyings o = vert(vertexID);
+            #if !defined(VOXEL_PROBE_NO_TINT)
             texture_tint(get_tex_index(o.packed), o.positionWS, o.tint, o.tintMask);
+            #endif
             return o;
         }
+        #endif
         ENDHLSL
 
         // ═════════════════════════════════════════════════════════════
@@ -100,6 +121,8 @@
             #pragma fragment frag
             // Caustics on faces under water (RendererSettings.caustics)
             #pragma multi_compile _ VOXEL_CAUSTICS
+            // Diagnostics only (RenderProbe), off in the game
+            #pragma multi_compile _ VOXEL_PROBE_SLIM_EXPORT VOXEL_PROBE_NO_TINT
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
@@ -120,6 +143,16 @@
                 return data;
             }
 
+            #if defined(VOXEL_PROBE_SLIM_EXPORT)
+            // The slim variant's fragment shader: one texture lookup at a screen-space uv and the corner light, so the
+            // pixel work stays near the shipped one while nothing else is exported
+            half4 frag(SlimVaryings IN) : SV_Target
+            {
+                const float2 uv = frac(IN.positionCS.xy * (1.0f / 16.0f));
+                const float4 albedo = SAMPLE_VOXEL_TEX(_Textures, sampler_Textures, uv, get_tex_index(IN.packed));
+                return half4(albedo.rgb * calc_voxel_light(IN.packed, float2(0.5f, 0.5f), 1.0f), 1);
+            }
+            #else
             // ── Fragment shader ───────────────────────────────────────
             half4 frag(Varyings IN) : SV_Target
             {
@@ -139,6 +172,7 @@
                 // --- Final colour ---
                 return half4(apply_horizon_fog(ao_color.rgb * light, IN.positionWS, face_sky_light(IN.packed, IN.faceUv)), 1);
             }
+            #endif
             ENDHLSL
         }
 

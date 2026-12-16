@@ -25,7 +25,15 @@ namespace Engine.Scripts.Diagnostics{
     ///         <c>-goalrunFrameTiming</c>); without them the file says so and keeps the frame times.
     ///         Optional arguments: <c>-renderprobe-out &lt;file&gt;</c>, <c>-renderprobe-draw &lt;n&gt;</c> (default 12),
     ///         <c>-renderprobe-label &lt;text&gt;</c>, <c>-renderprobe-seconds &lt;s&gt;</c> (measured per variant,
-    ///         default 4).
+    ///         default 4), <c>-renderprobe-set &lt;layers|levers&gt;</c> (default layers).
+    ///     </para>
+    ///     <para>
+    ///         The set <c>layers</c> switches render layers, passes and distance limits. The set <c>levers</c> sizes
+    ///         render levers: the solid vertex shader exporting only the position and the packed point, the biome tint
+    ///         left out (shader keywords <c>VOXEL_PROBE_SLIM_EXPORT</c>, <c>VOXEL_PROBE_NO_TINT</c>), and worlds built
+    ///         without the quads that have no light at any corner or without the solid quads the camera sees from
+    ///         behind (<see cref="PointBuilderHandler.DiagnosticDropDarkQuads" />,
+    ///         <see cref="PointBuilderHandler.DiagnosticDropBackQuads" />).
     ///     </para>
     /// </summary>
     internal sealed class RenderProbe : MonoBehaviour{
@@ -34,6 +42,10 @@ namespace Engine.Scripts.Diagnostics{
         private const string DrawFlag = "-renderprobe-draw";
         private const string LabelFlag = "-renderprobe-label";
         private const string SecondsFlag = "-renderprobe-seconds";
+        private const string SetFlag = "-renderprobe-set";
+        private const string LeversSet = "levers";
+        private const string SlimExportKeyword = "VOXEL_PROBE_SLIM_EXPORT";
+        private const string NoTintKeyword = "VOXEL_PROBE_NO_TINT";
         private const string ResultFolder = "GoalRunResults";
         private const float WarmSeconds = 1.5f;
         private const float SettleSeconds = 5f;
@@ -46,6 +58,8 @@ namespace Engine.Scripts.Diagnostics{
         private string _outPath;
         private string _label = "";
         private float _measureSeconds = 4f;
+        private bool _levers;
+        private Vector3? _standCamera; // the camera position at the stand pose, from the first world
         private bool _finished;
         private readonly StringBuilder _text = new();
         private readonly FrameTiming[] _timing = new FrameTiming[1];
@@ -57,7 +71,14 @@ namespace Engine.Scripts.Diagnostics{
             internal readonly float[] MaxDistance = new float[Layers];
             internal bool NoClouds;
             internal float RenderScale = 1f;
+            internal string Keyword; // a global shader keyword switched on for the variant, or null
             internal bool Shot;
+        }
+
+        /// <summary>How a world of the probe is built.</summary>
+        private sealed class WorldBuild{
+            internal string Name;
+            internal bool HidePairFaces, DropDarkQuads, DropBackQuads;
         }
 
         private sealed class Samples{
@@ -85,6 +106,7 @@ namespace Engine.Scripts.Diagnostics{
                 probe._draw = draw;
             if (float.TryParse(Value(args, SecondsFlag), NumberStyles.Float, Inv, out float seconds) && seconds > 0f)
                 probe._measureSeconds = seconds;
+            probe._levers = string.Equals(Value(args, SetFlag), LeversSet, StringComparison.OrdinalIgnoreCase);
         }
 
         private static int IndexOf(string[] args, string flag){
@@ -128,16 +150,75 @@ namespace Engine.Scripts.Diagnostics{
                                                 "{3:0.#} s warm-up and {4:0.#} s measured per variant", _draw,
                 GoalRunRig.FlightHeight, GoalRunRig.FlightPitch, WarmSeconds, _measureSeconds));
 
-            yield return LoadWorld(false);
+            _text.AppendLine("set: " + (_levers ? LeversSet : "layers"));
+            if (_levers){
+                yield return RunLevers();
+                Finish(null);
+                yield break;
+            }
+
+            yield return LoadWorld(new WorldBuild{ Name = "as shipped" });
             if (_finished) yield break;
             yield return Run(BaseVariants());
 
             // The same pose with the face between two cut-out blocks hidden (a fresh world, every partition rebuilt)
-            yield return LoadWorld(true);
+            yield return LoadWorld(new WorldBuild{ Name = "with the face between two cut-out blocks hidden", HidePairFaces = true });
             if (_finished) yield break;
             yield return Run(HiddenPairVariants());
 
             Finish(null);
+        }
+
+        /// <summary>
+        ///     The set <c>levers</c>: the shipped world with the shader variants, then worlds without the dark quads,
+        ///     without the solid quads seen from behind, and with the face between two cut-out blocks hidden. The
+        ///     shipped world comes first: it gives the camera position the back-quad world is built for.
+        /// </summary>
+        private IEnumerator RunLevers(){
+            yield return LoadWorld(new WorldBuild{ Name = "as shipped" });
+            if (_finished) yield break;
+            yield return Run(new List<Variant>{
+                V("base", shot: true),
+                V("P1 solid exports only position + packed", v => v.Keyword = SlimExportKeyword, true),
+                V("P2 tint left out (solid + cut-out)", v => v.Keyword = NoTintKeyword),
+                V("solid off", v => v.Skip[Solid] = 1),
+                V("base (drift check)"),
+                V("render scale 0.5", v => v.RenderScale = 0.5f),
+                V("P1 at render scale 0.5", v => {
+                    v.Keyword = SlimExportKeyword;
+                    v.RenderScale = 0.5f;
+                }),
+                V("P2 at render scale 0.5", v => {
+                    v.Keyword = NoTintKeyword;
+                    v.RenderScale = 0.5f;
+                }),
+                V("base (drift check, end)")
+            });
+
+            yield return LoadWorld(new WorldBuild{ Name = "P3 without the quads that have no light at any corner", DropDarkQuads = true });
+            if (_finished) yield break;
+            yield return Run(new List<Variant>{
+                V("P3 dark quads dropped: base", shot: true),
+                V("P3 dark quads dropped: solid off", v => v.Skip[Solid] = 1),
+                V("P3 dark quads dropped: base (drift check)")
+            });
+
+            yield return LoadWorld(new WorldBuild{ Name = "P4 without the solid quads the camera sees from behind", DropBackQuads = true });
+            if (_finished) yield break;
+            yield return Run(new List<Variant>{
+                V("P4 back quads dropped: base", shot: true),
+                V("P4 back quads dropped: P1 slim export", v => v.Keyword = SlimExportKeyword),
+                V("P4 back quads dropped: base (drift check)")
+            });
+
+            yield return LoadWorld(new WorldBuild{ Name = "A+B with the face between two cut-out blocks hidden", HidePairFaces = true });
+            if (_finished) yield break;
+            yield return Run(new List<Variant>{
+                V("A+B: base"),
+                V("A+B: P1 solid exports only position + packed", v => v.Keyword = SlimExportKeyword),
+                V("A+B: P2 tint left out (solid + cut-out)", v => v.Keyword = NoTintKeyword),
+                V("A+B: base (drift check)")
+            });
         }
 
         private static Variant V(string name, Action<Variant> set = null, bool shot = false){
@@ -197,7 +278,7 @@ namespace Engine.Scripts.Diagnostics{
         }
 
         /// <summary>A fresh world at the probe's draw distance, the focus at the stand pose, built and settled.</summary>
-        private IEnumerator LoadWorld(bool hidePairFaces){
+        private IEnumerator LoadWorld(WorldBuild build){
             VoxelWorld world = VoxelWorld.Instance;
             if (world == null || world.Scheduler == null){
                 Finish("no voxel world in the scene");
@@ -208,7 +289,15 @@ namespace Engine.Scripts.Diagnostics{
             float deadline = Time.realtimeSinceStartup + 300f;
             while (!stages.Idle && Time.realtimeSinceStartup < deadline) yield return null;
 
-            PointBuilderHandler.DiagnosticHideCutoutPairFaces = hidePairFaces;
+            if (build.DropBackQuads && !_standCamera.HasValue){
+                Finish("the back-quad world needs the stand pose's camera position from an earlier world");
+                yield break;
+            }
+
+            PointBuilderHandler.DiagnosticHideCutoutPairFaces = build.HidePairFaces;
+            PointBuilderHandler.DiagnosticDropDarkQuads = build.DropDarkQuads;
+            PointBuilderHandler.DiagnosticDropBackQuads = build.DropBackQuads;
+            PointBuilderHandler.DiagnosticBackQuadCamera = _standCamera ?? Vector3.zero;
             world.Settings.Chunk.DrawDistance = _draw;
             AsyncOperation load = SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().buildIndex, LoadSceneMode.Single);
             while (!load.isDone) yield return null;
@@ -242,14 +331,19 @@ namespace Engine.Scripts.Diagnostics{
             while (Time.realtimeSinceStartup < settle) yield return null;
 
             VoxelWorldRenderer renderer = VoxelWorldRenderer.Instance;
+            Camera cam = Camera.main;
+            Vector3 cameraPos = cam ? cam.transform.position : world.FocusTransform.position;
+            _standCamera ??= cameraPos;
             _text.AppendLine();
-            _text.AppendLine(string.Format(Inv, "World {0}: draw {1}, built in {2:0.0} s; focus at {3}; points per layer " +
-                                                "(all partitions): solid {4:N0}, transparent {5:N0}, foliage {6:N0}, " +
-                                                "cut-out {7:N0}",
-                hidePairFaces ? "with the face between two cut-out blocks hidden" : "as shipped",
-                world.Settings.Chunk.DrawDistance, built, world.FocusTransform.position,
+            _text.AppendLine(string.Format(Inv, "World {0}: draw {1}, built in {2:0.0} s; focus at {3}, camera at {4:F2}; " +
+                                                "points per layer (all partitions): solid {5:N0}, transparent {6:N0}, " +
+                                                "foliage {7:N0}, cut-out {8:N0}",
+                build.Name, world.Settings.Chunk.DrawDistance, built, world.FocusTransform.position, cameraPos,
                 renderer.AllocatedPoints(Solid), renderer.AllocatedPoints(Transparent), renderer.AllocatedPoints(Foliage),
                 renderer.AllocatedPoints(Cutout)));
+            if (build.DropBackQuads && (cameraPos - PointBuilderHandler.DiagnosticBackQuadCamera).sqrMagnitude > 1e-4f)
+                _text.AppendLine(string.Format(Inv, "  WARNING: the quads were dropped for a camera at {0:F2}, not where it stands",
+                    PointBuilderHandler.DiagnosticBackQuadCamera));
             _text.AppendLine("| variant | frame p50 | frame p95 | GPU p50 | GPU p95 | CPU main p50 | render thread p50 | " +
                              "draw calls | SetPass | visible points solid / transp. / foliage / cut-out (pages × 256) | " +
                              "unfocused frames |");
@@ -272,6 +366,7 @@ namespace Engine.Scripts.Diagnostics{
 
                 renderer.DrawClouds = !variant.NoClouds;
                 renderer.CollectCullingStats = true;
+                SetProbeKeywords(variant.Keyword);
                 if (urp) urp.renderScale = variant.RenderScale * shippedScale;
 
                 float warm = Time.realtimeSinceStartup + WarmSeconds;
@@ -330,9 +425,17 @@ namespace Engine.Scripts.Diagnostics{
             }
 
             renderer.DrawClouds = true;
+            SetProbeKeywords(null);
             if (urp) urp.renderScale = shippedScale;
             if (!FrameTimingManager.IsFeatureEnabled())
                 _text.AppendLine("  (frame timing stats are off in this build: no GPU or CPU thread times)");
+        }
+
+        /// <summary>Switches the probe's global shader keywords: <paramref name="keyword" /> on, the others off.</summary>
+        private static void SetProbeKeywords(string keyword){
+            foreach (string k in new[]{ SlimExportKeyword, NoTintKeyword })
+                if (k == keyword) Shader.EnableKeyword(k);
+                else Shader.DisableKeyword(k);
         }
 
         private static string Ms(List<float> values, float quantile){
@@ -358,6 +461,9 @@ namespace Engine.Scripts.Diagnostics{
             if (_finished) return;
             _finished = true;
             PointBuilderHandler.DiagnosticHideCutoutPairFaces = false;
+            PointBuilderHandler.DiagnosticDropDarkQuads = false;
+            PointBuilderHandler.DiagnosticDropBackQuads = false;
+            SetProbeKeywords(null);
             if (problem != null) _text.AppendLine("PROBLEM: " + problem);
             _text.AppendLine(string.Format(Inv, "finished {0:yyyy-MM-dd HH:mm:ss}", DateTime.Now));
             File.WriteAllText(_outPath, _text.ToString());

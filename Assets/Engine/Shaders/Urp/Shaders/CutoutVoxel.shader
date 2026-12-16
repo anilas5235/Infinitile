@@ -89,7 +89,10 @@
         Varyings vert_tinted(uint vertexID : SV_VertexID)
         {
             Varyings o = vert(vertexID);
+            // Diagnostics (RenderProbe): VOXEL_PROBE_NO_TINT leaves the tint out, to size its cost
+            #if !defined(VOXEL_PROBE_NO_TINT)
             texture_tint(get_tex_index(o.packed), o.positionWS, o.tint, o.tintMask);
+            #endif
             return o;
         }
 
@@ -124,6 +127,8 @@
             #pragma fragment frag
             // Caustics on faces under water (RendererSettings.caustics)
             #pragma multi_compile _ VOXEL_CAUSTICS
+            // Diagnostics only (RenderProbe), off in the game
+            #pragma multi_compile _ VOXEL_PROBE_NO_TINT
 
             // ── Fragment shader ───────────────────────────────────────
             half4 frag(Varyings IN, const bool front : SV_IsFrontFace) : SV_Target

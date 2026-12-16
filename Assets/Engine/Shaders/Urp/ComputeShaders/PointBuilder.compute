@@ -160,6 +160,9 @@ RWStructuredBuffer<PointData> _FoliagePointsOut;
 RWStructuredBuffer<PointData> _CutoutPointsOut; // the transparent layer's cut-out points (leaves), drawn on their own
 uint _PointCapacity;
 uint _HideCutoutPairFaces; // diagnostics: 1 hides the face between two cut-out blocks (leaves) like between solids
+uint _DropDarkQuads; // diagnostics: 1 drops quads whose four corners have neither sky nor block light and do not glow
+uint _DropBackQuads; // diagnostics: 1 drops solid axis-aligned quads that face away from _BackQuadCamera
+float3 _BackQuadCamera; // diagnostics: the fixed camera position _DropBackQuads tests against, world space
 
 // The prepared box holds id | light << 16; the lookups below return the whole cell, use
 // cell_id / cell_light to split it.
@@ -409,6 +412,16 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
 
         uint quadIndex = get_quad_index(packed);
         QuadData quad = _Quad_buffer[quadIndex];
+
+        // Diagnostics: a solid quad on an axis plane that the fixed camera sees from behind (the rasteriser would
+        // cull it), dropped to measure the share that culling by face direction could skip
+        if (_DropBackQuads != 0u && myDef.MeshLayer == MESH_LAYER_SOLID)
+        {
+            float3 n = abs(quad.normal);
+            if (max(n.x, max(n.y, n.z)) > 0.999f &&
+                dot(quad.normal, _BackQuadCamera - (p.position + quad.position00)) <= 0.0f) continue;
+        }
+
         uint ao_mask = 0;
         bool inset = (quad.flags & QUAD_FLAG_INSET) != 0u;
         bool own_front = inset && !is_opaque(get_voxel_safe(in_chunk_pos));
@@ -419,6 +432,8 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
             : (uint4)inner_light_value;
         uint emission = quad.flags >> QUAD_EMISSION_SHIFT & 0xFu;
         if (emission != 0u) corners = raise_block_light(corners, emission);
+        // Diagnostics: a quad with no light at any corner (cave walls), dropped to measure the share of dark faces
+        if (_DropDarkQuads != 0u && all(corners == 0u) && max(myDef.Glow, quad.flags & QUAD_GLOW_MASK) == 0u) continue;
         set_corner_light(packed, corners);
 
         if ((quad.flags & QUAD_FLAG_NO_AO) == 0u)
