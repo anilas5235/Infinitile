@@ -48,6 +48,13 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The floor pools (<see cref="FloorPoolPass" />): candidates tested, pools dug (large ones among them), water voxels.</summary>
         public long PoolCandidates, Pools, LargePools, PoolVoxels;
 
+        /// <summary>
+        ///     The volcanoes' carves (<see cref="VolcanoCarvePass" />): lava tubes replayed and the node M they read, tube
+        ///     pieces kept and those dropped for want of room, tube voxels carved; volcanoes whose chamber or pipe reach the
+        ///     chunk, their chamber and pipe voxels, and the voxels their seal turned to rock.
+        /// </summary>
+        public long VolcanoTubes, TubePoints, TubeSegments, TubeOverflow, TubeVoxels, VolcanoDeep, ChamberVoxels, PipeVoxels, VolcanoSealVoxels;
+
         public void Add(in CaveWorkCounters o){
             Blocks += o.Blocks;
             BlocksAfterBounds += o.BlocksAfterBounds;
@@ -87,6 +94,15 @@ namespace Engine.Scripts.WorldGen.Density{
             Pools += o.Pools;
             LargePools += o.LargePools;
             PoolVoxels += o.PoolVoxels;
+            VolcanoTubes += o.VolcanoTubes;
+            TubePoints += o.TubePoints;
+            TubeSegments += o.TubeSegments;
+            TubeOverflow += o.TubeOverflow;
+            TubeVoxels += o.TubeVoxels;
+            VolcanoDeep += o.VolcanoDeep;
+            ChamberVoxels += o.ChamberVoxels;
+            PipeVoxels += o.PipeVoxels;
+            VolcanoSealVoxels += o.VolcanoSealVoxels;
         }
 
         public override string ToString(){
@@ -97,7 +113,9 @@ namespace Engine.Scripts.WorldGen.Density{
                    $"(water tests {CanyonWaterTests}, shortened {CanyonShortened}, dropped {CanyonDropped}, probes {CanyonProbes}); " +
                    $"skin: chunks {SkinChunks}, ring corners {SkinCorners}, voxels {SkinVoxels}; " +
                    $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}; " +
-                   $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}; carver caves {CarverCaves} carved {CarverVoxels}";
+                   $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}; carver caves {CarverCaves} carved {CarverVoxels}; " +
+                   $"volcano tubes {VolcanoTubes} (points {TubePoints}, pieces {TubeSegments}, overflow {TubeOverflow}) carved {TubeVoxels}, " +
+                   $"chambers and pipes {VolcanoDeep}: chamber {ChamberVoxels}, pipe {PipeVoxels}, sealed {VolcanoSealVoxels}";
         }
     }
 

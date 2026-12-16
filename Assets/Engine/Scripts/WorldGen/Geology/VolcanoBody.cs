@@ -194,7 +194,98 @@ namespace Engine.Scripts.WorldGen.Geology{
                 hi = math.max(hi, math.min(end, b.Heightmap[c]));
             }
 
+            Underground(to, body, origin, ref b, upTo, ground, grounds);
             if (hi >= lo) Nests(to, body, cfg.Seed, origin, ref b, from, till, lo, hi - NestDepth);
+        }
+
+        /// <summary>
+        ///     Whether the cone rock takes voxel <paramref name="v" /> at <paramref name="y" /> under a column whose top voxel is
+        ///     <paramref name="surface" />: foreign rock, and under the top soil and sand.
+        /// </summary>
+        private static bool Takes(in VolcanoBodyConfig body, ushort v, int y, int surface, byte* ground, int grounds){
+            if (v < body.Foreign.Length && body.Foreign[v] != 0) return true;
+            if (y >= surface || v >= grounds) return false;
+            byte g = ground[v];
+            return g == (byte)VoxelPlantGround.Soil || g == (byte)VoxelPlantGround.Sand;
+        }
+
+        /// <summary>Writes the cone rock (or an ore's deepslate kind) over voxel y of a column where <see cref="Takes" /> holds.</summary>
+        private static void Take(in VolcanoBodyConfig body, ushort* column, byte* solid, int y, int surface, byte* ground, int grounds){
+            if (solid[y] == 0) return;
+            ushort v = column[y];
+            if (!Takes(body, v, y, surface, ground, grounds)) return;
+            column[y] = v < body.Deep.Length && body.Deep[v] != 0 ? body.Deep[v] : body.Rock;
+        }
+
+        /// <summary>
+        ///     The volcano's rock underground (AD-218): the basalt plug of a quiet pipe (DEC-569), the radial dykes (DEC-816)
+        ///     and a one-block basalt rim round the lava tubes (DEC-533), over foreign rock and buried soil only. The plug
+        ///     and the dykes stay under the cone's height (the plug's top voxel keeps its dress), so a mountain spur standing
+        ///     over the cone keeps its rock (DEC-568).
+        /// </summary>
+        private static void Underground(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo, byte* ground, int grounds){
+            VolcanoUnderground.Dyke* dyke = stackalloc VolcanoUnderground.Dyke[VolcanoUnderground.DykeMax];
+            float3* axis = stackalloc float3[H];
+            for (int i = 0; i < b.FeatureCount; i++){
+                Feature f = b.Features[i];
+                if (f.IsMember || f.ShapeRadius <= 0 || b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Volcano) continue;
+                if (f.Centre.x + f.ShapeRadius < origin.x || f.Centre.x - f.ShapeRadius > origin.x + N ||
+                    f.Centre.y + f.ShapeRadius < origin.y || f.Centre.y - f.ShapeRadius > origin.y + N) continue;
+                VolcanoUnderground.Pipe shape = VolcanoUnderground.PipeOf(f);
+                int radius = shape.Radius, bottom = shape.Lowest;
+                bool plug = !VolcanoUnderground.HasLavaPipe(f);
+                float plugReach = radius + VolcanoUnderground.PipeSwing;
+                if (plug)
+                    for (int y = math.max(0, bottom); y < H; y++)
+                        axis[y] = new float3(shape.Axis(y), shape.RadiusAt(y));
+                int dykes = VolcanoUnderground.DykeCount(f);
+                for (int k = 0; k < dykes; k++) dyke[k] = VolcanoUnderground.DykeOf(f, k);
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
+                    int c = x * N + z, surface = b.Heightmap[c];
+                    if (surface < 0) continue;
+                    int wx = origin.x + x, wz = origin.y + z;
+                    ushort* column = to + c * H;
+                    byte* solid = b.Solid + c * H;
+                    float cx = wx - f.Centre.x, cz = wz - f.Centre.y;
+                    if (plug && cx * cx + cz * cz <= plugReach * plugReach){
+                        int end = math.min(math.min(upTo, surface - 1), Ceiling(f, wx, wz));
+                        for (int y = math.max(1, bottom); y <= end; y++){
+                            float2 d = new float2(wx, wz) - axis[y].xy;
+                            if (d.x * d.x + d.y * d.y <= axis[y].z * axis[y].z) Take(body, column, solid, y, surface, ground, grounds);
+                        }
+                    }
+
+                    for (int k = 0; k < dykes; k++){
+                        if (!VolcanoUnderground.InDyke(f, dyke[k], wx, wz)) continue;
+                        int end = math.min(math.min(upTo, surface - (int)dyke[k].Below), Ceiling(f, wx, wz) - ConeMargin);
+                        for (int y = math.max(1, bottom); y <= end; y++) Take(body, column, solid, y, surface, ground, grounds);
+                        break;
+                    }
+                }
+            }
+
+            // The tubes' rim: the rock within a block of a tube's air, under its volcano's cone height (DEC-568).
+            for (int s = 0; s < b.TubeSegmentCount; s++){
+                LavaTubes.Segment seg = b.TubeSegments[s];
+                if (seg.Kind != LavaTubes.Tube) continue;
+                Feature owner = b.Features[seg.Owner];
+                seg.Bounds(H, out int3 lo, out int3 hi);
+                int x0 = math.max(0, lo.x - 1 - origin.x), x1 = math.min(N - 1, hi.x + 1 - origin.x);
+                int z0 = math.max(0, lo.z - 1 - origin.y), z1 = math.min(N - 1, hi.z + 1 - origin.y);
+                for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++){
+                    int c = x * N + z, surface = b.Heightmap[c];
+                    ushort* column = to + c * H;
+                    byte* solid = b.Solid + c * H;
+                    int wx = origin.x + x, wz = origin.y + z;
+                    int end = math.min(math.min(upTo, hi.y + 1), Ceiling(owner, wx, wz));
+                    for (int y = math.max(1, lo.y - 1); y <= end; y++){
+                        if (solid[y] == 0 || seg.Contains(wx, y, wz, surface) || !seg.Contains(wx, y, wz, surface, 1f)) continue;
+                        Take(body, column, solid, y, surface, ground, grounds);
+                    }
+                }
+            }
         }
 
         /// <summary>

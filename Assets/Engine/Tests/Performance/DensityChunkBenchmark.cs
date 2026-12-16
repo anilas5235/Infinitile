@@ -554,6 +554,30 @@ namespace Engine.Tests.Performance{
             MeasureLight(VolcanoChunks, true, GameLightTable(), "LightJob.Run game config Volcano ms/chunk");
         }
 
+        /// <summary>
+        ///     The light job on the chunks over the nearest active volcano's lava pipe and magma chamber: its crater chunk and
+        ///     the chunks 40 blocks to each side of the centre, inside the chamber; beside <see cref="LightJob_Run_Game_Volcano_MsPerChunk" />.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void LightJob_Run_Game_VolcanoPipe_MsPerChunk(){
+            MeasureLight(PipeChunks, true, GameLightTable(), "LightJob.Run game config VolcanoPipe ms/chunk");
+        }
+
+        /// <summary>The game's job on the chunks of <see cref="LightJob_Run_Game_VolcanoPipe_MsPerChunk" />, all caves on.</summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_VolcanoPipe_MsPerChunk(){
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, PipeChunks, "DensityChunkJob.Run game config VolcanoPipe ms/chunk", _game);
+        }
+
+        /// <summary>The nearest active volcano's crater chunk and the chunks 40 blocks to each side of its centre, in chunk coordinates.</summary>
+        private int2[] PipeChunks => _pipeChunks ??= new[]{ new int2(0, 0), new int2(40, 0), new int2(-40, 0), new int2(0, 40), new int2(0, -40) }
+            .Select(o => (int2)math.floor((float2)(DensityFixture.VolcanoChunks(_shipped, _game.WorldGen)[0].Volcano.Centre + o) / DensityLayout.ChunkSize))
+            .Distinct().ToArray();
+
+        private int2[] _pipeChunks;
+
         /// <summary>Takes ownership of <paramref name="table" />.</summary>
         private void MeasureLight(IReadOnlyList<int2> centers, bool game, VoxelLightTable table, string sampleGroup, GeneratorConfig? gameConfig = null){
             NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, game, gameConfig);
