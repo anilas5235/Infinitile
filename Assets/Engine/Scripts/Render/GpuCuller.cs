@@ -11,14 +11,18 @@ using static UnityEngine.GraphicsBuffer;
 
 namespace Engine.Scripts.Render{
     /// <summary>
-    ///     GPU frustum culling of render pages. Owns the <c>PageCulling.compute</c> kernels and one
-    ///     <see cref="CameraCullState" /> per camera that renders, created on first sight and released when the camera
-    ///     is destroyed or has not rendered for <see cref="MaxIdleFrames" /> frames. Every draw of a
-    ///     <see cref="RenderBuffer" /> first runs <see cref="Cull" /> for that buffer and camera.
+    ///     GPU frustum culling of render pages. Owns the <c>PageCulling.compute</c> kernels, the shared
+    ///     <see cref="QuadIndices" /> the culled lists are drawn with, and one <see cref="CameraCullState" /> per camera
+    ///     that renders, created on first sight and released when the camera is destroyed or has not rendered for
+    ///     <see cref="MaxIdleFrames" /> frames. Every draw of a <see cref="RenderBuffer" /> first runs
+    ///     <see cref="Cull" /> for that buffer and camera.
     /// </summary>
     internal sealed class GpuCuller : IDisposable{
         /// <summary>Frames a camera may stay unseen before its buffers are released (about 5 s at 60 Hz).</summary>
         internal const int MaxIdleFrames = 300;
+
+        /// <summary>Indices of <see cref="QuadIndices" />: enough for every point of a full render buffer.</summary>
+        internal const int QuadIndexCount = RenderBufferSize * IndicesPerQuad;
 
         private static readonly int CullGroups = (PagesPerBuffer + CullThreads - 1) / CullThreads;
 
@@ -39,15 +43,23 @@ namespace Engine.Scripts.Render{
             _shader = pageCullingShader ?? throw new ArgumentNullException(nameof(pageCullingShader));
             _cullKernel = _shader.FindKernel("CullPages");
             _argsKernel = _shader.FindKernel("WriteArgs");
+            QuadIndices = CreateQuadIndices();
         }
+
+        /// <summary>
+        ///     The 32-bit index buffer every voxel layer draws with: quad q is the triangles 4q, 4q+1, 4q+2 and
+        ///     4q+2, 4q+1, 4q+3, so the vertex shader runs once per corner (<see cref="VerticesPerQuad" />) and the
+        ///     GPU reuses the two shared corners. Made once; the same for every buffer, camera and layer.
+        /// </summary>
+        internal GraphicsBuffer QuadIndices{ get; }
 
         /// <summary>Number of cameras that currently own culling buffers.</summary>
         internal int CameraCount => _cameras.Count;
 
-        /// <summary>Bytes of the cull lists of every camera.</summary>
+        /// <summary>Bytes of the quad indices and the cull lists of every camera.</summary>
         internal long GpuBytes{
             get{
-                long bytes = 0;
+                long bytes = Render.GpuBytes.Of(QuadIndices);
                 foreach (KeyValuePair<Camera, CameraCullState> pair in _cameras) bytes += pair.Value.GpuBytes;
                 return bytes;
             }
@@ -57,7 +69,32 @@ namespace Engine.Scripts.Render{
             if (_isDisposed) return;
             foreach (KeyValuePair<Camera, CameraCullState> pair in _cameras) pair.Value.Dispose();
             _cameras.Clear();
+            QuadIndices.Dispose();
             _isDisposed = true;
+        }
+
+        private static GraphicsBuffer CreateQuadIndices(){
+            var buffer = new GraphicsBuffer(Target.Index, QuadIndexCount, sizeof(uint));
+            var indices = new NativeArray<uint>(QuadIndexCount, Allocator.Persistent,
+                NativeArrayOptions.UninitializedMemory);
+            try{
+                for (int q = 0, i = 0; q < RenderBufferSize; q++, i += IndicesPerQuad){
+                    uint v = (uint)(q * VerticesPerQuad);
+                    indices[i] = v;
+                    indices[i + 1] = v + 1;
+                    indices[i + 2] = v + 2;
+                    indices[i + 3] = v + 2;
+                    indices[i + 4] = v + 1;
+                    indices[i + 5] = v + 3;
+                }
+
+                buffer.SetData(indices);
+            }
+            finally{
+                indices.Dispose();
+            }
+
+            return buffer;
         }
 
         /// <summary>
@@ -106,7 +143,7 @@ namespace Engine.Scripts.Render{
         /// <summary>
         ///     Builds the visible page list and indirect args of <paramref name="list" /> for one render
         ///     buffer: the cull kernel appends every page with points whose (extruded) AABB touches the frustum, the
-        ///     counter is copied into the args and the args kernel writes the vertex count.
+        ///     counter is copied into the args and the args kernel writes the index count.
         /// </summary>
         /// <param name="buffer">Render buffer whose pages are tested.</param>
         /// <param name="list">Per-camera list and args for that buffer.</param>
@@ -238,12 +275,15 @@ namespace Engine.Scripts.Render{
     ///     count buffers of the owning <see cref="RenderBuffer" />) for the vertex shader.
     /// </summary>
     internal sealed class CullList : IDisposable{
-        /// <summary>Args layout: [0] vertex count, [1] instance count, [2] start vertex, [3] start instance, [4] visible pages.</summary>
-        internal const int ArgsCount = 5;
+        /// <summary>
+        ///     Args layout of the indexed draw: [0] index count, [1] instance count, [2] start index, [3] base vertex,
+        ///     [4] start instance, [5] visible pages.
+        /// </summary>
+        internal const int ArgsCount = 6;
 
-        internal const int VisibleCountIndex = 4;
+        internal const int VisibleCountIndex = 5;
         internal const int VisibleCountOffsetBytes = VisibleCountIndex * sizeof(uint);
-        private static readonly uint[] DefaultArgs = { 0u, 1u, 0u, 0u, 0u };
+        private static readonly uint[] DefaultArgs = { 0u, 1u, 0u, 0u, 0u, 0u };
 
         private NativeArray<uint> _readback;
         private AsyncGPUReadbackRequest _pendingReadback;

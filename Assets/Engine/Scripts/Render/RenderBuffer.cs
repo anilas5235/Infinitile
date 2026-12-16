@@ -113,9 +113,9 @@ namespace Engine.Scripts.Render{
         }
 
         /// <summary>
-        ///     Culls this buffer's pages for <paramref name="cam" /> and draws the visible ones with indirect
-        ///     rendering. With shadows on, a second list of pages whose extruded bounds reach the frustum is drawn as
-        ///     shadow casters only.
+        ///     Culls this buffer's pages for <paramref name="cam" /> and draws the visible ones with indexed indirect
+        ///     rendering through the culler's shared <see cref="GpuCuller.QuadIndices" />. With shadows on, a second
+        ///     list of pages whose extruded bounds reach the frustum is drawn as shadow casters only.
         /// </summary>
         /// <param name="materials">
         ///     The materials to draw the visible pages with, in order; the first also draws the shadow casters.
@@ -137,13 +137,14 @@ namespace Engine.Scripts.Render{
             // the main pass does not cast shadows, but still receives them when they are on
             for (int i = 0; i < materials.Count; i++)
                 if ((skipMaterials & (1 << i)) == 0)
-                    Graphics.DrawProceduralIndirect(materials[i], DrawBounds, MeshTopology.Triangles, lists.Main.Args,
-                        0, cam, lists.Main.PropertyBlock, ShadowCastingMode.Off, parameters.Shadows);
+                    Graphics.DrawProceduralIndirect(materials[i], DrawBounds, MeshTopology.Triangles,
+                        culler.QuadIndices, lists.Main.Args, 0, cam, lists.Main.PropertyBlock, ShadowCastingMode.Off,
+                        parameters.Shadows);
 
             if (!parameters.Shadows) return;
             culler.Cull(this, lists.Shadow, state.Planes, parameters.ShadowExtrusion, parameters.CullingEnabled);
-            Graphics.DrawProceduralIndirect(materials[0], DrawBounds, MeshTopology.Triangles, lists.Shadow.Args, 0, cam,
-                lists.Shadow.PropertyBlock, ShadowCastingMode.ShadowsOnly, true);
+            Graphics.DrawProceduralIndirect(materials[0], DrawBounds, MeshTopology.Triangles, culler.QuadIndices,
+                lists.Shadow.Args, 0, cam, lists.Shadow.PropertyBlock, ShadowCastingMode.ShadowsOnly, true);
         }
 
         /// <summary>

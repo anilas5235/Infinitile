@@ -21,6 +21,8 @@ namespace Engine.Tests.EditMode{
 
         private static readonly Dictionary<string, int> Expected = new(){
             ["POINTS_PER_PAGE"] = PointsPerPage,
+            ["VERTICES_PER_QUAD"] = VerticesPerQuad,
+            ["INDICES_PER_QUAD"] = IndicesPerQuad,
             ["CHUNK_INDEX_SHIFT_X"] = ChunkIndexShiftX,
             ["CHUNK_INDEX_SHIFT_Z"] = ChunkIndexShiftZ,
             ["COMP_PAGE_SHIFT"] = CompPageShift,

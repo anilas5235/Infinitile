@@ -31,18 +31,21 @@ StructuredBuffer<PointData> _PointData;
 StructuredBuffer<uint> _VisiblePages;
 StructuredBuffer<uint> _CountsPerPage;
 
+// vertexID is the value of the shared quad index buffer (GpuCuller.QuadIndices): VERTICES_PER_QUAD corners per point,
+// drawn as the triangles 0-1-2 and 2-1-3, so the GPU reuses the two shared corners and runs this once per corner.
 VoxelVertexData fetch_vertex_data(uint vertexID)
 {
-    // Slot = one point of one visible page; the indirect vertex count is visiblePages * POINTS_PER_PAGE * 6
-    uint slot = vertexID / 6;
+    // Slot = one point of one visible page; the indirect index count is
+    // visiblePages * POINTS_PER_PAGE * INDICES_PER_QUAD
+    uint slot = vertexID / VERTICES_PER_QUAD;
     uint page = _VisiblePages[slot / POINTS_PER_PAGE];
     uint inPage = slot % POINTS_PER_PAGE;
-    uint cornerID = vertexID % 6;
+    uint cornerID = vertexID % VERTICES_PER_QUAD;
 
     VoxelVertexData v;
     if (inPage >= _CountsPerPage[page])
     {
-        // Unused slot of a partly filled page: all six corners at the same position give a zero-area triangle
+        // Unused slot of a partly filled page: all four corners at the same position give zero-area triangles
         // that the rasteriser drops.
         v.positionOS = 0;
         v.uv = 0;
@@ -65,8 +68,7 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
     v.normal = quad.normal;
     float3 corner;
 
-    // Triangle strip corners: two triangles forming a quad
-    // Triangle 1: 00-01-02, Triangle 2: 02-01-03
+    // Corner c is the quad's position0c; the index buffer makes the triangles 00-01-02 and 02-01-03 of it
     switch (cornerID)
     {
     case 0:
@@ -81,21 +83,9 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
         corner = quad.position02;
         v.uv = quad.uv02;
         break;
-    case 3:
-        corner = quad.position02;
-        v.uv = quad.uv02;
-        break;
-    case 4:
-        corner = quad.position01;
-        v.uv = quad.uv01;
-        break;
-    case 5:
+    default:
         corner = quad.position03;
         v.uv = quad.uv03;
-        break;
-    default:
-        corner = 0;
-        v.uv = 0;
         break;
     }
     v.faceUv = saturate(float2(dot(corner - 0.5f, quad.right), dot(corner - 0.5f, quad.up)) + 0.5f);

@@ -6,8 +6,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Per camera and RenderBuffer, one thread per page. A page is appended to _VisiblePages when it holds points and
 // its AABB (optionally extruded along the light for the shadow list) touches the camera frustum. WriteArgs then
-// turns the appended count (copied into _ArgsBuffer[4] by GraphicsBuffer.CopyCount) into the indirect vertex count:
-// visiblePages × points per page × 6 vertices. The vertex shader pulls points through the visible page list.
+// turns the appended count (copied into _ArgsBuffer[5] by GraphicsBuffer.CopyCount) into the indexed draw's index
+// count: visiblePages × points per page × INDICES_PER_QUAD. The vertex shader pulls points through the visible page
+// list.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Mirrors Engine.Scripts.Render.PageBounds (24 bytes)
@@ -20,7 +21,9 @@ struct PageBounds
 StructuredBuffer<uint> _CountsPerPage; // points per page, 0 = free page
 StructuredBuffer<PageBounds> _PageBounds; // AABB per page from the owning partition
 AppendStructuredBuffer<uint> _VisiblePages;
-RWStructuredBuffer<uint> _ArgsBuffer; // [0] vertex count, [1] instance count, [2] start vertex, [3] start instance, [4] visible pages
+// Indexed indirect args: [0] index count, [1] instance count, [2] start index, [3] base vertex, [4] start instance,
+// [5] visible pages (CullList)
+RWStructuredBuffer<uint> _ArgsBuffer;
 
 float4 _FrustumPlanes[6]; // (normal, distance), normals point inward (GeometryUtility.CalculateFrustumPlanes)
 float3 _ShadowExtrusion; // light direction × shadow distance, 0 for the main pass
@@ -74,5 +77,5 @@ void CullPages(uint3 id : SV_DispatchThreadID)
 [numthreads(1, 1, 1)]
 void WriteArgs(uint3 id : SV_DispatchThreadID)
 {
-    _ArgsBuffer[0] = _ArgsBuffer[4] * _PointsPerPage * 6u;
+    _ArgsBuffer[0] = _ArgsBuffer[5] * _PointsPerPage * INDICES_PER_QUAD;
 }

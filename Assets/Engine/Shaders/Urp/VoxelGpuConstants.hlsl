@@ -10,6 +10,11 @@
 // Points per render page (PointsPerPage)
 #define POINTS_PER_PAGE 256u
 
+// A point's quad is drawn indexed: four corner vertices and two triangles of three indices each (VerticesPerQuad,
+// IndicesPerQuad)
+#define VERTICES_PER_QUAD 4u
+#define INDICES_PER_QUAD 6u
+
 // Flat chunk index x * 32 * 512 + z * 512 + y (ChunkIndexShiftX, ChunkIndexShiftZ)
 #define CHUNK_INDEX_SHIFT_X 14
 #define CHUNK_INDEX_SHIFT_Z 9
