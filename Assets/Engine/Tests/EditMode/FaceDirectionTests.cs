@@ -111,8 +111,8 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void PageMask_HoldsTheDirectionsWhoseRunsOverlapThePage(){
-            // +x 300 points (pages 0 and 1), +y 212 (rest of page 1), -z 1 (page 2), other 255 (pages 2 and 3)
-            int[] counts = { 300, 0, 212, 0, 0, 1, 255 };
+            // +x 300 points (pages 0 and 1), +y 212 (rest of page 1), -z 1 (page 2), other 300 (pages 2 and 3)
+            int[] counts = { 300, 0, 212, 0, 0, 1, 300 };
             Assert.AreEqual(0b0000001u, FaceDirections.PageMask(counts, 0));
             Assert.AreEqual(0b0000101u, FaceDirections.PageMask(counts, 1));
             Assert.AreEqual(0b1100000u, FaceDirections.PageMask(counts, 2));
