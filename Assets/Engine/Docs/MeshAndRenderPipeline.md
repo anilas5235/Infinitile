@@ -21,10 +21,10 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    Versions 1.2, 1.3, 1.24). The solid points are grouped by face direction on the way, and each solid page carries
    a mask of the directions it holds (1.26).
 4. **Cull and draw.** `GpuCuller` culls the pages per camera on the GPU (`PageCulling.compute`) and fills the
-   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Each layer is drawn with indexed indirect draws, one per material, through one shared
-   quad index buffer, and the vertex shader pulls each point and expands it into its quad, once per corner (1.2,
-   1.25). Materials and passes per layer: solid, liquids, glass (1.11,
-   1.12); the cut-out leaves have a layer of their own (1.24).
+   indirect arguments (1.3); a solid page whose directions all face away from the camera is skipped (1.26). Each
+   layer is drawn with indexed indirect draws, one per material, through one shared quad index buffer, and the vertex
+   shader pulls each point and expands it into its quad, once per corner (1.2, 1.25). Materials and passes per layer:
+   solid, liquids, glass (1.11, 1.12); the cut-out leaves have a layer of their own (1.24).
 5. **Shading.** Propagated block and sky light with smooth corners over the day and night (1.4), face shade (1.11),
    biome tints of water, grass, plants and litter (1.12, 1.13), the sky with sun, moon, stars and clouds (1.16; the
    clouds right after the skybox, writing depth, 1.22), caustics on shallow floors (1.17); underwater fog and glass in
@@ -1937,7 +1937,8 @@ direction, so most pages hold one direction, and skips the pages that face away.
 - **Copy.** `CopyPoints.compute` sorts the solid points by direction on the way: each thread group counts its
   points per direction in group-shared memory, claims a run of slots per direction from `_SolidFaceCursors` (the
   partition's per-direction starts, set by `CopyPointsHandler`) and writes each point to its slot. The order inside
-  a direction is not kept, and the build output and its hashes do not change.
+  a direction is not kept (it can change from one rebuild to the next; only two solid quads on the same spot and
+  plane would show it), and the build output and its hashes do not change.
 - **Masks.** `PageAllocator.TryAllocPages` gives each solid page the mask of the directions whose runs overlap it
   (`FaceDirections.PageMask`), stored in `PageBounds.FaceMask` (28 bytes now). A page holds one direction except
   where a run ends inside it, so at most six pages per partition mix directions, and no page is added. The other
@@ -1960,4 +1961,6 @@ direction, so most pages hold one direction, and skips the pages that face away.
   page masks, `ToFaceCounts`, `FacesAway` and its margin against the kernel); `PointBuildTests`
   `CopyPoints_GroupsSolidPagesByFaceDirection_AndKeepsEveryPoint` (each solid page's mask matches its points, the
   point set is unchanged); `GpuCullingTests.BackFacingPages_MatchTheFacingReference` (the kernel against the CPU
-  rule over 50 poses); `RenderDataTests.PageBounds_Is28Bytes`.
+  rule over 50 poses); `GpuCullingTests.Draw_SkipsBackFacingPagesInTheMainList_ButNotInTheShadowList` and
+  `Draw_WithAnOrthographicCamera_DoesNotJudgeTheFacing` (the draw path's off-switches); the shipped axis quads stay
+  inside their cell (`FaceDirectionTests`); `RenderDataTests.PageBounds_Is28Bytes`.

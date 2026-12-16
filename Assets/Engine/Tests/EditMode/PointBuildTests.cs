@@ -742,8 +742,6 @@ namespace Engine.Tests.EditMode{
             return BuildBlocks(_importer.VoxelRegistry, layer, blocks);
         }
 
-        /// <summary>As <see cref="BuildBlocks(int, ValueTuple{int, int, int, ushort}[])" />, with the voxels of
-        /// <paramref name="registry" />.</summary>
         /// <summary>The main chunk of the recorded world; not at the origin, so world and chunk coordinates differ.</summary>
         private static readonly int2 RecordedMainChunk = new(3, -2);
 
@@ -784,6 +782,8 @@ namespace Engine.Tests.EditMode{
             return counts;
         }
 
+        /// <summary>As <see cref="BuildBlocks(int, ValueTuple{int, int, int, ushort}[])" />, with the voxels of
+        /// <paramref name="registry" />.</summary>
         private static RawPoint[] BuildBlocks(VoxelRegistry registry, int layer,
             params (int x, int y, int z, ushort id)[] blocks){
             return BuildBlocks(registry, layer, Array.Empty<(int, int, int, ushort)>(), blocks);

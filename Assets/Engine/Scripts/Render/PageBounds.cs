@@ -35,7 +35,9 @@ namespace Engine.Scripts.Render{
         ///     Bounds of every point a partition can produce: the points are built in world space from the partition
         ///     origin, a quad corner reaches at most one voxel past the partition's last voxel, and a plant with a
         ///     random offset reaches up to <see cref="VoxelRenderConstants.PlantOffsetMax" /> further along x and z and
-        ///     up to <see cref="VoxelRenderConstants.PlantOffsetDownMax" /> lower.
+        ///     up to <see cref="VoxelRenderConstants.PlantOffsetDownMax" /> lower. Nothing reaches above the top, so
+        ///     there is no padding there. The back-face test (DEC-810) compares the camera with these planes, so it is
+        ///     exact only while every axis quad stays inside its voxel's cell (<c>FaceDirectionTests</c>).
         /// </summary>
         public static PageBounds FromPartition(int3 partitionPos){
             float3 min = PartitionToWorldPos(partitionPos);

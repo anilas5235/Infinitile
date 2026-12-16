@@ -22,6 +22,9 @@ namespace Engine.Tests.EditMode{
     ///     whose winding must agree with the direction the pages are culled by.
     /// </summary>
     public class FaceDirectionTests{
+        /// <summary>Rounding a turned voxel's corners may leave them this far outside the cell.</summary>
+        private const float CellTolerance = 1e-4f;
+
         private static QuadDef Quad(float3 p00, float3 p01, float3 p02, float3 p03){
             return QuadDef.FromCorners(p00, p01, p02, p03, float2.zero, new float2(0f, 1f), new float2(1f, 0f),
                 new float2(1f, 1f));
@@ -59,7 +62,8 @@ namespace Engine.Tests.EditMode{
         public void ShippedQuads_OnAnAxisPlane_AreWoundTowardsTheirDirection(){
             // The culling skips a page when the camera lies behind the plane of every direction it holds. That is
             // exact only if Cull Back drops those quads too: both triangles (00-01-02 and 02-01-03, the index buffer's
-            // order) must face the direction the quad is grouped by. Turned voxels included.
+            // order) must face the direction the quad is grouped by. Turned voxels included. The planes are compared
+            // with the page bounds, so the corners must also stay inside their voxel's cell.
             GameObject host = new("FaceDirectionTests");
             host.SetActive(false);
             try{
@@ -84,6 +88,9 @@ namespace Engine.Tests.EditMode{
                         continue;
                     }
 
+                    foreach (float3 corner in new[]{ q.position00, q.position01, q.position02, q.position03 })
+                        Assert.IsTrue(math.all(corner >= -CellTolerance & corner <= 1f + CellTolerance),
+                            $"quad {i}: corner {corner} of a direction-{direction} quad lies outside its cell");
                     float3 towards = float3.zero;
                     towards[direction >> 1] = (direction & 1) == 0 ? 1f : -1f;
                     float3 crossFirst = math.cross(q.position01 - q.position00, q.position02 - q.position00);
