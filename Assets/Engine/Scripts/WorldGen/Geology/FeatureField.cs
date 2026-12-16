@@ -113,6 +113,22 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
+        ///     Whether a volcano greens column (x, z) (<see cref="VolcanoShapes.Greens" />), so trees may grow over their tree-line
+        ///     ceiling there. The volcanoes themselves, not their cinder cones.
+        /// </summary>
+        public static bool Greens(Feature* list, int count, FeatureTypeDef* types, float x, float z){
+            for (int i = 0; i < count; i++){
+                Feature f = list[i];
+                if (f.IsMember || types[f.Type].Shape != (byte)FeatureShape.Volcano || f.ShapeRadius <= 0) continue;
+                float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
+                if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;
+                if (VolcanoShapes.Greens(f, math.sqrt(d2))) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         ///     Whether column (x, z) lies inside the shape radius of a feature that draws a shape (where its weight is above
         ///     0): no pond, log, canyon or sea cave there.
         /// </summary>

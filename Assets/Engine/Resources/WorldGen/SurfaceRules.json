@@ -167,26 +167,17 @@
               ]
             }
           },
+          { "name": "volcano_vent_cliff", "if": { "all": [{ "noise_threshold": { "name": "feature_weight", "min": 0.75 } }, "steep", { "stone_depth_above": 2 }] }, "then": { "block": "@tuff" } },
           {
-            "name": "volcano_vent_steep",
-            "if": { "all": [{ "noise_threshold": { "name": "feature_weight", "min": 0.75 } }, { "steep": 2 }, { "stone_depth_above": 2 }] },
-            "then": {
-              "sequence": [
-                { "name": "volcano_vent_steep_basalt", "if": { "noise_threshold": { "name": "rock_mix", "min": 0 } }, "then": { "block": "@basalt" } },
-                { "name": "volcano_vent_steep_tuff", "then": { "block": "@tuff" } }
-              ]
-            }
+            "name": "volcano_vent",
+            "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 1.5 } }, { "stone_depth_above": 2 }, { "any": [{ "noise_threshold": { "name": "feature_weight", "min": 0.8 } }, { "all": [{ "noise_threshold": { "name": "feature_weight", "min": 0.66 } }, { "noise_threshold": { "name": "patch_mix", "min": 0 } }] }] }] },
+            "then": { "block": "@basalt" }
           },
           { "name": "volcano_ash_active", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "stone_depth_above": 1 }, { "any": [{ "noise_threshold": { "name": "feature_distance", "max": 0.52 } }, { "all": [{ "noise_threshold": { "name": "feature_distance", "max": 0.68 } }, { "noise_threshold": { "name": "patch_mix", "min": 0 } }] }] }] }, "then": { "block": "@ash" } },
           {
-            "name": "volcano_vent",
-            "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 1.5 } }, { "noise_threshold": { "name": "feature_weight", "min": 0.75 } }, { "stone_depth_above": 2 }] },
-            "then": {
-              "sequence": [
-                { "name": "volcano_vent_basalt", "if": { "noise_threshold": { "name": "rock_mix", "min": 0 } }, "then": { "block": "@basalt" } },
-                { "name": "volcano_vent_tuff", "then": { "block": "@tuff" } }
-              ]
-            }
+            "name": "volcano_green",
+            "if": { "all": ["floor", "dry", "below_tree_line", { "any": [{ "noise_threshold": { "name": "feature_activity", "max": 1.5 } }, { "all": [{ "noise_threshold": { "name": "feature_activity", "max": 2.5 } }, { "noise_threshold": { "name": "feature_weight", "max": 0.45 } }] }] }] },
+            "then": { "block": "@meadow" }
           },
           { "name": "volcano_cinder", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 1.5 } }, { "noise_threshold": { "name": "feature_distance", "min": 0.95 } }, { "noise_threshold": { "name": "feature_weight", "min": 0.12 } }, { "stone_depth_above": 1 }] }, "then": { "block": "@ash" } }
         ]

@@ -642,7 +642,8 @@ namespace Engine.Tests.EditMode{
                 float ashActive = .68f * f.ShapeRadius + 6f, ashDormant = rin + VolcanoShapes.Band / 2f + 6f;
                 float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
                 using Block block = new(_graph, cfg, Lines(f.Centre, dirs, f.ShapeRadius));
-                int columns = 0, ashTops = 0, rockTops = 0, lavaTops = 0;
+                int columns = 0, ashTops = 0, rockTops = 0, lavaTops = 0, meadowTops = 0;
+                ushort meadow = (ushort)_ids.ByName("std:Grass");
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
                     DensityProbeResult p = chunk.Value;
                     for (int x = 0; x < N; x++)
@@ -666,6 +667,7 @@ namespace Engine.Tests.EditMode{
                             if (f.Activity == VolcanoShapes.Active) Assert.LessOrEqual(r, ashActive, $"{where}, past 0.68 R");
                         }
                         else if (v == basalt || v == tuff) rockTops++;
+                        else if (v == meadow && f.Activity != VolcanoShapes.Active) meadowTops++;
                         else if (v == lava && r > lake){
                             lavaTops++;
                             string where = $"{at}: lava on the ground at {column}, r {r:0}";
@@ -676,9 +678,10 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                s.AppendLine($"{at}: dir ({f.Dir.x:0.000}, {f.Dir.y:0.000}), crater {f.Crater:0}, R {f.ShapeRadius:0}, {columns} columns, ash {ashTops}, basalt/tuff {rockTops}, channel lava {lavaTops}");
+                s.AppendLine($"{at}: dir ({f.Dir.x:0.000}, {f.Dir.y:0.000}), crater {f.Crater:0}, R {f.ShapeRadius:0}, {columns} columns, ash {ashTops}, basalt/tuff {rockTops}, meadow {meadowTops}, channel lava {lavaTops}");
                 Assert.Greater(rockTops, 0, $"{at}: basalt or tuff");
                 if (f.Activity == VolcanoShapes.Active) Assert.Greater(ashTops, 0, $"{at}: ash on an active volcano");
+                if (f.Activity == VolcanoShapes.Extinct) Assert.Greater(meadowTops, columns / 10, $"{at}: an extinct volcano's green flanks");
             }
 
             TestContext.WriteLine(s.ToString());
@@ -783,7 +786,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The thinning curve (DEC-534, AD-215): 1 off a volcano and on extinct ones; on an active one 1 under weight 0.25
-        ///     and 0 over 0.6; on a dormant one 1 under 0.45, 0.3 over 0.75, never rising up the cone.
+        ///     and 0 over 0.6; on a dormant one 1 under 0.45, 0.3 over 0.75, never rising up the cone. The green flanks: every
+        ///     extinct one, a dormant one under weight 0.45, no active one.
         /// </summary>
         [Test]
         public void FloraKeep_FollowsTheActivity(){
@@ -792,6 +796,9 @@ namespace Engine.Tests.EditMode{
                 for (float r = 0; r < f.ShapeRadius; r += 2f){
                     float w = VolcanoShapes.Weight(f, r), keep = VolcanoShapes.FloraKeep(f, r);
                     string at = $"{Name(f)} r {r} weight {w:0.000}";
+                    // Green flanks: every extinct one, a dormant one under weight 0.45, never an active one.
+                    bool green = f.Activity == VolcanoShapes.Extinct || (f.Activity == VolcanoShapes.Dormant && w < VolcanoShapes.GreenDormantMax);
+                    Assert.AreEqual(green, VolcanoShapes.Greens(f, r), at);
                     switch (f.Activity){
                         case VolcanoShapes.Active:
                             if (w <= VolcanoShapes.ActiveFull) Assert.AreEqual(1f, keep, at);
@@ -892,7 +899,8 @@ namespace Engine.Tests.EditMode{
                     (ushort ash, ushort basalt, ushort tuff, ushort lava) = DressIds(cfg);
                     float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
                     int bandCount = bands.Length - 1;
-                    int[] cols = new int[bandCount], ashN = new int[bandCount], rockN = new int[bandCount], plants = new int[bandCount];
+                    int[] cols = new int[bandCount], ashN = new int[bandCount], rockN = new int[bandCount], meadowN = new int[bandCount], plants = new int[bandCount];
+                    ushort meadow = (ushort)_ids.ByName("std:Grass");
                     double[] keepSum = new double[bandCount];
                     int groundLava = 0;
                     float lake = VolcanoShapes.LakeRadius(f);
@@ -914,6 +922,7 @@ namespace Engine.Tests.EditMode{
                                 keepSum[band] += VolcanoShapes.FloraKeep(f, r);
                                 if (v == ash) ashN[band]++;
                                 if (v == basalt || v == tuff) rockN[band]++;
+                                if (v == meadow) meadowN[band]++;
                                 if (v == lava && r > lake) groundLava++;
                                 string a = _ids.Name(above);
                                 if (above != 0 && above != lava && above != cfg.WaterVoxel && above != cfg.IceVoxel && !a.StartsWith("std:SnowLayer")) plants[band]++;
@@ -924,7 +933,7 @@ namespace Engine.Tests.EditMode{
                     for (int b = 0; b < bandCount; b++){
                         if (cols[b] == 0) continue;
                         s.AppendLine(FormattableString.Invariant(
-                            $"  weight {bands[b]:0.00}-{math.min(1f, bands[b + 1]):0.00}: {cols[b],6} columns, ash {100.0 * ashN[b] / cols[b],5:0.0} %, basalt/tuff {100.0 * rockN[b] / cols[b],5:0.0} %, plants {100.0 * plants[b] / cols[b],5:0.0} %, mean keep {keepSum[b] / cols[b]:0.00}"));
+                            $"  weight {bands[b]:0.00}-{math.min(1f, bands[b + 1]):0.00}: {cols[b],6} columns, ash {100.0 * ashN[b] / cols[b],5:0.0} %, basalt/tuff {100.0 * rockN[b] / cols[b],5:0.0} %, meadow {100.0 * meadowN[b] / cols[b],5:0.0} %, plants {100.0 * plants[b] / cols[b],5:0.0} %, mean keep {keepSum[b] / cols[b]:0.00}"));
                     }
                 }
             }

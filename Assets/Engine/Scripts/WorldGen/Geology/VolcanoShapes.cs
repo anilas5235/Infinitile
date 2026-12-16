@@ -100,7 +100,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The lava channel (AD-144, AD-214) on ribbon 0 of an active volcano: from the lake's edge (half the crest band before
-        ///     the notch) 30…80 blocks down the flank, half width 2.5, a round end. The lava input channel holds the distance from
+        ///     the notch) 30…80 blocks down the flank, half width 2.5, round at both ends (its banks close round its start too). The lava input channel holds the distance from
         ///     its centre line in half widths, so the rules draw lava under 1 and its banks to 2.
         /// </summary>
         public const float ChannelLengthMin = 30f, ChannelLengthMax = 80f, ChannelHalfWidth = 2.5f;
@@ -111,6 +111,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     line and soil decide).
         /// </summary>
         public const float ActiveBare = .6f, ActiveFull = .25f, DormantThinFrom = .45f, DormantThinTo = .75f, DormantKeep = .3f;
+
+        /// <summary>The weight under which a dormant volcano's flank is green (the surface rule volcano_green reads the same).</summary>
+        public const float GreenDormantMax = .45f;
 
         /// <summary>The roll indices of the volcano's own fields (the list's rolls end at 39).</summary>
         private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollDepth = 51, RollYoung = 52, RollYoungHeight = 53, RollCinders = 54,
@@ -460,6 +463,15 @@ namespace Engine.Scripts.WorldGen.Geology{
                 case Dormant: return 1f - (1f - DormantKeep) * Smooth(DormantThinFrom, DormantThinTo, w);
                 default: return 1f;
             }
+        }
+
+        /// <summary>
+        ///     Whether volcano <paramref name="f" /> greens its flank at distance <paramref name="r" /> from its centre: an
+        ///     extinct one everywhere, a dormant one under weight <see cref="GreenDormantMax" />. The surface rule
+        ///     volcano_green lays meadow there below the tree line, and trees may grow over their tree-line ceiling.
+        /// </summary>
+        public static bool Greens(in Feature f, float r){
+            return f.Activity == Extinct || (f.Activity == Dormant && Weight(f, r) < GreenDormantMax);
         }
 
         /// <summary>

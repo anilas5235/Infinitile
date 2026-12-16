@@ -450,6 +450,12 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(values, Allocator.Persistent);
         }
 
+        /// <summary>Whether a volcano greens world column (origin + (x, z)) (<see cref="FeatureField.Greens" />).</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool VolcanoGreens(int2 origin, ref DensityChunkBuffers b, int x, int z){
+            return FeatureField.Greens(b.Features, b.FeatureCount, b.FeatureTypes, origin.x + x, origin.y + z);
+        }
+
         /// <summary>
         ///     Whether the volcanoes keep the plant column (x, z) rolled (DEC-534): a column hash under the share
         ///     <see cref="FeatureField.FloraKeep" /> gives there. It reads only the position and the chunk's feature list,
@@ -922,7 +928,8 @@ namespace Engine.Scripts.WorldGen.Density{
             if (d.TreeLine == 0 && (d.PositionChecks & (FloraRuleDef.CheckFade | FloraRuleDef.CheckBand)) == 0) return true;
 
             int line = SurfacePass.TreeLineAt(rules, ref b, at);
-            if ((d.PositionChecks & FloraRuleDef.CheckCeiling) != 0)
+            // A green volcano flank lifts the ceiling: there only the tree line itself stops the rule.
+            if ((d.PositionChecks & FloraRuleDef.CheckCeiling) != 0 && !(b.FeatureNodes != 0 && VolcanoGreens(origin, ref b, at.X, at.Z)))
                 line = math.min(line, (int)math.floor(d.TreeLineCeiling + SurfacePass.TreeLineWobbleAt(rules, ref b, at)));
             int below = line - top;
             if (d.TreeLine != 0 && below <= 0) return false;
