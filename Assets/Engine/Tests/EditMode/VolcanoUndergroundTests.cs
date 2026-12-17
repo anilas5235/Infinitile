@@ -19,7 +19,7 @@ using UnityEditor;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The land volcano's underground (§10.18, DEC-569, DEC-813…818, AD-218…224) on the shipped settings and five seeds:
-    ///     the chunk borders, the chamber's lava inside its ellipsoid and under its level, the active pipe from the chamber
+    ///     the chunk borders, the chamber full of lava inside its ellipsoid, the active pipe from the chamber
     ///     to the lava lake, the plug and the dykes as cone rock, the lava tubes passable under the surface with their mouths
     ///     and skylights and away from water, their node surface, and the work counters.
     /// </summary>
@@ -208,14 +208,13 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     DEC-813, AD-192, AD-219: on an active and a dormant volcano every voxel inside the chamber's ellipsoid (not
-        ///     terrain air) is carved lava at or under the chamber's level and dome air over it (lava where the active pipe
-        ///     crosses the dome), no lava of the chamber or the pipe touches another carver's air or water outside them, and no
-        ///     dome air touches another carver's lava or water (their seal, which runs on these volcanoes). An extinct volcano
-        ///     has no chamber.
+        ///     DEC-813, DEC-822, AD-192, AD-219: on an active and a dormant volcano every voxel inside the chamber's ellipsoid
+        ///     or the active pipe (not terrain air) is carved lava, with no air dome; no lava of the chamber or the pipe touches
+        ///     another carver's air or water outside them, and no chamber lava touches another carver's lava (their seal,
+        ///     which runs on these volcanoes). An extinct volcano has no chamber.
         /// </summary>
         [Test]
-        public void Chamber_HoldsLavaOnlyInsideItsEllipsoid_UnderItsLevel(){
+        public void Chamber_IsFullOfLavaInsideItsEllipsoid(){
             Assert.IsFalse(VolcanoUnderground.HasChamber(First(VolcanoShapes.Extinct).f), "an extinct volcano has no chamber");
             long sealed_ = 0;
             foreach (byte activity in new[]{ VolcanoShapes.Active, VolcanoShapes.Dormant }){
@@ -227,7 +226,7 @@ namespace Engine.Tests.EditMode{
                 using Block block = new(_graph, _configs[seed], Box(f.Centre - reach, f.Centre + reach));
                 bool pipe = VolcanoUnderground.HasLavaPipe(f);
                 VolcanoUnderground.Pipe shape = VolcanoUnderground.PipeOf(f);
-                long lava = 0, dome = 0;
+                long lava = 0;
                 int y0 = (int)math.floor(ch.Centre.y - ch.HalfHeight) - 3, y1 = (int)math.ceil(ch.Centre.y + ch.HalfHeight) + 3;
                 for (int x = f.Centre.x - reach; x <= f.Centre.x + reach; x++)
                 for (int z = f.Centre.y - reach; z <= f.Centre.y + reach; z++){
@@ -238,29 +237,26 @@ namespace Engine.Tests.EditMode{
                         bool inside = ch.Value(new float3(x + .5f, y + .5f, z + .5f)) < 1f;
                         bool inPipe = pipe && y >= shape.Lowest && y <= top && shape.Inside(x, y, z);
                         if (!inside && !inPipe || s == 0) continue;
-                        byte expected = inPipe || y <= ch.Level ? (byte)3 : (byte)2;
-                        Assert.AreEqual(expected, s, $"{at}: ({x}, {y}, {z}), level {ch.Level}, in the pipe {inPipe}");
-                        if (s == 3) lava++;
-                        else dome++;
+                        Assert.AreEqual(3, s, $"{at}: ({x}, {y}, {z}), in the chamber {inside}, in the pipe {inPipe}");
+                        lava++;
                         foreach (int3 d in Six){
                             int3 q = new int3(x, y, z) + d;
                             byte n = block.SolidAt(q.x, q.y, q.z);
-                            // Lava beside foreign air or water; dome air beside foreign lava or water.
-                            if (s == 3 ? n != 2 && n != 4 : n != 3 && n != 4) continue;
+                            // Lava beside foreign air or water; chamber lava beside foreign lava.
+                            if (n != 2 && n != 4 && (n != 3 || !inside)) continue;
                             DensityProbeResult pq = block.At(q.xz, out int cq);
                             bool own = ch.Value(new float3(q.x + .5f, q.y + .5f, q.z + .5f)) < 1f ||
                                        pipe && pq != null && q.y >= shape.Lowest && q.y <= pq.Heightmap[cq] && shape.Inside(q.x, q.y, q.z);
                             if (!own)
-                                Assert.Fail($"{at}: {(s == 3 ? "lava" : "dome air")} at ({x}, {y}, {z}) beside {(n == 2 ? "cave air" : n == 3 ? "lava" : "water")} at {q}");
+                                Assert.Fail($"{at}: lava at ({x}, {y}, {z}) beside {(n == 2 ? "cave air" : n == 3 ? "lava" : "water")} at {q}");
                         }
                     }
                 }
 
                 long seal = block.Chunks.Sum(k => (long)k.Value.Counters.Caves.VolcanoSealVoxels);
                 sealed_ += seal;
-                TestContext.WriteLine($"{at}: chamber at y {ch.Centre.y:0} {2 * ch.HalfWidth:0} wide {2 * ch.HalfHeight:0} high, level {ch.Level}: {lava} lava, {dome} dome air, {seal} voxels sealed");
+                TestContext.WriteLine($"{at}: chamber at y {ch.Centre.y:0} {2 * ch.HalfWidth:0} wide {2 * ch.HalfHeight:0} high: {lava} lava, {seal} voxels sealed");
                 Assert.Greater(lava, 0, at);
-                Assert.Greater(dome, 0, $"{at}: the dome");
             }
 
             Assert.Greater(sealed_, 0, "the seal ran");
@@ -612,8 +608,8 @@ namespace Engine.Tests.EditMode{
                 SheetPlan(cfg, f, segs, slice, Path.Combine(dir, $"u{k}-plan.png"), Path.Combine(dir, $"u{k}-slice.png"));
                 string tube = SheetTube(cfg, segs, Path.Combine(dir, $"u{k}-tube.png"));
                 string chamber = VolcanoUnderground.HasChamber(f)
-                    ? string.Format(inv, "chamber y {0:0} {1:0} wide {2:0} high, level {3}", VolcanoUnderground.ChamberOf(f).Centre.y,
-                        2 * VolcanoUnderground.ChamberOf(f).HalfWidth, 2 * VolcanoUnderground.ChamberOf(f).HalfHeight, VolcanoUnderground.ChamberOf(f).Level)
+                    ? string.Format(inv, "chamber y {0:0} {1:0} wide {2:0} high", VolcanoUnderground.ChamberOf(f).Centre.y,
+                        2 * VolcanoUnderground.ChamberOf(f).HalfWidth, 2 * VolcanoUnderground.ChamberOf(f).HalfHeight)
                     : "no chamber";
                 int2 light = segs.Where(s => s.Kind == LavaTubes.Skylight).Select(s => (int2)math.floor(s.A.xz)).DefaultIfEmpty(f.Centre).First();
                 LavaTubes.Segment mouth = segs.LastOrDefault(s => s.Kind == LavaTubes.Tube);
@@ -622,7 +618,7 @@ namespace Engine.Tests.EditMode{
                     "goto skylight {15} {16}, mouth {17:0} {18:0} {19:0}, chamber {20} {21} {22}",
                     k, seed, Name(f), f.ShapeRadius, f.BaseY, f.Top, chamber, r, bottom, VolcanoUnderground.HasLavaPipe(f) ? "lava" : "plug",
                     VolcanoUnderground.DykeCount(f), LavaTubes.Count(f), segs.Length, slice, tube, light.x, light.y, mouth.B.x, mouth.B.y + 2, mouth.B.z,
-                    f.Centre.x + r + 3, VolcanoUnderground.HasChamber(f) ? VolcanoUnderground.ChamberOf(f).Level + 3 : bottom, f.Centre.y));
+                    f.Centre.x + r + 3, VolcanoUnderground.HasChamber(f) ? (int)VolcanoUnderground.ChamberOf(f).Centre.y : bottom, f.Centre.y));
                 text.AppendLine(TubeLog(f, seed));
                 foreach (LavaTubes.Segment s in segs.Where(s => s.Kind == LavaTubes.Skylight))
                     text.AppendLine(string.Format(inv, "    skylight at {0:0} {1:0} {2:0} (tube centre)", s.A.x, s.A.y, s.A.z));
