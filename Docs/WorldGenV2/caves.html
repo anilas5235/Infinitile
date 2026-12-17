@@ -730,7 +730,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
       <li><code>plug</code>: cell 2048, rarity 0.14, spacing 1,200, R 24&hellip;48. R is the talus foot; the tower's radius is R / 2.4 (10&hellip;20, DEC-823). List radius R + 24 (at most 72). Target: 1 per 50&nbsp;km&sup2; of the province.</li>
       <li><code>maar</code>: cell 2048, rarity 0.16, spacing 800, R 25&hellip;60, list radius R + 40. Target: 1 per 30&nbsp;km&sup2; of the province's lowland.</li>
       <li><code>cinder_field</code>: cell 2048, rarity 0.07, spacing 2,000, a cluster radius R of 120&hellip;180, list radius R + 66. Target: 1 per 100&nbsp;km&sup2; of the province.</li>
-      <li><code>geothermal</code> (the fault fields): cell 2048, rarity 0.3, spacing 1,500, NearFault 300, <code>surface_unfeatured</code> 128&hellip;220, R 30&hellip;80, list radius R + 16.</li>
+      <li><code>geothermal</code> (the fault fields): cell 512, rarity 0.45, spacing 400, NearFault 48 (the centre within 48 blocks of a fault trace; the fault distance reads at most 64, so the planned 300 could not work, and the denser cells make up for the narrow band: on the five seeds&rsquo; test squares 18 fault fields against 10 at the volcanoes&rsquo; feet, the &frac23; : &frac13; of DEC-737), <code>surface_unfeatured</code> 128&hellip;220, R 30&hellip;80, list radius R + 16.</li>
       <li>The volcano's members: 0&hellip;2 fields on each dormant volcano (AD-230).</li>
     </ul>
     Together the fields aim at 1 per 40&nbsp;km&sup2; of the province, about &frac13; of them at volcanoes (DEC-737). The share is likely to come out at 40&hellip;60&nbsp;%, and the report shows it.</li>

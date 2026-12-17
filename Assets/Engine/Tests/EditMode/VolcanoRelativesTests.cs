@@ -511,8 +511,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The maar lakes (AD-136, AD-228) on two maars: inside the lake every terrain-air voxel under the level holds water or
-        ///     ice, no water touches terrain or cave air, the rim round the lake stands at least at the level, and the crest
-        ///     band wears tuff.
+        ///     ice, no water touches terrain or cave air, the rim round the lake stands at least at the level, the inner wall
+        ///     above the water wears tuff and the crest band none (the biome's green ring, DEC-824).
         /// </summary>
         [Test]
         public void MaarLakes_AreHeldExactlyByTheirRim(){
@@ -524,7 +524,8 @@ namespace Engine.Tests.EditMode{
                 float radius = RelativeShapes.LakeRadius(f);
                 using Block block = new(_graph, cfg, Around(f.Centre, (int)math.ceil(f.Crater + RelativeShapes.MaarBand) + 4));
                 ushort water = cfg.WaterVoxel, ice = cfg.IceVoxel, tuff = (ushort)_ids.ByName("std:Tuff");
-                int filled = 0, rim = 0, crest = 0, tuffTops = 0;
+                int filled = 0, rim = 0, wall = 0, wallTuff = 0, crest = 0, crestTuff = 0;
+                Dictionary<string, int> tops = new();
                 float inside2 = radius * radius, rimFar2 = (radius + 3) * (radius + 3);
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
                     DensityProbeResult p = chunk.Value;
@@ -534,10 +535,17 @@ namespace Engine.Tests.EditMode{
                         float d2 = math.lengthsq((float2)(column - f.Centre));
                         int c = x * N + z;
                         float r = math.sqrt(d2);
-                        if (r > radius + 1f && r < f.Crater + RelativeShapes.MaarBand - 1f){
+                        int top = p.Heightmap[c];
+                        bool open = top >= 0 && p.Solid[c * H + top] == 1;
+                        if (open && r < f.Crater - 1f && top >= f.Level + 1){
+                            wall++;
+                            if (p.Voxels[c * H + top] == tuff) wallTuff++;
+                            Count(tops, $"wall {_ids.Name(p.Voxels[c * H + top])}");
+                        }
+                        else if (open && r > f.Crater + 1f && r < f.Crater + RelativeShapes.MaarBand - 1f){
                             crest++;
-                            int top = p.Heightmap[c];
-                            if (top >= 0 && p.Voxels[c * H + top] == tuff) tuffTops++;
+                            if (p.Voxels[c * H + top] == tuff) crestTuff++;
+                            Count(tops, $"crest {_ids.Name(p.Voxels[c * H + top])}");
                         }
 
                         if (d2 >= inside2){
@@ -570,16 +578,19 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                TestContext.WriteLine($"{at}: {filled} water voxels, {rim} rim columns, crest {crest} columns ({tuffTops} tuff tops)");
+                TestContext.WriteLine($"{at}: {filled} water voxels, {rim} rim columns, wall {wall} ({wallTuff} tuff), crest {crest} ({crestTuff} tuff): {Tally(tops)}");
                 Assert.Greater(filled, 0, $"{at}: the lake holds water");
                 Assert.Greater(rim, 0, $"{at}: the rim was probed");
-                Assert.Greater(tuffTops, crest / 4, $"{at}: tuff on the crest band");
+                Assert.Greater(wall, 0, $"{at}: the inner wall was probed");
+                Assert.Greater(wallTuff, wall / 2, $"{at}: tuff on the inner wall ({Tally(tops)})");
+                Assert.Greater(crest, 0, $"{at}: the crest band was probed");
+                Assert.LessOrEqual(crestTuff, crest / 10, $"{at}: the crest band stays green ({Tally(tops)})");
             }
         }
 
         /// <summary>
-        ///     The plugs (DEC-823, AD-227) on two plugs: the tower's columns stand within a few blocks of the top and wear basalt,
-        ///     and the body from 20 under the base to the top holds no foreign rock and, under the top, no soil or sand.
+        ///     The plugs (DEC-823, AD-227) on two plugs: the tower's columns stand within a few blocks of the top and wear basalt
+        ///     (a cave entrance may open in the top: those columns are counted apart and must stay the minority), and the body from 20 under the base to the top holds no foreign rock and, under the top, no soil or sand.
         /// </summary>
         [Test]
         public void Plugs_StandAsBasaltTowers(){
@@ -591,7 +602,8 @@ namespace Engine.Tests.EditMode{
                 string at = $"seed {seed} plug at {f.Centre}, R {f.ShapeRadius}, tower {f.Crater:0.0}, base {f.BaseY:0}, top {f.Top:0}";
                 float reach = f.Crater + RelativeShapes.PlugWall;
                 using Block block = new(_graph, cfg, Around(f.Centre, (int)math.ceil(reach) + 1));
-                int tower = 0, basaltTops = 0, body = 0;
+                int tower = 0, basaltTops = 0, carved = 0, body = 0;
+                Dictionary<string, int> towerTops = new();
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
                     DensityProbeResult p = chunk.Value;
                     for (int x = 0; x < N; x++)
@@ -600,10 +612,12 @@ namespace Engine.Tests.EditMode{
                         float r = math.length((float2)(column - f.Centre));
                         int c = x * N + z, top = p.Heightmap[c];
                         if (r > reach || top < 0) continue;
-                        if (r <= f.Crater - 4f){
+                        if (r <= f.Crater - 4f && p.Solid[c * H + top] >= 2) carved++;
+                        else if (r <= f.Crater - 4f){
                             tower++;
                             Assert.That(top, Is.InRange((int)(f.Top - RelativeShapes.PlugDome) - 4, (int)f.Top + 3), $"{at}: the tower at {column}");
                             if (p.Voxels[c * H + top] == basalt) basaltTops++;
+                            Count(towerTops, _ids.Name(p.Voxels[c * H + top]));
                         }
 
                         int start = math.max(1, (int)math.floor(f.BaseY) - VolcanoBody.PlugRoot);
@@ -622,15 +636,24 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                TestContext.WriteLine($"{at}: {tower} tower columns ({basaltTops} basalt tops), {body} body voxels");
+                TestContext.WriteLine($"{at}: {tower} tower columns ({basaltTops} basalt tops: {Tally(towerTops)}), {carved} carved by a cave entrance, {body} body voxels");
                 Assert.Greater(tower, 0, $"{at}: the tower was probed");
-                Assert.GreaterOrEqual(basaltTops, tower * 9 / 10, $"{at}: basalt on the tower");
+                Assert.Less(carved, tower, $"{at}: cave entrances in the top");
+                Assert.GreaterOrEqual(basaltTops, tower * 9 / 10, $"{at}: basalt on the tower ({Tally(towerTops)})");
             }
         }
 
         // ---------------------------------------------------------------------------------------------------------------
         // The geothermal fields: stamps, ponds, snow and the counters.
         // ---------------------------------------------------------------------------------------------------------------
+
+        private static void Count(Dictionary<string, int> tally, string key){
+            tally[key] = tally.TryGetValue(key, out int n) ? n + 1 : 1;
+        }
+
+        private static string Tally(Dictionary<string, int> tally){
+            return string.Join(", ", tally.OrderByDescending(e => e.Value).Select(e => $"{e.Key} {e.Value}"));
+        }
 
         /// <summary>Up to two fault fields and two volcano fields on the five seeds.</summary>
         private List<(uint seed, Feature f)> SomeFields(){

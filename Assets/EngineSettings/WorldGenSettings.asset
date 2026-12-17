@@ -1215,9 +1215,9 @@ MonoBehaviour:
     FluidLevel: 0
     AvoidVolcano: 80
   - Name: geothermal
-    CellSize: 2048
-    Rarity: 0.3
-    Spacing: 1500
+    CellSize: 512
+    Rarity: 0.45
+    Spacing: 400
     RadiusMin: 0
     RadiusMax: 96
     Salt: 105
@@ -1227,7 +1227,7 @@ MonoBehaviour:
     - Output: surface_unfeatured
       Min: 128
       Max: 220
-    NearFault: 300
+    NearFault: 48
     ConditionsFirst: 1
     Shape: 6
     ShapeRadiusMin: 30
