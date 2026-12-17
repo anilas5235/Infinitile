@@ -40,9 +40,9 @@ namespace Engine.Tests.EditMode{
         ///     FNV-1a over every voxel of the eight volcano chunks of <see cref="DensityFixture.VolcanoChunks" /> (craters,
         ///     flanks, a skirt, a cinder cone): no fixture chunk lies on a volcano, so these pin the cone, its rock, the crater
         ///     lakes and the underground (chamber, pipe, plug, dykes) of the shipped world. Recorded with the volcano
-        ///     underground and its review fixes (DEC-569, DEC-813…821).
+        ///     underground, its review fixes and the chamber full of lava (DEC-569, DEC-813…822).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0xD32B4B7B397AD345UL;
+        private const ulong ExpectedVolcanoVoxels = 0x8D27D38ABE0FFBE4UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

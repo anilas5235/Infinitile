@@ -8,8 +8,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     the volcano computes the same shapes. Arithmetic, square roots and divisions only (W2-ID-02).
     ///     <para>
     ///         The chamber lies under the volcano's centre on active and dormant volcanoes: a flat ellipsoid, round in x and
-    ///         z, lava (carved lava, AD-192) up to its level and an air dome above. An active volcano's pipe is lava from the
-    ///         chamber's middle up to its column's top voxel under the crater's lava lake, a pillar through the dome; a quiet
+    ///         z, full of lava (carved lava, AD-192) up to its roof (DEC-822). An active volcano's pipe is lava from the
+    ///         chamber's middle up to its column's top voxel under the crater's lava lake; a quiet
     ///         one is a basalt plug of the same shape. The pipe runs straight up with a little noise (DEC-819): its axis wanders
     ///         a few blocks and its radius wobbles along the height, both fading out at the chamber's middle and at the
     ///         crater floor. Positions are voxel centres (x + 0.5, y + 0.5, z + 0.5).
@@ -23,9 +23,6 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int ChamberYMin = 34, ChamberYMax = 60;
 
         public const float ChamberHalfWidthMin = 40f, ChamberHalfWidthMax = 80f, ChamberHalfHeightMin = 10f, ChamberHalfHeightMax = 20f;
-
-        /// <summary>The chamber's lava fills it up to its middle plus this share of the half height (AD-219); the rest is the dome.</summary>
-        public const float ChamberLavaShare = .25f;
 
         /// <summary>The vent pipe's radius: 2…4 (DEC-819; DEC-569 had 3…6).</summary>
         public const int PipeRadiusMin = 2, PipeRadiusMax = 4;
@@ -80,13 +77,10 @@ namespace Engine.Scripts.WorldGen.Geology{
             return !f.IsMember && f.Activity == VolcanoShapes.Active;
         }
 
-        /// <summary>A volcano's chamber: the centre (x, z of the volcano), its half axes and the highest lava layer.</summary>
+        /// <summary>A volcano's chamber: the centre (x, z of the volcano) and its half axes; every voxel inside is lava.</summary>
         public struct Chamber{
             public float3 Centre;
             public float HalfWidth, HalfHeight;
-
-            /// <summary>Voxels at or under this layer inside the ellipsoid are lava; above it the dome is air.</summary>
-            public int Level;
 
             /// <summary>The ellipsoid's value at a voxel centre: under 1 inside.</summary>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -110,8 +104,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             float a = math.lerp(ChamberHalfWidthMin, ChamberHalfWidthMax, U(f.Hash, RollChamberWidth));
             float h = math.lerp(ChamberHalfHeightMin, ChamberHalfHeightMax, U(f.Hash, RollChamberHeight));
             return new Chamber{
-                Centre = new float3(f.Centre.x + .5f, y + .5f, f.Centre.y + .5f), HalfWidth = a, HalfHeight = h,
-                Level = (int)math.floor(y + ChamberLavaShare * h)
+                Centre = new float3(f.Centre.x + .5f, y + .5f, f.Centre.y + .5f), HalfWidth = a, HalfHeight = h
             };
         }
 

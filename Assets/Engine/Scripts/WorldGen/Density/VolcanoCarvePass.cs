@@ -17,10 +17,9 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         </item>
     ///         <item>
     ///             <see cref="Deep" />, after the aquifer and the floor pools: the magma chamber and an active volcano's vent
-    ///             pipe (<see cref="VolcanoUnderground" />, AD-219, AD-220). Carved lava up to the chamber's level, the dome
-    ///             air above, a lava pillar where the pipe crosses the dome. First their own seal: another carver's air or
-    ///             water within <see cref="VolcanoUnderground.Shell" /> of their lava (outside the chamber) becomes rock, so no
-    ///             cave meets the lava from the side or below and no pool lies beside it. The aquifer never decides their voxels.
+    ///             pipe (<see cref="VolcanoUnderground" />, AD-219, AD-220): carved lava, the chamber full to its roof. First their
+    ///             own seal: another carver's air, water or lava within <see cref="VolcanoUnderground.Shell" /> of their lava
+    ///             (outside them) becomes rock, so no cave and no pool meets the lava. The aquifer never decides their voxels.
     ///         </item>
     ///     </list>
     ///     Both keep the raw carve of the flora's carved test (§11.4): their own voxels count as carved, the seal as a change after it.
@@ -165,15 +164,12 @@ namespace Engine.Scripts.WorldGen.Density{
                         }
 
                         bool inPipe = y >= bottom && y <= top && d2 <= pr * pr;
-                        byte now;
-                        if (inPipe) now = 3;
-                        else if (inChamber) now = y <= ch.Level ? (byte)3 : (byte)2;
-                        else{
-                            // The seal: another carver's air beside the lava, and its water or lava anywhere round the chamber
-                            // (over the dome they would hang as a face) or beside the pipe, becomes rock.
+                        if (!inPipe && !inChamber){
+                            // The seal: another carver's air, water or lava round the chamber, and its air or water beside the
+                            // pipe, becomes rock.
                             if (s < 2) continue;
                             bool shell = chamber && ch.Grown(p, VolcanoUnderground.Shell) < 1f;
-                            bool beside = shell && (s != 2 || y <= ch.Level + 1) ||
+                            bool beside = shell ||
                                           s != 3 && y <= top && d2 < (pr + VolcanoUnderground.Shell) * (pr + VolcanoUnderground.Shell);
                             if (!beside) continue;
                             column[y] = 1;
@@ -182,12 +178,10 @@ namespace Engine.Scripts.WorldGen.Density{
                             continue;
                         }
 
-                        column[y] = now;
+                        column[y] = 3;
                         // The chamber and the pipe are a carver's own space: the raw carve takes them.
                         b.ClearCarveFlip(x, y, z);
-                        int cell = (z >> 2) * DensityLayout.CellColumns + (x >> 2);
-                        b.CutCells[cell] = 1;
-                        if (now == 2) b.CarvedBlocks[cell * Blocks + y / DensityLayout.BlockHeight] = 1;
+                        b.CutCells[(z >> 2) * DensityLayout.CellColumns + (x >> 2)] = 1;
                         if (inPipe) counters.Caves.PipeVoxels++;
                         else counters.Caves.ChamberVoxels++;
                     }
