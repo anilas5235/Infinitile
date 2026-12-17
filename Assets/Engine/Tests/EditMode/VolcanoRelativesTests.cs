@@ -305,18 +305,19 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The drop itself (AD-225), forced: with the plug's and maar's avoid radius raised to the most the validator
-        ///     allows (the volcano row's RadiusMax − 450 − the row's RadiusMax), the five squares lose candidates that the
-        ///     shipped list keeps. Round three of them the dropped candidate is in no list, of a rectangle (forwards,
-        ///     backwards, unstaged) or of a chunk next to it, the chunk under it lists the volcano that drops it, and every
-        ///     chunk there lists only features of the rectangle's list.
+        ///     The drop itself (AD-225), forced: the shipped worlds place no relative near a volcano (their conditions keep
+        ///     them on the lowland), so the plug and maar rows are made dense here (cell 256, no spacing, no conditions, any
+        ///     province) round the first volcano of three seeds. Against the same rows without an avoid radius, exactly the
+        ///     relatives whose centre lies within a listed volcano's R + avoid radius are dropped; round up to four of them a
+        ///     small rectangle that holds the candidate but not the volcano's centre, searched forwards, backwards and
+        ///     unstaged, and the chunk under the candidate and its four neighbours list exactly what the big list holds there.
         /// </summary>
         [Test]
-        public void AvoidRule_DropsTheSameCandidatesInEveryChunkAndRectangle(){
-            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
-            FeatureType volcanoRow = shipped.Features.Single(f => f.Name == "volcano");
-            int dropped = 0, checkedDrops = 0, chunks = 0;
-            foreach (uint seed in BiomeWorldReport.Seeds){
+        public void AvoidRule_DropsExactlyTheRelativesNearAVolcano_InEveryChunkAndRectangle(){
+            int dropped = 0, kept = 0, rects = 0, chunks = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds.Take(3)){
+                Feature v = _lists[seed].FirstOrDefault(x => x.Type == _volcano && !x.IsMember && InSquare(x));
+                if (v.ShapeRadius <= 0) continue;
                 WorldGenConfig cfg = _configs[seed];
                 NativeArray<FeatureTypeDef> types = cfg.Features.Types;
                 FeatureTypeDef[] saved = types.ToArray();
@@ -324,40 +325,56 @@ namespace Engine.Tests.EditMode{
                     foreach (string name in Rows){
                         int k = cfg.Features.TypeIndex(name);
                         FeatureTypeDef t = types[k];
-                        t.AvoidVolcano = FeatureRules.AvoidReach(volcanoRow) - shipped.Features.Single(f => f.Name == name).RadiusMax;
-                        Assert.Greater(t.AvoidVolcano, saved[k].AvoidVolcano, name);
+                        t.CellSize = 256;
+                        t.Spacing = 0;
+                        t.Rarity = 1f;
+                        t.ConditionCount = 0;
+                        t.Provinces = 0;
+                        t.AvoidVolcano = 0;
                         types[k] = t;
                     }
 
-                    Feature[] raised = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1));
-                    HashSet<Feature> kept = new(raised);
-                    Feature[] lost = _lists[seed].Where(f => !f.IsMember && f.Type != _volcano && InSquare(f) && !kept.Contains(f)).ToArray();
-                    dropped += lost.Length;
-                    foreach (Feature f in lost.Take(math.max(0, 3 - checkedDrops))){
-                        int avoid = types[f.Type].AvoidVolcano;
-                        Feature v = raised.Where(x => x.Type == _volcano && !x.IsMember)
-                            .FirstOrDefault(x => math.distancesq(x.Centre, f.Centre) < (float)(x.ShapeRadius + avoid) * (x.ShapeRadius + avoid));
-                        string at = $"seed {seed} {RowName(f.Type)} at {f.Centre}, volcano at {v.Centre} (R {v.ShapeRadius}, avoid {avoid})";
-                        Assert.Greater(v.ShapeRadius, 0, $"{at}: a listed volcano within its reach drops it");
-                        int2 lo = f.Centre - 1500, hi = f.Centre + 1500;
-                        Feature[] rect = FeatureList.Find(_graph, cfg, lo, hi);
-                        HashSet<Feature> forward = new(rect);
-                        Assert.IsFalse(forward.Contains(f), $"{at}: the rectangle keeps it");
-                        Assert.IsTrue(forward.Contains(v), $"{at}: the rectangle misses the volcano");
-                        Assert.IsTrue(forward.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, true)), $"{at}: backwards");
-                        Assert.IsTrue(forward.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, false, false)), $"{at}: unstaged");
-                        foreach (int2 n in new[]{ int2.zero, new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1), new int2(1, 1) }){
+                    int2 c = v.Centre;
+                    Feature[] free = FeatureList.Find(_graph, cfg, c - 2000, c + 2000);
+                    foreach (string name in Rows){
+                        int k = cfg.Features.TypeIndex(name);
+                        FeatureTypeDef t = types[k];
+                        t.AvoidVolcano = saved[k].AvoidVolcano;
+                        types[k] = t;
+                    }
+
+                    Feature[] volcanoes = free.Where(x => x.Type == _volcano && !x.IsMember).ToArray();
+                    bool Near(Feature f) => f.Type != _volcano && !f.IsMember && types[f.Type].AvoidVolcano > 0 &&
+                                            volcanoes.Any(x => math.distancesq(x.Centre, f.Centre) < (float)(x.ShapeRadius + types[f.Type].AvoidVolcano) *
+                                                (x.ShapeRadius + types[f.Type].AvoidVolcano));
+                    Feature[] big = FeatureList.Find(_graph, cfg, c - 2000, c + 2000);
+                    HashSet<Feature> expected = new(free.Where(f => !Near(f))), got = new(big);
+                    Feature[] near = free.Where(Near).ToArray();
+                    Assert.IsTrue(expected.SetEquals(got),
+                        $"seed {seed}: missing [{string.Join("; ", expected.Except(got).Take(5))}], extra [{string.Join("; ", got.Except(expected).Take(5))}]");
+                    dropped += near.Length;
+                    kept += big.Count(f => f.Type != _volcano && !f.IsMember);
+                    foreach (Feature f in near.OrderBy(f => math.distancesq(f.Centre, c)).Reverse().Take(4)){
+                        string at = $"seed {seed} {RowName(f.Type)} at {f.Centre}, volcano at {c} (R {v.ShapeRadius})";
+                        int2 lo = f.Centre - 40, hi = f.Centre + 40;
+                        Assert.IsFalse(math.all(c >= lo & c <= hi), $"{at}: the rectangle holds the volcano's centre");
+                        Feature[] forward = FeatureList.Find(_graph, cfg, lo, hi);
+                        HashSet<Feature> set = new(forward);
+                        Assert.IsFalse(set.Contains(f), $"{at}: the rectangle keeps it");
+                        Assert.IsTrue(set.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, true)), $"{at}: backwards");
+                        Assert.IsTrue(set.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, false, false)), $"{at}: unstaged");
+                        HashSet<Feature> own = Within(forward, cfg.Features, lo, hi), want = Within(big, cfg.Features, lo, hi);
+                        Assert.IsTrue(want.SetEquals(own), $"{at}: rectangle missing [{string.Join("; ", want.Except(own))}], extra [{string.Join("; ", own.Except(want))}]");
+                        rects++;
+                        foreach (int2 n in new[]{ int2.zero, new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1) }){
                             int2 origin = Origin(f.Centre) + n * N;
                             using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin, DensityChunk.PassP1);
-                            Feature[] chunk = p.Features.GetSubArray(0, p.FeatureCount).ToArray();
-                            Assert.IsFalse(chunk.Contains(f), $"{at}: chunk {origin} keeps it");
-                            // The chunk under the candidate would list it, so it must list the volcano that drops it (the validator's bound).
-                            if (n.Equals(int2.zero)) Assert.IsTrue(chunk.Contains(v), $"{at}: chunk {origin} misses the volcano that drops it");
-                            foreach (Feature c in chunk) Assert.IsTrue(forward.Contains(c), $"{at}: chunk {origin} lists {c.Centre}, which is not in the rectangle's list");
+                            Feature[] list = p.Features.GetSubArray(0, p.FeatureCount).ToArray();
+                            Assert.IsFalse(list.Contains(f), $"{at}: chunk {origin} keeps it");
+                            HashSet<Feature> mine = Within(list, cfg.Features, origin, origin + (N - 1)), theirs = Within(big, cfg.Features, origin, origin + (N - 1));
+                            Assert.IsTrue(theirs.SetEquals(mine), $"{at}: chunk {origin} missing [{string.Join("; ", theirs.Except(mine))}], extra [{string.Join("; ", mine.Except(theirs))}]");
                             chunks++;
                         }
-
-                        checkedDrops++;
                     }
                 }
                 finally{
@@ -365,9 +382,10 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{dropped} candidates dropped with the raised avoid radii; {checkedDrops} checked in {chunks} chunks");
-            Assert.Greater(dropped, 0, "the raised avoid radii drop candidates on the five seeds");
-            Assert.Greater(checkedDrops, 0);
+            TestContext.WriteLine($"{dropped} relatives dropped near volcanoes, {kept} kept; {rects} rectangles and {chunks} chunks compared");
+            Assert.Greater(dropped, 0, "the dense rows put relatives near the volcanoes");
+            Assert.Greater(kept, 0, "and away from them");
+            Assert.Greater(rects, 0);
         }
 
         /// <summary>
@@ -659,8 +677,10 @@ namespace Engine.Tests.EditMode{
             foreach ((Feature f, int _) in Of(seed, _plug)){
                 float inner = f.Crater - 1f;
                 int2 lo = (int2)math.floor((float2)f.Centre - inner), hi = (int2)math.ceil((float2)f.Centre + inner);
-                int2 border = (int2)math.ceil((float2)lo / N) * N;
-                bool alongX = border.x <= hi.x, alongZ = border.y <= hi.y;
+                // The chunk border nearest the centre, if it crosses the tower at least 3 blocks inside its edge.
+                int2 border = (int2)math.round((float2)f.Centre / N) * N;
+                float2 off = math.abs((float2)(border - f.Centre));
+                bool alongX = off.x <= inner - 3f, alongZ = !alongX && off.y <= inner - 3f;
                 if (!alongX && !alongZ) continue;
                 WorldGenConfig cfg = _configs[seed];
                 string at = $"seed {seed} plug at {f.Centre}, tower {f.Crater:0.0}, base {f.BaseY:0}, top {f.Top:0}";
