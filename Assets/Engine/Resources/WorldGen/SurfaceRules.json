@@ -40,7 +40,7 @@
     "obsidian": "std:Obsidian",
     "ash": "std:Ash",
     "sulfur": "std:Sulfur",
-    "sinter": "std:Travertine",
+    "sinter": "std:Sinter",
     "lava": "std:Lava"
   },
   "globalBefore": [

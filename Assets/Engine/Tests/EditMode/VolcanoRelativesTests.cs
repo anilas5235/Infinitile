@@ -750,7 +750,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The inner field is open and free of snow and ice (DEC-830): no column with a field share of at least 0.5 wears
-        ///     snow, a snow layer or ice on top, on every field the other tests probe and the coldest field of the five seeds.
+        ///     snow, a snow layer or ice on top, on every field the other tests probe and the coldest field of the five seeds; a
+        ///     good share of it wears the Sinter ground (DEC-828, DEC-829).
         /// </summary>
         [Test]
         public unsafe void InnerFields_AreSnowFree(){
@@ -760,7 +761,8 @@ namespace Engine.Tests.EditMode{
                 WorldGenConfig cfg = _configs[seed];
                 FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
                 float* ch = stackalloc float[GraphInputs.Count];
-                ushort travertine = cfg.VolcanoBody.Travertine;
+                ushort sinterId = cfg.VolcanoBody.Sinter;
+                Assert.AreNotEqual(cfg.VolcanoBody.Travertine, sinterId, "the shipped settings name their own Sinter (DEC-829)");
                 foreach (int2 origin in Around(f.Centre, f.ShapeRadius / 2)){
                     using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin);
                     Feature* list = (Feature*)p.Features.GetUnsafeReadOnlyPtr();
@@ -773,13 +775,13 @@ namespace Engine.Tests.EditMode{
                         if (top < 0) continue;
                         inner++;
                         ushort v = p.Voxels[c * H + top];
-                        if (v == travertine) sinter++;
+                        if (v == sinterId) sinter++;
                         if (SnowOrIce(v)) Assert.Fail($"seed {seed} field at {f.Centre}: {_ids.Name(v)} on top at {column}, field share {ch[GraphInputs.Field]:0.00}");
                     }
                 }
             }
 
-            TestContext.WriteLine($"{inner} inner field columns, {sinter} with Travertine on top");
+            TestContext.WriteLine($"{inner} inner field columns, {sinter} with Sinter on top");
             Assert.Greater(inner, 0, "the inner fields were probed");
             Assert.Greater(sinter, inner / 4, "the inner fields wear their light ground");
         }

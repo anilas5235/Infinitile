@@ -720,7 +720,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
   <li>The volcano's own fields lie at its foot, at 0.8&hellip;1.2&nbsp;R, with r 30&hellip;80 (DEC-826).</li>
   <li>DEC-554's lone cinder fields are built (DEC-827).</li>
   <li>The field ground is bare and pale (DEC-828).</li>
-  <li>The geyser cones and the field ground use a new Sinter voxel, made in its own Vx sub-session. Travertine stands in until it lands (DEC-829).</li>
+  <li>The geyser cones and the field ground use a new Sinter voxel, std:Sinter, made in its own Vx sub-session (PR #199, DEC-829); Travertine stays for the pools, rims and terraces.</li>
   <li>The fields stay open and free of snow in the cold (DEC-830).</li>
 </ul>
 <ul class="tight">
@@ -765,7 +765,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
   <li><strong>Geothermal field</strong> (AD-230). It draws no height: weight 0, so it changes no terrain. It draws only kind 5 and <code>feature_field</code>.
     <ul class="tight">
       <li>Ponds, logs, canyons and sea caves skip its R like every shape.</li>
-      <li>Dress: Sinter (stand-in Travertine) where <code>feature_field</code> &ge; 0.4, with tree_line_wobble &times; 0.05, a calm wavy edge (DEC-828).</li>
+      <li>Dress: Sinter where <code>feature_field</code> &ge; 0.4, with tree_line_wobble &times; 0.05, a calm wavy edge (DEC-828).</li>
       <li>The flora keeps no plant from <code>feature_field</code> 0.5 inward and every plant at the edge.</li>
       <li>The snow rules and the glacier skip <code>feature_field</code> &ge; 0.5 (DEC-830).</li>
       <li>A dormant volcano's fields are members of the geothermal row's type, at 0.8&hellip;1.2&nbsp;R in hashed directions, R 30&hellip;80. The volcano's list radius (&ge; 1.2 &middot; 450 + 80) covers them.</li>

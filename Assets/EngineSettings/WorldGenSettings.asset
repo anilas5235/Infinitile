@@ -2149,6 +2149,6 @@ MonoBehaviour:
     Sulfur: {fileID: 11400000, guid: 536da29da8cc4f1eba9ac9f7ce9187e8, type: 2}
     Ash: {fileID: 11400000, guid: 9cf30521c6ae4728a489a1425ad1caf9, type: 2}
     Travertine: {fileID: 11400000, guid: aebd93cf7c1a4f96ab4741832d33faac, type: 2}
-    Sinter: {fileID: 0}
+    Sinter: {fileID: 11400000, guid: f52fb2bf4a2043f0bf8c84d2049d98a9, type: 2}
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}
