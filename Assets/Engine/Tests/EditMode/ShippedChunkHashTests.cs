@@ -23,7 +23,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     FNV-1a over every voxel of the chunks, in class order. Re-recorded when the Sinter voxel took id 150 and
-        ///     moved every later voxel id one up; the world itself kept every voxel.
+        ///     moved every later fixture voxel id one up; the world itself kept every voxel: with the ids mapped back to the
+        ///     old order the hash was the old pin 0x44725A31EF9644C7 (and the grove's 0xB23607EA9A339BA1, the volcano's
+        ///     0x8D27D38ABE0FFBE4).
         /// </summary>
         private const ulong ExpectedVoxels = 0x7C4D4A73E951524AUL;
 
