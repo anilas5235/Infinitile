@@ -315,6 +315,68 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The features of <paramref name="all" /> that are not members, with their centre within their type's list margin of [lo, hi].</summary>
+        private static HashSet<Feature> Within(IEnumerable<Feature> all, in FeatureConfig features, int2 lo, int2 hi){
+            HashSet<Feature> set = new();
+            foreach (Feature f in all){
+                if (f.IsMember) continue;
+                int m = features.Types[f.Type].ListMargin;
+                if (math.all(f.Centre >= lo - m) && math.all(f.Centre <= hi + m)) set.Add(f);
+            }
+
+            return set;
+        }
+
+        /// <summary>
+        ///     The volcanoes' distance rule (AD-225) does not depend on the rectangle, the search order or the chunk: round the
+        ///     first volcano of three seeds, four rectangles that cut its avoid ring each list, forwards, backwards and unstaged,
+        ///     the same features as a large rectangle round them, and the chunks on eight lines across the ring list what the
+        ///     large rectangle gives them.
+        /// </summary>
+        [Test]
+        public void AvoidRule_DoesNotDependOnTheRectangleOrTheSearchOrder(){
+            int rects = 0, chunks = 0, ringRelatives = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds.Take(3)){
+                Feature v = _lists[seed].FirstOrDefault(x => x.Type == _volcano && !x.IsMember && InSquare(x));
+                if (v.ShapeRadius <= 0) continue;
+                WorldGenConfig cfg = _configs[seed];
+                int2 c = v.Centre;
+                Feature[] big = FeatureList.Find(_graph, cfg, c - 4000, c + 4000);
+                int ring = v.ShapeRadius + 80;
+                ringRelatives += big.Count(f => !f.IsMember && f.Type != _volcano && math.distance(f.Centre, c) < ring + 400);
+                (int2 lo, int2 hi)[] cuts ={
+                    (c + new int2(-ring - 300, -200), c + new int2(-ring + 100, 600)), (c + new int2(ring - 50, -ring), c + new int2(ring + 700, 40)),
+                    (c + new int2(-150, ring - 60), c + new int2(150, ring + 60)), (c - ring, c + ring)
+                };
+                foreach ((int2 lo, int2 hi) in cuts){
+                    string at = $"seed {seed} volcano at {c}, rectangle {lo}…{hi}";
+                    Feature[] forward = FeatureList.Find(_graph, cfg, lo, hi);
+                    HashSet<Feature> set = new(forward);
+                    Assert.IsTrue(set.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, true)), $"{at}: backwards");
+                    Assert.IsTrue(set.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, false, false)), $"{at}: unstaged");
+                    HashSet<Feature> own = Within(forward, cfg.Features, lo, hi), expected = Within(big, cfg.Features, lo, hi);
+                    Assert.IsTrue(expected.SetEquals(own), $"{at}: missing [{string.Join("; ", expected.Except(own))}], extra [{string.Join("; ", own.Except(expected))}]");
+                    rects++;
+                }
+
+                for (int k = 0; k < 8; k++){
+                    float2 d = VolcanoShapes.RingDirection(2 * k);
+                    foreach (int s in new[]{ ring - 64, ring, ring + 64 }){
+                        int2 origin = Origin(c + (int2)math.round(d * s));
+                        using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin, DensityChunk.PassP1);
+                        HashSet<Feature> own = Within(p.Features.GetSubArray(0, p.FeatureCount).ToArray(), cfg.Features, origin, origin + (N - 1));
+                        HashSet<Feature> expected = Within(big, cfg.Features, origin, origin + (N - 1));
+                        Assert.IsTrue(expected.SetEquals(own),
+                            $"seed {seed} chunk {origin}: missing [{string.Join("; ", expected.Except(own))}], extra [{string.Join("; ", own.Except(expected))}]");
+                        chunks++;
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{rects} rectangles and {chunks} chunks compared; {ringRelatives} relatives within 400 blocks of an avoid ring");
+            Assert.Greater(rects, 0, "a volcano on the first three seeds");
+        }
+
         // ---------------------------------------------------------------------------------------------------------------
         // The borders, the channels and the maar lake.
         // ---------------------------------------------------------------------------------------------------------------
