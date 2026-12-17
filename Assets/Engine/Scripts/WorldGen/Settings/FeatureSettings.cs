@@ -82,6 +82,10 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("The fluid's level: it fills the open blocks below this height inside the shape.")]
         public int FluidLevel;
+
+        [Tooltip("A shaped row's distance from volcanoes: a feature is dropped where a volcano's shape radius plus this reaches its centre; 0: none.")]
+        [Min(0)]
+        public int AvoidVolcano;
     }
 
     /// <summary>A set of provinces (bit p for <see cref="Province" /> p); none means any province.</summary>
@@ -117,6 +121,26 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         public static bool IsFeatureOutput(string output){
             return output != null && output.StartsWith(FeatureOutputPrefix, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        ///     How many list entries a feature of a row with <paramref name="shape" /> takes at most: a volcano lists its cinder
+        ///     cones and geothermal fields after it, a cinder field its cones (AD-133).
+        /// </summary>
+        public static int Listed(byte shape){
+            return shape switch{
+                (byte)FeatureShape.Volcano => 1 + VolcanoShapes.CinderMax + RelativeShapes.VolcanoFieldsMax,
+                (byte)FeatureShape.CinderField => 1 + RelativeShapes.FieldConesMax,
+                _ => 1
+            };
+        }
+
+        /// <summary>
+        ///     How far a relative's avoid distance plus its RadiusMax may reach (AD-225): the volcano row's list margin minus
+        ///     the largest volcano, so every volcano that drops a feature is listed wherever the feature is.
+        /// </summary>
+        public static int AvoidReach(FeatureType volcano){
+            return volcano.RadiusMax - VolcanoShapes.StratoRadiusMax;
         }
 
         /// <summary>The cumulative weights of a row's variants or activities, normalised; (1, 1, 1, 1) when none are given.</summary>
@@ -205,6 +229,19 @@ namespace Engine.Scripts.WorldGen.Settings{
                                          $"and scale · {r} + add at most RadiusMax ({t.RadiusMax})";
                         if (t.Fluid != LocalFluidKind.None) yield return $"{at}.Fluid must be None: a volcano holds its own lake";
                     }
+                    else if (t.Shape != FeatureShape.Disc && t.Fluid != LocalFluidKind.None)
+                        yield return $"{at}.Fluid must be None: only a disc takes its fluid from the row";
+
+                    if (t.Shape == FeatureShape.CinderField && t.ListRadiusScale * t.ShapeRadiusMin + t.ListRadiusAdd <
+                        t.ShapeRadiusMin * RelativeShapes.FieldConeSpreadMax + RelativeShapes.FieldConeRadiusMax + 1)
+                        yield return $"{at}: a cinder field's list radius must cover its cones (radius × {RelativeShapes.FieldConeSpreadMax} + {RelativeShapes.FieldConeRadiusMax})";
+                    if (t.Shape == FeatureShape.Plug && t.ShapeRadiusMin < RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f))
+                        yield return $"{at}.ShapeRadiusMin must leave the plug a talus: at least {RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f)}";
+                    if (t.AvoidVolcano > 0)
+                        foreach (FeatureType v in rows)
+                            if (v != null && v.Shape == FeatureShape.Volcano && t.AvoidVolcano + t.RadiusMax > AvoidReach(v))
+                                yield return $"{at}: AvoidVolcano + RadiusMax ({t.AvoidVolcano} + {t.RadiusMax}) must stay within the volcano row \"{v.Name}\"'s " +
+                                             $"RadiusMax − {VolcanoShapes.StratoRadiusMax} ({AvoidReach(v)}), or a chunk could miss the volcano that drops it";
 
                     foreach (string e in WeightErrors($"{at}.VariantWeights", t.VariantWeights)) yield return e;
                     foreach (string e in WeightErrors($"{at}.ActivityWeights", t.ActivityWeights)) yield return e;
@@ -220,8 +257,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (raw > FeatureList.ChunkRawCells)
                     yield return $"{at}: a chunk searches {raw} cells of {t.CellSize} (radius {t.RadiusMax} + {FeatureList.Padding} + spacing {t.Spacing}), "
                                  + $"more than {FeatureList.ChunkRawCells}; use larger cells";
-                chunkList += FeatureList.ChunkListed(def.ListMargin, def.CellSize, t.Spacing) *
-                             (t.Shape == FeatureShape.Volcano ? 1 + VolcanoShapes.CinderMax : 1);
+                chunkList += FeatureList.ChunkListed(def.ListMargin, def.CellSize, t.Spacing) * Listed((byte)t.Shape);
             }
 
             if (conditions > FeatureList.MaxConditions) yield return $"Features: at most {FeatureList.MaxConditions} conditions in all, got {conditions}";

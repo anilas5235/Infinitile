@@ -1123,6 +1123,124 @@ MonoBehaviour:
     - 1
     Fluid: 0
     FluidLevel: 0
+    AvoidVolcano: 0
+  - Name: plug
+    CellSize: 2048
+    Rarity: 0.14
+    Spacing: 1200
+    RadiusMin: 0
+    RadiusMax: 72
+    Salt: 102
+    Provinces: 8
+    Biomes: []
+    Conditions:
+    - Output: surface_unfeatured
+      Min: 130
+      Max: 180
+    - Output: continentalness_unlifted
+      Min: -0.11
+      Max: 1000
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 3
+    ShapeRadiusMin: 24
+    ShapeRadiusMax: 48
+    ListRadiusScale: 1
+    ListRadiusAdd: 24
+    VariantWeights:
+    - 1
+    ActivityWeights:
+    - 1
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 48
+  - Name: maar
+    CellSize: 2048
+    Rarity: 0.16
+    Spacing: 800
+    RadiusMin: 0
+    RadiusMax: 100
+    Salt: 103
+    Provinces: 8
+    Biomes: []
+    Conditions:
+    - Output: surface_unfeatured
+      Min: 130
+      Max: 180
+    - Output: continentalness_unlifted
+      Min: -0.11
+      Max: 1000
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 4
+    ShapeRadiusMin: 25
+    ShapeRadiusMax: 60
+    ListRadiusScale: 1
+    ListRadiusAdd: 40
+    VariantWeights:
+    - 1
+    ActivityWeights:
+    - 1
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 60
+  - Name: cinder_field
+    CellSize: 2048
+    Rarity: 0.07
+    Spacing: 2000
+    RadiusMin: 0
+    RadiusMax: 250
+    Salt: 104
+    Provinces: 8
+    Biomes: []
+    Conditions:
+    - Output: surface_unfeatured
+      Min: 130
+      Max: 180
+    - Output: continentalness_unlifted
+      Min: -0.11
+      Max: 1000
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 5
+    ShapeRadiusMin: 120
+    ShapeRadiusMax: 180
+    ListRadiusScale: 1
+    ListRadiusAdd: 66
+    VariantWeights:
+    - 1
+    ActivityWeights:
+    - 1
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 80
+  - Name: geothermal
+    CellSize: 2048
+    Rarity: 0.3
+    Spacing: 1500
+    RadiusMin: 0
+    RadiusMax: 96
+    Salt: 105
+    Provinces: 8
+    Biomes: []
+    Conditions:
+    - Output: surface_unfeatured
+      Min: 128
+      Max: 220
+    NearFault: 300
+    ConditionsFirst: 1
+    Shape: 6
+    ShapeRadiusMin: 30
+    ShapeRadiusMax: 80
+    ListRadiusScale: 1
+    ListRadiusAdd: 16
+    VariantWeights:
+    - 1
+    ActivityWeights:
+    - 1
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 80
   Strata:
     DatumStride: 64
     DatumBase: 127
@@ -2030,5 +2148,7 @@ MonoBehaviour:
     Obsidian: {fileID: 11400000, guid: 7601d1d554e5497b8d9a2687f30bfc04, type: 2}
     Sulfur: {fileID: 11400000, guid: 536da29da8cc4f1eba9ac9f7ce9187e8, type: 2}
     Ash: {fileID: 11400000, guid: 9cf30521c6ae4728a489a1425ad1caf9, type: 2}
+    Travertine: {fileID: 11400000, guid: aebd93cf7c1a4f96ab4741832d33faac, type: 2}
+    Sinter: {fileID: 0}
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

@@ -727,7 +727,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
   <li><strong>Rows</strong> (start values; the report measures the rates per area of the volcanic province, and the looks tune them). Every row is a node row with its conditions first (AD-142) and province Volcanic.
     <ul class="tight">
       <li>Plugs, maars and cinder fields stand on the lowland of AD-193: <code>surface_unfeatured</code> 130&hellip;180 and <code>continentalness_unlifted</code> &ge; &minus;0.11.</li>
-      <li><code>plug</code>: cell 2048, rarity 0.14, spacing 1,200, R 16&hellip;32. R is the talus foot; the tower's radius is R / 1.6. List radius R + 24. Target: 1 per 50&nbsp;km&sup2; of the province.</li>
+      <li><code>plug</code>: cell 2048, rarity 0.14, spacing 1,200, R 24&hellip;48. R is the talus foot; the tower's radius is R / 2.4 (10&hellip;20, DEC-823). List radius R + 24 (at most 72). Target: 1 per 50&nbsp;km&sup2; of the province.</li>
       <li><code>maar</code>: cell 2048, rarity 0.16, spacing 800, R 25&hellip;60, list radius R + 40. Target: 1 per 30&nbsp;km&sup2; of the province's lowland.</li>
       <li><code>cinder_field</code>: cell 2048, rarity 0.07, spacing 2,000, a cluster radius R of 120&hellip;180, list radius R + 66. Target: 1 per 100&nbsp;km&sup2; of the province.</li>
       <li><code>geothermal</code> (the fault fields): cell 2048, rarity 0.3, spacing 1,500, NearFault 300, <code>surface_unfeatured</code> 128&hellip;220, R 30&hellip;80, list radius R + 16.</li>
@@ -745,7 +745,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
   <li><strong>Plug</strong> (AD-227). A flat-topped basalt tower:
     <ul class="tight">
       <li><code>feature_cone</code> = BaseY + h on the top (h 30&hellip;70, top &le; 320), minus 2&nbsp;(r / r<sub>t</sub>)&sup2;.</li>
-      <li>The wall falls over 4 blocks to a talus at BaseY + 0.3&nbsp;h, and the talus falls concavely to BaseY at R.</li>
+      <li>The wall falls over 4 blocks to a talus at BaseY + 0.25&nbsp;h, and the talus falls concavely to BaseY at R.</li>
       <li><code>feature_crater</code> is 1 on the top and 0 at the wall's foot, so the top is the channel itself.</li>
       <li>The weight is 1 up to the wall's foot + 4 and reaches 0 at R.</li>
       <li>Dress (kind 2): basalt where the crater channel is above 0, basalt scree disks on the talus.</li>
