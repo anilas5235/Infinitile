@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -1370,7 +1370,128 @@ def obs_family(opts):
     return s
 
 
-if BATCH == 'obsidian':
+# --- Sections for the Sinter voxel (voxel session, 2026-12-17; DEC-829) -------------------------------------------
+# Sinter (geyserite), the grey-white silica crust of the geyser cones and the geothermal field ground (V6v S4).
+# Travertine (cream) stays for the hot-spring pools and terraces. Sinter must read apart from travertine, ash, tuff,
+# snow and the whites. SINPICK['sinter'] is the tile (SINPICK['sinter_top'] its top); --pick sinter=<tile> swaps it.
+# With --options every sinter_<code> in the candidate dir is shown (a sinter_<code>_top is that option's top face).
+SINPICK = {'sinter': 'sinter', 'sinter_top': 'sinter_top'}
+SINPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in SINPICK))
+SIN_RISKS = ['travertine', 'ash', 'tuff', 'basalt', 'snow', 'sulfur', 'gypsum', 'marble', 'diorite', 'calcite', 'chalk',
+             'limestone', 'crystal_quartz']
+SIN_HOSTS = ['basalt', 'tuff', 'ash', 'travertine', 'stone', 'dirt', 'snow']
+
+
+def _sin_top(o):
+    return o + '_top' if os.path.exists(os.path.join(EXTRA or '', o + '_top.png')) else o
+
+
+def sin_candidates(opts):
+    faces = [n for o in opts for n in ([o, _sin_top(o)] if _sin_top(o) != o else [o])]
+    rows = [('options', [named([at(o, 128) for o in faces], [o.split('_', 1)[-1] for o in faces], 10)],
+             'each option at 1x\n(_top = its top face)'),
+            ('mixed up with?', [named([at(r, 64) for r in SIN_RISKS], SIN_RISKS)], 'the light and volcano\nblocks, 64 px'),
+            ('', [named([tiled(o, 3, 128) for o in opts], [o.split('_')[-1] + ' 3x3 at 1x' for o in opts], 10)], 'repeats?')]
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Sinter candidates: each option at 1x, the blocks it may be mixed up with (64 px), then each option as a '
+              '3x3 at 1x (repeats?)', width)
+    for r in rows: s.row(*r)
+    s.save('sin_1_candidates.png')
+
+
+def sin_neighbours(opts):
+    """Every option as a 2-block layer in each host and in every white: 32 px day | 16 px day | 16 px cave x0.45."""
+    rows = []
+    for o in opts:
+        for tag, hosts in (('', SIN_HOSTS), (' in whites', WHITES)):
+            rows.append((o.split('_')[-1] + tag, [named([wall(band(h, o, 4, 5), 32) for h in hosts], hosts),
+                                                 _hcat([wall(band(h, o, 4, 5), 16) for h in hosts], 4),
+                                                 _hcat([wall(band(h, o, 4, 5), 16, .45) for h in hosts], 4)], _lines(hosts)))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Sinter as a 2-block layer inside its neighbours and every white: 32 px day | 16 px day | 16 px cave light x0.45',
+              width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def _sin_field(o, w=36, h=14):
+    """A geothermal field face on (V6v S4): grass and dirt round it, sinter field ground with a calm edge, a geyser
+    cone of sinter with its vent, a hot-spring pool on a travertine bed with a travertine rim, travertine terraces
+    downhill and sulfur crusts near the spring."""
+    g = [[None] * w for _ in range(h)]; ground = 7
+    for x in range(w):
+        for y in range(ground, h): g[y][x] = 'stone' if y > ground + 3 else 'dirt'
+        g[ground][x] = GRASS
+    for x in range(3, 32):  # the field ground: sinter 1-2 deep, a calm edge
+        g[ground][x] = o
+        if 5 <= x <= 29: g[ground + 1][x] = o
+    for i, (x0, x1) in enumerate(((5, 15), (6, 14), (7, 13), (8, 12))):  # the cone, 4 high, a vent hole on top
+        for x in range(x0, x1 + 1): g[ground - 1 - i][x] = o
+    g[ground - 4][10] = g[ground - 3][10] = None
+    for x in range(18, 25):  # the pool: water on a travertine bed, a travertine rim
+        g[ground][x] = 'water'; g[ground + 1][x] = 'travertine'
+    g[ground - 1][17] = g[ground - 1][25] = 'travertine'; g[ground][17] = g[ground][25] = 'travertine'
+    for k, x in enumerate(range(26, 32)):  # terraces downhill, step pools with a travertine lip
+        y = ground + 1 + k // 3
+        for yy in range(ground, y): g[yy][x] = None
+        g[y][x] = 'water' if k % 3 else 'travertine'; g[y + 1][x] = 'travertine'
+    for x in range(32, w):  # the slope back up to the grass
+        g[ground][x] = None; g[ground + 1][x] = GRASS
+    g[ground][16] = g[ground - 1][16] = 'sulfur'; g[ground][26] = 'sulfur'
+    return g
+
+
+def _sin_field_top(top, w=24, h=12):
+    """The field from above (top faces): grass round it, a sinter patch with a calm edge, a pool with a travertine
+    rim, sulfur specks near the spring, the geyser cone's top ring round its vent."""
+    rnd = random.Random(7); g = [['grass_top'] * w for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            if ((x - 11.5) / 9.5) ** 2 + ((y - 5.5) / 4.6) ** 2 < 1 + .12 * math.sin(x * .9 + y * 1.7): g[y][x] = top
+    for y in range(4, 8):
+        for x in range(13, 18): g[y][x] = 'travertine' if y in (4, 7) or x in (13, 17) else 'water'
+    for x, y in ((12, 5), (12, 6), (18, 6)): g[y][x] = 'sulfur'
+    g[5][6] = None  # the vent
+    return g
+
+
+def sin_scenes(opts):
+    rows = []
+    for o in opts:
+        g = _sin_field(o); t = _sin_field_top(_sin_top(o) if OPTIONS else SINPICK['sinter_top'])
+        rows.append((f"{o.split('_')[-1]} field", [scene(g, 24, SKY), scene(g, 12, SKY), scene(g, 12, SKY, .45)],
+                     'cone + field ground,\ntravertine pool and\nterraces, sulfur\n24 | 12 | 12 cave'))
+        rows.append((f"{o.split('_')[-1]} from above", [scene(t, 32, (20, 20, 24)), scene(t, 16, (20, 20, 24)),
+                                                        scene(t, 16, (20, 20, 24), .45)],
+                     'top faces: field ground\nin grass, pool, vent\n32 | 16 | 16 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Sinter mock geothermal field (V6v S4): 24 px ~40 blocks | 12 px ~80 | 12 px cave light x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def sin_family(opts):
+    names = SIN_RISKS
+    rows = [(o.split('_')[-1], [named([at(n, 40) for n in [o] + names], [o.split('_')[-1]] + names, 12),
+                                named([at(n, 20) for n in [o] + names], [''] * (len(names) + 1), 6),
+                                named([at(n, 20, .45) for n in [o] + names], [''] * (len(names) + 1), 6)], '') for o in opts]
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Sinter with the light and volcano blocks (option first): 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'sinter':
+    if OPTIONS:
+        _opts = sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith('sinter_') and f.endswith('.png')
+                       and not f.endswith('_top.png'))
+        sin_candidates(_opts); sin_neighbours(_opts).save('sin_2_neighbours_all.png')
+        sin_scenes(_opts).save('sin_3_field_all.png'); sin_family(_opts).save('sin_4_family_all.png')
+    else:
+        _o = [SINPICK['sinter']]
+        sin_neighbours(_o).save('sin_2_neighbours.png'); sin_scenes(_o).save('sin_3_field.png')
+        sin_family(_o).save('sin_4_family.png')
+elif BATCH == 'obsidian':
     if OPTIONS:
         _opts = sorted((f[:-4] for f in os.listdir(EXTRA) if f.startswith('obsidian_') and f.endswith('.png')),
                        key=lambda f: (f.endswith('_OLD'), f))

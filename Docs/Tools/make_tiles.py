@@ -1446,6 +1446,29 @@ tiles['sulfide'] = even_shapes(_sulfide, 331, 12, 3, 4.8, [(206, 170, 70, 255), 
 # Travertine (TR6): warm cream stone, the stone squares at .60, no pores, in the gap between sand, limestone, the white
 # terracotta and the sandstones.
 tiles['travertine'] = _scaled(spread_tones(recolour(load('stone'), ALL, 36, sat_abs=.16, val=1.38), .60), (222, 206, 186))
+
+
+# Sinter (SI7, voxel session 2026-12-17, DEC-829; notes sinter-voxel): grey-white geyserite for the geyser cones and
+# the geothermal field ground (V6v S4); travertine keeps the pools and terraces. Neutral grey-white at L ~81, in the gap
+# between ash (L76) and gypsum/marble (L87), dE ~14 to travertine. The top is the Kenney stone squares in grey-white
+# with seven round beads (the knobbly crust); the side is the SandStone layering (laminated sinter) with the same
+# beads. Owner: "SI2 + SI3" -> SI7.
+def beads(base, seed, count, rmin, rmax, cols, light=(1.05, 2.0), shadow=(.93, 1.5, 1.5)):
+    """Round flat knobs (10-gons) with the Kenney bevel (a lighter top band, a soft shadow down-right), kept inside
+    the tile edges (inside(), pad 4) so they never join across blocks."""
+    rnd = random.Random(seed); radii = [rnd.uniform(rmin, rmax) for _ in range(count)]; sh = []
+    for i, ((x, y), r) in enumerate(zip(inside(rnd, base.width, radii, pad=4), radii)):
+        a0 = rnd.uniform(0, math.tau)
+        pts = [(x + r * rnd.uniform(.92, 1.0) * math.cos(a0 + j * math.tau / 10),
+                y + r * rnd.uniform(.92, 1.0) * math.sin(a0 + j * math.tau / 10)) for j in range(10)]
+        sh.append(([pts], cols[i % len(cols)]))
+    return flat_shapes(base, sh, light=light, shadow=shadow)
+
+
+_sinter = _scaled(spread_tones(recolour(load('stone'), ALL, 200, sat_abs=.03, val=1.40), .75), (204, 202, 206))
+tiles['sinter_top'] = beads(_sinter, 41, 7, 6, 9, [tone(_sinter, 1.05), tone(_sinter, 1.03)])
+_sinter_lay = sandstone((199, 197, 201), seed=13, h=10)[1]
+tiles['sinter'] = beads(_sinter_lay, 41, 7, 6, 9, [tone(_sinter_lay, 1.05), tone(_sinter_lay, 1.03)])
 # --- V6b S4 voxels (voxel session 2026-12-12; owner picks CL1, CK4, LP7, PP1) -------------------------------------
 # Cherry leaves are in LEAVES above. Cherry log (CK4): the Kenney trunk in dark plum-brown with 8 lighter lenticel
 # dashes 6 px high; its top the Kenney rings with pale pink heartwood (hue 350, the blossom's pink) in the plum rim.
