@@ -16,9 +16,6 @@ namespace Engine.Scripts.WorldGen.Geology{
     public struct VolcanoBodyConfig : IDisposable{
         public ushort Rock, FootRock, Obsidian, Sulfur, Ash;
 
-        /// <summary>The geothermal stamps' blocks (<see cref="GeothermalStamps" />); Sinter falls back to Travertine, no Travertine: no stamps.</summary>
-        public ushort Travertine, Sinter;
-
         /// <summary>1 per voxel id the cone takes over: the rock hosts, the ores, veins and geodes, the strata rock. Ids past its end stay.</summary>
         [ReadOnly] public NativeArray<byte> Foreign;
 
@@ -45,13 +42,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return v ? voxelId(v) : (ushort)0;
             }
 
-            VolcanoBodyConfig c = new(){
-                Rock = Id(s.Rock), FootRock = Id(s.FootRock), Obsidian = Id(s.Obsidian), Sulfur = Id(s.Sulfur), Ash = Id(s.Ash), Travertine = Id(s.Travertine),
-                Sinter = Id(s.Sinter)
-            };
+            VolcanoBodyConfig c = new(){ Rock = Id(s.Rock), FootRock = Id(s.FootRock), Obsidian = Id(s.Obsidian), Sulfur = Id(s.Sulfur), Ash = Id(s.Ash) };
             if (c.Rock == 0) return Empty(allocator);
             if (c.FootRock == 0) c.FootRock = c.Rock;
-            if (c.Sinter == 0) c.Sinter = c.Travertine;
 
             List<ushort> ids = new();
             if (caves.HostClass.IsCreated)

@@ -655,8 +655,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (shape == (byte)FeatureShape.Plug || shape == (byte)FeatureShape.Maar) RelativeShapes.Heights(ref s.List[i], (FeatureShape)shape);
             }
 
-            count = FieldCones(features, s, count);
-            if (count < 0 || volcanoes == 0) return count;
+            if (volcanoes == 0) return count;
 
             // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
             const int ring = VolcanoShapes.FootSamples;
@@ -685,19 +684,13 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
             }
 
-            // The cinder cones and the geothermal fields at the foot of dormant volcanoes, listed with their volcano only (AD-133, AD-230).
-            int geothermal = -1;
-            for (int t = 0; t < features.Count && geothermal < 0; t++)
-                if (features.Types[t].Shape == (byte)FeatureShape.Geothermal)
-                    geothermal = t;
+            // The cinder cones, listed with their volcano only (AD-133).
             int listed = count;
             for (int i = 0; i < listed; i++){
                 if (features.Types[s.List[i].Type].Shape != (byte)FeatureShape.Volcano) continue;
                 int n = VolcanoShapes.CinderCount(s.List[i]);
-                int fields = geothermal >= 0 ? RelativeShapes.VolcanoFieldCount(s.List[i]) : 0;
-                if (count + n + fields > s.ListCapacity) return -1;
+                if (count + n > s.ListCapacity) return -1;
                 for (int k = 0; k < n; k++) s.List[count++] = VolcanoShapes.Cinder(s.List[i], i, k, n);
-                for (int k = 0; k < fields; k++) s.List[count++] = RelativeShapes.VolcanoField(s.List[i], i, geothermal, k);
             }
 
             return count;
@@ -727,19 +720,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             return kept;
-        }
-
-        /// <summary>The cones of the lone cinder fields, listed with their field only (AD-229); the new count, −1 when the list is full.</summary>
-        private static int FieldCones(in FeatureConfig features, in FeatureScratch s, int count){
-            int listed = count;
-            for (int i = 0; i < listed; i++){
-                if (features.Types[s.List[i].Type].Shape != (byte)FeatureShape.CinderField || s.List[i].IsMember || s.List[i].ShapeRadius <= 0) continue;
-                int n = RelativeShapes.FieldConeCount(s.List[i]);
-                if (count + n > s.ListCapacity) return -1;
-                for (int k = 0; k < n; k++) s.List[count++] = RelativeShapes.FieldCone(s.List[i], i, k, n);
-            }
-
-            return count;
         }
 
         /// <summary>The index of the cumulative weights <paramref name="cdf" /> a hash roll falls in.</summary>
@@ -873,7 +853,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 CellRange(lo, hi, t.SearchMargin, t.CellSize, out int2 a, out int2 b);
                 cells = math.max(cells, (long)(b.x - a.x + 1) * (b.y - a.y + 1));
                 CellRange(lo, hi, t.ListMargin, t.CellSize, out a, out b);
-                // A volcano lists its cinder cones and fields after it, a cinder field its cones (AD-133).
+                // A volcano lists its cinder cones after it (AD-133).
                 list += (long)(b.x - a.x + 1) * (b.y - a.y + 1) * FeatureRules.Listed(t.Shape);
             }
 

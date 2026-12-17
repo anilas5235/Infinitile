@@ -304,17 +304,17 @@ namespace Engine.Scripts.WorldGen.Graph{
     ///     the world without features. Each channel has a static bound for the interval rules.
     /// </summary>
     public static class GraphInputs{
-        public const int Cone = 0, Crater = 1, Add = 2, Weight = 3, Distance = 4, Activity = 5, Land = 6, Ribbon = 7, Lava = 8, Kind = 9, Field = 10;
-        public const int Count = 11;
+        public const int Cone = 0, Crater = 1, Add = 2, Weight = 3, Distance = 4, Activity = 5, Land = 6, Ribbon = 7, Lava = 8, Kind = 9;
+        public const int Count = 10;
 
         /// <summary>The channel names the <c>feature</c> op's "channel" field takes, by channel.</summary>
-        public static readonly string[] Names ={ "cone", "crater", "add", "weight", "distance", "activity", "land", "ribbon", "lava", "kind", "field" };
+        public static readonly string[] Names ={ "cone", "crater", "add", "weight", "distance", "activity", "land", "ribbon", "lava", "kind" };
 
         /// <summary>
         ///     The values of <see cref="Kind" /> (AD-226): which feature dresses a column. Inside a relative's shape radius the
         ///     relative, else a volcano within its list radius, else none.
         /// </summary>
-        public const float KindNone = 0f, KindVolcano = 1f, KindPlug = 2f, KindMaar = 3f, KindCinderField = 4f, KindGeothermal = 5f;
+        public const float KindNone = 0f, KindVolcano = 1f, KindPlug = 2f, KindMaar = 3f;
 
         /// <summary>A cone height far under the world: smooth_max with it is the other operand.</summary>
         public const float NoCone = -1000f;
@@ -348,8 +348,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                 Land => new GraphBounds(0f, 2f),
                 Ribbon => new GraphBounds(0f, NoRibbon),
                 Lava => new GraphBounds(0f, NoRibbon),
-                Kind => new GraphBounds(0f, KindGeothermal),
-                Field => new GraphBounds(0f, 1f),
+                Kind => new GraphBounds(0f, KindMaar),
                 _ => new GraphBounds(0f, 0f)
             };
         }

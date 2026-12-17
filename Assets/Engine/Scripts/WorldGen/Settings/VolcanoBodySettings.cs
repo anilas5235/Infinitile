@@ -23,11 +23,5 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Nests anywhere in the cone.")]
         public VoxelAsset Ash;
-
-        [Tooltip("The hot springs' bed and rim and the terraces of the geothermal fields; none switches the stamps off.")]
-        public VoxelAsset Travertine;
-
-        [Tooltip("The geyser cones of the geothermal fields; none: Travertine.")]
-        public VoxelAsset Sinter;
     }
 }

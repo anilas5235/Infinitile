@@ -135,8 +135,7 @@ namespace Engine.Tests.EditMode{
 
                     int members = 0;
                     for (int i = 0; i < list.Length; i++){
-                        // A dormant volcano's geothermal fields are members of their own row (VolcanoRelativesTests).
-                        if (list[i].Parent != index || list[i].Type != f.Type) continue;
+                        if (list[i].Parent != index) continue;
                         Feature m = list[i];
                         members++;
                         Assert.IsTrue(m.IsMember, at);
@@ -258,8 +257,7 @@ namespace Engine.Tests.EditMode{
                     Assert.That((int)chunk[i].Parent, Is.InRange(0, i - 1), $"chunk {origin}: a member before its parent");
                     Feature parent = chunk[chunk[i].Parent];
                     Assert.IsFalse(parent.IsMember);
-                    if (chunk[i].Type != parent.Type)
-                        Assert.AreEqual((byte)FeatureShape.Geothermal, cfg.Features.Types[chunk[i].Type].Shape, $"chunk {origin}: a member of another row that is no geothermal field");
+                    Assert.AreEqual(chunk[i].Type, parent.Type);
                     Assert.That(math.distance(chunk[i].Centre, parent.Centre), Is.LessThanOrEqualTo(VolcanoShapes.CinderRingMax * parent.ShapeRadius + 1f));
                 }
             }
@@ -1140,7 +1138,7 @@ namespace Engine.Tests.EditMode{
                 double waterArea = volcanoes.Where(p => p.f.Fluid == (byte)LocalFluidKind.Water).Sum(p => Math.PI * VolcanoShapes.LakeRadius(p.f) * VolcanoShapes.LakeRadius(p.f));
                 double lavaArea = volcanoes.Where(p => p.f.Fluid == (byte)LocalFluidKind.Lava).Sum(p => Math.PI * VolcanoShapes.LakeRadius(p.f) * VolcanoShapes.LakeRadius(p.f));
                 double shaped = volcanoes.Sum(p => Math.PI * p.f.ShapeRadius * p.f.ShapeRadius) / (4.0 * Half * Half);
-                int cinders = volcanoes.Sum(p => list.Count(m => m.Parent == p.index && m.Type == p.f.Type));
+                int cinders = volcanoes.Sum(p => list.Count(m => m.Parent == p.index));
                 s.AppendLine(string.Format(inv,
                     "seed {0}: {1} volcanoes = {2:0.00} per 100 km²; nearest from the origin {3:0} blocks ({4}); BaseY {5}; rise {6}; " +
                     "active {7}, dormant {8}, extinct {9}; water lakes {10} ({11:0} m²), lava lakes {12} ({13:0} m²); cinder cones {14}; " +

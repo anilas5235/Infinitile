@@ -125,14 +125,10 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         /// <summary>
         ///     How many list entries a feature of a row with <paramref name="shape" /> takes at most: a volcano lists its cinder
-        ///     cones and geothermal fields after it, a cinder field its cones (AD-133).
+        ///     cones after it (AD-133).
         /// </summary>
         public static int Listed(byte shape){
-            return shape switch{
-                (byte)FeatureShape.Volcano => 1 + VolcanoShapes.CinderMax + RelativeShapes.VolcanoFieldsMax,
-                (byte)FeatureShape.CinderField => 1 + RelativeShapes.FieldConesMax,
-                _ => 1
-            };
+            return shape == (byte)FeatureShape.Volcano ? 1 + VolcanoShapes.CinderMax : 1;
         }
 
         /// <summary>
@@ -232,9 +228,6 @@ namespace Engine.Scripts.WorldGen.Settings{
                     else if (t.Shape != FeatureShape.Disc && t.Fluid != LocalFluidKind.None)
                         yield return $"{at}.Fluid must be None: only a disc takes its fluid from the row";
 
-                    if (t.Shape == FeatureShape.CinderField && t.ListRadiusScale * t.ShapeRadiusMin + t.ListRadiusAdd <
-                        t.ShapeRadiusMin * RelativeShapes.FieldConeSpreadMax + RelativeShapes.FieldConeRadiusMax + 1)
-                        yield return $"{at}: a cinder field's list radius must cover its cones (radius × {RelativeShapes.FieldConeSpreadMax} + {RelativeShapes.FieldConeRadiusMax})";
                     if (t.Shape == FeatureShape.Plug && t.ShapeRadiusMin < RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f))
                         yield return $"{at}.ShapeRadiusMin must leave the plug a talus: at least {RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f)}";
                     if (t.AvoidVolcano > 0)

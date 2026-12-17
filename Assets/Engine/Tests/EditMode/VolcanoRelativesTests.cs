@@ -19,10 +19,9 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The volcanoes' lowland relatives (§10.18 S4) on the shipped settings and five seeds: the rows (DEC-823…830,
-    ///     AD-225…232), where the list puts them and away from the volcanoes, the dormant volcanoes' geothermal fields, the
-    ///     chunk borders, the maar lakes held exactly, the plug's tower and body, the geothermal stamps inside their chunk and
-    ///     field, no ponds and no snow in a field, the kind channel and the work counters.
+    ///     The volcanoes' lowland relatives (§10.18 S4) on the shipped settings and five seeds: the rows (DEC-823, DEC-824,
+    ///     DEC-831, AD-225…228), where the list puts them and away from the volcanoes, the chunk borders, the maar lakes held
+    ///     exactly, the plug's tower and body, and the kind channel.
     /// </summary>
     public class VolcanoRelativesTests{
         private const int N = DensityLayout.ChunkSize;
@@ -31,13 +30,13 @@ namespace Engine.Tests.EditMode{
         /// <summary>Half the side of the square searched per seed (32 km).</summary>
         private const int Half = 16000;
 
-        private static readonly string[] Rows ={ "plug", "maar", "cinder_field", "geothermal" };
+        private static readonly string[] Rows ={ "plug", "maar" };
 
         private CompiledNoiseGraph _graph;
         private FixtureVoxelIds _ids;
         private readonly Dictionary<uint, WorldGenConfig> _configs = new();
         private readonly Dictionary<uint, Feature[]> _lists = new();
-        private int _volcano, _plug, _maar, _cinderField, _geothermal;
+        private int _volcano, _plug, _maar;
 
         [OneTimeSetUp]
         public void SetUp(){
@@ -55,9 +54,7 @@ namespace Engine.Tests.EditMode{
                 _volcano = cfg.Features.TypeIndex("volcano");
                 _plug = cfg.Features.TypeIndex("plug");
                 _maar = cfg.Features.TypeIndex("maar");
-                _cinderField = cfg.Features.TypeIndex("cinder_field");
-                _geothermal = cfg.Features.TypeIndex("geothermal");
-                Assert.IsTrue(_volcano >= 0 && _plug >= 0 && _maar >= 0 && _cinderField >= 0 && _geothermal >= 0, "the shipped settings have the volcano and its relatives");
+                Assert.IsTrue(_volcano >= 0 && _plug >= 0 && _maar >= 0, "the shipped settings have the volcano and its relatives");
                 _lists[seed] = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1));
             }
         }
@@ -78,12 +75,6 @@ namespace Engine.Tests.EditMode{
             return _lists[seed].Select((f, i) => (f, i)).Where(p => p.f.Type == type && !p.f.IsMember && InSquare(p.f)).ToArray();
         }
 
-        /// <summary>The geothermal fields round the dormant volcanoes in the seed's square.</summary>
-        private (Feature f, Feature parent)[] VolcanoFields(uint seed){
-            Feature[] list = _lists[seed];
-            return list.Where(f => f.Type == _geothermal && f.IsMember && InSquare(list[f.Parent])).Select(f => (f, list[f.Parent])).ToArray();
-        }
-
         /// <summary>The first feature of a row on the five seeds that <paramref name="where" /> accepts.</summary>
         private (uint seed, Feature f) First(int type, Func<Feature, bool> where = null){
             foreach (uint seed in BiomeWorldReport.Seeds)
@@ -95,7 +86,7 @@ namespace Engine.Tests.EditMode{
         }
 
         private string RowName(int type){
-            return type == _plug ? "plug" : type == _maar ? "maar" : type == _cinderField ? "cinder field" : type == _geothermal ? "geothermal field" : "volcano";
+            return type == _plug ? "plug" : type == _maar ? "maar" : "volcano";
         }
 
         private static int2 Origin(int2 column){
@@ -134,25 +125,12 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>The column's highest non-air voxel, −1 when none (the probe's heightmap is the terrain's, before the stamps).</summary>
-        private static int TopOf(DensityProbeResult p, int c){
-            for (int y = H - 1; y >= 0; y--)
-                if (p.Voxels[c * H + y] != 0)
-                    return y;
-            return -1;
-        }
-
-        private bool SnowOrIce(ushort v){
-            string n = _ids.Name(v);
-            return n.Contains("Snow") || n.Contains("Ice");
-        }
-
         // ---------------------------------------------------------------------------------------------------------------
         // The rows and the list.
         // ---------------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        ///     The four rows (DEC-823…827, AD-225): conditions first, the volcanic province, shaped, no fluid on the row (the
+        ///     The two rows (DEC-823, DEC-824, DEC-831, AD-225): conditions first, the volcanic province, shaped, no fluid on the row (the
         ///     maar's lake comes from its record), a distance from the volcanoes, the shape radii of the picks, and valid.
         /// </summary>
         [Test]
@@ -160,8 +138,7 @@ namespace Engine.Tests.EditMode{
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             Assert.IsEmpty(FeatureRules.Errors(shipped.Features).ToArray());
             (string name, FeatureShape shape, int min, int max)[] picks ={
-                ("plug", FeatureShape.Plug, 24, 48), ("maar", FeatureShape.Maar, 25, 60), ("cinder_field", FeatureShape.CinderField, 120, 180),
-                ("geothermal", FeatureShape.Geothermal, RelativeShapes.VolcanoFieldRadiusMin, RelativeShapes.VolcanoFieldRadiusMax)
+                ("plug", FeatureShape.Plug, 15, 29), ("maar", FeatureShape.Maar, 25, 60)
             };
             foreach ((string name, FeatureShape shape, int min, int max) in picks){
                 FeatureType row = shipped.Features.Single(f => f.Name == name);
@@ -175,20 +152,20 @@ namespace Engine.Tests.EditMode{
                 Assert.IsTrue(row.Conditions.Any(c => c.Output == GraphOutputs.SurfaceUnfeatured), $"{name}: a height condition");
             }
 
-            Assert.Greater(shipped.Features.Single(f => f.Name == "geothermal").NearFault, 0f, "the fault fields lie near a fault (DEC-826)");
+            Assert.IsFalse(shipped.Features.Any(f => f.Name == "cinder_field" || f.Name == "geothermal"), "no cinder fields and no geothermal fields (DEC-833, DEC-834)");
         }
 
         /// <summary>
         ///     Every relative in the five 32 km squares stands on the volcanic province with its base inside its row's height
         ///     conditions, its shape radius in range, and no volcano's shape radius plus the row's distance reaching its centre
-        ///     (AD-225). The records: the plug's tower R / 2.4, 30…70 high under the cap, its talus at 0.25 h; the maar's crest
-        ///     2…5 over the base, its lake 2 under the base; the cinder fields' 3…6 cones; at least one of each row on the seeds.
+        ///     (AD-225). The records: the plug's tower R / 2.4, 20…40 high under the cap, its talus at 0.25 h; the maar's crest
+        ///     2…5 over the base, its lake 2 under the base; at least one of each row on the seeds.
         /// </summary>
         [Test]
         public void Relatives_SitOnTheirGround_AwayFromVolcanoes(){
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             StringBuilder s = new();
-            int[] counts = new int[4];
+            int[] counts = new int[Rows.Length];
             foreach (uint seed in BiomeWorldReport.Seeds){
                 Feature[] list = _lists[seed];
                 Feature[] volcanoes = list.Where(v => v.Type == _volcano && !v.IsMember && v.ShapeRadius > 0).ToArray();
@@ -201,7 +178,7 @@ namespace Engine.Tests.EditMode{
                     float[] v = GraphEvaluator.SamplePoints(_graph, seed, found.Select(p => p.f.Centre).ToArray(), new[]{ GraphOutputs.ProvinceA, GraphOutputs.ProvinceB },
                         out _);
                     for (int i = 0; i < found.Length; i++){
-                        (Feature f, int index) = found[i];
+                        Feature f = found[i].f;
                         string at = $"seed {seed} {Rows[k]} at {f.Centre}";
                         Assert.AreEqual(Province.Volcanic, GeologyLayer.ProvinceOf(v[2 * i], v[2 * i + 1]), at);
                         FeatureCondition height = row.Conditions.First(c => c.Output == GraphOutputs.SurfaceUnfeatured);
@@ -226,17 +203,6 @@ namespace Engine.Tests.EditMode{
                             Assert.AreEqual((int)math.floor(f.BaseY) - RelativeShapes.MaarLakeMargin, f.Level, at);
                             Assert.Less(f.Foot, f.Level, $"{at}: the lake has a depth");
                         }
-                        else if (type == _cinderField){
-                            Feature[] cones = list.Where(m => m.IsMember && m.Parent == index).ToArray();
-                            Assert.That(cones.Length, Is.InRange(RelativeShapes.FieldConesMin, RelativeShapes.FieldConesMax), at);
-                            foreach (Feature m in cones){
-                                Assert.AreEqual(f.Type, m.Type, at);
-                                Assert.LessOrEqual(math.distance(m.Centre, f.Centre), RelativeShapes.FieldConeSpreadMax * f.ShapeRadius + 1f, at);
-                                Assert.That(m.ShapeRadius, Is.InRange(RelativeShapes.FieldConeRadiusMin, RelativeShapes.FieldConeRadiusMax), at);
-                                Assert.That(m.Top, Is.InRange(RelativeShapes.FieldConeHeightMin, RelativeShapes.FieldConeHeightMax), at);
-                                Assert.LessOrEqual(math.distance(m.Centre, f.Centre) + m.ShapeRadius, f.Radius, $"{at}: the list radius covers cone {m.Member}");
-                            }
-                        }
                     }
                 }
             }
@@ -247,51 +213,12 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The dormant volcanoes' geothermal fields (DEC-826, AD-230): 0…2 per dormant volcano and none on the others, members
-        ///     of the geothermal row in a ring of 0.8…1.2 R, radius 30…80, the list radius 16 past it; some on the five seeds.
-        /// </summary>
-        [Test]
-        public void DormantVolcanoes_CarryTheirFields(){
-            int fields = 0, dormant = 0;
-            foreach (uint seed in BiomeWorldReport.Seeds){
-                Feature[] list = _lists[seed];
-                for (int i = 0; i < list.Length; i++){
-                    Feature v = list[i];
-                    if (v.Type != _volcano || v.IsMember || !InSquare(v)) continue;
-                    Feature[] own = list.Where(m => m.IsMember && m.Parent == i && m.Type == _geothermal).ToArray();
-                    string at = $"seed {seed} volcano at {v.Centre}, activity {v.Activity}";
-                    if (v.Activity != VolcanoShapes.Dormant){
-                        Assert.AreEqual(0, own.Length, at);
-                        continue;
-                    }
-
-                    dormant++;
-                    Assert.LessOrEqual(own.Length, RelativeShapes.VolcanoFieldsMax, at);
-                    foreach (Feature m in own){
-                        fields++;
-                        float d = math.distance(m.Centre, v.Centre);
-                        Assert.That(d, Is.InRange(RelativeShapes.VolcanoFieldRingMin * v.ShapeRadius - 1f, RelativeShapes.VolcanoFieldRingMax * v.ShapeRadius + 1f), at);
-                        Assert.That(m.ShapeRadius, Is.InRange(RelativeShapes.VolcanoFieldRadiusMin, RelativeShapes.VolcanoFieldRadiusMax), at);
-                        Assert.AreEqual(m.ShapeRadius + RelativeShapes.GeothermalListAdd, m.Radius, at);
-                        Assert.LessOrEqual(d + m.Radius, v.Radius, $"{at}: the volcano's list radius covers its field");
-                    }
-                }
-            }
-
-            TestContext.WriteLine($"{dormant} dormant volcanoes, {fields} fields round them");
-            Assert.Greater(fields, 0, "a geothermal field round a dormant volcano on the five seeds");
-        }
-
-        /// <summary>
-        ///     The relatives are one list (AD-133): round one of each row and one volcano field the chunks list every feature of
-        ///     its family, every member after its parent, and every feature a chunk lists is in the list of a rectangle round
+        ///     The relatives are one list (AD-133): round one of each row the chunks list every feature of its family, every member after its parent, and every feature a chunk lists is in the list of a rectangle round
         ///     them, which is the same searched backwards and unstaged.
         /// </summary>
         [Test]
         public void Lists_AreTheSameInChunksRectanglesAndEveryOrder(){
-            List<(uint seed, Feature f)> picked = new(){ First(_plug), First(_maar), First(_cinderField), First(_geothermal) };
-            (uint fieldSeed, (Feature f, Feature parent) field) = BiomeWorldReport.Seeds.SelectMany(seed => VolcanoFields(seed).Select(p => (seed, p))).First();
-            picked.Add((fieldSeed, field.f));
+            List<(uint seed, Feature f)> picked = new(){ First(_plug), First(_maar) };
             foreach ((uint seed, Feature f) in picked){
                 WorldGenConfig cfg = _configs[seed];
                 string at = $"seed {seed} {RowName(f.Type)} at {f.Centre}";
@@ -382,17 +309,15 @@ namespace Engine.Tests.EditMode{
         // ---------------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        ///     Round one of each row and a volcano field, each chunk and its neighbours on all four sides and the diagonal agree
-        ///     on every shared lattice value of the preliminary surface (bit for bit), on every feature channel of the band of
-        ///     columns round the chunk (kind and field share included), and on every shared column of the local fluid map
+        ///     Round one of each row, each chunk and its neighbours on all four sides and the diagonal agree on every shared
+        ///     lattice value of the preliminary surface (bit for bit), on every feature channel of the band of columns round the
+        ///     chunk (the kind included), and on every shared column of the local fluid map
         ///     (AD-189).
         /// </summary>
         [Test]
         public unsafe void Borders_AgreeOnTheLatticeChannelsAndLocalFluid(){
             int surface = _graph.Output(GraphOutputs.PreliminarySurface).LatticeValue;
-            List<(uint seed, Feature f)> picked = new(){ First(_plug), First(_maar), First(_cinderField), First(_geothermal) };
-            (uint fieldSeed, (Feature f, Feature parent) field) = BiomeWorldReport.Seeds.SelectMany(seed => VolcanoFields(seed).Select(p => (seed, p))).First();
-            picked.Add((fieldSeed, field.f));
+            List<(uint seed, Feature f)> picked = new(){ First(_plug), First(_maar) };
             NativeArray<short> levelA = new(LocalFluid.Columns, Allocator.Temp), levelB = new(LocalFluid.Columns, Allocator.Temp);
             NativeArray<byte> kindA = new(LocalFluid.Columns, Allocator.Temp), kindB = new(LocalFluid.Columns, Allocator.Temp);
             float* ca = stackalloc float[GraphInputs.Count], cb = stackalloc float[GraphInputs.Count];
@@ -403,7 +328,7 @@ namespace Engine.Tests.EditMode{
                     FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
                     int sea = cfg.WaterLevel;
                     // The chunk where the shape's edge (the maar's lake edge) crosses the +x axis, so the shape meets its borders.
-                    float edge = f.Type == _maar ? RelativeShapes.LakeRadius(f) : f.Type == _plug ? f.Crater : .7f * f.ShapeRadius;
+                    float edge = f.Type == _maar ? RelativeShapes.LakeRadius(f) : f.Crater;
                     int2 oa = Origin(f.Centre + new int2((int)edge, 0));
                     using DensityProbeResult pa = DensityProbe.Run(_graph, cfg, oa, DensityChunk.PassP1);
                     foreach (int2 n in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1), new int2(1, 1) }){
@@ -467,13 +392,13 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The kind channel (AD-226): a relative's kind at its centre, the volcano's (1) at a volcano's crater, none far
-        ///     from every feature; the field share 1 at a field's centre and 0 at its edge.
+        ///     The kind channel (AD-226): a relative's kind at its centre and the volcano's (1) at a volcano's crater; neutral
+        ///     on the lattice.
         /// </summary>
         [Test]
         public unsafe void KindChannel_NamesTheRelative(){
             float* ch = stackalloc float[GraphInputs.Count];
-            foreach ((int type, float kind) in new[]{ (_plug, GraphInputs.KindPlug), (_maar, GraphInputs.KindMaar), (_cinderField, GraphInputs.KindCinderField), (_geothermal, GraphInputs.KindGeothermal) }){
+            foreach ((int type, float kind) in new[]{ (_plug, GraphInputs.KindPlug), (_maar, GraphInputs.KindMaar) }){
                 (uint seed, Feature f) = First(type);
                 WorldGenConfig cfg = _configs[seed];
                 FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
@@ -481,16 +406,9 @@ namespace Engine.Tests.EditMode{
                 Feature* list = (Feature*)p.Features.GetUnsafeReadOnlyPtr();
                 FeatureField.Fill(list, p.FeatureCount, types, f.Centre.x, f.Centre.y, ch);
                 Assert.AreEqual(kind, ch[GraphInputs.Kind], $"seed {seed} {RowName(type)} at {f.Centre}");
-                if (type == _geothermal){
-                    Assert.AreEqual(1f, ch[GraphInputs.Field], 1e-6f, "the field's centre");
-                    FeatureField.Fill(list, p.FeatureCount, types, f.Centre.x + f.ShapeRadius, f.Centre.y, ch);
-                    Assert.AreEqual(0f, ch[GraphInputs.Field], 1e-6f, "the field's edge");
-                }
-
-                // On the lattice the kind and field stay neutral.
+                // On the lattice the kind stays neutral.
                 FeatureField.Fill(list, p.FeatureCount, types, f.Centre.x, f.Centre.y, ch, false);
                 Assert.AreEqual(GraphInputs.Neutral(GraphInputs.Kind), ch[GraphInputs.Kind], "lattice");
-                Assert.AreEqual(GraphInputs.Neutral(GraphInputs.Field), ch[GraphInputs.Field], "lattice");
             }
 
             foreach (uint seed in BiomeWorldReport.Seeds){
@@ -589,7 +507,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The plugs (DEC-823, AD-227) on two plugs: the tower's columns stand within a few blocks of the top and wear basalt
+        ///     The plugs (DEC-823, DEC-831, AD-227) on two plugs: the tower's columns stand within a few blocks of the top and wear basalt
         ///     (a cave entrance may open in the top: those columns are counted apart and must stay the minority), and the body from 20 under the base to the top holds no foreign rock and, under the top, no soil or sand.
         /// </summary>
         [Test]
@@ -612,8 +530,8 @@ namespace Engine.Tests.EditMode{
                         float r = math.length((float2)(column - f.Centre));
                         int c = x * N + z, top = p.Heightmap[c];
                         if (r > reach || top < 0) continue;
-                        if (r <= f.Crater - 4f && p.Solid[c * H + top] >= 2) carved++;
-                        else if (r <= f.Crater - 4f){
+                        if (r <= f.Crater - 2f && p.Solid[c * H + top] >= 2) carved++;
+                        else if (r <= f.Crater - 2f){
                             tower++;
                             Assert.That(top, Is.InRange((int)(f.Top - RelativeShapes.PlugDome) - 4, (int)f.Top + 3), $"{at}: the tower at {column}");
                             if (p.Voxels[c * H + top] == basalt) basaltTops++;
@@ -644,7 +562,7 @@ namespace Engine.Tests.EditMode{
         }
 
         // ---------------------------------------------------------------------------------------------------------------
-        // The geothermal fields: stamps, ponds, snow and the counters.
+        // Helpers.
         // ---------------------------------------------------------------------------------------------------------------
 
         private static void Count(Dictionary<string, int> tally, string key){
@@ -653,160 +571,6 @@ namespace Engine.Tests.EditMode{
 
         private static string Tally(Dictionary<string, int> tally){
             return string.Join(", ", tally.OrderByDescending(e => e.Value).Select(e => $"{e.Key} {e.Value}"));
-        }
-
-        /// <summary>Up to two fault fields and two volcano fields on the five seeds.</summary>
-        private List<(uint seed, Feature f)> SomeFields(){
-            List<(uint, Feature)> fields = BiomeWorldReport.Seeds.SelectMany(seed => Of(seed, _geothermal).Select(p => (seed, p.f))).Take(2).ToList();
-            fields.AddRange(BiomeWorldReport.Seeds.SelectMany(seed => VolcanoFields(seed).Select(p => (seed, p.f))).Take(2));
-            return fields;
-        }
-
-        /// <summary>The largest reach of a stamp past its centre (a pool's half axis and rim, a terrace run's lips).</summary>
-        private const int StampReach = GeothermalStamps.TerraceSpacing * (GeothermalStamps.TerraceStepsMax - 1) + 3;
-
-        /// <summary>
-        ///     The stamps (AD-137, AD-231) on two fault fields and two volcano fields, with the stamps on and off: every changed
-        ///     voxel lies near a field of the chunk's list, the stamps' water stands on and beside non-air voxels (no water hangs
-        ///     over air or leaks into it), no stamp water freezes, the counters count fields, attempts and stamps of every kind on
-        ///     the probed chunks.
-        /// </summary>
-        [Test]
-        public void Stamps_StayInTheirFields_AndHoldTheirWater(){
-            List<(uint seed, Feature f)> fields = SomeFields();
-            Assert.GreaterOrEqual(fields.Count, 2, "geothermal fields on the five seeds");
-            GeothermalWorkCounters total = default;
-            long changed = 0, water = 0;
-            foreach ((uint seed, Feature f) in fields){
-                WorldGenConfig cfg = _configs[seed], off = cfg;
-                Assert.AreNotEqual(0, cfg.VolcanoBody.Travertine, "the shipped settings name Travertine");
-                off.VolcanoBody.Travertine = 0;
-                string at = $"seed {seed} field at {f.Centre}, R {f.ShapeRadius}";
-                List<int2> origins = Around(f.Centre, f.ShapeRadius).ToList();
-                using Block on = new(_graph, cfg, origins);
-                using Block bare = new(_graph, off, origins);
-                foreach (KeyValuePair<int2, DensityProbeResult> chunk in on.Chunks){
-                    DensityProbeResult p = chunk.Value, q = bare.At(chunk.Key, out _);
-                    total.Add(p.Counters.Stamps);
-                    Assert.AreEqual(0, q.Counters.Stamps.Attempts, $"{at}: stamps with Travertine off");
-                    Feature[] listed = p.Features.GetSubArray(0, p.FeatureCount).ToArray().Where(x => x.Type == _geothermal && x.ShapeRadius > 0).ToArray();
-                    for (int x = 0; x < N; x++)
-                    for (int z = 0; z < N; z++){
-                        int2 column = chunk.Key + new int2(x, z);
-                        int c = x * N + z;
-                        bool near = listed.Any(g => math.distancesq(g.Centre, column) < (g.ShapeRadius + StampReach) * (g.ShapeRadius + StampReach));
-                        for (int y = 0; y < H; y++){
-                            int i = c * H + y;
-                            if (p.Voxels[i] == q.Voxels[i]) continue;
-                            changed++;
-                            if (!near) Assert.Fail($"{at}: ({column.x}, {y}, {column.y}) changed from {_ids.Name(q.Voxels[i])} to {_ids.Name(p.Voxels[i])} away from every field");
-                            if (p.Voxels[i] == cfg.IceVoxel) Assert.Fail($"{at}: stamp ice at ({column.x}, {y}, {column.y})");
-                            if (p.Voxels[i] != cfg.WaterVoxel) continue;
-                            water++;
-                            foreach (int3 s in Sides){
-                                int3 w = new int3(column.x, y, column.y) + s;
-                                DensityProbeResult n = on.At(w.xz, out int wc);
-                                if (n == null) continue;
-                                if (n.Voxels[wc * H + w.y] == 0) Assert.Fail($"{at}: the stamp water at ({column.x}, {y}, {column.y}) leaks into the air at {w}");
-                            }
-                        }
-                    }
-                }
-            }
-
-            TestContext.WriteLine($"{total}; {changed} voxels changed, {water} stamp water voxels");
-            Assert.Greater(total.Fields, 0, "the chunks reach the fields");
-            Assert.GreaterOrEqual(total.Attempts, total.Pools + total.Terraces + total.Geysers + total.Crusts);
-            Assert.Greater(total.Pools + total.Terraces + total.Geysers + total.Crusts, 0, "stamps in the fields");
-            Assert.Greater(changed, 0, "the stamps change voxels");
-        }
-
-        /// <summary>
-        ///     No pond in a geothermal field (the ponds stay off every feature shape): with ponds forced into every chunk and
-        ///     biome, the columns inside the fields are the same as without them, while chunks well away from them change.
-        /// </summary>
-        [Test]
-        public void Ponds_StayOutOfTheFields(){
-            List<(uint seed, Feature f)> fields = SomeFields().Take(2).ToList();
-            int same = 0, changedAway = 0;
-            foreach ((uint seed, Feature f) in fields){
-                WorldGenConfig without = _configs[seed], with = without;
-                without.Strata.Ponds.Chance = 0f;
-                BiomeMask all = new(){ W0 = ulong.MaxValue, W1 = ulong.MaxValue, W2 = ulong.MaxValue, W3 = ulong.MaxValue };
-                with.Strata.Ponds.Chance = 1f;
-                with.Strata.Ponds.Biomes = all;
-                with.Strata.Ponds.Dry = default;
-                NativeArray<ushort> floors = new(256, Allocator.Persistent);
-                try{
-                    for (int i = 0; i < floors.Length; i++) floors[i] = with.VolcanoBody.Travertine;
-                    with.Strata.PondFloors = floors;
-                    foreach (int2 origin in Around(f.Centre, f.ShapeRadius)){
-                        using DensityProbeResult a = DensityProbe.Run(_graph, without, origin);
-                        using DensityProbeResult b = DensityProbe.Run(_graph, with, origin);
-                        for (int x = 0; x < N; x++)
-                        for (int z = 0; z < N; z++){
-                            if (math.distancesq(f.Centre, origin + new int2(x, z)) >= (float)f.ShapeRadius * f.ShapeRadius) continue;
-                            int c = x * N + z;
-                            for (int y = 0; y < H; y++)
-                                if (a.Voxels[c * H + y] != b.Voxels[c * H + y])
-                                    Assert.Fail($"seed {seed} field at {f.Centre}: a pond at ({origin.x + x}, {y}, {origin.y + z})");
-                            same++;
-                        }
-                    }
-
-                    foreach (int k in Enumerable.Range(0, 4)){
-                        int2 origin = Origin(f.Centre + (int2)math.round(VolcanoShapes.RingDirection(4 * k) * (f.ShapeRadius + 400f)));
-                        using DensityProbeResult a = DensityProbe.Run(_graph, without, origin);
-                        using DensityProbeResult b = DensityProbe.Run(_graph, with, origin);
-                        if (!a.Voxels.SequenceEqual(b.Voxels)) changedAway++;
-                    }
-                }
-                finally{
-                    floors.Dispose();
-                }
-            }
-
-            TestContext.WriteLine($"{same} field columns unchanged, {changedAway} chunks away from the fields changed");
-            Assert.Greater(same, 0);
-            Assert.Greater(changedAway, 0, "the forced ponds land somewhere away from the fields");
-        }
-
-        /// <summary>
-        ///     The inner field is open and free of snow and ice (DEC-830): no column with a field share of at least 0.5 wears
-        ///     snow, a snow layer or ice on top, on every field the other tests probe and the coldest field of the five seeds; a
-        ///     good share of it wears the Sinter ground (DEC-828, DEC-829).
-        /// </summary>
-        [Test]
-        public unsafe void InnerFields_AreSnowFree(){
-            List<(uint seed, Feature f)> fields = SomeFields();
-            int inner = 0, sinter = 0;
-            foreach ((uint seed, Feature f) in fields){
-                WorldGenConfig cfg = _configs[seed];
-                FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
-                float* ch = stackalloc float[GraphInputs.Count];
-                ushort sinterId = cfg.VolcanoBody.Sinter;
-                Assert.AreNotEqual(cfg.VolcanoBody.Travertine, sinterId, "the shipped settings name their own Sinter (DEC-829)");
-                foreach (int2 origin in Around(f.Centre, f.ShapeRadius / 2)){
-                    using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin);
-                    Feature* list = (Feature*)p.Features.GetUnsafeReadOnlyPtr();
-                    for (int x = 0; x < N; x++)
-                    for (int z = 0; z < N; z++){
-                        int2 column = origin + new int2(x, z);
-                        FeatureField.Fill(list, p.FeatureCount, types, column.x, column.y, ch);
-                        if (ch[GraphInputs.Field] < RelativeShapes.FieldBare) continue;
-                        int c = x * N + z, top = TopOf(p, c);
-                        if (top < 0) continue;
-                        inner++;
-                        ushort v = p.Voxels[c * H + top];
-                        if (v == sinterId) sinter++;
-                        if (SnowOrIce(v)) Assert.Fail($"seed {seed} field at {f.Centre}: {_ids.Name(v)} on top at {column}, field share {ch[GraphInputs.Field]:0.00}");
-                    }
-                }
-            }
-
-            TestContext.WriteLine($"{inner} inner field columns, {sinter} with Sinter on top");
-            Assert.Greater(inner, 0, "the inner fields were probed");
-            Assert.Greater(sinter, inner / 4, "the inner fields wear their light ground");
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -818,9 +582,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The relatives report (§10.18 S4, the tuning tool): per seed in the 32 km square the count and rate of each row per
-        ///     100 km² of the volcanic province and of its lowland (the plugs', maars' and cinder fields' height conditions),
-        ///     the volcano fields and their share of all fields, the nearest of each row from the origin, and the spots for the
-        ///     tour. Writes Temp/relatives-spots.txt.
+        ///     100 km² of the volcanic province and of its lowland (the plugs' and maars' height conditions), the nearest of
+        ///     each row from the origin, and the spots for the tour. Writes Temp/relatives-spots.txt.
         /// </summary>
         [Test]
         [Category(TestTiers.Report)]
@@ -863,14 +626,8 @@ namespace Engine.Tests.EditMode{
                         provinceArea > 0 ? found.Length / provinceArea : 0, lowArea > 0 ? found.Length / lowArea : 0, nearest));
                     foreach ((Feature f, int _) in found.OrderBy(p => math.lengthsq((float2)p.f.Centre)))
                         spots.AppendLine(string.Format(inv, "{0} {1} {2} {3} R {4} base {5:0} top {6:0}", seed, f.Centre.x, f.Centre.y, name, f.ShapeRadius, f.BaseY,
-                            f.Type == _plug || f.Type == _maar ? f.Top : f.BaseY));
+                            f.Top));
                 }
-
-                (Feature f, Feature parent)[] vf = VolcanoFields(seed);
-                int faultFields = Of(seed, _geothermal).Length;
-                s.AppendLine(string.Format(inv, "  volcano fields {0} ({1:0} % of all fields)", vf.Length, vf.Length + faultFields > 0 ? 100.0 * vf.Length / (vf.Length + faultFields) : 0));
-                foreach ((Feature f, Feature parent) in vf)
-                    spots.AppendLine(string.Format(inv, "{0} {1} {2} geothermal_volcano R {3} volcano {4}", seed, f.Centre.x, f.Centre.y, f.ShapeRadius, parent.Centre));
             }
 
             s.AppendLine();

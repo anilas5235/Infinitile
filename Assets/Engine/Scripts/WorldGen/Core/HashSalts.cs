@@ -286,8 +286,5 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>The nests inside a volcano's cone: the cell's chance, centre, radius and kind (salt + 0…6).</summary>
         public const uint VolcanoNest = 0xA4D2716Bu;
-
-        /// <summary>The geothermal stamps of a chunk (<see cref="Geology.GeothermalStamps" />): per field and attempt, the kind, spot and size (salt + 0…15).</summary>
-        public const uint GeothermalStamp = 0x6F1D93C5u;
     }
 }
