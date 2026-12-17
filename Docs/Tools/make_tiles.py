@@ -1469,6 +1469,22 @@ _sinter = _scaled(spread_tones(recolour(load('stone'), ALL, 200, sat_abs=.03, va
 tiles['sinter_top'] = beads(_sinter, 41, 7, 6, 9, [tone(_sinter, 1.05), tone(_sinter, 1.03)])
 _sinter_lay = sandstone((199, 197, 201), seed=13, h=10)[1]
 tiles['sinter'] = beads(_sinter_lay, 41, 7, 6, 9, [tone(_sinter_lay, 1.05), tone(_sinter_lay, 1.03)])
+# Hot-spring voxels (voxel session 2026-12-17, DEC-834/835; notes hot-spring-voxels): the V6v S4b colour springs after
+# Grand Prismatic. The two microbial mats are smooth wet films on ash's calm fine ground (the sand tile, waves .10,
+# half-size grains) with six round gas bubbles (sinter's beads, smaller, lighter, a deeper shadow): a golden yellow
+# (MY2), warmer than sulfur's lemon pebbles, and an orange-red (MO2). The spring floor (TF1) is the same smooth ground in
+# mint: DEC-119/738 keep the water one blue, so the turquoise rim is this floor seen through 1-2 blocks of normal water.
+def mat_ground(col):
+    return _scaled(calm_grains('sand', waves=.10, grains=1.6, seed=5), col)
+
+
+def mat_bubbles(base, seed):
+    return beads(base, seed, 6, 5, 7.5, [tone(base, 1.13), tone(base, 1.09)], light=(1.06, 1.5), shadow=(.86, 1.5, 1.5))
+
+
+tiles['mat_yellow'] = mat_bubbles(mat_ground((222, 178, 52)), 51)
+tiles['mat_orange'] = mat_bubbles(mat_ground((204, 92, 42)), 61)
+tiles['spring_floor'] = mat_ground((104, 222, 178))
 # --- V6b S4 voxels (voxel session 2026-12-12; owner picks CL1, CK4, LP7, PP1) -------------------------------------
 # Cherry leaves are in LEAVES above. Cherry log (CK4): the Kenney trunk in dark plum-brown with 8 lighter lenticel
 # dashes 6 px high; its top the Kenney rings with pale pink heartwood (hue 350, the blossom's pink) in the plum rim.
