@@ -614,6 +614,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             int nodes = 0, volcanoes = 0, avoiding = 0;
             for (int i = 0; i < count; i++){
                 FeatureTypeDef t = features.Types[s.List[i].Type];
+                if (t.AvoidVolcano > 0) avoiding++;
                 if (!t.IsNode) continue;
                 ref Feature f = ref s.List[i];
                 f.ShapeRadius = t.ShapeRadiusMin + (int)(Roll(f.Hash, 5) % (uint)(t.ShapeRadiusMax - t.ShapeRadiusMin + 1));
@@ -627,7 +628,6 @@ namespace Engine.Scripts.WorldGen.Geology{
                     volcanoes++;
                 }
 
-                if (t.AvoidVolcano > 0) avoiding++;
                 nodes++;
             }
 
@@ -649,7 +649,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int i = 0, k = 0; i < count; i++)
                 if (features.Types[s.List[i].Type].IsNode)
                     s.List[i].BaseY = s.Values[k++];
-            // The relatives' own heights and lakes (§10.18 S4).
+            // The relatives' own heights and lakes (§10.18).
             for (int i = 0; i < count; i++){
                 byte shape = features.Types[s.List[i].Type].Shape;
                 if (shape == (byte)FeatureShape.Plug || shape == (byte)FeatureShape.Maar) RelativeShapes.Heights(ref s.List[i], (FeatureShape)shape);
@@ -706,9 +706,11 @@ namespace Engine.Scripts.WorldGen.Geology{
             int kept = 0;
             for (int i = 0; i < count; i++){
                 Feature f = s.List[i];
-                int avoid = features.Types[f.Type].AvoidVolcano;
+                FeatureTypeDef t = features.Types[f.Type];
+                int avoid = t.AvoidVolcano;
                 bool drop = false;
-                if (avoid > 0 && !f.IsMember)
+                // A volcano never avoids volcanoes (the validator refuses it): the drop must not depend on the volcanoes' order.
+                if (avoid > 0 && !f.IsMember && t.Shape != (byte)FeatureShape.Volcano)
                     for (int j = 0; j < count && !drop; j++){
                         Feature v = s.List[j];
                         if (v.IsMember || features.Types[v.Type].Shape != (byte)FeatureShape.Volcano) continue;

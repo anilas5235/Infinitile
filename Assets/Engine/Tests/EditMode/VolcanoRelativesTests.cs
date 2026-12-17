@@ -19,7 +19,7 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The volcanoes' lowland relatives (§10.18 S4) on the shipped settings and five seeds: the rows (DEC-823, DEC-824,
+    ///     The volcanoes' lowland relatives (§10.18) on the shipped settings and five seeds: the rows (DEC-823, DEC-824,
     ///     DEC-831, AD-225…228), where the list puts them and away from the volcanoes, the chunk borders, the maar lakes held
     ///     exactly, the plug's tower and body, and the kind channel.
     /// </summary>
@@ -304,6 +304,90 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(rects, 0, "a volcano on the first three seeds");
         }
 
+        /// <summary>
+        ///     The drop itself (AD-225), forced: with the plug's and maar's avoid radius raised to the most the validator
+        ///     allows (the volcano row's RadiusMax − 450 − the row's RadiusMax), the five squares lose candidates that the
+        ///     shipped list keeps. Round three of them the dropped candidate is in no list, of a rectangle (forwards,
+        ///     backwards, unstaged) or of a chunk next to it, the chunk under it lists the volcano that drops it, and every
+        ///     chunk there lists only features of the rectangle's list.
+        /// </summary>
+        [Test]
+        public void AvoidRule_DropsTheSameCandidatesInEveryChunkAndRectangle(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            FeatureType volcanoRow = shipped.Features.Single(f => f.Name == "volcano");
+            int dropped = 0, checkedDrops = 0, chunks = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                WorldGenConfig cfg = _configs[seed];
+                NativeArray<FeatureTypeDef> types = cfg.Features.Types;
+                FeatureTypeDef[] saved = types.ToArray();
+                try{
+                    foreach (string name in Rows){
+                        int k = cfg.Features.TypeIndex(name);
+                        FeatureTypeDef t = types[k];
+                        t.AvoidVolcano = FeatureRules.AvoidReach(volcanoRow) - shipped.Features.Single(f => f.Name == name).RadiusMax;
+                        Assert.Greater(t.AvoidVolcano, saved[k].AvoidVolcano, name);
+                        types[k] = t;
+                    }
+
+                    Feature[] raised = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1));
+                    HashSet<Feature> kept = new(raised);
+                    Feature[] lost = _lists[seed].Where(f => !f.IsMember && f.Type != _volcano && InSquare(f) && !kept.Contains(f)).ToArray();
+                    dropped += lost.Length;
+                    foreach (Feature f in lost.Take(math.max(0, 3 - checkedDrops))){
+                        int avoid = types[f.Type].AvoidVolcano;
+                        Feature v = raised.Where(x => x.Type == _volcano && !x.IsMember)
+                            .FirstOrDefault(x => math.distancesq(x.Centre, f.Centre) < (float)(x.ShapeRadius + avoid) * (x.ShapeRadius + avoid));
+                        string at = $"seed {seed} {RowName(f.Type)} at {f.Centre}, volcano at {v.Centre} (R {v.ShapeRadius}, avoid {avoid})";
+                        Assert.Greater(v.ShapeRadius, 0, $"{at}: a listed volcano within its reach drops it");
+                        int2 lo = f.Centre - 1500, hi = f.Centre + 1500;
+                        Feature[] rect = FeatureList.Find(_graph, cfg, lo, hi);
+                        HashSet<Feature> forward = new(rect);
+                        Assert.IsFalse(forward.Contains(f), $"{at}: the rectangle keeps it");
+                        Assert.IsTrue(forward.Contains(v), $"{at}: the rectangle misses the volcano");
+                        Assert.IsTrue(forward.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, true)), $"{at}: backwards");
+                        Assert.IsTrue(forward.SetEquals(FeatureList.Find(_graph, cfg, lo, hi, false, false)), $"{at}: unstaged");
+                        foreach (int2 n in new[]{ int2.zero, new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1), new int2(1, 1) }){
+                            int2 origin = Origin(f.Centre) + n * N;
+                            using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin, DensityChunk.PassP1);
+                            Feature[] chunk = p.Features.GetSubArray(0, p.FeatureCount).ToArray();
+                            Assert.IsFalse(chunk.Contains(f), $"{at}: chunk {origin} keeps it");
+                            // The chunk under the candidate would list it, so it must list the volcano that drops it (the validator's bound).
+                            if (n.Equals(int2.zero)) Assert.IsTrue(chunk.Contains(v), $"{at}: chunk {origin} misses the volcano that drops it");
+                            foreach (Feature c in chunk) Assert.IsTrue(forward.Contains(c), $"{at}: chunk {origin} lists {c.Centre}, which is not in the rectangle's list");
+                            chunks++;
+                        }
+
+                        checkedDrops++;
+                    }
+                }
+                finally{
+                    types.CopyFrom(saved);
+                }
+            }
+
+            TestContext.WriteLine($"{dropped} candidates dropped with the raised avoid radii; {checkedDrops} checked in {chunks} chunks");
+            Assert.Greater(dropped, 0, "the raised avoid radii drop candidates on the five seeds");
+            Assert.Greater(checkedDrops, 0);
+        }
+
+        /// <summary>
+        ///     The validator's avoid guard (AD-225): a volcano row and a list-only row may not avoid volcanoes (the drop must not
+        ///     depend on the volcanoes' order, and a list-only row has no shape to drop).
+        /// </summary>
+        [Test]
+        public void Validator_RefusesAvoidOnVolcanoAndListOnlyRows(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            List<FeatureType> rows = shipped.Features.Select(f => UnityEngine.JsonUtility.FromJson<FeatureType>(UnityEngine.JsonUtility.ToJson(f))).ToList();
+            Assert.IsEmpty(FeatureRules.Errors(rows).ToArray(), "the shipped rows are valid");
+            int volcano = rows.FindIndex(f => f.Name == "volcano"), listOnly = rows.FindIndex(f => f.Shape == FeatureShape.None);
+            Assert.GreaterOrEqual(listOnly, 0, "a list-only row among the shipped ones");
+            rows[volcano].AvoidVolcano = 10;
+            rows[listOnly].AvoidVolcano = 10;
+            string all = string.Join("\n", FeatureRules.Errors(rows));
+            StringAssert.Contains($"Features[{volcano}].AvoidVolcano must be 0 on a volcano row", all);
+            StringAssert.Contains($"Features[{listOnly}].AvoidVolcano needs a Shape", all);
+        }
+
         // ---------------------------------------------------------------------------------------------------------------
         // The borders, the channels and the maar lake.
         // ---------------------------------------------------------------------------------------------------------------
@@ -556,9 +640,65 @@ namespace Engine.Tests.EditMode{
 
                 TestContext.WriteLine($"{at}: {tower} tower columns ({basaltTops} basalt tops: {Tally(towerTops)}), {carved} carved by a cave entrance, {body} body voxels");
                 Assert.Greater(tower, 0, $"{at}: the tower was probed");
-                Assert.Less(carved, tower, $"{at}: cave entrances in the top");
+                // A cave entrance may open in the top like on any ground; on the shipped plugs none does (0 of 129 and 221).
+                Assert.LessOrEqual(carved, tower / 5, $"{at}: cave entrances in the top");
                 Assert.GreaterOrEqual(basaltTops, tower * 9 / 10, $"{at}: basalt on the tower ({Tally(towerTops)})");
             }
+        }
+
+        /// <summary>
+        ///     The plug's body (P6v, AD-227) has no seam at a chunk border: on the first plug whose tower a chunk border crosses,
+        ///     every pair of neighbouring columns across that border inside the tower has tops at most 2 apart, and from 20
+        ///     under the base to the lower top neither voxel of a solid pair is foreign rock and the two agree on basalt (ores
+        ///     aside).
+        /// </summary>
+        [Test]
+        public void Plugs_HaveNoSeamAtAChunkBorder(){
+            ushort basalt = (ushort)_ids.ByName("std:Basalt");
+            foreach (uint seed in BiomeWorldReport.Seeds)
+            foreach ((Feature f, int _) in Of(seed, _plug)){
+                float inner = f.Crater - 1f;
+                int2 lo = (int2)math.floor((float2)f.Centre - inner), hi = (int2)math.ceil((float2)f.Centre + inner);
+                int2 border = (int2)math.ceil((float2)lo / N) * N;
+                bool alongX = border.x <= hi.x, alongZ = border.y <= hi.y;
+                if (!alongX && !alongZ) continue;
+                WorldGenConfig cfg = _configs[seed];
+                string at = $"seed {seed} plug at {f.Centre}, tower {f.Crater:0.0}, base {f.BaseY:0}, top {f.Top:0}";
+                using Block block = new(_graph, cfg, Around(f.Centre, (int)math.ceil(f.Crater) + 1));
+                int pairs = 0, voxels = 0;
+                int2 step = alongX ? new int2(1, 0) : new int2(0, 1);
+                int line = alongX ? border.x : border.y;
+                for (int t = alongX ? lo.y : lo.x; t <= (alongX ? hi.y : hi.x); t++){
+                    int2 b = alongX ? new int2(line, t) : new int2(t, line), a = b - step;
+                    if (math.length((float2)(a - f.Centre)) >= inner || math.length((float2)(b - f.Centre)) >= inner) continue;
+                    DensityProbeResult pa = block.At(a, out int ca), pb = block.At(b, out int cb);
+                    Assert.IsNotNull(pa, at);
+                    Assert.IsNotNull(pb, at);
+                    Assert.AreNotEqual(Origin(a), Origin(b), at);
+                    int ta = pa.Heightmap[ca], tb = pb.Heightmap[cb];
+                    Assert.LessOrEqual(math.abs(ta - tb), 2, $"{at}: tops {ta} at {a} and {tb} at {b}");
+                    pairs++;
+                    for (int y = math.max(1, (int)math.floor(f.BaseY) - VolcanoBody.PlugRoot); y < math.min(ta, tb); y++){
+                        int ia = ca * H + y, ib = cb * H + y;
+                        if (pa.Solid[ia] != 1 || pb.Solid[ib] != 1) continue;
+                        ushort va = pa.Voxels[ia], vb = pb.Voxels[ib];
+                        foreach ((ushort v, int2 c) in new[]{ (va, a), (vb, b) })
+                            if (v < cfg.VolcanoBody.Foreign.Length && cfg.VolcanoBody.Foreign[v] != 0 && cfg.VolcanoBody.Deep[v] != v)
+                                Assert.Fail($"{at}: {_ids.Name(v)} in the body at ({c.x}, {y}, {c.y})");
+                        // Ores lie in the body like in any rock; only rock against rock must agree.
+                        if ((va == basalt) != (vb == basalt) && !_ids.Name(va).Contains("Ore") && !_ids.Name(vb).Contains("Ore"))
+                            Assert.Fail($"{at}: {_ids.Name(va)} at ({a.x}, {y}, {a.y}) beside {_ids.Name(vb)} at ({b.x}, {y}, {b.y})");
+                        voxels++;
+                    }
+                }
+
+                TestContext.WriteLine($"{at}: border {(alongX ? "x" : "z")} = {line}, {pairs} column pairs, {voxels} voxel pairs");
+                Assert.Greater(pairs, 0, $"{at}: pairs across the border");
+                Assert.Greater(voxels, 0, $"{at}: body voxels across the border");
+                return;
+            }
+
+            Assert.Fail("no plug on the five seeds whose tower a chunk border crosses");
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -581,7 +721,7 @@ namespace Engine.Tests.EditMode{
         private const int Grid = 256;
 
         /// <summary>
-        ///     The relatives report (§10.18 S4, the tuning tool): per seed in the 32 km square the count and rate of each row per
+        ///     The relatives report (§10.18, the tuning tool): per seed in the 32 km square the count and rate of each row per
         ///     100 km² of the volcanic province and of its lowland (the plugs' and maars' height conditions), the nearest of
         ///     each row from the origin, and the spots for the tour. Writes Temp/relatives-spots.txt.
         /// </summary>

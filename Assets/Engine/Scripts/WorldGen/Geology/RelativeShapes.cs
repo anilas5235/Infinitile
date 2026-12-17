@@ -4,7 +4,7 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>
-    ///     The volcanoes' lowland relatives (§10.18 S4): plugs and maars. Their record fields from the hash and the base
+    ///     The volcanoes' lowland relatives (§10.18): plugs and maars. Their record fields from the hash and the base
     ///     height and the channels they draw at a column. Every height is in the pre-knee coordinate S. Arithmetic, square
     ///     roots and divisions only (W2-ID-02), so every chunk and every tool computes the same bits.
     /// </summary>

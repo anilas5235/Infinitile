@@ -20,7 +20,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         Volcano = 2,
 
-        /// <summary>A volcanic plug (§10.18 S4, <see cref="RelativeShapes" />): a flat-topped basalt tower on a talus.</summary>
+        /// <summary>A volcanic plug (§10.18, <see cref="RelativeShapes" />): a flat-topped basalt tower on a talus.</summary>
         Plug = 3,
 
         /// <summary>A maar: a round crater with a low ring and a lake below the old ground.</summary>

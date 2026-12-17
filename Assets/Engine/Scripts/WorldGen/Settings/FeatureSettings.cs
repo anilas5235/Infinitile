@@ -230,7 +230,9 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                     if (t.Shape == FeatureShape.Plug && t.ShapeRadiusMin < RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f))
                         yield return $"{at}.ShapeRadiusMin must leave the plug a talus: at least {RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f)}";
-                    if (t.AvoidVolcano > 0)
+                    if (t.AvoidVolcano > 0 && t.Shape == FeatureShape.Volcano)
+                        yield return $"{at}.AvoidVolcano must be 0 on a volcano row: only its relatives keep clear of volcanoes";
+                    else if (t.AvoidVolcano > 0)
                         foreach (FeatureType v in rows)
                             if (v != null && v.Shape == FeatureShape.Volcano && t.AvoidVolcano + t.RadiusMax > AvoidReach(v))
                                 yield return $"{at}: AvoidVolcano + RadiusMax ({t.AvoidVolcano} + {t.RadiusMax}) must stay within the volcano row \"{v.Name}\"'s " +
@@ -239,7 +241,10 @@ namespace Engine.Scripts.WorldGen.Settings{
                     foreach (string e in WeightErrors($"{at}.VariantWeights", t.VariantWeights)) yield return e;
                     foreach (string e in WeightErrors($"{at}.ActivityWeights", t.ActivityWeights)) yield return e;
                 }
-                else if (t.Fluid != LocalFluidKind.None) yield return $"{at}.Fluid needs a Shape: a list-only row holds no fluid";
+                else{
+                    if (t.Fluid != LocalFluidKind.None) yield return $"{at}.Fluid needs a Shape: a list-only row holds no fluid";
+                    if (t.AvoidVolcano > 0) yield return $"{at}.AvoidVolcano needs a Shape: a list-only row is never dropped";
+                }
 
                 if (t.Fluid != LocalFluidKind.None && (t.FluidLevel < 1 || t.FluidLevel >= GraphLimits.WorldHeight))
                     yield return $"{at}.FluidLevel must lie in [1, {GraphLimits.WorldHeight}), got {t.FluidLevel}";

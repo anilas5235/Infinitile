@@ -154,7 +154,7 @@
     },
     {
       "name": "relative",
-      "if": { "all": [{ "noise_threshold": { "name": "feature_kind", "min": 1.5 } }, "sky_open", { "stone_depth_above": 3 }] },
+      "if": { "all": [{ "noise_threshold": { "name": "feature_weight", "min": 0.000001 } }, { "noise_threshold": { "name": "feature_kind", "min": 1.5 } }, "sky_open", { "stone_depth_above": 3 }] },
       "then": {
         "sequence": [
           { "name": "plug_rock", "if": { "all": [{ "noise_threshold": { "name": "feature_kind", "max": 2.5 } }, { "not": { "y_above": { "y": 7, "wobble": "feature_cone" } } }, { "any": [{ "noise_threshold": { "name": "feature_crater", "min": 0.01 } }, { "steep": 2 }] }] }, "then": { "block": "@basalt" } },
