@@ -463,6 +463,49 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The stairs model: a lower half and an upper quarter at the back (−z), 11 quads. Only the step's top (inset,
+        ///     across the block under the upper quarter, as a slab's top) and the riser are drawn always; every face on the
+        ///     block's boundary is culled by its side, the upper quarter's floor is dropped, and the sides show the part
+        ///     of the tile at their height. Not a floor box, so it hides no neighbour face by height.
+        /// </summary>
+        [Test]
+        public void StairsModel_IsALowerHalfAndAnUpperBackQuarter(){
+            VoxelModel stairs = VoxelModel.Parse(Resources.Load<TextAsset>(ModelPath + "Stairs").text, "Stairs");
+            List<string> warnings = new();
+            List<BakedQuad> quads = stairs.Bake(warnings);
+            Assert.IsEmpty(warnings, string.Join("\n", warnings));
+            Assert.AreEqual(11, quads.Count, "6 faces of the lower half, 5 of the upper quarter");
+            Assert.AreEqual(0, stairs.FloorHeight);
+            Assert.AreEqual(1f, stairs.Top, 1e-6f);
+
+            List<BakedQuad> always = quads.Where(q => q.Condition == QuadDrawCondition.Always).ToList();
+            Assert.AreEqual(2, always.Count, "the step's top and the riser");
+            QuadDef step = always.Single(q => q.Face == QuadDrawCondition.Up).Quad;
+            Assert.AreEqual(0.5f, step.position00.y, 1e-6f);
+            Assert.IsTrue(QuadFlags.IsInset(step.flags), "the step's top is inset like a slab's");
+            QuadDef riser = always.Single(q => q.Face == QuadDrawCondition.Forward).Quad;
+            Assert.AreEqual(0.5f, riser.position00.z, 1e-6f, "the riser stands in the middle of the block");
+            Assert.AreEqual(0.5f, math.min(math.min(riser.position00.y, riser.position01.y), math.min(riser.position02.y, riser.position03.y)), 1e-6f);
+            Assert.AreEqual(0u, riser.flags);
+
+            foreach (BakedQuad q in quads.Where(q => q.Condition != QuadDrawCondition.Always))
+                Assert.AreEqual(q.Face, q.Condition, "a face on the boundary is culled by its own side");
+            Assert.AreEqual(1, quads.Count(q => q.Face == QuadDrawCondition.Down), "the upper quarter's floor is dropped");
+            Assert.AreEqual(2, quads.Count(q => q.Condition == QuadDrawCondition.Up || q.Condition == QuadDrawCondition.Forward),
+                "the upper quarter's top and the step's front");
+            Assert.AreEqual(2, quads.Count(q => q.Condition == QuadDrawCondition.Backward), "the back, lower and upper");
+            Assert.AreEqual(2, quads.Count(q => q.Condition == QuadDrawCondition.Left));
+            Assert.AreEqual(2, quads.Count(q => q.Condition == QuadDrawCondition.Right));
+
+            // The upper quarter's side shows the tile's upper half, the lower half's side its lower half
+            foreach (BakedQuad q in quads.Where(q => q.Condition == QuadDrawCondition.Left)){
+                float yMin = math.min(math.min(q.Quad.position00.y, q.Quad.position01.y), math.min(q.Quad.position02.y, q.Quad.position03.y));
+                float vMin = math.min(math.min(q.Quad.uv00.y, q.Quad.uv01.y), math.min(q.Quad.uv02.y, q.Quad.uv03.y));
+                Assert.AreEqual(yMin, vMin, 1e-6f, "the side's tile part follows its height");
+            }
+        }
+
         #region Registry
 
         [Test]
