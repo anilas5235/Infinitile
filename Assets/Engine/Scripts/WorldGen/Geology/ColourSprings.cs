@@ -132,6 +132,11 @@ namespace Engine.Scripts.WorldGen.Geology{
             return FingerShare * r + FingerAdd;
         }
 
+        /// <summary>The farthest a spring's water and yellow mat reach from its centre: two springs of a field keep these apart, so their orange mats may merge.</summary>
+        public static float RingInner(float r){
+            return r + .5f * EdgeWobble + Yellow(r) + .4f;
+        }
+
         /// <summary>The farthest a spring's mats reach from its centre.</summary>
         public static float RingOuter(float r){
             return r + .5f * EdgeWobble + Yellow(r) + Orange(r) + .75f + .5f * Finger(r) + Fray;
@@ -157,9 +162,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     The parts of field <paramref name="field" /> (list index <paramref name="fieldIndex" />) into
         ///     <paramref name="parts" /> (room for <see cref="PartsMax" />), from its hash alone: the big spring near the
-        ///     centre, the small ones beside it at a third of a turn from each other, the geysers on the plain clear of the
-        ///     springs. A part that does not fit inside <see cref="Inside" /> R or meets an earlier one is left out. Their base
-        ///     heights, terraces and drops come later (<see cref="Finish" />). The count.
+        ///     centre, the small ones beside it at a third of a turn from each other, their yellow mats just apart from its
+        ///     own (the orange ones may merge; they stand on the big one's level, see <see cref="Finish" />), the geysers on
+        ///     the plain clear of the springs. A part that does not fit inside <see cref="Inside" /> R or meets an earlier one
+        ///     is left out. Their base heights, terraces and drops come later (<see cref="Finish" />). The count.
         /// </summary>
         public static int Parts(in Feature field, int fieldIndex, Feature* parts){
             if (field.ShapeRadius <= 0) return 0;
@@ -179,9 +185,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                 uint h = FeatureList.Roll(field.Hash, RollSmall + 1 + i);
                 float r = math.max(SmallRadiusMin, big * math.lerp(SmallShareMin, SmallShareMax, U(h, 0)));
                 float2 d = VolcanoShapes.Turn(field.Dir, i + 1, 3, .7f * U(h, 1) - .35f);
-                float dist = RingOuter(big) + RingOuter(r) + 1f + 2f * U(h, 2);
+                float dist = RingInner(big) + RingInner(r) + 1f + 2f * U(h, 2);
                 int2 c = bigCentre + (int2)math.round(d * dist);
-                if (math.length((float2)c - centre) + Platform(r) > inside || Meets(parts, n, c, RingOuter(r) + 1f)) continue;
+                if (math.length((float2)c - centre) + Platform(r) > inside || Meets(parts, n, c, true, r)) continue;
                 parts[n++] = Part(field, fieldIndex, PartSpring, n, c, r, 0f, h);
             }
 
@@ -193,7 +199,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float2 d = VolcanoShapes.Turn(field.Dir, i, 6, .7f * U(h, 1) - .35f);
                 float dist = math.lerp(.3f, .75f, U(h, 2)) * fieldR;
                 int2 c = field.Centre + (int2)math.round(d * dist);
-                if (math.length((float2)c - centre) + GeyserPlatform(rb) + GeyserBlend > inside || Meets(parts, n, c, GeyserPlatform(rb) + 2f)) continue;
+                if (math.length((float2)c - centre) + GeyserPlatform(rb) + GeyserBlend > inside || Meets(parts, n, c, false, rb)) continue;
                 parts[n++] = Part(field, fieldIndex, PartGeyser, n, c, rb, height, h);
                 placed++;
             }
@@ -206,13 +212,20 @@ namespace Engine.Scripts.WorldGen.Geology{
             return p.Variant == PartSpring ? Platform(p.Crater) : GeyserPlatform(p.Crater) + GeyserBlend;
         }
 
-        /// <summary>Whether a part at <paramref name="c" /> keeping <paramref name="keep" /> clear meets one of the first <paramref name="n" /> parts.</summary>
-        private static bool Meets(Feature* parts, int n, int2 c, float keep){
-            for (int k = 0; k < n; k++){
-                float reach = parts[k].Variant == PartSpring ? RingOuter(parts[k].Crater) + 1f : GeyserPlatform(parts[k].Crater) + 2f;
-                if (math.length((float2)(c - parts[k].Centre)) < keep + reach) return true;
-            }
+        /// <summary>
+        ///     The least distance between two parts of a field: two springs keep their water and yellow mats apart
+        ///     (<see cref="RingInner" />), a geyser keeps its platform 2 clear of a spring's mats and of another geyser's platform.
+        /// </summary>
+        public static float Apart(bool springA, float radiusA, bool springB, float radiusB){
+            if (springA && springB) return RingInner(radiusA) + RingInner(radiusB) + 1f;
+            return (springA ? RingOuter(radiusA) + 1f : GeyserPlatform(radiusA) + 2f) + (springB ? RingOuter(radiusB) + 1f : GeyserPlatform(radiusB) + 2f);
+        }
 
+        /// <summary>Whether a part at <paramref name="c" /> (a spring or a geyser of <paramref name="radius" />) comes nearer than <see cref="Apart" /> to one of the first <paramref name="n" /> parts.</summary>
+        private static bool Meets(Feature* parts, int n, int2 c, bool spring, float radius){
+            for (int k = 0; k < n; k++)
+                if (math.length((float2)(c - parts[k].Centre)) < Apart(parts[k].Variant == PartSpring, parts[k].Crater, spring, radius))
+                    return true;
             return false;
         }
 
@@ -247,7 +260,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A part's heights from its base <paramref name="baseY" /> and, for a spring, its <see cref="Samples" /> ground
+        ///     A part's heights from its base <paramref name="baseY" /> (a small spring gets the big one's, NaN when that one
+        ///     is dropped, so a field's springs share one level and their merged mats hold the water) and, for a spring, its <see cref="Samples" /> ground
         ///     samples: the platform's level (<see cref="Feature.Foot" />), or a dropped part (<see cref="Feature.ShapeRadius" /> 0)
         ///     without a base or (a spring) too steep; the pass leaves out a part under the sea + <see cref="SeaMargin" /> and a
         ///     terrace whose last pool would not lie 2 over the sea (<see cref="Live" />); a spring's terrace (<see cref="Feature.Dir" /> an axis,

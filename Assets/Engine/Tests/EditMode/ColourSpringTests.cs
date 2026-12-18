@@ -164,8 +164,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Every field's parts (DEC-838…842, AD-234…236), on the five seeds: listed right after their field, one big spring
-        ///     r 5…16 first, 0…2 small ones at 0.4…0.6 of it, 1…2 geyser cones 4…6 high; every part's platform (a geyser's with
-        ///     its blend) inside 0.85 R and clear of the others; a live part's platform level its base's floor; a terrace on an
+        ///     r 5…16 first, 0…2 small ones at 0.4…0.6 of it on its level, 1…2 geyser cones 4…6 high; every part's platform (a
+        ///     geyser's with its blend) inside 0.85 R and clear of the others (two springs' yellow mats apart); a live part's platform level its base's floor; a terrace on an
         ///     axis with 2…5 steps of 1…3. Fields round faults and round dormant volcanoes, small springs, geysers and terraces
         ///     on the seeds.
         /// </summary>
@@ -211,9 +211,8 @@ namespace Engine.Tests.EditMode{
 
                     for (int k = 0; k < i; k++){
                         Feature q = field.Parts[k];
-                        float reach = q.Variant == ColourSprings.PartSpring ? ColourSprings.RingOuter(q.Crater) + 1f : ColourSprings.GeyserPlatform(q.Crater) + 2f;
-                        float own = p.Variant == ColourSprings.PartSpring ? ColourSprings.RingOuter(p.Crater) + 1f : ColourSprings.GeyserPlatform(p.Crater) + 2f;
-                        Assert.GreaterOrEqual(math.distance(p.Centre, q.Centre), own + reach - 1e-3f, $"{pat}: meets part {k}");
+                        float apart = ColourSprings.Apart(q.Variant == ColourSprings.PartSpring, q.Crater, p.Variant == ColourSprings.PartSpring, p.Crater);
+                        Assert.GreaterOrEqual(math.distance(p.Centre, q.Centre), apart - 1e-3f, $"{pat}: meets part {k}");
                     }
 
                     if (p.ShapeRadius <= 0){
@@ -228,6 +227,7 @@ namespace Engine.Tests.EditMode{
 
                     Count(tally, p.Variant == ColourSprings.PartSpring ? i == 0 ? "big springs" : "small springs" : "geyser cones");
                     Assert.AreEqual(math.floor(p.BaseY), p.Foot, pat);
+                    if (p.Variant == ColourSprings.PartSpring && i > 0) Assert.AreEqual(big.Foot, p.Foot, $"{pat}: on the big spring's level");
                     if (p.Notch <= 0f) continue;
                     Count(tally, "terraces");
                     Assert.AreEqual(ColourSprings.PartSpring, p.Variant, pat);

@@ -741,7 +741,17 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 GraphPoints.Run(programs, code, program, seed, s.Points, points, &slot, 1, s.Values, registers, scratchFloats, ref counters);
-                for (int j = 0; j < m; j++) ColourSprings.Finish(ref s.List[batch[j]], s.Values[first[j]], s.Values + first[j] + 1);
+                for (int j = 0; j < m; j++){
+                    ref Feature p = ref s.List[batch[j]];
+                    float baseY = s.Values[first[j]];
+                    // A small spring stands on the big one's level (its parts follow it, member 1, in the list; finished before it).
+                    if (p.Variant == ColourSprings.PartSpring && p.Member > 1){
+                        Feature big = s.List[batch[j] - (p.Member - 1)];
+                        baseY = big.ShapeRadius > 0 ? big.BaseY : float.NaN;
+                    }
+
+                    ColourSprings.Finish(ref p, baseY, s.Values + first[j] + 1);
+                }
             }
 
             for (int i = listed; i < count;){
