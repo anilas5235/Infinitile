@@ -39,6 +39,7 @@ namespace Player{
         [SerializeField] private Shader outlineShader;
 
         private Camera _camera;
+        private InputAction _attackAction, _placeAction;
         private Material _outlineMaterial;
         private Mesh _outlineMesh;
 
@@ -114,6 +115,39 @@ namespace Player{
 
         private void OnEnable(){
             _camera = Camera.main;
+            // PlayerInput sends a Button action's release as a message, but not its cancel (a device reset when the
+            // window loses focus, the action map turned off): without this hook a cancelled press keeps breaking.
+            PlayerInput input = GetComponent<PlayerInput>();
+            InputActionAsset actions = input ? input.actions : null;
+            _attackAction = actions ? actions.FindAction("Attack") : null;
+            _placeAction = actions ? actions.FindAction("PlaceVoxel") : null;
+            if (_attackAction != null) _attackAction.canceled += OnAttackCanceled;
+            if (_placeAction != null) _placeAction.canceled += OnPlaceCanceled;
+        }
+
+        private void OnDisable(){
+            if (_attackAction != null) _attackAction.canceled -= OnAttackCanceled;
+            if (_placeAction != null) _placeAction.canceled -= OnPlaceCanceled;
+            _attackAction = _placeAction = null;
+            // A press held into a disable (the hold after a teleport, an open console) must not act once enabled again
+            ReleaseButtons();
+        }
+
+        private void OnApplicationFocus(bool hasFocus){
+            if (!hasFocus) ReleaseButtons();
+        }
+
+        private void OnAttackCanceled(InputAction.CallbackContext context){
+            destruct = false;
+        }
+
+        private void OnPlaceCanceled(InputAction.CallbackContext context){
+            place = false;
+        }
+
+        /// <summary>Lets go of break and place, as if both buttons were released.</summary>
+        public void ReleaseButtons(){
+            destruct = place = false;
         }
 
         /// <summary>
@@ -126,7 +160,8 @@ namespace Player{
         /// </summary>
         /// <param name="value">Button state indicating whether destroy should be active.</param>
         public void OnAttack(InputValue value){
-            destruct = value.isPressed;
+            // SendMessage reaches a disabled editor too: a press only counts while it edits, a release always
+            destruct = value.isPressed && isActiveAndEnabled;
         }
 
         /// <summary>
@@ -157,7 +192,7 @@ namespace Player{
         /// </summary>
         /// <param name="value">Button state indicating whether placement should be active.</param>
         public void OnPlaceVoxel(InputValue value){
-            place = value.isPressed;
+            place = value.isPressed && isActiveAndEnabled;
         }
 
         /// <summary>
