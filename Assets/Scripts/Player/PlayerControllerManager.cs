@@ -43,9 +43,24 @@ namespace Player{
                 SwitchMovementMode(MovementMode.Walking);
         }
 
+        private InputAction _crouchAction;
+
+        private void Awake(){
+            // Hooked for the whole life, not only while enabled: the messages reach a disabled manager as well
+            _crouchAction = ButtonCancel.Hook(this, "Player/Crouch", OnCrouchCanceled);
+        }
+
+        private void OnDestroy(){
+            ButtonCancel.Unhook(_crouchAction, OnCrouchCanceled);
+        }
+
         private void OnEnable(){
             _characterController = GetComponent<CharacterController>();
             SwitchMovementMode(_resumeMode, true);
+        }
+
+        private void OnCrouchCanceled(InputAction.CallbackContext context){
+            _crouchPressed = false;
         }
 
         private void OnDisable(){

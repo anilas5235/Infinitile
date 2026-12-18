@@ -115,19 +115,14 @@ namespace Player{
 
         private void OnEnable(){
             _camera = Camera.main;
-            // PlayerInput sends a Button action's release as a message, but not its cancel (a device reset when the
-            // window loses focus, the action map turned off): without this hook a cancelled press keeps breaking.
-            PlayerInput input = GetComponent<PlayerInput>();
-            InputActionAsset actions = input ? input.actions : null;
-            _attackAction = actions ? actions.FindAction("Attack") : null;
-            _placeAction = actions ? actions.FindAction("PlaceVoxel") : null;
-            if (_attackAction != null) _attackAction.canceled += OnAttackCanceled;
-            if (_placeAction != null) _placeAction.canceled += OnPlaceCanceled;
+            // Without these hooks a press cancelled instead of released keeps breaking or placing
+            _attackAction = ButtonCancel.Hook(this, "Player/Attack", OnAttackCanceled);
+            _placeAction = ButtonCancel.Hook(this, "Player/PlaceVoxel", OnPlaceCanceled);
         }
 
         private void OnDisable(){
-            if (_attackAction != null) _attackAction.canceled -= OnAttackCanceled;
-            if (_placeAction != null) _placeAction.canceled -= OnPlaceCanceled;
+            ButtonCancel.Unhook(_attackAction, OnAttackCanceled);
+            ButtonCancel.Unhook(_placeAction, OnPlaceCanceled);
             _attackAction = _placeAction = null;
             // A press held into a disable (the hold after a teleport, an open console) must not act once enabled again
             ReleaseButtons();
