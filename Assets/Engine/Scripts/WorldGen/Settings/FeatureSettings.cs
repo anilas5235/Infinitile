@@ -125,10 +125,14 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         /// <summary>
         ///     How many list entries a feature of a row with <paramref name="shape" /> takes at most: a volcano lists its cinder
-        ///     cones after it (AD-133).
+        ///     cones and geothermal fields after it, a field its springs and geysers (AD-133, AD-234).
         /// </summary>
         public static int Listed(byte shape){
-            return shape == (byte)FeatureShape.Volcano ? 1 + VolcanoShapes.CinderMax : 1;
+            return shape switch{
+                (byte)FeatureShape.Volcano => 1 + VolcanoShapes.CinderMax + RelativeShapes.VolcanoFieldsMax * (1 + ColourSprings.PartsMax),
+                (byte)FeatureShape.Geothermal => 1 + ColourSprings.PartsMax,
+                _ => 1
+            };
         }
 
         /// <summary>

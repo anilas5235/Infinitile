@@ -40,6 +40,7 @@
     "obsidian": "std:Obsidian",
     "ash": "std:Ash",
     "sulfur": "std:Sulfur",
+    "sinter": "std:Sinter",
     "lava": "std:Lava"
   },
   "globalBefore": [
@@ -56,12 +57,12 @@
     },
     {
       "name": "glacier",
-      "if": { "all": [{ "stone_depth_above": 2 }, "dry", "sky_open", { "biome": ["Mountain", "CloudForest"] }, { "temperature": { "below": -0.75, "wobble": "snow_wobble" } }, { "not": { "steep": 2 } }] },
+      "if": { "all": [{ "stone_depth_above": 2 }, "dry", "sky_open", { "biome": ["Mountain", "CloudForest"] }, { "temperature": { "below": -0.75, "wobble": "snow_wobble" } }, { "not": { "steep": 2 } }, { "not": { "noise_threshold": { "name": "feature_field", "min": 0.15 } } }] },
       "then": { "block": "@glacier" }
     },
     {
       "name": "snow",
-      "if": { "all": ["floor", "dry", "sky_open", { "temperature": "snow" }, { "not": "never_snows" }] },
+      "if": { "all": ["floor", "dry", "sky_open", { "temperature": "snow" }, { "not": "never_snows" }, { "not": { "noise_threshold": { "name": "feature_field", "min": 0.15 } } }] },
       "then": {
         "sequence": [
           {
@@ -162,6 +163,11 @@
           { "name": "maar_wall", "if": { "all": [{ "noise_threshold": { "name": "feature_kind", "min": 2.5, "max": 3.5 } }, { "noise_threshold": { "name": "feature_distance", "max": 0.5 } }, "dry", { "stone_depth_above": 2 }] }, "then": { "block": "@tuff" } }
         ]
       }
+    },
+    {
+      "name": "geothermal_ground",
+      "if": { "all": [{ "noise_threshold": { "name": "feature_kind", "min": 3.5 } }, { "noise_threshold": { "name": "feature_field", "min": 0.15, "wobble": "tree_line_wobble", "by": 0.05 } }, "dry", "sky_open", { "stone_depth_above": 1 }] },
+      "then": { "block": "@sinter" }
     }
   ],
   "default": [

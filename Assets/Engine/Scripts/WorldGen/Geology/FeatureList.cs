@@ -655,7 +655,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (shape == (byte)FeatureShape.Plug || shape == (byte)FeatureShape.Maar) RelativeShapes.Heights(ref s.List[i], (FeatureShape)shape);
             }
 
-            if (volcanoes == 0) return count;
+            if (volcanoes == 0) return GeothermalParts(programs, code, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
 
             // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
             const int ring = VolcanoShapes.FootSamples;
@@ -684,13 +684,71 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
             }
 
-            // The cinder cones, listed with their volcano only (AD-133).
+            // The cinder cones and the geothermal fields at the foot of dormant volcanoes, listed with their volcano only (AD-133, AD-233).
+            int geothermal = -1;
+            for (int t = 0; t < features.Count && geothermal < 0; t++)
+                if (features.Types[t].Shape == (byte)FeatureShape.Geothermal)
+                    geothermal = t;
             int listed = count;
             for (int i = 0; i < listed; i++){
                 if (features.Types[s.List[i].Type].Shape != (byte)FeatureShape.Volcano) continue;
                 int n = VolcanoShapes.CinderCount(s.List[i]);
-                if (count + n > s.ListCapacity) return -1;
+                int fields = geothermal >= 0 ? RelativeShapes.VolcanoFieldCount(s.List[i]) : 0;
+                if (count + n + fields > s.ListCapacity) return -1;
                 for (int k = 0; k < n; k++) s.List[count++] = VolcanoShapes.Cinder(s.List[i], i, k, n);
+                for (int k = 0; k < fields; k++) s.List[count++] = RelativeShapes.VolcanoField(s.List[i], i, geothermal, k);
+            }
+
+            return GeothermalParts(programs, code, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
+        }
+
+        /// <summary>
+        ///     The colour springs and geysers of every geothermal field in the list, a volcano's included, listed after all
+        ///     else with their field only (AD-234): placed from the field's hash (<see cref="ColourSprings.Parts" />), then their
+        ///     base heights and a spring's ground samples (<c>surface_unfeatured</c>, the unfeatured world) in batches, and
+        ///     the terraces checked against the field's other parts. The new count, −1 when the list is full.
+        /// </summary>
+        private static int GeothermalParts<TPrograms>(TPrograms programs, in GraphCode code, uint seed, in FeatureConfig features, in FeatureScratch s,
+            int count, int program, int slot, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int listed = count;
+            Feature* parts = stackalloc Feature[ColourSprings.PartsMax];
+            for (int i = 0; i < listed; i++){
+                Feature f = s.List[i];
+                if (features.Types[f.Type].Shape != (byte)FeatureShape.Geothermal || ColourSprings.IsPart(f) || f.ShapeRadius <= 0) continue;
+                int n = ColourSprings.Parts(f, i, parts);
+                if (count + n > s.ListCapacity) return -1;
+                for (int k = 0; k < n; k++) s.List[count++] = parts[k];
+            }
+
+            if (count == listed) return count;
+            const int samples = ColourSprings.Samples;
+            int room = math.min(s.ListCapacity, ChunkCapacity);
+            int* batch = stackalloc int[ChunkCapacity];
+            int* first = stackalloc int[ChunkCapacity];
+            for (int start = listed; start < count;){
+                int m = 0, points = 0;
+                for (; start < count && m < ChunkCapacity; start++){
+                    Feature p = s.List[start];
+                    bool spring = p.Variant == ColourSprings.PartSpring;
+                    int need = spring ? 1 + samples : 1;
+                    if (points + need > room) break;
+                    first[m] = points;
+                    s.Points[points++] = p.Centre;
+                    if (spring)
+                        for (int k = 0; k < samples; k++)
+                            s.Points[points++] = ColourSprings.SamplePoint(p, k);
+                    batch[m++] = start;
+                }
+
+                GraphPoints.Run(programs, code, program, seed, s.Points, points, &slot, 1, s.Values, registers, scratchFloats, ref counters);
+                for (int j = 0; j < m; j++) ColourSprings.Finish(ref s.List[batch[j]], s.Values[first[j]], s.Values + first[j] + 1);
+            }
+
+            for (int i = listed; i < count;){
+                int parent = s.List[i].Parent, j = i;
+                while (j < count && s.List[j].Parent == parent) j++;
+                ColourSprings.ClearTerraces(s.List[parent], s.List + i, j - i);
+                i = j;
             }
 
             return count;
@@ -855,7 +913,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 CellRange(lo, hi, t.SearchMargin, t.CellSize, out int2 a, out int2 b);
                 cells = math.max(cells, (long)(b.x - a.x + 1) * (b.y - a.y + 1));
                 CellRange(lo, hi, t.ListMargin, t.CellSize, out a, out b);
-                // A volcano lists its cinder cones after it (AD-133).
+                // A volcano lists its cinder cones and fields after it, a field its springs and geysers (AD-133, AD-234).
                 list += (long)(b.x - a.x + 1) * (b.y - a.y + 1) * FeatureRules.Listed(t.Shape);
             }
 

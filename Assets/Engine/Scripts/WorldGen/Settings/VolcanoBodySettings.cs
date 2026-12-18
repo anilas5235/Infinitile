@@ -23,5 +23,17 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Nests anywhere in the cone.")]
         public VoxelAsset Ash;
+
+        [Tooltip("The geothermal fields' pale ground, the springs' platforms, shells and lips, and the geyser cones; none switches the springs off.")]
+        public VoxelAsset Sinter;
+
+        [Tooltip("The bed under a spring's shallow rim and its first terrace.")]
+        public VoxelAsset SpringFloor;
+
+        [Tooltip("The inner mat ring round a spring and the middle terraces.")]
+        public VoxelAsset MatYellow;
+
+        [Tooltip("The outer mat ring round a spring and the last terrace.")]
+        public VoxelAsset MatOrange;
     }
 }

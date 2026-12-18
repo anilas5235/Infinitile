@@ -140,6 +140,18 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
+        /// <summary>
+        ///     Unit direction <paramref name="dir" /> turned <paramref name="i" /> times by 2π / <paramref name="n" /> (n = 3…8),
+        ///     then by a small turn of tangent <paramref name="j" />: products and a square root, no angle.
+        /// </summary>
+        public static float2 Turn(float2 dir, int i, int n, float j){
+            float2 step = Step(n);
+            float2 d = dir;
+            for (int k = 0; k < i; k++) d = new float2(d.x * step.x - d.y * step.y, d.x * step.y + d.y * step.x);
+            float2 turn = new float2(1f, j) / math.sqrt(1f + j * j);
+            return new float2(d.x * turn.x - d.y * turn.y, d.x * turn.y + d.y * turn.x);
+        }
+
         /// <summary>cos and sin of 2π / n for n = 12…20 (the gullies' spacing).</summary>
         private static float2 GullyStep(int n){
             switch (n){
@@ -325,13 +337,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public static Feature Cinder(in Feature parent, int parentIndex, int i, int count){
             uint h = FeatureList.Roll(parent.Hash, RollCinder0 + i);
-            float2 step = Step(count);
-            // The direction of cone i: the parent's turned i times by 2π / count, then by a hashed small turn.
-            float2 d = parent.Dir;
-            for (int k = 0; k < i; k++) d = new float2(d.x * step.x - d.y * step.y, d.x * step.y + d.y * step.x);
-            float j = .7f * U(h, 0) - .35f;
-            float2 turn = new float2(1f, j) / math.sqrt(1f + j * j);
-            d = new float2(d.x * turn.x - d.y * turn.y, d.x * turn.y + d.y * turn.x);
+            float2 d = Turn(parent.Dir, i, count, .7f * U(h, 0) - .35f);
             float ring = parent.ShapeRadius * math.lerp(CinderRingMin, CinderRingMax, U(h, 1));
             int radius = CinderRadiusMin + (int)(FeatureList.Roll(h, 2) % (uint)(CinderRadiusMax - CinderRadiusMin + 1));
             float height = math.clamp(radius * math.lerp(.5f, .75f, U(h, 3)), CinderHeightMin, CinderHeightMax);

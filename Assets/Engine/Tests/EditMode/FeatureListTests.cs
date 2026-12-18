@@ -302,16 +302,16 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The shipped rows (DEC-346, DEC-358, DEC-735, DEC-823, DEC-824): salt_dome (Desert, old sea, low coast), pluton
-        ///     (shield, high ground), volcano (volcanic mountains, its own test in <c>VolcanoTests</c>) and its relatives plug
-        ///     and maar (their own tests in <c>VolcanoRelativesTests</c>), valid and bound in the fixture.
+        ///     The shipped rows (DEC-346, DEC-358, DEC-735, DEC-823, DEC-824, DEC-837): salt_dome (Desert, old sea, low coast),
+        ///     pluton (shield, high ground), volcano (volcanic mountains, its own test in <c>VolcanoTests</c>) and its relatives
+        ///     plug, maar and geothermal (their own tests in <c>VolcanoRelativesTests</c>), valid and bound in the fixture.
         /// </summary>
         [Test]
         public void ShippedRows_AreSaltDomePlutonAndVolcano(){
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             Assert.IsEmpty(FeatureRules.Errors(shipped.Features).ToArray());
             FeatureConfig f = _config.WorldGen.Features;
-            Assert.AreEqual(5, f.Count);
+            Assert.AreEqual(6, f.Count);
             Assert.IsTrue(f.IsBound);
             Assert.GreaterOrEqual(f.TypeIndex("volcano"), 0);
             int salt = f.TypeIndex("salt_dome"), pluton = f.TypeIndex("pluton");

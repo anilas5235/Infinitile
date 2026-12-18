@@ -407,6 +407,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The flora pass's own counts (P8, §11.4).</summary>
         public FloraWorkCounters Flora;
 
+        /// <summary>The colour springs' own counts (P6e, §10.18).</summary>
+        public Geology.ColourSpringWorkCounters Springs;
+
         public long Chunks;
 
         /// <summary>Corner columns the corner program ran on, and the corners it computed.</summary>
@@ -430,6 +433,7 @@ namespace Engine.Scripts.WorldGen.Density{
             Surface.Add(o.Surface);
             Caves.Add(o.Caves);
             Flora.Add(o.Flora);
+            Springs.Add(o.Springs);
             Chunks += o.Chunks;
             CornerColumns += o.CornerColumns;
             Corners += o.Corners;
@@ -443,7 +447,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public override string ToString(){
             return $"{Chunks} chunks: corner columns {CornerColumns}, corners {Corners}, blocks by range {BlocksByRange} / by sign {BlocksBySign} / mixed {BlocksMixed}, " +
                    $"interpolated {InterpolatedVoxels}, solid {SolidVoxels}; {(Caves.Blocks > 0 ? Caves + "; " : "")}{(Biomes.Columns > 0 ? Biomes + "; " : "")}" +
-                   $"{(Surface.Columns > 0 ? Surface + "; " : "")}{(Flora.Columns > 0 ? Flora + "; " : "")}graph: {Graph}";
+                   $"{(Surface.Columns > 0 ? Surface + "; " : "")}{(Flora.Columns > 0 ? Flora + "; " : "")}{(Springs.Parts > 0 ? Springs + "; " : "")}graph: {Graph}";
         }
     }
 }
