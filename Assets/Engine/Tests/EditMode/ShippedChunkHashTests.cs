@@ -22,12 +22,12 @@ namespace Engine.Tests.EditMode{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
 
         /// <summary>
-        ///     FNV-1a over every voxel of the chunks, in class order. Re-recorded when the Sinter voxel took id 150 and
-        ///     moved every later fixture voxel id one up; the world itself kept every voxel: with the ids mapped back to the
-        ///     old order the hash was the old pin 0x44725A31EF9644C7 (and the grove's 0xB23607EA9A339BA1, the volcano's
-        ///     0x8D27D38ABE0FFBE4).
+        ///     FNV-1a over every voxel of the chunks, in class order. Re-recorded when new voxel assets moved the later
+        ///     fixture voxel ids (Sinter, then MatYellow, MatOrange and SpringFloor); the world itself kept every voxel:
+        ///     with the new voxels' ids mapped out the hash was the old pin (0x44725A31EF9644C7 before Sinter,
+        ///     0x7C4D4A73E951524A with it), and likewise for the grove and volcano pins.
         /// </summary>
-        private const ulong ExpectedVoxels = 0x7C4D4A73E951524AUL;
+        private const ulong ExpectedVoxels = 0xB455191C462F14AEUL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -37,10 +37,10 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
-        ///     a child biome of the valleys, so these pin the grove's ground, petals and cherries. Re-recorded for the
-        ///     Sinter voxel's id like <see cref="ExpectedVoxels" />.
+        ///     a child biome of the valleys, so these pin the grove's ground, petals and cherries. Re-recorded for the new
+        ///     voxels' ids like <see cref="ExpectedVoxels" /> (old pins 0xB23607EA9A339BA1, 0x0FE9300FDDCE9F8E with Sinter).
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0x0FE9300FDDCE9F8EUL;
+        private const ulong ExpectedGroveVoxels = 0x185410A785DC120DUL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -50,9 +50,9 @@ namespace Engine.Tests.EditMode{
         ///     flanks, a skirt, a cinder cone): no fixture chunk lies on a volcano, so these pin the cone, its rock, the crater
         ///     lakes and the underground (chamber, pipe, plug, dykes) of the shipped world. Recorded with the volcano
         ///     underground, its review fixes and the chamber full of lava (DEC-569, DEC-813…822), then re-recorded for the
-        ///     Sinter voxel's id like <see cref="ExpectedVoxels" /> (no relative lies in these chunks).
+        ///     new voxels' ids like <see cref="ExpectedVoxels" /> (old pins 0x8D27D38ABE0FFBE4, 0xAC637AE5FFE06B13 with Sinter; no relative lies in these chunks).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0xAC637AE5FFE06B13UL;
+        private const ulong ExpectedVolcanoVoxels = 0xF29078C797FDA685UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

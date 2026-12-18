@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -1481,7 +1481,181 @@ def sin_family(opts):
     return s
 
 
-if BATCH == 'sinter':
+# --- Sections for the hot-spring voxels (voxel session, 2026-12-17; DEC-834/835) ----------------------------------
+# The V6v S4b colour springs after Grand Prismatic: a deep blue centre, a turquoise shallow rim, a yellow and an
+# orange-red microbial mat ring that fray outward, on pale sinter. DEC-119/738 keep every water one blue, so the
+# turquoise comes from the floor seen through normal water. HSPICK maps each voxel to its tile; --pick swaps them; with
+# --options every <voxel>_<code> in the candidate dir is shown, set i = option i of every voxel.
+# Water is drawn as the surface shader draws it from above (TransparentVoxel.shader): the biome water colour carrying the
+# water tile's light and dark, alpha 0.6 x the tile's alpha, rising toward 0.9 over 8 blocks of depth behind the surface
+# (the view ray at ~50 degrees crosses ~1.3 x the depth), blended in linear light. A stand-in; the in-game wall decides.
+HSPICK = {'mat_yellow': 'mat_yellow', 'mat_orange': 'mat_orange', 'spring_floor': 'spring_floor'}
+HSPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in HSPICK))
+HS_RISKS = {'mat_yellow': ['sulfur', 'coral_yellow', 'raw_gold', 'terracotta_yellow', 'crystal_citrine', 'sponge', 'sand'],
+            'mat_orange': ['terracotta_orange', 'redsand', 'sandstone_red_top', 'laterite', 'wood_red', 'cotton_red', 'lava'],
+            'spring_floor': ['cactus_inside', 'cotton_green', 'coral_blue', 'ice', 'blue_ice', 'grass_top']}
+HS_GROUND = ['sinter_top', 'sinter', 'travertine', 'sulfur', 'ash', 'snow']
+WATER_RGB = (61, 117, 219)  # Plains' WaterColor (0.24, 0.46, 0.86); the land biomes' waters lie within +-0.08 of it
+
+
+def _lin_np(a):
+    import numpy as np
+    a = np.asarray(a, float) / 255
+    return np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
+
+
+def _srgb_np(l):
+    import numpy as np
+    l = np.clip(l, 0, 1)
+    return (np.where(l <= .0031308, l * 12.92, 1.055 * l ** (1 / 2.4) - .055) * 255).round().astype(np.uint8)
+
+
+def water_over(im, depth, px):
+    """im (blocks at px per block) seen from above through water: depth = rows of water depth per block (0 = dry), or
+    one number for the whole image. The water tile's light/dark rides on the water colour, per block."""
+    import numpy as np
+    h, w = im.height // px, im.width // px
+    d = np.array(depth, float) if not np.isscalar(depth) else np.full((h, w), float(depth))
+    dpx = np.kron(d, np.ones((px, px)))[:im.height, :im.width]
+    wt = at('water', px); wrgb = np.asarray(wt.convert('RGB'), float); wa = np.asarray(wt.getchannel('A'), float) / 255
+    lum = lambda c: c[..., 0] * .2126 + c[..., 1] * .7152 + c[..., 2] * .0722
+    k = lum(_lin_np(wrgb)) / max(lum(_lin_np(wrgb).reshape(-1, 3).mean(0)), 1e-3)
+    k = np.tile(k, (h, w))[:im.height, :im.width]; a0 = np.tile(.6 * wa, (h, w))[:im.height, :im.width]
+    water = _lin_np(WATER_RGB)[None, None, :] * k[..., None]
+    alpha = a0 + (np.maximum(a0, .9) - a0) * np.clip(dpx * 1.3 / 8, 0, 1)
+    alpha = np.where(dpx > 0, alpha, 0)[..., None]
+    # the bed's sky light: water loses a level every 3 blocks straight down (skyFallRate 3), 0.85 per level
+    bed = _lin_np(np.asarray(im.convert('RGB'))) * (.85 ** np.floor(dpx / 3))[..., None]
+    out = _srgb_np(alpha * water + (1 - alpha) * bed)
+    return Image.fromarray(out).convert('RGBA')
+
+
+def _hs_code(o):
+    return o.rsplit('_', 1)[-1] if o not in HSPICK else 'pick'
+
+
+def hs_candidates(opts):
+    rows = []
+    for key, os_ in opts:
+        rows.append((key, [named([at(o, 128) for o in os_], [_hs_code(o) for o in os_], 10)], 'each option at 1x'))
+        rows.append(('', [named([tiled(o, 3, 64) for o in os_], [_hs_code(o) + ' 3x3' for o in os_], 10)], 'repeats?\n3x3 at 64 px'))
+        rows.append(('mixed up with?', [named([at(r, 64) for r in HS_RISKS[key]], HS_RISKS[key])], 'closest by dE\nand by family'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Hot-spring voxel candidates: each option at 1x, a 3x3 at 64 px (repeats?), the blocks it may be mixed up '
+              'with', width)
+    for r in rows: s.row(*r)
+    s.save('hs_1_candidates.png')
+
+
+def hs_water(floors):
+    """Each spring floor dry and under 1, 2, 3 and 6 blocks of water (2x2 blocks at 48 px), next to sinter and
+    travertine under the same water (the deep centre's bed) and the water over a deep pool."""
+    depths = (0, 1, 2, 3, 6); rows = []
+    for f in floors + ['sinter_top', 'travertine']:
+        ims = [water_over(wall([[f] * 2] * 2, 48), dd, 48) for dd in depths]
+        rows.append((_hs_code(f) if f in floors else f, [named(ims, ['dry' if dd == 0 else f'{dd} deep' for dd in depths], 8)], ''))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Spring floor from above through normal water: dry | 1 | 2 | 3 | 6 deep', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def _hs_ring(p, n=33, seed=3):
+    """The colour spring from above: (tiles, water depth) grids. Deep blue centre (r < 3.5, sinter bed 6-10 deep), the
+    turquoise rim (spring floor 1-2 deep), the yellow then the orange-red mat ring, both frayed, orange runoff fingers
+    out over the sinter, the sinter ground, grass round it."""
+    rnd = random.Random(seed); c = (n - 1) / 2
+    ph = [rnd.uniform(0, math.tau) for _ in range(6)]
+    fingers = [rnd.uniform(0, math.tau) for _ in range(3)]
+    g = [['grass_top'] * n for _ in range(n)]; dep = [[0] * n for _ in range(n)]
+    for y in range(n):
+        for x in range(n):
+            dx, dy = x - c, y - c; r = math.hypot(dx, dy); a = math.atan2(dy, dx)
+            wob = lambda k, amp: amp * math.sin(k * a + ph[k % 6]) + .5 * amp * math.sin((k + 3) * a + ph[(k + 2) % 6])
+            fray = (rnd.random() - .5) * 1.2
+            fin = max(0.0, max(math.cos(a - f) for f in fingers) - .985) * 130  # narrow runoff fingers, 0..2
+            if r < 3.5 + wob(3, .3): g[y][x] = 'sinter_top'; dep[y][x] = 10 if r < 2 else 6
+            elif r < 6.5 + wob(4, .4): g[y][x] = p['spring_floor']; dep[y][x] = 2 if r < 5 else 1
+            elif r < 9.5 + wob(5, .6) + .5 * fray: g[y][x] = p['mat_yellow']
+            elif r < 12 + wob(3, .5) + fray + fin: g[y][x] = p['mat_orange']
+            elif r < 15 + wob(2, .6) + .6 * fray: g[y][x] = 'sinter_top'
+    return g, dep
+
+
+def _hs_section(p, w=33, h=11):
+    """The spring cut through its middle, face on: the bowl with water, the turquoise rim's bed, the mats as one-block
+    films on the sinter, grass and dirt round it (sides of the blocks)."""
+    g = [[None] * w for _ in range(h)]; dep = [[0] * w for _ in range(h)]; top = 4; c = (w - 1) / 2
+    for x in range(w):
+        for y in range(top, h): g[y][x] = 'stone' if y > top + 3 else 'dirt'
+        r = abs(x - c)
+        if r > 15: g[top][x] = GRASS; continue
+        for y in range(top, top + 2): g[y][x] = 'sinter'
+        if r < 3.5:
+            for y in range(top, top + 4): g[y][x] = None; dep[y][x] = 3
+            g[top + 4][x] = 'sinter'
+        elif r < 6.5:
+            g[top][x] = None; dep[top][x] = 1; g[top + 1][x] = p['spring_floor']
+        elif r < 9.5: g[top][x] = p['mat_yellow']
+        elif r < 12.5: g[top][x] = p['mat_orange']
+    return g, dep
+
+
+def _hs_draw(g, dep, px, bg, light=1.0):
+    im = scene(g, px, bg)
+    im = water_over(im, dep, px)
+    if light != 1.0: im = im.point(lambda v: int(v * light)); im.putalpha(255)
+    return im
+
+
+def hs_rings(sets):
+    rows = []
+    for t, p in sets:
+        codes = '/'.join(_hs_code(p[k]) for k in ('spring_floor', 'mat_yellow', 'mat_orange'))
+        g, d = _hs_ring(p); sg, sd = _hs_section(p)
+        rows.append((f'{t}: {codes}', [_hs_draw(g, d, 16, (20, 20, 24)), _hs_draw(g, d, 8, (20, 20, 24)),
+                                       _hs_draw(g, d, 8, (20, 20, 24), .6)],
+                     'from above\n16 px ~45 blocks\n| 8 px ~90 | 8 px dusk'))
+        rows.append(('', [_hs_draw(sg, sd, 16, SKY), _hs_draw(sg, sd, 8, SKY)], 'cut through the middle\n16 | 8 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Colour spring mock-up (V6v S4b): deep blue centre -> turquoise rim -> yellow mat -> orange-red mat -> '
+              'sinter -> grass; set = floor/yellow/orange', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def hs_family(p):
+    names = [p['spring_floor'], p['mat_yellow'], p['mat_orange']] + HS_GROUND
+    deep = water_over(wall([['sinter_top']], 40), 6, 40)
+    lab = [_hs_code(n) if n in p.values() else n for n in names] + ['water (deep)']
+    rows = [('day', [named([at(n, 40) for n in names] + [deep], lab, 12)], ''),
+            ('20 px', [named([at(n, 20) for n in names] + [deep.resize((20, 20), Image.BOX)], [''] * len(lab), 6)], ''),
+            ('cave x0.45', [named([at(n, 20, .45) for n in names], [''] * len(names), 6)], '')]
+    for key in ('mat_yellow', 'mat_orange', 'spring_floor'):
+        hosts = HS_GROUND + [r for r in HS_RISKS[key] if r not in HS_GROUND][:3]
+        rows.append((f'{_hs_code(p[key])} layer', [named([wall(band(hh, p[key], 4, 5), 24) for hh in hosts], hosts)],
+                     'a 2-block layer in\nthe ground blocks and\nits 3 closest look-alikes'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Hot-spring voxels with the geothermal ground, snow and the water: 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'hot-spring':
+    _keys = list(HSPICK)
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _opts = [(k, [f for f in _files if f.rsplit('_', 1)[0] == k]) for k in _keys]
+        hs_candidates(_opts)
+        _by = dict(_opts); hs_water(_by['spring_floor']).save('hs_2_water_all.png')
+        _n = max(len(o) for o in _by.values())
+        _sets = [(f'set {i + 1}', {k: (o[i] if i < len(o) else o[0]) for k, o in _by.items()}) for i in range(_n)]
+        hs_rings(_sets).save('hs_3_rings_all.png')
+        for t, p in _sets: hs_family(p).save(f"hs_4_family_{t.replace(' ', '')}.png")
+    else:
+        hs_water([HSPICK['spring_floor']]).save('hs_2_water.png'); hs_rings([('pick', HSPICK)]).save('hs_3_rings.png')
+        hs_family(HSPICK).save('hs_4_family.png')
+elif BATCH == 'sinter':
     if OPTIONS:
         _opts = sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith('sinter_') and f.endswith('.png')
                        and not f.endswith('_top.png'))
