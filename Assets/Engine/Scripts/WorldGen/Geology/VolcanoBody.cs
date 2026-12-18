@@ -205,6 +205,34 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             Underground(to, body, origin, ref b, upTo, ground, grounds);
             if (hi >= lo) Nests(to, body, cfg.Seed, origin, ref b, from, till, lo, hi - NestDepth);
+            Plugs(to, body, origin, ref b, upTo, ground, grounds);
+        }
+
+        /// <summary>A plug's body reaches this far under its base (AD-227).</summary>
+        public const int PlugRoot = 20;
+
+        /// <summary>
+        ///     The plugs' bodies (AD-227): inside the tower and its wall, the foreign rock and the buried soil from
+        ///     <see cref="PlugRoot" /> under the base up to the top become the cone rock; the top voxel keeps its dress.
+        /// </summary>
+        private static void Plugs(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo, byte* ground, int grounds){
+            for (int i = 0; i < b.FeatureCount; i++){
+                Feature f = b.Features[i];
+                if (f.ShapeRadius <= 0 || b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Plug) continue;
+                float reach = f.Crater + RelativeShapes.PlugWall;
+                if (f.Centre.x + reach < origin.x || f.Centre.x - reach > origin.x + N || f.Centre.y + reach < origin.y || f.Centre.y - reach > origin.y + N) continue;
+                int start = math.max(1, (int)math.floor(f.BaseY) - PlugRoot), end = math.min(upTo, (int)math.ceil(f.Top) + 1);
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
+                    float dx = origin.x + x - f.Centre.x, dz = origin.y + z - f.Centre.y;
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    int c = x * N + z, surface = b.Heightmap[c];
+                    if (surface < 0) continue;
+                    ushort* column = to + c * H;
+                    byte* solid = b.Solid + c * H;
+                    for (int y = start; y <= math.min(end, surface); y++) Take(body, column, solid, y, surface, ground, grounds);
+                }
+            }
         }
 
         /// <summary>

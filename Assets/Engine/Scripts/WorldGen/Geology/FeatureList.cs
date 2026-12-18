@@ -62,6 +62,12 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public short FluidLevel;
 
+        /// <summary>
+        ///     A node row's distance from volcanoes (AD-225): a feature of its own is dropped where its centre lies closer to a
+        ///     listed volcano than the volcano's shape radius plus this; 0: none.
+        /// </summary>
+        public int AvoidVolcano;
+
         public readonly bool IsNode => Shape != (byte)FeatureShape.None;
 
         /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 33 (the padded lattice, <see cref="FeatureList.Padding" />).</summary>
@@ -189,7 +195,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     NearFault = t.NearFault, Shape = (byte)t.Shape, ConditionsFirst = (byte)(t.ConditionsFirst ? 1 : 0), ShapeRadiusMin = t.ShapeRadiusMin,
                     ShapeRadiusMax = t.ShapeRadiusMax, ListRadiusScale = t.ListRadiusScale, ListRadiusAdd = t.ListRadiusAdd,
                     VariantCdf = FeatureRules.Cdf(t.VariantWeights), ActivityCdf = FeatureRules.Cdf(t.ActivityWeights), Fluid = (byte)t.Fluid,
-                    FluidLevel = (short)t.FluidLevel
+                    FluidLevel = (short)t.FluidLevel, AvoidVolcano = t.AvoidVolcano
                 };
                 if (t.Biomes != null)
                     foreach (VoxelConfig.Data.Generation.Biome b in t.Biomes){
@@ -605,9 +611,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         private static int NodeFields<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            int nodes = 0, volcanoes = 0;
+            int nodes = 0, volcanoes = 0, avoiding = 0;
             for (int i = 0; i < count; i++){
                 FeatureTypeDef t = features.Types[s.List[i].Type];
+                if (t.AvoidVolcano > 0) avoiding++;
                 if (!t.IsNode) continue;
                 ref Feature f = ref s.List[i];
                 f.ShapeRadius = t.ShapeRadiusMin + (int)(Roll(f.Hash, 5) % (uint)(t.ShapeRadiusMax - t.ShapeRadiusMin + 1));
@@ -621,16 +628,33 @@ namespace Engine.Scripts.WorldGen.Geology{
                     volcanoes++;
                 }
 
-                s.Points[nodes++] = f.Centre;
+                nodes++;
             }
 
             if (nodes == 0) return count;
+            if (avoiding > 0 && volcanoes > 0){
+                count = AvoidVolcanoes(features, s, count);
+                nodes = 0;
+                for (int i = 0; i < count; i++)
+                    if (features.Types[s.List[i].Type].IsNode)
+                        nodes++;
+            }
+
+            for (int i = 0, k = 0; i < count; i++)
+                if (features.Types[s.List[i].Type].IsNode)
+                    s.Points[k++] = s.List[i].Centre;
             int slot = terrain.SurfaceUnfeaturedSlot;
             int program = Writes(code, terrain.Graph.PlacementProgram, slot) ? terrain.Graph.PlacementProgram : terrain.Graph.LatticeProgram;
             GraphPoints.Run(programs, code, program, seed, s.Points, nodes, &slot, 1, s.Values, registers, scratchFloats, ref counters);
             for (int i = 0, k = 0; i < count; i++)
                 if (features.Types[s.List[i].Type].IsNode)
                     s.List[i].BaseY = s.Values[k++];
+            // The relatives' own heights and lakes (§10.18).
+            for (int i = 0; i < count; i++){
+                byte shape = features.Types[s.List[i].Type].Shape;
+                if (shape == (byte)FeatureShape.Plug || shape == (byte)FeatureShape.Maar) RelativeShapes.Heights(ref s.List[i], (FeatureShape)shape);
+            }
+
             if (volcanoes == 0) return count;
 
             // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
@@ -670,6 +694,34 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             return count;
+        }
+
+        /// <summary>
+        ///     Drops every feature of its own whose row avoids volcanoes (AD-225) and whose centre lies closer to a listed
+        ///     volcano than the volcano's shape radius plus the row's distance; the list keeps its order. A volcano that close
+        ///     is in the list of every chunk that lists the feature (the rows' check), so the drop is the same in every chunk.
+        ///     The new count.
+        /// </summary>
+        private static int AvoidVolcanoes(in FeatureConfig features, in FeatureScratch s, int count){
+            int kept = 0;
+            for (int i = 0; i < count; i++){
+                Feature f = s.List[i];
+                FeatureTypeDef t = features.Types[f.Type];
+                int avoid = t.AvoidVolcano;
+                bool drop = false;
+                // A volcano never avoids volcanoes (the validator refuses it): the drop must not depend on the volcanoes' order.
+                if (avoid > 0 && !f.IsMember && t.Shape != (byte)FeatureShape.Volcano)
+                    for (int j = 0; j < count && !drop; j++){
+                        Feature v = s.List[j];
+                        if (v.IsMember || features.Types[v.Type].Shape != (byte)FeatureShape.Volcano) continue;
+                        long dx = f.Centre.x - v.Centre.x, dz = f.Centre.y - v.Centre.y, reach = v.ShapeRadius + avoid;
+                        drop = dx * dx + dz * dz < reach * reach;
+                    }
+
+                if (!drop) s.List[kept++] = f;
+            }
+
+            return kept;
         }
 
         /// <summary>The index of the cumulative weights <paramref name="cdf" /> a hash roll falls in.</summary>
@@ -804,7 +856,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 cells = math.max(cells, (long)(b.x - a.x + 1) * (b.y - a.y + 1));
                 CellRange(lo, hi, t.ListMargin, t.CellSize, out a, out b);
                 // A volcano lists its cinder cones after it (AD-133).
-                list += (long)(b.x - a.x + 1) * (b.y - a.y + 1) * (t.Shape == (byte)FeatureShape.Volcano ? 1 + VolcanoShapes.CinderMax : 1);
+                list += (long)(b.x - a.x + 1) * (b.y - a.y + 1) * FeatureRules.Listed(t.Shape);
             }
 
             if (cells > int.MaxValue / 64 || list > int.MaxValue / (64 * MaxSlots)) throw new ArgumentException("The rectangle is too large for the feature search.");

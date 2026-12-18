@@ -29,8 +29,11 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private const ulong ExpectedVoxels = 0xB455191C462F14AEUL;
 
-        /// <summary>FNV-1a over the features with their centre in the square (type, centre, radius), sorted.</summary>
-        private const ulong ExpectedLists = 0x5C408CC2B7939DCBUL;
+        /// <summary>
+        ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
+        ///     volcanoes' relatives: the plug and maar rows (DEC-823, DEC-824, DEC-831; the plug's radii 15…29).
+        /// </summary>
+        private const ulong ExpectedLists = 0x4B4E6DFFDEE0912AUL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
@@ -47,7 +50,7 @@ namespace Engine.Tests.EditMode{
         ///     flanks, a skirt, a cinder cone): no fixture chunk lies on a volcano, so these pin the cone, its rock, the crater
         ///     lakes and the underground (chamber, pipe, plug, dykes) of the shipped world. Recorded with the volcano
         ///     underground, its review fixes and the chamber full of lava (DEC-569, DEC-813…822), then re-recorded for the
-        ///     new voxels' ids like <see cref="ExpectedVoxels" /> (old pins 0x8D27D38ABE0FFBE4, 0xAC637AE5FFE06B13 with Sinter).
+        ///     new voxels' ids like <see cref="ExpectedVoxels" /> (old pins 0x8D27D38ABE0FFBE4, 0xAC637AE5FFE06B13 with Sinter; no relative lies in these chunks).
         /// </summary>
         private const ulong ExpectedVolcanoVoxels = 0xF29078C797FDA685UL;
 

@@ -701,8 +701,12 @@ namespace Engine.Scripts.World{
                 foreach (Feature f in found){
                     BiomeLocator.Top(graph, cfg.Layout, cfg.Seed, f.Centre, out int top, out bool wet, cfg.WaterLevel);
                     // A volcano's centre is its crater: arrive over the crest, not inside the unfeatured ground's cone.
-                    if (cfg.Features.Types[f.Type].Shape == (byte)FeatureShape.Volcano)
+                    byte shape = cfg.Features.Types[f.Type].Shape;
+                    if (shape == (byte)FeatureShape.Volcano)
                         top = Math.Max(top, (int)Math.Ceiling(f.IsMember ? top + f.Top : f.Top) + 1);
+                    // A plug's centre is its tower: arrive on top of it.
+                    else if (shape == (byte)FeatureShape.Plug && !float.IsNaN(f.Top))
+                        top = Math.Max(top, (int)Math.Ceiling(f.Top) + 1);
                     places.Add(new LocatedColumn(f.Centre, top, wet));
                 }
             }

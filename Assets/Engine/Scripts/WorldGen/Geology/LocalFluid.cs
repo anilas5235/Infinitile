@@ -71,6 +71,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                         level = f.Level;
                         radius = VolcanoShapes.LakeRadius(f);
                         break;
+                    case FeatureShape.Maar:
+                        // A maar's lake below the old ground (AD-228).
+                        kind = f.Fluid;
+                        level = f.Level;
+                        radius = RelativeShapes.LakeRadius(f);
+                        break;
                     default:
                         continue;
                 }

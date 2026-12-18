@@ -630,7 +630,8 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <tr><td>S1</td><td>Plumbing, no look change: the list before P1 with the placement program, the wider <code>Feature</code> and members, the <code>Feature</code> op in interpreter, generated code, intervals and validator, the feature outputs, <code>continentalness_unlifted</code>, the per-row flag "conditions before spacing" (AD-142), <code>local_fluid</code> in the fill and all its readers (no row writes it yet), the second skin and seal band round local levels in <code>WaterSkinPass</code> and <code>AquiferPass</code> (structural), the fixture graph with the <code>Feature</code> op and the unlifted C (a deliberate fixture change, hashes re-recorded, AD-145), a test row</td><td>S0</td><td>Nothing to look at; an ABBA that must be noise</td></tr>
 <tr><td>S2</td><td>Land volcanoes: the row, cone and cap, crater and notch, gullies, caldera, cinder cones, surface dress, flows, lava channel, crater lava and water lakes, snow cap, flora thinning, <code>locate volcano</code>, overlay, report, Volcano fixture class (AD-145); split into S2a (shape, crater, lakes) and S2b (dress, flows, lava channel, thinning, locate, report) by the build plan of 2026-12-11</td><td>S1; V6b S1 for the thinning; Vx (stand-ins until then)</td><td>Volcano tour; ABBA</td></tr>
 <tr><td>S3</td><td>Underground: vent pipe, magma chamber, lava tubes with skylights, dykes, the V6c interface (tuff beds dropped, DEC-817)</td><td>S2a</td><td>X-ray and in-cave sheet; Volcano class timing (no ABBA)</td></tr>
-<tr><td>S4</td><td>Plugs, maars, geothermal fields (springs on a Travertine bed, terraces, geyser cones; no tint, DEC-738)</td><td>S2a; runs beside S3 (other files)</td><td>Look per item; Volcano class timing (no ABBA)</td></tr>
+<tr><td>S4</td><td>Plugs, maars, geothermal fields (springs on a Travertine bed, terraces, geyser cones; no tint, DEC-738); lone cinder fields (DEC-827); picks DEC-823&hellip;830, see S4 plan below. <strong>As built</strong>: plugs (smaller, DEC-831) and maars (DEC-832) only; cinder fields struck (DEC-833); geothermal fields moved to S4b (DEC-834)</td><td>S2a; runs beside S3 (other files)</td><td>Look per item; Volcano class timing (no ABBA)</td></tr>
+<tr><td>S4b</td><td>Geothermal fields redesigned (DEC-834): big colour springs (deep blue centre, turquoise shallow rim, yellow and orange-red mat rings on pale sinter) and sinter terraces with coloured rims; small sinter mounds for geysers. Own question round on size and rate</td><td>S4; the three voxels of DEC-835 (own Vx PR)</td><td>Look per item; Volcano class timing</td></tr>
 <tr><td>S5</td><td>Sea volcanoes: the continentalness lift, hot-spot chains with the five ages, seamounts, crater islands, black sand, Island fixture class (AD-145)</td><td>S1; V6b S3 (ocean biomes, coral); Vx</td><td>Island tour</td></tr>
 <tr><td>S6</td><td>Ridge and vents: ridge term, rift, pillow basalt, vent chimneys with Sulfide and ores, <code>locate ridge</code> and <code>locate vent</code></td><td>S5</td><td>Deep-sea sheet; Island class timing (no ABBA)</td></tr>
 <tr><td>S7</td><td>Gate: everything on against 10 ms, the Volcano and Island classes, the light job on open lava, mesh, collider and GPU pool, the goal run, the phase tour, the phase row closed</td><td>S1…S6</td><td>The tour and sign-off</td></tr>
@@ -710,6 +711,107 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
   <li><strong>Tests.</strong> <code>VolcanoUndergroundTests</code>: the shapes equal from overlapping chunks across all four borders and the diagonal, with canyons, carvers and the skin on; no work away from volcanoes; the chamber full of lava inside its ellipsoid (DEC-822), no carved space in its shell; the pipe joins the chamber to the lake, plug and dykes are cone rock; tubes passable under the surface, open at their mouths and skylights, no tube air beside terrain water, no node surface under sea + 2; the node surface within 6 blocks of the preliminary surface; the tube's section. The exact-math scan covers <code>VolcanoUnderground.cs</code> and <code>LavaTubes.cs</code>.</li>
   <li><strong>Cost (DEC-820).</strong> ABBA against master: no measurable cost on the six classes; volcano chunks +0.24&nbsp;ms, the chunks over an active pipe and chamber +0.31&nbsp;ms in the density job and +0.70&nbsp;ms in the light job (2.18 &rarr; 2.88&nbsp;ms, 0.41&nbsp;ms over the six-class light mean), all under DEC-541 and DEC-569's 1&nbsp;ms. Benchmark rows <code>DensityChunkJob_Run_Game_VolcanoPipe_MsPerChunk</code> and <code>LightJob_Run_Game_VolcanoPipe_MsPerChunk</code>.</li>
   <li><strong>Review fixes.</strong> The seal turns another carver's lava or water anywhere in the chamber's shell into rock (over the dome it would hang as a face), its air only up to a block over the lava line; the pipe's z noise runs on a lattice shifted by half a cell, so the axis does not pass the centre every 40 blocks; the cone rock takes each biome's own rock fill too (DEC-821, the Badlands' terracotta). New checks: no dome air beside foreign lava or water (gone with the dome, DEC-822: now no chamber lava beside foreign lava), the seal runs, a border probe across the chamber's side wall, no tube air under the open sky away from the mouths and skylights (the roof lies at least 4.5 blocks under the ground on the tested volcanoes), and the voxel pin <code>ShippedVolcanoChunks_KeepTheirHash</code> over the eight volcano fixture chunks.</li>
+</ul>
+
+<h4>S4 plan (2026-12-17)</h4>
+<p>The volcanoes' lowland relatives: plugs, maars, lone cinder fields and geothermal fields. The owner's picks are DEC-823&hellip;830, asked before any code; the agent defaults are AD-225&hellip;232. The picks change these points of the "Relatives" paragraph above:</p>
+<ul class="tight">
+  <li>Plugs are half size: r 10&hellip;20 and 30&hellip;70 high (DEC-823).</li>
+  <li>Maars have a smaller R of 25&hellip;60 and a green ring (DEC-824).</li>
+  <li>The volcano's own fields lie at its foot, at 0.8&hellip;1.2&nbsp;R, with r 30&hellip;80 (DEC-826).</li>
+  <li>DEC-554's lone cinder fields are built (DEC-827).</li>
+  <li>The field ground is bare and pale (DEC-828).</li>
+  <li>The geyser cones and the field ground use a new Sinter voxel, std:Sinter, made in its own Vx sub-session (PR #199, DEC-829); Travertine stays for the pools, rims and terraces.</li>
+  <li>The fields stay open and free of snow in the cold (DEC-830).</li>
+</ul>
+<ul class="tight">
+  <li><strong>Rows</strong> (start values; the report measures the rates per area of the volcanic province, and the looks tune them). Every row is a node row with its conditions first (AD-142) and province Volcanic.
+    <ul class="tight">
+      <li>Plugs, maars and cinder fields stand on the lowland of AD-193: <code>surface_unfeatured</code> 130&hellip;180 and <code>continentalness_unlifted</code> &ge; &minus;0.11.</li>
+      <li><code>plug</code>: cell 2048, rarity 0.14, spacing 1,200, R 24&hellip;48. R is the talus foot; the tower's radius is R / 2.4 (10&hellip;20, DEC-823). List radius R + 24 (at most 72). Target: 1 per 50&nbsp;km&sup2; of the province.</li>
+      <li><code>maar</code>: cell 2048, rarity 0.16, spacing 800, R 25&hellip;60, list radius R + 40. Target: 1 per 30&nbsp;km&sup2; of the province's lowland.</li>
+      <li><code>cinder_field</code>: cell 2048, rarity 0.07, spacing 2,000, a cluster radius R of 120&hellip;180, list radius R + 66. Target: 1 per 100&nbsp;km&sup2; of the province.</li>
+      <li><code>geothermal</code> (the fault fields): cell 512, rarity 0.45, spacing 400, NearFault 48 (the centre within 48 blocks of a fault trace; the fault distance reads at most 64, so the planned 300 could not work, and the denser cells make up for the narrow band: on the five seeds&rsquo; test squares 18 fault fields against 10 at the volcanoes&rsquo; feet, the &frac23; : &frac13; of DEC-737), <code>surface_unfeatured</code> 128&hellip;220, R 30&hellip;80, list radius R + 16.</li>
+      <li>The volcano's members: 0&hellip;2 fields on each dormant volcano (AD-230).</li>
+    </ul>
+    Together the fields aim at 1 per 40&nbsp;km&sup2; of the province, about &frac13; of them at volcanoes (DEC-737). The share is likely to come out at 40&hellip;60&nbsp;%, and the report shows it.</li>
+  <li><strong>Clear of volcanoes</strong> (AD-225). A plug, maar, cinder field or fault field is dropped when its centre lies closer to a listed volcano than the volcano's R plus an avoid radius (the row's R; for a cinder field, 80). Every chunk that lists the relative also lists that volcano: the validator requires avoid radius + the row's RadiusMax &le; 350, and the volcano row's margin, 800 + 33, then covers it. So the drop is seam-safe and changes no volcano list. Relatives may overlap one another (rare; a maar's rim still holds, AD-232).</li>
+  <li><strong>Two per-column channels</strong> (AD-226).
+    <ul class="tight">
+      <li><code>feature_kind</code>: 0 none, 1 volcano (its list radius), 2 plug, 3 maar, 4 cinder field, 5 geothermal field. Inside a relative's R the relative wins; between two relatives, the one with the smaller r / R wins.</li>
+      <li><code>feature_field</code>: 1 &minus; r / R inside a geothermal field.</li>
+      <li>The lattice keeps both neutral, like <code>feature_lava</code>. The graph golden hash moves.</li>
+      <li>The volcano gate of the surface rules also needs <code>feature_kind</code> &le; 1.5, so no volcano dress lands on a relative.</li>
+    </ul></li>
+  <li><strong>Plug</strong> (AD-227). A flat-topped basalt tower:
+    <ul class="tight">
+      <li><code>feature_cone</code> = BaseY + h on the top (h 30&hellip;70, top &le; 320), minus 2&nbsp;(r / r<sub>t</sub>)&sup2;.</li>
+      <li>The wall falls over 4 blocks to a talus at BaseY + 0.25&nbsp;h, and the talus falls concavely to BaseY at R.</li>
+      <li><code>feature_crater</code> is 1 on the top and 0 at the wall's foot, so the top is the channel itself.</li>
+      <li>The weight is 1 up to the wall's foot + 4 and reaches 0 at R.</li>
+      <li>Dress (kind 2): basalt where the crater channel is above 0, basalt scree disks on the talus.</li>
+      <li>P6v writes the body: basalt from BaseY &minus; 20 up to the top, inside the wall.</li>
+      <li>On the stride-4 lattice the wall is a steep 4-block stair (DEC-823).</li>
+    </ul></li>
+  <li><strong>Maar</strong> (AD-228). The crater radius is r<sub>c</sub> = 0.5&nbsp;R.
+    <ul class="tight">
+      <li>A bowl from BaseY &minus; (6 + 0.5&nbsp;r<sub>c</sub>) up to the crest BaseY + 2&hellip;5.</li>
+      <li>A flat crest band 6 wide, then the outer ring falls concavely to BaseY &minus; 6 at R.</li>
+      <li><code>feature_crater</code> is 1 to the crest band's end, so the bowl and the band are the channel itself, and smooth_max takes the ground beyond.</li>
+      <li>The weight is 1 to r<sub>c</sub> + 10, so the 3D noise is 0 over the lake.</li>
+      <li>The lake: water at floor(BaseY) &minus; 2 over the disc r<sub>c</sub> + 3, a local fluid of the record (AD-189). The crest is at least BaseY + 2, so the rim holds it.</li>
+      <li>Dress (kind 3): tuff on the inner wall above the water (<code>feature_distance</code> under 0.5, dry). The ring keeps the biome's meadow (DEC-824).</li>
+    </ul></li>
+  <li><strong>Cinder field</strong> (AD-229). 3&hellip;6 members per field at 0.2&hellip;1.0 of the cluster radius, spread round the field's direction. Each has radius 25&hellip;50 and height radius &times; 0.5&hellip;0.75, clamped to 15&hellip;40, drawn as S2a's cinder cones (<code>feature_add</code>, weight 0.25 at the vent). Dress (kind 4): ash where the weight is &ge; 0.12. The parent draws nothing but the kind.</li>
+  <li><strong>Geothermal field</strong> (AD-230). It draws no height: weight 0, so it changes no terrain. It draws only kind 5 and <code>feature_field</code>.
+    <ul class="tight">
+      <li>Ponds, logs, canyons and sea caves skip its R like every shape.</li>
+      <li>Dress: Sinter where <code>feature_field</code> &ge; 0.4, with tree_line_wobble &times; 0.05, a calm wavy edge (DEC-828).</li>
+      <li>The flora keeps no plant from <code>feature_field</code> 0.5 inward and every plant at the edge.</li>
+      <li>The snow rules and the glacier skip <code>feature_field</code> &ge; 0.5 (DEC-830).</li>
+      <li>A dormant volcano's fields are members of the geothermal row's type, at 0.8&hellip;1.2&nbsp;R in hashed directions, R 30&hellip;80. The volcano's list radius (&ge; 1.2 &middot; 450 + 80) covers them.</li>
+    </ul></li>
+  <li><strong>Stamps</strong> (P6e <code>GeothermalStamps</code>, after P6v and before the ponds, AD-231). Each stamp lies wholly inside the chunk, so the chunk decides alone (AD-137).
+    <ul class="tight">
+      <li>Each field gets about one attempt per 64 of its columns in the chunk. The attempt's type is hashed: pool 50&nbsp;%, terrace 20&nbsp;%, geyser cone 15&nbsp;%, sulfur crust 15&nbsp;%.</li>
+      <li>Every stamp needs solid ground (3 solid under its tops), no fluid and no other stamp.</li>
+      <li>Pools: 3&hellip;8 wide. Water over a Travertine bed, a one-voxel Travertine rim cut to the level, all tops within 1 of the level.</li>
+      <li>Terraces: 2&hellip;5 one-block steps, 3 apart down the steepest of 8 directions, each a small pool with a Travertine lip, built up by Travertine where the slope falls away.</li>
+      <li>Geyser cones: 2&hellip;4 high, a stepped Sinter mound with a one-wide vent hole down to the ground.</li>
+      <li>Sulfur crusts: a top disk of radius 1&hellip;2.</li>
+      <li>A stamp clears the snow layer over its columns. Its water comes after P5, so it never freezes.</li>
+      <li>Work counters: fields, attempts, pools, terraces, geysers, crusts.</li>
+    </ul></li>
+  <li><strong>Tools.</strong> <code>locate plug</code>, <code>maar</code>, <code>cinder_field</code> and <code>geothermal</code> through the feature locate. The overlay draws the new rows. <code>RelativesReport_FiveSeeds</code> (Report tier) writes the rates per 100&nbsp;km&sup2; of the province and of its lowland, the share of fields at volcanoes, and the stamps per field.</li>
+  <li><strong>Tests</strong> (<code>VolcanoRelativesTests</code>):
+    <ul class="tight">
+      <li>The rows.</li>
+      <li>The conditions at every centre.</li>
+      <li>No relative inside a volcano's R + avoid radius.</li>
+      <li>The chunk list equals the rectangle list.</li>
+      <li>Border equality on all four borders and the diagonal, with caves, carver, canyons and skin on: channels and voxels of a plug, a maar, a cinder field and a field.</li>
+      <li>The maar lake is exact: its level, no fluid beside terrain air outside the rim, no cave air beside it, no lava beside water.</li>
+      <li>The plug's top and its basalt body.</li>
+      <li>Stamps only inside listed fields and inside the chunk; pools hold their water; 3 solid under each; no pond in a field.</li>
+      <li>No snow or ice in the inner field.</li>
+      <li>No volcano dress where the kind is a relative.</li>
+      <li>The work counters.</li>
+      <li>The rates within bounds in the report.</li>
+    </ul>
+    Pins: the feature-list pin moves (new rows); the voxel, grove and flora pins move only if a pinned chunk lies on a relative, re-pinned with that reason.</li>
+</ul>
+
+<h4>S4 as built (2026-12-17)</h4>
+<p>The owner looked at every item in-game on 2026-12-17 (shots of a plug in Badlands and Desert, maars in Plains and Taiga, a cinder field, fault and volcano fields, a field on a snowy Mountain slope). The looks changed the plan above:</p>
+<ul class="tight">
+  <li><strong>Plugs</strong> are smaller (DEC-831): <code>plug</code> R 15&hellip;29, so the tower radius R / 2.4 is 6&hellip;12, and 20&hellip;40 high; the list radius is at most 53. The rest as planned (AD-227): the basalt top and wall, the scree on the talus, the body from BaseY &minus; 20. A cave entrance may open in a plug's top like on any other ground.</li>
+  <li><strong>Maars</strong> stay as planned (DEC-832, AD-228).</li>
+  <li><strong>Lone cinder fields</strong> are struck (DEC-833): no <code>cinder_field</code> row or shape. The volcanoes keep their own cinder cones.</li>
+  <li><strong>Geothermal fields</strong> are redesigned as <strong>S4b</strong> (DEC-834, DEC-835): no <code>geothermal</code> row, no <code>feature_field</code> channel, no stamps (P6e), no fields at the volcanoes' feet in S4. The S4 build of them (rows, field share, stamps, the Sinter ground) is on commit 88065a9f of the S4 branch, for S4b to reuse what fits. Two findings for S4b: a fault row's NearFault must stay under the fault distance's cap of 64 (the planned 300 failed the validator; 48 with cell 512, rarity 0.45 and spacing 400 gave 18 fault fields against 10 at volcanoes on the five test squares); and stamps placed over the whole field radius landed outside the pale ground, which began at a field share of 0.4.</li>
+  <li><code>std:Sinter</code> (PR #199, DEC-829) stays in the voxel set, unwired until S4b.</li>
+  <li><strong>Kept from the plan</strong>: the avoid rule (AD-225, for plugs and maars), the <code>feature_kind</code> channel with 0 none, 1 volcano, 2 plug and 3 maar (AD-226), the volcano gate on kind &le; 1.5, the plug's body pass in P6v, the maar's lake.</li>
+  <li><strong>Cost</strong> (DEC-836): none measurable. The six-class mean p50 is &minus;0.2&nbsp;% and the volcano density row &minus;0.1&nbsp;%; after the review fixes a short re-measure gave +0.7&nbsp;% (run spread 0.8&nbsp;%); light and collider are within the run spread.</li>
+  <li><strong>Tests</strong>: <code>VolcanoRelativesTests</code> covers the rows (and that the two struck rows are gone), the list, the avoid rule, the borders, the kind channel, the maar lakes and the plug towers. <code>RelativesReport_FiveSeeds</code> (Report tier) writes the rates and spots.</li>
 </ul>
 
 <h4>Risks</h4>

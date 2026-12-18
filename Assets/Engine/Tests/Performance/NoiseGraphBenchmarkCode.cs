@@ -20,7 +20,7 @@ using Unity.Mathematics;
 namespace Engine.Tests.Performance{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct TerrainCavesBenchmarkCode : IGraphPrograms{
-        public ulong CodeHash => 0x84817CCA9A815E0FUL;
+        public ulong CodeHash => 0xAAB1F951B9023260UL;
         public GraphTableSizes Sizes => new(41, 7, 17, 6, 15, 17, 3);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
@@ -296,7 +296,7 @@ namespace Engine.Tests.Performance{
 
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ArithmeticChainBenchmarkCode : IGraphPrograms{
-        public ulong CodeHash => 0x2AC10123CA4B7590UL;
+        public ulong CodeHash => 0x48DB5033B7081833UL;
         public GraphTableSizes Sizes => new(38, 2, 3, 1, 1, 0, 1);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
@@ -389,7 +389,7 @@ namespace Engine.Tests.Performance{
 
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct DensityFixtureCode : IGraphPrograms{
-        public ulong CodeHash => 0x335810AB1FFB976EUL;
+        public ulong CodeHash => 0x6D3B4DB49040BE81UL;
         public GraphTableSizes Sizes => new(266, 5, 50, 21, 46, 757, 1);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
@@ -1807,7 +1807,7 @@ namespace Engine.Tests.Performance{
 
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct DensityFixtureCell4Code : IGraphPrograms{
-        public ulong CodeHash => 0x8C82806AACC085AEUL;
+        public ulong CodeHash => 0x080ABF3EC243BF31UL;
         public GraphTableSizes Sizes => new(266, 5, 50, 21, 46, 757, 1);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){

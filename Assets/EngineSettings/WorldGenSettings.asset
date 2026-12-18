@@ -1123,6 +1123,67 @@ MonoBehaviour:
     - 1
     Fluid: 0
     FluidLevel: 0
+    AvoidVolcano: 0
+  - Name: plug
+    CellSize: 2048
+    Rarity: 0.14
+    Spacing: 1200
+    RadiusMin: 0
+    RadiusMax: 53
+    Salt: 102
+    Provinces: 8
+    Biomes: []
+    Conditions:
+    - Output: surface_unfeatured
+      Min: 130
+      Max: 180
+    - Output: continentalness_unlifted
+      Min: -0.11
+      Max: 1000
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 3
+    ShapeRadiusMin: 15
+    ShapeRadiusMax: 29
+    ListRadiusScale: 1
+    ListRadiusAdd: 24
+    VariantWeights:
+    - 1
+    ActivityWeights:
+    - 1
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 48
+  - Name: maar
+    CellSize: 2048
+    Rarity: 0.16
+    Spacing: 800
+    RadiusMin: 0
+    RadiusMax: 100
+    Salt: 103
+    Provinces: 8
+    Biomes: []
+    Conditions:
+    - Output: surface_unfeatured
+      Min: 130
+      Max: 180
+    - Output: continentalness_unlifted
+      Min: -0.11
+      Max: 1000
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 4
+    ShapeRadiusMin: 25
+    ShapeRadiusMax: 60
+    ListRadiusScale: 1
+    ListRadiusAdd: 40
+    VariantWeights:
+    - 1
+    ActivityWeights:
+    - 1
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 60
   Strata:
     DatumStride: 64
     DatumBase: 127

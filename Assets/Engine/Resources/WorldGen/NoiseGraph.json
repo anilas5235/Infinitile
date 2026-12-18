@@ -650,6 +650,10 @@
       "op": "smoothstep",
       "to": 1
     },
+    "feature_kind": {
+      "channel": "kind",
+      "op": "feature"
+    },
     "feature_land": {
       "channel": "land",
       "op": "feature"
@@ -5095,6 +5099,10 @@
     "feature_cone": "feature_cone",
     "feature_crater": "feature_crater",
     "feature_distance": "feature_distance",
+    "feature_kind": {
+      "node": "feature_kind",
+      "perColumn": true
+    },
     "feature_land": "feature_land",
     "feature_lava": {
       "node": "feature_lava",
