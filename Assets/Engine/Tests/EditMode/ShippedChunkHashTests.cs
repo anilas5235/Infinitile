@@ -31,9 +31,10 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
-        ///     volcanoes' relatives: the plug and maar rows (DEC-823, DEC-824, DEC-831; the plug's radii 15…29).
+        ///     volcanoes' relatives: the plug and maar rows (DEC-823, DEC-824, DEC-831; the plug's radii 15…29), then with the
+        ///     geothermal fields and their springs and geysers (DEC-837…842; the voxels of these chunks kept their pin).
         /// </summary>
-        private const ulong ExpectedLists = 0x4B4E6DFFDEE0912AUL;
+        private const ulong ExpectedLists = 0x53B13A81E1AE3D15UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
