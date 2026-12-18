@@ -328,10 +328,10 @@ namespace Engine.Tests.EditMode{
 
         private static readonly string[] KindNames ={ "none", "water", "yellow", "notch", "lip", "pool", "dam", "build", "geyser" };
 
-        /// <summary>The highest solid voxel of chunk column <paramref name="c" />, −1 when none.</summary>
+        /// <summary>The highest solid voxel of chunk column <paramref name="c" /> as the pass sees it (not air, solid), −1 when none.</summary>
         private static int GroundOf(DensityProbeResult p, int c){
             for (int y = H - 1; y >= 0; y--)
-                if (p.Solid[c * H + y] != 0)
+                if (p.Voxels[c * H + y] != 0 && p.Solid[c * H + y] != 0)
                     return y;
             return -1;
         }
