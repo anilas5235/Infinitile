@@ -287,7 +287,11 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The nests inside a volcano's cone: the cell's chance, centre, radius and kind (salt + 0…6).</summary>
         public const uint VolcanoNest = 0xA4D2716Bu;
 
-        /// <summary>The colour springs (<see cref="Geology.ColourSprings" />): a spring's edge wobble, its mat fingers and the fray of its orange edge (salt + 0…2).</summary>
+        /// <summary>
+        ///     The colour springs (<see cref="Geology.ColourSprings" />): a spring's edge wobble, mat fingers, orange fray, rim
+        ///     width and height and flank Travertine (salt + 0…5), a terrace's fan, bands and ribs (+ 6…8), the fringe's ground
+        ///     patches (+ 9, 10) and its plants (+ 11, 12).
+        /// </summary>
         public const uint ColourSpring = 0x6F1D93C5u;
     }
 }

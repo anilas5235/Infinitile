@@ -217,11 +217,5 @@ namespace Engine.Scripts.WorldGen.Geology{
         public static float FieldShare(in Feature f, float r){
             return r >= f.ShapeRadius ? 0f : 1f - r / f.ShapeRadius;
         }
-
-        /// <summary>The share of plants a geothermal field keeps at distance <paramref name="r" />: none from <see cref="FieldBare" /> inward, all at its edge.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static float FloraKeep(in Feature f, float r){
-            return math.saturate(1f - FieldShare(f, r) / FieldBare);
-        }
     }
 }

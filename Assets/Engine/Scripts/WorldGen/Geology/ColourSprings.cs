@@ -10,7 +10,7 @@ using static Engine.Scripts.Utils.VoxelConstants;
 namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>Work of the colour springs (P6e), summed over chunks.</summary>
     public struct ColourSpringWorkCounters{
-        /// <summary>Fields with a part that reaches a chunk, those parts, and the chunk columns they wrote.</summary>
+        /// <summary>Fields with a part or a fringe that reaches a chunk, those parts, and the chunk columns they wrote.</summary>
         public long Fields, Parts, Columns;
 
         /// <summary>Voxels the pass wrote.</summary>
@@ -29,12 +29,15 @@ namespace Engine.Scripts.WorldGen.Geology{
     }
 
     /// <summary>
-    ///     The geothermal fields' colour springs and geysers (§10.18 S4b, DEC-837…844, AD-234…239). A field's parts are
-    ///     members listed with it (<see cref="Parts" />): one big spring, 0…2 small ones and 1…2 geyser cones, each with its
-    ///     own base height and eight samples of the ground round it (<see cref="Finish" />). P6e (<see cref="Run" />) writes
-    ///     them: every column's target is a pure function of the part records and the column, so a spring crosses chunk
-    ///     borders and every chunk writes the same voxels; the only voxels a column reads are its own (its top, to cut or
-    ///     build up). Arithmetic, square roots, divisions and floors only (W2-ID-02).
+    ///     The geothermal fields' colour springs, terraces and geysers and their dead fringe (§10.18 S4b, DEC-837…848,
+    ///     AD-234…239). A field's parts are members listed with it (<see cref="Parts" />): one big spring, 0…2 small ones and
+    ///     1…2 geyser cones, each with its own ground samples (<see cref="Finish" />). A spring is a small crater built up
+    ///     from the ground (DEC-845): its water and yellow mat at its level, the orange mat one higher, a Travertine rim and
+    ///     a flank down to the ground; nothing outside the water and the yellow mat is cut. A spring on a slope may feed a
+    ///     fan of terraces through a notch in its rim (DEC-846). P6e (<see cref="Run" />) writes them: every column's target
+    ///     is a pure function of the part records and the column (<see cref="Target" />, its four neighbours' for a pool), so
+    ///     a spring crosses chunk borders and every chunk writes the same voxels; the only voxels a column reads are its own.
+    ///     Arithmetic, square roots, divisions and floors only (W2-ID-02).
     /// </summary>
     public static unsafe class ColourSprings{
         private const int N = DensityLayout.ChunkSize, H = ChunkHeight;
@@ -54,47 +57,80 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>A small spring's radius is this share of the big one's (DEC-839), at least <see cref="SmallRadiusMin" />.</summary>
         public const float SmallShareMin = .4f, SmallShareMax = .6f, SmallRadiusMin = 3f;
 
-        /// <summary>The big spring lies within this share of R of the field's centre; every part's platform inside <see cref="Inside" /> R.</summary>
+        /// <summary>The big spring lies within this share of R of the field's centre; every part's crater and terrace inside <see cref="Inside" /> R.</summary>
         public const float CentreOffset = .1f, Inside = .85f;
 
         /// <summary>
-        ///     The rings (AD-235): the 1-deep rim max(<see cref="RimMin" />, share · r), the yellow and orange mats max(
-        ///     <see cref="RingMin" />, share · r), the apron max(<see cref="ApronMin" />, share · r); the water's edge wobbles by
-        ///     ± <see cref="EdgeWobble" /> / 2, the orange edge by ± <see cref="Fray" /> per column and by fingers of ± (r ·
-        ///     <see cref="FingerShare" /> + <see cref="FingerAdd" />) / 2.
+        ///     The rings (AD-235): the water's 1-deep shallows max(<see cref="ShallowMin" />, share · r), the yellow and orange
+        ///     mats max(<see cref="RingMin" />, share · r); the water's edge wobbles by ± <see cref="EdgeWobble" /> / 2, the
+        ///     orange edge by ± <see cref="Fray" /> per column and by fingers of ± (r · <see cref="FingerShare" /> +
+        ///     <see cref="FingerAdd" />) / 2.
         /// </summary>
-        public const float RimShare = .22f, RimMin = 2f, YellowShare = .25f, OrangeShare = .35f, RingMin = 2f, ApronShare = .4f, ApronMin = 3f,
-            EdgeWobble = 1.2f, Fray = 1.5f, FingerShare = .25f, FingerAdd = 2f;
+        public const float ShallowShare = .22f, ShallowMin = 2f, YellowShare = .25f, OrangeShare = .35f, RingMin = 2f, EdgeWobble = 1.2f, Fray = 1.5f,
+            FingerShare = .25f, FingerAdd = 2f;
 
         /// <summary>The bowl: the depth grows by <see cref="DepthSlope" /> per block inward from 2 to 6 + r / 4 (DEC-834: blue from 6 deep).</summary>
         public const float DepthSlope = 1.6f, DepthBase = 6f, DepthShare = .25f;
 
-        /// <summary>The ground round a platform is blended over this many blocks (DEC-844); a geyser's over <see cref="GeyserBlend" />.</summary>
-        public const float Blend = 6f, GeyserBlend = 4f;
+        /// <summary>
+        ///     The crater (DEC-845): a Travertine rim 1…2 wide and 0…2 over the orange crown, then a flank falling one per
+        ///     block, Travertine for its first <see cref="FlankTravertineMin" /> … + 2 blocks, Sinter further out. The rim's
+        ///     width, height and the flank's Travertine change smoothly round the spring (<see cref="WallScale" />).
+        /// </summary>
+        public const int FlankTravertineMin = 3;
+
+        public const float WallScale = 3.5f;
 
         /// <summary>
-        ///     The ground samples: <see cref="Samples" /> points on a ring <see cref="SampleOut" /> past the blend. A spring whose
-        ///     samples spread more than <see cref="SteepMax" /> is dropped, one whose base lies under the sea + <see cref="SeaMargin" /> too.
+        ///     The ground samples: <see cref="Samples" /> points on the middle of the orange ring (<see cref="OrangeMid" />). A
+        ///     spring whose samples spread more than <see cref="SteepMax" /> is dropped (DEC-848), one whose level lies under
+        ///     the sea + <see cref="SeaMargin" /> too.
         /// </summary>
         public const int Samples = 8;
 
-        public const float SampleOut = 4f, SteepMax = 16f;
+        public const float SteepMax = 10f;
         public const int SeaMargin = 3;
 
         /// <summary>
-        ///     The terraces (DEC-841, AD-236): where an axis sample lies <see cref="TerraceFallMin" /> or more under the
-        ///     platform, n = clamp(fall / 2, 2, 5) steps of <see cref="StepLength" /> (a 3-long pool and its lip), each
-        ///     clamp(fall / (n + 1), 1, 3) under the last.
+        ///     The terraces (DEC-846): down the lowest axis sample when it lies <see cref="TerraceFallMin" /> or more under the
+        ///     level, a fan from <see cref="TerraceStart" /> up to <see cref="RunMax" /> long (at least <see cref="RunMin" />)
+        ///     inside <see cref="Inside" /> R, half as wide as <see cref="FanHalf" /> + <see cref="FanSpread" /> · the distance;
+        ///     bands of <see cref="BandLength" />, each falling with the ground, at most <see cref="BandFallMax" /> a band.
         /// </summary>
-        public const int TerraceFallMin = 3, StepsMin = 2, StepsMax = 5, StepLength = 4, DropMax = 3;
+        public const int TerraceFallMin = 3, RunMax = 60, RunMin = 8;
 
-        /// <summary>The geyser cones (DEC-842): 4…6 high, base radius <see cref="GeyserBaseShare" /> × the height, the vent 2 under the platform.</summary>
+        public const float FanHalf = 6f, FanSpread = .6f, FanWobble = 2.5f, BandLength = 8f, BandWobble = 2.8f, BandFallMax = 3f;
+
+        /// <summary>
+        ///     The terrace rims: a dam where the band's last <see cref="BandLength" /> − <see cref="DamFrom" /> blocks begin,
+        ///     a side rim <see cref="SideRim" /> inside the fan's edge, ribs every <see cref="RibSpacing" /> across,
+        ///     <see cref="RibWidth" /> wide and wobbling by ± <see cref="RibWobble" />.
+        /// </summary>
+        public const float DamFrom = 6.6f, SideRim = 1.3f, RibSpacing = 12f, RibWidth = 1.1f, RibWobble = 2f;
+
+        /// <summary>A pool's floor by its distance to the nearest rim: yellow at the water under 1, turquoise 1 deep under 2.2, 2 deep under 3.5, else 3 deep.</summary>
+        public const float PoolYellow = 1f, PoolShallow = 2.2f, PoolMiddle = 3.5f;
+
+        /// <summary>The geyser cones (DEC-842): 4…6 high, base radius <see cref="GeyserBaseShare" /> × the height, the vent 2 under the base level.</summary>
         public const int GeyserHeightMin = 4, GeyserHeightMax = 6, VentDepth = 2;
 
         public const float GeyserBaseShare = .8f;
 
-        /// <summary>Voxels of Sinter under every water voxel and under a platform's top, and how far a lip or pool is built down to the ground.</summary>
-        public const int Shell = 2, PlatformShell = 3, BuildDown = 12;
+        /// <summary>Voxels of shell under every water voxel and under a cut top, and how far a cut column is built down to the ground.</summary>
+        public const int Shell = 2, BuildDown = 12;
+
+        /// <summary>
+        ///     The dead fringe round a field's plain (DEC-847): <see cref="FringeShare" /> R wide, at least
+        ///     <see cref="FringeMin" /> and at most <see cref="FringeMax" />; bare to <see cref="FringeBare" />, dead plants to
+        ///     <see cref="FringeDead" />, then dry grass and the trees coming back.
+        /// </summary>
+        public const float FringeShare = .3f, FringeMin = 10f, FringeMax = 20f, FringeBare = .35f, FringeDead = .7f;
+
+        /// <summary>The plain's edge: the field's share (<see cref="RelativeShapes.FieldShare" />) plus this share of the tree-line wobble at least <see cref="RelativeShapes.FieldBare" />, as the plain's surface rule has it.</summary>
+        public const float FieldEdgeWobble = .05f;
+
+        /// <summary>The fringe's plants: dead grass and dead bushes in the middle zone, dry grass on this share of the outer zone's plant spots.</summary>
+        public const float DeadGrassShare = .35f, DeadBushShare = .07f, DryGrassShare = .3f;
 
         /// <summary>Roll indices of the field's hash for its parts (the list's rolls end at 39, the relatives' at 69).</summary>
         private const int RollBig = 80, RollSmall = 84, RollGeyser = 92;
@@ -112,8 +148,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         // ------------------------------------------------------------------ sizes
 
-        public static float Rim(float r){
-            return math.max(RimMin, RimShare * r);
+        public static float Shallow(float r){
+            return math.max(ShallowMin, ShallowShare * r);
         }
 
         public static float Yellow(float r){
@@ -122,10 +158,6 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public static float Orange(float r){
             return math.max(RingMin, OrangeShare * r);
-        }
-
-        public static float Apron(float r){
-            return math.max(ApronMin, ApronShare * r);
         }
 
         public static float Finger(float r){
@@ -142,9 +174,14 @@ namespace Engine.Scripts.WorldGen.Geology{
             return r + .5f * EdgeWobble + Yellow(r) + Orange(r) + .75f + .5f * Finger(r) + Fray;
         }
 
-        /// <summary>The platform's radius: the mats and the apron, all at the platform's level.</summary>
-        public static float Platform(float r){
-            return RingOuter(r) + Apron(r);
+        /// <summary>The ring of the ground samples, the orange mat's middle.</summary>
+        public static float OrangeMid(float r){
+            return r + .5f * EdgeWobble + Yellow(r) + .5f * Orange(r);
+        }
+
+        /// <summary>The farthest a spring's crater (its mats and its rim) reaches from its centre.</summary>
+        public static float CraterOuter(float r){
+            return RingOuter(r) + 3f;
         }
 
         /// <summary>The bowl's deepest depth.</summary>
@@ -152,9 +189,14 @@ namespace Engine.Scripts.WorldGen.Geology{
             return (int)math.floor(DepthBase + DepthShare * r);
         }
 
-        /// <summary>A geyser's platform radius.</summary>
-        public static float GeyserPlatform(float baseRadius){
+        /// <summary>The ring a geyser's base level is sampled on: one past its cone.</summary>
+        public static float GeyserFoot(float baseRadius){
             return baseRadius + 1f;
+        }
+
+        /// <summary>A terrace's first band starts this far from the spring's centre, past the crater's rim.</summary>
+        public static float TerraceStart(float r){
+            return math.floor(RingOuter(r) + Fray + 2f);
         }
 
         // ------------------------------------------------------------------ parts
@@ -163,9 +205,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The parts of field <paramref name="field" /> (list index <paramref name="fieldIndex" />) into
         ///     <paramref name="parts" /> (room for <see cref="PartsMax" />), from its hash alone: the big spring near the
         ///     centre, the small ones beside it at a third of a turn from each other, their yellow mats just apart from its
-        ///     own (the orange ones may merge; they stand on the big one's level, see <see cref="Finish" />), the geysers on
-        ///     the plain clear of the springs. A part that does not fit inside <see cref="Inside" /> R or meets an earlier one
-        ///     is left out. Their base heights, terraces and drops come later (<see cref="Finish" />). The count.
+        ///     own (the orange ones may merge), the geysers on the plain clear of the springs. A part that does not fit inside
+        ///     <see cref="Inside" /> R or meets an earlier one is left out. Their levels, terraces and drops come later
+        ///     (<see cref="Finish" />). The count.
         /// </summary>
         public static int Parts(in Feature field, int fieldIndex, Feature* parts){
             if (field.ShapeRadius <= 0) return 0;
@@ -176,7 +218,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             float2 offset = VolcanoShapes.Turn(field.Dir, 0, 3, U(field.Hash, RollBig + 1) - .5f) * (CentreOffset * fieldR * U(field.Hash, RollBig + 2));
             int n = 0;
             int2 bigCentre = field.Centre + (int2)math.round(offset);
-            if (math.length((float2)bigCentre - centre) + Platform(big) > inside) return 0;
+            if (math.length((float2)bigCentre - centre) + CraterOuter(big) > inside) return 0;
             parts[n++] = Part(field, fieldIndex, PartSpring, n, bigCentre, big, 0f, field.Hash ^ 0x5B1D2C3Eu);
 
             uint smallRoll = FeatureList.Roll(field.Hash, RollSmall) % 10u;
@@ -187,7 +229,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float2 d = VolcanoShapes.Turn(field.Dir, i + 1, 3, .7f * U(h, 1) - .35f);
                 float dist = RingInner(big) + RingInner(r) + 1f + 2f * U(h, 2);
                 int2 c = bigCentre + (int2)math.round(d * dist);
-                if (math.length((float2)c - centre) + Platform(r) > inside || Meets(parts, n, c, true, r)) continue;
+                if (math.length((float2)c - centre) + CraterOuter(r) > inside || Meets(parts, n, c, true, r)) continue;
                 parts[n++] = Part(field, fieldIndex, PartSpring, n, c, r, 0f, h);
             }
 
@@ -199,7 +241,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float2 d = VolcanoShapes.Turn(field.Dir, i, 6, .7f * U(h, 1) - .35f);
                 float dist = math.lerp(.3f, .75f, U(h, 2)) * fieldR;
                 int2 c = field.Centre + (int2)math.round(d * dist);
-                if (math.length((float2)c - centre) + GeyserPlatform(rb) + GeyserBlend > inside || Meets(parts, n, c, false, rb)) continue;
+                if (math.length((float2)c - centre) + GeyserFoot(rb) > inside || Meets(parts, n, c, false, rb)) continue;
                 parts[n++] = Part(field, fieldIndex, PartGeyser, n, c, rb, height, h);
                 placed++;
             }
@@ -207,18 +249,18 @@ namespace Engine.Scripts.WorldGen.Geology{
             return n;
         }
 
-        /// <summary>The reach a part keeps clear round it: a spring's platform, a geyser's platform and blend.</summary>
+        /// <summary>The reach a part keeps clear round it: a spring's crater, a geyser's sample ring.</summary>
         public static float Keep(in Feature p){
-            return p.Variant == PartSpring ? Platform(p.Crater) : GeyserPlatform(p.Crater) + GeyserBlend;
+            return p.Variant == PartSpring ? CraterOuter(p.Crater) : GeyserFoot(p.Crater);
         }
 
         /// <summary>
         ///     The least distance between two parts of a field: two springs keep their water and yellow mats apart
-        ///     (<see cref="RingInner" />), a geyser keeps its platform 2 clear of a spring's mats and of another geyser's platform.
+        ///     (<see cref="RingInner" />), a geyser keeps its cone 2 clear of a spring's mats and of another geyser's cone.
         /// </summary>
         public static float Apart(bool springA, float radiusA, bool springB, float radiusB){
             if (springA && springB) return RingInner(radiusA) + RingInner(radiusB) + 1f;
-            return (springA ? RingOuter(radiusA) + 1f : GeyserPlatform(radiusA) + 2f) + (springB ? RingOuter(radiusB) + 1f : GeyserPlatform(radiusB) + 2f);
+            return (springA ? RingOuter(radiusA) + 1f : GeyserFoot(radiusA) + 2f) + (springB ? RingOuter(radiusB) + 1f : GeyserFoot(radiusB) + 2f);
         }
 
         /// <summary>Whether a part at <paramref name="c" /> (a spring or a geyser of <paramref name="radius" />) comes nearer than <see cref="Apart" /> to one of the first <paramref name="n" /> parts.</summary>
@@ -234,7 +276,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 Type = field.Type, Centre = centre, Hash = hash, Variant = part, Member = (byte)member, Parent = (short)fieldIndex, Crater = radius,
                 Top = height, Level = -1, BaseY = float.NaN
             };
-            f.ShapeRadius = (int)math.ceil(part == PartSpring ? Platform(radius) + Blend : GeyserPlatform(radius) + GeyserBlend);
+            f.ShapeRadius = (int)math.ceil(Keep(f));
             f.Radius = f.ShapeRadius;
             return f;
         }
@@ -254,107 +296,150 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
-        /// <summary>Sample <paramref name="k" />'s column round part <paramref name="p" /> (a spring's: past its blend; a geyser has none).</summary>
-        public static int2 SamplePoint(in Feature p, int k){
-            return p.Centre + (int2)math.round(SampleDirection(k) * (Platform(p.Crater) + Blend + SampleOut));
+        /// <summary>The ground samples a part takes besides its centre: a spring's ring and its four run ends, a geyser's four base samples.</summary>
+        public static int SampleCount(in Feature p){
+            return p.Variant == PartSpring ? Samples + 4 : 4;
         }
 
         /// <summary>
-        ///     A part's heights from its base <paramref name="baseY" /> (a small spring gets the big one's, NaN when that one
-        ///     is dropped, so a field's springs share one level and their merged mats hold the water) and, for a spring, its <see cref="Samples" /> ground
-        ///     samples: the platform's level (<see cref="Feature.Foot" />), or a dropped part (<see cref="Feature.ShapeRadius" /> 0)
-        ///     without a base or (a spring) too steep; the pass leaves out a part under the sea + <see cref="SeaMargin" /> and a
-        ///     terrace whose last pool would not lie 2 over the sea (<see cref="Live" />); a spring's terrace (<see cref="Feature.Dir" /> an axis,
-        ///     <see cref="Feature.Notch" /> its steps, <see cref="Feature.Depth" /> its drop per step). The terraces of the
-        ///     field's springs are checked against its other parts and its plain afterwards (<see cref="ClearTerraces" />).
+        ///     Sample <paramref name="k" />'s column round part <paramref name="p" />: a spring's first <see cref="Samples" />
+        ///     on its orange ring's middle, then the ends of its four possible terrace runs (axis k − 8, the run
+        ///     <paramref name="runs" />[k − 8] long); a geyser's on its <see cref="GeyserFoot" /> ring along the axes.
         /// </summary>
-        public static void Finish(ref Feature p, float baseY, float* samples){
-            p.BaseY = baseY;
-            if (math.isnan(baseY)){
-                p.ShapeRadius = 0;
-                return;
+        public static int2 SamplePoint(in Feature p, int k, int* runs){
+            if (p.Variant != PartSpring) return p.Centre + (int2)math.round(SampleDirection(2 * k) * GeyserFoot(p.Crater));
+            if (k < Samples) return p.Centre + (int2)math.round(SampleDirection(k) * OrangeMid(p.Crater));
+            int axis = k - Samples;
+            return p.Centre + (int2)math.round(SampleDirection(2 * axis) * (TerraceStart(p.Crater) + runs[axis]));
+        }
+
+        /// <summary>The half-width of a terrace fan at <paramref name="rel" /> blocks past its start, its wobble at most.</summary>
+        private static float FanHalfMax(float rel){
+            return FanHalf + FanSpread * rel + .5f * FanWobble;
+        }
+
+        /// <summary>
+        ///     How long spring <paramref name="i" /> of <paramref name="parts" /> (the <paramref name="n" /> parts of field
+        ///     <paramref name="field" />) can run a terrace along axis <paramref name="axis" /> (0…3): the longest run up to
+        ///     <see cref="RunMax" /> whose fan stays inside <see cref="Inside" /> R and clear of the field's other parts, from
+        ///     its notch on; 0 when shorter than <see cref="RunMin" />.
+        /// </summary>
+        public static int RunLength(in Feature field, Feature* parts, int n, int i, int axis){
+            Feature p = parts[i];
+            if (p.Variant != PartSpring) return 0;
+            float inside = Inside * field.ShapeRadius, s0 = TerraceStart(p.Crater), from = RingInner(p.Crater);
+            float2 dir = SampleDirection(2 * axis), side = new(-dir.y, dir.x), c = p.Centre;
+            for (int length = RunMax; length >= RunMin; length--){
+                float half = FanHalfMax(length), end = s0 + length;
+                bool ok = math.length(c + dir * end + side * half - field.Centre) <= inside && math.length(c + dir * end - side * half - field.Centre) <= inside;
+                for (int k = 0; k < n && ok; k++){
+                    if (k == i) continue;
+                    float2 o = (float2)parts[k].Centre - c;
+                    float along = math.dot(o, dir), across = math.abs(math.dot(o, side));
+                    // The distance from the other part's centre to the run's box: the notch on, the fan to its end.
+                    float da = math.max(0f, math.max(from - along, along - end)), db = math.max(0f, across - half);
+                    ok = math.sqrt(da * da + db * db) >= Keep(parts[k]) + 2f;
+                }
+
+                if (ok) return length;
             }
 
-            float level = math.floor(baseY);
-            p.Foot = level;
+            return 0;
+        }
+
+        /// <summary>
+        ///     A part's heights from its centre's base <paramref name="baseY" /> and its <see cref="SampleCount" /> ground
+        ///     samples (<see cref="SamplePoint" />, the runs <paramref name="runs" /> long), or a dropped part
+        ///     (<see cref="Feature.ShapeRadius" /> 0) without a base or samples. A spring: its water level (<see cref="Feature.Foot" />)
+        ///     the floor of its highest ring sample, dropped when the ring spreads more than <see cref="SteepMax" />; its reach
+        ///     the crater and the flank down to its lowest sample; a terrace (<see cref="Feature.Dir" /> the axis,
+        ///     <see cref="Feature.Notch" /> its length, <see cref="Feature.Depth" /> the ground's fall per block,
+        ///     <see cref="Feature.Level" /> the first band's water) down its lowest axis sample when that lies
+        ///     <see cref="TerraceFallMin" /> or more under the level. A geyser: its base level the floor of its highest base
+        ///     sample. The pass leaves out a part under the sea + <see cref="SeaMargin" /> (<see cref="Live" />).
+        /// </summary>
+        public static void Finish(ref Feature p, float baseY, float* samples, int* runs){
+            p.BaseY = baseY;
             p.Dir = float2.zero;
             p.Notch = 0f;
             p.Depth = 0f;
-            if (p.Variant != PartSpring) return;
-            p.Top = DepthMax(p.Crater);
-            float lo = float.MaxValue, hi = float.MinValue, lowest = float.MaxValue;
-            int axis = -1;
-            for (int k = 0; k < Samples; k++){
+            p.Level = -1;
+            int count = p.Variant == PartSpring ? Samples : 4;
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int k = 0; k < count; k++){
                 float v = samples[k];
                 if (math.isnan(v)) continue;
                 lo = math.min(lo, v);
                 hi = math.max(hi, v);
-                if ((k & 1) == 0 && v < lowest){
-                    lowest = v;
-                    axis = k;
-                }
             }
 
-            if (hi > lo && hi - lo > SteepMax){
+            if (math.isnan(baseY) || hi < lo){
                 p.ShapeRadius = 0;
                 return;
             }
 
-            if (axis < 0) return;
-            int fall = (int)(level - math.floor(lowest));
-            if (fall < TerraceFallMin) return;
-            int steps = math.clamp(fall / 2, StepsMin, StepsMax);
-            int drop = math.clamp(fall / (steps + 1), 1, DropMax);
-            p.Dir = SampleDirection(axis);
-            p.Notch = steps;
-            p.Depth = drop;
-            int reach = TerraceStart(p) + StepLength * steps + 2;
-            p.ShapeRadius = math.max(p.ShapeRadius, reach + 4);
+            float level = math.floor(hi);
+            p.Foot = level;
+            if (p.Variant != PartSpring){
+                p.ShapeRadius = (int)math.ceil(GeyserFoot(p.Crater));
+                p.Radius = p.ShapeRadius;
+                return;
+            }
+
+            if (hi - lo > SteepMax){
+                p.ShapeRadius = 0;
+                return;
+            }
+
+            float r = p.Crater;
+            p.Top = DepthMax(r);
+            // The flank falls one a block from the rim (at most 2 over the crown) to the lowest sample.
+            p.ShapeRadius = (int)math.ceil(RingOuter(r) + 3f + (level - math.floor(lo)) + 2f);
+            p.Radius = p.ShapeRadius;
+
+            int axis = -1;
+            float lowest = float.MaxValue;
+            for (int k = 0; k < Samples; k += 2){
+                float v = samples[k];
+                if (math.isnan(v) || runs[k / 2] < RunMin || v >= lowest) continue;
+                lowest = v;
+                axis = k / 2;
+            }
+
+            if (axis < 0 || level - math.floor(lowest) < TerraceFallMin) return;
+            float end = samples[Samples + axis];
+            if (math.isnan(end)) return;
+            float s0 = TerraceStart(r), length = runs[axis], om = OrangeMid(r);
+            float fall = math.max(0f, (lowest - end) / (s0 + length - om));
+            if (fall * BandLength > BandFallMax) return;
+            p.Dir = SampleDirection(2 * axis);
+            p.Notch = length;
+            p.Depth = fall;
+            p.Level = (short)math.min(level - 1f, math.floor(lowest - fall * (s0 - om)));
+            p.ShapeRadius = math.max(p.ShapeRadius, (int)math.ceil(s0 + length) + 1);
             p.Radius = p.ShapeRadius;
         }
 
-        /// <summary>Drops the terraces of the field's parts that leave <see cref="Inside" /> R or come near another part.</summary>
-        public static void ClearTerraces(in Feature field, Feature* parts, int n){
-            float inside = Inside * field.ShapeRadius;
-            for (int i = 0; i < n; i++){
-                ref Feature p = ref parts[i];
-                if (p.ShapeRadius <= 0 || p.Notch <= 0f) continue;
-                int2 dir = (int2)p.Dir;
-                int2 side = new(-dir.y, dir.x);
-                int start = TerraceStart(p), end = start + StepLength * (int)p.Notch;
-                bool ok = true;
-                // The run's four corners inside the plain, and the run clear of every other live part.
-                for (int c = 0; c < 4 && ok; c++){
-                    int2 q = p.Centre + dir * (c < 2 ? start : end) + side * ((c & 1) == 0 ? -4 : 4);
-                    ok = math.length((float2)(q - field.Centre)) <= inside;
-                }
-
-                for (int k = 0; k < n && ok; k++){
-                    if (k == i || parts[k].ShapeRadius <= 0) continue;
-                    float2 o = parts[k].Centre - p.Centre;
-                    float along = math.clamp(math.dot(o, (float2)dir), start, end);
-                    float2 nearest = (float2)dir * along;
-                    ok = math.length(o - nearest) >= Keep(parts[k]) + 4f;
-                }
-
-                if (ok) continue;
-                p.Dir = float2.zero;
-                p.Notch = 0f;
-                p.Depth = 0f;
-                p.ShapeRadius = (int)math.ceil(Platform(p.Crater) + Blend);
-                p.Radius = p.ShapeRadius;
-            }
-        }
-
-        /// <summary>Whether the pass writes part <paramref name="p" />: listed, with a base, and its platform <see cref="SeaMargin" /> over the sea.</summary>
+        /// <summary>Whether the pass writes part <paramref name="p" />: listed, with a level, and that level <see cref="SeaMargin" /> over the sea.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool Live(in Feature p, int sea){
             return p.ShapeRadius > 0 && p.Foot >= sea + SeaMargin;
         }
 
-        /// <summary>The terrace's first step starts this far from the spring's centre along its axis, on the platform's edge.</summary>
-        public static int TerraceStart(in Feature p){
-            return (int)math.floor(Platform(p.Crater));
+        /// <summary>The band the terrace's last column can lie in: its run and the band wobble.</summary>
+        private static int LastBand(in Feature p){
+            return (int)math.floor((p.Notch + BandWobble) / BandLength);
+        }
+
+        /// <summary>Band <paramref name="k" />'s water level.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int BandWater(in Feature p, int k){
+            return p.Level - (int)math.floor(p.Depth * BandLength * k + .5f);
+        }
+
+        /// <summary>Whether spring <paramref name="p" /> runs a terrace: one was found, and its last band's water lies 2 over the sea.</summary>
+        public static bool HasTerrace(in Feature p, int sea){
+            return p.Notch > 0f && p.Variant == PartSpring && BandWater(p, LastBand(p)) >= sea + 2;
         }
 
         // ------------------------------------------------------------------ noise
@@ -378,157 +463,337 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         // ------------------------------------------------------------------ the column targets
 
-        /// <summary>What a part wants at a column; the smaller <see cref="Order" /> wins.</summary>
+        /// <summary>
+        ///     What a part wants at a column. The held kinds (water, yellow, notch, lip) win over the others, the nearest
+        ///     first (smaller <see cref="Order" />); among the others the highest surface wins.
+        /// </summary>
         public struct Target{
-            /// <summary>The kind: none, water, terrace pool, terrace lip, geyser, ring top, blend.</summary>
+            /// <summary>The kind (<see cref="KindWater" /> …).</summary>
             public byte Kind;
 
-            /// <summary>The top solid voxel (water: the floor), and the water's top (the level) for water and pools.</summary>
+            /// <summary>The top solid voxel, and the water's top (0: none) for water, a notch and a pool.</summary>
             public int Top, Water;
 
-            /// <summary>The top voxel's block (0: the column's own for a blend).</summary>
-            public ushort Block;
+            /// <summary>The top voxel's block and the block it is built up with.</summary>
+            public ushort Block, Fill;
 
-            /// <summary>The lowest y the shell fills (non-solid voxels from here to the top turn Sinter).</summary>
+            /// <summary>A cut kind: the lowest y the shell fills (non-solid voxels from here to the top turn the fill).</summary>
             public int ShellFrom;
 
-            /// <summary>A geyser's cone: solid up to here; the vent column stays open from the platform − 2.</summary>
-            public int Cone;
+            /// <summary>A geyser's vent: the column is open from <see cref="Low" /> up.</summary>
+            public int Low;
 
             public bool Vent;
+
+            /// <summary>A crater's mat or rim on ground over its top: the ground's top voxel takes the block.</summary>
+            public bool Recolour;
+
             public float Order;
         }
 
-        public const byte None = 0, KindWater = 1, KindPool = 2, KindLip = 3, KindGeyser = 4, KindRing = 5, KindBlend = 6;
+        /// <summary>
+        ///     The target kinds: the spring's water and yellow mat, the notch's channel and lip (held: cut to the target,
+        ///     they win); a terrace pool and dam (cut to the target); a crater's mat, rim and flank and a geyser cone (built
+        ///     up, never cut).
+        /// </summary>
+        public const byte None = 0, KindWater = 1, KindYellow = 2, KindNotch = 3, KindLip = 4, KindPool = 5, KindDam = 6, KindBuild = 7, KindGeyser = 8;
 
-        /// <summary>Part <paramref name="p" />'s target at world column (x, z); false when the column is outside its reach.</summary>
-        public static bool TargetAt(in Feature p, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, out Target t){
-            t = default;
-            float2 o = new float2(x, z) - p.Centre;
-            float d2 = math.dot(o, o), reach = p.ShapeRadius;
-            if (!Live(p, sea) || d2 >= reach * reach) return false;
-            float d = math.sqrt(d2);
-            int level = (int)p.Foot;
-            if (p.Variant == PartGeyser) return Geyser(p, d, level, blocks, ref t);
-            if (p.Notch > 0f && p.Foot - p.Notch * p.Depth >= sea + 2 && Terrace(p, x, z, level, blocks, ref t)) return true;
-            float r = p.Crater;
-            float platform = Platform(r);
-            if (d >= platform){
-                float s = (d - platform) / Blend;
-                if (s >= 1f) return false;
-                t.Kind = KindBlend;
-                t.Order = KindBlend + s;
-                t.Top = level;
-                // The share of the platform's level in the blend, a smoothstep from 1 at the platform to 0 outside.
-                t.Cone = (int)math.floor(1000f * (1f - s * s * (3f - 2f * s)));
+        /// <summary>True for the kinds that win over every other: their water is held by their own spring.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool Held(byte kind){
+            return kind != None && kind <= KindLip;
+        }
+
+        /// <summary>True for the kinds that cut the column down to their target.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool Cuts(byte kind){
+            return kind != None && kind <= KindDam;
+        }
+
+        /// <summary>The target's surface: its water's top or its top (a build's lower bound: the ground may stand higher).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static int Surface(in Target t){
+            return math.max(t.Top, t.Water);
+        }
+
+        /// <summary>
+        ///     The column target of world column (x, z) from the <paramref name="count" /> live parts in
+        ///     <paramref name="parts" /> (every live part that reaches the column and its four neighbours), with the seal: a
+        ///     pool or notch whose water a neighbour's target would not hold turns a dam or lip. False when no part reaches it.
+        /// </summary>
+        public static bool TargetOf(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, out Target t){
+            if (!Resolve(parts, count, x, z, seed, sea, blocks, out t)) return false;
+            if ((t.Kind != KindPool && t.Kind != KindNotch) || t.Water <= t.Top) return true;
+            for (int k = 0; k < 4; k++){
+                int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                int s = Resolve(parts, count, nx, nz, seed, sea, blocks, out Target n) ? Surface(n) : int.MinValue;
+                if (s >= t.Water) continue;
+                // The seal only raises a surface, so the neighbours' unsealed targets decide it exactly.
+                t.Kind = t.Kind == KindPool ? KindDam : KindLip;
+                t.Top = t.Kind == KindDam ? t.Water + 1 : t.Water;
+                t.Water = 0;
+                t.Block = t.Fill = blocks.Travertine;
+                t.ShellFrom = t.Top - Shell;
                 return true;
             }
 
+            return true;
+        }
+
+        /// <summary>The column target before the seal: every part's own targets, the held ones first, then the highest.</summary>
+        private static bool Resolve(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, out Target best){
+            best = default;
+            bool any = false;
+            for (int k = 0; k < count; k++){
+                ref Feature p = ref parts[k];
+                float2 o = new float2(x, z) - p.Centre;
+                float d2 = math.dot(o, o), reach = p.ShapeRadius;
+                if (d2 >= reach * reach) continue;
+                float d = math.sqrt(d2);
+                Target t = default;
+                if (p.Variant == PartGeyser){
+                    if (Geyser(p, d, blocks, ref t)) Consider(ref best, ref any, t);
+                    continue;
+                }
+
+                bool terrace = HasTerrace(p, sea);
+                if (Spring(p, x, z, o, d, seed, terrace, blocks, ref t)) Consider(ref best, ref any, t);
+                t = default;
+                if (terrace && Terrace(p, x, z, o, d, seed, blocks, ref t)) Consider(ref best, ref any, t);
+            }
+
+            return any;
+        }
+
+        private static void Consider(ref Target best, ref bool any, in Target t){
+            if (!any){
+                best = t;
+                any = true;
+                return;
+            }
+
+            bool hb = Held(best.Kind), ht = Held(t.Kind);
+            if (hb != ht){
+                if (ht) best = t;
+                return;
+            }
+
+            if (ht){
+                if (t.Order < best.Order) best = t;
+                return;
+            }
+
+            int sb = Surface(best), st = Surface(t);
+            if (st > sb || (st == sb && t.Order < best.Order)) best = t;
+        }
+
+        /// <summary>Whether column offset <paramref name="o" /> of spring <paramref name="p" /> lies in its notch's lane: ahead on the terrace's axis, 2…3 wide.</summary>
+        private static bool InNotch(in Feature p, float2 o){
+            float2 side = new(-p.Dir.y, p.Dir.x);
+            if (math.dot(o, p.Dir) <= 0f) return false;
+            float across = math.dot(o, side);
+            float lo = (FeatureList.Roll(p.Hash, 7) & 1u) == 0u ? -1.5f : -.5f;
+            return across >= lo && across < 1.5f;
+        }
+
+        /// <summary>
+        ///     A spring's crater target at distance <paramref name="d" /> (DEC-845): the water bowl and the yellow mat at
+        ///     the level (cut), the notch where it runs a terrace, the orange mat one higher, the rim and the flank (built up).
+        /// </summary>
+        private static bool Spring(in Feature p, int x, int z, float2 o, float d, uint seed, bool terrace, in VolcanoBodyConfig blocks, ref Target t){
+            float r = p.Crater;
+            int level = (int)p.Foot, crown = level + 1, depthMax = (int)p.Top;
             uint ps = seed ^ p.Hash;
             float2 u = d > 0f ? o / d : new float2(1f, 0f);
             float wobble = Circle(u, 4f, ps, HashSalts.ColourSpring);
             float edge = r + EdgeWobble * wobble;
-            float rim = Rim(r);
-            int depthMax = DepthMax(r);
-            t.Order = d / platform;
-            t.ShellFrom = level - PlatformShell;
+            t.Order = d / CraterOuter(r);
+            t.Fill = blocks.Sinter;
             if (d < edge){
+                float shallow = Shallow(r);
+                int depth = d >= edge - shallow ? 1 : math.min(depthMax, 2 + (int)math.floor(DepthSlope * (edge - shallow - d)));
                 t.Kind = KindWater;
-                t.Order += KindWater;
                 t.Water = level;
-                int depth = d >= edge - rim ? 1 : math.min(depthMax, 2 + (int)math.floor(DepthSlope * (edge - rim - d)));
                 t.Top = level - depth;
                 t.Block = depth == 1 ? blocks.SpringFloor : blocks.Sinter;
                 t.ShellFrom = level - depthMax - Shell;
                 return true;
             }
 
-            t.Kind = KindRing;
-            t.Order += KindRing;
-            t.Top = level;
-            // The columns next to the water hold it down to the bowl's floor.
-            if (d < r + .5f * EdgeWobble + 2f) t.ShellFrom = level - depthMax - Shell;
             float yellow = edge + Yellow(r) + .8f * wobble;
             if (d < yellow){
+                t.Kind = KindYellow;
+                t.Top = level;
                 t.Block = blocks.MatYellow;
+                // The columns next to the water hold it down to the bowl's floor.
+                t.ShellFrom = d < r + .5f * EdgeWobble + 2f ? level - depthMax - Shell : level - Shell;
                 return true;
             }
 
             float finger = Circle(u, 10f, ps, HashSalts.ColourSpring + 1u) * Finger(r);
             float orange = yellow + Orange(r) + .5f * Fray * wobble + finger;
-            if (d < orange - Fray){
-                t.Block = blocks.MatOrange;
+            float rim = orange + Fray + 1f + math.floor(2f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 3u) + .5f));
+            bool notch = terrace && InNotch(p, o);
+            if (notch && d < rim){
+                if (d >= rim - 1f){
+                    t.Kind = KindLip;
+                    t.Top = level;
+                    t.Block = t.Fill = blocks.Travertine;
+                    t.ShellFrom = level - Shell;
+                    return true;
+                }
+
+                t.Kind = KindNotch;
+                t.Water = level;
+                t.Top = level - 1;
+                t.Block = blocks.SpringFloor;
+                t.ShellFrom = level - 1 - Shell;
                 return true;
             }
 
+            int rise = (int)math.floor(.5f + 2f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 4u) + .5f));
+            t.Kind = KindBuild;
+            t.Recolour = true;
             if (d < orange + Fray){
-                float fray = Value(x * .45f, z * .45f, ps, HashSalts.ColourSpring + 2u);
-                t.Block = fray > (d - (orange - Fray)) / (2f * Fray) ? blocks.MatOrange : blocks.Sinter;
+                bool mat = d < orange - Fray || Value(x * .45f, z * .45f, ps, HashSalts.ColourSpring + 2u) > (d - (orange - Fray)) / (2f * Fray);
+                if (mat){
+                    t.Top = crown;
+                    t.Block = blocks.MatOrange;
+                    return true;
+                }
+            }
+
+            if (d < rim){
+                t.Top = crown + rise;
+                t.Block = t.Fill = blocks.Travertine;
                 return true;
             }
 
-            t.Block = blocks.Sinter;
+            // The flank: one down a block from the rim's top (under the notch from the level), Travertine near the rim.
+            t.Recolour = false;
+            t.Top = (notch ? level - 1 : crown + rise - 1) - (int)math.floor(d - rim);
+            float travertine = FlankTravertineMin + math.floor(3f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 5u) + .5f));
+            t.Block = t.Fill = d - rim < travertine ? blocks.Travertine : blocks.Sinter;
             return true;
         }
 
-        /// <summary>The terrace run's target at (x, z), when it holds the column.</summary>
-        private static bool Terrace(in Feature p, int x, int z, int level, in VolcanoBodyConfig blocks, ref Target t){
-            int2 dir = (int2)p.Dir, side = new(-dir.y, dir.x);
-            int2 o = new int2(x, z) - p.Centre;
-            int along = o.x * dir.x + o.y * dir.y - TerraceStart(p), across = o.x * side.x + o.y * side.y;
-            int steps = (int)p.Notch, drop = (int)p.Depth;
-            if (along < 0 || along >= StepLength * steps) return false;
-            int k = along / StepLength, local = along - k * StepLength;
-            int half = math.max(1, 2 - k / 2);
-            int a = math.abs(across);
-            if (a > half + 1) return false;
-            int pool = level - (k + 1) * drop;
-            bool lip = local == StepLength - 1 || a == half + 1;
-            t.Order = KindPool + (float)along / (StepLength * steps);
-            if (lip){
-                t.Kind = KindLip;
-                t.Top = pool;
-                t.Block = blocks.Sinter;
-                t.ShellFrom = pool - Shell;
+        /// <summary>
+        ///     A spring's terrace target (DEC-846): a fan of bands down its axis, each band's pools at its water level with
+        ///     Travertine dams, side rims and ribs; a pool's floor by its distance to the nearest rim.
+        /// </summary>
+        private static bool Terrace(in Feature p, int x, int z, float2 o, float d, uint seed, in VolcanoBodyConfig blocks, ref Target t){
+            float s0 = TerraceStart(p.Crater);
+            if (math.dot(o, p.Dir) < s0 - .5f) return false;
+            float rel = d - s0;
+            if (rel < 0f || rel > p.Notch) return false;
+            uint ps = seed ^ p.Hash;
+            float half = FanHalf + FanSpread * rel + FanWobble * (Value(x / 6f, z / 6f, ps, HashSalts.ColourSpring + 6u) - .5f);
+            float across = math.dot(o, new float2(-p.Dir.y, p.Dir.x)), a = math.abs(across);
+            if (a > half) return false;
+            float q = (rel + BandWobble * (2f * Value(x / 5f, z / 5f, ps, HashSalts.ColourSpring + 7u) - 1f)) / BandLength;
+            int k = (int)math.floor(q);
+            float band = (q - k) * BandLength;
+            if (k < 0){
+                k = 0;
+                band = 0f;
+            }
+
+            int water = BandWater(p, k);
+            float c = (across + RibWobble * (2f * Value(x / 3f, z / 3f, ps, HashSalts.ColourSpring + 8u) - 1f)) / RibSpacing + .5f * k;
+            float rib = (c - math.floor(c)) * RibSpacing;
+            t.Order = 1f + rel / p.Notch;
+            t.Fill = blocks.Travertine;
+            if (band >= DamFrom || a > half - SideRim || rib < RibWidth){
+                t.Kind = KindDam;
+                t.Top = water + 1;
+                t.Block = blocks.Travertine;
+                t.ShellFrom = t.Top - Shell;
                 return true;
             }
 
+            float dr = math.min(math.min(band, DamFrom - band), math.min(half - SideRim - a, math.min(rib - RibWidth, RibSpacing - rib)));
             t.Kind = KindPool;
-            t.Water = pool;
-            t.Top = pool - 1;
-            t.Block = k == 0 ? blocks.SpringFloor : k == steps - 1 ? blocks.MatOrange : blocks.MatYellow;
-            t.ShellFrom = pool - 1 - Shell;
+            t.Water = water;
+            if (dr < PoolYellow){
+                t.Top = water;
+                t.Block = blocks.MatYellow;
+            }
+            else if (dr < PoolShallow){
+                t.Top = water - 1;
+                t.Block = blocks.SpringFloor;
+            }
+            else{
+                t.Top = water - (dr < PoolMiddle ? 2 : 3);
+                t.Block = blocks.Travertine;
+            }
+
+            t.ShellFrom = t.Top - Shell;
             return true;
         }
 
-        /// <summary>A geyser's target at distance <paramref name="d" />: the stepped cone, its vent, its platform and its blend.</summary>
-        private static bool Geyser(in Feature p, float d, int level, in VolcanoBodyConfig blocks, ref Target t){
-            float rb = p.Crater, platform = GeyserPlatform(rb);
-            int height = (int)p.Top;
-            if (d >= platform){
-                float s = (d - platform) / GeyserBlend;
-                if (s >= 1f) return false;
-                t.Kind = KindBlend;
-                t.Order = KindBlend + s;
-                t.Top = level;
-                t.Cone = (int)math.floor(1000f * (1f - s * s * (3f - 2f * s)));
-                return true;
-            }
-
-            t.Kind = KindGeyser;
-            t.Order = KindGeyser + d / platform;
-            t.Top = level;
-            t.Block = blocks.Sinter;
-            t.ShellFrom = level - PlatformShell;
+        /// <summary>A geyser's target at distance <paramref name="d" />: the stepped cone on its base level, built down to the ground, and its vent.</summary>
+        private static bool Geyser(in Feature p, float d, in VolcanoBodyConfig blocks, ref Target t){
+            float rb = p.Crater;
+            int height = (int)p.Top, level = (int)p.Foot;
             int up = 0;
             for (int j = 1; j <= height; j++){
                 float rj = rb * (1f - (j - 1f) / height);
                 if (d * d <= rj * rj + .25f) up = j;
             }
 
-            t.Cone = level + up;
+            if (up == 0) return false;
+            t.Kind = KindGeyser;
+            t.Order = d / rb;
+            t.Top = level + up;
+            t.Block = t.Fill = blocks.Sinter;
             t.Vent = d < .5f;
+            t.Low = level - VentDepth;
             return true;
+        }
+
+        // ------------------------------------------------------------------ the fringe
+
+        /// <summary>
+        ///     Where world column (x, z) lies in the dead fringe of the fields in <paramref name="list" /> (DEC-847), as a
+        ///     share of the fringe's width past the plain's edge (the plain's surface rule: the field's share plus
+        ///     <see cref="FieldEdgeWobble" /> × the tree-line <paramref name="wobble" /> at least <see cref="RelativeShapes.FieldBare" />,
+        ///     inside R): below 0 on the plain, 0…1 in the fringe, 2 off every field.
+        /// </summary>
+        public static float Fringe(Feature* list, int count, FeatureTypeDef* types, float x, float z, float wobble){
+            float best = 2f;
+            for (int i = 0; i < count; i++){
+                Feature f = list[i];
+                if (f.ShapeRadius <= 0 || IsPart(f) || types[f.Type].Shape != (byte)FeatureShape.Geothermal) continue;
+                float R = f.ShapeRadius, width = math.clamp(FringeShare * R, FringeMin, FringeMax);
+                float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz, reach = R + width;
+                if (d2 >= reach * reach) continue;
+                float r = math.sqrt(d2);
+                float edge = (RelativeShapes.FieldBare - (1f - r / R + FieldEdgeWobble * wobble)) * R;
+                best = math.min(best, math.max(edge, r - R) / width);
+            }
+
+            return best;
+        }
+
+        /// <summary>The share of trees the fringe keeps at <paramref name="o" /> (<see cref="Fringe" />): none to <see cref="FringeDead" />, then all by its outer edge.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float FringeTrees(float o){
+            return o >= 1f ? 1f : math.saturate((o - FringeDead) / (1f - FringeDead));
+        }
+
+        /// <summary>
+        ///     The fringe's own plant at world column (x, z), fringe share <paramref name="o" />: in the middle zone dead
+        ///     grass or a dead bush by the column's hash, else 0 (none, or the biome's own plant).
+        /// </summary>
+        public static ushort FringePlant(in VolcanoBodyConfig blocks, int x, int z, uint seed, float o){
+            if (o < FringeBare || o >= FringeDead) return 0;
+            float h = Hash.Hash01(x, z, seed, HashSalts.ColourSpring + 11u);
+            return h < DeadGrassShare ? blocks.DeadGrass : h < DeadGrassShare + DeadBushShare ? blocks.DeadBush : (ushort)0;
+        }
+
+        /// <summary>Whether the outer zone's plant spot at world column (x, z) turns dry grass.</summary>
+        public static bool FringeDry(in VolcanoBodyConfig blocks, int x, int z, uint seed, float o){
+            return blocks.DryGrass != 0 && o >= FringeDead && o < 1f && Hash.Hash01(x, z, seed, HashSalts.ColourSpring + 12u) < DryGrassShare;
         }
 
         // ------------------------------------------------------------------ the pass
@@ -536,60 +801,88 @@ namespace Engine.Scripts.WorldGen.Geology{
         private struct Context{
             public ushort* Voxels;
             public byte* Solid;
-            public ushort Water, Sinter;
+            public ushort Water;
             public int High;
             public long Written;
         }
 
+        /// <summary>The most parts and fields of fields the pass writes in one chunk.</summary>
+        private const int NearMax = 64;
+
         /// <summary>
-        ///     P6e: writes the parts of the chunk's listed fields; returns the highest y it wrote a voxel at + 1, or
-        ///     <paramref name="airFrom" /> when higher.
+        ///     P6e: writes the parts of the chunk's listed fields and their fringe's ground; returns the highest y it wrote a
+        ///     voxel at + 1, or <paramref name="airFrom" /> when higher.
         /// </summary>
         public static int Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b, ref ColourSpringWorkCounters counters,
             int airFrom){
             VolcanoBodyConfig blocks = cfg.VolcanoBody;
             if (b.FeatureNodes == 0 || blocks.Sinter == 0 || cfg.WaterVoxel == 0) return airFrom;
             int sea = cfg.WaterLevel;
-            int* near = stackalloc int[64];
-            int count = 0;
-            long fields = 0;
-            int lastParent = -1;
-            for (int i = 0; i < b.FeatureCount && count < 64; i++){
+            Feature* parts = stackalloc Feature[NearMax];
+            int count = 0, fields = 0;
+            bool fringe = false;
+            for (int i = 0; i < b.FeatureCount && count < NearMax; i++){
                 Feature f = b.Features[i];
-                if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Geothermal || !IsPart(f) || !Live(f, sea)) continue;
-                int reach = f.ShapeRadius;
-                if (f.Centre.x + reach < origin.x || f.Centre.x - reach >= origin.x + N || f.Centre.y + reach < origin.y || f.Centre.y - reach >= origin.y + N)
+                if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Geothermal || f.ShapeRadius <= 0) continue;
+                if (!IsPart(f)){
+                    // A field's fringe reaches past its R by its width, farther than its parts.
+                    float width = math.clamp(FringeShare * f.ShapeRadius, FringeMin, FringeMax);
+                    if (!Reaches(f.Centre, (int)math.ceil(f.ShapeRadius + width), origin)) continue;
+                    fields++;
+                    fringe |= blocks.DirtCoarse != 0;
                     continue;
-                near[count++] = i;
-                if (f.Parent != lastParent) fields++;
-                lastParent = f.Parent;
+                }
+
+                // One more for the seal, which reads the neighbours of the chunk's border columns.
+                if (Live(f, sea) && Reaches(f.Centre, f.ShapeRadius + 1, origin)) parts[count++] = f;
             }
 
-            if (count == 0) return airFrom;
+            if (count == 0 && !fringe) return airFrom;
             counters.Fields += fields;
             counters.Parts += count;
-            Context x = new(){
-                Voxels = (ushort*)voxels.GetUnsafePtr(), Solid = b.Solid, Water = cfg.WaterVoxel, Sinter = blocks.Sinter, High = math.max(airFrom, 1)
-            };
+            Context x = new(){ Voxels = (ushort*)voxels.GetUnsafePtr(), Solid = b.Solid, Water = cfg.WaterVoxel, High = math.max(airFrom, 1) };
             int scanFrom = math.min(H - 1, x.High);
             for (int cx = 0; cx < N; cx++)
             for (int cz = 0; cz < N; cz++){
-                Target best = default;
-                bool any = false;
-                for (int k = 0; k < count; k++){
-                    if (!TargetAt(b.Features[near[k]], origin.x + cx, origin.y + cz, cfg.Seed, sea, blocks, out Target t)) continue;
-                    if (any && t.Order >= best.Order) continue;
-                    best = t;
-                    any = true;
+                int wx = origin.x + cx, wz = origin.y + cz;
+                if (count > 0 && TargetOf(parts, count, wx, wz, cfg.Seed, sea, blocks, out Target t)){
+                    counters.Columns++;
+                    Apply(ref x, cx, cz, t, scanFrom);
+                    continue;
                 }
 
-                if (!any) continue;
-                counters.Columns++;
-                Apply(ref x, cx, cz, best, scanFrom);
+                if (!fringe) continue;
+                float o = Fringe(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, SurfacePass.TreeLineWobble(cfg.SurfaceRules, ref b, cx, cz));
+                if (o < 0f || o >= FringeDead) continue;
+                if (Ground(ref x, cx, cz, wx, wz, o, cfg, blocks, scanFrom)) counters.Columns++;
             }
 
             counters.Voxels += x.Written;
             return math.max(airFrom, x.High);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Reaches(int2 centre, int reach, int2 origin){
+            return centre.x + reach >= origin.x && centre.x - reach < origin.x + N && centre.y + reach >= origin.y && centre.y - reach < origin.y + N;
+        }
+
+        /// <summary>
+        ///     The fringe's ground at fringe share <paramref name="o" /> (DEC-847): a soil top in the bare zone turns coarse
+        ///     dirt with Sinter patches that thin out, in the dead zone coarse dirt patches that thin out.
+        /// </summary>
+        private static bool Ground(ref Context x, int cx, int cz, int wx, int wz, float o, in WorldGenConfig cfg, in VolcanoBodyConfig blocks, int scanFrom){
+            int column = (cx * N + cz) * H;
+            Tops(ref x, column, scanFrom, out int top, out int ground);
+            if (ground < 1 || top != ground || cfg.PlantGroundOf(x.Voxels[column + ground]) != (byte)VoxelConfig.Data.Voxel.VoxelPlantGround.Soil) return false;
+            ushort block;
+            if (o < FringeBare)
+                block = Value(wx / 2f, wz / 2f, cfg.Seed, HashSalts.ColourSpring + 9u) > FringeBare + 1.3f * o ? blocks.Sinter : blocks.DirtCoarse;
+            else if (Value(wx / 3.5f, wz / 3.5f, cfg.Seed, HashSalts.ColourSpring + 10u) < .65f - .4f * (o - FringeBare) / (FringeDead - FringeBare))
+                block = blocks.DirtCoarse;
+            else
+                return false;
+            Set(ref x, column, ground, block, 1);
+            return true;
         }
 
         private static void Set(ref Context x, int column, int y, ushort voxel, byte solid){
@@ -619,58 +912,35 @@ namespace Engine.Scripts.WorldGen.Geology{
             int column = (cx * N + cz) * H;
             Tops(ref x, column, scanFrom, out int top, out int ground);
             if (ground < 1) return;
-            if (t.Kind == KindBlend){
-                // The column's own top blended toward the platform; a column under a fluid or a snow layer keeps its ground.
-                if (top != ground) return;
-                int want = (int)math.floor(ground + (t.Top - ground) * (t.Cone / 1000f) + .5f);
-                Move(ref x, column, ground, want);
+            if (!Cuts(t.Kind)){
+                // Built up from the ground, never cut: a target under the ground only colours a mat's or rim's top.
+                if (t.Top <= ground){
+                    if (t.Recolour) Set(ref x, column, ground, t.Block, 1);
+                }
+                else{
+                    for (int y = ground + 1; y < t.Top; y++) Set(ref x, column, y, t.Fill, 1);
+                    Set(ref x, column, t.Top, t.Block, 1);
+                }
+
+                if (t.Vent)
+                    for (int y = math.max(t.Low, 1); y <= math.max(t.Top, math.max(top, ground)); y++)
+                        Set(ref x, column, y, 0, 0);
                 return;
             }
 
-            int surface = t.Kind == KindGeyser ? math.max(t.Top, t.Cone) : t.Kind == KindWater || t.Kind == KindPool ? t.Water : t.Top;
-            // Everything above the part's surface goes: the terrain it is cut into, snow, a stream it dams.
+            int surface = Surface(t);
+            // Everything above the target's surface goes: the terrain it is cut into, snow, a stream it dams.
             for (int y = math.max(top, ground); y > surface; y--) Set(ref x, column, y, 0, 0);
-            // The shell and the build-up: every non-solid voxel from the shell's bottom to the top turns Sinter; a lip or pool
-            // standing over lower ground is built down to it.
-            int from = t.ShellFrom;
-            if (t.Kind == KindLip || t.Kind == KindPool || t.Kind == KindGeyser || t.Kind == KindRing){
-                int lowest = math.max(1, from - BuildDown);
-                while (from > lowest && x.Solid[column + from - 1] != 1) from--;
-            }
-
+            // The shell and the build-up: every non-solid voxel from the shell's bottom to the top turns the fill, built
+            // down to lower ground.
+            int from = t.ShellFrom, lowest = math.max(1, from - BuildDown);
+            while (from > lowest && x.Solid[column + from - 1] != 1) from--;
             for (int y = math.max(1, from); y < t.Top; y++)
                 if (x.Solid[column + y] != 1)
-                    Set(ref x, column, y, x.Sinter, 1);
-            if (t.Top - 1 >= 1 && t.Kind != KindGeyser) Set(ref x, column, t.Top - 1, x.Sinter, 1);
+                    Set(ref x, column, y, t.Fill, 1);
+            if (t.Top - 1 >= 1) Set(ref x, column, t.Top - 1, t.Fill, 1);
             Set(ref x, column, t.Top, t.Block, 1);
-            switch (t.Kind){
-                case KindWater:
-                case KindPool:
-                    for (int y = t.Top + 1; y <= t.Water; y++) Set(ref x, column, y, x.Water, 0);
-                    break;
-                case KindGeyser:
-                    for (int y = t.Top + 1; y <= t.Cone; y++) Set(ref x, column, y, x.Sinter, 1);
-                    if (t.Vent)
-                        for (int y = t.Top - VentDepth; y <= t.Cone; y++)
-                            Set(ref x, column, y, 0, 0);
-                    break;
-            }
-        }
-
-        /// <summary>Moves the column's top three voxels from <paramref name="ground" /> to <paramref name="want" />: cut down, or built up with its third.</summary>
-        private static void Move(ref Context x, int column, int ground, int want){
-            if (want == ground || ground < 3 || want < 3 || want >= H - 1) return;
-            ushort a = x.Voxels[column + ground], b = x.Voxels[column + ground - 1], c = x.Voxels[column + ground - 2];
-            byte sa = x.Solid[column + ground], sb = x.Solid[column + ground - 1], sc = x.Solid[column + ground - 2];
-            if (want < ground)
-                for (int y = ground; y > want; y--)
-                    Set(ref x, column, y, 0, 0);
-            else
-                for (int y = ground + 1; y <= want - 3; y++)
-                    Set(ref x, column, y, c, sc);
-            Set(ref x, column, want, a, sa);
-            Set(ref x, column, want - 1, b, sb);
-            Set(ref x, column, want - 2, c, sc);
+            for (int y = t.Top + 1; y <= t.Water; y++) Set(ref x, column, y, x.Water, 0);
         }
     }
 }

@@ -145,9 +145,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The share of plants the volcanoes and the geothermal fields keep at column (x, z) (DEC-534, DEC-840,
-        ///     <see cref="VolcanoShapes.FloraKeep" />, <see cref="RelativeShapes.FloraKeep" />): 1 off every volcano's and
-        ///     field's shape radius. The volcanoes themselves, not their cinder cones.
+        ///     The share of plants the volcanoes keep at column (x, z) (DEC-534, <see cref="VolcanoShapes.FloraKeep" />): 1
+        ///     off every volcano's shape radius. The volcanoes themselves, not their cinder cones; the geothermal fields' plants
+        ///     follow their fringe (<see cref="ColourSprings.Fringe" />).
         /// </summary>
         public static float FloraKeep(Feature* list, int count, FeatureTypeDef* types, float x, float z){
             float keep = 1f;
@@ -155,12 +155,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 Feature f = list[i];
                 byte shape = types[f.Type].Shape;
                 if (f.ShapeRadius <= 0) continue;
-                bool volcano = shape == (byte)FeatureShape.Volcano && !f.IsMember;
-                if (!volcano && (shape != (byte)FeatureShape.Geothermal || ColourSprings.IsPart(f))) continue;
+                if (shape != (byte)FeatureShape.Volcano || f.IsMember) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
                 if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;
                 float r = math.sqrt(d2);
-                keep = math.min(keep, volcano ? VolcanoShapes.FloraKeep(f, VolcanoShapes.Reach(f, dx, dz, r)) : RelativeShapes.FloraKeep(f, r));
+                keep = math.min(keep, VolcanoShapes.FloraKeep(f, VolcanoShapes.Reach(f, dx, dz, r)));
             }
 
             return keep;

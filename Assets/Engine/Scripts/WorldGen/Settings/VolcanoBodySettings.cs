@@ -24,16 +24,25 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Nests anywhere in the cone.")]
         public VoxelAsset Ash;
 
-        [Tooltip("The geothermal fields' pale ground, the springs' platforms, shells and lips, and the geyser cones; none switches the springs off.")]
+        [Tooltip("The geothermal fields' pale ground, the springs' shells and bowls, the outer flanks, and the geyser cones; none switches the springs off.")]
         public VoxelAsset Sinter;
 
-        [Tooltip("The bed under a spring's shallow rim and its first terrace.")]
+        [Tooltip("The bed under a spring's shallows, its notch and the terrace pools' shallow ring.")]
         public VoxelAsset SpringFloor;
 
-        [Tooltip("The inner mat ring round a spring and the middle terraces.")]
+        [Tooltip("The inner mat ring round a spring, at its water, and the terrace pools' edges.")]
         public VoxelAsset MatYellow;
 
-        [Tooltip("The outer mat ring round a spring and the last terrace.")]
+        [Tooltip("The outer mat ring round a spring, its crown.")]
         public VoxelAsset MatOrange;
+
+        [Tooltip("A spring's crater rim and near flank, and the terraces' rims and deep floors; none: Sinter.")]
+        public VoxelAsset Travertine;
+
+        [Tooltip("The bare ground of a field's dead fringe; none: no fringe ground.")]
+        public VoxelAsset DirtCoarse;
+
+        [Tooltip("The dead fringe's plants: dead grass and dead bushes in its middle, dry grass further out; none: no such plant.")]
+        public VoxelAsset DeadGrass, DeadBush, DryGrass;
     }
 }

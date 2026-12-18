@@ -704,9 +704,10 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The colour springs and geysers of every geothermal field in the list, a volcano's included, listed after all
-        ///     else with their field only (AD-234): placed from the field's hash (<see cref="ColourSprings.Parts" />), then their
-        ///     base heights and a spring's ground samples (<c>surface_unfeatured</c>, the unfeatured world) in batches, and
-        ///     the terraces checked against the field's other parts. The new count, −1 when the list is full.
+        ///     else with their field only (AD-234): placed from the field's hash (<see cref="ColourSprings.Parts" />), a
+        ///     spring's four terrace runs measured against the field and its other parts (<see cref="ColourSprings.RunLength" />),
+        ///     then their base heights and ground samples (<c>surface_unfeatured</c>, the unfeatured world) in batches. The new
+        ///     count, −1 when the list is full.
         /// </summary>
         private static int GeothermalParts<TPrograms>(TPrograms programs, in GraphCode code, uint seed, in FeatureConfig features, in FeatureScratch s,
             int count, int program, int slot, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
@@ -721,44 +722,34 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             if (count == listed) return count;
-            const int samples = ColourSprings.Samples;
             int room = math.min(s.ListCapacity, ChunkCapacity);
             int* batch = stackalloc int[ChunkCapacity];
             int* first = stackalloc int[ChunkCapacity];
+            int* runs = stackalloc int[ChunkCapacity * 4];
             for (int start = listed; start < count;){
                 int m = 0, points = 0;
                 for (; start < count && m < ChunkCapacity; start++){
                     Feature p = s.List[start];
-                    bool spring = p.Variant == ColourSprings.PartSpring;
-                    int need = spring ? 1 + samples : 1;
+                    int need = 1 + ColourSprings.SampleCount(p);
                     if (points + need > room) break;
+                    int* run = runs + 4 * m;
+                    if (p.Variant == ColourSprings.PartSpring){
+                        // The field's parts follow it in the list, member 1 first.
+                        int from = start - (p.Member - 1), to = from;
+                        while (to < count && s.List[to].Parent == p.Parent) to++;
+                        for (int axis = 0; axis < 4; axis++) run[axis] = ColourSprings.RunLength(s.List[p.Parent], s.List + from, to - from, start - from, axis);
+                    }
+                    else
+                        for (int axis = 0; axis < 4; axis++) run[axis] = 0;
+
                     first[m] = points;
                     s.Points[points++] = p.Centre;
-                    if (spring)
-                        for (int k = 0; k < samples; k++)
-                            s.Points[points++] = ColourSprings.SamplePoint(p, k);
+                    for (int k = 0; k < need - 1; k++) s.Points[points++] = ColourSprings.SamplePoint(p, k, run);
                     batch[m++] = start;
                 }
 
                 GraphPoints.Run(programs, code, program, seed, s.Points, points, &slot, 1, s.Values, registers, scratchFloats, ref counters);
-                for (int j = 0; j < m; j++){
-                    ref Feature p = ref s.List[batch[j]];
-                    float baseY = s.Values[first[j]];
-                    // A small spring stands on the big one's level (its parts follow it, member 1, in the list; finished before it).
-                    if (p.Variant == ColourSprings.PartSpring && p.Member > 1){
-                        Feature big = s.List[batch[j] - (p.Member - 1)];
-                        baseY = big.ShapeRadius > 0 ? big.BaseY : float.NaN;
-                    }
-
-                    ColourSprings.Finish(ref p, baseY, s.Values + first[j] + 1);
-                }
-            }
-
-            for (int i = listed; i < count;){
-                int parent = s.List[i].Parent, j = i;
-                while (j < count && s.List[j].Parent == parent) j++;
-                ColourSprings.ClearTerraces(s.List[parent], s.List + i, j - i);
-                i = j;
+                for (int j = 0; j < m; j++) ColourSprings.Finish(ref s.List[batch[j]], s.Values[first[j]], s.Values + first[j] + 1, runs + 4 * j);
             }
 
             return count;

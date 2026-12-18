@@ -2122,5 +2122,10 @@ MonoBehaviour:
     SpringFloor: {fileID: 11400000, guid: 74e2906473de424ea373a67e7931de76, type: 2}
     MatYellow: {fileID: 11400000, guid: 68add993911046fdbfd947f82d486524, type: 2}
     MatOrange: {fileID: 11400000, guid: ff8a154e65134813988e5cb82752d145, type: 2}
+    Travertine: {fileID: 11400000, guid: aebd93cf7c1a4f96ab4741832d33faac, type: 2}
+    DirtCoarse: {fileID: 11400000, guid: 6f59e016623642c3b66ff012c2b3c36e, type: 2}
+    DeadGrass: {fileID: 11400000, guid: adeb115a333554e4199040f2126c76cc, type: 2}
+    DeadBush: {fileID: 11400000, guid: 7d70a9befae6460eb69514c9661cc35f, type: 2}
+    DryGrass: {fileID: 11400000, guid: 970fe84b79e76ed42a636f8d60feca7d, type: 2}
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

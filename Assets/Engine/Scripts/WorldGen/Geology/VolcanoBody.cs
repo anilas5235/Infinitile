@@ -16,8 +16,11 @@ namespace Engine.Scripts.WorldGen.Geology{
     public struct VolcanoBodyConfig : IDisposable{
         public ushort Rock, FootRock, Obsidian, Sulfur, Ash;
 
-        /// <summary>The colour springs' blocks (<see cref="ColourSprings" />); no Sinter: no springs. A missing floor or mat falls back to Sinter.</summary>
-        public ushort Sinter, SpringFloor, MatYellow, MatOrange;
+        /// <summary>The colour springs' blocks (<see cref="ColourSprings" />); no Sinter: no springs. A missing floor, mat or Travertine falls back to Sinter.</summary>
+        public ushort Sinter, SpringFloor, MatYellow, MatOrange, Travertine;
+
+        /// <summary>The fields' dead fringe (<see cref="ColourSprings.Fringe" />): its bare ground (0: none) and its plants (0: none).</summary>
+        public ushort DirtCoarse, DeadGrass, DeadBush, DryGrass;
 
         /// <summary>1 per voxel id the cone takes over: the rock hosts, the ores, veins and geodes, the strata rock. Ids past its end stay.</summary>
         [ReadOnly] public NativeArray<byte> Foreign;
@@ -47,13 +50,15 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             VolcanoBodyConfig c = new(){
                 Rock = Id(s.Rock), FootRock = Id(s.FootRock), Obsidian = Id(s.Obsidian), Sulfur = Id(s.Sulfur), Ash = Id(s.Ash), Sinter = Id(s.Sinter),
-                SpringFloor = Id(s.SpringFloor), MatYellow = Id(s.MatYellow), MatOrange = Id(s.MatOrange)
+                SpringFloor = Id(s.SpringFloor), MatYellow = Id(s.MatYellow), MatOrange = Id(s.MatOrange), Travertine = Id(s.Travertine),
+                DirtCoarse = Id(s.DirtCoarse), DeadGrass = Id(s.DeadGrass), DeadBush = Id(s.DeadBush), DryGrass = Id(s.DryGrass)
             };
             if (c.Rock == 0) return Empty(allocator);
             if (c.FootRock == 0) c.FootRock = c.Rock;
             if (c.SpringFloor == 0) c.SpringFloor = c.Sinter;
             if (c.MatYellow == 0) c.MatYellow = c.Sinter;
             if (c.MatOrange == 0) c.MatOrange = c.Sinter;
+            if (c.Travertine == 0) c.Travertine = c.Sinter;
 
             List<ushort> ids = new();
             if (caves.HostClass.IsCreated)
