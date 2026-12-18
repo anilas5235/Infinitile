@@ -1,0 +1,26 @@
+{
+  "comment": "Stairs: the lower half of a block and an upper quarter at its back (-z); the low step faces the front (+z), so a placed stair turns its step to the player. The step's top runs under the upper quarter (one inset quad, as a slab's top); the riser is drawn always.",
+  "elements": [
+    {
+      "from": [0, 0, 0], "to": [16, 8, 16],
+      "faces": {
+        "up": {},
+        "down": {"cullface": "down"},
+        "south": {"cullface": "south"},
+        "north": {"cullface": "north"},
+        "west": {"cullface": "west"},
+        "east": {"cullface": "east"}
+      }
+    },
+    {
+      "from": [0, 8, 0], "to": [16, 16, 8],
+      "faces": {
+        "up": {"cullface": "up"},
+        "south": {},
+        "north": {"cullface": "north"},
+        "west": {"cullface": "west"},
+        "east": {"cullface": "east"}
+      }
+    }
+  ]
+}
