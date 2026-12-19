@@ -578,6 +578,21 @@ namespace Engine.Tests.Performance{
 
         private int2[] _pipeChunks;
 
+        /// <summary>
+        ///     The game's job on the chunks of two geothermal fields of the fixture seed (§10.18 S4b): a big spring 50 across,
+        ///     and one 47 across with a small spring, a geyser and a dried pool. Fixed chunks, so both sides of a comparison
+        ///     time the same columns. Outside the six-class mean.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Springs_MsPerChunk(){
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, SpringChunks, "DensityChunkJob.Run game config Springs ms/chunk", _game);
+        }
+
+        private static readonly int2[] SpringChunks = new[]{ new int2(4855, 15681), new int2(-10257, 7042) }
+            .SelectMany(c => new[]{ -24, 0, 24 }.SelectMany(dx => new[]{ -24, 0, 24 }.Select(dz => (int2)math.floor((float2)(c + new int2(dx, dz)) / DensityLayout.ChunkSize))))
+            .Distinct().ToArray();
+
         /// <summary>Takes ownership of <paramref name="table" />.</summary>
         private void MeasureLight(IReadOnlyList<int2> centers, bool game, VoxelLightTable table, string sampleGroup, GeneratorConfig? gameConfig = null){
             NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, game, gameConfig);
