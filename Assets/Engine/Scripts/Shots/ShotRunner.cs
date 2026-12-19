@@ -404,6 +404,7 @@ namespace Engine.Scripts.Shots{
         private void Finish(string how){
             if (_phase == Phase.Done) return;
             _phase = Phase.Done;
+            if (_running == this) _running = null; // the object goes only at the end of the frame
             _clockRun.Stop();
             Restore();
 
