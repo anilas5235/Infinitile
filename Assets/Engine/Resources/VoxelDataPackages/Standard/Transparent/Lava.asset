@@ -29,7 +29,7 @@ MonoBehaviour:
   usePostProcess: 1
   postProcess:
     enableFog: 1
-    fogColor: {r: 1, g: 0.13, b: 0.015, a: 1}
+    fogColor: {r: 1, g: 0.39, b: 0.12, a: 1}
     fogDensity: 1.5
     depthDarkening: 0
     surfaceWindow: 0

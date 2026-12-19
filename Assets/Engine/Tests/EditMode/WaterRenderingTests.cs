@@ -117,12 +117,44 @@ namespace Engine.Tests.EditMode{
             float d = lava.postProcess.fogDensity;
             Assert.GreaterOrEqual(1f - Mathf.Exp(-4f * d * d), 0.999f, "solid fog two blocks away");
             Assert.GreaterOrEqual(1f - Mathf.Exp(-d * d), 0.85f, "nearly solid one block away");
-            // The fog pass takes the colour's numbers as linear (the review's S1, a follow-up for water), so the
-            // asset holds the red-orange as it is drawn: (1, 0.39, 0.12) read as a pale tan
+            // The asset holds the colour in sRGB; the fog pass draws it in linear light (DEC-884)
             Color c = lava.postProcess.fogColor;
-            Assert.Greater(c.r, c.g * 5f, "red-orange as drawn: red far above green");
-            Assert.Greater(c.g, c.b * 5f, "orange, not crimson");
+            Assert.AreEqual(new Color(1f, 0.39f, 0.12f, 1f), c, "the red-orange the owner picked");
+            Color drawn = c.linear;
+            Assert.Greater(drawn.r, drawn.g * 5f, "red-orange as drawn: red far above green");
+            Assert.Greater(drawn.g, drawn.b * 5f, "orange, not crimson");
             Assert.Greater(lava.lightEmission.x, 0, "lit by its own glow, so the fog stays hot in the dark");
+        }
+
+        /// <summary>
+        ///     The fog pass and the surface seen from inside (mirror, window glow) get the fog colour in the same linear
+        ///     numbers (DEC-884); the surface's alpha carries the liquid's own light.
+        /// </summary>
+        [Test]
+        public void FogPassAndSurface_GetTheSameLinearFogColour(){
+            Color savedColor = UnderwaterFogFeature.FogColor;
+            float savedGlow = UnderwaterFogFeature.SelfIllumination;
+            try{
+                UnderwaterFogFeature.FogColor = new Color(0.03f, 0.30f, 0.80f, 1f);
+                UnderwaterFogFeature.SelfIllumination = 0.25f;
+                Vector4 pass = UnderwaterFogFeature.FogColorLinear;
+                Color linear = UnderwaterFogFeature.FogColor.linear;
+                Assert.AreEqual(linear.r, pass.x, 1e-6f);
+                Assert.AreEqual(linear.g, pass.y, 1e-6f);
+                Assert.AreEqual(linear.b, pass.z, 1e-6f);
+                Assert.Less(pass.y, 0.30f * 0.5f, "linear light: a mid sRGB value comes out far lower");
+
+                VoxelPostProcessHandler.SetLiquidGlobals(5f);
+                Vector4 surface = Shader.GetGlobalVector("_VoxelLiquidFogColor");
+                Assert.AreEqual(pass.x, surface.x, 1e-6f);
+                Assert.AreEqual(pass.y, surface.y, 1e-6f);
+                Assert.AreEqual(pass.z, surface.z, 1e-6f);
+                Assert.AreEqual(0.25f, surface.w, 1e-6f, "the liquid's own light");
+            }
+            finally{
+                UnderwaterFogFeature.FogColor = savedColor;
+                UnderwaterFogFeature.SelfIllumination = savedGlow;
+            }
         }
 
         [Test]
