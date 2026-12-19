@@ -46,7 +46,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(shipped);
             _ids = new FixtureVoxelIds();
             foreach (uint seed in BiomeWorldReport.Seeds){
-                WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)seed, _ids.Id, Allocator.Persistent);
+                WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)seed, _ids.Id, Allocator.Persistent, _ids.VariantOf, _ids.InLiquidOf);
                 cfg.Seed = seed;
                 DensityFixture.UseShippedSurface(ref cfg, _graph);
                 _configs[seed] = cfg;
@@ -121,6 +121,32 @@ namespace Engine.Tests.EditMode{
             return picked;
         }
 
+        /// <summary>The dry half blocks (DEC-850, DEC-852): the lower slabs and every stair.</summary>
+        private static HashSet<ushort> DryHalves(in VolcanoBodyConfig b){
+            HashSet<ushort> ids = new(){
+                b.TravertineSlab, b.SinterSlab, b.MatOrangeSlab, b.TravertineStairsPosZ, b.TravertineStairsPosX, b.TravertineStairsNegZ, b.TravertineStairsNegX,
+                b.SinterStairsPosZ, b.SinterStairsPosX, b.SinterStairsNegZ, b.SinterStairsNegX
+            };
+            ids.Remove(0);
+            return ids;
+        }
+
+        /// <summary>The in-water slabs (DEC-851, DEC-853).</summary>
+        private static HashSet<ushort> WetSlabs(in VolcanoBodyConfig b){
+            HashSet<ushort> ids = new(){ b.MatYellowSlabWet, b.SpringFloorSlabWet, b.TravertineSlabWet };
+            ids.Remove(0);
+            return ids;
+        }
+
+        /// <summary>Every block of the springs: the whole ones, the halves and the in-water slabs.</summary>
+        private static HashSet<ushort> SpringBlocks(in VolcanoBodyConfig b){
+            HashSet<ushort> ids = new(){ b.Sinter, b.SpringFloor, b.MatYellow, b.MatOrange, b.Travertine };
+            ids.UnionWith(DryHalves(b));
+            ids.UnionWith(WetSlabs(b));
+            ids.Remove(0);
+            return ids;
+        }
+
         private static void Count(Dictionary<string, int> tally, string key){
             tally[key] = tally.TryGetValue(key, out int n) ? n + 1 : 1;
         }
@@ -159,7 +185,13 @@ namespace Engine.Tests.EditMode{
             (string name, ushort id)[] named ={
                 ("std:Sinter", blocks.Sinter), ("std:SpringFloor", blocks.SpringFloor), ("std:MatYellow", blocks.MatYellow), ("std:MatOrange", blocks.MatOrange),
                 ("std:Travertine", blocks.Travertine), ("std:DirtCoarse", blocks.DirtCoarse), ("std:GrassFDead", blocks.DeadGrass), ("std:DeadBush", blocks.DeadBush),
-                ("std:GrassFDry", blocks.DryGrass)
+                ("std:GrassFDry", blocks.DryGrass), ("std:TravertineSlab", blocks.TravertineSlab), ("std:SinterSlab", blocks.SinterSlab),
+                ("std:MatOrangeSlab", blocks.MatOrangeSlab), ("std:MatYellowSlab~Water", blocks.MatYellowSlabWet),
+                ("std:SpringFloorSlab~Water", blocks.SpringFloorSlabWet), ("std:TravertineSlab~Water", blocks.TravertineSlabWet),
+                ("std:TravertineStairs", blocks.TravertineStairsPosZ), ("std:TravertineStairs#+x", blocks.TravertineStairsPosX),
+                ("std:TravertineStairs#-z", blocks.TravertineStairsNegZ), ("std:TravertineStairs#-x", blocks.TravertineStairsNegX),
+                ("std:SinterStairs", blocks.SinterStairsPosZ), ("std:SinterStairs#+x", blocks.SinterStairsPosX),
+                ("std:SinterStairs#-z", blocks.SinterStairsNegZ), ("std:SinterStairs#-x", blocks.SinterStairsNegX)
             };
             foreach ((string name, ushort id) in named) Assert.AreEqual(name, _ids.Name(id));
             Assert.AreEqual(named.Length, named.Select(n => n.id).Distinct().Count(), "own blocks");
@@ -350,12 +382,13 @@ namespace Engine.Tests.EditMode{
             List<Field> fields = SomeFields();
             Assert.GreaterOrEqual(fields.Count, 2, "fields with a live spring on the five seeds");
             ColourSpringWorkCounters total = default;
-            Dictionary<string, int> kinds = new();
+            Dictionary<string, int> kinds = new(), halves = new();
             long water = 0, untouched = 0, fringe = 0;
             int buildUp = 0;
             foreach (Field field in fields){
                 WorldGenConfig cfg = _configs[field.Seed], off = cfg;
                 VolcanoBodyConfig blocks = cfg.VolcanoBody;
+                HashSet<ushort> dry = DryHalves(blocks), wetSlabs = WetSlabs(blocks);
                 off.VolcanoBody.Sinter = 0;
                 int sea = cfg.WaterLevel;
                 FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
@@ -409,7 +442,8 @@ namespace Engine.Tests.EditMode{
                                     Feature owner = springs.OrderBy(s => math.distance(s.Centre, column) / s.Crater).First();
                                     int depth = t.Water - t.Top;
                                     deepest[owner.Centre] = math.max(deepest.TryGetValue(owner.Centre, out int d) ? d : 0, depth);
-                                    if (depth == 1) Assert.AreEqual(blocks.SpringFloor, t.Block, cat);
+                                    if (depth == 1) Assert.IsTrue(t.Block == blocks.SpringFloor || t.Block == blocks.SpringFloorSlabWet, $"{cat}: the shallows over SpringFloor");
+                                    if (depth == 0) Assert.AreEqual(blocks.MatYellowSlabWet, t.Block, $"{cat}: the yellow mat's edge half under water");
                                     Assert.IsTrue(springs.Any(s => s.Foot == t.Water), $"{cat}: water at a spring's level");
                                 }
 
@@ -430,16 +464,22 @@ namespace Engine.Tests.EditMode{
                                 buildUp = math.max(buildUp, t.Top - ground);
                             }
                             else if (t.Recolour)
-                                Assert.AreEqual(_ids.Name(t.Block), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the top coloured at y {ground}");
+                                Assert.AreEqual(_ids.Name(t.Half ? t.Full : t.Block), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the top coloured at y {ground}");
                             else
                                 Assert.AreEqual(q.Voxels[c * H + ground], p.Voxels[c * H + ground], $"{cat}: the flank under the ground leaves it");
 
-                            if (t.Block == blocks.MatOrange) Assert.IsTrue(springs.Any(s => s.Foot + 1 == t.Top), $"{cat}: the orange mat one over a spring's level");
+                            if (t.Block == blocks.MatOrange || t.Block == blocks.MatOrangeSlab) Assert.IsTrue(springs.Any(s => s.Foot + 1 == t.Top), $"{cat}: the orange mat one over a spring's level");
                         }
 
                     for (int i = 0; i < N * N * H; i++){
-                        if (p.Voxels[i] == cfg.IceVoxel && q.Voxels[i] != cfg.IceVoxel) Assert.Fail($"{at}: ice from the pass in chunk {chunk.Key}");
-                        if (p.Voxels[i] != cfg.WaterVoxel || q.Voxels[i] == cfg.WaterVoxel) continue;
+                        ushort v = p.Voxels[i];
+                        if (v == cfg.IceVoxel && q.Voxels[i] != cfg.IceVoxel) Assert.Fail($"{at}: ice from the pass in chunk {chunk.Key}");
+                        if (v != q.Voxels[i]){
+                            if (dry.Contains(v)) Count(halves, _ids.Name(v).Contains("Stairs") ? "stairs" : "slab");
+                            if (wetSlabs.Contains(v)) Count(halves, "in-water slab");
+                        }
+
+                        if ((v != cfg.WaterVoxel && !wetSlabs.Contains(v)) || q.Voxels[i] == v) continue;
                         water++;
                         int c = i / H, y = i % H;
                         int3 w = new(chunk.Key.x + c / N, y, chunk.Key.y + c % N);
@@ -447,7 +487,10 @@ namespace Engine.Tests.EditMode{
                             int3 n = w + s;
                             DensityProbeResult np = on.At(n.xz, out int nc);
                             if (np == null) continue;
-                            if (np.Voxels[nc * H + n.y] == 0) Assert.Fail($"{at}: the spring water at {w} touches air at {n}");
+                            ushort beside = np.Voxels[nc * H + n.y];
+                            if (beside == 0) Assert.Fail($"{at}: the spring water at {w} touches air at {n}");
+                            // A half block holds no water at its own height (DEC-850).
+                            if (s.y == 0 && dry.Contains(beside)) Assert.Fail($"{at}: the spring water at {w} beside {_ids.Name(beside)} at {n}");
                         }
                     }
                 }
@@ -459,7 +502,8 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, highest build-up {buildUp}; " +
-                                  $"targets {Tally(kinds)}");
+                                  $"targets {Tally(kinds)}; halves {Tally(halves)}");
+            foreach (string half in new[]{ "slab", "stairs", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");
             Assert.Greater(water, 0, "the springs hold water");
             List<string> want = new(){ "water", "yellow", "build", "geyser" };
@@ -536,7 +580,7 @@ namespace Engine.Tests.EditMode{
             foreach (Field field in fields){
                 Feature f = field.F;
                 WorldGenConfig cfg = _configs[field.Seed];
-                VolcanoBodyConfig blocks = cfg.VolcanoBody;
+                HashSet<ushort> spring = SpringBlocks(cfg.VolcanoBody);
                 FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
                 float* ch = stackalloc float[GraphInputs.Count];
                 foreach (int2 origin in Around(f.Centre, f.ShapeRadius / 2)){
@@ -556,7 +600,7 @@ namespace Engine.Tests.EditMode{
                         ushort v = p.Voxels[c * H + top];
                         string name = _ids.Name(v);
                         Count(tops, name);
-                        if (v == blocks.Sinter || v == blocks.SpringFloor || v == blocks.MatYellow || v == blocks.MatOrange || v == blocks.Travertine || v == cfg.WaterVoxel) light++;
+                        if (spring.Contains(v) || v == cfg.WaterVoxel) light++;
                         if (name.Contains("Snow") || name.Contains("Ice"))
                             Assert.Fail($"seed {field.Seed} field at {f.Centre}: {name} on top at {column}, field share {ch[GraphInputs.Field]:0.00}");
                     }

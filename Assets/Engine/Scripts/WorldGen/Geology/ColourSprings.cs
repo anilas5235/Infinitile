@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -110,6 +111,15 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>A pool's floor by its distance to the nearest rim: yellow at the water under 1, turquoise 1 deep under 2.2, 2 deep under 3.5, else 3 deep.</summary>
         public const float PoolYellow = 1f, PoolShallow = 2.2f, PoolMiddle = 3.5f;
+
+        /// <summary>
+        ///     The half blocks (DEC-850): past each whole step of a pool's or the crater's floor a ring this wide of the
+        ///     step's block as an in-water slab (half a block deeper); the orange mat's inner edge this wide as a slab.
+        /// </summary>
+        public const float HalfRing = .7f;
+
+        /// <summary>The flank's half steps (DEC-850, DEC-852): of each block it falls, the middle third a stair facing down the flank, the last third a slab.</summary>
+        public const float FlankStair = 1f / 3f, FlankSlab = 2f / 3f;
 
         /// <summary>The geyser cones (DEC-842): 4…6 high, base radius <see cref="GeyserBaseShare" /> × the height, the vent 2 under the base level.</summary>
         public const int GeyserHeightMin = 4, GeyserHeightMax = 6, VentDepth = 2;
@@ -485,8 +495,17 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             public bool Vent;
 
-            /// <summary>A crater's mat or rim on ground over its top: the ground's top voxel takes the block.</summary>
+            /// <summary>A crater's mat or rim on ground over its top: the ground's top voxel takes the block (<see cref="Full" /> for a half).</summary>
             public bool Recolour;
+
+            /// <summary>The top block is a lower slab or a stair: the column holds water beside it only up to <see cref="Top" /> − 1.</summary>
+            public bool Half;
+
+            /// <summary>The top block is an in-water slab: the column holds water at <see cref="Top" />.</summary>
+            public bool Wet;
+
+            /// <summary>A half's whole block, for recolouring higher ground.</summary>
+            public ushort Full;
 
             public float Order;
         }
@@ -516,25 +535,55 @@ namespace Engine.Scripts.WorldGen.Geology{
             return math.max(t.Top, t.Water);
         }
 
+        /// <summary>The highest y at which the target holds water beside it: its surface, one less under a half top.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static int Holds(in Target t){
+            return math.max(t.Half ? t.Top - 1 : t.Top, t.Water);
+        }
+
+        /// <summary>True when the target's column holds water: over its top, or in its in-water slab.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool HasWater(in Target t){
+            return t.Water > t.Top || t.Wet;
+        }
+
         /// <summary>
         ///     The column target of world column (x, z) from the <paramref name="count" /> live parts in
         ///     <paramref name="parts" /> (every live part that reaches the column and its four neighbours), with the seal: a
-        ///     pool or notch whose water a neighbour's target would not hold turns a dam or lip. False when no part reaches it.
+        ///     pool or notch whose water a neighbour's target would not hold turns a dam or lip. A dam's top is a lower slab
+        ///     (DEC-850) unless a neighbour's water reaches it. False when no part reaches it.
         /// </summary>
         public static bool TargetOf(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, out Target t){
             if (!Resolve(parts, count, x, z, seed, sea, blocks, out t)) return false;
-            if ((t.Kind != KindPool && t.Kind != KindNotch) || t.Water <= t.Top) return true;
+            bool pool = (t.Kind == KindPool || t.Kind == KindNotch) && HasWater(t);
+            if (!pool && t.Kind != KindDam) return true;
+            int water = pool ? math.max(t.Water, t.Top) : 0, wet = int.MinValue;
+            bool seal = false;
             for (int k = 0; k < 4; k++){
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
-                int s = Resolve(parts, count, nx, nz, seed, sea, blocks, out Target n) ? Surface(n) : int.MinValue;
-                if (s >= t.Water) continue;
-                // The seal only raises a surface, so the neighbours' unsealed targets decide it exactly.
+                if (!Resolve(parts, count, nx, nz, seed, sea, blocks, out Target n)){
+                    seal |= pool;
+                    continue;
+                }
+
+                // The seal only raises a surface and a dam's slab only stands where no water reaches it, so the
+                // neighbours' unsealed targets decide both exactly.
+                seal |= pool && Holds(n) < water;
+                if (HasWater(n)) wet = math.max(wet, math.max(n.Water, n.Top));
+            }
+
+            if (seal){
                 t.Kind = t.Kind == KindPool ? KindDam : KindLip;
-                t.Top = t.Kind == KindDam ? t.Water + 1 : t.Water;
+                t.Top = t.Kind == KindDam ? water + 1 : water;
                 t.Water = 0;
+                t.Wet = false;
                 t.Block = t.Fill = blocks.Travertine;
                 t.ShellFrom = t.Top - Shell;
-                return true;
+            }
+
+            if (t.Kind == KindDam && blocks.TravertineSlab != 0 && wet < t.Top){
+                t.Block = blocks.TravertineSlab;
+                t.Half = true;
             }
 
             return true;
@@ -610,13 +659,30 @@ namespace Engine.Scripts.WorldGen.Geology{
             t.Order = d / CraterOuter(r);
             t.Fill = blocks.Sinter;
             if (d < edge){
-                float shallow = Shallow(r);
-                int depth = d >= edge - shallow ? 1 : math.min(depthMax, 2 + (int)math.floor(DepthSlope * (edge - shallow - d)));
+                // Half a block under the yellow mat's edge, then the turquoise shallows, half a block deeper, the bowl.
+                float shallow = Shallow(r), bowl = edge - shallow - (blocks.SpringFloorSlabWet != 0 ? HalfRing : 0f);
                 t.Kind = KindWater;
                 t.Water = level;
-                t.Top = level - depth;
-                t.Block = depth == 1 ? blocks.SpringFloor : blocks.Sinter;
                 t.ShellFrom = level - depthMax - Shell;
+                if (d >= edge - HalfRing && blocks.MatYellowSlabWet != 0){
+                    t.Top = level;
+                    t.Block = blocks.MatYellowSlabWet;
+                    t.Wet = true;
+                }
+                else if (d >= edge - shallow){
+                    t.Top = level - 1;
+                    t.Block = blocks.SpringFloor;
+                }
+                else if (d >= bowl){
+                    t.Top = level - 1;
+                    t.Block = blocks.SpringFloorSlabWet;
+                    t.Wet = true;
+                }
+                else{
+                    t.Top = level - math.min(depthMax, 2 + (int)math.floor(DepthSlope * (bowl - d)));
+                    t.Block = blocks.Sinter;
+                }
+
                 return true;
             }
 
@@ -651,30 +717,65 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return true;
             }
 
-            int rise = (int)math.floor(.5f + 2f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 4u) + .5f));
+            // The rim's height over the crown in half blocks, 0…4 (DEC-850: an odd count ends in a slab).
+            int halves = (int)math.floor(.5f + 4f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 4u) + .5f));
+            if (blocks.TravertineSlab == 0) halves &= ~1;
+            int rise = halves >> 1;
             t.Kind = KindBuild;
             t.Recolour = true;
             if (d < orange + Fray){
                 bool mat = d < orange - Fray || Value(x * .45f, z * .45f, ps, HashSalts.ColourSpring + 2u) > (d - (orange - Fray)) / (2f * Fray);
                 if (mat){
                     t.Top = crown;
-                    t.Block = blocks.MatOrange;
+                    t.Block = t.Full = blocks.MatOrange;
+                    if (d < yellow + HalfRing && blocks.MatOrangeSlab != 0){
+                        // Half a block up from the yellow mat.
+                        t.Block = blocks.MatOrangeSlab;
+                        t.Half = true;
+                    }
+
                     return true;
                 }
             }
 
             if (d < rim){
                 t.Top = crown + rise;
-                t.Block = t.Fill = blocks.Travertine;
+                t.Block = t.Fill = t.Full = blocks.Travertine;
+                if ((halves & 1) != 0){
+                    t.Top++;
+                    t.Block = blocks.TravertineSlab;
+                    t.Half = true;
+                }
+
                 return true;
             }
 
-            // The flank: one down a block from the rim's top (under the notch from the level), Travertine near the rim.
+            // The flank: one down a block from the rim's top (under the notch from the level), Travertine near the rim;
+            // of each block it falls the middle third a stair facing down the flank, the last third a slab.
             t.Recolour = false;
-            t.Top = (notch ? level - 1 : crown + rise - 1) - (int)math.floor(d - rim);
+            float fall = d - rim;
+            int steps = (int)math.floor(fall);
+            t.Top = (notch ? level - 1 : crown + rise - 1) - steps;
             float travertine = FlankTravertineMin + math.floor(3f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 5u) + .5f));
-            t.Block = t.Fill = d - rim < travertine ? blocks.Travertine : blocks.Sinter;
+            bool near = fall < travertine;
+            t.Block = t.Fill = near ? blocks.Travertine : blocks.Sinter;
+            float part = fall - steps;
+            if (part >= FlankStair){
+                ushort half = part < FlankSlab ? blocks.Stairs(near, Front(u)) : (ushort)0;
+                if (half == 0) half = near ? blocks.TravertineSlab : blocks.SinterSlab;
+                if (half != 0){
+                    t.Block = half;
+                    t.Half = true;
+                }
+            }
+
             return true;
+        }
+
+        /// <summary>The side a stair's low step faces for outward direction <paramref name="u" />: the nearer of ±x, ±z.</summary>
+        private static int Front(float2 u){
+            if (math.abs(u.x) >= math.abs(u.y)) return u.x >= 0f ? VoxelOrientation.FrontPosX : VoxelOrientation.FrontNegX;
+            return u.y >= 0f ? VoxelOrientation.FrontPosZ : VoxelOrientation.FrontNegZ;
         }
 
         /// <summary>
@@ -714,16 +815,36 @@ namespace Engine.Scripts.WorldGen.Geology{
             float dr = math.min(math.min(band, DamFrom - band), math.min(half - SideRim - a, math.min(rib - RibWidth, RibSpacing - rib)));
             t.Kind = KindPool;
             t.Water = water;
+            // Each whole step of the floor, then a ring of its block as an in-water slab half a block deeper (DEC-850).
             if (dr < PoolYellow){
                 t.Top = water;
                 t.Block = blocks.MatYellow;
+            }
+            else if (dr < PoolYellow + HalfRing && blocks.MatYellowSlabWet != 0){
+                t.Top = water;
+                t.Block = blocks.MatYellowSlabWet;
+                t.Wet = true;
             }
             else if (dr < PoolShallow){
                 t.Top = water - 1;
                 t.Block = blocks.SpringFloor;
             }
+            else if (dr < PoolShallow + HalfRing && blocks.SpringFloorSlabWet != 0){
+                t.Top = water - 1;
+                t.Block = blocks.SpringFloorSlabWet;
+                t.Wet = true;
+            }
+            else if (dr < PoolMiddle){
+                t.Top = water - 2;
+                t.Block = blocks.Travertine;
+            }
+            else if (dr < PoolMiddle + HalfRing && blocks.TravertineSlabWet != 0){
+                t.Top = water - 2;
+                t.Block = blocks.TravertineSlabWet;
+                t.Wet = true;
+            }
             else{
-                t.Top = water - (dr < PoolMiddle ? 2 : 3);
+                t.Top = water - 3;
                 t.Block = blocks.Travertine;
             }
 
@@ -915,7 +1036,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (!Cuts(t.Kind)){
                 // Built up from the ground, never cut: a target under the ground only colours a mat's or rim's top.
                 if (t.Top <= ground){
-                    if (t.Recolour) Set(ref x, column, ground, t.Block, 1);
+                    if (t.Recolour) Set(ref x, column, ground, t.Half ? t.Full : t.Block, 1);
                 }
                 else{
                     for (int y = ground + 1; y < t.Top; y++) Set(ref x, column, y, t.Fill, 1);

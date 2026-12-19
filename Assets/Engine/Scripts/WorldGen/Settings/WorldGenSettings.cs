@@ -448,6 +448,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         public WorldGenConfig ToConfig(int seed, VoxelRegistry registry = null, Allocator allocator = Allocator.Persistent){
             Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId = null;
             Func<ushort, byte, ushort> variantOf = null;
+            Func<ushort, ushort> inLiquidOf = null;
             if (registry != null){
                 voxelId = v => registry.PlacedForm(registry.GetIdOrThrow(v.GetFullName()));
                 // A turned in-liquid voxel (a wall fan under water) is the in-liquid form of the turned dry voxel.
@@ -458,19 +459,22 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ushort wet = registry.InLiquidOf(turned);
                     return wet != 0 ? wet : turned;
                 };
+                inLiquidOf = registry.InLiquidOf;
             }
 
-            return ToConfigWithVoxelIds(seed, voxelId, allocator, variantOf);
+            return ToConfigWithVoxelIds(seed, voxelId, allocator, variantOf, inLiquidOf);
         }
 
         /// <summary>
         ///     <see cref="ToConfig(int,VoxelRegistry,Allocator)" /> with block ids from <paramref name="voxelId" />
         ///     (the registry, or a test's own id table); null leaves every block and flora voxel id at 0. Lying logs
         ///     come from <paramref name="variantOf" /> (base id, orientation → variant id); null keeps them upright.
+        ///     In-liquid forms (a slab in a spring's pool) come from <paramref name="inLiquidOf" /> (dry id → its
+        ///     in-liquid variant, 0: none); null leaves them out.
         /// </summary>
         internal WorldGenConfig ToConfigWithVoxelIds(int seed, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId,
-            Allocator allocator = Allocator.Persistent, Func<ushort, byte, ushort> variantOf = null){
-            return WorldGenConfigBuilder.Build(this, seed, voxelId, variantOf, allocator);
+            Allocator allocator = Allocator.Persistent, Func<ushort, byte, ushort> variantOf = null, Func<ushort, ushort> inLiquidOf = null){
+            return WorldGenConfigBuilder.Build(this, seed, voxelId, variantOf, allocator, inLiquidOf);
         }
 
         /// <summary>

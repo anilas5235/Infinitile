@@ -301,7 +301,43 @@ namespace Engine.Editor.WorldGen{
             }
         }
 
+        // Turned and in-liquid variants, made on first ask after every other id, named as the registry names them
+        private readonly Dictionary<(ushort, byte), ushort> _turned = new();
+        private readonly Dictionary<ushort, ushort> _wet = new();
+        private readonly Dictionary<int, string> _variantNames = new();
+
         public int Count => _voxels.Count;
+
+        /// <summary>
+        ///     The id of <paramref name="id" />'s voxel turned to <paramref name="orientation" /> (see
+        ///     <see cref="VoxelOrientation" />): the id itself for the base orientation or a voxel that does not turn.
+        /// </summary>
+        public ushort VariantOf(ushort id, byte orientation){
+            Voxel v = VoxelOf(id);
+            if (orientation == 0 || !v || VoxelOrientation.Count(v.facing, v.topBottom) < 2 || _variantNames.ContainsKey(id) || _layerNames.ContainsKey(id)) return id;
+            if (_turned.TryGetValue((id, orientation), out ushort turned)) return turned;
+            turned = Append(v, FullName(v) + VoxelOrientation.Suffix(v.facing, orientation));
+            _turned.Add((id, orientation), turned);
+            return turned;
+        }
+
+        /// <summary>The id of <paramref name="id" />'s voxel standing in its liquid (<see cref="Voxel.inLiquid" />), 0 when it has none.</summary>
+        public ushort InLiquidOf(ushort id){
+            Voxel v = VoxelOf(id);
+            if (!v || !v.inLiquid || _layerNames.ContainsKey(id)) return 0;
+            if (_wet.TryGetValue(id, out ushort wet)) return wet;
+            wet = Append(v, Name(id) + "~" + v.inLiquid.name);
+            _wet.Add(id, wet);
+            return wet;
+        }
+
+        private ushort Append(Voxel v, string name){
+            ushort id = (ushort)_voxels.Count;
+            _voxels.Add(v);
+            _variantNames.Add(id, name);
+            _byName.TryAdd(name, id);
+            return id;
+        }
 
         public ushort Id(Voxel v){
             return v && _ids.TryGetValue(v, out ushort id) ? id : (ushort)0;
@@ -320,6 +356,7 @@ namespace Engine.Editor.WorldGen{
         /// <summary>The full name of an id ("air" for 0).</summary>
         public string Name(int id){
             if (id <= 0 || id >= _voxels.Count) return "air";
+            if (_variantNames.TryGetValue(id, out string variant)) return variant;
             return _layerNames.TryGetValue(id, out string layer) ? layer : FullName(_voxels[id]);
         }
 
