@@ -135,7 +135,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(Tall, hit.Id);
             Assert.AreEqual(2.5f, hit.Distance, 1e-5f);
             Assert.AreEqual(new int3(-1, 0, 0), hit.Normal);
-            Assert.AreEqual(new float3(3f, 2f, 1f), hit.BoxMax);
+            Assert.AreEqual(new float3(4f, 2f, 1f), hit.BoxMax);
             // From above it is hit at its top, two blocks up
             Assert.IsTrue(Cast(new float3(3.5f, 4f, 0.5f), new float3(0, -1, 0), out VoxelHit top));
             Assert.AreEqual(new int3(3, 0, 0), top.Cell);
