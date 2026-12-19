@@ -359,8 +359,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             // P6v (§10.18): the volcanoes' cone rock over the foreign rock the passes above left in the cone, and its nests.
             if (layout) VolcanoBody.Run(voxels, worldGen, origin, ref b, airFrom - 1);
 
-            // P6e (§10.18, AD-239): the geothermal fields' colour springs, geysers and pools, each column from the part records alone.
-            if (layout) airFrom = ColourSprings.Run(voxels, worldGen, origin, ref b, ref counters.Springs, airFrom);
+            // P6e (§10.18, AD-239): the geothermal fields' colour springs, geysers and pools, each column from the part records alone, and the
+            // volcano fields' terraces from the uncut ground too (DEC-865).
+            if (layout) airFrom = ColourSprings.Run(programs, terrain, code, voxels, worldGen, origin, ref b, ref counters, airFrom);
 
             // P6c (§10.10): the ponds and salt pans, cut last so no later pass fills or covers them.
             if (layout) Ponds.Run(voxels, worldGen, origin, ref b);

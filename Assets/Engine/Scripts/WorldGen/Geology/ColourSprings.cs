@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -37,7 +38,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     no outlet (DEC-856, DEC-863). A pool is a sunken pond with a yellow rim, or a dried one (DEC-859). P6e
     ///     (<see cref="Run" />) writes them: every column's target is a pure function of the part records and the column
     ///     (<see cref="Target" />), so a spring crosses chunk borders and every chunk writes the same voxels; the only
-    ///     voxels a column reads are its own. Arithmetic, square roots, divisions and floors only: the same bits on every machine.
+    ///     voxels a column reads are its own. A terrace sheet (DEC-865) also reads the uncut terrain's top of its columns and
+    ///     one past them, the same in every chunk (<see cref="SheetGround" />). Arithmetic, square roots, divisions and floors only: the same bits on every machine.
     /// </summary>
     public static unsafe class ColourSprings{
         private const int N = DensityLayout.ChunkSize, H = ChunkHeight;
@@ -151,41 +153,27 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The terrace sheet on a dormant volcano's cone (DEC-865, amends DEC-856 for the volcano fields; owner looks 1…3):
-        ///     where a volcano field's parts meet the cone (<see cref="OffCone" />), one freed slot takes a sheet of terraces whose
-        ///     rims follow the cone's contours (arcs round the volcano's centre), filling the field's plain from up the slope
-        ///     down as far as the slope carries it, around the field's other parts, wide from its top: no source, no fixed
-        ///     size. Its steps are <see cref="SheetStep" /> or more long (at most <see cref="SheetBands" /> over the plain,
-        ///     ± <see cref="BandWobble" />), each falling 1…<see cref="FallMax" /> as the slope does, at least
-        ///     <see cref="SheetBandsMin" />; its top arc tried at <see cref="SheetStarts" /> shares of R up the slope.
-        /// </summary>
-        public const int SheetBandsMin = 3, SheetBands = 12, FallMax = 4, SheetSamples = 5, SheetTries = 3;
-
-        public const float SheetStep = 5.5f, BandWobble = 1.2f;
-
-        /// <summary>The sheet's top arcs, as shares of the field's R up the slope from its centre, tried in order.</summary>
-        public static float SheetStarts(int i){
-            return i == 0 ? .6f : i == 1 ? .45f : .3f;
-        }
-
-        /// <summary>
-        ///     The sheet's extent: inside <see cref="SheetPlain" /> of the field's R (± <see cref="SheetEdgeWobble" />), on the
-        ///     plain where no tree stands; <see cref="SheetClear" /> clear of the field's other parts' reach.
+        ///     where a volcano field's parts meet the cone (<see cref="OffCone" />), one freed slot takes a sheet of terraces
+        ///     over the field's plain, around its other parts, where the slope is steep enough. Each column's level comes from
+        ///     its own ground (look 4: "it does not need to go down at a constant rate"): the water on the uncut terrain's top,
+        ///     rounded down to the sheet's step height, so the rims follow the real contours, the steps fall where the ground
+        ///     falls and widen where it flattens, and no column is cut more than a step height less one.
         /// </summary>
         public const float SheetPlain = .8f, SheetEdgeWobble = .05f, SheetClear = 2f;
 
         /// <summary>
-        ///     The terrace rims, Travertine half a block over their pools: a dam <see cref="DamWidth" /> wide at a step's lower
-        ///     end (along the contour), one at the sheet's edge, ribs every <see cref="RibSpacing" /> along the arcs,
-        ///     <see cref="RibWidth" /> wide and wobbling by ± <see cref="RibWobble" />.
+        ///     Only where the slope is steep enough (DEC-865 look 1): the preliminary surface falls at least
+        ///     <see cref="SlopeMin" /> a block over ± <see cref="SlopeSpan" /> columns along x or z.
         /// </summary>
-        public const float DamWidth = 1.2f, RibSpacing = 8f, RibWidth = 1f, RibWobble = 1.5f;
+        public const float SlopeMin = .2f;
 
-        /// <summary>
-        ///     Only on slopes steep enough (DEC-865 look 1): the kept steps' mean ground falls at least <see cref="SlopeMin" />
-        ///     a block; a step's water lies at its samples' mean ground (look 2), cutting at most <see cref="CutMax" /> into its
-        ///     highest sample and standing at most <see cref="LiftMax" /> over its lowest, else the sheet ends there.
-        /// </summary>
-        public const float SlopeMin = .22f, CutMax = 3f, LiftMax = 4f;
+        public const int SlopeSpan = 4;
+
+        /// <summary>The step heights the look round compares (<see cref="Feature.Activity" />: 1 + the field's roll over them).</summary>
+        public const int StepVariants = 3;
+
+        /// <summary>Patches of shallows: a wet slab at the water where the patch noise is under this.</summary>
+        public const float SheetShallows = .2f;
 
         /// <summary>The <see cref="Feature.Level" /> a part dropped by the cone (<see cref="OffCone" />) leaves in its slot: free for a terrace.</summary>
         public const short ConeSlot = -2;
@@ -529,11 +517,11 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Whether the pass writes part <paramref name="p" />: listed, with a level, and that level <see cref="SeaMargin" /> over
-        ///     the sea; a cascade's last step too.
+        ///     the sea (a terrace sheet checks each column's water, <see cref="Terrace" />).
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool Live(in Feature p, int sea){
-            return p.ShapeRadius > 0 && p.Foot >= sea + SeaMargin && (p.Variant != PartTerrace || BandWater(p, p.Activity - 1) >= sea + SeaMargin);
+            return p.ShapeRadius > 0 && (p.Variant == PartTerrace || p.Foot >= sea + SeaMargin);
         }
 
         // ------------------------------------------------------------------ terraces (DEC-865)
@@ -545,100 +533,69 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     Try <paramref name="i" /> (0 … <see cref="SheetTries" /> − 1) of field <paramref name="field" />'s sheet on
-        ///     <paramref name="volcano" />'s cone: its top arc <see cref="SheetStarts" /> R up the slope from the field's
-        ///     centre (<see cref="Feature.Crater" />, the arc's distance from the volcano's centre), its steps as long as the
-        ///     plain below it over <see cref="SheetBands" />, at least <see cref="SheetStep" /> (<see cref="Feature.Notch" />,
-        ///     <see cref="Feature.Activity" /> the most steps); <see cref="Feature.Depth" /> the field's R. No levels yet
-        ///     (<see cref="FinishSheet" />).
+        ///     Field <paramref name="field" />'s terrace sheet on <paramref name="volcano" />'s cone: centred on the field,
+        ///     <see cref="Feature.Depth" /> its R, <see cref="Feature.Dir" /> and <see cref="Feature.BaseY" /> the way and the
+        ///     distance from the volcano's centre, <see cref="Feature.Activity" /> its step height (1 … <see cref="StepVariants" />).
         /// </summary>
-        public static Feature SheetStart(in Feature field, in Feature volcano, int i){
+        public static Feature Sheet(in Feature field, in Feature volcano){
             float2 fc = field.Centre, vc = volcano.Centre;
-            float distance = math.distance(fc, vc), plain = SheetPlain * field.ShapeRadius;
+            float distance = math.distance(fc, vc);
             float2 dir = distance > 0f ? (fc - vc) / distance : new float2(0f, 1f);
-            float start = distance - SheetStarts(i) * field.ShapeRadius, span = distance + plain - start;
-            float step = math.max(SheetStep, span / SheetBands);
+            uint hash = FeatureList.Roll(field.Hash, RollTerrace);
             return new Feature{
-                Type = field.Type, Centre = field.Centre, Hash = FeatureList.Roll(field.Hash, RollTerrace + i), Variant = PartTerrace, Dir = dir, BaseY = distance,
-                Crater = start, Notch = step, Activity = (byte)math.min(SheetBands, (int)math.floor(span / step)), Depth = field.ShapeRadius, Level = -1,
+                Type = field.Type, Centre = field.Centre, Hash = hash, Variant = PartTerrace, Dir = dir, BaseY = distance,
+                Activity = (byte)(1 + (hash >> 4) % StepVariants), Depth = field.ShapeRadius, Level = -1,
                 ShapeRadius = (int)math.ceil((SheetPlain + SheetEdgeWobble) * field.ShapeRadius) + 1
             };
         }
 
-        /// <summary>The half angle of the arc at distance <paramref name="rho" /> from the volcano's centre that lies on sheet <paramref name="t" />'s plain (0: none, π: all round).</summary>
-        public static float ArcHalf(in Feature t, float rho){
-            float distance = t.BaseY, plain = SheetPlain * t.Depth;
-            if (rho <= 0f || distance <= 0f) return 0f;
-            float c = (rho * rho + distance * distance - plain * plain) / (2f * rho * distance);
-            return c >= 1f ? 0f : c <= -1f ? math.PI : math.acos(c);
-        }
-
-        /// <summary>Ground sample <paramref name="j" /> (0 … <see cref="SheetSamples" /> − 1: the middle, then 0.45 and 0.85 of the arc out to each side) of step <paramref name="k" />'s middle arc.</summary>
-        public static int2 SheetPoint(in Feature t, int k, int j){
-            float rho = t.Crater + (k + .5f) * t.Notch;
-            float share = j == 0 ? 0f : ((j & 1) == 1 ? 1f : -1f) * (j <= 2 ? .45f : .85f);
-            float a = share * ArcHalf(t, rho), cs = math.cos(a), sn = math.sin(a);
-            float2 u = new(t.Dir.x * cs - t.Dir.y * sn, t.Dir.x * sn + t.Dir.y * cs);
-            return (int2)math.round(VolcanoCentre(t) + u * rho);
+        /// <summary>
+        ///     The water of sheet <paramref name="p" />'s step over a column whose uncut terrain's top is
+        ///     <paramref name="ground" />: one over it, rounded down to the step height (offset by the sheet's roll).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static int StepWater(in Feature p, int ground){
+            int h = math.max(1, (int)p.Activity), off = (int)((p.Hash >> 12) % (uint)h);
+            return h * DensityPasses.FloorDiv(ground + 1 - off, h) + off;
         }
 
         /// <summary>
-        ///     Sheet <paramref name="t" />'s levels from its steps' ground <paramref name="samples" /> (<see cref="SheetSamples" />
-        ///     a step, its <see cref="Feature.Activity" /> steps): the first step's water at its mean ground
-        ///     (<see cref="Feature.Foot" /> one over it), each next one 1…<see cref="FallMax" /> lower, down to its mean ground,
-        ///     <see cref="Feature.Top" /> two bits a step (its fall − 1). The sheet ends before a step off the plain, one that
-        ///     would cut more than <see cref="CutMax" /> or stand more than <see cref="LiftMax" /> over its ground; false (no
-        ///     sheet) under <see cref="SheetBandsMin" /> steps or on a slope under <see cref="SlopeMin" />.
+        ///     The ground a terrace sheet reads (DEC-865 look 4): the top voxel of the uncut terrain of every column it may ask
+        ///     for (<see cref="FloraRing" />: in the chunk the terrain pass's, outside it the owning chunk's, bit for bit), and
+        ///     the padded lattice's preliminary surface for the slope, so a column's target is the same in every chunk.
         /// </summary>
-        public static bool FinishSheet(ref Feature t, float* samples){
-            int bands = t.Activity, water = 0, foot = 0, kept = 0;
-            uint mask = 0;
-            float first = 0f, last = 0f;
-            for (int k = 0; k < bands; k++){
-                if (ArcHalf(t, t.Crater + (k + .5f) * t.Notch) <= 0f) break;
-                float lo = float.MaxValue, hi = float.MinValue, sum = 0f;
-                bool known = true;
-                for (int j = 0; j < SheetSamples; j++){
-                    float v = samples[k * SheetSamples + j];
-                    known &= !math.isnan(v);
-                    lo = math.min(lo, v);
-                    hi = math.max(hi, v);
-                    sum += v;
-                }
+        public struct SheetGround{
+            /// <summary>[(x − HeightsOrigin.x) · Stride + z − HeightsOrigin.y] for world column (x, z); null: no sheet reads ground.</summary>
+            public short* Heights;
 
-                if (!known) break;
-                float mean = sum / SheetSamples;
-                int w = (int)math.floor(mean), fall = 1;
-                if (k > 0){
-                    fall = math.clamp(water - w, 1, FallMax);
-                    w = water - fall;
-                }
+            public int Stride;
+            public int2 HeightsOrigin;
 
-                if (hi - w > CutMax || w - lo > LiftMax) break;
-                if (k == 0){
-                    foot = w + 1;
-                    first = mean;
-                }
+            /// <summary>[lz · <see cref="DensityLayout.LatticeSize" /> + lx]: the preliminary surface, lattice point 0 at world <see cref="LatticeOrigin" />.</summary>
+            public float* Surface;
 
-                mask |= (uint)(fall - 1) << (2 * k);
-                water = w;
-                last = mean;
-                kept = k + 1;
+            public int2 LatticeOrigin;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly int At(int x, int z){
+                return Heights[(x - HeightsOrigin.x) * Stride + z - HeightsOrigin.y];
             }
 
-            if (kept < SheetBandsMin || first - last < SlopeMin * (kept - 1) * t.Notch) return false;
-            t.Foot = foot;
-            t.Top = mask;
-            t.Activity = (byte)kept;
-            return true;
-        }
+            /// <summary>The preliminary surface at world column (x, z), bilinear between its lattice points.</summary>
+            public readonly float Preliminary(int x, int z){
+                const int size = DensityLayout.LatticeSize;
+                int rx = x - LatticeOrigin.x, rz = z - LatticeOrigin.y;
+                int i = (rz >> 2) * size + (rx >> 2);
+                float tx = (rx & 3) * .25f, tz = (rz & 3) * .25f;
+                return math.lerp(math.lerp(Surface[i], Surface[i + 1], tx), math.lerp(Surface[i + size], Surface[i + size + 1], tx), tz);
+            }
 
-        /// <summary>Step <paramref name="k" />'s water level (−1: one over the first): each step 1 + its two bits in <see cref="Feature.Top" /> under the last.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static int BandWater(in Feature p, int k){
-            if (k < 0) return (int)p.Foot;
-            uint bits = (uint)p.Top & ((4u << (2 * k)) - 1u);
-            return (int)p.Foot - (k + 1) - math.countbits(bits & 0x555555u) - 2 * math.countbits(bits & 0xAAAAAAu);
+            /// <summary>The steeper of the preliminary surface's falls along x and z over ± <see cref="SlopeSpan" />, per block.</summary>
+            public readonly float Slope(int x, int z){
+                float sx = math.abs(Preliminary(x + SlopeSpan, z) - Preliminary(x - SlopeSpan, z));
+                float sz = math.abs(Preliminary(x, z + SlopeSpan) - Preliminary(x, z - SlopeSpan));
+                return math.max(sx, sz) / (2f * SlopeSpan);
+            }
         }
 
         // ------------------------------------------------------------------ noise
@@ -743,15 +700,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     (DEC-865): a cascade's step pool whose water a neighbour's target would not hold turns a rim one over it. A
         ///     rim's top is a lower slab (DEC-850) unless a neighbour's water reaches it. False when no part reaches it.
         /// </summary>
-        public static bool TargetOf(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, out Target t){
-            if (!Resolve(parts, count, x, z, seed, sea, blocks, out t)) return false;
+        public static bool TargetOf(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground, out Target t){
+            if (!Resolve(parts, count, x, z, seed, sea, blocks, ground, out t)) return false;
             bool pool = t.Kind == KindPool && HasWater(t);
             if (!pool && t.Kind != KindDam) return true;
             int water = pool ? t.Water : 0, wet = int.MinValue;
             bool seal = false;
             for (int k = 0; k < 4; k++){
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
-                if (!Resolve(parts, count, nx, nz, seed, sea, blocks, out Target n)){
+                if (!Resolve(parts, count, nx, nz, seed, sea, blocks, ground, out Target n)){
                     seal |= pool;
                     continue;
                 }
@@ -780,7 +737,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>The column target before the seal: every part's own targets, the held ones first, then the highest.</summary>
-        private static bool Resolve(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, out Target best){
+        private static bool Resolve(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground, out Target best){
             best = default;
             bool any = false, clear = true;
             // A terrace sheet keeps clear of its field's other parts (DEC-865).
@@ -801,7 +758,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 bool hit = p.Variant switch{
                     PartGeyser => Geyser(p, d, blocks, ref t),
                     PartPool => Pool(p, x, z, o, d, seed, blocks, ref t),
-                    PartTerrace => Terrace(p, x, z, d, seed, blocks, clear, ref t),
+                    PartTerrace => Terrace(p, x, z, d, seed, sea, blocks, clear, ground, ref t),
                     _ => Spring(p, x, z, o, d, seed, blocks, ref t)
                 };
                 if (hit) Consider(ref best, ref any, t);
@@ -989,56 +946,41 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A terrace sheet's target at world column (x, z), <paramref name="d" /> from its field's centre (DEC-865): on the
-        ///     field's plain and <paramref name="clear" /> of its other parts, the step whose contour band (the distance from
-        ///     the volcano's centre, ± <see cref="BandWobble" />) holds the column; Travertine dams at a step's lower end, at
-        ///     the sheet's edge and on the ribs along the arcs; else the step's pool at its water, its colour mixed in patches
-        ///     (DEC-865 look 3): yellow, orange and white Travertine, more yellow up the sheet and more white down it; by the
-        ///     rims a whole block flush at the water, then its in-water slab, then one deep.
+        ///     A terrace sheet's target (DEC-865 look 4): on the field's plain (<see cref="SheetPlain" /> of its R, ±
+        ///     <see cref="SheetEdgeWobble" />), clear of its other parts, where the slope is steep enough
+        ///     (<see cref="SlopeMin" />), a step pool at the column's own step water (<see cref="StepWater" />) one deep, its
+        ///     floor mixed in patches (look 3): yellow, orange and white Travertine, more yellow up the cone and more white
+        ///     down it, with patches of shallows. The rims come from the seal (<see cref="TargetOf" />): a pool next to a lower
+        ///     step or the sheet's edge turns a rim one over its water.
         /// </summary>
-        private static bool Terrace(in Feature p, int x, int z, float d, uint seed, in VolcanoBodyConfig blocks, bool clear, ref Target t){
-            if (!clear) return false;
+        private static bool Terrace(in Feature p, int x, int z, float d, uint seed, int sea, in VolcanoBodyConfig blocks, bool clear, in SheetGround ground,
+            ref Target t){
+            if (!clear || ground.Heights == null) return false;
             uint ps = seed ^ p.Hash;
             float edge = (SheetPlain + SheetEdgeWobble * (2f * Value(x / 8f, z / 8f, ps, HashSalts.ColourSpring + 6u) - 1f)) * p.Depth;
             if (d > edge) return false;
-            float2 v = new float2(x, z) - VolcanoCentre(p);
-            float rho = math.length(v), step = p.Notch;
-            int bands = p.Activity;
-            float rel = rho - p.Crater + BandWobble * (2f * Value(x / 5f, z / 5f, ps, HashSalts.ColourSpring + 7u) - 1f);
-            if (rel < 0f) return false;
-            int k = (int)math.floor(rel / step);
-            if (k >= bands) return false;
-            float band = rel - k * step;
-            int water = BandWater(p, k);
-            float along = rho * math.atan2(p.Dir.x * v.y - p.Dir.y * v.x, math.dot(p.Dir, v));
-            float c = (along + RibWobble * (2f * Value(x / 3f, z / 3f, ps, HashSalts.ColourSpring + 8u) - 1f)) / RibSpacing + .5f * k;
-            float rib = (c - math.floor(c)) * RibSpacing, damFrom = step - DamWidth;
-            t.Fill = blocks.Travertine;
-            t.Order = 1f + rel / (bands * step);
-            if (band >= damFrom || rib < RibWidth || d > edge - 1f){
-                t.Kind = KindDam;
-                t.Top = water + 1;
-                t.Block = blocks.Travertine;
-                t.ShellFrom = t.Top - Shell;
-                return true;
-            }
-
-            float f = bands > 1 ? k / (bands - 1f) : 0f, n = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 14u);
+            int g = ground.At(x, z);
+            if (g < 1 || ground.Slope(x, z) < SlopeMin) return false;
+            int water = StepWater(p, g);
+            if (water < sea + SeaMargin) return false;
+            float plain = SheetPlain * p.Depth, rho = math.distance(new float2(x, z), VolcanoCentre(p));
+            float f = math.saturate((rho - (p.BaseY - plain)) / (2f * plain)), n = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 14u);
             int zone = n < .45f * (1f - f) ? 0 : n > .85f - .6f * f ? 2 : 1;
             ushort block = zone == 0 ? blocks.MatYellow : zone == 1 ? blocks.MatOrange : blocks.Travertine;
             ushort slab = zone == 0 ? blocks.MatYellowSlabWet : zone == 1 ? blocks.MatOrangeSlabWet : blocks.TravertineSlabWet;
-            float dr = math.min(math.min(band, damFrom - band), math.min(edge - 1f - d, math.min(rib - RibWidth, RibSpacing - rib)));
             t.Kind = KindPool;
             t.Water = water;
-            t.Block = block;
-            if (dr < 1f) t.Top = water;
-            else if (dr < 1f + HalfRing && slab != 0){
+            t.Fill = blocks.Travertine;
+            t.Order = 1f;
+            if (slab != 0 && Value(x / 2.5f, z / 2.5f, ps, HashSalts.ColourSpring + 15u) < SheetShallows){
                 t.Top = water;
                 t.Block = slab;
                 t.Wet = true;
             }
-            else
+            else{
                 t.Top = water - 1;
+                t.Block = block;
+            }
 
             t.ShellFrom = t.Top - Shell;
             return true;
@@ -1147,14 +1089,17 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     P6e: writes the parts of the chunk's listed fields and their fringe's ground; returns the highest y it wrote a
         ///     voxel at + 1, or <paramref name="airFrom" /> when higher.
         /// </summary>
-        public static int Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b, ref ColourSpringWorkCounters counters,
-            int airFrom){
+        internal static int Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, NativeArray<ushort> voxels, in WorldGenConfig cfg,
+            int2 origin, ref DensityChunkBuffers b, ref DensityWorkCounters work, int airFrom) where TPrograms : struct, IGraphPrograms{
+            ref ColourSpringWorkCounters counters = ref work.Springs;
             VolcanoBodyConfig blocks = cfg.VolcanoBody;
             if (b.FeatureNodes == 0 || blocks.Sinter == 0 || cfg.WaterVoxel == 0) return airFrom;
             int sea = cfg.WaterLevel;
             Feature* parts = stackalloc Feature[NearMax];
             int count = 0, fields = 0;
             bool fringe = false;
+            // The columns a terrace sheet reads its ground at: the chunk's and one past it, for the seal.
+            int2 sheetLo = new(int.MaxValue), sheetHi = new(int.MinValue);
             for (int i = 0; i < b.FeatureCount && count < NearMax; i++){
                 Feature f = b.Features[i];
                 if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Geothermal || f.ShapeRadius <= 0) continue;
@@ -1168,10 +1113,27 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 // A cascade's seal reads the targets one column past the chunk too.
-                if (Live(f, sea) && Reaches(f.Centre, f.ShapeRadius + (f.Variant == PartTerrace ? 1 : 0), origin)) parts[count++] = f;
+                if (!Live(f, sea) || !Reaches(f.Centre, f.ShapeRadius + (f.Variant == PartTerrace ? 1 : 0), origin)) continue;
+                parts[count++] = f;
+                if (f.Variant != PartTerrace) continue;
+                sheetLo = math.min(sheetLo, math.max(f.Centre - origin - f.ShapeRadius, -1));
+                sheetHi = math.max(sheetHi, math.min(f.Centre - origin + f.ShapeRadius, N));
             }
 
             if (count == 0 && !fringe) return airFrom;
+            SheetGround ground = default;
+            FloraRing ring = default;
+            if (sheetLo.x <= sheetHi.x){
+                const int size = DensityLayout.LatticeSize;
+                ring = FloraRing.Allocate(Allocator.Persistent);
+                ring.Reset(terrain, code, ref b);
+                ring.Ensure(programs, terrain, code, cfg.Seed, origin, sheetLo.x, sheetLo.y, sheetHi.x, sheetHi.y, ref b, ref work);
+                ground = new SheetGround{
+                    Heights = ring.Heights, Stride = FloraRing.Side, HeightsOrigin = origin - FloraRing.Reach,
+                    Surface = b.Lattice + terrain.PreliminarySurface * size * size, LatticeOrigin = origin - DensityLayout.Padding
+                };
+            }
+
             counters.Fields += fields;
             counters.Parts += count;
             Context x = new(){ Voxels = (ushort*)voxels.GetUnsafePtr(), Solid = b.Solid, Water = cfg.WaterVoxel, High = math.max(airFrom, 1) };
@@ -1179,7 +1141,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int cx = 0; cx < N; cx++)
             for (int cz = 0; cz < N; cz++){
                 int wx = origin.x + cx, wz = origin.y + cz;
-                if (count > 0 && TargetOf(parts, count, wx, wz, cfg.Seed, sea, blocks, out Target t)){
+                if (count > 0 && TargetOf(parts, count, wx, wz, cfg.Seed, sea, blocks, ground, out Target t)){
                     counters.Columns++;
                     Apply(ref x, cx, cz, t, scanFrom);
                     continue;
@@ -1191,6 +1153,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (Ground(ref x, cx, cz, wx, wz, o, cfg, blocks, scanFrom)) counters.Columns++;
             }
 
+            if (ground.Heights != null) ring.Dispose();
             counters.Voxels += x.Written;
             return math.max(airFrom, x.High);
         }
