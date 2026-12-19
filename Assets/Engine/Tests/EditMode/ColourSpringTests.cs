@@ -302,8 +302,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The parts are one list (AD-234): round a terraced spring and a volcano field's spring, every chunk the part's reach
-        ///     meets lists it with the same record (its base, its terrace) as the 32 km list, its field before it, and the
+        ///     The parts are one list (AD-234): round a spring with an outlet and a volcano field's spring, every chunk the part's reach
+        ///     meets lists it with the same record (its base, its outlet) as the 32 km list, its field before it, and the
         ///     rectangle round them lists the same.
         /// </summary>
         [Test]

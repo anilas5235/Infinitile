@@ -27,16 +27,16 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The geothermal fields' pale ground, the springs' shells and bowls, the outer flanks, and the geyser cones; none switches the springs off.")]
         public VoxelAsset Sinter;
 
-        [Tooltip("The bed under a spring's shallows, its notch and the terrace pools' shallow ring.")]
+        [Tooltip("The bed under the shallows of a spring, its notch and the small pools.")]
         public VoxelAsset SpringFloor;
 
-        [Tooltip("The inner mat ring round a spring, at its water, and the terrace pools' edges.")]
+        [Tooltip("The inner mat ring round a spring and a pool, at its water, and the runoff near the outlet.")]
         public VoxelAsset MatYellow;
 
         [Tooltip("The outer mat ring round a spring, its crown.")]
         public VoxelAsset MatOrange;
 
-        [Tooltip("A spring's crater rim and near flank, and the terraces' rims and deep floors; none: Sinter.")]
+        [Tooltip("A spring's crater rim, near flank and outlet lip; none: Sinter.")]
         public VoxelAsset Travertine;
 
         [Tooltip("The bare ground of a field's dead fringe; none: no fringe ground.")]

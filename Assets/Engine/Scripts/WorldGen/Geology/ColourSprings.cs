@@ -69,7 +69,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>A small spring's radius is this share of the big one's (DEC-839), at least <see cref="SmallRadiusMin" />.</summary>
         public const float SmallShareMin = .4f, SmallShareMax = .6f, SmallRadiusMin = 3f;
 
-        /// <summary>The big spring lies within this share of R of the field's centre; every part's crater and terrace inside <see cref="Inside" /> R.</summary>
+        /// <summary>The big spring lies within this share of R of the field's centre; every part's crater and outlet fan inside <see cref="Inside" /> R.</summary>
         public const float CentreOffset = .1f, Inside = .85f;
 
         /// <summary>
