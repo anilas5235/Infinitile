@@ -396,7 +396,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Blocks of rock the carver leaves under a water column (the top below the water level); with 0 only the rock skin keeps it from the water.")]
         public int CarverRoofUnderWater;
 
-        [Tooltip("Chance that a cell of 16 × 16 columns holds deep carver caves (Minecraft's second cave carver, DEC-574): the main carver's tunnels and rooms, " +
+        [Tooltip("Chance that a cell of 16 × 16 columns holds deep carver caves (Minecraft's second cave carver): the main carver's tunnels and rooms, " +
                  "started deep in the rock; 0 turns it off. Needs the carver on.")]
         [Range(0f, 1f)]
         public float DeepCarverChance = .07f;
