@@ -119,7 +119,7 @@ namespace Engine.Tests.EditMode{
             Assert.GreaterOrEqual(1f - Mathf.Exp(-d * d), 0.85f, "nearly solid one block away");
             // The asset holds the colour in sRGB; the fog pass draws it in linear light (DEC-884)
             Color c = lava.postProcess.fogColor;
-            Assert.AreEqual(new Color(1f, 0.39f, 0.12f, 1f), c, "the red-orange the owner picked");
+            Assert.AreEqual(new Color(1f, 0.39f, 0.12f, 1f), c, "lava's red-orange (DEC-884)");
             Color drawn = c.linear;
             Assert.Greater(drawn.r, drawn.g * 5f, "red-orange as drawn: red far above green");
             Assert.Greater(drawn.g, drawn.b * 5f, "orange, not crimson");
@@ -134,6 +134,10 @@ namespace Engine.Tests.EditMode{
         public void FogPassAndSurface_GetTheSameLinearFogColour(){
             Color savedColor = UnderwaterFogFeature.FogColor;
             float savedGlow = UnderwaterFogFeature.SelfIllumination;
+            // The globals stay set after the test; put them back so Editor views do not draw as if under water
+            string[] globals = { "_VoxelLiquidView", "_VoxelLiquidMirror", "_VoxelLiquidWindow", "_VoxelLiquidFogColor" };
+            Vector4[] saved = new Vector4[globals.Length];
+            for (int i = 0; i < globals.Length; i++) saved[i] = Shader.GetGlobalVector(globals[i]);
             try{
                 UnderwaterFogFeature.FogColor = new Color(0.03f, 0.30f, 0.80f, 1f);
                 UnderwaterFogFeature.SelfIllumination = 0.25f;
@@ -154,6 +158,7 @@ namespace Engine.Tests.EditMode{
             finally{
                 UnderwaterFogFeature.FogColor = savedColor;
                 UnderwaterFogFeature.SelfIllumination = savedGlow;
+                for (int i = 0; i < globals.Length; i++) Shader.SetGlobalVector(globals[i], saved[i]);
             }
         }
 
