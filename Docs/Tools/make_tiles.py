@@ -1577,6 +1577,25 @@ tiles['trunk_pine_top'] = recolour(recolour(load('trunk_top'), lambda h, s, v: v
 
 
 
+# Bleached log (LB5, V6v S4b dead fringe): the bark-less, sun-bleached trunk of the dead trees round the geothermal
+# colour-spring fields (Norris: dead lodgepole pines on the white sinter). The Kenney trunk in a weathered silver-grey
+# (a breath warm, L ~68: between acacia / petrified wood and sinter / birch) with three long upright checks, Kenney
+# rectangles 4 x 34 px with square ends like the grain, in the light gaps between the grain stripes and staggered high /
+# low / middle (owner, round 2: LB2's lens-shaped cracks were not right in arrangement, form and size). They stay 12 px
+# inside the top and bottom edge, so stacked trunk blocks never join them into one line. The top keeps the trunk rings
+# in a pale grey-cream round a mid-grey rim.
+def bleached_check(x, y0, y1, w):
+    """An upright flat check w px wide from y0 to y1, square ends like the Kenney grain stripes."""
+    return [(x - w / 2, y0), (x + w / 2, y0), (x + w / 2, y1), (x - w / 2, y1)]
+
+
+_bleached = _scaled(recolour(load('trunk_side'), ALL, 36, sat_abs=.07, val=1.25), (170, 165, 155))
+tiles['trunk_bleached_side'] = flat_shapes(_bleached, [([bleached_check(x, y0, y1, 4)], tone(_bleached, .68))
+                                                       for x, y0, y1 in ((28, 12, 46), (68, 78, 112), (92, 36, 70))])
+tiles['trunk_bleached_top'] = recolour(recolour(load('trunk_top'), lambda h, s, v: v > .65, 40, sat_abs=.10, val=1.0),
+                                       lambda h, s, v: v <= .65 and 20 <= h <= 40, 34, sat_abs=.06, val=1.18)
+
+
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
 
