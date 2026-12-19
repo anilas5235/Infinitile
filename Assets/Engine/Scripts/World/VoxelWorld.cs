@@ -106,6 +106,15 @@ namespace Engine.Scripts.World{
         internal int PendingPartitionBuilds{ get; set; }
 
         /// <summary>
+        ///     The world around the focus is built: the world has taken the focus transform's current partition, every
+        ///     stage (data, light, mesh, collider) sleeps and no partition waits for the renderer. False while the world
+        ///     is not running.
+        /// </summary>
+        public bool PipelineIdle => _isFocused && _scheduler != null &&
+                                    Focus.Pos.Equals(WorldToPartitionPos(focus.position.Int3())) &&
+                                    _scheduler.Idle && PendingPartitionBuilds == 0;
+
+        /// <summary>
         ///     Gets the voxel ID at the given world voxel position.
         /// </summary>
         /// <param name="position">World voxel position.</param>
