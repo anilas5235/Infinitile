@@ -1,4 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.World;
 using NUnit.Framework;
@@ -228,6 +232,66 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(VoxelTargetShapes.KeepsElementBoxes(slices, false), "too many boxes");
             slices.RemoveAt(slices.Count - 1);
             Assert.IsTrue(VoxelTargetShapes.KeepsElementBoxes(slices, false), "eight boxes side by side");
+        }
+
+        /// <summary>
+        ///     The ray's cost in a grass field (stone ground, half the columns shifted grass, a tenth tall grass) for
+        ///     10 000 rays from eye height: with the field's shapes against the same boxes reaching no neighbour (one
+        ///     lookup per walked cell, as the ray before DEC-881). Prints the voxel lookups and microseconds per ray.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        public void RayCost_Report(){
+            const int size = 48, rays = 10000;
+            System.Random random = new(1337);
+            for (int x = 0; x < size; x++)
+            for (int z = 0; z < size; z++){
+                _world[new int3(x, 0, z)] = Stone;
+                double roll = random.NextDouble();
+                if (roll < 0.1) _world[new int3(x, 1, z)] = Tall;
+                else if (roll < 0.6) _world[new int3(x, 1, z)] = Wide;
+            }
+
+            // The same boxes without the tall plant's upper half and without offsets: every shape stays in its cell
+            VoxelTargetShapes oneCell = new(new[]{
+                default,
+                new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, true),
+                default, default, default, default,
+                new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, false),
+                default,
+                new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, false)
+            }, null);
+
+            float3[] origins = new float3[rays], directions = new float3[rays];
+            for (int i = 0; i < rays; i++){
+                origins[i] = new float3(8f + (float)random.NextDouble() * 32f, 2.62f, 8f + (float)random.NextDouble() * 32f);
+                float yaw = (float)random.NextDouble() * 2f * math.PI, pitch = math.radians(-60f + (float)random.NextDouble() * 70f);
+                directions[i] = new float3(math.cos(pitch) * math.sin(yaw), math.sin(pitch), math.cos(pitch) * math.cos(yaw));
+            }
+
+            long lookups = 0;
+            Func<int3, ushort> voxelAt = p => {
+                lookups++;
+                return _world.TryGetValue(p, out ushort id) ? id : (ushort)0;
+            };
+            StringBuilder report = new("Voxel ray cost, 10 000 rays in a grass field (Dictionary lookups)\n");
+            foreach ((string name, VoxelTargetShapes shapes) in new[]{ ("one cell (old reach)", oneCell), ("field shapes (new)", Shapes) }){
+                for (int round = 0; round < 3; round++){
+                    lookups = 0;
+                    int hits = 0;
+                    Stopwatch watch = Stopwatch.StartNew();
+                    for (int i = 0; i < rays; i++)
+                        if (VoxelRaycast.Cast(origins[i], directions[i], Reach, voxelAt, shapes, out _)) hits++;
+                    watch.Stop();
+                    if (round == 0) continue; // warm-up
+                    report.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                        "{0}: {1:0.00} lookups/ray, {2:0.00} us/ray, {3} hits", name, lookups / (double)rays,
+                        watch.Elapsed.TotalMilliseconds * 1000.0 / rays, hits));
+                }
+            }
+
+            TestContext.WriteLine(report.ToString());
         }
 
         [Test]
