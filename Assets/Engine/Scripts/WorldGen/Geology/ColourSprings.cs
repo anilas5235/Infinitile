@@ -165,7 +165,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     Only where the slope is steep enough (DEC-865 look 1): the preliminary surface falls at least
         ///     <see cref="SlopeMin" /> a block over ± <see cref="SlopeSpan" /> columns along x or z.
         /// </summary>
-        public const float SlopeMin = .2f;
+        public const float SlopeMin = .14f;
 
         public const int SlopeSpan = 4;
 
@@ -176,7 +176,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int LookStep = 0;
 
         /// <summary>Patches of shallows: a wet slab at the water where the patch noise is under this.</summary>
-        public const float SheetShallows = .2f;
+        public const float SheetShallows = .4f;
 
         /// <summary>The <see cref="Feature.Level" /> a part dropped by the cone (<see cref="OffCone" />) leaves in its slot: free for a terrace.</summary>
         public const short ConeSlot = -2;
@@ -639,6 +639,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>A cut kind: the lowest y the shell fills (non-solid voxels from here to the top turn the fill).</summary>
             public int ShellFrom;
 
+            /// <summary>A terrace rim (DEC-865 look 4): its downhill face, from here to its top, turns the fill (0: none).</summary>
+            public int FaceFrom;
+
             /// <summary>A geyser's vent: the column is open from <see cref="Low" /> up.</summary>
             public int Low;
 
@@ -707,7 +710,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (!Resolve(parts, count, x, z, seed, sea, blocks, ground, out t)) return false;
             bool pool = t.Kind == KindPool && HasWater(t);
             if (!pool && t.Kind != KindDam) return true;
-            int water = pool ? t.Water : 0, wet = int.MinValue;
+            int water = pool ? t.Water : 0, wet = int.MinValue, low = int.MaxValue;
             bool seal = false;
             for (int k = 0; k < 4; k++){
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
@@ -719,6 +722,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // The seal only raises a surface and a rim's slab only stands where no water reaches it, so the
                 // neighbours' unsealed targets decide both exactly.
                 seal |= pool && Holds(n) < water;
+                low = math.min(low, Surface(n));
                 if (HasWater(n)) wet = math.max(wet, math.max(n.Water, n.Top));
             }
 
@@ -729,6 +733,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 t.Wet = false;
                 t.Block = t.Fill = blocks.Travertine;
                 t.ShellFrom = t.Top - Shell;
+                // The face down to the lower step's surface is Travertine, not the ground's rock (look 4 review).
+                if (low < water) t.FaceFrom = math.max(1, low - 1);
             }
 
             if (blocks.TravertineSlab != 0 && wet < t.Top){
@@ -968,7 +974,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (water < sea + SeaMargin) return false;
             float plain = SheetPlain * p.Depth, rho = math.distance(new float2(x, z), VolcanoCentre(p));
             float f = math.saturate((rho - (p.BaseY - plain)) / (2f * plain)), n = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 14u);
-            int zone = n < .45f * (1f - f) ? 0 : n > .85f - .6f * f ? 2 : 1;
+            int zone = n < .2f + .3f * (1f - f) ? 0 : n > .78f - .45f * f ? 2 : 1;
             ushort block = zone == 0 ? blocks.MatYellow : zone == 1 ? blocks.MatOrange : blocks.Travertine;
             ushort slab = zone == 0 ? blocks.MatYellowSlabWet : zone == 1 ? blocks.MatOrangeSlabWet : blocks.TravertineSlabWet;
             t.Kind = KindPool;
@@ -1241,6 +1247,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (x.Solid[column + y] != 1)
                     Set(ref x, column, y, t.Fill, 1);
             if (t.Top - 1 >= 1) Set(ref x, column, t.Top - 1, t.Fill, 1);
+            if (t.FaceFrom > 0)
+                for (int y = t.FaceFrom; y < t.Top - 1; y++)
+                    if (x.Solid[column + y] == 1)
+                        Set(ref x, column, y, t.Fill, 1);
             Set(ref x, column, t.Top, t.Block, 1);
             for (int y = t.Top + 1; y <= t.Water; y++) Set(ref x, column, y, x.Water, 0);
         }
