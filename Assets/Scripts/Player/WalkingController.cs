@@ -65,8 +65,29 @@ namespace Player{
             _controller.Move(_velocity * Time.deltaTime);
         }
 
+        private InputAction _sprintAction, _jumpAction;
+
+        private void Awake(){
+            // Hooked for the whole life, not only while enabled: the messages reach a disabled controller as well
+            _sprintAction = ButtonCancel.Hook(this, "Player/Sprint", OnSprintCanceled);
+            _jumpAction = ButtonCancel.Hook(this, "Player/Jump", OnJumpCanceled);
+        }
+
+        private void OnDestroy(){
+            ButtonCancel.Unhook(_sprintAction, OnSprintCanceled);
+            ButtonCancel.Unhook(_jumpAction, OnJumpCanceled);
+        }
+
         private void OnEnable(){
             _controller = GetComponent<CharacterController>();
+        }
+
+        private void OnSprintCanceled(InputAction.CallbackContext context){
+            _sprintInput = false;
+        }
+
+        private void OnJumpCanceled(InputAction.CallbackContext context){
+            _jumpInput = false;
         }
 
         /// <summary>
