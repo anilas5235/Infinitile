@@ -269,6 +269,17 @@ namespace Engine.Scripts.WorldGen.Geology{
             return true;
         }
 
+        /// <summary>
+        ///     Whether part <paramref name="p" />'s whole reach stays off volcano <paramref name="volcano" />'s cone (DEC-864):
+        ///     the cone's outline lies within the volcano's shape radius (<see cref="VolcanoShapes.Reach" />) and its weight is 0
+        ///     past it, so there the ground is the unfeatured ground the part was measured on. Inside it the cone raises the
+        ///     ground and a part's cut kinds would sink shafts into it.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool OffCone(in Feature p, in Feature volcano){
+            return math.distance(p.Centre, volcano.Centre) >= volcano.ShapeRadius + p.ShapeRadius;
+        }
+
         /// <summary>The ring a pool's ground samples lie on: its orange rim's middle.</summary>
         public static float PoolSample(float r){
             return r + PoolRim + .5f * PoolOrange;

@@ -257,7 +257,13 @@ namespace Engine.Tests.EditMode{
                     if (!chunk[i].IsMember) continue;
                     Assert.That((int)chunk[i].Parent, Is.InRange(0, i - 1), $"chunk {origin}: a member before its parent");
                     Feature parent = chunk[chunk[i].Parent];
-                    Assert.IsFalse(parent.IsMember);
+                    if (parent.IsMember){
+                        // A volcano's geothermal field lists its parts after it (AD-234): the only members of a member.
+                        Assert.IsTrue(ColourSprings.IsPart(chunk[i]) && cfg.Features.Types[parent.Type].Shape == (byte)FeatureShape.Geothermal,
+                            $"chunk {origin}: {chunk[i].Centre} is the member of a member but no field's part");
+                        continue;
+                    }
+
                     if (chunk[i].Type != parent.Type)
                         Assert.AreEqual((byte)FeatureShape.Geothermal, cfg.Features.Types[chunk[i].Type].Shape, $"chunk {origin}: a member of another row that is no geothermal field");
                     Assert.That(math.distance(chunk[i].Centre, parent.Centre), Is.LessThanOrEqualTo(VolcanoShapes.CinderRingMax * parent.ShapeRadius + 1f));

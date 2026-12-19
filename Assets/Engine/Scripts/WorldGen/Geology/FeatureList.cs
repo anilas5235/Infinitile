@@ -741,8 +741,25 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int j = 0; j < m; j++) ColourSprings.Finish(ref s.List[batch[j]], s.Values[first[j]], s.Values + first[j] + 1);
             }
 
+            OffCones(features, s, listed, count);
             OnPlain(programs, code, terrain, seed, s, listed, count, registers, scratchFloats, ref counters);
             return count;
+        }
+
+        /// <summary>
+        ///     Drops every part of the list's [<paramref name="from" />, <paramref name="to" />) whose reach meets the cone of
+        ///     the dormant volcano its field lies at (<see cref="ColourSprings.OffCone" />, DEC-864): the parts are measured on
+        ///     the unfeatured ground, which leaves the cone out.
+        /// </summary>
+        private static void OffCones(in FeatureConfig features, in FeatureScratch s, int from, int to){
+            for (int i = from; i < to; i++){
+                Feature p = s.List[i];
+                if (p.ShapeRadius <= 0) continue;
+                Feature field = s.List[p.Parent];
+                if (!field.IsMember) continue;
+                Feature volcano = s.List[field.Parent];
+                if (features.Types[volcano.Type].Shape == (byte)FeatureShape.Volcano && !ColourSprings.OffCone(p, volcano)) s.List[i].ShapeRadius = 0;
+            }
         }
 
         /// <summary>

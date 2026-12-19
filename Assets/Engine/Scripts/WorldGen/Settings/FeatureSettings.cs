@@ -266,6 +266,8 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                     foreach (string e in WeightErrors($"{at}.VariantWeights", t.VariantWeights)) yield return e;
                     foreach (string e in WeightErrors($"{at}.ActivityWeights", t.ActivityWeights)) yield return e;
+                    if (t.Shape == FeatureShape.Geothermal && t.VariantWeights != null && t.VariantWeights.Count > 1)
+                        yield return $"{at}.VariantWeights takes at most one entry on a geothermal row: a field's variant marks its parts";
                 }
                 else{
                     if (t.Fluid != LocalFluidKind.None) yield return $"{at}.Fluid needs a Shape: a list-only row holds no fluid";

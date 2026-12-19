@@ -192,6 +192,24 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(named.Length, named.Select(n => n.id).Distinct().Count(), "own blocks");
         }
 
+        /// <summary>
+        ///     How far the ground (without the springs) may rise over a cut column's level: the plain's spread under a part
+        ///     (<see cref="ColourSprings.SteepMax" />). A part on a volcano's cone would read the unfeatured ground and cut a
+        ///     shaft into the cone.
+        /// </summary>
+        private const int ShaftMax = (int)ColourSprings.SteepMax;
+
+        /// <summary>A geothermal row takes one variant at most: a field's <see cref="Feature.Variant" /> marks its parts (<see cref="ColourSprings.IsPart" />).</summary>
+        [Test]
+        public void Rows_GeothermalTakesOneVariant(){
+            FeatureType Row(params float[] weights){
+                return new FeatureType{ Name = "g", Shape = FeatureShape.Geothermal, CellSize = 512, ShapeRadiusMin = 30, ShapeRadiusMax = 80, RadiusMax = 96, VariantWeights = weights.ToList() };
+            }
+
+            Assert.IsTrue(FeatureRules.Errors(new[]{ Row(1f, 1f) }).Any(e => e.Contains("VariantWeights takes at most one")));
+            Assert.IsFalse(FeatureRules.Errors(new[]{ Row(1f) }).Any(e => e.Contains("VariantWeights takes at most one")));
+        }
+
         /// <summary>The shipped rows' worst chunk list, pinned (see <see cref="Rows_WorstChunkListIsPinned" />).</summary>
         private const int ShippedWorstChunkList = 108;
 
@@ -288,6 +306,13 @@ namespace Engine.Tests.EditMode{
                     }
 
                     Count(tally, spring ? i == 0 ? "big springs" : "small springs" : pool ? p.Top > 0f ? "dried pools" : "wet pools" : "geyser cones");
+                    if (field.OfVolcano){
+                        // Off the cone: no column the part reaches lies inside the volcano's shape radius (DEC-864).
+                        Feature volcano = list[f.Parent];
+                        Assert.GreaterOrEqual(math.distance(p.Centre, volcano.Centre), volcano.ShapeRadius + p.ShapeRadius - 1e-3f, $"{pat}: off the cone of the volcano at {volcano.Centre}");
+                        Count(tally, "volcano field parts off the cone");
+                    }
+
                     Assert.AreEqual(math.floor(p.Foot), p.Foot, $"{pat}: a whole level");
                     if (spring && i > 0 && p.Foot != big.Foot) Count(tally, "small springs on their own level");
                     if (!spring){
@@ -395,7 +420,7 @@ namespace Engine.Tests.EditMode{
             ColourSpringWorkCounters total = default;
             Dictionary<string, int> kinds = new(), halves = new();
             long water = 0, untouched = 0, fringe = 0, onPlain = 0;
-            int buildUp = 0;
+            int buildUp = 0, cutDeepest = int.MinValue;
             foreach (Field field in fields){
                 WorldGenConfig cfg = _configs[field.Seed], off = cfg;
                 VolcanoBodyConfig blocks = cfg.VolcanoBody;
@@ -453,6 +478,10 @@ namespace Engine.Tests.EditMode{
                                         onPlain++;
                                     }
                             if (ColourSprings.Cuts(t.Kind)){
+                                // No shaft: the ground the pass cuts lies near its level, as on the plain it was measured on (a cone does not raise it).
+                                int cut = ground - ColourSprings.Surface(t);
+                                cutDeepest = math.max(cutDeepest, cut);
+                                Assert.LessOrEqual(cut, ShaftMax, $"{cat}: a shaft, the ground at {ground} over the level {ColourSprings.Surface(t)}");
                                 Assert.AreEqual(_ids.Name(t.Block), _ids.Name(p.Voxels[c * H + t.Top]), $"{cat}: the top block at y {t.Top}");
                                 for (int y = t.Top + 1; y <= t.Water; y++)
                                     Assert.AreEqual(cfg.WaterVoxel, p.Voxels[c * H + y], $"{cat}: water at y {y}");
@@ -528,7 +557,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, highest build-up {buildUp}; " +
+            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, highest build-up {buildUp}, deepest cut {cutDeepest}; " +
                                   $"targets {Tally(kinds)}; halves {Tally(halves)}");
             foreach (string half in new[]{ "slab", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");
