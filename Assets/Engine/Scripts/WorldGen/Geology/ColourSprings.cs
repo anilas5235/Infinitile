@@ -166,11 +166,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     The fan below the source (DEC-865, fine and Mammoth-like): <see cref="RunMin" />…<see cref="RunMax" /> long down the
         ///     fall line, half as wide as <see cref="FanHalf" /> + <see cref="FanSpread" /> · the distance (± <see cref="FanWobble" /> / 2);
-        ///     a step every <see cref="BandLength" /> (± <see cref="BandWobble" />) falling 1…2, at least <see cref="BandsMin" /> steps.
+        ///     a step every <see cref="BandLength" /> (± <see cref="BandWobble" />) falling 1…<see cref="FallMax" /> (as steep as
+        ///     the slope, DEC-865 look 1), at least <see cref="BandsMin" /> steps.
         /// </summary>
-        public const int RunMin = 16, RunMax = 40, BandsMin = 3, BandsMax = 8;
+        public const int RunMin = 24, RunMax = 56, BandsMin = 4, BandsMax = 11, FallMax = 4;
 
-        public const float FanHalf = 4f, FanSpread = .2f, FanWobble = 2f, BandLength = 5.5f, BandWobble = 1.2f;
+        public const float FanHalf = 5f, FanSpread = .22f, FanWobble = 2f, BandLength = 5.5f, BandWobble = 1.2f;
 
         /// <summary>
         ///     The terrace rims, Travertine half a block over their pools: a dam <see cref="DamWidth" /> wide at a band's lower end,
@@ -180,13 +181,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float DamWidth = 1.2f, SideRim = 1.2f, RibSpacing = 8f, RibWidth = 1f, RibWobble = 1.5f;
 
         /// <summary>
-        ///     Where a cascade may run: inside <see cref="TerraceInside" /> of the field's R and on its plain (its edge points,
-        ///     <see cref="TerraceEdge" />, read with the tree-line wobble as a part's plain points),
-        ///     its top inside the volcano's shape radius, where the ground falls at least <see cref="FallMin" /> over
-        ///     <see cref="ProbeDistance" /> blocks (no terraces on flat ground, DEC-856); a step's pool cuts at most
-        ///     <see cref="CutMax" /> into the ground and stands at most <see cref="LiftMax" /> over it, else the cascade ends there.
+        ///     Where a cascade may run: inside <see cref="TerraceReach" /> of the field's R, up the cone above the field too
+        ///     (DEC-865 look 1: it starts on the steep cone and runs down towards the field, off the plain), its top inside the volcano's shape radius, where the ground falls at least <see cref="FallMin" /> over
+        ///     <see cref="ProbeDistance" /> blocks (only on slopes steep enough, DEC-865 look 1; none on flat ground, DEC-856) and
+        ///     the kept steps' middle ground lies at least <see cref="SlopeMin" /> · its distance under the top's; a step's pool
+        ///     cuts at most <see cref="CutMax" /> into the ground and stands at most <see cref="LiftMax" /> over it, else the
+        ///     cascade ends there.
         /// </summary>
-        public const float TerraceInside = .78f, ProbeDistance = 10f, FallMin = 1.5f, CutMax = 5f, LiftMax = 3f;
+        public const float TerraceReach = 1.5f, ProbeDistance = 10f, FallMin = 2.5f, SlopeMin = .22f, CutMax = 3f, LiftMax = 4f;
 
         /// <summary>The ground samples of a cascade: its top and the 8 probes, then <see cref="BandSamples" /> per step.</summary>
         public const int Probes = 8, BandSamples = 3;
@@ -561,14 +563,14 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Try <paramref name="i" /> (0 … <see cref="TerraceTries" /> − 1) of field <paramref name="field" />'s cascades:
-        ///     its top 0.2…0.45 R up the slope from the field's centre towards the volcano (the field's direction points away
-        ///     from it), the second six −0.05…0.2 R, side by side across it (<see cref="Across" />, ± 0.05 R); its source
+        ///     its top 0.9…1.3 R up the slope from the field's centre towards the volcano (the field's direction points away
+        ///     from it), past the field's edge on the steep cone (DEC-865 look 1), the second six 0.5…0.9 R, side by side across it (<see cref="Across" />, ± 0.05 R); its source
         ///     radius from the hash. No level yet (<see cref="FinishTerrace" />).
         /// </summary>
         public static Feature TerraceTop(in Feature field, int i){
             uint h = FeatureList.Roll(field.Hash, RollTerrace + 1 + i);
             float2 up = -field.Dir, side = new(-up.y, up.x);
-            float along = i < 6 ? math.lerp(.2f, .45f, U(h, 1)) : math.lerp(-.05f, .2f, U(h, 1)), across = Across(i) + .1f * U(h, 0) - .05f;
+            float along = i < 6 ? math.lerp(.9f, 1.3f, U(h, 1)) : math.lerp(.5f, .9f, U(h, 1)), across = Across(i) + .1f * U(h, 0) - .05f;
             int2 top = field.Centre + (int2)math.round((up * along + side * across) * field.ShapeRadius);
             return new Feature{
                 Type = field.Type, Centre = top, Hash = h, Variant = PartTerrace, Crater = math.lerp(SourceRadiusMin, SourceRadiusMax, U(h, 2)), Level = -1,
@@ -608,14 +610,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     Whether a cascade from <paramref name="top" /> (source radius <paramref name="r" />) down <paramref name="dir" />,
         ///     <paramref name="length" /> long (below 0: its source alone), fits: its top on <paramref name="volcano" />'s cone
-        ///     (inside the shape radius), inside <see cref="TerraceInside" /> of the field's R, clear of the field's
+        ///     (inside the shape radius), inside <see cref="TerraceReach" /> of the field's R, clear of the field's
         ///     <paramref name="n" /> live <paramref name="parts" /> by their reach + 2 and of the <paramref name="m" />
         ///     cascades placed before by 1 (<see cref="Discs" /> stand for each).
         /// </summary>
         public static bool TerraceFits(in Feature field, in Feature volcano, Feature* parts, int n, Feature* terraces, int m, int2 top, float2 dir, float r,
             float length){
             if (math.distance(top, volcano.Centre) >= volcano.ShapeRadius) return false;
-            float inside = TerraceInside * field.ShapeRadius;
+            float inside = TerraceReach * field.ShapeRadius;
             int discs = Discs(length);
             for (int j = 0; j < discs; j++){
                 Disc(top, dir, r, length, j, out float2 c, out float rad);
@@ -631,41 +633,6 @@ namespace Engine.Scripts.WorldGen.Geology{
                         if (math.distance(c, c2) < rad + rad2 + 1f) return false;
                     }
                 }
-            }
-
-            return true;
-        }
-
-        /// <summary>The points a cascade checks against its field's plain (<see cref="OnPlain" />): two per disc, on each side of its fan, and its source's four.</summary>
-        public static int TerraceEdges(in Feature t){
-            return 2 * Discs(t.Notch) + 2;
-        }
-
-        /// <summary>Edge point <paramref name="k" /> (0 … <see cref="TerraceEdges" /> − 1) of cascade <paramref name="t" />.</summary>
-        public static int2 TerraceEdge(in Feature t, int k){
-            float2 side = new(-t.Dir.y, t.Dir.x);
-            int j = k >> 1;
-            float sign = (k & 1) == 0 ? 1f : -1f;
-            if (j == 0){
-                Disc(t.Centre, t.Dir, t.Crater, t.Notch, 0, out float2 c0, out float r0);
-                return (int2)math.round(c0 + side * (sign * r0));
-            }
-
-            if (j > Discs(t.Notch) - 1){
-                Disc(t.Centre, t.Dir, t.Crater, t.Notch, 0, out float2 c0, out float r0);
-                return (int2)math.round(c0 - t.Dir * r0 + side * (sign * .5f * r0));
-            }
-
-            Disc(t.Centre, t.Dir, t.Crater, t.Notch, j, out float2 c, out float r);
-            return (int2)math.round(c + side * (sign * (r - 1f)));
-        }
-
-        /// <summary>Whether every edge point <paramref name="k" /> of cascade <paramref name="t" /> lies on field <paramref name="field" />'s plain, the tree-line wobble <paramref name="wobble" />[k] there.</summary>
-        public static bool TerraceOnPlain(in Feature t, in Feature field, float* wobble){
-            int n = TerraceEdges(t);
-            for (int k = 0; k < n; k++){
-                float r = math.distance(TerraceEdge(t, k), field.Centre);
-                if (1f - r / field.ShapeRadius + FieldEdgeWobble * wobble[k] < RelativeShapes.FieldBare) return false;
             }
 
             return true;
@@ -711,6 +678,46 @@ namespace Engine.Scripts.WorldGen.Geology{
             return n;
         }
 
+        /// <summary>The cone's fall line at a cascade's top <paramref name="top" />: straight away from the volcano's centre (DEC-865 look 1).</summary>
+        public static float2 Radial(int2 top, int2 centre){
+            float2 d = top - centre;
+            return math.lengthsq(d) > 0f ? math.normalize(d) : new float2(0f, -1f);
+        }
+
+        /// <summary>The fall line's probe, <see cref="ProbeDistance" /> down <see cref="Radial" />: the ground sample after the 8 probes.</summary>
+        public static int2 RadialPoint(int2 top, int2 centre){
+            return top + (int2)math.round(Radial(top, centre) * ProbeDistance);
+        }
+
+        /// <summary>
+        ///     A cascade's way down from <paramref name="top" /> and its run (0: none): the cone's fall line first, where its probe
+        ///     (<paramref name="ground" />[1 + <see cref="Probes" />]) lies <see cref="FallMin" /> or more under the top
+        ///     (<paramref name="ground" />[0]), on a cone level across the slope; then the falling probes, lowest first
+        ///     (<see cref="TerraceFalls" />); the first whose run fits (<see cref="TerraceLength" />). <paramref name="falls" />
+        ///     counts the ways tried.
+        /// </summary>
+        public static int TerraceWay(in Feature field, in Feature volcano, Feature* parts, int n, Feature* terraces, int m, int2 top, float r, float* ground, int* ways,
+            out float2 dir, out int falls){
+            dir = float2.zero;
+            int probes = TerraceFalls(ground, ways);
+            falls = probes;
+            float g0 = ground[0], gr = ground[1 + Probes];
+            if (!math.isnan(g0) && !math.isnan(gr) && gr <= g0 - FallMin){
+                falls++;
+                dir = Radial(top, volcano.Centre);
+                int length = TerraceLength(field, volcano, parts, n, terraces, m, top, dir, r);
+                if (length > 0) return length;
+            }
+
+            for (int w = 0; w < probes; w++){
+                dir = SampleDirection(ways[w]);
+                int length = TerraceLength(field, volcano, parts, n, terraces, m, top, dir, r);
+                if (length > 0) return length;
+            }
+
+            return 0;
+        }
+
         /// <summary>The steps a run <paramref name="length" /> long can reach, its band wobble included.</summary>
         public static int BandCount(float length){
             return math.min(BandsMax, (int)math.floor((length + BandWobble) / BandLength) + 1);
@@ -730,8 +737,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     A cascade's levels from its top's ground <paramref name="topGround" /> and its steps' <paramref name="samples" />
         ///     (<see cref="BandSamples" /> per step, <paramref name="bands" /> steps): the source's water at the top's
-        ///     ground (<see cref="Feature.Foot" />), then each step 1…2 lower, as far as its samples' lowest ground allows,
-        ///     <see cref="Feature.Top" /> the mask of the steps that fall 2. The cascade ends before a step whose pool would cut
+        ///     ground (<see cref="Feature.Foot" />), then each step 1…<see cref="FallMax" /> lower, as far as its samples' lowest
+        ///     ground allows, <see cref="Feature.Top" /> two bits a step: its fall − 1. The cascade ends before a step whose pool would cut
         ///     more than <see cref="CutMax" /> into the ground or stand more than <see cref="LiftMax" /> over it; false (no
         ///     cascade) under <see cref="BandsMin" /> steps.
         /// </summary>
@@ -739,6 +746,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (math.isnan(topGround)) return false;
             int source = (int)math.floor(topGround), water = source, kept = 0;
             uint mask = 0;
+            float drop = 0f;
             for (int k = 0; k < bands; k++){
                 float lo = float.MaxValue, hi = float.MinValue;
                 bool known = true;
@@ -750,15 +758,19 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 if (!known) break;
-                int fall = math.clamp(water - (int)math.floor(lo), 1, 2);
+                int fall = math.clamp(water - (int)math.floor(lo), 1, FallMax);
                 int w = water - fall;
                 if (hi - w > CutMax || w - lo > LiftMax) break;
-                if (fall == 2) mask |= 1u << k;
+                mask |= (uint)(fall - 1) << (2 * k);
                 water = w;
                 kept = k + 1;
+                drop = topGround - samples[k * BandSamples];
             }
 
             if (kept < BandsMin) return false;
+            // Only on a slope steep enough: the last kept step's middle ground lies far enough under the top's.
+            float reach = TerraceStart(t.Crater) + math.min((kept - .5f) * BandLength, length);
+            if (drop < SlopeMin * reach) return false;
             // Every column's step lies among the kept ones, its band wobble included.
             float run = math.min(length, kept * BandLength - BandWobble - .01f);
             t.Dir = dir;
@@ -773,12 +785,12 @@ namespace Engine.Scripts.WorldGen.Geology{
             return true;
         }
 
-        /// <summary>Step <paramref name="k" />'s water level (−1: the source's): each step 1 under the last, 2 where its bit in <see cref="Feature.Top" /> is set.</summary>
+        /// <summary>Step <paramref name="k" />'s water level (−1: the source's): each step 1 + its two bits in <see cref="Feature.Top" /> under the last.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int BandWater(in Feature p, int k){
             if (k < 0) return (int)p.Foot;
-            uint bits = (uint)p.Top & ((2u << k) - 1u);
-            return (int)p.Foot - (k + 1) - math.countbits(bits);
+            uint bits = (uint)p.Top & ((4u << (2 * k)) - 1u);
+            return (int)p.Foot - (k + 1) - math.countbits(bits & 0x555555u) - 2 * math.countbits(bits & 0xAAAAAAu);
         }
 
         // ------------------------------------------------------------------ noise
@@ -1200,8 +1212,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return true;
             }
 
-            // The pool's colour cools down the cascade; by the rims its block flush at the water, then its in-water slab.
-            int zone = 3 * k / bands;
+            // The pool's colour cools down the cascade (DEC-865 look 1, more orange): yellow on the top quarter of the steps,
+            // white Travertine on the last, orange between; by the rims its block flush at the water, then its in-water slab.
+            int zone = k >= bands - 1 ? 2 : k < math.max(1, bands / 4) ? 0 : 1;
             ushort block = zone == 0 ? blocks.MatYellow : zone == 1 ? blocks.MatOrange : blocks.Travertine;
             ushort slab = zone == 0 ? blocks.MatYellowSlabWet : zone == 1 ? blocks.MatOrangeSlabWet : blocks.TravertineSlabWet;
             float dr = math.min(math.min(band, damFrom - band), math.min(half - SideRim - a, math.min(rib - RibWidth, RibSpacing - rib)));

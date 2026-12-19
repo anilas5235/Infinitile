@@ -345,7 +345,7 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine(Tally(tally));
-            foreach (string kind in new[]{ "fault fields", "volcano fields", "big springs", "small springs", "geyser cones", "wet pools", "dried pools", "cascades", "cascade steps falling 2" })
+            foreach (string kind in new[]{ "fault fields", "volcano fields", "big springs", "small springs", "geyser cones", "wet pools", "dried pools", "cascades", "cascade steps falling 2 or more" })
                 Assert.Greater(tally.TryGetValue(kind, out int n) ? n : 0, 0, $"{kind} on the five seeds ({Tally(tally)})");
         }
 
@@ -375,8 +375,9 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual((int)math.ceil(ColourSprings.TerraceStart(t.Crater) + t.Notch + 1f), t.ShapeRadius, pat);
                 for (int k = 0; k < t.Activity; k++){
                     int fall = ColourSprings.BandWater(t, k - 1) - ColourSprings.BandWater(t, k);
-                    Assert.That(fall, Is.InRange(1, 2), $"{pat}: step {k} falls {fall}");
-                    if (fall == 2) Count(tally, "cascade steps falling 2");
+                    Assert.That(fall, Is.InRange(1, ColourSprings.FallMax), $"{pat}: step {k} falls {fall}");
+                    Count(tally, $"cascade steps falling {fall}");
+                    if (fall >= 2) Count(tally, "cascade steps falling 2 or more");
                 }
 
                 Feature[] before = cascades.Take(i).ToArray();
@@ -475,7 +476,7 @@ namespace Engine.Tests.EditMode{
             Assert.GreaterOrEqual(fields.Count, 2, "fields with a live spring on the five seeds");
             ColourSpringWorkCounters total = default;
             Dictionary<string, int> kinds = new(), halves = new();
-            long water = 0, untouched = 0, fringe = 0, onPlain = 0;
+            long water = 0, untouched = 0, fringe = 0, onPlain = 0, offPlain = 0;
             int buildUp = 0, cutDeepest = int.MinValue;
             foreach (Field field in fields){
                 WorldGenConfig cfg = _configs[field.Seed], off = cfg;
@@ -526,14 +527,11 @@ namespace Engine.Tests.EditMode{
 
                             Count(kinds, KindNames[t.Kind]);
                             string cat = $"{at}: column {column}, {KindNames[t.Kind]}";
-                            // A pool, a geyser and a small spring lie on the plain, clear of the fringe (DEC-864).
-                            // A cascade's columns lie on it too (DEC-865): its fan and its source.
+                            // A pool, a geyser and a small spring lie on the plain, clear of the fringe (DEC-864); a cascade
+                            // starts up the cone above it and may leave it (DEC-865 look 1).
                             bool cascade = t.Kind is ColourSprings.KindPool or ColourSprings.KindDam ||
                                            cascades.Any(x => math.distance(column, x.Centre) < ColourSprings.TerraceStart(x.Crater));
-                            if (cascade){
-                                Assert.Less(ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]), 0f, $"{cat}: a cascade on the plain");
-                                onPlain++;
-                            }
+                            if (cascade && ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]) >= 0f) offPlain++;
 
                             foreach (Feature part in listed)
                                 if (part.Variant != ColourSprings.PartTerrace && (part.Variant != ColourSprings.PartSpring || part.Member != 1))
@@ -627,7 +625,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, highest build-up {buildUp}, deepest cut {cutDeepest}; " +
+            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, {offPlain} cascade columns off it, highest build-up {buildUp}, deepest cut {cutDeepest}; " +
                                   $"targets {Tally(kinds)}; halves {Tally(halves)}");
             foreach (string half in new[]{ "slab", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");
@@ -811,21 +809,16 @@ namespace Engine.Tests.EditMode{
                         }
 
                         float top = Ground(t.Centre);
-                        float* probe = stackalloc float[1 + ColourSprings.Probes];
+                        float* probe = stackalloc float[2 + ColourSprings.Probes];
                         probe[0] = top;
                         for (int k = 0; k < ColourSprings.Probes; k++) probe[1 + k] = Ground(ColourSprings.ProbePoint(t.Centre, k));
+                        probe[1 + ColourSprings.Probes] = Ground(ColourSprings.RadialPoint(t.Centre, volcano.Centre));
                         int* ways = stackalloc int[ColourSprings.Probes];
-                        int falls = ColourSprings.TerraceFalls(probe, ways), length = 0;
+                        int length = ColourSprings.TerraceWay(f, volcano, pp, parts.Length, pl, m, t.Centre, t.Crater, probe, ways, out float2 dir, out int falls);
                         if (falls == 0){
                             Count(tally, "flat at the top");
                             s.AppendLine($"  try {i}: flat at the top");
                             continue;
-                        }
-
-                        float2 dir = float2.zero;
-                        for (int w = 0; w < falls && length == 0; w++){
-                            dir = ColourSprings.SampleDirection(ways[w]);
-                            length = ColourSprings.TerraceLength(f, volcano, pp, parts.Length, pl, m, t.Centre, dir, t.Crater);
                         }
 
                         if (length == 0){
