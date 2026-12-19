@@ -41,7 +41,8 @@
     "ash": "std:Ash",
     "sulfur": "std:Sulfur",
     "sinter": "std:Sinter",
-    "lava": "std:Lava"
+    "lava": "std:Lava",
+    "black_sand": "std:BlackSand"
   },
   "globalBefore": [
     {
@@ -168,6 +169,18 @@
       "name": "geothermal_ground",
       "if": { "all": [{ "noise_threshold": { "name": "feature_kind", "min": 3.5 } }, { "noise_threshold": { "name": "feature_field", "min": 0.15, "wobble": "tree_line_wobble", "by": 0.05 } }, "dry", "sky_open", { "stone_depth_above": 1 }] },
       "then": { "block": "@sinter" }
+    },
+    {
+      "name": "island",
+      "if": { "all": [{ "noise_threshold": { "name": "feature_kind", "min": 4.5 } }, "sky_open", { "stone_depth_above": 3 }] },
+      "then": {
+        "sequence": [
+          { "name": "island_lava_bed", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "noise_threshold": { "name": "feature_crater", "min": 0.5 } }, { "water_depth": [1, 255] }] }, "then": { "block": "@basalt" } },
+          { "name": "island_black_sand", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "stone_depth_above": 2 }, { "any": [{ "all": ["dry", "near_water", { "top_above_water": [0, 3] }, { "not": { "steep": 3 } }] }, { "all": ["floor", { "water_depth": [1, 12] }] }] }] }, "then": { "block": "@black_sand" } },
+          { "name": "island_summit", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, "dry", { "stone_depth_above": 2 }, { "noise_threshold": { "name": "feature_distance", "max": 0.35, "wobble": "tree_line_wobble", "by": 0.01 } }] }, "then": { "block": "@basalt" } },
+          { "name": "island_cliff", "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "steep": 3 }] }, "then": { "block": "@basalt" } }
+        ]
+      }
     }
   ],
   "default": [

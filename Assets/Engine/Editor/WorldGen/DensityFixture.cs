@@ -171,6 +171,37 @@ namespace Engine.Editor.WorldGen{
             };
         }
 
+        /// <summary>
+        ///     The island chunks beside the six classes (DEC-541), in chunk coordinates, with their island: picked from the
+        ///     shipped feature list of <paramref name="cfg" /> at fixed shares of each shape, so they stay on the islands when
+        ///     the shapes change. The shield, atoll, guyot, crater island and seamount nearest the origin; the shield's summit
+        ///     and its coast, the atoll's ring and lagoon, the guyot's top, the crater island's bay wall and outer coast, and
+        ///     the seamount's top.
+        /// </summary>
+        public static (int2 Chunk, Feature Island, string What)[] IslandChunks(CompiledNoiseGraph graph, in WorldGenConfig cfg){
+            int hotspot = cfg.Features.TypeIndex("hotspot"), seamount = cfg.Features.TypeIndex("seamount"), crater = cfg.Features.TypeIndex("crater_island");
+            if (hotspot < 0 || seamount < 0 || crater < 0) throw new InvalidOperationException("no island rows in the settings");
+            Feature[] all = FeatureList.Find(graph, cfg, new int2(-16384, -16384), new int2(16383, 16383));
+            Feature Nearest(Func<Feature, bool> pick){
+                return all.Where(pick).OrderBy(f => math.lengthsq((float2)f.Centre)).First();
+            }
+
+            Feature shield = Nearest(f => f.Type == hotspot && f.Variant == IslandShapes.Shield);
+            Feature atoll = Nearest(f => f.Type == hotspot && f.Variant == IslandShapes.Atoll);
+            Feature guyot = Nearest(f => f.Type == hotspot && f.Variant == IslandShapes.Guyot);
+            Feature craterIsland = Nearest(f => f.Type == crater);
+            Feature mount = Nearest(f => f.Type == seamount && f.ShapeRadius > 0);
+            int2 Chunk(int2 column) => (int2)math.floor((float2)column / DensityLayout.ChunkSize);
+            int2 Out(in Feature f, float distance) => Chunk(f.Centre + (int2)math.round(new float2(-f.Dir.y, f.Dir.x) * distance));
+
+            return new[]{
+                (Chunk(shield.Centre), shield, "shield summit"), (Out(shield, .9f * shield.ShapeRadius), shield, "shield coast"),
+                (Out(atoll, atoll.Crater), atoll, "atoll ring"), (Out(atoll, .5f * atoll.Crater), atoll, "atoll lagoon"),
+                (Chunk(guyot.Centre), guyot, "guyot top"), (Out(craterIsland, craterIsland.Crater + IslandShapes.BayWall), craterIsland, "crater island wall"),
+                (Out(craterIsland, .9f * craterIsland.ShapeRadius), craterIsland, "crater island coast"), (Chunk(mount.Centre), mount, "seamount top")
+            };
+        }
+
         /// <summary>The chunks of <paramref name="c" />, in chunk coordinates.</summary>
         public static IReadOnlyList<int2> Chunks(DensityChunkClass c){
             return c switch{

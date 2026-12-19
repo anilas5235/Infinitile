@@ -1211,6 +1211,85 @@ MonoBehaviour:
     Fluid: 0
     FluidLevel: 0
     AvoidVolcano: 80
+  - Name: hotspot
+    CellSize: 8192
+    Rarity: 0.3
+    Spacing: 8000
+    RadiusMin: 0
+    RadiusMax: 2260
+    Salt: 106
+    Provinces: 0
+    Biomes: []
+    Conditions:
+    - Output: continentalness_unlifted
+      Min: -1000
+      Max: -0.455
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 6
+    ShapeRadiusMin: 80
+    ShapeRadiusMax: 250
+    ListRadiusScale: 1
+    ListRadiusAdd: 200
+    VariantWeights: []
+    ActivityWeights: []
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 0
+  - Name: seamount
+    CellSize: 2048
+    Rarity: 0.35
+    Spacing: 1200
+    RadiusMin: 0
+    RadiusMax: 460
+    Salt: 107
+    Provinces: 0
+    Biomes: []
+    Conditions:
+    - Output: continentalness_unlifted
+      Min: -1000
+      Max: -0.455
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 7
+    ShapeRadiusMin: 150
+    ShapeRadiusMax: 400
+    ListRadiusScale: 1
+    ListRadiusAdd: 60
+    VariantWeights: []
+    ActivityWeights: []
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 0
+  - Name: crater_island
+    CellSize: 8192
+    Rarity: 0.4
+    Spacing: 4000
+    RadiusMin: 0
+    RadiusMax: 700
+    Salt: 108
+    Provinces: 0
+    Biomes: []
+    Conditions:
+    - Output: continentalness_unlifted
+      Min: -1000
+      Max: -0.3
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 8
+    ShapeRadiusMin: 300
+    ShapeRadiusMax: 500
+    ListRadiusScale: 1
+    ListRadiusAdd: 200
+    VariantWeights:
+    - 1
+    - 1
+    ActivityWeights:
+    - 2
+    - 1
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 0
   Strata:
     DatumStride: 64
     DatumBase: 127

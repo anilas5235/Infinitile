@@ -655,6 +655,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (shape == (byte)FeatureShape.Plug || shape == (byte)FeatureShape.Maar) RelativeShapes.Heights(ref s.List[i], (FeatureShape)shape);
             }
 
+            count = Islands(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
+            if (count < 0) return -1;
             if (volcanoes == 0) return GeothermalParts(programs, code, terrain, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
 
             // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
@@ -700,6 +702,112 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             return GeothermalParts(programs, code, terrain, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
+        }
+
+        /// <summary>
+        ///     The sea volcanoes (§10.18): every hot-spot chain takes the line of the 8 directions (<see cref="IslandShapes.ChainDirection" />)
+        ///     whose slots keep the most islands in open ocean (unlifted continentalness under <see cref="IslandShapes.MemberOcean" />,
+        ///     the first on a tie, DEC-740), gives its kept islands their ages from the young end (AD-194) and appends them as
+        ///     members; then every island reads the unlifted continentalness (its lift) and the unfeatured floor at its centre,
+        ///     in batches, and takes its sizes. A chain's middle island lists its members, so its list radius covers them. The
+        ///     new count, −1 when the list is full.
+        /// </summary>
+        private static int Islands<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int islands = 0;
+            for (int i = 0; i < count; i++)
+                if (IslandShapes.IsIsland(features.Types[s.List[i].Type].Shape))
+                    islands++;
+            if (islands == 0) return count;
+            int placement = terrain.Graph.PlacementProgram;
+            int* slots = stackalloc int[2];
+            slots[0] = terrain.PlacementC;
+            slots[1] = terrain.SurfaceUnfeaturedSlot;
+            int cProgram = Writes(code, placement, slots[0]) ? placement : terrain.Graph.LatticeProgram;
+            int listed = count;
+            for (int i = 0; i < listed; i++){
+                if (features.Types[s.List[i].Type].Shape != (byte)FeatureShape.Hotspot) continue;
+                Feature p = s.List[i];
+                int n = IslandShapes.ChainCount(p), m = IslandShapes.ParentSlot(n), others = n - 1, points = 0;
+                float spacing = IslandShapes.ChainSpacing(p);
+                for (int j = 0; j < IslandShapes.ChainDirections; j++){
+                    float2 d = IslandShapes.ChainDirection(p, j);
+                    for (int k = 0; k < n; k++)
+                        if (k != m)
+                            s.Points[points++] = IslandShapes.SlotCentre(p, d, k, n, spacing);
+                }
+
+                GraphPoints.Run(programs, code, cProgram, seed, s.Points, points, slots, 1, s.Values, registers, scratchFloats, ref counters);
+                int best = -1, line = 0;
+                for (int j = 0; j < IslandShapes.ChainDirections; j++){
+                    int kept = 0;
+                    for (int q = 0; q < others; q++)
+                        if (s.Values[j * others + q] < IslandShapes.MemberOcean)
+                            kept++;
+                    if (kept <= best) continue;
+                    best = kept;
+                    line = j;
+                }
+
+                float2 dir = IslandShapes.ChainDirection(p, line);
+                bool first = IslandShapes.YoungAtFirst(p);
+                int age = 0;
+                for (int q = 0; q < n; q++){
+                    int k = first ? q : n - 1 - q;
+                    // NaN (no continentalness) keeps no member: the comparison is false.
+                    if (k != m && !(s.Values[line * others + (k < m ? k : k - 1)] < IslandShapes.MemberOcean)) continue;
+                    byte a = IslandShapes.Age(age++);
+                    if (k == m){
+                        s.List[i].Variant = a;
+                        continue;
+                    }
+
+                    if (count >= s.ListCapacity) return -1;
+                    s.List[count++] = IslandShapes.Member(p, i, k, a, IslandShapes.SlotCentre(p, dir, k, n, spacing));
+                }
+            }
+
+            // Every island's lift and floor, in batches.
+            int program = Writes(code, placement, slots[0]) && Writes(code, placement, slots[1]) ? placement : terrain.Graph.LatticeProgram;
+            int room = math.min(s.ListCapacity, ChunkCapacity);
+            int* batch = stackalloc int[ChunkCapacity];
+            for (int start = 0; start < count;){
+                int b = 0;
+                for (; start < count && b < room; start++){
+                    if (!IslandShapes.IsIsland(features.Types[s.List[start].Type].Shape)) continue;
+                    s.Points[b] = s.List[start].Centre;
+                    batch[b++] = start;
+                }
+
+                if (b == 0) break;
+                GraphPoints.Run(programs, code, program, seed, s.Points, b, slots, 2, s.Values, registers, scratchFloats, ref counters);
+                for (int j = 0; j < b; j++){
+                    ref Feature f = ref s.List[batch[j]];
+                    float cu = s.Values[2 * j];
+                    f.BaseY = s.Values[2 * j + 1];
+                    switch ((FeatureShape)features.Types[f.Type].Shape){
+                        case FeatureShape.Hotspot:
+                            IslandShapes.Island(ref f, cu);
+                            break;
+                        case FeatureShape.Seamount:
+                            IslandShapes.Seamount(ref f);
+                            break;
+                        default:
+                            IslandShapes.CraterIsland(ref f, cu);
+                            break;
+                    }
+                }
+            }
+
+            // The middle island's list radius covers its chain.
+            for (int i = listed; i < count; i++){
+                Feature f = s.List[i];
+                ref Feature p = ref s.List[f.Parent];
+                float2 e = f.Centre - p.Centre;
+                p.Radius = math.max(p.Radius, (int)math.ceil(math.sqrt(math.dot(e, e)) + f.Radius));
+            }
+
+            return count;
         }
 
         /// <summary>
@@ -834,7 +942,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>A hashed unit direction: hashed points in the square until one lies in the ring ¼…1, normalised (no trigonometry).</summary>
-        private static float2 Direction(uint hash){
+        internal static float2 Direction(uint hash){
             for (int roll = 8; roll < 40; roll += 2){
                 float2 v = new float2((Roll(hash, roll) & 0xFFFF) / 32768f - 1f, (Roll(hash, roll + 1) & 0xFFFF) / 32768f - 1f);
                 float l2 = math.dot(v, v);
@@ -995,10 +1103,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     Whether <paramref name="f" /> is a feature of type <paramref name="type" /> that a search wants: its members
         ///     (cinder cones) when <paramref name="members" />, else the features themselves, of variant
-        ///     <paramref name="variant" /> and activity <paramref name="activity" /> where those are 0 or more.
+        ///     <paramref name="variant" /> and activity <paramref name="activity" /> where those are 0 or more; members and
+        ///     features alike when <paramref name="anyMember" /> (the islands of a hot-spot chain by age).
         /// </summary>
-        public static bool Matches(in Feature f, int type, int variant, bool members, int activity = -1){
-            if (f.Type != type || f.IsMember != members) return false;
+        public static bool Matches(in Feature f, int type, int variant, bool members, int activity = -1, bool anyMember = false){
+            if (f.Type != type || (!anyMember && f.IsMember != members)) return false;
             return (variant < 0 || f.Variant == variant) && (activity < 0 || f.Activity == activity);
         }
 
@@ -1008,14 +1117,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     last of them is inside it. False when there is none.
         /// </summary>
         public static bool FindNearest(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int type, int2 from, int radius, int count,
-            List<Feature> into, int variant = -1, bool members = false, int activity = -1){
+            List<Feature> into, int variant = -1, bool members = false, int activity = -1, bool anyMember = false){
             if (type < 0 || type >= worldGen.Features.Count || count < 1) return false;
             int ownMargin = worldGen.Features.Types[type].ListMargin;
             List<(long d, Feature feature)> found = new();
             for (int r = math.min(2048, radius); ; r = math.min(r * 2, radius)){
                 found.Clear();
                 foreach (Feature x in Find(graph, worldGen, from - math.max(0, r - ownMargin), from + math.max(0, r - ownMargin))){
-                    if (!Matches(x, type, variant, members, activity)) continue;
+                    if (!Matches(x, type, variant, members, activity, anyMember)) continue;
                     long dx = x.Centre.x - from.x, dz = x.Centre.y - from.y;
                     found.Add((dx * dx + dz * dz, x));
                 }
@@ -1036,7 +1145,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     (Chebyshev rings that double from 2 km), for <c>locate</c>; false when none is found.
         /// </summary>
         public static bool FindNearest(CompiledNoiseGraph graph, in WorldGenConfig worldGen, int type, int2 from, int radius, out Feature nearest,
-            int variant = -1, bool members = false, int activity = -1){
+            int variant = -1, bool members = false, int activity = -1, bool anyMember = false){
             nearest = default;
             if (type < 0 || type >= worldGen.Features.Count) return false;
             FeatureConfig f = worldGen.Features;
@@ -1045,7 +1154,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 long best = long.MaxValue;
                 // The list holds centres up to ListMargin outside the rectangle; shrink it so only centres within r count.
                 foreach (Feature x in Find(graph, worldGen, from - math.max(0, r - ownMargin), from + math.max(0, r - ownMargin))){
-                    if (!Matches(x, type, variant, members, activity)) continue;
+                    if (!Matches(x, type, variant, members, activity, anyMember)) continue;
                     long dx = x.Centre.x - from.x, dz = x.Centre.y - from.y, d = dx * dx + dz * dz;
                     if (d < best || (d == best && (x.Centre.y < nearest.Centre.y || (x.Centre.y == nearest.Centre.y && x.Centre.x < nearest.Centre.x)))){
                         best = d;

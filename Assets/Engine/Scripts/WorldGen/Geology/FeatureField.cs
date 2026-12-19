@@ -30,7 +30,19 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     A geothermal field: no height, only its kind and its field share; its members are its colour springs and
         ///     geysers (<see cref="ColourSprings" />), which P6e writes.
         /// </summary>
-        Geothermal = 5
+        Geothermal = 5,
+
+        /// <summary>
+        ///     A hot-spot chain (<see cref="IslandShapes" />): the chain's middle island, with the other islands of the line
+        ///     as members; each draws its age (shield, forested, eroded, atoll, guyot).
+        /// </summary>
+        Hotspot = 6,
+
+        /// <summary>A seamount: a cone that stops under the sea.</summary>
+        Seamount = 7,
+
+        /// <summary>A crater island: a flooded caldera, a ring or horseshoe of cliffs round a bay.</summary>
+        CraterIsland = 8
     }
 
     /// <summary>
@@ -63,7 +75,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             float best = -1f;
             // AD-226: the relative whose shape radius holds the column at the smallest r / R decides the kind, else a volcano.
             float relative = 2f, kind = GraphInputs.KindNone, field = 0f;
-            bool volcano = false;
+            bool volcano = false, island = false;
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
                 FeatureShape shape = (FeatureShape)types[f.Type].Shape;
@@ -120,6 +132,14 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                         break;
                     }
+                    case FeatureShape.Hotspot:
+                    case FeatureShape.Seamount:
+                    case FeatureShape.CraterIsland:{
+                        float reach = f.Radius;
+                        if (d2 >= reach * reach) continue;
+                        island |= IslandShapes.Channels(f, shape, dx, dz, math.sqrt(d2), channels);
+                        break;
+                    }
                     case FeatureShape.Geothermal:{
                         // A field's springs and geysers draw no channel: P6e writes them.
                         if (ColourSprings.IsPart(f)) continue;
@@ -139,14 +159,17 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             channels[GraphInputs.Add] = math.clamp(channels[GraphInputs.Add], -64f, 64f);
             if (columns){
-                channels[GraphInputs.Kind] = kind != GraphInputs.KindNone ? kind : volcano ? GraphInputs.KindVolcano : GraphInputs.KindNone;
+                channels[GraphInputs.Kind] = kind != GraphInputs.KindNone ? kind :
+                    volcano ? GraphInputs.KindVolcano :
+                    island ? GraphInputs.KindIsland : GraphInputs.KindNone;
                 channels[GraphInputs.Field] = field;
             }
         }
 
         /// <summary>
         ///     The share of plants the volcanoes keep at column (x, z) (DEC-534, <see cref="VolcanoShapes.FloraKeep" />): 1
-        ///     off every volcano's shape radius. The volcanoes themselves, not their cinder cones; the geothermal fields' plants
+        ///     off every volcano's shape radius. The volcanoes themselves, not their cinder cones, and the active shield islands
+        ///     (<see cref="IslandShapes.FloraKeep" />); the geothermal fields' plants
         ///     follow their fringe (<see cref="ColourSprings.Fringe" />).
         /// </summary>
         public static float FloraKeep(Feature* list, int count, FeatureTypeDef* types, float x, float z){
@@ -155,6 +178,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                 Feature f = list[i];
                 byte shape = types[f.Type].Shape;
                 if (f.ShapeRadius <= 0) continue;
+                if (shape == (byte)FeatureShape.Hotspot && f.Variant == IslandShapes.Shield){
+                    float ex = x - f.Centre.x, ez = z - f.Centre.y;
+                    keep = math.min(keep, IslandShapes.FloraKeep(f, FeatureShape.Hotspot, math.sqrt(ex * ex + ez * ez)));
+                    continue;
+                }
+
                 if (shape != (byte)FeatureShape.Volcano || f.IsMember) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
                 if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;

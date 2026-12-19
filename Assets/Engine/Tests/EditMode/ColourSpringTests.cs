@@ -211,14 +211,14 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>The shipped rows' worst chunk list, pinned (see <see cref="Rows_WorstChunkListIsPinned" />).</summary>
-        private const int ShippedWorstChunkList = 108;
+        private const int ShippedWorstChunkList = 125;
 
         /// <summary>
         ///     The shipped rows' worst case of one chunk's feature list (<see cref="FeatureRules.WorstChunkList" />) is pinned,
         ///     so a new row or a larger part count shows here with its margin to <see cref="FeatureList.ChunkCapacity" />
         ///     instead of only when the validator refuses the rows. Re-pin with the reason; past the capacity the rows do not
         ///     build at all. The fields list up to <see cref="ColourSprings.PartsMax" /> parts each, a volcano its cones and
-        ///     up to two fields with theirs.
+        ///     up to two fields with theirs, a hot-spot chain its six islands.
         /// </summary>
         [Test]
         public void Rows_WorstChunkListIsPinned(){
