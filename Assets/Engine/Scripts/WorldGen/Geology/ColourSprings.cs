@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
-using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -117,9 +116,6 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     step's block as an in-water slab (half a block deeper); the orange mat's inner edge this wide as a slab.
         /// </summary>
         public const float HalfRing = .7f;
-
-        /// <summary>The flank's half steps (DEC-850, DEC-852): of each block it falls, the middle third a stair facing down the flank, the last third a slab.</summary>
-        public const float FlankStair = 1f / 3f, FlankSlab = 2f / 3f;
 
         /// <summary>The geyser cones (DEC-842): 4…6 high, base radius <see cref="GeyserBaseShare" /> × the height, the vent 2 under the base level.</summary>
         public const int GeyserHeightMin = 4, GeyserHeightMax = 6, VentDepth = 2;
@@ -498,7 +494,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>A crater's mat or rim on ground over its top: the ground's top voxel takes the block (<see cref="Full" /> for a half).</summary>
             public bool Recolour;
 
-            /// <summary>The top block is a lower slab or a stair: the column holds water beside it only up to <see cref="Top" /> − 1.</summary>
+            /// <summary>The top block is a lower slab: the column holds water beside it only up to <see cref="Top" /> − 1.</summary>
             public bool Half;
 
             /// <summary>The top block is an in-water slab: the column holds water at <see cref="Top" />.</summary>
@@ -751,7 +747,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             // The flank: one down a block from the rim's top (under the notch from the level), Travertine near the rim;
-            // of each block it falls the middle third a stair facing down the flank, the last third a slab.
+            // whole blocks only (DEC-854).
             t.Recolour = false;
             float fall = d - rim;
             int steps = (int)math.floor(fall);
@@ -759,23 +755,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             float travertine = FlankTravertineMin + math.floor(3f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 5u) + .5f));
             bool near = fall < travertine;
             t.Block = t.Fill = near ? blocks.Travertine : blocks.Sinter;
-            float part = fall - steps;
-            if (part >= FlankStair){
-                ushort half = part < FlankSlab ? blocks.Stairs(near, Front(u)) : (ushort)0;
-                if (half == 0) half = near ? blocks.TravertineSlab : blocks.SinterSlab;
-                if (half != 0){
-                    t.Block = half;
-                    t.Half = true;
-                }
-            }
-
             return true;
-        }
-
-        /// <summary>The side a stair's low step faces for outward direction <paramref name="u" />: the nearer of ±x, ±z.</summary>
-        private static int Front(float2 u){
-            if (math.abs(u.x) >= math.abs(u.y)) return u.x >= 0f ? VoxelOrientation.FrontPosX : VoxelOrientation.FrontNegX;
-            return u.y >= 0f ? VoxelOrientation.FrontPosZ : VoxelOrientation.FrontNegZ;
         }
 
         /// <summary>

@@ -2128,11 +2128,8 @@ MonoBehaviour:
     DeadBush: {fileID: 11400000, guid: 7d70a9befae6460eb69514c9661cc35f, type: 2}
     DryGrass: {fileID: 11400000, guid: 970fe84b79e76ed42a636f8d60feca7d, type: 2}
     TravertineSlab: {fileID: 11400000, guid: c1a136062850476492848c2b02d980b8, type: 2}
-    SinterSlab: {fileID: 11400000, guid: 1d1e331735424ba6a647818532d553c0, type: 2}
     MatYellowSlab: {fileID: 11400000, guid: f56c820d0dca448a819bdd3c1e1f490e, type: 2}
     MatOrangeSlab: {fileID: 11400000, guid: f4f9a6abeebf48b9bdbedae500fda877, type: 2}
     SpringFloorSlab: {fileID: 11400000, guid: a390efd2f2b44502ba40a289717f1d85, type: 2}
-    TravertineStairs: {fileID: 11400000, guid: 063aa3d9bdf341f68d609df1c39cf0a5, type: 2}
-    SinterStairs: {fileID: 11400000, guid: d733c8cc2dab469ca418400bb77e0e34, type: 2}
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

@@ -23,24 +23,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         public ushort DirtCoarse, DeadGrass, DeadBush, DryGrass;
 
         /// <summary>The springs' lower slabs (DEC-850, DEC-851); 0: whole blocks there.</summary>
-        public ushort TravertineSlab, SinterSlab, MatOrangeSlab;
+        public ushort TravertineSlab, MatOrangeSlab;
 
         /// <summary>The lower slabs' in-water forms for the pools' half-deep rings (DEC-853); 0: whole blocks there.</summary>
         public ushort MatYellowSlabWet, SpringFloorSlabWet, TravertineSlabWet;
-
-        /// <summary>The flanks' stairs by the side their low step faces (<see cref="VoxelOrientation.FrontPosZ" /> …); 0: a slab there.</summary>
-        public ushort TravertineStairsPosZ, TravertineStairsPosX, TravertineStairsNegZ, TravertineStairsNegX;
-
-        public ushort SinterStairsPosZ, SinterStairsPosX, SinterStairsNegZ, SinterStairsNegX;
-
-        /// <summary>The stairs of <paramref name="travertine" /> or Sinter whose low step faces <paramref name="front" /> (<see cref="VoxelOrientation.FrontPosZ" /> …).</summary>
-        public readonly ushort Stairs(bool travertine, int front){
-            return travertine
-                ? front == VoxelOrientation.FrontPosX ? TravertineStairsPosX : front == VoxelOrientation.FrontNegZ ? TravertineStairsNegZ :
-                front == VoxelOrientation.FrontNegX ? TravertineStairsNegX : TravertineStairsPosZ
-                : front == VoxelOrientation.FrontPosX ? SinterStairsPosX : front == VoxelOrientation.FrontNegZ ? SinterStairsNegZ :
-                front == VoxelOrientation.FrontNegX ? SinterStairsNegX : SinterStairsPosZ;
-        }
 
         /// <summary>1 per voxel id the cone takes over: the rock hosts, the ores, veins and geodes, the strata rock. Ids past its end stay.</summary>
         [ReadOnly] public NativeArray<byte> Foreign;
@@ -62,7 +48,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <paramref name="strata" />; empty without a rock or without <paramref name="voxelId" />.
         /// </summary>
         public static VolcanoBodyConfig Create(VolcanoBodySettings s, in CaveConfig caves, in StrataConfig strata, Func<VoxelAsset, ushort> voxelId,
-            Allocator allocator, NativeArray<VoxelConfig.Data.Generation.Biome.BiomeDef> biomes = default, Func<ushort, byte, ushort> variantOf = null,
+            Allocator allocator, NativeArray<VoxelConfig.Data.Generation.Biome.BiomeDef> biomes = default,
             Func<ushort, ushort> inLiquidOf = null){
             if (s == null || voxelId == null || !s.Rock) return Empty(allocator);
             ushort Id(VoxelAsset v){
@@ -81,7 +67,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (c.MatOrange == 0) c.MatOrange = c.Sinter;
             if (c.Travertine == 0) c.Travertine = c.Sinter;
             c.TravertineSlab = Id(s.TravertineSlab);
-            c.SinterSlab = Id(s.SinterSlab);
             c.MatOrangeSlab = Id(s.MatOrangeSlab);
             if (inLiquidOf != null){
                 ushort Wet(VoxelAsset v){
@@ -92,23 +77,6 @@ namespace Engine.Scripts.WorldGen.Geology{
                 c.MatYellowSlabWet = Wet(s.MatYellowSlab);
                 c.SpringFloorSlabWet = Wet(s.SpringFloorSlab);
                 c.TravertineSlabWet = Wet(s.TravertineSlab);
-            }
-
-            // Without the turned variants the stairs stay out: one facing everywhere would read wrong.
-            ushort travertineStairs = Id(s.TravertineStairs), sinterStairs = Id(s.SinterStairs);
-            if (variantOf != null && travertineStairs != 0 && sinterStairs != 0){
-                ushort Turn(ushort id, byte front){
-                    return front == VoxelOrientation.FrontPosZ ? id : variantOf(id, VoxelOrientation.Make(front, false));
-                }
-
-                c.TravertineStairsPosZ = travertineStairs;
-                c.TravertineStairsPosX = Turn(travertineStairs, VoxelOrientation.FrontPosX);
-                c.TravertineStairsNegZ = Turn(travertineStairs, VoxelOrientation.FrontNegZ);
-                c.TravertineStairsNegX = Turn(travertineStairs, VoxelOrientation.FrontNegX);
-                c.SinterStairsPosZ = sinterStairs;
-                c.SinterStairsPosX = Turn(sinterStairs, VoxelOrientation.FrontPosX);
-                c.SinterStairsNegZ = Turn(sinterStairs, VoxelOrientation.FrontNegZ);
-                c.SinterStairsNegX = Turn(sinterStairs, VoxelOrientation.FrontNegX);
             }
 
             List<ushort> ids = new();

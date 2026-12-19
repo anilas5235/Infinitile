@@ -45,10 +45,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The dead fringe's plants: dead grass and dead bushes in its middle, dry grass further out; none: no such plant.")]
         public VoxelAsset DeadGrass, DeadBush, DryGrass;
 
-        [Tooltip("Half blocks of the spring blocks: lower slabs on the terraces' rims, the rim's and the flanks' half steps and the orange mat's inner edge, their in-water forms in the pools' half-deep rings; none: whole blocks.")]
-        public VoxelAsset TravertineSlab, SinterSlab, MatYellowSlab, MatOrangeSlab, SpringFloorSlab;
-
-        [Tooltip("Stairs on the crater's flanks, their low step facing down the flank; none: the flanks keep whole blocks and slabs.")]
-        public VoxelAsset TravertineStairs, SinterStairs;
+        [Tooltip("Half blocks of the spring blocks: lower slabs on the terraces' rims, the crater rim's half steps and the orange mat's inner edge, their in-water forms in the pools' half-deep rings; none: whole blocks.")]
+        public VoxelAsset TravertineSlab, MatYellowSlab, MatOrangeSlab, SpringFloorSlab;
     }
 }

@@ -46,7 +46,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(shipped);
             _ids = new FixtureVoxelIds();
             foreach (uint seed in BiomeWorldReport.Seeds){
-                WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)seed, _ids.Id, Allocator.Persistent, _ids.VariantOf, _ids.InLiquidOf);
+                WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)seed, _ids.Id, Allocator.Persistent, inLiquidOf: _ids.InLiquidOf);
                 cfg.Seed = seed;
                 DensityFixture.UseShippedSurface(ref cfg, _graph);
                 _configs[seed] = cfg;
@@ -121,11 +121,10 @@ namespace Engine.Tests.EditMode{
             return picked;
         }
 
-        /// <summary>The dry half blocks (DEC-850, DEC-852): the lower slabs and every stair.</summary>
+        /// <summary>The dry half blocks (DEC-850): the lower slabs; the flanks keep whole blocks (DEC-854).</summary>
         private static HashSet<ushort> DryHalves(in VolcanoBodyConfig b){
             HashSet<ushort> ids = new(){
-                b.TravertineSlab, b.SinterSlab, b.MatOrangeSlab, b.TravertineStairsPosZ, b.TravertineStairsPosX, b.TravertineStairsNegZ, b.TravertineStairsNegX,
-                b.SinterStairsPosZ, b.SinterStairsPosX, b.SinterStairsNegZ, b.SinterStairsNegX
+                b.TravertineSlab, b.MatOrangeSlab
             };
             ids.Remove(0);
             return ids;
@@ -185,13 +184,9 @@ namespace Engine.Tests.EditMode{
             (string name, ushort id)[] named ={
                 ("std:Sinter", blocks.Sinter), ("std:SpringFloor", blocks.SpringFloor), ("std:MatYellow", blocks.MatYellow), ("std:MatOrange", blocks.MatOrange),
                 ("std:Travertine", blocks.Travertine), ("std:DirtCoarse", blocks.DirtCoarse), ("std:GrassFDead", blocks.DeadGrass), ("std:DeadBush", blocks.DeadBush),
-                ("std:GrassFDry", blocks.DryGrass), ("std:TravertineSlab", blocks.TravertineSlab), ("std:SinterSlab", blocks.SinterSlab),
+                ("std:GrassFDry", blocks.DryGrass), ("std:TravertineSlab", blocks.TravertineSlab),
                 ("std:MatOrangeSlab", blocks.MatOrangeSlab), ("std:MatYellowSlab~Water", blocks.MatYellowSlabWet),
-                ("std:SpringFloorSlab~Water", blocks.SpringFloorSlabWet), ("std:TravertineSlab~Water", blocks.TravertineSlabWet),
-                ("std:TravertineStairs", blocks.TravertineStairsPosZ), ("std:TravertineStairs#+x", blocks.TravertineStairsPosX),
-                ("std:TravertineStairs#-z", blocks.TravertineStairsNegZ), ("std:TravertineStairs#-x", blocks.TravertineStairsNegX),
-                ("std:SinterStairs", blocks.SinterStairsPosZ), ("std:SinterStairs#+x", blocks.SinterStairsPosX),
-                ("std:SinterStairs#-z", blocks.SinterStairsNegZ), ("std:SinterStairs#-x", blocks.SinterStairsNegX)
+                ("std:SpringFloorSlab~Water", blocks.SpringFloorSlabWet), ("std:TravertineSlab~Water", blocks.TravertineSlabWet)
             };
             foreach ((string name, ushort id) in named) Assert.AreEqual(name, _ids.Name(id));
             Assert.AreEqual(named.Length, named.Select(n => n.id).Distinct().Count(), "own blocks");
@@ -475,7 +470,7 @@ namespace Engine.Tests.EditMode{
                         ushort v = p.Voxels[i];
                         if (v == cfg.IceVoxel && q.Voxels[i] != cfg.IceVoxel) Assert.Fail($"{at}: ice from the pass in chunk {chunk.Key}");
                         if (v != q.Voxels[i]){
-                            if (dry.Contains(v)) Count(halves, _ids.Name(v).Contains("Stairs") ? "stairs" : "slab");
+                            if (dry.Contains(v)) Count(halves, "slab");
                             if (wetSlabs.Contains(v)) Count(halves, "in-water slab");
                         }
 
@@ -503,7 +498,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, highest build-up {buildUp}; " +
                                   $"targets {Tally(kinds)}; halves {Tally(halves)}");
-            foreach (string half in new[]{ "slab", "stairs", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
+            foreach (string half in new[]{ "slab", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");
             Assert.Greater(water, 0, "the springs hold water");
             List<string> want = new(){ "water", "yellow", "build", "geyser" };
