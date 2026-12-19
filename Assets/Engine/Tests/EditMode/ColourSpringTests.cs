@@ -110,12 +110,12 @@ namespace Engine.Tests.EditMode{
             return ColourSprings.Live(p, sea);
         }
 
-        /// <summary>Up to two fault fields and two volcano fields with a live big spring, the first with an outlet if any has one.</summary>
+        /// <summary>Up to two fault fields and two volcano fields with a live big spring, the first with a dried pool if any has one.</summary>
         private List<Field> SomeFields(){
             List<Field> all = AllFields().Where(f => f.Parts.Any(p => p.Variant == ColourSprings.PartSpring && Live(p, _configs[f.Seed].WaterLevel))).ToList();
             List<Field> picked = new();
-            Field outlet = all.FirstOrDefault(f => f.Parts.Any(p => ColourSprings.HasOutlet(p) && Live(p, _configs[f.Seed].WaterLevel)));
-            if (outlet.Parts != null) picked.Add(outlet);
+            Field dried = all.FirstOrDefault(f => f.Parts.Any(p => p.Variant == ColourSprings.PartPool && p.Top > 0f && Live(p, _configs[f.Seed].WaterLevel)));
+            if (dried.Parts != null) picked.Add(dried);
             foreach (bool ofVolcano in new[]{ false, true })
                 picked.AddRange(all.Where(f => f.OfVolcano == ofVolcano && !picked.Any(p => p.Seed == f.Seed && p.Index == f.Index)).Take(ofVolcano ? 2 : 2 - picked.Count));
             return picked;
@@ -124,7 +124,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The dry half blocks (DEC-850): the lower slabs; the flanks keep whole blocks (DEC-854).</summary>
         private static HashSet<ushort> DryHalves(in VolcanoBodyConfig b){
             HashSet<ushort> ids = new(){
-                b.TravertineSlab, b.MatOrangeSlab, b.MatYellowSlab
+                b.TravertineSlab
             };
             ids.Remove(0);
             return ids;
@@ -185,7 +185,7 @@ namespace Engine.Tests.EditMode{
                 ("std:Sinter", blocks.Sinter), ("std:SpringFloor", blocks.SpringFloor), ("std:MatYellow", blocks.MatYellow), ("std:MatOrange", blocks.MatOrange),
                 ("std:Travertine", blocks.Travertine), ("std:DirtCoarse", blocks.DirtCoarse), ("std:GrassFDead", blocks.DeadGrass), ("std:DeadBush", blocks.DeadBush),
                 ("std:GrassFDry", blocks.DryGrass), ("std:TravertineSlab", blocks.TravertineSlab),
-                ("std:MatOrangeSlab", blocks.MatOrangeSlab), ("std:MatYellowSlab", blocks.MatYellowSlab), ("std:MatYellowSlab~Water", blocks.MatYellowSlabWet),
+                ("std:MatYellowSlab~Water", blocks.MatYellowSlabWet),
                 ("std:SpringFloorSlab~Water", blocks.SpringFloorSlabWet)
             };
             foreach ((string name, ushort id) in named) Assert.AreEqual(name, _ids.Name(id));
@@ -214,12 +214,12 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Every field's parts (DEC-838…842, DEC-845…848, DEC-856…859, AD-234…236), on the five seeds: listed right after
+        ///     Every field's parts (DEC-838…842, DEC-845…848, DEC-858, DEC-859, AD-234, AD-235), on the five seeds: listed right after
         ///     their field, one big spring r 5…16 first, 0…2 small ones at 0.4…0.6 of it, 1…2 geyser cones 4…6 high, 3…6
         ///     pools r 2…4 (some dried up); every part's crater (a geyser's sample ring, a pool's orange edge) inside 0.85 R
-        ///     and clear of the others (two springs' yellow mats apart); a live spring's reach past its crater and flank; an
-        ///     outlet on an axis, its runoff 8…60 long, its fan inside 0.85 R and inside the reach. Fields round faults and
-        ///     round dormant volcanoes, small springs, geysers, wet and dried pools and outlets on the seeds.
+        ///     and clear of the others (two springs' yellow mats apart); a live spring's reach past its crater and flank, and
+        ///     no outlet (DEC-863). Fields round faults and round dormant volcanoes, small springs, geysers, wet and dried
+        ///     pools on the seeds.
         /// </summary>
         [Test]
         public void Parts_FitInsideTheirFields(){
@@ -294,36 +294,19 @@ namespace Engine.Tests.EditMode{
 
                     Assert.AreEqual(ColourSprings.DepthMax(p.Crater), p.Top, pat);
                     Assert.GreaterOrEqual(p.ShapeRadius, ColourSprings.RingOuter(p.Crater) + 5f, $"{pat}: the crater and its flank");
-                    if (p.Notch <= 0f){
-                        Assert.AreEqual(-1, p.Level, pat);
-                        continue;
-                    }
-
                     Assert.AreEqual(-1, p.Level, pat);
-                    if (p.Notch <= 0f) continue;
-                    Count(tally, "outlets");
-                    Assert.AreEqual(1f, math.abs(p.Dir.x) + math.abs(p.Dir.y), pat);
-                    Assert.IsTrue(p.Dir.x == 0f || p.Dir.y == 0f, $"{pat}: an outlet on an axis");
-                    Assert.That(p.Notch, Is.InRange(ColourSprings.RunMin, ColourSprings.RunMax), pat);
-                    Assert.GreaterOrEqual(p.Depth, 0f, pat);
-                    float end = ColourSprings.OutletStart(p.Crater) + p.Notch;
-                    float half = ColourSprings.RunoffHalf + ColourSprings.RunoffSpread * p.Notch + .5f * ColourSprings.RunoffWobble;
-                    float2 side = new(-p.Dir.y, p.Dir.x);
-                    foreach (float s in new[]{ -1f, 1f })
-                        Assert.LessOrEqual(math.distance(p.Centre + p.Dir * end + side * (s * half), f.Centre), ColourSprings.Inside * f.ShapeRadius + 1e-3f,
-                            $"{pat}: the fan's end inside 0.85 R");
-                    Assert.GreaterOrEqual(p.ShapeRadius, math.sqrt(end * end + half * half), $"{pat}: the reach covers the fan");
+                    Assert.AreEqual((0f, 0f), (p.Notch, p.Depth), $"{pat}: no outlet");
                 }
             }
 
             TestContext.WriteLine(Tally(tally));
-            foreach (string kind in new[]{ "fault fields", "volcano fields", "big springs", "small springs", "geyser cones", "outlets", "wet pools", "dried pools" })
+            foreach (string kind in new[]{ "fault fields", "volcano fields", "big springs", "small springs", "geyser cones", "wet pools", "dried pools" })
                 Assert.Greater(tally.TryGetValue(kind, out int n) ? n : 0, 0, $"{kind} on the five seeds ({Tally(tally)})");
         }
 
         /// <summary>
-        ///     The parts are one list (AD-234): round a spring with an outlet and a volcano field's spring, every chunk the part's reach
-        ///     meets lists it with the same record (its base, its outlet) as the 32 km list, its field before it, and the
+        ///     The parts are one list (AD-234): round a field with a dried pool and a volcano field's spring, every chunk the
+        ///     part's reach meets lists it with the same record (its base, its level) as the 32 km list, its field before it, and the
         ///     rectangle round them lists the same.
         /// </summary>
         [Test]
@@ -382,7 +365,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        private static readonly string[] KindNames ={ "none", "water", "yellow", "notch", "lip", "dry", "build", "geyser" };
+        private static readonly string[] KindNames ={ "none", "water", "yellow", "dry", "build", "geyser" };
 
         /// <summary>The highest solid voxel of chunk column <paramref name="c" /> as the pass sees it (not air, solid), −1 when none.</summary>
         private static int GroundOf(DensityProbeResult p, int c){
@@ -393,12 +376,12 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The pass (P6e, DEC-845…847, DEC-856…859, AD-235…239) round up to four fields, against the same chunks without
-        ///     it: a column no part's target reaches keeps every voxel but, in the fringe's bare and dead zones, its top (coarse
-        ///     dirt, or Sinter in the bare zone); a cut column (water, yellow mat, notch, lip, dried pool) wears its block under
-        ///     water up to its level and no water above; a built column (mat, rim, flank, runoff, bank, cone) keeps its ground
-        ///     and stands on it up to its target in its fill, or colours its top; the water and the yellow mat lie at a
-        ///     spring's or a pool's level, a spring's orange mat one higher; the
+        ///     The pass (P6e, DEC-845…847, DEC-858, DEC-859, DEC-862, AD-235…239) round up to four fields, against the same
+        ///     chunks without it: a column no part's target reaches keeps every voxel but, in the fringe's bare and dead zones,
+        ///     its top (coarse dirt, or Sinter in the bare zone); a cut column (water, yellow mat, dried pool) wears its block
+        ///     under water up to its level and no water above; a built column (mat, rim, flank, cone) keeps its ground and
+        ///     stands on it up to its target in its fill, or colours its top; the water, the yellow and the orange mat lie at
+        ///     a spring's or a pool's level; the
         ///     shallows are one deep over SpringFloor and a big spring of r 7 or more at least 6 deep (DEC-834); every water
         ///     voxel the pass writes has no air beside or under it and none freezes; the counters count the work.
         /// </summary>
@@ -473,9 +456,7 @@ namespace Engine.Tests.EditMode{
                                     Assert.IsTrue(waters.Any(s => s.Foot == t.Water), $"{cat}: water at a spring's or a pool's level");
                                 }
 
-                                // A pool's yellow rim at its level, a spring's yellow mat a slab on the block at its level (DEC-860).
-                                if (t.Kind == ColourSprings.KindYellow)
-                                    Assert.IsTrue(waters.Any(s => s.Foot == t.Top) || springs.Any(s => s.Foot + 1 == t.Top && t.Half), $"{cat}: the yellow mat at {t.Top}");
+                                if (t.Kind == ColourSprings.KindYellow) Assert.IsTrue(waters.Any(s => s.Foot == t.Top), $"{cat}: the yellow mat at {t.Top}");
                                 if (t.Kind == ColourSprings.KindDry) Assert.AreEqual(blocks.DirtCoarse, t.Block, $"{cat}: a dried pool's floor");
                                 continue;
                             }
@@ -492,17 +473,14 @@ namespace Engine.Tests.EditMode{
                                 for (int y = ground + 1; y < t.Top; y++) Assert.AreEqual(_ids.Name(t.Fill), _ids.Name(p.Voxels[c * H + y]), $"{cat}: built up at y {y}");
                                 buildUp = math.max(buildUp, t.Top - ground);
                             }
-                            else if (t.OnTop)
-                                Assert.AreEqual(_ids.Name(t.Block), _ids.Name(p.Voxels[c * H + ground + 1]), $"{cat}: the slab on the ground at y {ground + 1}");
                             else if (t.Recolour)
                                 Assert.AreEqual(_ids.Name(t.Half ? t.Full : t.Block), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the top coloured at y {ground}");
                             else
                                 Assert.AreEqual(q.Voxels[c * H + ground], p.Voxels[c * H + ground], $"{cat}: the flank under the ground leaves it");
 
-                            // A spring's orange mat one over its level, a pool's orange edge at its level, or a runoff streak on the flank.
-                            if (t.Block == blocks.MatOrange || t.Block == blocks.MatOrangeSlab)
-                                Assert.IsTrue(springs.Any(s => s.Foot + 1 == t.Top) || waters.Any(s => s.Foot == t.Top) || springs.Any(s => t.Top <= s.Foot),
-                                    $"{cat}: an orange mat at {t.Top}");
+                            // A spring's orange mat and a pool's orange edge at its level (DEC-862), a dried pool's rim one over its floor.
+                            if (t.Block == blocks.MatOrange)
+                                Assert.IsTrue(waters.Any(s => s.Foot == t.Top), $"{cat}: an orange mat at {t.Top}");
                         }
 
                     for (int i = 0; i < N * N * H; i++){
@@ -541,7 +519,6 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");
             Assert.Greater(water, 0, "the springs hold water");
             List<string> want = new(){ "water", "yellow", "build", "geyser" };
-            if (fields.Any(f => f.Parts.Any(p => ColourSprings.HasOutlet(p) && Live(p, _configs[f.Seed].WaterLevel)))) want.AddRange(new[]{ "notch", "lip" });
             if (fields.Any(f => f.Parts.Any(p => p.Variant == ColourSprings.PartPool && p.Top > 0f && Live(p, _configs[f.Seed].WaterLevel)))) want.Add("dry");
             foreach (string kind in want) Assert.IsTrue(kinds.ContainsKey(kind), $"targets of kind {kind} ({Tally(kinds)})");
         }
@@ -660,7 +637,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The colour springs report (the tuning tool and the tour's spots): per seed in the 32 km square the fault and
-        ///     volcano fields, their parts by kind, the outlets, the parts dropped as too steep or near the sea, the largest
+        ///     volcano fields, their parts by kind, the parts dropped as too steep or near the sea, the largest
         ///     crater build-up (from a spring's reach: its level over its lowest sample), and every live part's spot. Writes
         ///     Temp/springs-spots.txt.
         /// </summary>
@@ -688,9 +665,7 @@ namespace Engine.Tests.EditMode{
                         }
 
                         Count(tally, kind);
-                        bool outlet = ColourSprings.HasOutlet(p);
-                        if (outlet) Count(tally, "outlets");
-                        if (p.Variant == ColourSprings.PartSpring && p.Notch <= 0f){
+                        if (p.Variant == ColourSprings.PartSpring){
                             int up = p.ShapeRadius - (int)math.ceil(ColourSprings.RingOuter(p.Crater) + 5f) + 2;
                             if (up > buildUp){
                                 buildUp = up;
@@ -698,10 +673,7 @@ namespace Engine.Tests.EditMode{
                             }
                         }
 
-                        spots.AppendLine(string.Format(inv, "{0} {1} {2}   {3} r {4:0.0} level {5:0}{6}", seed, p.Centre.x, p.Centre.y, kind, p.Crater, p.Foot,
-                            outlet
-                                ? string.Format(inv, " runoff {0} long toward ({1}, {2}), fall {3:0.00} a block", p.Notch, p.Dir.x, p.Dir.y, p.Depth)
-                                : ""));
+                        spots.AppendLine(string.Format(inv, "{0} {1} {2}   {3} r {4:0.0} level {5:0}", seed, p.Centre.x, p.Centre.y, kind, p.Crater, p.Foot));
                     }
                 }
 
