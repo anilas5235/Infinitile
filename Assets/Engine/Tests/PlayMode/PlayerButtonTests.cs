@@ -4,6 +4,9 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Layouts;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.Utilities;
 using Object = UnityEngine.Object;
 
 namespace Engine.Tests.PlayMode{
@@ -12,29 +15,42 @@ namespace Engine.Tests.PlayMode{
     ///     ends without a release, as when a device is reset because the window lost focus or the player's actions
     ///     are switched off, lets go of them. The block editor also lets go of a press held while it is off (the hold
     ///     after a teleport), and a press while it is off does not count once it is on again. The player's components
-    ///     live in the game assembly, so the test reaches them by name; it runs on a test player with the game's
-    ///     actions, a simulated mouse and keyboard, in no world and without a frame.
+    ///     live in the game assembly, so the test reaches them by name. It runs on a test player whose actions copy the
+    ///     game's (name, type, interactions), bound to a test device of its own, so the game scene's player, which may
+    ///     still be loaded, never sees its input; no frame passes.
     /// </summary>
-    public class PlayerButtonTests : InputTestFixture{
+    public class PlayerButtonTests{
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private const string DeviceLayout = nameof(PlayerButtonTestDevice);
+        private static readonly string[] Actions = { "Attack", "PlaceVoxel", "Sprint", "Jump", "Crouch" };
 
         private GameObject _player;
         private PlayerInput _input;
+        private InputActionAsset _actions;
+        private PlayerButtonTestDevice _device;
+        private int _held;
         private MonoBehaviour _editor, _walking, _flying, _modes;
-        private Mouse _mouse;
-        private Keyboard _keyboard;
 
-        public override void Setup(){
-            base.Setup();
-            _mouse = InputSystem.AddDevice<Mouse>();
-            _keyboard = InputSystem.AddDevice<Keyboard>();
-            InputActionAsset actions =
-                InputActionAsset.FromJson(File.ReadAllText(Path.Combine(Application.dataPath, "InputSystem_Actions.inputactions")));
+        [OneTimeSetUp]
+        public void RegisterDevice(){
+            InputSystem.RegisterLayout<PlayerButtonTestDevice>(DeviceLayout);
+        }
+
+        [OneTimeTearDown]
+        public void RemoveDeviceLayout(){
+            InputSystem.RemoveLayout(DeviceLayout);
+        }
+
+        [SetUp]
+        public void SetUp(){
+            _device = InputSystem.AddDevice<PlayerButtonTestDevice>();
+            _held = 0;
+            _actions = TestActions();
 
             _player = new GameObject("PlayerButtonTests player");
             _player.SetActive(false);
             _input = _player.AddComponent<PlayerInput>();
-            _input.actions = actions;
+            _input.actions = _actions;
             _input.defaultActionMap = "Player";
             _input.notificationBehavior = PlayerNotifications.SendMessages;
             _player.AddComponent<CharacterController>();
@@ -43,22 +59,56 @@ namespace Engine.Tests.PlayMode{
             _flying = AddGameComponent("Player.FlyController");
             _modes = AddGameComponent("Player.PlayerControllerManager");
             _player.SetActive(true);
-            Assert.AreEqual("Keyboard&Mouse", _input.currentControlScheme, "the player plays with mouse and keyboard");
+            CollectionAssert.Contains(_input.devices, _device, "the test player plays with the test device");
         }
 
-        public override void TearDown(){
-            if (_player){
-                Object.Destroy(_input.actions);
-                Object.DestroyImmediate(_player);
+        [TearDown]
+        public void TearDown(){
+            if (_player) Object.DestroyImmediate(_player);
+            if (_actions) Object.DestroyImmediate(_actions);
+            if (_device != null && _device.added) InputSystem.RemoveDevice(_device);
+        }
+
+        /// <summary>The game's held buttons with their type and interactions, each bound to one test-device button.</summary>
+        private static InputActionAsset TestActions(){
+            InputActionAsset game =
+                InputActionAsset.FromJson(File.ReadAllText(Path.Combine(Application.dataPath, "InputSystem_Actions.inputactions")));
+            InputActionAsset test = ScriptableObject.CreateInstance<InputActionAsset>();
+            InputActionMap map = test.AddActionMap("Player");
+            try{
+                foreach (string name in Actions){
+                    InputAction source = game.FindAction("Player/" + name, true);
+                    Assert.AreEqual(InputActionType.Button, source.type, $"{name} is a button");
+                    map.AddAction(name, source.type, $"<{DeviceLayout}>/{name.ToLowerInvariant()}", source.interactions);
+                }
+            }
+            finally{
+                Object.DestroyImmediate(game);
             }
 
-            base.TearDown();
+            return test;
         }
 
         private MonoBehaviour AddGameComponent(string typeName){
             Type type = Type.GetType(typeName + ", Assembly-CSharp");
             Assert.IsNotNull(type, $"{typeName} in the game assembly");
             return (MonoBehaviour)_player.AddComponent(type);
+        }
+
+        private void Press(int bit){
+            _held |= 1 << bit;
+            InputState.Change(_device, new PlayerButtonTestState{ buttons = _held });
+        }
+
+        private void Release(int bit){
+            _held &= ~(1 << bit);
+            InputState.Change(_device, new PlayerButtonTestState{ buttons = _held });
+        }
+
+        /// <summary>A reset as on focus loss: the Input System cancels the actions the device drives.</summary>
+        private void ResetDevice(){
+            _held = 0;
+            InputSystem.ResetDevice(_device);
         }
 
         private static bool Flag(MonoBehaviour component, string field){
@@ -72,62 +122,61 @@ namespace Engine.Tests.PlayMode{
 
         [Test]
         public void ClickAndRelease_BreaksWhileHeld(){
-            Press(_mouse.leftButton);
-            Assert.IsTrue(Destruct, "a held left button breaks");
-            Release(_mouse.leftButton);
-            Assert.IsFalse(Destruct, "a released left button stops breaking");
+            Press(PlayerButtonTestState.Attack);
+            Assert.IsTrue(Destruct, "a held attack breaks");
+            Release(PlayerButtonTestState.Attack);
+            Assert.IsFalse(Destruct, "a released attack stops breaking");
         }
 
         [Test]
         public void PressWithoutRelease_DeviceReset_StopsBreakingAndPlacing(){
-            Press(_mouse.leftButton);
-            Press(_mouse.rightButton);
+            Press(PlayerButtonTestState.Attack);
+            Press(PlayerButtonTestState.Place);
             Assert.IsTrue(Destruct && Place, "held buttons break and place");
 
-            // the Input System resets a device when the window loses focus: the actions are cancelled, not released
-            InputSystem.ResetDevice(_mouse);
+            ResetDevice();
             Assert.IsFalse(Destruct, "a cancelled attack keeps breaking");
             Assert.IsFalse(Place, "a cancelled place keeps placing");
         }
 
         [Test]
         public void PressWithoutRelease_InputSwitchedOff_StopsBreaking(){
-            Press(_mouse.leftButton);
+            Press(PlayerButtonTestState.Attack);
             _input.DeactivateInput();
             Assert.IsFalse(Destruct, "breaking goes on after the player's input was switched off");
             _input.ActivateInput();
-            Release(_mouse.leftButton);
+            Release(PlayerButtonTestState.Attack);
             Assert.IsFalse(Destruct);
         }
 
         [Test]
         public void PressHeldThroughDisable_DoesNotBreakOnceEnabled(){
-            Press(_mouse.leftButton);
+            Press(PlayerButtonTestState.Attack);
             _editor.enabled = false; // as the PlayerManager holds the player after a teleport
             _editor.enabled = true;
             Assert.IsFalse(Destruct, "a press from before the hold breaks after it");
 
-            Release(_mouse.leftButton);
+            Release(PlayerButtonTestState.Attack);
             _editor.enabled = false;
-            Press(_mouse.leftButton);
+            Press(PlayerButtonTestState.Attack);
             _editor.enabled = true;
             Assert.IsFalse(Destruct, "a press during the hold breaks after it");
-            Release(_mouse.leftButton);
-            Press(_mouse.leftButton);
+            Release(PlayerButtonTestState.Attack);
+            Press(PlayerButtonTestState.Attack);
             Assert.IsTrue(Destruct, "a new press breaks again");
         }
 
         [Test]
         public void MoveButtons_PressWithoutRelease_DeviceReset_LetGo(){
-            Press(_keyboard.leftShiftKey);
-            Press(_keyboard.spaceKey);
-            Press(_keyboard.leftCtrlKey);
+            Press(PlayerButtonTestState.Sprint);
+            Press(PlayerButtonTestState.Jump);
+            Press(PlayerButtonTestState.Crouch);
             Assert.IsTrue(Flag(_walking, "_sprintInput") && Flag(_walking, "_jumpInput"), "walking: sprint and jump held");
             Assert.IsTrue(Flag(_flying, "_sprintInput") && Flag(_flying, "_jumpInput") && Flag(_flying, "_crouchInput"),
                 "flying: sprint, ascend and descend held");
             Assert.IsTrue(Flag(_modes, "_crouchPressed"), "crouch held");
 
-            InputSystem.ResetDevice(_keyboard);
+            ResetDevice();
             Assert.IsFalse(Flag(_walking, "_sprintInput"), "walking keeps sprinting");
             Assert.IsFalse(Flag(_walking, "_jumpInput"), "walking keeps jumping");
             Assert.IsFalse(Flag(_flying, "_sprintInput"), "flying keeps sprinting");
@@ -138,9 +187,28 @@ namespace Engine.Tests.PlayMode{
 
         [Test]
         public void MoveButtons_ReleasedNormally_LetGo(){
-            Press(_keyboard.leftShiftKey);
-            Release(_keyboard.leftShiftKey);
+            Press(PlayerButtonTestState.Sprint);
+            Assert.IsTrue(Flag(_walking, "_sprintInput"), "a held sprint key");
+            Release(PlayerButtonTestState.Sprint);
             Assert.IsFalse(Flag(_walking, "_sprintInput") || Flag(_flying, "_sprintInput"), "a released sprint key");
         }
     }
+
+    /// <summary>State of <see cref="PlayerButtonTestDevice" />: one bit per held player button.</summary>
+    internal struct PlayerButtonTestState : IInputStateTypeInfo{
+        public const int Attack = 0, Place = 1, Sprint = 2, Jump = 3, Crouch = 4;
+
+        [InputControl(name = "attack", layout = "Button", bit = Attack)]
+        [InputControl(name = "placevoxel", layout = "Button", bit = Place)]
+        [InputControl(name = "sprint", layout = "Button", bit = Sprint)]
+        [InputControl(name = "jump", layout = "Button", bit = Jump)]
+        [InputControl(name = "crouch", layout = "Button", bit = Crouch)]
+        public int buttons;
+
+        public FourCC format => new('P', 'B', 'T', 'D');
+    }
+
+    /// <summary>A device of the player-button test only, matching none of the game's control schemes.</summary>
+    [InputControlLayout(stateType = typeof(PlayerButtonTestState))]
+    internal class PlayerButtonTestDevice : InputDevice{ }
 }
