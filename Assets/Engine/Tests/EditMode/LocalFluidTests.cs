@@ -261,7 +261,9 @@ namespace Engine.Tests.EditMode{
         public unsafe void LocalFluidMaps_AgreeAcrossAllBordersAndTheDiagonal(){
             FeatureType dense = LakeRow(LocalFluidKind.Water);
             dense.Name = "v6v_test_lakes";
-            dense.CellSize = 64;
+            // Cells of 96 keep the chunk list's worst case inside its capacity beside the shipped rows (the geothermal
+            // fields list up to 11 parts each, DEC-859); the lakes still cross every border.
+            dense.CellSize = 96;
             FeatureType lavaRow = LakeRow(LocalFluidKind.Lava, Level + 10);
             lavaRow.CellSize = 96;
             lavaRow.Salt = 912;

@@ -113,7 +113,9 @@ namespace Engine.Tests.EditMode{
                     .SelectMany(b => b.FloraRules)
                     .Where(rule => rule != null && rule.SpeciesVoxel && rule.TemplateSet && rule.TemplateSet != _set)
                     .Select(rule => rule.TemplateSet).Distinct().Count();
-                Assert.AreEqual(1 + kept, _worldGen.Templates.Sets.Length, "one set shared by every tree and structure rule, plus the voxel rules' own");
+                // The geothermal fields' dead trees keep their own set too (DEC-858).
+                int dead = _worldGen.FloraDeadTree > 0 ? 1 : 0;
+                Assert.AreEqual(1 + kept + dead, _worldGen.Templates.Sets.Length, "one set shared by every tree and structure rule, plus the voxel rules' and the dead trees' own");
             }
             int rules = 0;
             for (int i = 0; i < _worldGen.FloraRules.Length; i++){
