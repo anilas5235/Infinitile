@@ -301,7 +301,29 @@ namespace Engine.Editor.WorldGen{
             }
         }
 
+        // In-liquid variants, made on first ask after every other id, named as the registry names them
+        private readonly Dictionary<ushort, ushort> _wet = new();
+        private readonly Dictionary<int, string> _variantNames = new();
+
         public int Count => _voxels.Count;
+
+        /// <summary>The id of <paramref name="id" />'s voxel standing in its liquid (<see cref="Voxel.inLiquid" />), 0 when it has none.</summary>
+        public ushort InLiquidOf(ushort id){
+            Voxel v = VoxelOf(id);
+            if (!v || !v.inLiquid || _layerNames.ContainsKey(id) || _variantNames.ContainsKey(id)) return 0;
+            if (_wet.TryGetValue(id, out ushort wet)) return wet;
+            wet = Append(v, Name(id) + "~" + v.inLiquid.name);
+            _wet.Add(id, wet);
+            return wet;
+        }
+
+        private ushort Append(Voxel v, string name){
+            ushort id = (ushort)_voxels.Count;
+            _voxels.Add(v);
+            _variantNames.Add(id, name);
+            _byName.TryAdd(name, id);
+            return id;
+        }
 
         public ushort Id(Voxel v){
             return v && _ids.TryGetValue(v, out ushort id) ? id : (ushort)0;
@@ -320,6 +342,7 @@ namespace Engine.Editor.WorldGen{
         /// <summary>The full name of an id ("air" for 0).</summary>
         public string Name(int id){
             if (id <= 0 || id >= _voxels.Count) return "air";
+            if (_variantNames.TryGetValue(id, out string variant)) return variant;
             return _layerNames.TryGetValue(id, out string layer) ? layer : FullName(_voxels[id]);
         }
 

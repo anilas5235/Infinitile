@@ -4,9 +4,10 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>
-    ///     The volcanoes' lowland relatives (§10.18): plugs and maars. Their record fields from the hash and the base
-    ///     height and the channels they draw at a column. Every height is in the pre-knee coordinate S. Arithmetic, square
-    ///     roots and divisions only (W2-ID-02), so every chunk and every tool computes the same bits.
+    ///     The volcanoes' lowland relatives (§10.18): plugs, maars and geothermal fields. Their record fields from the hash
+    ///     and the base height, the channels they draw at a column, and a dormant volcano's fields. Every height is in the
+    ///     pre-knee coordinate S. Arithmetic, square roots and divisions only (W2-ID-02), so every chunk and every tool
+    ///     computes the same bits.
     /// </summary>
     public static class RelativeShapes{
         /// <summary>The plug's tower radius: its shape radius (the talus foot) / <see cref="PlugTalusRatio" /> (DEC-831: r 6…12 for R 15…29).</summary>
@@ -40,8 +41,22 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>How deep under the base a relative's skirt reaches at its list radius, so the smooth max takes the ground there.</summary>
         public const float Skirt = 40f;
 
+        /// <summary>
+        ///     A dormant volcano's geothermal fields (DEC-826, DEC-837, AD-233): 0…2 members at 0.8…1.2 R of the volcano,
+        ///     radius 30…80 (the geothermal row's shape radius range is the fault fields').
+        /// </summary>
+        public const int VolcanoFieldsMax = 2, VolcanoFieldRadiusMin = 30, VolcanoFieldRadiusMax = 80;
+
+        public const float VolcanoFieldRingMin = .8f, VolcanoFieldRingMax = 1.2f;
+
+        /// <summary>The field's plain: no plant from this field share inward, and no snow (DEC-840, DEC-843).</summary>
+        public const float FieldBare = .15f;
+
+        /// <summary>How far a geothermal field's list radius reaches past its shape radius.</summary>
+        public const int GeothermalListAdd = 16;
+
         /// <summary>The roll indices of the relatives' own fields (the list's rolls end at 39).</summary>
-        private const int RollHeight = 48, RollRing = 49;
+        private const int RollHeight = 48, RollRing = 49, RollFields = 52, RollField0 = 64;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float U(uint hash, int roll){
@@ -173,6 +188,34 @@ namespace Engine.Scripts.WorldGen.Geology{
             float d = math.min(1f, r / radius);
             channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], d);
             return d;
+        }
+
+        /// <summary>The number of geothermal fields at the foot of volcano <paramref name="f" />: 0…2 on a dormant one, none otherwise.</summary>
+        public static int VolcanoFieldCount(in Feature f){
+            if (f.Activity != VolcanoShapes.Dormant) return 0;
+            return (int)(FeatureList.Roll(f.Hash, RollFields) % (uint)(VolcanoFieldsMax + 1));
+        }
+
+        /// <summary>
+        ///     Geothermal field <paramref name="i" /> at the foot of volcano <paramref name="parent" /> (list index
+        ///     <paramref name="parentIndex" />), a member of type <paramref name="type" /> (the geothermal row): at 0.8…1.2 R
+        ///     in a direction a third of a turn from the last, turned by the hash, radius 30…80.
+        /// </summary>
+        public static Feature VolcanoField(in Feature parent, int parentIndex, int type, int i){
+            uint h = FeatureList.Roll(parent.Hash, RollField0 + i);
+            float2 d = VolcanoShapes.Turn(parent.Dir, i + 1, 3, .7f * U(h, 0) - .35f);
+            float ring = parent.ShapeRadius * math.lerp(VolcanoFieldRingMin, VolcanoFieldRingMax, U(h, 1));
+            int radius = VolcanoFieldRadiusMin + (int)(FeatureList.Roll(h, 2) % (uint)(VolcanoFieldRadiusMax - VolcanoFieldRadiusMin + 1));
+            return new Feature{
+                Type = type, Centre = parent.Centre + (int2)math.round(d * ring), Radius = radius + GeothermalListAdd, Hash = h, ShapeRadius = radius,
+                BaseY = parent.BaseY, Member = (byte)(i + 1), Parent = (short)parentIndex, Dir = d, Level = -1
+            };
+        }
+
+        /// <summary>A geothermal field's share at distance <paramref name="r" /> from its centre: 1 − r / R inside R, 0 outside.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float FieldShare(in Feature f, float r){
+            return r >= f.ShapeRadius ? 0f : 1f - r / f.ShapeRadius;
         }
     }
 }

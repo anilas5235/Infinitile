@@ -261,7 +261,9 @@ namespace Engine.Tests.EditMode{
         public unsafe void LocalFluidMaps_AgreeAcrossAllBordersAndTheDiagonal(){
             FeatureType dense = LakeRow(LocalFluidKind.Water);
             dense.Name = "v6v_test_lakes";
-            dense.CellSize = 64;
+            // Cells of 96 keep the chunk list's worst case inside its capacity beside the shipped rows (the geothermal
+            // fields list up to 11 parts each, DEC-859); the lakes still cross every border.
+            dense.CellSize = 96;
             FeatureType lavaRow = LakeRow(LocalFluidKind.Lava, Level + 10);
             lavaRow.CellSize = 96;
             lavaRow.Salt = 912;
@@ -350,13 +352,13 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     W2-ID-02 for the feature field, the volcano shapes, the volcano's underground, the lava tubes and the local fluid: arithmetic, square roots and divisions only, so every
+        ///     W2-ID-02 for the feature field, the volcano shapes, the colour springs, the volcano's underground, the lava tubes and the local fluid: arithmetic, square roots and divisions only, so every
         ///     machine computes the same bits (no trigonometry, exponentials, logarithms, powers or UnityEngine.Mathf).
         /// </summary>
         [Test]
         public void FeatureFieldAndLocalFluid_UseOnlyExactMath(){
             System.Text.RegularExpressions.Regex banned = new(@"math\.(sin|cos|tan|asin|acos|atan2?|sinh|cosh|tanh|exp2?|exp10|log2?|log10|pow|sincos)\s*\(|Mathf\.");
-            foreach (string file in new[]{ "Geology/FeatureField.cs", "Geology/LocalFluid.cs", "Geology/VolcanoShapes.cs", "Geology/RelativeShapes.cs", "Geology/VolcanoUnderground.cs", "Caves/LavaTubes.cs" }){
+            foreach (string file in new[]{ "Geology/FeatureField.cs", "Geology/LocalFluid.cs", "Geology/VolcanoShapes.cs", "Geology/RelativeShapes.cs", "Geology/ColourSprings.cs", "Geology/VolcanoUnderground.cs", "Caves/LavaTubes.cs" }){
                 string path = System.IO.Path.Combine(UnityEngine.Application.dataPath, "Engine/Scripts/WorldGen", file);
                 string[] lines = System.IO.File.ReadAllLines(path);
                 for (int i = 0; i < lines.Length; i++) Assert.IsFalse(banned.IsMatch(lines[i]), $"{file}:{i + 1}: {lines[i].Trim()}");

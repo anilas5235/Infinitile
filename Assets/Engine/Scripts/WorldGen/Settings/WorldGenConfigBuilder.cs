@@ -26,7 +26,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     caller owns the result and must dispose it.
         /// </summary>
         internal static WorldGenConfig Build(WorldGenSettings settings, int seed,
-            Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Allocator allocator){
+            Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Allocator allocator, Func<ushort, ushort> inLiquidOf = null){
             string name = settings.name;
             int octaveCount = settings.OctaveCount;
             if (octaveCount == 0) throw new InvalidOperationException($"{name}: OctaveWavelengths is empty.");
@@ -161,7 +161,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 // Flora rules, species, structures.
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings,
-                    settings.Generator == WorldGenerator.Density);
+                    settings.Generator == WorldGenerator.Density, settings.Volcano?.DeadTrees);
 
                 BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, allocator, ref cfg.Caves);
 
@@ -177,7 +177,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 // The volcanoes' cone rock (§10.18): its foreign rock comes from the caves, the strata and the biomes just built.
                 cfg.VolcanoBody = settings.Generator == WorldGenerator.Density
-                    ? Geology.VolcanoBodyConfig.Create(settings.Volcano, cfg.Caves, cfg.Strata, voxelId, allocator, cfg.Biomes)
+                    ? Geology.VolcanoBodyConfig.Create(settings.Volcano, cfg.Caves, cfg.Strata, voxelId, allocator, cfg.Biomes, inLiquidOf)
                     : Geology.VolcanoBodyConfig.Empty(allocator);
 
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).

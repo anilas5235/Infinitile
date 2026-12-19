@@ -16,6 +16,18 @@ namespace Engine.Scripts.WorldGen.Geology{
     public struct VolcanoBodyConfig : IDisposable{
         public ushort Rock, FootRock, Obsidian, Sulfur, Ash;
 
+        /// <summary>The colour springs' blocks (<see cref="ColourSprings" />); no Sinter: no springs. A missing floor, mat or Travertine falls back to Sinter.</summary>
+        public ushort Sinter, SpringFloor, MatYellow, MatOrange, Travertine;
+
+        /// <summary>The fields' dead fringe (<see cref="ColourSprings.Fringe" />): its bare ground (0: none) and its plants (0: none).</summary>
+        public ushort DirtCoarse, DeadGrass, DeadBush, DryGrass;
+
+        /// <summary>The crater rim's and the orange mat's slabs (DEC-850, DEC-862); 0: whole blocks there.</summary>
+        public ushort TravertineSlab, MatOrangeSlab;
+
+        /// <summary>The lower slabs' in-water forms for the water floors' half-deep rings (DEC-853); 0: whole blocks there.</summary>
+        public ushort MatYellowSlabWet, SpringFloorSlabWet;
+
         /// <summary>1 per voxel id the cone takes over: the rock hosts, the ores, veins and geodes, the strata rock. Ids past its end stay.</summary>
         [ReadOnly] public NativeArray<byte> Foreign;
 
@@ -36,15 +48,35 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <paramref name="strata" />; empty without a rock or without <paramref name="voxelId" />.
         /// </summary>
         public static VolcanoBodyConfig Create(VolcanoBodySettings s, in CaveConfig caves, in StrataConfig strata, Func<VoxelAsset, ushort> voxelId,
-            Allocator allocator, NativeArray<VoxelConfig.Data.Generation.Biome.BiomeDef> biomes = default){
+            Allocator allocator, NativeArray<VoxelConfig.Data.Generation.Biome.BiomeDef> biomes = default,
+            Func<ushort, ushort> inLiquidOf = null){
             if (s == null || voxelId == null || !s.Rock) return Empty(allocator);
             ushort Id(VoxelAsset v){
                 return v ? voxelId(v) : (ushort)0;
             }
 
-            VolcanoBodyConfig c = new(){ Rock = Id(s.Rock), FootRock = Id(s.FootRock), Obsidian = Id(s.Obsidian), Sulfur = Id(s.Sulfur), Ash = Id(s.Ash) };
+            VolcanoBodyConfig c = new(){
+                Rock = Id(s.Rock), FootRock = Id(s.FootRock), Obsidian = Id(s.Obsidian), Sulfur = Id(s.Sulfur), Ash = Id(s.Ash), Sinter = Id(s.Sinter),
+                SpringFloor = Id(s.SpringFloor), MatYellow = Id(s.MatYellow), MatOrange = Id(s.MatOrange), Travertine = Id(s.Travertine),
+                DirtCoarse = Id(s.DirtCoarse), DeadGrass = Id(s.DeadGrass), DeadBush = Id(s.DeadBush), DryGrass = Id(s.DryGrass)
+            };
             if (c.Rock == 0) return Empty(allocator);
             if (c.FootRock == 0) c.FootRock = c.Rock;
+            if (c.SpringFloor == 0) c.SpringFloor = c.Sinter;
+            if (c.MatYellow == 0) c.MatYellow = c.Sinter;
+            if (c.MatOrange == 0) c.MatOrange = c.Sinter;
+            if (c.Travertine == 0) c.Travertine = c.Sinter;
+            c.TravertineSlab = Id(s.TravertineSlab);
+            c.MatOrangeSlab = Id(s.MatOrangeSlab);
+            if (inLiquidOf != null){
+                ushort Wet(VoxelAsset v){
+                    ushort id = Id(v);
+                    return id != 0 ? inLiquidOf(id) : (ushort)0;
+                }
+
+                c.MatYellowSlabWet = Wet(s.MatYellowSlab);
+                c.SpringFloorSlabWet = Wet(s.SpringFloorSlab);
+            }
 
             List<ushort> ids = new();
             if (caves.HostClass.IsCreated)

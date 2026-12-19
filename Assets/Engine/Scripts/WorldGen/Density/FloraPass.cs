@@ -339,7 +339,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 int top = b.Heightmap[c];
                 grid.Top[g] = (short)top;
                 int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, RollLevel(cfg, b, x, z), cfg);
-                if (r >= 0 && b.FeatureNodes != 0 && !VolcanoKeeps(ctx.Origin, cfg, ref b, x, z)) r = -1;
+                if (r >= 0 && b.FeatureNodes != 0)
+                    r = FeaturesRule(ctx.Origin, cfg, ref b, x, z, r, SurfacePass.TreeLineWobble(cfg.SurfaceRules, ref b, x, z));
                 if (r >= 0 && (cfg.FloraRules[r].MultiBlock | cfg.FloraRules[r].PositionChecks) != 0){
                     SurfacePass.ColumnInputs at = new(){
                         X = x, Z = z, Biome = b.Surface[c], Heights = SurfacePass.HeightView.Chunk(b.Heightmap), Values = b.ColumnValues,
@@ -436,7 +437,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 grid.Top[g] = (short)top;
                 int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids[i], weights[i], top, RollLevel(cfg, b, x, z), cfg);
                 if (r < 0 || cfg.FloraRules[r].MultiBlock == 0) continue;
-                if (b.FeatureNodes != 0 && !VolcanoKeeps(ctx.Origin, cfg, ref b, x, z)) continue;
+                if (b.FeatureNodes != 0 && (r = FeaturesRule(ctx.Origin, cfg, ref b, x, z, r,
+                        SurfacePass.TreeLineWobbleAt(cfg.SurfaceRules, ref b, new SurfacePass.ColumnInputs{ X = x, Z = z, Values = values, Stride = count, Index = i }))) < 0)
+                    continue;
 
                 SurfacePass.HeightView view = ring.View(x, z);
                 ring.Ensure(ctx.Programs, ctx.Terrain, ctx.Code, ctx.Seed, ctx.Origin, math.max(view.X0, x - RuleReach), math.max(view.Z0, z - RuleReach),
@@ -450,6 +453,14 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(values, Allocator.Persistent);
         }
 
+        /// <summary>Whether the chunk lists a geothermal field (its fringe's plants).</summary>
+        private static bool ListsField(ref DensityChunkBuffers b){
+            for (int i = 0; i < b.FeatureCount; i++)
+                if (b.FeatureTypes[b.Features[i].Type].Shape == (byte)FeatureShape.Geothermal && !ColourSprings.IsPart(b.Features[i]))
+                    return true;
+            return false;
+        }
+
         /// <summary>Whether world column (origin + (x, z)) lies on a volcano (<see cref="FeatureField.OnVolcano" />).</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool OnVolcano(int2 origin, ref DensityChunkBuffers b, int x, int z){
@@ -457,16 +468,26 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     Whether the volcanoes keep the plant column (x, z) rolled (DEC-534): a column hash under the share
-        ///     <see cref="FeatureField.FloraKeep" /> gives there. It reads only the position and the chunk's feature list,
-        ///     which lists every volcano whose shape reaches the ring, so the ring decides a column as its own chunk does. Only
-        ///     where the chunk lists a shape, and not inlined, so the roll stays as small as before.
+        ///     The rule the volcanoes and the geothermal fields leave the plant column (x, z) rolled <paramref name="rule" />:
+        ///     the rule where a column hash lies under the share <see cref="FeatureField.FloraKeep" /> gives there (DEC-534)
+        ///     and under the fields' fringe share (<see cref="ColourSprings.Fringe" />, DEC-847: no plant of the biome's own
+        ///     inside the fringe's dead zone, the trees coming back over its outer zone; <paramref name="wobble" /> the
+        ///     column's tree-line wobble); else, for a multi-block rule, the dead-tree rule where
+        ///     <see cref="ColourSprings.DeadTree" /> stands one (DEC-858); else −1. It reads only the position, the wobble and
+        ///     the chunk's feature list, which lists every volcano and field whose shape reaches the ring, so the ring decides
+        ///     a column as its own chunk does. Only where the chunk lists a shape, and not inlined, so the roll stays as small
+        ///     as before.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static bool VolcanoKeeps(int2 origin, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z){
+        private static int FeaturesRule(int2 origin, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z, int rule, float wobble){
             int wx = origin.x + x, wz = origin.y + z;
+            bool multiBlock = cfg.FloraRules[rule].MultiBlock != 0;
             float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz);
-            return keep >= 1f || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraVolcano) < keep;
+            float o = ColourSprings.Fringe(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, wobble);
+            if (o < 1f) keep = math.min(keep, multiBlock ? ColourSprings.FringeTrees(o) : o < ColourSprings.FringeDead ? 0f : 1f);
+            if (keep >= 1f || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraVolcano) < keep) return rule;
+            int dead = cfg.FloraDeadTree - 1;
+            return multiBlock && dead >= 0 && ColourSprings.DeadTree(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, cfg.Seed, o) ? dead : -1;
         }
 
         /// <summary>
@@ -669,11 +690,25 @@ namespace Engine.Scripts.WorldGen.Density{
             // Single-block plants and water-plant stacks: their own column only, on the final ground voxel, never on a
             // snow layer. A plant on land with water above sits on the water; a water plant stands in it, and a stack
             // of one ends with a water voxel above it.
+            bool fields = b.FeatureNodes != 0 && ListsField(ref b);
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
                 int c = x * N + z;
                 int r = grid.Rule[grid.Index(x, z)];
-                if (r < 0 || snow[c] != 0) continue;
+                if (snow[c] != 0) continue;
+                int wx = ctx.Origin.x + x, wz = ctx.Origin.y + z;
+                // A geothermal field's fringe (DEC-847): its own dead plants in its dead zone, dry grass for some spots further out.
+                float o = fields ? ColourSprings.Fringe(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, SurfacePass.TreeLineWobble(rules, ref b, x, z)) : 2f;
+                ushort own = o < 1f ? ColourSprings.FringePlant(cfg.VolcanoBody, wx, wz, cfg.Seed, o) : (ushort)0;
+                if (own != 0){
+                    int g = b.Heightmap[c];
+                    if (g >= 0 && g + 1 < H && cfg.PlantGroundOf(vox[c * H + g]) == (byte)VoxelPlantGround.Soil && Level(ctx, b, x, z) <= g + 1 &&
+                        Put(vox, x, g + 1, z, own, cfg.VoxelClassOf(own), cfg, covers, coverCount, stampTop))
+                        counters.Flora.Plants++;
+                    continue;
+                }
+
+                if (r < 0) continue;
                 FloraRuleDef d = cfg.FloraRules[r];
                 if (d.MultiBlock != 0) continue;
                 int t = b.Heightmap[c];
@@ -681,7 +716,10 @@ namespace Engine.Scripts.WorldGen.Density{
                 if ((Need(d, b.Surface[c], cfg) & (1 << cfg.PlantGroundOf(vox[c * H + t]))) == 0) continue;
                 int level = Level(ctx, b, x, z);
                 if (d.InWater == 0){
-                    if (Put(vox, x, math.max(t + 1, level), z, d.Voxel, d.VoxelClass, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
+                    bool dry = o < 1f && ColourSprings.FringeDry(cfg.VolcanoBody, wx, wz, cfg.Seed, o);
+                    ushort voxel = dry ? cfg.VolcanoBody.DryGrass : d.Voxel;
+                    byte cls = dry ? cfg.VoxelClassOf(voxel) : d.VoxelClass;
+                    if (Put(vox, x, math.max(t + 1, level), z, voxel, cls, cfg, covers, coverCount, stampTop)) counters.Flora.Plants++;
                     continue;
                 }
 

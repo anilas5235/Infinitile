@@ -24,7 +24,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         Plug = 3,
 
         /// <summary>A maar: a round crater with a low ring and a lake below the old ground.</summary>
-        Maar = 4
+        Maar = 4,
+
+        /// <summary>
+        ///     A geothermal field: no height, only its kind and its field share; its members are its colour springs and
+        ///     geysers (<see cref="ColourSprings" />), which P6e writes.
+        /// </summary>
+        Geothermal = 5
     }
 
     /// <summary>
@@ -46,8 +52,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The channels at column (x, z) into <paramref name="channels" /> (<see cref="GraphInputs.Count" /> floats). The
-        ///     flow channels (<see cref="GraphInputs.Ribbon" />, <see cref="GraphInputs.Lava" />) and the kind
-        ///     (<see cref="GraphInputs.Kind" />, AD-226) only when <paramref name="columns" />:
+        ///     flow channels (<see cref="GraphInputs.Ribbon" />, <see cref="GraphInputs.Lava" />), the kind and the field share
+        ///     (<see cref="GraphInputs.Kind" />, <see cref="GraphInputs.Field" />, AD-226) only when <paramref name="columns" />:
         ///     they are read by per-column outputs alone, and the lattice keeps them neutral.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -56,7 +62,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             // AD-191: the activity of the volcano with the highest weight here, constant over its list radius.
             float best = -1f;
             // AD-226: the relative whose shape radius holds the column at the smallest r / R decides the kind, else a volcano.
-            float relative = 2f, kind = GraphInputs.KindNone;
+            float relative = 2f, kind = GraphInputs.KindNone, field = 0f;
             bool volcano = false;
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
@@ -114,22 +120,42 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                         break;
                     }
+                    case FeatureShape.Geothermal:{
+                        // A field's springs and geysers draw no channel: P6e writes them.
+                        if (ColourSprings.IsPart(f)) continue;
+                        float radius = f.ShapeRadius;
+                        if (d2 >= radius * radius) continue;
+                        float r = math.sqrt(d2);
+                        field = math.max(field, RelativeShapes.FieldShare(f, r));
+                        if (r / radius < relative){
+                            relative = r / radius;
+                            kind = GraphInputs.KindGeothermal;
+                        }
+
+                        break;
+                    }
                 }
             }
 
             channels[GraphInputs.Add] = math.clamp(channels[GraphInputs.Add], -64f, 64f);
-            if (columns) channels[GraphInputs.Kind] = kind != GraphInputs.KindNone ? kind : volcano ? GraphInputs.KindVolcano : GraphInputs.KindNone;
+            if (columns){
+                channels[GraphInputs.Kind] = kind != GraphInputs.KindNone ? kind : volcano ? GraphInputs.KindVolcano : GraphInputs.KindNone;
+                channels[GraphInputs.Field] = field;
+            }
         }
 
         /// <summary>
-        ///     The share of plants the volcanoes keep at column (x, z) (DEC-534, <see cref="VolcanoShapes.FloraKeep" />): 1 off
-        ///     every volcano's shape radius. The volcanoes themselves, not their cinder cones.
+        ///     The share of plants the volcanoes keep at column (x, z) (DEC-534, <see cref="VolcanoShapes.FloraKeep" />): 1
+        ///     off every volcano's shape radius. The volcanoes themselves, not their cinder cones; the geothermal fields' plants
+        ///     follow their fringe (<see cref="ColourSprings.Fringe" />).
         /// </summary>
         public static float FloraKeep(Feature* list, int count, FeatureTypeDef* types, float x, float z){
             float keep = 1f;
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
-                if (f.IsMember || types[f.Type].Shape != (byte)FeatureShape.Volcano || f.ShapeRadius <= 0) continue;
+                byte shape = types[f.Type].Shape;
+                if (f.ShapeRadius <= 0) continue;
+                if (shape != (byte)FeatureShape.Volcano || f.IsMember) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
                 if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;
                 float r = math.sqrt(d2);

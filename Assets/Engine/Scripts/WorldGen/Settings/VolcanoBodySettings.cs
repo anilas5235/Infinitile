@@ -23,5 +23,32 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Nests anywhere in the cone.")]
         public VoxelAsset Ash;
+
+        [Tooltip("The geothermal fields' pale ground, the springs' shells and bowls, the outer flanks, and the geyser cones; none switches the springs off.")]
+        public VoxelAsset Sinter;
+
+        [Tooltip("The bed under the shallows of a spring, its notch and the small pools.")]
+        public VoxelAsset SpringFloor;
+
+        [Tooltip("The inner mat ring round a spring and a pool, at its water, and the runoff near the outlet.")]
+        public VoxelAsset MatYellow;
+
+        [Tooltip("The outer mat ring round a spring, its crown.")]
+        public VoxelAsset MatOrange;
+
+        [Tooltip("A spring's crater rim, near flank and outlet lip; none: Sinter.")]
+        public VoxelAsset Travertine;
+
+        [Tooltip("The bare ground of a field's dead fringe; none: no fringe ground.")]
+        public VoxelAsset DirtCoarse;
+
+        [Tooltip("The dead fringe's plants: dead grass and dead bushes in its middle, dry grass further out; none: no such plant.")]
+        public VoxelAsset DeadGrass, DeadBush, DryGrass;
+
+        [Tooltip("Half blocks of the spring blocks: the crater rim's half steps, the orange mat's top, the yellow mat's and the shallows' in-water forms in the water floors' half-deep rings; none: whole blocks.")]
+        public VoxelAsset TravertineSlab, MatYellowSlab, MatOrangeSlab, SpringFloorSlab;
+
+        [Tooltip("Template set of the dead trees standing at the edge of the geothermal plains and in their dead fringe, where the fields drop a tree; none: no dead trees.")]
+        public TextAsset DeadTrees;
     }
 }

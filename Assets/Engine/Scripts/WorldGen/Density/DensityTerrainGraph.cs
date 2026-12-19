@@ -56,6 +56,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The column output of the blend's border noise (§12, <see cref="GraphOutputs.BlendBorder" />), −1 without it.</summary>
         public int BorderColumn;
 
+        /// <summary>The column output of the tree line's wobble (<see cref="GraphOutputs.TreeLineWobble" />), −1 without it.</summary>
+        public int WobbleColumn;
+
         /// <summary>The voxel program's register that holds cave_density, −1 when the graph has no caves.</summary>
         public int CaveRegister;
 
@@ -158,6 +161,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 PlacementC = Slot(graph, GraphOutputs.ContinentalnessUnlifted) is >= 0 and var unlifted ? unlifted : Slot(graph, GraphOutputs.Continentalness),
                 SurfaceUnfeaturedSlot = Slot(graph, GraphOutputs.SurfaceUnfeatured),
                 BorderColumn = graph.Output(GraphOutputs.BlendBorder) is{ PerColumn: true, ColumnOutput: >= 0 } border ? border.ColumnOutput : -1,
+                WobbleColumn = graph.Output(GraphOutputs.TreeLineWobble) is{ PerColumn: true, ColumnOutput: >= 0 } wobble ? wobble.ColumnOutput : -1,
                 CaveRegister = -1,
                 CoverGuard = -1,
                 CoverTerm = -1,
@@ -407,6 +411,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The flora pass's own counts (P8, §11.4).</summary>
         public FloraWorkCounters Flora;
 
+        /// <summary>The colour springs' own counts (P6e, §10.18).</summary>
+        public Geology.ColourSpringWorkCounters Springs;
+
         public long Chunks;
 
         /// <summary>Corner columns the corner program ran on, and the corners it computed.</summary>
@@ -430,6 +437,7 @@ namespace Engine.Scripts.WorldGen.Density{
             Surface.Add(o.Surface);
             Caves.Add(o.Caves);
             Flora.Add(o.Flora);
+            Springs.Add(o.Springs);
             Chunks += o.Chunks;
             CornerColumns += o.CornerColumns;
             Corners += o.Corners;
@@ -443,7 +451,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public override string ToString(){
             return $"{Chunks} chunks: corner columns {CornerColumns}, corners {Corners}, blocks by range {BlocksByRange} / by sign {BlocksBySign} / mixed {BlocksMixed}, " +
                    $"interpolated {InterpolatedVoxels}, solid {SolidVoxels}; {(Caves.Blocks > 0 ? Caves + "; " : "")}{(Biomes.Columns > 0 ? Biomes + "; " : "")}" +
-                   $"{(Surface.Columns > 0 ? Surface + "; " : "")}{(Flora.Columns > 0 ? Flora + "; " : "")}graph: {Graph}";
+                   $"{(Surface.Columns > 0 ? Surface + "; " : "")}{(Flora.Columns > 0 ? Flora + "; " : "")}{(Springs.Parts > 0 ? Springs + "; " : "")}graph: {Graph}";
         }
     }
 }

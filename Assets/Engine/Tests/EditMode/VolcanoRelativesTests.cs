@@ -152,7 +152,8 @@ namespace Engine.Tests.EditMode{
                 Assert.IsTrue(row.Conditions.Any(c => c.Output == GraphOutputs.SurfaceUnfeatured), $"{name}: a height condition");
             }
 
-            Assert.IsFalse(shipped.Features.Any(f => f.Name == "cinder_field" || f.Name == "geothermal"), "no cinder fields and no geothermal fields (DEC-833, DEC-834)");
+            Assert.IsFalse(shipped.Features.Any(f => f.Name == "cinder_field"), "no cinder fields (DEC-833)");
+            Assert.IsTrue(shipped.Features.Any(f => f.Name == "geothermal"), "the geothermal fields (DEC-834, DEC-837)");
         }
 
         /// <summary>
