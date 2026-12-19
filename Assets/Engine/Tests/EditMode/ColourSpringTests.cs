@@ -264,6 +264,8 @@ namespace Engine.Tests.EditMode{
                     }
                     if (pool){
                         Assert.That(p.Crater, Is.InRange(ColourSprings.PoolRadiusMin, ColourSprings.PoolRadiusMax), pat);
+                        Assert.LessOrEqual(math.distance(p.Centre, f.Centre) + ColourSprings.PoolOuter(p.Crater), ColourSprings.PlainInside(f.ShapeRadius) + 1e-3f,
+                            $"{pat}: on the plain, clear of the fringe");
                         Assert.IsTrue(p.Top == 0f || p.Top == 1f, $"{pat}: wet or dried");
                     }
                     else if (!spring){

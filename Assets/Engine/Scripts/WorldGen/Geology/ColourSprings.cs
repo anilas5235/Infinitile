@@ -212,6 +212,15 @@ namespace Engine.Scripts.WorldGen.Geology{
             return baseRadius + 1f;
         }
 
+        /// <summary>
+        ///     How far from a field's centre a pool may reach (DEC-864): the plain's nearest edge (its surface rule's share
+        ///     <see cref="RelativeShapes.FieldBare" /> less the widest tree-line wobble, <see cref="FieldEdgeWobble" />) less a
+        ///     block, so no pool lies in the fringe.
+        /// </summary>
+        public static float PlainInside(float fieldR){
+            return (1f - RelativeShapes.FieldBare - FieldEdgeWobble) * fieldR - 1f;
+        }
+
         /// <summary>The ring a pool's ground samples lie on: its orange rim's middle.</summary>
         public static float PoolSample(float r){
             return r + PoolRim + .5f * PoolOrange;
@@ -274,8 +283,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 uint h = FeatureList.Roll(field.Hash, RollPool + 1 + i);
                 float r = math.lerp(PoolRadiusMin, PoolRadiusMax, U(h, 0));
                 float2 d = VolcanoShapes.Turn(field.Dir, i, 2 * PoolsMax, .8f * U(h, 1) - .4f);
-                int2 c = field.Centre + (int2)math.round(d * (math.lerp(.25f, .8f, U(h, 2)) * fieldR));
-                if (math.length((float2)c - centre) + PoolOuter(r) > inside || Meets(parts, n, c, PartPool, r)) continue;
+                int2 c = field.Centre + (int2)math.round(d * (math.lerp(.25f, .65f, U(h, 2)) * fieldR));
+                if (math.length((float2)c - centre) + PoolOuter(r) > math.min(inside, PlainInside(fieldR)) || Meets(parts, n, c, PartPool, r)) continue;
                 // The pool's Top: 1 for a dried one.
                 parts[n++] = Part(field, fieldIndex, PartPool, n, c, r, U(h, 3) < PoolDryShare ? 1f : 0f, h);
                 placed++;

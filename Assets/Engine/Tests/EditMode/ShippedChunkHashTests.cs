@@ -37,10 +37,10 @@ namespace Engine.Tests.EditMode{
         ///     with the springs as craters on their own ground, their terrace runs and the geysers' sample rings (DEC-845…848;
         ///     the voxels again kept their pin), then with the fields' small pools and the springs' reach over their runoff
         ///     fans (DEC-856…859; old pin 0x28DA9D56E93A4EFD, the voxels kept their pin), then with the springs 33…50 and 18…29
-        ///     across, the pools' orange rim and no outlets (DEC-863, DEC-864: other radii and reach; old pin
-        ///     0xF9D62A4060765D50, the voxels kept their pin).
+        ///     across, the pools' orange rim, the pools clear of the fringe and no outlets (DEC-863, DEC-864: other radii,
+        ///     reach and pool places; old pin 0xF9D62A4060765D50, the voxels kept their pin).
         /// </summary>
-        private const ulong ExpectedLists = 0x3F694B08D2A313BBUL;
+        private const ulong ExpectedLists = 0xB0C24DD1F8B4FC18UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
