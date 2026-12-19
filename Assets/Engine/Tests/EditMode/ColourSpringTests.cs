@@ -351,7 +351,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     A volcano field's terrace cascades (DEC-865): only there, in slots the cone freed, at most
-        ///     <see cref="ColourSprings.TerracesMax" />; each with its top on the cone, a whole source level, 3…8 steps each 1…2
+        ///     <see cref="ColourSprings.TerracesMax" />; each with its top on the cone, a whole source level, 4…12 steps each 1…4
         ///     under the last, a run of 16…40 at most, and fitting its field clear of its live parts and of the cascades
         ///     before it.
         /// </summary>
@@ -477,7 +477,9 @@ namespace Engine.Tests.EditMode{
             ColourSpringWorkCounters total = default;
             Dictionary<string, int> kinds = new(), halves = new();
             long water = 0, untouched = 0, fringe = 0, onPlain = 0, offPlain = 0;
-            int buildUp = 0, cutDeepest = int.MinValue;
+            int buildUp = 0, cutDeepest = int.MinValue, cascadeCut = int.MinValue, cascadeBuild = 0;
+            long cascadeColumns = 0, cascadeCutOver3 = 0, cascadeBuildOver4 = 0;
+            string cascadeCutAt = "";
             foreach (Field field in fields){
                 WorldGenConfig cfg = _configs[field.Seed], off = cfg;
                 VolcanoBodyConfig blocks = cfg.VolcanoBody;
@@ -544,6 +546,14 @@ namespace Engine.Tests.EditMode{
                                 // No shaft: the ground the pass cuts lies near its level, as on the plain it was measured on (a cone does not raise it).
                                 int cut = ground - ColourSprings.Surface(t);
                                 cutDeepest = math.max(cutDeepest, cut);
+                                if (cascade){
+                                    cascadeColumns++;
+                                    if (cut > 3) cascadeCutOver3++;
+                                    if (cut > cascadeCut){
+                                        cascadeCut = cut;
+                                        cascadeCutAt = $"{column} {KindNames[t.Kind]}";
+                                    }
+                                }
                                 Assert.LessOrEqual(cut, ShaftMax, $"{cat}: a shaft, the ground at {ground} over the level {ColourSprings.Surface(t)}");
                                 Assert.AreEqual(_ids.Name(t.Block), _ids.Name(p.Voxels[c * H + t.Top]), $"{cat}: the top block at y {t.Top}");
                                 for (int y = t.Top + 1; y <= t.Water; y++)
@@ -583,6 +593,10 @@ namespace Engine.Tests.EditMode{
                                 if (t.Half && t.Full != 0 && t.Top - 1 == ground)
                                     Assert.AreEqual(_ids.Name(t.Full), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the half's whole block at y {ground}");
                                 buildUp = math.max(buildUp, t.Top - ground);
+                                if (cascade){
+                                    cascadeBuild = math.max(cascadeBuild, t.Top - ground);
+                                    if (t.Top - ground > 4) cascadeBuildOver4++;
+                                }
                             }
                             else if (t.Recolour)
                                 Assert.AreEqual(_ids.Name(t.Half ? t.Full : t.Block), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the top coloured at y {ground}");
@@ -625,7 +639,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, {offPlain} cascade columns off it, highest build-up {buildUp}, deepest cut {cutDeepest}; " +
+            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, {offPlain} cascade columns off it, highest build-up {buildUp}, deepest cut {cutDeepest}; cascades: {cascadeColumns} cut columns, {cascadeCutOver3} cut over 3, deepest {cascadeCut} at {cascadeCutAt}, {cascadeBuildOver4} built over 4, highest {cascadeBuild}; " +
                                   $"targets {Tally(kinds)}; halves {Tally(halves)}");
             foreach (string half in new[]{ "slab", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");

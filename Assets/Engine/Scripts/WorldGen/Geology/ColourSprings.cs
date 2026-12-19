@@ -154,7 +154,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     volcano field's parts meet the cone (<see cref="OffCone" />) they make way for <see cref="TerracesMin" />…
         ///     <see cref="TerracesMax" /> cascades, at most one per freed slot, tried at <see cref="TerraceTries" /> tops.
         /// </summary>
-        public const int TerracesMin = 2, TerracesMax = 3, TerraceTries = 12;
+        public const int TerracesMin = 3, TerracesMax = 4, TerraceTries = 18;
 
         /// <summary>
         ///     A cascade's source (DEC-865): a small turquoise pool r <see cref="SourceRadiusMin" />…<see cref="SourceRadiusMax" />
@@ -169,9 +169,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     a step every <see cref="BandLength" /> (± <see cref="BandWobble" />) falling 1…<see cref="FallMax" /> (as steep as
         ///     the slope, DEC-865 look 1), at least <see cref="BandsMin" /> steps.
         /// </summary>
-        public const int RunMin = 24, RunMax = 56, BandsMin = 4, BandsMax = 11, FallMax = 4;
+        public const int RunMin = 24, RunMax = 64, BandsMin = 4, BandsMax = 12, FallMax = 4;
 
-        public const float FanHalf = 5f, FanSpread = .22f, FanWobble = 2f, BandLength = 5.5f, BandWobble = 1.2f;
+        public const float FanHalf = 7f, FanSpread = .3f, FanWobble = 2f, BandLength = 5.5f, BandWobble = 1.2f;
 
         /// <summary>
         ///     The terrace rims, Travertine half a block over their pools: a dam <see cref="DamWidth" /> wide at a band's lower end,
@@ -188,10 +188,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     cuts at most <see cref="CutMax" /> into the ground and stands at most <see cref="LiftMax" /> over it, else the
         ///     cascade ends there.
         /// </summary>
-        public const float TerraceReach = 1.5f, ProbeDistance = 10f, FallMin = 2.5f, SlopeMin = .22f, CutMax = 3f, LiftMax = 4f;
+        public const float TerraceReach = 2f, ProbeDistance = 10f, FallMin = 2.5f, SlopeMin = .22f, CutMax = 3f, LiftMax = 4f;
 
         /// <summary>The ground samples of a cascade: its top and the 8 probes, then <see cref="BandSamples" /> per step.</summary>
-        public const int Probes = 8, BandSamples = 3;
+        public const int Probes = 8, BandSamples = 5;
 
         /// <summary>The <see cref="Feature.Level" /> a part dropped by the cone (<see cref="OffCone" />) leaves in its slot: free for a terrace.</summary>
         public const short ConeSlot = -2;
@@ -563,14 +563,15 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Try <paramref name="i" /> (0 … <see cref="TerraceTries" /> − 1) of field <paramref name="field" />'s cascades:
-        ///     its top 0.9…1.3 R up the slope from the field's centre towards the volcano (the field's direction points away
-        ///     from it), past the field's edge on the steep cone (DEC-865 look 1), the second six 0.5…0.9 R, side by side across it (<see cref="Across" />, ± 0.05 R); its source
+        ///     its top 1.3…1.8 R up the slope from the field's centre towards the volcano (the field's direction points away
+        ///     from it), past the field's edge on the steep cone (DEC-865 looks 1 and 2), the second six 0.9…1.3 R, the third
+        ///     six 0.5…0.9 R, side by side across it (<see cref="Across" />, ± 0.05 R); its source
         ///     radius from the hash. No level yet (<see cref="FinishTerrace" />).
         /// </summary>
         public static Feature TerraceTop(in Feature field, int i){
             uint h = FeatureList.Roll(field.Hash, RollTerrace + 1 + i);
             float2 up = -field.Dir, side = new(-up.y, up.x);
-            float along = i < 6 ? math.lerp(.9f, 1.3f, U(h, 1)) : math.lerp(.5f, .9f, U(h, 1)), across = Across(i) + .1f * U(h, 0) - .05f;
+            float along = i < 6 ? math.lerp(1.3f, 1.8f, U(h, 1)) : i < 12 ? math.lerp(.9f, 1.3f, U(h, 1)) : math.lerp(.5f, .9f, U(h, 1)), across = Across(i) + .1f * U(h, 0) - .05f;
             int2 top = field.Centre + (int2)math.round((up * along + side * across) * field.ShapeRadius);
             return new Feature{
                 Type = field.Type, Centre = top, Hash = h, Variant = PartTerrace, Crater = math.lerp(SourceRadiusMin, SourceRadiusMax, U(h, 2)), Level = -1,
@@ -724,21 +725,21 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     Ground sample <paramref name="j" /> (0 the fan's middle, 1 and 2 three quarters out to each side) of step
+        ///     Ground sample <paramref name="j" /> (0 the fan's middle, 1 and 2 half way out to each side, 3 and 4 at its edges) of step
         ///     <paramref name="k" />, half way down the step, of a cascade from <paramref name="top" /> down <paramref name="dir" />.
         /// </summary>
         public static int2 BandPoint(int2 top, float2 dir, float r, float length, int k, int j){
             float rel = math.min((k + .5f) * BandLength, length);
             float2 c = (float2)top + dir * (TerraceStart(r) + rel);
-            float side = j == 0 ? 0f : (j == 1 ? .75f : -.75f) * (FanHalf + FanSpread * rel);
+            float side = j == 0 ? 0f : ((j & 1) == 1 ? 1f : -1f) * (j <= 2 ? .5f : .95f) * (FanHalf + FanSpread * rel);
             return (int2)math.round(c + new float2(-dir.y, dir.x) * side);
         }
 
         /// <summary>
         ///     A cascade's levels from its top's ground <paramref name="topGround" /> and its steps' <paramref name="samples" />
         ///     (<see cref="BandSamples" /> per step, <paramref name="bands" /> steps): the source's water at the top's
-        ///     ground (<see cref="Feature.Foot" />), then each step 1…<see cref="FallMax" /> lower, as far as its samples' lowest
-        ///     ground allows, <see cref="Feature.Top" /> two bits a step: its fall − 1. The cascade ends before a step whose pool would cut
+        ///     ground (<see cref="Feature.Foot" />), then each step 1…<see cref="FallMax" /> lower, down to its samples' mean
+        ///     ground, <see cref="Feature.Top" /> two bits a step: its fall − 1. The cascade ends before a step whose pool would cut
         ///     more than <see cref="CutMax" /> into the ground or stand more than <see cref="LiftMax" /> over it; false (no
         ///     cascade) under <see cref="BandsMin" /> steps.
         /// </summary>
@@ -748,17 +749,19 @@ namespace Engine.Scripts.WorldGen.Geology{
             uint mask = 0;
             float drop = 0f;
             for (int k = 0; k < bands; k++){
-                float lo = float.MaxValue, hi = float.MinValue;
+                float lo = float.MaxValue, hi = float.MinValue, sum = 0f;
                 bool known = true;
                 for (int j = 0; j < BandSamples; j++){
                     float v = samples[k * BandSamples + j];
                     known &= !math.isnan(v);
                     lo = math.min(lo, v);
                     hi = math.max(hi, v);
+                    sum += v;
                 }
 
                 if (!known) break;
-                int fall = math.clamp(water - (int)math.floor(lo), 1, FallMax);
+                // The step's water at its samples' mean ground: half cut in, half built up (DEC-865 look 2).
+                int fall = math.clamp(water - (int)math.floor(sum / BandSamples), 1, FallMax);
                 int w = water - fall;
                 if (hi - w > CutMax || w - lo > LiftMax) break;
                 mask |= (uint)(fall - 1) << (2 * k);
