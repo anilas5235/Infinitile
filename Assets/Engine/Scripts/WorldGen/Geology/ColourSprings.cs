@@ -37,7 +37,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     no outlet (DEC-856, DEC-863). A pool is a sunken pond with a yellow rim, or a dried one (DEC-859). P6e
     ///     (<see cref="Run" />) writes them: every column's target is a pure function of the part records and the column
     ///     (<see cref="Target" />), so a spring crosses chunk borders and every chunk writes the same voxels; the only
-    ///     voxels a column reads are its own. Arithmetic, square roots, divisions and floors only (§15).
+    ///     voxels a column reads are its own. Arithmetic, square roots, divisions and floors only: the same bits on every machine.
     /// </summary>
     public static unsafe class ColourSprings{
         private const int N = DensityLayout.ChunkSize, H = ChunkHeight;
@@ -230,8 +230,29 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>Point <paramref name="k" /> (0 … <see cref="PlainPoints" /> − 1) of part <paramref name="p" />'s plain check.</summary>
         public static int2 PlainPoint(in Feature p, int k){
-            float a = k * (2f * math.PI / PlainPoints);
-            return p.Centre + (int2)math.round(new float2(math.cos(a), math.sin(a)) * (Keep(p) + PlainMargin));
+            // Every sixteenth of a turn from constants: no sines, the same bits on every machine.
+            const float c = .9238795f, s = .38268343f, h = .70710677f;
+            float2 d;
+            switch (k & 15){
+                case 0: d = new float2(1f, 0f); break;
+                case 1: d = new float2(c, s); break;
+                case 2: d = new float2(h, h); break;
+                case 3: d = new float2(s, c); break;
+                case 4: d = new float2(0f, 1f); break;
+                case 5: d = new float2(-s, c); break;
+                case 6: d = new float2(-h, h); break;
+                case 7: d = new float2(-c, s); break;
+                case 8: d = new float2(-1f, 0f); break;
+                case 9: d = new float2(-c, -s); break;
+                case 10: d = new float2(-h, -h); break;
+                case 11: d = new float2(-s, -c); break;
+                case 12: d = new float2(0f, -1f); break;
+                case 13: d = new float2(s, -c); break;
+                case 14: d = new float2(h, -h); break;
+                default: d = new float2(c, -s); break;
+            }
+
+            return p.Centre + (int2)math.round(d * (Keep(p) + PlainMargin));
         }
 
         /// <summary>
