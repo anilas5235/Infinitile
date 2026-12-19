@@ -703,9 +703,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The colour springs and geysers of every geothermal field in the list, a volcano's included, listed after all
-        ///     else with their field only (AD-234): placed from the field's hash (<see cref="ColourSprings.Parts" />), a
-        ///     spring's four terrace runs measured against the field and its other parts (<see cref="ColourSprings.RunLength" />),
+        ///     The colour springs, geysers and pools of every geothermal field in the list, a volcano's included, listed after
+        ///     all else with their field only (AD-234): placed from the field's hash (<see cref="ColourSprings.Parts" />), a
+        ///     spring's four runoff runs measured against the field and its other parts (<see cref="ColourSprings.RunLength" />),
         ///     then their base heights and ground samples (<c>surface_unfeatured</c>, the unfeatured world) in batches. The new
         ///     count, −1 when the list is full.
         /// </summary>
