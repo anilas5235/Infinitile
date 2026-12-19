@@ -433,6 +433,103 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The validator's bound of a chunk's list (<see cref="FeatureRules.WorstChunkList" />) holds on the real lists:
+        ///     on every chunk of the five 32 km squares the fields of each row (the features a chunk lists by their own
+        ///     centre, within the row's own list margin of the chunk) stay within <see cref="FeatureList.ChunkListed" />, the
+        ///     entries of a row's fields with all their members (volcano cones and fields, the fields' parts, a chain's
+        ///     islands, counted with their root) within that times <see cref="FeatureRules.Listed" />, and the whole list
+        ///     within the worst case. The counts come from the squares' lists; on the fullest chunks and the fullest chunk of
+        ///     each row a chunk's own list confirms them. Prints the measured maxima.
+        /// </summary>
+        [Test]
+        [Timeout(600000)]
+        public void ChunkLists_StayWithinTheValidatorsBound_OnFiveSeeds(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            int worst = FeatureRules.WorstChunkList(shipped.Features);
+            const int side = 2 * Half / N, lo = -Half / N;
+            int rows = _configs[BiomeWorldReport.Seeds[0]].Features.Count;
+            Assert.AreEqual(shipped.Features.Count, rows, "one config row per settings row");
+            int[] fieldMax = new int[rows], entryMax = new int[rows];
+            int totalMax = 0;
+            StringBuilder confirmed = new();
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                WorldGenConfig cfg = _configs[seed];
+                Feature[] list = _lists[seed];
+                // Every entry's root (the feature listed by its own centre) and the entries each root brings.
+                int[] family = new int[list.Length];
+                for (int i = 0; i < list.Length; i++){
+                    int root = i;
+                    while (list[root].IsMember) root = list[root].Parent;
+                    family[root]++;
+                }
+
+                byte[] fields = new byte[rows * side * side];
+                short[] entries = new short[rows * side * side];
+                for (int i = 0; i < list.Length; i++){
+                    if (list[i].IsMember) continue;
+                    Feature f = list[i];
+                    int m = cfg.Features.Types[f.Type].ListMargin;
+                    // Chunk origin o lists f when o − m ≤ centre ≤ o + 31 + m on both axes.
+                    int x0 = math.max(lo, (int)math.ceil((f.Centre.x - m - (N - 1)) / (float)N)), x1 = math.min(lo + side - 1, (int)math.floor((f.Centre.x + m) / (float)N));
+                    int z0 = math.max(lo, (int)math.ceil((f.Centre.y - m - (N - 1)) / (float)N)), z1 = math.min(lo + side - 1, (int)math.floor((f.Centre.y + m) / (float)N));
+                    for (int cz = z0; cz <= z1; cz++)
+                    for (int cx = x0; cx <= x1; cx++){
+                        int k = (f.Type * side + cz - lo) * side + cx - lo;
+                        fields[k]++;
+                        entries[k] += (short)family[i];
+                    }
+                }
+
+                int bestTotal = -1;
+                int2 bestChunk = default;
+                int2[] rowChunk = new int2[rows];
+                int[] rowBest = new int[rows];
+                for (int c = 0; c < side * side; c++){
+                    int total = 0;
+                    for (int t = 0; t < rows; t++){
+                        int k = t * side * side + c;
+                        total += entries[k];
+                        fieldMax[t] = math.max(fieldMax[t], fields[k]);
+                        entryMax[t] = math.max(entryMax[t], entries[k]);
+                        if (entries[k] > rowBest[t]){
+                            rowBest[t] = entries[k];
+                            rowChunk[t] = new int2(c % side + lo, c / side + lo);
+                        }
+                    }
+
+                    totalMax = math.max(totalMax, total);
+                    if (total > bestTotal){
+                        bestTotal = total;
+                        bestChunk = new int2(c % side + lo, c / side + lo);
+                    }
+                }
+
+                // A chunk's own list confirms the counts on the fullest chunk and the fullest chunk of each row.
+                foreach (int2 chunk in rowChunk.Where((_, t) => rowBest[t] > 0).Append(bestChunk).Distinct()){
+                    int2 o = chunk * N;
+                    Feature[] own = FeatureList.Find(_graph, cfg, o, o + N - 1);
+                    int expected = 0;
+                    for (int t = 0; t < rows; t++) expected += entries[(t * side + chunk.y - lo) * side + chunk.x - lo];
+                    Assert.AreEqual(expected, own.Length, $"seed {seed} chunk {chunk}: the chunk's own list");
+                    confirmed.Append($"{seed}:{chunk}={own.Length} ");
+                }
+            }
+
+            StringBuilder s = new();
+            for (int t = 0; t < rows; t++){
+                FeatureType row = shipped.Features[t];
+                int bound = FeatureRules.ChunkListed(row) / FeatureRules.Listed((byte)row.Shape);
+                s.AppendLine($"{row.Name}: fields {fieldMax[t]} of {bound}, entries {entryMax[t]} of {FeatureRules.ChunkListed(row)}");
+                Assert.LessOrEqual(fieldMax[t], bound, $"{row.Name}: fields per chunk");
+                Assert.LessOrEqual(entryMax[t], FeatureRules.ChunkListed(row), $"{row.Name}: entries per chunk");
+            }
+
+            s.AppendLine($"whole list {totalMax} of the bound {worst} (capacity {FeatureList.ChunkCapacity}); confirmed {confirmed}");
+            TestContext.WriteLine(s.ToString());
+            Assert.LessOrEqual(totalMax, worst, s.ToString());
+        }
+
         /// <summary>`locate shield_island` and its kin find an island of that age (members too) on the five seeds.</summary>
         [Test]
         public void Locate_FindsEachAge(){
