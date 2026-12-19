@@ -53,7 +53,7 @@ git checkout -- ProjectSettings/                      # Play mode rewrites some 
 - Keep each eval short (5 s main-thread limit), with one pose per eval.
 - **The player still edits blocks in a shot session.** The left mouse button and Enter break, the right button
   places, and each fixed step acts on the looked-at block while the button is held. Do not click into the Game
-  view or press Enter while it has focus. Before PR "VoxelEditor: no ghost breaks", a press that was cancelled
+  view or press Enter while it has focus. Before PR #204, a press that was cancelled
   instead of released (a focus change resets the device) kept breaking: the block in front of the camera
   vanished a few seconds after a pose, once the teleport hold let go. If a hole shows up anyway, turn the editor
   off in the pose eval: `UnityEngine.Object.FindFirstObjectByType<Player.VoxelEditor>().enabled = false;`. The
