@@ -124,7 +124,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The dry half blocks (DEC-850): the lower slabs; the flanks keep whole blocks (DEC-854).</summary>
         private static HashSet<ushort> DryHalves(in VolcanoBodyConfig b){
             HashSet<ushort> ids = new(){
-                b.TravertineSlab, b.MatOrangeSlab
+                b.TravertineSlab, b.MatOrangeSlab, b.MatYellowSlab
             };
             ids.Remove(0);
             return ids;
@@ -185,7 +185,7 @@ namespace Engine.Tests.EditMode{
                 ("std:Sinter", blocks.Sinter), ("std:SpringFloor", blocks.SpringFloor), ("std:MatYellow", blocks.MatYellow), ("std:MatOrange", blocks.MatOrange),
                 ("std:Travertine", blocks.Travertine), ("std:DirtCoarse", blocks.DirtCoarse), ("std:GrassFDead", blocks.DeadGrass), ("std:DeadBush", blocks.DeadBush),
                 ("std:GrassFDry", blocks.DryGrass), ("std:TravertineSlab", blocks.TravertineSlab),
-                ("std:MatOrangeSlab", blocks.MatOrangeSlab), ("std:MatYellowSlab~Water", blocks.MatYellowSlabWet),
+                ("std:MatOrangeSlab", blocks.MatOrangeSlab), ("std:MatYellowSlab", blocks.MatYellowSlab), ("std:MatYellowSlab~Water", blocks.MatYellowSlabWet),
                 ("std:SpringFloorSlab~Water", blocks.SpringFloorSlabWet)
             };
             foreach ((string name, ushort id) in named) Assert.AreEqual(name, _ids.Name(id));
@@ -306,7 +306,6 @@ namespace Engine.Tests.EditMode{
                     Assert.IsTrue(p.Dir.x == 0f || p.Dir.y == 0f, $"{pat}: an outlet on an axis");
                     Assert.That(p.Notch, Is.InRange(ColourSprings.RunMin, ColourSprings.RunMax), pat);
                     Assert.GreaterOrEqual(p.Depth, 0f, pat);
-                    Assert.That(ColourSprings.ChannelLength(p), Is.InRange(0, ColourSprings.ChannelMax), pat);
                     float end = ColourSprings.OutletStart(p.Crater) + p.Notch;
                     float half = ColourSprings.RunoffHalf + ColourSprings.RunoffSpread * p.Notch + .5f * ColourSprings.RunoffWobble;
                     float2 side = new(-p.Dir.y, p.Dir.x);
@@ -474,7 +473,9 @@ namespace Engine.Tests.EditMode{
                                     Assert.IsTrue(waters.Any(s => s.Foot == t.Water), $"{cat}: water at a spring's or a pool's level");
                                 }
 
-                                if (t.Kind == ColourSprings.KindYellow) Assert.IsTrue(waters.Any(s => s.Foot == t.Top), $"{cat}: the yellow rim at a spring's or a pool's level");
+                                // A pool's yellow rim at its level, a spring's yellow mat a slab on the block at its level (DEC-860).
+                                if (t.Kind == ColourSprings.KindYellow)
+                                    Assert.IsTrue(waters.Any(s => s.Foot == t.Top) || springs.Any(s => s.Foot + 1 == t.Top && t.Half), $"{cat}: the yellow mat at {t.Top}");
                                 if (t.Kind == ColourSprings.KindDry) Assert.AreEqual(blocks.DirtCoarse, t.Block, $"{cat}: a dried pool's floor");
                                 continue;
                             }
@@ -491,6 +492,8 @@ namespace Engine.Tests.EditMode{
                                 for (int y = ground + 1; y < t.Top; y++) Assert.AreEqual(_ids.Name(t.Fill), _ids.Name(p.Voxels[c * H + y]), $"{cat}: built up at y {y}");
                                 buildUp = math.max(buildUp, t.Top - ground);
                             }
+                            else if (t.OnTop)
+                                Assert.AreEqual(_ids.Name(t.Block), _ids.Name(p.Voxels[c * H + ground + 1]), $"{cat}: the slab on the ground at y {ground + 1}");
                             else if (t.Recolour)
                                 Assert.AreEqual(_ids.Name(t.Half ? t.Full : t.Block), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the top coloured at y {ground}");
                             else
@@ -498,7 +501,7 @@ namespace Engine.Tests.EditMode{
 
                             // A spring's orange mat one over its level, a pool's orange edge at its level, or a runoff streak on the flank.
                             if (t.Block == blocks.MatOrange || t.Block == blocks.MatOrangeSlab)
-                                Assert.IsTrue(springs.Any(s => s.Foot + 1 == t.Top) || waters.Any(s => s.Foot == t.Top) || springs.Any(s => t.Top < s.Foot),
+                                Assert.IsTrue(springs.Any(s => s.Foot + 1 == t.Top) || waters.Any(s => s.Foot == t.Top) || springs.Any(s => t.Top <= s.Foot),
                                     $"{cat}: an orange mat at {t.Top}");
                         }
 
@@ -697,8 +700,7 @@ namespace Engine.Tests.EditMode{
 
                         spots.AppendLine(string.Format(inv, "{0} {1} {2}   {3} r {4:0.0} level {5:0}{6}", seed, p.Centre.x, p.Centre.y, kind, p.Crater, p.Foot,
                             outlet
-                                ? string.Format(inv, " runoff {0} long toward ({1}, {2}), channel {3}, fall {4:0.00} a block", p.Notch, p.Dir.x, p.Dir.y,
-                                    ColourSprings.ChannelLength(p), p.Depth)
+                                ? string.Format(inv, " runoff {0} long toward ({1}, {2}), fall {3:0.00} a block", p.Notch, p.Dir.x, p.Dir.y, p.Depth)
                                 : ""));
                     }
                 }

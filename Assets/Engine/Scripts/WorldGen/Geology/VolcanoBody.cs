@@ -23,7 +23,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public ushort DirtCoarse, DeadGrass, DeadBush, DryGrass;
 
         /// <summary>The springs' lower slabs (DEC-850, DEC-851); 0: whole blocks there.</summary>
-        public ushort TravertineSlab, MatOrangeSlab;
+        public ushort TravertineSlab, MatOrangeSlab, MatYellowSlab;
 
         /// <summary>The lower slabs' in-water forms for the water floors' half-deep rings (DEC-853); 0: whole blocks there.</summary>
         public ushort MatYellowSlabWet, SpringFloorSlabWet;
@@ -68,6 +68,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (c.Travertine == 0) c.Travertine = c.Sinter;
             c.TravertineSlab = Id(s.TravertineSlab);
             c.MatOrangeSlab = Id(s.MatOrangeSlab);
+            c.MatYellowSlab = Id(s.MatYellowSlab);
             if (inLiquidOf != null){
                 ushort Wet(VoxelAsset v){
                     ushort id = Id(v);

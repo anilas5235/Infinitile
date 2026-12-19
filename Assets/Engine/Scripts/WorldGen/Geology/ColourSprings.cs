@@ -32,10 +32,10 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     The geothermal fields' colour springs, pools and geysers and their dead fringe (§10.18 S4b, DEC-837…859,
     ///     AD-234…239). A field's parts are members listed with it (<see cref="Parts" />): one big spring, 0…2 small ones,
     ///     1…2 geyser cones and 3…6 pools, each with its own ground samples (<see cref="Finish" />). A spring is a small
-    ///     crater built up from the ground (DEC-845): its water and yellow mat at its level, the orange mat one higher, a
-    ///     Travertine rim and a flank down to the ground; nothing outside the water and the yellow mat is cut. Down its
-    ///     lowest side a notch in the rim feeds a short channel, and coloured runoff streaks fan out from it across the
-    ///     plain (DEC-856, DEC-857). A pool is a sunken pond with a yellow rim, or a dried one (DEC-859). P6e
+    ///     crater built up from the ground (DEC-845): its water at its level, the yellow and orange mats as slabs half a
+    ///     block over it (DEC-860), a Travertine rim and a flank down to the ground; nothing outside the water and the
+    ///     yellow mat is cut. Down its lowest side the water runs through a notch in the rim to a lip, and coloured runoff
+    ///     streaks fan out from it across the plain (DEC-856, DEC-857, DEC-861). A pool is a sunken pond with a yellow rim, or a dried one (DEC-859). P6e
     ///     (<see cref="Run" />) writes them: every column's target
     ///     is a pure function of the part records and the column (<see cref="Target" />, its four neighbours' for a pool), so
     ///     a spring crosses chunk borders and every chunk writes the same voxels; the only voxels a column reads are its own.
@@ -111,16 +111,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int RunMax = 60, RunMin = 8;
 
         /// <summary>
-        ///     The channel past the rim: the notch's water runs on between yellow banks for <see cref="ChannelMax" /> blocks,
-        ///     fewer where the ground falls (the banks built up at most about <see cref="ChannelRise" />).
-        /// </summary>
-        public const int ChannelMax = 8;
-
-        public const float ChannelRise = 1.5f;
-
-        /// <summary>
         ///     The runoff streaks: a fan <see cref="RunoffHalf" /> + <see cref="RunoffSpread" /> · the distance half wide
-        ///     (± <see cref="RunoffWobble" /> / 2), streaks drawn out along it, yellow near the channel, orange, then brown
+        ///     (± <see cref="RunoffWobble" /> / 2), streaks drawn out along it, yellow near the lip, orange, then brown
         ///     (coarse dirt) and thinner towards its end and its sides.
         /// </summary>
         public const float RunoffHalf = 1.5f, RunoffSpread = .4f, RunoffWobble = 2.5f;
@@ -492,15 +484,10 @@ namespace Engine.Scripts.WorldGen.Geology{
             return p.ShapeRadius > 0 && p.Foot >= sea + SeaMargin;
         }
 
-        /// <summary>Whether spring <paramref name="p" /> has an outlet: a notch, its channel and its runoff (DEC-856, DEC-857).</summary>
+        /// <summary>Whether spring <paramref name="p" /> has an outlet: a notch to a lip and its runoff (DEC-857, DEC-861).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool HasOutlet(in Feature p){
             return p.Notch > 0f && p.Variant == PartSpring;
-        }
-
-        /// <summary>How far spring <paramref name="p" />'s channel runs past its rim: <see cref="ChannelMax" />, fewer where the ground falls.</summary>
-        public static int ChannelLength(in Feature p){
-            return p.Depth * ChannelMax <= ChannelRise ? ChannelMax : (int)math.floor(ChannelRise / p.Depth);
         }
 
         // ------------------------------------------------------------------ noise
@@ -558,13 +545,16 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>A half's whole block, for recolouring higher ground.</summary>
             public ushort Full;
 
+            /// <summary>A mat's slab on ground at or over <see cref="Top" />: laid on the ground's top instead of colouring it (DEC-860).</summary>
+            public bool OnTop;
+
             public float Order;
         }
 
         /// <summary>
-        ///     The target kinds: a spring's or a pool's water and yellow rim, the notch's channel and lip (held: cut to the
-        ///     target, they win); a dried pool's floor (cut to the target); a crater's mat, rim, flank and runoff, the
-        ///     channel's banks and a geyser cone (built up, never cut).
+        ///     The target kinds: a spring's or a pool's water and yellow rim, the notch's water and lip (held: cut to the
+        ///     target, they win); a dried pool's floor (cut to the target); a crater's mat, rim, flank and runoff and a geyser
+        ///     cone (built up, never cut).
         /// </summary>
         public const byte None = 0, KindWater = 1, KindYellow = 2, KindNotch = 3, KindLip = 4, KindDry = 5, KindBuild = 6, KindGeyser = 7;
 
@@ -707,9 +697,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A spring's crater target at distance <paramref name="d" /> (DEC-845): the water bowl and the yellow mat at
-        ///     the level (cut), the orange mat one higher, the rim and the flank (built up); down its outlet the notch through
-        ///     the rim and its channel between yellow banks (DEC-856), and the runoff's streaks on the flank (DEC-857).
+        ///     A spring's crater target at distance <paramref name="d" /> (DEC-845): the water bowl, the yellow mat (cut) and
+        ///     the orange mat as slabs half a block over the water (DEC-860), the rim and the flank (built up); down its outlet
+        ///     the notch through the mats and the rim to a lip, and the runoff's streaks on the flank, its yellow and orange
+        ///     as slabs on the ground (DEC-857, DEC-860).
         /// </summary>
         private static bool Spring(in Feature p, int x, int z, float2 o, float d, uint seed, in VolcanoBodyConfig blocks, ref Target t){
             float r = p.Crater;
@@ -726,23 +717,14 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             float yellow = edge + Yellow(r) + .8f * wobble;
-            if (d < yellow){
-                t.Kind = KindYellow;
-                t.Top = level;
-                t.Block = blocks.MatYellow;
-                // The columns next to the water hold it down to the bowl's floor.
-                t.ShellFrom = d < r + .5f * EdgeWobble + 2f ? level - depthMax - Shell : level - Shell;
-                return true;
-            }
-
             float finger = Circle(u, 10f, ps, HashSalts.ColourSpring + 1u) * Finger(r);
             float orange = yellow + Orange(r) + .5f * Fray * wobble + finger;
             float rim = orange + Fray + 1f + math.floor(2f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 3u) + .5f));
             bool outlet = HasOutlet(p);
             int lane = outlet ? InNotch(p, o) : 2;
-            float channel = rim + ChannelLength(p);
-            if (lane == 0 && d < channel){
-                if (d >= channel - 1f){
+            // The notch: the water runs through the mats and the rim to a lip flush with it (DEC-861: no channel past it).
+            if (lane == 0 && d < rim){
+                if (d >= rim - 1f){
                     t.Kind = KindLip;
                     t.Top = level;
                     t.Block = t.Fill = blocks.Travertine;
@@ -758,6 +740,22 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return true;
             }
 
+            if (d < yellow){
+                t.Kind = KindYellow;
+                t.Top = level;
+                t.Block = blocks.MatYellow;
+                if (blocks.MatYellowSlab != 0){
+                    // A slab on a Sinter block at the level: half a block over the water (DEC-860).
+                    t.Top = level + 1;
+                    t.Block = blocks.MatYellowSlab;
+                    t.Half = true;
+                }
+
+                // The columns next to the water hold it down to the bowl's floor.
+                t.ShellFrom = d < r + .5f * EdgeWobble + 2f ? level - depthMax - Shell : level - Shell;
+                return true;
+            }
+
             // The rim's height over the crown in half blocks, 0…4 (DEC-850: an odd count ends in a slab).
             int halves = (int)math.floor(.5f + 4f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 4u) + .5f));
             if (blocks.TravertineSlab == 0) halves &= ~1;
@@ -769,10 +767,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (mat){
                     t.Top = crown;
                     t.Block = t.Full = blocks.MatOrange;
-                    if (d < yellow + HalfRing && blocks.MatOrangeSlab != 0){
-                        // Half a block up from the yellow mat.
+                    if (blocks.MatOrangeSlab != 0){
+                        // Level with the yellow mat, half a block under the rim; on higher ground a slab on its top (DEC-860).
                         t.Block = blocks.MatOrangeSlab;
-                        t.Half = true;
+                        t.Half = t.OnTop = true;
+                        t.Recolour = false;
                     }
 
                     return true;
@@ -791,26 +790,25 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return true;
             }
 
-            if (lane == 1 && d < channel){
-                // The channel's banks hold its water at the level.
-                t.Top = level;
-                t.Block = t.Full = blocks.MatYellow;
-                t.Fill = blocks.Travertine;
-                return true;
-            }
-
-            // The flank: one down a block from the rim's top (past the channel from the level), Travertine near the rim;
-            // whole blocks only (DEC-854); the runoff's streaks colour its top or the ground's.
+            // The flank: one down a block from the rim's top (past the lip from the level), Travertine near the rim; whole
+            // blocks only (DEC-854). The runoff's streaks lie on its top or the ground's: yellow and orange as slabs, the
+            // brown end as the top's colour (DEC-860).
             t.Recolour = false;
             float fall = d - rim;
             bool past = lane < 2;
-            int steps = (int)math.floor(past ? d - channel : fall);
+            int steps = (int)math.floor(fall);
             t.Top = (past ? level - 1 : crown + rise - 1) - steps;
             float travertine = FlankTravertineMin + math.floor(3f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 5u) + .5f));
             bool near = fall < travertine;
             t.Block = t.Fill = near ? blocks.Travertine : blocks.Sinter;
-            ushort streak = outlet ? Runoff(p, x, z, o, channel, ps, blocks) : (ushort)0;
-            if (streak != 0){
+            ushort streak = outlet ? Runoff(p, x, z, o, rim, ps, blocks) : (ushort)0;
+            ushort slab = streak == blocks.MatYellow ? blocks.MatYellowSlab : streak == blocks.MatOrange ? blocks.MatOrangeSlab : (ushort)0;
+            if (slab != 0){
+                t.Top++;
+                t.Block = slab;
+                t.Half = t.OnTop = true;
+            }
+            else if (streak != 0){
                 t.Block = t.Full = streak;
                 t.Recolour = true;
             }
@@ -820,8 +818,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The runoff's streak at column offset <paramref name="o" /> of spring <paramref name="p" /> (DEC-857), 0 for
-        ///     none: in a fan from the channel's end <paramref name="from" /> to the run's end, streaks drawn out along the
-        ///     axis, yellow near the channel, orange, then brown (coarse dirt), thinning towards the fan's end and sides.
+        ///     none: in a fan from the lip <paramref name="from" /> to the run's end, streaks drawn out along the axis, yellow
+        ///     near the lip, orange, then brown (coarse dirt), thinning towards the fan's end and sides.
         /// </summary>
         private static ushort Runoff(in Feature p, int x, int z, float2 o, float from, uint ps, in VolcanoBodyConfig blocks){
             float along = math.dot(o, p.Dir), end = OutletStart(p.Crater) + p.Notch, rel = along - from;
@@ -1088,7 +1086,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (!Cuts(t.Kind)){
                 // Built up from the ground, never cut: a target under the ground only colours a mat's or rim's top.
                 if (t.Top <= ground){
-                    if (t.Recolour) Set(ref x, column, ground, t.Half ? t.Full : t.Block, 1);
+                    if (t.OnTop) Set(ref x, column, ground + 1, t.Block, 1);
+                    else if (t.Recolour) Set(ref x, column, ground, t.Half ? t.Full : t.Block, 1);
                 }
                 else{
                     for (int y = ground + 1; y < t.Top; y++) Set(ref x, column, y, t.Fill, 1);
