@@ -1,0 +1,41 @@
+{
+  "formatVersion": 1,
+  "kind": "template",
+  "name": "DeadTree_s04",
+  "size": [1, 7, 2],
+  "anchor": [0, 1],
+  "ground": 0,
+  "band": [1, 1],
+  "trunk": [[0, 0]],
+  "palette": ["std:LogBleached", "std:LogBleached#z"],
+  "layers": [
+    [
+      ".",
+      "0"
+    ],
+    [
+      ".",
+      "0"
+    ],
+    [
+      ".",
+      "0"
+    ],
+    [
+      ".",
+      "0"
+    ],
+    [
+      "1",
+      "0"
+    ],
+    [
+      ".",
+      "0"
+    ],
+    [
+      ".",
+      "0"
+    ]
+  ]
+}

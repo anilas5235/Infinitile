@@ -660,6 +660,49 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The dead-tree set holds bare snags: bleached logs only, no leaves, one 1 × 1 upright pole on the anchor
+        ///     column from the ground layer up, 4 to 9 high over the set's band, and branch stubs one log long beside the
+        ///     pole (a longer stub near the top reads as a gallows). Lying logs in the ground layer (a snapped top) may lie
+        ///     apart from the pole; the set stands on level ground and never sinks, so they cannot float over a step.
+        /// </summary>
+        [Test]
+        public void PackageDeadTreeSet_IsBareSnags(){
+            PlantTemplateLibrary.Clear();
+            TextAsset file = PlantTemplateLibrary.SetFiles().FirstOrDefault(f => f.name == "DeadTree" + PlantTemplateLibrary.SetSuffix);
+            Assert.IsNotNull(file, "DeadTree.set.json is in the package");
+            List<PlantTemplate> templates = new();
+            List<string> errors = new();
+            PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.IsTrue(set.Level, "snags stand on level ground");
+            Assert.AreEqual(0, set.SinkMax, "snags do not sink");
+            Assert.IsNotEmpty(templates);
+            foreach (PlantTemplate t in templates){
+                Assert.AreEqual(0, t.Ground, $"{t.Name}: no sunk layers");
+                foreach (string voxel in t.Palette)
+                    Assert.IsTrue(voxel == "std:LogBleached" || voxel.StartsWith("std:LogBleached#"), $"{t.Name}: {voxel} is not a bleached log");
+                int height = 0;
+                while (height < t.SizeY && t.Palette.Count > 0 && t.CellAt(t.AnchorX, height, t.AnchorZ) != 0
+                       && !t.Palette[t.CellAt(t.AnchorX, height, t.AnchorZ) - 1].Contains("#"))
+                    height++;
+                Assert.That(height + set.BandMin, Is.GreaterThanOrEqualTo(4), $"{t.Name}: pole of {height} too short");
+                Assert.That(height + set.BandMax, Is.LessThanOrEqualTo(9), $"{t.Name}: pole of {height} too tall");
+                for (int y = 0; y < t.SizeY; y++)
+                for (int z = 0; z < t.SizeZ; z++)
+                for (int x = 0; x < t.SizeX; x++){
+                    int c = t.CellAt(x, y, z);
+                    if (c == 0 || (x == t.AnchorX && z == t.AnchorZ && y < height)) continue;
+                    string voxel = t.Palette[c - 1];
+                    Assert.IsTrue(voxel.EndsWith("#x") || voxel.EndsWith("#z"), $"{t.Name}: upright log at ({x}, {y}, {z}) off the pole");
+                    if (y == 0) continue;
+                    int dx = x - t.AnchorX, dz = z - t.AnchorZ;
+                    bool besidePole = y < height && math.abs(dx) + math.abs(dz) == 1 && (voxel.EndsWith("#x") ? dz == 0 : dx == 0);
+                    Assert.IsTrue(besidePole, $"{t.Name}: stub log at ({x}, {y}, {z}) is not one log beside the pole");
+                }
+            }
+        }
+
         // ── candidates ───────────────────────────────────────────────────────
 
         [Test]
