@@ -41,7 +41,7 @@ namespace Player{
             Physics.SyncTransforms();
             if (bodyOn) _body.enabled = true;
 
-            if (_controllers && _controllers.Mode == PlayerControllerManager.MovementMode.Walking)
+            if (_controllers && _controllers.RequestedMode == PlayerControllerManager.MovementMode.Walking)
                 _manager.HoldUntilGrounded();
         }
 
@@ -55,7 +55,7 @@ namespace Player{
 
         public string Mode => !_controllers
             ? "none"
-            : _controllers.Mode switch{
+            : _controllers.RequestedMode switch{
                 PlayerControllerManager.MovementMode.Walking => Walk,
                 PlayerControllerManager.MovementMode.Flying => Fly,
                 PlayerControllerManager.MovementMode.Spectator => Spectator,
@@ -70,8 +70,8 @@ namespace Player{
                 Spectator => PlayerControllerManager.MovementMode.Spectator,
                 _ => null
             };
-            // a player held until the ground is loaded (mode None) keeps waiting
-            if (target == null || _controllers.Mode == PlayerControllerManager.MovementMode.None) return false;
+            if (target == null) return false;
+            // a player held until the ground is loaded takes the mode once it is released
             _controllers.SwitchMovementMode(target.Value);
             return true;
         }

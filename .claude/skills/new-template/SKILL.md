@@ -270,7 +270,10 @@ template JSON; run the PR tier unless the owner or coordinator says otherwise.
 
 ## 9. In-game checks
 
-Take an Editor slot, enter Play mode (`playtest-screenshots`: spectator, HUD off, daylight frozen).
+Take an Editor slot, enter Play mode (`playtest-screenshots`: spectator, HUD off, daylight frozen). Use its checked
+loop for every shot: wait until `PlayerManager.PlayerEnabled` instead of a fixed sleep, switch to Spectator, and
+read the mode and the position back after each pose; take no shot unless it is Spectator at the pose. Copied
+scripts from older notes (`shoot_kind.sh`) set the mode after a fixed sleep: replace that part before you use them.
 - **Garden:** `template garden <Kind>_ 60 175 <z>` lays every template of the prefix along +x, 20 blocks apart,
   each on a cleared 17 × 17 platform of the voxel under x y z (set one first: `setvoxel 60 174 <z> std:Grass`).
   It shows orientation 0 without placement noise. A row per kind; T2 floated it at y 175 over a Forest.

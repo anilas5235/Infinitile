@@ -176,7 +176,8 @@ Copy the nearest existing voxel of the same kind (a rock → `Solid/Limestone.as
   - Take an Editor slot and enter Play mode. Build the wall with [test_wall_template.cs](test_wall_template.cs)
     (`unity cmd eval --result-only -- "$(cat test_wall.cs)"`); placement and camera notes are in
     [reference.md](reference.md).
-  - Float the wall 30–40 blocks up, and shoot the side the faces show plus one shot from above.
+  - Float the wall 30–40 blocks up, and shoot the side the faces show plus one shot from above. Take every shot
+    with the checked loop of `playtest-screenshots` (wait for `PlayerEnabled`, Spectator, read each pose back).
   - Write the shots straight to the notes folder; `Temp/` is wiped when the Editor closes.
   - The owner checks the look in Play mode before the PR is ready.
 
