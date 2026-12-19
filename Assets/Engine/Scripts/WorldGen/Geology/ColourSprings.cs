@@ -59,13 +59,19 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float PoolRadiusMin = 2f, PoolRadiusMax = 4f, PoolRim = 1.5f, PoolDryShare = .35f, PoolSteepMax = 4f;
 
         /// <summary>
-        ///     The big spring's water radius (DEC-838): 5…16, growing from the field's smallest R to its largest
+        ///     The big spring's water radius (DEC-838, DEC-864): 5…13.75 (a <see cref="Diameter" /> of 22…50), growing from the field's smallest R to its largest
         ///     (<see cref="FieldRadiusMin" /> + <see cref="FieldRadiusSpan" />), ± <see cref="RadiusJitter" /> / 2 by the hash.
         /// </summary>
-        public const float RadiusMin = 5f, RadiusMax = 16f, FieldRadiusMin = 30f, FieldRadiusSpan = 50f, RadiusJitter = 4f;
+        public const float RadiusMin = 5f, RadiusMax = 13.75f, FieldRadiusMin = 30f, FieldRadiusSpan = 50f, RadiusJitter = 4f;
 
-        /// <summary>A small spring's radius is this share of the big one's (DEC-839), at least <see cref="SmallRadiusMin" />.</summary>
-        public const float SmallShareMin = .4f, SmallShareMax = .6f, SmallRadiusMin = 3f;
+        /// <summary>
+        ///     A small spring's radius is this share of the big one's (DEC-839), at least <see cref="SmallRadiusMin" /> (a
+        ///     <see cref="Diameter" /> of 15, DEC-864).
+        /// </summary>
+        public const float SmallShareMin = .4f, SmallShareMax = .6f, SmallRadiusMin = 2.5f;
+
+        /// <summary>The springs' typical diameters across their rims (DEC-864).</summary>
+        public const float DiameterMin = 15f, DiameterMax = 50f;
 
         /// <summary>The big spring lies within this share of R of the field's centre; every part's crater inside <see cref="Inside" /> R.</summary>
         public const float CentreOffset = .1f, Inside = .85f;
@@ -76,7 +82,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     orange edge by ± <see cref="Fray" /> per column and by fingers of ± (r · <see cref="FingerShare" /> +
         ///     <see cref="FingerAdd" />) / 2.
         /// </summary>
-        public const float ShallowShare = .22f, ShallowMin = 2f, YellowShare = .25f, OrangeShare = .35f, RingMin = 2f, EdgeWobble = 1.2f, Fray = 1.5f,
+        public const float ShallowShare = .22f, ShallowMin = 2f, YellowShare = .25f, OrangeShare = .35f, RingMin = 1f, EdgeWobble = 1.2f, Fray = 1.5f,
             FingerShare = .25f, FingerAdd = 2f;
 
         /// <summary>The bowl: the depth grows by <see cref="DepthSlope" /> per block inward from 2 to 6 + r / 4 (DEC-834: blue from 6 deep).</summary>
@@ -175,6 +181,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The farthest a spring's mats reach from its centre.</summary>
         public static float RingOuter(float r){
             return r + .5f * EdgeWobble + Yellow(r) + Orange(r) + .75f + .5f * Finger(r) + Fray;
+        }
+
+        /// <summary>
+        ///     A spring's typical diameter across its rim: the water, the yellow and the orange mat and the rim at their mean
+        ///     widths (the wobbles, the fingers and the fray even out; the rim 1…3 past the fray, 1.5 on average).
+        /// </summary>
+        public static float Diameter(float r){
+            return 2f * (r + Yellow(r) + Orange(r) + Fray + 1.5f);
         }
 
         /// <summary>The ring of the ground samples, the orange mat's middle.</summary>

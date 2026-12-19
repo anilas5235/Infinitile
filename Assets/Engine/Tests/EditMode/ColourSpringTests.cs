@@ -215,7 +215,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Every field's parts (DEC-838…842, DEC-845…848, DEC-858, DEC-859, AD-234, AD-235), on the five seeds: listed right after
-        ///     their field, one big spring r 5…16 first, 0…2 small ones at 0.4…0.6 of it, 1…2 geyser cones 4…6 high, 3…6
+        ///     their field, one big spring r 5…13.75 first, 0…2 small ones at 0.4…0.6 of it (DEC-864: 15…50 across), 1…2 geyser cones 4…6 high, 3…6
         ///     pools r 2…4 (some dried up); every part's crater (a geyser's sample ring, a pool's orange edge) inside 0.85 R
         ///     and clear of the others (two springs' yellow mats apart); a live spring's reach past its crater and flank, and
         ///     no outlet (DEC-863). Fields round faults and round dormant volcanoes, small springs, geysers, wet and dried
@@ -242,6 +242,7 @@ namespace Engine.Tests.EditMode{
                 Feature big = field.Parts[0];
                 Assert.AreEqual(ColourSprings.PartSpring, big.Variant, $"{at}: the big spring first");
                 Assert.That(big.Crater, Is.InRange(ColourSprings.RadiusMin, ColourSprings.RadiusMax), at);
+                Assert.That(ColourSprings.Diameter(big.Crater), Is.InRange(ColourSprings.DiameterMin - 1e-3f, ColourSprings.DiameterMax + 1e-3f), $"{at}: the big spring's diameter");
                 Assert.LessOrEqual(math.distance(big.Centre, f.Centre), ColourSprings.CentreOffset * f.ShapeRadius + 1f, at);
                 int springs = field.Parts.Count(p => p.Variant == ColourSprings.PartSpring), geysers = field.Parts.Count(p => p.Variant == ColourSprings.PartGeyser);
                 int pools = field.Parts.Count(p => p.Variant == ColourSprings.PartPool);
@@ -257,8 +258,10 @@ namespace Engine.Tests.EditMode{
                     string pat = $"{at}: part {i} ({(spring ? "spring" : pool ? "pool" : "geyser")}) at {p.Centre}";
                     Assert.AreEqual(f.Type, p.Type, pat);
                     Assert.LessOrEqual(math.distance(p.Centre, f.Centre) + ColourSprings.Keep(p), ColourSprings.Inside * f.ShapeRadius + 1e-3f, $"{pat}: inside 0.85 R");
-                    if (spring && i > 0)
+                    if (spring && i > 0){
                         Assert.That(p.Crater, Is.InRange(ColourSprings.SmallRadiusMin, math.max(ColourSprings.SmallRadiusMin, ColourSprings.SmallShareMax * big.Crater) + 1e-3f), pat);
+                        Assert.That(ColourSprings.Diameter(p.Crater), Is.InRange(ColourSprings.DiameterMin - 1e-3f, ColourSprings.DiameterMax + 1e-3f), $"{pat}: the diameter");
+                    }
                     if (pool){
                         Assert.That(p.Crater, Is.InRange(ColourSprings.PoolRadiusMin, ColourSprings.PoolRadiusMax), pat);
                         Assert.IsTrue(p.Top == 0f || p.Top == 1f, $"{pat}: wet or dried");
@@ -677,7 +680,8 @@ namespace Engine.Tests.EditMode{
                             }
                         }
 
-                        spots.AppendLine(string.Format(inv, "{0} {1} {2}   {3} r {4:0.0} level {5:0}", seed, p.Centre.x, p.Centre.y, kind, p.Crater, p.Foot));
+                        spots.AppendLine(string.Format(inv, "{0} {1} {2}   {3} r {4:0.0}{5} level {6:0}", seed, p.Centre.x, p.Centre.y, kind, p.Crater,
+                            p.Variant == ColourSprings.PartSpring ? string.Format(inv, " ({0:0} across)", ColourSprings.Diameter(p.Crater)) : "", p.Foot));
                     }
                 }
 
