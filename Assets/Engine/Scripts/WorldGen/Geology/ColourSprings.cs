@@ -54,7 +54,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     The pools (DEC-859, DEC-864): water radius <see cref="PoolRadiusMin" />…<see cref="PoolRadiusMax" />, a yellow
         ///     rim <see cref="PoolRim" /> wide at the level, outside it an orange rim <see cref="PoolOrange" /> wide, a slab on
-        ///     a whole block; <see cref="PoolDryShare" /> of them dried up: a coarse dirt floor one under an orange rim, no
+        ///     a whole block; <see cref="PoolDryShare" /> of them dried up: a coarse dirt floor one under a Sinter ring, no
         ///     water. A pool whose rim samples spread more than <see cref="PoolSteepMax" /> is dropped.
         /// </summary>
         public const float PoolRadiusMin = 2f, PoolRadiusMax = 4f, PoolRim = 1f, PoolOrange = 1f, PoolDryShare = .35f, PoolSteepMax = 4f;
@@ -700,8 +700,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     A pool's target at distance <paramref name="d" /> (DEC-859, DEC-864): sunk into the ground at its level, its
-        ///     water with the spring's floor rings and a yellow rim (cut), or a dried one's coarse dirt floor one under an
-        ///     orange ring; outside an orange rim, a slab on a whole block at the level (built up).
+        ///     water with the spring's floor rings and a yellow rim (cut), or a dried one's coarse dirt floor one under a
+        ///     Sinter ring; outside an orange rim, a slab on a whole block at the level (built up).
         /// </summary>
         private static bool Pool(in Feature p, int x, int z, float2 o, float d, uint seed, in VolcanoBodyConfig blocks, ref Target t){
             float r = p.Crater;
@@ -729,7 +729,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (d < rim){
                 t.Kind = KindYellow;
                 t.Top = level;
-                t.Block = dry ? blocks.MatOrange : blocks.MatYellow;
+                // A dried pool's inner ring is bleached Sinter (DEC-864).
+                t.Block = dry ? blocks.Sinter : blocks.MatYellow;
                 t.ShellFrom = level - (dry ? 1 : 3) - Shell;
                 return true;
             }

@@ -137,7 +137,7 @@ namespace Engine.Tests.EditMode{
             return ids;
         }
 
-        /// <summary>Every block of the springs and pools: the whole ones (the runoff's and the dried pools' coarse dirt too), the halves and the in-water slabs.</summary>
+        /// <summary>Every block of the springs and pools: the whole ones (the dried pools' coarse dirt too), the halves and the in-water slabs.</summary>
         private static HashSet<ushort> SpringBlocks(in VolcanoBodyConfig b){
             HashSet<ushort> ids = new(){ b.Sinter, b.SpringFloor, b.MatYellow, b.MatOrange, b.Travertine, b.DirtCoarse };
             ids.UnionWith(DryHalves(b));
