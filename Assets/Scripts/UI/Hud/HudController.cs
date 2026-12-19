@@ -235,7 +235,7 @@ namespace UI{
             if (!voxelEditor) return;
             // a held player (after a teleport) gets its editor back from the PlayerManager when it lets go
             voxelEditor.enabled = !free && !PlayerHeld();
-            voxelEditor.destruct = voxelEditor.place = false;
+            voxelEditor.ReleaseButtons();
         }
 
         private bool PlayerHeld(){
