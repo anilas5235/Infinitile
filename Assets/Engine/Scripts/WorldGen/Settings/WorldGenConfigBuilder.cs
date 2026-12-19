@@ -161,7 +161,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 // Flora rules, species, structures.
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings,
-                    settings.Generator == WorldGenerator.Density);
+                    settings.Generator == WorldGenerator.Density, settings.Volcano?.DeadTrees);
 
                 BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, allocator, ref cfg.Caves);
 

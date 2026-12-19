@@ -47,5 +47,8 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Half blocks of the spring blocks: the crater rim's half steps and the orange mat's inner edge, the yellow mat's and the shallows' in-water forms in the water floors' half-deep rings; none: whole blocks.")]
         public VoxelAsset TravertineSlab, MatYellowSlab, MatOrangeSlab, SpringFloorSlab;
+
+        [Tooltip("Template set of the dead trees standing at the edge of the geothermal plains and in their dead fringe, where the fields drop a tree; none: no dead trees.")]
+        public TextAsset DeadTrees;
     }
 }

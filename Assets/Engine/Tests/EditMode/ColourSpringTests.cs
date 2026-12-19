@@ -524,8 +524,9 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The dead fringe past the plain's edge (DEC-847) round up to four fields: the bare zone wears coarse dirt or Sinter
-        ///     where its top was soil and grows no plant; the dead zone grows only dead grass and dead bushes; no tree stands
-        ///     in either; the outer zone grows some dry grass.
+        ///     where its top was soil and grows no plant; the dead zone grows only dead grass and dead bushes; no living tree
+        ///     stands in either or on the plain's edge, only bleached snags (DEC-858), and some do; the outer zone grows some
+        ///     dry grass.
         /// </summary>
         [Test]
         public unsafe void Fringe_IsBareThenDeadThenDry(){
@@ -553,14 +554,20 @@ namespace Engine.Tests.EditMode{
                             int2 column = origin + new int2(x, z);
                             int c = x * N + z;
                             float o = ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]);
-                            if (o < 0f || o >= 1f || ColourSprings.TargetOf(parts, listed.Length, column.x, column.y, cfg.Seed, sea, blocks, out _)) continue;
+                            if (o < -ColourSprings.DeadTreeIn || o >= 1f || ColourSprings.TargetOf(parts, listed.Length, column.x, column.y, cfg.Seed, sea, blocks, out _)) continue;
                             int ground = GroundOf(p, c);
                             if (ground < 0 || ground + 1 >= H) continue;
-                            string zone = o < ColourSprings.FringeBare ? "bare" : o < ColourSprings.FringeDead ? "dead" : "outer";
                             ushort top = p.Voxels[c * H + ground], above = p.Voxels[c * H + ground + 1];
+                            if (_ids.Name(above) == "std:LogBleached"){
+                                Count(tally, o < 0f ? "snag logs on the plain" : "snag logs in the fringe");
+                                continue;
+                            }
+
+                            if (o < 0f) continue;
+                            string zone = o < ColourSprings.FringeBare ? "bare" : o < ColourSprings.FringeDead ? "dead" : "outer";
                             string pat = $"{at}: {zone} zone at {column} (fringe {o:0.00}), {_ids.Name(above)} on {_ids.Name(top)}";
                             Count(tally, zone);
-                            if (zone != "outer") Assert.IsFalse(_ids.Name(above).Contains("Log"), $"{pat}: a tree");
+                            if (zone != "outer") Assert.IsFalse(_ids.Name(above).Contains("Log"), $"{pat}: a living tree");
                             if (top == blocks.DirtCoarse) Count(tally, "coarse dirt");
                             if (cfg.VoxelClassOf(above) != Engine.Scripts.WorldGen.Flora.FloraVoxelClass.Foliage) continue;
                             if (zone == "bare") Assert.Fail($"{pat}: a plant");
@@ -572,7 +579,7 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{fields.Count} fields: {Tally(tally)}");
-            foreach (string kind in new[]{ "bare", "dead", "outer", "coarse dirt", "dead plants", "dry grass" })
+            foreach (string kind in new[]{ "bare", "dead", "outer", "coarse dirt", "dead plants", "dry grass", "snag logs in the fringe" })
                 Assert.Greater(tally.TryGetValue(kind, out int n) ? n : 0, 0, $"{kind} in the fringes ({Tally(tally)})");
         }
 

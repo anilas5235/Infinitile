@@ -79,7 +79,7 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// </summary>
         internal static void Build(IReadOnlyList<Biome> biomes, Func<VoxelSo, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
-            bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false){
+            bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false, TextAsset deadTrees = null){
             List<Object> species = CollectSpecies(biomes);
             List<FloraRuleDef> rules = new();
             List<FloraStructureDef> structures = new();
@@ -220,6 +220,26 @@ namespace Engine.Scripts.WorldGen.Flora{
                 AddMultiBlockIntervals(rules, def, multiBlockIntervals);
                 if (def.floraDensity != 0 && HasMultiBlockRule(rules, def)) denseMultiBlockBiomes.Add(b);
                 cfg.Biomes[b] = def;
+            }
+
+            // The geothermal fields' dead trees (DEC-858): a rule of no biome, picked only where a field drops a tree, so
+            // only where some biome has a multi-block rule.
+            cfg.FloraDeadTree = 0;
+            if (templates && anyMultiBlock && deadTrees){
+                templateErrors.Clear();
+                int set = templateBuilder.Add(deadTrees, templateErrors);
+                if (set >= 0){
+                    TemplateSetDef s = templateBuilder.Sets[set];
+                    // A species of its own, after every biome's.
+                    rules.Add(new FloraRuleDef{
+                        Species = (ushort)(species.Count + 1), MultiBlock = 1, AnyGround = 1, TemplateSet = set, Structure = -1, Tree = -1, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
+                    });
+                    cfg.FloraDeadTree = rules.Count;
+                    reach = math.max(reach, s.Reach);
+                    spacing = math.max(spacing, s.Spacing);
+                }
+                else if (templateErrors.Count > 0)
+                    Debug.LogError($"The dead-tree set {deadTrees.name} is not used; the geothermal fields stand no dead trees.\n" + string.Join("\n", templateErrors), owner);
             }
 
             cfg.TreeSpacingRadius = treeSpacingRadius;

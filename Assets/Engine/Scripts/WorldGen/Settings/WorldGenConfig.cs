@@ -229,6 +229,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>True when a flora rule grows only in the foot belt: the density generator then computes the foot field per chunk.</summary>
         [MarshalAs(UnmanagedType.U1)] public bool FloraFootBelt;
 
+        /// <summary>
+        ///     The dead-tree rule's index in <see cref="FloraRules" /> plus one, 0 for none: the snags the geothermal fields
+        ///     stand where they drop a tree (§10.18, DEC-858). In no biome's range; only the fields pick it.
+        /// </summary>
+        public int FloraDeadTree;
+
         /// <summary>Flora rules of every active biome, addressed by <c>BiomeDef.floraRuleStart/floraRuleCount</c>. Owned.</summary>
         [ReadOnly] public NativeArray<FloraRuleDef> FloraRules;
 

@@ -146,6 +146,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const float FringeShare = .3f, FringeMin = 10f, FringeMax = 20f, FringeBare = .35f, FringeDead = .7f;
 
+        /// <summary>
+        ///     The dead trees (DEC-858): the share of the trees the fields drop that stand dead, from <see cref="DeadTreeIn" />
+        ///     of the fringe's width inside the plain's edge (none) to <see cref="DeadTreeFull" /> past it (all of the share),
+        ///     and the columns a snag keeps clear of a part's reach.
+        /// </summary>
+        public const float DeadTreeShare = .7f, DeadTreeIn = .6f, DeadTreeFull = .12f, DeadTreeClear = 4f;
+
         /// <summary>The plain's edge: the field's share (<see cref="RelativeShapes.FieldShare" />) plus this share of the tree-line wobble at least <see cref="RelativeShapes.FieldBare" />, as the plain's surface rule has it.</summary>
         public const float FieldEdgeWobble = .05f;
 
@@ -934,6 +941,27 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (o < FringeBare || o >= FringeDead) return 0;
             float h = Hash.Hash01(x, z, seed, HashSalts.ColourSpring + 11u);
             return h < DeadGrassShare ? blocks.DeadGrass : h < DeadGrassShare + DeadBushShare ? blocks.DeadBush : (ushort)0;
+        }
+
+        /// <summary>
+        ///     Whether a tree the fields keep from world column (x, z), fringe share <paramref name="o" />, stands there dead
+        ///     (DEC-858): by the column's hash under <see cref="DeadTreeShare" />, rising from none <see cref="DeadTreeIn" />
+        ///     of the fringe's width inside the plain's edge to its full share at <see cref="DeadTreeFull" />, up to the
+        ///     fringe's outer zone; and clear of every live part's reach by <see cref="DeadTreeClear" />, so no snag stands in
+        ///     a spring, its flank or its runoff. Reads only the position and the feature list.
+        /// </summary>
+        public static bool DeadTree(Feature* list, int count, FeatureTypeDef* types, float x, float z, uint seed, float o){
+            if (o >= FringeDead) return false;
+            float share = DeadTreeShare * math.saturate((o + DeadTreeIn) / (DeadTreeFull + DeadTreeIn));
+            if (!(Hash.Hash01((int)x, (int)z, seed, HashSalts.ColourSpring + 16u) < share)) return false;
+            for (int i = 0; i < count; i++){
+                Feature p = list[i];
+                if (p.ShapeRadius <= 0 || !IsPart(p) || types[p.Type].Shape != (byte)FeatureShape.Geothermal) continue;
+                float reach = p.ShapeRadius + DeadTreeClear, dx = x - p.Centre.x, dz = z - p.Centre.y;
+                if (dx * dx + dz * dz < reach * reach) return false;
+            }
+
+            return true;
         }
 
         /// <summary>Whether the outer zone's plant spot at world column (x, z) turns dry grass.</summary>
