@@ -25,8 +25,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The crater rim's and the orange mat's slabs (DEC-850, DEC-862); 0: whole blocks there.</summary>
         public ushort TravertineSlab, MatOrangeSlab;
 
-        /// <summary>The lower slabs' in-water forms for the water floors' half-deep rings (DEC-853); 0: whole blocks there.</summary>
-        public ushort MatYellowSlabWet, SpringFloorSlabWet;
+        /// <summary>
+        ///     The lower slabs' in-water forms for the water floors' half-deep rings (DEC-853), the orange and Travertine ones for
+        ///     the cascades' pools (DEC-865); 0: whole blocks there.
+        /// </summary>
+        public ushort MatYellowSlabWet, SpringFloorSlabWet, MatOrangeSlabWet, TravertineSlabWet;
 
         /// <summary>1 per voxel id the cone takes over: the rock hosts, the ores, veins and geodes, the strata rock. Ids past its end stay.</summary>
         [ReadOnly] public NativeArray<byte> Foreign;
@@ -76,6 +79,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 c.MatYellowSlabWet = Wet(s.MatYellowSlab);
                 c.SpringFloorSlabWet = Wet(s.SpringFloorSlab);
+                c.MatOrangeSlabWet = Wet(s.MatOrangeSlab);
+                c.TravertineSlabWet = Wet(s.TravertineSlab);
             }
 
             List<ushort> ids = new();

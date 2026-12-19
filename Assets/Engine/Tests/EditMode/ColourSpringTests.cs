@@ -118,7 +118,15 @@ namespace Engine.Tests.EditMode{
             if (dried.Parts != null) picked.Add(dried);
             foreach (bool ofVolcano in new[]{ false, true })
                 picked.AddRange(all.Where(f => f.OfVolcano == ofVolcano && !picked.Any(p => p.Seed == f.Seed && p.Index == f.Index)).Take(ofVolcano ? 2 : 2 - picked.Count));
+            Field cascade = TerraceFields().FirstOrDefault(f => !picked.Any(p => p.Seed == f.Seed && p.Index == f.Index));
+            if (cascade.Parts != null) picked.Add(cascade);
             return picked;
+        }
+
+        /// <summary>The volcano fields with a live terrace cascade (DEC-865), the most cascades first.</summary>
+        private IEnumerable<Field> TerraceFields(){
+            return AllFields().Where(f => f.OfVolcano).Select(f => (f, n: f.Parts.Count(p => p.Variant == ColourSprings.PartTerrace && Live(p, _configs[f.Seed].WaterLevel))))
+                .Where(e => e.n > 0).OrderByDescending(e => e.n).Select(e => e.f);
         }
 
         /// <summary>The dry half blocks (DEC-850): the lower slabs; the flanks keep whole blocks (DEC-854).</summary>
@@ -132,7 +140,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The in-water slabs (DEC-851, DEC-853).</summary>
         private static HashSet<ushort> WetSlabs(in VolcanoBodyConfig b){
-            HashSet<ushort> ids = new(){ b.MatYellowSlabWet, b.SpringFloorSlabWet };
+            HashSet<ushort> ids = new(){ b.MatYellowSlabWet, b.SpringFloorSlabWet, b.MatOrangeSlabWet, b.TravertineSlabWet };
             ids.Remove(0);
             return ids;
         }
@@ -258,11 +266,18 @@ namespace Engine.Tests.EditMode{
                 int first = Array.IndexOf(list, field.Parts[0]);
                 Assert.Greater(first, field.Index, at);
                 Feature big = field.Parts[0];
-                Assert.AreEqual(ColourSprings.PartSpring, big.Variant, $"{at}: the big spring first");
-                Assert.That(big.Crater, Is.InRange(ColourSprings.RadiusMin, ColourSprings.RadiusMax), at);
-                Assert.That(ColourSprings.Diameter(big.Crater), Is.InRange(ColourSprings.BigDiameterMin - 1e-3f, ColourSprings.BigDiameterMax + 1e-3f), $"{at}: the big spring's diameter");
-                Assert.LessOrEqual(math.distance(big.Centre, f.Centre), ColourSprings.CentreOffset * f.ShapeRadius + 1f, at);
-                int springs = field.Parts.Count(p => p.Variant == ColourSprings.PartSpring), geysers = field.Parts.Count(p => p.Variant == ColourSprings.PartGeyser);
+                // A cascade takes the slot of a part the cone dropped, the big spring's too (DEC-865).
+                Feature[] cascades = field.Parts.Where(p => p.Variant == ColourSprings.PartTerrace).ToArray();
+                if (cascades.Length > 0) CheckCascades(field, cascades, tally);
+                if (big.Variant == ColourSprings.PartTerrace) big = new Feature{ Variant = ColourSprings.PartSpring, Crater = ColourSprings.RadiusMax, Centre = f.Centre };
+                else{
+                    Assert.AreEqual(ColourSprings.PartSpring, big.Variant, $"{at}: the big spring first");
+                    Assert.That(big.Crater, Is.InRange(ColourSprings.RadiusMin, ColourSprings.RadiusMax), at);
+                    Assert.That(ColourSprings.Diameter(big.Crater), Is.InRange(ColourSprings.BigDiameterMin - 1e-3f, ColourSprings.BigDiameterMax + 1e-3f), $"{at}: the big spring's diameter");
+                    Assert.LessOrEqual(math.distance(big.Centre, f.Centre), ColourSprings.CentreOffset * f.ShapeRadius + 1f, at);
+                }
+                int springs = field.Parts.Count(p => p.Variant == ColourSprings.PartSpring) + (field.Parts[0].Variant == ColourSprings.PartTerrace ? 1 : 0);
+                int geysers = field.Parts.Count(p => p.Variant == ColourSprings.PartGeyser);
                 int pools = field.Parts.Count(p => p.Variant == ColourSprings.PartPool);
                 Assert.LessOrEqual(springs, 1 + ColourSprings.SmallMax, at);
                 Assert.That(geysers, Is.InRange(0, ColourSprings.GeysersMax), at);
@@ -272,6 +287,7 @@ namespace Engine.Tests.EditMode{
                 Count(tally, $"{pools} pools");
                 for (int i = 0; i < field.Parts.Length; i++){
                     Feature p = field.Parts[i];
+                    if (p.Variant == ColourSprings.PartTerrace) continue;
                     bool spring = p.Variant == ColourSprings.PartSpring, pool = p.Variant == ColourSprings.PartPool;
                     string pat = $"{at}: part {i} ({(spring ? "spring" : pool ? "pool" : "geyser")}) at {p.Centre}";
                     Assert.AreEqual(f.Type, p.Type, pat);
@@ -291,12 +307,13 @@ namespace Engine.Tests.EditMode{
 
                     for (int k = 0; k < i; k++){
                         Feature q = field.Parts[k];
+                        if (q.Variant == ColourSprings.PartTerrace) continue;
                         float apart = ColourSprings.Apart(q.Variant, q.Crater, p.Variant, p.Crater);
                         Assert.GreaterOrEqual(math.distance(p.Centre, q.Centre), apart - 1e-3f, $"{pat}: meets part {k}");
                     }
 
                     if (p.ShapeRadius <= 0){
-                        Count(tally, math.isnan(p.BaseY) ? "dropped: no base" : "dropped: steep");
+                        Count(tally, p.Level == ColourSprings.ConeSlot ? "dropped: on the cone" : math.isnan(p.BaseY) ? "dropped: no base" : "dropped: steep");
                         continue;
                     }
 
@@ -328,8 +345,47 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine(Tally(tally));
-            foreach (string kind in new[]{ "fault fields", "volcano fields", "big springs", "small springs", "geyser cones", "wet pools", "dried pools" })
+            foreach (string kind in new[]{ "fault fields", "volcano fields", "big springs", "small springs", "geyser cones", "wet pools", "dried pools", "cascades", "cascade steps falling 2" })
                 Assert.Greater(tally.TryGetValue(kind, out int n) ? n : 0, 0, $"{kind} on the five seeds ({Tally(tally)})");
+        }
+
+        /// <summary>
+        ///     A volcano field's terrace cascades (DEC-865): only there, in slots the cone freed, at most
+        ///     <see cref="ColourSprings.TerracesMax" />; each with its top on the cone, a whole source level, 3…8 steps each 1…2
+        ///     under the last, a run of 16…40 at most, and fitting its field clear of its live parts and of the cascades
+        ///     before it.
+        /// </summary>
+        private unsafe void CheckCascades(Field field, Feature[] cascades, Dictionary<string, int> tally){
+            Feature f = field.F;
+            int sea = _configs[field.Seed].WaterLevel;
+            string at = $"seed {field.Seed} field at {f.Centre}, R {f.ShapeRadius}";
+            Assert.IsTrue(field.OfVolcano, $"{at}: cascades only on a volcano field");
+            Assert.LessOrEqual(cascades.Length, ColourSprings.TerracesMax, at);
+            Feature volcano = _lists[field.Seed][f.Parent];
+            Feature[] parts = field.Parts.Where(p => p.Variant != ColourSprings.PartTerrace && p.ShapeRadius > 0).ToArray();
+            Count(tally, "volcano fields with cascades");
+            for (int i = 0; i < cascades.Length; i++){
+                Feature t = cascades[i];
+                string pat = $"{at}: cascade at {t.Centre} down ({t.Dir.x:0.00}, {t.Dir.y:0.00})";
+                Assert.Less(math.distance(t.Centre, volcano.Centre), volcano.ShapeRadius, $"{pat}: its top on the cone");
+                Assert.AreEqual(math.floor(t.Foot), t.Foot, $"{pat}: a whole source level");
+                Assert.That(t.Crater, Is.InRange(ColourSprings.SourceRadiusMin, ColourSprings.SourceRadiusMax), pat);
+                Assert.That((int)t.Activity, Is.InRange(ColourSprings.BandsMin, ColourSprings.BandsMax), $"{pat}: its steps");
+                Assert.That(t.Notch, Is.InRange(0f, (float)ColourSprings.RunMax), $"{pat}: its run");
+                Assert.AreEqual((int)math.ceil(ColourSprings.TerraceStart(t.Crater) + t.Notch + 1f), t.ShapeRadius, pat);
+                for (int k = 0; k < t.Activity; k++){
+                    int fall = ColourSprings.BandWater(t, k - 1) - ColourSprings.BandWater(t, k);
+                    Assert.That(fall, Is.InRange(1, 2), $"{pat}: step {k} falls {fall}");
+                    if (fall == 2) Count(tally, "cascade steps falling 2");
+                }
+
+                Feature[] before = cascades.Take(i).ToArray();
+                fixed (Feature* p = parts)
+                fixed (Feature* b = before)
+                    Assert.IsTrue(ColourSprings.TerraceFits(f, volcano, p, parts.Length, b, before.Length, t.Centre, t.Dir, t.Crater, t.Notch), $"{pat}: fits its field");
+                Count(tally, Live(t, sea) ? "cascades" : "cascades near the sea");
+                Count(tally, $"cascade of {t.Activity} steps");
+            }
         }
 
         /// <summary>
@@ -339,7 +395,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void ChunkLists_AgreeOnTheParts(){
-            List<Field> fields = SomeFields().Take(1).Concat(SomeFields().Where(f => f.OfVolcano).Take(1)).ToList();
+            List<Field> fields = SomeFields().Take(1).Concat(SomeFields().Where(f => f.OfVolcano).Take(1)).Concat(TerraceFields().Take(1)).ToList();
             Assert.Greater(fields.Count, 0, "a field with a live spring");
             int chunks = 0;
             foreach (Field field in fields){
@@ -393,7 +449,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        private static readonly string[] KindNames ={ "none", "water", "yellow", "dry", "build", "geyser" };
+        private static readonly string[] KindNames ={ "none", "water", "yellow", "dry", "pool", "dam", "build", "geyser" };
 
         /// <summary>The highest solid voxel of chunk column <paramref name="c" /> as the pass sees it (not air, solid), −1 when none.</summary>
         private static int GroundOf(DensityProbeResult p, int c){
@@ -443,7 +499,8 @@ namespace Engine.Tests.EditMode{
                     Feature[] listed = p.Features.GetSubArray(0, p.FeatureCount).ToArray()
                         .Where(x => x.Type == _geothermal && ColourSprings.IsPart(x) && Live(x, sea)).ToArray();
                     Feature[] springs = listed.Where(x => x.Variant == ColourSprings.PartSpring).ToArray();
-                    Feature[] waters = listed.Where(x => x.Variant == ColourSprings.PartSpring || x.Variant == ColourSprings.PartPool).ToArray();
+                    Feature[] waters = listed.Where(x => x.Variant != ColourSprings.PartGeyser).ToArray();
+                    Feature[] cascades = listed.Where(x => x.Variant == ColourSprings.PartTerrace).ToArray();
                     fixed (Feature* parts = listed)
                         for (int x = 0; x < N; x++)
                         for (int z = 0; z < N; z++){
@@ -470,8 +527,16 @@ namespace Engine.Tests.EditMode{
                             Count(kinds, KindNames[t.Kind]);
                             string cat = $"{at}: column {column}, {KindNames[t.Kind]}";
                             // A pool, a geyser and a small spring lie on the plain, clear of the fringe (DEC-864).
+                            // A cascade's columns lie on it too (DEC-865): its fan and its source.
+                            bool cascade = t.Kind is ColourSprings.KindPool or ColourSprings.KindDam ||
+                                           cascades.Any(x => math.distance(column, x.Centre) < ColourSprings.TerraceStart(x.Crater));
+                            if (cascade){
+                                Assert.Less(ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]), 0f, $"{cat}: a cascade on the plain");
+                                onPlain++;
+                            }
+
                             foreach (Feature part in listed)
-                                if (part.Variant != ColourSprings.PartSpring || part.Member != 1)
+                                if (part.Variant != ColourSprings.PartTerrace && (part.Variant != ColourSprings.PartSpring || part.Member != 1))
                                     if (math.distance(column, part.Centre) <= ColourSprings.Keep(part)){
                                         Assert.Less(ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]), 0f,
                                             $"{cat}: part at {part.Centre} on the plain");
@@ -498,6 +563,11 @@ namespace Engine.Tests.EditMode{
 
                                 if (t.Kind == ColourSprings.KindYellow) Assert.IsTrue(waters.Any(s => s.Foot == t.Top), $"{cat}: the yellow mat at {t.Top}");
                                 if (t.Kind == ColourSprings.KindDry) Assert.AreEqual(blocks.DirtCoarse, t.Block, $"{cat}: a dried pool's floor");
+                                // A cascade's pool at one of its steps' water, a rim one over a step or its source.
+                                if (t.Kind == ColourSprings.KindPool)
+                                    Assert.IsTrue(cascades.Any(x => Enumerable.Range(0, x.Activity).Any(k => ColourSprings.BandWater(x, k) == t.Water)), $"{cat}: a pool at a step's water {t.Water}");
+                                if (t.Kind == ColourSprings.KindDam)
+                                    Assert.IsTrue(cascades.Any(x => Enumerable.Range(-1, x.Activity + 1).Any(k => ColourSprings.BandWater(x, k) + 1 == t.Top)), $"{cat}: a rim at {t.Top}");
                                 continue;
                             }
 
@@ -565,6 +635,10 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(onPlain, 0, "pools, geysers or small springs checked against the plain");
             List<string> want = new(){ "water", "yellow", "build", "geyser" };
             if (fields.Any(f => f.Parts.Any(p => p.Variant == ColourSprings.PartPool && p.Top > 0f && Live(p, _configs[f.Seed].WaterLevel)))) want.Add("dry");
+            if (fields.Any(f => f.Parts.Any(p => p.Variant == ColourSprings.PartTerrace && Live(p, _configs[f.Seed].WaterLevel)))){
+                want.Add("pool");
+                want.Add("dam");
+            }
             foreach (string kind in want) Assert.IsTrue(kinds.ContainsKey(kind), $"targets of kind {kind} ({Tally(kinds)})");
         }
 
@@ -703,9 +777,17 @@ namespace Engine.Tests.EditMode{
                         field.OfVolcano ? "volcano_field" : "fault_field", field.F.ShapeRadius, field.F.BaseY));
                     foreach (Feature p in field.Parts){
                         string kind = p.Variant == ColourSprings.PartGeyser ? "geyser" : p.Variant == ColourSprings.PartPool ? p.Top > 0f ? "dried pool" : "pool" :
-                            p.Member == 1 ? "big" : "small";
+                            p.Variant == ColourSprings.PartTerrace ? "cascade" : p.Member == 1 ? "big" : "small";
                         if (!Live(p, sea)){
-                            Count(tally, p.ShapeRadius > 0 ? $"{kind} dropped near the sea" : math.isnan(p.BaseY) ? $"{kind} dropped without a base" : $"{kind} dropped as too steep or off the plain");
+                            Count(tally, p.ShapeRadius > 0 ? $"{kind} dropped near the sea" : p.Level == ColourSprings.ConeSlot ? $"{kind} dropped on the cone" :
+                                math.isnan(p.BaseY) ? $"{kind} dropped without a base" : $"{kind} dropped as too steep or off the plain");
+                            continue;
+                        }
+
+                        if (p.Variant == ColourSprings.PartTerrace){
+                            Count(tally, kind);
+                            spots.AppendLine(string.Format(inv, "{0} {1} {2}   cascade down ({3:0.00}, {4:0.00}) run {5:0} steps {6} source {7:0} last {8}", seed, p.Centre.x,
+                                p.Centre.y, p.Dir.x, p.Dir.y, p.Notch, p.Activity, p.Foot, ColourSprings.BandWater(p, p.Activity - 1)));
                             continue;
                         }
 
