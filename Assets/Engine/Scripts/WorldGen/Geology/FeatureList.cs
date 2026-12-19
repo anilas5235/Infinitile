@@ -767,24 +767,18 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The terrace cascades of the volcano fields (DEC-865): in a field whose parts the cone dropped
-        ///     (<see cref="OffCones" />), up to <see cref="ColourSprings.TerraceCount" /> cascades take those slots, tried at
-        ///     the field's tops (<see cref="ColourSprings.TerraceTop" />) in order. Each reads the real ground with its
-        ///     volcano's cone (<see cref="ConeGround" />): at its top, its probes and its fall line's probe for its ways down
-        ///     (<see cref="ColourSprings.TerraceWay" />), then, once a run down one of them fits (<see cref="ColourSprings.TerraceLength" />),
-        ///     at its steps (<see cref="ColourSprings.FinishTerrace" />). The list keeps its length.
+        ///     The terrace sheets of the volcano fields (DEC-865): in a field whose parts the cone dropped
+        ///     (<see cref="OffCones" />), one sheet takes the first freed slot, tried at <see cref="ColourSprings.SheetTries" />
+        ///     top arcs (<see cref="ColourSprings.SheetStart" />) in order. Each reads the real ground with its volcano's cone
+        ///     (<see cref="ConeGround" />) along its steps' arcs (<see cref="ColourSprings.SheetPoint" />) for its levels
+        ///     (<see cref="ColourSprings.FinishSheet" />). The list keeps its length.
         /// </summary>
         private static void ConeTerraces<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in FeatureScratch s, int listed, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
-            const int most = ColourSprings.PartsMax, points = 2 + ColourSprings.Probes, bandPoints = ColourSprings.BandsMax * ColourSprings.BandSamples;
-            const int room = points > bandPoints ? points : bandPoints;
-            int* slots = stackalloc int[most];
-            Feature* parts = stackalloc Feature[most];
-            Feature* placed = stackalloc Feature[ColourSprings.TerracesMax];
+            const int room = ColourSprings.SheetBands * ColourSprings.SheetSamples;
             Feature* cone = stackalloc Feature[1 + VolcanoShapes.CinderMax];
             int2* at = stackalloc int2[room];
-            int* ways = stackalloc int[ColourSprings.Probes];
             float* ground = stackalloc float[room];
             for (int fi = 0; fi < listed; fi++){
                 Feature field = s.List[fi];
@@ -793,49 +787,35 @@ namespace Engine.Scripts.WorldGen.Geology{
                 int vi = field.Parent;
                 Feature volcano = s.List[vi];
                 if (features.Types[volcano.Type].Shape != (byte)FeatureShape.Volcano) continue;
-                int free = 0, n = 0;
-                for (int i = listed; i < count; i++){
+                int slot = -1;
+                for (int i = listed; i < count && slot < 0; i++){
                     Feature p = s.List[i];
-                    if (p.Parent != fi || !ColourSprings.IsPart(p)) continue;
-                    if (p.ShapeRadius > 0) parts[n++] = p;
-                    else if (p.Level == ColourSprings.ConeSlot && free < most) slots[free++] = i;
+                    if (p.Parent == fi && ColourSprings.IsPart(p) && p.ShapeRadius <= 0 && p.Level == ColourSprings.ConeSlot) slot = i;
                 }
 
-                if (free == 0) continue;
-                int want = math.min(free, ColourSprings.TerraceCount(field));
+                if (slot < 0) continue;
                 // The cone's own shapes: the volcano and its cinder cones, listed with it in every chunk that lists the field.
                 int cones = 0;
                 cone[cones++] = volcano;
                 for (int i = vi + 1; i < listed && cones < 1 + VolcanoShapes.CinderMax; i++)
                     if (s.List[i].Parent == vi && features.Types[s.List[i].Type].Shape == (byte)FeatureShape.Volcano)
                         cone[cones++] = s.List[i];
-                int m = 0;
-                for (int i = 0; i < ColourSprings.TerraceTries && m < want; i++){
-                    Feature t = ColourSprings.TerraceTop(field, i);
-                    if (!ColourSprings.TerraceFits(field, volcano, parts, n, placed, m, t.Centre, float2.zero, t.Crater, -1f)) continue;
-                    at[0] = t.Centre;
-                    for (int k = 0; k < ColourSprings.Probes; k++) at[1 + k] = ColourSprings.ProbePoint(t.Centre, k);
-                    at[1 + ColourSprings.Probes] = ColourSprings.RadialPoint(t.Centre, volcano.Centre);
-                    ConeGround(programs, code, terrain, seed, features, cone, cones, at, points, ground, registers, scratchFloats, ref counters);
-                    float top = ground[0];
-                    int length = ColourSprings.TerraceWay(field, volcano, parts, n, placed, m, t.Centre, t.Crater, ground, ways, out float2 dir, out _);
-
-                    if (length == 0) continue;
-                    int bands = ColourSprings.BandCount(length);
+                for (int i = 0; i < ColourSprings.SheetTries; i++){
+                    Feature t = ColourSprings.SheetStart(field, volcano, i);
+                    int bands = t.Activity;
+                    if (bands < ColourSprings.SheetBandsMin) continue;
                     for (int k = 0; k < bands; k++)
-                    for (int j = 0; j < ColourSprings.BandSamples; j++)
-                        at[k * ColourSprings.BandSamples + j] = ColourSprings.BandPoint(t.Centre, dir, t.Crater, length, k, j);
-                    ConeGround(programs, code, terrain, seed, features, cone, cones, at, bands * ColourSprings.BandSamples, ground, registers, scratchFloats,
+                    for (int j = 0; j < ColourSprings.SheetSamples; j++)
+                        at[k * ColourSprings.SheetSamples + j] = ColourSprings.SheetPoint(t, k, j);
+                    ConeGround(programs, code, terrain, seed, features, cone, cones, at, bands * ColourSprings.SheetSamples, ground, registers, scratchFloats,
                         ref counters);
-                    if (!ColourSprings.FinishTerrace(ref t, top, ground, bands, length, dir)) continue;
-                    // Cut short, it still ends on the field (DEC-865 look 3).
-                    if (!ColourSprings.TerraceFits(field, volcano, parts, n, placed, m, t.Centre, t.Dir, t.Crater, t.Notch)) continue;
-                    Feature slot = s.List[slots[m]];
-                    t.Type = slot.Type;
-                    t.Member = slot.Member;
-                    t.Parent = slot.Parent;
-                    s.List[slots[m]] = t;
-                    placed[m++] = t;
+                    if (!ColourSprings.FinishSheet(ref t, ground)) continue;
+                    Feature old = s.List[slot];
+                    t.Type = old.Type;
+                    t.Member = old.Member;
+                    t.Parent = old.Parent;
+                    s.List[slot] = t;
+                    break;
                 }
             }
         }

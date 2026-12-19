@@ -485,8 +485,6 @@ namespace Engine.Scripts.WorldGen.Density{
             float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz);
             float o = ColourSprings.Fringe(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, wobble);
             if (o < 1f) keep = math.min(keep, multiBlock ? ColourSprings.FringeTrees(o) : o < ColourSprings.FringeDead ? 0f : 1f);
-            // No tree on or by a cascade on a volcano's cone (DEC-865 look 3), living or dead.
-            if (multiBlock && ColourSprings.NearCascade(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz)) return -1;
             if (keep >= 1f || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraVolcano) < keep) return rule;
             int dead = cfg.FloraDeadTree - 1;
             return multiBlock && dead >= 0 && ColourSprings.DeadTree(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, cfg.Seed, o) ? dead : -1;

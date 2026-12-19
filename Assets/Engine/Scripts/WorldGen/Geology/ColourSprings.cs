@@ -150,49 +150,42 @@ namespace Engine.Scripts.WorldGen.Geology{
         private const int RollBig = 80, RollSmall = 84, RollGeyser = 92, RollPool = 100, RollTerrace = 120;
 
         /// <summary>
-        ///     The terrace cascades on a dormant volcano's cone (DEC-865, amends DEC-856 for the volcano fields): where a
-        ///     volcano field's parts meet the cone (<see cref="OffCone" />) they make way for <see cref="TerracesMin" />…
-        ///     <see cref="TerracesMax" /> cascades, at most one per freed slot, tried at <see cref="TerraceTries" /> tops.
+        ///     The terrace sheet on a dormant volcano's cone (DEC-865, amends DEC-856 for the volcano fields; owner looks 1…3):
+        ///     where a volcano field's parts meet the cone (<see cref="OffCone" />), one freed slot takes a sheet of terraces whose
+        ///     rims follow the cone's contours (arcs round the volcano's centre), filling the field's plain from up the slope
+        ///     down as far as the slope carries it, around the field's other parts, wide from its top: no source, no fixed
+        ///     size. Its steps are <see cref="SheetStep" /> or more long (at most <see cref="SheetBands" /> over the plain,
+        ///     ± <see cref="BandWobble" />), each falling 1…<see cref="FallMax" /> as the slope does, at least
+        ///     <see cref="SheetBandsMin" />; its top arc tried at <see cref="SheetStarts" /> shares of R up the slope.
         /// </summary>
-        public const int TerracesMin = 3, TerracesMax = 4, TerraceTries = 18;
+        public const int SheetBandsMin = 3, SheetBands = 12, FallMax = 4, SheetSamples = 5, SheetTries = 3;
+
+        public const float SheetStep = 5.5f, BandWobble = 1.2f;
+
+        /// <summary>The sheet's top arcs, as shares of the field's R up the slope from its centre, tried in order.</summary>
+        public static float SheetStarts(int i){
+            return i == 0 ? .6f : i == 1 ? .45f : .3f;
+        }
 
         /// <summary>
-        ///     A cascade's source (DEC-865): a small turquoise pool r <see cref="SourceRadiusMin" />…<see cref="SourceRadiusMax" />
-        ///     (± <see cref="SourceWobble" /> / 2), a yellow ring <see cref="SourceYellow" /> wide flush with its water, a
-        ///     Travertine rim <see cref="SourceRim" /> wide round it.
+        ///     The sheet's extent: inside <see cref="SheetPlain" /> of the field's R (± <see cref="SheetEdgeWobble" />), on the
+        ///     plain where no tree stands; <see cref="SheetClear" /> clear of the field's other parts' reach.
         /// </summary>
-        public const float SourceRadiusMin = 2f, SourceRadiusMax = 3f, SourceWobble = 1f, SourceYellow = 1f, SourceRim = 1.3f;
+        public const float SheetPlain = .8f, SheetEdgeWobble = .05f, SheetClear = 2f;
 
         /// <summary>
-        ///     The fan below the source (DEC-865, fine and Mammoth-like): <see cref="RunMin" />…<see cref="RunMax" /> long down the
-        ///     fall line, half as wide as <see cref="FanHalf" /> + <see cref="FanSpread" /> · the distance (± <see cref="FanWobble" /> / 2);
-        ///     a step every <see cref="BandLength" /> (± <see cref="BandWobble" />) falling 1…<see cref="FallMax" /> (as steep as
-        ///     the slope, DEC-865 look 1), at least <see cref="BandsMin" /> steps.
-        /// </summary>
-        public const int RunMin = 24, RunMax = 64, BandsMin = 4, BandsMax = 12, FallMax = 4;
-
-        public const float FanHalf = 7f, FanSpread = .3f, FanWobble = 2f, BandLength = 5.5f, BandWobble = 1.2f;
-
-        /// <summary>
-        ///     The terrace rims, Travertine half a block over their pools: a dam <see cref="DamWidth" /> wide at a band's lower end,
-        ///     a side rim <see cref="SideRim" /> inside the fan's edge, ribs every <see cref="RibSpacing" /> across,
+        ///     The terrace rims, Travertine half a block over their pools: a dam <see cref="DamWidth" /> wide at a step's lower
+        ///     end (along the contour), one at the sheet's edge, ribs every <see cref="RibSpacing" /> along the arcs,
         ///     <see cref="RibWidth" /> wide and wobbling by ± <see cref="RibWobble" />.
         /// </summary>
-        public const float DamWidth = 1.2f, SideRim = 1.2f, RibSpacing = 8f, RibWidth = 1f, RibWobble = 1.5f;
+        public const float DamWidth = 1.2f, RibSpacing = 8f, RibWidth = 1f, RibWobble = 1.5f;
 
         /// <summary>
-        ///     Where a cascade may run: inside <see cref="TerraceReach" /> of the field's R, its end on the field (DEC-865
-        ///     looks 1…3: it starts up the cone above the plain and runs down into the field; no tree stands within
-        ///     <see cref="TreeClear" /> of it, <see cref="NearCascade" />), its top inside the volcano's shape radius, where the ground falls at least <see cref="FallMin" /> over
-        ///     <see cref="ProbeDistance" /> blocks (only on slopes steep enough, DEC-865 look 1; none on flat ground, DEC-856) and
-        ///     the kept steps' middle ground lies at least <see cref="SlopeMin" /> · its distance under the top's; a step's pool
-        ///     cuts at most <see cref="CutMax" /> into the ground and stands at most <see cref="LiftMax" /> over it, else the
-        ///     cascade ends there.
+        ///     Only on slopes steep enough (DEC-865 look 1): the kept steps' mean ground falls at least <see cref="SlopeMin" />
+        ///     a block; a step's water lies at its samples' mean ground (look 2), cutting at most <see cref="CutMax" /> into its
+        ///     highest sample and standing at most <see cref="LiftMax" /> over its lowest, else the sheet ends there.
         /// </summary>
-        public const float TerraceReach = 2f, TreeClear = 6f, ProbeDistance = 10f, FallMin = 2.5f, SlopeMin = .22f, CutMax = 3f, LiftMax = 4f;
-
-        /// <summary>The ground samples of a cascade: its top and the 8 probes, then <see cref="BandSamples" /> per step.</summary>
-        public const int Probes = 8, BandSamples = 5;
+        public const float SlopeMin = .22f, CutMax = 3f, LiftMax = 4f;
 
         /// <summary>The <see cref="Feature.Level" /> a part dropped by the cone (<see cref="OffCone" />) leaves in its slot: free for a terrace.</summary>
         public const short ConeSlot = -2;
@@ -408,7 +401,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return p.Variant switch{
                 PartSpring => CraterOuter(p.Crater),
                 PartPool => PoolOuter(p.Crater),
-                PartTerrace => TerraceStart(p.Crater) + p.Notch + 1f,
+                PartTerrace => p.ShapeRadius,
                 _ => GeyserFoot(p.Crater)
             };
         }
@@ -545,217 +538,68 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         // ------------------------------------------------------------------ terraces (DEC-865)
 
-        /// <summary>The number of cascades field <paramref name="field" /> wants on its volcano's cone, before its freed slots cap it.</summary>
-        public static int TerraceCount(in Feature field){
-            return TerracesMin + (int)(FeatureList.Roll(field.Hash, RollTerrace) % (uint)(TerracesMax - TerracesMin + 1));
-        }
-
-        /// <summary>The tops' places across the field's slope, as shares of R: side by side, so the cascades run down beside each other.</summary>
-        private static float Across(int i){
-            switch (i % 6){
-                case 0: return 0f;
-                case 1: return .4f;
-                case 2: return -.4f;
-                case 3: return .2f;
-                case 4: return -.2f;
-                default: return .6f;
-            }
+        /// <summary>The centre of the volcano a sheet lies on: its field's centre back up <see cref="Feature.Dir" /> by <see cref="Feature.BaseY" />.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float2 VolcanoCentre(in Feature t){
+            return (float2)t.Centre - t.Dir * t.BaseY;
         }
 
         /// <summary>
-        ///     Try <paramref name="i" /> (0 … <see cref="TerraceTries" /> − 1) of field <paramref name="field" />'s cascades:
-        ///     its top 1.3…1.8 R up the slope from the field's centre towards the volcano (the field's direction points away
-        ///     from it), past the field's edge on the steep cone (DEC-865 looks 1…3), the second six 0.9…1.3 R, the third
-        ///     six 0.5…0.9 R, side by side across it (<see cref="Across" />, ± 0.05 R); its source
-        ///     radius from the hash. No level yet (<see cref="FinishTerrace" />).
+        ///     Try <paramref name="i" /> (0 … <see cref="SheetTries" /> − 1) of field <paramref name="field" />'s sheet on
+        ///     <paramref name="volcano" />'s cone: its top arc <see cref="SheetStarts" /> R up the slope from the field's
+        ///     centre (<see cref="Feature.Crater" />, the arc's distance from the volcano's centre), its steps as long as the
+        ///     plain below it over <see cref="SheetBands" />, at least <see cref="SheetStep" /> (<see cref="Feature.Notch" />,
+        ///     <see cref="Feature.Activity" /> the most steps); <see cref="Feature.Depth" /> the field's R. No levels yet
+        ///     (<see cref="FinishSheet" />).
         /// </summary>
-        public static Feature TerraceTop(in Feature field, int i){
-            uint h = FeatureList.Roll(field.Hash, RollTerrace + 1 + i);
-            float2 up = -field.Dir, side = new(-up.y, up.x);
-            float along = i < 6 ? math.lerp(1.3f, 1.8f, U(h, 1)) : i < 12 ? math.lerp(.9f, 1.3f, U(h, 1)) : math.lerp(.5f, .9f, U(h, 1)), across = Across(i) + .1f * U(h, 0) - .05f;
-            int2 top = field.Centre + (int2)math.round((up * along + side * across) * field.ShapeRadius);
+        public static Feature SheetStart(in Feature field, in Feature volcano, int i){
+            float2 fc = field.Centre, vc = volcano.Centre;
+            float distance = math.distance(fc, vc), plain = SheetPlain * field.ShapeRadius;
+            float2 dir = distance > 0f ? (fc - vc) / distance : new float2(0f, 1f);
+            float start = distance - SheetStarts(i) * field.ShapeRadius, span = distance + plain - start;
+            float step = math.max(SheetStep, span / SheetBands);
             return new Feature{
-                Type = field.Type, Centre = top, Hash = h, Variant = PartTerrace, Crater = math.lerp(SourceRadiusMin, SourceRadiusMax, U(h, 2)), Level = -1,
-                BaseY = float.NaN
+                Type = field.Type, Centre = field.Centre, Hash = FeatureList.Roll(field.Hash, RollTerrace + i), Variant = PartTerrace, Dir = dir, BaseY = distance,
+                Crater = start, Notch = step, Activity = (byte)math.min(SheetBands, (int)math.floor(span / step)), Depth = field.ShapeRadius, Level = -1,
+                ShapeRadius = (int)math.ceil((SheetPlain + SheetEdgeWobble) * field.ShapeRadius) + 1
             };
         }
 
-        /// <summary>Where a cascade's fan starts, its distance from the top: past the source's water, yellow ring and rim.</summary>
-        public static float TerraceStart(float r){
-            return r + .5f * SourceWobble + SourceYellow + SourceRim;
+        /// <summary>The half angle of the arc at distance <paramref name="rho" /> from the volcano's centre that lies on sheet <paramref name="t" />'s plain (0: none, π: all round).</summary>
+        public static float ArcHalf(in Feature t, float rho){
+            float distance = t.BaseY, plain = SheetPlain * t.Depth;
+            if (rho <= 0f || distance <= 0f) return 0f;
+            float c = (rho * rho + distance * distance - plain * plain) / (2f * rho * distance);
+            return c >= 1f ? 0f : c <= -1f ? math.PI : math.acos(c);
         }
 
-        /// <summary>The fan's half width at <paramref name="rel" /> blocks past its start, its wobble at most.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static float FanHalfMax(float rel){
-            return FanHalf + FanSpread * rel + .5f * FanWobble;
-        }
-
-        /// <summary>The discs that stand for a cascade's reach: its source (0), then one every 2 blocks down its fan.</summary>
-        private static int Discs(float length){
-            return length < 0f ? 1 : 2 + (int)math.floor(length / 2f);
-        }
-
-        private static void Disc(int2 top, float2 dir, float r, float length, int j, out float2 centre, out float radius){
-            float s0 = TerraceStart(r);
-            if (j == 0){
-                centre = top;
-                radius = s0;
-                return;
-            }
-
-            float rel = math.min(2f * (j - 1), length);
-            centre = (float2)top + dir * (s0 + rel);
-            radius = FanHalfMax(rel) + 1f;
+        /// <summary>Ground sample <paramref name="j" /> (0 … <see cref="SheetSamples" /> − 1: the middle, then 0.45 and 0.85 of the arc out to each side) of step <paramref name="k" />'s middle arc.</summary>
+        public static int2 SheetPoint(in Feature t, int k, int j){
+            float rho = t.Crater + (k + .5f) * t.Notch;
+            float share = j == 0 ? 0f : ((j & 1) == 1 ? 1f : -1f) * (j <= 2 ? .45f : .85f);
+            float a = share * ArcHalf(t, rho), cs = math.cos(a), sn = math.sin(a);
+            float2 u = new(t.Dir.x * cs - t.Dir.y * sn, t.Dir.x * sn + t.Dir.y * cs);
+            return (int2)math.round(VolcanoCentre(t) + u * rho);
         }
 
         /// <summary>
-        ///     Whether a cascade from <paramref name="top" /> (source radius <paramref name="r" />) down <paramref name="dir" />,
-        ///     <paramref name="length" /> long (below 0: its source alone), fits: its top on <paramref name="volcano" />'s cone
-        ///     (inside the shape radius), inside <see cref="TerraceReach" /> of the field's R and ending on it, clear of the field's
-        ///     <paramref name="n" /> live <paramref name="parts" /> by their reach + 2 and of the <paramref name="m" />
-        ///     cascades placed before by 1 (<see cref="Discs" /> stand for each).
+        ///     Sheet <paramref name="t" />'s levels from its steps' ground <paramref name="samples" /> (<see cref="SheetSamples" />
+        ///     a step, its <see cref="Feature.Activity" /> steps): the first step's water at its mean ground
+        ///     (<see cref="Feature.Foot" /> one over it), each next one 1…<see cref="FallMax" /> lower, down to its mean ground,
+        ///     <see cref="Feature.Top" /> two bits a step (its fall − 1). The sheet ends before a step off the plain, one that
+        ///     would cut more than <see cref="CutMax" /> or stand more than <see cref="LiftMax" /> over its ground; false (no
+        ///     sheet) under <see cref="SheetBandsMin" /> steps or on a slope under <see cref="SlopeMin" />.
         /// </summary>
-        public static bool TerraceFits(in Feature field, in Feature volcano, Feature* parts, int n, Feature* terraces, int m, int2 top, float2 dir, float r,
-            float length){
-            if (math.distance(top, volcano.Centre) >= volcano.ShapeRadius) return false;
-            // Near its field, from up the cone; its run ends on the field (DEC-865 looks 1…3).
-            float inside = TerraceReach * field.ShapeRadius;
-            int discs = Discs(length);
-            for (int j = 0; j < discs; j++){
-                Disc(top, dir, r, length, j, out float2 c, out float rad);
-                float d = math.distance(c, field.Centre);
-                if (d + rad > inside || (j == discs - 1 && length >= 0f && d > field.ShapeRadius)) return false;
-                for (int k = 0; k < n; k++)
-                    if (parts[k].ShapeRadius > 0 && math.distance(c, parts[k].Centre) < rad + Keep(parts[k]) + 2f)
-                        return false;
-                for (int k = 0; k < m; k++){
-                    Feature t = terraces[k];
-                    int others = Discs(t.Notch);
-                    for (int q = 0; q < others; q++){
-                        Disc(t.Centre, t.Dir, t.Crater, t.Notch, q, out float2 c2, out float rad2);
-                        if (math.distance(c, c2) < rad + rad2 + 1f) return false;
-                    }
-                }
-            }
-
-            return true;
-        }
-
-        /// <summary>The longest run <see cref="RunMax" /> … <see cref="RunMin" /> (in steps of 2) that <see cref="TerraceFits" />; 0 when none.</summary>
-        public static int TerraceLength(in Feature field, in Feature volcano, Feature* parts, int n, Feature* terraces, int m, int2 top, float2 dir, float r){
-            for (int length = RunMax; length >= RunMin; length -= 2)
-                if (TerraceFits(field, volcano, parts, n, terraces, m, top, dir, r, length))
-                    return length;
-            return 0;
-        }
-
-        /// <summary>Probe <paramref name="k" /> (0 … <see cref="Probes" /> − 1) round a cascade's top: <see cref="ProbeDistance" /> away every eighth of a turn.</summary>
-        public static int2 ProbePoint(int2 top, int k){
-            return top + (int2)math.round(SampleDirection(k) * ProbeDistance);
-        }
-
-        /// <summary>
-        ///     The ways down from a cascade's top into <paramref name="order" /> (room for <see cref="Probes" />): the probes
-        ///     (<paramref name="ground" />[1 + k]) lying under the top's ground (<paramref name="ground" />[0]) by
-        ///     <see cref="FallMin" /> or more, the lowest first (the first probe on a tie); their count, 0 on flat ground. The
-        ///     cascade takes the first whose run fits.
-        /// </summary>
-        public static int TerraceFalls(float* ground, int* order){
-            float top = ground[0];
-            if (math.isnan(top)) return 0;
-            int n = 0;
-            for (int k = 0; k < Probes; k++){
-                float v = ground[1 + k];
-                if (math.isnan(v) || v > top - FallMin) continue;
-                // Insertion by depth: a later probe goes behind every one as low or lower.
-                int at = n;
-                while (at > 0 && ground[1 + order[at - 1]] > v){
-                    order[at] = order[at - 1];
-                    at--;
-                }
-
-                order[at] = k;
-                n++;
-            }
-
-            return n;
-        }
-
-        /// <summary>The cone's fall line at a cascade's top <paramref name="top" />: straight away from the volcano's centre (DEC-865 look 1).</summary>
-        public static float2 Radial(int2 top, int2 centre){
-            float2 d = top - centre;
-            return math.lengthsq(d) > 0f ? math.normalize(d) : new float2(0f, -1f);
-        }
-
-        /// <summary>The fall line's probe, <see cref="ProbeDistance" /> down <see cref="Radial" />: the ground sample after the 8 probes.</summary>
-        public static int2 RadialPoint(int2 top, int2 centre){
-            return top + (int2)math.round(Radial(top, centre) * ProbeDistance);
-        }
-
-        /// <summary>
-        ///     A cascade's way down from <paramref name="top" /> and its run (0: none): the cone's fall line first, where its probe
-        ///     (<paramref name="ground" />[1 + <see cref="Probes" />]) lies <see cref="FallMin" /> or more under the top
-        ///     (<paramref name="ground" />[0]), on a cone level across the slope; then the falling probes, lowest first
-        ///     (<see cref="TerraceFalls" />); the first whose run fits (<see cref="TerraceLength" />). <paramref name="falls" />
-        ///     counts the ways tried.
-        /// </summary>
-        public static int TerraceWay(in Feature field, in Feature volcano, Feature* parts, int n, Feature* terraces, int m, int2 top, float r, float* ground, int* ways,
-            out float2 dir, out int falls){
-            dir = float2.zero;
-            int probes = TerraceFalls(ground, ways);
-            falls = probes;
-            float g0 = ground[0], gr = ground[1 + Probes];
-            if (!math.isnan(g0) && !math.isnan(gr) && gr <= g0 - FallMin){
-                falls++;
-                dir = Radial(top, volcano.Centre);
-                int length = TerraceLength(field, volcano, parts, n, terraces, m, top, dir, r);
-                if (length > 0) return length;
-            }
-
-            for (int w = 0; w < probes; w++){
-                dir = SampleDirection(ways[w]);
-                int length = TerraceLength(field, volcano, parts, n, terraces, m, top, dir, r);
-                if (length > 0) return length;
-            }
-
-            return 0;
-        }
-
-        /// <summary>The steps a run <paramref name="length" /> long can reach, its band wobble included.</summary>
-        public static int BandCount(float length){
-            return math.min(BandsMax, (int)math.floor((length + BandWobble) / BandLength) + 1);
-        }
-
-        /// <summary>
-        ///     Ground sample <paramref name="j" /> (0 the fan's middle, 1 and 2 half way out to each side, 3 and 4 at its edges) of step
-        ///     <paramref name="k" />, half way down the step, of a cascade from <paramref name="top" /> down <paramref name="dir" />.
-        /// </summary>
-        public static int2 BandPoint(int2 top, float2 dir, float r, float length, int k, int j){
-            float rel = math.min((k + .5f) * BandLength, length);
-            float2 c = (float2)top + dir * (TerraceStart(r) + rel);
-            float side = j == 0 ? 0f : ((j & 1) == 1 ? 1f : -1f) * (j <= 2 ? .5f : .95f) * (FanHalf + FanSpread * rel);
-            return (int2)math.round(c + new float2(-dir.y, dir.x) * side);
-        }
-
-        /// <summary>
-        ///     A cascade's levels from its top's ground <paramref name="topGround" /> and its steps' <paramref name="samples" />
-        ///     (<see cref="BandSamples" /> per step, <paramref name="bands" /> steps): the source's water at the top's
-        ///     ground (<see cref="Feature.Foot" />), then each step 1…<see cref="FallMax" /> lower, down to its samples' mean
-        ///     ground, <see cref="Feature.Top" /> two bits a step: its fall − 1. The cascade ends before a step whose pool would cut
-        ///     more than <see cref="CutMax" /> into the ground or stand more than <see cref="LiftMax" /> over it; false (no
-        ///     cascade) under <see cref="BandsMin" /> steps.
-        /// </summary>
-        public static bool FinishTerrace(ref Feature t, float topGround, float* samples, int bands, float length, float2 dir){
-            if (math.isnan(topGround)) return false;
-            int source = (int)math.floor(topGround), water = source, kept = 0;
+        public static bool FinishSheet(ref Feature t, float* samples){
+            int bands = t.Activity, water = 0, foot = 0, kept = 0;
             uint mask = 0;
-            float drop = 0f;
+            float first = 0f, last = 0f;
             for (int k = 0; k < bands; k++){
+                if (ArcHalf(t, t.Crater + (k + .5f) * t.Notch) <= 0f) break;
                 float lo = float.MaxValue, hi = float.MinValue, sum = 0f;
                 bool known = true;
-                for (int j = 0; j < BandSamples; j++){
-                    float v = samples[k * BandSamples + j];
+                for (int j = 0; j < SheetSamples; j++){
+                    float v = samples[k * SheetSamples + j];
                     known &= !math.isnan(v);
                     lo = math.min(lo, v);
                     hi = math.max(hi, v);
@@ -763,35 +607,33 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 if (!known) break;
-                // The step's water at its samples' mean ground: half cut in, half built up (DEC-865 look 2).
-                int fall = math.clamp(water - (int)math.floor(sum / BandSamples), 1, FallMax);
-                int w = water - fall;
+                float mean = sum / SheetSamples;
+                int w = (int)math.floor(mean), fall = 1;
+                if (k > 0){
+                    fall = math.clamp(water - w, 1, FallMax);
+                    w = water - fall;
+                }
+
                 if (hi - w > CutMax || w - lo > LiftMax) break;
+                if (k == 0){
+                    foot = w + 1;
+                    first = mean;
+                }
+
                 mask |= (uint)(fall - 1) << (2 * k);
                 water = w;
+                last = mean;
                 kept = k + 1;
-                drop = topGround - samples[k * BandSamples];
             }
 
-            if (kept < BandsMin) return false;
-            // Only on a slope steep enough: the last kept step's middle ground lies far enough under the top's.
-            float reach = TerraceStart(t.Crater) + math.min((kept - .5f) * BandLength, length);
-            if (drop < SlopeMin * reach) return false;
-            // Every column's step lies among the kept ones, its band wobble included.
-            float run = math.min(length, kept * BandLength - BandWobble - .01f);
-            t.Dir = dir;
-            t.Foot = source;
+            if (kept < SheetBandsMin || first - last < SlopeMin * (kept - 1) * t.Notch) return false;
+            t.Foot = foot;
             t.Top = mask;
             t.Activity = (byte)kept;
-            t.Notch = run;
-            t.BaseY = topGround;
-            t.Level = -1;
-            t.ShapeRadius = (int)math.ceil(TerraceStart(t.Crater) + run + 1f);
-            t.Radius = t.ShapeRadius;
             return true;
         }
 
-        /// <summary>Step <paramref name="k" />'s water level (−1: the source's): each step 1 + its two bits in <see cref="Feature.Top" /> under the last.</summary>
+        /// <summary>Step <paramref name="k" />'s water level (−1: one over the first): each step 1 + its two bits in <see cref="Feature.Top" /> under the last.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int BandWater(in Feature p, int k){
             if (k < 0) return (int)p.Foot;
@@ -940,7 +782,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The column target before the seal: every part's own targets, the held ones first, then the highest.</summary>
         private static bool Resolve(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, out Target best){
             best = default;
-            bool any = false;
+            bool any = false, clear = true;
+            // A terrace sheet keeps clear of its field's other parts (DEC-865).
+            for (int k = 0; k < count && clear; k++){
+                if (parts[k].Variant == PartTerrace) continue;
+                float2 o = new float2(x, z) - parts[k].Centre;
+                float keep = Keep(parts[k]) + SheetClear;
+                clear = math.dot(o, o) >= keep * keep;
+            }
+
             for (int k = 0; k < count; k++){
                 ref Feature p = ref parts[k];
                 float2 o = new float2(x, z) - p.Centre;
@@ -951,7 +801,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 bool hit = p.Variant switch{
                     PartGeyser => Geyser(p, d, blocks, ref t),
                     PartPool => Pool(p, x, z, o, d, seed, blocks, ref t),
-                    PartTerrace => Terrace(p, x, z, o, d, seed, blocks, ref t),
+                    PartTerrace => Terrace(p, x, z, d, seed, blocks, clear, ref t),
                     _ => Spring(p, x, z, o, d, seed, blocks, ref t)
                 };
                 if (hit) Consider(ref best, ref any, t);
@@ -1139,78 +989,33 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A cascade's target at distance <paramref name="d" /> from its top (DEC-865): the source, a small turquoise pool
-        ///     with a yellow ring flush with its water and a Travertine rim; below it the fan of steps, each step's pools at its
-        ///     water with Travertine dams at its lower end, side rims and ribs, the pools cooling down the cascade: yellow in
-        ///     its upper third, orange in the middle, white Travertine at the bottom, each a whole block flush at the water by
-        ///     the rims, then its in-water slab, then one deep.
+        ///     A terrace sheet's target at world column (x, z), <paramref name="d" /> from its field's centre (DEC-865): on the
+        ///     field's plain and <paramref name="clear" /> of its other parts, the step whose contour band (the distance from
+        ///     the volcano's centre, ± <see cref="BandWobble" />) holds the column; Travertine dams at a step's lower end, at
+        ///     the sheet's edge and on the ribs along the arcs; else the step's pool at its water, its colour mixed in patches
+        ///     (DEC-865 look 3): yellow, orange and white Travertine, more yellow up the sheet and more white down it; by the
+        ///     rims a whole block flush at the water, then its in-water slab, then one deep.
         /// </summary>
-        private static bool Terrace(in Feature p, int x, int z, float2 o, float d, uint seed, in VolcanoBodyConfig blocks, ref Target t){
-            float r = p.Crater, s0 = TerraceStart(r);
-            int source = (int)p.Foot;
+        private static bool Terrace(in Feature p, int x, int z, float d, uint seed, in VolcanoBodyConfig blocks, bool clear, ref Target t){
+            if (!clear) return false;
             uint ps = seed ^ p.Hash;
-            t.Fill = blocks.Travertine;
-            if (d < s0){
-                float2 u = d > 0f ? o / d : new float2(1f, 0f);
-                float edge = r + SourceWobble * Circle(u, 3f, ps, HashSalts.ColourSpring + 13u);
-                t.Order = d / s0;
-                if (d < edge){
-                    t.Kind = KindWater;
-                    t.Water = source;
-                    t.ShellFrom = source - 2 - Shell;
-                    t.Fill = blocks.Sinter;
-                    if (d >= edge - HalfRing && blocks.MatYellowSlabWet != 0){
-                        t.Top = source;
-                        t.Block = blocks.MatYellowSlabWet;
-                        t.Wet = true;
-                    }
-                    else{
-                        t.Top = d >= edge - 1.5f ? source - 1 : source - 2;
-                        t.Block = blocks.SpringFloor;
-                    }
-
-                    return true;
-                }
-
-                if (d < edge + SourceYellow){
-                    t.Kind = KindYellow;
-                    t.Top = source;
-                    t.Block = blocks.MatYellow;
-                    t.ShellFrom = source - 2 - Shell;
-                    return true;
-                }
-
-                t.Kind = KindDam;
-                t.Top = source + 1;
-                t.Block = blocks.Travertine;
-                t.ShellFrom = t.Top - Shell;
-                return true;
-            }
-
-            if (math.dot(o, p.Dir) < s0 - .5f) return false;
-            float rel = d - s0;
-            if (rel > p.Notch) return false;
-            float half = FanHalf + FanSpread * rel + FanWobble * (Value(x / 6f, z / 6f, ps, HashSalts.ColourSpring + 6u) - .5f);
-            float across = math.dot(o, new float2(-p.Dir.y, p.Dir.x)), a = math.abs(across);
-            if (a > half) return false;
+            float edge = (SheetPlain + SheetEdgeWobble * (2f * Value(x / 8f, z / 8f, ps, HashSalts.ColourSpring + 6u) - 1f)) * p.Depth;
+            if (d > edge) return false;
+            float2 v = new float2(x, z) - VolcanoCentre(p);
+            float rho = math.length(v), step = p.Notch;
             int bands = p.Activity;
-            float q = (rel + BandWobble * (2f * Value(x / 5f, z / 5f, ps, HashSalts.ColourSpring + 7u) - 1f)) / BandLength;
-            int k = (int)math.floor(q);
-            float band = (q - k) * BandLength;
-            if (k < 0){
-                k = 0;
-                band = 0f;
-            }
-            else if (k >= bands){
-                k = bands - 1;
-                band = BandLength;
-            }
-
+            float rel = rho - p.Crater + BandWobble * (2f * Value(x / 5f, z / 5f, ps, HashSalts.ColourSpring + 7u) - 1f);
+            if (rel < 0f) return false;
+            int k = (int)math.floor(rel / step);
+            if (k >= bands) return false;
+            float band = rel - k * step;
             int water = BandWater(p, k);
-            float c = (across + RibWobble * (2f * Value(x / 3f, z / 3f, ps, HashSalts.ColourSpring + 8u) - 1f)) / RibSpacing + .5f * k;
-            float rib = (c - math.floor(c)) * RibSpacing, damFrom = BandLength - DamWidth;
-            t.Order = 1f + rel / math.max(1f, p.Notch);
-            if (band >= damFrom || a > half - SideRim || rib < RibWidth){
+            float along = rho * math.atan2(p.Dir.x * v.y - p.Dir.y * v.x, math.dot(p.Dir, v));
+            float c = (along + RibWobble * (2f * Value(x / 3f, z / 3f, ps, HashSalts.ColourSpring + 8u) - 1f)) / RibSpacing + .5f * k;
+            float rib = (c - math.floor(c)) * RibSpacing, damFrom = step - DamWidth;
+            t.Fill = blocks.Travertine;
+            t.Order = 1f + rel / (bands * step);
+            if (band >= damFrom || rib < RibWidth || d > edge - 1f){
                 t.Kind = KindDam;
                 t.Top = water + 1;
                 t.Block = blocks.Travertine;
@@ -1218,12 +1023,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return true;
             }
 
-            // The pool's colour cools down the cascade (DEC-865 look 1, more orange): yellow on the top quarter of the steps,
-            // white Travertine on the last, orange between; by the rims its block flush at the water, then its in-water slab.
-            int zone = k >= bands - 1 ? 2 : k < math.max(1, bands / 4) ? 0 : 1;
+            float f = bands > 1 ? k / (bands - 1f) : 0f, n = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 14u);
+            int zone = n < .45f * (1f - f) ? 0 : n > .85f - .6f * f ? 2 : 1;
             ushort block = zone == 0 ? blocks.MatYellow : zone == 1 ? blocks.MatOrange : blocks.Travertine;
             ushort slab = zone == 0 ? blocks.MatYellowSlabWet : zone == 1 ? blocks.MatOrangeSlabWet : blocks.TravertineSlabWet;
-            float dr = math.min(math.min(band, damFrom - band), math.min(half - SideRim - a, math.min(rib - RibWidth, RibSpacing - rib)));
+            float dr = math.min(math.min(band, damFrom - band), math.min(edge - 1f - d, math.min(rib - RibWidth, RibSpacing - rib)));
             t.Kind = KindPool;
             t.Water = water;
             t.Block = block;
@@ -1319,27 +1123,6 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             return true;
-        }
-
-        /// <summary>
-        ///     Whether world column (x, z) lies on a cascade of the list or within <see cref="TreeClear" /> of its source or fan
-        ///     (DEC-865 look 3): no tree stands there, living or dead. Reads only the position and the feature list.
-        /// </summary>
-        public static bool NearCascade(Feature* list, int count, FeatureTypeDef* types, float x, float z){
-            for (int i = 0; i < count; i++){
-                Feature p = list[i];
-                if (p.ShapeRadius <= 0 || p.Variant != PartTerrace || types[p.Type].Shape != (byte)FeatureShape.Geothermal || !IsPart(p)) continue;
-                float2 o = new(x - p.Centre.x, z - p.Centre.y);
-                float d = math.length(o), s0 = TerraceStart(p.Crater);
-                if (d > p.ShapeRadius + TreeClear) continue;
-                if (d < s0 + TreeClear) return true;
-                if (math.dot(o, p.Dir) < s0 - .5f - TreeClear) continue;
-                float rel = d - s0;
-                if (rel > p.Notch + TreeClear) continue;
-                if (math.abs(math.dot(o, new float2(-p.Dir.y, p.Dir.x))) <= FanHalfMax(math.max(0f, rel)) + TreeClear) return true;
-            }
-
-            return false;
         }
 
         /// <summary>Whether the outer zone's plant spot at world column (x, z) turns dry grass.</summary>

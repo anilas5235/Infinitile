@@ -350,43 +350,37 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     A volcano field's terrace cascades (DEC-865): only there, in slots the cone freed, at most
-        ///     <see cref="ColourSprings.TerracesMax" />; each with its top on the cone, a whole source level, 4…12 steps each 1…4
-        ///     under the last, a run of 16…40 at most, and fitting its field clear of its live parts and of the cascades
-        ///     before it.
+        ///     A volcano field's terrace sheet (DEC-865): only there, at most one, in a slot the cone freed; on its field
+        ///     (its centre and R), its arcs round the volcano's centre (its distance and direction), a whole first level,
+        ///     3…12 steps each 1…4 under the last, each at least a Mammoth step long.
         /// </summary>
-        private unsafe void CheckCascades(Field field, Feature[] cascades, Dictionary<string, int> tally){
+        private void CheckCascades(Field field, Feature[] cascades, Dictionary<string, int> tally){
             Feature f = field.F;
             int sea = _configs[field.Seed].WaterLevel;
             string at = $"seed {field.Seed} field at {f.Centre}, R {f.ShapeRadius}";
-            Assert.IsTrue(field.OfVolcano, $"{at}: cascades only on a volcano field");
-            Assert.LessOrEqual(cascades.Length, ColourSprings.TerracesMax, at);
+            Assert.IsTrue(field.OfVolcano, $"{at}: terraces only on a volcano field");
+            Assert.AreEqual(1, cascades.Length, $"{at}: one sheet");
             Feature volcano = _lists[field.Seed][f.Parent];
-            Feature[] parts = field.Parts.Where(p => p.Variant != ColourSprings.PartTerrace && p.ShapeRadius > 0).ToArray();
             Count(tally, "volcano fields with cascades");
-            for (int i = 0; i < cascades.Length; i++){
-                Feature t = cascades[i];
-                string pat = $"{at}: cascade at {t.Centre} down ({t.Dir.x:0.00}, {t.Dir.y:0.00})";
-                Assert.Less(math.distance(t.Centre, volcano.Centre), volcano.ShapeRadius, $"{pat}: its top on the cone");
-                Assert.AreEqual(math.floor(t.Foot), t.Foot, $"{pat}: a whole source level");
-                Assert.That(t.Crater, Is.InRange(ColourSprings.SourceRadiusMin, ColourSprings.SourceRadiusMax), pat);
-                Assert.That((int)t.Activity, Is.InRange(ColourSprings.BandsMin, ColourSprings.BandsMax), $"{pat}: its steps");
-                Assert.That(t.Notch, Is.InRange(0f, (float)ColourSprings.RunMax), $"{pat}: its run");
-                Assert.AreEqual((int)math.ceil(ColourSprings.TerraceStart(t.Crater) + t.Notch + 1f), t.ShapeRadius, pat);
-                for (int k = 0; k < t.Activity; k++){
-                    int fall = ColourSprings.BandWater(t, k - 1) - ColourSprings.BandWater(t, k);
-                    Assert.That(fall, Is.InRange(1, ColourSprings.FallMax), $"{pat}: step {k} falls {fall}");
-                    Count(tally, $"cascade steps falling {fall}");
-                    if (fall >= 2) Count(tally, "cascade steps falling 2 or more");
-                }
-
-                Feature[] before = cascades.Take(i).ToArray();
-                fixed (Feature* p = parts)
-                fixed (Feature* b = before)
-                    Assert.IsTrue(ColourSprings.TerraceFits(f, volcano, p, parts.Length, b, before.Length, t.Centre, t.Dir, t.Crater, t.Notch), $"{pat}: fits its field");
-                Count(tally, Live(t, sea) ? "cascades" : "cascades near the sea");
-                Count(tally, $"cascade of {t.Activity} steps");
+            Feature t = cascades[0];
+            string pat = $"{at}: sheet from {t.Crater:0.0} by {t.Notch:0.0}";
+            Assert.AreEqual(f.Centre, t.Centre, $"{pat}: on its field");
+            Assert.AreEqual((float)f.ShapeRadius, t.Depth, pat);
+            Assert.AreEqual(math.distance(f.Centre, volcano.Centre), t.BaseY, 1e-3f, $"{pat}: its volcano's distance");
+            Assert.AreEqual(0f, math.distance(ColourSprings.VolcanoCentre(t), volcano.Centre), .01f, $"{pat}: its arcs round the volcano");
+            Assert.AreEqual(math.floor(t.Foot), t.Foot, $"{pat}: a whole level");
+            Assert.That((int)t.Activity, Is.InRange(ColourSprings.SheetBandsMin, ColourSprings.SheetBands), $"{pat}: its steps");
+            Assert.GreaterOrEqual(t.Notch, ColourSprings.SheetStep, $"{pat}: its step length");
+            for (int k = 0; k < t.Activity; k++){
+                int fall = ColourSprings.BandWater(t, k - 1) - ColourSprings.BandWater(t, k);
+                Assert.That(fall, Is.InRange(1, ColourSprings.FallMax), $"{pat}: step {k} falls {fall}");
+                if (k == 0) continue;
+                Count(tally, $"cascade steps falling {fall}");
+                if (fall >= 2) Count(tally, "cascade steps falling 2 or more");
             }
+
+            Count(tally, Live(t, sea) ? "cascades" : "cascades near the sea");
+            Count(tally, $"sheet of {t.Activity} steps");
         }
 
         /// <summary>
@@ -531,8 +525,7 @@ namespace Engine.Tests.EditMode{
                             string cat = $"{at}: column {column}, {KindNames[t.Kind]}";
                             // A pool, a geyser and a small spring lie on the plain, clear of the fringe (DEC-864); a cascade
                             // starts up the cone above it and may leave it (DEC-865 look 1).
-                            bool cascade = t.Kind is ColourSprings.KindPool or ColourSprings.KindDam ||
-                                           cascades.Any(x => math.distance(column, x.Centre) < ColourSprings.TerraceStart(x.Crater));
+                            bool cascade = t.Kind is ColourSprings.KindPool or ColourSprings.KindDam;
                             if (cascade && ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]) >= 0f) offPlain++;
 
                             foreach (Feature part in listed)
@@ -571,7 +564,7 @@ namespace Engine.Tests.EditMode{
 
                                 if (t.Kind == ColourSprings.KindYellow) Assert.IsTrue(waters.Any(s => s.Foot == t.Top), $"{cat}: the yellow mat at {t.Top}");
                                 if (t.Kind == ColourSprings.KindDry) Assert.AreEqual(blocks.DirtCoarse, t.Block, $"{cat}: a dried pool's floor");
-                                // A cascade's pool at one of its steps' water, a rim one over a step or its source.
+                                // A sheet's pool at one of its steps' water, a rim one over a step.
                                 if (t.Kind == ColourSprings.KindPool)
                                     Assert.IsTrue(cascades.Any(x => Enumerable.Range(0, x.Activity).Any(k => ColourSprings.BandWater(x, k) == t.Water)), $"{cat}: a pool at a step's water {t.Water}");
                                 if (t.Kind == ColourSprings.KindDam)
@@ -767,41 +760,21 @@ namespace Engine.Tests.EditMode{
         // ---------------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        ///     Why a volcano field's cascade tries fail (DEC-865, the tuning tool): per try, off the cone, the source does not fit,
-        ///     no run fits (geometry only, the fall line taken as the field's direction), or placed.
+        ///     Why a volcano field's terrace sheet tries fail (DEC-865, the tuning tool): per try its steps' ground on the
+        ///     chunks' own ground (springs off), the levels taken and where and why the sheet ends.
         /// </summary>
         [Test]
         [Category(TestTiers.Report)]
         [Explicit(TestTiers.ReportReason)]
-        public unsafe void CascadeTries_Report(){
-            Dictionary<string, int> tally = new();
+        public unsafe void SheetTries_Report(){
             StringBuilder s = new();
             foreach (Field field in AllFields().Where(f => f.OfVolcano)){
                 Feature f = field.F, volcano = _lists[field.Seed][f.Parent];
-                Feature[] parts = field.Parts.Where(p => p.Variant != ColourSprings.PartTerrace && p.ShapeRadius > 0).ToArray();
                 int freed = field.Parts.Count(p => p.Level == ColourSprings.ConeSlot) + field.Parts.Count(p => p.Variant == ColourSprings.PartTerrace);
-                s.AppendLine($"seed {field.Seed} field {f.Centre} R {f.ShapeRadius}, volcano R {volcano.ShapeRadius} at {math.distance(f.Centre, volcano.Centre) / volcano.ShapeRadius:0.00} R, freed {freed}, live parts {parts.Length}, cascades {field.Parts.Count(p => p.Variant == ColourSprings.PartTerrace)}");
-                if (freed == 0) continue;
-                fixed (Feature* pp = parts)
-                    for (int i = 0; i < ColourSprings.TerraceTries; i++){
-                        Feature t = ColourSprings.TerraceTop(f, i);
-                        string why;
-                        if (math.distance(t.Centre, volcano.Centre) >= volcano.ShapeRadius) why = "top off the cone";
-                        else if (!ColourSprings.TerraceFits(f, volcano, pp, parts.Length, null, 0, t.Centre, float2.zero, t.Crater, -1f)) why = "source does not fit";
-                        else{
-                            int best = 0;
-                            for (int k = 0; k < 8; k++)
-                                best = math.max(best, ColourSprings.TerraceLength(f, volcano, pp, parts.Length, null, 0, t.Centre, ColourSprings.SampleDirection(k), t.Crater));
-                            why = best == 0 ? "no run fits any way" : $"a run fits (longest {best})";
-                        }
-
-                        Count(tally, why.StartsWith("a run") ? "a run fits" : why);
-                        s.AppendLine($"  try {i} top {t.Centre} ({math.distance(t.Centre, f.Centre) / f.ShapeRadius:0.00} R): {why}");
-                    }
-
+                s.AppendLine($"seed {field.Seed} field {f.Centre} R {f.ShapeRadius}, volcano at {math.distance(f.Centre, volcano.Centre) / volcano.ShapeRadius:0.00} R, freed {freed}, sheets {field.Parts.Count(p => p.Variant == ColourSprings.PartTerrace)}");
                 foreach (Feature t in field.Parts.Where(p => p.Variant == ColourSprings.PartTerrace))
-                    s.AppendLine($"  cascade {t.Centre} down ({t.Dir.x:0.00}, {t.Dir.y:0.00}) run {t.Notch:0.0} steps {t.Activity} source {t.Foot} last {ColourSprings.BandWater(t, t.Activity - 1)}");
-                // The steps on the chunks' own ground (springs off): where each placed or possible cascade's run ends and why.
+                    s.AppendLine($"  sheet from {t.Crater:0.0} step {t.Notch:0.0} steps {t.Activity} first {ColourSprings.BandWater(t, 0)} last {ColourSprings.BandWater(t, t.Activity - 1)}");
+                if (freed == 0) continue;
                 WorldGenConfig off = _configs[field.Seed];
                 off.VolcanoBody.Sinter = 0;
                 using Block ground = new(_graph, off, Around(f.Centre, f.ShapeRadius + 8));
@@ -810,59 +783,30 @@ namespace Engine.Tests.EditMode{
                     return p == null ? float.NaN : GroundOf(p, cc);
                 }
 
-                Feature[] placed = new Feature[ColourSprings.TerracesMax];
-                int m = 0, want = math.min(freed, ColourSprings.TerraceCount(f));
-                fixed (Feature* pp = parts)
-                fixed (Feature* pl = placed)
-                    for (int i = 0; i < ColourSprings.TerraceTries && m < want; i++){
-                        Feature t = ColourSprings.TerraceTop(f, i);
-                        if (math.distance(t.Centre, volcano.Centre) >= volcano.ShapeRadius) continue;
-                        if (!ColourSprings.TerraceFits(f, volcano, pp, parts.Length, pl, m, t.Centre, float2.zero, t.Crater, -1f)){
-                            s.AppendLine($"  try {i}: the source meets a cascade");
-                            continue;
+                for (int i = 0; i < ColourSprings.SheetTries; i++){
+                    Feature t = ColourSprings.SheetStart(f, volcano, i);
+                    float* g = stackalloc float[ColourSprings.SheetBands * ColourSprings.SheetSamples];
+                    StringBuilder b = new();
+                    for (int k = 0; k < t.Activity; k++){
+                        float lo = float.MaxValue, hi = float.MinValue, sum = 0f;
+                        for (int j = 0; j < ColourSprings.SheetSamples; j++){
+                            float v = g[k * ColourSprings.SheetSamples + j] = Ground(ColourSprings.SheetPoint(t, k, j));
+                            lo = math.min(lo, v);
+                            hi = math.max(hi, v);
+                            sum += v;
                         }
 
-                        float top = Ground(t.Centre);
-                        float* probe = stackalloc float[2 + ColourSprings.Probes];
-                        probe[0] = top;
-                        for (int k = 0; k < ColourSprings.Probes; k++) probe[1 + k] = Ground(ColourSprings.ProbePoint(t.Centre, k));
-                        probe[1 + ColourSprings.Probes] = Ground(ColourSprings.RadialPoint(t.Centre, volcano.Centre));
-                        int* ways = stackalloc int[ColourSprings.Probes];
-                        int length = ColourSprings.TerraceWay(f, volcano, pp, parts.Length, pl, m, t.Centre, t.Crater, probe, ways, out float2 dir, out int falls);
-                        if (falls == 0){
-                            Count(tally, "flat at the top");
-                            s.AppendLine($"  try {i}: flat at the top");
-                            continue;
-                        }
-
-                        if (length == 0){
-                            Count(tally, "no run fits");
-                            s.AppendLine($"  try {i}: no run fits down any of {falls} ways");
-                            continue;
-                        }
-
-                        int bands = ColourSprings.BandCount(length);
-                        float* g = stackalloc float[ColourSprings.BandsMax * ColourSprings.BandSamples];
-                        StringBuilder b = new();
-                        for (int k = 0; k < bands; k++){
-                            float lo = float.MaxValue, hi = float.MinValue;
-                            for (int j = 0; j < ColourSprings.BandSamples; j++){
-                                float v = g[k * ColourSprings.BandSamples + j] = Ground(ColourSprings.BandPoint(t.Centre, dir, t.Crater, length, k, j));
-                                lo = math.min(lo, v);
-                                hi = math.max(hi, v);
-                            }
-
-                            b.Append($"[{lo:0}..{hi:0}] ");
-                        }
-
-                        bool ok = ColourSprings.FinishTerrace(ref t, top, g, bands, length, dir) && ColourSprings.TerraceFits(f, volcano, pp, parts.Length, pl, m, t.Centre, t.Dir, t.Crater, t.Notch);
-                        Count(tally, ok ? "placed" : "too few steps");
-                        s.AppendLine($"  try {i}: down ({dir.x:0.00}, {dir.y:0.00}) length {length}: {(ok ? $"placed, {t.Activity} steps, run {t.Notch:0.0}" : "too few steps")}; top {top:0} {b}");
-                        if (ok) pl[m++] = t;
+                        float half = ColourSprings.ArcHalf(t, t.Crater + (k + .5f) * t.Notch) * (t.Crater + (k + .5f) * t.Notch);
+                        b.Append($"[{lo:0}..{sum / ColourSprings.SheetSamples:0}..{hi:0} w{half:0}] ");
                     }
+
+                    Feature u = t;
+                    bool ok = ColourSprings.FinishSheet(ref u, g);
+                    s.AppendLine($"  try {i}: from {t.Crater:0} step {t.Notch:0.0} bands {t.Activity}: {(ok ? $"placed {u.Activity} steps" : "no sheet")}; {b}");
+                }
             }
 
-            TestContext.WriteLine(Tally(tally) + "\n" + s);
+            TestContext.WriteLine(s.ToString());
         }
 
         /// <summary>
