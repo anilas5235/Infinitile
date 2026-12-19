@@ -828,6 +828,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     ConeGround(programs, code, terrain, seed, features, cone, cones, at, bands * ColourSprings.BandSamples, ground, registers, scratchFloats,
                         ref counters);
                     if (!ColourSprings.FinishTerrace(ref t, top, ground, bands, length, dir)) continue;
+                    // Cut short, it still ends on the field (DEC-865 look 3).
+                    if (!ColourSprings.TerraceFits(field, volcano, parts, n, placed, m, t.Centre, t.Dir, t.Crater, t.Notch)) continue;
                     Feature slot = s.List[slots[m]];
                     t.Type = slot.Type;
                     t.Member = slot.Member;

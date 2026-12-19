@@ -855,7 +855,7 @@ namespace Engine.Tests.EditMode{
                             b.Append($"[{lo:0}..{hi:0}] ");
                         }
 
-                        bool ok = ColourSprings.FinishTerrace(ref t, top, g, bands, length, dir);
+                        bool ok = ColourSprings.FinishTerrace(ref t, top, g, bands, length, dir) && ColourSprings.TerraceFits(f, volcano, pp, parts.Length, pl, m, t.Centre, t.Dir, t.Crater, t.Notch);
                         Count(tally, ok ? "placed" : "too few steps");
                         s.AppendLine($"  try {i}: down ({dir.x:0.00}, {dir.y:0.00}) length {length}: {(ok ? $"placed, {t.Activity} steps, run {t.Notch:0.0}" : "too few steps")}; top {top:0} {b}");
                         if (ok) pl[m++] = t;

@@ -181,14 +181,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float DamWidth = 1.2f, SideRim = 1.2f, RibSpacing = 8f, RibWidth = 1f, RibWobble = 1.5f;
 
         /// <summary>
-        ///     Where a cascade may run: inside <see cref="TerraceReach" /> of the field's R, up the cone above the field too
-        ///     (DEC-865 look 1: it starts on the steep cone and runs down towards the field, off the plain), its top inside the volcano's shape radius, where the ground falls at least <see cref="FallMin" /> over
+        ///     Where a cascade may run: inside <see cref="TerraceReach" /> of the field's R, its end on the field (DEC-865
+        ///     looks 1…3: it starts up the cone above the plain and runs down into the field; no tree stands within
+        ///     <see cref="TreeClear" /> of it, <see cref="NearCascade" />), its top inside the volcano's shape radius, where the ground falls at least <see cref="FallMin" /> over
         ///     <see cref="ProbeDistance" /> blocks (only on slopes steep enough, DEC-865 look 1; none on flat ground, DEC-856) and
         ///     the kept steps' middle ground lies at least <see cref="SlopeMin" /> · its distance under the top's; a step's pool
         ///     cuts at most <see cref="CutMax" /> into the ground and stands at most <see cref="LiftMax" /> over it, else the
         ///     cascade ends there.
         /// </summary>
-        public const float TerraceReach = 2f, ProbeDistance = 10f, FallMin = 2.5f, SlopeMin = .22f, CutMax = 3f, LiftMax = 4f;
+        public const float TerraceReach = 2f, TreeClear = 6f, ProbeDistance = 10f, FallMin = 2.5f, SlopeMin = .22f, CutMax = 3f, LiftMax = 4f;
 
         /// <summary>The ground samples of a cascade: its top and the 8 probes, then <see cref="BandSamples" /> per step.</summary>
         public const int Probes = 8, BandSamples = 5;
@@ -564,7 +565,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     Try <paramref name="i" /> (0 … <see cref="TerraceTries" /> − 1) of field <paramref name="field" />'s cascades:
         ///     its top 1.3…1.8 R up the slope from the field's centre towards the volcano (the field's direction points away
-        ///     from it), past the field's edge on the steep cone (DEC-865 looks 1 and 2), the second six 0.9…1.3 R, the third
+        ///     from it), past the field's edge on the steep cone (DEC-865 looks 1…3), the second six 0.9…1.3 R, the third
         ///     six 0.5…0.9 R, side by side across it (<see cref="Across" />, ± 0.05 R); its source
         ///     radius from the hash. No level yet (<see cref="FinishTerrace" />).
         /// </summary>
@@ -611,18 +612,20 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     Whether a cascade from <paramref name="top" /> (source radius <paramref name="r" />) down <paramref name="dir" />,
         ///     <paramref name="length" /> long (below 0: its source alone), fits: its top on <paramref name="volcano" />'s cone
-        ///     (inside the shape radius), inside <see cref="TerraceReach" /> of the field's R, clear of the field's
+        ///     (inside the shape radius), inside <see cref="TerraceReach" /> of the field's R and ending on it, clear of the field's
         ///     <paramref name="n" /> live <paramref name="parts" /> by their reach + 2 and of the <paramref name="m" />
         ///     cascades placed before by 1 (<see cref="Discs" /> stand for each).
         /// </summary>
         public static bool TerraceFits(in Feature field, in Feature volcano, Feature* parts, int n, Feature* terraces, int m, int2 top, float2 dir, float r,
             float length){
             if (math.distance(top, volcano.Centre) >= volcano.ShapeRadius) return false;
+            // Near its field, from up the cone; its run ends on the field (DEC-865 looks 1…3).
             float inside = TerraceReach * field.ShapeRadius;
             int discs = Discs(length);
             for (int j = 0; j < discs; j++){
                 Disc(top, dir, r, length, j, out float2 c, out float rad);
-                if (math.distance(c, field.Centre) + rad > inside) return false;
+                float d = math.distance(c, field.Centre);
+                if (d + rad > inside || (j == discs - 1 && length >= 0f && d > field.ShapeRadius)) return false;
                 for (int k = 0; k < n; k++)
                     if (parts[k].ShapeRadius > 0 && math.distance(c, parts[k].Centre) < rad + Keep(parts[k]) + 2f)
                         return false;
@@ -1316,6 +1319,27 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             return true;
+        }
+
+        /// <summary>
+        ///     Whether world column (x, z) lies on a cascade of the list or within <see cref="TreeClear" /> of its source or fan
+        ///     (DEC-865 look 3): no tree stands there, living or dead. Reads only the position and the feature list.
+        /// </summary>
+        public static bool NearCascade(Feature* list, int count, FeatureTypeDef* types, float x, float z){
+            for (int i = 0; i < count; i++){
+                Feature p = list[i];
+                if (p.ShapeRadius <= 0 || p.Variant != PartTerrace || types[p.Type].Shape != (byte)FeatureShape.Geothermal || !IsPart(p)) continue;
+                float2 o = new(x - p.Centre.x, z - p.Centre.y);
+                float d = math.length(o), s0 = TerraceStart(p.Crater);
+                if (d > p.ShapeRadius + TreeClear) continue;
+                if (d < s0 + TreeClear) return true;
+                if (math.dot(o, p.Dir) < s0 - .5f - TreeClear) continue;
+                float rel = d - s0;
+                if (rel > p.Notch + TreeClear) continue;
+                if (math.abs(math.dot(o, new float2(-p.Dir.y, p.Dir.x))) <= FanHalfMax(math.max(0f, rel)) + TreeClear) return true;
+            }
+
+            return false;
         }
 
         /// <summary>Whether the outer zone's plant spot at world column (x, z) turns dry grass.</summary>
