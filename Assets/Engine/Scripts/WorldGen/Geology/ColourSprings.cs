@@ -52,26 +52,27 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int SmallMax = 2, GeysersMax = 2, PoolsMin = 3, PoolsMax = 6, PartsMax = 1 + SmallMax + GeysersMax + PoolsMax;
 
         /// <summary>
-        ///     The pools (DEC-859): water radius <see cref="PoolRadiusMin" />…<see cref="PoolRadiusMax" />, a yellow rim
-        ///     <see cref="PoolRim" /> wide (orange outside it), <see cref="PoolDryShare" /> of them dried up: a coarse dirt floor
-        ///     one under the rim, no water. A pool whose rim samples spread more than <see cref="PoolSteepMax" /> is dropped.
+        ///     The pools (DEC-859, DEC-864): water radius <see cref="PoolRadiusMin" />…<see cref="PoolRadiusMax" />, a yellow
+        ///     rim <see cref="PoolRim" /> wide at the level, outside it an orange rim <see cref="PoolOrange" /> wide, a slab on
+        ///     a whole block; <see cref="PoolDryShare" /> of them dried up: a coarse dirt floor one under an orange rim, no
+        ///     water. A pool whose rim samples spread more than <see cref="PoolSteepMax" /> is dropped.
         /// </summary>
-        public const float PoolRadiusMin = 2f, PoolRadiusMax = 4f, PoolRim = 1.5f, PoolDryShare = .35f, PoolSteepMax = 4f;
+        public const float PoolRadiusMin = 2f, PoolRadiusMax = 4f, PoolRim = 1f, PoolOrange = 1f, PoolDryShare = .35f, PoolSteepMax = 4f;
 
         /// <summary>
-        ///     The big spring's water radius (DEC-838, DEC-864): 5…13.75 (a <see cref="Diameter" /> of 22…50), growing from the field's smallest R to its largest
+        ///     The big spring's water radius (DEC-838, DEC-864): 8.4375…13.75 (a <see cref="Diameter" /> of 33…50), growing from the field's smallest R to its largest
         ///     (<see cref="FieldRadiusMin" /> + <see cref="FieldRadiusSpan" />), ± <see cref="RadiusJitter" /> / 2 by the hash.
         /// </summary>
-        public const float RadiusMin = 5f, RadiusMax = 13.75f, FieldRadiusMin = 30f, FieldRadiusSpan = 50f, RadiusJitter = 4f;
+        public const float RadiusMin = 8.4375f, RadiusMax = 13.75f, FieldRadiusMin = 30f, FieldRadiusSpan = 50f, RadiusJitter = 4f;
 
         /// <summary>
-        ///     A small spring's radius is this share of the big one's (DEC-839), at least <see cref="SmallRadiusMin" /> (a
-        ///     <see cref="Diameter" /> of 15, DEC-864).
+        ///     A small spring's radius is this share of the big one's (DEC-839), within
+        ///     <see cref="SmallRadiusMin" />…<see cref="SmallRadiusMax" /> (a <see cref="Diameter" /> of 18…29, DEC-864).
         /// </summary>
-        public const float SmallShareMin = .4f, SmallShareMax = .6f, SmallRadiusMin = 2.5f;
+        public const float SmallShareMin = .4f, SmallShareMax = .6f, SmallRadiusMin = 3.75f, SmallRadiusMax = 7.1875f;
 
-        /// <summary>The springs' typical diameters across their rims (DEC-864).</summary>
-        public const float DiameterMin = 15f, DiameterMax = 50f;
+        /// <summary>The springs' typical diameters across their rims (DEC-864): the big one's, a small one's.</summary>
+        public const float BigDiameterMin = 33f, BigDiameterMax = 50f, SmallDiameterMin = 18f, SmallDiameterMax = 29f;
 
         /// <summary>The big spring lies within this share of R of the field's centre; every part's crater inside <see cref="Inside" /> R.</summary>
         public const float CentreOffset = .1f, Inside = .85f;
@@ -211,14 +212,14 @@ namespace Engine.Scripts.WorldGen.Geology{
             return baseRadius + 1f;
         }
 
-        /// <summary>The ring a pool's ground samples lie on: its rim's outer edge.</summary>
+        /// <summary>The ring a pool's ground samples lie on: its orange rim's middle.</summary>
         public static float PoolSample(float r){
-            return r + PoolRim + 1f;
+            return r + PoolRim + .5f * PoolOrange;
         }
 
-        /// <summary>The farthest a pool's water, rim and orange edge reach from its centre.</summary>
+        /// <summary>The farthest a pool's water, yellow and orange rim reach from its centre.</summary>
         public static float PoolOuter(float r){
-            return r + .5f * EdgeWobble + PoolRim + 2.5f;
+            return r + .5f * EdgeWobble + PoolRim + PoolOrange + 1f;
         }
 
         // ------------------------------------------------------------------ parts
@@ -247,7 +248,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             int smalls = smallRoll < 3u ? 0 : smallRoll < 7u ? 1 : 2;
             for (int i = 0; i < smalls; i++){
                 uint h = FeatureList.Roll(field.Hash, RollSmall + 1 + i);
-                float r = math.max(SmallRadiusMin, big * math.lerp(SmallShareMin, SmallShareMax, U(h, 0)));
+                float r = math.clamp(big * math.lerp(SmallShareMin, SmallShareMax, U(h, 0)), SmallRadiusMin, SmallRadiusMax);
                 float2 d = VolcanoShapes.Turn(field.Dir, i + 1, 3, .7f * U(h, 1) - .35f);
                 float dist = RingInner(big) + RingInner(r) + 1f + 2f * U(h, 2);
                 int2 c = bigCentre + (int2)math.round(d * dist);
@@ -663,9 +664,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A pool's target at distance <paramref name="d" /> (DEC-859): sunk into the ground at its level, its water with
-        ///     the spring's floor rings and a yellow rim (cut), or a dried one's coarse dirt floor one under an orange rim;
-        ///     an orange edge outside (built up).
+        ///     A pool's target at distance <paramref name="d" /> (DEC-859, DEC-864): sunk into the ground at its level, its
+        ///     water with the spring's floor rings and a yellow rim (cut), or a dried one's coarse dirt floor one under an
+        ///     orange ring; outside an orange rim, a slab on a whole block at the level (built up).
         /// </summary>
         private static bool Pool(in Feature p, int x, int z, float2 o, float d, uint seed, in VolcanoBodyConfig blocks, ref Target t){
             float r = p.Crater;
@@ -698,11 +699,17 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return true;
             }
 
-            if (dry || d >= rim + 1f + Fray * (Value(x * .45f, z * .45f, ps, HashSalts.ColourSpring + 15u) - .5f)) return false;
+            if (d >= rim + PoolOrange + .6f * (Value(x * .45f, z * .45f, ps, HashSalts.ColourSpring + 15u) - .5f)) return false;
             t.Kind = KindBuild;
             t.Recolour = true;
             t.Top = level;
             t.Block = t.Full = blocks.MatOrange;
+            if (blocks.MatOrangeSlab != 0){
+                t.Top = level + 1;
+                t.Block = blocks.MatOrangeSlab;
+                t.Half = true;
+            }
+
             return true;
         }
 

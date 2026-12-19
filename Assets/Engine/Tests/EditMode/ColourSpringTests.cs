@@ -215,7 +215,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Every field's parts (DEC-838…842, DEC-845…848, DEC-858, DEC-859, AD-234, AD-235), on the five seeds: listed right after
-        ///     their field, one big spring r 5…13.75 first, 0…2 small ones at 0.4…0.6 of it (DEC-864: 15…50 across), 1…2 geyser cones 4…6 high, 3…6
+        ///     their field, one big spring 33…50 across first, 0…2 small ones at 0.4…0.6 of it 18…29 across (DEC-864), 1…2 geyser cones 4…6 high, 3…6
         ///     pools r 2…4 (some dried up); every part's crater (a geyser's sample ring, a pool's orange edge) inside 0.85 R
         ///     and clear of the others (two springs' yellow mats apart); a live spring's reach past its crater and flank, and
         ///     no outlet (DEC-863). Fields round faults and round dormant volcanoes, small springs, geysers, wet and dried
@@ -242,7 +242,7 @@ namespace Engine.Tests.EditMode{
                 Feature big = field.Parts[0];
                 Assert.AreEqual(ColourSprings.PartSpring, big.Variant, $"{at}: the big spring first");
                 Assert.That(big.Crater, Is.InRange(ColourSprings.RadiusMin, ColourSprings.RadiusMax), at);
-                Assert.That(ColourSprings.Diameter(big.Crater), Is.InRange(ColourSprings.DiameterMin - 1e-3f, ColourSprings.DiameterMax + 1e-3f), $"{at}: the big spring's diameter");
+                Assert.That(ColourSprings.Diameter(big.Crater), Is.InRange(ColourSprings.BigDiameterMin - 1e-3f, ColourSprings.BigDiameterMax + 1e-3f), $"{at}: the big spring's diameter");
                 Assert.LessOrEqual(math.distance(big.Centre, f.Centre), ColourSprings.CentreOffset * f.ShapeRadius + 1f, at);
                 int springs = field.Parts.Count(p => p.Variant == ColourSprings.PartSpring), geysers = field.Parts.Count(p => p.Variant == ColourSprings.PartGeyser);
                 int pools = field.Parts.Count(p => p.Variant == ColourSprings.PartPool);
@@ -259,8 +259,8 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual(f.Type, p.Type, pat);
                     Assert.LessOrEqual(math.distance(p.Centre, f.Centre) + ColourSprings.Keep(p), ColourSprings.Inside * f.ShapeRadius + 1e-3f, $"{pat}: inside 0.85 R");
                     if (spring && i > 0){
-                        Assert.That(p.Crater, Is.InRange(ColourSprings.SmallRadiusMin, math.max(ColourSprings.SmallRadiusMin, ColourSprings.SmallShareMax * big.Crater) + 1e-3f), pat);
-                        Assert.That(ColourSprings.Diameter(p.Crater), Is.InRange(ColourSprings.DiameterMin - 1e-3f, ColourSprings.DiameterMax + 1e-3f), $"{pat}: the diameter");
+                        Assert.That(p.Crater, Is.InRange(ColourSprings.SmallRadiusMin, math.clamp(ColourSprings.SmallShareMax * big.Crater, ColourSprings.SmallRadiusMin, ColourSprings.SmallRadiusMax) + 1e-3f), pat);
+                        Assert.That(ColourSprings.Diameter(p.Crater), Is.InRange(ColourSprings.SmallDiameterMin - 1e-3f, ColourSprings.SmallDiameterMax + 1e-3f), $"{pat}: the diameter");
                     }
                     if (pool){
                         Assert.That(p.Crater, Is.InRange(ColourSprings.PoolRadiusMin, ColourSprings.PoolRadiusMax), pat);
@@ -384,7 +384,7 @@ namespace Engine.Tests.EditMode{
         ///     its top (coarse dirt, or Sinter in the bare zone); a cut column (water, yellow mat, dried pool) wears its block
         ///     under water up to its level and no water above; a built column (mat, rim, flank, cone) keeps its ground and
         ///     stands on it up to its target in its fill, or colours its top; the water and the yellow mat lie at a spring's
-        ///     or a pool's level, a spring's orange mat a slab on a whole block at it, a pool's orange edge at it; the
+        ///     or a pool's level, its orange mat or rim a slab on a whole block at it; the
         ///     shallows are one deep over SpringFloor and a big spring of r 7 or more at least 6 deep (DEC-834); every water
         ///     voxel the pass writes has no air beside or under it and none freezes; the counters count the work.
         /// </summary>
@@ -484,9 +484,9 @@ namespace Engine.Tests.EditMode{
                             else
                                 Assert.AreEqual(q.Voxels[c * H + ground], p.Voxels[c * H + ground], $"{cat}: the flank under the ground leaves it");
 
-                            // A pool's orange edge at its level, a spring's orange mat a slab on a whole block at its level (DEC-862).
+                            // A spring's orange mat and a pool's orange rim a slab on a whole block at its level (DEC-862, DEC-864).
                             if (t.Block == blocks.MatOrange || t.Block == blocks.MatOrangeSlab)
-                                Assert.IsTrue(waters.Any(s => s.Foot == t.Top) || springs.Any(s => s.Foot + 1 == t.Top && t.Half && t.Full == blocks.MatOrange),
+                                Assert.IsTrue(waters.Any(s => s.Foot == t.Top) || waters.Any(s => s.Foot + 1 == t.Top && t.Half && t.Full == blocks.MatOrange),
                                     $"{cat}: an orange mat at {t.Top}");
                         }
 
