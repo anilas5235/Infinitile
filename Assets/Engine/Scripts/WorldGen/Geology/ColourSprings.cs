@@ -172,6 +172,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The step heights the look round compares (<see cref="Feature.Activity" />: 1 + the field's roll over them).</summary>
         public const int StepVariants = 3;
 
+        /// <summary>For look shots only: every sheet's step height when over 0 (0: each field rolls one).</summary>
+        public const int LookStep = 0;
+
         /// <summary>Patches of shallows: a wet slab at the water where the patch noise is under this.</summary>
         public const float SheetShallows = .2f;
 
@@ -544,7 +547,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             uint hash = FeatureList.Roll(field.Hash, RollTerrace);
             return new Feature{
                 Type = field.Type, Centre = field.Centre, Hash = hash, Variant = PartTerrace, Dir = dir, BaseY = distance,
-                Activity = (byte)(1 + (hash >> 4) % StepVariants), Depth = field.ShapeRadius, Level = -1,
+                Activity = (byte)(LookStep > 0 ? LookStep : 1 + (hash >> 4) % StepVariants), Depth = field.ShapeRadius, Level = -1,
                 ShapeRadius = (int)math.ceil((SheetPlain + SheetEdgeWobble) * field.ShapeRadius) + 1
             };
         }
