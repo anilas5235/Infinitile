@@ -264,8 +264,6 @@ namespace Engine.Tests.EditMode{
                     }
                     if (pool){
                         Assert.That(p.Crater, Is.InRange(ColourSprings.PoolRadiusMin, ColourSprings.PoolRadiusMax), pat);
-                        Assert.LessOrEqual(math.distance(p.Centre, f.Centre) + ColourSprings.PoolOuter(p.Crater), ColourSprings.PlainInside(f.ShapeRadius) + 1e-3f,
-                            $"{pat}: on the plain, clear of the fringe");
                         Assert.IsTrue(p.Top == 0f || p.Top == 1f, $"{pat}: wet or dried");
                     }
                     else if (!spring){
@@ -396,7 +394,7 @@ namespace Engine.Tests.EditMode{
             Assert.GreaterOrEqual(fields.Count, 2, "fields with a live spring on the five seeds");
             ColourSpringWorkCounters total = default;
             Dictionary<string, int> kinds = new(), halves = new();
-            long water = 0, untouched = 0, fringe = 0;
+            long water = 0, untouched = 0, fringe = 0, onPlain = 0;
             int buildUp = 0;
             foreach (Field field in fields){
                 WorldGenConfig cfg = _configs[field.Seed], off = cfg;
@@ -446,6 +444,14 @@ namespace Engine.Tests.EditMode{
 
                             Count(kinds, KindNames[t.Kind]);
                             string cat = $"{at}: column {column}, {KindNames[t.Kind]}";
+                            // A pool, a geyser and a small spring lie on the plain, clear of the fringe (DEC-864).
+                            foreach (Feature part in listed)
+                                if (part.Variant != ColourSprings.PartSpring || part.Member != 1)
+                                    if (math.distance(column, part.Centre) <= ColourSprings.Keep(part)){
+                                        Assert.Less(ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]), 0f,
+                                            $"{cat}: part at {part.Centre} on the plain");
+                                        onPlain++;
+                                    }
                             if (ColourSprings.Cuts(t.Kind)){
                                 Assert.AreEqual(_ids.Name(t.Block), _ids.Name(p.Voxels[c * H + t.Top]), $"{cat}: the top block at y {t.Top}");
                                 for (int y = t.Top + 1; y <= t.Water; y++)
@@ -522,11 +528,12 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, highest build-up {buildUp}; " +
+            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, highest build-up {buildUp}; " +
                                   $"targets {Tally(kinds)}; halves {Tally(halves)}");
             foreach (string half in new[]{ "slab", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");
             Assert.Greater(water, 0, "the springs hold water");
+            Assert.Greater(onPlain, 0, "pools, geysers or small springs checked against the plain");
             List<string> want = new(){ "water", "yellow", "build", "geyser" };
             if (fields.Any(f => f.Parts.Any(p => p.Variant == ColourSprings.PartPool && p.Top > 0f && Live(p, _configs[f.Seed].WaterLevel)))) want.Add("dry");
             foreach (string kind in want) Assert.IsTrue(kinds.ContainsKey(kind), $"targets of kind {kind} ({Tally(kinds)})");
@@ -669,7 +676,7 @@ namespace Engine.Tests.EditMode{
                         string kind = p.Variant == ColourSprings.PartGeyser ? "geyser" : p.Variant == ColourSprings.PartPool ? p.Top > 0f ? "dried pool" : "pool" :
                             p.Member == 1 ? "big" : "small";
                         if (!Live(p, sea)){
-                            Count(tally, p.ShapeRadius > 0 ? $"{kind} dropped near the sea" : math.isnan(p.BaseY) ? $"{kind} dropped without a base" : $"{kind} dropped as too steep");
+                            Count(tally, p.ShapeRadius > 0 ? $"{kind} dropped near the sea" : math.isnan(p.BaseY) ? $"{kind} dropped without a base" : $"{kind} dropped as too steep or off the plain");
                             continue;
                         }
 

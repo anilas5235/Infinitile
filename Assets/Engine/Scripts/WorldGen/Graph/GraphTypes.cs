@@ -408,6 +408,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string BlendBorder = "blend_border";
 
         /// <summary>
+        ///     The tree line's wobble, a per-column output the surface rules read; the geothermal plain's edge wobbles by it
+        ///     (§10.18, DEC-864). Optional.
+        /// </summary>
+        public const string TreeLineWobble = "tree_line_wobble";
+
+        /// <summary>
         ///     The river weight (§9.2): 1 on a river's centre line, 0 outside the valleys slice. Read by the river(min)
         ///     rule condition and by <c>locate river</c>; optional.
         /// </summary>

@@ -56,6 +56,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The column output of the blend's border noise (§12, <see cref="GraphOutputs.BlendBorder" />), −1 without it.</summary>
         public int BorderColumn;
 
+        /// <summary>The column output of the tree line's wobble (<see cref="GraphOutputs.TreeLineWobble" />), −1 without it.</summary>
+        public int WobbleColumn;
+
         /// <summary>The voxel program's register that holds cave_density, −1 when the graph has no caves.</summary>
         public int CaveRegister;
 
@@ -158,6 +161,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 PlacementC = Slot(graph, GraphOutputs.ContinentalnessUnlifted) is >= 0 and var unlifted ? unlifted : Slot(graph, GraphOutputs.Continentalness),
                 SurfaceUnfeaturedSlot = Slot(graph, GraphOutputs.SurfaceUnfeatured),
                 BorderColumn = graph.Output(GraphOutputs.BlendBorder) is{ PerColumn: true, ColumnOutput: >= 0 } border ? border.ColumnOutput : -1,
+                WobbleColumn = graph.Output(GraphOutputs.TreeLineWobble) is{ PerColumn: true, ColumnOutput: >= 0 } wobble ? wobble.ColumnOutput : -1,
                 CaveRegister = -1,
                 CoverGuard = -1,
                 CoverTerm = -1,

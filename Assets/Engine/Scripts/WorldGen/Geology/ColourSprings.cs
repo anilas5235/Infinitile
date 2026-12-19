@@ -213,12 +213,38 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     How far from a field's centre a pool may reach (DEC-864): the plain's nearest edge (its surface rule's share
-        ///     <see cref="RelativeShapes.FieldBare" /> less the widest tree-line wobble, <see cref="FieldEdgeWobble" />) less a
-        ///     block, so no pool lies in the fringe.
+        ///     The plain check (DEC-864): every part but the big spring needs the plain under
+        ///     <see cref="PlainPoints" /> points on a ring <see cref="PlainMargin" /> past its reach (<see cref="Keep" />);
+        ///     the plain's edge wobbles with the tree line, so it is measured there (<see cref="OnPlain" />).
         /// </summary>
-        public static float PlainInside(float fieldR){
-            return (1f - RelativeShapes.FieldBare - FieldEdgeWobble) * fieldR - 1f;
+        public const int PlainPoints = 16;
+
+        public const float PlainMargin = 2f;
+
+        /// <summary>Whether part <paramref name="p" /> is checked against the plain's edge: every part but a field's big spring.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool PlainChecked(in Feature p){
+            return p.ShapeRadius > 0 && !(p.Variant == PartSpring && p.Member == 1);
+        }
+
+        /// <summary>Point <paramref name="k" /> (0 … <see cref="PlainPoints" /> − 1) of part <paramref name="p" />'s plain check.</summary>
+        public static int2 PlainPoint(in Feature p, int k){
+            float a = k * (2f * math.PI / PlainPoints);
+            return p.Centre + (int2)math.round(new float2(math.cos(a), math.sin(a)) * (Keep(p) + PlainMargin));
+        }
+
+        /// <summary>
+        ///     Whether every plain point of part <paramref name="p" /> lies on field <paramref name="field" />'s plain, the
+        ///     tree-line wobble <paramref name="wobble" />[k] at point k: its share 1 − r / R plus
+        ///     <see cref="FieldEdgeWobble" /> × the wobble at least <see cref="RelativeShapes.FieldBare" /> (the plain's surface rule).
+        /// </summary>
+        public static bool OnPlain(in Feature p, in Feature field, float* wobble){
+            for (int k = 0; k < PlainPoints; k++){
+                float r = math.distance(PlainPoint(p, k), field.Centre);
+                if (1f - r / field.ShapeRadius + FieldEdgeWobble * wobble[k] < RelativeShapes.FieldBare) return false;
+            }
+
+            return true;
         }
 
         /// <summary>The ring a pool's ground samples lie on: its orange rim's middle.</summary>
@@ -284,7 +310,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float r = math.lerp(PoolRadiusMin, PoolRadiusMax, U(h, 0));
                 float2 d = VolcanoShapes.Turn(field.Dir, i, 2 * PoolsMax, .8f * U(h, 1) - .4f);
                 int2 c = field.Centre + (int2)math.round(d * (math.lerp(.25f, .65f, U(h, 2)) * fieldR));
-                if (math.length((float2)c - centre) + PoolOuter(r) > math.min(inside, PlainInside(fieldR)) || Meets(parts, n, c, PartPool, r)) continue;
+                if (math.length((float2)c - centre) + PoolOuter(r) > inside || Meets(parts, n, c, PartPool, r)) continue;
                 // The pool's Top: 1 for a dried one.
                 parts[n++] = Part(field, fieldIndex, PartPool, n, c, r, U(h, 3) < PoolDryShare ? 1f : 0f, h);
                 placed++;

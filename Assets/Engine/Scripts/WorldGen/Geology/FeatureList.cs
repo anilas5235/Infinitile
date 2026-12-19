@@ -655,7 +655,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (shape == (byte)FeatureShape.Plug || shape == (byte)FeatureShape.Maar) RelativeShapes.Heights(ref s.List[i], (FeatureShape)shape);
             }
 
-            if (volcanoes == 0) return GeothermalParts(programs, code, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
+            if (volcanoes == 0) return GeothermalParts(programs, code, terrain, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
 
             // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
             const int ring = VolcanoShapes.FootSamples;
@@ -699,7 +699,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int k = 0; k < fields; k++) s.List[count++] = RelativeShapes.VolcanoField(s.List[i], i, geothermal, k);
             }
 
-            return GeothermalParts(programs, code, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
+            return GeothermalParts(programs, code, terrain, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
         }
 
         /// <summary>
@@ -708,7 +708,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     then their base heights and ground samples (<c>surface_unfeatured</c>, the unfeatured world) in batches. The new
         ///     count, −1 when the list is full.
         /// </summary>
-        private static int GeothermalParts<TPrograms>(TPrograms programs, in GraphCode code, uint seed, in FeatureConfig features, in FeatureScratch s,
+        private static int GeothermalParts<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in FeatureScratch s,
             int count, int program, int slot, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             int listed = count;
             Feature* parts = stackalloc Feature[ColourSprings.PartsMax];
@@ -740,7 +741,45 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int j = 0; j < m; j++) ColourSprings.Finish(ref s.List[batch[j]], s.Values[first[j]], s.Values + first[j] + 1);
             }
 
+            OnPlain(programs, code, terrain, seed, s, listed, count, registers, scratchFloats, ref counters);
             return count;
+        }
+
+        /// <summary>
+        ///     Drops every part of the list's [<paramref name="from" />, <paramref name="to" />) whose plain points do not all
+        ///     lie on its field's plain (<see cref="ColourSprings.OnPlain" />, DEC-864): the tree-line wobble read at them
+        ///     with the column program, in batches. Without the wobble output nothing is dropped.
+        /// </summary>
+        private static void OnPlain<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureScratch s, int from,
+            int to, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int column = terrain.WobbleColumn, program = terrain.Graph.ColumnProgram;
+            if (column < 0 || program < 0) return;
+            GraphProgram code0 = code.Programs[program];
+            int register = -1;
+            for (int o = 0; o < code0.OutputCount; o++)
+                if (code.Slots[code0.OutputStart + o].Slot == column)
+                    register = code.Slots[code0.OutputStart + o].Register;
+            if (register < 0) return;
+            const int lanes = GraphLimits.MaxLanes, per = ColourSprings.PlainPoints;
+            for (int i = from; i < to; i++){
+                if (!ColourSprings.PlainChecked(s.List[i])) continue;
+                Feature p = s.List[i];
+                for (int i0 = 0; i0 < per; i0 += lanes){
+                    int n = math.min(lanes, per - i0), padded = (n + 3) & ~3;
+                    for (int k = 0; k < padded; k++){
+                        int2 c = ColourSprings.PlainPoint(p, i0 + math.min(k, n - 1));
+                        registers[k] = c.x;
+                        registers[lanes + k] = 0f;
+                        registers[2 * lanes + k] = c.y;
+                    }
+
+                    programs.Run(program, code, registers, scratchFloats, n, seed, ref counters);
+                    for (int k = 0; k < n; k++) s.Values[i0 + k] = registers[register * lanes + k];
+                    counters.ColumnPoints += n;
+                }
+
+                if (!ColourSprings.OnPlain(p, s.List[p.Parent], s.Values)) s.List[i].ShapeRadius = 0;
+            }
         }
 
         /// <summary>
