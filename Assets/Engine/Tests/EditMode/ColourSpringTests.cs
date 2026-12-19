@@ -192,6 +192,27 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(named.Length, named.Select(n => n.id).Distinct().Count(), "own blocks");
         }
 
+        /// <summary>The shipped rows' worst chunk list, pinned (see <see cref="Rows_WorstChunkListIsPinned" />).</summary>
+        private const int ShippedWorstChunkList = 108;
+
+        /// <summary>
+        ///     The shipped rows' worst case of one chunk's feature list (<see cref="FeatureRules.WorstChunkList" />) is pinned,
+        ///     so a new row or a larger part count shows here with its margin to <see cref="FeatureList.ChunkCapacity" />
+        ///     instead of only when the validator refuses the rows. Re-pin with the reason; past the capacity the rows do not
+        ///     build at all. The fields list up to <see cref="ColourSprings.PartsMax" /> parts each, a volcano its cones and
+        ///     up to two fields with theirs.
+        /// </summary>
+        [Test]
+        public void Rows_WorstChunkListIsPinned(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            int worst = FeatureRules.WorstChunkList(shipped.Features);
+            string rows = string.Join(", ", shipped.Features.Select(t => $"{t.Name} {FeatureRules.ChunkListed(t)}"));
+            TestContext.WriteLine($"worst chunk list {worst} of {FeatureList.ChunkCapacity}: {rows}");
+            Assert.LessOrEqual(worst, FeatureList.ChunkCapacity, $"the shipped rows overflow a chunk's list: {rows}");
+            Assert.AreEqual(ShippedWorstChunkList, worst,
+                $"the shipped rows' worst chunk list moved to {worst} of {FeatureList.ChunkCapacity} ({FeatureList.ChunkCapacity - worst} left): {rows}; re-pin with the reason");
+        }
+
         /// <summary>
         ///     Every field's parts (DEC-838…842, DEC-845…848, DEC-856…859, AD-234…236), on the five seeds: listed right after
         ///     their field, one big spring r 5…16 first, 0…2 small ones at 0.4…0.6 of it, 1…2 geyser cones 4…6 high, 3…6

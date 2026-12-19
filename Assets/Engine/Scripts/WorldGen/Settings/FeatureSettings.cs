@@ -167,6 +167,28 @@ namespace Engine.Scripts.WorldGen.Settings{
             else if (!(weights.Sum() > 0f)) yield return $"{at} must hold a weight above 0";
         }
 
+        /// <summary>
+        ///     The most entries a row can put in one chunk's list: the most fields of the row whose list radius can reach the
+        ///     chunk (by cell count, or by the spacing's disc packing, a proven upper bound) times the entries each lists with
+        ///     its members (<see cref="Listed" />); 0 for a row the validator rejects on its cells.
+        /// </summary>
+        public static int ChunkListed(FeatureType t){
+            if (t == null || t.CellSize < FeatureList.MinCellSize || t.Spacing < 0 || t.RadiusMax < 0) return 0;
+            FeatureTypeDef def = new(){ CellSize = t.CellSize, Spacing = t.Spacing, RadiusMax = t.RadiusMax };
+            return FeatureList.ChunkListed(def.ListMargin, def.CellSize, t.Spacing) * Listed((byte)t.Shape);
+        }
+
+        /// <summary>
+        ///     The worst case of one chunk's list over <paramref name="rows" />: the sum of <see cref="ChunkListed(FeatureType)" />.
+        ///     The validator rejects rows whose sum passes <see cref="FeatureList.ChunkCapacity" />, so a list never overflows.
+        /// </summary>
+        public static int WorstChunkList(IReadOnlyList<FeatureType> rows){
+            int sum = 0;
+            if (rows != null)
+                foreach (FeatureType t in rows) sum += ChunkListed(t);
+            return sum;
+        }
+
         /// <summary>Every problem of <paramref name="rows" />, as "Features[i].Field: problem".</summary>
         public static IEnumerable<string> Errors(IReadOnlyList<FeatureType> rows){
             if (rows == null) yield break;
@@ -259,7 +281,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (raw > FeatureList.ChunkRawCells)
                     yield return $"{at}: a chunk searches {raw} cells of {t.CellSize} (radius {t.RadiusMax} + {FeatureList.Padding} + spacing {t.Spacing}), "
                                  + $"more than {FeatureList.ChunkRawCells}; use larger cells";
-                chunkList += FeatureList.ChunkListed(def.ListMargin, def.CellSize, t.Spacing) * Listed((byte)t.Shape);
+                chunkList += ChunkListed(t);
             }
 
             if (conditions > FeatureList.MaxConditions) yield return $"Features: at most {FeatureList.MaxConditions} conditions in all, got {conditions}";

@@ -842,6 +842,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             };
             int n = Build(programs, code, terrain, worldGen.Seed, worldGen.Features, worldGen.Layout, origin,
                 origin + (DensityLayout.ChunkSize - 1), s, b.Registers, b.Scratch, ref counters);
+            // The validator bounds every chunk's list by ChunkCapacity (FeatureRules.WorstChunkList), so this never fires;
+            // if it did, the chunk would list nothing while its neighbours list their features.
+            if (n < 0) UnityEngine.Debug.LogError("The chunk's feature list overflowed its capacity; the chunk lists no features.");
             b.FeatureCount = math.max(n, 0);
             b.FeatureTypes = (FeatureTypeDef*)worldGen.Features.Types.GetUnsafeReadOnlyPtr();
             b.FeatureNodes = FeatureField.AnyShape(b.Features, b.FeatureCount, b.FeatureTypes) ? 1 : 0;
