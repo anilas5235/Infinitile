@@ -210,15 +210,37 @@ namespace Engine.Tests.EditMode{
             Assert.IsFalse(FeatureRules.Errors(new[]{ Row(1f) }).Any(e => e.Contains("VariantWeights takes at most one")));
         }
 
+        /// <summary>
+        ///     The bound of one row's fields in a chunk's list (<see cref="FeatureList.ChunkListed" />) is tight where it
+        ///     claims one or two: the listed square's corners take two centres a spacing of its diagonal apart, and the
+        ///     widest three points in it (one corner, the two others 15° off its sides, √6 − √2 of the side apart) take a
+        ///     third one just under 1.0353 of the side; just past either the bound drops.
+        /// </summary>
+        [Test]
+        public void ChunkListed_OneOrTwoFields_AreTheGeometry(){
+            const int cell = 64;
+            foreach (int margin in new[]{ 40, 129, 493, 833, 2293 }){
+                double side = DensityLayout.ChunkSize - 1 + 2.0 * margin;
+                // Two corners of the square, exactly its diagonal apart.
+                int diagonal = (int)Math.Floor(side * Math.Sqrt(2.0));
+                Assert.GreaterOrEqual(FeatureList.ChunkListed(margin, cell, diagonal), 2, $"margin {margin}: two corners fit at spacing {diagonal}");
+                Assert.AreEqual(1, FeatureList.ChunkListed(margin, cell, diagonal + 1), $"margin {margin}: one field past the diagonal");
+                // Three points: (0, 0), (side, side · tan 15°), (side · tan 15°, side) are √6 − √2 of the side apart.
+                int three = (int)Math.Floor(side * (Math.Sqrt(6.0) - Math.Sqrt(2.0)));
+                Assert.GreaterOrEqual(FeatureList.ChunkListed(margin, cell, three), 3, $"margin {margin}: three fit at spacing {three}");
+                Assert.LessOrEqual(FeatureList.ChunkListed(margin, cell, (int)Math.Ceiling(side * 1.0353) + 1), 2, $"margin {margin}: at most two past 1.0353 of the side");
+            }
+        }
+
         /// <summary>The shipped rows' worst chunk list, pinned (see <see cref="Rows_WorstChunkListIsPinned" />).</summary>
-        private const int ShippedWorstChunkList = 125;
+        private const int ShippedWorstChunkList = 70;
 
         /// <summary>
         ///     The shipped rows' worst case of one chunk's feature list (<see cref="FeatureRules.WorstChunkList" />) is pinned,
         ///     so a new row or a larger part count shows here with its margin to <see cref="FeatureList.ChunkCapacity" />
         ///     instead of only when the validator refuses the rows. Re-pin with the reason; past the capacity the rows do not
         ///     build at all. The fields list up to <see cref="ColourSprings.PartsMax" /> parts each, a volcano its cones and
-        ///     up to two fields with theirs, a hot-spot chain its six islands.
+        ///     up to two fields with theirs, a hot-spot chain its six islands; a row whose spacing allows it lists one or two fields (<see cref="ChunkListed_OneOrTwoFields_AreTheGeometry" />).
         /// </summary>
         [Test]
         public void Rows_WorstChunkListIsPinned(){

@@ -290,12 +290,18 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The most features of one row a chunk lists: its cells, and with a spacing s no more than discs of diameter s
-        ///     can pack (density at most π / √12) into the listed square grown by s / 2 on every side.
+        ///     can pack (density at most π / √12) into the listed square grown by s / 2 on every side. A row's kept centres
+        ///     lie at least s apart and a chunk lists those in a square of side L (the chunk grown by the margin), so where s
+        ///     passes L · √2 the square holds one of them, and where s passes 1.0353 · L (√6 − √2, the widest three points
+        ///     can spread in a square) at most two.
         /// </summary>
         public static int ChunkListed(int margin, int cellSize, int spacing){
             int cells = ChunkCells(margin, cellSize);
             if (spacing <= 0) return cells;
-            double side = DensityLayout.ChunkSize - 1 + 2.0 * margin + spacing;
+            double square = DensityLayout.ChunkSize - 1 + 2.0 * margin;
+            if (spacing > square * Math.Sqrt(2.0)) return Math.Min(cells, 1);
+            if (spacing > square * 1.0353) return Math.Min(cells, 2);
+            double side = square + spacing;
             double packed = side * side * 0.9069 / (Math.PI * spacing * spacing / 4.0);
             return (int)Math.Min(cells, Math.Floor(packed));
         }
