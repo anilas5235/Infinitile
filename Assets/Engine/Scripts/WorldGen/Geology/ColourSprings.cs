@@ -52,10 +52,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int SmallMax = 2, GeysersMax = 2, PoolsMin = 3, PoolsMax = 6, PartsMax = 1 + SmallMax + GeysersMax + PoolsMax;
 
         /// <summary>
-        ///     The pools (DEC-859, DEC-864): water radius <see cref="PoolRadiusMin" />…<see cref="PoolRadiusMax" />, a yellow
-        ///     rim <see cref="PoolRim" /> wide at the level, outside it an orange rim <see cref="PoolOrange" /> wide, a slab on
-        ///     a whole block; <see cref="PoolDryShare" /> of them dried up: a coarse dirt floor one under a Sinter ring, no
-        ///     water. A pool whose rim samples spread more than <see cref="PoolSteepMax" /> is dropped.
+        ///     The pools (DEC-859, DEC-864), flat with the plain: water radius <see cref="PoolRadiusMin" />…<see cref="PoolRadiusMax" />
+        ///     one deep, a yellow rim <see cref="PoolRim" /> wide at the level, outside it an orange fringe about
+        ///     <see cref="PoolOrange" /> wide (± <see cref="Fray" /> / 2) that only colours the ground; <see cref="PoolDryShare" />
+        ///     of them dried up: a coarse dirt patch at the level in the orange fringe. A pool whose rim samples spread more
+        ///     than <see cref="PoolSteepMax" /> is dropped.
         /// </summary>
         public const float PoolRadiusMin = 2f, PoolRadiusMax = 4f, PoolRim = 1f, PoolOrange = 1f, PoolDryShare = .35f, PoolSteepMax = 4f;
 
@@ -254,7 +255,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>The farthest a pool's water, yellow and orange rim reach from its centre.</summary>
         public static float PoolOuter(float r){
-            return r + .5f * EdgeWobble + PoolRim + PoolOrange + 1f;
+            return r + .5f * EdgeWobble + PoolRim + PoolOrange + .5f * Fray + 1f;
         }
 
         // ------------------------------------------------------------------ parts
@@ -699,9 +700,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A pool's target at distance <paramref name="d" /> (DEC-859, DEC-864): sunk into the ground at its level, its
-        ///     water with the spring's floor rings and a yellow rim (cut), or a dried one's coarse dirt floor one under a
-        ///     Sinter ring; outside an orange rim, a slab on a whole block at the level (built up).
+        ///     A pool's target at distance <paramref name="d" /> (DEC-859, DEC-864), flat at its level: its water one deep
+        ///     over SpringFloor and a yellow rim (cut), or a dried one's coarse dirt patch (cut); outside a frayed orange
+        ///     fringe at the level (built up, colouring higher ground).
         /// </summary>
         private static bool Pool(in Feature p, int x, int z, float2 o, float d, uint seed, in VolcanoBodyConfig blocks, ref Target t){
             float r = p.Crater;
@@ -715,37 +716,34 @@ namespace Engine.Scripts.WorldGen.Geology{
             t.Fill = blocks.Sinter;
             if (d < edge){
                 if (!dry){
-                    WaterFloor(d, edge, 1f, level, 3, blocks, ref t);
+                    t.Kind = KindWater;
+                    t.Top = level - 1;
+                    t.Water = level;
+                    t.Block = blocks.SpringFloor;
+                    t.ShellFrom = t.Top - Shell;
                     return true;
                 }
 
                 t.Kind = KindDry;
-                t.Top = level - 1;
+                t.Top = level;
                 t.Block = blocks.DirtCoarse != 0 ? blocks.DirtCoarse : blocks.Sinter;
                 t.ShellFrom = t.Top - Shell;
                 return true;
             }
 
-            if (d < rim){
+            if (!dry && d < rim){
                 t.Kind = KindYellow;
                 t.Top = level;
-                // A dried pool's inner ring is bleached Sinter (DEC-864).
-                t.Block = dry ? blocks.Sinter : blocks.MatYellow;
-                t.ShellFrom = level - (dry ? 1 : 3) - Shell;
+                t.Block = blocks.MatYellow;
+                t.ShellFrom = level - 1 - Shell;
                 return true;
             }
 
-            if (d >= rim + PoolOrange + .6f * (Value(x * .45f, z * .45f, ps, HashSalts.ColourSpring + 15u) - .5f)) return false;
+            if (d >= rim + PoolOrange + Fray * (Value(x * .45f, z * .45f, ps, HashSalts.ColourSpring + 15u) - .5f)) return false;
             t.Kind = KindBuild;
             t.Recolour = true;
             t.Top = level;
             t.Block = t.Full = blocks.MatOrange;
-            if (blocks.MatOrangeSlab != 0){
-                t.Top = level + 1;
-                t.Block = blocks.MatOrangeSlab;
-                t.Half = true;
-            }
-
             return true;
         }
 
