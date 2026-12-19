@@ -17,7 +17,10 @@ namespace Engine.Tests.PlayMode{
     ///     after a teleport), and a press while it is off does not count once it is on again. The player's components
     ///     live in the game assembly, so the test reaches them by name. It runs on a test player whose actions copy the
     ///     game's (name, type, interactions), bound to a test device of its own, so the game scene's player, which may
-    ///     still be loaded, never sees its input; no frame passes.
+    ///     still be loaded, never sees its input; no frame passes. While the Game view is out of focus the Editor
+    ///     disables a newly added device and writes state changes to its own input buffers, not the game's, so each
+    ///     test lets all input reach the game regardless of focus and restores the Input System settings afterwards.
+    ///     The device reset the tests send is still the real cancel path.
     /// </summary>
     public class PlayerButtonTests{
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -30,6 +33,9 @@ namespace Engine.Tests.PlayMode{
         private PlayerButtonTestDevice _device;
         private int _held;
         private MonoBehaviour _editor, _walking, _flying, _modes;
+        private InputSettings _settings;
+        private InputSettings.BackgroundBehavior _background;
+        private InputSettings.EditorInputBehaviorInPlayMode _editorInput;
 
         [OneTimeSetUp]
         public void RegisterDevice(){
@@ -38,12 +44,15 @@ namespace Engine.Tests.PlayMode{
 
         [OneTimeTearDown]
         public void RemoveDeviceLayout(){
+            RestoreFocusSettings();
             InputSystem.RemoveLayout(DeviceLayout);
         }
 
         [SetUp]
         public void SetUp(){
+            IgnoreFocus();
             _device = InputSystem.AddDevice<PlayerButtonTestDevice>();
+            Assert.IsTrue(_device.enabled, "the test device runs while the Editor is out of focus");
             _held = 0;
             _actions = TestActions();
 
@@ -64,9 +73,34 @@ namespace Engine.Tests.PlayMode{
 
         [TearDown]
         public void TearDown(){
-            if (_player) Object.DestroyImmediate(_player);
-            if (_actions) Object.DestroyImmediate(_actions);
-            if (_device != null && _device.added) InputSystem.RemoveDevice(_device);
+            try{
+                if (_player) Object.DestroyImmediate(_player);
+                if (_actions) Object.DestroyImmediate(_actions);
+                if (_device != null && _device.added) InputSystem.RemoveDevice(_device);
+            }
+            finally{
+                RestoreFocusSettings();
+            }
+        }
+
+        /// <summary>
+        ///     Input reaches the game whether or not the Game view has focus: no device is disabled for the
+        ///     background, and state changes go to the game's buffers.
+        /// </summary>
+        private void IgnoreFocus(){
+            RestoreFocusSettings();
+            _settings = InputSystem.settings;
+            _background = _settings.backgroundBehavior;
+            _editorInput = _settings.editorInputBehaviorInPlayMode;
+            _settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            _settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        }
+
+        private void RestoreFocusSettings(){
+            if (!_settings) return;
+            _settings.backgroundBehavior = _background;
+            _settings.editorInputBehaviorInPlayMode = _editorInput;
+            _settings = null;
         }
 
         /// <summary>The game's held buttons with their type and interactions, each bound to one test-device button.</summary>
