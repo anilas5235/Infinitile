@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -1641,6 +1641,131 @@ def hs_family(p):
     return s
 
 
+# --- Sections for the bleached log (voxel session, 2026-12-18; V6v S4b dead fringe) --------------------------------
+# std:LogBleached, the bark-less, sun-bleached trunk of the dead trees round the geothermal colour-spring fields
+# (Norris: dead lodgepole pines on the white sinter). One top/side log on the Kenney trunk like the other logs. It must
+# read as wood, not stone, and apart from birch, petrified wood, sinter and the light rocks. LBPICK['log_bleached'] is
+# the side (LBPICK['log_bleached_top'] its top); --pick log_bleached=<tile> swaps it. With --options every
+# log_bleached_<code> in the candidate dir is shown (log_bleached_<code>_top is that option's top face).
+LBPICK = {'log_bleached': 'trunk_bleached_side', 'log_bleached_top': 'trunk_bleached_top'}  # LB5
+LBPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in LBPICK))
+LB_RISKS = ['trunk_white_side', 'trunk_white_top', 'trunk_acacia_side', 'trunk_side', 'trunk_pine_side',
+            'petrified_wood_side', 'petrified_wood_top', 'sinter', 'sinter_top', 'travertine', 'ash', 'limestone',
+            'granite', 'coarse_dirt']
+LB_LOGS = [('oak', 'trunk_side', 'trunk_top'), ('birch', 'trunk_white_side', 'trunk_white_top'),
+           ('spruce', 'trunk_spruce_side', 'trunk_spruce_top'), ('pine', 'trunk_pine_side', 'trunk_pine_top'),
+           ('acacia', 'trunk_acacia_side', 'trunk_acacia_top'), ('cherry', 'trunk_cherry_side', 'trunk_cherry_top'),
+           ('petrified', 'petrified_wood_side', 'petrified_wood_top')]
+
+
+def _lb_top(o):
+    return o + '_top' if EXTRA and os.path.exists(os.path.join(EXTRA, o + '_top.png')) else LBPICK['log_bleached_top']
+
+
+def _lb_code(o):
+    return o.split('_')[-1] if o.startswith('log_bleached_') else 'pick'
+
+
+def lb_candidates(opts):
+    rows = [(_lb_code(o), [named([at(o, 128), at(_lb_top(o), 128)], ['side', 'top'], 10),
+                           named([tiled(o, 3, 64)], ['side 3x3 at 64 px'])], 'side and top at 1x,\nside 3x3 (repeats?)')
+            for o in opts]
+    rows.append(('mixed up with?', [named([at(r, 64) for r in LB_RISKS], LB_RISKS)], 'logs, sinter and the\nlight rocks, 64 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Bleached log candidates: side and top at 1x, the side as a 3x3, then the blocks it may be mixed up with',
+              width)
+    for r in rows: s.row(*r)
+    s.save('lb_1_candidates.png')
+
+
+def lb_logs(opts):
+    """Every option next to every log: tops from above, 3 standing sides, a lying side (turned 90 degrees)."""
+    rows = []
+    for o in opts:
+        line = [(_lb_code(o).upper(), o, _lb_top(o))] + LB_LOGS
+        g = [[t for _, _, t in line], [None] * len(line)] + [[sd for _, sd, _ in line] for _ in range(3)]
+        g += [[None] * len(line), [f'{sd}@90' for _, sd, _ in line]]
+        rows.append((_lb_code(o), [scene(g, 48, BG), scene(g, 24, BG), scene(g, 12, BG), scene(g, 12, BG, .45)],
+                     'top | 3 sides | lying\noption, oak, birch, spruce,\npine, acacia, cherry,\npetrified wood\n'
+                     '48 | 24 | 12 | 12 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Bleached log next to every log (and petrified wood): tops, standing sides, lying side; 48, 24, 12 px, cave x0.45',
+              width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def _lb_snag(g, log, x, base, h, stubs):
+    """A dead tree: a bare trunk h blocks high on row `base`, with stub branches (dx, height) one block long, lying."""
+    for i in range(h): g[base - 1 - i][x] = log
+    for dx, hh in stubs: g[base - 1 - hh][x + dx] = log + '@90'
+
+
+def _lb_fringe(o, w=40, h=14):
+    """The dead fringe face on (S4b pick A): the sinter plain on the left, then zone 1 (sinter patches in coarse dirt, no
+    plants), zone 2 (coarse dirt and grass, dead grass and bushes, dead trees), zone 3 (grass, dry grass, live pines)."""
+    g = [[None] * w for _ in range(h)]; ground = 11
+    for x in range(w):
+        g[ground][x] = 'sinter' if x < 8 else ('coarse_dirt' if x < 22 else GRASS)
+        for y in range(ground + 1, h): g[y][x] = 'dirt'
+    for x in (9, 12, 15, 25, 27, 30): g[ground][x] = 'sinter' if x < 16 else 'coarse_dirt'
+    for x in (17, 19, 24, 28, 31): g[ground - 1][x] = 'grass_brown'
+    for x in (21, 26): g[ground - 1][x] = 'dead_bush'
+    for x in (33, 36, 38): g[ground - 1][x] = 'grass_tan'
+    _lb_snag(g, o, 18, ground, 8, [(-1, 5), (1, 3)])
+    _lb_snag(g, o, 23, ground, 5, [(1, 3)])
+    _lb_snag(g, o, 29, ground, 7, [(-1, 4)])
+    _lb_snag(g, o, 32, ground, 4, [])
+    for x0, hh in ((35, 7), (39, 6)):
+        for (x, y), n in tree('trunk_pine_side', 'leaves_transparent', x0, hh, ground).items():
+            if 0 <= x < w and 0 <= y < ground: g[y][x] = n
+    return g
+
+
+def _lb_fringe_top(top, w=24, h=12):
+    """The fringe from above: sinter plain, coarse dirt with sinter patches, grass, dead-tree tops (single trunks) and
+    two live crowns."""
+    g = [['grass_top'] * w for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            if x < 5 + (y % 3 == 0): g[y][x] = 'sinter_top'
+            elif x < 13 + (y * 7 % 3) - 1: g[y][x] = 'sinter_top' if (x * 5 + y * 3) % 11 == 0 and x < 9 else 'coarse_dirt'
+    for x, y in ((9, 3), (11, 8), (14, 2), (16, 6), (15, 10), (18, 4)): g[y][x] = top
+    for cx, cy in ((21, 3), (21, 9)):
+        for y in range(cy - 1, cy + 2):
+            for x in range(cx - 1, cx + 2): g[y][x] = 'leaves_transparent'
+    return g
+
+
+def lb_scenes(opts):
+    rows = []
+    for o in opts:
+        g = _lb_fringe(o); t = _lb_fringe_top(_lb_top(o))
+        rows.append((f'{_lb_code(o)} fringe', [scene(g, 24, SKY), scene(g, 12, SKY), scene(g, 12, SKY, .45)],
+                     'sinter | zone 1 | zone 2\ndead trees | zone 3 live\npines; 24 | 12 | 12 cave'))
+        rows.append((f'{_lb_code(o)} from above', [scene(t, 32, BG), scene(t, 16, BG), scene(t, 16, BG, .45)],
+                     'trunk tops in coarse dirt,\nsinter, grass; 2 crowns\n32 | 16 | 16 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Bleached log in a dead fringe mock-up (V6v S4b pick A): 24 px ~40 blocks | 12 px ~80 | 12 px cave light x0.45',
+              width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def lb_family(opts):
+    names = LB_RISKS
+    rows = []
+    for o in opts:
+        first = [o, _lb_top(o)]; lab = [_lb_code(o), 'top'] + names
+        rows.append((_lb_code(o), [named([at(n, 40) for n in first + names], lab, 12),
+                                   named([at(n, 20) for n in first + names], [''] * len(lab), 6),
+                                   named([at(n, 20, .45) for n in first + names], [''] * len(lab), 6)], ''))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Bleached log (side, top) with its look-alikes: 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
 if BATCH == 'hot-spring':
     _keys = list(HSPICK)
     if OPTIONS:
@@ -1655,6 +1780,15 @@ if BATCH == 'hot-spring':
     else:
         hs_water([HSPICK['spring_floor']]).save('hs_2_water.png'); hs_rings([('pick', HSPICK)]).save('hs_3_rings.png')
         hs_family(HSPICK).save('hs_4_family.png')
+elif BATCH == 'log-bleached':
+    if OPTIONS:
+        _opts = sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith('log_bleached_') and f.endswith('.png')
+                       and not f.endswith('_top.png'))
+        lb_candidates(_opts); lb_logs(_opts).save('lb_2_logs_all.png')
+        lb_scenes(_opts).save('lb_3_fringe_all.png'); lb_family(_opts).save('lb_4_family_all.png')
+    else:
+        _o = [LBPICK['log_bleached']]
+        lb_logs(_o).save('lb_2_logs.png'); lb_scenes(_o).save('lb_3_fringe.png'); lb_family(_o).save('lb_4_family.png')
 elif BATCH == 'sinter':
     if OPTIONS:
         _opts = sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith('sinter_') and f.endswith('.png')
