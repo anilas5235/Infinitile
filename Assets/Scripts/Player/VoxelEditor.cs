@@ -38,6 +38,12 @@ namespace Player{
         /// <summary>Shader of the frame drawn around the targeted voxel (Hidden/Engine/TargetOutline).</summary>
         [SerializeField] private Shader outlineShader;
 
+        /// <summary>Colour of the frame around the targeted voxel; alpha is its opacity.</summary>
+        public Color outlineColor = new(0f, 0f, 0f, 0.55f);
+
+        /// <summary>Width of the frame's lines in pixels at 1080 screen lines (scaled with the screen height).</summary>
+        [Range(0.5f, 6f)] public float outlineWidth = 1.5f;
+
         private Camera _camera;
         private InputAction _attackAction, _placeAction;
         private Material _outlineMaterial;
@@ -45,6 +51,9 @@ namespace Player{
 
         // How far the frame stands off the targeted box, in blocks
         private const float OutlinePad = 0.002f;
+
+        private static readonly int OutlineColorId = Shader.PropertyToID("_Color");
+        private static readonly int OutlineWidthId = Shader.PropertyToID("_Width");
 
         private void FixedUpdate(){
             if (destruct){
@@ -78,12 +87,20 @@ namespace Player{
                 _outlineMesh = CubeEdges();
             }
 
-            Vector3 min = (float3)hit.BoxMin - OutlinePad, size = (float3)(hit.BoxMax - hit.BoxMin) + 2f * OutlinePad;
+            _outlineMaterial.SetColor(OutlineColorId, outlineColor);
+            _outlineMaterial.SetFloat(OutlineWidthId, outlineWidth);
             RenderParams rp = new(_outlineMaterial){
                 camera = _camera, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 receiveShadows = false
             };
-            Graphics.RenderMesh(rp, _outlineMesh, 0, Matrix4x4.TRS(min, Quaternion.identity, size));
+            // One frame per box of the pick shape: one for most voxels, a stair's two parts, each sea pickle
+            VoxelTargetShapes shapes = DataImporter.Instance.VoxelRegistry.TargetShapes;
+            int boxes = shapes.BoxCount(hit.Id);
+            for (int i = 0; i < boxes; i++){
+                shapes.GetBox(hit.Id, i, out float3 boxMin, out float3 boxMax);
+                Vector3 min = hit.Origin + boxMin - OutlinePad, size = boxMax - boxMin + 2f * OutlinePad;
+                Graphics.RenderMesh(rp, _outlineMesh, 0, Matrix4x4.TRS(min, Quaternion.identity, size));
+            }
         }
 
         private void OnDestroy(){
@@ -91,16 +108,41 @@ namespace Player{
             if (_outlineMesh) Destroy(_outlineMesh);
         }
 
-        /// <summary>The twelve edges of the unit cube as a line mesh.</summary>
-        private static Mesh CubeEdges(){
-            Vector3[] corners = new Vector3[8];
-            for (int i = 0; i < 8; i++) corners[i] = new Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
-            int[] lines = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 };
+        /// <summary>
+        ///     The twelve edges of the unit cube, each a quad of four corners: two at each end, carrying the other end
+        ///     and a side (−1, +1), from which the outline shader widens the edge on screen.
+        /// </summary>
+        internal static Mesh CubeEdges(){
+            int[] ends = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 };
+            Vector3[] positions = new Vector3[48];
+            Vector3[] others = new Vector3[48];
+            Vector2[] sides = new Vector2[48];
+            int[] triangles = new int[72];
+            for (int e = 0; e < 12; e++){
+                Vector3 a = Corner(ends[2 * e]), b = Corner(ends[2 * e + 1]);
+                int v = 4 * e;
+                // Seen from the other end the sides swap, so v0/v2 and v1/v3 lie on one side of the edge
+                positions[v] = a; others[v] = b; sides[v] = new Vector2(-1f, 0f);
+                positions[v + 1] = a; others[v + 1] = b; sides[v + 1] = new Vector2(1f, 0f);
+                positions[v + 2] = b; others[v + 2] = a; sides[v + 2] = new Vector2(1f, 0f);
+                positions[v + 3] = b; others[v + 3] = a; sides[v + 3] = new Vector2(-1f, 0f);
+                int t = 6 * e;
+                triangles[t] = v; triangles[t + 1] = v + 1; triangles[t + 2] = v + 3;
+                triangles[t + 3] = v; triangles[t + 4] = v + 3; triangles[t + 5] = v + 2;
+            }
+
             Mesh mesh = new(){ name = "TargetOutline", hideFlags = HideFlags.HideAndDontSave };
-            mesh.SetVertices(corners);
-            mesh.SetIndices(lines, MeshTopology.Lines, 0);
-            mesh.bounds = new Bounds(Vector3.one * 0.5f, Vector3.one);
+            mesh.SetVertices(positions);
+            mesh.SetUVs(0, others);
+            mesh.SetUVs(1, sides);
+            mesh.SetTriangles(triangles, 0);
+            // The lines widen on screen beyond the box: a little more room keeps them from being culled at the border
+            mesh.bounds = new Bounds(Vector3.one * 0.5f, Vector3.one * 1.5f);
             return mesh;
+        }
+
+        private static Vector3 Corner(int i){
+            return new Vector3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
         }
 
         private static Vector3Int ToVector(int3 p){
@@ -192,7 +234,8 @@ namespace Player{
 
         /// <summary>
         ///     The voxel the player looks at within <see cref="Reach" />, the one breaking, placing and picking act on:
-        ///     a voxel DDA ray against each voxel's target box, so plants and corals count; air and liquids do not.
+        ///     a voxel DDA ray against each voxel's pick shape, so plants, corals and the upper half of tall grass count;
+        ///     air and liquids do not.
         /// </summary>
         /// <param name="hit">The hit voxel, its box and the face the ray entered through.</param>
         /// <returns><c>true</c> when a voxel is within reach.</returns>
@@ -202,9 +245,9 @@ namespace Player{
             VoxelRegistry registry = DataImporter.Instance ? DataImporter.Instance.VoxelRegistry : null;
             if (!_camera || !world || registry == null) return false;
             Transform view = _camera.transform;
-            // Lambdas that capture nothing are cached, so a cast allocates nothing
+            // A lambda that captures nothing is cached, so a cast allocates nothing
             return VoxelRaycast.Cast(view.position, view.forward, Reach, p => VoxelWorld.Instance.GetVoxel(p),
-                id => DataImporter.Instance.VoxelRegistry.TargetOf(id), out hit);
+                registry.TargetShapes, out hit);
         }
     }
 }

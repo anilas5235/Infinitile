@@ -33,7 +33,8 @@ The world is drawn without meshes; the CPU only builds collider meshes. A voxel 
    channel (1.21), adds a vignette and a wobble; seen from above, the surface hides what the fog would, and water tops
    carry anti-tiling and shading waves (1.19). In a biome with an air fog (the cloud forest) a mist lies over the
    world, the low sky and the clouds before the horizon fog (1.23). The player targets voxels with a voxel ray against each voxel's drawn
-   box, plants and corals included, and the hit box gets a thin outline (1.20).
+   box, plants and corals included, and the hit box gets a thin outline (1.20); stairs are picked and outlined at
+   their parts, tall grass at its upper half too, and the outline is widened on screen (1.27).
 6. **Sizes.** Build slots, pool, interval store and render buffers are sized from the draw distance and rebuilt
    when it changes at run time; `VoxelWorldRenderer.GpuMemory` reports the engine's GPU memory (1.9, 1.10).
 
@@ -1964,3 +1965,40 @@ direction, so most pages hold one direction, and skips the pages that face away.
   rule over 50 poses); `GpuCullingTests.Draw_SkipsBackFacingPagesInTheMainList_ButNotInTheShadowList` and
   `Draw_WithAnOrthographicCamera_DoesNotJudgeTheFacing` (the draw path's off-switches); the shipped axis quads stay
   inside the padded page bounds (`FaceDirectionTests`); `RenderDataTests.PageBounds_Is28Bytes`.
+
+# Version 1.27 (Pick Shapes and a Wider Outline)
+
+## Description
+
+1.20 targeted each voxel at one box around everything it draws, and the ray tested only the voxel in each cell it
+walked. So the upper half of tall grass (one cell drawing two blocks high) could not be picked through the air cell
+above it, a stair was hit in its empty corner and outlined as a full cube, and the frame was a 1-pixel line. Version
+1.27 (DEC-880…883 in `Docs/Decisions.html`) gives models with real parts a pick shape of several boxes, lets the ray
+reach voxels whose shape leans into the walked cell, and draws the frame as screen-space quads of a set width.
+
+- **Pick shapes** (`VoxelTargetShapes`, `VoxelModel.TryGetElementBounds`). The registry records each id's element
+  boxes (the bounds of every drawn element after its own rotation), turned with the id's orientation about the
+  voxel centre; an in-liquid variant takes its dry id's boxes, a layer variant those of its stretched model.
+  `VoxelTargetShapes.KeepsElementBoxes` keeps them only when they make a real shape: 2…8 boxes, none thinner than a
+  texel, no two overlapping in volume, together at least half of the box around them (`MinFill`), no random
+  rotation. Otherwise the shape stays the one box of 1.20. In the shipped set the stairs keep their parts (two
+  boxes, all eight orientations); sea pickles and the tube sponge (small parts far apart, a fifth of their box),
+  crossed planes, fans, flat plants, cubes, slabs and layers stay one box, so small things stay easy to hit. `VoxelTarget.Min`/`Max` stay the whole
+  box (placing, the looked-at panel, `VoxelHit.BoxMin`/`BoxMax`). Nothing is hard-coded: a mod's model gets its
+  parts by the same rule.
+- **The ray** (`VoxelRaycast.Cast`). `VoxelTargetShapes.ReachMin`/`ReachMax` are the bounds any pick shape reaches
+  from its voxel's corner, random offsets included (−0.25…1.25 sideways, −0.2…2 up in the shipped set). For each
+  walked cell the ray tests every voxel whose shape could reach the ray's piece in that cell (the piece's bounds
+  against those reaches), so a shifted plant and the upper half of tall grass are hit where they are drawn. The
+  nearest box wins; the walk stops once a cell starts behind the best hit, since every hit point lies in a walked
+  cell. On bare stone this is one lookup per cell, in a grass field about six. `VoxelHit.Origin` is the hit voxel's
+  corner as drawn (cell plus offset), where its boxes start.
+- **Outline** (`VoxelEditor`, `TargetOutline.shader`). One mesh of the unit cube's twelve edges, each a quad whose
+  corners carry the other end and a side; the vertex shader widens it on screen to `VoxelEditor.outlineWidth`
+  pixels at 1080 lines (scaled with the screen height), lengthens it by half a width at both ends so the corners
+  close, and moves an end behind the near plane along the edge onto it. It is drawn once per box of the hit shape,
+  colour `VoxelEditor.outlineColor`. No per-frame allocations.
+- **Tests.** `VoxelRaycastTests` (tall plant through the cell above and from above, a block in front of it, the
+  stair's boxes and its empty corner, a plant leaning into the next column, the reach bounds, the
+  `KeepsElementBoxes` rules); `VoxelVariantTests.StandardPackage_PickShapesFollowTheModelParts` (stairs two boxes of
+  three quarters of the block in all orientations, one box for sea pickles dry and in water and the rest).

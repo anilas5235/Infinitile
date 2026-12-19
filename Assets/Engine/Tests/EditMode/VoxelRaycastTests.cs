@@ -7,20 +7,32 @@ using Unity.Mathematics;
 namespace Engine.Tests.EditMode{
     /// <summary>
     ///     The player's voxel ray (<see cref="VoxelRaycast" />) on a hand-made grid: full blocks, a snow layer, a plant
-    ///     without collision and a liquid, with the reach and the start inside a box.
+    ///     without collision and a liquid, a two-block-tall plant, a stair of two boxes and shifted plants, with the
+    ///     reach and the start inside a box.
     /// </summary>
     public class VoxelRaycastTests{
-        private const ushort Stone = 1, Layer = 2, Plant = 3, Water = 4, Shifted = 5;
+        private const ushort Stone = 1, Layer = 2, Plant = 3, Water = 4, Shifted = 5, Tall = 6, Stair = 7, Wide = 8;
         private const float Reach = 5f;
 
-        private static readonly Dictionary<ushort, VoxelTarget> Targets = new(){
-            [Stone] = new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, true),
-            [Layer] = new VoxelTarget(float3.zero, new float3(1f, 0.25f, 1f), VoxelRandomOffset.None, true),
-            [Plant] = new VoxelTarget(new float3(0.25f, 0f, 0.25f), new float3(0.75f, 0.5f, 0.75f),
-                VoxelRandomOffset.None, false),
-            [Shifted] = new VoxelTarget(new float3(0.25f, 0f, 0.25f), new float3(0.75f, 0.5f, 0.75f),
-                VoxelRandomOffset.SidewaysAndDown, false)
+        // The stair's boxes: the lower half, and the upper quarter at its back (-z), as Stairs.json
+        private static readonly float3[] StairBoxes = {
+            float3.zero, new(1f, 0.5f, 1f),
+            new(0f, 0.5f, 0f), new(1f, 1f, 0.5f)
         };
+
+        private static readonly VoxelTargetShapes Shapes = new(new[]{
+            default,
+            new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, true),
+            new VoxelTarget(float3.zero, new float3(1f, 0.25f, 1f), VoxelRandomOffset.None, true),
+            new VoxelTarget(new float3(0.25f, 0f, 0.25f), new float3(0.75f, 0.5f, 0.75f), VoxelRandomOffset.None,
+                false),
+            default, // water: not targeted
+            new VoxelTarget(new float3(0.25f, 0f, 0.25f), new float3(0.75f, 0.5f, 0.75f),
+                VoxelRandomOffset.SidewaysAndDown, false),
+            new VoxelTarget(float3.zero, new float3(1f, 2f, 1f), VoxelRandomOffset.None, false),
+            new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, true, 0, 2),
+            new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.Sideways, false)
+        }, StairBoxes);
 
         private Dictionary<int3, ushort> _world;
 
@@ -31,7 +43,7 @@ namespace Engine.Tests.EditMode{
 
         private bool Cast(float3 origin, float3 direction, out VoxelHit hit){
             return VoxelRaycast.Cast(origin, direction, Reach, p => _world.TryGetValue(p, out ushort id) ? id : (ushort)0,
-                id => Targets.TryGetValue(id, out VoxelTarget t) ? t : default, out hit);
+                Shapes, out hit);
         }
 
         [Test]
@@ -108,6 +120,114 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(Cast(centre + new float3(0, 3f, 0), new float3(0, -1, 0), out VoxelHit hit));
             Assert.AreEqual(cell, hit.Cell);
             Assert.AreEqual((float3)cell + new float3(0.25f, 0f, 0.25f) + shift, hit.BoxMin);
+        }
+
+        [Test]
+        public void TallPlant_IsHitInItsUpperHalf_ThroughTheCellAbove(){
+            _world[new int3(3, 0, 0)] = Tall;
+            // The ray never enters the plant's own cell, only the air cell above it
+            Assert.IsTrue(Cast(new float3(0.5f, 1.5f, 0.5f), new float3(1, 0, 0), out VoxelHit hit));
+            Assert.AreEqual(new int3(3, 0, 0), hit.Cell);
+            Assert.AreEqual(Tall, hit.Id);
+            Assert.AreEqual(2.5f, hit.Distance, 1e-5f);
+            Assert.AreEqual(new int3(-1, 0, 0), hit.Normal);
+            Assert.AreEqual(new float3(3f, 2f, 1f), hit.BoxMax);
+            // From above it is hit at its top, two blocks up
+            Assert.IsTrue(Cast(new float3(3.5f, 4f, 0.5f), new float3(0, -1, 0), out VoxelHit top));
+            Assert.AreEqual(new int3(3, 0, 0), top.Cell);
+            Assert.AreEqual(2f, top.Point.y, 1e-5f);
+        }
+
+        [Test]
+        public void TallPlant_BehindAnotherBlock_IsNotHitFirst(){
+            _world[new int3(2, 1, 0)] = Stone;
+            _world[new int3(3, 0, 0)] = Tall;
+            Assert.IsTrue(Cast(new float3(0.5f, 1.5f, 0.5f), new float3(1, 0, 0), out VoxelHit hit));
+            Assert.AreEqual(Stone, hit.Id);
+        }
+
+        [Test]
+        public void Stair_IsHitAtItsBoxes_AndItsEmptyCornerLetsTheRayThrough(){
+            int3 stair = new(0, 0, 2);
+            _world[stair] = Stair;
+            // From the front at the upper height: the upper quarter's front, half a block in
+            Assert.IsTrue(Cast(new float3(0.5f, 0.75f, 5.5f), new float3(0, 0, -1), out VoxelHit front));
+            Assert.AreEqual(stair, front.Cell);
+            Assert.AreEqual(2.5f, front.Point.z, 1e-5f);
+            Assert.AreEqual(new int3(0, 0, 1), front.Normal);
+            // From above over the step: the step's top at half height
+            Assert.IsTrue(Cast(new float3(0.5f, 3f, 2.75f), new float3(0, -1, 0), out VoxelHit step));
+            Assert.AreEqual(stair, step.Cell);
+            Assert.AreEqual(0.5f, step.Point.y, 1e-5f);
+            Assert.AreEqual(new int3(0, 1, 0), step.Normal);
+            // Across the empty corner the ray goes on to the block behind
+            _world[new int3(3, 0, 2)] = Stone;
+            Assert.IsTrue(Cast(new float3(-1.5f, 0.75f, 2.75f), new float3(1, 0, 0), out VoxelHit through));
+            Assert.AreEqual(Stone, through.Id);
+            // The outline draws both boxes from the voxel's corner
+            Assert.AreEqual((float3)stair, front.Origin);
+            Assert.AreEqual(2, Shapes.BoxCount(Stair));
+            Shapes.GetBox(Stair, 1, out float3 min, out float3 max);
+            Assert.AreEqual(new float3(0f, 0.5f, 0f), min);
+            Assert.AreEqual(new float3(1f, 1f, 0.5f), max);
+        }
+
+        [Test]
+        public void ShiftedPlant_LeaningIntoTheNextColumn_IsHitThere(){
+            // A column whose plant leans towards +x
+            int3 cell = new(0, 0, 0);
+            float3 shift = float3.zero;
+            for (int x = 0; x < 64 && shift.x < 0.1f; x++){
+                cell = new int3(x, 0, 0);
+                shift = VoxelRaycast.PlantOffset(x, 0, VoxelRandomOffset.Sideways);
+            }
+
+            Assert.Greater(shift.x, 0.1f, "a column leaning towards +x");
+            _world[cell] = Wide;
+            // Along z through the part that leans into the next column: the plant's own cell is never walked
+            float x0 = cell.x + 1f + shift.x * 0.5f;
+            Assert.IsTrue(Cast(new float3(x0, 0.5f, cell.z - 2.5f), new float3(0, 0, 1), out VoxelHit hit));
+            Assert.AreEqual(cell, hit.Cell);
+            Assert.AreEqual((float3)cell + shift, hit.Origin);
+        }
+
+        [Test]
+        public void Shapes_KnowHowFarAShapeReachesOutOfItsCell(){
+            Assert.AreEqual(2f, Shapes.ReachMax.y, 1e-6f, "the tall plant");
+            Assert.AreEqual(1.25f, Shapes.ReachMax.x, 1e-6f, "the wide plant shifted sideways");
+            Assert.AreEqual(-0.25f, Shapes.ReachMin.x, 1e-6f, "the wide plant shifted sideways");
+            Assert.AreEqual(-0.2f, Shapes.ReachMin.y, 1e-6f, "the plant shifted down");
+            Assert.AreEqual(0, Shapes.BoxCount(Water));
+            Assert.AreEqual(1, Shapes.BoxCount(Plant));
+            Assert.IsFalse(Shapes.TargetOf(1000).Targetable);
+            Assert.AreEqual(float3.zero, VoxelTargetShapes.Empty.ReachMin);
+            Assert.AreEqual(new float3(1f), VoxelTargetShapes.Empty.ReachMax);
+        }
+
+        [Test]
+        public void KeepsElementBoxes_OnlyForARealShape(){
+            (float3, float3) lower = (float3.zero, new float3(1f, 0.5f, 1f)), upper = (new float3(0f, 0.5f, 0f), new float3(1f, 1f, 0.5f));
+            Assert.IsTrue(VoxelTargetShapes.KeepsElementBoxes(new[]{ lower, upper }, false), "stairs");
+            Assert.IsFalse(VoxelTargetShapes.KeepsElementBoxes(new[]{ lower, upper }, true), "random rotation");
+            Assert.IsFalse(VoxelTargetShapes.KeepsElementBoxes(new[]{ lower }, false), "one box");
+            Assert.IsFalse(VoxelTargetShapes.KeepsElementBoxes(null, false), "no boxes");
+            (float3, float3) plane = (new float3(0f, 0f, 0.5f), new float3(1f, 1f, 0.5f));
+            Assert.IsFalse(VoxelTargetShapes.KeepsElementBoxes(new[]{ lower, plane }, false), "a plane");
+            (float3, float3) cross = (float3.zero, new float3(1f, 2f, 1f));
+            Assert.IsFalse(VoxelTargetShapes.KeepsElementBoxes(new[]{ cross, cross }, false), "crossed planes overlap");
+            // Sea pickles: three small boxes far apart fill a fifth of the box around them
+            (float3, float3)[] pickles = {
+                (new float3(2f, 0f, 8f) / 16f, new float3(5f, 5f, 11f) / 16f),
+                (new float3(6f, 0f, 3f) / 16f, new float3(9f, 7f, 6f) / 16f),
+                (new float3(11f, 0f, 9f) / 16f, new float3(14f, 4f, 12f) / 16f)
+            };
+            Assert.IsFalse(VoxelTargetShapes.KeepsElementBoxes(pickles, false), "small parts far apart");
+            List<(float3, float3)> slices = new();
+            for (int i = 0; i < VoxelTargetShapes.MaxBoxes + 1; i++)
+                slices.Add((new float3(i * 0.1f, 0f, 0f), new float3((i + 1) * 0.1f, 1f, 1f)));
+            Assert.IsFalse(VoxelTargetShapes.KeepsElementBoxes(slices, false), "too many boxes");
+            slices.RemoveAt(slices.Count - 1);
+            Assert.IsTrue(VoxelTargetShapes.KeepsElementBoxes(slices, false), "eight boxes side by side");
         }
 
         [Test]

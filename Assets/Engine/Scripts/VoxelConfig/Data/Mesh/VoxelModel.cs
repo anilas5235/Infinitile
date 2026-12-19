@@ -60,6 +60,30 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         }
 
         /// <summary>
+        ///     The bounds of element <paramref name="index" /> after its own rotation, in voxels; false for an element
+        ///     without faces (it draws nothing). The pick shape of a voxel is built from these (<c>VoxelTargetShapes</c>).
+        /// </summary>
+        public bool TryGetElementBounds(int index, out float3 min, out float3 max){
+            min = max = float3.zero;
+            ModelElement e = Elements[index];
+            bool drawn = false;
+            foreach (ModelFace? face in e.Faces) drawn |= face.HasValue;
+            if (!drawn) return false;
+
+            min = new float3(float.MaxValue);
+            max = new float3(float.MinValue);
+            for (int c = 0; c < 8; c++){
+                float3 corner = new((c & 1) != 0 ? e.To.x : e.From.x, (c & 2) != 0 ? e.To.y : e.From.y,
+                    (c & 4) != 0 ? e.To.z : e.From.z);
+                float3 p = Turn(corner, e.Rotation) * Texel;
+                min = math.min(min, p);
+                max = math.max(max, p);
+            }
+
+            return true;
+        }
+
+        /// <summary>
         ///     This model with every box (and box rotation origin) stretched <paramref name="factor" /> times upward from
         ///     the block's floor: the shape of a voxel <paramref name="factor" /> layers high. Faces keep their
         ///     settings, so a side without a UV shows the part of the tile at its new height.

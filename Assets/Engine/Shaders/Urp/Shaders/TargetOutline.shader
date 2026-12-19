@@ -1,10 +1,13 @@
 Shader "Hidden/Engine/TargetOutline"
 {
-    // The thin dark frame around the voxel the player targets (VoxelEditor). Drawn as lines after the opaque voxels,
-    // depth tested, and pulled a little towards the camera so the edges show on the block's own faces.
+    // The frame around the pick shape of the voxel the player targets (VoxelEditor). Each box edge is a quad that the
+    // vertex shader widens on screen to _Width pixels (at 1080 lines, scaled with the screen height) and lengthens by
+    // half a width at both ends, so the corners close. Drawn after the opaque voxels, depth tested, and pulled a
+    // little towards the camera so the edges show on the block's own faces.
     Properties
     {
         _Color ("Color", Color) = (0, 0, 0, 0.55)
+        _Width ("Width (pixels at 1080 lines)", Float) = 1.5
     }
     SubShader
     {
@@ -25,6 +28,7 @@ Shader "Hidden/Engine/TargetOutline"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
+                float _Width;
             CBUFFER_END
 
             // How far the lines move towards the camera, in blocks
@@ -32,7 +36,9 @@ Shader "Hidden/Engine/TargetOutline"
 
             struct Attributes
             {
-                float3 positionOS : POSITION;
+                float3 positionOS : POSITION;  // this end of the edge
+                float3 otherOS : TEXCOORD0;    // the other end
+                float side : TEXCOORD1;        // which side of the edge, -1 or +1
             };
 
             struct Varyings
@@ -40,12 +46,33 @@ Shader "Hidden/Engine/TargetOutline"
                 float4 positionCS : SV_POSITION;
             };
 
+            float4 ToClip(float3 positionOS)
+            {
+                float3 positionWS = TransformObjectToWorld(positionOS);
+                positionWS += normalize(GetCameraPositionWS() - positionWS) * TOWARDS_CAMERA;
+                return TransformWorldToHClip(positionWS);
+            }
+
             Varyings vert(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS);
-                positionWS += normalize(GetCameraPositionWS() - positionWS) * TOWARDS_CAMERA;
-                output.positionCS = TransformWorldToHClip(positionWS);
+                float4 p = ToClip(input.positionOS);
+                float4 q = ToClip(input.otherOS);
+                // An end behind the near plane moves along the edge onto it, so the screen direction stays true
+                const float near = _ProjectionParams.y;
+                if (p.w < near && q.w >= near) p = lerp(p, q, (near - p.w) / (q.w - p.w));
+                else if (q.w < near && p.w >= near) q = lerp(q, p, (near - q.w) / (p.w - q.w));
+
+                float2 halfScreen = _ScreenParams.xy * 0.5;
+                float2 ps = p.xy / max(p.w, 1e-5) * halfScreen;
+                float2 qs = q.xy / max(q.w, 1e-5) * halfScreen;
+                float2 along = qs - ps;
+                along = dot(along, along) > 1e-8 ? normalize(along) : float2(1, 0);
+                float2 across = float2(-along.y, along.x);
+                float halfWidth = 0.5 * _Width * _ScreenParams.y / 1080.0;
+                float2 offset = (across * input.side - along) * halfWidth;
+                p.xy += offset / halfScreen * p.w;
+                output.positionCS = p;
                 return output;
             }
 
