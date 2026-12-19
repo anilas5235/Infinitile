@@ -124,7 +124,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The dry half blocks (DEC-850): the lower slabs; the flanks keep whole blocks (DEC-854).</summary>
         private static HashSet<ushort> DryHalves(in VolcanoBodyConfig b){
             HashSet<ushort> ids = new(){
-                b.TravertineSlab
+                b.TravertineSlab, b.MatOrangeSlab
             };
             ids.Remove(0);
             return ids;
@@ -185,7 +185,7 @@ namespace Engine.Tests.EditMode{
                 ("std:Sinter", blocks.Sinter), ("std:SpringFloor", blocks.SpringFloor), ("std:MatYellow", blocks.MatYellow), ("std:MatOrange", blocks.MatOrange),
                 ("std:Travertine", blocks.Travertine), ("std:DirtCoarse", blocks.DirtCoarse), ("std:GrassFDead", blocks.DeadGrass), ("std:DeadBush", blocks.DeadBush),
                 ("std:GrassFDry", blocks.DryGrass), ("std:TravertineSlab", blocks.TravertineSlab),
-                ("std:MatYellowSlab~Water", blocks.MatYellowSlabWet),
+                ("std:MatOrangeSlab", blocks.MatOrangeSlab), ("std:MatYellowSlab~Water", blocks.MatYellowSlabWet),
                 ("std:SpringFloorSlab~Water", blocks.SpringFloorSlabWet)
             };
             foreach ((string name, ushort id) in named) Assert.AreEqual(name, _ids.Name(id));
@@ -380,8 +380,8 @@ namespace Engine.Tests.EditMode{
         ///     chunks without it: a column no part's target reaches keeps every voxel but, in the fringe's bare and dead zones,
         ///     its top (coarse dirt, or Sinter in the bare zone); a cut column (water, yellow mat, dried pool) wears its block
         ///     under water up to its level and no water above; a built column (mat, rim, flank, cone) keeps its ground and
-        ///     stands on it up to its target in its fill, or colours its top; the water, the yellow and the orange mat lie at
-        ///     a spring's or a pool's level; the
+        ///     stands on it up to its target in its fill, or colours its top; the water and the yellow mat lie at a spring's
+        ///     or a pool's level, a spring's orange mat a slab on a whole block at it, a pool's orange edge at it; the
         ///     shallows are one deep over SpringFloor and a big spring of r 7 or more at least 6 deep (DEC-834); every water
         ///     voxel the pass writes has no air beside or under it and none freezes; the counters count the work.
         /// </summary>
@@ -470,7 +470,10 @@ namespace Engine.Tests.EditMode{
                             Assert.AreNotEqual(0, p.Solid[c * H + ground], $"{cat}: the ground at y {ground} stays");
                             if (t.Top > ground){
                                 Assert.AreEqual(_ids.Name(t.Block), _ids.Name(p.Voxels[c * H + t.Top]), $"{cat}: the top block at y {t.Top}");
-                                for (int y = ground + 1; y < t.Top; y++) Assert.AreEqual(_ids.Name(t.Fill), _ids.Name(p.Voxels[c * H + y]), $"{cat}: built up at y {y}");
+                                for (int y = ground + 1; y < t.Top; y++)
+                                    Assert.AreEqual(_ids.Name(t.Half && t.Full != 0 && y == t.Top - 1 ? t.Full : t.Fill), _ids.Name(p.Voxels[c * H + y]), $"{cat}: built up at y {y}");
+                                if (t.Half && t.Full != 0 && t.Top - 1 == ground)
+                                    Assert.AreEqual(_ids.Name(t.Full), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the half's whole block at y {ground}");
                                 buildUp = math.max(buildUp, t.Top - ground);
                             }
                             else if (t.Recolour)
@@ -478,9 +481,10 @@ namespace Engine.Tests.EditMode{
                             else
                                 Assert.AreEqual(q.Voxels[c * H + ground], p.Voxels[c * H + ground], $"{cat}: the flank under the ground leaves it");
 
-                            // A spring's orange mat and a pool's orange edge at its level (DEC-862), a dried pool's rim one over its floor.
-                            if (t.Block == blocks.MatOrange)
-                                Assert.IsTrue(waters.Any(s => s.Foot == t.Top), $"{cat}: an orange mat at {t.Top}");
+                            // A pool's orange edge at its level, a spring's orange mat a slab on a whole block at its level (DEC-862).
+                            if (t.Block == blocks.MatOrange || t.Block == blocks.MatOrangeSlab)
+                                Assert.IsTrue(waters.Any(s => s.Foot == t.Top) || springs.Any(s => s.Foot + 1 == t.Top && t.Half && t.Full == blocks.MatOrange),
+                                    $"{cat}: an orange mat at {t.Top}");
                         }
 
                     for (int i = 0; i < N * N * H; i++){

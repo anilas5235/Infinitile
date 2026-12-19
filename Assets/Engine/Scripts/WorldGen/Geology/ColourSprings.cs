@@ -32,8 +32,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     The geothermal fields' colour springs, pools and geysers and their dead fringe (§10.18 S4b, DEC-837…863,
     ///     AD-234…239). A field's parts are members listed with it (<see cref="Parts" />): one big spring, 0…2 small ones,
     ///     1…2 geyser cones and 3…6 pools, each with its own ground samples (<see cref="Finish" />). A spring is a small
-    ///     crater built up from the ground (DEC-845): its water, the yellow and the orange mat flush at its level
-    ///     (DEC-862), a Travertine rim and a flank down to the ground; nothing outside the water and the yellow mat is cut;
+    ///     crater built up from the ground (DEC-845): its water and the yellow mat flush at its level, the orange mat a
+    ///     slab higher on a whole block (DEC-862), a Travertine rim and a flank down to the ground; nothing outside the water and the yellow mat is cut;
     ///     no outlet (DEC-856, DEC-863). A pool is a sunken pond with a yellow rim, or a dried one (DEC-859). P6e
     ///     (<see cref="Run" />) writes them: every column's target is a pure function of the part records and the column
     ///     (<see cref="Target" />), so a spring crosses chunk borders and every chunk writes the same voxels; the only
@@ -453,7 +453,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>The top block is an in-water slab: the column holds water at <see cref="Top" />.</summary>
             public bool Wet;
 
-            /// <summary>A half's whole block, for recolouring higher ground.</summary>
+            /// <summary>A half's whole block: the block under a built half, and the colour of higher ground.</summary>
             public ushort Full;
 
             public float Order;
@@ -573,7 +573,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     A spring's crater target at distance <paramref name="d" /> (DEC-845): the water bowl and the yellow mat (cut)
-        ///     and the orange mat (built up) flush with the water (DEC-862), then the rim one higher and the flank (built up).
+        ///     flush with the water, the orange mat (built up) a whole block at the level under a slab (DEC-862), then the
+        ///     rim and the flank (built up).
         /// </summary>
         private static bool Spring(in Feature p, int x, int z, float2 o, float d, uint seed, in VolcanoBodyConfig blocks, ref Target t){
             float r = p.Crater;
@@ -602,8 +603,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             float finger = Circle(u, 10f, ps, HashSalts.ColourSpring + 1u) * Finger(r);
             float orange = yellow + Orange(r) + .5f * Fray * wobble + finger;
             float rim = orange + Fray + 1f + math.floor(2f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 3u) + .5f));
-            // The rim's height over the crown in half blocks, 0…4 (DEC-850: an odd count ends in a slab).
-            int halves = (int)math.floor(.5f + 4f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 4u) + .5f));
+            // The rim's height over the crown in half blocks, 0…3 (DEC-850: an odd count ends in a slab; DEC-862: half a
+            // block lower on average than 0…4).
+            int halves = (int)math.floor(.5f + 3f * (Circle(u, WallScale, ps, HashSalts.ColourSpring + 4u) + .5f));
             if (blocks.TravertineSlab == 0) halves &= ~1;
             int rise = halves >> 1;
             t.Kind = KindBuild;
@@ -611,9 +613,16 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (d < orange + Fray){
                 bool mat = d < orange - Fray || Value(x * .45f, z * .45f, ps, HashSalts.ColourSpring + 2u) > (d - (orange - Fray)) / (2f * Fray);
                 if (mat){
-                    // Level with the yellow mat and the water (DEC-862); on higher ground its top coloured.
+                    // A whole block at the level and a slab on it, half a block over the yellow mat (DEC-862); on higher
+                    // ground its top coloured.
                     t.Top = level;
                     t.Block = t.Full = blocks.MatOrange;
+                    if (blocks.MatOrangeSlab != 0){
+                        t.Top = crown;
+                        t.Block = blocks.MatOrangeSlab;
+                        t.Half = true;
+                    }
+
                     return true;
                 }
             }
@@ -891,6 +900,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
                 else{
                     for (int y = ground + 1; y < t.Top; y++) Set(ref x, column, y, t.Fill, 1);
+                    // A half stands on its whole block, the ground's top included.
+                    if (t.Half && t.Full != 0 && t.Top - 1 >= 1) Set(ref x, column, t.Top - 1, t.Full, 1);
                     Set(ref x, column, t.Top, t.Block, 1);
                 }
 

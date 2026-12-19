@@ -22,8 +22,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The fields' dead fringe (<see cref="ColourSprings.Fringe" />): its bare ground (0: none) and its plants (0: none).</summary>
         public ushort DirtCoarse, DeadGrass, DeadBush, DryGrass;
 
-        /// <summary>The crater rim's lower slab (DEC-850, DEC-851); 0: whole blocks there.</summary>
-        public ushort TravertineSlab;
+        /// <summary>The crater rim's and the orange mat's slabs (DEC-850, DEC-862); 0: whole blocks there.</summary>
+        public ushort TravertineSlab, MatOrangeSlab;
 
         /// <summary>The lower slabs' in-water forms for the water floors' half-deep rings (DEC-853); 0: whole blocks there.</summary>
         public ushort MatYellowSlabWet, SpringFloorSlabWet;
@@ -67,6 +67,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (c.MatOrange == 0) c.MatOrange = c.Sinter;
             if (c.Travertine == 0) c.Travertine = c.Sinter;
             c.TravertineSlab = Id(s.TravertineSlab);
+            c.MatOrangeSlab = Id(s.MatOrangeSlab);
             if (inLiquidOf != null){
                 ushort Wet(VoxelAsset v){
                     ushort id = Id(v);
