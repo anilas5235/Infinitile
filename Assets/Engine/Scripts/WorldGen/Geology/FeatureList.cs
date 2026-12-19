@@ -770,20 +770,23 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The terrace cascades of the volcano fields (DEC-865): in a field whose parts the cone dropped
         ///     (<see cref="OffCones" />), up to <see cref="ColourSprings.TerraceCount" /> cascades take those slots, tried at
         ///     the field's tops (<see cref="ColourSprings.TerraceTop" />) in order. Each reads the real ground with its
-        ///     volcano's cone (<see cref="ConeGround" />): at its top and its probes for the fall line
-        ///     (<see cref="ColourSprings.TerraceFall" />), then, once its run fits (<see cref="ColourSprings.TerraceLength" />),
+        ///     volcano's cone (<see cref="ConeGround" />): at its top and its probes for its ways down
+        ///     (<see cref="ColourSprings.TerraceFalls" />), then, once a run down one of them fits (<see cref="ColourSprings.TerraceLength" />),
         ///     at its steps (<see cref="ColourSprings.FinishTerrace" />). The list keeps its length.
         /// </summary>
         private static void ConeTerraces<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in FeatureScratch s, int listed, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters)
             where TPrograms : struct, IGraphPrograms{
             const int most = ColourSprings.PartsMax, points = 1 + ColourSprings.Probes, bandPoints = ColourSprings.BandsMax * ColourSprings.BandSamples;
+            // The edge points of the longest run fit too (ColourSprings.TerraceEdges: two per disc every 2 blocks, and the source).
+            const int room = 2 * (2 + ColourSprings.RunMax / 2) + 2 > bandPoints ? 2 * (2 + ColourSprings.RunMax / 2) + 2 : bandPoints;
             int* slots = stackalloc int[most];
             Feature* parts = stackalloc Feature[most];
             Feature* placed = stackalloc Feature[ColourSprings.TerracesMax];
             Feature* cone = stackalloc Feature[1 + VolcanoShapes.CinderMax];
-            int2* at = stackalloc int2[bandPoints];
-            float* ground = stackalloc float[bandPoints];
+            int2* at = stackalloc int2[room];
+            int* ways = stackalloc int[ColourSprings.Probes];
+            float* ground = stackalloc float[room];
             for (int fi = 0; fi < listed; fi++){
                 Feature field = s.List[fi];
                 if (features.Types[field.Type].Shape != (byte)FeatureShape.Geothermal || ColourSprings.IsPart(field) || !field.IsMember || field.ShapeRadius <= 0)
@@ -814,11 +817,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                     at[0] = t.Centre;
                     for (int k = 0; k < ColourSprings.Probes; k++) at[1 + k] = ColourSprings.ProbePoint(t.Centre, k);
                     ConeGround(programs, code, terrain, seed, features, cone, cones, at, points, ground, registers, scratchFloats, ref counters);
-                    int fall = ColourSprings.TerraceFall(ground);
-                    if (fall < 0) continue;
+                    int falls = ColourSprings.TerraceFalls(ground, ways), length = 0;
                     float top = ground[0];
-                    float2 dir = ColourSprings.SampleDirection(fall);
-                    int length = ColourSprings.TerraceLength(field, volcano, parts, n, placed, m, t.Centre, dir, t.Crater);
+                    float2 dir = float2.zero;
+                    for (int w = 0; w < falls && length == 0; w++){
+                        dir = ColourSprings.SampleDirection(ways[w]);
+                        length = ColourSprings.TerraceLength(field, volcano, parts, n, placed, m, t.Centre, dir, t.Crater);
+                    }
+
                     if (length == 0) continue;
                     int bands = ColourSprings.BandCount(length);
                     for (int k = 0; k < bands; k++)
@@ -827,6 +833,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                     ConeGround(programs, code, terrain, seed, features, cone, cones, at, bands * ColourSprings.BandSamples, ground, registers, scratchFloats,
                         ref counters);
                     if (!ColourSprings.FinishTerrace(ref t, top, ground, bands, length, dir)) continue;
+                    // On the plain, as the parts (DEC-864): the tree-line wobble at its edge points.
+                    int edges = ColourSprings.TerraceEdges(t);
+                    for (int k = 0; k < edges; k++) at[k] = ColourSprings.TerraceEdge(t, k);
+                    if (Wobble(programs, code, terrain, seed, at, edges, ground, registers, scratchFloats, ref counters) && !ColourSprings.TerraceOnPlain(t, field, ground))
+                        continue;
                     Feature slot = s.List[slots[m]];
                     t.Type = slot.Type;
                     t.Member = slot.Member;
@@ -835,6 +846,38 @@ namespace Engine.Scripts.WorldGen.Geology{
                     placed[m++] = t;
                 }
             }
+        }
+
+        /// <summary>
+        ///     The tree-line wobble at <paramref name="count" /> columns <paramref name="points" /> into <paramref name="values" />
+        ///     with the column program, as <see cref="OnPlain" /> reads it; false without the wobble output.
+        /// </summary>
+        private static bool Wobble<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, int2* points, int count, float* values,
+            float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int column = terrain.WobbleColumn, program = terrain.Graph.ColumnProgram;
+            if (column < 0 || program < 0) return false;
+            GraphProgram code0 = code.Programs[program];
+            int register = -1;
+            for (int o = 0; o < code0.OutputCount; o++)
+                if (code.Slots[code0.OutputStart + o].Slot == column)
+                    register = code.Slots[code0.OutputStart + o].Register;
+            if (register < 0) return false;
+            const int lanes = GraphLimits.MaxLanes;
+            for (int i0 = 0; i0 < count; i0 += lanes){
+                int n = math.min(lanes, count - i0), padded = (n + 3) & ~3;
+                for (int k = 0; k < padded; k++){
+                    int2 c = points[i0 + math.min(k, n - 1)];
+                    registers[k] = c.x;
+                    registers[lanes + k] = 0f;
+                    registers[2 * lanes + k] = c.y;
+                }
+
+                programs.Run(program, code, registers, scratchFloats, n, seed, ref counters);
+                for (int k = 0; k < n; k++) values[i0 + k] = registers[register * lanes + k];
+                counters.ColumnPoints += n;
+            }
+
+            return true;
         }
 
         /// <summary>

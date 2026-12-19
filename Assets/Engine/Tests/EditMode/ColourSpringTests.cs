@@ -755,6 +755,110 @@ namespace Engine.Tests.EditMode{
         // ---------------------------------------------------------------------------------------------------------------
 
         /// <summary>
+        ///     Why a volcano field's cascade tries fail (DEC-865, the tuning tool): per try, off the cone, the source does not fit,
+        ///     no run fits (geometry only, the fall line taken as the field's direction), or placed.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        public unsafe void CascadeTries_Report(){
+            Dictionary<string, int> tally = new();
+            StringBuilder s = new();
+            foreach (Field field in AllFields().Where(f => f.OfVolcano)){
+                Feature f = field.F, volcano = _lists[field.Seed][f.Parent];
+                Feature[] parts = field.Parts.Where(p => p.Variant != ColourSprings.PartTerrace && p.ShapeRadius > 0).ToArray();
+                int freed = field.Parts.Count(p => p.Level == ColourSprings.ConeSlot) + field.Parts.Count(p => p.Variant == ColourSprings.PartTerrace);
+                s.AppendLine($"seed {field.Seed} field {f.Centre} R {f.ShapeRadius}, volcano R {volcano.ShapeRadius} at {math.distance(f.Centre, volcano.Centre) / volcano.ShapeRadius:0.00} R, freed {freed}, live parts {parts.Length}, cascades {field.Parts.Count(p => p.Variant == ColourSprings.PartTerrace)}");
+                if (freed == 0) continue;
+                fixed (Feature* pp = parts)
+                    for (int i = 0; i < ColourSprings.TerraceTries; i++){
+                        Feature t = ColourSprings.TerraceTop(f, i);
+                        string why;
+                        if (math.distance(t.Centre, volcano.Centre) >= volcano.ShapeRadius) why = "top off the cone";
+                        else if (!ColourSprings.TerraceFits(f, volcano, pp, parts.Length, null, 0, t.Centre, float2.zero, t.Crater, -1f)) why = "source does not fit";
+                        else{
+                            int best = 0;
+                            for (int k = 0; k < 8; k++)
+                                best = math.max(best, ColourSprings.TerraceLength(f, volcano, pp, parts.Length, null, 0, t.Centre, ColourSprings.SampleDirection(k), t.Crater));
+                            why = best == 0 ? "no run fits any way" : $"a run fits (longest {best})";
+                        }
+
+                        Count(tally, why.StartsWith("a run") ? "a run fits" : why);
+                        s.AppendLine($"  try {i} top {t.Centre} ({math.distance(t.Centre, f.Centre) / f.ShapeRadius:0.00} R): {why}");
+                    }
+
+                foreach (Feature t in field.Parts.Where(p => p.Variant == ColourSprings.PartTerrace))
+                    s.AppendLine($"  cascade {t.Centre} down ({t.Dir.x:0.00}, {t.Dir.y:0.00}) run {t.Notch:0.0} steps {t.Activity} source {t.Foot} last {ColourSprings.BandWater(t, t.Activity - 1)}");
+                // The steps on the chunks' own ground (springs off): where each placed or possible cascade's run ends and why.
+                WorldGenConfig off = _configs[field.Seed];
+                off.VolcanoBody.Sinter = 0;
+                using Block ground = new(_graph, off, Around(f.Centre, f.ShapeRadius + 8));
+                float Ground(int2 c){
+                    DensityProbeResult p = ground.At(c, out int cc);
+                    return p == null ? float.NaN : GroundOf(p, cc);
+                }
+
+                Feature[] placed = new Feature[ColourSprings.TerracesMax];
+                int m = 0, want = math.min(freed, ColourSprings.TerraceCount(f));
+                fixed (Feature* pp = parts)
+                fixed (Feature* pl = placed)
+                    for (int i = 0; i < ColourSprings.TerraceTries && m < want; i++){
+                        Feature t = ColourSprings.TerraceTop(f, i);
+                        if (math.distance(t.Centre, volcano.Centre) >= volcano.ShapeRadius) continue;
+                        if (!ColourSprings.TerraceFits(f, volcano, pp, parts.Length, pl, m, t.Centre, float2.zero, t.Crater, -1f)){
+                            s.AppendLine($"  try {i}: the source meets a cascade");
+                            continue;
+                        }
+
+                        float top = Ground(t.Centre);
+                        float* probe = stackalloc float[1 + ColourSprings.Probes];
+                        probe[0] = top;
+                        for (int k = 0; k < ColourSprings.Probes; k++) probe[1 + k] = Ground(ColourSprings.ProbePoint(t.Centre, k));
+                        int* ways = stackalloc int[ColourSprings.Probes];
+                        int falls = ColourSprings.TerraceFalls(probe, ways), length = 0;
+                        if (falls == 0){
+                            Count(tally, "flat at the top");
+                            s.AppendLine($"  try {i}: flat at the top");
+                            continue;
+                        }
+
+                        float2 dir = float2.zero;
+                        for (int w = 0; w < falls && length == 0; w++){
+                            dir = ColourSprings.SampleDirection(ways[w]);
+                            length = ColourSprings.TerraceLength(f, volcano, pp, parts.Length, pl, m, t.Centre, dir, t.Crater);
+                        }
+
+                        if (length == 0){
+                            Count(tally, "no run fits");
+                            s.AppendLine($"  try {i}: no run fits down any of {falls} ways");
+                            continue;
+                        }
+
+                        int bands = ColourSprings.BandCount(length);
+                        float* g = stackalloc float[ColourSprings.BandsMax * ColourSprings.BandSamples];
+                        StringBuilder b = new();
+                        for (int k = 0; k < bands; k++){
+                            float lo = float.MaxValue, hi = float.MinValue;
+                            for (int j = 0; j < ColourSprings.BandSamples; j++){
+                                float v = g[k * ColourSprings.BandSamples + j] = Ground(ColourSprings.BandPoint(t.Centre, dir, t.Crater, length, k, j));
+                                lo = math.min(lo, v);
+                                hi = math.max(hi, v);
+                            }
+
+                            b.Append($"[{lo:0}..{hi:0}] ");
+                        }
+
+                        bool ok = ColourSprings.FinishTerrace(ref t, top, g, bands, length, dir);
+                        Count(tally, ok ? "placed" : "too few steps");
+                        s.AppendLine($"  try {i}: down ({dir.x:0.00}, {dir.y:0.00}) length {length}: {(ok ? $"placed, {t.Activity} steps, run {t.Notch:0.0}" : "too few steps")}; top {top:0} {b}");
+                        if (ok) pl[m++] = t;
+                    }
+            }
+
+            TestContext.WriteLine(Tally(tally) + "\n" + s);
+        }
+
+        /// <summary>
         ///     The colour springs report (the tuning tool and the tour's spots): per seed in the 32 km square the fault and
         ///     volcano fields, their parts by kind, the parts dropped as too steep or near the sea, the largest
         ///     crater build-up (from a spring's reach: its level over its lowest sample), and every live part's spot. Writes

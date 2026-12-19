@@ -154,7 +154,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     volcano field's parts meet the cone (<see cref="OffCone" />) they make way for <see cref="TerracesMin" />…
         ///     <see cref="TerracesMax" /> cascades, at most one per freed slot, tried at <see cref="TerraceTries" /> tops.
         /// </summary>
-        public const int TerracesMin = 2, TerracesMax = 3, TerraceTries = 6;
+        public const int TerracesMin = 2, TerracesMax = 3, TerraceTries = 12;
 
         /// <summary>
         ///     A cascade's source (DEC-865): a small turquoise pool r <see cref="SourceRadiusMin" />…<see cref="SourceRadiusMax" />
@@ -180,12 +180,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float DamWidth = 1.2f, SideRim = 1.2f, RibSpacing = 8f, RibWidth = 1f, RibWobble = 1.5f;
 
         /// <summary>
-        ///     Where a cascade may run: inside <see cref="TerraceInside" /> of the field's R (the plain's edge lies past 0.8 R),
+        ///     Where a cascade may run: inside <see cref="TerraceInside" /> of the field's R and on its plain (its edge points,
+        ///     <see cref="TerraceEdge" />, read with the tree-line wobble as a part's plain points),
         ///     its top inside the volcano's shape radius, where the ground falls at least <see cref="FallMin" /> over
         ///     <see cref="ProbeDistance" /> blocks (no terraces on flat ground, DEC-856); a step's pool cuts at most
         ///     <see cref="CutMax" /> into the ground and stands at most <see cref="LiftMax" /> over it, else the cascade ends there.
         /// </summary>
-        public const float TerraceInside = .78f, ProbeDistance = 10f, FallMin = 1.5f, CutMax = 4f, LiftMax = 3f;
+        public const float TerraceInside = .78f, ProbeDistance = 10f, FallMin = 1.5f, CutMax = 5f, LiftMax = 3f;
 
         /// <summary>The ground samples of a cascade: its top and the 8 probes, then <see cref="BandSamples" /> per step.</summary>
         public const int Probes = 8, BandSamples = 3;
@@ -546,17 +547,29 @@ namespace Engine.Scripts.WorldGen.Geology{
             return TerracesMin + (int)(FeatureList.Roll(field.Hash, RollTerrace) % (uint)(TerracesMax - TerracesMin + 1));
         }
 
+        /// <summary>The tops' places across the field's slope, as shares of R: side by side, so the cascades run down beside each other.</summary>
+        private static float Across(int i){
+            switch (i % 6){
+                case 0: return 0f;
+                case 1: return .4f;
+                case 2: return -.4f;
+                case 3: return .2f;
+                case 4: return -.2f;
+                default: return .6f;
+            }
+        }
+
         /// <summary>
         ///     Try <paramref name="i" /> (0 … <see cref="TerraceTries" /> − 1) of field <paramref name="field" />'s cascades:
-        ///     its top 0.15…0.5 R from the field's centre, first towards the volcano (the field's direction points away
-        ///     from it), then turned 45° and 90° to each side, last 135°; its source radius from the hash. No level yet
-        ///     (<see cref="FinishTerrace" />).
+        ///     its top 0.2…0.45 R up the slope from the field's centre towards the volcano (the field's direction points away
+        ///     from it), the second six −0.05…0.2 R, side by side across it (<see cref="Across" />, ± 0.05 R); its source
+        ///     radius from the hash. No level yet (<see cref="FinishTerrace" />).
         /// </summary>
         public static Feature TerraceTop(in Feature field, int i){
             uint h = FeatureList.Roll(field.Hash, RollTerrace + 1 + i);
-            int turn = i == 0 ? 0 : (i & 1) != 0 ? (i + 1) / 2 : 8 - i / 2;
-            float2 d = VolcanoShapes.Turn(-field.Dir, turn, 8, .4f * U(h, 0) - .2f);
-            int2 top = field.Centre + (int2)math.round(d * (math.lerp(.15f, .5f, U(h, 1)) * field.ShapeRadius));
+            float2 up = -field.Dir, side = new(-up.y, up.x);
+            float along = i < 6 ? math.lerp(.2f, .45f, U(h, 1)) : math.lerp(-.05f, .2f, U(h, 1)), across = Across(i) + .1f * U(h, 0) - .05f;
+            int2 top = field.Centre + (int2)math.round((up * along + side * across) * field.ShapeRadius);
             return new Feature{
                 Type = field.Type, Centre = top, Hash = h, Variant = PartTerrace, Crater = math.lerp(SourceRadiusMin, SourceRadiusMax, U(h, 2)), Level = -1,
                 BaseY = float.NaN
@@ -623,6 +636,41 @@ namespace Engine.Scripts.WorldGen.Geology{
             return true;
         }
 
+        /// <summary>The points a cascade checks against its field's plain (<see cref="OnPlain" />): two per disc, on each side of its fan, and its source's four.</summary>
+        public static int TerraceEdges(in Feature t){
+            return 2 * Discs(t.Notch) + 2;
+        }
+
+        /// <summary>Edge point <paramref name="k" /> (0 … <see cref="TerraceEdges" /> − 1) of cascade <paramref name="t" />.</summary>
+        public static int2 TerraceEdge(in Feature t, int k){
+            float2 side = new(-t.Dir.y, t.Dir.x);
+            int j = k >> 1;
+            float sign = (k & 1) == 0 ? 1f : -1f;
+            if (j == 0){
+                Disc(t.Centre, t.Dir, t.Crater, t.Notch, 0, out float2 c0, out float r0);
+                return (int2)math.round(c0 + side * (sign * r0));
+            }
+
+            if (j > Discs(t.Notch) - 1){
+                Disc(t.Centre, t.Dir, t.Crater, t.Notch, 0, out float2 c0, out float r0);
+                return (int2)math.round(c0 - t.Dir * r0 + side * (sign * .5f * r0));
+            }
+
+            Disc(t.Centre, t.Dir, t.Crater, t.Notch, j, out float2 c, out float r);
+            return (int2)math.round(c + side * (sign * (r - 1f)));
+        }
+
+        /// <summary>Whether every edge point <paramref name="k" /> of cascade <paramref name="t" /> lies on field <paramref name="field" />'s plain, the tree-line wobble <paramref name="wobble" />[k] there.</summary>
+        public static bool TerraceOnPlain(in Feature t, in Feature field, float* wobble){
+            int n = TerraceEdges(t);
+            for (int k = 0; k < n; k++){
+                float r = math.distance(TerraceEdge(t, k), field.Centre);
+                if (1f - r / field.ShapeRadius + FieldEdgeWobble * wobble[k] < RelativeShapes.FieldBare) return false;
+            }
+
+            return true;
+        }
+
         /// <summary>The longest run <see cref="RunMax" /> … <see cref="RunMin" /> (in steps of 2) that <see cref="TerraceFits" />; 0 when none.</summary>
         public static int TerraceLength(in Feature field, in Feature volcano, Feature* parts, int n, Feature* terraces, int m, int2 top, float2 dir, float r){
             for (int length = RunMax; length >= RunMin; length -= 2)
@@ -637,21 +685,30 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The fall line from a cascade's top: the probe (<paramref name="ground" />[1 + k]) lowest under the top's ground
-        ///     (<paramref name="ground" />[0]) by <see cref="FallMin" /> or more, the first on a tie; −1 on flat ground.
+        ///     The ways down from a cascade's top into <paramref name="order" /> (room for <see cref="Probes" />): the probes
+        ///     (<paramref name="ground" />[1 + k]) lying under the top's ground (<paramref name="ground" />[0]) by
+        ///     <see cref="FallMin" /> or more, the lowest first (the first probe on a tie); their count, 0 on flat ground. The
+        ///     cascade takes the first whose run fits.
         /// </summary>
-        public static int TerraceFall(float* ground){
-            float top = ground[0], low = float.MaxValue;
-            if (math.isnan(top)) return -1;
-            int best = -1;
+        public static int TerraceFalls(float* ground, int* order){
+            float top = ground[0];
+            if (math.isnan(top)) return 0;
+            int n = 0;
             for (int k = 0; k < Probes; k++){
                 float v = ground[1 + k];
-                if (math.isnan(v) || v > top - FallMin || v >= low) continue;
-                low = v;
-                best = k;
+                if (math.isnan(v) || v > top - FallMin) continue;
+                // Insertion by depth: a later probe goes behind every one as low or lower.
+                int at = n;
+                while (at > 0 && ground[1 + order[at - 1]] > v){
+                    order[at] = order[at - 1];
+                    at--;
+                }
+
+                order[at] = k;
+                n++;
             }
 
-            return best;
+            return n;
         }
 
         /// <summary>The steps a run <paramref name="length" /> long can reach, its band wobble included.</summary>
