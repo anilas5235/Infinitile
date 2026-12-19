@@ -285,6 +285,8 @@ namespace Engine.Tests.EditMode{
                 s.AppendLine(config.Caves.Carver
                     ? $"Cave carver: {(work.CarverCaves / (double)chunks).ToString("F1", inv)} caves replayed per chunk; carved {work.CarverVoxels} voxels ({(work.CarverVoxels / km2).ToString("F0", inv)} per km²)"
                     : "Cave carver: off");
+                if (config.Caves.Carver && config.Caves.DeepCarverChance > 0f)
+                    s.AppendLine($"Deep carver (DEC-574): {(work.DeepCarverCaves / (double)chunks).ToString("F1", inv)} caves replayed per chunk; carved {work.DeepCarverVoxels} voxels ({(work.DeepCarverVoxels / km2).ToString("F0", inv)} per km²)");
 
                 string text = s.ToString();
                 string dir = Path.Combine(Directory.GetCurrentDirectory(), "Temp", "tuning-captures");

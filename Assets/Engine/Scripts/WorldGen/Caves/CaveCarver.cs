@@ -46,6 +46,30 @@ namespace Engine.Scripts.WorldGen.Caves{
             void Carve(float3 centre, float horizontal, float vertical, float floor);
         }
 
+        /// <summary>
+        ///     One row set of start rolls: Minecraft runs two cave carvers that differ only in these (<c>cave</c> and
+        ///     <c>cave_extra_underground</c>, DEC-574); the tunnels and rooms are the same rows of <see cref="CaveConfig" />.
+        ///     Each set draws its starts from its own salt, so the two never share a cell's rolls.
+        /// </summary>
+        public struct Starts{
+            public float Chance;
+
+            /// <summary>World y of a cave's start: lowest and highest.</summary>
+            public int2 Y;
+
+            public uint Salt;
+        }
+
+        /// <summary>The main carver's starts (Minecraft's <c>cave</c>).</summary>
+        public static Starts Main(in CaveConfig caves){
+            return new Starts{ Chance = caves.CarverChance, Y = caves.CarverY, Salt = HashSalts.CarverStart };
+        }
+
+        /// <summary>The deep carver's starts (Minecraft's <c>cave_extra_underground</c>, DEC-574).</summary>
+        public static Starts Deep(in CaveConfig caves){
+            return new Starts{ Chance = caves.DeepCarverChance, Y = caves.DeepCarverY, Salt = HashSalts.CarverDeepStart };
+        }
+
         /// <summary>A tunnel to walk: its generator seed, its point, thickness, yaw and pitch, and the step it starts at.</summary>
         private struct Leg{
             public uint Seed;
@@ -64,25 +88,37 @@ namespace Engine.Scripts.WorldGen.Caves{
             return caves.CarverRange + MaxRadius(caves) + 2f;
         }
 
-        /// <summary>Whether cell <paramref name="cell" /> (in cells) holds caves.</summary>
+        /// <summary>Whether cell <paramref name="cell" /> (in cells) holds caves of the main carver.</summary>
         public static bool IsStart(int2 cell, uint seed, in CaveConfig caves){
-            return Hash.Hash01(cell.x, cell.y, seed, HashSalts.CarverStart) < caves.CarverChance;
+            return IsStart(cell, seed, Main(caves));
+        }
+
+        /// <summary>Whether cell <paramref name="cell" /> (in cells) holds caves of the row set <paramref name="starts" />.</summary>
+        public static bool IsStart(int2 cell, uint seed, in Starts starts){
+            return starts.Chance > 0f && Hash.Hash01(cell.x, cell.y, seed, starts.Salt) < starts.Chance;
+        }
+
+        /// <summary>Replays the main carver's caves of a start cell (<see cref="Run{TSink}(int2, uint, in CaveConfig, in Starts, float2, float, ref TSink)" />).</summary>
+        public static int Run<TSink>(int2 cell, uint seed, in CaveConfig caves, float2 near, float nearRadius, ref TSink sink) where TSink : struct, ISink{
+            return Run(cell, seed, caves, Main(caves), near, nearRadius, ref sink);
         }
 
         /// <summary>
-        ///     Replays the caves of a start cell into <paramref name="sink" />: the rooms and the tunnels of every cave whose
-        ///     start column lies within <see cref="Reach" /> plus <paramref name="nearRadius" /> of <paramref name="near" />.
-        ///     The rolls of the other caves are still drawn, so the result does not depend on the area.
+        ///     Replays the caves of a start cell of row set <paramref name="starts" /> into <paramref name="sink" />: the rooms
+        ///     and the tunnels of every cave whose start column lies within <see cref="Reach" /> plus
+        ///     <paramref name="nearRadius" /> of <paramref name="near" />. The rolls of the other caves are still drawn, so the
+        ///     result does not depend on the area.
         /// </summary>
         /// <returns>The caves replayed.</returns>
-        public static int Run<TSink>(int2 cell, uint seed, in CaveConfig caves, float2 near, float nearRadius, ref TSink sink) where TSink : struct, ISink{
-            if (!IsStart(cell, seed, caves)) return 0;
-            Random r = new(Hash.Hash32(cell.x, cell.y, seed, HashSalts.CarverStart ^ 0x9E3779B9u) | 1u);
+        public static int Run<TSink>(int2 cell, uint seed, in CaveConfig caves, in Starts starts, float2 near, float nearRadius, ref TSink sink)
+            where TSink : struct, ISink{
+            if (!IsStart(cell, seed, starts)) return 0;
+            Random r = new(Hash.Hash32(cell.x, cell.y, seed, starts.Salt ^ 0x9E3779B9u) | 1u);
             int count = r.NextInt(r.NextInt(r.NextInt(math.max(1, caves.CarverBound)) + 1) + 1);
             float reach = Reach(caves) + nearRadius;
             int range = math.max(4, caves.CarverRange), replayed = 0;
             for (int i = 0; i < count; i++){
-                float3 p = new(cell.x * CellSize + r.NextInt(CellSize), caves.CarverY.x + r.NextInt(caves.CarverY.y - caves.CarverY.x + 1),
+                float3 p = new(cell.x * CellSize + r.NextInt(CellSize), starts.Y.x + r.NextInt(starts.Y.y - starts.Y.x + 1),
                     cell.y * CellSize + r.NextInt(CellSize));
                 float hMul = math.lerp(caves.CarverHorizontal.x, caves.CarverHorizontal.y, r.NextFloat());
                 float vMul = math.lerp(caves.CarverVertical.x, caves.CarverVertical.y, r.NextFloat());

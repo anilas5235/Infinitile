@@ -178,6 +178,15 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int CarverRoofUnderWater;
 
         /// <summary>
+        ///     The deep carver (DEC-574, Minecraft's <c>cave_extra_underground</c>): chance that a start cell holds deep caves,
+        ///     with their own start rolls; 0 turns it off. Every other row is the main carver's.
+        /// </summary>
+        public float DeepCarverChance;
+
+        /// <summary>World y of a deep cave's start: lowest and highest.</summary>
+        public int2 DeepCarverY;
+
+        /// <summary>
         ///     A canyon's path ends at the first sampled step within this many blocks of water (the preliminary surface
         ///     below the water level or a river weight of at least <see cref="CanyonRiverWet" />); 0: canyons ignore water.
         /// </summary>

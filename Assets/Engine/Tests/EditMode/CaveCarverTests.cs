@@ -33,12 +33,16 @@ namespace Engine.Tests.EditMode{
             _graph?.Dispose();
         }
 
-        /// <summary>The shipped config with only the carver among the carvers, at <paramref name="chance" />, the aquifer off unless asked.</summary>
-        private WorldGenConfig Carver(float chance, bool on = true, bool aquifers = false){
+        /// <summary>
+        ///     The shipped config with only the carver among the carvers, at <paramref name="chance" />, the deep carver at
+        ///     <paramref name="deep" /> (off unless asked), the aquifer off unless asked.
+        /// </summary>
+        private WorldGenConfig Carver(float chance, bool on = true, bool aquifers = false, float deep = 0f){
             WorldGenConfig c = _config;
             c.Caves.Canyons = false;
             c.Caves.Carver = on;
             c.Caves.CarverChance = chance;
+            c.Caves.DeepCarverChance = deep;
             c.Caves.Aquifers = aquifers;
             return c;
         }
@@ -59,8 +63,12 @@ namespace Engine.Tests.EditMode{
         }
 
         private static List<float4> Replay(int2 cell, in CaveConfig caves, out List<float> verticals){
+            return Replay(cell, caves, CaveCarver.Main(caves), out verticals);
+        }
+
+        private static List<float4> Replay(int2 cell, in CaveConfig caves, in CaveCarver.Starts starts, out List<float> verticals){
             ListSink sink = new(){ Carved = new List<float4>(), Verticals = new List<float>() };
-            CaveCarver.Run(cell, 1337u, caves, new float2(cell * CaveCarver.CellSize), 0f, ref sink);
+            CaveCarver.Run(cell, 1337u, caves, starts, new float2(cell * CaveCarver.CellSize), 0f, ref sink);
             verticals = sink.Verticals;
             return sink.Carved;
         }
@@ -181,6 +189,110 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(land, 0);
             Assert.Greater(opened, 0, "carver tunnels reach the land surface");
         }
+
+        #region The deep carver (DEC-574)
+
+        /// <summary>The shipped rows are Minecraft's <c>cave_extra_underground</c>: chance 0.07, starts y 8…111; the main carver keeps DEC-477's.</summary>
+        [Test]
+        public void ShippedDeepCarver_HasMinecraftsRows(){
+            CaveConfig caves = _config.Caves;
+            Assert.IsTrue(caves.Carver, "the shipped settings run the carver");
+            Assert.AreEqual(.07f, caves.DeepCarverChance, 1e-6f);
+            Assert.AreEqual(new int2(8, 111), caves.DeepCarverY, "the deep carver starts at y 8…111 (DEC-574)");
+            Assert.AreEqual(.08f, caves.CarverChance, 1e-6f, "the main carver keeps DEC-477's chance");
+            Assert.AreEqual(new int2(72, 244), caves.CarverY);
+        }
+
+        /// <summary>
+        ///     The deep starts hit about their chance, from their own rolls: the cells that hold both carvers' caves are
+        ///     about the product of the chances, not the smaller chance, so the two carvers do not share their cells.
+        /// </summary>
+        [Test]
+        public void DeepStarts_HitAboutTheChanceOnTheirOwnRolls(){
+            CaveConfig caves = _config.Caves;
+            CaveCarver.Starts main = CaveCarver.Main(caves), deep = CaveCarver.Deep(caves);
+            int starts = 0, both = 0;
+            const int side = 160;
+            for (int x = 0; x < side; x++)
+            for (int z = 0; z < side; z++){
+                int2 cell = new(x - side / 2, z - side / 2);
+                bool d = CaveCarver.IsStart(cell, _config.Seed, deep);
+                if (d) starts++;
+                if (d && CaveCarver.IsStart(cell, _config.Seed, main)) both++;
+            }
+
+            double share = starts / (double)(side * side), shared = both / (double)(side * side);
+            TestContext.WriteLine($"deep start share {share:P2}, cells with both carvers {shared:P2}");
+            Assert.That(share, Is.InRange(.058, .082));
+            Assert.That(shared, Is.InRange(.002, .011), "about 0.08 × 0.07 = 0.56 % of the cells hold both");
+        }
+
+        /// <summary>The main carver's start rolls are unchanged by the deep carver: its replay equals the one with the deep carver off.</summary>
+        [Test]
+        public void MainReplay_IgnoresTheDeepCarver(){
+            CaveConfig on = Carver(1f, deep: 1f).Caves, off = Carver(1f).Caves;
+            for (int i = 0; i < 30; i++){
+                int2 cell = new(i * 11 - 150, 40 - i * 7);
+                CollectionAssert.AreEqual(Replay(cell, off, out _), Replay(cell, on, out _), $"cell {cell}");
+            }
+        }
+
+        /// <summary>A deep replay is a pure function of the cell, stays within the reach, and starts deep: its ellipsoids lie within a range of y 8…111.</summary>
+        [Test]
+        public void DeepReplay_IsPureAndStartsDeep(){
+            CaveConfig caves = Carver(1f, deep: 1f).Caves;
+            CaveCarver.Starts deep = CaveCarver.Deep(caves);
+            Assert.LessOrEqual(deep.Y.y, 111, "the deep carver starts at y ≤ 111 (DEC-574)");
+            float reach = CaveCarver.Reach(caves);
+            double sumDeep = 0, sumMain = 0;
+            int nDeep = 0, nMain = 0;
+            for (int i = 0; i < 120; i++){
+                int2 cell = new(i * 13 - 700, i * 5 - 300);
+                List<float4> a = Replay(cell, caves, deep, out _), b = Replay(cell, caves, deep, out _);
+                CollectionAssert.AreEqual(a, b, $"cell {cell}");
+                float2 corner = cell * CaveCarver.CellSize;
+                foreach (float4 e in a){
+                    float2 d = math.max(0f, math.max(corner - e.xz, e.xz - (corner + CaveCarver.CellSize)));
+                    Assert.LessOrEqual(math.length(d) + e.w, reach, $"cell {cell}: ellipsoid at {e.xyz} beyond the reach");
+                    Assert.That(e.y, Is.InRange(deep.Y.x - caves.CarverRange, deep.Y.y + caves.CarverRange), $"cell {cell}: y {e.y}");
+                    sumDeep += e.y;
+                    nDeep++;
+                }
+
+                foreach (float4 e in Replay(cell, caves, CaveCarver.Main(caves), out _)){
+                    sumMain += e.y;
+                    nMain++;
+                }
+            }
+
+            TestContext.WriteLine($"mean y: deep {sumDeep / math.max(1, nDeep):F1} ({nDeep} ellipsoids), main {sumMain / math.max(1, nMain):F1} ({nMain})");
+            Assert.Greater(nDeep, 0);
+            Assert.Less(sumDeep / nDeep, sumMain / math.max(1, nMain) - 60.0, "deep caves lie well below the main carver's");
+        }
+
+        /// <summary>The deep carving is bit-equal from overlapping chunks, carves only through the deep rows, and nothing with its chance 0.</summary>
+        [Test]
+        public void DeepCarving_IsTheSameFromOverlappingChunks([Values(0, 1)] int axis){
+            WorldGenConfig on = Carver(0f, deep: 1f);
+            int2 origin = new(160, 96), shift = axis == 0 ? new int2(16, 0) : new int2(0, 16);
+            using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+            using DensityProbeResult b = DensityProbe.Run(_graph, on, origin + shift, DensityChunk.PassTerrain);
+            const int n = DensityLayout.ChunkSize, h = DensityLayout.Height;
+            for (int x = 0; x < n - shift.x; x++)
+            for (int z = 0; z < n - shift.y; z++)
+            for (int y = 0; y < h; y++){
+                byte sa = a.Solid[((x + shift.x) * n + z + shift.y) * h + y], sb = b.Solid[(x * n + z) * h + y];
+                if (sa != sb) Assert.Fail($"voxel ({origin.x + shift.x + x}, {y}, {origin.y + shift.y + z}): {sa} from one chunk, {sb} from the other");
+            }
+
+            Assert.AreEqual(0, a.Counters.Caves.CarverVoxels, "the main carver has no starts");
+            Assert.Greater(a.Counters.Caves.DeepCarverVoxels, 0, "every cell a deep start: the deep carver carves the chunk");
+            using DensityProbeResult off = DensityProbe.Run(_graph, Carver(0f), origin, DensityChunk.PassTerrain);
+            Assert.AreEqual(0, off.Counters.Caves.DeepCarverVoxels + off.Counters.Caves.DeepCarverCaves, "chance 0: no deep caves");
+            TestContext.WriteLine($"deep carver: caves {a.Counters.Caves.DeepCarverCaves}, voxels {a.Counters.Caves.DeepCarverVoxels}");
+        }
+
+        #endregion
 
         /// <summary>With a roof set, the carver leaves it under a column whose top lies below the water level.</summary>
         [Test]

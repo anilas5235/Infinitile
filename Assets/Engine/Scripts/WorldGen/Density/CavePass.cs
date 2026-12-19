@@ -33,6 +33,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The cave carver pass (<see cref="CaveCarverPass" />): caves replayed (their start lies within reach), and terrain voxels they carved.</summary>
         public long CarverCaves, CarverVoxels;
 
+        /// <summary>The deep carver (DEC-574, the same pass): caves replayed and terrain voxels they carved.</summary>
+        public long DeepCarverCaves, DeepCarverVoxels;
+
         /// <summary>
         ///     Starts whose path reaches the chunk and that ran the water test, of them shortened and dropped by water,
         ///     and the probes they read.
@@ -80,6 +83,8 @@ namespace Engine.Scripts.WorldGen.Density{
             CanyonVoxels += o.CanyonVoxels;
             CarverCaves += o.CarverCaves;
             CarverVoxels += o.CarverVoxels;
+            DeepCarverCaves += o.DeepCarverCaves;
+            DeepCarverVoxels += o.DeepCarverVoxels;
             CanyonWaterTests += o.CanyonWaterTests;
             CanyonShortened += o.CanyonShortened;
             CanyonDropped += o.CanyonDropped;
@@ -113,7 +118,7 @@ namespace Engine.Scripts.WorldGen.Density{
                    $"(water tests {CanyonWaterTests}, shortened {CanyonShortened}, dropped {CanyonDropped}, probes {CanyonProbes}); " +
                    $"skin: chunks {SkinChunks}, ring corners {SkinCorners}, voxels {SkinVoxels}; " +
                    $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}; " +
-                   $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}; carver caves {CarverCaves} carved {CarverVoxels}; " +
+                   $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}; carver caves {CarverCaves} carved {CarverVoxels}, deep {DeepCarverCaves} carved {DeepCarverVoxels}; " +
                    $"volcano tubes {VolcanoTubes} (points {TubePoints}, pieces {TubeSegments}, overflow {TubeOverflow}) carved {TubeVoxels}, " +
                    $"chambers and pipes {VolcanoDeep}: chamber {ChamberVoxels}, pipe {PipeVoxels}, sealed {VolcanoSealVoxels}";
         }

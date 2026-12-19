@@ -4,7 +4,8 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
     ///     The cave carver pass: after the canyons and before the rock skin and the aquifer, every start cell of
-    ///     <see cref="CaveCarver" /> within its reach is replayed, and the rooms and tunnels carve this chunk's terrain voxels.
+    ///     <see cref="CaveCarver" /> within its reach is replayed, and the rooms and tunnels carve this chunk's terrain voxels:
+    ///     first the main carver's starts, then the deep carver's (DEC-574, <see cref="CaveCarver.Deep" />).
     ///     Like Minecraft's carvers they ignore the surface, so they open hillsides and drop from the plains. The air is carved
     ///     air like the caves', so the rock skin, the aquifer and the seal treat it alike, and the surface pass cuts it after
     ///     its rules. Under a column whose top lies below the water level the carver keeps
@@ -27,12 +28,22 @@ namespace Engine.Scripts.WorldGen.Density{
             };
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
             int2 lo = (chunk >> 4) - cells, hi = ((chunk + N - 1) >> 4) + cells;
+            // The main carver, then the deep carver (DEC-574): the same tunnels and rooms from their own starts.
+            CaveCarver.Starts main = CaveCarver.Main(caves), deep = CaveCarver.Deep(caves);
             long caveCount = 0;
             for (int cz = lo.y; cz <= hi.y; cz++)
             for (int cx = lo.x; cx <= hi.x; cx++)
-                caveCount += CaveCarver.Run(new int2(cx, cz), seed, caves, sink.Middle, HalfDiagonal, ref sink);
+                caveCount += CaveCarver.Run(new int2(cx, cz), seed, caves, main, sink.Middle, HalfDiagonal, ref sink);
             counters.Caves.CarverCaves += caveCount;
             counters.Caves.CarverVoxels += sink.Voxels;
+            if (deep.Chance <= 0f) return;
+            sink.Voxels = 0;
+            caveCount = 0;
+            for (int cz = lo.y; cz <= hi.y; cz++)
+            for (int cx = lo.x; cx <= hi.x; cx++)
+                caveCount += CaveCarver.Run(new int2(cx, cz), seed, caves, deep, sink.Middle, HalfDiagonal, ref sink);
+            counters.Caves.DeepCarverCaves += caveCount;
+            counters.Caves.DeepCarverVoxels += sink.Voxels;
         }
 
         /// <summary>
@@ -57,9 +68,12 @@ namespace Engine.Scripts.WorldGen.Density{
             };
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
             int2 cLo = ((chunk + lo.xz) >> 4) - cells, cHi = ((chunk + hi.xz) >> 4) + cells;
+            CaveCarver.Starts main = CaveCarver.Main(caves), deep = CaveCarver.Deep(caves);
             for (int cz = cLo.y; cz <= cHi.y; cz++)
-            for (int cx = cLo.x; cx <= cHi.x; cx++)
-                CaveCarver.Run(new int2(cx, cz), seed, caves, middle, half, ref sink);
+            for (int cx = cLo.x; cx <= cHi.x; cx++){
+                CaveCarver.Run(new int2(cx, cz), seed, caves, main, middle, half, ref sink);
+                CaveCarver.Run(new int2(cx, cz), seed, caves, deep, middle, half, ref sink);
+            }
         }
 
         /// <summary>Tests the ellipsoids against the queries with <see cref="ChunkSink.Carve" />'s bounds and roof rule.</summary>
