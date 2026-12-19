@@ -44,6 +44,7 @@ namespace Engine.Tests.PlayMode{
 
         [OneTimeTearDown]
         public void RemoveDeviceLayout(){
+            RestoreFocusSettings();
             InputSystem.RemoveLayout(DeviceLayout);
         }
 
@@ -72,10 +73,14 @@ namespace Engine.Tests.PlayMode{
 
         [TearDown]
         public void TearDown(){
-            if (_player) Object.DestroyImmediate(_player);
-            if (_actions) Object.DestroyImmediate(_actions);
-            if (_device != null && _device.added) InputSystem.RemoveDevice(_device);
-            RestoreFocusSettings();
+            try{
+                if (_player) Object.DestroyImmediate(_player);
+                if (_actions) Object.DestroyImmediate(_actions);
+                if (_device != null && _device.added) InputSystem.RemoveDevice(_device);
+            }
+            finally{
+                RestoreFocusSettings();
+            }
         }
 
         /// <summary>
@@ -83,6 +88,7 @@ namespace Engine.Tests.PlayMode{
         ///     background, and state changes go to the game's buffers.
         /// </summary>
         private void IgnoreFocus(){
+            RestoreFocusSettings();
             _settings = InputSystem.settings;
             _background = _settings.backgroundBehavior;
             _editorInput = _settings.editorInputBehaviorInPlayMode;
