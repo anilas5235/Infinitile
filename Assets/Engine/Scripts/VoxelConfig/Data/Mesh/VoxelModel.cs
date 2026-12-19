@@ -63,6 +63,16 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         ///     The bounds of element <paramref name="index" /> after its own rotation, in voxels; false for an element
         ///     without faces (it draws nothing). The pick shape of a voxel is built from these (<c>VoxelTargetShapes</c>).
         /// </summary>
+        /// <summary>
+        ///     Element <paramref name="index" /> is a box (at least a texel on every axis) turned by right angles only, so
+        ///     its bounds are its own shape; a plane or a tilted box has bounds far bigger than what it draws.
+        /// </summary>
+        public bool IsAxisAlignedBox(int index){
+            ModelElement e = Elements[index];
+            if (math.any(math.abs(e.To - e.From) < 1f - Epsilon)) return false;
+            return e.Rotation is not{ } r || math.abs(math.fmod(r.Angle, 90f)) < Epsilon;
+        }
+
         public bool TryGetElementBounds(int index, out float3 min, out float3 max){
             min = max = float3.zero;
             ModelElement e = Elements[index];

@@ -1979,6 +1979,7 @@ reach voxels whose shape leans into the walked cell, and draws the frame as scre
 - **Pick shapes** (`VoxelTargetShapes`, `VoxelModel.TryGetElementBounds`). The registry records each id's element
   boxes (the bounds of every drawn element after its own rotation), turned with the id's orientation about the
   voxel centre; an in-liquid variant takes its dry id's boxes, a layer variant those of its stretched model.
+  A model with a plane or a tilted element (a coral fan) records none, since such bounds are not its shape.
   `VoxelTargetShapes.KeepsElementBoxes` keeps them only when they make a real shape: 2…8 boxes, none thinner than a
   texel, no two overlapping in volume, together at least half of the box around them (`MinFill`), no random
   rotation. Otherwise the shape stays the one box of 1.20. In the shipped set the stairs keep their parts (two
@@ -1987,18 +1988,23 @@ reach voxels whose shape leans into the walked cell, and draws the frame as scre
   box (placing, the looked-at panel, `VoxelHit.BoxMin`/`BoxMax`). Nothing is hard-coded: a mod's model gets its
   parts by the same rule.
 - **The ray** (`VoxelRaycast.Cast`). `VoxelTargetShapes.ReachMin`/`ReachMax` are the bounds any pick shape reaches
-  from its voxel's corner, random offsets included (−0.25…1.25 sideways, −0.2…2 up in the shipped set). For each
-  walked cell the ray tests every voxel whose shape could reach the ray's piece in that cell (the piece's bounds
-  against those reaches), so a shifted plant and the upper half of tall grass are hit where they are drawn. The
-  nearest box wins; the walk stops once a cell starts behind the best hit, since every hit point lies in a walked
-  cell. On bare stone this is one lookup per cell, in a grass field about six. `VoxelHit.Origin` is the hit voxel's
+  from its voxel's corner, random offsets included (in the shipped set about −0.42…1.42 sideways, set by the coral
+  fans, and −0.2…2 up, set by tall grass). For each walked cell the ray tests every voxel whose shape could reach
+  the ray's piece in that cell (the piece's bounds against those reaches), so a shifted plant and the upper half of
+  tall grass are hit where they are drawn. The nearest box wins; the walk stops once a cell starts behind the best
+  hit, since every hit point lies in a walked cell. The reach is global, so bare stone costs as many lookups as a
+  grass field: up to 27 per walked cell, a voxel often looked up again from the next cell
+  (`VoxelRaycastTests.RayCost_Report` measures it). On an exact seam between two boxes the first voxel tested
+  wins. `VoxelHit.Origin` is the hit voxel's
   corner as drawn (cell plus offset), where its boxes start.
 - **Outline** (`VoxelEditor`, `TargetOutline.shader`). One mesh of the unit cube's twelve edges, each a quad whose
   corners carry the other end and a side; the vertex shader widens it on screen to `VoxelEditor.outlineWidth`
   pixels at 1080 lines (scaled with the screen height), lengthens it by half a width at both ends so the corners
   close, and moves an end behind the near plane along the edge onto it. It is drawn once per box of the hit shape,
-  colour `VoxelEditor.outlineColor`. No per-frame allocations.
+  colour `VoxelEditor.outlineColor`, so a stair shows the joint of its two boxes as a line. No per-frame
+  allocations.
 - **Tests.** `VoxelRaycastTests` (tall plant through the cell above and from above, a block in front of it, the
   stair's boxes and its empty corner, a plant leaning into the next column, the reach bounds, the
-  `KeepsElementBoxes` rules); `VoxelVariantTests.StandardPackage_PickShapesFollowTheModelParts` (stairs two boxes of
-  three quarters of the block in all orientations, one box for sea pickles dry and in water and the rest).
+  `KeepsElementBoxes` rules, `RayCost_Report`); `VoxelVariantTests.StandardPackage_PickShapesFollowTheModelParts`
+  (stairs two boxes of three quarters of the block in all orientations, one box for sea pickles dry and in water,
+  the coral wall fan and the rest).

@@ -240,11 +240,14 @@ namespace Engine.Scripts.VoxelConfig.Registry{
 
         /// <summary>
         ///     The bounds of every drawn element of <paramref name="model" /> turned by <paramref name="rotation" /> about
-        ///     the voxel centre, kept for <paramref name="id" />'s pick shape.
+        ///     the voxel centre, kept for <paramref name="id" />'s pick shape. A model with a plane or a tilted element
+        ///     (a coral fan) records none: its bounds would not be its shape.
         /// </summary>
         private void RecordElementBoxes(ushort id, VoxelModel model, int3x3 rotation){
             _elementBoxes.Remove(id);
             if (model == null) return;
+            for (int e = 0; e < model.Elements.Count; e++)
+                if (model.TryGetElementBounds(e, out _, out _) && !model.IsAxisAlignedBox(e)) return;
             List<(float3 min, float3 max)> boxes = new(model.Elements.Count);
             float3x3 r = rotation;
             float3 centre = new(0.5f);
@@ -564,6 +567,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             }
 
             _targetShapes = new VoxelTargetShapes(targets, boxes.ToArray());
+            _elementBoxes.Clear();
         }
 
         private void AddBounds(uint2 range, int sets, QuadDef[] quads, ref float3 min, ref float3 max){

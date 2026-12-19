@@ -456,7 +456,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The pick shapes follow the model's parts where they make a real shape: a stair is two boxes (three quarters
         ///     of the block) in all eight orientations; a sea pickle bunch (small parts far apart), crossed planes, a
-        ///     torch and a cube stay one box, also in water; tall grass reaches two blocks up.
+        ///     tilted coral wall fan, a torch and a cube stay one box, also in water; tall grass reaches two blocks up.
         /// </summary>
         [Test]
         public void StandardPackage_PickShapesFollowTheModelParts(){
@@ -488,7 +488,9 @@ namespace Engine.Tests.EditMode{
             ushort wet = registry.InLiquidOf(pickles);
             if (wet != 0) Assert.AreEqual(1, shapes.BoxCount(wet), "three pickles in water, one box");
 
-            foreach (string name in new[]{ "std:Stone", "std:GrassF", "std:GrassFTall", "std:Torch", "std:StoneSlab" })
+            foreach (string name in new[]{
+                         "std:Stone", "std:GrassF", "std:GrassFTall", "std:Torch", "std:StoneSlab", "std:CoralWallFanBlue"
+                     })
                 Assert.AreEqual(1, shapes.BoxCount(registry.GetIdOrThrow(name)), name);
             Assert.AreEqual(2f, registry.TargetOf(registry.GetIdOrThrow("std:GrassFTall")).Max.y, 1e-4f, "tall grass");
             Assert.GreaterOrEqual(shapes.ReachMax.y, 2f, "the ray looks below a cell for tall plants");
