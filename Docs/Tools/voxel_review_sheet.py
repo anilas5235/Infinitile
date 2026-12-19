@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -1766,7 +1766,151 @@ def lb_family(opts):
     return s
 
 
-if BATCH == 'hot-spring':
+# --- Sections for the palm voxels (voxel session, 2026-12-19; V6v S5 island palms, DEC-739 A) ---------------------
+# std:LogPalm (the palm's own trunk, DEC-750: a ringed grey-brown Kenney trunk) and std:LeavesPalm (cut-out fronds in
+# the Leaves* family). PAPICK maps each to its tile; --pick log_palm=<tile>,leaves_palm=<tile> swaps them. With
+# --options every log_palm_<code> (its top log_palm_<code>_top) and leaves_palm_<code> in the candidate dir is shown,
+# and option i of the log goes with option i of the leaves (the recommended pair first).
+PAPICK = {'log_palm': 'trunk_palm_side', 'log_palm_top': 'trunk_palm_top', 'leaves_palm': 'leaves_palm_transparent'}
+PAPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in PAPICK))
+PA_LOG_RISKS = ['trunk_acacia_side', 'trunk_side', 'trunk_pine_side', 'trunk_bleached_side', 'petrified_wood_side',
+                'till', 'tuff', 'mushroom_brown', 'sandstone', 'sand']
+PA_LEAF_RISKS = ['leaves_birch_transparent', 'leaves_jungle_transparent', 'leaves_acacia_transparent',
+                 'leaves_transparent', 'leaves_bush_swamp_transparent', 'vines']
+PA_LOGS = [('oak', 'trunk_side', 'trunk_top'), ('birch', 'trunk_white_side', 'trunk_white_top'),
+           ('jungle', 'trunk_jungle_side', 'trunk_jungle_top'), ('acacia', 'trunk_acacia_side', 'trunk_acacia_top'),
+           ('pine', 'trunk_pine_side', 'trunk_pine_top'), ('bleached', 'trunk_bleached_side', 'trunk_bleached_top')]
+
+
+def _pa_code(o):
+    return o.split('_')[-1] if o.startswith(('log_palm_', 'leaves_palm_')) else 'pick'
+
+
+def _pa_top(o):
+    return o + '_top' if EXTRA and os.path.exists(os.path.join(EXTRA, o + '_top.png')) else PAPICK['log_palm_top']
+
+
+def pa_candidates(logs, leaves):
+    rows = [(f'log {_pa_code(o)}', [named([at(o, 128), at(_pa_top(o), 128)], ['side', 'top'], 10),
+                                    named([tiled(o, 3, 64)], ['side 3x3 at 64 px']),
+                                    named([scene([[o]] * 4, 32, SKY)], ['4 high'])], 'side and top at 1x,\nside 3x3, a stack')
+            for o in logs]
+    rows.append(('log mixed up with?', [named([at(r, 64) for r in PA_LOG_RISKS], PA_LOG_RISKS)], 'closest by colour,\n64 px'))
+    rows += [(f'leaves {_pa_code(o)}', [named([scene([[o]], 128, SKY)], ['1x on sky']),
+                                        named([scene([[o] * 3 for _ in range(3)], 64, SKY)], ['3x3 at 64 px']),
+                                        named([scene([[o] * 3 for _ in range(3)], 64, (200, 186, 140))], ['3x3 on sand'])],
+              'on sky and on sand\n(cut-out: holes\nshow what is behind)') for o in leaves]
+    rows.append(('leaves mixed up with?', [named([scene([[r]], 64, SKY) for r in PA_LEAF_RISKS], PA_LEAF_RISKS)],
+                 'the other leaves,\n64 px on sky'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Palm candidates: LogPalm side/top at 1x, 3x3, a stack | LeavesPalm on sky and sand | the blocks each may be '
+              'mixed up with', width)
+    for r in rows: s.row(*r)
+    s.save('pa_1_candidates.png')
+
+
+def pa_logs(opts):
+    """Every log option next to every log: tops from above, 3 standing sides, a lying side (turned 90 degrees)."""
+    rows = []
+    for o in opts:
+        line = [(_pa_code(o).upper(), o, _pa_top(o))] + PA_LOGS
+        g = [[t for _, _, t in line], [None] * len(line)] + [[sd for _, sd, _ in line] for _ in range(3)]
+        g += [[None] * len(line), [f'{sd}@90' for _, sd, _ in line]]
+        rows.append((_pa_code(o), [scene(g, 48, BG), scene(g, 24, BG), scene(g, 12, BG), scene(g, 12, BG, .45)],
+                     'top | 3 sides | lying\noption, oak, birch, jungle,\nacacia, pine, bleached\n48 | 24 | 12 | 12 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Palm log next to every log: tops, standing sides, lying side; 48, 24, 12 px, cave x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def _pa_palm(g, log, leaves, x0, base, h):
+    """A palm face on: a trunk h high on row `base` and a crown of fronds: leaves above the trunk top and two arms out
+    to each side that droop at their ends."""
+    w = len(g[0])
+    for i in range(h): g[base - 1 - i][x0] = log
+    t = base - h
+    for dx, dy in ((-1, -1), (0, -1), (1, -1), (-2, 0), (-1, 0), (1, 0), (2, 0), (-3, 0), (3, 0), (-4, 1), (4, 1), (-4, 2),
+                   (4, 2), (0, -2)):
+        if 0 <= x0 + dx < w and 0 <= t + dy < len(g): g[t + dy][x0 + dx] = leaves
+
+
+_cache['_sea'] = Image.new('RGBA', (128, 128), SEA + (255,))  # open water as a flat sea colour
+
+
+def _pa_island(p, ground='sand', w=34, h=14):
+    """An island face on: sea at both ends, a sand (or black sand) beach rising to a low rise, three palms."""
+    g = [[None] * w for _ in range(h)]; base = 10
+    for x in range(w):
+        top = base + (1 if x < 6 or x >= w - 6 else 0)
+        for y in range(top, h): g[y][x] = ground if y < top + 2 else 'sandstone'
+        if x < 4 or x >= w - 4:
+            for y in range(base, top + 1): g[y][x] = '_sea'
+    _pa_palm(g, p['log_palm'], p['leaves_palm'], 9, base, 7)
+    _pa_palm(g, p['log_palm'], p['leaves_palm'], 17, base, 5)
+    _pa_palm(g, p['log_palm'], p['leaves_palm'], 25, base, 8)
+    return g
+
+
+def _pa_above(p, w=24, h=12):
+    """The island from above: sand, three crowns (fronds lying over the sand, so the leaf gaps show it), two young
+    palms showing their trunk tops."""
+    g = [['sand'] * w for _ in range(h)]
+    for x in range(w):
+        for y in range(h):
+            if x < 2 or y < 1 or x >= w - 2 or y >= h - 1: g[y][x] = '_sea'
+    for cx, cy in ((6, 4), (12, 7), (18, 4)):
+        for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2), (1, 1), (-1, -1),
+                       (3, 1), (-3, -1), (1, -3), (-1, 3)):
+            if 0 <= cx + dx < w and 0 <= cy + dy < h: g[cy + dy][cx + dx] = f"{g[cy + dy][cx + dx]}+{p['leaves_palm']}"
+    for x, y in ((9, 2), (15, 9)): g[y][x] = p['log_palm_top']
+    return g
+
+
+def pa_scenes(sets):
+    rows = []
+    for tag, p in sets:
+        rows.append((f'{tag} island', [scene(_pa_island(p), 24, SKY), scene(_pa_island(p), 12, SKY),
+                                       scene(_pa_island(p, 'black_sand'), 12, SKY)],
+                     'sand beach, palms 5-8\nhigh; 24 | 12 px |\n12 px on black sand'))
+        rows.append((f'{tag} from above', [scene(_pa_above(p), 32, BG), scene(_pa_above(p), 16, BG)],
+                     '3 crowns, 2 trunk tops\n32 | 16 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Palms on an island mock-up (V6v S5 atoll islets and warm beaches): 24 px ~40 blocks | 12 px ~80', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def pa_family(p):
+    log = [p['log_palm'], p['log_palm_top']] + PA_LOG_RISKS
+    leaf = [p['leaves_palm']] + PA_LEAF_RISKS
+    rows = [('log', [named([at(n, 40) for n in log], [_pa_code(p['log_palm']), 'top'] + PA_LOG_RISKS, 12),
+                     named([at(n, 20) for n in log], [''] * len(log), 6), named([at(n, 20, .45) for n in log], [''] * len(log), 6)], ''),
+            ('leaves', [named([scene([[n]], 40, SKY) for n in leaf], [_pa_code(p['leaves_palm'])] + PA_LEAF_RISKS, 12),
+                        named([scene([[n]], 20, SKY) for n in leaf], [''] * len(leaf), 6),
+                        named([scene([[n]], 20, SKY, .45) for n in leaf], [''] * len(leaf), 6)], '')]
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Palm log and leaves with their look-alikes: 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'palm':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _logs = [f for f in _files if f.startswith('log_palm_') and not f.endswith('_top')]
+        _leaves = [f for f in _files if f.startswith('leaves_palm_')]
+        pa_candidates(_logs, _leaves); pa_logs(_logs).save('pa_2_logs_all.png')
+        _n = max(len(_logs), len(_leaves)); _sets = []
+        for i in range(_n):  # option i of the log with option i of the leaves (the recommended pair first)
+            lo = _logs[min(i, len(_logs) - 1)]; le = _leaves[min(i, len(_leaves) - 1)]
+            _sets.append((f'{_pa_code(lo)}+{_pa_code(le)}', {'log_palm': lo, 'log_palm_top': _pa_top(lo), 'leaves_palm': le}))
+        pa_scenes(_sets).save('pa_3_island_all.png')
+        for t, p in _sets: pa_family(p).save(f"pa_4_family_{t.replace('+', '_')}.png")
+    else:
+        pa_logs([PAPICK['log_palm']]).save('pa_2_logs.png'); pa_scenes([('pick', PAPICK)]).save('pa_3_island.png')
+        pa_family(PAPICK).save('pa_4_family.png')
+elif BATCH == 'hot-spring':
     _keys = list(HSPICK)
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))

@@ -1596,6 +1596,80 @@ tiles['trunk_bleached_top'] = recolour(recolour(load('trunk_top'), lambda h, s, 
                                        lambda h, s, v: v <= .65 and 20 <= h <= 40, 34, sat_abs=.06, val=1.18)
 
 
+# Palm log (PM4, V6v S5 island palms, DEC-876): a coconut palm stem, the palm's own wood (DEC-750). A palm has no wood
+# grain: the Kenney trunk in a warm grey-brown with its upright grain calmed to a quarter (round 1's grained PM1-PM3
+# "still look like log not like palm"), and four leaf-scar rings per block, each a 4 px dark groove under a 3 px light
+# ridge (the Kenney brick bevel), sagging 4 px in the middle like a ring round a round stem; both ends sit at the same
+# height, so a ring meets itself round the block's corners. The top is no tree-ring cut: the Kenney disc in one pale
+# fibre tan with 14 even darker fibre ends, in a grey-brown bark rim.
+def palm_ring(y, h, sag=4, k=16):
+    """A leaf-scar ring band h px high from y across the face, sagging `sag` px in the middle (both ends at y)."""
+    top = [(x, y + sag * (1 - (2 * x / 128 - 1) ** 2)) for x in (128 * i / k for i in range(k + 1))]
+    return [(-2, y)] + top + [(130, y)] + [(x, yy + h) for x, yy in reversed(top)] + [(-2, y + h)]
+
+
+def fibre_top(fibre=(204, 182, 148, 255), dots=14, seed=5):
+    """The Kenney trunk top without tree rings: the rim (v <= .65) in the bark grey-brown, the whole disc in one fibre
+    tan, and `dots` darker fibre ends (squares of radius 3..4.5) spread inside the disc (x, y 22..106)."""
+    t = recolour(load('trunk_top'), lambda h, s, v: v <= .65, 30, sat_abs=.22, val=1.0); px = t.load()
+    for y in range(128):
+        for x in range(128):
+            if max(px[x, y][:3]) > .65 * 255: px[x, y] = fibre
+    rnd = random.Random(seed); radii = [rnd.uniform(3, 4.5) for _ in range(dots)]
+    pts = inside(rnd, 84, radii, pad=2); dot = tuple(int(c * .78) for c in fibre[:3]) + (255,)
+    return flat_shapes(t, [([[(22 + x + r * math.cos(a0 + j * math.tau / 4), 22 + y + r * math.sin(a0 + j * math.tau / 4))
+                              for j in range(4)]], dot)
+                           for (x, y), r, a0 in ((pt, r, rnd.uniform(0, 1.6)) for pt, r in zip(pts, radii))])
+
+
+_palm = _scaled(spread_tones(recolour(load('trunk_side'), ALL, 32, sat_abs=.24, val=1.1), .25), (146, 128, 106))
+tiles['trunk_palm_side'] = flat_shapes(_palm, [s for y in (10, 42, 74, 106) for s in
+                                               (([palm_ring(y - 3, 3)], tone(_palm, 1.16)), ([palm_ring(y, 4)], tone(_palm, .72)))])
+tiles['trunk_palm_top'] = fibre_top()
+
+
+# Palm leaves (PL1, DEC-877): the Kenney leaves (opaque, the same triangles as leaves_transparent) in a sunny yellow-
+# green (hue 84, between the acacia olive and the birch green, more saturated), with every square hole of the Kenney
+# leaves_transparent turned into a long pointed leaflet gap of the same area (6 x as long as wide) at the hole's own
+# place, hanging down-left and down-right in turn (+-24 degrees): the strap leaflets of a palm frond. Holes keep the
+# Kenney 16-step alpha edge, so the tile goes through the same cut-out pipeline as the other leaves.
+def kenney_holes():
+    """Centre and area of every square hole of the Kenney leaves_transparent (holes across the edge counted once)."""
+    import numpy as np
+    from scipy import ndimage
+    lab, n = ndimage.label(np.tile(np.asarray(load('leaves_transparent'))[..., 3] < 128, (3, 3)))
+    out = []
+    for i in range(1, n + 1):
+        ys, xs = np.nonzero(lab == i)
+        if 128 <= xs.mean() < 256 and 128 <= ys.mean() < 256: out.append((xs.mean() - 128, ys.mean() - 128, len(xs)))
+    return out
+
+
+def leaflet_gaps(aspect=6.0, tilt=24, seed=3):
+    """Each Kenney hole as a pointed rhombus of the same area (length / width = aspect), turned tilt degrees off the
+    vertical to the left and to the right in turn (+-6 degrees of jitter); every one drawn at the wrap offsets."""
+    rnd = random.Random(seed); out = []
+    for i, (cx, cy, area) in enumerate(sorted(kenney_holes(), key=lambda h: (h[1], h[0]))):
+        L = math.sqrt(area * aspect * 2); w = area * 2 / L   # a rhombus with diagonals L and w has area L * w / 2
+        a = math.radians(90 + (tilt if i % 2 else -tilt) + rnd.uniform(-6, 6))
+        dx, dy = math.cos(a) * L / 2, math.sin(a) * L / 2; nx, ny = -math.sin(a) * w / 2, math.cos(a) * w / 2
+        p = [(cx - dx, cy - dy), (cx + nx, cy + ny), (cx + dx, cy + dy), (cx - nx, cy - ny)]
+        out += [[(x + ox, y + oy) for x, y in p] for ox in (-128, 0, 128) for oy in (-128, 0, 128)]
+    return out
+
+
+def cut_out(im, polys):
+    """im with the polygons cut out (alpha 0), drawn at 4x and box-filtered, alpha in the Kenney 16 steps."""
+    m = Image.new('L', (128 * 4, 128 * 4), 255); d = ImageDraw.Draw(m)
+    for p in polys: d.polygon([(x * 4, y * 4) for x, y in p], fill=0)
+    m = m.resize((128, 128), Image.BOX).point(lambda a: min(255, round(a / 16) * 16) if a < 248 else 255)
+    o = im.copy(); o.putalpha(m)
+    return o
+
+
+tiles['leaves_palm_transparent'] = cut_out(recolour(load('leaves'), GREEN, 84, 1.18, 1.02), leaflet_gaps())
+
+
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
 
