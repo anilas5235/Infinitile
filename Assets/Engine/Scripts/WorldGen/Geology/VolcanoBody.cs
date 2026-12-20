@@ -238,20 +238,20 @@ namespace Engine.Scripts.WorldGen.Geology{
             Underground(to, body, origin, ref b, upTo, ground, grounds);
             if (hi >= lo) Nests(to, body, cfg.Seed, origin, ref b, from, till, lo, hi - NestDepth);
             Plugs(to, body, origin, ref b, upTo, ground, grounds);
-            Islands(to, body, origin, ref b, upTo);
+            Islands(to, body, origin, ref b, upTo, ground, grounds);
         }
 
         /// <summary>The island rock reaches this far under the sea (DEC-537): the sea cliffs and the caldera walls are basalt.</summary>
-        public const int IslandRoot = 24;
+        public const int IslandRoot = 24, IslandDress = 3;
 
         /// <summary>
         ///     The sea islands' bodies (DEC-537): on a shield, forested or eroded island and a crater island, out to the lift's
-        ///     end, the foreign rock from <see cref="IslandRoot" /> under the sea up to the top becomes the cone rock, so no
-        ///     strata band shows in their cliffs; the soil and the top's dress stay. Atolls and guyots keep theirs.
+        ///     end, the foreign rock from <see cref="IslandRoot" /> under the sea up to <see cref="IslandDress" /> under the top
+        ///     becomes the cone rock, ores included, so no strata band shows in their cliffs; the soil, the sand and the
+        ///     top's dress stay. Atolls and guyots keep theirs.
         /// </summary>
-        private static void Islands(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo){
+        private static void Islands(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo, byte* ground, int grounds){
             byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
-            ushort* deep = (ushort*)body.Deep.GetUnsafeReadOnlyPtr();
             int length = body.Foreign.Length, start = (int)IslandShapes.Sea - IslandRoot;
             for (int i = 0; i < b.FeatureCount; i++){
                 Feature f = b.Features[i];
@@ -264,13 +264,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int z = 0; z < N; z++){
                     float dx = origin.x + x - f.Centre.x, dz = origin.y + z - f.Centre.y;
                     if (dx * dx + dz * dz > reach * reach) continue;
-                    int c = x * N + z, end = math.min(upTo, (int)b.Heightmap[c]);
+                    int c = x * N + z, end = math.min(upTo, b.Heightmap[c] - IslandDress);
                     ushort* column = to + c * H;
                     byte* solid = b.Solid + c * H;
                     for (int y = math.max(1, start); y <= end; y++){
                         ushort v = column[y];
-                        // An ore in the top two voxels turns plain rock: no ore speckles on the island's bare rock.
-                        if (solid[y] != 0 && v < length && foreign[v] != 0) column[y] = deep[v] != 0 && y < end - 1 ? deep[v] : body.Rock;
+                        if (solid[y] == 0 || v >= length || foreign[v] == 0) continue;
+                        byte g = v < grounds ? ground[v] : (byte)0;
+                        if (g != (byte)VoxelPlantGround.Soil && g != (byte)VoxelPlantGround.Sand) column[y] = body.Rock;
                     }
                 }
             }

@@ -8,7 +8,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     Like Minecraft's carvers they ignore the surface, so they open hillsides and drop from the plains. The air is carved
     ///     air like the caves', so the rock skin, the aquifer and the seal treat it alike, and the surface pass cuts it after
     ///     its rules. Under a column whose top lies below the water level the carver keeps
-    ///     <see cref="CaveConfig.CarverRoofUnderWater" /> blocks of rock (0: only the rock skin keeps it from the water).
+    ///     <see cref="CaveConfig.CarverRoofUnderWater" /> blocks of rock (0: only the rock skin keeps it from the water). Under
+    ///     a sea island's land (DEC-537) it keeps <see cref="IslandRoof" /> blocks, so no carver opens a pit in an island.
     /// </summary>
     internal static unsafe class CaveCarverPass{
         private const int N = DensityLayout.ChunkSize;
@@ -18,11 +19,15 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Half the diagonal of a chunk, rounded up: a tunnel within this of the chunk's middle can touch it.</summary>
         private const float HalfDiagonal = 23f;
 
+        /// <summary>The rock the carver keeps under a sea island's land (<see cref="IslandColumns" />).</summary>
+        public const int IslandRoof = 16;
+
         internal static void Run(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters){
             if (!terrain.HasCaves || !caves.Carver) return;
+            byte* island = stackalloc byte[N * N];
             ChunkSink sink = new(){
-                Solid = b.Solid, Heightmap = b.Heightmap, CarvedBlocks = b.CarvedBlocks, CutCells = b.CutCells, Chunk = chunk, Middle = new float2(chunk) + N * .5f,
+                Island = IslandColumns(ref b, chunk, island) ? island : null, Solid = b.Solid, Heightmap = b.Heightmap, CarvedBlocks = b.CarvedBlocks, CutCells = b.CutCells, Chunk = chunk, Middle = new float2(chunk) + N * .5f,
                 Roof = caves.CarverRoofUnderWater, Water = waterLevel, Lava = caves.LavaLevel
             };
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
@@ -33,6 +38,32 @@ namespace Engine.Scripts.WorldGen.Density{
                 caveCount += CaveCarver.Run(new int2(cx, cz), seed, caves, sink.Middle, HalfDiagonal, ref sink);
             counters.Caves.CarverCaves += caveCount;
             counters.Caves.CarverVoxels += sink.Voxels;
+        }
+
+        /// <summary>
+        ///     Marks in <paramref name="island" /> (x · 32 + z) the columns out to the lift's end of a shield, forested or eroded
+        ///     island or a crater island; false when none reaches the chunk.
+        /// </summary>
+        private static bool IslandColumns(ref DensityChunkBuffers b, int2 chunk, byte* island){
+            bool any = false;
+            for (int c = 0; c < N * N; c++) island[c] = 0;
+            for (int i = 0; i < b.FeatureCount; i++){
+                Geology.Feature f = b.Features[i];
+                byte shape = b.FeatureTypes[f.Type].Shape;
+                if (f.ShapeRadius <= 0 || (shape != (byte)Geology.FeatureShape.Hotspot && shape != (byte)Geology.FeatureShape.CraterIsland)) continue;
+                if (shape == (byte)Geology.FeatureShape.Hotspot && f.Variant > Geology.IslandShapes.Eroded) continue;
+                float reach = Geology.IslandShapes.LiftEnd * f.ShapeRadius;
+                if (f.Centre.x + reach < chunk.x || f.Centre.x - reach > chunk.x + N || f.Centre.y + reach < chunk.y || f.Centre.y - reach > chunk.y + N) continue;
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
+                    float dx = chunk.x + x - f.Centre.x, dz = chunk.y + z - f.Centre.y;
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    island[x * N + z] = 1;
+                    any = true;
+                }
+            }
+
+            return any;
         }
 
         /// <summary>
@@ -105,6 +136,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>Carves the ellipsoids into this chunk's columns and ends the tunnels that cannot reach it.</summary>
         private struct ChunkSink : CaveCarver.ISink{
+            /// <summary>Per column (x · 32 + z), 1 under a sea island's land; null: none here.</summary>
+            public byte* Island;
+
             public byte* Solid;
             public short* Heightmap;
             public byte* CarvedBlocks;
@@ -143,6 +177,7 @@ namespace Engine.Scripts.WorldGen.Density{
                         float ey = (y + .5f - centre.y) * iv;
                         if (ey <= floor || flat + ey * ey >= 1f || column[y] != 1) continue;
                         if (Roof > 0 && top < Water && y > top - Roof) continue;
+                        if (Island != null && Island[c] != 0 && y > top - IslandRoof) continue;
                         Voxels++;
                         CutCells[cell] = 1;
                         if (y <= Lava){
