@@ -102,7 +102,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int IslandReachMax = 250 + 200 + 1, ChainReachMax = 3 * 600 + IslandReachMax;
 
         /// <summary>The flora on an active shield: none to this share of R, then up to <see cref="ActiveKeep" />.</summary>
-        public const float ActiveBare = .3f, ActiveSparse = .6f, ActiveKeep = .5f;
+        public const float ActiveBare = .35f, ActiveSparse = .8f, ActiveKeep = .2f;
 
         /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
         private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollRing = 52, RollWidth = 53, RollLagoon = 54, RollIsletCells = 55,

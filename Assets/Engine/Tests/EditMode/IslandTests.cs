@@ -556,6 +556,43 @@ namespace Engine.Tests.EditMode{
             Assert.LessOrEqual(totalMax, worst, s.ToString());
         }
 
+        /// <summary>
+        ///     The islands take a land biome by their own climate (DEC-537): the lift stops at the coast band, so no dry island
+        ///     column lands in a biome whose boxes all start past it (Mountain, Badlands, the cloud forest), whatever the sea's depth.
+        /// </summary>
+        [Test]
+        public void Islands_TakeAClimateBiome(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            HashSet<int> inland = new();
+            for (int b = 0; b < shipped.Biomes.Count; b++){
+                var boxes = shipped.Biomes.Biomes[b].Boxes;
+                if (boxes.Count > 0 && boxes.All(x => x.ContinentalnessRange.x > IslandShapes.LiftTarget)) inland.Add(b);
+            }
+
+            Assert.IsNotEmpty(inland, "no biome starts past the coast band");
+            int dry = 0;
+            Dictionary<string, int> wrong = new();
+            foreach (uint seed in BiomeWorldReport.Seeds)
+            foreach (Feature f in Chains(seed).SelectMany(c => c.islands).Where(f => f.Variant <= IslandShapes.Atoll).Concat(Of(seed, _craterIsland).Select(p => p.f)).Take(3)){
+                using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius));
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int c = x * N + z;
+                        if (chunk.Value.Heightmap[c] < Sea || math.distance(chunk.Key + new float2(x, z), f.Centre) > .9f * f.ShapeRadius) continue;
+                        dry++;
+                        byte b = chunk.Value.Biomes[c];
+                        if (!inland.Contains(b)) continue;
+                        string key = $"{seed} {f.Centre} {shipped.Biomes.Biomes[b].name}";
+                        wrong[key] = wrong.TryGetValue(key, out int n) ? n + 1 : 1;
+                    }
+            }
+
+            TestContext.WriteLine($"{dry} dry island columns checked");
+            Assert.Greater(dry, 0, "no dry island column");
+            Assert.IsEmpty(wrong, string.Join("; ", wrong.Select(p => $"{p.Key}: {p.Value}")));
+        }
+
         /// <summary>`locate shield_island` and its kin find an island of that age (members too) on the five seeds.</summary>
         [Test]
         public void Locate_FindsEachAge(){
@@ -659,13 +696,19 @@ namespace Engine.Tests.EditMode{
                 float x = f.Centre.x, z = f.Centre.y, r = f.ShapeRadius, top = math.max(IslandShapes.Sea, f.Top);
                 // The above shot stays under the cloud layer and looks at the centre at 60 degrees down.
                 float aboveY = math.min(top + .9f * r + 60f, 245f);
+                // The overview and the coast shot look in from the side with the deepest sea, away from any nearby coast.
+                float2[] dirs = Enumerable.Range(0, 8).Select(k => new float2(math.sin(k * math.PI / 4f), math.cos(k * math.PI / 4f))).ToArray();
+                float[] depth = UnliftedC(seed, dirs.Select(d => f.Centre + (int2)math.round(d * (1.3f * r + 80f))));
+                float2 from = dirs[Array.IndexOf(depth, depth.Min())];
+                float yaw = math.degrees(math.atan2(-from.x, -from.y));
+                float2 over = (float2)f.Centre + from * (r + 60f), shore = (float2)f.Centre + from * (1.3f * r + 60f);
                 List<string> shots = new(){
-                    Shot("overview", x, top + 70f, z - r - 60f, 0f, 22f), Shot("coast", x, IslandShapes.Sea + 4f, z - 1.15f * r - 60f, 0f, 2f),
+                    Shot("overview", over.x, top + 70f, over.y, yaw, 22f), Shot("coast", shore.x, IslandShapes.Sea + 4f, shore.y, yaw, 2f),
                     Shot("above", x, aboveY, z - .58f * (aboveY - top), 0f, 60f)
                 };
                 if (name == "shield") shots.Add(Shot("crater", x, f.Top + 14f, z - f.Crater - 14f, 0f, 40f));
                 if (name == "atoll") shots.Add(Shot("lagoon", x, IslandShapes.Sea + 3f, z, 0f, 3f));
-                if (name is "guyot" or "seamount") shots.Add(Shot("underwater", x, f.Top + 3f, z - .6f * r, 0f, 5f));
+                if (name is "guyot" or "seamount") shots.Add(Shot("underwater", x, f.Top + 8f, z - .35f * r, 0f, 25f));
                 if (name.StartsWith("crater-")) shots.Add(Shot("bay", x, IslandShapes.Sea + 4f, z, 0f, -4f));
                 s.Append(string.Format(inv, "    {{\n      \"name\": \"{0}\",\n      \"at\": [{1}, {2:0}, {3}],\n      \"shots\": [\n{4}\n      ]\n    }}{5}\n",
                     name, f.Centre.x, top, f.Centre.y, string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));

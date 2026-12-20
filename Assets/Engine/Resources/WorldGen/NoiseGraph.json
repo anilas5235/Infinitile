@@ -115,6 +115,15 @@
       ]
     },
     "cave_density": {
+      "a": "cave_density_open",
+      "b": {
+        "a": "feature_land",
+        "b": 2,
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "cave_density_open": {
       "a": "cave_entrances",
       "b": {
         "a": "cave_entrances",
@@ -137,17 +146,9 @@
       "op": "interpolated"
     },
     "cave_entrances": {
-      "a": {
-        "a": "cave_blob",
-        "b": "tunnel_narrow",
-        "op": "min"
-      },
-      "b": {
-        "a": "feature_land",
-        "b": 2,
-        "op": "mul"
-      },
-      "op": "add"
+      "a": "cave_blob",
+      "b": "tunnel_narrow",
+      "op": "min"
     },
     "cave_floor_t": {
       "fromValue": 0,
@@ -3277,6 +3278,15 @@
       "op": "mul"
     },
     "river_weight": {
+      "a": "river_weight_coast",
+      "b": {
+        "a": 1,
+        "b": "feature_land",
+        "op": "sub"
+      },
+      "op": "mul"
+    },
+    "river_weight_coast": {
       "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
