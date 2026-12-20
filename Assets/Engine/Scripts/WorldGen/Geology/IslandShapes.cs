@@ -104,10 +104,17 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The flora on an active shield: none to this share of R, then up to <see cref="ActiveKeep" />.</summary>
         public const float ActiveBare = .35f, ActiveSparse = .8f, ActiveKeep = .2f;
 
+        /// <summary>
+        ///     The active shield's flows (<see cref="Flows" />): the chance of each of eight directions, the hashed turn (a
+        ///     tangent), the length as a share of the flank, the half width at the rim and its growth per block downslope, the
+        ///     wiggle's reach.
+        /// </summary>
+        public const float FlowChance = .7f, FlowTurn = .3f, FlowLengthMin = .55f, FlowLengthMax = 1.05f, FlowWidth = 5f, FlowGrowth = .06f, FlowWiggle = 14f;
+
         /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
         private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollRing = 52, RollWidth = 53, RollLagoon = 54, RollIsletCells = 55,
             RollCount = 57, RollSpacing = 58, RollYoung = 59, RollMember0 = 60, RollBay = 68, RollCone = 69, RollConeHeight = 70, RollConeSide = 71,
-            RollIslet0 = 200;
+            RollIslet0 = 200, RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowLength0 = 120;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float U(uint hash, int roll){
@@ -428,7 +435,53 @@ namespace Engine.Scripts.WorldGen.Geology{
             channels[GraphInputs.Land] = math.max(channels[GraphInputs.Land], land);
             if (r >= reach) return false;
             channels[GraphInputs.Activity] = math.max(channels[GraphInputs.Activity], f.Activity + 1);
+            if (shape == FeatureShape.Hotspot && f.Variant == Shield) channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], Flows(f, dx, dz, r));
             return true;
+        }
+
+        /// <summary>
+        ///     The active shield's fresh lava flows (DEC-557): from the pit's rim down the cone in about
+        ///     <see cref="FlowChance" /> of eight directions, each turned by the hash (a tangent turn, no angle), as long as
+        ///     <see cref="FlowLengthMin" />…<see cref="FlowLengthMax" /> of the flank, widening and wiggling downslope like a
+        ///     volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />). Returns the nearest flow's distance from its centre line in
+        ///     half widths: under 1 inside a flow, <see cref="GraphInputs.NoRibbon" /> far from every flow.
+        /// </summary>
+        public static float Flows(in Feature f, float dx, float dz, float r){
+            float rin = f.Crater + PitBand, span = LiftEnd * f.ShapeRadius - rin;
+            if (r < rin - FlowWidth || span <= 0f) return GraphInputs.NoRibbon;
+            float best = GraphInputs.NoRibbon;
+            for (int k = 0; k < 8; k++){
+                if (U(f.Hash, RollFlow0 + k) >= FlowChance) continue;
+                float2 b = Compass(k);
+                float j = FlowTurn * (2f * U(f.Hash, RollFlowTurn0 + k) - 1f);
+                float2 u = new float2(b.x - b.y * j, b.y + b.x * j) / math.sqrt(1f + j * j);
+                float t = u.x * dx + u.y * dz - rin, length = span * math.lerp(FlowLengthMin, FlowLengthMax, U(f.Hash, RollFlowLength0 + k));
+                if (t < -FlowWidth || t > length) continue;
+                float along = math.max(t, 0f), width = FlowWidth + FlowGrowth * along, reach = math.min(FlowWiggle, .12f * along);
+                float side = u.x * dz - u.y * dx;
+                if (math.abs(side) > reach + width + 1f) continue;
+                float s = side - reach * VolcanoShapes.Wiggle(f, k, t);
+                float tongue = math.max(0f, t - (length - width)) + math.max(0f, -t);
+                best = math.min(best, math.sqrt(s * s + tongue * tongue) / width);
+            }
+
+            return best;
+        }
+
+        /// <summary>Unit vector <paramref name="k" /> of the eight compass directions, by a table (no angle).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float2 Compass(int k){
+            const float d = .70710678f;
+            switch (k & 7){
+                case 0: return new float2(0f, 1f);
+                case 1: return new float2(d, d);
+                case 2: return new float2(1f, 0f);
+                case 3: return new float2(d, -d);
+                case 4: return new float2(0f, -1f);
+                case 5: return new float2(-d, -d);
+                case 6: return new float2(-1f, 0f);
+                default: return new float2(-d, d);
+            }
         }
 
         /// <summary>

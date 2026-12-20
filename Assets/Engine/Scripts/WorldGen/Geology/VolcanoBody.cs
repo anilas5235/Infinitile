@@ -238,6 +238,41 @@ namespace Engine.Scripts.WorldGen.Geology{
             Underground(to, body, origin, ref b, upTo, ground, grounds);
             if (hi >= lo) Nests(to, body, cfg.Seed, origin, ref b, from, till, lo, hi - NestDepth);
             Plugs(to, body, origin, ref b, upTo, ground, grounds);
+            Islands(to, body, origin, ref b, upTo);
+        }
+
+        /// <summary>The island rock reaches this far under the sea (DEC-537): the sea cliffs and the caldera walls are basalt.</summary>
+        public const int IslandRoot = 24;
+
+        /// <summary>
+        ///     The sea islands' bodies (DEC-537): on a shield, forested or eroded island and a crater island, out to the lift's
+        ///     end, the foreign rock from <see cref="IslandRoot" /> under the sea up to the top becomes the cone rock, so no
+        ///     strata band shows in their cliffs; the soil and the top's dress stay. Atolls and guyots keep theirs.
+        /// </summary>
+        private static void Islands(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo){
+            byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
+            ushort* deep = (ushort*)body.Deep.GetUnsafeReadOnlyPtr();
+            int length = body.Foreign.Length, start = (int)IslandShapes.Sea - IslandRoot;
+            for (int i = 0; i < b.FeatureCount; i++){
+                Feature f = b.Features[i];
+                byte shape = b.FeatureTypes[f.Type].Shape;
+                if (f.ShapeRadius <= 0 || (shape != (byte)FeatureShape.Hotspot && shape != (byte)FeatureShape.CraterIsland)) continue;
+                if (shape == (byte)FeatureShape.Hotspot && f.Variant > IslandShapes.Eroded) continue;
+                float reach = IslandShapes.LiftEnd * f.ShapeRadius;
+                if (f.Centre.x + reach < origin.x || f.Centre.x - reach > origin.x + N || f.Centre.y + reach < origin.y || f.Centre.y - reach > origin.y + N) continue;
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
+                    float dx = origin.x + x - f.Centre.x, dz = origin.y + z - f.Centre.y;
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    int c = x * N + z, end = math.min(upTo, (int)b.Heightmap[c]);
+                    ushort* column = to + c * H;
+                    byte* solid = b.Solid + c * H;
+                    for (int y = math.max(1, start); y <= end; y++){
+                        ushort v = column[y];
+                        if (solid[y] != 0 && v < length && foreign[v] != 0) column[y] = deep[v] != 0 ? deep[v] : body.Rock;
+                    }
+                }
+            }
         }
 
         /// <summary>A plug's body reaches this far under its base (AD-227).</summary>
