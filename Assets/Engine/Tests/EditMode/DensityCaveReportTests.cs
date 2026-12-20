@@ -311,7 +311,18 @@ namespace Engine.Tests.EditMode{
                 s.AppendLine($"Cave mouths (4+ connected land columns with a carved top): {mouths} = {(mouths / km2).ToString("F1", inv)} per km²; {mouthColumns} columns");
                 if (mouthList.Count > 0){
                     int[] sizes = mouthList.Select(m => m.size).OrderBy(v => v).ToArray();
-                    s.AppendLine($"  mouth size (columns): median {sizes[sizes.Length / 2]}, p90 {sizes[(int)(sizes.Length * .9)]}, max {sizes[^1]} (DEC-916: median at least twice the baseline's)");
+                    // The column-weighted median: half of all mouth columns lie in mouths of this size or more (DEC-916).
+                    long half = (sizes.Sum(v => (long)v) + 1) / 2, run = 0;
+                    int weighted = sizes[^1];
+                    for (int i = sizes.Length - 1; i >= 0; i--){
+                        run += sizes[i];
+                        if (run < half) continue;
+                        weighted = sizes[i];
+                        break;
+                    }
+
+                    s.AppendLine($"  mouth size (columns): median {sizes[sizes.Length / 2]}, p90 {sizes[(int)(sizes.Length * .9)]}, max {sizes[^1]}; " +
+                                 $"column-weighted median {weighted} (DEC-916: at least twice the baseline's)");
                 }
                 // The largest mouths with a spot above each (preliminary surface + 30) for the shots.
                 Largest(s, graph, mouthList, 30f);
