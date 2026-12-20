@@ -38,8 +38,12 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         private readonly Dictionary<Voxel, VoxelModel> _models = new();
         private readonly Dictionary<Voxel, List<BakedQuad>> _bakedQuads = new();
 
-        // The box the player targets in each voxel id, from its drawn quads (VoxelTarget)
-        private VoxelTarget[] _targets = System.Array.Empty<VoxelTarget>();
+        // What the player targets in each voxel id: the box around its drawn quads and its element boxes (VoxelTarget)
+        private VoxelTargetShapes _targetShapes = VoxelTargetShapes.Empty;
+
+        // The element boxes of each id's model, turned with the id (VoxelModel.TryGetElementBounds); PrepareTargets
+        // keeps them when they make a real shape
+        private readonly Dictionary<ushort, List<(float3 min, float3 max)>> _elementBoxes = new();
 
         private VoxelEngineRenderGenData _voxelEngineRenderGenData;
         private VoxelLightTable _lightTable;
@@ -201,8 +205,11 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         ///     right, left, up, down, front, back; with <see cref="Voxel.VoxelDef.RandomRotation" /> the always-drawn
         ///     quads are followed by their three quarter turns about the vertical axis.
         /// </summary>
-        private Voxel.VoxelDef WithQuads(Voxel so, Voxel.VoxelDef def, int3x3 rotation, List<BakedQuad> quads = null){
-            quads ??= BakeModel(so, out _);
+        private Voxel.VoxelDef WithQuads(Voxel so, Voxel.VoxelDef def, int3x3 rotation, List<BakedQuad> quads = null,
+            VoxelModel model = null){
+            if (quads == null) quads = BakeModel(so, out model);
+            else if (model == null) _models.TryGetValue(so, out model);
+            RecordElementBoxes(def.Id, model, rotation);
             List<(QuadDef quad, ushort tex)>[] pairs = new List<(QuadDef, ushort)>[(int)QuadDrawCondition.Right + 1];
             foreach (QuadDrawCondition condition in RegistrationOrder)
             foreach (BakedQuad baked in quads){
@@ -229,6 +236,28 @@ namespace Engine.Scripts.VoxelConfig.Registry{
             def.Front = AddPairs(pairs[(int)QuadDrawCondition.Forward], false);
             def.Back = AddPairs(pairs[(int)QuadDrawCondition.Backward], false);
             return def;
+        }
+
+        /// <summary>
+        ///     The bounds of every drawn element of <paramref name="model" /> turned by <paramref name="rotation" /> about
+        ///     the voxel centre, kept for <paramref name="id" />'s pick shape. A model with a plane or a tilted element
+        ///     (a coral fan) records none: its bounds would not be its shape.
+        /// </summary>
+        private void RecordElementBoxes(ushort id, VoxelModel model, int3x3 rotation){
+            _elementBoxes.Remove(id);
+            if (model == null) return;
+            for (int e = 0; e < model.Elements.Count; e++)
+                if (model.TryGetElementBounds(e, out _, out _) && !model.IsAxisAlignedBox(e)) return;
+            List<(float3 min, float3 max)> boxes = new(model.Elements.Count);
+            float3x3 r = rotation;
+            float3 centre = new(0.5f);
+            for (int e = 0; e < model.Elements.Count; e++){
+                if (!model.TryGetElementBounds(e, out float3 min, out float3 max)) continue;
+                float3 a = math.mul(r, min - centre) + centre, b = math.mul(r, max - centre) + centre;
+                boxes.Add((math.min(a, b), math.max(a, b)));
+            }
+
+            _elementBoxes[id] = boxes;
         }
 
         private static readonly QuadDrawCondition[] RegistrationOrder = {
@@ -330,6 +359,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                 def.LightAttenuation = Math.Max(dryDef.LightAttenuation, liquidDef.LightAttenuation);
                 def.SkyFallRate = liquidDef.LightAttenuation >= dryDef.LightAttenuation ? liquidDef.SkyFallRate : dryDef.SkyFallRate;
                 _voxelRenderDefRegistry.Register(id, def);
+                if (_elementBoxes.TryGetValue(dry, out List<(float3 min, float3 max)> dryBoxes)) _elementBoxes[id] = dryBoxes;
                 inLiquid.Add((id, dry));
             }
 
@@ -430,7 +460,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     def.Id = id;
                     def.HidesNeighbourFaces = IsFullCube(quads);
                     def.FloorHeight = FloorHeightOf(so, stretched);
-                    _voxelRenderDefRegistry.Register(id, WithQuads(so, def, int3x3.identity, quads));
+                    _voxelRenderDefRegistry.Register(id, WithQuads(so, def, int3x3.identity, quads, stretched));
                     layered.Add((id, baseId, (byte)layers));
                 }
             }
@@ -489,18 +519,24 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         ///     liquids and unknown ids (<see cref="VoxelTarget.Targetable" /> false).
         /// </summary>
         public VoxelTarget TargetOf(ushort id){
-            return id < _targets.Length ? _targets[id] : default;
+            return _targetShapes.TargetOf(id);
         }
+
+        /// <summary>The pick shapes of every voxel id, for <see cref="VoxelRaycast" /> and the selection outline.</summary>
+        public VoxelTargetShapes TargetShapes => _targetShapes;
 
         /// <summary>
         ///     One <see cref="VoxelTarget" /> per voxel id: the bounds of every quad the voxel can draw, all quarter turns
         ///     of a randomly turned shape included, so the box does not depend on the column. An in-liquid variant draws
-        ///     its dry voxel's quads, so it gets the dry box; a voxel without quads gets the unit cube.
+        ///     its dry voxel's quads, so it gets the dry box; a voxel without quads gets the unit cube. A model whose
+        ///     elements make a real shape (<see cref="VoxelTargetShapes.KeepsElementBoxes" />: in the shipped set the stairs) is
+        ///     picked at its element boxes instead.
         /// </summary>
         private void PrepareTargets(){
             QuadDef[] quads = _quadRegistry.QuadArray;
             int count = _voxelRenderDefRegistry.Count;
-            _targets = new VoxelTarget[count];
+            VoxelTarget[] targets = new VoxelTarget[count];
+            List<float3> boxes = new();
             for (int i = 0; i < count; i++){
                 if (!_voxelRenderDefRegistry.TryGet((ushort)i, out Voxel.VoxelDef def) || def.IsAir || def.Liquid)
                     continue;
@@ -518,8 +554,20 @@ namespace Engine.Scripts.VoxelConfig.Registry{
                     max = new float3(1f);
                 }
 
-                _targets[i] = new VoxelTarget(min, max, def.RandomOffset, def.Collision);
+                if (_elementBoxes.TryGetValue((ushort)i, out List<(float3 min, float3 max)> parts) &&
+                    VoxelTargetShapes.KeepsElementBoxes(parts, def.RandomRotation)){
+                    targets[i] = new VoxelTarget(min, max, def.RandomOffset, def.Collision, boxes.Count / 2, parts.Count);
+                    foreach ((float3 partMin, float3 partMax) in parts){
+                        boxes.Add(partMin);
+                        boxes.Add(partMax);
+                    }
+                }
+                else
+                    targets[i] = new VoxelTarget(min, max, def.RandomOffset, def.Collision);
             }
+
+            _targetShapes = new VoxelTargetShapes(targets, boxes.ToArray());
+            _elementBoxes.Clear();
         }
 
         private void AddBounds(uint2 range, int sets, QuadDef[] quads, ref float3 min, ref float3 max){
