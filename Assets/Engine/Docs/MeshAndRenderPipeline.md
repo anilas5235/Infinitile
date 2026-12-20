@@ -2001,8 +2001,13 @@ reach voxels whose shape leans into the walked cell, and draws the frame as scre
   corners carry the other end and a side; the vertex shader widens it on screen to `VoxelEditor.outlineWidth`
   pixels at 1080 lines (scaled with the screen height), lengthens it by half a width at both ends so the corners
   close, and moves an end behind the near plane along the edge onto it. It is drawn once per box of the hit shape,
-  colour `VoxelEditor.outlineColor`, so a stair shows the joint of its two boxes as a line. No per-frame
-  allocations.
+  colour `VoxelEditor.outlineColor`, so a stair shows the joint of its two boxes as a line. A box sunk below its
+  cell's floor (short grass and ferns are moved down by their random offset) is framed from that floor up, so its
+  bottom edges stay on the ground. The default is black at 70 % and 3 pixels (DEC-882, look B of three; white reads
+  better at night, black on daylit grass, stone and sky). No per-frame allocations.
+- **Cost** (DEC-883). `RayCost_Report`, 10 000 rays in a grass field in the Editor: the old one-cell ray 5.1 lookups
+  and about 8 µs per ray, the new ray 35.7 lookups and about 24 µs. One ray a frame (two with the F3 panel open)
+  is about 0.3 to 0.6 % of an 8.33 ms frame.
 - **Tests.** `VoxelRaycastTests` (tall plant through the cell above and from above, a block in front of it, the
   stair's boxes and its empty corner, a plant leaning into the next column, the reach bounds, the
   `KeepsElementBoxes` rules, `RayCost_Report`); `VoxelVariantTests.StandardPackage_PickShapesFollowTheModelParts`

@@ -6,8 +6,8 @@ Shader "Hidden/Engine/TargetOutline"
     // little towards the camera so the edges show on the block's own faces.
     Properties
     {
-        _Color ("Color", Color) = (0, 0, 0, 0.55)
-        _Width ("Width (pixels at 1080 lines)", Float) = 1.5
+        _Color ("Color", Color) = (0, 0, 0, 0.7)
+        _Width ("Width (pixels at 1080 lines)", Float) = 3
     }
     SubShader
     {

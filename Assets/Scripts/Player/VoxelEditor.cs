@@ -39,10 +39,10 @@ namespace Player{
         [SerializeField] private Shader outlineShader;
 
         /// <summary>Colour of the frame around the targeted voxel; alpha is its opacity.</summary>
-        public Color outlineColor = new(0f, 0f, 0f, 0.55f);
+        public Color outlineColor = new(0f, 0f, 0f, 0.7f);
 
         /// <summary>Width of the frame's lines in pixels at 1080 screen lines (scaled with the screen height).</summary>
-        [Range(0.5f, 6f)] public float outlineWidth = 1.5f;
+        [Range(0.5f, 6f)] public float outlineWidth = 3f;
 
         private Camera _camera;
         private InputAction _attackAction, _placeAction;
@@ -93,12 +93,20 @@ namespace Player{
                 camera = _camera, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 receiveShadows = false
             };
-            // One frame per box of the pick shape: one for most voxels, a stair's two parts, each sea pickle
+            // One frame per box of the pick shape: one for most voxels, a stair's two parts
             VoxelTargetShapes shapes = DataImporter.Instance.VoxelRegistry.TargetShapes;
             int boxes = shapes.BoxCount(hit.Id);
+            float floor = hit.Cell.y - OutlinePad;
             for (int i = 0; i < boxes; i++){
                 shapes.GetBox(hit.Id, i, out float3 boxMin, out float3 boxMax);
                 Vector3 min = hit.Origin + boxMin - OutlinePad, size = boxMax - boxMin + 2f * OutlinePad;
+                // A plant sunk into the ground (short grass, ferns) is framed from its cell's floor up, so the
+                // bottom edges stay on the ground instead of under it
+                if (min.y < floor){
+                    size.y -= floor - min.y;
+                    min.y = floor;
+                }
+
                 Graphics.RenderMesh(rp, _outlineMesh, 0, Matrix4x4.TRS(min, Quaternion.identity, size));
             }
         }
