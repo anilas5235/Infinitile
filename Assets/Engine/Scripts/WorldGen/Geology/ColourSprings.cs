@@ -1255,7 +1255,53 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>The most parts and fields of fields the pass writes in one chunk.</summary>
-        private const int NearMax = 64;
+        internal const int NearMax = 64;
+
+        /// <summary>
+        ///     The live parts chunk <paramref name="origin" /> lists from its feature list (at most <see cref="NearMax" />, into
+        ///     <paramref name="parts" />): every part whose reach meets the chunk; with a terrace sheet listed
+        ///     (<paramref name="sheets" />), the sheet one column farther and every other part out to the reach the sheet keeps
+        ///     clear of it and two past, the columns the seal reads; the fields whose fringe meets the chunk
+        ///     (<paramref name="fields" />); and the chunk-relative columns the sheets read their ground at (empty when
+        ///     <paramref name="sheetLo" /> passes <paramref name="sheetHi" />).
+        /// </summary>
+        internal static int List(Feature* features, int featureCount, FeatureTypeDef* types, int sea, int2 origin, Feature* parts, out bool sheets, out int fields,
+            out int2 sheetLo, out int2 sheetHi){
+            int count = 0;
+            fields = 0;
+            sheetLo = new int2(int.MaxValue);
+            sheetHi = new int2(int.MinValue);
+            sheets = false;
+            for (int i = 0; i < featureCount && !sheets; i++){
+                Feature f = features[i];
+                sheets = f.Variant == PartTerrace && types[f.Type].Shape == (byte)FeatureShape.Geothermal && IsPart(f) && Live(f, sea) &&
+                         Reaches(f.Centre, f.ShapeRadius + 1, origin);
+            }
+
+            for (int i = 0; i < featureCount && count < NearMax; i++){
+                Feature f = features[i];
+                if (types[f.Type].Shape != (byte)FeatureShape.Geothermal || f.ShapeRadius <= 0) continue;
+                if (!IsPart(f)){
+                    // A field's fringe reaches past its R by its width, farther than its parts.
+                    float width = math.clamp(FringeShare * f.ShapeRadius, FringeMin, FringeMax);
+                    if (Reaches(f.Centre, (int)math.ceil(f.ShapeRadius + width), origin)) fields++;
+                    continue;
+                }
+
+                // A sheet's seal reads the targets two columns past the chunk, and a sheet keeps clear of the other parts'
+                // reach (Keep + SheetClear): with a sheet listed, every chunk lists every part those columns read.
+                int reach = f.Variant == PartTerrace ? f.ShapeRadius + 1 :
+                    sheets ? math.max(f.ShapeRadius, (int)math.ceil(Keep(f) + SheetClear)) + 2 : f.ShapeRadius;
+                if (!Live(f, sea) || !Reaches(f.Centre, reach, origin)) continue;
+                parts[count++] = f;
+                if (f.Variant != PartTerrace) continue;
+                // The columns a terrace sheet reads its ground at: the chunk's and two past it, for the seal.
+                sheetLo = math.min(sheetLo, math.max(f.Centre - origin - f.ShapeRadius, -2));
+                sheetHi = math.max(sheetHi, math.min(f.Centre - origin + f.ShapeRadius, N + 1));
+            }
+
+            return count;
+        }
 
         /// <summary>
         ///     P6e: writes the parts of the chunk's listed fields and their fringe's ground; returns the highest y it wrote a
@@ -1268,40 +1314,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (b.FeatureNodes == 0 || blocks.Sinter == 0 || cfg.WaterVoxel == 0) return airFrom;
             int sea = cfg.WaterLevel;
             Feature* parts = stackalloc Feature[NearMax];
-            int count = 0, fields = 0;
-            bool fringe = false;
-            // The columns a terrace sheet reads its ground at: the chunk's and two past it, for the seal.
-            int2 sheetLo = new(int.MaxValue), sheetHi = new(int.MinValue);
-            bool sheets = false;
-            for (int i = 0; i < b.FeatureCount && !sheets; i++){
-                Feature f = b.Features[i];
-                sheets = f.Variant == PartTerrace && b.FeatureTypes[f.Type].Shape == (byte)FeatureShape.Geothermal && IsPart(f) && Live(f, sea) &&
-                         Reaches(f.Centre, f.ShapeRadius + 1, origin);
-            }
-
-            for (int i = 0; i < b.FeatureCount && count < NearMax; i++){
-                Feature f = b.Features[i];
-                if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Geothermal || f.ShapeRadius <= 0) continue;
-                if (!IsPart(f)){
-                    // A field's fringe reaches past its R by its width, farther than its parts.
-                    float width = math.clamp(FringeShare * f.ShapeRadius, FringeMin, FringeMax);
-                    if (!Reaches(f.Centre, (int)math.ceil(f.ShapeRadius + width), origin)) continue;
-                    fields++;
-                    fringe |= blocks.DirtCoarse != 0;
-                    continue;
-                }
-
-                // A sheet's seal reads the targets two columns past the chunk, and a sheet keeps clear of the other parts'
-                // reach (Keep + SheetClear): with a sheet listed, every chunk lists every part those columns read.
-                int reach = f.Variant == PartTerrace ? f.ShapeRadius + 1 :
-                    sheets ? math.max(f.ShapeRadius, (int)math.ceil(Keep(f) + SheetClear)) + 2 : f.ShapeRadius;
-                if (!Live(f, sea) || !Reaches(f.Centre, reach, origin)) continue;
-                parts[count++] = f;
-                if (f.Variant != PartTerrace) continue;
-                sheetLo = math.min(sheetLo, math.max(f.Centre - origin - f.ShapeRadius, -2));
-                sheetHi = math.max(sheetHi, math.min(f.Centre - origin + f.ShapeRadius, N + 1));
-            }
-
+            int count = List(b.Features, b.FeatureCount, b.FeatureTypes, sea, origin, parts, out bool sheets, out int fields, out int2 sheetLo, out int2 sheetHi);
+            bool fringe = fields > 0 && blocks.DirtCoarse != 0;
             if (count == 0 && !fringe) return airFrom;
             SheetGround ground = default;
             FloraRing ring = default;

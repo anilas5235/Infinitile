@@ -744,6 +744,77 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     A terrace sheet with a geyser 5 columns short of a chunk seam (DEC-865, the #213 review): the geyser's cone stays
+        ///     in its chunk, but the reach the sheet keeps clear of it crosses the seam. Each of the two chunks' lists
+        ///     (<see cref="ColourSprings.List" />) gives every one of its columns the target all the parts give it, so the chunks
+        ///     agree on the columns the seal reads across the seam; past the seam the geyser clears some sheet columns.
+        /// </summary>
+        [Test]
+        public unsafe void List_AgreesAcrossTheSeam_BesideAGeyser(){
+            const int sea = 60, size = DensityLayout.LatticeSize;
+            uint seed = BiomeWorldReport.Seeds[0];
+            VolcanoBodyConfig blocks = _configs[seed].VolcanoBody;
+            FeatureTypeDef[] types ={ new(){ Shape = (byte)FeatureShape.Geothermal } };
+            Feature field = new(){ Type = 0, Variant = ColourSprings.PartField, Centre = new int2(8, 8), ShapeRadius = 40, Hash = 0x9E3779B9u };
+            Feature sheet = ColourSprings.Sheet(field, new Feature{ Centre = new int2(-300, 8), ShapeRadius = 400 });
+            // The ground falls 0.3 a block to +x (steep enough for steps); the geyser's cone r 2.5 reaches x 15, the sheet
+            // keeps clear of it to 5.5 (x 16, past the seam at 16).
+            static float Ground(int x){
+                return 200f - .3f * x;
+            }
+
+            Feature geyser = new(){
+                Type = 0, Variant = ColourSprings.PartGeyser, Centre = new int2(11, 8), Crater = 2.5f, Top = 4f, Foot = math.floor(Ground(11)), ShapeRadius = 4
+            };
+            Assert.Greater(ColourSprings.Keep(geyser) + ColourSprings.SheetClear, 5f, "the cleared reach crosses the seam");
+            Feature[] list ={ field, sheet, geyser }, all ={ sheet, geyser }, only ={ sheet };
+            int2 lo = new(-48, -48);
+            const int stride = 128;
+            short[] heights = new short[stride * stride];
+            for (int x = 0; x < stride; x++)
+            for (int z = 0; z < stride; z++)
+                heights[x * stride + z] = (short)math.floor(Ground(lo.x + x));
+            float[] lattice = new float[size * size];
+            Feature[] parts = new Feature[ColourSprings.NearMax];
+            int mismatched = 0, cleared = 0, compared = 0;
+            string first = "";
+            fixed (Feature* l = list, a = all, s = only, ps = parts)
+            fixed (FeatureTypeDef* ty = types)
+            fixed (short* h = heights)
+            fixed (float* lat = lattice)
+                foreach (int2 origin in new[]{ new int2(0, 0), new int2(N, 0) }){
+                    int2 latticeOrigin = origin - DensityLayout.Padding;
+                    for (int lz = 0; lz < size; lz++)
+                    for (int lx = 0; lx < size; lx++)
+                        lattice[lz * size + lx] = Ground(latticeOrigin.x + 4 * lx);
+                    ColourSprings.SheetGround view = new(){ Heights = h, Stride = stride, HeightsOrigin = lo, Surface = lat, LatticeOrigin = latticeOrigin };
+                    int count = ColourSprings.List(l, list.Length, ty, sea, origin, ps, out bool sheets, out _, out _, out _);
+                    Assert.IsTrue(sheets, $"chunk {origin} lists the sheet");
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int2 c = origin + new int2(x, z);
+                        bool inChunk = ColourSprings.TargetOf(ps, count, c.x, c.y, seed, sea, blocks, view, out ColourSprings.Target got);
+                        bool truth = ColourSprings.TargetOf(a, all.Length, c.x, c.y, seed, sea, blocks, view, out ColourSprings.Target want);
+                        compared++;
+                        if (inChunk != truth || got.Kind != want.Kind || got.Top != want.Top || got.Water != want.Water || got.Block != want.Block ||
+                            got.Half != want.Half || got.Wet != want.Wet){
+                            if (mismatched++ == 0)
+                                first = $"column {c} in chunk {origin}: {KindNames[inChunk ? got.Kind : 0]} top {got.Top} water {got.Water}, all parts give " +
+                                        $"{KindNames[truth ? want.Kind : 0]} top {want.Top} water {want.Water}";
+                        }
+
+                        bool stepAlone = ColourSprings.TargetOf(s, 1, c.x, c.y, seed, sea, blocks, view, out ColourSprings.Target alone) &&
+                                         alone.Kind is ColourSprings.KindPool or ColourSprings.KindDam;
+                        if (origin.x == N && stepAlone && !(truth && want.Kind is ColourSprings.KindPool or ColourSprings.KindDam)) cleared++;
+                    }
+                }
+
+            TestContext.WriteLine($"{compared} columns compared, {mismatched} differ, {cleared} sheet columns past the seam cleared by the geyser");
+            Assert.Greater(cleared, 0, "sheet columns past the seam the geyser clears");
+            Assert.AreEqual(0, mismatched, $"the chunks disagree with all the parts: {first}");
+        }
+
+        /// <summary>
         ///     The dead fringe past the plain's edge (DEC-847) round up to four fields: the bare zone wears coarse dirt or Sinter
         ///     where its top was soil and grows no plant; the dead zone grows only dead grass and dead bushes; no living tree
         ///     stands in either or on the plain's edge, only bleached snags (DEC-858), and some do; the outer zone grows some
