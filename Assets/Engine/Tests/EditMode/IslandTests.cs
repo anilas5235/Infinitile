@@ -585,7 +585,8 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(warm[0] + cold[0], 0, "no island column in a warm or cold sea");
             Assert.GreaterOrEqual(warm[0], 4 * warm[1], "the warm islands are jungle");
             Assert.GreaterOrEqual(cold[0], 4 * cold[1], "the cold islands are plains");
-            if (warm[0] > 0) Assert.Greater(palms[0], 0, "palms on the warm islands");
+            // The palms stand only where the settings wire a palm set.
+            if (warm[0] > 0 && _configs[BiomeWorldReport.Seeds[0]].FloraPalm > 0) Assert.Greater(palms[0], 0, "palms on the warm islands");
             Assert.AreEqual(0, palms[1], "no palm on a cold island");
             foreach (string name in new[]{ "Desert", "Taiga" })
                 Assert.IsFalse(other.Keys.Any(k => k.EndsWith(" " + name)), $"{name} on an island: {string.Join(", ", other.Keys)}");
