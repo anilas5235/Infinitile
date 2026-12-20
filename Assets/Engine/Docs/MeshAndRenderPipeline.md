@@ -1980,7 +1980,14 @@ compensated colour (1.22). Version 1.28 (DEC-884 in `Docs/Decisions.html`) passe
   own light). `FogColor` itself stays sRGB, like the assets' `fogColor` and the biome water-fog palette
   (`AverageBiomeColor` averages in linear light and returns sRGB). The light loss per channel
   (`LossPerChannel`) still reads the sRGB colour, so the 1.21 loss values do not change.
-- **Look.** Every water fog gets darker and more saturated: the fog itself, the scene's blend into it and the near
-  veil. Lava's `fogColor` goes back to (1, 0.39, 0.12), drawn as the red-orange the owner picked in 1.22.
+- **Look.** Read correctly, the water fog colours (tuned while they were read as linear) turn darker and more
+  saturated: open water became an indigo navy, river banks grey-lilac. Lava's `fogColor` goes back to
+  (1, 0.39, 0.12), drawn as the red-orange the owner picked in 1.22.
+- **Water fog colours re-tuned halfway** (DEC-885). Every biome's `WaterFogColor`, `Biome.DefaultWaterFogColor`
+  and `Water.asset`'s `fogColor` move halfway, per sRGB channel, from their value towards the value that draws the
+  old look (the old value taken as linear and written as sRGB): open water (0.03, 0.29, 0.78) → (0.11, 0.43, 0.84),
+  the default (0.03, 0.3, 0.8) → (0.11, 0.44, 0.85), the swamp (0.18, 0.3, 0.16) → (0.32, 0.44, 0.3). Only the
+  underwater fog changes; the water surface keeps its own `WaterColor`. The light loss per channel follows the new
+  colours, so red and green fade a little later in the deeps.
 - **Tests.** `WaterRenderingTests.FogPassAndSurface_GetTheSameLinearFogColour`;
   `LavaAsset_HidesEverythingFromInside` checks the asset's (1, 0.39, 0.12) and its linear red-orange.
