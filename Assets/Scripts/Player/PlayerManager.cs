@@ -44,7 +44,8 @@ namespace Player{
 
             if (_playerEnabled || _readyForPlayer || !ReadyForPlayer(out int3 firstCollidableVoxel)) return;
 
-            transform.position = firstCollidableVoxel.GetVector3() + new Vector3(0.5f, 4f, 0.5f);
+            // a spectator flies through blocks and keeps the pose it was given while held
+            if (!Spectating) transform.position = firstCollidableVoxel.GetVector3() + new Vector3(0.5f, 4f, 0.5f);
             _readyForPlayer = true;
             EnablePlayer();
         }
@@ -62,7 +63,8 @@ namespace Player{
         ///     Freezes the player where it is (no input, no gravity, no move) until the ground under it is loaded and
         ///     its collider is ready again, e.g. while the world is built anew at another draw distance, after
         ///     <see cref="VoxelWorld.Regenerate" /> or after a teleport. Then the player goes on from where it was; only
-        ///     a body that reaches into the ground is set down just above it.
+        ///     a body that reaches into the ground is set down just above it, and a spectator is never moved. A movement
+        ///     mode switched to while held applies on release (<see cref="PlayerControllerManager.RequestedMode" />).
         /// </summary>
         public void HoldUntilGrounded(){
             DisablePlayer();
@@ -77,7 +79,7 @@ namespace Player{
             if (!TryFindGround(out float groundTop)) return;
 
             float feet = FeetY;
-            if (feet < groundTop){
+            if (feet < groundTop && !Spectating){
                 Vector3 position = transform.position;
                 transform.position = new Vector3(position.x, position.y + groundTop + SetDownClearance - feet, position.z);
             }
@@ -85,6 +87,10 @@ namespace Player{
             _holding = false;
             EnablePlayer();
         }
+
+        /// <summary>Whether the player is, or once released will be, in spectator mode.</summary>
+        private bool Spectating =>
+            _controllerManager && _controllerManager.RequestedMode == PlayerControllerManager.MovementMode.Spectator;
 
         /// <summary>World height of the bottom of the player's capsule.</summary>
         private float FeetY => transform.position.y + (_body.center.y - _body.height * 0.5f) * transform.lossyScale.y;

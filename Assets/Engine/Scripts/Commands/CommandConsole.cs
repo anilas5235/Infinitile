@@ -124,6 +124,9 @@ namespace Engine.Scripts.Commands{
 
         public CommandContext Context => new(Registry, this, World, Player);
 
+        /// <summary>The game's console while the HUD has one; null otherwise. Shell scripts reach the commands through it.</summary>
+        public static CommandConsole Active{ get; set; }
+
         /// <summary>Hands commands a service, e.g. the clock or the inventory; null removes it.</summary>
         public void SetService<T>(T service) where T : class{
             if (service == null) _services.Remove(typeof(T));
