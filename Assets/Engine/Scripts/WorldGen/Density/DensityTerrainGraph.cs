@@ -185,7 +185,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 CoverInstruction = -1,
                 Geology = GeologySlots.Of(graph),
                 Aquifer = AquiferSlots.Of(graph),
-                SlopeInput = ReadsInput(d, d.LatticeProgram, GraphInputs.Slope) ? 1 : 0,
+                SlopeInput = GraphPoints.ReadsInput(d, d.LatticeProgram, GraphInputs.Slope) ? 1 : 0,
                 CaveSystemEntry = NoiseEntryOf(d, CaveSystemNoise)
             };
             if (terrain.SlopeInput != 0 && terrain.SurfaceUnfeaturedSlot < 0){
@@ -194,18 +194,6 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             return Caves(graph, ref terrain, out error);
-        }
-
-        /// <summary>Whether program <paramref name="program" /> reads input channel <paramref name="channel" />.</summary>
-        private static bool ReadsInput(in GraphData d, int program, int channel){
-            if (program < 0) return false;
-            GraphProgram p = d.Programs[program];
-            for (int i = 0; i < p.InstructionCount; i++){
-                GraphInstruction ins = d.Instructions[p.InstructionStart + i];
-                if (ins.Op == GraphOp.Input && ins.Aux == channel) return true;
-            }
-
-            return false;
         }
 
         /// <summary>The 3D noise entry of the graph's noise <paramref name="name" /> (found by its first octave's salt), −1 without it.</summary>

@@ -190,6 +190,38 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(opened, 0, "carver tunnels reach the land surface");
         }
 
+        /// <summary>
+        ///     The carver's gates repeat the graph's (AD-260, AD-266): the system field's fade, the start threshold in the
+        ///     middle of the halls' gate, and the surface gate in the middle of the mouth fade over the slope.
+        /// </summary>
+        [Test]
+        public void CarverGates_MatchTheShippedGraph(){
+            NoiseGraph graph = NoiseGraphJson.Parse(ShippedNoiseGraph.LoadJson());
+            Dictionary<string, object> s = graph.Nodes["cave_s"].Fields;
+            Assert.AreEqual(CaveCarver.SystemFrom, (float)(double)s["from"], "cave_s from");
+            Assert.AreEqual(CaveCarver.SystemTo, (float)(double)s["to"], "cave_s to");
+            Assert.IsTrue(s["in"] is Dictionary<string, object> cell && cell["in"] is Dictionary<string, object> f && (string)f["noise"] == DensityTerrainGraph.CaveSystemNoise,
+                "cave_s reads the system noise directly, as the carver does");
+            Dictionary<string, object> gate = graph.Nodes["cave_s_gate"].Fields;
+            Assert.AreEqual(CaveCarver.SystemStart, ((float)(double)gate["from"] + (float)(double)gate["to"]) / 2f, 1e-6f, "starts at the middle of the halls' gate");
+            Dictionary<string, object> slope = (Dictionary<string, object>)graph.Nodes["cave_slope_closed"].Fields["b"];
+            Assert.AreEqual("smoothstep", slope["op"]);
+            Assert.AreEqual(CaveCarver.SurfaceGateSlope, ((float)(double)slope["from"] + (float)(double)slope["to"]) / 2f, 1e-6f,
+                "the carver's surface gate sits in the middle of the mouth fade");
+        }
+
+        /// <summary>The slope channel's bound holds the steepest slope the surface's range allows.</summary>
+        [Test]
+        public void SlopeBound_HoldsTheSurfaceRange(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            GraphBounds surface = graph.Output(GraphOutputs.SurfaceUnfeatured).Bounds;
+            float steepest = 2f * (surface.Max - surface.Min) / 8f;
+            Assert.GreaterOrEqual(GraphInputs.Bounds(GraphInputs.Slope).Max, steepest,
+                $"surface {surface.Min}…{surface.Max}: two differences over 8 blocks reach {steepest}");
+        }
+
         #region The deep carver (DEC-574)
 
         /// <summary>The shipped rows: Minecraft's <c>cave_extra_underground</c> chance 0.07, its starts moved into the deep tier, y 11…50 (DEC-922); the main carver keeps DEC-477's.</summary>

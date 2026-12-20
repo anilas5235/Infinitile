@@ -164,21 +164,16 @@
       "op": "interpolated"
     },
     "cave_entrances": {
-      "a": "cave_entrances_raw",
-      "b": {
-        "a": 0.5,
-        "b": {
-          "a": "cave_slope_closed",
-          "b": "cave_mouth_band",
-          "op": "mul"
-        },
-        "op": "mul"
+      "a": {
+        "a": "cave_blob",
+        "b": "cave_mouth_gate",
+        "op": "add"
       },
-      "op": "add"
-    },
-    "cave_entrances_raw": {
-      "a": "cave_blob",
-      "b": "tunnel_narrow",
+      "b": {
+        "a": "tunnel_narrow",
+        "b": "cave_mouth_gate",
+        "op": "add"
+      },
       "op": "min"
     },
     "cave_floor_t": {
@@ -198,9 +193,9 @@
         },
         "b": {
           "a": {
-            "a": 2.0,
+            "a": 2,
             "b": {
-              "a": 1.0,
+              "a": 1,
               "b": "cave_deep_tier",
               "op": "mul"
             },
@@ -283,6 +278,15 @@
         "to": 28
       },
       "op": "sub"
+    },
+    "cave_mouth_gate": {
+      "a": 0.5,
+      "b": {
+        "a": "cave_slope_closed",
+        "b": "cave_mouth_band",
+        "op": "mul"
+      },
+      "op": "mul"
     },
     "cave_region_value": {
       "noise": "cave_region",
@@ -4854,7 +4858,7 @@
         "op": "sub"
       },
       "b": {
-        "a": 1.0,
+        "a": 1,
         "b": "cave_top_tier",
         "op": "mul"
       },

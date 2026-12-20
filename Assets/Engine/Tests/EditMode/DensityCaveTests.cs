@@ -965,7 +965,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The shipped cave terms (§10.2, DEC-155): the caverns and the entrance blob on cells 4 high (the lava
-        ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness on cells 8 high (O3, DEC-267);
+        ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness and the system field (AD-260) on cells 8 high (O3, DEC-267);
         ///     no cave marker in the terrain. The terrain marker reaches the caves only through the density cover, whose guard
         ///     the cave pass watches (AD-64). The terms are the blob, the narrow tunnels and the cover lerp, whose near
         ///     operand is min(blob, narrow).
@@ -975,8 +975,8 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8 }, heights,
-                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8, 8 }, heights,
+                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises, the roughness and the system field 8");
             Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker");
             Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
             Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");

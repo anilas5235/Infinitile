@@ -97,6 +97,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// <summary>1: write every lattice value interpolated per column into <see cref="Columns2D" />.</summary>
         public int InterpolateColumns;
 
+        /// <summary>
+        ///     The lattice slot the slope channel is read from (<see cref="GraphPoints.SlopeSource" />), −1 when the graph
+        ///     does not read it: then the lattice fills the channel as a chunk's P1 does (AD-266).
+        /// </summary>
+        public int SlopeSlot;
+
         /// <summary>[value][lz][lx] on the (Size / 4 + 1)² lattice.</summary>
         public NativeArray<float> Lattice;
 
@@ -152,6 +158,17 @@ namespace Engine.Scripts.WorldGen.Graph{
         private void RunLattice<TPrograms>(TPrograms programs, in GraphCode code, float* lattice, float* registers, float* scratch, int lx, int lz,
             ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             GraphProgram program = code.Programs[Graph.LatticeProgram];
+            float* slope = null;
+            if (SlopeSlot >= 0){
+                int ring = (lx + 2) * (lz + 2);
+                int2* points = (int2*)UnsafeUtility.Malloc(ring * sizeof(int2), 64, Allocator.Temp);
+                float* surface = (float*)UnsafeUtility.Malloc(ring * sizeof(float), 64, Allocator.Temp);
+                slope = (float*)UnsafeUtility.Malloc(lx * lz * sizeof(float), 64, Allocator.Temp);
+                GraphPoints.SurfaceSlope(programs, code, Graph, SlopeSlot, Seed, Origin, lx, lz, points, surface, slope, registers, scratch, ref counters);
+                UnsafeUtility.Free(points, Allocator.Temp);
+                UnsafeUtility.Free(surface, Allocator.Temp);
+            }
+
             for (int z = 0; z < lz; z++)
             for (int x0 = 0; x0 < lx; x0 += Lanes){
                 int n = math.min(Lanes, lx - x0);
@@ -159,6 +176,11 @@ namespace Engine.Scripts.WorldGen.Graph{
                 for (int i = 0; i < padded; i++) registers[i] = Origin.x + 4 * (x0 + math.min(i, n - 1));
                 Fill(registers + Lanes, 0f, padded);
                 Fill(registers + 2 * Lanes, Origin.y + 4 * z, padded);
+                if (slope != null){
+                    float* row = registers + (GraphLimits.InputRow0 + GraphInputs.Slope) * Lanes;
+                    for (int i = 0; i < padded; i++) row[i] = slope[z * lx + x0 + math.min(i, n - 1)];
+                }
+
                 programs.Run(Graph.LatticeProgram, code, registers, scratch, n, Seed, ref counters);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];
@@ -169,6 +191,10 @@ namespace Engine.Scripts.WorldGen.Graph{
 
                 counters.LatticePoints += n;
             }
+
+            if (slope == null) return;
+            GraphInterpreter.NeutralInputs(registers);
+            UnsafeUtility.Free(slope, Allocator.Temp);
         }
 
         private void RunColumns<TPrograms>(TPrograms programs, in GraphCode code, float* registers, float* scratch, ref GraphWorkCounters counters)
@@ -492,6 +518,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                 Size = size,
                 Evaluate3D = evaluate3D ? 1 : 0,
                 InterpolateColumns = interpolateColumns ? 1 : 0,
+                SlopeSlot = GraphPoints.SlopeSource(graph),
                 Lattice = r.Lattice,
                 Columns = r.Columns,
                 Columns2D = r.Columns2D,

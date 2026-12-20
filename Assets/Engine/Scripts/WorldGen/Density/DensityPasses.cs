@@ -582,21 +582,8 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         private static void SurfaceSlope<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 origin, int size,
             ref DensityChunkBuffers b, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            int ring = size + 2;
-            for (int z = 0; z < ring; z++)
-            for (int x = 0; x < ring; x++)
-                b.SlopePoints[z * ring + x] = origin + 4 * new int2(x - 1, z - 1);
-            int slot = terrain.SurfaceUnfeaturedSlot;
-            GraphData graph = terrain.Graph;
-            int program = Engine.Scripts.WorldGen.Geology.FeatureList.Writes(code, graph.PlacementProgram, slot) ? graph.PlacementProgram : graph.LatticeProgram;
-            GraphInterpreter.NeutralInputs(b.Registers);
-            GraphPoints.Run(programs, code, program, seed, b.SlopePoints, ring * ring, &slot, 1, b.SlopeSurface, b.Registers, b.Scratch, ref counters);
-            float* s = b.SlopeSurface;
-            for (int z = 0; z < size; z++)
-            for (int x = 0; x < size; x++){
-                int c = (z + 1) * ring + x + 1;
-                b.SurfaceSlope[z * size + x] = (math.abs(s[c + 1] - s[c - 1]) + math.abs(s[c + ring] - s[c - ring])) * 0.125f;
-            }
+            GraphPoints.SurfaceSlope(programs, code, terrain.Graph, terrain.SurfaceUnfeaturedSlot, seed, origin, size, size, b.SlopePoints, b.SlopeSurface,
+                b.SurfaceSlope, b.Registers, b.Scratch, ref counters);
         }
 
         /// <summary>
