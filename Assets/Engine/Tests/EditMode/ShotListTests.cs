@@ -70,9 +70,9 @@ namespace Engine.Tests.EditMode{
             ShotList list = Parse(@"{ ""spots"": [ { ""name"": ""o"", ""orbit"": { ""target"": [100, 80, -40], ""distance"": 50,
                 ""yaws"": 8, ""pitches"": [12, 45] } } ] }");
             Assert.AreEqual(16, list.Shots.Count, "8 yaws × 2 pitches");
-            Assert.AreEqual("orbit_y000_p+12", list.Shots[0].Name);
-            Assert.AreEqual("orbit_y045_p+12", list.Shots[1].Name);
-            Assert.AreEqual("orbit_y000_p+45", list.Shots[8].Name);
+            Assert.AreEqual("orbit_y000_p12", list.Shots[0].Name);
+            Assert.AreEqual("orbit_y045_p12", list.Shots[1].Name);
+            Assert.AreEqual("orbit_y000_p45", list.Shots[8].Name);
             foreach (PlannedShot shot in list.Shots){
                 Assert.AreEqual(50f, Vector3.Distance(shot.Eye, target), 1e-3f, shot.Name);
                 Vector3 forward = Quaternion.Euler(shot.Pitch, shot.Yaw, 0f) * Vector3.forward;

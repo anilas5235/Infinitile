@@ -154,7 +154,7 @@ namespace Engine.Scripts.Shots{
                     for (int y = 0; y < yaws; y++){
                         float yaw = startYaw + 360f * y / yaws;
                         float pitch = pitches[p];
-                        string name = $"orbit_y{Mathf.RoundToInt(Mathf.Repeat(yaw, 360f)):000}_p{Mathf.RoundToInt(pitch):+00;-00}";
+                        string name = $"orbit_y{Mathf.RoundToInt(Mathf.Repeat(yaw, 360f)):000}_p{Mathf.RoundToInt(pitch):00;-00}";
                         Add(s, spotName, name, OrbitEye(target, distance, yaw, pitch), yaw, pitch, orbitSettings, shotNames, at);
                     }
                 }
