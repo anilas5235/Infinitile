@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -16,15 +17,19 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Voxels the pass wrote.</summary>
         public long Voxels;
 
+        /// <summary>Parts that reached a chunk past the list's cap (<see cref="ColourSprings.NearMax" />) and were left out; 0 expected.</summary>
+        public long Dropped;
+
         public void Add(in ColourSpringWorkCounters o){
             Fields += o.Fields;
             Parts += o.Parts;
             Columns += o.Columns;
             Voxels += o.Voxels;
+            Dropped += o.Dropped;
         }
 
         public override string ToString(){
-            return $"springs: fields {Fields}, parts {Parts}, columns {Columns}, voxels {Voxels}";
+            return $"springs: fields {Fields}, parts {Parts}, columns {Columns}, voxels {Voxels}, dropped {Dropped}";
         }
     }
 
@@ -37,13 +42,17 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     no outlet (DEC-856, DEC-863). A pool is a sunken pond with a yellow rim, or a dried one (DEC-859). P6e
     ///     (<see cref="Run" />) writes them: every column's target is a pure function of the part records and the column
     ///     (<see cref="Target" />), so a spring crosses chunk borders and every chunk writes the same voxels; the only
-    ///     voxels a column reads are its own. Arithmetic, square roots, divisions and floors only: the same bits on every machine.
+    ///     voxels a column reads are its own. A terrace sheet (DEC-865) also reads the uncut terrain's top of its columns and
+    ///     one past them, the same in every chunk (<see cref="SheetGround" />). Arithmetic, square roots, divisions and floors only: the same bits on every machine.
     /// </summary>
     public static unsafe class ColourSprings{
         private const int N = DensityLayout.ChunkSize, H = ChunkHeight;
 
-        /// <summary>The part a geothermal row's entry is (its <see cref="Feature.Variant" />): the field, a spring, a geyser, a pool.</summary>
-        public const byte PartField = 0, PartSpring = 1, PartGeyser = 2, PartPool = 3;
+        /// <summary>
+        ///     The part a geothermal row's entry is (its <see cref="Feature.Variant" />): the field, a spring, a geyser, a pool,
+        ///     a terrace cascade on a volcano's cone (DEC-865).
+        /// </summary>
+        public const byte PartField = 0, PartSpring = 1, PartGeyser = 2, PartPool = 3, PartTerrace = 4;
 
         /// <summary>
         ///     The most parts a field lists after it: one big spring, <see cref="SmallMax" /> small ones,
@@ -144,7 +153,61 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float DeadGrassShare = .35f, DeadBushShare = .07f, DryGrassShare = .3f;
 
         /// <summary>Roll indices of the field's hash for its parts (the list's rolls end at 39, the relatives' at 69).</summary>
-        private const int RollBig = 80, RollSmall = 84, RollGeyser = 92, RollPool = 100;
+        private const int RollBig = 80, RollSmall = 84, RollGeyser = 92, RollPool = 100, RollTerrace = 120;
+
+        /// <summary>
+        ///     The terrace sheet on a dormant volcano's cone (DEC-865, amends DEC-856 for the volcano fields; owner looks 1…3):
+        ///     where a volcano field's parts meet the cone (<see cref="OffCone" />), one freed slot takes a sheet of terraces
+        ///     over the field's plain, around its other parts, where the slope is steep enough. Each column's level comes from
+        ///     its own ground (look 4: "it does not need to go down at a constant rate"): the water on the uncut terrain's top,
+        ///     rounded down to the sheet's step height, so the rims follow the real contours, the steps fall where the ground
+        ///     falls and widen where it flattens, and no column is cut more than a step height less one.
+        /// </summary>
+        public const float SheetPlain = .89f, SheetEdgeWobble = .04f, SheetClear = 2f;
+
+        /// <summary>
+        ///     Only where the slope is steep enough (DEC-865 look 1): the preliminary surface falls at least
+        ///     <see cref="SlopeMin" /> a block over ± <see cref="SlopeSpan" /> columns along x or z.
+        /// </summary>
+        public const float SlopeMin = .1f;
+
+        public const int SlopeSpan = 4;
+
+        /// <summary>The step heights the look round compares (<see cref="Feature.Activity" />: 1 + the field's roll over them).</summary>
+        public const int StepVariants = 3;
+
+        /// <summary>The terraces' step height in blocks (owner pick, look 6: step 2 on every field).</summary>
+        public const int SheetStep = 2;
+
+        /// <summary>For look shots only: every sheet's step height when over 0 (0: each field rolls one).</summary>
+        public const int LookStep = 0;
+
+        /// <summary>Patches of shallows: a wet slab at the water where the patch noise is under this.</summary>
+        public const float SheetShallows = .4f;
+
+        /// <summary>
+        ///     The shallows' share per floor colour (look-5 review): orange and yellow read only under one water layer, so
+        ///     they lie mostly as in-water slabs; deep floors are mostly white, so deep water stays near one blue.
+        /// </summary>
+        public const float ShallowsOrange = .8f, ShallowsYellow = 1f;
+
+        /// <summary>The floor's share of dry yellow mat at the water line: by the sheet's foot, plus this up the cone (owner pick, look 7).</summary>
+        public const float YellowMat = .12f, YellowMatFall = .2f;
+
+        /// <summary>
+        ///     The size in blocks of the cells a step's pools break into (owner pick, look 7: "mehr so abgetrennte kleine
+        ///     pools"), a jittered grid's nearest point: a rim parts two cells' pools at one water.
+        /// </summary>
+        public const int SheetCell = 9;
+
+        /// <summary>
+        ///     The lips' orange share: up the cone, down to this less by the sheet's foot (owner pick, look 6), in runs of a
+        ///     few blocks with white Travertine between (owner pick, look 7: "lückig").
+        /// </summary>
+        public const float LipOrange = .5f, LipOrangeFall = .3f;
+
+        /// <summary>The <see cref="Feature.Level" /> a part dropped by the cone (<see cref="OffCone" />) leaves in its slot: free for a terrace.</summary>
+        public const short ConeSlot = -2;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float U(uint hash, int roll){
@@ -225,7 +288,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Whether part <paramref name="p" /> is checked against the plain's edge: every part but a field's big spring.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool PlainChecked(in Feature p){
-            return p.ShapeRadius > 0 && !(p.Variant == PartSpring && p.Member == 1);
+            return p.ShapeRadius > 0 && p.Variant != PartTerrace && !(p.Variant == PartSpring && p.Member == 1);
         }
 
         /// <summary>Point <paramref name="k" /> (0 … <see cref="PlainPoints" /> − 1) of part <paramref name="p" />'s plain check.</summary>
@@ -352,9 +415,14 @@ namespace Engine.Scripts.WorldGen.Geology{
             return n;
         }
 
-        /// <summary>The reach a part keeps clear round it: a spring's crater, a geyser's sample ring, a pool's orange edge.</summary>
+        /// <summary>The reach a part keeps clear round it: a spring's crater, a geyser's sample ring, a pool's orange edge, a cascade's fan.</summary>
         public static float Keep(in Feature p){
-            return p.Variant == PartSpring ? CraterOuter(p.Crater) : p.Variant == PartPool ? PoolOuter(p.Crater) : GeyserFoot(p.Crater);
+            return p.Variant switch{
+                PartSpring => CraterOuter(p.Crater),
+                PartPool => PoolOuter(p.Crater),
+                PartTerrace => p.ShapeRadius,
+                _ => GeyserFoot(p.Crater)
+            };
         }
 
         /// <summary>
@@ -478,10 +546,87 @@ namespace Engine.Scripts.WorldGen.Geology{
             p.Radius = p.ShapeRadius;
         }
 
-        /// <summary>Whether the pass writes part <paramref name="p" />: listed, with a level, and that level <see cref="SeaMargin" /> over the sea.</summary>
+        /// <summary>
+        ///     Whether the pass writes part <paramref name="p" />: listed, with a level, and that level <see cref="SeaMargin" /> over
+        ///     the sea (a terrace sheet checks each column's water, <see cref="Terrace" />).
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool Live(in Feature p, int sea){
-            return p.ShapeRadius > 0 && p.Foot >= sea + SeaMargin;
+            return p.ShapeRadius > 0 && (p.Variant == PartTerrace || p.Foot >= sea + SeaMargin);
+        }
+
+        // ------------------------------------------------------------------ terraces (DEC-865)
+
+        /// <summary>The centre of the volcano a sheet lies on: its field's centre back up <see cref="Feature.Dir" /> by <see cref="Feature.BaseY" />.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float2 VolcanoCentre(in Feature t){
+            return (float2)t.Centre - t.Dir * t.BaseY;
+        }
+
+        /// <summary>
+        ///     Field <paramref name="field" />'s terrace sheet on <paramref name="volcano" />'s cone: centred on the field,
+        ///     <see cref="Feature.Depth" /> its R, <see cref="Feature.Dir" /> and <see cref="Feature.BaseY" /> the way and the
+        ///     distance from the volcano's centre, <see cref="Feature.Activity" /> its step height (1 … <see cref="StepVariants" />).
+        /// </summary>
+        public static Feature Sheet(in Feature field, in Feature volcano){
+            float2 fc = field.Centre, vc = volcano.Centre;
+            float distance = math.distance(fc, vc);
+            float2 dir = distance > 0f ? (fc - vc) / distance : new float2(0f, 1f);
+            uint hash = FeatureList.Roll(field.Hash, RollTerrace);
+            return new Feature{
+                Type = field.Type, Centre = field.Centre, Hash = hash, Variant = PartTerrace, Dir = dir, BaseY = distance,
+                Activity = (byte)(LookStep > 0 ? LookStep : SheetStep), Depth = field.ShapeRadius, Level = -1,
+                ShapeRadius = (int)math.ceil((SheetPlain + SheetEdgeWobble) * field.ShapeRadius) + 1
+            };
+        }
+
+        /// <summary>
+        ///     The water of sheet <paramref name="p" />'s step over a column whose uncut terrain's top is
+        ///     <paramref name="ground" />: one over it, rounded down to the step height (offset by the sheet's roll).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static int StepWater(in Feature p, int ground){
+            int h = math.max(1, (int)p.Activity), off = (int)((p.Hash >> 12) % (uint)h);
+            return h * DensityPasses.FloorDiv(ground + 1 - off, h) + off;
+        }
+
+        /// <summary>
+        ///     The ground a terrace sheet reads (DEC-865 look 4): the top voxel of the uncut terrain of every column it may ask
+        ///     for (<see cref="FloraRing" />: in the chunk the terrain pass's, outside it the owning chunk's, bit for bit), and
+        ///     the padded lattice's preliminary surface for the slope, so a column's target is the same in every chunk.
+        /// </summary>
+        public struct SheetGround{
+            /// <summary>[(x − HeightsOrigin.x) · Stride + z − HeightsOrigin.y] for world column (x, z); null: no sheet reads ground.</summary>
+            public short* Heights;
+
+            public int Stride;
+            public int2 HeightsOrigin;
+
+            /// <summary>[lz · <see cref="DensityLayout.LatticeSize" /> + lx]: the preliminary surface, lattice point 0 at world <see cref="LatticeOrigin" />.</summary>
+            public float* Surface;
+
+            public int2 LatticeOrigin;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly int At(int x, int z){
+                return Heights[(x - HeightsOrigin.x) * Stride + z - HeightsOrigin.y];
+            }
+
+            /// <summary>The preliminary surface at world column (x, z), bilinear between its lattice points.</summary>
+            public readonly float Preliminary(int x, int z){
+                const int size = DensityLayout.LatticeSize;
+                int rx = x - LatticeOrigin.x, rz = z - LatticeOrigin.y;
+                int i = (rz >> 2) * size + (rx >> 2);
+                float tx = (rx & 3) * .25f, tz = (rz & 3) * .25f;
+                return math.lerp(math.lerp(Surface[i], Surface[i + 1], tx), math.lerp(Surface[i + size], Surface[i + size + 1], tx), tz);
+            }
+
+            /// <summary>The steeper of the preliminary surface's falls along x and z over ± <see cref="SlopeSpan" />, per block.</summary>
+            public readonly float Slope(int x, int z){
+                float sx = math.abs(Preliminary(x + SlopeSpan, z) - Preliminary(x - SlopeSpan, z));
+                float sz = math.abs(Preliminary(x, z + SlopeSpan) - Preliminary(x, z - SlopeSpan));
+                return math.max(sx, sz) / (2f * SlopeSpan);
+            }
         }
 
         // ------------------------------------------------------------------ noise
@@ -522,6 +667,15 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>A cut kind: the lowest y the shell fills (non-solid voxels from here to the top turn the fill).</summary>
             public int ShellFrom;
 
+            /// <summary>A terrace rim (DEC-865 look 4): its downhill face, from here to its top, turns the fill (0: none).</summary>
+            public int FaceFrom;
+
+            /// <summary>A terrace's rim top when the seal turns its pool a rim (owner pick, look 6: orange on the lips); 0: Travertine.</summary>
+            public ushort Lip;
+
+            /// <summary>A terrace pool's cell (owner pick, look 7: small pools apart): where two cells' pools at one water meet, a rim parts them.</summary>
+            public int Cell;
+
             /// <summary>A geyser's vent: the column is open from <see cref="Low" /> up.</summary>
             public int Low;
 
@@ -543,10 +697,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The target kinds: a spring's or a pool's water and yellow rim (held: cut to the target, they win); a dried
-        ///     pool's floor (cut to the target); a crater's orange mat, rim and flank and a geyser cone (built up, never cut).
+        ///     The target kinds: a spring's, a pool's or a cascade's source's water and yellow rim (held: cut to the target,
+        ///     they win); a dried pool's floor, a cascade's step pool and its rims (cut to the target; a pool its neighbours
+        ///     do not hold turns a rim, <see cref="TargetOf" />); a crater's orange mat, rim and flank and a geyser cone
+        ///     (built up, never cut).
         /// </summary>
-        public const byte None = 0, KindWater = 1, KindYellow = 2, KindDry = 3, KindBuild = 4, KindGeyser = 5;
+        public const byte None = 0, KindWater = 1, KindYellow = 2, KindDry = 3, KindPool = 4, KindDam = 5, KindBuild = 6, KindGeyser = 7;
 
         /// <summary>True for the kinds that win over every other: their water is held by their own spring.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -557,7 +713,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>True for the kinds that cut the column down to their target.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool Cuts(byte kind){
-            return kind != None && kind <= KindDry;
+            return kind != None && kind <= KindDam;
         }
 
         /// <summary>The target's surface: its water's top or its top (a build's lower bound: the ground may stand higher).</summary>
@@ -580,12 +736,182 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The column target of world column (x, z) from the <paramref name="count" /> live parts in
-        ///     <paramref name="parts" /> (every live part that reaches the column): every part's own targets, the held ones
-        ///     first, then the highest. False when no part reaches it.
+        ///     <paramref name="parts" /> (every live part that reaches the column or the two columns round it), with the seal
+        ///     (DEC-865): a cascade's step pool whose water a neighbour's target would not hold turns a rim one over it. A
+        ///     rim's top is a lower slab (DEC-850) unless a neighbour's water reaches it. False when no part reaches it.
         /// </summary>
-        public static bool TargetOf(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, out Target best){
+        public static bool TargetOf(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground, out Target t){
+            Lookup l = new(){ Parts = parts, Count = count, Seed = seed, Sea = sea, Ground = ground, Sheets = AnySheet(parts, count) };
+            return TargetOf(l, blocks, x, z, out t);
+        }
+
+        /// <summary>The side of a chunk's window of unsealed targets: the chunk and the two columns past it the seal reads.</summary>
+        private const int WindowSide = N + 4;
+
+        /// <summary>
+        ///     What a column's target reads: the live parts, the seed, the sea and the sheets' ground; whether a terrace sheet is
+        ///     listed (the other parts' clear zones apply only then); and in the pass the chunk's window of unsealed targets
+        ///     (<see cref="WindowSide" /> square from <see cref="Lo" />), filled once, so the seal resolves each column once.
+        /// </summary>
+        private struct Lookup{
+            public Feature* Parts;
+            public int Count;
+            public uint Seed;
+            public int Sea;
+            public SheetGround Ground;
+            public bool Sheets;
+            public Target* Window;
+            public byte* Has;
+            public int2 Lo;
+        }
+
+        private static bool AnySheet(Feature* parts, int count){
+            for (int k = 0; k < count; k++)
+                if (parts[k].Variant == PartTerrace)
+                    return true;
+            return false;
+        }
+
+        /// <summary>The column's target before the seal: from the window when it holds the column, else resolved.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Unsealed(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, out Target t){
+            int rx = x - l.Lo.x, rz = z - l.Lo.y;
+            if (l.Window != null && (uint)rx < WindowSide && (uint)rz < WindowSide){
+                int i = rx * WindowSide + rz;
+                t = l.Window[i];
+                return l.Has[i] != 0;
+            }
+
+            return Resolve(l, blocks, x, z, out t);
+        }
+
+        private static bool TargetOf(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, out Target t){
+            if (!Unsealed(l, blocks, x, z, out t)) return false;
+            bool pool = t.Kind == KindPool && HasWater(t);
+            if (!pool && t.Kind != KindDam) return true;
+            int water = pool ? t.Water : 0, wet = int.MinValue, low = int.MaxValue, same = 0;
+            bool seal = false;
+            for (int k = 0; k < 4; k++){
+                int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                if (!Unsealed(l, blocks, nx, nz, out Target n)){
+                    seal |= pool;
+                    continue;
+                }
+
+                if (pool && n.Kind == KindPool && HasWater(n) && n.Water == water) same |= 1 << k;
+
+                // The seal only raises a surface and a rim's slab only stands where no water reaches it, so the
+                // neighbours' unsealed targets decide both exactly.
+                // A cell's rim only where the other cell's pool stays a pool, so no stub stands where the step's
+                // edge already parts them (owner pick, look 8).
+                seal |= pool && (Holds(n) < water || (Parts(t, n) && Stays(l, blocks, nx, nz, water)));
+                low = math.min(low, Surface(n));
+                if (HasWater(n)) wet = math.max(wet, math.max(n.Water, n.Top));
+            }
+
+            if (seal){
+                t.Kind = KindDam;
+                t.Top = water + 1;
+                t.Water = 0;
+                t.Wet = false;
+                t.Block = t.Fill = blocks.Travertine;
+                if (t.Lip != 0) t.Block = t.Full = t.Lip;
+                t.ShellFrom = t.Top - Shell;
+                // The face down to the lower step's surface is Travertine, not the ground's rock (look 4 review).
+                if (low < water) t.FaceFrom = math.max(1, low - 1);
+                // A rim no pool at its water keeps (every such neighbour a rim too) holds nothing: it stays flush with its
+                // ground instead of standing up as a lump (look 5 review). Its lower neighbours' water lies a step under
+                // its water, so at most its ground's top.
+                if (!Keeps(l, blocks, x, z, same, water)){
+                    t.Top = math.min(t.Top, l.Ground.At(x, z));
+                    t.ShellFrom = t.Top - Shell;
+                    t.FaceFrom = 0;
+                    return true;
+                }
+            }
+
+            if (blocks.TravertineSlab != 0 && wet < t.Top){
+                bool orange = t.Kind == KindDam && t.Lip != 0 && blocks.MatOrangeSlab != 0;
+                t.Block = orange ? blocks.MatOrangeSlab : blocks.TravertineSlab;
+                if (orange) t.Full = blocks.MatOrange;
+                t.Half = true;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     True when a neighbour of (x, z) in <paramref name="same" /> (bit k: the TargetOf neighbour order) is a pool at
+        ///     <paramref name="water" /> that the seal leaves a pool, so the rim at (x, z) holds its water.
+        /// </summary>
+        private static bool Keeps(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, int same, int water){
+            for (int k = 0; k < 4; k++){
+                if ((same & (1 << k)) == 0) continue;
+                int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                bool shut = false;
+                for (int j = 0; j < 4 && !shut; j++){
+                    int mx = nx + (j == 0 ? 1 : j == 1 ? -1 : 0), mz = nz + (j == 2 ? 1 : j == 3 ? -1 : 0);
+                    // Without the cells' rims: a neighbour taken for open keeps the rim standing, which holds anyway.
+                    shut = !Unsealed(l, blocks, mx, mz, out Target m) || Holds(m) < water;
+                }
+
+                if (!shut) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     True when pool <paramref name="a" /> turns the rim between its cell and pool <paramref name="b" />'s: both hold
+        ///     water at one level in different cells, and <paramref name="a" />'s cell is the lower (so one side only).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Parts(in Target a, in Target b){
+            return a.Kind == KindPool && b.Kind == KindPool && HasWater(a) && HasWater(b) && a.Water == b.Water && a.Cell < b.Cell;
+        }
+
+        /// <summary>True when the pool at (x, z) at <paramref name="water" /> is held on all four sides before the cells' rims.</summary>
+        private static bool Stays(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, int water){
+            for (int j = 0; j < 4; j++){
+                int mx = x + (j == 0 ? 1 : j == 1 ? -1 : 0), mz = z + (j == 2 ? 1 : j == 3 ? -1 : 0);
+                if (!Unsealed(l, blocks, mx, mz, out Target m) || Holds(m) < water) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>The cell of world column (x, z): the nearest point of a <see cref="SheetCell" /> grid jittered by the hash.</summary>
+        private static int CellOf(int x, int z, uint seed){
+            int gx = DensityPasses.FloorDiv(x, SheetCell), gz = DensityPasses.FloorDiv(z, SheetCell), best = 0;
+            float near = float.MaxValue;
+            for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++){
+                int cx = gx + i, cz = gz + j;
+                float px = (cx + Hash.Hash01(cx, cz, seed, HashSalts.ColourSpring + 31u)) * SheetCell;
+                float pz = (cz + Hash.Hash01(cx, cz, seed, HashSalts.ColourSpring + 32u)) * SheetCell;
+                float dx = x + .5f - px, dz = z + .5f - pz, d2 = dx * dx + dz * dz;
+                if (d2 >= near) continue;
+                near = d2;
+                best = (int)(Hash.Hash01(cx, cz, seed, HashSalts.ColourSpring + 33u) * 2e9f) + 1;
+            }
+
+            return best;
+        }
+
+        /// <summary>The column target before the seal: every part's own targets, the held ones first, then the highest.</summary>
+        private static bool Resolve(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, out Target best){
             best = default;
-            bool any = false;
+            Feature* parts = l.Parts;
+            int count = l.Count;
+            bool any = false, clear = true;
+            // A terrace sheet keeps clear of its field's other parts (DEC-865); without a sheet no target reads it.
+            for (int k = 0; k < count && clear && l.Sheets; k++){
+                if (parts[k].Variant == PartTerrace) continue;
+                float2 o = new float2(x, z) - parts[k].Centre;
+                float keep = Keep(parts[k]) + SheetClear;
+                clear = math.dot(o, o) >= keep * keep;
+            }
+
             for (int k = 0; k < count; k++){
                 ref Feature p = ref parts[k];
                 float2 o = new float2(x, z) - p.Centre;
@@ -593,8 +919,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (d2 >= reach * reach) continue;
                 float d = math.sqrt(d2);
                 Target t = default;
-                bool hit = p.Variant == PartGeyser ? Geyser(p, d, blocks, ref t) :
-                    p.Variant == PartPool ? Pool(p, x, z, o, d, seed, blocks, ref t) : Spring(p, x, z, o, d, seed, blocks, ref t);
+                bool hit = p.Variant switch{
+                    PartGeyser => Geyser(p, d, blocks, ref t),
+                    PartPool => Pool(p, x, z, o, d, l.Seed, blocks, ref t),
+                    PartTerrace => Terrace(p, x, z, d, l.Seed, l.Sea, blocks, clear, l.Ground, ref t),
+                    _ => Spring(p, x, z, o, d, l.Seed, blocks, ref t)
+                };
                 if (hit) Consider(ref best, ref any, t);
             }
 
@@ -779,6 +1109,58 @@ namespace Engine.Scripts.WorldGen.Geology{
             return true;
         }
 
+        /// <summary>
+        ///     A terrace sheet's target (DEC-865 look 4): on the field's plain (<see cref="SheetPlain" /> of its R, ±
+        ///     <see cref="SheetEdgeWobble" />), clear of its other parts, where the slope is steep enough
+        ///     (<see cref="SlopeMin" />), a step pool at the column's own step water (<see cref="StepWater" />) one deep, its
+        ///     floor mixed in patches (look 3): yellow, orange and white Travertine, more yellow up the cone and more white
+        ///     down it, with patches of shallows. The rims come from the seal (<see cref="TargetOf" />): a pool next to a lower
+        ///     step or the sheet's edge turns a rim one over its water.
+        /// </summary>
+        private static bool Terrace(in Feature p, int x, int z, float d, uint seed, int sea, in VolcanoBodyConfig blocks, bool clear, in SheetGround ground,
+            ref Target t){
+            if (!clear || ground.Heights == null) return false;
+            uint ps = seed ^ p.Hash;
+            float edge = (SheetPlain + SheetEdgeWobble * (2f * Value(x / 8f, z / 8f, ps, HashSalts.ColourSpring + 6u) - 1f)) * p.Depth;
+            if (d > edge) return false;
+            int g = ground.At(x, z);
+            if (g < 1 || ground.Slope(x, z) < SlopeMin) return false;
+            int water = StepWater(p, g);
+            if (water < sea + SeaMargin) return false;
+            float plain = SheetPlain * p.Depth, rho = math.distance(new float2(x, z), VolcanoCentre(p));
+            float f = math.saturate((rho - (p.BaseY - plain)) / (2f * plain)), n = Value(x / 5f, z / 5f, ps, HashSalts.ColourSpring + 14u);
+            // Owner pick (look 6): orange under water reads pink, so the floors are yellow (in shallows) and white, and
+            // the orange lies on the rims' dry lips.
+            // Look 7: yellow under water read mauve-grey, so the yellow mat lies dry at the water line (owner pick: mats
+            // breaking the surface), holding its neighbours' water like a rim but no higher.
+            int zone = n < YellowMat + YellowMatFall * (1f - f) ? 0 : 2;
+            t.Lip = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 30u) < LipOrange - LipOrangeFall * f ? blocks.MatOrange : (ushort)0;
+            ushort block = zone == 0 ? blocks.MatYellow : zone == 1 ? blocks.MatOrange : blocks.Travertine;
+            ushort slab = zone == 0 ? blocks.MatYellowSlabWet : zone == 1 ? blocks.MatOrangeSlabWet : blocks.TravertineSlabWet;
+            t.Kind = KindPool;
+            t.Water = water;
+            t.Fill = blocks.Travertine;
+            t.Order = 1f;
+            t.Cell = CellOf(x, z, ps);
+            float shallows = zone == 1 ? ShallowsOrange : zone == 0 ? ShallowsYellow : SheetShallows;
+            if (zone == 0){
+                t.Top = water;
+                t.Block = block;
+            }
+            else if (slab != 0 && Value(x / 2.5f, z / 2.5f, ps, HashSalts.ColourSpring + 15u) < shallows){
+                t.Top = water;
+                t.Block = slab;
+                t.Wet = true;
+            }
+            else{
+                t.Top = water - 1;
+                t.Block = block;
+            }
+
+            t.ShellFrom = t.Top - Shell;
+            return true;
+        }
+
         /// <summary>A geyser's target at distance <paramref name="d" />: the stepped cone on its base level, built down to the ground, and its vent.</summary>
         private static bool Geyser(in Feature p, float d, in VolcanoBodyConfig blocks, ref Target t){
             float rb = p.Crater;
@@ -853,7 +1235,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int i = 0; i < count; i++){
                 Feature p = list[i];
                 if (p.ShapeRadius <= 0 || !IsPart(p) || types[p.Type].Shape != (byte)FeatureShape.Geothermal) continue;
-                float reach = p.ShapeRadius + DeadTreeClear, dx = x - p.Centre.x, dz = z - p.Centre.y;
+                // A terrace sheet reaches to the fringe's bare zone: its snags may stand right past it (look 6 review).
+                float reach = p.ShapeRadius + (p.Variant == PartTerrace ? 1f : DeadTreeClear), dx = x - p.Centre.x, dz = z - p.Centre.y;
                 if (dx * dx + dz * dz < reach * reach) return false;
             }
 
@@ -876,44 +1259,108 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>The most parts and fields of fields the pass writes in one chunk.</summary>
-        private const int NearMax = 64;
+        internal const int NearMax = 64;
+
+        /// <summary>
+        ///     The live parts chunk <paramref name="origin" /> lists from its feature list (at most <see cref="NearMax" />, into
+        ///     <paramref name="parts" />): every part whose reach meets the chunk; with a terrace sheet listed
+        ///     (<paramref name="sheets" />), the sheet one column farther and every other part out to the reach the sheet keeps
+        ///     clear of it and two past, the columns the seal reads; the fields whose fringe meets the chunk
+        ///     (<paramref name="fields" />); and the chunk-relative columns the sheets read their ground at (empty when
+        ///     <paramref name="sheetLo" /> passes <paramref name="sheetHi" />); and the parts past the cap it left out
+        ///     (<paramref name="dropped" />).
+        /// </summary>
+        internal static int List(Feature* features, int featureCount, FeatureTypeDef* types, int sea, int2 origin, Feature* parts, out bool sheets, out int fields,
+            out int2 sheetLo, out int2 sheetHi, out int dropped){
+            int count = 0;
+            fields = dropped = 0;
+            sheetLo = new int2(int.MaxValue);
+            sheetHi = new int2(int.MinValue);
+            sheets = false;
+            for (int i = 0; i < featureCount && !sheets; i++){
+                Feature f = features[i];
+                sheets = f.Variant == PartTerrace && types[f.Type].Shape == (byte)FeatureShape.Geothermal && IsPart(f) && Live(f, sea) &&
+                         Reaches(f.Centre, f.ShapeRadius + 1, origin);
+            }
+
+            for (int i = 0; i < featureCount; i++){
+                Feature f = features[i];
+                if (types[f.Type].Shape != (byte)FeatureShape.Geothermal || f.ShapeRadius <= 0) continue;
+                if (!IsPart(f)){
+                    // A field's fringe reaches past its R by its width, farther than its parts.
+                    float width = math.clamp(FringeShare * f.ShapeRadius, FringeMin, FringeMax);
+                    if (Reaches(f.Centre, (int)math.ceil(f.ShapeRadius + width), origin)) fields++;
+                    continue;
+                }
+
+                // A sheet's seal reads the targets two columns past the chunk, and a sheet keeps clear of the other parts'
+                // reach (Keep + SheetClear): with a sheet listed, every chunk lists every part those columns read.
+                int reach = f.Variant == PartTerrace ? f.ShapeRadius + 1 :
+                    sheets ? math.max(f.ShapeRadius, (int)math.ceil(Keep(f) + SheetClear)) + 2 : f.ShapeRadius;
+                if (!Live(f, sea) || !Reaches(f.Centre, reach, origin)) continue;
+                if (count == NearMax){
+                    // Past the cap: counted (ColourSpringWorkCounters.Dropped), so a full list never goes unseen.
+                    dropped++;
+                    continue;
+                }
+
+                parts[count++] = f;
+                if (f.Variant != PartTerrace) continue;
+                // The columns a terrace sheet reads its ground at: the chunk's and two past it, for the seal.
+                sheetLo = math.min(sheetLo, math.max(f.Centre - origin - f.ShapeRadius, -2));
+                sheetHi = math.max(sheetHi, math.min(f.Centre - origin + f.ShapeRadius, N + 1));
+            }
+
+            return count;
+        }
 
         /// <summary>
         ///     P6e: writes the parts of the chunk's listed fields and their fringe's ground; returns the highest y it wrote a
         ///     voxel at + 1, or <paramref name="airFrom" /> when higher.
         /// </summary>
-        public static int Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b, ref ColourSpringWorkCounters counters,
-            int airFrom){
+        internal static int Run<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, NativeArray<ushort> voxels, in WorldGenConfig cfg,
+            int2 origin, ref DensityChunkBuffers b, ref DensityWorkCounters work, int airFrom) where TPrograms : struct, IGraphPrograms{
+            ref ColourSpringWorkCounters counters = ref work.Springs;
             VolcanoBodyConfig blocks = cfg.VolcanoBody;
             if (b.FeatureNodes == 0 || blocks.Sinter == 0 || cfg.WaterVoxel == 0) return airFrom;
             int sea = cfg.WaterLevel;
             Feature* parts = stackalloc Feature[NearMax];
-            int count = 0, fields = 0;
-            bool fringe = false;
-            for (int i = 0; i < b.FeatureCount && count < NearMax; i++){
-                Feature f = b.Features[i];
-                if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Geothermal || f.ShapeRadius <= 0) continue;
-                if (!IsPart(f)){
-                    // A field's fringe reaches past its R by its width, farther than its parts.
-                    float width = math.clamp(FringeShare * f.ShapeRadius, FringeMin, FringeMax);
-                    if (!Reaches(f.Centre, (int)math.ceil(f.ShapeRadius + width), origin)) continue;
-                    fields++;
-                    fringe |= blocks.DirtCoarse != 0;
-                    continue;
-                }
-
-                if (Live(f, sea) && Reaches(f.Centre, f.ShapeRadius, origin)) parts[count++] = f;
+            int count = List(b.Features, b.FeatureCount, b.FeatureTypes, sea, origin, parts, out bool sheets, out int fields, out int2 sheetLo, out int2 sheetHi,
+                out int dropped);
+            bool fringe = fields > 0 && blocks.DirtCoarse != 0;
+            if (count == 0 && !fringe) return airFrom;
+            SheetGround ground = default;
+            FloraRing ring = default;
+            if (sheetLo.x <= sheetHi.x){
+                const int size = DensityLayout.LatticeSize;
+                ring = FloraRing.Allocate(Allocator.Persistent);
+                ring.Reset(terrain, code, ref b);
+                ring.Ensure(programs, terrain, code, cfg.Seed, origin, sheetLo.x, sheetLo.y, sheetHi.x, sheetHi.y, ref b, ref work);
+                ground = new SheetGround{
+                    Heights = ring.Heights, Stride = FloraRing.Side, HeightsOrigin = origin - FloraRing.Reach,
+                    Surface = b.Lattice + terrain.PreliminarySurface * size * size, LatticeOrigin = origin - DensityLayout.Padding
+                };
             }
 
-            if (count == 0 && !fringe) return airFrom;
+            Lookup look = new(){ Parts = parts, Count = count, Seed = cfg.Seed, Sea = sea, Ground = ground, Sheets = sheets };
+            Target* window = null;
+            byte* has = null;
+            if (sheets && ground.Heights != null){
+                // The seal reads each column's unsealed target up to 25 times: resolve the window once.
+                window = (Target*)UnsafeUtility.Malloc(WindowSide * WindowSide * UnsafeUtility.SizeOf<Target>(), UnsafeUtility.AlignOf<Target>(), Allocator.Persistent);
+                has = (byte*)UnsafeUtility.Malloc(WindowSide * WindowSide, 1, Allocator.Persistent);
+                FillWindow(ref look, blocks, origin, window, has);
+            }
+
             counters.Fields += fields;
             counters.Parts += count;
+            counters.Dropped += dropped;
             Context x = new(){ Voxels = (ushort*)voxels.GetUnsafePtr(), Solid = b.Solid, Water = cfg.WaterVoxel, High = math.max(airFrom, 1) };
             int scanFrom = math.min(H - 1, x.High);
             for (int cx = 0; cx < N; cx++)
             for (int cz = 0; cz < N; cz++){
                 int wx = origin.x + cx, wz = origin.y + cz;
-                if (count > 0 && TargetOf(parts, count, wx, wz, cfg.Seed, sea, blocks, out Target t)){
+                if (count > 0 && TargetOf(look, blocks, wx, wz, out Target t)){
                     counters.Columns++;
                     Apply(ref x, cx, cz, t, scanFrom);
                     continue;
@@ -925,8 +1372,45 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (Ground(ref x, cx, cz, wx, wz, o, cfg, blocks, scanFrom)) counters.Columns++;
             }
 
+            if (window != null){
+                UnsafeUtility.Free(window, Allocator.Persistent);
+                UnsafeUtility.Free(has, Allocator.Persistent);
+            }
+
+            if (ground.Heights != null) ring.Dispose();
             counters.Voxels += x.Written;
             return math.max(airFrom, x.High);
+        }
+
+        /// <summary>Resolves the unsealed targets of chunk <paramref name="origin" />'s window (the chunk and two columns round it) once and hands it to <paramref name="look" />.</summary>
+        private static void FillWindow(ref Lookup look, in VolcanoBodyConfig blocks, int2 origin, Target* window, byte* has){
+            int2 lo = origin - 2;
+            for (int i = 0; i < WindowSide; i++)
+            for (int j = 0; j < WindowSide; j++)
+                has[i * WindowSide + j] = Resolve(look, blocks, lo.x + i, lo.y + j, out window[i * WindowSide + j]) ? (byte)1 : (byte)0;
+            look.Window = window;
+            look.Has = has;
+            look.Lo = lo;
+        }
+
+        /// <summary>
+        ///     The sealed targets of chunk <paramref name="origin" />'s columns ([x · N + z]) as <see cref="Run" /> gives them,
+        ///     through the window, for the parts <see cref="List" /> gives the chunk; false (nothing written) when no sheet is
+        ///     listed or no ground given, where the pass uses no window.
+        /// </summary>
+        internal static bool WindowTargets(Feature* parts, int count, int2 origin, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground,
+            Target* targets, byte* hit){
+            Lookup look = new(){ Parts = parts, Count = count, Seed = seed, Sea = sea, Ground = ground, Sheets = AnySheet(parts, count) };
+            if (!look.Sheets || ground.Heights == null) return false;
+            Target* window = (Target*)UnsafeUtility.Malloc(WindowSide * WindowSide * UnsafeUtility.SizeOf<Target>(), UnsafeUtility.AlignOf<Target>(), Allocator.Persistent);
+            byte* has = (byte*)UnsafeUtility.Malloc(WindowSide * WindowSide, 1, Allocator.Persistent);
+            FillWindow(ref look, blocks, origin, window, has);
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++)
+                hit[x * N + z] = TargetOf(look, blocks, origin.x + x, origin.y + z, out targets[x * N + z]) ? (byte)1 : (byte)0;
+            UnsafeUtility.Free(window, Allocator.Persistent);
+            UnsafeUtility.Free(has, Allocator.Persistent);
+            return true;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1009,6 +1493,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (x.Solid[column + y] != 1)
                     Set(ref x, column, y, t.Fill, 1);
             if (t.Top - 1 >= 1) Set(ref x, column, t.Top - 1, t.Fill, 1);
+            if (t.FaceFrom > 0)
+                for (int y = t.FaceFrom; y < t.Top - 1; y++)
+                    if (x.Solid[column + y] == 1)
+                        Set(ref x, column, y, t.Fill, 1);
             Set(ref x, column, t.Top, t.Block, 1);
             for (int y = t.Top + 1; y <= t.Water; y++) Set(ref x, column, y, x.Water, 0);
         }
