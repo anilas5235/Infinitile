@@ -681,6 +681,66 @@ namespace Engine.Tests.EditMode{
                 want.Add("dam");
             }
             foreach (string kind in want) Assert.IsTrue(kinds.ContainsKey(kind), $"targets of kind {kind} ({Tally(kinds)})");
+            // The sheets' rims lie flush where no pool keeps them and on chunk edges from the ring's ground (DEC-865).
+            if (want.Contains("dam"))
+                foreach (string rim in new[]{ "flush rim", "seam rim" })
+                    Assert.Greater(kinds.TryGetValue(rim, out int n) ? n : 0, 0, $"{rim}s ({Tally(kinds)})");
+        }
+
+        /// <summary>
+        ///     The terrace sheets beside their fields' other parts (DEC-865) on every seed: round each live part of up to two
+        ///     sheet fields a seed, out to the reach a sheet keeps clear of it and three past, every water voxel the pass writes
+        ///     has no air beside or under it, across the chunk seams too (each chunk lists the parts its seal reads); some
+        ///     part's reach crosses a seam.
+        /// </summary>
+        [Test]
+        public unsafe void Terraces_HoldTheirWater_BesideTheirParts(){
+            int seeds = 0, fieldsChecked = 0, partsChecked = 0, atSeams = 0;
+            long water = 0;
+            foreach (IGrouping<uint, Field> group in TerraceFields().GroupBy(f => f.Seed)){
+                seeds++;
+                foreach (Field field in group.Take(2)){
+                    WorldGenConfig cfg = _configs[field.Seed], off = cfg;
+                    off.VolcanoBody.Sinter = 0;
+                    int sea = cfg.WaterLevel;
+                    HashSet<ushort> wetSlabs = WetSlabs(cfg.VolcanoBody);
+                    Feature[] others = field.Parts.Where(p => Live(p, sea) && p.Variant != ColourSprings.PartTerrace).ToArray();
+                    if (others.Length == 0) continue;
+                    fieldsChecked++;
+                    string at = $"seed {field.Seed} field at {field.F.Centre}, R {field.F.ShapeRadius}";
+                    HashSet<int2> origins = new();
+                    foreach (Feature p in others){
+                        int reach = (int)math.ceil(math.max(p.ShapeRadius, ColourSprings.Keep(p) + ColourSprings.SheetClear)) + 3;
+                        List<int2> around = Around(p.Centre, reach).ToList();
+                        partsChecked++;
+                        if (around.Count > 1) atSeams++;
+                        origins.UnionWith(around);
+                    }
+
+                    using Block on = new(_graph, cfg, origins);
+                    using Block bare = new(_graph, off, origins);
+                    foreach (KeyValuePair<int2, DensityProbeResult> chunk in on.Chunks){
+                        DensityProbeResult p = chunk.Value, q = bare.At(chunk.Key, out _);
+                        for (int i = 0; i < N * N * H; i++){
+                            ushort v = p.Voxels[i];
+                            if ((v != cfg.WaterVoxel && !wetSlabs.Contains(v)) || q.Voxels[i] == v) continue;
+                            water++;
+                            int c = i / H, y = i % H;
+                            int3 w = new(chunk.Key.x + c / N, y, chunk.Key.y + c % N);
+                            foreach (int3 s in Sides){
+                                int3 n = w + s;
+                                DensityProbeResult np = on.At(n.xz, out int nc);
+                                if (np != null && np.Voxels[nc * H + n.y] == 0) Assert.Fail($"{at}: the water at {w} touches air at {n}");
+                            }
+                        }
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{seeds} seeds with sheets, {fieldsChecked} fields with other parts, {partsChecked} parts ({atSeams} across a seam), {water} water voxels written");
+            Assert.Greater(partsChecked, 0, "sheet fields with other live parts");
+            Assert.Greater(atSeams, 0, "a part whose reach crosses a chunk seam");
+            Assert.Greater(water, 0, "water written round the parts");
         }
 
         /// <summary>

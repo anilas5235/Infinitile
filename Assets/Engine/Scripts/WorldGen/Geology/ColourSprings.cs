@@ -732,19 +732,64 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The column target of world column (x, z) from the <paramref name="count" /> live parts in
-        ///     <paramref name="parts" /> (every live part that reaches the column and its four neighbours), with the seal
+        ///     <paramref name="parts" /> (every live part that reaches the column or the two columns round it), with the seal
         ///     (DEC-865): a cascade's step pool whose water a neighbour's target would not hold turns a rim one over it. A
         ///     rim's top is a lower slab (DEC-850) unless a neighbour's water reaches it. False when no part reaches it.
         /// </summary>
         public static bool TargetOf(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground, out Target t){
-            if (!Resolve(parts, count, x, z, seed, sea, blocks, ground, out t)) return false;
+            Lookup l = new(){ Parts = parts, Count = count, Seed = seed, Sea = sea, Ground = ground, Sheets = AnySheet(parts, count) };
+            return TargetOf(l, blocks, x, z, out t);
+        }
+
+        /// <summary>The side of a chunk's window of unsealed targets: the chunk and the two columns past it the seal reads.</summary>
+        private const int WindowSide = N + 4;
+
+        /// <summary>
+        ///     What a column's target reads: the live parts, the seed, the sea and the sheets' ground; whether a terrace sheet is
+        ///     listed (the other parts' clear zones apply only then); and in the pass the chunk's window of unsealed targets
+        ///     (<see cref="WindowSide" /> square from <see cref="Lo" />), filled once, so the seal resolves each column once.
+        /// </summary>
+        private struct Lookup{
+            public Feature* Parts;
+            public int Count;
+            public uint Seed;
+            public int Sea;
+            public SheetGround Ground;
+            public bool Sheets;
+            public Target* Window;
+            public byte* Has;
+            public int2 Lo;
+        }
+
+        private static bool AnySheet(Feature* parts, int count){
+            for (int k = 0; k < count; k++)
+                if (parts[k].Variant == PartTerrace)
+                    return true;
+            return false;
+        }
+
+        /// <summary>The column's target before the seal: from the window when it holds the column, else resolved.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Unsealed(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, out Target t){
+            int rx = x - l.Lo.x, rz = z - l.Lo.y;
+            if (l.Window != null && (uint)rx < WindowSide && (uint)rz < WindowSide){
+                int i = rx * WindowSide + rz;
+                t = l.Window[i];
+                return l.Has[i] != 0;
+            }
+
+            return Resolve(l, blocks, x, z, out t);
+        }
+
+        private static bool TargetOf(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, out Target t){
+            if (!Unsealed(l, blocks, x, z, out t)) return false;
             bool pool = t.Kind == KindPool && HasWater(t);
             if (!pool && t.Kind != KindDam) return true;
             int water = pool ? t.Water : 0, wet = int.MinValue, low = int.MaxValue, same = 0;
             bool seal = false;
             for (int k = 0; k < 4; k++){
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
-                if (!Resolve(parts, count, nx, nz, seed, sea, blocks, ground, out Target n)){
+                if (!Unsealed(l, blocks, nx, nz, out Target n)){
                     seal |= pool;
                     continue;
                 }
@@ -755,7 +800,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // neighbours' unsealed targets decide both exactly.
                 // A cell's rim only where the other cell's pool stays a pool, so no stub stands where the step's
                 // edge already parts them (owner pick, look 8).
-                seal |= pool && (Holds(n) < water || (Parts(t, n) && Stays(parts, count, nx, nz, water, seed, sea, blocks, ground)));
+                seal |= pool && (Holds(n) < water || (Parts(t, n) && Stays(l, blocks, nx, nz, water)));
                 low = math.min(low, Surface(n));
                 if (HasWater(n)) wet = math.max(wet, math.max(n.Water, n.Top));
             }
@@ -773,8 +818,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // A rim no pool at its water keeps (every such neighbour a rim too) holds nothing: it stays flush with its
                 // ground instead of standing up as a lump (look 5 review). Its lower neighbours' water lies a step under
                 // its water, so at most its ground's top.
-                if (!Keeps(parts, count, x, z, same, water, seed, sea, blocks, ground)){
-                    t.Top = math.min(t.Top, ground.At(x, z));
+                if (!Keeps(l, blocks, x, z, same, water)){
+                    t.Top = math.min(t.Top, l.Ground.At(x, z));
                     t.ShellFrom = t.Top - Shell;
                     t.FaceFrom = 0;
                     return true;
@@ -795,8 +840,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     True when a neighbour of (x, z) in <paramref name="same" /> (bit k: the TargetOf neighbour order) is a pool at
         ///     <paramref name="water" /> that the seal leaves a pool, so the rim at (x, z) holds its water.
         /// </summary>
-        private static bool Keeps(Feature* parts, int count, int x, int z, int same, int water, uint seed, int sea, in VolcanoBodyConfig blocks,
-            in SheetGround ground){
+        private static bool Keeps(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, int same, int water){
             for (int k = 0; k < 4; k++){
                 if ((same & (1 << k)) == 0) continue;
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
@@ -804,7 +848,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int j = 0; j < 4 && !shut; j++){
                     int mx = nx + (j == 0 ? 1 : j == 1 ? -1 : 0), mz = nz + (j == 2 ? 1 : j == 3 ? -1 : 0);
                     // Without the cells' rims: a neighbour taken for open keeps the rim standing, which holds anyway.
-                    shut = !Resolve(parts, count, mx, mz, seed, sea, blocks, ground, out Target m) || Holds(m) < water;
+                    shut = !Unsealed(l, blocks, mx, mz, out Target m) || Holds(m) < water;
                 }
 
                 if (!shut) return true;
@@ -823,10 +867,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>True when the pool at (x, z) at <paramref name="water" /> is held on all four sides before the cells' rims.</summary>
-        private static bool Stays(Feature* parts, int count, int x, int z, int water, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground){
+        private static bool Stays(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, int water){
             for (int j = 0; j < 4; j++){
                 int mx = x + (j == 0 ? 1 : j == 1 ? -1 : 0), mz = z + (j == 2 ? 1 : j == 3 ? -1 : 0);
-                if (!Resolve(parts, count, mx, mz, seed, sea, blocks, ground, out Target m) || Holds(m) < water) return false;
+                if (!Unsealed(l, blocks, mx, mz, out Target m) || Holds(m) < water) return false;
             }
 
             return true;
@@ -851,11 +895,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>The column target before the seal: every part's own targets, the held ones first, then the highest.</summary>
-        private static bool Resolve(Feature* parts, int count, int x, int z, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground, out Target best){
+        private static bool Resolve(in Lookup l, in VolcanoBodyConfig blocks, int x, int z, out Target best){
             best = default;
+            Feature* parts = l.Parts;
+            int count = l.Count;
             bool any = false, clear = true;
-            // A terrace sheet keeps clear of its field's other parts (DEC-865).
-            for (int k = 0; k < count && clear; k++){
+            // A terrace sheet keeps clear of its field's other parts (DEC-865); without a sheet no target reads it.
+            for (int k = 0; k < count && clear && l.Sheets; k++){
                 if (parts[k].Variant == PartTerrace) continue;
                 float2 o = new float2(x, z) - parts[k].Centre;
                 float keep = Keep(parts[k]) + SheetClear;
@@ -871,9 +917,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                 Target t = default;
                 bool hit = p.Variant switch{
                     PartGeyser => Geyser(p, d, blocks, ref t),
-                    PartPool => Pool(p, x, z, o, d, seed, blocks, ref t),
-                    PartTerrace => Terrace(p, x, z, d, seed, sea, blocks, clear, ground, ref t),
-                    _ => Spring(p, x, z, o, d, seed, blocks, ref t)
+                    PartPool => Pool(p, x, z, o, d, l.Seed, blocks, ref t),
+                    PartTerrace => Terrace(p, x, z, d, l.Seed, l.Sea, blocks, clear, l.Ground, ref t),
+                    _ => Spring(p, x, z, o, d, l.Seed, blocks, ref t)
                 };
                 if (hit) Consider(ref best, ref any, t);
             }
@@ -1224,8 +1270,15 @@ namespace Engine.Scripts.WorldGen.Geology{
             Feature* parts = stackalloc Feature[NearMax];
             int count = 0, fields = 0;
             bool fringe = false;
-            // The columns a terrace sheet reads its ground at: the chunk's and one past it, for the seal.
+            // The columns a terrace sheet reads its ground at: the chunk's and two past it, for the seal.
             int2 sheetLo = new(int.MaxValue), sheetHi = new(int.MinValue);
+            bool sheets = false;
+            for (int i = 0; i < b.FeatureCount && !sheets; i++){
+                Feature f = b.Features[i];
+                sheets = f.Variant == PartTerrace && b.FeatureTypes[f.Type].Shape == (byte)FeatureShape.Geothermal && IsPart(f) && Live(f, sea) &&
+                         Reaches(f.Centre, f.ShapeRadius + 1, origin);
+            }
+
             for (int i = 0; i < b.FeatureCount && count < NearMax; i++){
                 Feature f = b.Features[i];
                 if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Geothermal || f.ShapeRadius <= 0) continue;
@@ -1238,12 +1291,15 @@ namespace Engine.Scripts.WorldGen.Geology{
                     continue;
                 }
 
-                // A cascade's seal reads the targets one column past the chunk too.
-                if (!Live(f, sea) || !Reaches(f.Centre, f.ShapeRadius + (f.Variant == PartTerrace ? 1 : 0), origin)) continue;
+                // A sheet's seal reads the targets two columns past the chunk, and a sheet keeps clear of the other parts'
+                // reach (Keep + SheetClear): with a sheet listed, every chunk lists every part those columns read.
+                int reach = f.Variant == PartTerrace ? f.ShapeRadius + 1 :
+                    sheets ? math.max(f.ShapeRadius, (int)math.ceil(Keep(f) + SheetClear)) + 2 : f.ShapeRadius;
+                if (!Live(f, sea) || !Reaches(f.Centre, reach, origin)) continue;
                 parts[count++] = f;
                 if (f.Variant != PartTerrace) continue;
-                sheetLo = math.min(sheetLo, math.max(f.Centre - origin - f.ShapeRadius, -1));
-                sheetHi = math.max(sheetHi, math.min(f.Centre - origin + f.ShapeRadius, N));
+                sheetLo = math.min(sheetLo, math.max(f.Centre - origin - f.ShapeRadius, -2));
+                sheetHi = math.max(sheetHi, math.min(f.Centre - origin + f.ShapeRadius, N + 1));
             }
 
             if (count == 0 && !fringe) return airFrom;
@@ -1260,6 +1316,22 @@ namespace Engine.Scripts.WorldGen.Geology{
                 };
             }
 
+            Lookup look = new(){ Parts = parts, Count = count, Seed = cfg.Seed, Sea = sea, Ground = ground, Sheets = sheets };
+            Target* window = null;
+            byte* has = null;
+            if (sheets && ground.Heights != null){
+                // The seal reads each column's unsealed target up to 25 times: resolve the window once.
+                window = (Target*)UnsafeUtility.Malloc(WindowSide * WindowSide * UnsafeUtility.SizeOf<Target>(), UnsafeUtility.AlignOf<Target>(), Allocator.Persistent);
+                has = (byte*)UnsafeUtility.Malloc(WindowSide * WindowSide, 1, Allocator.Persistent);
+                int2 lo = origin - 2;
+                for (int i = 0; i < WindowSide; i++)
+                for (int j = 0; j < WindowSide; j++)
+                    has[i * WindowSide + j] = Resolve(look, blocks, lo.x + i, lo.y + j, out window[i * WindowSide + j]) ? (byte)1 : (byte)0;
+                look.Window = window;
+                look.Has = has;
+                look.Lo = lo;
+            }
+
             counters.Fields += fields;
             counters.Parts += count;
             Context x = new(){ Voxels = (ushort*)voxels.GetUnsafePtr(), Solid = b.Solid, Water = cfg.WaterVoxel, High = math.max(airFrom, 1) };
@@ -1267,7 +1339,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int cx = 0; cx < N; cx++)
             for (int cz = 0; cz < N; cz++){
                 int wx = origin.x + cx, wz = origin.y + cz;
-                if (count > 0 && TargetOf(parts, count, wx, wz, cfg.Seed, sea, blocks, ground, out Target t)){
+                if (count > 0 && TargetOf(look, blocks, wx, wz, out Target t)){
                     counters.Columns++;
                     Apply(ref x, cx, cz, t, scanFrom);
                     continue;
@@ -1277,6 +1349,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float o = Fringe(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, SurfacePass.TreeLineWobble(cfg.SurfaceRules, ref b, cx, cz));
                 if (o < 0f || o >= FringeDead) continue;
                 if (Ground(ref x, cx, cz, wx, wz, o, cfg, blocks, scanFrom)) counters.Columns++;
+            }
+
+            if (window != null){
+                UnsafeUtility.Free(window, Allocator.Persistent);
+                UnsafeUtility.Free(has, Allocator.Persistent);
             }
 
             if (ground.Heights != null) ring.Dispose();
