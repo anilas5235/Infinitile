@@ -755,16 +755,16 @@ namespace Engine.Tests.EditMode{
             uint seed = BiomeWorldReport.Seeds[0];
             VolcanoBodyConfig blocks = _configs[seed].VolcanoBody;
             FeatureTypeDef[] types ={ new(){ Shape = (byte)FeatureShape.Geothermal } };
-            Feature field = new(){ Type = 0, Variant = ColourSprings.PartField, Centre = new int2(8, 8), ShapeRadius = 40, Hash = 0x9E3779B9u };
+            Feature field = new(){ Type = 0, Variant = ColourSprings.PartField, Centre = new int2(N / 2, 8), ShapeRadius = 40, Hash = 0x9E3779B9u };
             Feature sheet = ColourSprings.Sheet(field, new Feature{ Centre = new int2(-300, 8), ShapeRadius = 400 });
-            // The ground falls 0.3 a block to +x (steep enough for steps); the geyser's cone r 2.5 reaches x 15, the sheet
-            // keeps clear of it to 5.5 (x 16, past the seam at 16).
+            // The ground falls 0.3 a block to +x (steep enough for steps); the geyser's cone r 2.5 stays short of the seam at N,
+            // the sheet keeps clear of it to 5.5 (to N, past the seam).
             static float Ground(int x){
                 return 200f - .3f * x;
             }
 
             Feature geyser = new(){
-                Type = 0, Variant = ColourSprings.PartGeyser, Centre = new int2(11, 8), Crater = 2.5f, Top = 4f, Foot = math.floor(Ground(11)), ShapeRadius = 4
+                Type = 0, Variant = ColourSprings.PartGeyser, Centre = new int2(N - 5, 8), Crater = 2.5f, Top = 4f, Foot = math.floor(Ground(N - 5)), ShapeRadius = 4
             };
             Assert.Greater(ColourSprings.Keep(geyser) + ColourSprings.SheetClear, 5f, "the cleared reach crosses the seam");
             Feature[] list ={ field, sheet, geyser }, all ={ sheet, geyser }, only ={ sheet };
