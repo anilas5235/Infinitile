@@ -1,5 +1,6 @@
 {
   "name": "tour-3-spots",
+  "seed": 1337,
   "defaults": { "time": 12.5 },
   "spots": [
     {
@@ -8,15 +9,15 @@
         { "name": "wide-n", "pos": [1200, 175, 900], "yaw": 0, "pitch": 15 },
         { "name": "down", "pos": [1200, 200, 900], "yaw": 0, "pitch": 70 }
       ],
-      "orbit": { "target": [1200, 135, 900], "distance": 60, "yaws": 8, "pitch": 25 }
+      "orbit": { "target": [1200, 136, 900], "distance": 70, "yaws": 8, "pitch": 40 }
     },
     {
-      "name": "river",
+      "name": "ice-coast",
       "shots": [
         { "name": "wide-e", "pos": [-1500, 160, 400], "yaw": 90, "pitch": 15 },
         { "name": "down", "pos": [-1500, 185, 400], "yaw": 0, "pitch": 70 }
       ],
-      "orbit": { "target": [-1500, 118, 400], "distance": 60, "yaws": 8, "pitch": 25 }
+      "orbit": { "target": [-1500, 127, 400], "distance": 60, "yaws": 8, "pitch": 30 }
     },
     {
       "name": "jungle",
@@ -24,7 +25,7 @@
         { "name": "wide-w", "pos": [300, 170, -2100], "yaw": 270, "pitch": 15 },
         { "name": "down", "pos": [300, 195, -2100], "yaw": 0, "pitch": 70 }
       ],
-      "orbit": { "target": [300, 126, -2100], "distance": 60, "yaws": 8, "pitch": 25 }
+      "orbit": { "target": [300, 127, -2100], "distance": 60, "yaws": 8, "pitch": 55 }
     }
   ]
 }

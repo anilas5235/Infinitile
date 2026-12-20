@@ -42,6 +42,10 @@ in the repo (`ShotListTests` reads every one); one-off lists go in your notes fo
   chunk is not loaded makes the runner wait again where it is.
 - **Orbit:** `yaws` views evenly round the `target` from `distance`, at each pitch of `pitches` (or one `pitch`),
   starting at `startYaw` (default 0). Shot names become `orbit_y045_p12` (`p-10` for a camera below the target).
+  The eye sits `distance · sin(pitch)` above the target, and nothing checks the line of sight. Put the target on
+  the surface (the water surface at sea level 127), sample the ground on the circle (`TrySampleColumn`, "Finding
+  spots") and keep the eye 20+ blocks above it; over forest use pitch 50+. On 2026-12-20, pitch 25 at distance 60
+  put one hills view inside a hill and six jungle views in the canopy; pitch 40 / 55 fixed both.
 - **Values per shot:** `time` (hours, default 12.5; the clock stays frozen), `fov` (0 = the camera's own), `hud`
   (true takes a screen capture at the Game view's size with the HUD in it; false, the default, renders the camera
   straight into a `width` × `height` texture). Set them in `defaults` of the list, of a spot, in an `orbit` or on a
