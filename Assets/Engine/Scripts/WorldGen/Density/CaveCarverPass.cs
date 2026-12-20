@@ -40,26 +40,50 @@ namespace Engine.Scripts.WorldGen.Density{
             counters.Caves.CarverVoxels += sink.Voxels;
         }
 
+        /// <summary>The most island discs a chunk's list holds (hot-spot entries times chain length, with room to spare).</summary>
+        private const int MaxIslands = 64;
+
+        /// <summary>
+        ///     Writes the discs (centre x, centre z, reach²) out to the lift's end of the shield and forested islands of the
+        ///     chunk's list into <paramref name="discs" />; returns how many.
+        /// </summary>
+        private static int Islands(ref DensityChunkBuffers b, float3* discs){
+            int n = 0;
+            for (int i = 0; i < b.FeatureCount && n < MaxIslands; i++){
+                Geology.Feature f = b.Features[i];
+                byte shape = b.FeatureTypes[f.Type].Shape;
+                if (f.ShapeRadius <= 0 || shape != (byte)Geology.FeatureShape.Hotspot || f.Variant == Geology.IslandShapes.Guyot) continue;
+                float reach = Geology.IslandShapes.LiftEnd * f.ShapeRadius;
+                discs[n++] = new float3(f.Centre.x, f.Centre.y, reach * reach);
+            }
+
+            return n;
+        }
+
+        /// <summary>Whether the world column (<paramref name="wx" />, <paramref name="wz" />) lies under one of the island discs.</summary>
+        private static bool UnderIsland(float3* discs, int count, int wx, int wz){
+            for (int d = 0; d < count; d++){
+                float dx = wx - discs[d].x, dz = wz - discs[d].y;
+                if (dx * dx + dz * dz <= discs[d].z) return true;
+            }
+
+            return false;
+        }
+
         /// <summary>
         ///     Marks in <paramref name="island" /> (x · 32 + z) the columns out to the lift's end of a shield or forested
         ///     island; false when none reaches the chunk.
         /// </summary>
         private static bool IslandColumns(ref DensityChunkBuffers b, int2 chunk, byte* island){
+            float3* discs = stackalloc float3[MaxIslands];
+            int count = Islands(ref b, discs);
+            if (count == 0) return false;
             bool any = false;
-            for (int c = 0; c < N * N; c++) island[c] = 0;
-            for (int i = 0; i < b.FeatureCount; i++){
-                Geology.Feature f = b.Features[i];
-                byte shape = b.FeatureTypes[f.Type].Shape;
-                if (f.ShapeRadius <= 0 || shape != (byte)Geology.FeatureShape.Hotspot || f.Variant == Geology.IslandShapes.Guyot) continue;
-                float reach = Geology.IslandShapes.LiftEnd * f.ShapeRadius;
-                if (f.Centre.x + reach < chunk.x || f.Centre.x - reach > chunk.x + N || f.Centre.y + reach < chunk.y || f.Centre.y - reach > chunk.y + N) continue;
-                for (int x = 0; x < N; x++)
-                for (int z = 0; z < N; z++){
-                    float dx = chunk.x + x - f.Centre.x, dz = chunk.y + z - f.Centre.y;
-                    if (dx * dx + dz * dz > reach * reach) continue;
-                    island[x * N + z] = 1;
-                    any = true;
-                }
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                bool under = UnderIsland(discs, count, chunk.x + x, chunk.y + z);
+                island[x * N + z] = under ? (byte)1 : (byte)0;
+                any |= under;
             }
 
             return any;
@@ -71,7 +95,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     chunk that owns them.
         /// </summary>
         internal static void Queries(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, int3* queries, short* tops,
-            byte* carved, int count, ref DensityWorkCounters counters){
+            byte* carved, int count, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             if (!terrain.HasCaves || !caves.Carver || count == 0) return;
             int3 lo = int.MaxValue, hi = int.MinValue;
             for (int i = 0; i < count; i++){
@@ -81,8 +105,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
             float2 middle = new float2(chunk) + (new float2(lo.xz) + new float2(hi.xz) + 1f) * .5f;
             float half = math.length(new float2(hi.xz - lo.xz) + 1f) * .5f + 1f;
+            float3* discs = stackalloc float3[MaxIslands];
             QuerySink sink = new(){
-                Queries = queries, Tops = tops, Carved = carved, Count = count, Chunk = chunk, Middle = middle, Half = half, Lo = lo, Hi = hi,
+                Islands = discs, IslandCount = Islands(ref b, discs), Queries = queries, Tops = tops, Carved = carved, Count = count, Chunk = chunk, Middle = middle, Half = half, Lo = lo, Hi = hi,
                 Roof = caves.CarverRoofUnderWater, Water = waterLevel
             };
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
@@ -92,8 +117,12 @@ namespace Engine.Scripts.WorldGen.Density{
                 CaveCarver.Run(new int2(cx, cz), seed, caves, middle, half, ref sink);
         }
 
-        /// <summary>Tests the ellipsoids against the queries with <see cref="ChunkSink.Carve" />'s bounds and roof rule.</summary>
+        /// <summary>Tests the ellipsoids against the queries with <see cref="ChunkSink.Carve" />'s bounds and roof rules.</summary>
         private struct QuerySink : CaveCarver.ISink{
+            /// <summary>The island discs of the chunk's list (<see cref="Islands" />), the same the owning chunk reads.</summary>
+            public float3* Islands;
+
+            public int IslandCount;
             public int3* Queries;
             public short* Tops;
             public byte* Carved;
@@ -128,6 +157,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     if (ey <= floor || flat + ey * ey >= 1f) continue;
                     int top = Tops[i];
                     if (Roof > 0 && top < Water && y > top - Roof) continue;
+                    if (IslandCount > 0 && y > top - IslandRoof && UnderIsland(Islands, IslandCount, wx, wz)) continue;
                     Carved[i] = 1;
                 }
             }

@@ -431,6 +431,44 @@ namespace Engine.Tests.EditMode{
         ///     A chain is one list (AD-133): a chunk at the far end of a chain lists the parent and every island of it, members
         ///     after the parent, and the chunk's list is part of the list of a rectangle round it.
         /// </summary>
+        /// <summary>
+        ///     A chain whose middle island has no deep ocean round it goes whole (DEC-873): on the five squares the hot-spot
+        ///     candidates that pass the row's ocean condition but fail the clearance ring list no island at their centre, and
+        ///     no listed island names one of them as its parent; some such candidates exist, so the drop is exercised.
+        /// </summary>
+        [Test]
+        public void Chains_WithAFailingMiddleIsland_AreDroppedWhole(){
+            int failing = 0, candidates = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                WorldGenConfig cfg = _configs[seed];
+                FeatureTypeDef t = cfg.Features.Types[_hotspot];
+                FeatureList.CellRange(new int2(-Half), new int2(Half - 1), 0, t.CellSize, out int2 first, out int2 last);
+                List<int2> centres = new();
+                for (int gz = first.y; gz <= last.y; gz++)
+                for (int gx = first.x; gx <= last.x; gx++)
+                    if (FeatureList.Candidate(t, seed, gx, gz, out int2 c, out _, out _) && Inside(c))
+                        centres.Add(c);
+                float[] cu = UnliftedC(seed, centres);
+                float[] rings = UnliftedC(seed, centres.SelectMany(c => Enumerable.Range(0, IslandShapes.ClearPoints).Select(k => IslandShapes.ClearPoint(c, k))));
+                Feature[] list = _lists[seed];
+                HashSet<int2> parents = new(list.Where(f => f.Type == _hotspot && f.IsMember).Select(f => list[f.Parent].Centre));
+                for (int i = 0; i < centres.Count; i++){
+                    if (!(cu[i] < IslandShapes.MemberOcean)) continue;
+                    candidates++;
+                    bool clear = true;
+                    for (int k = 0; k < IslandShapes.ClearPoints; k++) clear &= rings[i * IslandShapes.ClearPoints + k] < IslandShapes.ClearOcean;
+                    if (clear) continue;
+                    failing++;
+                    int2 centre = centres[i];
+                    Assert.IsFalse(list.Any(f => f.Type == _hotspot && !f.IsMember && f.Centre.Equals(centre)), $"seed {seed}: the middle island at {centre} fails its ring but is listed");
+                    Assert.IsFalse(parents.Contains(centre), $"seed {seed}: an island keeps the dropped middle island at {centre} as its parent");
+                }
+            }
+
+            TestContext.WriteLine($"{candidates} hot-spot candidates in deep ocean on the five squares, {failing} with a failing ring (dropped whole)");
+            Assert.Greater(failing, 0, "some middle island fails its ring, so the drop is exercised");
+        }
+
         [Test]
         public void ChainList_IsTheSameInChunksAndRectangles(){
             (uint seed, (Feature parent, Feature[] islands) chain) = BiomeWorldReport.Seeds.SelectMany(s => Chains(s).Select(c => (s, c))).OrderByDescending(p => p.c.islands.Length).First();

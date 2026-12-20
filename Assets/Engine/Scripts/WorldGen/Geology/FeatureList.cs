@@ -754,19 +754,21 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             if (dropped > 0){
+                // Two passes: every entry's new index first, then the move, so a member's parent is remapped by the list as
+                // it was (a member of a dropped parent, or listed before it, goes with it).
+                short* index = stackalloc short[count];
                 int kept = 0;
                 for (int i = 0; i < count; i++){
                     Feature f = s.List[i];
-                    if (f.Radius < 0 && features.Types[f.Type].Shape == (byte)FeatureShape.Hotspot) continue;
-                    if (f.Parent >= 0){
-                        int before = 0;
-                        for (int j = 0; j < f.Parent; j++)
-                            if (s.List[j].Radius < 0 && features.Types[s.List[j].Type].Shape == (byte)FeatureShape.Hotspot)
-                                before++;
-                        f.Parent = (short)(f.Parent - before);
-                    }
+                    bool gone = f.Radius < 0 && features.Types[f.Type].Shape == (byte)FeatureShape.Hotspot || f.Parent >= 0 && (f.Parent >= i || index[f.Parent] < 0);
+                    index[i] = gone ? (short)-1 : (short)kept++;
+                }
 
-                    s.List[kept++] = f;
+                for (int i = 0; i < count; i++){
+                    if (index[i] < 0) continue;
+                    Feature f = s.List[i];
+                    if (f.Parent >= 0) f.Parent = index[f.Parent];
+                    s.List[index[i]] = f;
                 }
 
                 count = kept;

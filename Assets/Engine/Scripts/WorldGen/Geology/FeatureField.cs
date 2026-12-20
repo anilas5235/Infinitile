@@ -127,9 +127,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                         break;
                     }
                     case FeatureShape.Hotspot:{
-                        float reach = f.Radius;
+                        float reach = IslandShapes.Reach(f);
                         if (d2 >= reach * reach) continue;
-                        island |= IslandShapes.Channels(f, shape, dx, dz, math.sqrt(d2), channels);
+                        island |= IslandShapes.Channels(f, shape, dx, dz, math.sqrt(d2), channels, columns);
                         break;
                     }
                     case FeatureShape.Geothermal:{

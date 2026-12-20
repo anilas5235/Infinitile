@@ -47,9 +47,12 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public const float ClearOcean = -.2f;
 
-        /// <summary>Point <paramref name="k" /> of the clearance ring round <paramref name="centre" /> (whole offsets, so every build places it alike).</summary>
+        /// <summary>
+        ///     Point <paramref name="k" /> of the clearance ring round <paramref name="centre" /> (a lattice column): whole
+        ///     offsets on the lattice, so every point is one the point program may read.
+        /// </summary>
         public static int2 ClearPoint(int2 centre, int k){
-            const int d = 283; // ClearRadius / √2, rounded
+            const int d = 284; // ClearRadius / √2 on the lattice
             switch (k & 7){
                 case 0: return centre + new int2(ClearRadius, 0);
                 case 1: return centre + new int2(d, d);
@@ -109,12 +112,16 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Past the coast (or the base) every shape falls under the sea by <see cref="SubSlope" /> per block and a
-        ///     further <see cref="SkirtDrop" /> by the list radius, <see cref="SkirtSpan" /> past R, where it lies far under the floor.
+        ///     further <see cref="SkirtDrop" /> by <see cref="SkirtSpan" /> past R, where it lies far under the floor; every
+        ///     island draws its shape out to there (<see cref="Reach" />), the chain's middle island too.
         /// </summary>
         public const float SubSlope = .35f, GuyotSlope = .55f, SkirtDrop = 60f, SkirtSpan = 150f;
 
-        /// <summary>The largest list radius of a chain island and of a whole chain round its middle island (the row's RadiusMax must cover it).</summary>
-        public const int IslandReachMax = 90 + 150 + 1, ChainReachMax = 2 * 320 + IslandReachMax;
+        /// <summary>
+        ///     The largest list radius of a chain island and of a whole chain round its middle island, with the lattice snap
+        ///     of a slot's centre (the row's RadiusMax must cover it).
+        /// </summary>
+        public const int IslandReachMax = 90 + 150 + 1, ChainReachMax = 2 * 320 + IslandReachMax + GraphLimits.LatticeStride - 1;
 
         /// <summary>The flora on an active shield: none to this share of R, then up to <see cref="ActiveKeep" />.</summary>
         public const float ActiveBare = .35f, ActiveSparse = .8f, ActiveKeep = .2f;
@@ -266,6 +273,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
+        ///     How far an island draws its shape: <see cref="SkirtSpan" /> past its shape radius, the same for a chain's middle
+        ///     island, whose list radius also covers its members.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float Reach(in Feature f){
+            return f.ShapeRadius + SkirtSpan;
+        }
+
+        /// <summary>
         ///     1 for an island that lifts the land (<see cref="Feature.Foot" /> above 0), else 0: the land channel is the share
         ///     of the lift, and the graph lifts the continentalness by that share of the way up to <see cref="LiftTarget" />
         ///     (never past it), so every column of the island gets the same land biome band whatever its own ocean depth.
@@ -301,13 +317,14 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The channels of sea volcano <paramref name="f" /> (a row of <paramref name="shape" />) at (<paramref name="dx" />,
-        ///     <paramref name="dz" />) from its centre, distance <paramref name="r" /> inside its list radius, into
+        ///     <paramref name="dz" />) from its centre, distance <paramref name="r" /> inside <see cref="Reach" />, into
         ///     <paramref name="channels" />: the cone in S (absolute), the crater share (the shape itself where 1), weight,
-        ///     distance, the lift and the activity. Returns whether the column lies on the island (its kind's reach).
+        ///     distance, the lift and the activity; the flow channel only when <paramref name="columns" />. Returns whether the
+        ///     column lies on the island (its kind's reach).
         /// </summary>
-        public static unsafe bool Channels(in Feature f, FeatureShape shape, float dx, float dz, float r, float* channels){
+        public static unsafe bool Channels(in Feature f, FeatureShape shape, float dx, float dz, float r, float* channels, bool columns = true){
             float c = r > 1e-3f ? dx / r : 1f, s = r > 1e-3f ? dz / r : 0f;
-            float radius = f.ShapeRadius, span = f.Radius - radius;
+            float radius = f.ShapeRadius, span = SkirtSpan;
             float cone, crater = 0f, weight, land = 0f, distance, reach;
             if (f.Variant == Guyot){
                 if (r <= radius){
@@ -360,7 +377,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (r >= KindReach * reach) return false;
             if (r >= reach) return true;
             channels[GraphInputs.Activity] = math.max(channels[GraphInputs.Activity], f.Activity + 1);
-            if (f.Variant == Shield) channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], Flows(f, dx, dz, r));
+            if (columns && f.Variant == Shield) channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], Flows(f, dx, dz, r));
             return true;
         }
 

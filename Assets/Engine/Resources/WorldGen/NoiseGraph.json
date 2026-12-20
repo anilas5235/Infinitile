@@ -144,11 +144,6 @@
       },
       "op": "interpolated"
     },
-    "cave_entrances": {
-      "a": "cave_blob",
-      "b": "tunnel_narrow",
-      "op": "min"
-    },
     "cave_entrances_island": {
       "a": {
         "a": "cave_blob",
