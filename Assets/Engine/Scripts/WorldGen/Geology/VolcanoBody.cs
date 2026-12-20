@@ -246,9 +246,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The sea islands' bodies (DEC-537): on a shield, forested or eroded island and a crater island, out to the lift's
-        ///     end, the foreign rock from <see cref="IslandRoot" /> under the sea up to <see cref="IslandDress" /> under the top
-        ///     becomes the cone rock, ores included, so no strata band shows in their cliffs; the soil, the sand and the
-        ///     top's dress stay. Atolls and guyots keep theirs.
+        ///     end, the foreign rock from <see cref="IslandRoot" /> under the sea up to the top (on the sea floor up to
+        ///     <see cref="IslandDress" /> under it) becomes the cone rock, ores included, so no strata band or ore shows in
+        ///     their cliffs; the soil and the sand stay. Atolls and guyots keep theirs.
         /// </summary>
         private static void Islands(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo, byte* ground, int grounds){
             byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
@@ -264,7 +264,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int z = 0; z < N; z++){
                     float dx = origin.x + x - f.Centre.x, dz = origin.y + z - f.Centre.y;
                     if (dx * dx + dz * dz > reach * reach) continue;
-                    int c = x * N + z, end = math.min(upTo, b.Heightmap[c] - IslandDress);
+                    int c = x * N + z, top = b.Heightmap[c], end = math.min(upTo, top > IslandShapes.Sea ? top : top - IslandDress);
                     ushort* column = to + c * H;
                     byte* solid = b.Solid + c * H;
                     for (int y = math.max(1, start); y <= end; y++){
