@@ -119,7 +119,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Every chain (DEC-740, AD-194) lies in the ocean: the parent where the unlifted continentalness is under −0.455,
-        ///     every island under −0.455; 1…5 islands with the ages counted from the young end (one shield, then forested
+        ///     every island under −0.455 with deep ocean on its clearance ring (DEC-873); 1…5 islands with the ages counted from the young end (one shield, then forested
         ///     islands, the last of three or more a guyot); every island within the chain's reach of the parent and inside
         ///     its list radius; the young end still grows, the island after it is the largest and the rest shrink (DEC-736:
         ///     radius 75…90 down to 15…25, the size shares ¾, 1…0 without overlap); the shield holds a lava lake under its top, the guyot stays under the sea, the lift
@@ -132,6 +132,12 @@ namespace Engine.Tests.EditMode{
             foreach (uint seed in BiomeWorldReport.Seeds){
                 List<(Feature parent, Feature[] islands)> all = Chains(seed);
                 float[] cu = UnliftedC(seed, all.SelectMany(c => c.islands).Select(f => f.Centre));
+                // The coast clearance (DEC-873): every kept island has deep ocean on its whole ring.
+                Feature[] every = all.SelectMany(c => c.islands).ToArray();
+                float[] rings = UnliftedC(seed, every.SelectMany(f => Enumerable.Range(0, IslandShapes.ClearPoints).Select(k => IslandShapes.ClearPoint(f.Centre, k))));
+                for (int i = 0; i < every.Length; i++)
+                    for (int k = 0; k < IslandShapes.ClearPoints; k++)
+                        Assert.Less(rings[i * IslandShapes.ClearPoints + k], IslandShapes.ClearOcean, $"seed {seed} {Name(every[i])}: ring point {k} in deep ocean");
                 int at = 0;
                 foreach ((Feature parent, Feature[] chain) in all){
                     string where = $"seed {seed} chain at {parent.Centre}";

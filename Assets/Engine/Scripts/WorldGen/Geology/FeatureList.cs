@@ -714,7 +714,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The sea volcanoes (§10.18): every hot-spot chain takes the line of the 8 directions (<see cref="IslandShapes.ChainDirection" />)
         ///     whose slots keep the most islands in open ocean (unlifted continentalness under <see cref="IslandShapes.MemberOcean" />,
         ///     the first on a tie, DEC-740), gives its kept islands their ages from the young end (AD-194) and appends them as
-        ///     members; then every island reads the unlifted continentalness (its lift) and the unfeatured floor at its centre,
+        ///     members, each only where its coast clearance ring lies in deep ocean (<see cref="IslandShapes.Clear" />, DEC-873; a
+        ///     chain whose middle island fails it is dropped whole first); then every island reads the unlifted continentalness (its lift) and the unfeatured floor at its centre,
         ///     in batches, and takes its sizes. A chain's middle island lists its members, so its list radius covers them. The
         ///     new count, −1 when the list is full.
         /// </summary>
@@ -730,6 +731,48 @@ namespace Engine.Scripts.WorldGen.Geology{
             slots[0] = terrain.PlacementC;
             slots[1] = terrain.SurfaceUnfeaturedSlot;
             int cProgram = Writes(code, placement, slots[0]) ? placement : terrain.Graph.LatticeProgram;
+            const int per = IslandShapes.ClearPoints;
+            // A chain whose middle island has no deep ocean round it goes whole; the test reads only that island, so every
+            // chunk that lists the chain drops it alike. A dropped middle island is marked by a negative radius, then removed.
+            int dropped = 0;
+            int* hot = stackalloc int[ChunkCapacity / per];
+            for (int start = 0; start < count;){
+                int b = 0, pts = 0;
+                for (; start < count && pts + per <= ChunkCapacity; start++){
+                    if (features.Types[s.List[start].Type].Shape != (byte)FeatureShape.Hotspot) continue;
+                    hot[b++] = start;
+                    for (int k = 0; k < per; k++) s.Points[pts++] = IslandShapes.ClearPoint(s.List[start].Centre, k);
+                }
+
+                if (b == 0) break;
+                GraphPoints.Run(programs, code, cProgram, seed, s.Points, pts, slots, 1, s.Values, registers, scratchFloats, ref counters);
+                for (int j = 0; j < b; j++)
+                    if (!IslandShapes.Clear(s.Values + j * per)){
+                        s.List[hot[j]].Radius = -1;
+                        dropped++;
+                    }
+            }
+
+            if (dropped > 0){
+                int kept = 0;
+                for (int i = 0; i < count; i++){
+                    Feature f = s.List[i];
+                    if (f.Radius < 0 && features.Types[f.Type].Shape == (byte)FeatureShape.Hotspot) continue;
+                    if (f.Parent >= 0){
+                        int before = 0;
+                        for (int j = 0; j < f.Parent; j++)
+                            if (s.List[j].Radius < 0 && features.Types[s.List[j].Type].Shape == (byte)FeatureShape.Hotspot)
+                                before++;
+                        f.Parent = (short)(f.Parent - before);
+                    }
+
+                    s.List[kept++] = f;
+                }
+
+                count = kept;
+            }
+
+            int* keep = stackalloc int[IslandShapes.ChainMax];
             int listed = count;
             for (int i = 0; i < listed; i++){
                 if (features.Types[s.List[i].Type].Shape != (byte)FeatureShape.Hotspot) continue;
@@ -757,11 +800,29 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 float2 dir = IslandShapes.ChainDirection(p, line);
                 bool first = IslandShapes.YoungAtFirst(p);
-                int keptAll = best + 1, age = 0;
+                // The line's members in open ocean (NaN keeps none: the comparison is false), then their clearance rings.
+                int ring = 0;
+                for (int k = 0; k < n; k++){
+                    keep[k] = k == m || s.Values[line * others + (k < m ? k : k - 1)] < IslandShapes.MemberOcean ? 1 : 0;
+                    if (k == m || keep[k] == 0) continue;
+                    int2 c = IslandShapes.SlotCentre(p, dir, k, n, spacing);
+                    for (int r = 0; r < per; r++) s.Points[ring++] = IslandShapes.ClearPoint(c, r);
+                }
+
+                if (ring > 0) GraphPoints.Run(programs, code, cProgram, seed, s.Points, ring, slots, 1, s.Values, registers, scratchFloats, ref counters);
+                int keptAll = 0, age = 0;
+                for (int k = 0, at = 0; k < n; k++){
+                    if (k != m && keep[k] != 0){
+                        if (!IslandShapes.Clear(s.Values + at)) keep[k] = 0;
+                        at += per;
+                    }
+
+                    keptAll += keep[k];
+                }
+
                 for (int q = 0; q < n; q++){
                     int k = first ? q : n - 1 - q;
-                    // NaN (no continentalness) keeps no member: the comparison is false.
-                    if (k != m && !(s.Values[line * others + (k < m ? k : k - 1)] < IslandShapes.MemberOcean)) continue;
+                    if (keep[k] == 0) continue;
                     byte a = IslandShapes.Age(age, keptAll);
                     float share = IslandShapes.SizeShare(age++, keptAll);
                     if (k == m){

@@ -1212,8 +1212,8 @@ MonoBehaviour:
     FluidLevel: 0
     AvoidVolcano: 80
   - Name: hotspot
-    CellSize: 8192
-    Rarity: 0.6
+    CellSize: 5792
+    Rarity: 0.9
     Spacing: 4096
     RadiusMin: 0
     RadiusMax: 900

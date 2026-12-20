@@ -39,6 +39,38 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float MemberOcean = -.455f;
 
         /// <summary>
+        ///     The coast clearance (DEC-873): the <see cref="ClearPoints" /> points <see cref="ClearRadius" /> round an island's
+        ///     centre must all lie in deep ocean (unlifted C under <see cref="ClearOcean" />), or the island is dropped; a chain
+        ///     whose middle island fails is dropped whole.
+        /// </summary>
+        public const int ClearPoints = 8, ClearRadius = 400;
+
+        public const float ClearOcean = -.2f;
+
+        /// <summary>Point <paramref name="k" /> of the clearance ring round <paramref name="centre" /> (whole offsets, so every build places it alike).</summary>
+        public static int2 ClearPoint(int2 centre, int k){
+            const int d = 283; // ClearRadius / √2, rounded
+            switch (k & 7){
+                case 0: return centre + new int2(ClearRadius, 0);
+                case 1: return centre + new int2(d, d);
+                case 2: return centre + new int2(0, ClearRadius);
+                case 3: return centre + new int2(-d, d);
+                case 4: return centre + new int2(-ClearRadius, 0);
+                case 5: return centre + new int2(-d, -d);
+                case 6: return centre + new int2(0, -ClearRadius);
+                default: return centre + new int2(d, -d);
+            }
+        }
+
+        /// <summary>Whether the <see cref="ClearPoints" /> unlifted continentalness values at <paramref name="values" /> all lie in deep ocean (NaN fails).</summary>
+        public static unsafe bool Clear(float* values){
+            for (int k = 0; k < ClearPoints; k++)
+                if (!(values[k] < ClearOcean))
+                    return false;
+            return true;
+        }
+
+        /// <summary>
         ///     The lifted continentalness on an island's land: inside the land biomes (over −0.19) and under the beaches'
         ///     edge (−0.11), so the coast lays sand and the splines keep the ground low.
         /// </summary>
