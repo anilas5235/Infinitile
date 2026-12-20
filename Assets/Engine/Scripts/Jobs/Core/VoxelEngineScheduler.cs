@@ -113,6 +113,13 @@ namespace Engine.Scripts.Jobs.Core{
         /// </summary>
         internal FrameBudget Budget{ get; set; }
 
+        /// <summary>
+        ///     The last focus update has run and all four stages sleep: nothing to load, light, mesh or bake around the
+        ///     focus.
+        /// </summary>
+        internal bool Idle => !FocusPending && _dataJobHandler.Sleeping && _lightJobHandler.Sleeping &&
+                              _meshJobHandler.Sleeping && _colliderJobHandler.Sleeping;
+
         /// <summary>The state handlers and job schedulers of the four stages, for measurements of the pipeline.</summary>
         internal DataJobStateHandler DataHandler => _dataJobHandler;
 

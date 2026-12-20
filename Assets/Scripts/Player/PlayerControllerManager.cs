@@ -38,6 +38,12 @@ namespace Player{
 
         public MovementMode Mode{ get; private set; } = MovementMode.Walking;
 
+        /// <summary>
+        ///     The mode the player moves in: <see cref="Mode" /> while the manager is on, and while it is off (the player
+        ///     is held) the mode it takes once it is on again.
+        /// </summary>
+        public MovementMode RequestedMode => isActiveAndEnabled ? Mode : _resumeMode;
+
         private void Update(){
             if (Mode == MovementMode.Flying && _crouchPressed && _characterController.isGrounded)
                 SwitchMovementMode(MovementMode.Walking);
@@ -102,7 +108,16 @@ namespace Player{
             _crouchPressed = value.isPressed;
         }
 
+        /// <summary>
+        ///     Switches to <paramref name="newMode" />. While the manager is off (the player is held until the ground is
+        ///     ready) the mode is kept and taken on when the manager is on again; the controllers stay off until then.
+        /// </summary>
         public void SwitchMovementMode(MovementMode newMode, bool force = false){
+            if (!isActiveAndEnabled && newMode != MovementMode.None){
+                _resumeMode = newMode;
+                return;
+            }
+
             if (Mode == newMode && !force) return;
             Mode = newMode;
 
