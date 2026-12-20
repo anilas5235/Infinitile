@@ -549,7 +549,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The island report (§10.18, the tuning tool): per seed in the 32 km square the chains (islands per age), the
         ///     seamounts and the crater islands per 100 km², and the hard biomes of the dry island columns along eight lines
-        ///     per island; the spots for the tour. Writes Temp/island-spots.txt.
+        ///     per island; the spots for the tour. Writes Temp/island-spots.txt and the game seed's tour Temp/island-tour.json.
         /// </summary>
         [Test]
         [Category(TestTiers.Report)]
@@ -597,6 +597,50 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine(s.ToString());
             Directory.CreateDirectory("Temp");
             File.WriteAllText("Temp/island-spots.txt", s.ToString());
+            File.WriteAllText("Temp/island-tour.json", Tour(BiomeWorldReport.Seeds[0]));
+        }
+
+        /// <summary>
+        ///     A shot list (the game's shot runner) of the islands nearest the origin on <paramref name="seed" />, the game's
+        ///     seed: one per age, a seamount and a crater island of each form. Per island an overview from the south, a low
+        ///     view from the water at the coast and a view from above; the shield's crater, the atoll's lagoon and the
+        ///     crater island's bay from inside, the guyot and the seamount from under the water.
+        /// </summary>
+        private string Tour(uint seed){
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            List<(string name, Feature f)> picks = new();
+            Feature[] islands = Chains(seed).SelectMany(c => c.islands).OrderBy(f => math.lengthsq((float2)f.Centre)).ToArray();
+            for (byte age = 0; age <= IslandShapes.Guyot; age++)
+                foreach (Feature f in islands.Where(f => f.Variant == age).Take(1))
+                    picks.Add((AgeName(age), f));
+            foreach (Feature f in Of(seed, _seamount).Select(p => p.f).Where(f => f.ShapeRadius > 0).OrderBy(f => math.lengthsq((float2)f.Centre)).Take(1))
+                picks.Add(("seamount", f));
+            for (byte form = 0; form < 2; form++)
+                foreach (Feature f in Of(seed, _craterIsland).Select(p => p.f).Where(f => f.Variant == form).OrderBy(f => math.lengthsq((float2)f.Centre)).Take(1))
+                    picks.Add((form == IslandShapes.Ring ? "crater-ring" : "crater-horseshoe", f));
+
+            string Shot(string name, float x, float y, float z, float yaw, float pitch) =>
+                string.Format(inv, "        {{ \"name\": \"{0}\", \"pos\": [{1:0}, {2:0}, {3:0}], \"yaw\": {4:0}, \"pitch\": {5:0} }}", name, x, y, z, yaw, pitch);
+
+            StringBuilder s = new();
+            s.Append(string.Format(inv, "{{\n  \"name\": \"islands\",\n  \"seed\": {0},\n  \"defaults\": {{ \"time\": 12.5 }},\n  \"spots\": [\n", seed));
+            for (int k = 0; k < picks.Count; k++){
+                (string name, Feature f) = picks[k];
+                float x = f.Centre.x, z = f.Centre.y, r = f.ShapeRadius, top = math.max(IslandShapes.Sea, f.Top);
+                List<string> shots = new(){
+                    Shot("overview", x, top + 70f, z - r - 60f, 0f, 22f), Shot("coast", x, IslandShapes.Sea + 4f, z - .85f * r - 30f, 0f, 2f),
+                    Shot("above", x, top + 90f, z - 40f, 0f, 70f)
+                };
+                if (name == "shield") shots.Add(Shot("crater", x, f.Top + 14f, z - f.Crater - 14f, 0f, 40f));
+                if (name == "atoll") shots.Add(Shot("lagoon", x, IslandShapes.Sea + 3f, z, 0f, 3f));
+                if (name is "guyot" or "seamount") shots.Add(Shot("underwater", x, f.Top + 10f, z - .7f * r, 0f, 15f));
+                if (name.StartsWith("crater-")) shots.Add(Shot("bay", x, IslandShapes.Sea + 4f, z, 0f, -4f));
+                s.Append(string.Format(inv, "    {{\n      \"name\": \"{0}\",\n      \"at\": [{1}, {2:0}, {3}],\n      \"shots\": [\n{4}\n      ]\n    }}{5}\n",
+                    name, f.Centre.x, top, f.Centre.y, string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));
+            }
+
+            s.Append("  ]\n}\n");
+            return s.ToString();
         }
 
         /// <summary>
