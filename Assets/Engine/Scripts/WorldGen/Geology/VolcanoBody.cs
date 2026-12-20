@@ -238,7 +238,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             Underground(to, body, origin, ref b, upTo, ground, grounds);
             if (hi >= lo) Nests(to, body, cfg.Seed, origin, ref b, from, till, lo, hi - NestDepth);
             Plugs(to, body, origin, ref b, upTo, ground, grounds);
-            Islands(to, body, origin, ref b, upTo, ground, grounds);
+            Islands(to, body, origin, ref b, upTo, ground, grounds, cfg.IceVoxel);
         }
 
         /// <summary>The island rock reaches this far under the sea (DEC-537): the coasts are basalt.</summary>
@@ -252,9 +252,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     end, the foreign rock from <see cref="IslandRoot" /> under the sea up to the top (on the sea floor up to
         ///     <see cref="IslandDress" /> under it) becomes the cone rock, ores included, so no strata band or ore shows in
         ///     their coasts; the soil and the sand stay, and the rock and other sand <see cref="IslandSandKeep" /> under a sand
-        ///     top become that sand. Guyots keep theirs.
+        ///     top become that sand; an ice top stays. Guyots keep theirs.
         /// </summary>
-        private static void Islands(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo, byte* ground, int grounds){
+        private static void Islands(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo, byte* ground, int grounds, ushort ice){
             byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
             int length = body.Foreign.Length, start = (int)IslandShapes.Sea - IslandRoot;
             for (int i = 0; i < b.FeatureCount; i++){
@@ -280,6 +280,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     for (int y = math.max(1, start); y <= end; y++){
                         ushort v = column[y];
                         if (solid[y] == 0 || v >= length || foreign[v] == 0) continue;
+                        // The cold islands' ice patches are the surface rules' dress, not foreign rock.
+                        if (y == top && v == ice) continue;
                         byte g = v < grounds ? ground[v] : (byte)0;
                         if (y > sandFrom){
                             // Under a sand top any other sand and rock turn to that sand.

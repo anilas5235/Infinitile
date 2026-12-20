@@ -84,19 +84,24 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The flora on an active shield: none to this share of R, then up to <see cref="ActiveKeep" />.</summary>
         public const float ActiveBare = .35f, ActiveSparse = .8f, ActiveKeep = .2f;
 
-        /// <summary>The share of its trees a sea island keeps in a sparse biome (the cold seas' look).</summary>
-        public const float SparseKeep = .08f;
+        /// <summary>The share of its trees a sea island keeps in a sparse biome (the cold seas' look: none).</summary>
+        public const float SparseKeep = 0f;
+
+        /// <summary>The share of the palms a warm island drops, so its coast is not a wall of palms.</summary>
+        public const float PalmDrop = .2f;
 
         /// <summary>
         ///     The active shield's flow (<see cref="Flows" />): the chance it has one (in one of eight directions), the hashed
         ///     turn (a tangent), the length as a share of the flank, the half width at the rim and its growth per block
-        ///     downslope, the wiggle's reach.
+        ///     downslope, the wiggle's reach; the ragged edge: the width's swing along the flow, the lobes' reach at its
+        ///     front in half widths, and the column jitter of its edge.
         /// </summary>
-        public const float FlowChance = .6f, FlowTurn = .3f, FlowLengthMin = .55f, FlowLengthMax = 1.05f, FlowWidth = 3f, FlowGrowth = .08f, FlowWiggle = 6f;
+        public const float FlowChance = .6f, FlowTurn = .3f, FlowLengthMin = .55f, FlowLengthMax = 1.05f, FlowWidth = 3f, FlowGrowth = .08f, FlowWiggle = 6f,
+            FlowSwing = .5f, FlowLobes = 1.6f, FlowJitter = .45f;
 
         /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
         private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollCount = 57, RollSpacing = 58, RollYoung = 59, RollMember0 = 60,
-            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowLength0 = 120, RollFlowOne = 130;
+            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowLength0 = 120, RollFlowOne = 130, RollFlowEdge = 140;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float U(uint hash, int roll){
@@ -328,8 +333,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The active shield's fresh lava flow (DEC-557), if <see cref="HasFlow" />: from the pit's rim down the cone in
         ///     one of eight directions, turned by the hash (a tangent turn, no angle), as long as
         ///     <see cref="FlowLengthMin" />…<see cref="FlowLengthMax" /> of the flank, widening and wiggling downslope like a
-        ///     volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />). Returns the distance from its centre line in half
-        ///     widths: under 1 inside the flow, <see cref="GraphInputs.NoRibbon" /> far from it.
+        ///     volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />), with a ragged edge: its width swings along it, its front
+        ///     splits into lobes, and each column's edge is jittered by the hash. Returns the distance from its centre line in
+        ///     half widths: under 1 inside the flow, <see cref="GraphInputs.NoRibbon" /> far from it.
         /// </summary>
         public static float Flows(in Feature f, float dx, float dz, float r){
             float rin = f.Crater + PitBand, span = LiftEnd * f.ShapeRadius - rin;
@@ -343,12 +349,16 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float2 u = new float2(b.x - b.y * j, b.y + b.x * j) / math.sqrt(1f + j * j);
                 float t = u.x * dx + u.y * dz - rin, length = span * math.lerp(FlowLengthMin, FlowLengthMax, U(f.Hash, RollFlowLength0 + k));
                 if (t < -FlowWidth || t > length) continue;
-                float along = math.max(t, 0f), width = FlowWidth + FlowGrowth * along, reach = math.min(FlowWiggle, .12f * along);
+                float along = math.max(t, 0f), reach = math.min(FlowWiggle, .12f * along);
+                float width = (FlowWidth + FlowGrowth * along) * (1f + FlowSwing * VolcanoShapes.Wiggle(f, k + 8, 4f * t));
                 float side = u.x * dz - u.y * dx;
-                if (math.abs(side) > reach + width + 1f) continue;
+                if (math.abs(side) > reach + 1.5f * width + 1f) continue;
                 float s = side - reach * VolcanoShapes.Wiggle(f, k, t);
-                float tongue = math.max(0f, t - (length - width)) + math.max(0f, -t);
-                best = math.min(best, math.sqrt(s * s + tongue * tongue) / width);
+                float front = length - width + FlowLobes * width * VolcanoShapes.Wiggle(f, k + 16, 60f * s / math.max(width, 1f));
+                float tongue = math.max(0f, t - front) + math.max(0f, -t);
+                uint cell = (uint)(int)math.floor(dx) * 73856093u ^ (uint)(int)math.floor(dz) * 19349663u;
+                float jitter = 1f + FlowJitter * (2f * U(f.Hash ^ cell, RollFlowEdge) - 1f);
+                best = math.min(best, math.sqrt(s * s + tongue * tongue) / width * jitter);
             }
 
             return best;

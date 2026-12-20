@@ -494,7 +494,8 @@ namespace Engine.Scripts.WorldGen.Density{
             if (keep >= 1f || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraVolcano) < keep){
                 if (!multiBlock || cfg.FloraPalm == 0 || biome >= 32 || ((cfg.FloraPalmBiomes >> biome) & 1u) == 0) return rule;
                 float palms = FeatureField.PalmShare(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz);
-                return palms > 0f && Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraPalm) < palms ? cfg.FloraPalm - 1 : rule;
+                if (!(palms > 0f) || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraPalm) >= palms) return rule;
+                return Hash.Hash01(wz, wx, cfg.Seed, HashSalts.FloraPalm) < IslandShapes.PalmDrop ? -1 : cfg.FloraPalm - 1;
             }
 
             int dead = cfg.FloraDeadTree - 1;
