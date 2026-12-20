@@ -178,6 +178,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Patches of shallows: a wet slab at the water where the patch noise is under this.</summary>
         public const float SheetShallows = .4f;
 
+        /// <summary>
+        ///     The shallows' share per floor colour (look-5 review): orange and yellow read only under one water layer, so
+        ///     they lie mostly as in-water slabs; deep floors are mostly white, so deep water stays near one blue.
+        /// </summary>
+        public const float ShallowsOrange = .8f, ShallowsYellow = .6f;
+
         /// <summary>The <see cref="Feature.Level" /> a part dropped by the cone (<see cref="OffCone" />) leaves in its slot: free for a terrace.</summary>
         public const short ConeSlot = -2;
 
@@ -981,7 +987,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             t.Water = water;
             t.Fill = blocks.Travertine;
             t.Order = 1f;
-            if (slab != 0 && Value(x / 2.5f, z / 2.5f, ps, HashSalts.ColourSpring + 15u) < SheetShallows){
+            float shallows = zone == 1 ? ShallowsOrange : zone == 0 ? ShallowsYellow : SheetShallows;
+            if (slab != 0 && Value(x / 2.5f, z / 2.5f, ps, HashSalts.ColourSpring + 15u) < shallows){
                 t.Top = water;
                 t.Block = slab;
                 t.Wet = true;
