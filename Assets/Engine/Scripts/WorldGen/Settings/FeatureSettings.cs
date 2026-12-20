@@ -260,9 +260,6 @@ namespace Engine.Scripts.WorldGen.Settings{
                         yield return $"{at}.RadiusMax must cover the whole chain round its middle island: at least {IslandShapes.ChainReachMax}, got {t.RadiusMax}";
                     if (t.Shape == FeatureShape.Hotspot && (t.VariantWeights?.Count > 0 || t.ActivityWeights?.Count > 0))
                         yield return $"{at}: a hot-spot row takes no variant or activity weights: an island's age decides both";
-                    if ((t.Shape == FeatureShape.Seamount || t.Shape == FeatureShape.CraterIsland) &&
-                        t.RadiusMax < t.ShapeRadiusMax + (t.Shape == FeatureShape.Seamount ? (int)IslandShapes.SeamountSkirt : (int)IslandShapes.SkirtSpan))
-                        yield return $"{at}.RadiusMax must cover the skirt past the largest shape radius";
                     if (t.Shape == FeatureShape.Plug && t.ShapeRadiusMin < RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f))
                         yield return $"{at}.ShapeRadiusMin must leave the plug a talus: at least {RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f)}";
                     if (t.AvoidVolcano > 0 && t.Shape == FeatureShape.Volcano)

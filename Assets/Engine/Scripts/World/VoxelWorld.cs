@@ -547,9 +547,9 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     The islands of the hot-spot chains by age (§10.18), in the order of <see cref="IslandShapes.Shield" />,
-        ///     forested, eroded, atoll and guyot.
+        ///     forested and guyot.
         /// </summary>
-        public static readonly string[] IslandAgeTargets ={ "shield_island", "forested_island", "eroded_island", "atoll", "guyot" };
+        public static readonly string[] IslandAgeTargets ={ "shield_island", "forested_island", "guyot" };
 
         /// <summary>The first feature row that draws volcanoes, −1 when none.</summary>
         private static int VolcanoType(in FeatureConfig features) => ShapeType(features, FeatureShape.Volcano);
@@ -720,7 +720,7 @@ namespace Engine.Scripts.World{
                     // A plug's centre is its tower: arrive on top of it.
                     else if (shape == (byte)FeatureShape.Plug && !float.IsNaN(f.Top))
                         top = Math.Max(top, (int)Math.Ceiling(f.Top) + 1);
-                    // An island's centre is its summit or lagoon: arrive above it (above the water over a guyot or seamount).
+                    // An island's centre is its summit: arrive above it (above the water over a guyot).
                     else if (IslandShapes.IsIsland(shape) && !float.IsNaN(f.Top))
                         top = Math.Max(top, (int)Math.Ceiling(f.Top) + 1);
                     places.Add(new LocatedColumn(f.Centre, top, wet));

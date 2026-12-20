@@ -241,14 +241,14 @@ namespace Engine.Scripts.WorldGen.Geology{
             Islands(to, body, origin, ref b, upTo, ground, grounds);
         }
 
-        /// <summary>The island rock reaches this far under the sea (DEC-537): the sea cliffs and the caldera walls are basalt.</summary>
+        /// <summary>The island rock reaches this far under the sea (DEC-537): the coasts are basalt.</summary>
         public const int IslandRoot = 24, IslandDress = 3;
 
         /// <summary>
-        ///     The sea islands' bodies (DEC-537): on a shield, forested or eroded island and a crater island, out to the lift's
+        ///     The sea islands' bodies (DEC-537): on a shield or forested island, out to the lift's
         ///     end, the foreign rock from <see cref="IslandRoot" /> under the sea up to the top (on the sea floor up to
         ///     <see cref="IslandDress" /> under it) becomes the cone rock, ores included, so no strata band or ore shows in
-        ///     their cliffs; the soil and the sand stay. Atolls and guyots keep theirs.
+        ///     their coasts; the soil and the sand stay. Guyots keep theirs.
         /// </summary>
         private static void Islands(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo, byte* ground, int grounds){
             byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
@@ -256,8 +256,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int i = 0; i < b.FeatureCount; i++){
                 Feature f = b.Features[i];
                 byte shape = b.FeatureTypes[f.Type].Shape;
-                if (f.ShapeRadius <= 0 || (shape != (byte)FeatureShape.Hotspot && shape != (byte)FeatureShape.CraterIsland)) continue;
-                if (shape == (byte)FeatureShape.Hotspot && f.Variant > IslandShapes.Eroded) continue;
+                if (f.ShapeRadius <= 0 || shape != (byte)FeatureShape.Hotspot || f.Variant == IslandShapes.Guyot) continue;
                 float reach = IslandShapes.LiftEnd * f.ShapeRadius;
                 if (f.Centre.x + reach < origin.x || f.Centre.x - reach > origin.x + N || f.Centre.y + reach < origin.y || f.Centre.y - reach > origin.y + N) continue;
                 for (int x = 0; x < N; x++)

@@ -176,9 +176,10 @@
       "then": {
         "sequence": [
           { "name": "island_lava_bed", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "noise_threshold": { "name": "feature_crater", "min": 0.5 } }, { "water_depth": [1, 255] }] }, "then": { "block": "@basalt" } },
-          { "name": "island_black_sand", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "stone_depth_above": 2 }, { "any": [{ "all": ["dry", "near_water", { "top_above_water": [0, 3] }, { "not": { "steep": 3 } }] }, { "all": ["floor", { "water_depth": [1, 12] }] }] }] }, "then": { "block": "@black_sand" } },
+          { "name": "island_black_sand", "if": { "all": [{ "any": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "temperature": { "below": -0.2 } }] }, { "stone_depth_above": 2 }, { "any": [{ "all": ["dry", "near_water", { "top_above_water": [0, 3] }, { "not": { "steep": 3 } }] }, { "all": ["floor", { "water_depth": [1, 12] }] }] }] }, "then": { "block": "@black_sand" } },
           { "name": "island_beach", "if": { "all": [{ "stone_depth_above": 2 }, "dry", { "not": { "y_above": { "y": 131 } } }, { "top_above_water": [0, 3] }, { "not": { "steep": 3 } }] }, "then": { "block": "@beach" } },
           { "name": "island_summit", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, "dry", { "stone_depth_above": 2 }, { "any": [{ "noise_threshold": { "name": "feature_distance", "max": 0.3, "wobble": "tree_line_wobble", "by": 0.02 } }, { "noise_threshold": { "name": "feature_ribbon", "max": 1 } }] }] }, "then": { "block": "@basalt" } },
+          { "name": "island_moss", "if": { "all": [{ "temperature": { "below": -0.2 } }, "dry", { "stone_depth_above": 1 }, { "not": { "steep": 3 } }, { "noise_threshold": { "name": "rock_mix", "min": 0.15 } }] }, "then": { "block": "@moss" } },
           { "name": "island_cliff", "if": { "all": [{ "stone_depth_above": 8 }, "dry", { "steep": 3 }] }, "then": { "block": "@basalt" } }
         ]
       }

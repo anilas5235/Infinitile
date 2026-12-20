@@ -17,10 +17,10 @@ using UnityEditor;
 
 namespace Engine.Tests.EditMode{
     /// <summary>
-    ///     The sea volcanoes (§10.18) on the shipped settings and five seeds: the hot-spot chains with their ages from the young
-    ///     end (DEC-740, AD-194), the seamounts and the crater islands (DEC-736), their rows on the unlifted continentalness
-    ///     (DEC-537), the built shapes (atoll islets, lagoon, guyot under the sea, the crater island's bay), the active
-    ///     shield's lava lake, the chunk lists and the locate targets.
+    ///     The sea volcanoes (§10.18) on the shipped settings and five seeds: the hot-spot chains with their ages and sizes
+    ///     from the young end (DEC-740, AD-194, DEC-736), their row on the unlifted continentalness (DEC-537), the built
+    ///     shapes (the islands over the sea, the guyot under it), the active shield's lava lake, the islands' own climate,
+    ///     the chunk lists and the locate targets.
     /// </summary>
     public class IslandTests{
         private const int N = DensityLayout.ChunkSize;
@@ -35,7 +35,7 @@ namespace Engine.Tests.EditMode{
         private FixtureVoxelIds _ids;
         private readonly Dictionary<uint, WorldGenConfig> _configs = new();
         private readonly Dictionary<uint, Feature[]> _lists = new();
-        private int _hotspot, _seamount, _craterIsland;
+        private int _hotspot;
 
         [OneTimeSetUp]
         public void SetUp(){
@@ -51,11 +51,7 @@ namespace Engine.Tests.EditMode{
                 DensityFixture.UseShippedSurface(ref cfg, _graph);
                 _configs[seed] = cfg;
                 _hotspot = cfg.Features.TypeIndex("hotspot");
-                _seamount = cfg.Features.TypeIndex("seamount");
-                _craterIsland = cfg.Features.TypeIndex("crater_island");
                 Assert.GreaterOrEqual(_hotspot, 0, "the shipped settings have a hotspot row");
-                Assert.GreaterOrEqual(_seamount, 0, "the shipped settings have a seamount row");
-                Assert.GreaterOrEqual(_craterIsland, 0, "the shipped settings have a crater_island row");
                 _lists[seed] = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1));
             }
         }
@@ -69,11 +65,6 @@ namespace Engine.Tests.EditMode{
 
         private static bool Inside(int2 c){
             return math.all(c >= -Half) && math.all(c < Half);
-        }
-
-        /// <summary>The features of row <paramref name="type" /> centred in the seed's square (members too), with their list index.</summary>
-        private (Feature f, int index)[] Of(uint seed, int type){
-            return _lists[seed].Select((f, i) => (f, i)).Where(p => p.f.Type == type && Inside(p.f.Centre)).ToArray();
         }
 
         /// <summary>The chain parents centred in the seed's square, each with its islands (the parent first, then its members).</summary>
@@ -94,15 +85,11 @@ namespace Engine.Tests.EditMode{
         }
 
         private static string AgeName(byte age){
-            return age switch{
-                IslandShapes.Shield => "shield", IslandShapes.Forested => "forested", IslandShapes.Eroded => "eroded", IslandShapes.Atoll => "atoll", _ => "guyot"
-            };
+            return age switch{ IslandShapes.Shield => "shield", IslandShapes.Forested => "forested", _ => "guyot" };
         }
 
-        private string Name(in Feature f){
-            if (f.Type == _hotspot) return $"{AgeName(f.Variant)} island at {f.Centre}";
-            if (f.Type == _seamount) return $"seamount at {f.Centre}";
-            return $"{(f.Variant == IslandShapes.Horseshoe ? "horseshoe" : "ring")} crater island at {f.Centre}";
+        private static string Name(in Feature f){
+            return $"{AgeName(f.Variant)} island at {f.Centre}";
         }
 
         private float[] UnliftedC(uint seed, IEnumerable<int2> points){
@@ -110,41 +97,38 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The three rows (DEC-537): ocean rows whose only condition reads the unlifted continentalness, so an island's own
-        ///     lift never moves the list; spacing-first or conditions-first as the build plan has them, list radii that hold
-        ///     the shapes and the whole chain; the shipped rows pass the validator.
+        ///     The island row (DEC-537): an ocean row whose only condition reads the unlifted continentalness, so an island's
+        ///     own lift never moves the list; conditions-first, a list radius that holds the shapes and the whole chain; the
+        ///     shipped rows pass the validator. The chains are the only sea volcanoes: no other row draws an island shape.
         /// </summary>
         [Test]
         public void IslandRows_AreOceanRowsOnTheUnliftedContinentalness(){
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             CollectionAssert.IsEmpty(FeatureRules.Errors(shipped.Features).ToArray());
-            (string name, FeatureShape shape, float max)[] rows ={
-                ("hotspot", FeatureShape.Hotspot, -.455f), ("seamount", FeatureShape.Seamount, -.455f), ("crater_island", FeatureShape.CraterIsland, IslandShapes.MemberOcean)
-            };
-            foreach ((string name, FeatureShape shape, float max) in rows){
-                FeatureType row = shipped.Features.Single(f => f.Name == name);
-                Assert.AreEqual(shape, row.Shape, name);
-                Assert.AreEqual(1, row.Conditions.Count, name);
-                Assert.AreEqual(GraphOutputs.ContinentalnessUnlifted, row.Conditions[0].Output, name);
-                Assert.AreEqual(max, row.Conditions[0].Max, 1e-6f, name);
-                Assert.IsTrue(row.ConditionsFirst, $"{name}: the ocean is rare where the cells are large, so its condition comes first");
-                Assert.LessOrEqual(row.ListRadiusScale * row.ShapeRadiusMax + row.ListRadiusAdd, row.RadiusMax, name);
-            }
+            FeatureType row = shipped.Features.Single(f => f.Name == "hotspot");
+            Assert.AreEqual(FeatureShape.Hotspot, row.Shape);
+            Assert.AreEqual(1, row.Conditions.Count);
+            Assert.AreEqual(GraphOutputs.ContinentalnessUnlifted, row.Conditions[0].Output);
+            Assert.AreEqual(-.455f, row.Conditions[0].Max, 1e-6f);
+            Assert.IsTrue(row.ConditionsFirst, "the ocean is rare where the cells are large, so its condition comes first");
+            Assert.LessOrEqual(row.ListRadiusScale * row.ShapeRadiusMax + row.ListRadiusAdd, row.RadiusMax);
+            Assert.AreEqual(1, shipped.Features.Count(f => IslandShapes.IsIsland((byte)f.Shape)), "one island row");
 
             Assert.GreaterOrEqual(shipped.Features.Single(f => f.Name == "hotspot").RadiusMax, IslandShapes.ChainReachMax, "the chain's farthest island");
         }
 
         /// <summary>
         ///     Every chain (DEC-740, AD-194) lies in the ocean: the parent where the unlifted continentalness is under −0.455,
-        ///     every island under −0.3; 1…6 islands with exactly one shield and the ages counted from the young end (shield,
-        ///     forested, eroded, atoll, then guyots); every island within the chain's reach of the parent and inside its list
-        ///     radius; the sizes of DEC-736 per age; the shield holds a lava lake under its top, the guyot stays 20 under the
-        ///     sea, the lift brings the land up to the target and no further.
+        ///     every island under −0.3; 1…5 islands with the ages counted from the young end (one shield, then forested
+        ///     islands, the last of three or more a guyot); every island within the chain's reach of the parent and inside
+        ///     its list radius; the islands shrink from the young end (DEC-736: radius 75…90 down to 15…25, the size shares
+        ///     1…0 without overlap); the shield holds a lava lake under its top, the guyot stays under the sea, the lift
+        ///     brings the land up to the target and no further.
         /// </summary>
         [Test]
-        public void Chains_LieInTheOcean_AgedFromTheYoungEnd(){
+        public void Chains_LieInTheOcean_ShrinkFromTheYoungEnd(){
             int chains = 0, islands = 0;
-            int[] ages = new int[5];
+            int[] ages = new int[3], lengths = new int[IslandShapes.ChainMax + 1];
             foreach (uint seed in BiomeWorldReport.Seeds){
                 List<(Feature parent, Feature[] islands)> all = Chains(seed);
                 float[] cu = UnliftedC(seed, all.SelectMany(c => c.islands).Select(f => f.Centre));
@@ -153,8 +137,16 @@ namespace Engine.Tests.EditMode{
                     string where = $"seed {seed} chain at {parent.Centre}";
                     Assert.Less(cu[at], -.455f, $"{where}: the parent's ocean");
                     Assert.That(chain.Length, Is.InRange(1, IslandShapes.ChainMax), where);
+                    lengths[chain.Length]++;
                     byte[] sorted = chain.Select(f => f.Variant).OrderBy(v => v).ToArray();
-                    for (int k = 0; k < sorted.Length; k++) Assert.AreEqual(IslandShapes.Age(k), sorted[k], $"{where}: ages {string.Join(",", sorted)}");
+                    for (int k = 0; k < sorted.Length; k++) Assert.AreEqual(IslandShapes.Age(k, chain.Length), sorted[k], $"{where}: ages {string.Join(",", sorted)}");
+                    // Over the sea the islands shrink with their share; the guyot (share 0) aside.
+                    Feature[] over = chain.Where(f => f.Variant != IslandShapes.Guyot).OrderByDescending(f => f.Notch).ToArray();
+                    for (int k = 1; k < over.Length; k++){
+                        Assert.Less(over[k].Notch, over[k - 1].Notch, $"{where}: one share per island");
+                        Assert.Less(over[k].ShapeRadius, over[k - 1].ShapeRadius, $"{where}: island {k} is smaller than the one before");
+                    }
+
                     foreach (Feature f in chain){
                         string name = $"seed {seed} {Name(f)}";
                         Assert.Less(cu[at++], IslandShapes.MemberOcean + 1e-6f, $"{name}: in the ocean");
@@ -162,33 +154,31 @@ namespace Engine.Tests.EditMode{
                         Assert.LessOrEqual(math.distance(f.Centre, parent.Centre) + f.Radius, parent.Radius + 1f, $"{name}: inside the parent's list radius");
                         Assert.GreaterOrEqual(f.Foot, 0f, name);
                         Assert.LessOrEqual(f.Foot, IslandShapes.LiftTarget + 1.001f, name);
+                        Assert.That(f.Notch, Is.InRange(0f, 1f), name);
                         ages[f.Variant]++;
                         switch (f.Variant){
                             case IslandShapes.Shield:
-                                Assert.That(f.ShapeRadius, Is.InRange(IslandShapes.ShieldRadiusMin - 1, IslandShapes.ShieldRadiusMax + 1), name);
-                                Assert.That(f.Top - IslandShapes.Sea, Is.InRange(IslandShapes.ShieldPeakMin, IslandShapes.ShieldPeakMax), name);
+                                Assert.AreEqual(1f, f.Notch, $"{name}: the young end is the largest");
+                                Assert.That(f.ShapeRadius, Is.InRange(IslandShapes.LargeRadiusMin - 1, IslandShapes.LargeRadiusMax + 1), name);
                                 Assert.AreEqual((byte)LocalFluidKind.Lava, f.Fluid, name);
+                                Assert.AreEqual(VolcanoShapes.Active, f.Activity, name);
                                 Assert.AreEqual((int)math.floor(f.Top) - IslandShapes.PitLavaMargin, f.Level, name);
                                 Assert.Greater(f.Level, f.Top - f.Depth, $"{name}: the lake has a depth");
                                 break;
                             case IslandShapes.Forested:
-                                Assert.That(f.ShapeRadius, Is.InRange(IslandShapes.ForestedRadiusMin - 1, IslandShapes.ForestedRadiusMax + 1), name);
-                                Assert.That(f.Top - IslandShapes.Sea, Is.InRange(IslandShapes.ForestedPeakMin, IslandShapes.ForestedPeakMax), name);
-                                break;
-                            case IslandShapes.Eroded:
-                                Assert.That(f.ShapeRadius, Is.InRange(IslandShapes.ErodedRadiusMin - 1, IslandShapes.ErodedRadiusMax + 1), name);
-                                Assert.That(f.Top - IslandShapes.Sea, Is.InRange(IslandShapes.ErodedPeakMin, IslandShapes.ErodedPeakMax), name);
-                                break;
-                            case IslandShapes.Atoll:
-                                Assert.That(f.Crater, Is.InRange(IslandShapes.AtollRingMin, IslandShapes.AtollRingMax), name);
-                                Assert.That(f.Notch, Is.InRange(IslandShapes.AtollWidthMin, IslandShapes.AtollWidthMax), name);
-                                Assert.That(f.Depth, Is.InRange(IslandShapes.LagoonMin, IslandShapes.LagoonMax), name);
+                                Assert.That(f.ShapeRadius, Is.InRange(IslandShapes.SmallRadiusMin - 1, IslandShapes.LargeRadiusMax + 1), name);
+                                Assert.AreNotEqual(VolcanoShapes.Active, f.Activity, $"{name}: only the young end is active");
                                 break;
                             default:
                                 Assert.That(f.ShapeRadius, Is.InRange(IslandShapes.GuyotTopMin - 1, IslandShapes.GuyotTopMax + 1), name);
                                 Assert.LessOrEqual(f.Top, IslandShapes.Sea - IslandShapes.GuyotMargin, name);
                                 Assert.AreEqual(0f, f.Foot, $"{name}: a guyot lifts nothing");
                                 break;
+                        }
+
+                        if (f.Variant != IslandShapes.Guyot){
+                            Assert.GreaterOrEqual(f.Top - IslandShapes.Sea, IslandShapes.PeakMin - 1e-3f, name);
+                            Assert.LessOrEqual(f.Top - IslandShapes.Sea, math.max(IslandShapes.PeakMin, f.ShapeRadius * IslandShapes.PeakShareMax) + 1f, name);
                         }
 
                         if (f.Variant != IslandShapes.Shield) Assert.AreEqual((byte)LocalFluidKind.None, f.Fluid, name);
@@ -200,54 +190,10 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{chains} chains, {islands} islands on the five 32 km squares: " +
-                                  string.Join(", ", Enumerable.Range(0, 5).Select(a => $"{AgeName((byte)a)} {ages[a]}")));
+                                  string.Join(", ", Enumerable.Range(0, 3).Select(a => $"{AgeName((byte)a)} {ages[a]}")) +
+                                  "; chains by length " + string.Join(", ", Enumerable.Range(1, IslandShapes.ChainMax).Select(n => $"{n}: {lengths[n]}")));
             Assert.Greater(chains, 0, "a chain on the five seeds");
-            for (int a = 0; a < 4; a++) Assert.Greater(ages[a], 0, $"a {AgeName((byte)a)} island on the five seeds");
-        }
-
-        /// <summary>The seamounts stay 10…60 under the sea and at least 12 over their floor, or draw nothing (shape radius 0) where that leaves no room.</summary>
-        [Test]
-        public void Seamounts_StayUnderTheSea(){
-            int drawn = 0, none = 0;
-            foreach (uint seed in BiomeWorldReport.Seeds)
-            foreach ((Feature f, int _) in Of(seed, _seamount)){
-                string name = $"seed {seed} {Name(f)}";
-                if (f.ShapeRadius == 0){
-                    none++;
-                    continue;
-                }
-
-                drawn++;
-                Assert.LessOrEqual(f.Top, IslandShapes.Sea - IslandShapes.SeamountMargin, name);
-                Assert.GreaterOrEqual(f.Top, IslandShapes.Sea - IslandShapes.SeamountDepthMax - 1e-3f, name);
-                Assert.GreaterOrEqual(f.Top, f.BaseY + IslandShapes.MinRise - 1e-3f, name);
-                Assert.AreEqual(0f, f.Foot, $"{name}: a seamount lifts nothing");
-            }
-
-            TestContext.WriteLine($"{drawn} seamounts drawn, {none} without room");
-            Assert.Greater(drawn, 0, "a seamount on the five seeds");
-        }
-
-        /// <summary>The crater islands (DEC-736): in the ocean, a bay 0.62…0.72 of the coast's radius and 10…30 deep, cliffs 15…40 over the sea, both forms on the five seeds.</summary>
-        [Test]
-        public void CraterIslands_HaveTheirBayAndCliffs(){
-            int[] forms = new int[2];
-            foreach (uint seed in BiomeWorldReport.Seeds){
-                (Feature f, int index)[] all = Of(seed, _craterIsland);
-                float[] cu = UnliftedC(seed, all.Select(p => p.f.Centre));
-                for (int k = 0; k < all.Length; k++){
-                    Feature f = all[k].f;
-                    string name = $"seed {seed} {Name(f)}";
-                    Assert.Less(cu[k], IslandShapes.MemberOcean + 1e-6f, name);
-                    Assert.That(f.Crater / f.ShapeRadius, Is.InRange(IslandShapes.BayShareMin - 1e-4f, IslandShapes.BayShareMax + 1e-4f), name);
-                    Assert.That(f.Depth, Is.InRange(IslandShapes.BayMin, IslandShapes.BayMax), name);
-                    Assert.That(f.Top - IslandShapes.Sea, Is.InRange(IslandShapes.CliffMin, IslandShapes.CliffMax), name);
-                    forms[f.Variant]++;
-                }
-            }
-
-            TestContext.WriteLine($"ring {forms[IslandShapes.Ring]}, horseshoe {forms[IslandShapes.Horseshoe]}");
-            Assert.Greater(forms[IslandShapes.Ring] + forms[IslandShapes.Horseshoe], 0, "a crater island on the five seeds");
+            for (int a = 0; a < 3; a++) Assert.Greater(ages[a], 0, $"a {AgeName((byte)a)} island on the five seeds");
         }
 
         /// <summary>The first island of age <paramref name="age" /> (members too) on the five seeds, nearest the origin first.</summary>
@@ -257,7 +203,7 @@ namespace Engine.Tests.EditMode{
             return default;
         }
 
-        /// <summary>The first island of age <paramref name="age" /> on the five seeds; false when there is none (guyots need a chain of five).</summary>
+        /// <summary>The first island of age <paramref name="age" /> on the five seeds; false when there is none (guyots need a chain of three).</summary>
         private bool TryFirstOfAge(byte age, out uint seed, out Feature island){
             foreach (uint s in BiomeWorldReport.Seeds){
                 Feature[] found = Chains(s).SelectMany(c => c.islands).Where(f => f.Variant == age).OrderBy(f => math.lengthsq((float2)f.Centre)).ToArray();
@@ -324,18 +270,9 @@ namespace Engine.Tests.EditMode{
             return tops;
         }
 
-        /// <summary>A column's distance from the atoll's lobed ring (DEC-565's outline): negative inside, toward the lagoon.</summary>
-        private static float RingOffset(in Feature f, float2 d){
-            float r = math.length(d);
-            float c = r > 1e-3f ? d.x / r : 1f, s = r > 1e-3f ? d.y / r : 0f;
-            VolcanoShapes.Harmonics(f, c, s, out float lobes, out _);
-            return r - f.Crater * (1f - IslandShapes.AtollLobe * lobes);
-        }
-
         /// <summary>
-        ///     The shapes as built, along eight lines from the centre: the shield rises over the sea; the atoll's ring stays at
-        ///     most 3 over the water with dry islets on it and its lagoon under water; the guyot's top stays 20 under the sea;
-        ///     the crater island's bay (less a young cone's island) lies under water inside cliffs that rise at least 0.6 of the least cliff height less 2.
+        ///     The shapes as built, along eight lines from the centre: the shield rises at least half its peak over the sea;
+        ///     the smallest island over the sea keeps dry land; the guyot's top stays under the sea.
         /// </summary>
         [Test]
         public void Islands_BuildAsDrawn(){
@@ -344,21 +281,15 @@ namespace Engine.Tests.EditMode{
                 using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius / 2));
                 int highest = Tops(block, f.Centre, 0f, .5f * f.ShapeRadius).Max();
                 TestContext.WriteLine($"seed {seed} {Name(f)}: top {f.Top:0}, highest built {highest}");
-                Assert.GreaterOrEqual(highest, Sea + (int)IslandShapes.ShieldPeakMin / 2, $"seed {seed} {Name(f)}");
+                Assert.GreaterOrEqual(highest, Sea + (int)(.5f * (f.Top - Sea)), $"seed {seed} {Name(f)}");
             }
             {
-                (uint seed, Feature f) = FirstOfAge(IslandShapes.Atoll);
-                float half = f.Notch / 2f;
-                using Block block = new(_graph, _configs[seed], Star(f.Centre, (int)(f.Crater + half)));
-                Feature atoll = f;
-                List<int> ring = Tops(block, d => math.abs(RingOffset(atoll, d)) <= half - 2f, f.Centre);
-                List<int> lagoon = Tops(block, d => RingOffset(atoll, d) < -half - 1f, f.Centre);
-                int dry = ring.Count(t => t >= Sea);
-                TestContext.WriteLine($"seed {seed} {Name(f)}: ring {ring.Count} columns, {dry} dry, highest {ring.Max()}; lagoon {lagoon.Count} columns, highest {lagoon.Max()}");
-                Assert.LessOrEqual(ring.Max(), Sea + 3, $"seed {seed} {Name(f)}: the islets stay low");
-                Assert.Greater(dry, 0, $"seed {seed} {Name(f)}: an islet on the ring");
-                Assert.Less(dry, ring.Count, $"seed {seed} {Name(f)}: gaps between the islets");
-                Assert.Less(lagoon.Max(), Sea, $"seed {seed} {Name(f)}: the lagoon stays under water");
+                (uint seed, Feature f) = BiomeWorldReport.Seeds.SelectMany(s => Chains(s).SelectMany(c => c.islands).Where(f => f.Variant == IslandShapes.Forested).Select(f => (s, f)))
+                    .OrderBy(p => p.f.ShapeRadius).First();
+                using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius));
+                List<int> tops = Tops(block, f.Centre, 0f, .5f * f.ShapeRadius);
+                TestContext.WriteLine($"seed {seed} smallest {Name(f)}: R {f.ShapeRadius}, top {f.Top:0}, highest built {tops.Max()}, {tops.Count(t => t >= Sea)} of {tops.Count} dry");
+                Assert.GreaterOrEqual(tops.Max(), Sea, $"seed {seed} {Name(f)}: the smallest island keeps dry land");
             }
             if (TryFirstOfAge(IslandShapes.Guyot, out uint guyotSeed, out Feature guyot)){
                 (uint seed, Feature f) = (guyotSeed, guyot);
@@ -366,18 +297,6 @@ namespace Engine.Tests.EditMode{
                 int highest = Tops(block, f.Centre, 0f, f.ShapeRadius).Max();
                 TestContext.WriteLine($"seed {seed} {Name(f)}: top {f.Top:0}, highest built {highest}");
                 Assert.LessOrEqual(highest, (int)(IslandShapes.Sea - IslandShapes.GuyotMargin) + 1, $"seed {seed} {Name(f)}");
-            }
-            {
-                (uint seed, Feature f) = BiomeWorldReport.Seeds.SelectMany(s => Of(s, _craterIsland).Select(p => (s, p.f))).First();
-                using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius));
-                // The bay less a young cone's island (0.3 of the bay off the centre, across the island's direction, on either side).
-                float2 across = .3f * f.Crater * new float2(-f.Dir.y, f.Dir.x);
-                float crater = f.Crater, coneReach = IslandShapes.YoungConeMax + 2f;
-                List<int> bay = Tops(block, d => math.length(d) <= crater && math.distance(d, across) > coneReach && math.distance(d, -across) > coneReach, f.Centre);
-                int crest = Tops(block, f.Centre, f.Crater, f.Crater + IslandShapes.BayWall + IslandShapes.CrestBand).Max();
-                TestContext.WriteLine($"seed {seed} {Name(f)}: bay highest {bay.Max()}, crest {crest}, top {f.Top:0}");
-                Assert.Less(bay.Max(), Sea, $"seed {seed} {Name(f)}: the bay stays under water");
-                Assert.GreaterOrEqual(crest, Sea + (int)(.6f * IslandShapes.CliffMin) - 2, $"seed {seed} {Name(f)}: the cliffs");
             }
         }
 
@@ -590,7 +509,7 @@ namespace Engine.Tests.EditMode{
             int dry = 0;
             Dictionary<string, int> wrong = new();
             foreach (uint seed in BiomeWorldReport.Seeds)
-            foreach (Feature f in Chains(seed).SelectMany(c => c.islands).Where(f => f.Variant <= IslandShapes.Atoll).Concat(Of(seed, _craterIsland).Select(p => p.f)).Take(3)){
+            foreach (Feature f in Chains(seed).SelectMany(c => c.islands).Where(f => f.Variant != IslandShapes.Guyot).Take(3)){
                 using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius));
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
                     for (int x = 0; x < N; x++)
@@ -610,6 +529,58 @@ namespace Engine.Tests.EditMode{
             Assert.IsEmpty(wrong, string.Join("; ", wrong.Select(p => $"{p.Key}: {p.Value}")));
         }
 
+        /// <summary>
+        ///     The islands' own climate (DEC-537 as slimmed): in a warm sea (the unlifted temperature over 0.1 at the centre)
+        ///     the dry island columns are jungle, in a cold sea (under −0.1) plains with snow only high up; never desert or
+        ///     taiga on an island in either.
+        /// </summary>
+        [Test]
+        public void Islands_AreTropicalOrIcelandic(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            int Biome(string name){
+                for (int b = 0; b < shipped.Biomes.Count; b++)
+                    if (shipped.Biomes.Biomes[b] && shipped.Biomes.Biomes[b].name == name) return b;
+                Assert.Fail($"no {name} biome");
+                return -1;
+            }
+
+            int jungle = Biome("Jungle"), plains = Biome("Plains");
+            int[] warm = new int[2], cold = new int[2];
+            Dictionary<string, int> other = new();
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                Feature[] over = Chains(seed).SelectMany(c => c.islands).Where(f => f.Variant != IslandShapes.Guyot).ToArray();
+                // The placement reads the climate with the feature rows neutral: the sea's own temperature.
+                float[] t = GraphEvaluator.SamplePoints(_graph, seed, over.Select(f => GraphPoints.Snap(f.Centre)).ToArray(), new[]{ GraphOutputs.Temperature }, out _);
+                for (int k = 0; k < over.Length && k < 6; k++){
+                    if (math.abs(t[k]) < .1f) continue;
+                    bool hot = t[k] > 0f;
+                    Feature f = over[k];
+                    using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius));
+                    foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                        for (int x = 0; x < N; x++)
+                        for (int z = 0; z < N; z++){
+                            int c = x * N + z;
+                            if (chunk.Value.Heightmap[c] < Sea + 2 || math.distance(chunk.Key + new float2(x, z), f.Centre) > .7f * f.ShapeRadius) continue;
+                            byte b = chunk.Value.Biomes[c];
+                            int[] tally = hot ? warm : cold;
+                            if (b == (hot ? jungle : plains)) tally[0]++;
+                            else{
+                                tally[1]++;
+                                string key = $"{(hot ? "warm" : "cold")} {(b < shipped.Biomes.Count ? shipped.Biomes.Biomes[b].name : b.ToString())}";
+                                other[key] = other.TryGetValue(key, out int n) ? n + 1 : 1;
+                            }
+                        }
+                }
+            }
+
+            TestContext.WriteLine($"warm: {warm[0]} jungle, {warm[1]} other; cold: {cold[0]} plains, {cold[1]} other; " + string.Join(", ", other.Select(p => $"{p.Key} {p.Value}")));
+            Assert.Greater(warm[0] + cold[0], 0, "no island column in a warm or cold sea");
+            Assert.GreaterOrEqual(warm[0], 4 * warm[1], "the warm islands are jungle");
+            Assert.GreaterOrEqual(cold[0], 4 * cold[1], "the cold islands are plains");
+            foreach (string name in new[]{ "Desert", "Taiga" })
+                Assert.IsFalse(other.Keys.Any(k => k.EndsWith(" " + name)), $"{name} on an island: {string.Join(", ", other.Keys)}");
+        }
+
         /// <summary>`locate shield_island` and its kin find an island of that age (members too) on the five seeds.</summary>
         [Test]
         public void Locate_FindsEachAge(){
@@ -622,14 +593,13 @@ namespace Engine.Tests.EditMode{
                 }
 
                 TestContext.WriteLine($"{Engine.Scripts.World.VoxelWorld.IslandAgeTargets[age]}: {found} of 5 seeds within 20 km");
-                // A guyot needs a chain of five kept islands, which the narrow deep oceans seldom hold (the report counts them).
-                if (age != IslandShapes.Guyot) Assert.Greater(found, 0, $"{Engine.Scripts.World.VoxelWorld.IslandAgeTargets[age]} on the five seeds");
+                Assert.Greater(found, 0, $"{Engine.Scripts.World.VoxelWorld.IslandAgeTargets[age]} on the five seeds");
             }
         }
 
         /// <summary>
-        ///     The island report (§10.18, the tuning tool): per seed in the 32 km square the chains (islands per age), the
-        ///     seamounts and the crater islands per 100 km², and the hard biomes of the dry island columns along eight lines
+        ///     The island report (§10.18, the tuning tool): per seed in the 32 km square the chains (islands per age) per
+        ///     100 km², and the hard biomes of the dry island columns along eight lines
         ///     per island; the spots for the tour. Writes Temp/island-spots.txt and the game seed's tour Temp/island-tour.json.
         /// </summary>
         [Test]
@@ -645,25 +615,22 @@ namespace Engine.Tests.EditMode{
             Dictionary<string, int> biomes = new();
             foreach (uint seed in BiomeWorldReport.Seeds){
                 List<(Feature parent, Feature[] islands)> chains = Chains(seed);
-                int[] ages = new int[5];
+                int[] ages = new int[3];
                 foreach (Feature f in chains.SelectMany(c => c.islands)) ages[f.Variant]++;
-                (Feature f, int _)[] seamounts = Of(seed, _seamount).Where(p => p.f.ShapeRadius > 0).ToArray();
-                (Feature f, int _)[] craters = Of(seed, _craterIsland);
-                s.AppendLine(string.Format(inv, "seed {0}: {1} chains ({2:0.00} per 100 km²), islands {3}; seamounts {4} ({5:0.00}); crater islands {6} ({7:0.00})",
-                    seed, chains.Count, chains.Count / area, string.Join(", ", Enumerable.Range(0, 5).Select(a => $"{AgeName((byte)a)} {ages[a]}")),
-                    seamounts.Length, seamounts.Length / area, craters.Length, craters.Length / area));
-                IEnumerable<Feature> all = chains.SelectMany(c => c.islands).Concat(seamounts.Select(p => p.f)).Concat(craters.Select(p => p.f));
+                s.AppendLine(string.Format(inv, "seed {0}: {1} chains ({2:0.00} per 100 km²), islands {3}",
+                    seed, chains.Count, chains.Count / area, string.Join(", ", Enumerable.Range(0, 3).Select(a => $"{AgeName((byte)a)} {ages[a]}"))));
+                IEnumerable<Feature> all = chains.SelectMany(c => c.islands);
                 foreach (Feature f in all.OrderBy(f => math.lengthsq((float2)f.Centre)))
                     spots.AppendLine(string.Format(inv, "{0} {1} {2} {3} R {4} top {5:0} lift {6:0.000}", seed, f.Centre.x, f.Centre.y, Name(f), f.ShapeRadius, f.Top, f.Foot));
 
                 // The biomes of the dry columns on two islands of each age above the water.
-                foreach (Feature f in chains.SelectMany(c => c.islands).Where(f => f.Variant <= IslandShapes.Atoll).Concat(craters.Select(p => p.f)).Take(4)){
+                foreach (Feature f in chains.SelectMany(c => c.islands).Where(f => f.Variant != IslandShapes.Guyot).Take(4)){
                     using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius));
                     foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
                         for (int c = 0; c < N * N; c++){
                             if (chunk.Value.Heightmap[c] < Sea) continue;
                             byte b = chunk.Value.Biomes[c];
-                            string key = $"{(f.Type == _hotspot ? AgeName(f.Variant) : "crater island")}: {(b < shipped.Biomes.Count ? shipped.Biomes.Biomes[b].name : b.ToString())}";
+                            string key = $"{AgeName(f.Variant)}: {(b < shipped.Biomes.Count ? shipped.Biomes.Biomes[b].name : b.ToString())}";
                             biomes[key] = biomes.TryGetValue(key, out int n) ? n + 1 : 1;
                         }
                 }
@@ -683,9 +650,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     A shot list (the game's shot runner) of the islands nearest the origin on <paramref name="seed" />, the game's
-        ///     seed: one per age, a seamount and a crater island of each form. Per island an overview from the south, a low
-        ///     view from the water at the coast and a view from above; the shield's crater, the atoll's lagoon and the
-        ///     crater island's bay from inside, the guyot and the seamount from under the water.
+        ///     seed: one per age. Per island an overview from the south, a low view from the water at the coast and a view
+        ///     from above; the shield's crater from its rim, the guyot from under the water.
         /// </summary>
         private string Tour(uint seed){
             CultureInfo inv = CultureInfo.InvariantCulture;
@@ -696,12 +662,6 @@ namespace Engine.Tests.EditMode{
             for (byte age = 0; age <= IslandShapes.Guyot; age++)
                 if (FeatureList.FindNearest(_graph, cfg, _hotspot, int2.zero, reach, out Feature f, age, false, -1, true))
                     picks.Add((AgeName(age), f));
-            List<Feature> mounts = new();
-            FeatureList.FindNearest(_graph, cfg, _seamount, int2.zero, reach, 4, mounts);
-            foreach (Feature f in mounts.Where(f => f.ShapeRadius > 0).Take(1)) picks.Add(("seamount", f));
-            for (byte form = 0; form < 2; form++)
-                if (FeatureList.FindNearest(_graph, cfg, _craterIsland, int2.zero, reach, out Feature f, form))
-                    picks.Add((form == IslandShapes.Ring ? "crater-ring" : "crater-horseshoe", f));
 
             string Shot(string name, float x, float y, float z, float yaw, float pitch) =>
                 string.Format(inv, "        {{ \"name\": \"{0}\", \"pos\": [{1:0}, {2:0}, {3:0}], \"yaw\": {4:0}, \"pitch\": {5:0} }}", name, x, y, z, yaw, pitch);
@@ -724,9 +684,7 @@ namespace Engine.Tests.EditMode{
                     Shot("above", x, aboveY, z - .58f * (aboveY - top), 0f, 60f)
                 };
                 if (name == "shield") shots.Add(Shot("crater", x, f.Top + 14f, z - f.Crater - 14f, 0f, 40f));
-                if (name == "atoll") shots.Add(Shot("lagoon", x, IslandShapes.Sea + 3f, z, 0f, 3f));
-                if (name is "guyot" or "seamount") shots.Add(Shot("underwater", x, f.Top + 8f, z - .35f * r, 0f, 25f));
-                if (name.StartsWith("crater-")) shots.Add(Shot("bay", x, IslandShapes.Sea + 4f, z, 0f, -4f));
+                if (name == "guyot") shots.Add(Shot("underwater", x, f.Top + 8f, z - .35f * r, 0f, 25f));
                 s.Append(string.Format(inv, "    {{\n      \"name\": \"{0}\",\n      \"at\": [{1}, {2:0}, {3}],\n      \"shots\": [\n{4}\n      ]\n    }}{5}\n",
                     name, f.Centre.x, top, f.Centre.y, string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));
             }
@@ -736,7 +694,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The owner's sheet (§10.18): one island per age, a seamount and a crater island of each form from the five seeds.
+        ///     The owner's sheet (§10.18): one island per age from the five seeds.
         ///     Per island a top view of the built heights (hill-shaded, contours every 5, water blue, lava orange) and an x-ray
         ///     cut along x through the centre over the list radius. Writes Temp/island-sheet/i&lt;k&gt;-top.png, i&lt;k&gt;-cut.png
         ///     and spots.txt.
@@ -752,9 +710,6 @@ namespace Engine.Tests.EditMode{
             for (byte age = 0; age <= IslandShapes.Guyot; age++)
                 if (TryFirstOfAge(age, out uint seed, out Feature f))
                     picked.Add((seed, f));
-            picked.AddRange(BiomeWorldReport.Seeds.SelectMany(s => Of(s, _seamount).Where(p => p.f.ShapeRadius > 0).Select(p => (s, p.f))).Take(1));
-            for (byte form = 0; form < 2; form++)
-                picked.AddRange(BiomeWorldReport.Seeds.SelectMany(s => Of(s, _craterIsland).Where(p => p.f.Variant == form).Select(p => (s, p.f))).Take(1));
             StringBuilder text = new();
             CultureInfo inv = CultureInfo.InvariantCulture;
             for (int k = 0; k < picked.Count; k++){
@@ -763,7 +718,7 @@ namespace Engine.Tests.EditMode{
                 int half = math.min(f.ShapeRadius + 60, 420);
                 TopView(cfg, f, half, Path.Combine(dir, $"i{k}-top.png"));
                 Cut(cfg, f, Path.Combine(dir, $"i{k}-cut.png"));
-                text.AppendLine(string.Format(inv, "i{0}: seed {1} {2}: R {3}, list {4}, base {5:0}, top {6:0}, lift {7:0.000}, crater {8:0}, width {9:0}, depth {10:0}, " +
+                text.AppendLine(string.Format(inv, "i{0}: seed {1} {2}: R {3}, list {4}, base {5:0}, top {6:0}, lift {7:0.000}, crater {8:0}, share {9:0.00}, depth {10:0}, " +
                                                    "activity {11}; top view +-{12}; goto {13} {14} {15}",
                     k, seed, Name(f), f.ShapeRadius, f.Radius, f.BaseY, f.Top, f.Foot, f.Crater, f.Notch, f.Depth, f.Activity, half, f.Centre.x, math.max(Sea, (int)f.Top) + 40,
                     f.Centre.y - f.ShapeRadius - 40));

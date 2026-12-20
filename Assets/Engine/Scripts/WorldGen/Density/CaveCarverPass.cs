@@ -41,8 +41,8 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     Marks in <paramref name="island" /> (x · 32 + z) the columns out to the lift's end of a shield, forested or eroded
-        ///     island or a crater island; false when none reaches the chunk.
+        ///     Marks in <paramref name="island" /> (x · 32 + z) the columns out to the lift's end of a shield or forested
+        ///     island; false when none reaches the chunk.
         /// </summary>
         private static bool IslandColumns(ref DensityChunkBuffers b, int2 chunk, byte* island){
             bool any = false;
@@ -50,8 +50,7 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int i = 0; i < b.FeatureCount; i++){
                 Geology.Feature f = b.Features[i];
                 byte shape = b.FeatureTypes[f.Type].Shape;
-                if (f.ShapeRadius <= 0 || (shape != (byte)Geology.FeatureShape.Hotspot && shape != (byte)Geology.FeatureShape.CraterIsland)) continue;
-                if (shape == (byte)Geology.FeatureShape.Hotspot && f.Variant > Geology.IslandShapes.Eroded) continue;
+                if (f.ShapeRadius <= 0 || shape != (byte)Geology.FeatureShape.Hotspot || f.Variant == Geology.IslandShapes.Guyot) continue;
                 float reach = Geology.IslandShapes.LiftEnd * f.ShapeRadius;
                 if (f.Centre.x + reach < chunk.x || f.Centre.x - reach > chunk.x + N || f.Centre.y + reach < chunk.y || f.Centre.y - reach > chunk.y + N) continue;
                 for (int x = 0; x < N; x++)

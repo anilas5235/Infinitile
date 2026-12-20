@@ -384,6 +384,38 @@
         }
       ]
     },
+    "island_warm": {
+      "from": -0.05,
+      "in": "temperature_value",
+      "op": "smoothstep",
+      "to": 0.05
+    },
+    "temperature_island": {
+      "a": "temperature_value",
+      "b": {
+        "a": -0.56,
+        "b": {
+          "a": "temperature_value",
+          "b": 0.45,
+          "op": "max"
+        },
+        "op": "lerp",
+        "t": "island_warm"
+      },
+      "op": "lerp",
+      "t": "feature_land"
+    },
+    "humidity_island": {
+      "a": "humidity_value",
+      "b": {
+        "a": -0.6,
+        "b": 0.5,
+        "op": "lerp",
+        "t": "island_warm"
+      },
+      "op": "lerp",
+      "t": "feature_land"
+    },
     "continentalness_lifted": {
       "a": "continentalness_curve",
       "b": {
@@ -5147,7 +5179,7 @@
       "perColumn": true
     },
     "humidity": {
-      "node": "humidity_value",
+      "node": "humidity_island",
       "placement": true
     },
     "ice_wobble": {
@@ -5265,7 +5297,7 @@
       "placement": true
     },
     "temperature": {
-      "node": "temperature_value",
+      "node": "temperature_island",
       "placement": true
     },
     "terrain_density": "terrain_density",

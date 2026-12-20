@@ -757,19 +757,21 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 float2 dir = IslandShapes.ChainDirection(p, line);
                 bool first = IslandShapes.YoungAtFirst(p);
-                int age = 0;
+                int keptAll = best + 1, age = 0;
                 for (int q = 0; q < n; q++){
                     int k = first ? q : n - 1 - q;
                     // NaN (no continentalness) keeps no member: the comparison is false.
                     if (k != m && !(s.Values[line * others + (k < m ? k : k - 1)] < IslandShapes.MemberOcean)) continue;
-                    byte a = IslandShapes.Age(age++);
+                    byte a = IslandShapes.Age(age, keptAll);
+                    float share = IslandShapes.SizeShare(age++, keptAll);
                     if (k == m){
                         s.List[i].Variant = a;
+                        s.List[i].Notch = share;
                         continue;
                     }
 
                     if (count >= s.ListCapacity) return -1;
-                    s.List[count++] = IslandShapes.Member(p, i, k, a, IslandShapes.SlotCentre(p, dir, k, n, spacing));
+                    s.List[count++] = IslandShapes.Member(p, i, k, a, share, IslandShapes.SlotCentre(p, dir, k, n, spacing));
                 }
             }
 
@@ -791,17 +793,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     ref Feature f = ref s.List[batch[j]];
                     float cu = s.Values[2 * j];
                     f.BaseY = s.Values[2 * j + 1];
-                    switch ((FeatureShape)features.Types[f.Type].Shape){
-                        case FeatureShape.Hotspot:
-                            IslandShapes.Island(ref f, cu);
-                            break;
-                        case FeatureShape.Seamount:
-                            IslandShapes.Seamount(ref f);
-                            break;
-                        default:
-                            IslandShapes.CraterIsland(ref f, cu);
-                            break;
-                    }
+                    IslandShapes.Island(ref f, cu);
                 }
             }
 

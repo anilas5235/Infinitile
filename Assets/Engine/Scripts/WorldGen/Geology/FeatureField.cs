@@ -34,15 +34,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     A hot-spot chain (<see cref="IslandShapes" />): the chain's middle island, with the other islands of the line
-        ///     as members; each draws its age (shield, forested, eroded, atoll, guyot).
+        ///     as members; each draws its age (shield, forested, guyot).
         /// </summary>
-        Hotspot = 6,
-
-        /// <summary>A seamount: a cone that stops under the sea.</summary>
-        Seamount = 7,
-
-        /// <summary>A crater island: a flooded caldera, a ring or horseshoe of cliffs round a bay.</summary>
-        CraterIsland = 8
+        Hotspot = 6
     }
 
     /// <summary>
@@ -132,9 +126,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                         break;
                     }
-                    case FeatureShape.Hotspot:
-                    case FeatureShape.Seamount:
-                    case FeatureShape.CraterIsland:{
+                    case FeatureShape.Hotspot:{
                         float reach = f.Radius;
                         if (d2 >= reach * reach) continue;
                         island |= IslandShapes.Channels(f, shape, dx, dz, math.sqrt(d2), channels);
