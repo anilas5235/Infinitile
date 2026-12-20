@@ -1197,6 +1197,9 @@ MonoBehaviour:
     - Output: surface_unfeatured
       Min: 128
       Max: 220
+    - Output: continentalness_unlifted
+      Min: -0.19
+      Max: 1000
     NearFault: 48
     ConditionsFirst: 1
     Shape: 5
