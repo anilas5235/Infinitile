@@ -1640,26 +1640,48 @@ def glow_threads(n, seed, lmin, lmax, thread, w=2.4, r=(2.6, 3.4), two=.4):
 tiles['glow_worm_threads'] = glow_threads(11, 3, 40, 118, (112, 132, 142, 255))
 
 
-# Rooted dirt RD8: the Kenney dirt with roots crossing the cut face, in a dark moist root brown. Each strand tapers to a
-# point at both ends (no blunt ends: they read as sticks); the long one at x 64 meets the hanging roots' top at the
-# block edge and breaks for about three texels (y 76...104), so a column of RootedDirt shows no straight line; a thin
-# one at x 18 and one short fork. Rejected (do not retry): straight or evenly spaced strands (sticks, corduroy).
-def rd_lens(x0, amp, ph, y0, y1, wmax, light, dark, step=8, peak=.4):
-    """A root strand from y0 to y1 (may run past the tile; drawn with wrap_y), widest at `peak` of its length."""
-    ys = list(range(y0, y1 + 1, step))
-    if ys[-1] != y1: ys.append(y1)
-    pts = [(x0 + amp * math.sin(2 * math.pi * y / N + ph), y) for y in ys]
-    ws = []
-    for y in ys:
-        t = (y - y0) / (y1 - y0)
-        ws.append(1.0 + (wmax - 1.0) * (t / peak if t < peak else (1 - t) / (1 - peak)))
-    return flora_shapes.leafy(pts, ws, light, dark)
+# Rooted dirt RF4 (owner pick, round 11, 2026-12-20; DEC-893): CoarseDirt's recipe made warmer and pinker (hue -5,
+# saturation x1.06), the Kenney dirt's light squares turned pale root tan (blended by brightness, so they keep their
+# soft edge), three pale tan root pieces (about 30 x 11 px, slightly tapered) and two grey CoarseDirt pebbles placed
+# in the room between them. Like Minecraft's rooted dirt it draws no root lines: the roots are implied by the warm
+# dirt and the pale pieces. Rejected (do not retry): drawn root strands of any kind (lens strands: claw marks;
+# branching roots: too detailed; short curved bits: worms; shaded forked roots: branches lying on the dirt; roots under
+# the dirt's squares), pale discs with a dark core (washers), RE1's pale pebbles alone (gravel or sand).
+RD_TAN = [(214, 170, 120, 255), (188, 144, 98, 255), (226, 184, 134, 255)]
 
 
-RD_ROOT = ((118, 80, 50, 255), (92, 62, 40, 255))
-tiles['rooted_dirt'] = Image.alpha_composite(load('dirt'), sprite(
-    rd_lens(64, 4, math.pi, -24, 76, 7.5, *RD_ROOT, peak=.3) + rd_lens(18, 3, 0, 62, N + 34, 4.2, *RD_ROOT, peak=.45) +
-    flora_shapes.pblade([(70, 46), (78, 60), (86, 80)], 3.0, *RD_ROOT, 1.0), wrap_y=True))
+def rd_light_squares(base, dirt, lo=4, hi=22):
+    """The dirt's light squares (pixels brighter than its base colour by lo..hi in R+G+B) blended to pale tan."""
+    b = sum(max(dirt.convert('RGB').getcolors(N * N))[1])
+    out = base.copy(); o = out.load(); d = dirt.convert('RGB').load()
+    for y in range(N):
+        for x in range(N):
+            t = min(1.0, max(0.0, (sum(d[x, y]) - b - lo) / (hi - lo)))
+            if t:
+                f = sum(d[x, y]) / (b + 60); tan = [min(255, c * f) for c in RD_TAN[0][:3]]
+                o[x, y] = tuple(int(c0 + (c1 - c0) * t) for c0, c1 in zip(o[x, y][:3], tan)) + (255,)
+    return out
+
+
+def rd_pieces(base, seed, n, l, w, cols):
+    """n flat root pieces l x w px, one end a little narrower, in random directions, kept inside the tile."""
+    rnd = random.Random(seed); shapes = []
+    for i, (x, y) in enumerate(inside(rnd, N, [l / 2] * n)):
+        a = rnd.uniform(0, math.pi); ux, uy = math.cos(a), math.sin(a); nx, ny = -uy, ux
+        h, k = l / 2 * rnd.uniform(.85, 1.1), w / 2
+        shapes.append(([[(x - ux * h - nx * k, y - uy * h - ny * k), (x + ux * h - nx * k * .8, y + uy * h - ny * k * .8),
+                         (x + ux * h + nx * k * .8, y + uy * h + ny * k * .8), (x - ux * h + nx * k, y - uy * h + ny * k)]],
+                       cols[i % len(cols)]))
+    return flat_shapes(base, shapes)
+
+
+def rd_pebble(x, y, r, a, col):
+    return ([[(x + r * math.cos(a + k * math.pi / 2), y + r * math.sin(a + k * math.pi / 2)) for k in range(4)]], col)
+
+
+_rd = rd_light_squares(recolour(recolour(load('dirt'), ALL, None, .97, .96), ALL, None, 1.06, 1.0, hue_shift=-5), load('dirt'))
+tiles['rooted_dirt'] = flat_shapes(rd_pieces(_rd, 41, 3, 30, 11, RD_TAN),
+                                   [rd_pebble(84, 24, 12, .5, (148, 134, 118, 255)), rd_pebble(22, 62, 11, 1.1, (124, 110, 96, 255))])
 
 
 # Palm log (PM15W2, V6v S5 island palms, DEC-876): the palm's own wood (DEC-750). Picked in rounds of the owner's look:
