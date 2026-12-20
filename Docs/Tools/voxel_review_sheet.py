@@ -1793,7 +1793,7 @@ def _pa_top(o):
 def pa_candidates(logs, leaves):
     rows = [(f'log {_pa_code(o)}', [named([at(o, 128), at(_pa_top(o), 128)], ['side', 'top'], 10),
                                     named([tiled(o, 3, 64)], ['side 3x3 at 64 px']),
-                                    named([scene([[o]] * 4, 32, SKY)], ['4 high'])], 'side and top at 1x,\nside 3x3, a stack')
+                                    named([scene([[o]] * 8, 24, SKY)], ['8 high'])], 'side and top at 1x,\nside 3x3, a stack')
             for o in logs]
     rows.append(('log mixed up with?', [named([at(r, 64) for r in PA_LOG_RISKS], PA_LOG_RISKS)], 'closest by colour,\n64 px'))
     rows += [(f'leaves {_pa_code(o)}', [named([scene([[o]], 128, SKY)], ['1x on sky']),
