@@ -26,7 +26,7 @@
     "cave_blob": {
       "a": {
         "a": "cave_entrance_noise",
-        "b": 0.57,
+        "b": 0.42,
         "op": "add"
       },
       "b": {
@@ -339,10 +339,10 @@
     "cave_slope_closed": {
       "a": 1,
       "b": {
-        "from": 0.4,
+        "from": 0.5,
         "in": "cave_surface_slope",
         "op": "smoothstep",
-        "to": 0.6
+        "to": 0.7
       },
       "op": "sub"
     },
@@ -353,7 +353,7 @@
     "cave_threshold": {
       "a": {
         "a": {
-          "a": 0.417,
+          "a": 0.385,
           "b": {
             "a": 0.6,
             "b": {
@@ -4732,7 +4732,7 @@
     },
     "tunnel_narrow_off": {
       "a": {
-        "a": 0.034,
+        "a": 0.03,
         "b": "tunnel_narrow_family",
         "op": "lerp",
         "t": "cave_s_gate"
@@ -4841,13 +4841,13 @@
     "tunnel_wide_off": {
       "a": {
         "a": {
-          "a": 0.045,
+          "a": 0.04,
           "b": "tunnel_wide_family",
           "op": "lerp",
           "t": "cave_s_gate"
         },
         "b": {
-          "a": 0.028,
+          "a": 0.04,
           "b": "cave_s",
           "op": "mul"
         },
