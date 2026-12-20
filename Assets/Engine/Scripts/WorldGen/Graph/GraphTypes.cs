@@ -305,10 +305,18 @@ namespace Engine.Scripts.WorldGen.Graph{
     /// </summary>
     public static class GraphInputs{
         public const int Cone = 0, Crater = 1, Add = 2, Weight = 3, Distance = 4, Activity = 5, Land = 6, Ribbon = 7, Lava = 8, Kind = 9, Field = 10;
-        public const int Count = 11;
+
+        /// <summary>
+        ///     Not a feature's: the slope of the unfeatured surface over 8 blocks at a lattice point,
+        ///     (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 (AD-266). P1 fills it from a point read of
+        ///     <see cref="GraphOutputs.SurfaceUnfeatured" /> on the lattice and one ring round it; every other read sees 0.
+        /// </summary>
+        public const int Slope = 11;
+
+        public const int Count = 12;
 
         /// <summary>The channel names the <c>feature</c> op's "channel" field takes, by channel.</summary>
-        public static readonly string[] Names ={ "cone", "crater", "add", "weight", "distance", "activity", "land", "ribbon", "lava", "kind", "field" };
+        public static readonly string[] Names ={ "cone", "crater", "add", "weight", "distance", "activity", "land", "ribbon", "lava", "kind", "field", "surface_slope" };
 
         /// <summary>
         ///     The values of <see cref="Kind" /> (AD-226): which feature dresses a column. Inside a relative's shape radius the
@@ -350,6 +358,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                 Lava => new GraphBounds(0f, NoRibbon),
                 Kind => new GraphBounds(0f, KindGeothermal),
                 Field => new GraphBounds(0f, 1f),
+                // The surface lies in −64…350, so neither difference passes 414.
+                Slope => new GraphBounds(0f, 104f),
                 _ => new GraphBounds(0f, 0f)
             };
         }

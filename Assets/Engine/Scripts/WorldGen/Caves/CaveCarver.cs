@@ -1,4 +1,5 @@
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Graph;
 using Unity.Mathematics;
 using Random = Unity.Mathematics.Random;
 
@@ -60,6 +61,51 @@ namespace Engine.Scripts.WorldGen.Caves{
             public uint Salt;
         }
 
+        /// <summary>The system field's fade: S = smoothstep(<see cref="SystemFrom" />, <see cref="SystemTo" />, sys) (AD-260).</summary>
+        public const float SystemFrom = -.25f, SystemTo = .15f;
+
+        /// <summary>A cave starts only where S reaches this at its start (AD-260).</summary>
+        public const float SystemStart = .3f;
+
+        /// <summary>
+        ///     Where the slope of the unfeatured surface over 8 blocks stays under this, the carver keeps the top
+        ///     <see cref="SurfaceGateDepth" /> blocks of a column (AD-266): the middle of the entrance term's fade 0.4…0.6.
+        /// </summary>
+        public const float SurfaceGateSlope = .5f;
+
+        public const int SurfaceGateDepth = 12;
+
+        /// <summary>
+        ///     Whether a cave may start at a point: inside a cave system, where the system field S (the graph's noise
+        ///     <c>cave_system</c>, read directly at the start) reaches <see cref="SystemStart" /> (AD-260). Off lets every start through.
+        /// </summary>
+        public unsafe struct SystemGate{
+            public NoiseEntry Entry;
+            public NoiseOctave* Octaves;
+            public uint Seed;
+            public int On;
+
+            public static SystemGate Off => default;
+
+            public static SystemGate Of(in GraphData graph, int entry, uint seed){
+                if (entry < 0) return Off;
+                return new SystemGate{
+                    Entry = graph.Entries[entry], Octaves = (NoiseOctave*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(graph.Octaves),
+                    Seed = seed, On = 1
+                };
+            }
+
+            /// <summary>S at <paramref name="p" />.</summary>
+            public float System(float3 p){
+                float v = GraphKernels.NoiseReference(Entry, Octaves, p.x, p.y, p.z, Seed).x;
+                return math.smoothstep(SystemFrom, SystemTo, v);
+            }
+
+            public bool Open(float3 p){
+                return On == 0 || System(p) >= SystemStart;
+            }
+        }
+
         /// <summary>The main carver's starts (Minecraft's <c>cave</c>).</summary>
         public static Starts Main(in CaveConfig caves){
             return new Starts{ Chance = caves.CarverChance, Y = caves.CarverY, Salt = HashSalts.CarverStart };
@@ -112,6 +158,15 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <returns>The caves replayed.</returns>
         public static int Run<TSink>(int2 cell, uint seed, in CaveConfig caves, in Starts starts, float2 near, float nearRadius, ref TSink sink)
             where TSink : struct, ISink{
+            return Run(cell, seed, caves, starts, SystemGate.Off, near, nearRadius, ref sink);
+        }
+
+        /// <summary>
+        ///     <see cref="Run{TSink}(int2, uint, in CaveConfig, in Starts, float2, float, ref TSink)" /> with the caves that start
+        ///     outside a cave system left out (<paramref name="gate" />); their rolls are still drawn.
+        /// </summary>
+        public static int Run<TSink>(int2 cell, uint seed, in CaveConfig caves, in Starts starts, in SystemGate gate, float2 near, float nearRadius,
+            ref TSink sink) where TSink : struct, ISink{
             if (!IsStart(cell, seed, starts)) return 0;
             Random r = new(Hash.Hash32(cell.x, cell.y, seed, starts.Salt ^ 0x9E3779B9u) | 1u);
             int count = r.NextInt(r.NextInt(r.NextInt(math.max(1, caves.CarverBound)) + 1) + 1);
@@ -132,7 +187,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     tunnels += r.NextInt(4);
                 }
 
-                bool inside = math.lengthsq(p.xz - near) <= reach * reach;
+                bool inside = math.lengthsq(p.xz - near) <= reach * reach && gate.Open(p);
                 if (inside){
                     replayed++;
                     if (room) sink.Carve(p + new float3(1f, 0f, 0f), roomRadius, roomRadius * roomScale, floor);

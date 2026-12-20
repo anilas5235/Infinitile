@@ -100,6 +100,22 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The aquifer outputs' lattice slots (§10.8); <see cref="AquiferSlots.None" /> when the graph lacks them.</summary>
         public AquiferSlots Aquifer;
 
+        /// <summary>
+        ///     1 when the lattice program reads <see cref="GraphInputs.Slope" />: P1 then reads the unfeatured surface on
+        ///     the lattice and one ring round it and fills the channel (AD-266), and the cave carver keeps its voxels near
+        ///     the top of flat columns.
+        /// </summary>
+        public int SlopeInput;
+
+        /// <summary>
+        ///     The noise entry of the cave system field (<see cref="CaveSystemNoise" />, AD-260), −1 without it: the cave
+        ///     carver starts only where the system field is high enough at the start.
+        /// </summary>
+        public int CaveSystemEntry;
+
+        /// <summary>The noise that names the cave systems (AD-260).</summary>
+        public const string CaveSystemNoise = "cave_system";
+
         public readonly bool HasCaves => CaveRegister >= 0;
 
         /// <summary>Lattice slot of climate parameter <paramref name="p" /> (0…4), −1 when the graph lacks it.</summary>
@@ -168,9 +184,39 @@ namespace Engine.Scripts.WorldGen.Density{
                 CoverFar = -1,
                 CoverInstruction = -1,
                 Geology = GeologySlots.Of(graph),
-                Aquifer = AquiferSlots.Of(graph)
+                Aquifer = AquiferSlots.Of(graph),
+                SlopeInput = ReadsInput(d, d.LatticeProgram, GraphInputs.Slope) ? 1 : 0,
+                CaveSystemEntry = NoiseEntryOf(d, CaveSystemNoise)
             };
+            if (terrain.SlopeInput != 0 && terrain.SurfaceUnfeaturedSlot < 0){
+                error = $"The graph reads the \"{GraphInputs.Names[GraphInputs.Slope]}\" channel but has no {GraphOutputs.SurfaceUnfeatured} output to take it from.";
+                return false;
+            }
+
             return Caves(graph, ref terrain, out error);
+        }
+
+        /// <summary>Whether program <paramref name="program" /> reads input channel <paramref name="channel" />.</summary>
+        private static bool ReadsInput(in GraphData d, int program, int channel){
+            if (program < 0) return false;
+            GraphProgram p = d.Programs[program];
+            for (int i = 0; i < p.InstructionCount; i++){
+                GraphInstruction ins = d.Instructions[p.InstructionStart + i];
+                if (ins.Op == GraphOp.Input && ins.Aux == channel) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>The 3D noise entry of the graph's noise <paramref name="name" /> (found by its first octave's salt), −1 without it.</summary>
+        private static int NoiseEntryOf(in GraphData d, string name){
+            uint salt = Engine.Scripts.WorldGen.Core.HashSalts.FbmOctave(GraphResolver.NoiseSalt(name), 0);
+            for (int e = 0; e < d.Entries.Length; e++){
+                NoiseEntry entry = d.Entries[e];
+                if (entry.Dimensions == 3 && entry.Mode == NoiseMode.Sum && entry.OctaveCount > 0 && d.Octaves[entry.OctaveStart].Salt == salt) return e;
+            }
+
+            return -1;
         }
 
         /// <summary>

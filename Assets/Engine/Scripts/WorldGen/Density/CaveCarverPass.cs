@@ -10,6 +10,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     air like the caves', so the rock skin, the aquifer and the seal treat it alike, and the surface pass cuts it after
     ///     its rules. Under a column whose top lies below the water level the carver keeps
     ///     <see cref="CaveConfig.CarverRoofUnderWater" /> blocks of rock (0: only the rock skin keeps it from the water).
+    ///     When the graph names cave systems a cave starts only inside one, and when it reads the surface slope the carver
+    ///     keeps the top <see cref="CaveCarver.SurfaceGateDepth" /> blocks of flat columns (AD-260, AD-266).
     /// </summary>
     internal static unsafe class CaveCarverPass{
         private const int N = DensityLayout.ChunkSize;
@@ -22,10 +24,18 @@ namespace Engine.Scripts.WorldGen.Density{
         internal static void Run(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters){
             if (!terrain.HasCaves || !caves.Carver) return;
+            short* ceiling = stackalloc short[N * N];
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                int c = x * N + z;
+                ceiling[c] = (short)(terrain.SlopeInput != 0 && !SlopeOpen(b.SurfaceSlope, x, z) ? b.Heightmap[c] - CaveCarver.SurfaceGateDepth : H);
+            }
+
             ChunkSink sink = new(){
                 Solid = b.Solid, Heightmap = b.Heightmap, CarvedBlocks = b.CarvedBlocks, CutCells = b.CutCells, Chunk = chunk, Middle = new float2(chunk) + N * .5f,
-                Roof = caves.CarverRoofUnderWater, Water = waterLevel, Lava = caves.LavaLevel
+                Roof = caves.CarverRoofUnderWater, Water = waterLevel, Lava = caves.LavaLevel, Ceiling = ceiling
             };
+            CaveCarver.SystemGate gate = CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, seed);
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
             int2 lo = (chunk >> 4) - cells, hi = ((chunk + N - 1) >> 4) + cells;
             // The main carver, then the deep carver (DEC-574): the same tunnels and rooms from their own starts.
@@ -33,7 +43,7 @@ namespace Engine.Scripts.WorldGen.Density{
             long caveCount = 0;
             for (int cz = lo.y; cz <= hi.y; cz++)
             for (int cx = lo.x; cx <= hi.x; cx++)
-                caveCount += CaveCarver.Run(new int2(cx, cz), seed, caves, main, sink.Middle, HalfDiagonal, ref sink);
+                caveCount += CaveCarver.Run(new int2(cx, cz), seed, caves, main, gate, sink.Middle, HalfDiagonal, ref sink);
             counters.Caves.CarverCaves += caveCount;
             counters.Caves.CarverVoxels += sink.Voxels;
             if (deep.Chance <= 0f) return;
@@ -41,7 +51,7 @@ namespace Engine.Scripts.WorldGen.Density{
             caveCount = 0;
             for (int cz = lo.y; cz <= hi.y; cz++)
             for (int cx = lo.x; cx <= hi.x; cx++)
-                caveCount += CaveCarver.Run(new int2(cx, cz), seed, caves, deep, sink.Middle, HalfDiagonal, ref sink);
+                caveCount += CaveCarver.Run(new int2(cx, cz), seed, caves, deep, gate, sink.Middle, HalfDiagonal, ref sink);
             counters.Caves.DeepCarverCaves += caveCount;
             counters.Caves.DeepCarverVoxels += sink.Voxels;
         }
@@ -52,7 +62,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     chunk that owns them.
         /// </summary>
         internal static void Queries(in DensityTerrainGraph terrain, in CaveConfig caves, uint seed, int2 chunk, int waterLevel, int3* queries, short* tops,
-            byte* carved, int count, ref DensityWorkCounters counters){
+            byte* carved, int count, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             if (!terrain.HasCaves || !caves.Carver || count == 0) return;
             int3 lo = int.MaxValue, hi = int.MinValue;
             for (int i = 0; i < count; i++){
@@ -64,19 +74,29 @@ namespace Engine.Scripts.WorldGen.Density{
             float half = math.length(new float2(hi.xz - lo.xz) + 1f) * .5f + 1f;
             QuerySink sink = new(){
                 Queries = queries, Tops = tops, Carved = carved, Count = count, Chunk = chunk, Middle = middle, Half = half, Lo = lo, Hi = hi,
-                Roof = caves.CarverRoofUnderWater, Water = waterLevel
+                Roof = caves.CarverRoofUnderWater, Water = waterLevel, Slope = terrain.SlopeInput != 0 ? b.SurfaceSlope : null
             };
+            CaveCarver.SystemGate gate = CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, seed);
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
             int2 cLo = ((chunk + lo.xz) >> 4) - cells, cHi = ((chunk + hi.xz) >> 4) + cells;
             CaveCarver.Starts main = CaveCarver.Main(caves), deep = CaveCarver.Deep(caves);
             for (int cz = cLo.y; cz <= cHi.y; cz++)
             for (int cx = cLo.x; cx <= cHi.x; cx++){
-                CaveCarver.Run(new int2(cx, cz), seed, caves, main, middle, half, ref sink);
-                CaveCarver.Run(new int2(cx, cz), seed, caves, deep, middle, half, ref sink);
+                CaveCarver.Run(new int2(cx, cz), seed, caves, main, gate, middle, half, ref sink);
+                CaveCarver.Run(new int2(cx, cz), seed, caves, deep, gate, middle, half, ref sink);
             }
         }
 
-        /// <summary>Tests the ellipsoids against the queries with <see cref="ChunkSink.Carve" />'s bounds and roof rule.</summary>
+        /// <summary>
+        ///     Whether the carver may open the top of chunk column (x, z) (AD-266): the surface slope, bilinear from the
+        ///     lattice like every lattice value, reaches <see cref="CaveCarver.SurfaceGateSlope" />. A pure function of the
+        ///     column, so the chunk and its neighbours' flora queries agree.
+        /// </summary>
+        private static bool SlopeOpen(float* slope, int x, int z){
+            return SurfacePass.Lattice(slope, 0, x, z) >= CaveCarver.SurfaceGateSlope;
+        }
+
+        /// <summary>Tests the ellipsoids against the queries with <see cref="ChunkSink.Carve" />'s bounds, roof rule and surface gate.</summary>
         private struct QuerySink : CaveCarver.ISink{
             public int3* Queries;
             public short* Tops;
@@ -87,6 +107,9 @@ namespace Engine.Scripts.WorldGen.Density{
             public float Half;
             public int3 Lo, Hi;
             public int Roof, Water;
+
+            /// <summary>The surface slope on the lattice, null without the surface gate.</summary>
+            public float* Slope;
 
             public bool Reaches(float3 p, int step, int steps, float width){
                 float reach = steps - step + width + 2f + Half;
@@ -112,6 +135,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     if (ey <= floor || flat + ey * ey >= 1f) continue;
                     int top = Tops[i];
                     if (Roof > 0 && top < Water && y > top - Roof) continue;
+                    if (Slope != null && y > top - CaveCarver.SurfaceGateDepth && !SlopeOpen(Slope, q.x, q.z)) continue;
                     Carved[i] = 1;
                 }
             }
@@ -127,6 +151,9 @@ namespace Engine.Scripts.WorldGen.Density{
             public float2 Middle;
             public int Roof, Water, Lava;
             public long Voxels;
+
+            /// <summary>Per column (x · 32 + z): the highest y the carver may carve (the surface gate).</summary>
+            public short* Ceiling;
 
             /// <summary>
             ///     A tunnel moves at most one block a step, so from here it reaches no further than its remaining steps plus
@@ -153,7 +180,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     byte* column = Solid + c * H;
                     int top = Heightmap[c];
                     int cell = (z >> 2) * DensityLayout.CellColumns + (x >> 2);
-                    for (int y = ya; y <= yb; y++){
+                    int last = math.min(yb, Ceiling[c]);
+                    for (int y = ya; y <= last; y++){
                         float ey = (y + .5f - centre.y) * iv;
                         if (ey <= floor || flat + ey * ey >= 1f || column[y] != 1) continue;
                         if (Roof > 0 && top < Water && y > top - Roof) continue;

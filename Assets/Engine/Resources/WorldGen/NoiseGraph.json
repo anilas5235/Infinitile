@@ -26,7 +26,7 @@
     "cave_blob": {
       "a": {
         "a": "cave_entrance_noise",
-        "b": 0.62,
+        "b": 0.57,
         "op": "add"
       },
       "b": {
@@ -164,6 +164,19 @@
       "op": "interpolated"
     },
     "cave_entrances": {
+      "a": "cave_entrances_raw",
+      "b": {
+        "a": 0.5,
+        "b": {
+          "a": "cave_slope_closed",
+          "b": "cave_mouth_band",
+          "op": "mul"
+        },
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "cave_entrances_raw": {
       "a": "cave_blob",
       "b": "tunnel_narrow",
       "op": "min"
@@ -261,6 +274,16 @@
       "op": "smoothstep",
       "to": 135
     },
+    "cave_mouth_band": {
+      "a": 1,
+      "b": {
+        "from": 16,
+        "in": "cave_d",
+        "op": "smoothstep",
+        "to": 28
+      },
+      "op": "sub"
+    },
     "cave_region_value": {
       "noise": "cave_region",
       "op": "fbm"
@@ -312,6 +335,20 @@
         "to": 127
       },
       "op": "sub"
+    },
+    "cave_slope_closed": {
+      "a": 1,
+      "b": {
+        "from": 0.4,
+        "in": "cave_surface_slope",
+        "op": "smoothstep",
+        "to": 0.6
+      },
+      "op": "sub"
+    },
+    "cave_surface_slope": {
+      "channel": "surface_slope",
+      "op": "feature"
     },
     "cave_threshold": {
       "a": {
