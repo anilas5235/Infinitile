@@ -657,9 +657,11 @@ namespace Engine.Tests.EditMode{
             for (int k = 0; k < picks.Count; k++){
                 (string name, Feature f) = picks[k];
                 float x = f.Centre.x, z = f.Centre.y, r = f.ShapeRadius, top = math.max(IslandShapes.Sea, f.Top);
+                // The above shot stays under the cloud layer and looks at the centre at 60 degrees down.
+                float aboveY = math.min(top + .9f * r + 60f, 245f);
                 List<string> shots = new(){
                     Shot("overview", x, top + 70f, z - r - 60f, 0f, 22f), Shot("coast", x, IslandShapes.Sea + 4f, z - 1.15f * r - 60f, 0f, 2f),
-                    Shot("above", x, top + .9f * r + 60f, z - .5f * r, 0f, 60f)
+                    Shot("above", x, aboveY, z - .58f * (aboveY - top), 0f, 60f)
                 };
                 if (name == "shield") shots.Add(Shot("crater", x, f.Top + 14f, z - f.Crater - 14f, 0f, 40f));
                 if (name == "atoll") shots.Add(Shot("lagoon", x, IslandShapes.Sea + 3f, z, 0f, 3f));
