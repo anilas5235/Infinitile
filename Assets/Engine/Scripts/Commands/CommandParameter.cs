@@ -53,14 +53,18 @@ namespace Engine.Scripts.Commands{
 
         private readonly int _axis;
         private readonly CoordinateKind _kind;
+        private readonly Func<CommandContext, Vector3?> _origin;
 
         /// <param name="name">Shown in the usage line, e.g. "x".</param>
         /// <param name="axis">0, 1 or 2 for x, y, z: the axis of the origin "~" reads.</param>
         /// <param name="kind">Point or voxel cell.</param>
-        public CoordinateParameter(string name, int axis, CoordinateKind kind) : base(name){
+        /// <param name="origin">What "~" is relative to; the player's feet (<see cref="CommandContext.Origin" />) when null or when it gives null.</param>
+        public CoordinateParameter(string name, int axis, CoordinateKind kind, Func<CommandContext, Vector3?> origin = null)
+            : base(name){
             if (axis is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(axis));
             _axis = axis;
             _kind = kind;
+            _origin = origin;
         }
 
         public override bool TryParse(string word, CommandContext context, out object value, out string error){
@@ -78,7 +82,7 @@ namespace Engine.Scripts.Commands{
                 return false;
             }
 
-            float origin = relative ? context?.Origin[_axis] ?? 0f : 0f;
+            float origin = relative ? (_origin?.Invoke(context) ?? context?.Origin)?[_axis] ?? 0f : 0f;
             float result = origin + offset;
             if (Mathf.Abs(result) > Limit){
                 error = $"<{Name}> {Format(result)} is too far out (at most {Format(Limit)}).";
