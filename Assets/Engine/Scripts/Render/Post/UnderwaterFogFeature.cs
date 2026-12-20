@@ -16,9 +16,20 @@ namespace Engine.Scripts.Render.Post{
         public static bool Enabled;
 
         /// <summary>
-        ///     Fog color before the sky lighting.
+        ///     Fog color before the sky lighting, as authored (sRGB, like the asset's <c>fogColor</c>).
         /// </summary>
         public static Color FogColor;
+
+        /// <summary>
+        ///     <see cref="FogColor" /> in linear light, as the shaders take it: the fog pass's <c>_UnderwaterFogColor</c>
+        ///     and the surface's <c>_VoxelLiquidFogColor</c> (the mirror and the window's glow) get the same colour.
+        /// </summary>
+        public static Vector4 FogColorLinear{
+            get{
+                Color linear = FogColor.linear;
+                return new Vector4(linear.r, linear.g, linear.b, FogColor.a);
+            }
+        }
 
         /// <summary>
         ///     Exp² fog density per block.
@@ -130,7 +141,9 @@ namespace Engine.Scripts.Render.Post{
                 if (cameraData.cameraType != CameraType.Game || cameraData.renderType == CameraRenderType.Overlay ||
                     resources.isActiveTargetBackBuffer) return;
 
-                _material.SetColor(FogColorId, FogColor);
+                // A vector, not SetColor: the shader declares no colour property, so SetColor would pass the sRGB
+                // numbers unconverted
+                _material.SetVector(FogColorId, FogColorLinear);
                 _material.SetFloat(FogDensityId, FogDensity);
                 _material.SetFloat(FogEmissionId, SelfIllumination);
                 _material.SetVector(FogSurfaceId, new Vector4(SurfaceHeight, DepthDarkening, SceneTint));
