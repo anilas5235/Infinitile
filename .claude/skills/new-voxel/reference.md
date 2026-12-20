@@ -70,6 +70,9 @@ unity cmd eval --result-only -- "$(cat test_wall.cs)"
   inside the 5 s limit.
 - **Place it in the air**, 30–40 blocks above the ground. The strata batch used x −133…−105, y 155–176, z −100 near
   spawn. Teleport there first and wait ~20 s for the chunks. A wall at ground height got its lowest rows buried.
+- **Every shot through the checked loop of `playtest-screenshots`**: wait until `PlayerManager.PlayerEnabled`,
+  switch to Spectator, and take each view with its `shot` function, which reads the mode and the position back
+  and takes no picture unless the player is Spectator at the pose. A walking player falls out of the air.
 - **Shoot the side the faces show.** Stand at z −124 looking +z (yaw 0, pitch 0); the first strata shots were taken
   from behind (mirrored). Add one shot from above (pitch ~35) for top faces: rings, sandstone tops.
 - What to build: every new voxel as a 2 host / 3 new / 2 host layer in its host rock; a family row with the new blocks

@@ -18,21 +18,40 @@ every call below in `timeout 60` (`timeout 20` for evals), so a frozen Play sess
 
 ```bash
 cd "<worktree>"
-E() { unity cmd eval -- "$1" 2>&1 | grep -viE 'token|bearer|authorization' | tail -1 | cut -c1-200; }
-unity cmd scene open --path Assets/Scenes/SampleScene.unity > /dev/null 2>&1   # a fresh Editor may show an empty scene
-unity cmd editor.playmode start > /dev/null 2>&1      # also turns Run In Background on until Play mode ends
-sleep 25                                              # first chunks
-E 'var h = UnityEngine.GameObject.Find("HUD"); if (h != null) h.SetActive(false);
+E() { timeout 20 unity cmd eval -- "$1" 2>&1 | grep -viE 'token|bearer|authorization' | grep -v '^$' | tail -1 | cut -c1-200; }
+PCM=Player.PlayerControllerManager; SPEC=$PCM.MovementMode.Spectator
+FIND="var m = UnityEngine.Object.FindFirstObjectByType<$PCM>(); var pm = UnityEngine.Object.FindFirstObjectByType<Player.PlayerManager>();"
+timeout 60 unity cmd scene open --path Assets/Scenes/SampleScene.unity > /dev/null 2>&1   # a fresh Editor may show an empty scene
+timeout 60 unity cmd editor.playmode start > /dev/null 2>&1   # also turns Run In Background on until Play mode ends
+
+# 1. Wait until the player is released (the ground under the spawn is ready), 3 min at most. Never a fixed sleep.
+ready=no; for i in $(seq 36); do
+  [ "$(E "$FIND return pm != null && pm.PlayerEnabled ? \"ready\" : \"held\";")" = ready ] && { ready=yes; break; }
+  sleep 5; done
+[ $ready = yes ] || { echo "ABORT: player never released, read the log"; }   # stop here, do not shoot
+
+# 2. Set-up: HUD off, noon, spectator. The answer must say Spectator.
+E "var h = UnityEngine.GameObject.Find(\"HUD\"); if (h != null) h.SetActive(false);
    var d = UnityEngine.Object.FindFirstObjectByType<Engine.Scripts.Render.DayNightCycle>(); if (d != null) { d.Speed = 0; d.TimeOfDay = 12.5f; }
-   var m = UnityEngine.Object.FindFirstObjectByType<Player.PlayerControllerManager>();
-   m.SwitchMovementMode(Player.PlayerControllerManager.MovementMode.Spectator, true); return "setup ok";'
-# per shot: x y z yaw pitch
-E 'var m = UnityEngine.Object.FindFirstObjectByType<Player.PlayerControllerManager>();
-   m.transform.position = new UnityEngine.Vector3(190, 232, 880); m.transform.rotation = UnityEngine.Quaternion.Euler(0, 270, 0);
-   UnityEngine.Object.FindFirstObjectByType<Player.LookController>().SetPitch(8); return "posed";'
-sleep 22                                              # chunks around the new spot
-unity cmd capture game_view --source camera --width 1920 --height 1080 --output-path "Temp/shots/s01.png" > /dev/null 2>&1
-unity cmd editor.playmode stop > /dev/null 2>&1
+   $FIND m.SwitchMovementMode($SPEC, true); return \"setup \" + m.Mode;"
+
+# 3. One shot: pose, wait for the chunks, read the pose back, capture only if it is Spectator at the pose.
+shot() {   # shot <name> <x> <y> <z> <yaw> <pitch>
+  local P="new UnityEngine.Vector3($2f, $3f, $4f)" c
+  E "$FIND m.SwitchMovementMode($SPEC); m.transform.position = $P; m.transform.rotation = UnityEngine.Quaternion.Euler(0, $5f, 0);
+     UnityEngine.Object.FindFirstObjectByType<Player.LookController>().SetPitch($6f); return \"posed\";" > /dev/null
+  sleep 22                                             # chunks around the new spot
+  c=$(E "$FIND bool ok = pm.PlayerEnabled && m.Mode == $SPEC && (m.transform.position - $P).magnitude < 0.01f;
+         return (ok ? \"OK \" : \"BAD \") + m.Mode + \" \" + m.transform.position + (pm.PlayerEnabled ? \"\" : \" held\");")
+  case "$c" in
+    OK*) timeout 60 unity cmd capture game_view --source camera --width 1920 --height 1080 --output-path "Temp/shots/$1.png" > /dev/null 2>&1
+         echo "$1 $c" ;;
+    *)   echo "ABORT $1: ${c:-no answer}"; return 1 ;;   # no shot: fix the cause, never hand it on
+  esac
+}
+shot s01_ridge_from190_232_880_lookW 190 232 880 270 8
+
+timeout 60 unity cmd editor.playmode stop > /dev/null 2>&1
 cp Temp/shots/*.png "<notes folder or scratchpad>/"   # Temp/ is wiped when the Editor restarts
 git checkout -- ProjectSettings/                      # Play mode rewrites some ProjectSettings files
 ```
@@ -41,6 +60,12 @@ git checkout -- ProjectSettings/                      # Play mode rewrites some 
   cycles walking → flying → spectator. From the shell, use `SwitchMovementMode(Spectator, true)` as above.
   Teleporting a *walking* player without it makes the body snap back or fall through colliders that are not
   built yet, and logs "Move called on inactive controller".
+- **Held player.** `PlayerManager` holds the player (`PlayerEnabled` false, `m.Mode` reads `None`) until the
+  ground under it is ready: at the start of Play mode, after a draw-distance change, a `Regenerate` or a walking
+  teleport. A mode switched to while held waits in `m.RequestedMode` and applies on release, and a spectator is
+  released at its pose (no move to the spawn ground, no set-down). Before the fix (PR on 2026-12-19) a switch
+  during the hold was overwritten by Walking on release and the player fell out of the air. Still wait for
+  `PlayerEnabled` and read every pose back: a shot whose check says `BAD` or `held` is not taken.
 - **Pose:** the position goes on the `PlayerControllerManager` transform and the yaw on its rotation. Yaw 0
   looks to +z (north), 90 to +x (east). Pitch goes through `LookController.SetPitch(deg)`, and positive looks down.
   Write the pose into the file name or the sheet: `s01_<what>_from<x>_<y>_<z>_look<dir>.png`.
