@@ -68,7 +68,10 @@ namespace UI{
                 World = new VoxelWorldCommands(), Storage = new ConsoleStore()
             };
             _console.SetService<ICommandInventory>(this);
+            _console.SetService<ICommandHud>(this);
             _console.LinesChanged += OnConsoleLinesChanged;
+            EnsureConsoleServices();
+            CommandConsole.Active = _console;
 
             _conLog.Clear();
             _conLines.Clear();
@@ -132,6 +135,7 @@ namespace UI{
         private void UnbindConsole(){
             if (_con == null) return;
             if (_consoleOpen) SetConsole(false);
+            if (CommandConsole.Active == _console) CommandConsole.Active = null;
             _console.LinesChanged -= OnConsoleLinesChanged;
             _conField.UnregisterValueChangedCallback(OnConsoleChanged);
             _conField.UnregisterCallback<KeyDownEvent>(OnConsoleKeyDown, TrickleDown.TrickleDown);
@@ -157,6 +161,19 @@ namespace UI{
         }
 
         /// <summary>Opens the console with an empty line, or closes it (also by message, for tests).</summary>
+        /// <summary>The player and the clock for the commands, once they are in the scene.</summary>
+        private void EnsureConsoleServices(){
+            if (_console.Player == null){
+                PlayerManager player = FindFirstObjectByType<PlayerManager>();
+                if (player) _console.Player = new PlayerCommands(player);
+            }
+
+            if (_console.GetService<ICommandClock>() == null){
+                DayNightCycle cycle = FindFirstObjectByType<DayNightCycle>();
+                if (cycle) _console.SetService<ICommandClock>(new DayNightClock(cycle));
+            }
+        }
+
         private void SetConsole(bool open){
             ShowConsole(open, "");
         }
@@ -170,16 +187,7 @@ namespace UI{
             SetPlayerInput(!open);
             Show(_conBar, open);
             if (open){
-                if (_console.Player == null){
-                    PlayerManager player = FindFirstObjectByType<PlayerManager>();
-                    if (player) _console.Player = new PlayerCommands(player);
-                }
-
-                if (_console.GetService<ICommandClock>() == null){
-                    DayNightCycle cycle = FindFirstObjectByType<DayNightCycle>();
-                    if (cycle) _console.SetService<ICommandClock>(new DayNightClock(cycle));
-                }
-
+                EnsureConsoleServices();
                 _console.ResetCompletion();
                 _conField.SetValueWithoutNotify(text ?? "");
                 // a frame later, so the key that opened the console is not typed into the line
