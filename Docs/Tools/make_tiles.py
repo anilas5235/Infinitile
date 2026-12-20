@@ -1596,19 +1596,29 @@ tiles['trunk_bleached_top'] = recolour(recolour(load('trunk_top'), lambda h, s, 
                                        lambda h, s, v: v <= .65 and 20 <= h <= 40, 34, sat_abs=.06, val=1.18)
 
 
-# Palm log (PM10, V6v S5 island palms, DEC-876): the palm's own wood (DEC-750). Round 5 of the owner's look (in game, round 4's
-# smooth bark with sagging bevelled rings "read like wooden planks"; owner: "try mix PM2 with PM8"): the Kenney trunk in a
-# warm grey-brown with its grain at .85, and three thin dark leaf-scar rings per block (4 px at y 19, 62, 105), each
-# ending in a saw-tooth fringe of 8 teeth (16 x 6 px) with a small Kenney shadow under it: the fibre of the old leaf
-# bases. The top (TB, chosen in game so the lean steps of a leaning palm do not read as cut stumps) is no tree-ring cut:
-# the Kenney disc in the bark's own grey-brown 10 % lighter, with 14 even darker fibre ends, in a grey-brown rim.
-def fringe_ring(y, band, teeth, tooth_w, tooth_h):
-    """A ring `band` px high from y across the face, its lower edge a saw-tooth of `teeth` teeth (tooth_w x tooth_h)."""
-    pts = [(-2, y), (130, y), (130, y + band)]
-    for i in range(teeth, -1, -1):
-        x = i * tooth_w
-        pts += [(x, y + band), (x - tooth_w / 2, y + band + tooth_h)] if i > 0 else [(0, y + band)]
-    return pts + [(-2, y + band)]
+# Palm log (PM15W2, V6v S5 island palms, DEC-876): the palm's own wood (DEC-750). Picked in rounds of the owner's look:
+# round 4's smooth bark with sagging bevelled rings "read like wooden planks"; round 5 mixed PM2 and PM8 (PM10: the
+# Kenney trunk with its grain at .85 and three thin dark leaf-scar rings per block with a saw-tooth fringe); in game
+# the owner then asked for the whole voxel brighter, warmer and for the straight lines broken up. So: the bark mean is a
+# warm coconut-husk brown (180, 144, 102); each ring (4 px at y 19, 62, 105) is cut at tooth boundaries into three
+# pieces, the middle piece 3 px lower or higher and the cuts at another place in each ring (the outer pieces keep one
+# height, so a ring meets itself round the block corners); every tooth (16 px wide) has its own length, 4..9 px; a
+# small Kenney shadow under each ring. The top (TB, chosen in game so the lean steps of a leaning palm do not read as
+# cut stumps) is no tree-ring cut: the Kenney disc in the bark colour 10 % lighter with 14 darker fibre ends, in a
+# grey-brown rim; all of it x 1.15, then tinted from the round-6 bark (168, 147, 122) to the warm bark.
+def fringe_seg(x0, x1, y, band, tooth_h, tw=16):
+    """A ring piece from x0 to x1 (multiples of tw, or the -2 / 130 overhang), band px high from y, with teeth tw px
+    wide under it; tooth_h(i) gives the length of tooth i (1..8, the one ending at x = i * tw)."""
+    a, b = max(0, x0), min(128, x1)
+    pts = [(x0, y), (x1, y), (x1, y + band)]
+    for i in range(b // tw, a // tw, -1):
+        pts += [(i * tw, y + band), (i * tw - tw / 2, y + band + tooth_h(i))]
+    return pts + [(a, y + band), (x0, y + band)]
+
+
+def tooth_lengths(seed, lo, hi):
+    rnd = random.Random(seed); hs = {i: rnd.randint(lo, hi) for i in range(1, 9)}
+    return lambda i: hs[i]
 
 
 def fibre_top(fibre, dots=14, seed=5, dot_f=.86):
@@ -1625,12 +1635,24 @@ def fibre_top(fibre, dots=14, seed=5, dot_f=.86):
                            for (x, y), r, a0 in ((pt, r, rnd.uniform(0, 1.6)) for pt, r in zip(pts, radii))])
 
 
+def scale_rgb(im, f):
+    """im with its R, G, B times f (one factor, or one per channel), alpha kept."""
+    f = f if isinstance(f, tuple) else (f, f, f)
+    ch = im.split()
+    return Image.merge('RGBA', [*(c.point(lambda v, k=k: min(255, int(v * k))) for c, k in zip(ch[:3], f)), ch[3]])
+
+
 _palm_rec = recolour(load('trunk_side'), ALL, 32, sat_abs=.24, val=1.1)
-_palm = _scaled(spread_tones(_palm_rec, .85), (146, 128, 106))
-tiles['trunk_palm_side'] = flat_shapes(_palm, [([fringe_ring(y, 4, 8, 16, 6)], tone(_palm, .74)) for y in (19, 62, 105)],
-                                       shadow=(.80, 0, 2))
-_palm_bark = tone(_scaled(spread_tones(_palm_rec, .25), (146, 128, 106)), 1.0)
-tiles['trunk_palm_top'] = fibre_top(tuple(min(255, int(c * 1.10)) for c in _palm_bark[:3]) + (255,))
+_palm_ref, _palm_col = (168, 147, 122), (180, 144, 102)
+_palm_bark = tone(_scaled(spread_tones(_palm_rec, .85), _palm_ref), 1.0)
+tiles['trunk_palm_top'] = scale_rgb(scale_rgb(fibre_top(tuple(min(255, int(c * 1.10)) for c in _palm_bark[:3]) + (255,)), 1.15),
+                                    tuple(c / r for c, r in zip(_palm_col, _palm_ref)))
+_palm = _scaled(spread_tones(_palm_rec, .85), _palm_col)
+tiles['trunk_palm_side'] = flat_shapes(_palm, [([fringe_seg(-2, c0, y, 4, tooth_lengths(sd, 4, 9)),
+                                                 fringe_seg(c0, c1, y + dy, 4, tooth_lengths(sd, 4, 9)),
+                                                 fringe_seg(c1, 130, y, 4, tooth_lengths(sd, 4, 9))], tone(_palm, .74))
+                                               for y, (c0, c1), dy, sd in ((19, (48, 96), 3, 11), (62, (16, 64), -3, 12),
+                                                                           (105, (80, 112), 3, 13))], shadow=(.80, 0, 2))
 
 
 # Palm leaves (PL1, DEC-877): the Kenney leaves (opaque, the same triangles as leaves_transparent) in a sunny yellow-
