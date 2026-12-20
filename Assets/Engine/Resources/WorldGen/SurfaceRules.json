@@ -66,6 +66,7 @@
       "if": { "all": ["floor", "dry", "sky_open", { "temperature": "snow" }, { "not": "never_snows" }, { "not": { "noise_threshold": { "name": "feature_field", "min": 0.15 } } }, { "not": { "all": [{ "noise_threshold": { "name": "feature_kind", "min": 4.5 } }, { "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "any": [{ "noise_threshold": { "name": "feature_distance", "max": 0.3, "wobble": "tree_line_wobble", "by": 0.02 } }, { "noise_threshold": { "name": "feature_ribbon", "max": 1 } }] }] } }] },
       "then": {
         "sequence": [
+          { "name": "snow_island", "if": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } }, "then": { "block": "@snow", "cover": "@snow_layer" } },
           {
             "name": "snow_cliff",
             "if": "steep",
@@ -110,7 +111,7 @@
     },
     {
       "name": "snow_rock_under",
-      "if": { "all": [{ "stone_depth_above": 4 }, { "not": "floor" }, "dry", { "steep": 2 }, { "temperature": "snow" }, { "not": "never_snows" }] },
+      "if": { "all": [{ "stone_depth_above": 4 }, { "not": "floor" }, "dry", { "steep": 2 }, { "temperature": "snow" }, { "not": "never_snows" }, { "not": { "noise_threshold": { "name": "feature_kind", "min": 4.5 } } }] },
       "then": {
         "sequence": [
           { "name": "snow_rock_under_dark", "if": { "all": [{ "biome": ["Mountain", "CloudForest"] }, { "noise_threshold": { "name": "rock_mix", "min": -0.3 } }] }, "then": { "block": "@dark_rock" } },
@@ -176,11 +177,11 @@
       "then": {
         "sequence": [
           { "name": "island_lava_bed", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "noise_threshold": { "name": "feature_crater", "min": 0.5 } }, { "water_depth": [1, 255] }] }, "then": { "block": "@basalt" } },
-          { "name": "island_black_sand", "if": { "all": [{ "any": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "temperature": { "below": -0.2 } }] }, { "stone_depth_above": 2 }, { "any": [{ "all": ["dry", { "top_above_water": [0, 3] }, { "not": { "steep": 3 } }] }, { "all": ["floor", { "water_depth": [1, 12] }] }] }] }, "then": { "block": "@black_sand" } },
+          { "name": "island_black_sand", "if": { "all": [{ "any": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "temperature": { "below": -0.2 } }] }, { "stone_depth_above": 2 }, { "any": [{ "all": ["dry", { "not": { "y_above": { "y": 131 } } }, { "not": { "steep": 3 } }] }, { "all": ["floor", { "water_depth": [1, 12] }] }] }] }, "then": { "block": "@black_sand" } },
           { "name": "island_beach", "if": { "all": [{ "stone_depth_above": 2 }, "dry", { "not": { "y_above": { "y": 131 } } }, { "top_above_water": [0, 3] }, { "not": { "steep": 3 } }] }, "then": { "block": "@beach" } },
           { "name": "island_summit", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, "dry", { "stone_depth_above": 2 }, { "any": [{ "noise_threshold": { "name": "feature_distance", "max": 0.3, "wobble": "tree_line_wobble", "by": 0.02 } }, { "noise_threshold": { "name": "feature_ribbon", "max": 1 } }] }] }, "then": { "block": "@basalt" } },
           { "name": "island_moss", "if": { "all": [{ "temperature": { "below": -0.2 } }, "dry", { "y_above": { "y": 131 } }, { "stone_depth_above": 1 }, { "not": { "steep": 3 } }, { "noise_threshold": { "name": "rock_mix", "min": 0.15 } }] }, "then": { "block": "@moss" } },
-          { "name": "island_cliff", "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "steep": 3 }] }, "then": { "block": "@basalt" } }
+          { "name": "island_cliff", "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "steep": 3 }, { "not": { "temperature": "snow" } }] }, "then": { "block": "@basalt" } }
         ]
       }
     }
