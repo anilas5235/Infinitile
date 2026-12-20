@@ -409,7 +409,7 @@ MonoBehaviour:
     StackTopVoxel: {fileID: 0}
   RepresentativeColor: {r: 0.95, g: 0.68, b: 0.8, a: 1}
   WaterColor: {r: 0.28, g: 0.53, b: 0.92, a: 1}
-  WaterFogColor: {r: 0.05, g: 0.42, b: 0.86, a: 1}
+  WaterFogColor: {r: 0.15, g: 0.55, b: 0.9, a: 1}
   GrassColor: {r: 0.64, g: 0.84, b: 0.34, a: 1}
   FoliageColor: {r: 0.6, g: 0.8, b: 0.3, a: 1}
   LitterColor: {r: 0.595, g: 0.409, b: 0.294, a: 1}
