@@ -849,13 +849,15 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             OffCones(features, s, listed, count);
             OnPlain(programs, code, terrain, seed, s, listed, count, registers, scratchFloats, ref counters);
+            ConeTerraces(features, s, listed, count);
             return count;
         }
 
         /// <summary>
         ///     Drops every part of the list's [<paramref name="from" />, <paramref name="to" />) whose reach meets the cone of
         ///     the dormant volcano its field lies at (<see cref="ColourSprings.OffCone" />, DEC-864): the parts are measured on
-        ///     the unfeatured ground, which leaves the cone out.
+        ///     the unfeatured ground, which leaves the cone out. Their slots are left to the cascades
+        ///     (<see cref="ColourSprings.ConeSlot" />, <see cref="ConeTerraces" />).
         /// </summary>
         private static void OffCones(in FeatureConfig features, in FeatureScratch s, int from, int to){
             for (int i = from; i < to; i++){
@@ -864,7 +866,34 @@ namespace Engine.Scripts.WorldGen.Geology{
                 Feature field = s.List[p.Parent];
                 if (!field.IsMember) continue;
                 Feature volcano = s.List[field.Parent];
-                if (features.Types[volcano.Type].Shape == (byte)FeatureShape.Volcano && !ColourSprings.OffCone(p, volcano)) s.List[i].ShapeRadius = 0;
+                if (features.Types[volcano.Type].Shape != (byte)FeatureShape.Volcano || ColourSprings.OffCone(p, volcano)) continue;
+                s.List[i].ShapeRadius = 0;
+                s.List[i].Level = ColourSprings.ConeSlot;
+            }
+        }
+
+        /// <summary>
+        ///     The terrace sheets of the volcano fields (DEC-865): in a field whose parts the cone dropped
+        ///     (<see cref="OffCones" />), one sheet (<see cref="ColourSprings.Sheet" />) takes the first freed slot. The sheet
+        ///     only marks the field: its levels come from each column's own ground in the pass (P6e). The list keeps its length.
+        /// </summary>
+        private static void ConeTerraces(in FeatureConfig features, in FeatureScratch s, int listed, int count){
+            for (int fi = 0; fi < listed; fi++){
+                Feature field = s.List[fi];
+                if (features.Types[field.Type].Shape != (byte)FeatureShape.Geothermal || ColourSprings.IsPart(field) || !field.IsMember || field.ShapeRadius <= 0)
+                    continue;
+                Feature volcano = s.List[field.Parent];
+                if (features.Types[volcano.Type].Shape != (byte)FeatureShape.Volcano) continue;
+                for (int i = listed; i < count; i++){
+                    Feature old = s.List[i];
+                    if (old.Parent != fi || !ColourSprings.IsPart(old) || old.ShapeRadius > 0 || old.Level != ColourSprings.ConeSlot) continue;
+                    Feature t = ColourSprings.Sheet(field, volcano);
+                    t.Type = old.Type;
+                    t.Member = old.Member;
+                    t.Parent = old.Parent;
+                    s.List[i] = t;
+                    break;
+                }
             }
         }
 

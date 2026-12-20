@@ -35,13 +35,14 @@ namespace Engine.Tests.EditMode{
         private FixtureVoxelIds _ids;
         private readonly Dictionary<uint, WorldGenConfig> _configs = new();
         private readonly Dictionary<uint, Feature[]> _lists = new();
-        private int _volcano, _geothermal;
+        private int _volcano, _geothermal, _surface;
 
         [OneTimeSetUp]
         public void SetUp(){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             _graph = r.Graph;
+            _surface = _graph.Output(GraphOutputs.PreliminarySurface).LatticeValue;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             Assert.IsNotNull(shipped);
             _ids = new FixtureVoxelIds();
@@ -118,7 +119,15 @@ namespace Engine.Tests.EditMode{
             if (dried.Parts != null) picked.Add(dried);
             foreach (bool ofVolcano in new[]{ false, true })
                 picked.AddRange(all.Where(f => f.OfVolcano == ofVolcano && !picked.Any(p => p.Seed == f.Seed && p.Index == f.Index)).Take(ofVolcano ? 2 : 2 - picked.Count));
+            Field cascade = TerraceFields().FirstOrDefault(f => !picked.Any(p => p.Seed == f.Seed && p.Index == f.Index));
+            if (cascade.Parts != null) picked.Add(cascade);
             return picked;
+        }
+
+        /// <summary>The volcano fields with a live terrace cascade (DEC-865), the most cascades first.</summary>
+        private IEnumerable<Field> TerraceFields(){
+            return AllFields().Where(f => f.OfVolcano).Select(f => (f, n: f.Parts.Count(p => p.Variant == ColourSprings.PartTerrace && Live(p, _configs[f.Seed].WaterLevel))))
+                .Where(e => e.n > 0).OrderByDescending(e => e.n).Select(e => e.f);
         }
 
         /// <summary>The dry half blocks (DEC-850): the lower slabs; the flanks keep whole blocks (DEC-854).</summary>
@@ -132,7 +141,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>The in-water slabs (DEC-851, DEC-853).</summary>
         private static HashSet<ushort> WetSlabs(in VolcanoBodyConfig b){
-            HashSet<ushort> ids = new(){ b.MatYellowSlabWet, b.SpringFloorSlabWet };
+            HashSet<ushort> ids = new(){ b.MatYellowSlabWet, b.SpringFloorSlabWet, b.MatOrangeSlabWet, b.TravertineSlabWet };
             ids.Remove(0);
             return ids;
         }
@@ -280,11 +289,18 @@ namespace Engine.Tests.EditMode{
                 int first = Array.IndexOf(list, field.Parts[0]);
                 Assert.Greater(first, field.Index, at);
                 Feature big = field.Parts[0];
-                Assert.AreEqual(ColourSprings.PartSpring, big.Variant, $"{at}: the big spring first");
-                Assert.That(big.Crater, Is.InRange(ColourSprings.RadiusMin, ColourSprings.RadiusMax), at);
-                Assert.That(ColourSprings.Diameter(big.Crater), Is.InRange(ColourSprings.BigDiameterMin - 1e-3f, ColourSprings.BigDiameterMax + 1e-3f), $"{at}: the big spring's diameter");
-                Assert.LessOrEqual(math.distance(big.Centre, f.Centre), ColourSprings.CentreOffset * f.ShapeRadius + 1f, at);
-                int springs = field.Parts.Count(p => p.Variant == ColourSprings.PartSpring), geysers = field.Parts.Count(p => p.Variant == ColourSprings.PartGeyser);
+                // A cascade takes the slot of a part the cone dropped, the big spring's too (DEC-865).
+                Feature[] cascades = field.Parts.Where(p => p.Variant == ColourSprings.PartTerrace).ToArray();
+                if (cascades.Length > 0) CheckCascades(field, cascades, tally);
+                if (big.Variant == ColourSprings.PartTerrace) big = new Feature{ Variant = ColourSprings.PartSpring, Crater = ColourSprings.RadiusMax, Centre = f.Centre };
+                else{
+                    Assert.AreEqual(ColourSprings.PartSpring, big.Variant, $"{at}: the big spring first");
+                    Assert.That(big.Crater, Is.InRange(ColourSprings.RadiusMin, ColourSprings.RadiusMax), at);
+                    Assert.That(ColourSprings.Diameter(big.Crater), Is.InRange(ColourSprings.BigDiameterMin - 1e-3f, ColourSprings.BigDiameterMax + 1e-3f), $"{at}: the big spring's diameter");
+                    Assert.LessOrEqual(math.distance(big.Centre, f.Centre), ColourSprings.CentreOffset * f.ShapeRadius + 1f, at);
+                }
+                int springs = field.Parts.Count(p => p.Variant == ColourSprings.PartSpring) + (field.Parts[0].Variant == ColourSprings.PartTerrace ? 1 : 0);
+                int geysers = field.Parts.Count(p => p.Variant == ColourSprings.PartGeyser);
                 int pools = field.Parts.Count(p => p.Variant == ColourSprings.PartPool);
                 Assert.LessOrEqual(springs, 1 + ColourSprings.SmallMax, at);
                 Assert.That(geysers, Is.InRange(0, ColourSprings.GeysersMax), at);
@@ -294,6 +310,7 @@ namespace Engine.Tests.EditMode{
                 Count(tally, $"{pools} pools");
                 for (int i = 0; i < field.Parts.Length; i++){
                     Feature p = field.Parts[i];
+                    if (p.Variant == ColourSprings.PartTerrace) continue;
                     bool spring = p.Variant == ColourSprings.PartSpring, pool = p.Variant == ColourSprings.PartPool;
                     string pat = $"{at}: part {i} ({(spring ? "spring" : pool ? "pool" : "geyser")}) at {p.Centre}";
                     Assert.AreEqual(f.Type, p.Type, pat);
@@ -313,12 +330,13 @@ namespace Engine.Tests.EditMode{
 
                     for (int k = 0; k < i; k++){
                         Feature q = field.Parts[k];
+                        if (q.Variant == ColourSprings.PartTerrace) continue;
                         float apart = ColourSprings.Apart(q.Variant, q.Crater, p.Variant, p.Crater);
                         Assert.GreaterOrEqual(math.distance(p.Centre, q.Centre), apart - 1e-3f, $"{pat}: meets part {k}");
                     }
 
                     if (p.ShapeRadius <= 0){
-                        Count(tally, math.isnan(p.BaseY) ? "dropped: no base" : "dropped: steep");
+                        Count(tally, p.Level == ColourSprings.ConeSlot ? "dropped: on the cone" : math.isnan(p.BaseY) ? "dropped: no base" : "dropped: steep");
                         continue;
                     }
 
@@ -350,8 +368,30 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine(Tally(tally));
-            foreach (string kind in new[]{ "fault fields", "volcano fields", "big springs", "small springs", "geyser cones", "wet pools", "dried pools" })
+            foreach (string kind in new[]{ "fault fields", "volcano fields", "big springs", "small springs", "geyser cones", "wet pools", "dried pools", "cascades" })
                 Assert.Greater(tally.TryGetValue(kind, out int n) ? n : 0, 0, $"{kind} on the five seeds ({Tally(tally)})");
+        }
+
+        /// <summary>
+        ///     A volcano field's terrace sheet (DEC-865): only there, at most one, in a slot the cone freed; on its field
+        ///     (its centre and R, its reach over the plain), its volcano's way and distance, a step height of 1 … 3.
+        /// </summary>
+        private void CheckCascades(Field field, Feature[] cascades, Dictionary<string, int> tally){
+            Feature f = field.F;
+            string at = $"seed {field.Seed} field at {f.Centre}, R {f.ShapeRadius}";
+            Assert.IsTrue(field.OfVolcano, $"{at}: terraces only on a volcano field");
+            Assert.AreEqual(1, cascades.Length, $"{at}: one sheet");
+            Feature volcano = _lists[field.Seed][f.Parent];
+            Feature t = cascades[0];
+            string pat = $"{at}: sheet of step {t.Activity}";
+            Assert.AreEqual(f.Centre, t.Centre, $"{pat}: on its field");
+            Assert.AreEqual((float)f.ShapeRadius, t.Depth, pat);
+            Assert.GreaterOrEqual(t.ShapeRadius, (ColourSprings.SheetPlain + ColourSprings.SheetEdgeWobble) * f.ShapeRadius, $"{pat}: its reach over the plain");
+            Assert.AreEqual(math.distance(f.Centre, volcano.Centre), t.BaseY, 1e-3f, $"{pat}: its volcano's distance");
+            Assert.AreEqual(0f, math.distance(ColourSprings.VolcanoCentre(t), volcano.Centre), .01f, $"{pat}: its volcano's way");
+            Assert.That((int)t.Activity, Is.InRange(1, ColourSprings.StepVariants), $"{pat}: its step height");
+            Count(tally, "cascades");
+            Count(tally, $"sheets of step {t.Activity}");
         }
 
         /// <summary>
@@ -361,7 +401,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void ChunkLists_AgreeOnTheParts(){
-            List<Field> fields = SomeFields().Take(1).Concat(SomeFields().Where(f => f.OfVolcano).Take(1)).ToList();
+            List<Field> fields = SomeFields().Take(1).Concat(SomeFields().Where(f => f.OfVolcano).Take(1)).Concat(TerraceFields().Take(1)).ToList();
             Assert.Greater(fields.Count, 0, "a field with a live spring");
             int chunks = 0;
             foreach (Field field in fields){
@@ -415,7 +455,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        private static readonly string[] KindNames ={ "none", "water", "yellow", "dry", "build", "geyser" };
+        private static readonly string[] KindNames ={ "none", "water", "yellow", "dry", "pool", "dam", "build", "geyser" };
 
         /// <summary>The highest solid voxel of chunk column <paramref name="c" /> as the pass sees it (not air, solid), −1 when none.</summary>
         private static int GroundOf(DensityProbeResult p, int c){
@@ -423,6 +463,41 @@ namespace Engine.Tests.EditMode{
                 if (p.Voxels[c * H + y] != 0 && p.Solid[c * H + y] != 0)
                     return y;
             return -1;
+        }
+
+        /// <summary>
+        ///     The terrace sheets' ground (DEC-865) over <paramref name="chunks" />: each column's uncut terrain top from its own
+        ///     chunk's heightmap, −1 one column past them (the pass reads the owning chunk's through its ring, bit for bit).
+        /// </summary>
+        private sealed class SheetGroundGrid{
+            public readonly short[] Heights;
+            public readonly int Stride;
+            public readonly int2 Origin;
+
+            public SheetGroundGrid(IEnumerable<KeyValuePair<int2, DensityProbeResult>> chunks){
+                List<KeyValuePair<int2, DensityProbeResult>> list = chunks.ToList();
+                int2 lo = list.Select(c => c.Key).Aggregate(math.min) - 1, hi = list.Select(c => c.Key).Aggregate(math.max) + N;
+                Origin = lo;
+                Stride = hi.y - lo.y + 1;
+                Heights = Enumerable.Repeat((short)-1, (hi.x - lo.x + 1) * Stride).ToArray();
+                foreach (KeyValuePair<int2, DensityProbeResult> c in list)
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++)
+                        Heights[(c.Key.x + x - lo.x) * Stride + c.Key.y + z - lo.y] = c.Value.Heightmap[x * N + z];
+            }
+
+            public int At(int2 column){
+                return Heights[(column.x - Origin.x) * Stride + column.y - Origin.y];
+            }
+
+            /// <summary>The view the pass reads, with chunk <paramref name="chunk" />'s lattice for the slope.</summary>
+            public unsafe ColourSprings.SheetGround View(short* heights, DensityProbeResult chunk, int surface){
+                const int size = DensityLayout.LatticeSize;
+                return new ColourSprings.SheetGround{
+                    Heights = heights, Stride = Stride, HeightsOrigin = Origin, Surface = (float*)chunk.Lattice.GetUnsafeReadOnlyPtr() + surface * size * size,
+                    LatticeOrigin = chunk.Origin - DensityLayout.Padding
+                };
+            }
         }
 
         /// <summary>
@@ -441,8 +516,10 @@ namespace Engine.Tests.EditMode{
             Assert.GreaterOrEqual(fields.Count, 2, "fields with a live spring on the five seeds");
             ColourSpringWorkCounters total = default;
             Dictionary<string, int> kinds = new(), halves = new();
-            long water = 0, untouched = 0, fringe = 0, onPlain = 0;
-            int buildUp = 0, cutDeepest = int.MinValue;
+            long water = 0, untouched = 0, fringe = 0, onPlain = 0, offPlain = 0;
+            int buildUp = 0, cutDeepest = int.MinValue, cascadeCut = int.MinValue, cascadeBuild = 0;
+            long cascadeColumns = 0, cascadeCutOver3 = 0, cascadeBuildOver4 = 0;
+            string cascadeCutAt = "";
             foreach (Field field in fields){
                 WorldGenConfig cfg = _configs[field.Seed], off = cfg;
                 VolcanoBodyConfig blocks = cfg.VolcanoBody;
@@ -456,6 +533,7 @@ namespace Engine.Tests.EditMode{
                     origins.UnionWith(Around(p.Centre, p.ShapeRadius + 1));
                 using Block on = new(_graph, cfg, origins);
                 using Block bare = new(_graph, off, origins);
+                SheetGroundGrid grid = new(bare.Chunks);
                 Dictionary<int2, int> deepest = new();
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in on.Chunks){
                     DensityProbeResult p = chunk.Value, q = bare.At(chunk.Key, out _);
@@ -465,13 +543,16 @@ namespace Engine.Tests.EditMode{
                     Feature[] listed = p.Features.GetSubArray(0, p.FeatureCount).ToArray()
                         .Where(x => x.Type == _geothermal && ColourSprings.IsPart(x) && Live(x, sea)).ToArray();
                     Feature[] springs = listed.Where(x => x.Variant == ColourSprings.PartSpring).ToArray();
-                    Feature[] waters = listed.Where(x => x.Variant == ColourSprings.PartSpring || x.Variant == ColourSprings.PartPool).ToArray();
+                    Feature[] waters = listed.Where(x => x.Variant != ColourSprings.PartGeyser).ToArray();
+                    Feature[] cascades = listed.Where(x => x.Variant == ColourSprings.PartTerrace).ToArray();
                     fixed (Feature* parts = listed)
+                    fixed (short* heights = grid.Heights)
                         for (int x = 0; x < N; x++)
                         for (int z = 0; z < N; z++){
                             int2 column = chunk.Key + new int2(x, z);
                             int c = x * N + z, ground = GroundOf(q, c);
-                            if (!ColourSprings.TargetOf(parts, listed.Length, column.x, column.y, cfg.Seed, sea, blocks, out ColourSprings.Target t)){
+                            ColourSprings.SheetGround sheetGround = grid.View(heights, q, _surface);
+                            if (!ColourSprings.TargetOf(parts, listed.Length, column.x, column.y, cfg.Seed, sea, blocks, sheetGround, out ColourSprings.Target t)){
                                 float o = ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]);
                                 for (int y = 0; y < H; y++){
                                     ushort now = p.Voxels[c * H + y], was = q.Voxels[c * H + y];
@@ -491,9 +572,13 @@ namespace Engine.Tests.EditMode{
 
                             Count(kinds, KindNames[t.Kind]);
                             string cat = $"{at}: column {column}, {KindNames[t.Kind]}";
-                            // A pool, a geyser and a small spring lie on the plain, clear of the fringe (DEC-864).
+                            // A pool, a geyser and a small spring lie on the plain, clear of the fringe (DEC-864); a cascade
+                            // starts up the cone above it and may leave it (DEC-865 look 1).
+                            bool cascade = t.Kind is ColourSprings.KindPool or ColourSprings.KindDam;
+                            if (cascade && ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]) >= 0f) offPlain++;
+
                             foreach (Feature part in listed)
-                                if (part.Variant != ColourSprings.PartSpring || part.Member != 1)
+                                if (part.Variant != ColourSprings.PartTerrace && (part.Variant != ColourSprings.PartSpring || part.Member != 1))
                                     if (math.distance(column, part.Centre) <= ColourSprings.Keep(part)){
                                         Assert.Less(ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]), 0f,
                                             $"{cat}: part at {part.Centre} on the plain");
@@ -503,7 +588,17 @@ namespace Engine.Tests.EditMode{
                                 // No shaft: the ground the pass cuts lies near its level, as on the plain it was measured on (a cone does not raise it).
                                 int cut = ground - ColourSprings.Surface(t);
                                 cutDeepest = math.max(cutDeepest, cut);
+                                if (cascade){
+                                    cascadeColumns++;
+                                    if (cut > 3) cascadeCutOver3++;
+                                    if (cut > cascadeCut){
+                                        cascadeCut = cut;
+                                        cascadeCutAt = $"{column} {KindNames[t.Kind]}";
+                                    }
+                                }
                                 Assert.LessOrEqual(cut, ShaftMax, $"{cat}: a shaft, the ground at {ground} over the level {ColourSprings.Surface(t)}");
+                                // A step cuts at most its step height less two under its uncut ground (DEC-865 look 4).
+                                if (cascade) Assert.LessOrEqual(grid.At(column) - ColourSprings.Surface(t), 1, $"{cat}: cut into the uncut ground at {grid.At(column)}");
                                 Assert.AreEqual(_ids.Name(t.Block), _ids.Name(p.Voxels[c * H + t.Top]), $"{cat}: the top block at y {t.Top}");
                                 for (int y = t.Top + 1; y <= t.Water; y++)
                                     Assert.AreEqual(cfg.WaterVoxel, p.Voxels[c * H + y], $"{cat}: water at y {y}");
@@ -520,6 +615,18 @@ namespace Engine.Tests.EditMode{
 
                                 if (t.Kind == ColourSprings.KindYellow) Assert.IsTrue(waters.Any(s => s.Foot == t.Top), $"{cat}: the yellow mat at {t.Top}");
                                 if (t.Kind == ColourSprings.KindDry) Assert.AreEqual(blocks.DirtCoarse, t.Block, $"{cat}: a dried pool's floor");
+                                // A sheet's pool at one of its steps' water, a rim one over a step.
+                                // A sheet reaching the column (two fields of one volcano may list two) set its step.
+                                int[] steps = cascades.Select(x => ColourSprings.StepWater(x, grid.At(column))).ToArray();
+                                if (t.Kind == ColourSprings.KindPool) Assert.Contains(t.Water, steps, $"{cat}: a pool at its column's step water");
+                                if (t.Kind == ColourSprings.KindDam){
+                                    // A rim no pool at its water keeps lies flush with its ground (look 5 review).
+                                    if (t.Top == grid.At(column) && !steps.Contains(t.Top - 1)) Count(kinds, "flush rim");
+                                    else Assert.Contains(t.Top - 1, steps, $"{cat}: a rim one over its column's step water");
+                                    Count(kinds, "rim");
+                                    // A rim on a chunk edge decided by a step in the next chunk: its ground came from the ring (FloraRing).
+                                    if ((x == 0 || x == N - 1 || z == 0 || z == N - 1) && grid.At(column) >= 0) Count(kinds, "seam rim");
+                                }
                                 continue;
                             }
 
@@ -537,6 +644,10 @@ namespace Engine.Tests.EditMode{
                                 if (t.Half && t.Full != 0 && t.Top - 1 == ground)
                                     Assert.AreEqual(_ids.Name(t.Full), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the half's whole block at y {ground}");
                                 buildUp = math.max(buildUp, t.Top - ground);
+                                if (cascade){
+                                    cascadeBuild = math.max(cascadeBuild, t.Top - ground);
+                                    if (t.Top - ground > 4) cascadeBuildOver4++;
+                                }
                             }
                             else if (t.Recolour)
                                 Assert.AreEqual(_ids.Name(t.Half ? t.Full : t.Block), _ids.Name(p.Voxels[c * H + ground]), $"{cat}: the top coloured at y {ground}");
@@ -579,15 +690,229 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, highest build-up {buildUp}, deepest cut {cutDeepest}; " +
+            TestContext.WriteLine($"{total}; {water} water voxels written, {untouched} columns untouched, {fringe} fringe tops, {onPlain} part columns on the plain, {offPlain} cascade columns off it, highest build-up {buildUp}, deepest cut {cutDeepest}; cascades: {cascadeColumns} cut columns, {cascadeCutOver3} cut over 3, deepest {cascadeCut} at {cascadeCutAt}, {cascadeBuildOver4} built over 4, highest {cascadeBuild}; " +
                                   $"targets {Tally(kinds)}; halves {Tally(halves)}");
             foreach (string half in new[]{ "slab", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");
+            Assert.AreEqual(0, total.Dropped, "parts left out past the list's cap");
             Assert.Greater(water, 0, "the springs hold water");
             Assert.Greater(onPlain, 0, "pools, geysers or small springs checked against the plain");
             List<string> want = new(){ "water", "yellow", "build", "geyser" };
             if (fields.Any(f => f.Parts.Any(p => p.Variant == ColourSprings.PartPool && p.Top > 0f && Live(p, _configs[f.Seed].WaterLevel)))) want.Add("dry");
+            if (fields.Any(f => f.Parts.Any(p => p.Variant == ColourSprings.PartTerrace && Live(p, _configs[f.Seed].WaterLevel)))){
+                want.Add("pool");
+                want.Add("dam");
+            }
             foreach (string kind in want) Assert.IsTrue(kinds.ContainsKey(kind), $"targets of kind {kind} ({Tally(kinds)})");
+            // The sheets' rims lie flush where no pool keeps them and on chunk edges from the ring's ground (DEC-865).
+            if (want.Contains("dam"))
+                foreach (string rim in new[]{ "flush rim", "seam rim" })
+                    Assert.Greater(kinds.TryGetValue(rim, out int n) ? n : 0, 0, $"{rim}s ({Tally(kinds)})");
+        }
+
+        /// <summary>
+        ///     The terrace sheets beside their fields' other parts (DEC-865) on every seed: round each live part of up to two
+        ///     sheet fields a seed, out to the reach a sheet keeps clear of it and three past, every water voxel the pass writes
+        ///     has no air beside or under it, across the chunk seams too (each chunk lists the parts its seal reads); some
+        ///     part's reach crosses a seam.
+        /// </summary>
+        [Test]
+        public unsafe void Terraces_HoldTheirWater_BesideTheirParts(){
+            int seeds = 0, fieldsChecked = 0, partsChecked = 0, atSeams = 0;
+            long water = 0;
+            foreach (IGrouping<uint, Field> group in TerraceFields().GroupBy(f => f.Seed)){
+                seeds++;
+                foreach (Field field in group.Take(2)){
+                    WorldGenConfig cfg = _configs[field.Seed], off = cfg;
+                    off.VolcanoBody.Sinter = 0;
+                    int sea = cfg.WaterLevel;
+                    HashSet<ushort> wetSlabs = WetSlabs(cfg.VolcanoBody);
+                    Feature[] others = field.Parts.Where(p => Live(p, sea) && p.Variant != ColourSprings.PartTerrace).ToArray();
+                    if (others.Length == 0) continue;
+                    fieldsChecked++;
+                    string at = $"seed {field.Seed} field at {field.F.Centre}, R {field.F.ShapeRadius}";
+                    HashSet<int2> origins = new();
+                    foreach (Feature p in others){
+                        int reach = (int)math.ceil(math.max(p.ShapeRadius, ColourSprings.Keep(p) + ColourSprings.SheetClear)) + 3;
+                        List<int2> around = Around(p.Centre, reach).ToList();
+                        partsChecked++;
+                        if (around.Count > 1) atSeams++;
+                        origins.UnionWith(around);
+                    }
+
+                    using Block on = new(_graph, cfg, origins);
+                    using Block bare = new(_graph, off, origins);
+                    foreach (KeyValuePair<int2, DensityProbeResult> chunk in on.Chunks){
+                        DensityProbeResult p = chunk.Value, q = bare.At(chunk.Key, out _);
+                        for (int i = 0; i < N * N * H; i++){
+                            ushort v = p.Voxels[i];
+                            if ((v != cfg.WaterVoxel && !wetSlabs.Contains(v)) || q.Voxels[i] == v) continue;
+                            water++;
+                            int c = i / H, y = i % H;
+                            int3 w = new(chunk.Key.x + c / N, y, chunk.Key.y + c % N);
+                            foreach (int3 s in Sides){
+                                int3 n = w + s;
+                                DensityProbeResult np = on.At(n.xz, out int nc);
+                                if (np != null && np.Voxels[nc * H + n.y] == 0) Assert.Fail($"{at}: the water at {w} touches air at {n}");
+                            }
+                        }
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{seeds} seeds with sheets, {fieldsChecked} fields with other parts, {partsChecked} parts ({atSeams} across a seam), {water} water voxels written");
+            Assert.Greater(partsChecked, 0, "sheet fields with other live parts");
+            Assert.Greater(atSeams, 0, "a part whose reach crosses a chunk seam");
+            Assert.Greater(water, 0, "water written round the parts");
+        }
+
+        /// <summary>
+        ///     A terrace sheet with a geyser 5 columns short of a chunk seam (DEC-865, the #213 review): the geyser's cone stays
+        ///     in its chunk, but the reach the sheet keeps clear of it crosses the seam. Each of the two chunks' lists
+        ///     (<see cref="ColourSprings.List" />) gives every one of its columns the target all the parts give it, so the chunks
+        ///     agree on the columns the seal reads across the seam; past the seam the geyser clears some sheet columns.
+        /// </summary>
+        [Test]
+        public unsafe void List_AgreesAcrossTheSeam_BesideAGeyser(){
+            const int sea = 60, size = DensityLayout.LatticeSize;
+            uint seed = BiomeWorldReport.Seeds[0];
+            VolcanoBodyConfig blocks = _configs[seed].VolcanoBody;
+            FeatureTypeDef[] types ={ new(){ Shape = (byte)FeatureShape.Geothermal } };
+            Feature field = new(){ Type = 0, Variant = ColourSprings.PartField, Centre = new int2(N / 2, 8), ShapeRadius = 40, Hash = 0x9E3779B9u };
+            Feature sheet = ColourSprings.Sheet(field, new Feature{ Centre = new int2(-300, 8), ShapeRadius = 400 });
+            // The ground falls 0.3 a block to +x (steep enough for steps); the geyser's cone r 2.5 stays short of the seam at N,
+            // the sheet keeps clear of it to 5.5 (to N, past the seam).
+            static float Ground(int x){
+                return 200f - .3f * x;
+            }
+
+            Feature geyser = new(){
+                Type = 0, Variant = ColourSprings.PartGeyser, Centre = new int2(N - 5, 8), Crater = 2.5f, Top = 4f, Foot = math.floor(Ground(N - 5)), ShapeRadius = 4
+            };
+            Assert.Greater(ColourSprings.Keep(geyser) + ColourSprings.SheetClear, 5f, "the cleared reach crosses the seam");
+            Feature[] list ={ field, sheet, geyser }, all ={ sheet, geyser }, only ={ sheet };
+            int2 lo = new(-48, -48);
+            const int stride = 128;
+            short[] heights = new short[stride * stride];
+            for (int x = 0; x < stride; x++)
+            for (int z = 0; z < stride; z++)
+                heights[x * stride + z] = (short)math.floor(Ground(lo.x + x));
+            float[] lattice = new float[size * size];
+            Feature[] parts = new Feature[ColourSprings.NearMax];
+            int mismatched = 0, cleared = 0, compared = 0;
+            string first = "";
+            fixed (Feature* l = list, a = all, s = only, ps = parts)
+            fixed (FeatureTypeDef* ty = types)
+            fixed (short* h = heights)
+            fixed (float* lat = lattice)
+                foreach (int2 origin in new[]{ new int2(0, 0), new int2(N, 0) }){
+                    int2 latticeOrigin = origin - DensityLayout.Padding;
+                    for (int lz = 0; lz < size; lz++)
+                    for (int lx = 0; lx < size; lx++)
+                        lattice[lz * size + lx] = Ground(latticeOrigin.x + 4 * lx);
+                    ColourSprings.SheetGround view = new(){ Heights = h, Stride = stride, HeightsOrigin = lo, Surface = lat, LatticeOrigin = latticeOrigin };
+                    int count = ColourSprings.List(l, list.Length, ty, sea, origin, ps, out bool sheets, out _, out _, out _, out _);
+                    Assert.IsTrue(sheets, $"chunk {origin} lists the sheet");
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int2 c = origin + new int2(x, z);
+                        bool inChunk = ColourSprings.TargetOf(ps, count, c.x, c.y, seed, sea, blocks, view, out ColourSprings.Target got);
+                        bool truth = ColourSprings.TargetOf(a, all.Length, c.x, c.y, seed, sea, blocks, view, out ColourSprings.Target want);
+                        compared++;
+                        if (inChunk != truth || got.Kind != want.Kind || got.Top != want.Top || got.Water != want.Water || got.Block != want.Block ||
+                            got.Half != want.Half || got.Wet != want.Wet){
+                            if (mismatched++ == 0)
+                                first = $"column {c} in chunk {origin}: {KindNames[inChunk ? got.Kind : 0]} top {got.Top} water {got.Water}, all parts give " +
+                                        $"{KindNames[truth ? want.Kind : 0]} top {want.Top} water {want.Water}";
+                        }
+
+                        bool stepAlone = ColourSprings.TargetOf(s, 1, c.x, c.y, seed, sea, blocks, view, out ColourSprings.Target alone) &&
+                                         alone.Kind is ColourSprings.KindPool or ColourSprings.KindDam;
+                        if (origin.x == N && stepAlone && !(truth && want.Kind is ColourSprings.KindPool or ColourSprings.KindDam)) cleared++;
+                    }
+                }
+
+            TestContext.WriteLine($"{compared} columns compared, {mismatched} differ, {cleared} sheet columns past the seam cleared by the geyser");
+            Assert.Greater(cleared, 0, "sheet columns past the seam the geyser clears");
+            Assert.AreEqual(0, mismatched, $"the chunks disagree with all the parts: {first}");
+        }
+
+        /// <summary>
+        ///     The chunk's window of unsealed targets (the pass resolves each column once, DEC-865, the #213 review): over the
+        ///     chunks of the first terrace field's sheet, the targets through the window (<see cref="ColourSprings.WindowTargets" />)
+        ///     are those <see cref="ColourSprings.TargetOf" /> gives, which resolves every column it reads anew; some are pools
+        ///     and some rims.
+        /// </summary>
+        [Test]
+        public unsafe void Window_GivesTheTargetsResolveGives(){
+            Field field = TerraceFields().First();
+            WorldGenConfig cfg = _configs[field.Seed], off = cfg;
+            off.VolcanoBody.Sinter = 0;
+            int sea = cfg.WaterLevel;
+            Feature t = field.Parts.First(p => p.Variant == ColourSprings.PartTerrace);
+            using Block bare = new(_graph, off, Around(t.Centre, t.ShapeRadius + 1));
+            SheetGroundGrid grid = new(bare.Chunks);
+            FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
+            System.Reflection.FieldInfo[] members = typeof(ColourSprings.Target).GetFields();
+            Feature[] parts = new Feature[ColourSprings.NearMax];
+            ColourSprings.Target[] got = new ColourSprings.Target[N * N];
+            byte[] hit = new byte[N * N];
+            int windowed = 0, pools = 0, rims = 0, mismatched = 0;
+            string first = "";
+            fixed (Feature* ps = parts)
+            fixed (short* heights = grid.Heights)
+            fixed (ColourSprings.Target* g = got)
+            fixed (byte* h = hit)
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in bare.Chunks){
+                    DensityProbeResult p = chunk.Value;
+                    int count = ColourSprings.List((Feature*)p.Features.GetUnsafeReadOnlyPtr(), p.FeatureCount, types, sea, chunk.Key, ps, out _, out _, out _, out _,
+                        out int dropped);
+                    Assert.AreEqual(0, dropped, $"chunk {chunk.Key} leaves parts out");
+                    ColourSprings.SheetGround view = grid.View(heights, p, _surface);
+                    if (!ColourSprings.WindowTargets(ps, count, chunk.Key, cfg.Seed, sea, cfg.VolcanoBody, view, g, h)) continue;
+                    windowed++;
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int2 c = chunk.Key + new int2(x, z);
+                        bool truth = ColourSprings.TargetOf(ps, count, c.x, c.y, cfg.Seed, sea, cfg.VolcanoBody, view, out ColourSprings.Target want);
+                        int i = x * N + z;
+                        bool same = (h[i] != 0) == truth;
+                        if (same && truth){
+                            object a = g[i], b = want;
+                            same = members.All(m => Equals(m.GetValue(a), m.GetValue(b)));
+                            if (want.Kind == ColourSprings.KindPool) pools++;
+                            if (want.Kind == ColourSprings.KindDam) rims++;
+                        }
+
+                        if (same) continue;
+                        if (mismatched++ == 0)
+                            first = $"column {c}: window {KindNames[h[i] != 0 ? g[i].Kind : 0]} top {g[i].Top} water {g[i].Water}, resolved {KindNames[truth ? want.Kind : 0]} " +
+                                    $"top {want.Top} water {want.Water}";
+                    }
+                }
+
+            TestContext.WriteLine($"seed {field.Seed} field at {field.F.Centre}: {windowed} chunks through the window, {pools} pools, {rims} rims, {mismatched} differ");
+            Assert.Greater(windowed, 0, "chunks that list the sheet");
+            Assert.Greater(pools, 0, "pools through the window");
+            Assert.Greater(rims, 0, "rims through the window");
+            Assert.AreEqual(0, mismatched, $"the window and the resolved targets differ: {first}");
+        }
+
+        /// <summary>A chunk reached by more parts than its list holds (<see cref="ColourSprings.NearMax" />) counts the ones it leaves out.</summary>
+        [Test]
+        public unsafe void List_CountsThePartsPastItsCap(){
+            const int sea = 60, extra = 6;
+            FeatureTypeDef[] types ={ new(){ Shape = (byte)FeatureShape.Geothermal } };
+            Feature[] list = Enumerable.Range(0, ColourSprings.NearMax + extra).Select(i => new Feature{
+                Type = 0, Variant = ColourSprings.PartGeyser, Centre = new int2(i % N, i / N), Crater = 2.5f, Top = 4f, Foot = 100f, ShapeRadius = 4
+            }).ToArray();
+            Feature[] parts = new Feature[ColourSprings.NearMax];
+            fixed (Feature* l = list, ps = parts)
+            fixed (FeatureTypeDef* ty = types){
+                int count = ColourSprings.List(l, list.Length, ty, sea, int2.zero, ps, out _, out _, out _, out _, out int dropped);
+                Assert.AreEqual(ColourSprings.NearMax, count, "the list is full");
+                Assert.AreEqual(extra, dropped, "the parts past the cap are counted");
+            }
         }
 
         /// <summary>
@@ -616,13 +941,17 @@ namespace Engine.Tests.EditMode{
                     Feature* list = (Feature*)p.Features.GetUnsafeReadOnlyPtr();
                     Feature[] listed = p.Features.GetSubArray(0, p.FeatureCount).ToArray()
                         .Where(x => x.Type == _geothermal && ColourSprings.IsPart(x) && Live(x, sea)).ToArray();
+                    // Whether a target reaches the column does not hang on the ground one past the chunk (only the seal reads it).
+                    SheetGroundGrid grid = new(new[]{ new KeyValuePair<int2, DensityProbeResult>(origin, p) });
+                    fixed (short* heights = grid.Heights)
                     fixed (Feature* parts = listed)
                         for (int x = 0; x < N; x++)
                         for (int z = 0; z < N; z++){
                             int2 column = origin + new int2(x, z);
                             int c = x * N + z;
                             float o = ColourSprings.Fringe(list, p.FeatureCount, types, column.x, column.y, p.TreeLineWobble[c]);
-                            if (o < -ColourSprings.DeadTreeIn || o >= 1f || ColourSprings.TargetOf(parts, listed.Length, column.x, column.y, cfg.Seed, sea, blocks, out _)) continue;
+                            if (o < -ColourSprings.DeadTreeIn || o >= 1f || ColourSprings.TargetOf(parts, listed.Length, column.x, column.y, cfg.Seed, sea, blocks, grid.View(heights, p, _surface), out _))
+                                continue;
                             int ground = GroundOf(p, c);
                             if (ground < 0 || ground + 1 >= H) continue;
                             ushort top = p.Voxels[c * H + ground], above = p.Voxels[c * H + ground + 1];
@@ -703,6 +1032,54 @@ namespace Engine.Tests.EditMode{
         // ---------------------------------------------------------------------------------------------------------------
 
         /// <summary>
+        ///     The terrace sheets (DEC-865 look 4, the tuning tool): per volcano field with a sheet its step height and, over its
+        ///     chunks with the pass on, its plain's columns, those steep enough, its pools and rims and their levels.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        public unsafe void Sheets_Report(){
+            StringBuilder s = new();
+            foreach (Field field in AllFields().Where(f => f.OfVolcano)){
+                Feature f = field.F;
+                Feature[] sheets = field.Parts.Where(p => p.Variant == ColourSprings.PartTerrace).ToArray();
+                if (sheets.Length == 0) continue;
+                Feature t = sheets[0];
+                WorldGenConfig cfg = _configs[field.Seed], off = cfg;
+                off.VolcanoBody.Sinter = 0;
+                int sea = cfg.WaterLevel;
+                using Block bare = new(_graph, off, Around(t.Centre, t.ShapeRadius + 1));
+                SheetGroundGrid grid = new(bare.Chunks);
+                long plain = 0, steep = 0, pools = 0, rims = 0;
+                int lo = int.MaxValue, hi = int.MinValue;
+                Feature[] parts = field.Parts.Where(p => Live(p, sea)).ToArray();
+                fixed (Feature* ps = parts)
+                fixed (short* heights = grid.Heights)
+                    foreach (KeyValuePair<int2, DensityProbeResult> chunk in bare.Chunks){
+                        ColourSprings.SheetGround view = grid.View(heights, chunk.Value, _surface);
+                        for (int x = 0; x < N; x++)
+                        for (int z = 0; z < N; z++){
+                            int2 column = chunk.Key + new int2(x, z);
+                            if (math.distance(column, t.Centre) > ColourSprings.SheetPlain * t.Depth) continue;
+                            plain++;
+                            if (view.Slope(column.x, column.y) >= ColourSprings.SlopeMin) steep++;
+                            if (!ColourSprings.TargetOf(ps, parts.Length, column.x, column.y, cfg.Seed, sea, cfg.VolcanoBody, view, out ColourSprings.Target target)) continue;
+                            if (target.Kind == ColourSprings.KindPool){
+                                pools++;
+                                lo = math.min(lo, target.Water);
+                                hi = math.max(hi, target.Water);
+                            }
+                            else if (target.Kind == ColourSprings.KindDam) rims++;
+                        }
+                    }
+
+                s.AppendLine($"seed {field.Seed} field {f.Centre} R {f.ShapeRadius}: step {t.Activity}, plain {plain} columns, steep {steep}, pools {pools}, rims {rims}, water {lo}…{hi}");
+            }
+
+            TestContext.WriteLine(s.ToString());
+        }
+
+        /// <summary>
         ///     The colour springs report (the tuning tool and the tour's spots): per seed in the 32 km square the fault and
         ///     volcano fields, their parts by kind, the parts dropped as too steep or near the sea, the largest
         ///     crater build-up (from a spring's reach: its level over its lowest sample), and every live part's spot. Writes
@@ -725,9 +1102,16 @@ namespace Engine.Tests.EditMode{
                         field.OfVolcano ? "volcano_field" : "fault_field", field.F.ShapeRadius, field.F.BaseY));
                     foreach (Feature p in field.Parts){
                         string kind = p.Variant == ColourSprings.PartGeyser ? "geyser" : p.Variant == ColourSprings.PartPool ? p.Top > 0f ? "dried pool" : "pool" :
-                            p.Member == 1 ? "big" : "small";
+                            p.Variant == ColourSprings.PartTerrace ? "cascade" : p.Member == 1 ? "big" : "small";
                         if (!Live(p, sea)){
-                            Count(tally, p.ShapeRadius > 0 ? $"{kind} dropped near the sea" : math.isnan(p.BaseY) ? $"{kind} dropped without a base" : $"{kind} dropped as too steep or off the plain");
+                            Count(tally, p.ShapeRadius > 0 ? $"{kind} dropped near the sea" : p.Level == ColourSprings.ConeSlot ? $"{kind} dropped on the cone" :
+                                math.isnan(p.BaseY) ? $"{kind} dropped without a base" : $"{kind} dropped as too steep or off the plain");
+                            continue;
+                        }
+
+                        if (p.Variant == ColourSprings.PartTerrace){
+                            Count(tally, kind);
+                            spots.AppendLine(string.Format(inv, "{0} {1} {2}   terraces of step {3} on R {4:0}", seed, p.Centre.x, p.Centre.y, p.Activity, p.Depth));
                             continue;
                         }
 

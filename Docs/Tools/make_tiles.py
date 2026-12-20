@@ -1697,6 +1697,130 @@ def cut_out(im, polys):
 tiles['leaves_palm_transparent'] = cut_out(recolour(load('leaves'), GREEN, 84, 1.18, 1.02), leaflet_gaps())
 
 
+# Karst cave voxels (V6c Cx, DEC-890...892; owner picks DS1 / FL1 / PD1, round 2, 2026-12-20). Minecraft's dripstone as
+# the reference (owner, round 1: "hol Inspiration von MC"): a mauve-brown block with a mottle of short horizontal dashes,
+# and pointed dripstone as chunky pieces (base, middle, frustum, tip) with ragged outlines; real stalactites are carrot
+# shaped. Rejected (do not retry): any new cave block on the plain Kenney stone layout (travertine's), drops with tails,
+# bulb-ended drip runs, layered strips, peach or honey flowstone, light tip caps, stepped / boxed cones, smooth regular
+# cones, outward one-texel spurs (fishbones), notched tips (pawn foot).
+def lab_rgb(L, a, b):
+    """An sRGB colour (0-255 ints) from CIE Lab (D65)."""
+    fy = (L + 16) / 116; fx, fz = fy + a / 500, fy - b / 200
+    inv = lambda t: t ** 3 if t ** 3 > .008856 else (t - 16 / 116) / 7.787
+    x, y, z = .95047 * inv(fx), inv(fy), 1.08883 * inv(fz)
+    rl, gl, bl = 3.2406 * x - 1.5372 * y - .4986 * z, -.9689 * x + 1.8758 * y + .0415 * z, .0557 * x - .2040 * y + 1.0570 * z
+    return tuple(_srgb(c) for c in (rl, gl, bl))
+
+
+def karst_base(name, col, hue, sat, calm, turn=None):
+    """A Kenney tile (optionally turned) recoloured, its tones spread by `calm` and scaled to the mean colour `col`."""
+    im = load(name)
+    if turn is not None: im = im.transpose(turn)
+    return _scaled(spread_tones(recolour(im, ALL, hue, sat_abs=sat, val=1.2), calm), col)
+
+
+def dashes(base, seed, count, cols, lmin=7, lmax=14, h=4):
+    """A mottle of short horizontal dashes (square-ended flat bars, 7-14 px long, 4 px high, each its own length),
+    evenly spread and kept 6 px inside the tile edges: Minecraft's dripstone mottle in Kenney flat shapes."""
+    rnd = random.Random(seed); lens = [round(rnd.uniform(lmin, lmax)) for _ in range(count)]; sh = []
+    for i, ((x, y), l) in enumerate(zip(inside(rnd, base.width, [l / 2 for l in lens], pad=6), lens)):
+        x0, y0 = round(x - l / 2), round(y - h / 2)
+        sh.append(([[(x0, y0), (x0 + l, y0), (x0 + l, y0 + h), (x0, y0 + h)]], cols[i % len(cols)]))
+    return flat_shapes(base, sh)
+
+
+# Dripstone (DS1): the Kenney stone squares turned by 90 degrees in mauve-brown (Lab 56/9/10) with 16 dashes.
+_ds = karst_base('stone', lab_rgb(56, 9, 10), 18, .14, .55, Image.Transpose.ROTATE_90)
+tiles['dripstone'] = dashes(_ds, 31, 16, [tone(_ds, 1.10), tone(_ds, .88), tone(_ds, 1.06), tone(_ds, .92)])
+# Flowstone (FL1): the redsand squares in a warm cream (Lab 79/7/18, ~9 from travertine) with Dripstone's dashes.
+_fl = karst_base('redsand', lab_rgb(79, 7, 18), 30, .19, .70)
+tiles['flowstone'] = dashes(_fl, 37, 14, [tone(_fl, 1.04), tone(_fl, .95)])
+
+
+# PointedDripstone (PD1): four cut-out sprite pieces on the Cross model, each its own voxel; a column of n blocks is the
+# tip | frustum, tip | base, frustum, tip | base, middle x (n - 3), frustum, tip. A chunky carrot in whole texels:
+# foot 14 -> stalk 9 over the base (narrowing early), the stalk with a slight bulge, frustum 9 -> 5, the tip 5 -> 0
+# over a full block. Joint widths match so the pieces stack. One-texel notches cut inward only (2-4 rows high, none on
+# the two rows at each joint); the tip tapers smoothly. Left of a slightly wavering axis the lit tone, right of it the
+# shaded one (both from the Dripstone tile), and a few square flecks. The model turns each column by a quarter turn
+# picked per column (random_rotation), so neighbouring columns show mirrored.
+PD_TEXEL = 8  # px per texel
+PD_PIECES = ['tip', 'frustum', 'middle', 'base']
+PD_NOTCH = {'base': 1, 'middle': 1, 'frustum': 1, 'tip': 0}
+
+
+def pd_carrot(foot=14, stalk=9, tipw=5):
+    """Width profiles in texels over y = 0..16 (texels from the piece's bottom), per piece."""
+    return {'base': lambda y: foot + (stalk - foot) * (y / 16) ** .6,
+            'middle': lambda y: stalk + .4 * math.sin(math.pi * y / 16),
+            'frustum': lambda y: stalk + (tipw - stalk) * (y / 16),
+            'tip': lambda y: tipw * (1 - y / 16) ** 1.1}
+
+
+def pd_notches(seed, piece, amp):
+    """Edge offsets (left, right) in texels per texel row 0..15 (row 0 at the bottom): notches one texel deep, cut
+    inward only (no spurs sticking out, which read as branches or fishbones), each 2-4 rows high, both sides on their
+    own, none on the two rows at each joint."""
+    rnd = random.Random(f'{seed}{piece}'); out = []
+    a = amp * PD_NOTCH[piece]
+    for sgn in (1, -1):
+        walk, r = [0.0] * 16, rnd.randint(2, 3)
+        while r < 13:
+            h = rnd.randint(2, 4)
+            if rnd.random() < .45:
+                for q in range(r, min(14, r + h)): walk[q] = sgn * a
+            r += h + rnd.randint(1, 3)
+        out.append(walk)
+    return out
+
+
+def pointed_pieces(prof, seed, amp, lit, shade, flecks):
+    """The pieces' tiles {piece: RGBA}, a whole-texel outline (see the comment above)."""
+    out = {}; T = PD_TEXEL
+    for piece in PD_PIECES:
+        jl, jr = pd_notches(seed, piece, amp); rnd = random.Random(f'{seed}{piece}f')
+        m = Image.new('L', (N, N), 0); d = ImageDraw.Draw(m)
+        side = Image.new('L', (N, N), 0); ds_ = ImageDraw.Draw(side)
+        rows = []
+        for r in range(16):
+            w = prof[piece](r * 16 / 15); lx, rx = 8 - w / 2 + jl[r], 8 + w / 2 + jr[r]
+            rows.append([math.floor(lx + .5), math.floor(rx + .5), w])
+        if piece == 'tip':  # steadily narrower upward
+            for i in range(1, 16):
+                rows[i][0] = max(rows[i][0], rows[i - 1][0]); rows[i][1] = min(rows[i][1], rows[i - 1][1])
+        for i, (lx, rx, w) in enumerate(rows):
+            yt = i + .5
+            if rx - lx < .3 or w <= .2: continue
+            y0 = N - (i + 1) * T; y1 = N - i * T - 1
+            d.rectangle([lx * T, y0, rx * T - 1, y1], fill=255)
+            ax = (8 + .5 * math.sin(yt * .7 + seed)) * T
+            ds_.rectangle([0, y0, ax - 1, y1], fill=255)
+        im = Image.composite(Image.new('RGBA', (N, N), lit), Image.new('RGBA', (N, N), shade), side)
+        dd = ImageDraw.Draw(im)
+        for j in range(flecks.get(piece, 0)):  # short square flecks inside the outline
+            for _ in range(50):
+                r = rnd.randint(1, 14); lx, rx, _w = rows[r]
+                if rx - lx < 5: continue
+                l = rnd.choice((2, 2, 3))
+                if math.floor(rx) - 1 - l < math.ceil(lx) + 1: continue
+                x = rnd.randint(math.ceil(lx) + 1, math.floor(rx) - 1 - l)
+                col = tone(Image.new('RGB', (1, 1), lit if x < 8 else shade), rnd.choice((1.10, .86)))
+                y0 = (15 - r) * T
+                dd.rectangle([x * T, y0, (x + l) * T - 1, y0 + T - 1], fill=col)
+                break
+        im.putalpha(m)
+        out[piece] = im
+    return out
+
+
+_pd = pointed_pieces(pd_carrot(), 5, 1.0, tone(tiles['dripstone'], 1.08), tone(tiles['dripstone'], .86),
+                     {'base': 4, 'middle': 2, 'frustum': 2})
+tiles['pointed_dripstone_base'] = _pd['base']
+tiles['pointed_dripstone'] = _pd['middle']
+tiles['pointed_dripstone_frustum'] = _pd['frustum']
+tiles['pointed_dripstone_tip'] = _pd['tip']
+
+
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
 
