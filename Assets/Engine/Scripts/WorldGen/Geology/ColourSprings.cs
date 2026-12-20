@@ -172,6 +172,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The step heights the look round compares (<see cref="Feature.Activity" />: 1 + the field's roll over them).</summary>
         public const int StepVariants = 3;
 
+        /// <summary>The terraces' step height in blocks (owner pick, look 6: step 2 on every field).</summary>
+        public const int SheetStep = 2;
+
         /// <summary>For look shots only: every sheet's step height when over 0 (0: each field rolls one).</summary>
         public const int LookStep = 0;
 
@@ -182,7 +185,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The shallows' share per floor colour (look-5 review): orange and yellow read only under one water layer, so
         ///     they lie mostly as in-water slabs; deep floors are mostly white, so deep water stays near one blue.
         /// </summary>
-        public const float ShallowsOrange = .8f, ShallowsYellow = .6f;
+        public const float ShallowsOrange = .8f, ShallowsYellow = 1f;
+
+        /// <summary>The lips' orange share: up the cone, down to this less by the sheet's foot (owner pick, look 6).</summary>
+        public const float LipOrange = .8f, LipOrangeFall = .35f;
 
         /// <summary>The <see cref="Feature.Level" /> a part dropped by the cone (<see cref="OffCone" />) leaves in its slot: free for a terrace.</summary>
         public const short ConeSlot = -2;
@@ -553,7 +559,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             uint hash = FeatureList.Roll(field.Hash, RollTerrace);
             return new Feature{
                 Type = field.Type, Centre = field.Centre, Hash = hash, Variant = PartTerrace, Dir = dir, BaseY = distance,
-                Activity = (byte)(LookStep > 0 ? LookStep : 1 + (hash >> 4) % StepVariants), Depth = field.ShapeRadius, Level = -1,
+                Activity = (byte)(LookStep > 0 ? LookStep : SheetStep), Depth = field.ShapeRadius, Level = -1,
                 ShapeRadius = (int)math.ceil((SheetPlain + SheetEdgeWobble) * field.ShapeRadius) + 1
             };
         }
@@ -648,6 +654,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>A terrace rim (DEC-865 look 4): its downhill face, from here to its top, turns the fill (0: none).</summary>
             public int FaceFrom;
 
+            /// <summary>A terrace's rim top when the seal turns its pool a rim (owner pick, look 6: orange on the lips); 0: Travertine.</summary>
+            public ushort Lip;
+
             /// <summary>A geyser's vent: the column is open from <see cref="Low" /> up.</summary>
             public int Low;
 
@@ -740,6 +749,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 t.Water = 0;
                 t.Wet = false;
                 t.Block = t.Fill = blocks.Travertine;
+                if (t.Lip != 0) t.Block = t.Full = t.Lip;
                 t.ShellFrom = t.Top - Shell;
                 // The face down to the lower step's surface is Travertine, not the ground's rock (look 4 review).
                 if (low < water) t.FaceFrom = math.max(1, low - 1);
@@ -755,7 +765,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             if (blocks.TravertineSlab != 0 && wet < t.Top){
-                t.Block = blocks.TravertineSlab;
+                bool orange = t.Kind == KindDam && t.Lip != 0 && blocks.MatOrangeSlab != 0;
+                t.Block = orange ? blocks.MatOrangeSlab : blocks.TravertineSlab;
+                if (orange) t.Full = blocks.MatOrange;
                 t.Half = true;
             }
 
@@ -1012,7 +1024,10 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (water < sea + SeaMargin) return false;
             float plain = SheetPlain * p.Depth, rho = math.distance(new float2(x, z), VolcanoCentre(p));
             float f = math.saturate((rho - (p.BaseY - plain)) / (2f * plain)), n = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 14u);
-            int zone = n < .2f + .3f * (1f - f) ? 0 : n > .78f - .45f * f ? 2 : 1;
+            // Owner pick (look 6): orange under water reads pink, so the floors are yellow (in shallows) and white, and
+            // the orange lies on the rims' dry lips.
+            int zone = n < .35f + .35f * (1f - f) ? 0 : 2;
+            t.Lip = Value(x / 4.5f, z / 4.5f, ps, HashSalts.ColourSpring + 30u) < LipOrange - LipOrangeFall * f ? blocks.MatOrange : (ushort)0;
             ushort block = zone == 0 ? blocks.MatYellow : zone == 1 ? blocks.MatOrange : blocks.Travertine;
             ushort slab = zone == 0 ? blocks.MatYellowSlabWet : zone == 1 ? blocks.MatOrangeSlabWet : blocks.TravertineSlabWet;
             t.Kind = KindPool;
