@@ -149,6 +149,51 @@ namespace Engine.Tests.EditMode{
                 VoxelPlacement.Resolve(registry, stairId, PosX, side, PosZ));
         }
 
+        [Test]
+        public void StairPartHit_PlacesOnTheStepOrInFrontOfTheRiser(){
+            VoxelDataPackage package = _fixtures.CreatePackage(RegistryTestFixtures.Prefix);
+            TextAsset cube = Resources.Load<TextAsset>("VoxelDataPackages/Standard/Models/Cube");
+            TextAsset stairs = Resources.Load<TextAsset>("VoxelDataPackages/Standard/Models/Stairs");
+            Texture2D tex = _fixtures.CreateTexture("Tex", new Color32(1, 2, 3, 255));
+            Voxel stone = _fixtures.CreateVoxel("Stone", package, cube, tex);
+            Voxel slab = _fixtures.CreateVoxel("Slab", package, cube, tex);
+            slab.topBottom = true;
+            Voxel stair = _fixtures.CreateVoxel("Stair", package, stairs, tex);
+            VoxelRegistry registry = _fixtures.CreateVoxelRegistry(stone, slab, stair);
+            _disposables.Add(registry);
+            ushort stairId = registry.GetIdOrThrow("std:Stair");
+            ushort stoneId = registry.GetIdOrThrow("std:Stone");
+            ushort slabId = registry.GetIdOrThrow("std:Slab");
+            Assert.AreEqual(2, registry.TargetShapes.BoxCount(stairId), "the stair is picked at its two parts");
+
+            int3 cell = new(4, 10, 7);
+            Dictionary<int3, ushort> world = new(){ [cell] = stairId };
+            Func<int3, ushort> voxelAt = p => world.TryGetValue(p, out ushort id) ? id : (ushort)0;
+
+            // From above over the low step (+z half): its top at half height; a block goes on top of the stair cell
+            float3 overStep = (float3)cell + new float3(0.5f, 3f, 0.75f);
+            Assert.IsTrue(VoxelRaycast.Cast(overStep, NegY, 5f, voxelAt, registry.TargetShapes, out VoxelHit step));
+            Assert.AreEqual(cell, step.Cell);
+            Assert.AreEqual(new int3(0, 1, 0), step.Normal);
+            Assert.AreEqual(cell.y + 0.5f, step.Point.y, 1e-5f);
+            Assert.AreEqual(cell + new int3(0, 1, 0), VoxelPlacement.PlaceCell(registry, stoneId, stairId, step.Cell, step.Normal));
+            Assert.AreEqual(slabId, VoxelPlacement.Resolve(registry, slabId, (float3)step.Normal, step.Point, NegY),
+                "a click on the step's top gives a slab's lower half");
+
+            // From the front at the riser's height: the riser faces +z; the block goes into the cell in front of the
+            // stair (the empty corner stays empty), and a slab clicked there takes the upper half
+            float3 front = (float3)cell + new float3(0.5f, 0.75f, 3f);
+            Assert.IsTrue(VoxelRaycast.Cast(front, NegZ, 5f, voxelAt, registry.TargetShapes, out VoxelHit riser));
+            Assert.AreEqual(cell, riser.Cell);
+            Assert.AreEqual(new int3(0, 0, 1), riser.Normal);
+            Assert.AreEqual(cell.z + 0.5f, riser.Point.z, 1e-5f);
+            int3 into = VoxelPlacement.PlaceCell(registry, stoneId, stairId, riser.Cell, riser.Normal);
+            Assert.AreEqual(cell + new int3(0, 0, 1), into);
+            Assert.IsTrue(VoxelPlacement.CanReplace(registry, stoneId, voxelAt(into)));
+            Assert.AreEqual(registry.VariantOf(slabId, O.UpsideDown),
+                VoxelPlacement.Resolve(registry, slabId, (float3)riser.Normal, riser.Point, NegZ));
+        }
+
         #endregion
     }
 }

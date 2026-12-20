@@ -454,6 +454,50 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The pick shapes follow the model's parts where they make a real shape: a stair is two boxes (three quarters
+        ///     of the block) in all eight orientations; a sea pickle bunch (small parts far apart), crossed planes, a
+        ///     tilted coral wall fan, a torch and a cube stay one box, also in water; tall grass reaches two blocks up.
+        /// </summary>
+        [Test]
+        public void StandardPackage_PickShapesFollowTheModelParts(){
+            VoxelRegistry registry = StandardRegistry(out _);
+            VoxelTargetShapes shapes = registry.TargetShapes;
+
+            ushort stairs = registry.GetIdOrThrow("std:SinterStairs");
+            int orientations = 0;
+            for (int i = 0; i < shapes.Count; i++){
+                ushort id = (ushort)i;
+                if (registry.BaseOf(id) != stairs) continue;
+                orientations++;
+                Assert.AreEqual(2, shapes.BoxCount(id), $"stair id {id}");
+                float volume = 0f;
+                for (int b = 0; b < 2; b++){
+                    shapes.GetBox(id, b, out float3 min, out float3 max);
+                    Assert.IsTrue(math.all(min >= -1e-5f) && math.all(max <= 1f + 1e-5f), $"stair id {id} box {b}");
+                    float3 size = max - min;
+                    volume += size.x * size.y * size.z;
+                }
+
+                Assert.AreEqual(0.75f, volume, 1e-4f, $"stair id {id}");
+            }
+
+            Assert.AreEqual(8, orientations, "four facings, upright and upside down");
+
+            ushort pickles = registry.GetIdOrThrow("std:SeaPickle3");
+            Assert.AreEqual(1, shapes.BoxCount(pickles), "three pickles, one box");
+            ushort wet = registry.InLiquidOf(pickles);
+            if (wet != 0) Assert.AreEqual(1, shapes.BoxCount(wet), "three pickles in water, one box");
+
+            foreach (string name in new[]{
+                         "std:Stone", "std:GrassF", "std:GrassFTall", "std:Torch", "std:StoneSlab", "std:CoralWallFanBlue"
+                     })
+                Assert.AreEqual(1, shapes.BoxCount(registry.GetIdOrThrow(name)), name);
+            Assert.AreEqual(2f, registry.TargetOf(registry.GetIdOrThrow("std:GrassFTall")).Max.y, 1e-4f, "tall grass");
+            Assert.GreaterOrEqual(shapes.ReachMax.y, 2f, "the ray looks below a cell for tall plants");
+            Assert.Less(shapes.ReachMin.x, 0f, "the ray looks sideways for shifted plants");
+        }
+
+        /// <summary>
         ///     The shipped snow layer comes in seven heights, #2 … #7 after every other id, each its model
         ///     stretched (top at n/8, floor height 2n, open to its neighbours); eight layers are the Snow block.
         /// </summary>
