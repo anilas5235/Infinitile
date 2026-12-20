@@ -65,7 +65,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float GuyotMargin = 12f, MinRise = 8f;
 
         /// <summary>The active shield's summit pit (a lava lake under its rim) and the flat band round it.</summary>
-        public const float PitMin = 5f, PitMax = 8f, PitDepthMin = 3f, PitDepthMax = 5f, PitBand = 4f;
+        public const float PitMin = 5f, PitMax = 8f, PitDepthMin = 5f, PitDepthMax = 7f, PitBand = 4f;
 
         public const int PitLavaMargin = 2;
 

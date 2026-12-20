@@ -368,7 +368,7 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{at}: {filled} lava voxels, {rim} rim columns");
-            Assert.Greater(filled, 0, $"{at}: the lake holds lava");
+            Assert.GreaterOrEqual(filled, 20, $"{at}: the lake holds lava, a pool and not a speck");
             Assert.Greater(rim, 0, $"{at}: the rim was probed");
         }
 
