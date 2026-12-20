@@ -342,30 +342,52 @@ namespace Engine.Tests.EditMode{
                 using Probes all = new(graph, _config);
                 using Probes galleries = new(only, NoiseCavesOnly());
                 Color32[] plan = new Color32[side * side];
+                float[] level = new float[side * side];
                 int columns = 0;
                 for (int i = 0; i < side; i++)
                 for (int j = 0; j < side; j++){
                     DensityProbeResult p = all.At(lo + new int2(i, j), out int c);
                     DensityProbeResult g = galleries.At(lo + new int2(i, j), out int cg);
                     Color32 px = Rock;
-                    for (int y = 26; y <= 114; y++){
+                    int lowest = -1;
+                    for (int y = 26; y <= 140; y++){
                         if (g.Solid[cg + y] >= 2){
-                            px = Gallery;
-                            columns++;
-                            break;
+                            if (lowest < 0) lowest = y;
+                            continue;
                         }
 
-                        if (p.Solid[c + y] >= 2) px = Air;
+                        if (lowest < 0 && p.Solid[c + y] >= 2) px = Air;
+                    }
+
+                    if (lowest >= 0){
+                        px = Gallery;
+                        columns++;
                     }
 
                     plan[j * side + i] = px;
+                    level[j * side + i] = lowest;
                 }
 
+                // Floor slope: floor height change between gallery columns 24 apart along x or z, per block (24 so the rough wall adds little).
+                List<float> slopes = new();
+                for (int i = 0; i + 24 < side; i++)
+                for (int j = 0; j + 24 < side; j++){
+                    float a = level[j * side + i];
+                    if (a < 0) continue;
+                    float bx = level[j * side + i + 24], bz = level[(j + 24) * side + i];
+                    if (bx >= 0) slopes.Add(math.abs(bx - a) / 24f);
+                    if (bz >= 0) slopes.Add(math.abs(bz - a) / 24f);
+                }
+
+                slopes.Sort();
+                string Pct(float q) => slopes.Count == 0 ? "-" : (100f * slopes[(int)(q * (slopes.Count - 1))]).ToString("F0", CultureInfo.InvariantCulture) + " %";
+
                 GeologyReport.WritePng(plan, side, side, Path.Combine(dir, $"{name}-plan.png"));
-                Cut(all, galleries, new int2(-1534, 2753), new int2(1, 0), 48, 34, 48, Path.Combine(dir, $"{name}-cross2.png"));
-                Cut(all, galleries, new int2(-1645, 2797), new int2(0, 1), 48, 50, 48, Path.Combine(dir, $"{name}-cross1.png"));
-                Cut(all, galleries, new int2(-1700, 2821), new int2(1, 0), 256, 30, 100, Path.Combine(dir, $"{name}-along1.png"));
-                text.AppendLine($"{name}: {columns} gallery columns in the plan {lo.x}…{lo.x + side - 1} × {lo.y}…{lo.y + side - 1}");
+                Cut(all, galleries, new int2(-1534, 2753), new int2(1, 0), 48, 40, 80, Path.Combine(dir, $"{name}-cross2.png"));
+                Cut(all, galleries, new int2(-1645, 2797), new int2(0, 1), 48, 40, 80, Path.Combine(dir, $"{name}-cross1.png"));
+                Cut(all, galleries, new int2(-1700, 2821), new int2(1, 0), 256, 30, 110, Path.Combine(dir, $"{name}-along1.png"));
+                text.AppendLine($"{name}: {columns} gallery columns in the plan {lo.x}…{lo.x + side - 1} × {lo.y}…{lo.y + side - 1}; " +
+                                $"floor slope over 24 blocks p50 {Pct(0.5f)}, p90 {Pct(0.9f)}, max {Pct(1f)} ({slopes.Count} pairs)");
             }
 
             File.WriteAllText(Path.Combine(dir, "variants.txt"), text.ToString());
