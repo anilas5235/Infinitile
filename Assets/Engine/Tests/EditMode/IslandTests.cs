@@ -109,7 +109,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(FeatureShape.Hotspot, row.Shape);
             Assert.AreEqual(1, row.Conditions.Count);
             Assert.AreEqual(GraphOutputs.ContinentalnessUnlifted, row.Conditions[0].Output);
-            Assert.AreEqual(-.455f, row.Conditions[0].Max, 1e-6f);
+            Assert.AreEqual(-.3f, row.Conditions[0].Max, 1e-6f);
             Assert.IsTrue(row.ConditionsFirst, "the ocean is rare where the cells are large, so its condition comes first");
             Assert.LessOrEqual(row.ListRadiusScale * row.ShapeRadiusMax + row.ListRadiusAdd, row.RadiusMax);
             Assert.AreEqual(1, shipped.Features.Count(f => IslandShapes.IsIsland((byte)f.Shape)), "one island row");
@@ -118,7 +118,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Every chain (DEC-740, AD-194) lies in the ocean: the parent where the unlifted continentalness is under −0.455,
+        ///     Every chain (DEC-740, AD-194) lies in the ocean: the parent where the unlifted continentalness is under −0.3,
         ///     every island under −0.3; 1…5 islands with the ages counted from the young end (one shield, then forested
         ///     islands, the last of three or more a guyot); every island within the chain's reach of the parent and inside
         ///     its list radius; the islands shrink from the young end (DEC-736: radius 75…90 down to 15…25, the size shares
@@ -135,7 +135,7 @@ namespace Engine.Tests.EditMode{
                 int at = 0;
                 foreach ((Feature parent, Feature[] chain) in all){
                     string where = $"seed {seed} chain at {parent.Centre}";
-                    Assert.Less(cu[at], -.455f, $"{where}: the parent's ocean");
+                    Assert.Less(cu[at], -.3f, $"{where}: the parent's ocean");
                     Assert.That(chain.Length, Is.InRange(1, IslandShapes.ChainMax), where);
                     lengths[chain.Length]++;
                     byte[] sorted = chain.Select(f => f.Variant).OrderBy(v => v).ToArray();
@@ -335,26 +335,41 @@ namespace Engine.Tests.EditMode{
         private static readonly int3[] Sides ={ new(1, 0, 0), new(-1, 0, 0), new(0, 0, 1), new(0, 0, -1), new(0, -1, 0) };
 
         /// <summary>
-        ///     The active shield's lava lake (AD-136): inside the lake every terrain-air voxel below the level holds lava, no
-        ///     lava touches air, and the rim round the lake stands at least at the level.
+        ///     The active shield has at most one fresh flow (DEC-557): with it, it covers 1…12 % of the flank; without, none.
         /// </summary>
         [Test]
         public void ShieldFlows_RunDownTheCone(){
-            (uint seed, Feature f) = FirstOfAge(IslandShapes.Shield);
-            int inside = 0, flank = 0;
-            float rin = f.Crater + IslandShapes.PitBand;
-            for (int x = -f.ShapeRadius; x <= f.ShapeRadius; x += 2)
-            for (int z = -f.ShapeRadius; z <= f.ShapeRadius; z += 2){
-                float r = math.sqrt(x * x + z * z);
-                if (r < rin || r > f.ShapeRadius) continue;
-                flank++;
-                if (IslandShapes.Flows(f, x, z, r) < 1f) inside++;
+            int with = 0, without = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds)
+            foreach (Feature f in Chains(seed).SelectMany(c => c.islands).Where(f => f.Variant == IslandShapes.Shield)){
+                int inside = 0, flank = 0;
+                float rin = f.Crater + IslandShapes.PitBand;
+                for (int x = -f.ShapeRadius; x <= f.ShapeRadius; x += 2)
+                for (int z = -f.ShapeRadius; z <= f.ShapeRadius; z += 2){
+                    float r = math.sqrt(x * x + z * z);
+                    if (r < rin || r > f.ShapeRadius) continue;
+                    flank++;
+                    if (IslandShapes.Flows(f, x, z, r) < 1f) inside++;
+                }
+
+                TestContext.WriteLine($"seed {seed} {Name(f)}: flow {IslandShapes.HasFlow(f)}, {inside} of {flank} flank columns in it");
+                if (IslandShapes.HasFlow(f)){
+                    with++;
+                    Assert.That(inside, Is.InRange(flank / 100, flank / 8), "one flow covers 1…12 % of the flank");
+                }
+                else{
+                    without++;
+                    Assert.AreEqual(0, inside, "a shield without a flow has none");
+                }
             }
 
-            TestContext.WriteLine($"seed {seed} {Name(f)}: {inside} of {flank} flank columns in a flow");
-            Assert.That(inside, Is.InRange(flank / 20, flank / 2), "the flows cover 5…50 % of the flank");
+            Assert.Greater(with + without, 0, "shields checked");
         }
 
+        /// <summary>
+        ///     The active shield's lava lake (AD-136): inside the lake every terrain-air voxel below the level holds lava, no
+        ///     lava touches air, and the rim round the lake stands at least at the level.
+        /// </summary>
         [Test]
         public void ShieldLavaLake_IsHeldByItsRim(){
             (uint seed, Feature f) = FirstOfAge(IslandShapes.Shield);
@@ -563,8 +578,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The islands' own climate (DEC-537 as slimmed): in a warm sea (the unlifted temperature over 0.1 at the centre)
-        ///     the dry island columns are jungle with palms, in a cold sea (under −0.1) plains with snow only high up and no
-        ///     palm; never desert or taiga on an island in either.
+        ///     the dry island columns are jungle with palms, in a cold sea (under −0.1) taiga with few trees (at most a quarter
+        ///     of the warm islands' trunks per column) and no palm; never desert or plains on an island in either.
         /// </summary>
         [Test]
         public void Islands_AreTropicalOrIcelandic(){
@@ -576,9 +591,9 @@ namespace Engine.Tests.EditMode{
                 return -1;
             }
 
-            int jungle = Biome("Jungle"), plains = Biome("Plains");
-            int[] warm = new int[2], cold = new int[2], palms = new int[2];
-            Dictionary<ushort, bool> isPalm = new();
+            int jungle = Biome("Jungle"), taiga = Biome("Taiga");
+            int[] warm = new int[2], cold = new int[2], palms = new int[2], logs = new int[2];
+            Dictionary<ushort, bool> isPalm = new(), isLog = new();
             Dictionary<string, int> other = new();
             foreach (uint seed in BiomeWorldReport.Seeds){
                 Feature[] over = Chains(seed).SelectMany(c => c.islands).Where(f => f.Variant != IslandShapes.Guyot).ToArray();
@@ -598,11 +613,13 @@ namespace Engine.Tests.EditMode{
                                 ushort v = chunk.Value.Voxels[c * H + y];
                                 if (!isPalm.TryGetValue(v, out bool palm)) isPalm[v] = palm = _ids.Name(v) == "std:LogPalm";
                                 if (palm) palms[hot ? 0 : 1]++;
+                                if (!isLog.TryGetValue(v, out bool log)) isLog[v] = log = _ids.Name(v).StartsWith("std:Log");
+                                if (log) logs[hot ? 0 : 1]++;
                             }
 
                             byte b = chunk.Value.Biomes[c];
                             int[] tally = hot ? warm : cold;
-                            if (b == (hot ? jungle : plains)) tally[0]++;
+                            if (b == (hot ? jungle : taiga)) tally[0]++;
                             else{
                                 tally[1]++;
                                 string key = $"{(hot ? "warm" : "cold")} {(b < shipped.Biomes.Count ? shipped.Biomes.Biomes[b].name : b.ToString())}";
@@ -612,15 +629,18 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"warm: {warm[0]} jungle, {warm[1]} other, {palms[0]} palm trunk voxels; cold: {cold[0]} plains, {cold[1]} other, {palms[1]} palm trunk voxels; " +
+            TestContext.WriteLine($"warm: {warm[0]} jungle, {warm[1]} other, {logs[0]} trunk voxels ({palms[0]} palm); cold: {cold[0]} taiga, {cold[1]} other, " +
+                                  $"{logs[1]} trunk voxels ({palms[1]} palm); " +
                                   string.Join(", ", other.Select(p => $"{p.Key} {p.Value}")));
             Assert.Greater(warm[0] + cold[0], 0, "no island column in a warm or cold sea");
             Assert.GreaterOrEqual(warm[0], 4 * warm[1], "the warm islands are jungle");
-            Assert.GreaterOrEqual(cold[0], 4 * cold[1], "the cold islands are plains");
+            Assert.GreaterOrEqual(cold[0], 4 * cold[1], "the cold islands are taiga");
+            if (warm[0] > 0 && cold[0] > 0)
+                Assert.LessOrEqual(logs[1] / (float)(cold[0] + cold[1]), .25f * logs[0] / (warm[0] + warm[1]), "the cold islands keep few trees");
             // The palms stand only where the settings wire a palm set.
             if (warm[0] > 0 && _configs[BiomeWorldReport.Seeds[0]].FloraPalm > 0) Assert.Greater(palms[0], 0, "palms on the warm islands");
             Assert.AreEqual(0, palms[1], "no palm on a cold island");
-            foreach (string name in new[]{ "Desert", "Taiga" })
+            foreach (string name in new[]{ "Desert", "Plains" })
                 Assert.IsFalse(other.Keys.Any(k => k.EndsWith(" " + name)), $"{name} on an island: {string.Join(", ", other.Keys)}");
         }
 

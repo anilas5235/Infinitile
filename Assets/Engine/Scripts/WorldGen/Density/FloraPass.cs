@@ -475,7 +475,8 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     column's tree-line wobble); else, for a multi-block rule, the dead-tree rule where
         ///     <see cref="ColourSprings.DeadTree" /> stands one (DEC-858); else −1. A kept multi-block rule on a sea island in
         ///     a palm biome (<paramref name="biome" />, the column's surface biome) becomes the palm rule by the island's
-        ///     share (<see cref="FeatureField.PalmShare" />, DEC-869). It reads only the position, the wobble, the biome and
+        ///     share (<see cref="FeatureField.PalmShare" />, DEC-869); on one in a sparse biome only
+        ///     <see cref="IslandShapes.SparseKeep" /> of the multi-block rules stay. It reads only the position, the wobble, the biome and
         ///     the chunk's feature list, which lists every volcano and field whose shape reaches the ring, so the ring decides
         ///     a column as its own chunk does. Only where the chunk lists a shape, and not inlined, so the roll stays as small
         ///     as before.
@@ -485,6 +486,9 @@ namespace Engine.Scripts.WorldGen.Density{
             int wx = origin.x + x, wz = origin.y + z;
             bool multiBlock = cfg.FloraRules[rule].MultiBlock != 0;
             float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz);
+            // A sea island in a sparse biome keeps few trees (the palm share is over 0 exactly on an island's land).
+            if (multiBlock && biome < 32 && ((cfg.FloraSparseBiomes >> biome) & 1u) != 0 && FeatureField.PalmShare(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz) > 0f)
+                keep = math.min(keep, IslandShapes.SparseKeep);
             float o = ColourSprings.Fringe(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, wobble);
             if (o < 1f) keep = math.min(keep, multiBlock ? ColourSprings.FringeTrees(o) : o < ColourSprings.FringeDead ? 0f : 1f);
             if (keep >= 1f || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraVolcano) < keep){

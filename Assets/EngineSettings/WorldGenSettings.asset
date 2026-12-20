@@ -1223,7 +1223,7 @@ MonoBehaviour:
     Conditions:
     - Output: continentalness_unlifted
       Min: -1000
-      Max: -0.455
+      Max: -0.3
     NearFault: 0
     ConditionsFirst: 1
     Shape: 6
@@ -2157,5 +2157,9 @@ MonoBehaviour:
     MatOrangeSlab: {fileID: 11400000, guid: f4f9a6abeebf48b9bdbedae500fda877, type: 2}
     SpringFloorSlab: {fileID: 11400000, guid: a390efd2f2b44502ba40a289717f1d85, type: 2}
     DeadTrees: {fileID: 4900000, guid: 36047a79c1424f07a9854ddc62407f39, type: 3}
+    PalmTrees: {fileID: 0}
+    PalmBiomes: []
+    SparseBiomes:
+    - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
   Biomes: {fileID: 11400000, guid: f0ebb416c9f7eb0ebd760b80683faf16, type: 2}
   Splines: {fileID: 11400000, guid: 0514b19bf2060874fa278a044246d671, type: 2}

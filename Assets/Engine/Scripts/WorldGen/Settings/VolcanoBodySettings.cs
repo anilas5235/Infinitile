@@ -58,5 +58,8 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("The biomes in which a sea island's trees become palms (the warm seas' island biome).")]
         public List<Biome> PalmBiomes = new();
+
+        [Tooltip("The biomes in which a sea island keeps only a few of its trees (the cold seas' island biome).")]
+        public List<Biome> SparseBiomes = new();
     }
 }

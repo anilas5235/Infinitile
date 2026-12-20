@@ -84,16 +84,19 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The flora on an active shield: none to this share of R, then up to <see cref="ActiveKeep" />.</summary>
         public const float ActiveBare = .35f, ActiveSparse = .8f, ActiveKeep = .2f;
 
+        /// <summary>The share of its trees a sea island keeps in a sparse biome (the cold seas' look).</summary>
+        public const float SparseKeep = .08f;
+
         /// <summary>
-        ///     The active shield's flows (<see cref="Flows" />): the chance of each of eight directions, the hashed turn (a
-        ///     tangent), the length as a share of the flank, the half width at the rim and its growth per block downslope, the
-        ///     wiggle's reach.
+        ///     The active shield's flow (<see cref="Flows" />): the chance it has one (in one of eight directions), the hashed
+        ///     turn (a tangent), the length as a share of the flank, the half width at the rim and its growth per block
+        ///     downslope, the wiggle's reach.
         /// </summary>
         public const float FlowChance = .6f, FlowTurn = .3f, FlowLengthMin = .55f, FlowLengthMax = 1.05f, FlowWidth = 3f, FlowGrowth = .08f, FlowWiggle = 6f;
 
         /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
         private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollCount = 57, RollSpacing = 58, RollYoung = 59, RollMember0 = 60,
-            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowLength0 = 120;
+            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowLength0 = 120, RollFlowOne = 130;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float U(uint hash, int roll){
@@ -314,18 +317,27 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The active shield's fresh lava flows (DEC-557): from the pit's rim down the cone in about
-        ///     <see cref="FlowChance" /> of eight directions, each turned by the hash (a tangent turn, no angle), as long as
+        ///     Whether the active shield has its one fresh lava flow (DEC-557), with <see cref="FlowChance" />.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool HasFlow(in Feature f){
+            return f.Variant == Shield && U(f.Hash, RollFlowOne) < FlowChance;
+        }
+
+        /// <summary>
+        ///     The active shield's fresh lava flow (DEC-557), if <see cref="HasFlow" />: from the pit's rim down the cone in
+        ///     one of eight directions, turned by the hash (a tangent turn, no angle), as long as
         ///     <see cref="FlowLengthMin" />…<see cref="FlowLengthMax" /> of the flank, widening and wiggling downslope like a
-        ///     volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />). Returns the nearest flow's distance from its centre line in
-        ///     half widths: under 1 inside a flow, <see cref="GraphInputs.NoRibbon" /> far from every flow.
+        ///     volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />). Returns the distance from its centre line in half
+        ///     widths: under 1 inside the flow, <see cref="GraphInputs.NoRibbon" /> far from it.
         /// </summary>
         public static float Flows(in Feature f, float dx, float dz, float r){
             float rin = f.Crater + PitBand, span = LiftEnd * f.ShapeRadius - rin;
-            if (r < rin - FlowWidth || span <= 0f) return GraphInputs.NoRibbon;
+            if (r < rin - FlowWidth || span <= 0f || !HasFlow(f)) return GraphInputs.NoRibbon;
             float best = GraphInputs.NoRibbon;
+            int one = (int)(U(f.Hash, RollFlow0) * 8f) & 7;
             for (int k = 0; k < 8; k++){
-                if (U(f.Hash, RollFlow0 + k) >= FlowChance) continue;
+                if (k != one) continue;
                 float2 b = Compass(k);
                 float j = FlowTurn * (2f * U(f.Hash, RollFlowTurn0 + k) - 1f);
                 float2 u = new float2(b.x - b.y * j, b.y + b.x * j) / math.sqrt(1f + j * j);

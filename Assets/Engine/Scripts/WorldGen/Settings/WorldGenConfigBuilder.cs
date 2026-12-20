@@ -167,6 +167,11 @@ namespace Engine.Scripts.WorldGen.Settings{
                             palmBiomes |= 1u << b;
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings,
                     settings.Generator == WorldGenerator.Density, settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees, palmBiomes);
+                cfg.FloraSparseBiomes = 0;
+                if (settings.Volcano?.SparseBiomes != null)
+                    for (int b = 0; b < active.Count && b < 32; b++)
+                        if (settings.Volcano.SparseBiomes.Contains(active[b]))
+                            cfg.FloraSparseBiomes |= 1u << b;
 
                 BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, allocator, ref cfg.Caves);
 

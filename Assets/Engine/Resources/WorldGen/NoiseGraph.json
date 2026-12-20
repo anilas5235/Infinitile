@@ -393,7 +393,7 @@
     "temperature_island": {
       "a": "temperature_value",
       "b": {
-        "a": -0.56,
+        "a": -0.6,
         "b": {
           "a": "temperature_value",
           "b": 0.45,
@@ -408,7 +408,7 @@
     "humidity_island": {
       "a": "humidity_value",
       "b": {
-        "a": -0.6,
+        "a": 0,
         "b": 0.5,
         "op": "lerp",
         "t": "island_warm"
