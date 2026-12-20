@@ -672,6 +672,7 @@ namespace Engine.Tests.EditMode{
                                   $"targets {Tally(kinds)}; halves {Tally(halves)}");
             foreach (string half in new[]{ "slab", "in-water slab" }) Assert.IsTrue(halves.ContainsKey(half), $"the springs use {half}s ({Tally(halves)})");
             Assert.Greater(total.Parts, 0, "the chunks reach the parts");
+            Assert.AreEqual(0, total.Dropped, "parts left out past the list's cap");
             Assert.Greater(water, 0, "the springs hold water");
             Assert.Greater(onPlain, 0, "pools, geysers or small springs checked against the plain");
             List<string> want = new(){ "water", "yellow", "build", "geyser" };
@@ -788,7 +789,7 @@ namespace Engine.Tests.EditMode{
                     for (int lx = 0; lx < size; lx++)
                         lattice[lz * size + lx] = Ground(latticeOrigin.x + 4 * lx);
                     ColourSprings.SheetGround view = new(){ Heights = h, Stride = stride, HeightsOrigin = lo, Surface = lat, LatticeOrigin = latticeOrigin };
-                    int count = ColourSprings.List(l, list.Length, ty, sea, origin, ps, out bool sheets, out _, out _, out _);
+                    int count = ColourSprings.List(l, list.Length, ty, sea, origin, ps, out bool sheets, out _, out _, out _, out _);
                     Assert.IsTrue(sheets, $"chunk {origin} lists the sheet");
                     for (int x = 0; x < N; x++)
                     for (int z = 0; z < N; z++){
@@ -812,6 +813,84 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{compared} columns compared, {mismatched} differ, {cleared} sheet columns past the seam cleared by the geyser");
             Assert.Greater(cleared, 0, "sheet columns past the seam the geyser clears");
             Assert.AreEqual(0, mismatched, $"the chunks disagree with all the parts: {first}");
+        }
+
+        /// <summary>
+        ///     The chunk's window of unsealed targets (the pass resolves each column once, DEC-865, the #213 review): over the
+        ///     chunks of the first terrace field's sheet, the targets through the window (<see cref="ColourSprings.WindowTargets" />)
+        ///     are those <see cref="ColourSprings.TargetOf" /> gives, which resolves every column it reads anew; some are pools
+        ///     and some rims.
+        /// </summary>
+        [Test]
+        public unsafe void Window_GivesTheTargetsResolveGives(){
+            Field field = TerraceFields().First();
+            WorldGenConfig cfg = _configs[field.Seed], off = cfg;
+            off.VolcanoBody.Sinter = 0;
+            int sea = cfg.WaterLevel;
+            Feature t = field.Parts.First(p => p.Variant == ColourSprings.PartTerrace);
+            using Block bare = new(_graph, off, Around(t.Centre, t.ShapeRadius + 1));
+            SheetGroundGrid grid = new(bare.Chunks);
+            FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
+            System.Reflection.FieldInfo[] members = typeof(ColourSprings.Target).GetFields();
+            Feature[] parts = new Feature[ColourSprings.NearMax];
+            ColourSprings.Target[] got = new ColourSprings.Target[N * N];
+            byte[] hit = new byte[N * N];
+            int windowed = 0, pools = 0, rims = 0, mismatched = 0;
+            string first = "";
+            fixed (Feature* ps = parts)
+            fixed (short* heights = grid.Heights)
+            fixed (ColourSprings.Target* g = got)
+            fixed (byte* h = hit)
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in bare.Chunks){
+                    DensityProbeResult p = chunk.Value;
+                    int count = ColourSprings.List((Feature*)p.Features.GetUnsafeReadOnlyPtr(), p.FeatureCount, types, sea, chunk.Key, ps, out _, out _, out _, out _,
+                        out int dropped);
+                    Assert.AreEqual(0, dropped, $"chunk {chunk.Key} leaves parts out");
+                    ColourSprings.SheetGround view = grid.View(heights, p, _surface);
+                    if (!ColourSprings.WindowTargets(ps, count, chunk.Key, cfg.Seed, sea, cfg.VolcanoBody, view, g, h)) continue;
+                    windowed++;
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int2 c = chunk.Key + new int2(x, z);
+                        bool truth = ColourSprings.TargetOf(ps, count, c.x, c.y, cfg.Seed, sea, cfg.VolcanoBody, view, out ColourSprings.Target want);
+                        int i = x * N + z;
+                        bool same = (h[i] != 0) == truth;
+                        if (same && truth){
+                            object a = g[i], b = want;
+                            same = members.All(m => Equals(m.GetValue(a), m.GetValue(b)));
+                            if (want.Kind == ColourSprings.KindPool) pools++;
+                            if (want.Kind == ColourSprings.KindDam) rims++;
+                        }
+
+                        if (same) continue;
+                        if (mismatched++ == 0)
+                            first = $"column {c}: window {KindNames[h[i] != 0 ? g[i].Kind : 0]} top {g[i].Top} water {g[i].Water}, resolved {KindNames[truth ? want.Kind : 0]} " +
+                                    $"top {want.Top} water {want.Water}";
+                    }
+                }
+
+            TestContext.WriteLine($"seed {field.Seed} field at {field.F.Centre}: {windowed} chunks through the window, {pools} pools, {rims} rims, {mismatched} differ");
+            Assert.Greater(windowed, 0, "chunks that list the sheet");
+            Assert.Greater(pools, 0, "pools through the window");
+            Assert.Greater(rims, 0, "rims through the window");
+            Assert.AreEqual(0, mismatched, $"the window and the resolved targets differ: {first}");
+        }
+
+        /// <summary>A chunk reached by more parts than its list holds (<see cref="ColourSprings.NearMax" />) counts the ones it leaves out.</summary>
+        [Test]
+        public unsafe void List_CountsThePartsPastItsCap(){
+            const int sea = 60, extra = 6;
+            FeatureTypeDef[] types ={ new(){ Shape = (byte)FeatureShape.Geothermal } };
+            Feature[] list = Enumerable.Range(0, ColourSprings.NearMax + extra).Select(i => new Feature{
+                Type = 0, Variant = ColourSprings.PartGeyser, Centre = new int2(i % N, i / N), Crater = 2.5f, Top = 4f, Foot = 100f, ShapeRadius = 4
+            }).ToArray();
+            Feature[] parts = new Feature[ColourSprings.NearMax];
+            fixed (Feature* l = list, ps = parts)
+            fixed (FeatureTypeDef* ty = types){
+                int count = ColourSprings.List(l, list.Length, ty, sea, int2.zero, ps, out _, out _, out _, out _, out int dropped);
+                Assert.AreEqual(ColourSprings.NearMax, count, "the list is full");
+                Assert.AreEqual(extra, dropped, "the parts past the cap are counted");
+            }
         }
 
         /// <summary>

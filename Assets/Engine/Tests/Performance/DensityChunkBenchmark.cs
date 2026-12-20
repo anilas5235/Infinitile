@@ -420,7 +420,8 @@ namespace Engine.Tests.Performance{
             AssertFits<TPrograms>(graph);
             DensityTerrainGraph.TryCreate(graph, out DensityTerrainGraph terrain, out _);
             NativeList<int2> jobs = new(8, Allocator.Persistent);
-            NativeParallelHashMap<int2, ChunkVoxelData> results = new(8, Allocator.Persistent);
+            // Its parallel writer cannot grow: room for every chunk, or the job stops at the first that does not fit.
+            NativeParallelHashMap<int2, ChunkVoxelData> results = new(math.max(8, chunks.Count), Allocator.Persistent);
             try{
                 foreach (int2 chunk in chunks) jobs.Add(chunk);
                 DensityChunkJob<TPrograms> job = new(){ Jobs = jobs, Results = results.AsParallelWriter(), Config = config ?? _config, Terrain = terrain };
@@ -601,12 +602,44 @@ namespace Engine.Tests.Performance{
         [Test]
         [Performance]
         public void DensityChunkJob_Run_Game_Terraces_MsPerChunk(){
+            AssertTerraces();
             MeasureJob<ShippedNoiseGraphCode>(_shipped, TerraceChunks, "DensityChunkJob.Run game config Terraces ms/chunk", _game);
         }
 
-        private static readonly int2[] TerraceChunks = new[]{ new int2(-14149, 7580), new int2(-14694, 7022) }
-            .SelectMany(c => new[]{ -32, 0, 32 }.SelectMany(dx => new[]{ -32, 0, 32 }.Select(dz => (int2)math.floor((float2)(c + new int2(dx, dz)) / DensityLayout.ChunkSize))))
-            .Distinct().ToArray();
+        private static readonly int2[] TerraceCentres ={ new(-14149, 7580), new(-14694, 7022) };
+
+        private static readonly int2[] TerraceChunks = TerraceCentres.SelectMany(TerraceChunksRound).Distinct().ToArray();
+
+        private static IEnumerable<int2> TerraceChunksRound(int2 centre){
+            return new[]{ -32, 0, 32 }.SelectMany(dx => new[]{ -32, 0, 32 }.Select(dz => (int2)math.floor((float2)(centre + new int2(dx, dz)) / DensityLayout.ChunkSize)));
+        }
+
+        /// <summary>
+        ///     Before the timing, so the Terraces row cannot time chunks without terraces: every chunk of the row lists a terrace
+        ///     sheet, and the colour spring pass writes water in each field's chunks (on a dormant cone the sheet is the only part
+        ///     that does).
+        /// </summary>
+        private unsafe void AssertTerraces(){
+            WorldGenConfig cfg = _game.WorldGen, off = cfg;
+            off.VolcanoBody.Sinter = 0;
+            FeatureTypeDef* types = (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr();
+            Feature* parts = stackalloc Feature[ColourSprings.NearMax];
+            foreach (int2 centre in TerraceCentres){
+                long water = 0;
+                foreach (int2 chunk in TerraceChunksRound(centre).Distinct()){
+                    using DensityProbeResult p = DensityProbe.Run<ShippedNoiseGraphCode>(_shipped, cfg, chunk * DensityLayout.ChunkSize);
+                    using DensityProbeResult q = DensityProbe.Run<ShippedNoiseGraphCode>(_shipped, off, chunk * DensityLayout.ChunkSize);
+                    ColourSprings.List((Feature*)p.Features.GetUnsafeReadOnlyPtr(), p.FeatureCount, types, cfg.WaterLevel, p.Origin, parts, out bool sheets, out _, out _,
+                        out _, out _);
+                    Assert.IsTrue(sheets, $"terrace chunk {chunk} (round {centre}) lists a sheet");
+                    for (int i = 0; i < p.Voxels.Length; i++)
+                        if (p.Voxels[i] == cfg.WaterVoxel && q.Voxels[i] != cfg.WaterVoxel)
+                            water++;
+                }
+
+                Assert.Greater(water, 0, $"the terrace chunks round {centre} hold the sheet's water");
+            }
+        }
 
         /// <summary>Takes ownership of <paramref name="table" />.</summary>
         private void MeasureLight(IReadOnlyList<int2> centers, bool game, VoxelLightTable table, string sampleGroup, GeneratorConfig? gameConfig = null){

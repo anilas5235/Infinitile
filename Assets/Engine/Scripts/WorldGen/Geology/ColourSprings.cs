@@ -17,15 +17,19 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Voxels the pass wrote.</summary>
         public long Voxels;
 
+        /// <summary>Parts that reached a chunk past the list's cap (<see cref="ColourSprings.NearMax" />) and were left out; 0 expected.</summary>
+        public long Dropped;
+
         public void Add(in ColourSpringWorkCounters o){
             Fields += o.Fields;
             Parts += o.Parts;
             Columns += o.Columns;
             Voxels += o.Voxels;
+            Dropped += o.Dropped;
         }
 
         public override string ToString(){
-            return $"springs: fields {Fields}, parts {Parts}, columns {Columns}, voxels {Voxels}";
+            return $"springs: fields {Fields}, parts {Parts}, columns {Columns}, voxels {Voxels}, dropped {Dropped}";
         }
     }
 
@@ -1263,12 +1267,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     (<paramref name="sheets" />), the sheet one column farther and every other part out to the reach the sheet keeps
         ///     clear of it and two past, the columns the seal reads; the fields whose fringe meets the chunk
         ///     (<paramref name="fields" />); and the chunk-relative columns the sheets read their ground at (empty when
-        ///     <paramref name="sheetLo" /> passes <paramref name="sheetHi" />).
+        ///     <paramref name="sheetLo" /> passes <paramref name="sheetHi" />); and the parts past the cap it left out
+        ///     (<paramref name="dropped" />).
         /// </summary>
         internal static int List(Feature* features, int featureCount, FeatureTypeDef* types, int sea, int2 origin, Feature* parts, out bool sheets, out int fields,
-            out int2 sheetLo, out int2 sheetHi){
+            out int2 sheetLo, out int2 sheetHi, out int dropped){
             int count = 0;
-            fields = 0;
+            fields = dropped = 0;
             sheetLo = new int2(int.MaxValue);
             sheetHi = new int2(int.MinValue);
             sheets = false;
@@ -1278,7 +1283,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                          Reaches(f.Centre, f.ShapeRadius + 1, origin);
             }
 
-            for (int i = 0; i < featureCount && count < NearMax; i++){
+            for (int i = 0; i < featureCount; i++){
                 Feature f = features[i];
                 if (types[f.Type].Shape != (byte)FeatureShape.Geothermal || f.ShapeRadius <= 0) continue;
                 if (!IsPart(f)){
@@ -1293,6 +1298,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                 int reach = f.Variant == PartTerrace ? f.ShapeRadius + 1 :
                     sheets ? math.max(f.ShapeRadius, (int)math.ceil(Keep(f) + SheetClear)) + 2 : f.ShapeRadius;
                 if (!Live(f, sea) || !Reaches(f.Centre, reach, origin)) continue;
+                if (count == NearMax){
+                    // Past the cap: counted (ColourSpringWorkCounters.Dropped), so a full list never goes unseen.
+                    dropped++;
+                    continue;
+                }
+
                 parts[count++] = f;
                 if (f.Variant != PartTerrace) continue;
                 // The columns a terrace sheet reads its ground at: the chunk's and two past it, for the seal.
@@ -1314,7 +1325,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (b.FeatureNodes == 0 || blocks.Sinter == 0 || cfg.WaterVoxel == 0) return airFrom;
             int sea = cfg.WaterLevel;
             Feature* parts = stackalloc Feature[NearMax];
-            int count = List(b.Features, b.FeatureCount, b.FeatureTypes, sea, origin, parts, out bool sheets, out int fields, out int2 sheetLo, out int2 sheetHi);
+            int count = List(b.Features, b.FeatureCount, b.FeatureTypes, sea, origin, parts, out bool sheets, out int fields, out int2 sheetLo, out int2 sheetHi,
+                out int dropped);
             bool fringe = fields > 0 && blocks.DirtCoarse != 0;
             if (count == 0 && !fringe) return airFrom;
             SheetGround ground = default;
@@ -1337,17 +1349,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // The seal reads each column's unsealed target up to 25 times: resolve the window once.
                 window = (Target*)UnsafeUtility.Malloc(WindowSide * WindowSide * UnsafeUtility.SizeOf<Target>(), UnsafeUtility.AlignOf<Target>(), Allocator.Persistent);
                 has = (byte*)UnsafeUtility.Malloc(WindowSide * WindowSide, 1, Allocator.Persistent);
-                int2 lo = origin - 2;
-                for (int i = 0; i < WindowSide; i++)
-                for (int j = 0; j < WindowSide; j++)
-                    has[i * WindowSide + j] = Resolve(look, blocks, lo.x + i, lo.y + j, out window[i * WindowSide + j]) ? (byte)1 : (byte)0;
-                look.Window = window;
-                look.Has = has;
-                look.Lo = lo;
+                FillWindow(ref look, blocks, origin, window, has);
             }
 
             counters.Fields += fields;
             counters.Parts += count;
+            counters.Dropped += dropped;
             Context x = new(){ Voxels = (ushort*)voxels.GetUnsafePtr(), Solid = b.Solid, Water = cfg.WaterVoxel, High = math.max(airFrom, 1) };
             int scanFrom = math.min(H - 1, x.High);
             for (int cx = 0; cx < N; cx++)
@@ -1373,6 +1380,37 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (ground.Heights != null) ring.Dispose();
             counters.Voxels += x.Written;
             return math.max(airFrom, x.High);
+        }
+
+        /// <summary>Resolves the unsealed targets of chunk <paramref name="origin" />'s window (the chunk and two columns round it) once and hands it to <paramref name="look" />.</summary>
+        private static void FillWindow(ref Lookup look, in VolcanoBodyConfig blocks, int2 origin, Target* window, byte* has){
+            int2 lo = origin - 2;
+            for (int i = 0; i < WindowSide; i++)
+            for (int j = 0; j < WindowSide; j++)
+                has[i * WindowSide + j] = Resolve(look, blocks, lo.x + i, lo.y + j, out window[i * WindowSide + j]) ? (byte)1 : (byte)0;
+            look.Window = window;
+            look.Has = has;
+            look.Lo = lo;
+        }
+
+        /// <summary>
+        ///     The sealed targets of chunk <paramref name="origin" />'s columns ([x · N + z]) as <see cref="Run" /> gives them,
+        ///     through the window, for the parts <see cref="List" /> gives the chunk; false (nothing written) when no sheet is
+        ///     listed or no ground given, where the pass uses no window.
+        /// </summary>
+        internal static bool WindowTargets(Feature* parts, int count, int2 origin, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground,
+            Target* targets, byte* hit){
+            Lookup look = new(){ Parts = parts, Count = count, Seed = seed, Sea = sea, Ground = ground, Sheets = AnySheet(parts, count) };
+            if (!look.Sheets || ground.Heights == null) return false;
+            Target* window = (Target*)UnsafeUtility.Malloc(WindowSide * WindowSide * UnsafeUtility.SizeOf<Target>(), UnsafeUtility.AlignOf<Target>(), Allocator.Persistent);
+            byte* has = (byte*)UnsafeUtility.Malloc(WindowSide * WindowSide, 1, Allocator.Persistent);
+            FillWindow(ref look, blocks, origin, window, has);
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++)
+                hit[x * N + z] = TargetOf(look, blocks, origin.x + x, origin.y + z, out targets[x * N + z]) ? (byte)1 : (byte)0;
+            UnsafeUtility.Free(window, Allocator.Persistent);
+            UnsafeUtility.Free(has, Allocator.Persistent);
+            return true;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
