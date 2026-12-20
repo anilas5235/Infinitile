@@ -47,6 +47,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const float LiftTarget = -.12f;
 
+        /// <summary>The island weight is 1 out to this share of the radius and 0 from <see cref="IslandWeightEnd" /> on.</summary>
+        public const float IslandWeightFull = .85f, IslandWeightEnd = 1.15f;
+
         /// <summary>The lift is full to this share of R and gone at <see cref="LiftEnd" /> R; the island's kind reaches as far.</summary>
         public const float LiftFull = .9f, LiftEnd = 1.3f;
 
@@ -262,6 +265,16 @@ namespace Engine.Scripts.WorldGen.Geology{
             f.Radius = f.ShapeRadius + (int)SkirtSpan;
         }
 
+        /// <summary>
+        ///     1 for an island that lifts the land (<see cref="Feature.Foot" /> above 0), else 0: the land channel is the share
+        ///     of the lift, and the graph lifts the continentalness by that share of the way up to <see cref="LiftTarget" />
+        ///     (never past it), so every column of the island gets the same land biome band whatever its own ocean depth.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Lifts(in Feature f){
+            return f.Foot > 0f ? 1f : 0f;
+        }
+
         /// <summary>The radius of the active shield's lava lake (the columns that take its level).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float LakeRadius(in Feature f){
@@ -354,7 +367,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 crater = a <= half + 2f ? 1f : 1f - Smooth(half + 2f, half + 10f, a);
                 weight = a <= half + 6f ? 1f : 1f - Smooth(half + 6f, half + 30f, a);
                 // The lift stays where the ring's own surface holds (crater 1): a lifted column past it would grow the coast's hills.
-                land = f.Foot * (1f - Smooth(half - 4f, half + 2f, math.abs(a)));
+                land = Lifts(f) * (1f - Smooth(half - 4f, half + 2f, math.abs(a)));
                 distance = math.min(1f, r / radius);
                 reach = ring + half + 24f;
             }
@@ -397,13 +410,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                 else cone = Submarine(f, Sea, rs - radius, SubSlope, span);
 
                 float u1 = math.min(1f, rs / radius);
-                if (shield){
-                    crater = r <= rin ? 1f : 1f - math.saturate((r - rin) / PitBand);
-                    weight = r <= rin + 4f ? 1f : 1f - Smooth(rin + 4f, .5f * radius, rs);
-                }
-                else weight = .4f * (1f - u1);
+                if (shield) crater = r <= rin ? 1f : 1f - math.saturate((r - rin) / PitBand);
+                // The island's own shape holds over its land: the terrain's peaks and noise fade out there (weight 1), and
+                // come back over the submarine slope, so the island stays the gentle shape drawn and not the lifted hills.
+                weight = 1f - Smooth(IslandWeightFull * radius, IslandWeightEnd * radius, rs);
 
-                land = f.Foot * (1f - Smooth(LiftFull * radius, LiftEnd * radius, rs));
+                land = Lifts(f) * (1f - Smooth(LiftFull * radius, LiftEnd * radius, rs));
                 distance = u1;
                 reach = LiftEnd * radius;
                 r = rs;
@@ -456,7 +468,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             crater = r <= band + 4f ? 1f : 1f - Smooth(band + 4f, band + 14f, r);
             weight = r <= band + 4f ? 1f : 1f - Smooth(band + 4f, band + 30f, r);
-            land = f.Foot * Smooth(bay - 24f, bay - 4f, r) * (1f - Smooth(radius, LiftEnd * radius, r));
+            land = Lifts(f) * Smooth(bay - 24f, bay - 4f, r) * (1f - Smooth(radius, LiftEnd * radius, r));
             return cone;
         }
 

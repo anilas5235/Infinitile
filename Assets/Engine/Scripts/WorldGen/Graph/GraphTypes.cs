@@ -345,7 +345,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                 Weight => new GraphBounds(0f, 1f),
                 Distance => new GraphBounds(0f, 1f),
                 Activity => new GraphBounds(0f, 3f),
-                Land => new GraphBounds(0f, 2f),
+                Land => new GraphBounds(0f, 1f),
                 Ribbon => new GraphBounds(0f, NoRibbon),
                 Lava => new GraphBounds(0f, NoRibbon),
                 Kind => new GraphBounds(0f, KindIsland),

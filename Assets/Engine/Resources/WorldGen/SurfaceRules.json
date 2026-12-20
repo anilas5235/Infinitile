@@ -177,6 +177,7 @@
         "sequence": [
           { "name": "island_lava_bed", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "noise_threshold": { "name": "feature_crater", "min": 0.5 } }, { "water_depth": [1, 255] }] }, "then": { "block": "@basalt" } },
           { "name": "island_black_sand", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, { "stone_depth_above": 2 }, { "any": [{ "all": ["dry", "near_water", { "top_above_water": [0, 3] }, { "not": { "steep": 3 } }] }, { "all": ["floor", { "water_depth": [1, 12] }] }] }] }, "then": { "block": "@black_sand" } },
+          { "name": "island_beach", "if": { "all": [{ "stone_depth_above": 2 }, "dry", { "top_above_water": [0, 3] }, { "not": { "steep": 3 } }] }, "then": { "block": "@beach" } },
           { "name": "island_summit", "if": { "all": [{ "noise_threshold": { "name": "feature_activity", "min": 2.5 } }, "dry", { "stone_depth_above": 2 }, { "noise_threshold": { "name": "feature_distance", "max": 0.35, "wobble": "tree_line_wobble", "by": 0.01 } }] }, "then": { "block": "@basalt" } },
           { "name": "island_cliff", "if": { "all": [{ "stone_depth_above": 4 }, "dry", { "steep": 3 }] }, "then": { "block": "@basalt" } }
         ]

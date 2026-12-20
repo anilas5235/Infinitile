@@ -658,12 +658,12 @@ namespace Engine.Tests.EditMode{
                 (string name, Feature f) = picks[k];
                 float x = f.Centre.x, z = f.Centre.y, r = f.ShapeRadius, top = math.max(IslandShapes.Sea, f.Top);
                 List<string> shots = new(){
-                    Shot("overview", x, top + 70f, z - r - 60f, 0f, 22f), Shot("coast", x, IslandShapes.Sea + 4f, z - .85f * r - 30f, 0f, 2f),
-                    Shot("above", x, top + 90f, z - 40f, 0f, 70f)
+                    Shot("overview", x, top + 70f, z - r - 60f, 0f, 22f), Shot("coast", x, IslandShapes.Sea + 4f, z - 1.15f * r - 60f, 0f, 2f),
+                    Shot("above", x, top + .9f * r + 60f, z - .5f * r, 0f, 60f)
                 };
                 if (name == "shield") shots.Add(Shot("crater", x, f.Top + 14f, z - f.Crater - 14f, 0f, 40f));
                 if (name == "atoll") shots.Add(Shot("lagoon", x, IslandShapes.Sea + 3f, z, 0f, 3f));
-                if (name is "guyot" or "seamount") shots.Add(Shot("underwater", x, f.Top + 10f, z - .7f * r, 0f, 15f));
+                if (name is "guyot" or "seamount") shots.Add(Shot("underwater", x, f.Top + 3f, z - .6f * r, 0f, 5f));
                 if (name.StartsWith("crater-")) shots.Add(Shot("bay", x, IslandShapes.Sea + 4f, z, 0f, -4f));
                 s.Append(string.Format(inv, "    {{\n      \"name\": \"{0}\",\n      \"at\": [{1}, {2:0}, {3}],\n      \"shots\": [\n{4}\n      ]\n    }}{5}\n",
                     name, f.Centre.x, top, f.Centre.y, string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));

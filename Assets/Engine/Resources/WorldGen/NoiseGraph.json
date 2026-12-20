@@ -137,9 +137,17 @@
       "op": "interpolated"
     },
     "cave_entrances": {
-      "a": "cave_blob",
-      "b": "tunnel_narrow",
-      "op": "min"
+      "a": {
+        "a": "cave_blob",
+        "b": "tunnel_narrow",
+        "op": "min"
+      },
+      "b": {
+        "a": "feature_land",
+        "b": 2,
+        "op": "mul"
+      },
+      "op": "add"
     },
     "cave_floor_t": {
       "fromValue": 0,
@@ -382,13 +390,13 @@
         "b": {
           "a": 0,
           "b": {
-            "a": 1,
+            "a": -0.12,
             "b": "continentalness_curve",
             "op": "sub"
           },
           "op": "max"
         },
-        "op": "min"
+        "op": "mul"
       },
       "op": "add"
     },
