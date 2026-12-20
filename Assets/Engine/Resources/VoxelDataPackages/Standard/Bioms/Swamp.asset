@@ -261,6 +261,6 @@ MonoBehaviour:
     MaxStackHeight: 1
   RepresentativeColor: {r: 0.42, g: 0.33, b: 0.18, a: 1}
   WaterColor: {r: 0.32, g: 0.44, b: 0.3, a: 1}
-  WaterFogColor: {r: 0.18, g: 0.3, b: 0.16, a: 1}
+  WaterFogColor: {r: 0.32, g: 0.44, b: 0.3, a: 1}
   GrassColor: {r: 0.4313725, g: 0.4784314, b: 0.227451, a: 1}
   FoliageColor: {r: 0.3607843, g: 0.4156863, b: 0.1882353, a: 1}

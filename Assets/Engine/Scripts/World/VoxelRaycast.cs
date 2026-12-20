@@ -5,8 +5,10 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.World{
     /// <summary>
-    ///     The box the player targets in one voxel id, in blocks from the voxel's corner: the bounds of everything it
-    ///     draws. Plants, corals and snow layers are targeted at their own shape; air and liquids are not targeted.
+    ///     What the player targets in one voxel id, in blocks from the voxel's corner: the bounds of everything it draws
+    ///     (<see cref="Min" />, <see cref="Max" />) and, for a model whose elements make a real shape (stairs, sea pickles),
+    ///     one box per element (<see cref="VoxelTargetShapes" />). Plants, corals and snow layers are targeted at their own
+    ///     shape; air and liquids are not targeted.
     /// </summary>
     public readonly struct VoxelTarget{
         public readonly float3 Min;
@@ -21,12 +23,25 @@ namespace Engine.Scripts.World{
         /// <summary>False for air, liquids and unknown ids: the ray passes through them.</summary>
         public readonly bool Targetable;
 
-        public VoxelTarget(float3 min, float3 max, VoxelRandomOffset offset, bool collision){
+        /// <summary>First element box in <see cref="VoxelTargetShapes" />; unused when <see cref="BoxCount" /> is 0.</summary>
+        public readonly int BoxStart;
+
+        /// <summary>Element boxes of the pick shape; 0 when the shape is the one box <see cref="Min" /> … <see cref="Max" />.</summary>
+        public readonly int BoxCount;
+
+        public VoxelTarget(float3 min, float3 max, VoxelRandomOffset offset, bool collision) :
+            this(min, max, offset, collision, 0, 0){
+        }
+
+        public VoxelTarget(float3 min, float3 max, VoxelRandomOffset offset, bool collision, int boxStart,
+            int boxCount){
             Min = min;
             Max = max;
             Offset = offset;
             Collision = collision;
             Targetable = true;
+            BoxStart = boxStart;
+            BoxCount = boxCount;
         }
     }
 
@@ -47,30 +62,42 @@ namespace Engine.Scripts.World{
         /// <summary>Distance from the ray origin to <see cref="Point" />.</summary>
         public float Distance;
 
-        /// <summary>The hit voxel's box in world space (the selection outline).</summary>
+        /// <summary>
+        ///     The hit voxel's whole box (around all its pick boxes) in world space, cut at its cell's floor like each
+        ///     pick box.
+        /// </summary>
         public float3 BoxMin, BoxMax;
+
+        /// <summary>
+        ///     World position of the hit voxel's corner as its shape is drawn (the cell plus its random offset): its pick
+        ///     boxes (<see cref="VoxelTargetShapes.GetBox" />) start here, cut at the cell's floor. The selection outline
+        ///     draws them.
+        /// </summary>
+        public float3 Origin;
     }
 
     /// <summary>
     ///     Finds the voxel the player looks at by walking the grid cells along the ray (a DDA) and testing the ray against
-    ///     each voxel's target box, so voxels without collision (plants, corals, kelp) are targeted too. A box the ray
-    ///     starts inside is not hit, so the player can look out of the grass they stand in.
+    ///     the pick boxes of the voxels whose shape can reach the ray's piece in each cell, so voxels without collision
+    ///     (plants, corals, kelp), the upper half of a tall plant and a plant shifted into the next cell are targeted too.
+    ///     The nearest box wins. A box the ray starts inside is not hit, so the player can look out of the grass they
+    ///     stand in.
     /// </summary>
     public static class VoxelRaycast{
         /// <summary>
-        ///     The first voxel whose target box the ray hits within <paramref name="maxDistance" />.
+        ///     The first voxel whose pick shape the ray hits within <paramref name="maxDistance" />.
         /// </summary>
         /// <param name="origin">Ray start in world space.</param>
         /// <param name="direction">Ray direction; need not be normalised.</param>
         /// <param name="maxDistance">Reach, in blocks.</param>
         /// <param name="voxelAt">The voxel id of a world cell.</param>
-        /// <param name="targetOf">The target box of a voxel id (<c>VoxelRegistry.TargetOf</c>).</param>
+        /// <param name="shapes">The pick shapes of the voxel ids (<c>VoxelRegistry.TargetShapes</c>).</param>
         /// <param name="hit">The hit, when there is one.</param>
         public static bool Cast(float3 origin, float3 direction, float maxDistance, Func<int3, ushort> voxelAt,
-            Func<ushort, VoxelTarget> targetOf, out VoxelHit hit){
+            VoxelTargetShapes shapes, out VoxelHit hit){
             hit = default;
             float length = math.length(direction);
-            if (length < 1e-6f || maxDistance <= 0f) return false;
+            if (length < 1e-6f || maxDistance <= 0f || shapes == null) return false;
             float3 dir = direction / length;
 
             int3 cell = (int3)math.floor(origin);
@@ -81,38 +108,84 @@ namespace Engine.Scripts.World{
             float3 next = new(Border(origin.x, cell.x, step.x, inv.x), Border(origin.y, cell.y, step.y, inv.y),
                 Border(origin.z, cell.z, step.z, inv.z));
             float3 delta = math.abs(inv);
-            // A shifted plant may reach into the next cell, so the walk looks one cell past the reach
-            float limit = maxDistance + 1f;
+            float3 reachMin = shapes.ReachMin, reachMax = shapes.ReachMax;
 
-            for (float travelled = 0f; travelled <= limit;){
-                if (TryHit(origin, dir, maxDistance, cell, voxelAt(cell), targetOf, ref hit)) return true;
+            bool found = false;
+            float best = maxDistance;
+            // Every hit point lies in a walked cell, so once a cell starts behind the best hit nothing nearer is left
+            for (float entry = 0f; entry <= best;){
+                float exit = math.min(math.cmin(next), best);
+                float3 a = origin + dir * entry, b = origin + dir * exit;
+                float3 segMin = math.min(a, b), segMax = math.max(a, b);
+                // The voxels whose shape can reach this piece of the ray: v + reachMin < segMax and v + reachMax > segMin
+                int3 lo = math.min((int3)math.floor(segMin - reachMax) + 1, cell);
+                int3 hi = math.max((int3)math.ceil(segMax - reachMin) - 1, cell);
+                for (int x = lo.x; x <= hi.x; x++)
+                for (int y = lo.y; y <= hi.y; y++)
+                for (int z = lo.z; z <= hi.z; z++){
+                    int3 v = new(x, y, z);
+                    if (TryHit(origin, dir, best, found, v, voxelAt(v), shapes, ref hit)){
+                        found = true;
+                        best = hit.Distance;
+                    }
+                }
 
                 int axis = next.x < next.y ? next.x < next.z ? 0 : 2 : next.y < next.z ? 1 : 2;
-                travelled = next[axis];
+                if (next[axis] == float.MaxValue) break;
+                entry = next[axis];
                 cell[axis] += step[axis];
                 next[axis] += delta[axis];
             }
 
-            return false;
+            return found;
         }
 
-        private static bool TryHit(float3 origin, float3 dir, float maxDistance, int3 cell, ushort id,
-            Func<ushort, VoxelTarget> targetOf, ref VoxelHit hit){
+        /// <summary>
+        ///     The ray against the pick boxes of voxel <paramref name="id" /> in <paramref name="cell" />: a box entered
+        ///     within <paramref name="best" /> (nearer than it once <paramref name="haveHit" />) replaces <paramref name="hit" />.
+        /// </summary>
+        private static bool TryHit(float3 origin, float3 dir, float best, bool haveHit, int3 cell, ushort id,
+            VoxelTargetShapes shapes, ref VoxelHit hit){
             if (id == 0) return false;
-            VoxelTarget target = targetOf(id);
+            VoxelTarget target = shapes.TargetOf(id);
             if (!target.Targetable) return false;
 
-            float3 shift = PlantOffset(cell.x, cell.z, target.Offset);
-            float3 min = cell + target.Min + shift, max = cell + target.Max + shift;
-            if (!Enter(origin, dir, min, max, out float distance, out int axis) || distance > maxDistance) return false;
+            float3 corner = cell + PlantOffset(cell.x, cell.z, target.Offset);
+            // A plant moved down by its offset is cut at its cell's floor, so it never covers the top of the face below
+            // it (the side of a cliff under leaning grass)
+            float floor = cell.y;
+            int boxes = shapes.BoxCount(id);
+            // A ray that starts inside one part of a voxel passes the whole voxel, as it passes a one-box voxel it
+            // starts in, instead of hitting another part from inside
+            if (boxes > 1)
+                for (int i = 0; i < boxes; i++){
+                    shapes.GetBox(id, i, out float3 min, out float3 max);
+                    float3 lo = corner + min, hi = corner + max;
+                    lo.y = math.max(lo.y, floor);
+                    if (math.all(origin > lo) && math.all(origin < hi)) return false;
+                }
 
-            int3 normal = int3.zero;
-            normal[axis] = dir[axis] > 0f ? -1 : 1;
-            hit = new VoxelHit{
-                Cell = cell, Id = id, Point = origin + dir * distance, Normal = normal, Distance = distance,
-                BoxMin = min, BoxMax = max
-            };
-            return true;
+            bool found = false;
+            for (int i = 0; i < boxes; i++){
+                shapes.GetBox(id, i, out float3 min, out float3 max);
+                float3 lo = corner + min, hi = corner + max;
+                lo.y = math.max(lo.y, floor);
+                if (hi.y <= lo.y || !Enter(origin, dir, lo, hi, out float distance, out int axis) ||
+                    distance > best || (haveHit || found) && distance >= best) continue;
+
+                int3 normal = int3.zero;
+                normal[axis] = dir[axis] > 0f ? -1 : 1;
+                hit = new VoxelHit{
+                    Cell = cell, Id = id, Point = origin + dir * distance, Normal = normal, Distance = distance,
+                    BoxMin = new float3(corner.x + target.Min.x, math.max(corner.y + target.Min.y, floor),
+                        corner.z + target.Min.z),
+                    BoxMax = corner + target.Max, Origin = corner
+                };
+                best = distance;
+                found = true;
+            }
+
+            return found;
         }
 
         /// <summary>
