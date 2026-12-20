@@ -14,7 +14,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///         <see cref="Forested" />, <see cref="Guyot" />); <see cref="Feature.Activity" /> as the volcanoes' (the shield
     ///         active); <see cref="Feature.Top" /> the peak or the guyot's top; <see cref="Feature.Foot" /> the continentalness
     ///         lift; <see cref="Feature.Crater" /> the summit pit's radius; <see cref="Feature.Depth" /> the pit's depth;
-    ///         <see cref="Feature.Notch" /> the island's size share along the chain (1 the young end, 0 the smallest).
+    ///         <see cref="Feature.Notch" /> the island's size share along the chain (the young end ¾, the next 1, 0 the smallest).
     ///     </para>
     /// </summary>
     public static class IslandShapes{
