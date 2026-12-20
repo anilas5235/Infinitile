@@ -270,10 +270,12 @@ template JSON; run the PR tier unless the owner or coordinator says otherwise.
 
 ## 9. In-game checks
 
-Take an Editor slot, enter Play mode (`playtest-screenshots`: spectator, HUD off, daylight frozen). Use its checked
-loop for every shot: wait until `PlayerManager.PlayerEnabled` instead of a fixed sleep, switch to Spectator, and
-read the mode and the position back after each pose; take no shot unless it is Spectator at the pose. Copied
-scripts from older notes (`shoot_kind.sh`) set the mode after a fixed sleep: replace that part before you use them.
+Take an Editor slot and enter Play mode. Shoot with the shot runner (`playtest-screenshots`): it goes to
+Spectator, freezes the clock and hides the HUD itself, waits for the world at each spot, and writes the PNGs, a
+`manifest.json` and (with `Docs/Tools/shot_sheet.py`) the sheets. Gardens stay as they are; the shooting part is a
+shot list with one spot per template and an `orbit` round it (8 yaws × the pitches you want, `distance` from the
+template's size), which replaces `evalgen.py`. `shoot_kind.sh` and `poses.py` in older notes compute those
+targets and distances: have them write the list instead of the evals.
 - **Garden:** `template garden <Kind>_ 60 175 <z>` lays every template of the prefix along +x, 20 blocks apart,
   each on a cleared 17 × 17 platform of the voxel under x y z (set one first: `setvoxel 60 174 <z> std:Grass`).
   It shows orientation 0 without placement noise. A row per kind; T2 floated it at y 175 over a Forest.
@@ -290,7 +292,7 @@ scripts from older notes (`shoot_kind.sh`) set the mode after a fixed sleep: rep
 - **Biome tour** for the odds and the final look (S1c): `locate`/`goto` spots lie on biome borders, where the flora
   blends with the neighbour. Find interior spots by sampling the biome map
   (`VoxelWorld.Instance.TrySampleColumn` on a grid, `playtest-screenshots`) and shoot 12 views per spot (eye
-  height, 16 up, 46 up; four yaws). Notes: `v6b-s1c-tuning/README.md` lists the spots of the shipped seed.
+  height, 16 up, 46 up; four yaws) as a shot list: one spot each, single shots or an orbit. Notes: `v6b-s1c-tuning/README.md` lists the spots of the shipped seed.
 - Write shots straight to the notes folder; `Temp/` is wiped when the Editor closes. The owner looks in Play mode
   before the PR is ready.
 
