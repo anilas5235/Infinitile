@@ -1642,7 +1642,7 @@ tiles['glow_worm_threads'] = glow_threads(11, 3, 40, 118, (112, 132, 142, 255))
 
 # Rooted dirt RF4 (owner pick, round 11, 2026-12-20; DEC-893): CoarseDirt's recipe made warmer and pinker (hue -5,
 # saturation x1.06), the Kenney dirt's light squares turned pale root tan (blended by brightness, so they keep their
-# soft edge), three pale tan root pieces (about 30 x 11 px, slightly tapered) and two grey CoarseDirt pebbles placed
+# soft edge), three pale tan root pieces (about 30 x 11 px, slightly tapered, none level) and two grey CoarseDirt pebbles placed
 # in the room between them. Like Minecraft's rooted dirt it draws no root lines: the roots are implied by the warm
 # dirt and the pale pieces. Rejected (do not retry): drawn root strands of any kind (lens strands: claw marks;
 # branching roots: too detailed; short curved bits: worms; shaded forked roots: branches lying on the dirt; roots under
@@ -1663,11 +1663,12 @@ def rd_light_squares(base, dirt, lo=4, hi=22):
     return out
 
 
-def rd_pieces(base, seed, n, l, w, cols):
-    """n flat root pieces l x w px, one end a little narrower, in random directions, kept inside the tile."""
+def rd_pieces(base, seed, n, l, w, cols, turn=None):
+    """n flat root pieces l x w px, one end a little narrower, in random directions, kept inside the tile; turn maps a
+    piece index to a fixed direction in degrees (a level piece lines up into a dashed line along a row of blocks)."""
     rnd = random.Random(seed); shapes = []
     for i, (x, y) in enumerate(inside(rnd, N, [l / 2] * n)):
-        a = rnd.uniform(0, math.pi); ux, uy = math.cos(a), math.sin(a); nx, ny = -uy, ux
+        a = rnd.uniform(0, math.pi); a = math.radians(turn[i]) if turn and i in turn else a; ux, uy = math.cos(a), math.sin(a); nx, ny = -uy, ux
         h, k = l / 2 * rnd.uniform(.85, 1.1), w / 2
         shapes.append(([[(x - ux * h - nx * k, y - uy * h - ny * k), (x + ux * h - nx * k * .8, y + uy * h - ny * k * .8),
                          (x + ux * h + nx * k * .8, y + uy * h + ny * k * .8), (x - ux * h + nx * k, y - uy * h + ny * k)]],
@@ -1680,8 +1681,8 @@ def rd_pebble(x, y, r, a, col):
 
 
 _rd = rd_light_squares(recolour(recolour(load('dirt'), ALL, None, .97, .96), ALL, None, 1.06, 1.0, hue_shift=-5), load('dirt'))
-tiles['rooted_dirt'] = flat_shapes(rd_pieces(_rd, 41, 3, 30, 11, RD_TAN),
-                                   [rd_pebble(84, 24, 12, .5, (148, 134, 118, 255)), rd_pebble(22, 62, 11, 1.1, (124, 110, 96, 255))])
+tiles['rooted_dirt'] = flat_shapes(rd_pieces(_rd, 41, 3, 30, 11, RD_TAN, turn={2: 145}),
+                                   [rd_pebble(86, 42, 12, .5, (148, 134, 118, 255)), rd_pebble(22, 62, 11, 1.1, (124, 110, 96, 255))])
 
 
 # Palm log (PM15W2, V6v S5 island palms, DEC-876): the palm's own wood (DEC-750). Picked in rounds of the owner's look:
