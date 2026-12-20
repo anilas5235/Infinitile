@@ -244,10 +244,10 @@ namespace Engine.Tests.EditMode{
                 }
 
                 GeologyReport.WritePng(cutPx, side, rows, Path.Combine(Dir, "galleries-cut.png"));
-                int spot = Enumerable.Range(0, side).Where(i => best[row * side + i] > 0).DefaultIfEmpty(-1).First();
+                string corridors = Corridors(all, galleries, lo, side, best);
                 text.AppendLine($"galleries-plan.png: old sea {lo.x}…{lo.x + side - 1} × {lo.y}…{lo.y + side - 1} (x right, z up), amber = gallery in y 26…114, black = other caves there; " +
-                                $"galleries-cut.png along x at z {lo.y + row}, y 0…{rows - 1}; {Enumerable.Range(0, side * side).Count(k => best[k] > 0)} gallery columns" +
-                                (spot >= 0 ? $"; inside a gallery at {lo.x + spot} {best[row * side + spot] + 1} {lo.y + row}" : ""));
+                                $"galleries-cut.png along x at z {lo.y + row}, y 0…{rows - 1}; {Enumerable.Range(0, side * side).Count(k => best[k] > 0)} gallery columns");
+                text.Append(corridors);
             }
 
             // Deep carver: a square at the origin, top-down; green = carved by the deep carver alone, black = other caves.
@@ -274,7 +274,7 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                (int x, int y, int z) spot = default;
+                (int x, int y, int z, int run, int yaw) spot = default;
                 for (int i = 0; i < side; i++)
                 for (int j = 0; j < side; j++){
                     int2 col = new int2(-side / 2 + i, -side / 2 + j);
@@ -285,7 +285,22 @@ namespace Engine.Tests.EditMode{
                         if (p.Voxels[c + y] == 0 && q.Voxels[cq + y] != 0){
                             px = DeepCarver;
                             deep++;
-                            spot = (col.x, y, col.y);
+                            // A spot on the floor of a long stretch: deep-carved air 2 over this voxel, along x or z.
+                            if (y >= 1 && p.Voxels[c + y - 1] != 0 && p.Voxels[c + y + 2] == 0 && i > 12 && j > 12 && i < side - 12 && j < side - 12){
+                                for (int axis = 0; axis < 2; axis++){
+                                    int run = 0;
+                                    for (int d = 1; d <= 12; d++){
+                                        int2 n = col + (axis == 0 ? new int2(d, 0) : new int2(0, d));
+                                        DensityProbeResult pn = all.At(n, out int cn);
+                                        DensityProbeResult qn = noDeep.At(n, out int cqn);
+                                        if (pn.Voxels[cn + y + 1] != 0 || qn.Voxels[cqn + y + 1] == 0) break;
+                                        run++;
+                                    }
+
+                                    if (run > spot.run) spot = (col.x, y, col.y, run, axis == 0 ? 90 : 0);
+                                }
+                            }
+
                             break;
                         }
 
@@ -298,12 +313,48 @@ namespace Engine.Tests.EditMode{
                 GeologyReport.WritePng(plan, side, side, Path.Combine(Dir, "deep-carver-plan.png"));
                 text.AppendLine($"  air voxels in the square: noise caves {caveVoxels}, added by the main carver {mainVoxels}, added by the deep carver {deepVoxels}");
                 text.AppendLine($"deep-carver-plan.png: {-side / 2}…{side / 2 - 1} both ways, y 4…119 top-down; {deep} columns carved by the deep carver" +
-                                (deep > 0 ? $"; one at {spot.x} {spot.y} {spot.z}" : ""));
+                                (spot.run > 0 ? $"; floor of a deep tunnel at {spot.x} {spot.y} {spot.z}, eye {spot.x} {spot.y + 2} {spot.z} yaw {spot.yaw} ({spot.run}+ blocks of deep tunnel ahead)" : ""));
             }
 
             text.AppendLine($"total {watch.Elapsed.TotalSeconds:F0} s");
             File.WriteAllText(Path.Combine(Dir, "spots.txt"), text.ToString());
             TestContext.WriteLine(text.ToString());
+        }
+
+        /// <summary>
+        ///     Up to three places inside a gallery corridor for the in-game shots: a gallery column whose air run in the
+        ///     world (from the gallery floor up) is 3…8 high, with the same gallery 6 blocks on along x or z, the eye 2 over the
+        ///     floor and the view along the corridor.
+        /// </summary>
+        private static string Corridors(Probes all, Probes galleries, int2 lo, int side, int[] floor){
+            StringBuilder s = new();
+            int found = 0;
+            for (int j = 16; j < side - 16 && found < 3; j += 7)
+            for (int i = 16; i < side - 16 && found < 3; i += 3){
+                int y = floor[j * side + i];
+                if (y == 0 || Run(all, lo + new int2(i, j), y) is < 3 or > 8) continue;
+                for (int axis = 0; axis < 2; axis++){
+                    int2 step = axis == 0 ? new int2(6, 0) : new int2(0, 6);
+                    int2 a = new int2(i, j) + step, b = new int2(i, j) - step;
+                    int ya = floor[a.y * side + a.x], yb = floor[b.y * side + b.x];
+                    if (ya == 0 || yb == 0 || math.abs(ya - y) > 2 || math.abs(yb - y) > 2) continue;
+                    if (Run(all, lo + a, ya) is < 3 or > 8 || Run(all, lo + b, yb) is < 3 or > 8) continue;
+                    s.AppendLine($"  inside a gallery corridor: eye {lo.x + i} {y + 2} {lo.y + j} yaw {(axis == 0 ? 90 : 0)} (floor y {y})");
+                    found++;
+                    j += 40;
+                    break;
+                }
+            }
+
+            return s.ToString();
+        }
+
+        /// <summary>The air run of the world column from <paramref name="y" /> up (0 when <paramref name="y" /> is not air).</summary>
+        private static int Run(Probes all, int2 column, int y){
+            DensityProbeResult p = all.At(column, out int c);
+            int run = 0;
+            while (y + run < H && p.Voxels[c + y + run] == 0) run++;
+            return run;
         }
 
         /// <summary>
