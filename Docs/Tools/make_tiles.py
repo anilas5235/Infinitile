@@ -1662,9 +1662,154 @@ tiles['rooted_dirt'] = Image.alpha_composite(load('dirt'), sprite(
     flora_shapes.pblade([(70, 46), (78, 60), (86, 80)], 3.0, *RD_ROOT, 1.0), wrap_y=True))
 
 
-# Icicle IP1 and PointedBasalt BP1: the PointedDripstone scheme (PD1, DEC-890...892) in ice and basalt tones, four
-# pieces each (Base / middle / Frustum / Tip). The helpers below are the karst voxel PR's, copied unchanged; whichever
-# of the two PRs lands second keeps one copy (the karst PR draws pointed_dripstone_* with them).
+# Palm log (PM15W2, V6v S5 island palms, DEC-876): the palm's own wood (DEC-750). Picked in rounds of the owner's look:
+# round 4's smooth bark with sagging bevelled rings "read like wooden planks"; round 5 mixed PM2 and PM8 (PM10: the
+# Kenney trunk with its grain at .85 and three thin dark leaf-scar rings per block with a saw-tooth fringe); in game
+# the owner then asked for the whole voxel brighter, warmer and for the straight lines broken up. So: the bark mean is a
+# warm coconut-husk brown (180, 144, 102); each ring (4 px at y 19, 62, 105) is cut at tooth boundaries into three
+# pieces, the middle piece 3 px lower or higher and the cuts at another place in each ring (the outer pieces keep one
+# height, so a ring meets itself round the block corners); every tooth (16 px wide) has its own length, 4..9 px; a
+# small Kenney shadow under each ring. The top (TB, chosen in game so the lean steps of a leaning palm do not read as
+# cut stumps) is no tree-ring cut: the Kenney disc in the bark colour 10 % lighter with 14 darker fibre ends, in a
+# grey-brown rim; all of it x 1.15, then tinted from the round-6 bark (168, 147, 122) to the warm bark.
+def fringe_seg(x0, x1, y, band, tooth_h, tw=16):
+    """A ring piece from x0 to x1 (multiples of tw, or the -2 / 130 overhang), band px high from y, with teeth tw px
+    wide under it; tooth_h(i) gives the length of tooth i (1..8, the one ending at x = i * tw)."""
+    a, b = max(0, x0), min(128, x1)
+    pts = [(x0, y), (x1, y), (x1, y + band)]
+    for i in range(b // tw, a // tw, -1):
+        pts += [(i * tw, y + band), (i * tw - tw / 2, y + band + tooth_h(i))]
+    return pts + [(a, y + band), (x0, y + band)]
+
+
+def tooth_lengths(seed, lo, hi):
+    rnd = random.Random(seed); hs = {i: rnd.randint(lo, hi) for i in range(1, 9)}
+    return lambda i: hs[i]
+
+
+def fibre_top(fibre, dots=14, seed=5, dot_f=.86):
+    """The Kenney trunk top without tree rings: the rim (v <= .65) in the bark grey-brown, the whole disc in one colour
+    `fibre`, and `dots` fibre ends (squares of radius 3..4.5, the disc times dot_f) spread inside it (x, y 22..106)."""
+    t = recolour(load('trunk_top'), lambda h, s, v: v <= .65, 30, sat_abs=.22, val=1.0); px = t.load()
+    for y in range(128):
+        for x in range(128):
+            if max(px[x, y][:3]) > .65 * 255: px[x, y] = fibre
+    rnd = random.Random(seed); radii = [rnd.uniform(3, 4.5) for _ in range(dots)]
+    pts = inside(rnd, 84, radii, pad=2); dot = tuple(int(c * dot_f) for c in fibre[:3]) + (255,)
+    return flat_shapes(t, [([[(22 + x + r * math.cos(a0 + j * math.tau / 4), 22 + y + r * math.sin(a0 + j * math.tau / 4))
+                              for j in range(4)]], dot)
+                           for (x, y), r, a0 in ((pt, r, rnd.uniform(0, 1.6)) for pt, r in zip(pts, radii))])
+
+
+def scale_rgb(im, f):
+    """im with its R, G, B times f (one factor, or one per channel), alpha kept."""
+    f = f if isinstance(f, tuple) else (f, f, f)
+    ch = im.split()
+    return Image.merge('RGBA', [*(c.point(lambda v, k=k: min(255, int(v * k))) for c, k in zip(ch[:3], f)), ch[3]])
+
+
+_palm_rec = recolour(load('trunk_side'), ALL, 32, sat_abs=.24, val=1.1)
+_palm_ref, _palm_col = (168, 147, 122), (180, 144, 102)
+_palm_bark = tone(_scaled(spread_tones(_palm_rec, .85), _palm_ref), 1.0)
+tiles['trunk_palm_top'] = scale_rgb(scale_rgb(fibre_top(tuple(min(255, int(c * 1.10)) for c in _palm_bark[:3]) + (255,)), 1.15),
+                                    tuple(c / r for c, r in zip(_palm_col, _palm_ref)))
+_palm = _scaled(spread_tones(_palm_rec, .85), _palm_col)
+tiles['trunk_palm_side'] = flat_shapes(_palm, [([fringe_seg(-2, c0, y, 4, tooth_lengths(sd, 4, 9)),
+                                                 fringe_seg(c0, c1, y + dy, 4, tooth_lengths(sd, 4, 9)),
+                                                 fringe_seg(c1, 130, y, 4, tooth_lengths(sd, 4, 9))], tone(_palm, .74))
+                                               for y, (c0, c1), dy, sd in ((19, (48, 96), 3, 11), (62, (16, 64), -3, 12),
+                                                                           (105, (80, 112), 3, 13))], shadow=(.80, 0, 2))
+
+
+# Palm leaves (PL1, DEC-877): the Kenney leaves (opaque, the same triangles as leaves_transparent) in a sunny yellow-
+# green (hue 84, between the acacia olive and the birch green, more saturated), with every square hole of the Kenney
+# leaves_transparent turned into a long pointed leaflet gap of the same area (6 x as long as wide) at the hole's own
+# place, hanging down-left and down-right in turn (+-24 degrees): the strap leaflets of a palm frond. Holes keep the
+# Kenney 16-step alpha edge, so the tile goes through the same cut-out pipeline as the other leaves.
+def kenney_holes():
+    """Centre and area of every square hole of the Kenney leaves_transparent (holes across the edge counted once)."""
+    import numpy as np
+    from scipy import ndimage
+    lab, n = ndimage.label(np.tile(np.asarray(load('leaves_transparent'))[..., 3] < 128, (3, 3)))
+    out = []
+    for i in range(1, n + 1):
+        ys, xs = np.nonzero(lab == i)
+        if 128 <= xs.mean() < 256 and 128 <= ys.mean() < 256: out.append((xs.mean() - 128, ys.mean() - 128, len(xs)))
+    return out
+
+
+def leaflet_gaps(aspect=6.0, tilt=24, seed=3):
+    """Each Kenney hole as a pointed rhombus of the same area (length / width = aspect), turned tilt degrees off the
+    vertical to the left and to the right in turn (+-6 degrees of jitter); every one drawn at the wrap offsets."""
+    rnd = random.Random(seed); out = []
+    for i, (cx, cy, area) in enumerate(sorted(kenney_holes(), key=lambda h: (h[1], h[0]))):
+        L = math.sqrt(area * aspect * 2); w = area * 2 / L   # a rhombus with diagonals L and w has area L * w / 2
+        a = math.radians(90 + (tilt if i % 2 else -tilt) + rnd.uniform(-6, 6))
+        dx, dy = math.cos(a) * L / 2, math.sin(a) * L / 2; nx, ny = -math.sin(a) * w / 2, math.cos(a) * w / 2
+        p = [(cx - dx, cy - dy), (cx + nx, cy + ny), (cx + dx, cy + dy), (cx - nx, cy - ny)]
+        out += [[(x + ox, y + oy) for x, y in p] for ox in (-128, 0, 128) for oy in (-128, 0, 128)]
+    return out
+
+
+def cut_out(im, polys):
+    """im with the polygons cut out (alpha 0), drawn at 4x and box-filtered, alpha in the Kenney 16 steps."""
+    m = Image.new('L', (128 * 4, 128 * 4), 255); d = ImageDraw.Draw(m)
+    for p in polys: d.polygon([(x * 4, y * 4) for x, y in p], fill=0)
+    m = m.resize((128, 128), Image.BOX).point(lambda a: min(255, round(a / 16) * 16) if a < 248 else 255)
+    o = im.copy(); o.putalpha(m)
+    return o
+
+
+tiles['leaves_palm_transparent'] = cut_out(recolour(load('leaves'), GREEN, 84, 1.18, 1.02), leaflet_gaps())
+
+
+# Karst cave voxels (V6c Cx, DEC-890...892; owner picks DS1 / FL1 / PD1, round 2, 2026-12-20). Minecraft's dripstone as
+# the reference (owner, round 1: "hol Inspiration von MC"): a mauve-brown block with a mottle of short horizontal dashes,
+# and pointed dripstone as chunky pieces (base, middle, frustum, tip) with ragged outlines; real stalactites are carrot
+# shaped. Rejected (do not retry): any new cave block on the plain Kenney stone layout (travertine's), drops with tails,
+# bulb-ended drip runs, layered strips, peach or honey flowstone, light tip caps, stepped / boxed cones, smooth regular
+# cones, outward one-texel spurs (fishbones), notched tips (pawn foot).
+def lab_rgb(L, a, b):
+    """An sRGB colour (0-255 ints) from CIE Lab (D65)."""
+    fy = (L + 16) / 116; fx, fz = fy + a / 500, fy - b / 200
+    inv = lambda t: t ** 3 if t ** 3 > .008856 else (t - 16 / 116) / 7.787
+    x, y, z = .95047 * inv(fx), inv(fy), 1.08883 * inv(fz)
+    rl, gl, bl = 3.2406 * x - 1.5372 * y - .4986 * z, -.9689 * x + 1.8758 * y + .0415 * z, .0557 * x - .2040 * y + 1.0570 * z
+    return tuple(_srgb(c) for c in (rl, gl, bl))
+
+
+def karst_base(name, col, hue, sat, calm, turn=None):
+    """A Kenney tile (optionally turned) recoloured, its tones spread by `calm` and scaled to the mean colour `col`."""
+    im = load(name)
+    if turn is not None: im = im.transpose(turn)
+    return _scaled(spread_tones(recolour(im, ALL, hue, sat_abs=sat, val=1.2), calm), col)
+
+
+def dashes(base, seed, count, cols, lmin=7, lmax=14, h=4):
+    """A mottle of short horizontal dashes (square-ended flat bars, 7-14 px long, 4 px high, each its own length),
+    evenly spread and kept 6 px inside the tile edges: Minecraft's dripstone mottle in Kenney flat shapes."""
+    rnd = random.Random(seed); lens = [round(rnd.uniform(lmin, lmax)) for _ in range(count)]; sh = []
+    for i, ((x, y), l) in enumerate(zip(inside(rnd, base.width, [l / 2 for l in lens], pad=6), lens)):
+        x0, y0 = round(x - l / 2), round(y - h / 2)
+        sh.append(([[(x0, y0), (x0 + l, y0), (x0 + l, y0 + h), (x0, y0 + h)]], cols[i % len(cols)]))
+    return flat_shapes(base, sh)
+
+
+# Dripstone (DS1): the Kenney stone squares turned by 90 degrees in mauve-brown (Lab 56/9/10) with 16 dashes.
+_ds = karst_base('stone', lab_rgb(56, 9, 10), 18, .14, .55, Image.Transpose.ROTATE_90)
+tiles['dripstone'] = dashes(_ds, 31, 16, [tone(_ds, 1.10), tone(_ds, .88), tone(_ds, 1.06), tone(_ds, .92)])
+# Flowstone (FL1): the redsand squares in a warm cream (Lab 79/7/18, ~9 from travertine) with Dripstone's dashes.
+_fl = karst_base('redsand', lab_rgb(79, 7, 18), 30, .19, .70)
+tiles['flowstone'] = dashes(_fl, 37, 14, [tone(_fl, 1.04), tone(_fl, .95)])
+
+
+# PointedDripstone (PD1): four cut-out sprite pieces on the Cross model, each its own voxel; a column of n blocks is the
+# tip | frustum, tip | base, frustum, tip | base, middle x (n - 3), frustum, tip. A chunky carrot in whole texels:
+# foot 14 -> stalk 9 over the base (narrowing early), the stalk with a slight bulge, frustum 9 -> 5, the tip 5 -> 0
+# over a full block. Joint widths match so the pieces stack. One-texel notches cut inward only (2-4 rows high, none on
+# the two rows at each joint); the tip tapers smoothly. Left of a slightly wavering axis the lit tone, right of it the
+# shaded one (both from the Dripstone tile), and a few square flecks. The model turns each column by a quarter turn
+# picked per column (random_rotation), so neighbouring columns show mirrored.
 PD_TEXEL = 8  # px per texel
 PD_PIECES = ['tip', 'frustum', 'middle', 'base']
 PD_NOTCH = {'base': 1, 'middle': 1, 'frustum': 1, 'tip': 0}
@@ -1734,6 +1879,15 @@ def pointed_pieces(prof, seed, amp, lit, shade, flecks):
     return out
 
 
+_pd = pointed_pieces(pd_carrot(), 5, 1.0, tone(tiles['dripstone'], 1.08), tone(tiles['dripstone'], .86),
+                     {'base': 4, 'middle': 2, 'frustum': 2})
+tiles['pointed_dripstone_base'] = _pd['base']
+tiles['pointed_dripstone'] = _pd['middle']
+tiles['pointed_dripstone_frustum'] = _pd['frustum']
+tiles['pointed_dripstone_tip'] = _pd['tip']
+
+# Icicle IP1 and PointedBasalt BP1 (V6c Cx mossy and ice voxels, DEC-895): the PointedDripstone scheme (PD1,
+# DEC-890...892) above in ice and basalt tones, four pieces each (Base / middle / Frustum / Tip).
 for _key, _seed, _t, _lit, _shade in (('icicle', 11, 'ice', 1.06, .86), ('pointed_basalt', 13, 'basalt', 2.75, 1.85)):
     _pp = pointed_pieces(pd_carrot(), _seed, 1.0, tone(tiles[_t], _lit), tone(tiles[_t], _shade),
                          {'base': 4, 'middle': 2, 'frustum': 2})

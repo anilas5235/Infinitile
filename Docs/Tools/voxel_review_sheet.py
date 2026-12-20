@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|v6c-mossy-ice]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|v6c-mossy-ice]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -33,6 +33,8 @@ def tile(name):
         host, over = name.split('+'); _cache[name] = Image.alpha_composite(tile(host), tile(over))
     if name not in _cache and '@' in name:  # 'tile@90': the tile turned by 90 degrees (a log lying on its side)
         base, deg = name.split('@'); _cache[name] = tile(base).rotate(int(deg))
+    if name not in _cache and name.endswith('!'):  # 'tile!': the tile mirrored left to right (a sprite seen turned)
+        _cache[name] = tile(name[:-1]).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     if name not in _cache:
         for d in DIRS:
             p = os.path.join(d, name + '.png')
@@ -1990,6 +1992,93 @@ def vc_caves(tag, p):
     return s
 
 
+# --- Sections for the V6c karst cave voxels (voxel session, 2026-12-19; DEC-890...892) -----------------------------
+# Karst caves (DEC-575/577/579): Limestone walls, Flowstone floor sheets and wall patches, Dripstone as the speleothem
+# base block (columns, stalagmite/stalactite pairs), PointedDripstone tips in clusters on ceiling ledges and floors.
+# The PointedDripstone pieces are authored pointing up (base on the floor); the #u variant (top/bottom toggle, RotZ180)
+# hangs from a ceiling, shown here as the sprite turned by 180 degrees. The pieces are cut-out sprites on the Cross
+# model; a column of n blocks is the tip alone, frustum + tip, base + frustum + tip, or base, middle x (n - 3), frustum, tip
+# (Minecraft's pieces). KAPICK maps each voxel to its tile; --pick dripstone=<tile>,... swaps them. With --options set i
+# shows option i of every voxel: dripstone_DS<i>, flowstone_FL<i> (+ _top), pointed_dripstone[_tip|_frustum|_base]_PD<i>
+# (a set without a frustum tile uses the middle in its place).
+KAPICK = {'dripstone': 'dripstone', 'flowstone': 'flowstone', 'flowstone_top': 'flowstone',
+          'pointed_tip': 'pointed_dripstone_tip', 'pointed_frustum': 'pointed_dripstone_frustum',
+          'pointed': 'pointed_dripstone', 'pointed_base': 'pointed_dripstone_base'}
+KAPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in KAPICK))
+KA_RISKS = ['limestone', 'travertine', 'calcite', 'chalk', 'sinter', 'gypsum', 'ash', 'granite', 'till', 'tuff', 'loess',
+            'sandstone', 'sand', 'rock_salt', 'terracotta_white', 'petrified_wood_top', 'stone', 'gravel']
+KA_HOSTS = ['limestone', 'travertine', 'calcite', 'stone', 'deepslate', 'granite', 'tuff']
+KA_CAVE = (52, 50, 56)  # cave air: dim, so the sprites read against it
+
+
+def _ka_has(name):
+    return any(os.path.exists(os.path.join(d, name + '.png')) for d in DIRS)
+
+
+def ka_sets():
+    """[(label, pick dict)]: the picks, or with --options option i of every voxel together (the recommended first)."""
+    if not OPTIONS: return [('pick', dict(KAPICK))]
+    sets = []
+    for i in range(1, 10):  # a voxel with fewer options shows its option 1 in the later sets
+        if not any(_ka_has(n) for n in (f'dripstone_DS{i}', f'flowstone_FL{i}', f'pointed_dripstone_PD{i}')): break
+        ds = f'dripstone_DS{i}' if _ka_has(f'dripstone_DS{i}') else 'dripstone_DS1'
+        fl = f'flowstone_FL{i}' if _ka_has(f'flowstone_FL{i}') else 'flowstone_FL1'
+        pd = i if _ka_has(f'pointed_dripstone_PD{i}') else 1
+        sets.append((f'set {i}', {'dripstone': ds, 'flowstone': fl,
+                                  'flowstone_top': fl + '_top' if _ka_has(fl + '_top') else fl,
+                                  'pointed_tip': f'pointed_dripstone_tip_PD{pd}', 'pointed': f'pointed_dripstone_PD{pd}',
+                                  'pointed_frustum': f'pointed_dripstone_frustum_PD{pd}'
+                                  if _ka_has(f'pointed_dripstone_frustum_PD{pd}') else f'pointed_dripstone_PD{pd}',
+                                  'pointed_base': f'pointed_dripstone_base_PD{pd}'}))
+    return sets
+
+
+def ka_column(n):
+    """The piece keys of a PointedDripstone column n blocks long, from its root (floor or ceiling) to its point."""
+    if n <= 1: return ['pointed_tip']
+    if n == 2: return ['pointed_frustum', 'pointed_tip']
+    return ['pointed_base'] + ['pointed'] * (n - 3) + ['pointed_frustum', 'pointed_tip']
+
+
+def ka_iso_column(p, pieces, px=64, hang=False, ground=None):
+    """An isometric view of a PointedDripstone column (piece keys from the bottom, ka_column) standing on
+    a ground block; hang=True turns the picture upside down (the #u variant seen from below, under a ceiling block)."""
+    bs = _box(); n = len(pieces)
+    c30 = math.cos(math.pi / 6); W = int(px * 2 * c30) + 2; H = int(px * (n + 1 + 2.2)) + 2
+    im = Image.new('RGBA', (W, H), KA_CAVE + (255,)); y0 = H - int(px * 2.2) - 1
+    if ground: im.alpha_composite(bs.render('cube', tile(ground), px), (0, y0 + px))
+    for k, key in enumerate(pieces):
+        im.alpha_composite(bs.render('cross', tile(p[key]), px), (0, y0 - k * px))
+    return im.rotate(180) if hang else im
+
+
+def ka_candidates(sets):
+    rows = []
+    for t, p in sets:
+        ds, fl, ft = p['dripstone'], p['flowstone'], p['flowstone_top']
+        code = lambda n: n.rsplit('_', 1)[-1]
+        blocks = [at(ds, 128), at(fl, 128)] + ([at(ft, 128)] if ft != fl else [])
+        names = [f'Dripstone {code(ds)}', f'Flowstone {code(fl)}'] + (['  its top'] if ft != fl else [])
+        rows.append((t, [named(blocks, names, 10), named([tiled(ds, 3, 64), tiled(fl, 3, 64)], ['3x3', '3x3'], 10)],
+                     'blocks at 1x,\nthen 3x3 at 64 px\n(repeats?)'))
+        up = [p[k] for k in ka_column(5)][::-1]
+        col = wall([[n] for n in up], 64); hang = wall([[n + '@180'] for n in up[::-1]], 64)
+        keys = ['pointed_base', 'pointed', 'pointed_frustum', 'pointed_tip']
+        sprites = named([at(p[k], 128) for k in keys], ['base', 'middle', 'frustum', 'tip'], 10)
+        iso = [ka_iso_column(p, ka_column(5), 64, ground=ds), ka_iso_column(p, ka_column(3), 64, ground=ds),
+               ka_iso_column(p, ka_column(2), 64, ground=ds), ka_iso_column(p, ka_column(1), 64, ground=ds),
+               ka_iso_column(p, ka_column(4), 64, True, ground=ds)]
+        rows.append((f'  Pointed {code(p["pointed"])}', [sprites, named([col, hang], ['up', 'hanging'], 10),
+                     named(iso, ['5 high', '3 high', '2 high', 'tip', 'hanging 4'], 10)],
+                     'Cross model (2 quads)\npieces at 1x | as a\ncolumn | 3D, the hanging\none seen from below'))
+    rows.append(('mixed up with?', [named([at(r, 56) for r in KA_RISKS], KA_RISKS)], 'the light cave rocks\nand the browns, 56 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Karst cave voxels: Dripstone, Flowstone (blocks, 1x and 3x3) and PointedDripstone (base / middle / frustum / tip, '
+              'up and hanging); set i = option i of every voxel', width)
+    for r in rows: s.row(*r)
+    return s
+
+
 def vc_floor(sets):
     """The mossy floor from above: moss carpet over stone with moss blocks, mud, clay and stone gaps."""
     rows = []
@@ -2002,6 +2091,208 @@ def vc_floor(sets):
                      'from above: carpet with\nmoss block, mud, clay,\nstone, dirt; 32 | 16 | cave'))
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('Moss carpet from above, next to the Moss block (3 cells top left), mud, clay, stone and dirt', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def ka_neighbours(sets):
+    """Dripstone as a 2-block layer in the cave rocks, Flowstone as a 2-block sheet on them (and on Dripstone):
+    32 px day | 16 px day | 16 px cave light x0.45."""
+    rows = []
+    for t, p in sets:
+        for key, hosts in (('dripstone', KA_HOSTS), ('flowstone', KA_HOSTS[:3] + [p['dripstone']] + KA_HOSTS[3:6])):
+            o = p[key]; tag = ''
+            rows.append((f"{o.rsplit('_', 1)[-1]}{tag}", [named([wall(band(h, o, 4, 5), 32) for h in hosts], hosts),
+                                                          _hcat([wall(band(h, o, 4, 5), 16) for h in hosts], 4),
+                                                          _hcat([wall(band(h, o, 4, 5), 16, .45) for h in hosts], 4)],
+                         _lines(hosts)))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Dripstone and Flowstone as a 2-block layer next to the cave rocks they meet: 32 px day | 16 px day | '
+              '16 px cave light x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def _ka_hall(p, w=34, h=16):
+    """A karst hall face on: Limestone round it, a Flowstone floor sheet (its top face up) and two wall patches, a
+    Dripstone column (stacked shrinking discs, radius 2 at the foot and the root), a stalagmite and stalactite pair of
+    Dripstone cones with tips, PointedDripstone fringes on the ceiling ledges and tips on the floor, a calcite rim. A
+    third of the pointed columns is shown mirrored: in game a column turns by a hash of its place (random_rotation)."""
+    L, D, F = 'limestone', p['dripstone'], p['flowstone']
+    tip, base = p['pointed_tip'], p['pointed_base']
+    col = lambda n, x=0: [p[k] + ('!' if (x * 7) % 3 == 1 else '') for k in ka_column(n)]  # some columns turned
+    hang = lambda n: n + '@180'  # 'tile!@180': the mirrored tile turned
+    g = [[L] * w for _ in range(h)]
+    ceil = [3 if x < 12 else 2 if x < 22 else 4 for x in range(w)]  # ceiling ledges: the ceiling's lowest solid row
+    floor = [12 if x < 9 else 13 if x < 26 else 12 for x in range(w)]  # the floor's top solid row
+    for x in range(1, w - 1):
+        for y in range(ceil[x] + 1, floor[x]): g[y][x] = None
+    for y in range(4, 12): g[y][0] = L; g[y][w - 1] = L
+    for x in range(3, 28):  # a flowstone sheet lying on the floor over the middle (the floor rises by one)
+        floor[x] -= 1; g[floor[x]][x] = F
+    for y in (6, 7, 8): g[y][w - 2] = F
+    g[5][1] = g[6][1] = F
+    for x in range(5, 9): g[ceil[x]][x] = F
+    # the column at x 14..18: stacked discs, radius 2 at the foot, 1 over the lower and upper thirds, 0 at the waist
+    top, bot = ceil[16] + 1, floor[16] - 1
+    for y in range(top, bot + 1):
+        d = min(y - top, bot - y)
+        r = (2 if y == bot else 1) if d == 0 else 1 if d <= 2 else 0
+        for x in range(16 - r, 17 + r): g[y][x] = D
+    # a stalagmite (a Dripstone stump with tips) and a stalactite above it
+    for x in (22, 23, 24): g[floor[x] - 1][x] = D
+    g[floor[23] - 2][23] = D
+    for k, pc in enumerate(col(3)): g[floor[23] - 3 - k][23] = pc
+    g[floor[22] - 2][22] = tip; g[floor[24] - 2][24] = p['pointed_frustum']; g[floor[24] - 3][24] = tip
+    g[ceil[23] + 1][23] = D; g[ceil[23] + 2][23] = hang(p['pointed_frustum']); g[ceil[23] + 3][23] = hang(tip)
+    # fringes of pointed columns under the ceiling ledges (1-4 long), shorter ones on the floor
+    for x, n in ((2, 2), (3, 1), (4, 4), (6, 1), (7, 3), (9, 1), (11, 2), (13, 1), (19, 3), (20, 1), (26, 1), (27, 4),
+                 (28, 1), (30, 2), (31, 1)):
+        for k, pc in enumerate(col(n, x)): g[ceil[x] + 1 + k][x] = hang(pc)
+    for x, n in ((2, 1), (4, 2), (6, 1), (10, 1), (12, 3), (20, 1), (27, 1), (29, 2), (31, 1)):
+        for k, pc in enumerate(col(n, x + 1)): g[floor[x] - 1 - k][x] = pc
+    g[floor[8]][8] = 'calcite'; g[floor[8] - 1][8] = 'calcite'
+    return g
+
+
+def ka_hall(sets):
+    rows = []
+    for t, p in sets:
+        g = _ka_hall(p)
+        rows.append((t, [scene(g, 40, KA_CAVE), scene(g, 16, KA_CAVE)], 'face on: day light\n40 px | 16 px\n(2D: sprites face on)'))
+        rows.append(('', [scene(g, 40, KA_CAVE, .45), scene(g, 16, KA_CAVE, .45)], 'cave light x0.45\n40 px | 16 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Mock karst hall: Limestone, Flowstone floor sheet and wall patches, a Dripstone column and cones, '
+              'PointedDripstone fringes and floor tips, a calcite rim (40 px ~25 blocks | 16 px ~60)', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def ka_family(sets):
+    rows = []
+    for t, p in sets:
+        for key in ('dripstone', 'flowstone'):
+            o = p[key]; names = [o] + KA_RISKS; lab = [o.rsplit('_', 1)[-1]] + KA_RISKS
+            rows.append((f"{t} {key[:5]}", [named([at(n, 40) for n in names], lab, 12),
+                                             named([at(n, 20) for n in names], [''] * len(names), 6),
+                                             named([at(n, 20, .45) for n in names], [''] * len(names), 6)], ''))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Dripstone and Flowstone with their look-alikes (option first): 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+# --- Sections for the palm voxels (voxel session, 2026-12-19; V6v S5 island palms, DEC-739 A) ---------------------
+# std:LogPalm (the palm's own trunk, DEC-750: a ringed grey-brown Kenney trunk) and std:LeavesPalm (cut-out fronds in
+# the Leaves* family). PAPICK maps each to its tile; --pick log_palm=<tile>,leaves_palm=<tile> swaps them. With
+# --options every log_palm_<code> (its top log_palm_<code>_top) and leaves_palm_<code> in the candidate dir is shown,
+# and option i of the log goes with option i of the leaves (the recommended pair first).
+PAPICK = {'log_palm': 'trunk_palm_side', 'log_palm_top': 'trunk_palm_top', 'leaves_palm': 'leaves_palm_transparent'}
+PAPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in PAPICK))
+PA_LOG_RISKS = ['trunk_acacia_side', 'trunk_side', 'trunk_pine_side', 'trunk_bleached_side', 'petrified_wood_side',
+                'till', 'tuff', 'mushroom_brown', 'sandstone', 'sand']
+PA_LEAF_RISKS = ['leaves_birch_transparent', 'leaves_jungle_transparent', 'leaves_acacia_transparent',
+                 'leaves_transparent', 'leaves_bush_swamp_transparent', 'vines']
+PA_LOGS = [('oak', 'trunk_side', 'trunk_top'), ('birch', 'trunk_white_side', 'trunk_white_top'),
+           ('jungle', 'trunk_jungle_side', 'trunk_jungle_top'), ('acacia', 'trunk_acacia_side', 'trunk_acacia_top'),
+           ('pine', 'trunk_pine_side', 'trunk_pine_top'), ('bleached', 'trunk_bleached_side', 'trunk_bleached_top')]
+
+
+def _pa_code(o):
+    return o.split('_')[-1] if o.startswith(('log_palm_', 'leaves_palm_')) else 'pick'
+
+
+def _pa_top(o):
+    return o + '_top' if EXTRA and os.path.exists(os.path.join(EXTRA, o + '_top.png')) else PAPICK['log_palm_top']
+
+
+def pa_candidates(logs, leaves):
+    rows = [(f'log {_pa_code(o)}', [named([at(o, 128), at(_pa_top(o), 128)], ['side', 'top'], 10),
+                                    named([tiled(o, 3, 64)], ['side 3x3 at 64 px']),
+                                    named([scene([[o]] * 8, 24, SKY)], ['8 high'])], 'side and top at 1x,\nside 3x3, a stack')
+            for o in logs]
+    rows.append(('log mixed up with?', [named([at(r, 64) for r in PA_LOG_RISKS], PA_LOG_RISKS)], 'closest by colour,\n64 px'))
+    rows += [(f'leaves {_pa_code(o)}', [named([scene([[o]], 128, SKY)], ['1x on sky']),
+                                        named([scene([[o] * 3 for _ in range(3)], 64, SKY)], ['3x3 at 64 px']),
+                                        named([scene([[o] * 3 for _ in range(3)], 64, (200, 186, 140))], ['3x3 on sand'])],
+              'on sky and on sand\n(cut-out: holes\nshow what is behind)') for o in leaves]
+    rows.append(('leaves mixed up with?', [named([scene([[r]], 64, SKY) for r in PA_LEAF_RISKS], PA_LEAF_RISKS)],
+                 'the other leaves,\n64 px on sky'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Palm candidates: LogPalm side/top at 1x, 3x3, a stack | LeavesPalm on sky and sand | the blocks each may be '
+              'mixed up with', width)
+    for r in rows: s.row(*r)
+    s.save('pa_1_candidates.png')
+
+
+def pa_logs(opts):
+    """Every log option next to every log: tops from above, 3 standing sides, a lying side (turned 90 degrees)."""
+    rows = []
+    for o in opts:
+        line = [(_pa_code(o).upper(), o, _pa_top(o))] + PA_LOGS
+        g = [[t for _, _, t in line], [None] * len(line)] + [[sd for _, sd, _ in line] for _ in range(3)]
+        g += [[None] * len(line), [f'{sd}@90' for _, sd, _ in line]]
+        rows.append((_pa_code(o), [scene(g, 48, BG), scene(g, 24, BG), scene(g, 12, BG), scene(g, 12, BG, .45)],
+                     'top | 3 sides | lying\noption, oak, birch, jungle,\nacacia, pine, bleached\n48 | 24 | 12 | 12 cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Palm log next to every log: tops, standing sides, lying side; 48, 24, 12 px, cave x0.45', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def _pa_palm(g, log, leaves, x0, base, h):
+    """A palm face on: a trunk h high on row `base` and a crown of fronds: leaves above the trunk top and two arms out
+    to each side that droop at their ends."""
+    w = len(g[0])
+    for i in range(h): g[base - 1 - i][x0] = log
+    t = base - h
+    for dx, dy in ((-1, -1), (0, -1), (1, -1), (-2, 0), (-1, 0), (1, 0), (2, 0), (-3, 0), (3, 0), (-4, 1), (4, 1), (-4, 2),
+                   (4, 2), (0, -2)):
+        if 0 <= x0 + dx < w and 0 <= t + dy < len(g): g[t + dy][x0 + dx] = leaves
+
+
+_cache['_sea'] = Image.new('RGBA', (128, 128), SEA + (255,))  # open water as a flat sea colour
+
+
+def _pa_island(p, ground='sand', w=34, h=14):
+    """An island face on: sea at both ends, a sand (or black sand) beach rising to a low rise, three palms."""
+    g = [[None] * w for _ in range(h)]; base = 10
+    for x in range(w):
+        top = base + (1 if x < 6 or x >= w - 6 else 0)
+        for y in range(top, h): g[y][x] = ground if y < top + 2 else 'sandstone'
+        if x < 4 or x >= w - 4:
+            for y in range(base, top + 1): g[y][x] = '_sea'
+    _pa_palm(g, p['log_palm'], p['leaves_palm'], 9, base, 7)
+    _pa_palm(g, p['log_palm'], p['leaves_palm'], 17, base, 5)
+    _pa_palm(g, p['log_palm'], p['leaves_palm'], 25, base, 8)
+    return g
+
+
+def _pa_above(p, w=24, h=12):
+    """The island from above: sand, three crowns (fronds lying over the sand, so the leaf gaps show it), two young
+    palms showing their trunk tops."""
+    g = [['sand'] * w for _ in range(h)]
+    for x in range(w):
+        for y in range(h):
+            if x < 2 or y < 1 or x >= w - 2 or y >= h - 1: g[y][x] = '_sea'
+    for cx, cy in ((6, 4), (12, 7), (18, 4)):
+        for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0), (0, 2), (0, -2), (1, 1), (-1, -1),
+                       (3, 1), (-3, -1), (1, -3), (-1, 3)):
+            if 0 <= cx + dx < w and 0 <= cy + dy < h: g[cy + dy][cx + dx] = f"{g[cy + dy][cx + dx]}+{p['leaves_palm']}"
+    for x, y in ((9, 2), (15, 9)): g[y][x] = p['log_palm_top']
+    return g
+
+
+def pa_scenes(sets):
+    rows = []
+    for tag, p in sets:
+        rows.append((f'{tag} island', [scene(_pa_island(p), 24, SKY), scene(_pa_island(p), 12, SKY),
+                                       scene(_pa_island(p, 'black_sand'), 12, SKY)],
+                     'sand beach, palms 5-8\nhigh; 24 | 12 px |\n12 px on black sand'))
+        rows.append((f'{tag} from above', [scene(_pa_above(p), 32, BG), scene(_pa_above(p), 16, BG)],
+                     '3 crowns, 2 trunk tops\n32 | 16 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Palms on an island mock-up (V6v S5 atoll islets and warm beaches): 24 px ~40 blocks | 12 px ~80', width)
     for r in rows: s.row(*r)
     return s
 
@@ -2023,7 +2314,40 @@ def vc_family(p):
     return s
 
 
-if BATCH == 'v6c-mossy-ice':
+def pa_family(p):
+    log = [p['log_palm'], p['log_palm_top']] + PA_LOG_RISKS
+    leaf = [p['leaves_palm']] + PA_LEAF_RISKS
+    rows = [('log', [named([at(n, 40) for n in log], [_pa_code(p['log_palm']), 'top'] + PA_LOG_RISKS, 12),
+                     named([at(n, 20) for n in log], [''] * len(log), 6), named([at(n, 20, .45) for n in log], [''] * len(log), 6)], ''),
+            ('leaves', [named([scene([[n]], 40, SKY) for n in leaf], [_pa_code(p['leaves_palm'])] + PA_LEAF_RISKS, 12),
+                        named([scene([[n]], 20, SKY) for n in leaf], [''] * len(leaf), 6),
+                        named([scene([[n]], 20, SKY, .45) for n in leaf], [''] * len(leaf), 6)], '')]
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Palm log and leaves with their look-alikes: 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'palm':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _logs = [f for f in _files if f.startswith('log_palm_') and not f.endswith('_top')]
+        _leaves = [f for f in _files if f.startswith('leaves_palm_')]
+        pa_candidates(_logs, _leaves); pa_logs(_logs).save('pa_2_logs_all.png')
+        _n = max(len(_logs), len(_leaves)); _sets = []
+        for i in range(_n):  # option i of the log with option i of the leaves (the recommended pair first)
+            lo = _logs[min(i, len(_logs) - 1)]; le = _leaves[min(i, len(_leaves) - 1)]
+            _sets.append((f'{_pa_code(lo)}+{_pa_code(le)}', {'log_palm': lo, 'log_palm_top': _pa_top(lo), 'leaves_palm': le}))
+        pa_scenes(_sets).save('pa_3_island_all.png')
+        for t, p in _sets: pa_family(p).save(f"pa_4_family_{t.replace('+', '_')}.png")
+    else:
+        pa_logs([PAPICK['log_palm']]).save('pa_2_logs.png'); pa_scenes([('pick', PAPICK)]).save('pa_3_island.png')
+        pa_family(PAPICK).save('pa_4_family.png')
+elif BATCH == 'karst':
+    _sets = ka_sets(); _sfx = '_all' if OPTIONS else ''
+    ka_candidates(_sets).save(f'ka_1_candidates{_sfx}.png'); ka_neighbours(_sets).save(f'ka_2_neighbours{_sfx}.png')
+    ka_hall(_sets).save(f'ka_3_hall{_sfx}.png'); ka_family(_sets).save(f'ka_4_family{_sfx}.png')
+elif BATCH == 'v6c-mossy-ice':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _opts = [(k, [f for f in _files if f.rsplit('_', 1)[0] == k]) for k in VCPICK]
