@@ -106,8 +106,36 @@ namespace Engine.Tests.EditMode{
         [TestCase(@"{ ""spots"": [ { ""orbit"": { ""target"": [1, 2, 3] } } ] }", "spots[0].orbit: needs \"distance\"")]
         [TestCase(@"{ ""spots"": [ { ""shots"": [ { ""pos"": [1, 2, 3], ""hud"": 1 } ] } ] }", "\"hud\" must be true or false")]
         [TestCase(@"{ ""width"": 4, ""spots"": [ { ""shots"": [ { ""pos"": [1, 2, 3] } ] } ] }", "\"width\" must be 16 to 8192")]
+        [TestCase(@"{ ""seed"": 1.5, ""spots"": [ { ""shots"": [ { ""pos"": [1, 2, 3] } ] } ] }", "\"seed\" must be a whole number")]
+        [TestCase(@"{ ""seed"": 3000000000, ""spots"": [ { ""shots"": [ { ""pos"": [1, 2, 3] } ] } ] }", "\"seed\" must be a whole number")]
+        [TestCase(@"{ ""spots"": [ { ""shots"": [ { ""pos"": [1e9, 2, 3] } ] } ] }", "spots[0].shots[0]: \"pos\" must lie within")]
+        [TestCase(@"{ ""spots"": [ { ""orbit"": { ""target"": [1, 2, -2e6], ""distance"": 10 } } ] }", "spots[0].orbit: \"target\" must lie within")]
+        [TestCase(@"{ ""spots"": [ { ""name"": ""overview"", ""shots"": [ { ""pos"": [1, 2, 3] } ] } ] }", "taken by the sheets")]
+        [TestCase(@"{ ""spots"": [ { ""name"": ""Con"", ""shots"": [ { ""pos"": [1, 2, 3] } ] } ] }", "may only have letters")]
+        [TestCase(@"{ ""spots"": [ { ""shots"": [ { ""pos"": [1, 2, 3], ""name"": ""com1"" } ] } ] }", "may only have letters")]
         public void BadLists_SayWhere(string json, string expected){
             StringAssert.Contains(expected, Error(json));
+        }
+
+        [Test]
+        public void Seed_AboveFloatPrecision_ReadsExactly(){
+            ShotList list = Parse(@"{ ""seed"": 16777217, ""spots"": [ { ""shots"": [ { ""pos"": [1, 2, 3] } ] } ] }");
+            Assert.AreEqual(16777217, list.Seed);
+            Assert.AreEqual(-2147483648, Parse(@"{ ""seed"": -2147483648, ""spots"": [ { ""shots"": [ { ""pos"": [1, 2, 3] } ] } ] }").Seed);
+        }
+
+        [TestCase("CON")]
+        [TestCase("nul")]
+        [TestCase("Lpt9")]
+        public void DeviceNames_AreNoFileNames(string name){
+            Assert.IsFalse(ShotList.IsFileName(name));
+        }
+
+        [TestCase("console")]
+        [TestCase("com")]
+        [TestCase("com10")]
+        public void NamesLikeDevices_AreFileNames(string name){
+            Assert.IsTrue(ShotList.IsFileName(name));
         }
 
         [Test]

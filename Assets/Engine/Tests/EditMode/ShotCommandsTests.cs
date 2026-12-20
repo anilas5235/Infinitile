@@ -132,6 +132,7 @@ namespace Engine.Tests.EditMode{
 
         private sealed class FakeHud : ICommandHud{
             public bool Visible{ get; set; } = true;
+            public void CloseConsole(){ }
         }
     }
 }

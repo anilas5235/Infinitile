@@ -107,8 +107,9 @@ namespace Engine.Scripts.World{
 
         /// <summary>
         ///     The world around the focus is built: the world has taken the focus transform's current partition, every
-        ///     stage (data, light, mesh, collider) sleeps and no partition waits for the renderer. False while the world
-        ///     is not running.
+        ///     stage (data, light, mesh, collider) sleeps and no partition waits for the renderer. Builds the renderer
+        ///     has already started (read-back, copy) are not counted; a caller that needs them done waits a few quiet
+        ///     frames more. False while the world is not running.
         /// </summary>
         public bool PipelineIdle => _isFocused && _scheduler != null &&
                                     Focus.Pos.Equals(WorldToPartitionPos(focus.position.Int3())) &&

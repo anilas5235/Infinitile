@@ -53,6 +53,9 @@ namespace Engine.Scripts.Shots{
         /// <summary>The steepest pitch the player's camera takes (its look limit).</summary>
         public const float MaxPitch = 80f;
 
+        /// <summary>The largest position on any axis a list may name; block coordinates must stay well inside int.</summary>
+        public const float MaxCoordinate = 1_000_000f;
+
         public string Name = "shots";
 
         /// <summary>The world seed the list was made for; null when it does not say.</summary>
@@ -105,7 +108,7 @@ namespace Engine.Scripts.Shots{
         private void Read(Dictionary<string, object> top){
             Name = Text(top, "name", "list") ?? Name;
             if (!IsFileName(Name)) throw new FormatException($"name '{Name}' may only have letters, digits, - and _");
-            if (top.TryGetValue("seed", out object seed) && seed != null) Seed = (int)Number(seed, "seed");
+            if (top.TryGetValue("seed", out object seed) && seed != null) Seed = WholeNumber(seed, "seed");
             Width = (int)Number(top, "width", DefaultWidth, "list", 16, 8192);
             Height = (int)Number(top, "height", DefaultHeight, "list", 16, 8192);
 
@@ -121,6 +124,8 @@ namespace Engine.Scripts.Shots{
                 if (spots[s] is not Dictionary<string, object> spot) throw new FormatException($"{where}: a spot must be an object");
                 string spotName = Text(spot, "name", where) ?? $"spot{s + 1}";
                 if (!IsFileName(spotName)) throw new FormatException($"{where}: name '{spotName}' may only have letters, digits, - and _");
+                if (Array.IndexOf(ReservedSpotNames, spotName.ToLowerInvariant()) >= 0)
+                    throw new FormatException($"{where}: the spot name '{spotName}' is taken by the sheets");
                 if (!names.Add(spotName)) throw new FormatException($"{where}: the spot name '{spotName}' is used twice");
                 Settings settings = shared.Over(Object(spot, "defaults", where), where + ".defaults");
                 int first = Shots.Count;
@@ -178,13 +183,22 @@ namespace Engine.Scripts.Shots{
             return target - Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward * distance;
         }
 
-        /// <summary>Letters, digits, '-' and '_': safe as a file or folder name.</summary>
+        /// <summary>Spot names the sheet builder uses for its own files (<c>sheets/overview.jpg</c>).</summary>
+        public static readonly string[] ReservedSpotNames = { "overview", "sheets" };
+
+        /// <summary>Letters, digits, '-' and '_', and not a name Windows keeps for devices: safe as a file or folder name.</summary>
         public static bool IsFileName(string name){
             if (string.IsNullOrEmpty(name) || name.Length > 64) return false;
             foreach (char c in name)
                 if (!(c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_'))
                     return false;
-            return true;
+            return !IsDeviceName(name);
+        }
+
+        private static bool IsDeviceName(string name){
+            string upper = name.ToUpperInvariant();
+            if (upper is "CON" or "PRN" or "AUX" or "NUL") return true;
+            return upper.Length == 4 && (upper.StartsWith("COM") || upper.StartsWith("LPT")) && upper[3] is >= '0' and <= '9';
         }
 
         // ── Reading values ───────────────────────────────────────────────────
@@ -222,6 +236,11 @@ namespace Engine.Scripts.Shots{
             return value is bool b ? b : throw new FormatException($"{at}: \"{key}\" must be true or false");
         }
 
+        private static int WholeNumber(object value, string what){
+            if (value is double d && Math.Floor(d) == d && d >= int.MinValue && d <= int.MaxValue) return (int)d;
+            throw new FormatException($"\"{what}\" must be a whole number");
+        }
+
         private static float Number(object value, string what){
             if (value is double d && !double.IsNaN(d) && !double.IsInfinity(d)) return (float)d;
             throw new FormatException($"\"{what}\" must be a number");
@@ -255,7 +274,11 @@ namespace Engine.Scripts.Shots{
         private static Vector3 Vector(Dictionary<string, object> values, string key, string at){
             if (!values.TryGetValue(key, out object value) || value is not List<object> items || items.Count != 3)
                 throw new FormatException($"{at}: \"{key}\" needs 3 numbers [x, y, z]");
-            return new Vector3(Number(items[0], $"{at}.{key}"), Number(items[1], $"{at}.{key}"), Number(items[2], $"{at}.{key}"));
+            Vector3 v = new(Number(items[0], $"{at}.{key}"), Number(items[1], $"{at}.{key}"), Number(items[2], $"{at}.{key}"));
+            if (Mathf.Abs(v.x) > MaxCoordinate || Mathf.Abs(v.y) > MaxCoordinate || Mathf.Abs(v.z) > MaxCoordinate)
+                throw new FormatException(
+                    $"{at}: \"{key}\" must lie within ±{MaxCoordinate.ToString(CultureInfo.InvariantCulture)} on every axis");
+            return v;
         }
     }
 }

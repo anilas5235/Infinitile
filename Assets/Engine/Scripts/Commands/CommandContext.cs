@@ -293,6 +293,9 @@ namespace Engine.Scripts.Commands{
     public interface ICommandHud{
         /// <summary>Shown or hidden; hidden, the console still runs.</summary>
         bool Visible{ get; set; }
+
+        /// <summary>Closes the console if it is open (a picture with the HUD in it is taken without it).</summary>
+        void CloseConsole();
     }
 
     /// <summary>

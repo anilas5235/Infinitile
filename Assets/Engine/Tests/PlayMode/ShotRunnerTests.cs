@@ -130,6 +130,23 @@ namespace Engine.Tests.PlayMode{
             Assert.Less(Vector3.Distance(eye, view.Eye), 0.1f, "view put back");
             Assert.AreEqual(Mathf.Repeat(yaw, 360f), Mathf.Repeat(view.Yaw, 360f), 0.01f);
             Assert.AreEqual(pitch, view.Pitch, 0.01f);
+
+            // the ground at the start was dropped while the runner was at the far spot: the walking player is held
+            // until it is built again and then stands on it, it does not fall
+            float deadline = Time.realtimeSinceStartup + 120f;
+            while (!view.Released){
+                if (Time.realtimeSinceStartup > deadline) Assert.Fail("the player was not released at the start again");
+                Assert.Less(Vector3.Distance(eye, view.Eye), 0.1f, "held at the start, no fall");
+                yield return null;
+            }
+
+            float until = Time.realtimeSinceStartup + 2f;
+            while (Time.realtimeSinceStartup < until){
+                Assert.Less(Vector3.Distance(eye, view.Eye), 0.5f, "stands on the ground after the run");
+                yield return null;
+            }
+
+            Assert.AreEqual(mode, movement.Mode, "still walking");
         }
 
         [UnityTest]

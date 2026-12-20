@@ -21,5 +21,9 @@ namespace UI{
                             : new StyleEnum<Visibility>(Visibility.Hidden);
             }
         }
+
+        public void CloseConsole(){
+            SetConsole(false);
+        }
     }
 }

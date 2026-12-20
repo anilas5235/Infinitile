@@ -46,6 +46,7 @@ namespace Engine.Scripts.Shots{
         private string _out, _source;
         private Phase _phase;
         private int _quiet, _shot, _spot, _taken, _captureFrame;
+        private int _rewaitShot = -1; // the shot that already waited once for its own chunk
         private float _quietSince, _waitStart;
         private float[] _renderMs, _waitMs;
         private RenderTexture _rt;
@@ -254,6 +255,7 @@ namespace Engine.Scripts.Shots{
                     // the screen capture was written at the end of the last frame
                     if (Time.frameCount <= _captureFrame) return;
                     if (_hud != null) _hud.Visible = false;
+                    _view.Camera.fieldOfView = _oldFov;
                     _shot++;
                     _phase = Phase.Shoot;
                     break;
@@ -319,18 +321,25 @@ namespace Engine.Scripts.Shots{
 
             _view.SetView(shot.Eye, shot.Yaw, shot.Pitch);
             Vector3 eye = _view.Eye;
-            if (!_world.IsChunkLoaded(new int3(Mathf.FloorToInt(eye.x), 0, Mathf.FloorToInt(eye.z)))){
-                // the shot lies outside what the spot's wait built: wait again where it is
+            if (_rewaitShot != _shot &&
+                !_world.IsChunkLoaded(new int3(Mathf.FloorToInt(eye.x), 0, Mathf.FloorToInt(eye.z)))){
+                // the shot lies outside what the spot's wait built: wait again where it is, once; a wait that
+                // gives up marks the spot timed out and the shot is taken as it is
+                _rewaitShot = _shot;
                 StartWait();
                 return;
             }
 
             string path = Path.Combine(_out, shot.File);
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
             Stopwatch watch = Stopwatch.StartNew();
             try{
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
                 if (shot.Hud){
-                    if (_hud != null) _hud.Visible = true;
+                    if (_hud != null){
+                        _hud.CloseConsole();
+                        _hud.Visible = true;
+                    }
+
                     _view.Camera.fieldOfView = Fov(shot);
                     ScreenCapture.CaptureScreenshot(path);
                     _captureFrame = Time.frameCount;
@@ -448,8 +457,9 @@ namespace Engine.Scripts.Shots{
                 }
 
                 if (_view.Camera) _view.Camera.fieldOfView = _oldFov;
-                _view.SetView(_oldEye, _oldYaw, _oldPitch);
+                // the mode first: a walking player moved back is held until the ground there is built again
                 if (_oldMode != null && _oldMode != "none") _movement.TrySetMode(_oldMode);
+                _view.SetView(_oldEye, _oldYaw, _oldPitch);
             }
             catch (Exception e){
                 Debug.LogException(e);

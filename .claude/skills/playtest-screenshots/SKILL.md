@@ -39,7 +39,8 @@ in the repo (`ShotListTests` reads every one); one-off lists go in your notes fo
 - **Spots.** The world loads around the player, so the runner moves the eye to a spot's `at` (default: its first
   shot) once and waits there until the world is built, then takes every shot of the spot without waiting again.
   Put shots that lie close together (within ~200 blocks) in one spot; a far place is its own spot. A shot whose
-  chunk is not loaded makes the runner wait again where it is.
+  chunk is not loaded makes the runner wait again where it is, once; if that wait gives up too, the shot is
+  taken as it is and the spot is marked `timedOut`.
 - **Orbit:** `yaws` views evenly round the `target` from `distance`, at each pitch of `pitches` (or one `pitch`),
   starting at `startYaw` (default 0). Shot names become `orbit_y045_p12` (`p-10` for a camera below the target).
   The eye sits `distance · sin(pitch)` above the target, and nothing checks the line of sight. Put the target on
@@ -47,12 +48,15 @@ in the repo (`ShotListTests` reads every one); one-off lists go in your notes fo
   spots") and keep the eye 20+ blocks above it; over forest use pitch 50+. On 2026-12-20, pitch 25 at distance 60
   put one hills view inside a hill and six jungle views in the canopy; pitch 40 / 55 fixed both.
 - **Values per shot:** `time` (hours, default 12.5; the clock stays frozen), `fov` (0 = the camera's own), `hud`
-  (true takes a screen capture at the Game view's size with the HUD in it; false, the default, renders the camera
-  straight into a `width` × `height` texture). Set them in `defaults` of the list, of a spot, in an `orbit` or on a
+  (true closes the console and takes a screen capture at the Game view's size with the HUD in it; false, the
+  default, renders the camera straight into a `width` × `height` texture). Set them in `defaults` of the list, of a spot, in an `orbit` or on a
   shot; the inner one wins.
 - **seed:** the run does not start on a world with another seed (it never changes the seed). Leave it out only for
   lists that do not depend on the world (the test wall).
-- Names (list, spots, shots) may have letters, digits, `-` and `_`; they become folder and file names.
+- Names (list, spots, shots) may have letters, digits, `-` and `_`; they become folder and file names. Windows
+  device names (`CON`, `NUL`, `COM1` …) are refused, and so are the spot names `overview` and `sheets`, which
+  the sheet builder uses. Do not name a list file `stop.json` or `status.json`: `shots stop` and `shots status`
+  are the subcommands (give the path instead). Positions must lie within ±1 000 000.
 - **Fog** limits the view to about 200–300 blocks, so stand 20–60 blocks above the ground you want to show.
 
 ## 2. Run it
@@ -112,7 +116,7 @@ the UI Toolkit TextField); from a shell use `ShotRunner.Run`, or
 | `look [yaw] [pitch]` | turns the view, or shows it |
 | `hud [on\|off]` | hides everything but the console, or shows it again |
 | `shot [name]` | one 1920 × 1080 picture of the view, no HUD, into `Temp/shots/single/` |
-| `shots <list> [folder]`, `shots stop`, `shots status` | runs a list (a path, or a name in `Docs/Tools/shots`), stops it, says how far it is |
+| `shots <list> [folder]`, `shots stop`, `shots status` | runs a list (a path, or a name in `Docs/Tools/shots`; `stop` and `status` are taken), stops it, says how far it is |
 | `mode walk\|fly\|spectator`, `time <h>\|freeze\|run` | movement mode (also while the player is held), time of day |
 | `tp x y z`, `locate <target>`, `goto <target>`, `mark`, `where`, `draw` | feet teleport, finding biomes, rivers, cave mouths, peaks; `help` lists everything |
 
