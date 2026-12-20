@@ -165,7 +165,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     Only where the slope is steep enough (DEC-865 look 1): the preliminary surface falls at least
         ///     <see cref="SlopeMin" /> a block over ± <see cref="SlopeSpan" /> columns along x or z.
         /// </summary>
-        public const float SlopeMin = .14f;
+        public const float SlopeMin = .1f;
 
         public const int SlopeSpan = 4;
 
@@ -716,7 +716,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (!Resolve(parts, count, x, z, seed, sea, blocks, ground, out t)) return false;
             bool pool = t.Kind == KindPool && HasWater(t);
             if (!pool && t.Kind != KindDam) return true;
-            int water = pool ? t.Water : 0, wet = int.MinValue, low = int.MaxValue;
+            int water = pool ? t.Water : 0, wet = int.MinValue, low = int.MaxValue, same = 0;
             bool seal = false;
             for (int k = 0; k < 4; k++){
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
@@ -724,6 +724,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     seal |= pool;
                     continue;
                 }
+
+                if (pool && n.Kind == KindPool && HasWater(n) && n.Water == water) same |= 1 << k;
 
                 // The seal only raises a surface and a rim's slab only stands where no water reaches it, so the
                 // neighbours' unsealed targets decide both exactly.
@@ -741,6 +743,15 @@ namespace Engine.Scripts.WorldGen.Geology{
                 t.ShellFrom = t.Top - Shell;
                 // The face down to the lower step's surface is Travertine, not the ground's rock (look 4 review).
                 if (low < water) t.FaceFrom = math.max(1, low - 1);
+                // A rim no pool at its water keeps (every such neighbour a rim too) holds nothing: it stays flush with its
+                // ground instead of standing up as a lump (look 5 review). Its lower neighbours' water lies a step under
+                // its water, so at most its ground's top.
+                if (!Keeps(parts, count, x, z, same, water, seed, sea, blocks, ground)){
+                    t.Top = math.min(t.Top, ground.At(x, z));
+                    t.ShellFrom = t.Top - Shell;
+                    t.FaceFrom = 0;
+                    return true;
+                }
             }
 
             if (blocks.TravertineSlab != 0 && wet < t.Top){
@@ -749,6 +760,27 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             return true;
+        }
+
+        /// <summary>
+        ///     True when a neighbour of (x, z) in <paramref name="same" /> (bit k: the TargetOf neighbour order) is a pool at
+        ///     <paramref name="water" /> that the seal leaves a pool, so the rim at (x, z) holds its water.
+        /// </summary>
+        private static bool Keeps(Feature* parts, int count, int x, int z, int same, int water, uint seed, int sea, in VolcanoBodyConfig blocks,
+            in SheetGround ground){
+            for (int k = 0; k < 4; k++){
+                if ((same & (1 << k)) == 0) continue;
+                int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                bool shut = false;
+                for (int j = 0; j < 4 && !shut; j++){
+                    int mx = nx + (j == 0 ? 1 : j == 1 ? -1 : 0), mz = nz + (j == 2 ? 1 : j == 3 ? -1 : 0);
+                    shut = !Resolve(parts, count, mx, mz, seed, sea, blocks, ground, out Target m) || Holds(m) < water;
+                }
+
+                if (!shut) return true;
+            }
+
+            return false;
         }
 
         /// <summary>The column target before the seal: every part's own targets, the held ones first, then the highest.</summary>

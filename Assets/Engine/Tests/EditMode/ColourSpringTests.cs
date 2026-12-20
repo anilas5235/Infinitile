@@ -598,7 +598,9 @@ namespace Engine.Tests.EditMode{
                                 int[] steps = cascades.Select(x => ColourSprings.StepWater(x, grid.At(column))).ToArray();
                                 if (t.Kind == ColourSprings.KindPool) Assert.Contains(t.Water, steps, $"{cat}: a pool at its column's step water");
                                 if (t.Kind == ColourSprings.KindDam){
-                                    Assert.Contains(t.Top - 1, steps, $"{cat}: a rim one over its column's step water");
+                                    // A rim no pool at its water keeps lies flush with its ground (look 5 review).
+                                    if (t.Top == grid.At(column) && !steps.Contains(t.Top - 1)) Count(kinds, "flush rim");
+                                    else Assert.Contains(t.Top - 1, steps, $"{cat}: a rim one over its column's step water");
                                     Count(kinds, "rim");
                                     // A rim on a chunk edge decided by a step in the next chunk: its ground came from the ring (FloraRing).
                                     if ((x == 0 || x == N - 1 || z == 0 || z == N - 1) && grid.At(column) >= 0) Count(kinds, "seam rim");
