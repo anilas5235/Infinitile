@@ -187,6 +187,22 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
+        ///     The share of a sea island's trees at column (x, z) that are palms (<see cref="IslandShapes.PalmShare" />): the
+        ///     largest over the islands over the sea that reach the column; 0 off every island.
+        /// </summary>
+        public static float PalmShare(Feature* list, int count, FeatureTypeDef* types, float x, float z){
+            float share = 0f;
+            for (int i = 0; i < count; i++){
+                Feature f = list[i];
+                if (f.ShapeRadius <= 0 || types[f.Type].Shape != (byte)FeatureShape.Hotspot || f.Variant == IslandShapes.Guyot) continue;
+                float dx = x - f.Centre.x, dz = z - f.Centre.y;
+                share = math.max(share, IslandShapes.PalmShare(f, math.sqrt(dx * dx + dz * dz)));
+            }
+
+            return share;
+        }
+
+        /// <summary>
         ///     Whether column (x, z) lies inside the outline of a volcano (<see cref="VolcanoShapes.Reach" />) or the shape
         ///     radius of one of its cinder cones, where the trees keep the mountain ceiling (<see cref="VolcanoShapes.TreeLineCeiling" />).
         /// </summary>

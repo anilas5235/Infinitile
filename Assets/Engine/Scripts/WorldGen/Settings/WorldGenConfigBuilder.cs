@@ -160,8 +160,13 @@ namespace Engine.Scripts.WorldGen.Settings{
                 }
 
                 // Flora rules, species, structures.
+                uint palmBiomes = 0;
+                if (settings.Volcano?.PalmBiomes != null)
+                    for (int b = 0; b < active.Count && b < 32; b++)
+                        if (settings.Volcano.PalmBiomes.Contains(active[b]))
+                            palmBiomes |= 1u << b;
                 FloraConfigBuilder.Build(active, voxelId, variantOf, settings.TreeSpacingRadius, settings.FloraDensityNoise, allocator, ref cfg, settings,
-                    settings.Generator == WorldGenerator.Density, settings.Volcano?.DeadTrees);
+                    settings.Generator == WorldGenerator.Density, settings.Volcano?.DeadTrees, settings.Volcano?.PalmTrees, palmBiomes);
 
                 BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, allocator, ref cfg.Caves);
 

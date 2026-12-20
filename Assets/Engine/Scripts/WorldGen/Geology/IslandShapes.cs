@@ -358,6 +358,21 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
+        /// <summary>The palms' share of a warm island's trees: <see cref="PalmInland" /> inland, all from <see cref="PalmCoast" /> R out (DEC-869).</summary>
+        public const float PalmInland = .3f, PalmFrom = .3f, PalmCoast = .7f;
+
+        /// <summary>
+        ///     The share of the trees of island <paramref name="f" /> (over the sea) at distance <paramref name="r" /> that are
+        ///     palms where its land lies in a palm biome: <see cref="PalmInland" /> on its middle, rising to all toward the
+        ///     coast; 0 past the lift's end.
+        /// </summary>
+        public static float PalmShare(in Feature f, float r){
+            if (f.ShapeRadius <= 0 || f.Variant == Guyot) return 0f;
+            float u = r / f.ShapeRadius;
+            if (u >= LiftEnd) return 0f;
+            return math.lerp(PalmInland, 1f, Smooth(PalmFrom, PalmCoast, u));
+        }
+
         /// <summary>The share of plants sea volcano <paramref name="f" /> keeps at distance <paramref name="r" />: an active shield none on its summit, then half; the rest all.</summary>
         public static float FloraKeep(in Feature f, FeatureShape shape, float r){
             if (shape != FeatureShape.Hotspot || f.Variant != Shield || f.ShapeRadius <= 0) return 1f;

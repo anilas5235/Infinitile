@@ -531,8 +531,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The islands' own climate (DEC-537 as slimmed): in a warm sea (the unlifted temperature over 0.1 at the centre)
-        ///     the dry island columns are jungle, in a cold sea (under −0.1) plains with snow only high up; never desert or
-        ///     taiga on an island in either.
+        ///     the dry island columns are jungle with palms, in a cold sea (under −0.1) plains with snow only high up and no
+        ///     palm; never desert or taiga on an island in either.
         /// </summary>
         [Test]
         public void Islands_AreTropicalOrIcelandic(){
@@ -545,7 +545,8 @@ namespace Engine.Tests.EditMode{
             }
 
             int jungle = Biome("Jungle"), plains = Biome("Plains");
-            int[] warm = new int[2], cold = new int[2];
+            int[] warm = new int[2], cold = new int[2], palms = new int[2];
+            Dictionary<ushort, bool> isPalm = new();
             Dictionary<string, int> other = new();
             foreach (uint seed in BiomeWorldReport.Seeds){
                 Feature[] over = Chains(seed).SelectMany(c => c.islands).Where(f => f.Variant != IslandShapes.Guyot).ToArray();
@@ -561,6 +562,12 @@ namespace Engine.Tests.EditMode{
                         for (int z = 0; z < N; z++){
                             int c = x * N + z;
                             if (chunk.Value.Heightmap[c] < Sea + 2 || math.distance(chunk.Key + new float2(x, z), f.Centre) > .7f * f.ShapeRadius) continue;
+                            for (int y = chunk.Value.Heightmap[c] + 1; y < math.min(H, chunk.Value.Heightmap[c] + 4); y++){
+                                ushort v = chunk.Value.Voxels[c * H + y];
+                                if (!isPalm.TryGetValue(v, out bool palm)) isPalm[v] = palm = _ids.Name(v) == "std:LogPalm";
+                                if (palm) palms[hot ? 0 : 1]++;
+                            }
+
                             byte b = chunk.Value.Biomes[c];
                             int[] tally = hot ? warm : cold;
                             if (b == (hot ? jungle : plains)) tally[0]++;
@@ -573,10 +580,13 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            TestContext.WriteLine($"warm: {warm[0]} jungle, {warm[1]} other; cold: {cold[0]} plains, {cold[1]} other; " + string.Join(", ", other.Select(p => $"{p.Key} {p.Value}")));
+            TestContext.WriteLine($"warm: {warm[0]} jungle, {warm[1]} other, {palms[0]} palm trunk voxels; cold: {cold[0]} plains, {cold[1]} other, {palms[1]} palm trunk voxels; " +
+                                  string.Join(", ", other.Select(p => $"{p.Key} {p.Value}")));
             Assert.Greater(warm[0] + cold[0], 0, "no island column in a warm or cold sea");
             Assert.GreaterOrEqual(warm[0], 4 * warm[1], "the warm islands are jungle");
             Assert.GreaterOrEqual(cold[0], 4 * cold[1], "the cold islands are plains");
+            if (warm[0] > 0) Assert.Greater(palms[0], 0, "palms on the warm islands");
+            Assert.AreEqual(0, palms[1], "no palm on a cold island");
             foreach (string name in new[]{ "Desert", "Taiga" })
                 Assert.IsFalse(other.Keys.Any(k => k.EndsWith(" " + name)), $"{name} on an island: {string.Join(", ", other.Keys)}");
         }

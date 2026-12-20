@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Engine.Scripts.VoxelConfig.Data.Generation;
 using UnityEngine;
 using VoxelAsset = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 
@@ -50,5 +52,11 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Template set of the dead trees standing at the edge of the geothermal plains and in their dead fringe, where the fields drop a tree; none: no dead trees.")]
         public TextAsset DeadTrees;
+
+        [Tooltip("Template set of the palms on the sea islands whose land lies in a palm biome: toward the coast most of the trees there are palms; none: no palms.")]
+        public TextAsset PalmTrees;
+
+        [Tooltip("The biomes in which a sea island's trees become palms (the warm seas' island biome).")]
+        public List<Biome> PalmBiomes = new();
     }
 }

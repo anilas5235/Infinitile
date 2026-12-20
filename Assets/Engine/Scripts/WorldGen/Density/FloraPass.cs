@@ -340,7 +340,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 grid.Top[g] = (short)top;
                 int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, RollLevel(cfg, b, x, z), cfg);
                 if (r >= 0 && b.FeatureNodes != 0)
-                    r = FeaturesRule(ctx.Origin, cfg, ref b, x, z, r, SurfacePass.TreeLineWobble(cfg.SurfaceRules, ref b, x, z));
+                    r = FeaturesRule(ctx.Origin, cfg, ref b, x, z, r, SurfacePass.TreeLineWobble(cfg.SurfaceRules, ref b, x, z), b.Surface[c]);
                 if (r >= 0 && (cfg.FloraRules[r].MultiBlock | cfg.FloraRules[r].PositionChecks) != 0){
                     SurfacePass.ColumnInputs at = new(){
                         X = x, Z = z, Biome = b.Surface[c], Heights = SurfacePass.HeightView.Chunk(b.Heightmap), Values = b.ColumnValues,
@@ -438,7 +438,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, surface, ids[i], weights[i], top, RollLevel(cfg, b, x, z), cfg);
                 if (r < 0 || cfg.FloraRules[r].MultiBlock == 0) continue;
                 if (b.FeatureNodes != 0 && (r = FeaturesRule(ctx.Origin, cfg, ref b, x, z, r,
-                        SurfacePass.TreeLineWobbleAt(cfg.SurfaceRules, ref b, new SurfacePass.ColumnInputs{ X = x, Z = z, Values = values, Stride = count, Index = i }))) < 0)
+                        SurfacePass.TreeLineWobbleAt(cfg.SurfaceRules, ref b, new SurfacePass.ColumnInputs{ X = x, Z = z, Values = values, Stride = count, Index = i }), surface)) < 0)
                     continue;
 
                 SurfacePass.HeightView view = ring.View(x, z);
@@ -473,19 +473,26 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     and under the fields' fringe share (<see cref="ColourSprings.Fringe" />, DEC-847: no plant of the biome's own
         ///     inside the fringe's dead zone, the trees coming back over its outer zone; <paramref name="wobble" /> the
         ///     column's tree-line wobble); else, for a multi-block rule, the dead-tree rule where
-        ///     <see cref="ColourSprings.DeadTree" /> stands one (DEC-858); else −1. It reads only the position, the wobble and
+        ///     <see cref="ColourSprings.DeadTree" /> stands one (DEC-858); else −1. A kept multi-block rule on a sea island in
+        ///     a palm biome (<paramref name="biome" />, the column's surface biome) becomes the palm rule by the island's
+        ///     share (<see cref="FeatureField.PalmShare" />, DEC-869). It reads only the position, the wobble, the biome and
         ///     the chunk's feature list, which lists every volcano and field whose shape reaches the ring, so the ring decides
         ///     a column as its own chunk does. Only where the chunk lists a shape, and not inlined, so the roll stays as small
         ///     as before.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int FeaturesRule(int2 origin, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z, int rule, float wobble){
+        private static int FeaturesRule(int2 origin, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z, int rule, float wobble, byte biome){
             int wx = origin.x + x, wz = origin.y + z;
             bool multiBlock = cfg.FloraRules[rule].MultiBlock != 0;
             float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz);
             float o = ColourSprings.Fringe(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, wobble);
             if (o < 1f) keep = math.min(keep, multiBlock ? ColourSprings.FringeTrees(o) : o < ColourSprings.FringeDead ? 0f : 1f);
-            if (keep >= 1f || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraVolcano) < keep) return rule;
+            if (keep >= 1f || Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraVolcano) < keep){
+                if (!multiBlock || cfg.FloraPalm == 0 || biome >= 32 || ((cfg.FloraPalmBiomes >> biome) & 1u) == 0) return rule;
+                float palms = FeatureField.PalmShare(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz);
+                return palms > 0f && Hash.Hash01(wx, wz, cfg.Seed, HashSalts.FloraPalm) < palms ? cfg.FloraPalm - 1 : rule;
+            }
+
             int dead = cfg.FloraDeadTree - 1;
             return multiBlock && dead >= 0 && ColourSprings.DeadTree(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, cfg.Seed, o) ? dead : -1;
         }
