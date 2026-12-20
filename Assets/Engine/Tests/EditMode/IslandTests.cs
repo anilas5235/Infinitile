@@ -388,6 +388,23 @@ namespace Engine.Tests.EditMode{
         ///     lava touches air, and the rim round the lake stands at least at the level.
         /// </summary>
         [Test]
+        public void ShieldFlows_RunDownTheCone(){
+            (uint seed, Feature f) = FirstOfAge(IslandShapes.Shield);
+            int inside = 0, flank = 0;
+            float rin = f.Crater + IslandShapes.PitBand;
+            for (int x = -f.ShapeRadius; x <= f.ShapeRadius; x += 2)
+            for (int z = -f.ShapeRadius; z <= f.ShapeRadius; z += 2){
+                float r = math.sqrt(x * x + z * z);
+                if (r < rin || r > f.ShapeRadius) continue;
+                flank++;
+                if (IslandShapes.Flows(f, x, z, r) < 1f) inside++;
+            }
+
+            TestContext.WriteLine($"seed {seed} {Name(f)}: {inside} of {flank} flank columns in a flow");
+            Assert.That(inside, Is.InRange(flank / 20, flank / 2), "the flows cover 5…50 % of the flank");
+        }
+
+        [Test]
         public void ShieldLavaLake_IsHeldByItsRim(){
             (uint seed, Feature f) = FirstOfAge(IslandShapes.Shield);
             WorldGenConfig cfg = _configs[seed];

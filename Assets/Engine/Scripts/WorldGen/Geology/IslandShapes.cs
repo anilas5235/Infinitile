@@ -109,7 +109,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     tangent), the length as a share of the flank, the half width at the rim and its growth per block downslope, the
         ///     wiggle's reach.
         /// </summary>
-        public const float FlowChance = .7f, FlowTurn = .3f, FlowLengthMin = .55f, FlowLengthMax = 1.05f, FlowWidth = 5f, FlowGrowth = .06f, FlowWiggle = 14f;
+        public const float FlowChance = .8f, FlowTurn = .3f, FlowLengthMin = .55f, FlowLengthMax = 1.05f, FlowWidth = 6f, FlowGrowth = .08f, FlowWiggle = 14f;
 
         /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
         private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollRing = 52, RollWidth = 53, RollLagoon = 54, RollIsletCells = 55,

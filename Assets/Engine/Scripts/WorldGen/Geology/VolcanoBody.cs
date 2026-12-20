@@ -269,7 +269,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     byte* solid = b.Solid + c * H;
                     for (int y = math.max(1, start); y <= end; y++){
                         ushort v = column[y];
-                        if (solid[y] != 0 && v < length && foreign[v] != 0) column[y] = deep[v] != 0 ? deep[v] : body.Rock;
+                        // An ore in the top two voxels turns plain rock: no ore speckles on the island's bare rock.
+                        if (solid[y] != 0 && v < length && foreign[v] != 0) column[y] = deep[v] != 0 && y < end - 1 ? deep[v] : body.Rock;
                     }
                 }
             }
