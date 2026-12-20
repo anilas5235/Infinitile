@@ -246,7 +246,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The galleries are level walkways at least 2 blocks wide and tall (§10.19): every gallery voxel lies within its
-        ///     level's band (L in y 30…110, half-height at most 3, rough at most 0.9), and every one under the full cover (24
+        ///     level's band (L in y 82…122 since DEC-922, half-height at most 3, rough at most 0.9), and every one under the full cover (24
         ///     or more under the top) and away from the chunk's side is walkway (a carved neighbour across x or z and one along
         ///     y) or a niche of the rough wall that touches walkway.
         /// </summary>
@@ -265,7 +265,7 @@ namespace Engine.Tests.EditMode{
                     for (int y = CavePass.FloorY + 1; y < Height; y++){
                         if (r.Solid[Index(x, y, z)] != 2) continue;
                         voxels++;
-                        if (y < 26 || y > 114) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): outside the levels' band");
+                        if (y < 78 || y > 126) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): outside the levels' band");
                         if (x < 2 || z < 2 || x > Size - 3 || z > Size - 3 || y > top - 24) continue;
                         checkedVoxels++;
                         if (Walkway(r, x, y, z)) continue;

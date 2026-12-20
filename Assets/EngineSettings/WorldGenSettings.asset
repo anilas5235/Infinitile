@@ -275,8 +275,8 @@ MonoBehaviour:
     CarverRoomYScaleMax: 0.9
     CarverRoofUnderWater: 0
     DeepCarverChance: 0.07
-    DeepCarverYMin: 8
-    DeepCarverYMax: 111
+    DeepCarverYMin: 11
+    DeepCarverYMax: 50
     CanyonWaterDistance: 16
     CanyonRiverWet: 0.3
     CanyonMinLength: 32

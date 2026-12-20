@@ -192,13 +192,13 @@ namespace Engine.Tests.EditMode{
 
         #region The deep carver (DEC-574)
 
-        /// <summary>The shipped rows are Minecraft's <c>cave_extra_underground</c>: chance 0.07, starts y 8…111; the main carver keeps DEC-477's.</summary>
+        /// <summary>The shipped rows: Minecraft's <c>cave_extra_underground</c> chance 0.07, its starts moved into the deep tier, y 11…50 (DEC-922); the main carver keeps DEC-477's.</summary>
         [Test]
         public void ShippedDeepCarver_HasMinecraftsRows(){
             CaveConfig caves = _config.Caves;
             Assert.IsTrue(caves.Carver, "the shipped settings run the carver");
             Assert.AreEqual(.07f, caves.DeepCarverChance, 1e-6f);
-            Assert.AreEqual(new int2(8, 111), caves.DeepCarverY, "the deep carver starts at y 8…111 (DEC-574)");
+            Assert.AreEqual(new int2(11, 50), caves.DeepCarverY, "the deep carver starts in the deep tier, y 11…50 (DEC-922)");
             Assert.AreEqual(.08f, caves.CarverChance, 1e-6f, "the main carver keeps DEC-477's chance");
             Assert.AreEqual(new int2(72, 244), caves.CarverY);
         }
@@ -237,12 +237,12 @@ namespace Engine.Tests.EditMode{
             }
         }
 
-        /// <summary>A deep replay is a pure function of the cell, stays within the reach, and starts deep: its ellipsoids lie within a range of y 8…111.</summary>
+        /// <summary>A deep replay is a pure function of the cell, stays within the reach, and starts deep: its ellipsoids lie within a range of y 11…50.</summary>
         [Test]
         public void DeepReplay_IsPureAndStartsDeep(){
             CaveConfig caves = Carver(1f, deep: 1f).Caves;
             CaveCarver.Starts deep = CaveCarver.Deep(caves);
-            Assert.LessOrEqual(deep.Y.y, 111, "the deep carver starts at y ≤ 111 (DEC-574)");
+            Assert.LessOrEqual(deep.Y.y, 50, "the deep carver starts at y ≤ 50 (DEC-922)");
             float reach = CaveCarver.Reach(caves);
             double sumDeep = 0, sumMain = 0;
             int nDeep = 0, nMain = 0;

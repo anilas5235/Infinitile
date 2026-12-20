@@ -402,9 +402,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         public float DeepCarverChance = .07f;
 
         [Tooltip("Height of a deep cave's start (world y): lowest and highest.")]
-        public int DeepCarverYMin = 8;
+        public int DeepCarverYMin = 11;
 
-        public int DeepCarverYMax = 111;
+        public int DeepCarverYMax = 50;
 
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
