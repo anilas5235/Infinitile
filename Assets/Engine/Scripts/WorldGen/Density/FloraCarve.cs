@@ -46,7 +46,7 @@ namespace Engine.Scripts.WorldGen.Density{
             VolcanoCarvePass.Queries(chunk, queries, tops, carved, count, ref b);
             if (!terrain.HasCaves) return;
             CaveDensity(programs, terrain, code, seed, chunk, queries, carved, count, ref b, ref counters);
-            if (caves.Carver) CaveCarverPass.Queries(terrain, caves, seed, chunk, waterLevel, queries, tops, carved, count, ref counters);
+            if (caves.Carver) CaveCarverPass.Queries(terrain, caves, seed, chunk, waterLevel, queries, tops, carved, count, ref b, ref counters);
             if (caves.Canyons) CanyonPass.Queries(programs, terrain, code, caves, seed, chunk, waterLevel, queries, tops, carved, count, ref b, ref counters);
         }
 

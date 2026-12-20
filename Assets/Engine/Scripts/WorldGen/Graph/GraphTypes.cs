@@ -312,9 +312,9 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>
         ///     The values of <see cref="Kind" /> (AD-226): which feature dresses a column. Inside a relative's shape radius the
-        ///     relative, else a volcano within its list radius, else none.
+        ///     relative, else a volcano within its list radius, else a sea volcano's island (§10.18), else none.
         /// </summary>
-        public const float KindNone = 0f, KindVolcano = 1f, KindPlug = 2f, KindMaar = 3f, KindGeothermal = 4f;
+        public const float KindNone = 0f, KindVolcano = 1f, KindPlug = 2f, KindMaar = 3f, KindGeothermal = 4f, KindIsland = 5f;
 
         /// <summary>A cone height far under the world: smooth_max with it is the other operand.</summary>
         public const float NoCone = -1000f;
@@ -345,10 +345,10 @@ namespace Engine.Scripts.WorldGen.Graph{
                 Weight => new GraphBounds(0f, 1f),
                 Distance => new GraphBounds(0f, 1f),
                 Activity => new GraphBounds(0f, 3f),
-                Land => new GraphBounds(0f, 2f),
+                Land => new GraphBounds(0f, 1f),
                 Ribbon => new GraphBounds(0f, NoRibbon),
                 Lava => new GraphBounds(0f, NoRibbon),
-                Kind => new GraphBounds(0f, KindGeothermal),
+                Kind => new GraphBounds(0f, KindIsland),
                 Field => new GraphBounds(0f, 1f),
                 _ => new GraphBounds(0f, 0f)
             };

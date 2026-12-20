@@ -79,7 +79,8 @@ namespace Engine.Scripts.WorldGen.Flora{
         /// </summary>
         internal static void Build(IReadOnlyList<Biome> biomes, Func<VoxelSo, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, int treeSpacingRadius,
-            bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false, TextAsset deadTrees = null){
+            bool densityNoise, Allocator allocator, ref WorldGenConfig cfg, Object owner, bool templates = false, TextAsset deadTrees = null, TextAsset palmTrees = null,
+            uint palmBiomes = 0){
             List<Object> species = CollectSpecies(biomes);
             List<FloraRuleDef> rules = new();
             List<FloraStructureDef> structures = new();
@@ -240,6 +241,26 @@ namespace Engine.Scripts.WorldGen.Flora{
                 }
                 else if (templateErrors.Count > 0)
                     Debug.LogError($"The dead-tree set {deadTrees.name} is not used; the geothermal fields stand no dead trees.\n" + string.Join("\n", templateErrors), owner);
+            }
+
+            // The warm islands' palms (DEC-869): a rule of no biome, picked only where a sea island turns a tree into one.
+            cfg.FloraPalm = 0;
+            cfg.FloraPalmBiomes = 0;
+            if (templates && anyMultiBlock && palmTrees && palmBiomes != 0){
+                templateErrors.Clear();
+                int set = templateBuilder.Add(palmTrees, templateErrors);
+                if (set >= 0){
+                    TemplateSetDef s = templateBuilder.Sets[set];
+                    rules.Add(new FloraRuleDef{
+                        Species = (ushort)(species.Count + 2), MultiBlock = 1, AnyGround = 1, TemplateSet = set, Structure = -1, Tree = -1, MinStackHeight = 1, MaxStackHeight = 1, MinHeightAboveWater = 1
+                    });
+                    cfg.FloraPalm = rules.Count;
+                    cfg.FloraPalmBiomes = palmBiomes;
+                    reach = math.max(reach, s.Reach);
+                    spacing = math.max(spacing, s.Spacing);
+                }
+                else if (templateErrors.Count > 0)
+                    Debug.LogError($"The palm set {palmTrees.name} is not used; the sea islands stand no palms.\n" + string.Join("\n", templateErrors), owner);
             }
 
             cfg.TreeSpacingRadius = treeSpacingRadius;

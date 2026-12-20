@@ -77,6 +77,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                         level = f.Level;
                         radius = RelativeShapes.LakeRadius(f);
                         break;
+                    case FeatureShape.Hotspot:
+                        // An active shield island's lava lake in its summit pit (§10.18).
+                        kind = f.Fluid;
+                        level = f.Level;
+                        radius = IslandShapes.LakeRadius(f);
+                        break;
                     default:
                         continue;
                 }

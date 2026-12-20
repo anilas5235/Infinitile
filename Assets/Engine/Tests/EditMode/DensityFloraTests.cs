@@ -53,14 +53,39 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Centre chunks (chunk coordinates): one per land class of the benchmark fixture, the hall chunks of the cave
-        ///     tests and the Desert lake over a canyon.
+        ///     tests, the Desert lake over a canyon, two volcano flanks and the sea islands' summits and coasts, where the
+        ///     carver keeps its island roof in the owner and in the ring alike.
         /// </summary>
         private IEnumerable<int2> Centres(){
             return new[]{ DensityChunkClass.Coast, DensityChunkClass.Lowland, DensityChunkClass.Massif, DensityChunkClass.CoastalCliff }
                 .Select(c => DensityFixture.Chunks(c)[0])
                 .Concat(new[]{ new int2(-4, -4), new int2(-5, -2), new int2(47, -24) })
                 // An active volcano's upper flank and a dormant one's mid flank, where the volcano thins the flora.
-                .Concat(ThinningChunks().Select(p => p.Chunk));
+                .Concat(ThinningChunks().Select(p => p.Chunk))
+                .Concat(IslandChunks().Select(p => p.Chunk));
+        }
+
+        /// <summary>The island chunks of the benchmark: the shield's and the forested island's summits and coasts, and a guyot top.</summary>
+        private (int2 Chunk, Feature Island, string What)[] IslandChunks(){
+            return _islands ??= DensityFixture.IslandChunks(_graph, _worldGen);
+        }
+
+        private (int2 Chunk, Feature Island, string What)[] _islands;
+
+        /// <summary>The ring tests reach the sea islands: the fixture finds a shield and a forested island with land.</summary>
+        [Test]
+        public void IslandChunks_HoldIslandLand(){
+            (int2 Chunk, Feature Island, string What)[] picks = IslandChunks();
+            Assert.GreaterOrEqual(picks.Count(p => p.Island.Variant != IslandShapes.Guyot), 2, "a shield and a forested island");
+            foreach ((int2 chunk, Feature f, string what) in picks){
+                DensityProbeResult p = Probe(chunk);
+                int land = 0;
+                for (int c = 0; c < Size * Size; c++)
+                    if (p.Heightmap[c] >= _worldGen.WaterLevel)
+                        land++;
+                TestContext.WriteLine($"{what} chunk {chunk} (island at {f.Centre}, R {f.ShapeRadius}): {land} land columns");
+                if (f.Variant != IslandShapes.Guyot && what.EndsWith("summit")) Assert.Greater(land, 0, $"{what} chunk {chunk}: island land");
+            }
         }
 
         /// <summary>The volcano chunks where the flora thins: the active upper flank and the dormant mid flank of the benchmark's picks.</summary>

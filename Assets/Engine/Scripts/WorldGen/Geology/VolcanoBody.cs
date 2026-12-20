@@ -243,6 +243,62 @@ namespace Engine.Scripts.WorldGen.Geology{
             Underground(to, body, origin, ref b, upTo, ground, grounds);
             if (hi >= lo) Nests(to, body, cfg.Seed, origin, ref b, from, till, lo, hi - NestDepth);
             Plugs(to, body, origin, ref b, upTo, ground, grounds);
+            Islands(to, body, origin, ref b, upTo, ground, grounds, cfg.IceVoxel);
+        }
+
+        /// <summary>The island rock reaches this far under the sea (DEC-537): the coasts are basalt.</summary>
+        public const int IslandRoot = 24, IslandDress = 3;
+
+        /// <summary>Under a sand top the rock turns to that sand this deep, so a beach's steps show sand faces, not basalt.</summary>
+        public const int IslandSandKeep = 5;
+
+        /// <summary>
+        ///     The sea islands' bodies (DEC-537): on a shield or forested island, out to the lift's
+        ///     end, the foreign rock from <see cref="IslandRoot" /> under the sea up to the top (on the sea floor up to
+        ///     <see cref="IslandDress" /> under it) becomes the cone rock, ores included, so no strata band or ore shows in
+        ///     their coasts; the soil and the sand stay, and the rock and other sand <see cref="IslandSandKeep" /> under a sand
+        ///     top become that sand; an ice top stays. Guyots keep theirs.
+        /// </summary>
+        private static void Islands(ushort* to, in VolcanoBodyConfig body, int2 origin, ref DensityChunkBuffers b, int upTo, byte* ground, int grounds, ushort ice){
+            byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
+            int length = body.Foreign.Length, start = (int)IslandShapes.Sea - IslandRoot;
+            for (int i = 0; i < b.FeatureCount; i++){
+                Feature f = b.Features[i];
+                byte shape = b.FeatureTypes[f.Type].Shape;
+                if (f.ShapeRadius <= 0 || shape != (byte)FeatureShape.Hotspot || f.Variant == IslandShapes.Guyot) continue;
+                float reach = IslandShapes.LiftEnd * f.ShapeRadius;
+                if (f.Centre.x + reach < origin.x || f.Centre.x - reach > origin.x + N || f.Centre.y + reach < origin.y || f.Centre.y - reach > origin.y + N) continue;
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
+                    float dx = origin.x + x - f.Centre.x, dz = origin.y + z - f.Centre.y;
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    int c = x * N + z, top = b.Heightmap[c], end = math.min(upTo, top > IslandShapes.Sea ? top : top - IslandDress);
+                    ushort* column = to + c * H;
+                    ushort surface = top >= 0 && top < H ? column[top] : (ushort)0;
+                    bool sandTop = surface < grounds && ground[surface] == (byte)VoxelPlantGround.Sand;
+                    int sandFrom = sandTop ? top - IslandSandKeep : int.MaxValue;
+                    // Under a soil top the old beach sand near the surface turns to that soil (or the cone rock), so no
+                    // pale band shows in the steps' faces.
+                    ushort below = top >= 1 && top < H ? column[top - 1] : (ushort)0;
+                    ushort soil = !sandTop && below < grounds && ground[below] == (byte)VoxelPlantGround.Soil ? below : body.Rock;
+                    byte* solid = b.Solid + c * H;
+                    for (int y = math.max(1, start); y <= end; y++){
+                        ushort v = column[y];
+                        if (solid[y] == 0 || v >= length || foreign[v] == 0) continue;
+                        // The cold islands' ice patches are the surface rules' dress, not foreign rock.
+                        if (y == top && v == ice) continue;
+                        byte g = v < grounds ? ground[v] : (byte)0;
+                        if (y > sandFrom){
+                            // Under a sand top any other sand and rock turn to that sand.
+                            if (y < top && g != (byte)VoxelPlantGround.Soil) column[y] = surface;
+                        }
+                        else if (g == (byte)VoxelPlantGround.Sand){
+                            if (!sandTop && y > top - IslandSandKeep && y < top) column[y] = soil;
+                        }
+                        else if (g != (byte)VoxelPlantGround.Soil) column[y] = body.Rock;
+                    }
+                }
+            }
         }
 
         /// <summary>A plug's body reaches this far under its base (AD-227).</summary>

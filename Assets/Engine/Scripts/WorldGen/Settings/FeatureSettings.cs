@@ -125,12 +125,14 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         /// <summary>
         ///     How many list entries a feature of a row with <paramref name="shape" /> takes at most: a volcano lists its cinder
-        ///     cones and geothermal fields after it, a field its springs and geysers (AD-133, AD-234).
+        ///     cones and geothermal fields after it, a field its springs and geysers (AD-133, AD-234), a hot-spot chain's middle
+        ///     island the other islands of its line.
         /// </summary>
         public static int Listed(byte shape){
             return shape switch{
                 (byte)FeatureShape.Volcano => 1 + VolcanoShapes.CinderMax + RelativeShapes.VolcanoFieldsMax * (1 + ColourSprings.PartsMax),
                 (byte)FeatureShape.Geothermal => 1 + ColourSprings.PartsMax,
+                (byte)FeatureShape.Hotspot => IslandShapes.ChainMax,
                 _ => 1
             };
         }
@@ -254,6 +256,10 @@ namespace Engine.Scripts.WorldGen.Settings{
                     else if (t.Shape != FeatureShape.Disc && t.Fluid != LocalFluidKind.None)
                         yield return $"{at}.Fluid must be None: only a disc takes its fluid from the row";
 
+                    if (t.Shape == FeatureShape.Hotspot && t.RadiusMax < IslandShapes.ChainReachMax)
+                        yield return $"{at}.RadiusMax must cover the whole chain round its middle island: at least {IslandShapes.ChainReachMax}, got {t.RadiusMax}";
+                    if (t.Shape == FeatureShape.Hotspot && (t.VariantWeights?.Count > 0 || t.ActivityWeights?.Count > 0))
+                        yield return $"{at}: a hot-spot row takes no variant or activity weights: an island's age decides both";
                     if (t.Shape == FeatureShape.Plug && t.ShapeRadiusMin < RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f))
                         yield return $"{at}.ShapeRadiusMin must leave the plug a talus: at least {RelativeShapes.PlugTalusRatio * (RelativeShapes.PlugWall + 2f)}";
                     if (t.AvoidVolcano > 0 && t.Shape == FeatureShape.Volcano)
