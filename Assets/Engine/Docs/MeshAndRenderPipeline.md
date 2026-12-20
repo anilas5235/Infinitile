@@ -1760,7 +1760,7 @@ rounds of in-game sheets (S3a3 notes, `s3a3-water-transparency/`).
   declares none), while the mirror and glow get `.linear`. Lava has no mirror, so its asset now holds the red-orange as
   drawn; water keeps its tuned look, and the mismatch is a follow-up (a before/after of every water look first).
   When the fog pass takes `FogColor.linear`, lava's colour goes back to (1, 0.39, 0.12) in the same change, or it
-  turns crimson.
+  turns crimson. Done in 1.28.
   `LavaAsset_HidesEverythingFromInside` holds the density and the colour.
 - **Globals.** `_VoxelLiquidWindow.w` = the factor on the surface's alpha (0 = not in a liquid); new
   `_VoxelLiquidMirror`: far opacity, the 95 % distance, the angle's strength, w spare. `PlainLook` turns the mirror off
@@ -1964,3 +1964,30 @@ direction, so most pages hold one direction, and skips the pages that face away.
   rule over 50 poses); `GpuCullingTests.Draw_SkipsBackFacingPagesInTheMainList_ButNotInTheShadowList` and
   `Draw_WithAnOrthographicCamera_DoesNotJudgeTheFacing` (the draw path's off-switches); the shipped axis quads stay
   inside the padded page bounds (`FaceDirectionTests`); `RenderDataTests.PageBounds_Is28Bytes`.
+
+# Version 1.28 (Fog Colour in Linear Light)
+
+## Description
+
+The fog pass read the fog colour's sRGB numbers as linear light: `UnderwaterFogFeature` handed `FogColor` to the
+shader with `Material.SetColor`, which converts only a colour property the shader declares, and
+`Hidden/Engine/UnderwaterFog` declares none. The surface seen from inside (the mirror, the window's glow) got
+`FogColor.linear`. So every water fog was drawn lighter and less saturated than its mirror, and lava's asset held a
+compensated colour (1.22). Version 1.28 (DEC-884 in `Docs/Decisions.html`) passes the fog in linear light everywhere.
+
+- **One colour.** `UnderwaterFogFeature.FogColorLinear` (the authored sRGB `FogColor` in linear light) goes to the
+  fog pass as a vector (`_UnderwaterFogColor`) and to the surface (`_VoxelLiquidFogColor`, its alpha the liquid's
+  own light). `FogColor` itself stays sRGB, like the assets' `fogColor` and the biome water-fog palette
+  (`AverageBiomeColor` averages in linear light and returns sRGB). The light loss per channel
+  (`LossPerChannel`) still reads the sRGB colour, so the 1.21 loss values do not change.
+- **Look.** Read correctly, the water fog colours (tuned while they were read as linear) turn darker and more
+  saturated: open water became an indigo navy, river banks grey-lilac. Lava's `fogColor` goes back to
+  (1, 0.39, 0.12), drawn as the red-orange the owner picked in 1.22.
+- **Water fog colours re-tuned halfway** (DEC-885). Every biome's `WaterFogColor`, `Biome.DefaultWaterFogColor`
+  and `Water.asset`'s `fogColor` move halfway, per sRGB channel, from their value towards the value that draws the
+  old look (the old value taken as linear and written as sRGB): open water (0.03, 0.29, 0.78) → (0.11, 0.43, 0.84),
+  the default (0.03, 0.3, 0.8) → (0.11, 0.44, 0.85), the swamp (0.18, 0.3, 0.16) → (0.32, 0.44, 0.3). Only the
+  underwater fog changes; the water surface keeps its own `WaterColor`. The light loss per channel follows the new
+  colours, so red and green fade a little later in the deeps.
+- **Tests.** `WaterRenderingTests.FogPassAndSurface_GetTheSameLinearFogColour`;
+  `LavaAsset_HidesEverythingFromInside` checks the asset's (1, 0.39, 0.12) and its linear red-orange.
