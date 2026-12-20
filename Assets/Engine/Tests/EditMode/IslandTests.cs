@@ -109,7 +109,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(FeatureShape.Hotspot, row.Shape);
             Assert.AreEqual(1, row.Conditions.Count);
             Assert.AreEqual(GraphOutputs.ContinentalnessUnlifted, row.Conditions[0].Output);
-            Assert.AreEqual(-.4f, row.Conditions[0].Max, 1e-6f);
+            Assert.AreEqual(-.455f, row.Conditions[0].Max, 1e-6f);
             Assert.IsTrue(row.ConditionsFirst, "the ocean is rare where the cells are large, so its condition comes first");
             Assert.LessOrEqual(row.ListRadiusScale * row.ShapeRadiusMax + row.ListRadiusAdd, row.RadiusMax);
             Assert.AreEqual(1, shipped.Features.Count(f => IslandShapes.IsIsland((byte)f.Shape)), "one island row");
@@ -118,8 +118,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Every chain (DEC-740, AD-194) lies in the ocean: the parent where the unlifted continentalness is under −0.4,
-        ///     every island under −0.4; 1…5 islands with the ages counted from the young end (one shield, then forested
+        ///     Every chain (DEC-740, AD-194) lies in the ocean: the parent where the unlifted continentalness is under −0.455,
+        ///     every island under −0.455; 1…5 islands with the ages counted from the young end (one shield, then forested
         ///     islands, the last of three or more a guyot); every island within the chain's reach of the parent and inside
         ///     its list radius; the young end still grows, the island after it is the largest and the rest shrink (DEC-736:
         ///     radius 75…90 down to 15…25, the size shares ¾, 1…0 without overlap); the shield holds a lava lake under its top, the guyot stays under the sea, the lift
@@ -135,7 +135,7 @@ namespace Engine.Tests.EditMode{
                 int at = 0;
                 foreach ((Feature parent, Feature[] chain) in all){
                     string where = $"seed {seed} chain at {parent.Centre}";
-                    Assert.Less(cu[at], -.4f, $"{where}: the parent's ocean");
+                    Assert.Less(cu[at], -.455f, $"{where}: the parent's ocean");
                     Assert.That(chain.Length, Is.InRange(1, IslandShapes.ChainMax), where);
                     lengths[chain.Length]++;
                     byte[] sorted = chain.Select(f => f.Variant).OrderBy(v => v).ToArray();

@@ -36,7 +36,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int ChainDirections = 8;
 
         /// <summary>A member island is kept only where its centre lies in open ocean (unlifted C under this, §10.18).</summary>
-        public const float MemberOcean = -.4f;
+        public const float MemberOcean = -.455f;
 
         /// <summary>
         ///     The lifted continentalness on an island's land: inside the land biomes (over −0.19) and under the beaches'
