@@ -703,6 +703,65 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The palm set holds coconut palms (DEC-878): one upright log voxel and one leaf voxel, a 1 × 1 foot on the
+        ///     anchor column, a trunk of 6 to 13 log layers over the set's band with at most two logs a layer, side by side
+        ///     where it steps one column (a lean), and fronds one leaf wide, so the set has no leaf noise (DEC-879): a hole
+        ///     would cut a frond and leave its tip floating. Every voxel joins the foot through faces.
+        /// </summary>
+        [Test]
+        public void PackagePalmSet_IsLeaningPalms(){
+            PlantTemplateLibrary.Clear();
+            TextAsset file = PlantTemplateLibrary.SetFiles().FirstOrDefault(f => f.name == "Palm" + PlantTemplateLibrary.SetSuffix);
+            Assert.IsNotNull(file, "Palm.set.json is in the package");
+            List<PlantTemplate> templates = new();
+            List<string> errors = new();
+            PlantTemplateSet set = PlantTemplateLibrary.Set(file, templates, errors);
+            Assert.IsEmpty(errors, string.Join("\n", errors));
+            Assert.AreEqual(0f, set.HoleChance + set.BumpChance + set.HangChance + set.AltLeafChance, "no leaf noise on one-wide fronds");
+            Assert.AreEqual(0, set.SinkMax, "palms do not sink");
+            Assert.IsNotEmpty(templates);
+            int3[] faces = { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) };
+            foreach (PlantTemplate t in templates){
+                Assert.AreEqual(0, t.Ground, $"{t.Name}: no sunk layers");
+                Assert.AreEqual(1, t.Palette.Count(v => v.Contains("Log")), $"{t.Name}: one log voxel");
+                Assert.AreEqual(1, t.Palette.Count(v => v.Contains("Leaves")), $"{t.Name}: one leaf voxel");
+                Assert.IsTrue(t.Palette.All(v => !v.Contains("#")), $"{t.Name}: upright logs only, no branches");
+                int top = -1, voxels = 0;
+                for (int y = 0; y < t.SizeY; y++){
+                    List<int2> logs = new();
+                    for (int z = 0; z < t.SizeZ; z++)
+                    for (int x = 0; x < t.SizeX; x++){
+                        int c = t.CellAt(x, y, z);
+                        if (c == 0) continue;
+                        voxels++;
+                        if (!t.Palette[c - 1].Contains("Log")) continue;
+                        logs.Add(new int2(x, z));
+                        top = y;
+                    }
+
+                    if (y == 0) CollectionAssert.AreEqual(new[]{ new int2(t.AnchorX, t.AnchorZ) }, logs, $"{t.Name}: a 1 × 1 foot on the anchor");
+                    Assert.LessOrEqual(logs.Count, 2, $"{t.Name}: layer {y} holds {logs.Count} logs");
+                    if (logs.Count == 2) Assert.AreEqual(1, math.csum(math.abs(logs[0] - logs[1])), $"{t.Name}: the logs of the step in layer {y} lie side by side");
+                }
+
+                Assert.That(top + 1 + set.BandMin, Is.GreaterThanOrEqualTo(6), $"{t.Name}: trunk of {top + 1} too short");
+                Assert.That(top + 1 + set.BandMax, Is.LessThanOrEqualTo(13), $"{t.Name}: trunk of {top + 1} too tall");
+
+                HashSet<int3> joined = new(){ new int3(t.AnchorX, 0, t.AnchorZ) };
+                Queue<int3> open = new(joined);
+                while (open.Count > 0){
+                    int3 p = open.Dequeue();
+                    foreach (int3 f in faces){
+                        int3 q = p + f;
+                        if (t.CellAt(q.x, q.y, q.z) != 0 && joined.Add(q)) open.Enqueue(q);
+                    }
+                }
+
+                Assert.AreEqual(voxels, joined.Count, $"{t.Name}: voxels not joined to the foot through faces");
+            }
+        }
+
         // ── candidates ───────────────────────────────────────────────────────
 
         [Test]
