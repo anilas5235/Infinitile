@@ -65,6 +65,18 @@ namespace Engine.Tests.PlayMode{
             return list;
         }
 
+        /// <summary>Waits until the eye has not moved for half a second (10 s at most).</summary>
+        private static IEnumerator WaitUntilStill(ICommandView view){
+            float deadline = Time.realtimeSinceStartup + 10f, stillSince = Time.realtimeSinceStartup;
+            Vector3 last = view.Eye;
+            while (Time.realtimeSinceStartup - stillSince < 0.5f){
+                if (Time.realtimeSinceStartup > deadline) Assert.Fail("the player did not come to rest: " + view.Eye);
+                yield return null;
+                if (Vector3.Distance(last, view.Eye) > 1e-3f) stillSince = Time.realtimeSinceStartup;
+                last = view.Eye;
+            }
+        }
+
         private static IEnumerator WaitForTheRun(){
             float deadline = Time.realtimeSinceStartup + RunTimeout;
             while (ShotRunner.IsRunning){
@@ -92,6 +104,7 @@ namespace Engine.Tests.PlayMode{
             Assert.IsNotNull(clock, "clock");
             Assert.IsNotNull(hud, "hud");
 
+            yield return WaitUntilStill(view); // a just released player may still drop onto the spawn ground
             Vector3 eye = view.Eye;
             float yaw = view.Yaw, pitch = view.Pitch, time = clock.TimeOfDay;
             bool frozen = clock.Frozen, hudOn = hud.Visible;
@@ -140,9 +153,10 @@ namespace Engine.Tests.PlayMode{
                 yield return null;
             }
 
+            // a fall through missing ground drops ~20 blocks in 2 s
             float until = Time.realtimeSinceStartup + 2f;
             while (Time.realtimeSinceStartup < until){
-                Assert.Less(Vector3.Distance(eye, view.Eye), 0.5f, "stands on the ground after the run");
+                Assert.Less(Vector3.Distance(eye, view.Eye), 0.1f, "stands on the ground after the run");
                 yield return null;
             }
 
