@@ -233,7 +233,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>The shipped rows' worst chunk list, pinned (see <see cref="Rows_WorstChunkListIsPinned" />).</summary>
-        private const int ShippedWorstChunkList = 70;
+        private const int ShippedWorstChunkList = 88;
 
         /// <summary>
         ///     The shipped rows' worst case of one chunk's feature list (<see cref="FeatureRules.WorstChunkList" />) is pinned,

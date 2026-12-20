@@ -8,8 +8,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     islands. Their record fields from the hash, the channels they draw at a column, and the chain's members. Every
     ///     height is absolute in the pre-knee coordinate S, where the sea lies at <see cref="Sea" />. An island lifts the
     ///     continentalness to <see cref="LiftTarget" /> over its land (<see cref="GraphInputs.Land" />, DEC-537), so the
-    ///     biome lookup picks a land biome by climate and the rules lay beaches. Arithmetic, square roots and divisions only
-    ///     (W2-ID-02), so every chunk and every tool computes the same bits.
+    ///     biome lookup picks a land biome by climate and the rules lay beaches. Arithmetic, square roots and divisions only,
+    ///     so every chunk and every tool computes the same bits.
     ///     <para>
     ///         The record fields: <see cref="Feature.Variant" /> the age of a chain island (<see cref="Shield" />…
     ///         <see cref="Guyot" />) or the crater island's form (<see cref="Ring" />, <see cref="Horseshoe" />);
@@ -152,9 +152,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             return d;
         }
 
-        /// <summary>The centre of slot <paramref name="k" /> of <paramref name="count" /> along <paramref name="dir" />.</summary>
+        /// <summary>The centre of slot <paramref name="k" /> of <paramref name="count" /> along <paramref name="dir" />, on the lattice like every candidate's.</summary>
         public static int2 SlotCentre(in Feature f, float2 dir, int k, int count, float spacing){
-            return f.Centre + (int2)math.round(dir * ((k - ParentSlot(count)) * spacing));
+            return GraphPoints.Snap(f.Centre + dir * ((k - ParentSlot(count)) * spacing));
         }
 
         /// <summary>The age of the island at place <paramref name="index" /> from the young end among the kept ones (AD-194).</summary>
@@ -353,7 +353,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 crater = a <= half + 2f ? 1f : 1f - Smooth(half + 2f, half + 10f, a);
                 weight = a <= half + 6f ? 1f : 1f - Smooth(half + 6f, half + 30f, a);
-                land = f.Foot * (1f - Smooth(half, half + 24f, math.abs(a)));
+                // The lift stays where the ring's own surface holds (crater 1): a lifted column past it would grow the coast's hills.
+                land = f.Foot * (1f - Smooth(half - 4f, half + 2f, math.abs(a)));
                 distance = math.min(1f, r / radius);
                 reach = ring + half + 24f;
             }

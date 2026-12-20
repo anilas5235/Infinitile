@@ -1214,7 +1214,7 @@ MonoBehaviour:
   - Name: hotspot
     CellSize: 8192
     Rarity: 0.3
-    Spacing: 8000
+    Spacing: 4096
     RadiusMin: 0
     RadiusMax: 2260
     Salt: 106
