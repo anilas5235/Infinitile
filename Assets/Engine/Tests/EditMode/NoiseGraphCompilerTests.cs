@@ -361,10 +361,14 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, counters.NoiseSamples3D);
 
             using GraphRegionResult region = GraphEvaluator.EvaluateRegion(graph, Seed, new int2(-64, 32), new int2(32, 32), true);
-            Assert.AreEqual(9 * 9, region.Counters.LatticePoints, "a chunk's lattice is 9 × 9 points");
+            // The slope channel (AD-266) reads the unfeatured surface on the 9 × 9 lattice and one ring round it first.
+            const int slopePoints = 11 * 11;
+            Assert.AreEqual(9 * 9 + slopePoints, region.Counters.LatticePoints, "a chunk's lattice is 9 × 9 points, plus the slope's 11 × 11");
             // The per-column outputs (blend_border and the four rule outputs left, ice_wobble, rock_mix and ground_mix with two octaves each, patch_mix with its two warp noises) add their noise samples on each of the chunk's 32 × 32 columns.
             const int columnSamples = 15;
-            Assert.AreEqual(samplesPerPoint * 81 + columnSamples * 32 * 32, region.Counters.NoiseSamples2D);
+            // The unfeatured surface's 2D samples per slope point (the placement's point program), measured.
+            const int slopeSamples = 35;
+            Assert.AreEqual(samplesPerPoint * 81 + columnSamples * 32 * 32 + slopeSamples * slopePoints, region.Counters.NoiseSamples2D);
             Assert.Greater(region.Counters.NoiseSamples3D, 0, "the terrain density is 3D (N3)");
         }
 
