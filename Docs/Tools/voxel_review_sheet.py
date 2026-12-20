@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|v6c-mossy-ice]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -1768,6 +1768,230 @@ def lb_family(opts):
     return s
 
 
+# --- Sections for the V6c mossy and ice cave voxels (voxel session, 2026-12-19; DEC-893...896) ----------------------
+# Moss carpet (a Layer: the top shows the whole tile, the side its bottom two texels), rooted dirt (the root column of a
+# rooted tree above a mossy cave), hanging roots and glow-worm threads (hanging from the ceiling on the cross), icicle
+# and pointed basalt (drawn pointing up; the #u variant hangs, turned 180 degrees about Z). Tiles in VC_TALL are on the
+# tall cross (two blocks). VCPICK holds the shipped tiles; --pick swaps them; --options shows every <key>_<code>.
+VCPICK = {'moss_carpet': 'moss_top', 'rooted_dirt': 'rooted_dirt', 'hanging_roots': 'hanging_roots',
+          'glow_worm_threads': 'glow_worm_threads', 'icicle': 'icicle', 'pointed_basalt': 'pointed_basalt'}
+VCPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in VCPICK))
+VC_TALL = {'icicle_IS1'}
+VC_POINTED = ('icicle', 'pointed_basalt')
+VC_RISKS = {'moss_carpet': ['moss_top', 'litter_top', 'leaves', 'lichen', 'wall_moss', 'dirt_moss'],
+            'rooted_dirt': ['dirt', 'coarse_dirt', 'peat', 'mud', 'till', 'loess', 'trunk_side', 'gravel'],
+            'hanging_roots': ['hanging_moss', 'hanging_moss_tip', 'dead_bush', 'vines', 'grass_brown', 'reeds_tint'],
+            'glow_worm_threads': ['hanging_moss_tip', 'vines', 'sea_pickle4', 'grass_tan_tint'],
+            'icicle': ['ice', 'packed_ice', 'blue_ice', 'snow', 'seagrass_tall', 'crystal_quartz'],
+            'pointed_basalt': ['basalt', 'obsidian', 'tuff', 'deepslate', 'rock', 'black_sand']}
+VC_GLOW = {'glow_worm_threads': ((2, 5, 6), 8)}  # the asset's (lightEmission, glow)
+VC_DARK = (14, 14, 18)
+VC_WALL = {'hanging_roots': 'stone', 'glow_worm_threads': 'stone', 'icicle': 'packed_ice', 'pointed_basalt': 'basalt'}
+
+
+def _vc_key(name):
+    return next((k for k in sorted(VCPICK, key=len, reverse=True) if name == VCPICK[k] or name.startswith(k + '_')), None)
+
+
+def _vc_pieces(name):
+    """(base, middle, frustum, tip) of a pointed voxel built from four pieces like PointedDripstone (icicle_IP1 ->
+    icicle_base_IP1, icicle_IP1, icicle_frustum_IP1, icicle_tip_IP1), or None for a single sprite."""
+    k = _vc_key(name)
+    if k not in VC_POINTED: return None
+    pc = tuple(name.replace(k, k + sfx, 1) for sfx in ('_base', '', '_frustum', '_tip'))
+    try:
+        for t in pc: tile(t)
+    except FileNotFoundError:
+        return None
+    return pc
+
+
+def _vc_column(g, x, y, name, n, hang):
+    """A pointed voxel n blocks long into grid g: from the ceiling cell y down (hang) or from the floor cell y up.
+    Pieces like PointedDripstone: tip | frustum, tip | base, frustum, tip | base, middle x (n - 3), frustum, tip;
+    a single sprite is one cell. Odd columns are drawn mirrored (the Cross model's random turn, one per column)."""
+    pc = _vc_pieces(name); m = 'm' if x % 2 else ''
+    if not pc: g[y][x] = (name, ('u' if hang else 'f') + m); return
+    base, mid, fru, tip = pc
+    seq = [tip] if n == 1 else [fru, tip] if n == 2 else [base] + [mid] * (n - 3) + [fru, tip]
+    for i, t in enumerate(seq): g[y + i if hang else y - i][x] = (t, ('u' if hang else 'f') + m)
+
+
+def _vc_code(name):
+    return name.split('_')[-1] if _vc_key(name) and name.startswith(_vc_key(name) + '_') else 'pick'
+
+
+def _vc_sprite(name, px, mode):
+    """A cross sprite as it stands: tall ones two cells high; mode 'u' = the hanging #u variant (turned 180 degrees)."""
+    t = tile(name)
+    if name in VC_TALL: t = t.resize((t.width, 2 * t.height), Image.NEAREST)
+    if mode.startswith('u'): t = t.rotate(180)
+    if mode.endswith('m'): t = t.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    return t.resize((px, px * t.height // t.width), Image.BOX)
+
+
+def vc_scene(grid, px, light=1.0, glow=None, bg=VC_DARK, back=None, rows=None, back_f=.55):
+    """A cave face on. Cells: a tile name, ('layer', tile) = a 2-texel layer on the floor (its side: the tile's bottom
+    rows), (tile, 'u') = a pointed sprite hanging (tall: down into the cell below), (tile, 'f') = standing (tall: up
+    into the cell above). back: the rock tile seen behind open and sprite cells in `rows` (y0, y1) (the cave's far
+    wall, x0.55). light: the ambient; glow {key: (emission rgb, glow)}: those cells give block light that falls by 1
+    per block (Manhattan), smoothed between cell centres like the vertex light, and are drawn x (1 + glow / 8), like
+    the engine's calc_glow()."""
+    import numpy as np
+    h, w = len(grid), max(len(r) for r in grid)
+    base = Image.new('RGBA', (w * px, h * px), bg + (255,))
+    gl = lambda c: glow.get(_vc_key(c)) if glow and isinstance(c, str) else None
+    emit = [(x, y, gl(c)[0]) for y, r in enumerate(grid) for x, c in enumerate(r) if gl(c)]
+    L = np.full((h, w, 3), float(light))
+    for y in range(h):
+        for x in range(w):
+            c = grid[y][x]
+            if isinstance(c, str) and tile(c).getextrema()[3][0] == 255: continue  # block light shows on open cells only
+            for ex, ey, e in emit:
+                d = abs(ex - x) + abs(ey - y)
+                L[y, x] = np.maximum(L[y, x], [(v - d) / 15 for v in e])
+    y0, y1 = rows if rows else (0, h)
+    glowing = []
+    for y, row in enumerate(grid):
+        for x, c in enumerate(row):
+            name = c[1] if isinstance(c, tuple) and c[0] == 'layer' else c[0] if isinstance(c, tuple) else c
+            opaque = isinstance(c, str) and tile(c).getextrema()[3][0] == 255
+            if back and y0 <= y < y1 and not opaque:
+                t = at(back, px).point(lambda v: int(v * back_f)); t.putalpha(255); base.alpha_composite(t, (x * px, y * px))
+            if not c: continue
+            if isinstance(c, tuple) and c[0] == 'layer':
+                t = at(c[1], px); k = max(1, px // 8); t = t.crop((0, px - k, px, px)); pos = (x * px, y * px + px - k)
+            elif isinstance(c, tuple):
+                t = _vc_sprite(c[0], px, c[1]); pos = (x * px, y * px + px - t.height if c[1].startswith('f') else y * px)
+            else:
+                t = at(c, px); pos = (x * px, y * px)
+            if gl(name): glowing.append((t, pos, [min(1.0, v) * (1 + gl(name)[1] / 8) for v in L[y, x]]))
+            else: glowing.append((t, pos, None))
+    # light: the scene times the smooth light map; glowing sprites on top, at their cell's light x glow
+    later = Image.new('RGBA', base.size, (0, 0, 0, 0))
+    for t, pos, f in glowing:
+        if f is None: later.alpha_composite(t, pos)
+    base.alpha_composite(later)
+    if (L != 1.0).any():
+        big = np.stack([np.asarray(Image.fromarray(L[..., i].astype(np.float32), 'F').resize(base.size, Image.BILINEAR))
+                        for i in range(3)], -1)
+        a = np.asarray(base).astype(float); a[..., :3] = np.clip(a[..., :3] * big, 0, 255)
+        base = Image.fromarray(a.astype(np.uint8), 'RGBA')
+    for t, pos, f in glowing:
+        if f is None: continue
+        r_, g_, b_, a_ = t.split()
+        base.alpha_composite(Image.merge('RGBA', [ch.point(lambda v, k=k: min(255, int(v * k))) for ch, k in
+                                                  zip((r_, g_, b_), f)] + [a_]), pos)
+    return base
+
+
+def _vc_mossy(p, w=18, h=12):
+    """A mossy cave under a rooted tree: surface grass and dirt with an oak, the root column of rooted dirt down to the
+    cave ceiling, hanging roots under it, glow-worm threads on the ceiling, a moss carpet over the stone floor with moss,
+    mud and clay patches, mushrooms and a fern."""
+    g = [[None] * w for _ in range(h)]
+    for x in range(w):
+        g[2][x] = GRASS; g[3][x] = 'dirt'
+        for y in range(4, h): g[y][x] = 'stone'
+    g[0][5] = g[1][5] = 'trunk_side'
+    for x in range(4, 7): g[0][x] = 'leaves_transparent'
+    g[0][5] = 'trunk_side'
+    for y in range(3, 6): g[y][5] = p['rooted_dirt']
+    g[5][4] = g[5][6] = p['rooted_dirt']
+    for y in range(6, 10):
+        for x in range(1, w - 1): g[y][x] = None
+    for x in (4, 5, 6): g[6][x] = p['hanging_roots']
+    for x in (9, 10, 12, 14, 15): g[6][x] = p['glow_worm_threads']
+    for x in range(1, w - 1):
+        g[9][x] = ('layer', p['moss_carpet']) if x not in (8, 9, 12) else None
+        g[10][x] = 'moss_top' if x in (3, 4) else 'mud' if x in (13, 14) else 'clay_grey' if x in (8, 9) else 'stone'
+    g[9][12] = 'mushroom_brown'; g[9][2] = 'grass2'
+    return g
+
+
+def _vc_ice(p, w=18, h=9):
+    """A shallow ice cave: snow and stone above, packed ice and ice crusts, icicles hanging from the ceiling (tall ones
+    two blocks down), a few standing on the ice floor."""
+    g = [[None] * w for _ in range(h)]
+    for x in range(w):
+        g[0][x] = 'snow'
+        for y in range(1, h): g[y][x] = 'stone'
+    for y in range(3, 7):
+        for x in range(1, w - 1): g[y][x] = None
+    for x in range(1, w - 1):
+        g[2][x] = 'packed_ice' if x % 5 else 'ice'; g[7][x] = 'ice' if x % 4 else 'packed_ice'
+    for x, n in ((2, 2), (3, 1), (5, 3), (8, 2), (9, 1), (11, 2), (13, 3), (14, 1)): _vc_column(g, x, 3, p['icicle'], n, True)
+    for x, n in ((4, 1), (10, 2), (15, 1)): _vc_column(g, x, 6, p['icicle'], n, False)
+    return g
+
+
+def _vc_volcanic(p, w=18, h=9):
+    """A volcanic cave: basalt and tuff, pointed basalt hanging from the ceiling, a few standing on the floor."""
+    g = [[None] * w for _ in range(h)]
+    for x in range(w):
+        for y in range(h): g[y][x] = 'tuff' if (x * 7 + y * 5) % 23 == 0 else 'basalt'
+    for y in range(2, 7):
+        for x in range(1, w - 1): g[y][x] = None
+    for x, n in ((2, 1), (3, 2), (5, 1), (6, 2), (8, 3), (10, 1), (11, 2), (13, 1), (15, 2)):
+        _vc_column(g, x, 2, p['pointed_basalt'], n, True)
+    for x, n in ((4, 1), (9, 2), (14, 1)): _vc_column(g, x, 6, p['pointed_basalt'], n, False)
+    g[1][7] = g[7][12] = 'obsidian'
+    return g
+
+
+def vc_candidates(opts):
+    rows = []
+    for key, os_ in opts:
+        if not os_: continue
+        sprite_ = key not in ('moss_carpet', 'rooted_dirt')
+        if sprite_:
+            pointed = key in VC_POINTED
+
+            def hang(o):
+                if not pointed: return [[o]]
+                g = [[None] for _ in range(4)]; _vc_column(g, 0, 0, o, 4, True)
+                return g[:1] + ([[None]] if o in VC_TALL else []) if not _vc_pieces(o) else g
+
+            def label(o):
+                if _vc_pieces(o): return _vc_code(o) + ' 4 pieces, #u'
+                return _vc_code(o) + (' one voxel, 2 high' if o in VC_TALL else ' one voxel')
+            wall_ = dict(back=VC_WALL[key], back_f=.8 if key == 'pointed_basalt' else .55)
+            ims = [named([vc_scene(hang(o), 96, **wall_) for o in os_], [label(o) for o in os_], 10)]
+            if pointed:
+                def stand(o):
+                    g = [[None], [None], [None]]; _vc_column(g, 0, 2, o, 3, False); return g
+                ims.append(named([vc_scene(stand(o), 64, **wall_) for o in os_ if _vc_pieces(o)],
+                                 ['standing 3 high'] * sum(1 for o in os_ if _vc_pieces(o)), 6))
+        else:
+            ims = [named([at(o, 128) for o in os_], [_vc_code(o) for o in os_], 10),
+                   named([tiled(o, 3, 48) for o in os_], ['3x3'] * len(os_), 10)]
+        ims.append(named([at(r, 48) for r in VC_RISKS[key]], VC_RISKS[key]))
+        rows.append((key, ims, 'each option at 1x' + (' (hanging\nas the #u variant; tall =\n2 blocks)' if sprite_ else
+                                                       ',\nthen 3x3 (repeats?)') + '\nright: mixed up with?'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6c mossy + ice cave voxels: candidates at 1x (sprites as they hang, on their cave wall at x0.55, basalt x0.8), the blocks '
+              'as 3x3, then the existing tiles they could be mixed up with (48 px)', width)
+    for r in rows: s.row(*r)
+    s.save('vc_1_candidates.png')
+
+
+def vc_caves(tag, p):
+    rows = []
+    for name, g, back, rows_, note in (('mossy', _vc_mossy(p), 'stone', (6, 10), 'rooted tree, root column,\nhanging roots, glow-worm\nthreads, moss carpet'),
+                                ('ice', _vc_ice(p), 'packed_ice', (3, 7), 'icicles hanging and\nstanding on ice'),
+                                ('volcanic', _vc_volcanic(p), 'basalt', (2, 7), 'pointed basalt hanging\nand standing')):
+        kw = dict(glow=VC_GLOW, back=back, rows=rows_, back_f=.8 if name == 'volcanic' else .55)
+        ims = [vc_scene(g, 40, 1.0, **kw), vc_scene(g, 20, 1.0, **kw), vc_scene(g, 40, .45, **kw)]
+        if name == 'mossy': ims.append(vc_scene(g, 40, .06, **kw))
+        rows.append((name, ims, note + '\n40 | 20 px lit |\n40 cave x0.45' +
+                     (' |\n40 dark: glow-worm\nlight only (6, falls\n1 per block)' if name == 'mossy' else '')))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet(f'V6c caves face on, {tag}: 40 px ~25 blocks away, 20 px ~50, cave light x0.45, the mossy cave dark (only '
+              'the glow-worm threads light it); open cells show the far wall at x0.55', width)
+    for r in rows: s.row(*r)
+    return s
+
+
 # --- Sections for the V6c karst cave voxels (voxel session, 2026-12-19; DEC-890...892) -----------------------------
 # Karst caves (DEC-575/577/579): Limestone walls, Flowstone floor sheets and wall patches, Dripstone as the speleothem
 # base block (columns, stalagmite/stalactite pairs), PointedDripstone tips in clusters on ceiling ledges and floors.
@@ -1851,6 +2075,22 @@ def ka_candidates(sets):
     width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
     s = Sheet('Karst cave voxels: Dripstone, Flowstone (blocks, 1x and 3x3) and PointedDripstone (base / middle / frustum / tip, '
               'up and hanging); set i = option i of every voxel', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def vc_floor(sets):
+    """The mossy floor from above: moss carpet over stone with moss blocks, mud, clay and stone gaps."""
+    rows = []
+    for tag, p in sets:
+        g = [[p['moss_carpet']] * 14 for _ in range(8)]
+        for x, y, t in ((3, 2, 'moss_top'), (4, 2, 'moss_top'), (4, 3, 'moss_top'), (9, 5, 'mud'), (10, 5, 'mud'),
+                        (10, 6, 'clay_grey'), (0, 7, 'stone'), (1, 7, 'stone'), (13, 0, 'stone'), (7, 0, 'dirt')):
+            g[y][x] = t
+        rows.append((f'{tag} floor', [scene(g, 32, VC_DARK), scene(g, 16, VC_DARK), scene(g, 32, VC_DARK, .45)],
+                     'from above: carpet with\nmoss block, mud, clay,\nstone, dirt; 32 | 16 | cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Moss carpet from above, next to the Moss block (3 cells top left), mud, clay, stone and dirt', width)
     for r in rows: s.row(*r)
     return s
 
@@ -2057,6 +2297,23 @@ def pa_scenes(sets):
     return s
 
 
+def vc_family(p):
+    rows = []
+    for key in VCPICK:
+        o = p[key]; names = [o] + VC_RISKS[key]; lab = [_vc_code(o)] + VC_RISKS[key]
+        if key in VC_POINTED:  # the sprite as it hangs (pieces: a 2-block column), then its look-alikes
+            g = [[None], [None]]; _vc_column(g, 0, 0, o, 2, True)
+            ims = [named([vc_scene(g, 40, bg=(60, 60, 68))] + [at(n, 40) for n in names[1:]], lab, 12),
+                   named([vc_scene(g, 20, .45, bg=(60, 60, 68))] + [at(n, 20, .45) for n in names[1:]], [''] * len(lab), 6)]
+        else:
+            ims = [named([at(n, 40) for n in names], lab, 12), named([at(n, 20, .45) for n in names], [''] * len(lab), 6)]
+        rows.append((key, ims, '40 px | 20 px cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6c mossy + ice voxels with their look-alikes: 40 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
 def pa_family(p):
     log = [p['log_palm'], p['log_palm_top']] + PA_LOG_RISKS
     leaf = [p['leaves_palm']] + PA_LEAF_RISKS
@@ -2090,6 +2347,20 @@ elif BATCH == 'karst':
     _sets = ka_sets(); _sfx = '_all' if OPTIONS else ''
     ka_candidates(_sets).save(f'ka_1_candidates{_sfx}.png'); ka_neighbours(_sets).save(f'ka_2_neighbours{_sfx}.png')
     ka_hall(_sets).save(f'ka_3_hall{_sfx}.png'); ka_family(_sets).save(f'ka_4_family{_sfx}.png')
+elif BATCH == 'v6c-mossy-ice':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _opts = [(k, [f for f in _files if f.rsplit('_', 1)[0] == k]) for k in VCPICK]
+        vc_candidates(_opts)
+        _by = {k: o for k, o in _opts if o}; _n = max(len(o) for o in _by.values())
+        _sets = [(f'set {i + 1}', {k: (_by[k][i] if k in _by and i < len(_by[k]) else _by.get(k, [VCPICK[k]])[0])
+                                   for k in VCPICK}) for i in range(_n)]
+        for t, p in _sets: vc_caves(t, p).save(f"vc_2_caves_{t.replace(' ', '')}.png")
+        vc_floor(_sets).save('vc_3_floor_all.png')
+        for t, p in _sets: vc_family(p).save(f"vc_4_family_{t.replace(' ', '')}.png")
+    else:
+        vc_caves('pick', VCPICK).save('vc_2_caves.png'); vc_floor([('pick', VCPICK)]).save('vc_3_floor.png')
+        vc_family(VCPICK).save('vc_4_family.png')
 elif BATCH == 'hot-spring':
     _keys = list(HSPICK)
     if OPTIONS:

@@ -1596,6 +1596,95 @@ tiles['trunk_bleached_top'] = recolour(recolour(load('trunk_top'), lambda h, s, 
                                        lambda h, s, v: v <= .65 and 20 <= h <= 40, 34, sat_abs=.06, val=1.18)
 
 
+# --- V6c mossy and ice cave voxels (voxel session 2026-12-19, DEC-893...896; owner picks from
+# voxel_review_sheet.py --batch v6c-mossy-ice). MossCarpet draws moss_top (MC1, no tile of its own). Cross sprites in
+# the flora_shapes style: lit left / shaded right halves, 4x box-filtered, alpha in 16 steps.
+# Hanging roots HR2: five brown roots hanging from the top edge, gently wiggling and tapering, with a rootlet or two
+# (rejected: HR1 pale tan, HR3 thick forks read as twigs).
+def _hr_root(x, length, w0, amp, ph, light, dark, kids=(), w1=1.4, n=8):
+    pts = [(x + (amp * math.sin(ph + 2.4 * i / n * math.pi) if i else 0), -2 + (length + 2) * i / n) for i in range(n + 1)]
+    s = flora_shapes.pblade(pts, w0, light, dark, w1)
+    for at_, side, l in kids:  # rootlets: from a point at share at_ of the root, out and down
+        px_, py_ = pts[int(at_ * n)]
+        s += flora_shapes.pblade([(px_, py_), (px_ + side * l * .45, py_ + l * .55), (px_ + side * l * .6, py_ + l)], 2.6,
+                                 light, dark, 1.0)
+    return s
+
+
+ROOT_BROWN = ((170, 124, 80, 255), (122, 86, 54, 255))  # tree-root brown, between the oak trunk and the dead bush
+_HR = ((16, 104, 6, 3, .3, ((.45, -1, 18),)), (40, 74, 5, 2, 1.7, ((.55, 1, 14),)),
+       (64, 120, 7, 3, 2.9, ((.35, 1, 20), (.65, -1, 16))), (88, 90, 5, 2.5, .9, ((.5, -1, 14),)),
+       (112, 112, 6, 3, 2.2, ((.4, 1, 12),)))
+tiles['hanging_roots'] = flora_shapes.sprite([s for x, l, w, amp, ph, kids in _HR
+                                              for s in _hr_root(x, l, w, amp, ph, *ROOT_BROWN, kids)])
+
+
+# Glow-worm threads GW1 (Earth-like, the Waitomo glow-worms): 11 grey-blue silk threads of low contrast hanging from
+# the top edge, one or two round blue-green droplets each at irregular heights, most near the lower end. The voxel
+# emits light (2, 5, 6) and glows x2 (glow 8). Rejected (agent review): near-white 1 px threads (a barcode / frost
+# fringe), evenly spaced square droplets ("coins on a skewer").
+def glow_threads(n, seed, lmin, lmax, thread, w=2.4, r=(2.6, 3.4), two=.4):
+    rnd = random.Random(seed); s = []; dot, dot_c = (92, 206, 198, 255), (186, 246, 236, 255)
+    xs = [8 + (N - 16) * (i + rnd.uniform(.15, .85)) / n for i in range(n)]
+    for x in xs:
+        l = rnd.uniform(lmin, lmax); lean = rnd.uniform(-1.5, 1.5)
+        s += flora_shapes.bar(x, -2, x + lean, l, w, thread)
+        drops = [l - rnd.uniform(1, 4)] + ([rnd.uniform(.35, .7) * l] if rnd.random() < two else [])
+        for y in drops:
+            rr = rnd.uniform(*r); xx = x + lean * y / l
+            s += [('poly', flora_shapes.ngon(xx, y, rr, 8), dot),
+                  ('poly', flora_shapes.ngon(xx - rr * .25, y - rr * .25, rr * .45, 8), dot_c)]
+    return flora_shapes.sprite(s)
+
+
+tiles['glow_worm_threads'] = glow_threads(11, 3, 40, 118, (112, 132, 142, 255))
+
+
+# Rooted dirt RF4 (owner pick, round 11, 2026-12-20; DEC-893): CoarseDirt's recipe made warmer and pinker (hue -5,
+# saturation x1.06), the Kenney dirt's light squares turned pale root tan (blended by brightness, so they keep their
+# soft edge), three pale tan root pieces (about 30 x 11 px, slightly tapered, none level) and two grey CoarseDirt pebbles placed
+# in the room between them. Like Minecraft's rooted dirt it draws no root lines: the roots are implied by the warm
+# dirt and the pale pieces. Rejected (do not retry): drawn root strands of any kind (lens strands: claw marks;
+# branching roots: too detailed; short curved bits: worms; shaded forked roots: branches lying on the dirt; roots under
+# the dirt's squares), pale discs with a dark core (washers), RE1's pale pebbles alone (gravel or sand).
+RD_TAN = [(214, 170, 120, 255), (188, 144, 98, 255), (226, 184, 134, 255)]
+
+
+def rd_light_squares(base, dirt, lo=4, hi=22):
+    """The dirt's light squares (pixels brighter than its base colour by lo..hi in R+G+B) blended to pale tan."""
+    b = sum(max(dirt.convert('RGB').getcolors(N * N))[1])
+    out = base.copy(); o = out.load(); d = dirt.convert('RGB').load()
+    for y in range(N):
+        for x in range(N):
+            t = min(1.0, max(0.0, (sum(d[x, y]) - b - lo) / (hi - lo)))
+            if t:
+                f = sum(d[x, y]) / (b + 60); tan = [min(255, c * f) for c in RD_TAN[0][:3]]
+                o[x, y] = tuple(int(c0 + (c1 - c0) * t) for c0, c1 in zip(o[x, y][:3], tan)) + (255,)
+    return out
+
+
+def rd_pieces(base, seed, n, l, w, cols, turn=None):
+    """n flat root pieces l x w px, one end a little narrower, in random directions, kept inside the tile; turn maps a
+    piece index to a fixed direction in degrees (a level piece lines up into a dashed line along a row of blocks)."""
+    rnd = random.Random(seed); shapes = []
+    for i, (x, y) in enumerate(inside(rnd, N, [l / 2] * n)):
+        a = rnd.uniform(0, math.pi); a = math.radians(turn[i]) if turn and i in turn else a; ux, uy = math.cos(a), math.sin(a); nx, ny = -uy, ux
+        h, k = l / 2 * rnd.uniform(.85, 1.1), w / 2
+        shapes.append(([[(x - ux * h - nx * k, y - uy * h - ny * k), (x + ux * h - nx * k * .8, y + uy * h - ny * k * .8),
+                         (x + ux * h + nx * k * .8, y + uy * h + ny * k * .8), (x - ux * h + nx * k, y - uy * h + ny * k)]],
+                       cols[i % len(cols)]))
+    return flat_shapes(base, shapes)
+
+
+def rd_pebble(x, y, r, a, col):
+    return ([[(x + r * math.cos(a + k * math.pi / 2), y + r * math.sin(a + k * math.pi / 2)) for k in range(4)]], col)
+
+
+_rd = rd_light_squares(recolour(recolour(load('dirt'), ALL, None, .97, .96), ALL, None, 1.06, 1.0, hue_shift=-5), load('dirt'))
+tiles['rooted_dirt'] = flat_shapes(rd_pieces(_rd, 41, 3, 30, 11, RD_TAN, turn={2: 145}),
+                                   [rd_pebble(86, 42, 12, .5, (148, 134, 118, 255)), rd_pebble(22, 62, 11, 1.1, (124, 110, 96, 255))])
+
+
 # Palm log (PM15W2, V6v S5 island palms, DEC-876): the palm's own wood (DEC-750). Picked in rounds of the owner's look:
 # round 4's smooth bark with sagging bevelled rings "read like wooden planks"; round 5 mixed PM2 and PM8 (PM10: the
 # Kenney trunk with its grain at .85 and three thin dark leaf-scar rings per block with a saw-tooth fringe); in game
@@ -1819,6 +1908,14 @@ tiles['pointed_dripstone_base'] = _pd['base']
 tiles['pointed_dripstone'] = _pd['middle']
 tiles['pointed_dripstone_frustum'] = _pd['frustum']
 tiles['pointed_dripstone_tip'] = _pd['tip']
+
+# Icicle IP1 and PointedBasalt BP1 (V6c Cx mossy and ice voxels, DEC-895): the PointedDripstone scheme (PD1,
+# DEC-890...892) above in ice and basalt tones, four pieces each (Base / middle / Frustum / Tip).
+for _key, _seed, _t, _lit, _shade in (('icicle', 11, 'ice', 1.06, .86), ('pointed_basalt', 13, 'basalt', 2.75, 1.85)):
+    _pp = pointed_pieces(pd_carrot(), _seed, 1.0, tone(tiles[_t], _lit), tone(tiles[_t], _shade),
+                         {'base': 4, 'middle': 2, 'frustum': 2})
+    for _piece, _im in _pp.items():
+        tiles[_key if _piece == 'middle' else f'{_key}_{_piece}'] = _im
 
 
 for name, im in tiles.items():
