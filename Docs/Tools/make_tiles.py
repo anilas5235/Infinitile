@@ -1596,6 +1596,151 @@ tiles['trunk_bleached_top'] = recolour(recolour(load('trunk_top'), lambda h, s, 
                                        lambda h, s, v: v <= .65 and 20 <= h <= 40, 34, sat_abs=.06, val=1.18)
 
 
+# --- V6c mossy and ice cave voxels (voxel session 2026-12-19, DEC-893...896; owner picks from
+# voxel_review_sheet.py --batch v6c-mossy-ice). MossCarpet draws moss_top (MC1, no tile of its own). Cross sprites in
+# the flora_shapes style: lit left / shaded right halves, 4x box-filtered, alpha in 16 steps.
+# Hanging roots HR2: five brown roots hanging from the top edge, gently wiggling and tapering, with a rootlet or two
+# (rejected: HR1 pale tan, HR3 thick forks read as twigs).
+def _hr_root(x, length, w0, amp, ph, light, dark, kids=(), w1=1.4, n=8):
+    pts = [(x + (amp * math.sin(ph + 2.4 * i / n * math.pi) if i else 0), -2 + (length + 2) * i / n) for i in range(n + 1)]
+    s = flora_shapes.pblade(pts, w0, light, dark, w1)
+    for at_, side, l in kids:  # rootlets: from a point at share at_ of the root, out and down
+        px_, py_ = pts[int(at_ * n)]
+        s += flora_shapes.pblade([(px_, py_), (px_ + side * l * .45, py_ + l * .55), (px_ + side * l * .6, py_ + l)], 2.6,
+                                 light, dark, 1.0)
+    return s
+
+
+ROOT_BROWN = ((170, 124, 80, 255), (122, 86, 54, 255))  # tree-root brown, between the oak trunk and the dead bush
+_HR = ((16, 104, 6, 3, .3, ((.45, -1, 18),)), (40, 74, 5, 2, 1.7, ((.55, 1, 14),)),
+       (64, 120, 7, 3, 2.9, ((.35, 1, 20), (.65, -1, 16))), (88, 90, 5, 2.5, .9, ((.5, -1, 14),)),
+       (112, 112, 6, 3, 2.2, ((.4, 1, 12),)))
+tiles['hanging_roots'] = flora_shapes.sprite([s for x, l, w, amp, ph, kids in _HR
+                                              for s in _hr_root(x, l, w, amp, ph, *ROOT_BROWN, kids)])
+
+
+# Glow-worm threads GW1 (Earth-like, the Waitomo glow-worms): 11 grey-blue silk threads of low contrast hanging from
+# the top edge, one or two round blue-green droplets each at irregular heights, most near the lower end. The voxel
+# emits light (2, 5, 6) and glows x2 (glow 8). Rejected (agent review): near-white 1 px threads (a barcode / frost
+# fringe), evenly spaced square droplets ("coins on a skewer").
+def glow_threads(n, seed, lmin, lmax, thread, w=2.4, r=(2.6, 3.4), two=.4):
+    rnd = random.Random(seed); s = []; dot, dot_c = (92, 206, 198, 255), (186, 246, 236, 255)
+    xs = [8 + (N - 16) * (i + rnd.uniform(.15, .85)) / n for i in range(n)]
+    for x in xs:
+        l = rnd.uniform(lmin, lmax); lean = rnd.uniform(-1.5, 1.5)
+        s += flora_shapes.bar(x, -2, x + lean, l, w, thread)
+        drops = [l - rnd.uniform(1, 4)] + ([rnd.uniform(.35, .7) * l] if rnd.random() < two else [])
+        for y in drops:
+            rr = rnd.uniform(*r); xx = x + lean * y / l
+            s += [('poly', flora_shapes.ngon(xx, y, rr, 8), dot),
+                  ('poly', flora_shapes.ngon(xx - rr * .25, y - rr * .25, rr * .45, 8), dot_c)]
+    return flora_shapes.sprite(s)
+
+
+tiles['glow_worm_threads'] = glow_threads(11, 3, 40, 118, (112, 132, 142, 255))
+
+
+# Rooted dirt RD8: the Kenney dirt with roots crossing the cut face, in a dark moist root brown. Each strand tapers to a
+# point at both ends (no blunt ends: they read as sticks); the long one at x 64 meets the hanging roots' top at the
+# block edge and breaks for about three texels (y 76...104), so a column of RootedDirt shows no straight line; a thin
+# one at x 18 and one short fork. Rejected (do not retry): straight or evenly spaced strands (sticks, corduroy).
+def rd_lens(x0, amp, ph, y0, y1, wmax, light, dark, step=8, peak=.4):
+    """A root strand from y0 to y1 (may run past the tile; drawn with wrap_y), widest at `peak` of its length."""
+    ys = list(range(y0, y1 + 1, step))
+    if ys[-1] != y1: ys.append(y1)
+    pts = [(x0 + amp * math.sin(2 * math.pi * y / N + ph), y) for y in ys]
+    ws = []
+    for y in ys:
+        t = (y - y0) / (y1 - y0)
+        ws.append(1.0 + (wmax - 1.0) * (t / peak if t < peak else (1 - t) / (1 - peak)))
+    return flora_shapes.leafy(pts, ws, light, dark)
+
+
+RD_ROOT = ((118, 80, 50, 255), (92, 62, 40, 255))
+tiles['rooted_dirt'] = Image.alpha_composite(load('dirt'), sprite(
+    rd_lens(64, 4, math.pi, -24, 76, 7.5, *RD_ROOT, peak=.3) + rd_lens(18, 3, 0, 62, N + 34, 4.2, *RD_ROOT, peak=.45) +
+    flora_shapes.pblade([(70, 46), (78, 60), (86, 80)], 3.0, *RD_ROOT, 1.0), wrap_y=True))
+
+
+# Icicle IP1 and PointedBasalt BP1: the PointedDripstone scheme (PD1, DEC-890...892) in ice and basalt tones, four
+# pieces each (Base / middle / Frustum / Tip). The helpers below are the karst voxel PR's, copied unchanged; whichever
+# of the two PRs lands second keeps one copy (the karst PR draws pointed_dripstone_* with them).
+PD_TEXEL = 8  # px per texel
+PD_PIECES = ['tip', 'frustum', 'middle', 'base']
+PD_NOTCH = {'base': 1, 'middle': 1, 'frustum': 1, 'tip': 0}
+
+
+def pd_carrot(foot=14, stalk=9, tipw=5):
+    """Width profiles in texels over y = 0..16 (texels from the piece's bottom), per piece."""
+    return {'base': lambda y: foot + (stalk - foot) * (y / 16) ** .6,
+            'middle': lambda y: stalk + .4 * math.sin(math.pi * y / 16),
+            'frustum': lambda y: stalk + (tipw - stalk) * (y / 16),
+            'tip': lambda y: tipw * (1 - y / 16) ** 1.1}
+
+
+def pd_notches(seed, piece, amp):
+    """Edge offsets (left, right) in texels per texel row 0..15 (row 0 at the bottom): notches one texel deep, cut
+    inward only (no spurs sticking out, which read as branches or fishbones), each 2-4 rows high, both sides on their
+    own, none on the two rows at each joint."""
+    rnd = random.Random(f'{seed}{piece}'); out = []
+    a = amp * PD_NOTCH[piece]
+    for sgn in (1, -1):
+        walk, r = [0.0] * 16, rnd.randint(2, 3)
+        while r < 13:
+            h = rnd.randint(2, 4)
+            if rnd.random() < .45:
+                for q in range(r, min(14, r + h)): walk[q] = sgn * a
+            r += h + rnd.randint(1, 3)
+        out.append(walk)
+    return out
+
+
+def pointed_pieces(prof, seed, amp, lit, shade, flecks):
+    """The pieces' tiles {piece: RGBA}, a whole-texel outline (see the comment above)."""
+    out = {}; T = PD_TEXEL
+    for piece in PD_PIECES:
+        jl, jr = pd_notches(seed, piece, amp); rnd = random.Random(f'{seed}{piece}f')
+        m = Image.new('L', (N, N), 0); d = ImageDraw.Draw(m)
+        side = Image.new('L', (N, N), 0); ds_ = ImageDraw.Draw(side)
+        rows = []
+        for r in range(16):
+            w = prof[piece](r * 16 / 15); lx, rx = 8 - w / 2 + jl[r], 8 + w / 2 + jr[r]
+            rows.append([math.floor(lx + .5), math.floor(rx + .5), w])
+        if piece == 'tip':  # steadily narrower upward
+            for i in range(1, 16):
+                rows[i][0] = max(rows[i][0], rows[i - 1][0]); rows[i][1] = min(rows[i][1], rows[i - 1][1])
+        for i, (lx, rx, w) in enumerate(rows):
+            yt = i + .5
+            if rx - lx < .3 or w <= .2: continue
+            y0 = N - (i + 1) * T; y1 = N - i * T - 1
+            d.rectangle([lx * T, y0, rx * T - 1, y1], fill=255)
+            ax = (8 + .5 * math.sin(yt * .7 + seed)) * T
+            ds_.rectangle([0, y0, ax - 1, y1], fill=255)
+        im = Image.composite(Image.new('RGBA', (N, N), lit), Image.new('RGBA', (N, N), shade), side)
+        dd = ImageDraw.Draw(im)
+        for j in range(flecks.get(piece, 0)):  # short square flecks inside the outline
+            for _ in range(50):
+                r = rnd.randint(1, 14); lx, rx, _w = rows[r]
+                if rx - lx < 5: continue
+                l = rnd.choice((2, 2, 3))
+                if math.floor(rx) - 1 - l < math.ceil(lx) + 1: continue
+                x = rnd.randint(math.ceil(lx) + 1, math.floor(rx) - 1 - l)
+                col = tone(Image.new('RGB', (1, 1), lit if x < 8 else shade), rnd.choice((1.10, .86)))
+                y0 = (15 - r) * T
+                dd.rectangle([x * T, y0, (x + l) * T - 1, y0 + T - 1], fill=col)
+                break
+        im.putalpha(m)
+        out[piece] = im
+    return out
+
+
+for _key, _seed, _t, _lit, _shade in (('icicle', 11, 'ice', 1.06, .86), ('pointed_basalt', 13, 'basalt', 2.75, 1.85)):
+    _pp = pointed_pieces(pd_carrot(), _seed, 1.0, tone(tiles[_t], _lit), tone(tiles[_t], _shade),
+                         {'base': 4, 'middle': 2, 'frustum': 2})
+    for _piece, _im in _pp.items():
+        tiles[_key if _piece == 'middle' else f'{_key}_{_piece}'] = _im
+
+
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
 

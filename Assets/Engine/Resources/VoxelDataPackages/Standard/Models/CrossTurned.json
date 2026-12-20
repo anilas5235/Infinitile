@@ -1,0 +1,20 @@
+{
+  "comment": "Cross (two planes on the block diagonals, seen from both sides) turned by a quarter turn picked per column, so neighbouring columns of a sprite show mirrored (pointed dripstone).",
+  "random_rotation": true,
+  "elements": [
+    {
+      "from": [0, 0, 8], "to": [16, 16, 8],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": -45, "rescale": true},
+      "faces": {
+        "north": {}
+      }
+    },
+    {
+      "from": [0, 0, 8], "to": [16, 16, 8],
+      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45, "rescale": true},
+      "faces": {
+        "south": {}
+      }
+    }
+  ]
+}
