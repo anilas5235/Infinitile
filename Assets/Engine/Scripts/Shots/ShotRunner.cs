@@ -41,6 +41,7 @@ namespace Engine.Scripts.Shots{
         private string[] _errors;
         private ICommandHud _hud;
         private ShotList _list;
+        private int? _worldSeed;
         private ICommandMovement _movement;
         private string _out, _source;
         private Phase _phase;
@@ -193,6 +194,7 @@ namespace Engine.Scripts.Shots{
             _world = world;
             _clock = context.Get<ICommandClock>();
             _hud = context.Get<ICommandHud>();
+            _worldSeed = context.Get<ICommandWorldInfo>()?.Seed ?? _list.Seed;
             LastFolder = folder;
 
             int spots = list.Spots.Count, shots = list.Shots.Count;
@@ -468,7 +470,7 @@ namespace Engine.Scripts.Shots{
             j.Append("  \"list\": ").Append(Quote(_list.Name)).Append(",\n");
             j.Append("  \"source\": ").Append(Quote(_source)).Append(",\n");
             j.Append("  \"status\": ").Append(Quote(how)).Append(",\n");
-            j.Append("  \"seed\": ").Append(_list.Seed.HasValue ? _list.Seed.Value.ToString(c) : "null").Append(",\n");
+            j.Append("  \"seed\": ").Append(_worldSeed.HasValue ? _worldSeed.Value.ToString(c) : "null").Append(",\n");
             j.Append("  \"drawDistance\": ").Append(_world ? _world.DrawDistance.ToString(c) : "null").Append(",\n");
             j.Append("  \"width\": ").Append(_list.Width.ToString(c)).Append(", \"height\": ").Append(_list.Height.ToString(c))
                 .Append(",\n");

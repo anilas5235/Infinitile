@@ -121,6 +121,7 @@ namespace Engine.Tests.PlayMode{
             StringAssert.DoesNotContain("\"timedOut\": true", manifest);
             StringAssert.Contains("\"file\": \"far/wide.png\"", manifest);
             StringAssert.Contains("\"time\": 19", manifest);
+            StringAssert.Contains($"\"seed\": {_context.Get<ICommandWorldInfo>().Seed},", manifest, "the world's seed, also when the list names none");
 
             Assert.AreEqual(mode, movement.Mode, "mode put back");
             Assert.AreEqual(frozen, clock.Frozen, "clock put back");
