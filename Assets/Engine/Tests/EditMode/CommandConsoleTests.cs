@@ -73,7 +73,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(registry.TryGet("Teleport", out ConsoleCommand teleport));
             Assert.AreSame(tp, teleport);
             Assert.IsFalse(registry.TryGet("fly", out _));
-            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "locate", "mark", "marks", "mode", "regen", "replace", "setvoxel", "speed", "teleport", "template", "time", "undo", "unmark", "where" },
+            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "hud", "locate", "look", "mark", "marks", "mode", "pose", "regen", "replace", "setvoxel", "shot", "shots", "speed", "teleport", "template", "time", "undo", "unmark", "where" },
                 registry.Commands.Select(c => c.Name).ToArray());
         }
 
@@ -209,7 +209,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Complete_CommandNamesThenAliases(){
             CommandConsole console = NewConsole();
-            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "locate", "mark", "marks", "mode", "regen", "replace", "setvoxel", "speed", "teleport", "template", "time", "undo", "unmark", "where" }, Items(console, ""));
+            CollectionAssert.AreEqual(new[]{ "back", "clear", "clone", "draw", "fill", "give", "goto", "help", "hud", "locate", "look", "mark", "marks", "mode", "pose", "regen", "replace", "setvoxel", "shot", "shots", "speed", "teleport", "template", "time", "undo", "unmark", "where" }, Items(console, ""));
             CollectionAssert.AreEqual(new[]{ "teleport", "template", "time", "tp" }, Items(console, "/t"));
             CollectionAssert.AreEqual(new[]{ "help" }, Items(console, "HE"));
             Assert.AreEqual(0, Items(console, "fly").Length);

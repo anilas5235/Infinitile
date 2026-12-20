@@ -23,7 +23,8 @@ namespace Engine.Scripts.Commands{
 
         /// <summary>
         ///     A registry with the built-in commands: help, clear; teleport, back, locate, goto, mark, unmark, marks,
-        ///     where; setvoxel, fill, replace, clone, undo, template; regen, draw; time, mode, speed, give.
+        ///     where; setvoxel, fill, replace, clone, undo, template; regen, draw; time, mode, speed, give; pose, look, hud,
+        ///     shot, shots.
         /// </summary>
         public static CommandRegistry CreateWithBuiltins(){
             CommandRegistry registry = new();
@@ -49,6 +50,11 @@ namespace Engine.Scripts.Commands{
             registry.Register(new ModeCommand());
             registry.Register(new SpeedCommand());
             registry.Register(new GiveCommand());
+            registry.Register(new PoseCommand());
+            registry.Register(new LookCommand());
+            registry.Register(new HudCommand());
+            registry.Register(new ShotCommand());
+            registry.Register(new ShotsCommand());
             return registry;
         }
 

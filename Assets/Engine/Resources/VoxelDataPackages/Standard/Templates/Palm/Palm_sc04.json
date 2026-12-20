@@ -7,7 +7,7 @@
   "ground": 0,
   "band": [1, 1],
   "trunk": [[0, 0]],
-  "palette": ["std:LeavesJungle", "std:LogJungle"],
+  "palette": ["std:LeavesPalm", "std:LogPalm"],
   "layers": [
     [
       "..........",

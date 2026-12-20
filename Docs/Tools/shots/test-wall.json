@@ -1,0 +1,17 @@
+{
+  "name": "test-wall",
+  "defaults": { "time": 12.5 },
+  "spots": [
+    {
+      "name": "wall",
+      "at": [-119, 166, -124],
+      "shots": [
+        { "name": "front", "pos": [-119, 166, -124], "yaw": 0, "pitch": 0 },
+        { "name": "front-wide", "pos": [-119, 170, -142], "yaw": 0, "pitch": 6 },
+        { "name": "above", "pos": [-119, 190, -122], "yaw": 0, "pitch": 35 },
+        { "name": "left", "pos": [-140, 166, -112], "yaw": 60, "pitch": 0 },
+        { "name": "right", "pos": [-98, 166, -112], "yaw": 300, "pitch": 0 }
+      ]
+    }
+  ]
+}
