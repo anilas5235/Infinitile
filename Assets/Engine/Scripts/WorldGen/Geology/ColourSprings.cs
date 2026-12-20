@@ -159,7 +159,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     rounded down to the sheet's step height, so the rims follow the real contours, the steps fall where the ground
         ///     falls and widen where it flattens, and no column is cut more than a step height less one.
         /// </summary>
-        public const float SheetPlain = .8f, SheetEdgeWobble = .05f, SheetClear = 2f;
+        public const float SheetPlain = .89f, SheetEdgeWobble = .04f, SheetClear = 2f;
 
         /// <summary>
         ///     Only where the slope is steep enough (DEC-865 look 1): the preliminary surface falls at least
@@ -1123,7 +1123,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int i = 0; i < count; i++){
                 Feature p = list[i];
                 if (p.ShapeRadius <= 0 || !IsPart(p) || types[p.Type].Shape != (byte)FeatureShape.Geothermal) continue;
-                float reach = p.ShapeRadius + DeadTreeClear, dx = x - p.Centre.x, dz = z - p.Centre.y;
+                // A terrace sheet reaches to the fringe's bare zone: its snags may stand right past it (look 6 review).
+                float reach = p.ShapeRadius + (p.Variant == PartTerrace ? 1f : DeadTreeClear), dx = x - p.Centre.x, dz = z - p.Centre.y;
                 if (dx * dx + dz * dz < reach * reach) return false;
             }
 
