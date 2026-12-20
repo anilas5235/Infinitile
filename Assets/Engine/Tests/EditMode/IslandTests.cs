@@ -121,12 +121,12 @@ namespace Engine.Tests.EditMode{
         ///     Every chain (DEC-740, AD-194) lies in the ocean: the parent where the unlifted continentalness is under −0.4,
         ///     every island under −0.4; 1…5 islands with the ages counted from the young end (one shield, then forested
         ///     islands, the last of three or more a guyot); every island within the chain's reach of the parent and inside
-        ///     its list radius; the islands shrink from the young end (DEC-736: radius 75…90 down to 15…25, the size shares
-        ///     1…0 without overlap); the shield holds a lava lake under its top, the guyot stays under the sea, the lift
+        ///     its list radius; the young end still grows, the island after it is the largest and the rest shrink (DEC-736:
+        ///     radius 75…90 down to 15…25, the size shares ¾, 1…0 without overlap); the shield holds a lava lake under its top, the guyot stays under the sea, the lift
         ///     brings the land up to the target and no further.
         /// </summary>
         [Test]
-        public void Chains_LieInTheOcean_ShrinkFromTheYoungEnd(){
+        public void Chains_LieInTheOcean_LargestSecond(){
             int chains = 0, islands = 0;
             int[] ages = new int[3], lengths = new int[IslandShapes.ChainMax + 1];
             foreach (uint seed in BiomeWorldReport.Seeds){
@@ -140,12 +140,13 @@ namespace Engine.Tests.EditMode{
                     lengths[chain.Length]++;
                     byte[] sorted = chain.Select(f => f.Variant).OrderBy(v => v).ToArray();
                     for (int k = 0; k < sorted.Length; k++) Assert.AreEqual(IslandShapes.Age(k, chain.Length), sorted[k], $"{where}: ages {string.Join(",", sorted)}");
-                    // Over the sea the islands shrink with their share; the guyot (share 0) aside.
+                    // Over the sea the islands are sized by their share; the guyot (share 0) aside.
                     Feature[] over = chain.Where(f => f.Variant != IslandShapes.Guyot).OrderByDescending(f => f.Notch).ToArray();
                     for (int k = 1; k < over.Length; k++){
                         Assert.Less(over[k].Notch, over[k - 1].Notch, $"{where}: one share per island");
                         Assert.Less(over[k].ShapeRadius, over[k - 1].ShapeRadius, $"{where}: island {k} is smaller than the one before");
                     }
+                    if (over.Length >= 2) Assert.AreEqual(IslandShapes.Forested, over[0].Variant, $"{where}: the island after the young end is the largest");
 
                     foreach (Feature f in chain){
                         string name = $"seed {seed} {Name(f)}";
@@ -158,8 +159,9 @@ namespace Engine.Tests.EditMode{
                         ages[f.Variant]++;
                         switch (f.Variant){
                             case IslandShapes.Shield:
-                                Assert.AreEqual(1f, f.Notch, $"{name}: the young end is the largest");
-                                Assert.That(f.ShapeRadius, Is.InRange(IslandShapes.LargeRadiusMin - 1, IslandShapes.LargeRadiusMax + 1), name);
+                                Assert.AreEqual(IslandShapes.YoungShare, f.Notch, $"{name}: the young end still grows");
+                                Assert.That(f.ShapeRadius, Is.InRange(math.lerp(IslandShapes.SmallRadiusMin, IslandShapes.LargeRadiusMin, IslandShapes.YoungShare) - 1,
+                                    math.lerp(IslandShapes.SmallRadiusMax, IslandShapes.LargeRadiusMax, IslandShapes.YoungShare) + 1), name);
                                 Assert.AreEqual((byte)LocalFluidKind.Lava, f.Fluid, name);
                                 Assert.AreEqual(VolcanoShapes.Active, f.Activity, name);
                                 Assert.AreEqual((int)math.floor(f.Top) - IslandShapes.PitLavaMargin, f.Level, name);

@@ -51,12 +51,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float LiftFull = .9f, LiftEnd = 1.3f;
 
         /// <summary>
-        ///     The sizes (DEC-736 as slimmed): the islands shrink along the chain from the young end's radius
-        ///     <see cref="LargeRadiusMin" />…<see cref="LargeRadiusMax" /> to the last one over the sea's
+        ///     The sizes (DEC-736 as slimmed): the young end still grows (<see cref="YoungShare" />), the island after it is the
+        ///     largest with radius <see cref="LargeRadiusMin" />…<see cref="LargeRadiusMax" />, and the rest shrink to the last one over the sea's
         ///     <see cref="SmallRadiusMin" />…<see cref="SmallRadiusMax" />; a peak is that share of the radius over the sea,
         ///     at least <see cref="PeakMin" />. The guyot's top radius and its depth under the sea.
         /// </summary>
         public const float LargeRadiusMin = 75f, LargeRadiusMax = 90f, SmallRadiusMin = 15f, SmallRadiusMax = 25f;
+
+        /// <summary>The young end's size share: smaller than the island after it, and no radius in common with a share of 1 or ½.</summary>
+        public const float YoungShare = .75f;
 
         public const float PeakShareMin = .22f, PeakShareMax = .35f, PeakMin = 4f;
         public const float GuyotTopMin = 15f, GuyotTopMax = 30f, GuyotDepthMin = 15f, GuyotDepthMax = 35f;
@@ -167,13 +170,16 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The size share of the island at place <paramref name="index" /> among the <paramref name="kept" /> ones: 1 at
-        ///     the young end down to 0 at the last island over the sea (the guyot keeps 0).
+        ///     The size share of the island at place <paramref name="index" /> among the <paramref name="kept" /> ones: the
+        ///     still growing young end <see cref="YoungShare" />, the next one 1, down to 0 at the last island over the sea
+        ///     (the guyot keeps 0).
         /// </summary>
         public static float SizeShare(int index, int kept){
+            if (index == 0) return YoungShare;
             int over = kept >= 3 ? kept - 1 : kept;
-            if (over <= 1 || index >= over) return index == 0 ? 1f : 0f;
-            return 1f - index / (float)(over - 1);
+            if (index >= over) return 0f;
+            if (index == 1 || over <= 2) return 1f;
+            return 1f - (index - 1) / (float)(over - 2);
         }
 
         /// <summary>
