@@ -265,6 +265,39 @@ namespace Engine.Scripts.Commands{
         void Teleport(Vector3 feet);
     }
 
+    /// <summary>The player's view: the eye (camera) position, where it looks, and the camera itself.</summary>
+    public interface ICommandView{
+        /// <summary>The camera's position in world space.</summary>
+        Vector3 Eye{ get; }
+
+        /// <summary>Degrees about the vertical axis: 0 looks to +z, 90 to +x.</summary>
+        float Yaw{ get; }
+
+        /// <summary>Degrees up or down; positive looks down.</summary>
+        float Pitch{ get; }
+
+        /// <summary>The steepest pitch the view takes.</summary>
+        float MaxPitch{ get; }
+
+        /// <summary>The player's camera.</summary>
+        Camera Camera{ get; }
+
+        /// <summary>False while the player is held until the ground under it is ready.</summary>
+        bool Released{ get; }
+
+        /// <summary>Puts the eye at the position, looking with this yaw and pitch (the pitch is clamped).</summary>
+        void SetView(Vector3 eye, float yaw, float pitch);
+    }
+
+    /// <summary>The on-screen HUD.</summary>
+    public interface ICommandHud{
+        /// <summary>Shown or hidden; hidden, the console still runs.</summary>
+        bool Visible{ get; set; }
+
+        /// <summary>Closes the console if it is open (a picture with the HUD in it is taken without it).</summary>
+        void CloseConsole();
+    }
+
     /// <summary>
     ///     What a command runs against: the registry it came from, the console it writes to, and the world and player
     ///     (either may be missing, e.g. before the world exists or in tests). Further services (clock, inventory, …)
