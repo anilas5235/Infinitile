@@ -194,7 +194,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The size in blocks of the cells a step's pools break into (owner pick, look 7: "mehr so abgetrennte kleine
         ///     pools"), a jittered grid's nearest point: a rim parts two cells' pools at one water.
         /// </summary>
-        public const int SheetCell = 6;
+        public const int SheetCell = 9;
 
         /// <summary>
         ///     The lips' orange share: up the cone, down to this less by the sheet's foot (owner pick, look 6), in runs of a
@@ -753,7 +753,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 // The seal only raises a surface and a rim's slab only stands where no water reaches it, so the
                 // neighbours' unsealed targets decide both exactly.
-                seal |= pool && (Holds(n) < water || Parts(t, n));
+                // A cell's rim only where the other cell's pool stays a pool, so no stub stands where the step's
+                // edge already parts them (owner pick, look 8).
+                seal |= pool && (Holds(n) < water || (Parts(t, n) && Stays(parts, count, nx, nz, water, seed, sea, blocks, ground)));
                 low = math.min(low, Surface(n));
                 if (HasWater(n)) wet = math.max(wet, math.max(n.Water, n.Top));
             }
@@ -798,11 +800,11 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int k = 0; k < 4; k++){
                 if ((same & (1 << k)) == 0) continue;
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
-                Resolve(parts, count, nx, nz, seed, sea, blocks, ground, out Target n);
                 bool shut = false;
                 for (int j = 0; j < 4 && !shut; j++){
                     int mx = nx + (j == 0 ? 1 : j == 1 ? -1 : 0), mz = nz + (j == 2 ? 1 : j == 3 ? -1 : 0);
-                    shut = !Resolve(parts, count, mx, mz, seed, sea, blocks, ground, out Target m) || Holds(m) < water || Parts(n, m);
+                    // Without the cells' rims: a neighbour taken for open keeps the rim standing, which holds anyway.
+                    shut = !Resolve(parts, count, mx, mz, seed, sea, blocks, ground, out Target m) || Holds(m) < water;
                 }
 
                 if (!shut) return true;
@@ -818,6 +820,16 @@ namespace Engine.Scripts.WorldGen.Geology{
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool Parts(in Target a, in Target b){
             return a.Kind == KindPool && b.Kind == KindPool && HasWater(a) && HasWater(b) && a.Water == b.Water && a.Cell < b.Cell;
+        }
+
+        /// <summary>True when the pool at (x, z) at <paramref name="water" /> is held on all four sides before the cells' rims.</summary>
+        private static bool Stays(Feature* parts, int count, int x, int z, int water, uint seed, int sea, in VolcanoBodyConfig blocks, in SheetGround ground){
+            for (int j = 0; j < 4; j++){
+                int mx = x + (j == 0 ? 1 : j == 1 ? -1 : 0), mz = z + (j == 2 ? 1 : j == 3 ? -1 : 0);
+                if (!Resolve(parts, count, mx, mz, seed, sea, blocks, ground, out Target m) || Holds(m) < water) return false;
+            }
+
+            return true;
         }
 
         /// <summary>The cell of world column (x, z): the nearest point of a <see cref="SheetCell" /> grid jittered by the hash.</summary>
