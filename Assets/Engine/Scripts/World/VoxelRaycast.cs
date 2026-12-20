@@ -62,12 +62,16 @@ namespace Engine.Scripts.World{
         /// <summary>Distance from the ray origin to <see cref="Point" />.</summary>
         public float Distance;
 
-        /// <summary>The hit voxel's whole box (around all its pick boxes) in world space.</summary>
+        /// <summary>
+        ///     The hit voxel's whole box (around all its pick boxes) in world space, cut at its cell's floor like each
+        ///     pick box.
+        /// </summary>
         public float3 BoxMin, BoxMax;
 
         /// <summary>
         ///     World position of the hit voxel's corner as its shape is drawn (the cell plus its random offset): its pick
-        ///     boxes (<see cref="VoxelTargetShapes.GetBox" />) start here. The selection outline draws them.
+        ///     boxes (<see cref="VoxelTargetShapes.GetBox" />) start here, cut at the cell's floor. The selection outline
+        ///     draws them.
         /// </summary>
         public float3 Origin;
     }
@@ -147,18 +151,35 @@ namespace Engine.Scripts.World{
             if (!target.Targetable) return false;
 
             float3 corner = cell + PlantOffset(cell.x, cell.z, target.Offset);
-            bool found = false;
+            // A plant moved down by its offset is cut at its cell's floor, so it never covers the top of the face below
+            // it (the side of a cliff under leaning grass)
+            float floor = cell.y;
             int boxes = shapes.BoxCount(id);
+            // A ray that starts inside one part of a voxel passes the whole voxel, as it passes a one-box voxel it
+            // starts in, instead of hitting another part from inside
+            if (boxes > 1)
+                for (int i = 0; i < boxes; i++){
+                    shapes.GetBox(id, i, out float3 min, out float3 max);
+                    float3 lo = corner + min, hi = corner + max;
+                    lo.y = math.max(lo.y, floor);
+                    if (math.all(origin > lo) && math.all(origin < hi)) return false;
+                }
+
+            bool found = false;
             for (int i = 0; i < boxes; i++){
                 shapes.GetBox(id, i, out float3 min, out float3 max);
-                if (!Enter(origin, dir, corner + min, corner + max, out float distance, out int axis) ||
+                float3 lo = corner + min, hi = corner + max;
+                lo.y = math.max(lo.y, floor);
+                if (hi.y <= lo.y || !Enter(origin, dir, lo, hi, out float distance, out int axis) ||
                     distance > best || (haveHit || found) && distance >= best) continue;
 
                 int3 normal = int3.zero;
                 normal[axis] = dir[axis] > 0f ? -1 : 1;
                 hit = new VoxelHit{
                     Cell = cell, Id = id, Point = origin + dir * distance, Normal = normal, Distance = distance,
-                    BoxMin = corner + target.Min, BoxMax = corner + target.Max, Origin = corner
+                    BoxMin = new float3(corner.x + target.Min.x, math.max(corner.y + target.Min.y, floor),
+                        corner.z + target.Min.z),
+                    BoxMax = corner + target.Max, Origin = corner
                 };
                 best = distance;
                 found = true;

@@ -529,7 +529,7 @@ namespace Engine.Scripts.VoxelConfig.Registry{
         ///     One <see cref="VoxelTarget" /> per voxel id: the bounds of every quad the voxel can draw, all quarter turns
         ///     of a randomly turned shape included, so the box does not depend on the column. An in-liquid variant draws
         ///     its dry voxel's quads, so it gets the dry box; a voxel without quads gets the unit cube. A model whose
-        ///     elements make a real shape (<see cref="VoxelTargetShapes.KeepsElementBoxes" />: stairs, sea pickles) is
+        ///     elements make a real shape (<see cref="VoxelTargetShapes.KeepsElementBoxes" />: in the shipped set the stairs) is
         ///     picked at its element boxes instead.
         /// </summary>
         private void PrepareTargets(){

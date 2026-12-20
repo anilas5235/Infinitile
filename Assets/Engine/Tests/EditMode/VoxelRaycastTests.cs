@@ -15,7 +15,8 @@ namespace Engine.Tests.EditMode{
     ///     reach and the start inside a box.
     /// </summary>
     public class VoxelRaycastTests{
-        private const ushort Stone = 1, Layer = 2, Plant = 3, Water = 4, Shifted = 5, Tall = 6, Stair = 7, Wide = 8;
+        private const ushort Stone = 1, Layer = 2, Plant = 3, Water = 4, Shifted = 5, Tall = 6, Stair = 7, Wide = 8,
+            SunkWide = 9;
         private const float Reach = 5f;
 
         // The stair's boxes: the lower half, and the upper quarter at its back (-z), as Stairs.json
@@ -35,7 +36,8 @@ namespace Engine.Tests.EditMode{
                 VoxelRandomOffset.SidewaysAndDown, false),
             new VoxelTarget(float3.zero, new float3(1f, 2f, 1f), VoxelRandomOffset.None, false),
             new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.None, true, 0, 2),
-            new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.Sideways, false)
+            new VoxelTarget(float3.zero, new float3(1f), VoxelRandomOffset.Sideways, false),
+            new VoxelTarget(float3.zero, new float3(1f, 0.5f, 1f), VoxelRandomOffset.SidewaysAndDown, false)
         }, StairBoxes);
 
         private Dictionary<int3, ushort> _world;
@@ -123,7 +125,37 @@ namespace Engine.Tests.EditMode{
             float3 centre = (float3)cell + new float3(0.5f, 0.25f, 0.5f) + shift;
             Assert.IsTrue(Cast(centre + new float3(0, 3f, 0), new float3(0, -1, 0), out VoxelHit hit));
             Assert.AreEqual(cell, hit.Cell);
-            Assert.AreEqual((float3)cell + new float3(0.25f, 0f, 0.25f) + shift, hit.BoxMin);
+            // The part sunk below the cell's floor is cut off
+            Assert.AreEqual((float3)cell + new float3(0.25f + shift.x, 0f, 0.25f + shift.z), hit.BoxMin);
+            Assert.AreEqual((float3)cell + shift, hit.Origin);
+        }
+
+        [Test]
+        public void SunkPlant_LeaningOverACliff_LeavesTheFaceBelowItToTheBlock(){
+            // A column whose plant leans towards -x and sinks: it hangs over the cliff edge at the cell's -x side
+            int3 cell = default;
+            float3 shift = float3.zero;
+            for (int z = 0; z < 256 && (shift.x > -0.1f || shift.y > -0.1f); z++){
+                cell = new int3(0, 1, z);
+                shift = VoxelRaycast.PlantOffset(cell.x, cell.z, VoxelRandomOffset.SidewaysAndDown);
+            }
+
+            Assert.Less(shift.x, -0.1f, "a column leaning towards -x");
+            Assert.Less(shift.y, -0.1f, "a column sunk into the ground");
+            int3 ground = cell - new int3(0, 1, 0);
+            _world[ground] = Stone;
+            _world[cell] = SunkWide;
+            // Along +x at the top of the cliff face, below the grass's floor: the block's face, not the grass
+            float z0 = cell.z + 0.5f;
+            Assert.IsTrue(Cast(new float3(-2f, cell.y + shift.y * 0.5f, z0), new float3(1, 0, 0), out VoxelHit face));
+            Assert.AreEqual(ground, face.Cell);
+            Assert.AreEqual(new int3(-1, 0, 0), face.Normal);
+            Assert.AreEqual(0f, face.Point.x, 1e-5f);
+            // Just above the floor the grass still leans out over the edge
+            Assert.IsTrue(Cast(new float3(-2f, cell.y + 0.1f, z0), new float3(1, 0, 0), out VoxelHit grass));
+            Assert.AreEqual(cell, grass.Cell);
+            Assert.AreEqual(shift.x, grass.Point.x, 1e-5f);
+            Assert.AreEqual((float)cell.y, grass.BoxMin.y, 1e-6f, "the whole box starts at the floor too");
         }
 
         [Test]
@@ -174,6 +206,21 @@ namespace Engine.Tests.EditMode{
             Shapes.GetBox(Stair, 1, out float3 min, out float3 max);
             Assert.AreEqual(new float3(0f, 0.5f, 0f), min);
             Assert.AreEqual(new float3(1f, 1f, 0.5f), max);
+        }
+
+        [Test]
+        public void Stair_TheRayStartsInOnePart_PassesTheWholeStair(){
+            int3 stair = new(0, 0, 0);
+            _world[stair] = Stair;
+            _world[new int3(0, 3, 0)] = Stone;
+            // From inside the lower half straight up through the upper quarter: the stair is passed, as a one-box
+            // voxel the ray starts in is
+            Assert.IsTrue(Cast(new float3(0.5f, 0.25f, 0.25f), new float3(0, 1, 0), out VoxelHit up));
+            Assert.AreEqual(Stone, up.Id);
+            // From the empty corner (outside both parts) the upper quarter's riser is hit
+            Assert.IsTrue(Cast(new float3(0.5f, 0.75f, 0.9f), new float3(0, 0, -1), out VoxelHit riser));
+            Assert.AreEqual(stair, riser.Cell);
+            Assert.AreEqual(new int3(0, 0, 1), riser.Normal);
         }
 
         [Test]

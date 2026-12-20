@@ -1996,7 +1996,10 @@ reach voxels whose shape leans into the walked cell, and draws the frame as scre
   grass field: up to 27 per walked cell, a voxel often looked up again from the next cell
   (`VoxelRaycastTests.RayCost_Report` measures it). On an exact seam between two boxes the first voxel tested
   wins. `VoxelHit.Origin` is the hit voxel's
-  corner as drawn (cell plus offset), where its boxes start.
+  corner as drawn (cell plus offset), where its boxes start. A box sunk below its cell's floor (short grass and ferns
+  moved down by their offset) is cut at the floor, for the ray as for the outline, so grass leaning over a cliff edge
+  never covers the top of the face below it. A ray that starts inside one part of a voxel passes the whole voxel, as it
+  passes a one-box voxel it starts in.
 - **Outline** (`VoxelEditor`, `TargetOutline.shader`). One mesh of the unit cube's twelve edges, each a quad whose
   corners carry the other end and a side; the vertex shader widens it on screen to `VoxelEditor.outlineWidth`
   pixels at 1080 lines (scaled with the screen height), lengthens it by half a width at both ends so the corners
@@ -2035,8 +2038,9 @@ compensated colour (1.22). Version 1.28 (DEC-884 in `Docs/Decisions.html`) passe
 - **Water fog colours re-tuned halfway** (DEC-885). Every biome's `WaterFogColor`, `Biome.DefaultWaterFogColor`
   and `Water.asset`'s `fogColor` move halfway, per sRGB channel, from their value towards the value that draws the
   old look (the old value taken as linear and written as sRGB): open water (0.03, 0.29, 0.78) → (0.11, 0.43, 0.84),
-  the default (0.03, 0.3, 0.8) → (0.11, 0.44, 0.85), the swamp (0.18, 0.3, 0.16) → (0.32, 0.44, 0.3). Only the
-  underwater fog changes; the water surface keeps its own `WaterColor`. The light loss per channel follows the new
+  the default (0.03, 0.3, 0.8) → (0.11, 0.44, 0.85), the swamp (0.18, 0.3, 0.16) → (0.32, 0.44, 0.3). The water
+  surface seen from above keeps its own `WaterColor`; seen from below, its mirror and the window's glow take the fog
+  colour (`_VoxelLiquidFogColor`) and change with it. The light loss per channel follows the new
   colours, so red and green fade a little later in the deeps.
 - **Tests.** `WaterRenderingTests.FogPassAndSurface_GetTheSameLinearFogColour`;
   `LavaAsset_HidesEverythingFromInside` checks the asset's (1, 0.39, 0.12) and its linear red-orange.
