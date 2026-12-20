@@ -191,6 +191,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float YellowMat = .12f, YellowMatFall = .2f;
 
         /// <summary>
+        ///     The size in blocks of the cells a step's pools break into (owner pick, look 7: "mehr so abgetrennte kleine
+        ///     pools"), a jittered grid's nearest point: a rim parts two cells' pools at one water.
+        /// </summary>
+        public const int SheetCell = 6;
+
+        /// <summary>
         ///     The lips' orange share: up the cone, down to this less by the sheet's foot (owner pick, look 6), in runs of a
         ///     few blocks with white Travertine between (owner pick, look 7: "lückig").
         /// </summary>
@@ -663,6 +669,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>A terrace's rim top when the seal turns its pool a rim (owner pick, look 6: orange on the lips); 0: Travertine.</summary>
             public ushort Lip;
 
+            /// <summary>A terrace pool's cell (owner pick, look 7: small pools apart): where two cells' pools at one water meet, a rim parts them.</summary>
+            public int Cell;
+
             /// <summary>A geyser's vent: the column is open from <see cref="Low" /> up.</summary>
             public int Low;
 
@@ -744,7 +753,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 // The seal only raises a surface and a rim's slab only stands where no water reaches it, so the
                 // neighbours' unsealed targets decide both exactly.
-                seal |= pool && Holds(n) < water;
+                seal |= pool && (Holds(n) < water || Parts(t, n));
                 low = math.min(low, Surface(n));
                 if (HasWater(n)) wet = math.max(wet, math.max(n.Water, n.Top));
             }
@@ -789,16 +798,44 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int k = 0; k < 4; k++){
                 if ((same & (1 << k)) == 0) continue;
                 int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                Resolve(parts, count, nx, nz, seed, sea, blocks, ground, out Target n);
                 bool shut = false;
                 for (int j = 0; j < 4 && !shut; j++){
                     int mx = nx + (j == 0 ? 1 : j == 1 ? -1 : 0), mz = nz + (j == 2 ? 1 : j == 3 ? -1 : 0);
-                    shut = !Resolve(parts, count, mx, mz, seed, sea, blocks, ground, out Target m) || Holds(m) < water;
+                    shut = !Resolve(parts, count, mx, mz, seed, sea, blocks, ground, out Target m) || Holds(m) < water || Parts(n, m);
                 }
 
                 if (!shut) return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        ///     True when pool <paramref name="a" /> turns the rim between its cell and pool <paramref name="b" />'s: both hold
+        ///     water at one level in different cells, and <paramref name="a" />'s cell is the lower (so one side only).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Parts(in Target a, in Target b){
+            return a.Kind == KindPool && b.Kind == KindPool && HasWater(a) && HasWater(b) && a.Water == b.Water && a.Cell < b.Cell;
+        }
+
+        /// <summary>The cell of world column (x, z): the nearest point of a <see cref="SheetCell" /> grid jittered by the hash.</summary>
+        private static int CellOf(int x, int z, uint seed){
+            int gx = DensityPasses.FloorDiv(x, SheetCell), gz = DensityPasses.FloorDiv(z, SheetCell), best = 0;
+            float near = float.MaxValue;
+            for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++){
+                int cx = gx + i, cz = gz + j;
+                float px = (cx + Hash.Hash01(cx, cz, seed, HashSalts.ColourSpring + 31u)) * SheetCell;
+                float pz = (cz + Hash.Hash01(cx, cz, seed, HashSalts.ColourSpring + 32u)) * SheetCell;
+                float dx = x + .5f - px, dz = z + .5f - pz, d2 = dx * dx + dz * dz;
+                if (d2 >= near) continue;
+                near = d2;
+                best = (int)(Hash.Hash01(cx, cz, seed, HashSalts.ColourSpring + 33u) * 2e9f) + 1;
+            }
+
+            return best;
         }
 
         /// <summary>The column target before the seal: every part's own targets, the held ones first, then the highest.</summary>
@@ -1029,19 +1066,20 @@ namespace Engine.Scripts.WorldGen.Geology{
             int water = StepWater(p, g);
             if (water < sea + SeaMargin) return false;
             float plain = SheetPlain * p.Depth, rho = math.distance(new float2(x, z), VolcanoCentre(p));
-            float f = math.saturate((rho - (p.BaseY - plain)) / (2f * plain)), n = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 14u);
+            float f = math.saturate((rho - (p.BaseY - plain)) / (2f * plain)), n = Value(x / 5f, z / 5f, ps, HashSalts.ColourSpring + 14u);
             // Owner pick (look 6): orange under water reads pink, so the floors are yellow (in shallows) and white, and
             // the orange lies on the rims' dry lips.
             // Look 7: yellow under water read mauve-grey, so the yellow mat lies dry at the water line (owner pick: mats
             // breaking the surface), holding its neighbours' water like a rim but no higher.
             int zone = n < YellowMat + YellowMatFall * (1f - f) ? 0 : 2;
-            t.Lip = Value(x / 2.5f, z / 2.5f, ps, HashSalts.ColourSpring + 30u) < LipOrange - LipOrangeFall * f ? blocks.MatOrange : (ushort)0;
+            t.Lip = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 30u) < LipOrange - LipOrangeFall * f ? blocks.MatOrange : (ushort)0;
             ushort block = zone == 0 ? blocks.MatYellow : zone == 1 ? blocks.MatOrange : blocks.Travertine;
             ushort slab = zone == 0 ? blocks.MatYellowSlabWet : zone == 1 ? blocks.MatOrangeSlabWet : blocks.TravertineSlabWet;
             t.Kind = KindPool;
             t.Water = water;
             t.Fill = blocks.Travertine;
             t.Order = 1f;
+            t.Cell = CellOf(x, z, ps);
             float shallows = zone == 1 ? ShallowsOrange : zone == 0 ? ShallowsYellow : SheetShallows;
             if (zone == 0){
                 t.Top = water;
