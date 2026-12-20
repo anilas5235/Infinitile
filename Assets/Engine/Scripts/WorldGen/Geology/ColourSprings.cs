@@ -187,8 +187,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const float ShallowsOrange = .8f, ShallowsYellow = 1f;
 
-        /// <summary>The lips' orange share: up the cone, down to this less by the sheet's foot (owner pick, look 6).</summary>
-        public const float LipOrange = .8f, LipOrangeFall = .35f;
+        /// <summary>The floor's share of dry yellow mat at the water line: by the sheet's foot, plus this up the cone (owner pick, look 7).</summary>
+        public const float YellowMat = .12f, YellowMatFall = .2f;
+
+        /// <summary>
+        ///     The lips' orange share: up the cone, down to this less by the sheet's foot (owner pick, look 6), in runs of a
+        ///     few blocks with white Travertine between (owner pick, look 7: "lückig").
+        /// </summary>
+        public const float LipOrange = .5f, LipOrangeFall = .3f;
 
         /// <summary>The <see cref="Feature.Level" /> a part dropped by the cone (<see cref="OffCone" />) leaves in its slot: free for a terrace.</summary>
         public const short ConeSlot = -2;
@@ -1026,8 +1032,10 @@ namespace Engine.Scripts.WorldGen.Geology{
             float f = math.saturate((rho - (p.BaseY - plain)) / (2f * plain)), n = Value(x / 3.5f, z / 3.5f, ps, HashSalts.ColourSpring + 14u);
             // Owner pick (look 6): orange under water reads pink, so the floors are yellow (in shallows) and white, and
             // the orange lies on the rims' dry lips.
-            int zone = n < .35f + .35f * (1f - f) ? 0 : 2;
-            t.Lip = Value(x / 4.5f, z / 4.5f, ps, HashSalts.ColourSpring + 30u) < LipOrange - LipOrangeFall * f ? blocks.MatOrange : (ushort)0;
+            // Look 7: yellow under water read mauve-grey, so the yellow mat lies dry at the water line (owner pick: mats
+            // breaking the surface), holding its neighbours' water like a rim but no higher.
+            int zone = n < YellowMat + YellowMatFall * (1f - f) ? 0 : 2;
+            t.Lip = Value(x / 2.5f, z / 2.5f, ps, HashSalts.ColourSpring + 30u) < LipOrange - LipOrangeFall * f ? blocks.MatOrange : (ushort)0;
             ushort block = zone == 0 ? blocks.MatYellow : zone == 1 ? blocks.MatOrange : blocks.Travertine;
             ushort slab = zone == 0 ? blocks.MatYellowSlabWet : zone == 1 ? blocks.MatOrangeSlabWet : blocks.TravertineSlabWet;
             t.Kind = KindPool;
@@ -1035,7 +1043,11 @@ namespace Engine.Scripts.WorldGen.Geology{
             t.Fill = blocks.Travertine;
             t.Order = 1f;
             float shallows = zone == 1 ? ShallowsOrange : zone == 0 ? ShallowsYellow : SheetShallows;
-            if (slab != 0 && Value(x / 2.5f, z / 2.5f, ps, HashSalts.ColourSpring + 15u) < shallows){
+            if (zone == 0){
+                t.Top = water;
+                t.Block = block;
+            }
+            else if (slab != 0 && Value(x / 2.5f, z / 2.5f, ps, HashSalts.ColourSpring + 15u) < shallows){
                 t.Top = water;
                 t.Block = slab;
                 t.Wet = true;
