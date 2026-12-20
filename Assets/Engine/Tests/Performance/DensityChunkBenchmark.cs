@@ -593,6 +593,21 @@ namespace Engine.Tests.Performance{
             .SelectMany(c => new[]{ -24, 0, 24 }.SelectMany(dx => new[]{ -24, 0, 24 }.Select(dz => (int2)math.floor((float2)(c + new int2(dx, dz)) / DensityLayout.ChunkSize))))
             .Distinct().ToArray();
 
+        /// <summary>
+        ///     The game's job on the chunks of the two terrace sheets of the fixture seed (DEC-865): the cone fields of R 77 and
+        ///     R 49 on a dormant volcano, their steps, rims and cells. Fixed chunks, so both sides of a comparison time the same
+        ///     columns. Outside the six-class mean.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Terraces_MsPerChunk(){
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, TerraceChunks, "DensityChunkJob.Run game config Terraces ms/chunk", _game);
+        }
+
+        private static readonly int2[] TerraceChunks = new[]{ new int2(-14149, 7580), new int2(-14694, 7022) }
+            .SelectMany(c => new[]{ -32, 0, 32 }.SelectMany(dx => new[]{ -32, 0, 32 }.Select(dz => (int2)math.floor((float2)(c + new int2(dx, dz)) / DensityLayout.ChunkSize))))
+            .Distinct().ToArray();
+
         /// <summary>Takes ownership of <paramref name="table" />.</summary>
         private void MeasureLight(IReadOnlyList<int2> centers, bool game, VoxelLightTable table, string sampleGroup, GeneratorConfig? gameConfig = null){
             NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, game, gameConfig);
