@@ -322,6 +322,72 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The gallery variants a script wrote to Temp/cave-shapes/variants/*.json (one graph each): per variant a plan of
+        ///     the old-sea square, two cross-sections through the gallery corridors of the shots and a long cut along one
+        ///     corridor (amber = gallery air). Writes Temp/cave-shapes/variants/&lt;name&gt;-*.png.
+        /// </summary>
+        [Test]
+        [Timeout(3600000)]
+        public void GalleryVariantsSheet_Report(){
+            string dir = Path.Combine(Dir, "variants");
+            Assume.That(Directory.Exists(dir), "no variants written");
+            int2 sea = OldSea(true);
+            const int side = 256;
+            int2 lo = sea - side / 2;
+            StringBuilder text = new();
+            foreach (string file in Directory.GetFiles(dir, "*.json").OrderBy(f => f)){
+                string name = Path.GetFileNameWithoutExtension(file), json = File.ReadAllText(file);
+                using CompiledNoiseGraph graph = Compile(json, name);
+                using CompiledNoiseGraph only = Compile(GalleriesOnly(json), name + "-only");
+                using Probes all = new(graph, _config);
+                using Probes galleries = new(only, NoiseCavesOnly());
+                Color32[] plan = new Color32[side * side];
+                int columns = 0;
+                for (int i = 0; i < side; i++)
+                for (int j = 0; j < side; j++){
+                    DensityProbeResult p = all.At(lo + new int2(i, j), out int c);
+                    DensityProbeResult g = galleries.At(lo + new int2(i, j), out int cg);
+                    Color32 px = Rock;
+                    for (int y = 26; y <= 114; y++){
+                        if (g.Solid[cg + y] >= 2){
+                            px = Gallery;
+                            columns++;
+                            break;
+                        }
+
+                        if (p.Solid[c + y] >= 2) px = Air;
+                    }
+
+                    plan[j * side + i] = px;
+                }
+
+                GeologyReport.WritePng(plan, side, side, Path.Combine(dir, $"{name}-plan.png"));
+                Cut(all, galleries, new int2(-1534, 2753), new int2(1, 0), 48, 34, 48, Path.Combine(dir, $"{name}-cross2.png"));
+                Cut(all, galleries, new int2(-1645, 2797), new int2(0, 1), 48, 50, 48, Path.Combine(dir, $"{name}-cross1.png"));
+                Cut(all, galleries, new int2(-1700, 2821), new int2(1, 0), 256, 30, 100, Path.Combine(dir, $"{name}-along1.png"));
+                text.AppendLine($"{name}: {columns} gallery columns in the plan {lo.x}…{lo.x + side - 1} × {lo.y}…{lo.y + side - 1}");
+            }
+
+            File.WriteAllText(Path.Combine(dir, "variants.txt"), text.ToString());
+            TestContext.WriteLine(text.ToString());
+        }
+
+        /// <summary>A vertical cut from <paramref name="start" /> along <paramref name="dir" />, y from <paramref name="y0" />; gallery air amber.</summary>
+        private void Cut(Probes all, Probes galleries, int2 start, int2 dir, int length, int y0, int rows, string path){
+            Color32[] px = new Color32[length * rows];
+            for (int i = 0; i < length; i++){
+                DensityProbeResult p = all.At(start + dir * i, out int c);
+                DensityProbeResult g = galleries.At(start + dir * i, out int cg);
+                for (int r = 0; r < rows; r++){
+                    int y = y0 + r;
+                    px[r * length + i] = g.Solid[cg + y] >= 2 && p.Voxels[c + y] == 0 ? Gallery : Colour(p, c, y);
+                }
+            }
+
+            GeologyReport.WritePng(px, length, rows, path);
+        }
+
+        /// <summary>
         ///     Up to three places inside a gallery corridor for the in-game shots: a gallery column whose air run in the
         ///     world (from the gallery floor up) is 3…8 high, with the same gallery 6 blocks on along x or z, the eye 2 over the
         ///     floor and the view along the corridor.
