@@ -316,6 +316,22 @@ namespace Engine.Tests.Performance{
 
         private int2[] _volcanoChunks;
 
+        /// <summary>
+        ///     The game's job on sea-island chunks (<see cref="DensityFixture.IslandChunks" />), beside the six-class mean
+        ///     (DEC-541), split like <see cref="DensityChunkJob_Run_Game_MsPerChunk" />; compare with the Ocean class they replace.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Island_MsPerChunk([Values] GameCaves part){
+            using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
+            GeneratorConfig game = _game;
+            CavesPart(ref game, part, noOres);
+            _islandChunks ??= DensityFixture.IslandChunks(_shipped, _game.WorldGen).Select(p => p.Chunk).ToArray();
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, _islandChunks, $"DensityChunkJob.Run game config, caves {part} Island ms/chunk", game);
+        }
+
+        private int2[] _islandChunks;
+
         /// <summary>Switches the caves of <paramref name="config" /> as <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> does.</summary>
         private static void CavesPart(ref GeneratorConfig config, GameCaves part, NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres){
             switch (part){
