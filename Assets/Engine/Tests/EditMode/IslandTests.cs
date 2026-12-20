@@ -271,6 +271,38 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     No island over the sea rises past its drawn peak: the lifted land under it brings no mountain of its own (the
+        ///     graph drops the terrain's surface where an island lifts the land). On the five seeds' chains and the chains the
+        ///     tour shows on the game's seed.
+        /// </summary>
+        [Test]
+        public void Islands_NeverRiseOverTheirPeak(){
+            List<(uint seed, Feature f)> islands = new();
+            foreach (uint seed in BiomeWorldReport.Seeds)
+                islands.AddRange(Chains(seed).SelectMany(c => c.islands).Select(f => (seed, f)));
+            islands.AddRange(TourChains(BiomeWorldReport.Seeds[0]).SelectMany(c => c.islands).Select(f => (BiomeWorldReport.Seeds[0], f)));
+            int checkedCount = 0;
+            foreach ((uint seed, Feature f) in islands.Where(p => p.f.Variant != IslandShapes.Guyot && p.f.ShapeRadius > 0)){
+                int highest = int.MinValue;
+                int2 lo = Origin(f.Centre - f.ShapeRadius), hi = f.Centre + f.ShapeRadius;
+                for (int ox = lo.x; ox <= hi.x; ox += N)
+                for (int oz = lo.y; oz <= hi.y; oz += N){
+                    using DensityProbeResult p = DensityProbe.Run(_graph, _configs[seed], new int2(ox, oz));
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++)
+                        if (math.distancesq(new float2(ox + x, oz + z), f.Centre) <= f.ShapeRadius * f.ShapeRadius)
+                            highest = math.max(highest, p.Heightmap[x * N + z]);
+                }
+
+                TestContext.WriteLine($"seed {seed} {AgeName(f.Variant)} R {f.ShapeRadius} at {f.Centre}: peak {f.Top:0.0}, highest built {highest}");
+                Assert.LessOrEqual(highest, f.Top + 2f, $"seed {seed} {AgeName(f.Variant)} at {f.Centre} rises past its peak");
+                checkedCount++;
+            }
+
+            Assert.Greater(checkedCount, 0, "islands checked");
+        }
+
+        /// <summary>
         ///     The shapes as built, along eight lines from the centre: the shield rises at least half its peak over the sea;
         ///     the smallest island over the sea keeps dry land; the guyot's top stays under the sea.
         /// </summary>
@@ -660,57 +692,76 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     A shot list (the game's shot runner) of the islands nearest the origin on <paramref name="seed" />, the game's
-        ///     seed: one per age. Per island an overview from the south, a low view from the water at the coast and a view
-        ///     from above; the shield's crater from its rim, the guyot from under the water.
+        ///     The chains among the <paramref name="count" /> islands nearest the origin on <paramref name="seed" /> (out to
+        ///     48 km, as <c>locate</c> searches): each shield with the islands within the chain's reach of it, from the young
+        ///     end, and the sea's own temperature at the shield.
+        /// </summary>
+        private List<(Feature shield, Feature[] islands, float sea)> NearChains(uint seed, int count){
+            List<Feature> near = new();
+            FeatureList.FindNearest(_graph, _configs[seed], _hotspot, int2.zero, 48000, count, near, -1, false, -1, true);
+            Feature[] shields = near.Where(f => f.Variant == IslandShapes.Shield && f.ShapeRadius > 0).ToArray();
+            float[] seas = GraphEvaluator.SamplePoints(_graph, seed, shields.Select(f => GraphPoints.Snap(f.Centre)).ToArray(), new[]{ GraphOutputs.Temperature }, out _);
+            float reach = (IslandShapes.ChainMax - 1) * IslandShapes.ChainSpacingMax + 1f;
+            return shields.Select((s, k) => (s, near.Where(f => f.ShapeRadius > 0 && math.distance(f.Centre, s.Centre) <= reach)
+                .OrderBy(f => math.distance(f.Centre, s.Centre)).ToArray(), seas[k])).ToList();
+        }
+
+        /// <summary>The nearest chain in a warm sea, a cold open sea and a cold sea that freezes (DEC-869), as found.</summary>
+        private List<(string name, Feature shield, Feature[] islands)> TourChains(uint seed){
+            List<(string, Feature, Feature[])> picks = new();
+            List<(Feature shield, Feature[] islands, float sea)> chains = NearChains(seed, 40);
+            (string name, Func<float, bool> sea)[] kinds ={ ("warm", t => t > .1f), ("cold-open", t => t < -.1f && t > -.5f), ("cold-ice", t => t <= -.5f) };
+            foreach ((string name, Func<float, bool> sea) in kinds){
+                int k = chains.FindIndex(c => sea(c.sea));
+                if (k >= 0) picks.Add((name, chains[k].shield, chains[k].islands));
+            }
+
+            return picks;
+        }
+
+        /// <summary>
+        ///     A shot list (the game's shot runner) of the chains <see cref="TourChains" /> picks on <paramref name="seed" />,
+        ///     the game's seed: per island an overview and a low view from the water at the coast, both from the side with
+        ///     the deepest sea; the shield also from above and its crater from the rim; the guyot level from beside its top.
         /// </summary>
         private string Tour(uint seed){
             CultureInfo inv = CultureInfo.InvariantCulture;
-            // The game seed's square may hold no chain: search out to 48 km, as `locate` does.
-            const int reach = 48000;
-            WorldGenConfig cfg = _configs[seed];
-            List<(string name, Feature f)> picks = new();
-            for (byte age = 0; age <= IslandShapes.Guyot; age++)
-                if (FeatureList.FindNearest(_graph, cfg, _hotspot, int2.zero, reach, out Feature f, age, false, -1, true))
-                    picks.Add((AgeName(age), f));
-            // The nearest island over the sea in a warm and in a cold sea (DEC-869), among the 24 nearest islands, unless picked.
-            List<Feature> near = new();
-            FeatureList.FindNearest(_graph, cfg, _hotspot, int2.zero, reach, 24, near, -1, false, -1, true);
-            Feature[] dry = near.Where(f => f.Variant != IslandShapes.Guyot && f.ShapeRadius > 0).ToArray();
-            float[] warmth = GraphEvaluator.SamplePoints(_graph, seed, dry.Select(f => GraphPoints.Snap(f.Centre)).ToArray(), new[]{ GraphOutputs.Temperature }, out _);
-            foreach (bool hot in new[]{ true, false }){
-                int k = Array.FindIndex(warmth, w => hot ? w > .1f : w < -.1f);
-                if (k >= 0 && !picks.Any(p => p.f.Centre.Equals(dry[k].Centre))) picks.Add(($"{(hot ? "warm" : "cold")}-{AgeName(dry[k].Variant)}", dry[k]));
-            }
-
-            // Name the picks by their sea.
-            float[] seas = GraphEvaluator.SamplePoints(_graph, seed, picks.Select(p => GraphPoints.Snap(p.f.Centre)).ToArray(), new[]{ GraphOutputs.Temperature }, out _);
-            for (int k = 0; k < picks.Count; k++)
-                if (!picks[k].name.StartsWith("warm") && !picks[k].name.StartsWith("cold"))
-                    picks[k] = ($"{picks[k].name}-{(seas[k] > .1f ? "warm" : seas[k] < -.1f ? "cold" : "mild")}", picks[k].f);
-
             string Shot(string name, float x, float y, float z, float yaw, float pitch) =>
                 string.Format(inv, "        {{ \"name\": \"{0}\", \"pos\": [{1:0}, {2:0}, {3:0}], \"yaw\": {4:0}, \"pitch\": {5:0} }}", name, x, y, z, yaw, pitch);
+
+            List<(string name, Feature f)> picks = new();
+            foreach ((string name, Feature _, Feature[] islands) in TourChains(seed))
+                for (int k = 0; k < islands.Length; k++)
+                    picks.Add(($"{name}-{k}-{AgeName(islands[k].Variant)}", islands[k]));
 
             StringBuilder s = new();
             s.Append(string.Format(inv, "{{\n  \"name\": \"islands\",\n  \"seed\": {0},\n  \"defaults\": {{ \"time\": 12.5 }},\n  \"spots\": [\n", seed));
             for (int k = 0; k < picks.Count; k++){
                 (string name, Feature f) = picks[k];
                 float x = f.Centre.x, z = f.Centre.y, r = f.ShapeRadius, top = math.max(IslandShapes.Sea, f.Top);
-                // The above shot stays under the cloud layer and looks at the centre at 60 degrees down.
-                float aboveY = math.min(top + .9f * r + 60f, 245f);
                 // The overview and the coast shot look in from the side with the deepest sea, away from any nearby coast.
-                float2[] dirs = Enumerable.Range(0, 8).Select(k => new float2(math.sin(k * math.PI / 4f), math.cos(k * math.PI / 4f))).ToArray();
+                float2[] dirs = Enumerable.Range(0, 8).Select(d => new float2(math.sin(d * math.PI / 4f), math.cos(d * math.PI / 4f))).ToArray();
                 float[] depth = UnliftedC(seed, dirs.Select(d => f.Centre + (int2)math.round(d * (1.3f * r + 80f))));
                 float2 from = dirs[Array.IndexOf(depth, depth.Min())];
                 float yaw = math.degrees(math.atan2(-from.x, -from.y));
-                float2 over = (float2)f.Centre + from * (r + 60f), shore = (float2)f.Centre + from * (1.3f * r + 60f);
-                List<string> shots = new(){
-                    Shot("overview", over.x, top + 70f, over.y, yaw, 22f), Shot("coast", shore.x, IslandShapes.Sea + 4f, shore.y, yaw, 2f),
-                    Shot("above", x, aboveY, z - .58f * (aboveY - top), 0f, 60f)
-                };
-                if (name.StartsWith("shield")) shots.Add(Shot("crater", x, f.Top + 14f, z - f.Crater - 14f, 0f, 40f));
-                if (name.StartsWith("guyot")) shots.Add(Shot("underwater", x, f.Top + 8f, z - .35f * r, 0f, 25f));
+                List<string> shots = new();
+                if (f.Variant == IslandShapes.Guyot){
+                    // Level with the top from beside it, and down onto it from 10 over it.
+                    float2 side = (float2)f.Centre + from * (r + 25f);
+                    shots.Add(Shot("profile", side.x, f.Top + 4f, side.y, yaw, 3f));
+                    shots.Add(Shot("top", x + from.x * .6f * r, f.Top + 10f, z + from.y * .6f * r, yaw, 35f));
+                }
+                else{
+                    float2 over = (float2)f.Centre + from * (r + 60f), shore = (float2)f.Centre + from * (1.3f * r + 40f);
+                    shots.Add(Shot("overview", over.x, top + 60f, over.y, yaw, 24f));
+                    shots.Add(Shot("coast", shore.x, IslandShapes.Sea + 4f, shore.y, yaw, 2f));
+                    if (f.Variant == IslandShapes.Shield){
+                        float aboveY = math.min(top + .9f * r + 60f, 245f);
+                        shots.Add(Shot("above", x, aboveY, z - .58f * (aboveY - top), 0f, 60f));
+                        shots.Add(Shot("crater", x, f.Top + 12f, z - f.Crater - 12f, 0f, 40f));
+                    }
+                }
+
                 s.Append(string.Format(inv, "    {{\n      \"name\": \"{0}\",\n      \"at\": [{1}, {2:0}, {3}],\n      \"shots\": [\n{4}\n      ]\n    }}{5}\n",
                     name, f.Centre.x, top, f.Centre.y, string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));
             }
@@ -748,6 +799,19 @@ namespace Engine.Tests.EditMode{
                                                    "activity {11}; top view +-{12}; goto {13} {14} {15}",
                     k, seed, Name(f), f.ShapeRadius, f.Radius, f.BaseY, f.Top, f.Foot, f.Crater, f.Notch, f.Depth, f.Activity, half, f.Centre.x, math.max(Sea, (int)f.Top) + 40,
                     f.Centre.y - f.ShapeRadius - 40));
+            }
+
+            // A map of each toured chain on the game's seed: the whole line, its count and its shrinking sizes.
+            uint game = BiomeWorldReport.Seeds[0];
+            foreach ((string name, Feature shield, Feature[] islands) in TourChains(game)){
+                float2 lo = islands.Aggregate(new float2(float.MaxValue), (m, f) => math.min(m, (float2)f.Centre - f.ShapeRadius));
+                float2 hi = islands.Aggregate(new float2(float.MinValue), (m, f) => math.max(m, (float2)f.Centre + f.ShapeRadius));
+                int half = math.min((int)math.cmax(hi - lo) / 2 + 60, 900);
+                Feature middle = shield;
+                middle.Centre = (int2)math.round((lo + hi) / 2f);
+                TopView(_configs[game], middle, half, Path.Combine(dir, $"chain-{name}-top.png"));
+                text.AppendLine(string.Format(inv, "chain-{0}: seed {1}, {2} islands: {3}; top view +-{4} round {5}", name, game, islands.Length,
+                    string.Join(", ", islands.Select(f => $"{AgeName(f.Variant)} R {f.ShapeRadius} top {f.Top:0} at {f.Centre}")), half, middle.Centre));
             }
 
             File.WriteAllText(Path.Combine(dir, "spots.txt"), text.ToString());

@@ -715,7 +715,7 @@
       "a": {
         "a": {
           "a": {
-            "a": "surface_mountain",
+            "a": "surface_mountain_island",
             "b": "feature_cone_capped",
             "op": "max"
           },
@@ -726,7 +726,7 @@
                   "a": 20,
                   "b": {
                     "in": {
-                      "a": "surface_mountain",
+                      "a": "surface_mountain_island",
                       "b": "feature_cone_capped",
                       "op": "sub"
                     },
@@ -3375,6 +3375,17 @@
         "op": "mul"
       },
       "op": "add"
+    },
+    "surface_mountain_island": {
+      "a": "surface_mountain",
+      "b": 0,
+      "op": "lerp",
+      "t": {
+        "from": 0,
+        "in": "feature_land",
+        "op": "smoothstep",
+        "to": 0.3
+      }
     },
     "temperature_value": {
       "noise": "temperature",
