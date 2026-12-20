@@ -354,7 +354,8 @@ namespace Engine.Tests.EditMode{
             // + the tunnels' second term: 2 more, measured; tunnel_slip went, the 2D tunnel thickness and the two family gates read tunnel_radius and tunnel_region.
             // + the aquifers (§10.8): aquifer_floodedness 2, aquifer_spread, aquifer_lava and aquifer_barrier 1 each.
             // + the fault size noise 1 (scarp height and throw).
-            const int samplesPerPoint = 58;
+            // + the karst galleries' level and path, 1 each (DEC-572).
+            const int samplesPerPoint = 60;
             Assert.AreEqual(points.Length, counters.LatticePoints);
             Assert.AreEqual((long)samplesPerPoint * points.Length, counters.NoiseSamples2D);
             Assert.AreEqual(0, counters.NoiseSamples3D);

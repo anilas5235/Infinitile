@@ -245,16 +245,17 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The galleries are level walkways at least 2 blocks wide and tall (§10.19): every gallery voxel under
-        ///     the full cover (24 or more under the top) and inside the chunk has a carved neighbour across x or z and one along
-        ///     y, and lies within its level's band (L in y 30…110, half-height at most 3, rough at most 0.9).
+        ///     The galleries are level walkways at least 2 blocks wide and tall (§10.19): every gallery voxel lies within its
+        ///     level's band (L in y 30…110, half-height at most 3, rough at most 0.9), and every one under the full cover (24
+        ///     or more under the top) and away from the chunk's side is walkway (a carved neighbour across x or z and one along
+        ///     y) or a niche of the rough wall that touches walkway.
         /// </summary>
         [Test]
         public void Galleries_AreLevelWalkwaysAtLeastTwoBlocksWide(){
             using CompiledNoiseGraph galleries = GalleriesOnly();
             WorldGenConfig w = WithoutAquifers();
             w.Caves.SeaCaves = false;
-            long voxels = 0, checkedVoxels = 0;
+            long voxels = 0, checkedVoxels = 0, niches = 0;
             List<string> failures = new();
             foreach (int2 origin in ProvinceChunks(true, 16)){
                 using DensityProbeResult r = DensityProbe.Run(galleries, w, origin, DensityChunk.PassTerrain);
@@ -265,21 +266,32 @@ namespace Engine.Tests.EditMode{
                         if (r.Solid[Index(x, y, z)] != 2) continue;
                         voxels++;
                         if (y < 26 || y > 114) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): outside the levels' band");
-                        if (x == 0 || z == 0 || x == Size - 1 || z == Size - 1 || y > top - 24) continue;
+                        if (x < 2 || z < 2 || x > Size - 3 || z > Size - 3 || y > top - 24) continue;
                         checkedVoxels++;
-                        bool side = r.Solid[Index(x - 1, y, z)] == 2 || r.Solid[Index(x + 1, y, z)] == 2 || r.Solid[Index(x, y, z - 1)] == 2 ||
-                                    r.Solid[Index(x, y, z + 1)] == 2;
-                        bool up = r.Solid[Index(x, y - 1, z)] == 2 || r.Solid[Index(x, y + 1, z)] == 2;
-                        if (!side || !up) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): {(side ? "" : "no carved neighbour across ")}{(up ? "" : "no carved neighbour along y")}");
+                        if (Walkway(r, x, y, z)) continue;
+                        niches++;
+                        if (!Walkway(r, x - 1, y, z) && !Walkway(r, x + 1, y, z) && !Walkway(r, x, y, z - 1) && !Walkway(r, x, y, z + 1) &&
+                            !Walkway(r, x, y - 1, z) && !Walkway(r, x, y + 1, z))
+                            failures.Add($"({origin.x + x}, {y}, {origin.y + z}): neither walkway nor a niche beside it");
                     }
                 }
 
                 if (checkedVoxels > 4000) break;
             }
 
-            TestContext.WriteLine($"gallery voxels {voxels}, checked for width {checkedVoxels}");
+            TestContext.WriteLine($"gallery voxels {voxels}, checked for width {checkedVoxels}, niches of the rough wall {niches}");
             Assert.IsEmpty(failures, $"{failures.Count} gallery voxels:\n" + string.Join("\n", failures.Take(12)));
             Assert.Greater(checkedVoxels, 0, "the old-sea chunks hold galleries under the cover");
+            Assert.Less(niches, checkedVoxels / 20, "the walkway is most of the gallery");
+        }
+
+        /// <summary>A carved voxel with a carved neighbour across x or z and one along y.</summary>
+        private static bool Walkway(DensityProbeResult r, int x, int y, int z){
+            if (r.Solid[Index(x, y, z)] != 2) return false;
+            bool side = r.Solid[Index(x - 1, y, z)] == 2 || r.Solid[Index(x + 1, y, z)] == 2 || r.Solid[Index(x, y, z - 1)] == 2 ||
+                        r.Solid[Index(x, y, z + 1)] == 2;
+            bool up = r.Solid[Index(x, y - 1, z)] == 2 || r.Solid[Index(x, y + 1, z)] == 2;
+            return side && up;
         }
 
         #endregion
