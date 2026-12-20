@@ -673,6 +673,21 @@ namespace Engine.Tests.EditMode{
             for (byte age = 0; age <= IslandShapes.Guyot; age++)
                 if (FeatureList.FindNearest(_graph, cfg, _hotspot, int2.zero, reach, out Feature f, age, false, -1, true))
                     picks.Add((AgeName(age), f));
+            // The nearest island over the sea in a warm and in a cold sea (DEC-869), among the 24 nearest islands, unless picked.
+            List<Feature> near = new();
+            FeatureList.FindNearest(_graph, cfg, _hotspot, int2.zero, reach, 24, near, -1, false, -1, true);
+            Feature[] dry = near.Where(f => f.Variant != IslandShapes.Guyot && f.ShapeRadius > 0).ToArray();
+            float[] warmth = GraphEvaluator.SamplePoints(_graph, seed, dry.Select(f => GraphPoints.Snap(f.Centre)).ToArray(), new[]{ GraphOutputs.Temperature }, out _);
+            foreach (bool hot in new[]{ true, false }){
+                int k = Array.FindIndex(warmth, w => hot ? w > .1f : w < -.1f);
+                if (k >= 0 && !picks.Any(p => p.f.Centre.Equals(dry[k].Centre))) picks.Add(($"{(hot ? "warm" : "cold")}-{AgeName(dry[k].Variant)}", dry[k]));
+            }
+
+            // Name the picks by their sea.
+            float[] seas = GraphEvaluator.SamplePoints(_graph, seed, picks.Select(p => GraphPoints.Snap(p.f.Centre)).ToArray(), new[]{ GraphOutputs.Temperature }, out _);
+            for (int k = 0; k < picks.Count; k++)
+                if (!picks[k].name.StartsWith("warm") && !picks[k].name.StartsWith("cold"))
+                    picks[k] = ($"{picks[k].name}-{(seas[k] > .1f ? "warm" : seas[k] < -.1f ? "cold" : "mild")}", picks[k].f);
 
             string Shot(string name, float x, float y, float z, float yaw, float pitch) =>
                 string.Format(inv, "        {{ \"name\": \"{0}\", \"pos\": [{1:0}, {2:0}, {3:0}], \"yaw\": {4:0}, \"pitch\": {5:0} }}", name, x, y, z, yaw, pitch);
@@ -694,8 +709,8 @@ namespace Engine.Tests.EditMode{
                     Shot("overview", over.x, top + 70f, over.y, yaw, 22f), Shot("coast", shore.x, IslandShapes.Sea + 4f, shore.y, yaw, 2f),
                     Shot("above", x, aboveY, z - .58f * (aboveY - top), 0f, 60f)
                 };
-                if (name == "shield") shots.Add(Shot("crater", x, f.Top + 14f, z - f.Crater - 14f, 0f, 40f));
-                if (name == "guyot") shots.Add(Shot("underwater", x, f.Top + 8f, z - .35f * r, 0f, 25f));
+                if (name.StartsWith("shield")) shots.Add(Shot("crater", x, f.Top + 14f, z - f.Crater - 14f, 0f, 40f));
+                if (name.StartsWith("guyot")) shots.Add(Shot("underwater", x, f.Top + 8f, z - .35f * r, 0f, 25f));
                 s.Append(string.Format(inv, "    {{\n      \"name\": \"{0}\",\n      \"at\": [{1}, {2:0}, {3}],\n      \"shots\": [\n{4}\n      ]\n    }}{5}\n",
                     name, f.Centre.x, top, f.Centre.y, string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));
             }
