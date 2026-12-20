@@ -1223,7 +1223,7 @@ MonoBehaviour:
     Conditions:
     - Output: continentalness_unlifted
       Min: -1000
-      Max: -0.3
+      Max: -0.4
     NearFault: 0
     ConditionsFirst: 1
     Shape: 6

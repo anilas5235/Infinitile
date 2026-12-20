@@ -36,7 +36,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int ChainDirections = 8;
 
         /// <summary>A member island is kept only where its centre lies in open ocean (unlifted C under this, §10.18).</summary>
-        public const float MemberOcean = -.3f;
+        public const float MemberOcean = -.4f;
 
         /// <summary>
         ///     The lifted continentalness on an island's land: inside the land biomes (over −0.19) and under the beaches'
@@ -86,6 +86,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>The share of its trees a sea island keeps in a sparse biome (the cold seas' look: none).</summary>
         public const float SparseKeep = 0f;
+
+        /// <summary>The island kind's reach as a share of the island's own (the lift's end): past it the beach is the sea's.</summary>
+        public const float KindReach = 1.25f;
 
         /// <summary>The share of the palms a warm island drops, so its coast is not a wall of palms.</summary>
         public const float PalmDrop = .2f;
@@ -315,7 +318,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], weight);
             channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], distance);
             channels[GraphInputs.Land] = math.max(channels[GraphInputs.Land], land);
-            if (r >= reach) return false;
+            // The island's kind reaches a little past its lift, so the surface rules dress its whole beach.
+            if (r >= KindReach * reach) return false;
+            if (r >= reach) return true;
             channels[GraphInputs.Activity] = math.max(channels[GraphInputs.Activity], f.Activity + 1);
             if (f.Variant == Shield) channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], Flows(f, dx, dz, r));
             return true;
