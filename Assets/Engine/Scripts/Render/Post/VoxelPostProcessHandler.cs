@@ -250,8 +250,8 @@ namespace Engine.Scripts.Render.Post{
                     Mathf.Clamp01(_mirrorAngle), 0f) : Vector4.zero);
             Shader.SetGlobalVector(LiquidWindowId, LiquidWindow(on, depth, _windowFadeDepth, _windowGlow,
                 _windowRipple, PlainLook ? 1f : _surfaceAlpha));
-            Color fog = UnderwaterFogFeature.FogColor.linear;
-            fog.a = UnderwaterFogFeature.SelfIllumination;
+            Vector4 fog = UnderwaterFogFeature.FogColorLinear;
+            fog.w = UnderwaterFogFeature.SelfIllumination;
             Shader.SetGlobalVector(LiquidFogColorId, fog);
         }
 
