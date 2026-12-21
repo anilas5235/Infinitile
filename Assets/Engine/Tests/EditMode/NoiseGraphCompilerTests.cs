@@ -201,8 +201,8 @@ namespace Engine.Tests.EditMode{
             chain.Output("o", $"c{GraphLimits.MaxInstructions + 8}");
             AssertError(Compile(chain.Graph), null, $"the limit is {GraphLimits.MaxInstructions}");
 
-            // Registers: 70 values that all stay live until a second chain reads them again.
-            const int values = 70;
+            // Registers: more values than there are, which all stay live until a second chain reads them again.
+            const int values = GraphLimits.MaxRegisters + 6;
             GraphBuilder live = new();
             for (int i = 0; i < values; i++) live.Node($"v{i}", Op("mul", ("a", "x"), ("b", 1.0 + i * 0.01)));
             live.Node("a0", Op("add", ("a", "v0"), ("b", "z"))).Node("b0", Op("max", ("a", "v0"), ("b", "z")));
