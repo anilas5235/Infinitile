@@ -204,7 +204,7 @@ namespace Engine.Tests.EditMode{
                 "cave_s reads the system noise directly, as the carver does");
             Dictionary<string, object> gate = graph.Nodes["cave_s_gate"].Fields;
             Assert.AreEqual(CaveCarver.SystemStart, ((float)(double)gate["from"] + (float)(double)gate["to"]) / 2f, 1e-6f, "starts at the middle of the halls' gate");
-            Dictionary<string, object> slope = (Dictionary<string, object>)graph.Nodes["cave_slope_closed"].Fields["b"];
+            Dictionary<string, object> slope = graph.Nodes["cave_slope_closed"].Fields;
             Assert.AreEqual("smoothstep", slope["op"]);
             Assert.AreEqual(CaveCarver.SurfaceGateSlope, ((float)(double)slope["from"] + (float)(double)slope["to"]) / 2f, 1e-6f,
                 "the carver's surface gate sits in the middle of the mouth fade");

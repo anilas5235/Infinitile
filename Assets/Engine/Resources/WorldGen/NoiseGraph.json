@@ -78,14 +78,10 @@
     },
     "cave_deep_tier": {
       "a": {
-        "a": 1,
-        "b": {
-          "from": 44,
-          "in": "y",
-          "op": "smoothstep",
-          "to": 56
-        },
-        "op": "sub"
+        "from": 56,
+        "in": "y",
+        "op": "smoothstep",
+        "to": 44
       },
       "b": {
         "a": 1,
@@ -202,11 +198,7 @@
         "b": {
           "a": {
             "a": 2,
-            "b": {
-              "a": 1,
-              "b": "cave_deep_tier",
-              "op": "mul"
-            },
+            "b": "cave_deep_tier",
             "op": "sub"
           },
           "b": "hall_layer2",
@@ -278,14 +270,10 @@
       "to": 135
     },
     "cave_mouth_band": {
-      "a": 1,
-      "b": {
-        "from": 16,
-        "in": "cave_d",
-        "op": "smoothstep",
-        "to": 28
-      },
-      "op": "sub"
+      "from": 28,
+      "in": "cave_d",
+      "op": "smoothstep",
+      "to": 16
     },
     "cave_mouth_gate": {
       "a": {
@@ -357,14 +345,10 @@
       "op": "sub"
     },
     "cave_slope_closed": {
-      "a": 1,
-      "b": {
-        "from": 0.5,
-        "in": "cave_surface_slope",
-        "op": "smoothstep",
-        "to": 0.7
-      },
-      "op": "sub"
+      "from": 0.7,
+      "in": "cave_surface_slope",
+      "op": "smoothstep",
+      "to": 0.5
     },
     "cave_surface_slope": {
       "channel": "surface_slope",
@@ -420,14 +404,10 @@
       "op": "clamp"
     },
     "cave_top_tier": {
-      "a": 1,
-      "b": {
-        "from": 24,
-        "in": "cave_d",
-        "op": "smoothstep",
-        "to": 36
-      },
-      "op": "sub"
+      "from": 36,
+      "in": "cave_d",
+      "op": "smoothstep",
+      "to": 24
     },
     "cave_warp_x": {
       "a": {
@@ -449,17 +429,13 @@
       "a": "caverns_raw",
       "b": {
         "a": {
-          "a": {
-            "a": 0.6,
-            "b": "cave_s_closed",
-            "op": "mul"
-          },
+          "a": 0.6,
           "b": {
-            "a": 0.6,
+            "a": "cave_s_closed",
             "b": "cave_top_tier",
-            "op": "mul"
+            "op": "add"
           },
-          "op": "add"
+          "op": "mul"
         },
         "b": {
           "a": 0.08,
@@ -867,16 +843,12 @@
     },
     "galleries": {
       "a": {
-        "a": {
-          "a": "gallery_side_a_lens",
-          "b": {
-            "a": "gallery_dy",
-            "b": "gallery_half_height",
-            "op": "sub"
-          },
-          "op": "max"
+        "a": "gallery_lens",
+        "b": {
+          "a": "gallery_dy",
+          "b": "gallery_half_height",
+          "op": "sub"
         },
-        "b": "gallery_side_b_lens",
         "op": "max"
       },
       "b": {
@@ -924,6 +896,19 @@
       },
       "op": "mul"
     },
+    "gallery_lens": {
+      "a": {
+        "a": "gallery_side_a",
+        "b": "gallery_side_b",
+        "op": "max"
+      },
+      "b": {
+        "a": 0.6,
+        "b": "gallery_dy",
+        "op": "mul"
+      },
+      "op": "add"
+    },
     "gallery_level": {
       "a": 102,
       "b": {
@@ -966,15 +951,6 @@
       "b": "gallery_off",
       "op": "add"
     },
-    "gallery_side_a_lens": {
-      "a": "gallery_side_a",
-      "b": {
-        "a": 0.6,
-        "b": "gallery_dy",
-        "op": "mul"
-      },
-      "op": "add"
-    },
     "gallery_side_b": {
       "a": {
         "a": {
@@ -985,15 +961,6 @@
         "op": "sub"
       },
       "b": "gallery_off",
-      "op": "add"
-    },
-    "gallery_side_b_lens": {
-      "a": "gallery_side_b",
-      "b": {
-        "a": 0.6,
-        "b": "gallery_dy",
-        "op": "mul"
-      },
       "op": "add"
     },
     "hall_base": {
@@ -4925,11 +4892,7 @@
         },
         "op": "sub"
       },
-      "b": {
-        "a": 1,
-        "b": "cave_top_tier",
-        "op": "mul"
-      },
+      "b": "cave_top_tier",
       "op": "add"
     },
     "tunnel_wide_radius": {
