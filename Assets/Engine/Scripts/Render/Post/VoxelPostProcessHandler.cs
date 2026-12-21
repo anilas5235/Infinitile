@@ -205,10 +205,10 @@ namespace Engine.Scripts.Render.Post{
             }
 
             BindWorld(VoxelWorld.Instance);
-            if (_biomeFog) UpdateBiomeFogColor(position);
+            bool lit = VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light);
+            if (lit) _airFogExposure = SkyExposure(Engine.Scripts.Data.VoxelLight.GetSky(light));
+            if (_biomeFog) UpdateBiomeFogColor(position, lit ? _airFogExposure : 1f);
             UpdateAirFogTarget(camPos.x, camPos.z);
-            if (VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light))
-                _airFogExposure = SkyExposure(Engine.Scripts.Data.VoxelLight.GetSky(light));
             _airFogHeight = HeightFade(position.y - GroundTop(VoxelWorld.Instance, camPos));
 
             if (UnderwaterFogFeature.Enabled)
@@ -372,11 +372,16 @@ namespace Engine.Scripts.Render.Post{
 
         /// <summary>
         ///     The colour of the water the camera is in: the biome's at the camera's column (<see cref="UpdateColumnFogColor" />),
-        ///     in a cave the cave biome's over it (AD-117).
+        ///     in a cave the cave biome's over it (AD-117), faded out by the sky light at the camera like the water's own colour.
         /// </summary>
-        private void UpdateBiomeFogColor(Vector3 position){
+        private void UpdateBiomeFogColor(Vector3 position, float skyExposure){
             UpdateColumnFogColor(Mathf.FloorToInt(position.x), Mathf.FloorToInt(position.z));
-            UnderwaterFogFeature.FogColor = WithCaveWater(_columnFogColor, CaveWaterTint.Blend(position, _cellBiome));
+            UnderwaterFogFeature.FogColor = WithCaveWater(_columnFogColor, UnderSky(CaveWaterTint.Blend(position, _cellBiome), skyExposure));
+        }
+
+        /// <summary>The cave water <paramref name="cave" /> faded out by <paramref name="skyExposure" /> (<see cref="SkyExposure" />).</summary>
+        internal static Color UnderSky(Color cave, float skyExposure){
+            return cave * (1f - Mathf.Clamp01(skyExposure));
         }
 
         /// <summary><paramref name="surface" /> (sRGB) with the cave water <paramref name="cave" /> (linear, weighted by its alpha) over it.</summary>

@@ -166,8 +166,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Keeps the chunks where the biome's column weight is above 0 at one of the 4 × 4 cell centres: the 2D lattice
-        ///     alone rules out most of the world, so the search generates chunks only inside the biome's regions. (The volcanic
-        ///     weight a single volcano adds is not in it; the volcanic province is.)
+        ///     alone rules out most of the world, so the search generates chunks only inside the biome's regions. It samples the
+        ///     weights without features: the volcanic weight a single volcano adds is not in it (the volcanic province is), nor
+        ///     the climate of a sea island, so mossy and ice caves that only an island's climate makes are skipped.
         /// </summary>
         private static void WithWeight(CompiledNoiseGraph graph, uint seed, CaveBiome biome, List<int2> chunks){
             const int side = CaveBiomes.CellsXZ, per = side * side;

@@ -12,7 +12,9 @@ namespace Engine.Scripts.Render{
     ///     The cave layer of the <see cref="BiomeTintMap" /> (WorldGen v2 §10.19, AD-117): the cave biomes of the drawn
     ///     chunks' 8³ cells, one byte per cell on the same chunk slots, and the water colour of each cave biome. The shader
     ///     (cave_water_tint in VoxelShaderCommon.hlsl) blends the 8 cells round a water vertex over the column's water
-    ///     colour; stone keeps that colour, so the water of plain caves and of the surface does not change.
+    ///     colour; stone keeps that colour, so the water of plain caves does not change, and the cave colour fades out where sky
+    ///     light reaches the water (as the biome fog fades in, <see cref="Post.VoxelPostProcessHandler.SkyExposure" />), so the
+    ///     water of the surface keeps its colour beside a steep bank too.
     /// </summary>
     internal sealed class CaveWaterTint : IDisposable{
         /// <summary>The water colours by <see cref="CaveBiome" /> (sRGB); alpha = how much of the surface water's colour they replace.</summary>

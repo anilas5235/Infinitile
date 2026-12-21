@@ -4,9 +4,11 @@ using Engine.Editor.WorldGen;
 using Engine.Scripts.Data;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Render;
+using Engine.Scripts.Render.Post;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
@@ -64,12 +66,48 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void Cells_AreEqualOnEveryBorder([Values(0, 1, 2, 3)] int rich){
-            int2 origin = Rich[rich].origin;
+            int differ = BorderDifferences(Rich[rich].origin, out int dressed, out _, out _);
+            Assert.AreEqual(0, differ);
+            Assert.Greater(dressed, 0, "the chunk has cave biomes at all");
+        }
+
+        /// <summary>
+        ///     The same at a volcano's edge, where a chunk that lists the volcano borders chunks that list none: the featured
+        ///     program reads the weights, the unfeatured one beside it the same values. From the skirt past R and the lower
+        ///     flank of <see cref="DensityFixture.VolcanoChunks" /> outwards, the last chunk that still lists a feature.
+        /// </summary>
+        [Test]
+        public void Cells_AreEqualOnEveryBorder_AtAVolcanosEdge([Values("active skirt past R", "dormant lower flank")] string what){
+            (int2 start, Feature volcano, string _) = DensityFixture.VolcanoChunks(_graph, _config).First(c => c.What == what);
+            float2 outwards = math.normalize((float2)(start * N + N / 2 - volcano.Centre));
+            int2 chunk = start;
+            for (int k = 1; k < 64; k++){
+                int2 next = (int2)math.floor(((float2)(start * N + N / 2) + outwards * (k * N / 2f)) / N);
+                using DensityProbeResult p = Run(next * N);
+                if (p.FeatureCount == 0) break;
+                chunk = next;
+            }
+
+            int differ = BorderDifferences(chunk * N, out int dressed, out int featured, out int plain);
+            Assert.AreEqual(0, differ, $"{featured} of the 9 chunks list a feature, {plain} none");
+            Assert.Greater(featured, 0, "the chunk lies at the volcano");
+            Assert.Greater(plain, 0, "a neighbour lies past the volcano's list");
+            TestContext.WriteLine($"{what} {chunk}: {featured} chunks with a feature, {plain} without, {dressed} cells in a cave biome");
+        }
+
+        /// <summary>
+        ///     Cells of the chunk at <paramref name="origin" /> and its ring that differ from what the neighbour owning them
+        ///     computes; <paramref name="featured" /> and <paramref name="plain" /> count the nine chunks that list a feature or none.
+        /// </summary>
+        private int BorderDifferences(int2 origin, out int dressed, out int featured, out int plain){
             using DensityProbeResult own = Run(origin);
-            int differ = 0, dressed = 0;
+            int differ = 0;
+            dressed = featured = plain = 0;
             for (int cx = -1; cx <= 1; cx++)
             for (int cz = -1; cz <= 1; cz++){
                 using DensityProbeResult other = Run(origin + new int2(cx, cz) * N);
+                if (other.FeatureCount > 0) featured++;
+                else plain++;
                 for (int x = -1; x <= CaveBiomes.CellsXZ; x++)
                 for (int z = -1; z <= CaveBiomes.CellsXZ; z++){
                     int2 there = new int2(x, z) - new int2(cx, cz) * CaveBiomes.CellsXZ;
@@ -82,8 +120,7 @@ namespace Engine.Tests.EditMode{
                 }
             }
 
-            Assert.AreEqual(0, differ);
-            Assert.Greater(dressed, 0, "the chunk has cave biomes at all");
+            return differ;
         }
 
         [Test]
@@ -302,6 +339,10 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void CaveWater_BlendsTheCells(){
             Assert.AreEqual(0f, CaveWaterTint.Blend(new float3(10f, 20f, 30f), _ => CaveBiome.Stone).a);
+            Color under = CaveWaterTint.Blend(new float3(10f, 20f, 30f), _ => CaveBiome.Mossy);
+            Assert.AreEqual(under, VoxelPostProcessHandler.UnderSky(under, VoxelPostProcessHandler.SkyExposure(0)), "a dark cave keeps the cave colour");
+            Assert.AreEqual(0f, VoxelPostProcessHandler.UnderSky(under, VoxelPostProcessHandler.SkyExposure(15)).a, "open water keeps the surface's colour");
+            Assert.AreEqual(under.a / 2f, VoxelPostProcessHandler.UnderSky(under, VoxelPostProcessHandler.SkyExposure(5)).a, 1e-6f, "between: linear");
             Color full = CaveWaterTint.Colors[(int)CaveBiome.Ice].linear;
             Color ice = CaveWaterTint.Blend(new float3(10f, 20f, 30f), _ => CaveBiome.Ice);
             Assert.AreEqual(full.a, ice.a, 1e-5f);
