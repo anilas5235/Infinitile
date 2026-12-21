@@ -15,15 +15,15 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ShippedNoiseGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x23581C957E78714FUL;
-        public GraphTableSizes Sizes => new(707, 16, 137, 48, 79, 888, 9);
+        public ulong CodeHash => 0xFA72495F81247714UL;
+        public GraphTableSizes Sizes => new(709, 16, 137, 48, 79, 888, 9);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
             switch (program){
                 case 0:
                     Voxel(registers, code.Points, lanes, seed);
-                    counters.Instructions += 91;
-                    counters.InstructionLanes += 91L * lanes;
+                    counters.Instructions += 93;
+                    counters.InstructionLanes += 93L * lanes;
                     break;
                 case 1:
                     Corner4(registers, code.Points, lanes, seed);
@@ -121,7 +121,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
         }
 
-        /// <summary>Voxel program: 91 instructions, 32 registers.</summary>
+        /// <summary>Voxel program: 93 instructions, 33 registers.</summary>
         private static void Voxel(float* r, SplinePoint* points, int lanes, uint seed){
             int quads = (lanes + 3) >> 2;
             for (int q = 0; q < quads; q++){
@@ -152,24 +152,26 @@ namespace Engine.Scripts.WorldGen.Graph{
                 float4 r26 = ((float4*)(r + 3328))[q];
                 float4 r27 = ((float4*)(r + 3456))[q];
                 float4 r28 = ((float4*)(r + 3584))[q];
-                float4 r29, r30, r31;
+                float4 r29, r30, r31, r32;
                 r29 = math.asfloat(0x3CF5C28Fu);
-                r30 = r8 + math.asfloat(0x3ED70A3Du);
+                r30 = r6 - r1;
+                r6 = GraphKernels.Smoothstep(r30, math.asfloat(0x41E00000u), math.asfloat(0xBDAAAAABu));
+                r31 = r6 * math.asfloat(0x3E4CCCCDu);
+                r32 = math.asfloat(0x3F1EB852u) - r31;
+                r31 = r8 + r32;
                 r8 = GraphKernels.ClampedMap(r1, math.asfloat(0x42580000u), math.asfloat(0x3CCCCCCDu), math.asfloat(0x3E99999Au), math.asfloat(0xBE99999Au));
-                r31 = r30 + r8;
-                r8 = r6 - r1;
-                r6 = r3 * r4;
-                r4 = r6 + r5;
+                r32 = r31 + r8;
+                r8 = r3 * r4;
+                r4 = r8 + r5;
                 r5 = GraphKernels.Smoothstep(r4, math.asfloat(0x41200000u), math.asfloat(0x3E000000u));
-                r4 = r8 - r7;
-                r6 = GraphKernels.Smoothstep(r4, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
-                r4 = math.max(r5, r6);
-                r5 = GraphKernels.Smoothstep(r8, math.asfloat(0x42100000u), math.asfloat(0xBDAAAAABu));
-                r6 = GraphKernels.Smoothstep(r1, math.asfloat(0x42600000u), math.asfloat(0xBDAAAAABu));
-                r7 = math.asfloat(0x3F800000u) - r5;
-                r30 = r6 * r7;
-                r6 = GraphKernels.Smoothstep(r8, math.asfloat(0x41E00000u), math.asfloat(0xBDAAAAABu));
-                r7 = r10 * r6;
+                r4 = r30 - r7;
+                r7 = GraphKernels.Smoothstep(r4, math.asfloat(0xBF800000u), math.asfloat(0x3F800000u));
+                r4 = math.max(r5, r7);
+                r5 = GraphKernels.Smoothstep(r30, math.asfloat(0x42100000u), math.asfloat(0xBDAAAAABu));
+                r7 = GraphKernels.Smoothstep(r1, math.asfloat(0x42600000u), math.asfloat(0xBDAAAAABu));
+                r8 = math.asfloat(0x3F800000u) - r5;
+                r30 = r7 * r8;
+                r7 = r6 * r10;
                 r6 = r7 * math.asfloat(0x3F000000u);
                 r7 = r9 + r6;
                 r6 = math.abs(r14);
@@ -186,7 +188,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                 r11 = r14 - r17;
                 r12 = r6 + r11;
                 r11 = r13 + r12;
-                r12 = r31 + r7;
+                r12 = r32 + r7;
                 r13 = r7 + r11;
                 r7 = math.min(r12, r13);
                 r12 = r1 - r18;

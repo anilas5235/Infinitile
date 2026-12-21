@@ -26,7 +26,15 @@
     "cave_blob": {
       "a": {
         "a": "cave_entrance_noise",
-        "b": 0.42,
+        "b": {
+          "a": 0.62,
+          "b": {
+            "a": 0.2,
+            "b": "cave_mouth_band",
+            "op": "mul"
+          },
+          "op": "sub"
+        },
         "op": "add"
       },
       "b": {
