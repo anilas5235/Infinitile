@@ -284,6 +284,9 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Whether a plant on a volcano's flank still grows where the volcano thins the flora (DEC-534).</summary>
         public const uint FloraVolcano = 0x8E37C1A5u;
 
+        /// <summary>Whether a warm sea island's tree is a palm (DEC-869).</summary>
+        public const uint FloraPalm = 0x5A73E19Bu;
+
         /// <summary>Where a volcano's foot rock begins on a column (<see cref="Geology.VolcanoBody" />).</summary>
         public const uint VolcanoBody = 0x3C9B5E17u;
 

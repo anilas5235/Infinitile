@@ -87,7 +87,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The shipped graph with the galleries as its only cave term (as in DensityCaveTests).</summary>
         private static string GalleriesOnly(string json){
             NoiseGraph g = NoiseGraphJson.Parse(json);
-            foreach (string name in new[]{ "cave_entrances", "caverns", "tunnels" })
+            foreach (string name in new[]{ "cave_entrances_island", "caverns", "tunnels" })
                 g.Nodes[name] = new GraphNodeDefinition{ Name = name, Fields = new Dictionary<string, object>{ ["op"] = "const", ["value"] = 1.0 } };
             return NoiseGraphJson.Write(g);
         }

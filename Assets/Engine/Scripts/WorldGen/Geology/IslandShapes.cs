@@ -1,0 +1,464 @@
+using System.Runtime.CompilerServices;
+using Engine.Scripts.WorldGen.Graph;
+using Unity.Mathematics;
+
+namespace Engine.Scripts.WorldGen.Geology{
+    /// <summary>
+    ///     The sea volcanoes (§10.18, DEC-538, DEC-736): the islands of a hot-spot chain by age. Their record fields from the hash, the channels they draw at a column, and the chain's members. Every
+    ///     height is absolute in the pre-knee coordinate S, where the sea lies at <see cref="Sea" />. An island lifts the
+    ///     continentalness to <see cref="LiftTarget" /> over its land (<see cref="GraphInputs.Land" />, DEC-537), so the
+    ///     biome lookup picks a land biome by climate and the rules lay beaches. Arithmetic, square roots and divisions only,
+    ///     so every chunk and every tool computes the same bits.
+    ///     <para>
+    ///         The record fields: <see cref="Feature.Variant" /> the age of a chain island (<see cref="Shield" />,
+    ///         <see cref="Forested" />, <see cref="Guyot" />); <see cref="Feature.Activity" /> as the volcanoes' (the shield
+    ///         active); <see cref="Feature.Top" /> the peak or the guyot's top; <see cref="Feature.Foot" /> the continentalness
+    ///         lift; <see cref="Feature.Crater" /> the summit pit's radius; <see cref="Feature.Depth" /> the pit's depth;
+    ///         <see cref="Feature.Notch" /> the island's size share along the chain (the young end ¾, the next 1, 0 the smallest).
+    ///     </para>
+    /// </summary>
+    public static class IslandShapes{
+        /// <summary>The sea level in S (the shipped water level; the knee is the identity below 300).</summary>
+        public const float Sea = 127f;
+
+        /// <summary>
+        ///     The ages of a chain's islands (<see cref="Feature.Variant" />), from the young end of the line: the active
+        ///     shield first, then dormant forested islands, the last of three or more sunk under the sea.
+        /// </summary>
+        public const byte Shield = 0, Forested = 1, Guyot = 2;
+
+        /// <summary>The chain (DEC-538, DEC-740): 3…5 islands 220…320 apart; the parent is the slot (n − 1) / 2.</summary>
+        public const int ChainMin = 3, ChainMax = 5;
+
+        public const float ChainSpacingMin = 220f, ChainSpacingMax = 320f;
+
+        /// <summary>The line's directions tried: 8, π / 8 apart from the parent's direction (DEC-740).</summary>
+        public const int ChainDirections = 8;
+
+        /// <summary>A member island is kept only where its centre lies in open ocean (unlifted C under this, §10.18).</summary>
+        public const float MemberOcean = -.455f;
+
+        /// <summary>
+        ///     The coast clearance (DEC-873): the <see cref="ClearPoints" /> points <see cref="ClearRadius" /> round an island's
+        ///     centre must all lie in deep ocean (unlifted C under <see cref="ClearOcean" />), or the island is dropped; a chain
+        ///     whose middle island fails is dropped whole.
+        /// </summary>
+        public const int ClearPoints = 8, ClearRadius = 400;
+
+        public const float ClearOcean = -.2f;
+
+        /// <summary>
+        ///     Point <paramref name="k" /> of the clearance ring round <paramref name="centre" /> (a lattice column): whole
+        ///     offsets on the lattice, so every point is one the point program may read.
+        /// </summary>
+        public static int2 ClearPoint(int2 centre, int k){
+            const int d = 284; // ClearRadius / √2 on the lattice
+            switch (k & 7){
+                case 0: return centre + new int2(ClearRadius, 0);
+                case 1: return centre + new int2(d, d);
+                case 2: return centre + new int2(0, ClearRadius);
+                case 3: return centre + new int2(-d, d);
+                case 4: return centre + new int2(-ClearRadius, 0);
+                case 5: return centre + new int2(-d, -d);
+                case 6: return centre + new int2(0, -ClearRadius);
+                default: return centre + new int2(d, -d);
+            }
+        }
+
+        /// <summary>Whether the <see cref="ClearPoints" /> unlifted continentalness values at <paramref name="values" /> all lie in deep ocean (NaN fails).</summary>
+        public static unsafe bool Clear(float* values){
+            for (int k = 0; k < ClearPoints; k++)
+                if (!(values[k] < ClearOcean))
+                    return false;
+            return true;
+        }
+
+        /// <summary>
+        ///     The lifted continentalness on an island's land: inside the land biomes (over −0.19) and under the beaches'
+        ///     edge (−0.11), so the coast lays sand and the splines keep the ground low.
+        /// </summary>
+        public const float LiftTarget = -.12f;
+
+        /// <summary>The island weight is 1 out to this share of the radius and 0 from <see cref="IslandWeightEnd" /> on.</summary>
+        public const float IslandWeightFull = .85f, IslandWeightEnd = 1.15f;
+
+        /// <summary>The lift is full to this share of R and gone at <see cref="LiftEnd" /> R; the island's kind reaches as far.</summary>
+        public const float LiftFull = .9f, LiftEnd = 1.3f;
+
+        /// <summary>
+        ///     The sizes (DEC-736 as slimmed): the young end still grows (<see cref="YoungShare" />), the island after it is the
+        ///     largest with radius <see cref="LargeRadiusMin" />…<see cref="LargeRadiusMax" />, and the rest shrink to the last one over the sea's
+        ///     <see cref="SmallRadiusMin" />…<see cref="SmallRadiusMax" />; a peak is that share of the radius over the sea,
+        ///     at least <see cref="PeakMin" />. The guyot's top radius and its depth under the sea.
+        /// </summary>
+        public const float LargeRadiusMin = 75f, LargeRadiusMax = 90f, SmallRadiusMin = 15f, SmallRadiusMax = 25f;
+
+        /// <summary>The young end's size share: smaller than the island after it, and no radius in common with a share of 1 or ½.</summary>
+        public const float YoungShare = .75f;
+
+        public const float PeakShareMin = .22f, PeakShareMax = .35f, PeakMin = 4f;
+        public const float GuyotTopMin = 15f, GuyotTopMax = 30f, GuyotDepthMin = 15f, GuyotDepthMax = 35f;
+
+        /// <summary>The least margin under the sea of a guyot's top, and the least rise over the floor.</summary>
+        public const float GuyotMargin = 12f, MinRise = 8f;
+
+        /// <summary>The active shield's summit pit (a lava lake under its rim) and the flat band round it.</summary>
+        public const float PitMin = 6.5f, PitMax = 9f, PitDepthMin = 5f, PitDepthMax = 7f, PitBand = 4f;
+
+        public const int PitLavaMargin = 2;
+
+        /// <summary>The irregular outline: R · (1 − share · lobes), the volcano's harmonics (<see cref="VolcanoShapes.Harmonics" />).</summary>
+        public const float IslandLobe = .25f;
+
+        /// <summary>
+        ///     Past the coast (or the base) every shape falls under the sea by <see cref="SubSlope" /> per block and a
+        ///     further <see cref="SkirtDrop" /> by <see cref="SkirtSpan" /> past R, where it lies far under the floor; every
+        ///     island draws its shape out to there (<see cref="Reach" />), the chain's middle island too.
+        /// </summary>
+        public const float SubSlope = .35f, GuyotSlope = .55f, SkirtDrop = 60f, SkirtSpan = 150f;
+
+        /// <summary>
+        ///     The largest list radius of a chain island and of a whole chain round its middle island, with the lattice snap
+        ///     of a slot's centre (the row's RadiusMax must cover it).
+        /// </summary>
+        public const int IslandReachMax = 90 + 150 + 1, ChainReachMax = 2 * 320 + IslandReachMax + GraphLimits.LatticeStride - 1;
+
+        /// <summary>The flora on an active shield: none to this share of R, then up to <see cref="ActiveKeep" />.</summary>
+        public const float ActiveBare = .35f, ActiveSparse = .8f, ActiveKeep = .2f;
+
+        /// <summary>The share of its trees a sea island keeps in a sparse biome (the cold seas' look: none).</summary>
+        public const float SparseKeep = 0f;
+
+        /// <summary>The island kind's reach as a share of the island's own (the lift's end): past it the beach is the sea's.</summary>
+        public const float KindReach = 1.25f;
+
+        /// <summary>The share of the palms a warm island drops, so its coast is not a wall of palms.</summary>
+        public const float PalmDrop = .2f;
+
+        /// <summary>
+        ///     The active shield's flow (<see cref="Flows" />): the chance it has one (in one of eight directions), the hashed
+        ///     turn (a tangent), the length as a share of the flank, the half width at the rim and its growth per block
+        ///     downslope, the wiggle's reach; the ragged edge: the width's swing along the flow, the lobes' reach at its
+        ///     front in half widths, and the short sway of its centre line in half widths.
+        /// </summary>
+        public const float FlowChance = .6f, FlowTurn = .3f, FlowLengthMin = .55f, FlowLengthMax = 1.05f, FlowWidth = 3f, FlowGrowth = .08f, FlowWiggle = 6f,
+            FlowSwing = .5f, FlowLobes = 1.6f, FlowSway = .45f;
+
+        /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
+        private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollCount = 57, RollSpacing = 58, RollYoung = 59, RollMember0 = 60,
+            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowLength0 = 120, RollFlowOne = 130;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float U(uint hash, int roll){
+            return (FeatureList.Roll(hash, roll) & 0xFFFFFF) / 16777216f;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Smooth(float from, float to, float x){
+            float t = math.saturate((x - from) / (to - from));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>Whether the feature row shape <paramref name="shape" /> draws a sea volcano.</summary>
+        public static bool IsIsland(byte shape){
+            return shape == (byte)FeatureShape.Hotspot;
+        }
+
+        // ---- The chain -------------------------------------------------------------------------------------------------
+
+        /// <summary>The number of island slots of the chain round parent <paramref name="f" />: 3…5.</summary>
+        public static int ChainCount(in Feature f){
+            return ChainMin + (int)(FeatureList.Roll(f.Hash, RollCount) % (uint)(ChainMax - ChainMin + 1));
+        }
+
+        /// <summary>The distance between two neighbouring islands of the chain: 220…320.</summary>
+        public static float ChainSpacing(in Feature f){
+            return math.lerp(ChainSpacingMin, ChainSpacingMax, U(f.Hash, RollSpacing));
+        }
+
+        /// <summary>The parent's slot: the chain's middle island.</summary>
+        public static int ParentSlot(int count){
+            return (count - 1) / 2;
+        }
+
+        /// <summary>Whether the chain's young end lies at slot 0 (else at the last slot).</summary>
+        public static bool YoungAtFirst(in Feature f){
+            return (FeatureList.Roll(f.Hash, RollYoung) & 1) == 0;
+        }
+
+        /// <summary>The line's direction <paramref name="j" /> (0…7): the parent's direction turned by j · π / 8 (products only).</summary>
+        public static float2 ChainDirection(in Feature f, int j){
+            const float c = .9238795f, s = .38268343f;
+            float2 d = f.Dir;
+            for (int k = 0; k < j; k++) d = new float2(d.x * c - d.y * s, d.x * s + d.y * c);
+            return d;
+        }
+
+        /// <summary>The centre of slot <paramref name="k" /> of <paramref name="count" /> along <paramref name="dir" />, on the lattice like every candidate's.</summary>
+        public static int2 SlotCentre(in Feature f, float2 dir, int k, int count, float spacing){
+            return GraphPoints.Snap(f.Centre + dir * ((k - ParentSlot(count)) * spacing));
+        }
+
+        /// <summary>
+        ///     The age of the island at place <paramref name="index" /> from the young end among the <paramref name="kept" />
+        ///     ones (AD-194): the first the shield, the last of three or more a guyot, the rest forested.
+        /// </summary>
+        public static byte Age(int index, int kept){
+            if (index == 0) return Shield;
+            return kept >= 3 && index == kept - 1 ? Guyot : Forested;
+        }
+
+        /// <summary>
+        ///     The size share of the island at place <paramref name="index" /> among the <paramref name="kept" /> ones: the
+        ///     still growing young end <see cref="YoungShare" />, the next one 1, down to 0 at the last island over the sea
+        ///     (the guyot keeps 0).
+        /// </summary>
+        public static float SizeShare(int index, int kept){
+            if (index == 0) return YoungShare;
+            int over = kept >= 3 ? kept - 1 : kept;
+            if (index >= over) return 0f;
+            if (index == 1 || over <= 2) return 1f;
+            return 1f - (index - 1) / (float)(over - 2);
+        }
+
+        /// <summary>
+        ///     The member island of slot <paramref name="k" /> of the chain round <paramref name="parent" /> (list index
+        ///     <paramref name="parentIndex" />), with age <paramref name="age" /> and size share <paramref name="share" />, at
+        ///     <paramref name="centre" />: its own hash and direction; its sizes come with <see cref="Island" />.
+        /// </summary>
+        public static Feature Member(in Feature parent, int parentIndex, int k, byte age, float share, int2 centre){
+            uint h = FeatureList.Roll(parent.Hash, RollMember0 + k);
+            return new Feature{
+                Type = parent.Type, Centre = centre, Hash = h, BaseY = float.NaN, Variant = age, Notch = share, Member = (byte)(k + 1),
+                Parent = (short)parentIndex, Dir = FeatureList.Direction(h), Level = -1
+            };
+        }
+
+        // ---- The records ------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        ///     A chain island's fields from its age (<see cref="Feature.Variant" />), its size share (<see cref="Feature.Notch" />),
+        ///     its base height (the floor, NaN when unknown) and <paramref name="cu" />, the unlifted continentalness at its
+        ///     centre (for the lift): shape radius, list radius, heights, activity and the active shield's lava lake.
+        /// </summary>
+        public static void Island(ref Feature f, float cu){
+            float lift = math.isnan(cu) ? 0f : math.max(0f, LiftTarget - cu);
+            f.Level = -1;
+            f.Fluid = (byte)LocalFluidKind.None;
+            f.Foot = lift;
+            float u = U(f.Hash, RollSize), radius;
+            if (f.Variant == Guyot){
+                radius = math.lerp(GuyotTopMin, GuyotTopMax, u);
+                float top = Sea - math.lerp(GuyotDepthMin, GuyotDepthMax, U(f.Hash, RollPeak));
+                if (!math.isnan(f.BaseY)) top = math.max(top, f.BaseY + MinRise);
+                f.Top = math.min(top, Sea - GuyotMargin);
+                f.Foot = 0f;
+                f.Activity = VolcanoShapes.Extinct;
+            }
+            else{
+                radius = math.lerp(math.lerp(SmallRadiusMin, SmallRadiusMax, u), math.lerp(LargeRadiusMin, LargeRadiusMax, u), math.saturate(f.Notch));
+                f.Top = Sea + math.max(PeakMin, radius * math.lerp(PeakShareMin, PeakShareMax, U(f.Hash, RollPeak)));
+                f.Activity = VolcanoShapes.Dormant;
+                if (f.Variant == Shield){
+                    f.Crater = math.lerp(PitMin, PitMax, U(f.Hash, RollPit));
+                    f.Depth = math.lerp(PitDepthMin, PitDepthMax, U(f.Hash, RollPitDepth));
+                    f.Activity = VolcanoShapes.Active;
+                    f.Fluid = (byte)LocalFluidKind.Lava;
+                    f.Level = (short)((int)math.floor(f.Top) - PitLavaMargin);
+                }
+            }
+
+            f.ShapeRadius = (int)math.round(radius);
+            f.Radius = f.ShapeRadius + (int)SkirtSpan;
+        }
+
+        /// <summary>
+        ///     How far an island draws its shape: <see cref="SkirtSpan" /> past its shape radius, the same for a chain's middle
+        ///     island, whose list radius also covers its members.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float Reach(in Feature f){
+            return f.ShapeRadius + SkirtSpan;
+        }
+
+        /// <summary>
+        ///     1 for an island that lifts the land (<see cref="Feature.Foot" /> above 0), else 0: the land channel is the share
+        ///     of the lift, and the graph lifts the continentalness by that share of the way up to <see cref="LiftTarget" />
+        ///     (never past it), so every column of the island gets the same land biome band whatever its own ocean depth.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Lifts(in Feature f){
+            return f.Foot > 0f ? 1f : 0f;
+        }
+
+        /// <summary>The radius of the active shield's lava lake (the columns that take its level).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float LakeRadius(in Feature f){
+            return f.Crater + PitBand / 2f;
+        }
+
+        // ---- The channels -----------------------------------------------------------------------------------------------
+
+        /// <summary>Under the sea past the coast or the base: from <paramref name="h0" /> at distance <paramref name="v" /> beyond it.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Submarine(in Feature f, float h0, float v, float slope, float span){
+            float q = v / math.max(1f, span);
+            return h0 - slope * v - SkirtDrop * q * q;
+        }
+
+        /// <summary>The island's stretched distance (DEC-565's outline): r · R / outline, so the outline maps to R.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Stretch(in Feature f, float c, float s, float r, float lobe, float from, out float share){
+            VolcanoShapes.Harmonics(f, c, s, out float lobes, out share);
+            if (r <= from) return r;
+            float radius = f.ShapeRadius, outline = radius * (1f - lobe * lobes);
+            return from + (r - from) * (radius - from) / (outline - from);
+        }
+
+        /// <summary>
+        ///     The channels of sea volcano <paramref name="f" /> (a row of <paramref name="shape" />) at (<paramref name="dx" />,
+        ///     <paramref name="dz" />) from its centre, distance <paramref name="r" /> inside <see cref="Reach" />, into
+        ///     <paramref name="channels" />: the cone in S (absolute), the crater share (the shape itself where 1), weight,
+        ///     distance, the lift and the activity; the flow channel only when <paramref name="columns" />. Returns whether the
+        ///     column lies on the island (its kind's reach).
+        /// </summary>
+        public static unsafe bool Channels(in Feature f, FeatureShape shape, float dx, float dz, float r, float* channels, bool columns = true){
+            float c = r > 1e-3f ? dx / r : 1f, s = r > 1e-3f ? dz / r : 0f;
+            float radius = f.ShapeRadius, span = SkirtSpan;
+            float cone, crater = 0f, weight, land = 0f, distance, reach;
+            if (f.Variant == Guyot){
+                if (r <= radius){
+                    float q = r / radius;
+                    cone = f.Top - 2f * q * q;
+                }
+                else cone = Submarine(f, f.Top - 2f, r - radius, GuyotSlope, span);
+
+                weight = r <= radius - 8f ? 1f : 1f - Smooth(radius - 8f, radius + 10f, r);
+                distance = math.min(1f, r / radius);
+                reach = radius;
+            }
+            else{
+                // The shield and the forested islands: a dome over the irregular outline.
+                bool shield = f.Variant == Shield;
+                float rin = shield ? f.Crater + PitBand : 0f;
+                float rs = Stretch(f, c, s, r, IslandLobe, rin, out _);
+                float top = f.Top;
+                if (shield && r < f.Crater){
+                    float q = r / f.Crater, floor = top - f.Depth;
+                    cone = floor + (top - floor) * q * q;
+                }
+                else if (shield && r <= rin) cone = top;
+                else if (rs <= radius){
+                    float u = (rs - rin) / (radius - rin), u2 = u * u;
+                    cone = Sea + (top - Sea) * (1f - u2) * (1f - .4f * u2);
+                    // The gullies scale with the peak, so a small island keeps its top over the sea.
+                    if (!shield) cone -= VolcanoShapes.Gullies(f, dx, dz, r, .12f * radius, u) * math.min(1f, (top - Sea) / 20f);
+                }
+                else cone = Submarine(f, Sea, rs - radius, SubSlope, span);
+
+                float u1 = math.min(1f, rs / radius);
+                if (shield) crater = r <= rin ? 1f : 1f - math.saturate((r - rin) / PitBand);
+                // The island's own shape holds over its land: the terrain's peaks and noise fade out there (weight 1), and
+                // come back over the submarine slope, so the island stays the gentle shape drawn and not the lifted hills.
+                weight = 1f - Smooth(IslandWeightFull * radius, IslandWeightEnd * radius, rs);
+
+                land = Lifts(f) * (1f - Smooth(LiftFull * radius, LiftEnd * radius, rs));
+                distance = u1;
+                reach = LiftEnd * radius;
+                r = rs;
+            }
+
+            channels[GraphInputs.Cone] = math.max(channels[GraphInputs.Cone], cone);
+            channels[GraphInputs.Crater] = math.max(channels[GraphInputs.Crater], crater);
+            channels[GraphInputs.Weight] = math.max(channels[GraphInputs.Weight], weight);
+            channels[GraphInputs.Distance] = math.min(channels[GraphInputs.Distance], distance);
+            channels[GraphInputs.Land] = math.max(channels[GraphInputs.Land], land);
+            // The island's kind reaches a little past its lift, so the surface rules dress its whole beach.
+            if (r >= KindReach * reach) return false;
+            if (r >= reach) return true;
+            channels[GraphInputs.Activity] = math.max(channels[GraphInputs.Activity], f.Activity + 1);
+            if (columns && f.Variant == Shield) channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], Flows(f, dx, dz, r));
+            return true;
+        }
+
+        /// <summary>
+        ///     Whether the active shield has its one fresh lava flow (DEC-557), with <see cref="FlowChance" />.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool HasFlow(in Feature f){
+            return f.Variant == Shield && U(f.Hash, RollFlowOne) < FlowChance;
+        }
+
+        /// <summary>
+        ///     The active shield's fresh lava flow (DEC-557), if <see cref="HasFlow" />: from the pit's rim down the cone in
+        ///     one of eight directions, turned by the hash (a tangent turn, no angle), as long as
+        ///     <see cref="FlowLengthMin" />…<see cref="FlowLengthMax" /> of the flank, widening and wiggling downslope like a
+        ///     volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />), with a ragged edge: its width swings along it, its
+        ///     centre line sways in short bends, and its front splits into lobes. Returns the distance from its centre line in
+        ///     half widths: under 1 inside the flow, <see cref="GraphInputs.NoRibbon" /> far from it.
+        /// </summary>
+        public static float Flows(in Feature f, float dx, float dz, float r){
+            float rin = f.Crater + PitBand, span = LiftEnd * f.ShapeRadius - rin;
+            if (r < rin - FlowWidth || span <= 0f || !HasFlow(f)) return GraphInputs.NoRibbon;
+            float best = GraphInputs.NoRibbon;
+            int one = (int)(U(f.Hash, RollFlow0) * 8f) & 7;
+            for (int k = 0; k < 8; k++){
+                if (k != one) continue;
+                float2 b = Compass(k);
+                float j = FlowTurn * (2f * U(f.Hash, RollFlowTurn0 + k) - 1f);
+                float2 u = new float2(b.x - b.y * j, b.y + b.x * j) / math.sqrt(1f + j * j);
+                float t = u.x * dx + u.y * dz - rin, length = span * math.lerp(FlowLengthMin, FlowLengthMax, U(f.Hash, RollFlowLength0 + k));
+                if (t < -FlowWidth || t > length) continue;
+                float along = math.max(t, 0f), reach = math.min(FlowWiggle, .12f * along);
+                float width = (FlowWidth + FlowGrowth * along) * (1f + FlowSwing * VolcanoShapes.Wiggle(f, k + 8, 4f * t));
+                float side = u.x * dz - u.y * dx;
+                if (math.abs(side) > reach + 2f * width + 1f) continue;
+                float s = side - reach * VolcanoShapes.Wiggle(f, k, t) - FlowSway * width * VolcanoShapes.Wiggle(f, k + 24, 10f * t);
+                float front = length - width + FlowLobes * width * VolcanoShapes.Wiggle(f, k + 16, 60f * s / math.max(width, 1f));
+                float tongue = math.max(0f, t - front) + math.max(0f, -t);
+                best = math.min(best, math.sqrt(s * s + tongue * tongue) / width);
+            }
+
+            return best;
+        }
+
+        /// <summary>Unit vector <paramref name="k" /> of the eight compass directions, by a table (no angle).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float2 Compass(int k){
+            const float d = .70710678f;
+            switch (k & 7){
+                case 0: return new float2(0f, 1f);
+                case 1: return new float2(d, d);
+                case 2: return new float2(1f, 0f);
+                case 3: return new float2(d, -d);
+                case 4: return new float2(0f, -1f);
+                case 5: return new float2(-d, -d);
+                case 6: return new float2(-1f, 0f);
+                default: return new float2(-d, d);
+            }
+        }
+
+        /// <summary>The palms' share of a warm island's trees: <see cref="PalmInland" /> inland, all from <see cref="PalmCoast" /> R out (DEC-869).</summary>
+        public const float PalmInland = .3f, PalmFrom = .3f, PalmCoast = .7f;
+
+        /// <summary>
+        ///     The share of the trees of island <paramref name="f" /> (over the sea) at distance <paramref name="r" /> that are
+        ///     palms where its land lies in a palm biome: <see cref="PalmInland" /> on its middle, rising to all toward the
+        ///     coast; 0 past the lift's end.
+        /// </summary>
+        public static float PalmShare(in Feature f, float r){
+            if (f.ShapeRadius <= 0 || f.Variant == Guyot) return 0f;
+            float u = r / f.ShapeRadius;
+            if (u >= LiftEnd) return 0f;
+            return math.lerp(PalmInland, 1f, Smooth(PalmFrom, PalmCoast, u));
+        }
+
+        /// <summary>The share of plants sea volcano <paramref name="f" /> keeps at distance <paramref name="r" />: an active shield none on its summit, then half; the rest all.</summary>
+        public static float FloraKeep(in Feature f, FeatureShape shape, float r){
+            if (shape != FeatureShape.Hotspot || f.Variant != Shield || f.ShapeRadius <= 0) return 1f;
+            float u = r / f.ShapeRadius;
+            if (u >= LiftEnd) return 1f;
+            return ActiveKeep * Smooth(ActiveBare, ActiveSparse, u);
+        }
+    }
+}

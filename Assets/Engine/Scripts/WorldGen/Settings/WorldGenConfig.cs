@@ -235,6 +235,21 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// </summary>
         public int FloraDeadTree;
 
+        /// <summary>
+        ///     The palm rule's index in <see cref="FloraRules" /> plus one, 0 for none: the trees of a sea island whose column
+        ///     lies in one of <see cref="FloraPalmBiomes" /> (§10.18, DEC-869). In no biome's range; only the islands pick it.
+        /// </summary>
+        public int FloraPalm;
+
+        /// <summary>The active biomes (bit per index) in which a sea island's trees become palms.</summary>
+        public uint FloraPalmBiomes;
+
+        /// <summary>
+        ///     The biomes (bit per biome index) in which a sea island keeps only <see cref="Geology.IslandShapes.SparseKeep" />
+        ///     of its trees (§10.18, DEC-869): the cold seas' island biome.
+        /// </summary>
+        public uint FloraSparseBiomes;
+
         /// <summary>Flora rules of every active biome, addressed by <c>BiomeDef.floraRuleStart/floraRuleCount</c>. Owned.</summary>
         [ReadOnly] public NativeArray<FloraRuleDef> FloraRules;
 

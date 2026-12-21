@@ -555,10 +555,19 @@ namespace Engine.Scripts.World{
         /// <summary>The volcanoes by activity (§10.18), in the order of <see cref="VolcanoShapes.Extinct" />, dormant and active.</summary>
         public static readonly string[] VolcanoActivityTargets ={ "extinct_volcano", "dormant_volcano", "active_volcano" };
 
+        /// <summary>
+        ///     The islands of the hot-spot chains by age (§10.18), in the order of <see cref="IslandShapes.Shield" />,
+        ///     forested and guyot.
+        /// </summary>
+        public static readonly string[] IslandAgeTargets ={ "shield_island", "forested_island", "guyot" };
+
         /// <summary>The first feature row that draws volcanoes, −1 when none.</summary>
-        private static int VolcanoType(in FeatureConfig features){
+        private static int VolcanoType(in FeatureConfig features) => ShapeType(features, FeatureShape.Volcano);
+
+        /// <summary>The first feature row of shape <paramref name="shape" />, −1 when none.</summary>
+        private static int ShapeType(in FeatureConfig features, FeatureShape shape){
             for (int i = 0; i < features.Count; i++)
-                if (features.Types[i].Shape == (byte)FeatureShape.Volcano)
+                if (features.Types[i].Shape == (byte)shape)
                     return i;
             return -1;
         }
@@ -597,6 +606,7 @@ namespace Engine.Scripts.World{
                     targets.Add(CinderConeTarget);
                     targets.AddRange(VolcanoActivityTargets);
                 }
+                if (ShapeType(features, FeatureShape.Hotspot) >= 0) targets.AddRange(IslandAgeTargets);
 
                 targets.Add(PeakTarget);
                 return targets;
@@ -634,7 +644,7 @@ namespace Engine.Scripts.World{
             int2 start = new(Mathf.FloorToInt(from.x), Mathf.FloorToInt(from.z));
             List<LocatedColumn> places = new(count);
             int feature = cfg.Features.TypeIndex(target);
-            int activity = -1;
+            int activity = -1, age = -1;
             bool members = false;
             if (feature < 0 && string.Equals(target, CinderConeTarget, StringComparison.OrdinalIgnoreCase)){
                 feature = VolcanoType(cfg.Features);
@@ -642,6 +652,8 @@ namespace Engine.Scripts.World{
             }
             else if (feature < 0 && (activity = Array.FindIndex(VolcanoActivityTargets, t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase))) >= 0)
                 feature = VolcanoType(cfg.Features);
+            else if (feature < 0 && (age = Array.FindIndex(IslandAgeTargets, t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase))) >= 0)
+                feature = ShapeType(cfg.Features, FeatureShape.Hotspot);
 
             if (string.Equals(target, PeakTarget, StringComparison.OrdinalIgnoreCase)){
                 if (count == 1){
@@ -696,14 +708,15 @@ namespace Engine.Scripts.World{
             else if (feature >= 0){
                 List<Feature> found = new(count);
                 if (count == 1){
-                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest, -1, members, activity)) found.Add(nearest);
+                    if (FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, out Feature nearest, age, members, activity, age >= 0))
+                        found.Add(nearest);
                 }
                 else{
-                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found, -1, members, activity);
+                    FeatureList.FindNearest(graph, cfg, feature, start, BiomeLocator.MaxBiomeRadius, count, found, age, members, activity, age >= 0);
                 }
 
                 if (found.Count == 0){
-                    string what = members || activity >= 0 ? target.ToLowerInvariant().Replace('_', ' ') : cfg.Features.Types[feature].Name.ToString();
+                    string what = members || activity >= 0 || age >= 0 ? target.ToLowerInvariant().Replace('_', ' ') : cfg.Features.Types[feature].Name.ToString();
                     error = $"No {what} within {BiomeLocator.MaxBiomeRadius} blocks.";
                     return false;
                 }
@@ -716,6 +729,9 @@ namespace Engine.Scripts.World{
                         top = Math.Max(top, (int)Math.Ceiling(f.IsMember ? top + f.Top : f.Top) + 1);
                     // A plug's centre is its tower: arrive on top of it.
                     else if (shape == (byte)FeatureShape.Plug && !float.IsNaN(f.Top))
+                        top = Math.Max(top, (int)Math.Ceiling(f.Top) + 1);
+                    // An island's centre is its summit: arrive above it (above the water over a guyot).
+                    else if (IslandShapes.IsIsland(shape) && !float.IsNaN(f.Top))
                         top = Math.Max(top, (int)Math.Ceiling(f.Top) + 1);
                     places.Add(new LocatedColumn(f.Centre, top, wet));
                 }

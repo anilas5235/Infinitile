@@ -218,7 +218,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     direction (<paramref name="c" />, <paramref name="s" />), a unit vector: cos and sin of 2θ, 3θ and 4θ by the
         ///     double- and triple-angle products, no trigonometry.
         /// </summary>
-        private static void Harmonics(in Feature f, float c, float s, out float lobes, out float profile){
+        internal static void Harmonics(in Feature f, float c, float s, out float lobes, out float profile){
             float c2 = c * c - s * s, s2 = 2f * c * s;
             float c3 = c2 * c - s2 * s, s3 = s2 * c + c2 * s;
             float c4 = c2 * c2 - s2 * s2, s4 = 2f * c2 * s2;

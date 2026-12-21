@@ -138,17 +138,25 @@
       ]
     },
     "cave_density": {
-      "a": "cave_entrances",
+      "a": "cave_entrances_island",
       "b": {
-        "a": "cave_entrances",
+        "a": "cave_entrances_island",
         "b": {
           "a": {
-            "a": "caverns",
-            "b": "tunnels",
+            "a": {
+              "a": "caverns",
+              "b": "tunnels",
+              "op": "min"
+            },
+            "b": "galleries",
             "op": "min"
           },
-          "b": "galleries",
-          "op": "min"
+          "b": {
+            "a": "feature_land",
+            "b": 2,
+            "op": "mul"
+          },
+          "op": "add"
         },
         "op": "lerp",
         "t": "cave_cover"
@@ -163,7 +171,7 @@
       },
       "op": "interpolated"
     },
-    "cave_entrances": {
+    "cave_entrances_island": {
       "a": {
         "a": "cave_blob",
         "b": "cave_mouth_gate",
@@ -280,13 +288,21 @@
       "op": "sub"
     },
     "cave_mouth_gate": {
-      "a": 0.5,
-      "b": {
-        "a": "cave_slope_closed",
-        "b": "cave_mouth_band",
+      "a": {
+        "a": "feature_land",
+        "b": 2,
         "op": "mul"
       },
-      "op": "mul"
+      "b": {
+        "a": 0.5,
+        "b": {
+          "a": "cave_slope_closed",
+          "b": "cave_mouth_band",
+          "op": "mul"
+        },
+        "op": "mul"
+      },
+      "op": "add"
     },
     "cave_region_value": {
       "noise": "cave_region",
@@ -517,13 +533,13 @@
         "b": {
           "a": 0,
           "b": {
-            "a": 1,
+            "a": -0.12,
             "b": "continentalness_curve",
             "op": "sub"
           },
           "op": "max"
         },
-        "op": "min"
+        "op": "mul"
       },
       "op": "add"
     },
@@ -809,7 +825,7 @@
       "a": {
         "a": {
           "a": {
-            "a": "surface_mountain",
+            "a": "surface_mountain_island",
             "b": "feature_cone_capped",
             "op": "max"
           },
@@ -820,7 +836,7 @@
                   "a": 20,
                   "b": {
                     "in": {
-                      "a": "surface_mountain",
+                      "a": "surface_mountain_island",
                       "b": "feature_cone_capped",
                       "op": "sub"
                     },
@@ -1019,9 +1035,26 @@
       },
       "op": "square"
     },
+    "humidity_island": {
+      "a": "humidity_value",
+      "b": {
+        "a": 0,
+        "b": 0.5,
+        "op": "lerp",
+        "t": "island_warm"
+      },
+      "op": "lerp",
+      "t": "feature_land"
+    },
     "humidity_value": {
       "noise": "humidity",
       "op": "fbm"
+    },
+    "island_warm": {
+      "from": -0.05,
+      "in": "temperature_value",
+      "op": "smoothstep",
+      "to": 0.05
     },
     "lowland_lift": {
       "a": {
@@ -3596,6 +3629,15 @@
       "op": "mul"
     },
     "river_weight": {
+      "a": "river_weight_coast",
+      "b": {
+        "a": 1,
+        "b": "feature_land",
+        "op": "sub"
+      },
+      "op": "mul"
+    },
+    "river_weight_coast": {
       "coordinate": "continentalness_lifted",
       "interpolation": "monotone",
       "op": "spline",
@@ -3652,6 +3694,32 @@
         "op": "mul"
       },
       "op": "add"
+    },
+    "surface_mountain_island": {
+      "a": "surface_mountain",
+      "b": 0,
+      "op": "lerp",
+      "t": {
+        "from": 0,
+        "in": "feature_land",
+        "op": "smoothstep",
+        "to": 0.3
+      }
+    },
+    "temperature_island": {
+      "a": "temperature_value",
+      "b": {
+        "a": -0.6,
+        "b": {
+          "a": "temperature_value",
+          "b": 0.45,
+          "op": "max"
+        },
+        "op": "lerp",
+        "t": "island_warm"
+      },
+      "op": "lerp",
+      "t": "feature_land"
     },
     "temperature_value": {
       "noise": "temperature",
@@ -5517,7 +5585,7 @@
       "perColumn": true
     },
     "humidity": {
-      "node": "humidity_value",
+      "node": "humidity_island",
       "placement": true
     },
     "ice_wobble": {
@@ -5595,7 +5663,7 @@
       "placement": true
     },
     "temperature": {
-      "node": "temperature_value",
+      "node": "temperature_island",
       "placement": true
     },
     "terrain_density": "terrain_density",

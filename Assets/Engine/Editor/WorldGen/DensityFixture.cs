@@ -171,6 +171,32 @@ namespace Engine.Editor.WorldGen{
             };
         }
 
+        /// <summary>
+        ///     The island chunks beside the six classes (DEC-541), in chunk coordinates, with their island: picked from the
+        ///     shipped feature list of <paramref name="cfg" /> at fixed shares of each shape, so they stay on the islands when
+        ///     the shapes change. The shield, forested island and guyot nearest the origin (an age the 32 km square lacks is
+        ///     left out): the shield's summit and its coast, the forested island's summit and its coast, the guyot's top.
+        /// </summary>
+        public static (int2 Chunk, Feature Island, string What)[] IslandChunks(CompiledNoiseGraph graph, in WorldGenConfig cfg){
+            int hotspot = cfg.Features.TypeIndex("hotspot");
+            if (hotspot < 0) throw new InvalidOperationException("no hotspot row in the settings");
+            Feature[] all = FeatureList.Find(graph, cfg, new int2(-16384, -16384), new int2(16383, 16383));
+            int2 Chunk(int2 column) => (int2)math.floor((float2)column / DensityLayout.ChunkSize);
+            int2 Out(in Feature f, float distance) => Chunk(f.Centre + (int2)math.round(new float2(-f.Dir.y, f.Dir.x) * distance));
+            List<(int2, Feature, string)> chunks = new();
+            foreach (byte age in new[]{ IslandShapes.Shield, IslandShapes.Forested, IslandShapes.Guyot }){
+                Feature[] found = all.Where(f => f.Type == hotspot && f.Variant == age && f.ShapeRadius > 0).OrderBy(f => math.lengthsq((float2)f.Centre)).Take(1).ToArray();
+                if (found.Length == 0) continue;
+                Feature island = found[0];
+                string name = age == IslandShapes.Shield ? "shield" : age == IslandShapes.Forested ? "forested island" : "guyot";
+                chunks.Add((Chunk(island.Centre), island, age == IslandShapes.Guyot ? "guyot top" : $"{name} summit"));
+                if (age != IslandShapes.Guyot) chunks.Add((Out(island, .9f * island.ShapeRadius), island, $"{name} coast"));
+            }
+
+            if (chunks.Count == 0) throw new InvalidOperationException("no island in the 32 km square");
+            return chunks.ToArray();
+        }
+
         /// <summary>The chunks of <paramref name="c" />, in chunk coordinates.</summary>
         public static IReadOnlyList<int2> Chunks(DensityChunkClass c){
             return c switch{
