@@ -238,6 +238,67 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     Camera places for the in-game shots of the cave biomes: in every chunk of Temp/cave-shapes/biome-spots.txt ("name
+        ///     x z", the chunk's origin) the eye 3 over a cave floor of the chunk's commonest cave biome with the longest free view, and the
+        ///     same over the biome's cave water where it has some. Writes biome-spots.json, a shot list.
+        /// </summary>
+        [Test]
+        [Timeout(3600000)]
+        public void CaveBiomeSpots_Report(){
+            string spots = Path.Combine(Dir, "biome-spots.txt");
+            Assume.That(File.Exists(spots), "no spots written");
+            List<string> shots = new();
+            using Probes probes = new(_graphs["M"], _config);
+            foreach (string line in File.ReadAllLines(spots).Where(l => l.Trim().Length > 0)){
+                string[] f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                int2 origin = new(int.Parse(f[1]), int.Parse(f[2]));
+                DensityProbeResult own = probes.At(origin, out _);
+                CaveBiome biome = own.CaveBiomeCells.Where(b => b != 0).GroupBy(b => b).OrderByDescending(g => g.Count()).Select(g => (CaveBiome)g.Key).FirstOrDefault();
+                (float score, int3 eye, int yaw) land = default, water = default;
+                for (int x = 1; x < N; x += 2)
+                for (int z = 1; z < N; z += 2)
+                for (int y = 6; y < math.min(own.Heightmap[x * N + z] - 6, H); y++){
+                    int i = (x * N + z) * H + y;
+                    ushort floor = own.Voxels[i - 1];
+                    if (floor == 0 || floor == _config.Caves.LavaVoxel || own.Voxels[i] != 0 || own.Voxels[i + 1] != 0 || own.Voxels[i + 2] != 0 || own.Voxels[i + 3] != 0) continue;
+                    int3 eye = new(origin.x + x, y + 2, origin.y + z);
+                    if (own.CaveBiomeOf(CaveBiomes.CellOf(eye, _config.Seed)) != biome) continue;
+                    bool wet = floor == _config.WaterVoxel;
+                    if (!wet && biome != CaveBiome.Volcanic && y < 56) continue; // over the deep slate, which is too dark to read a shape
+                    for (int yaw = 0; yaw < 360; yaw += 30){
+                        float sum = 0f;
+                        for (int side = -30; side <= 30; side += 15) sum += math.sqrt(Free(probes, eye, yaw + side, 70));
+                        if (sum > (wet ? water : land).score){
+                            if (wet) water = (sum, eye, yaw);
+                            else land = (sum, eye, yaw);
+                        }
+                    }
+                }
+
+                string Middle(int v) => (v + .5f).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                foreach ((string kind, (float score, int3 eye, int yaw) s) in new[]{ ("", land), ("-water", water) }){
+                    if (s.score <= 0f) continue;
+                    string Shot(string name, int yaw, int pitch) => $"{{ \"name\": \"{name}\", \"pos\": [{Middle(s.eye.x)}, {Middle(s.eye.y)}, {Middle(s.eye.z)}], \"yaw\": {yaw % 360}, \"pitch\": {pitch} }}";
+                    shots.Add($"    {{ \"name\": \"{f[0]}{kind}\", \"shots\": [ {Shot("view", s.yaw, kind == "" ? 2 : 22)}, {Shot("left", s.yaw + 300, 5)}, {Shot("right", s.yaw + 60, 5)} ] }}");
+                }
+            }
+
+            File.WriteAllText(Path.Combine(Dir, "biome-spots.json"), "{\n  \"name\": \"cave-biomes\",\n  \"seed\": 1337,\n  \"width\": 1920, \"height\": 1080,\n" +
+                "  \"defaults\": { \"time\": 12.5, \"fov\": 0, \"hud\": false },\n  \"spots\": [\n" + string.Join(",\n", shots) + "\n  ]\n}\n");
+        }
+
+        /// <summary>How far one sees from <paramref name="eye" /> level along a yaw before a voxel stands in the way.</summary>
+        private static int Free(Probes probes, int3 eye, int yaw, int most){
+            float2 dir = new(math.sin(math.radians(yaw)), math.cos(math.radians(yaw)));
+            for (int d = 1; d < most; d++){
+                DensityProbeResult p = probes.At(new int2((int)math.floor(eye.x + .5f + dir.x * d), (int)math.floor(eye.z + .5f + dir.y * d)), out int c);
+                if (p.Voxels[c + eye.y] != 0) return d;
+            }
+
+            return most;
+        }
+
         [Test]
         [Timeout(3600000)]
         public void CaveShapesSheet_Report(){

@@ -75,7 +75,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         public const float VolcanicTop = 50f;
 
         /// <summary>What the patch noise has to pass where a biome's weight is 1; 1 (no patch) where it is 0.</summary>
-        public const float MossyPatch = -0.2f, KarstPatch = -0.2f, IcePatch = -0.25f, VolcanicPatch = 0.4f;
+        public const float MossyPatch = -0.32f, KarstPatch = -0.35f, IcePatch = -0.25f, VolcanicPatch = 0.4f;
 
         /// <summary>The farthest a voxel's lookup moves along each axis.</summary>
         public const int JitterReach = AquiferPass.WarpAmplitude;
@@ -197,4 +197,3 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
     }
 }
-
