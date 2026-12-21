@@ -29,7 +29,7 @@
         "b": {
           "a": 0.62,
           "b": {
-            "a": 0.2,
+            "a": 0.22,
             "b": "cave_mouth_band",
             "op": "mul"
           },
@@ -278,10 +278,10 @@
       "to": 135
     },
     "cave_mouth_band": {
-      "from": 28,
+      "from": 32,
       "in": "cave_d",
       "op": "smoothstep",
-      "to": 16
+      "to": 20
     },
     "cave_mouth_gate": {
       "a": {
@@ -3584,7 +3584,16 @@
         },
         "op": "mul"
       },
-      "b": "river_near",
+      "b": {
+        "a": 1,
+        "b": {
+          "from": 0.06,
+          "in": "abs_weirdness",
+          "op": "smoothstep",
+          "to": 0.12
+        },
+        "op": "sub"
+      },
       "op": "mul"
     },
     "river_bed_input": {
@@ -3593,14 +3602,10 @@
       "op": "add"
     },
     "river_near": {
-      "a": 1,
-      "b": {
-        "from": 0.06,
-        "in": "abs_weirdness",
-        "op": "smoothstep",
-        "to": 0.12
-      },
-      "op": "sub"
+      "from": 0.2,
+      "in": "abs_weirdness",
+      "op": "smoothstep",
+      "to": 0.12
     },
     "river_raw": {
       "in": {
@@ -5088,8 +5093,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 3,
-      "wavelength": 48,
-      "wavelengthY": 72
+      "wavelength": 42,
+      "wavelengthY": 63
     },
     "cave_layer": {
       "amplitude": 1,

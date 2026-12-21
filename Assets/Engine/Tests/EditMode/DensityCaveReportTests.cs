@@ -87,7 +87,15 @@ namespace Engine.Tests.EditMode{
             ///     Per column: 1 when its top voxel is carved on land and 2 under the sea, how many voxels in a row are carved
             ///     from the top down (at most 255), and 1 where water lies at the surface.
             /// </summary>
-            [WriteOnly] public NativeArray<byte> Openings, Depth, SurfaceWater;
+            public NativeArray<byte> Openings;
+
+            [WriteOnly] public NativeArray<byte> Depth, SurfaceWater;
+
+            /// <summary>
+            ///     Per open column: how far below the surface the carved voxels connected to it inside this chunk go, at most
+            ///     127, plus 128 when they leave the chunk's side <see cref="EntranceDepth" /> or more blocks down.
+            /// </summary>
+            public NativeArray<byte> Leads;
 
             public void Execute(){
                 for (int c = 0; c < N * N; c++){
@@ -98,6 +106,36 @@ namespace Engine.Tests.EditMode{
                     while (surface > 0 && Voxels[col + surface] == 0) surface--;
                     SurfaceWater[c] = (byte)(Voxels[col + surface] == Water ? 1 : 0);
                 }
+
+                NativeArray<byte> seen = new(N * N * H, Allocator.Temp);
+                NativeList<int> stack = new(1024, Allocator.Temp), found = new(64, Allocator.Temp);
+                for (int c = 0; c < N * N; c++){
+                    if (Openings[c] == 0 || seen[c * H + Heightmap[c]] != 0) continue;
+                    found.Clear();
+                    int deep = 0, leaves = 0;
+                    Visit(c * H + Heightmap[c], ref stack, ref seen);
+                    while (stack.Length > 0){
+                        int i = stack[^1], q = i / H, y = i % H, u = q / N, v = q % N, down = Heightmap[q] - y;
+                        stack.Length--;
+                        if (down == 0 && Openings[q] != 0) found.Add(q);
+                        deep = math.max(deep, down);
+                        if (down >= EntranceDepth && (u == 0 || u == N - 1 || v == 0 || v == N - 1)) leaves = 128;
+                        if (y > 0) Visit(i - 1, ref stack, ref seen);
+                        if (y < H - 1) Visit(i + 1, ref stack, ref seen);
+                        if (u > 0) Visit(i - N * H, ref stack, ref seen);
+                        if (u < N - 1) Visit(i + N * H, ref stack, ref seen);
+                        if (v > 0) Visit(i - H, ref stack, ref seen);
+                        if (v < N - 1) Visit(i + H, ref stack, ref seen);
+                    }
+
+                    foreach (int q in found) Leads[q] = (byte)(math.min(deep, 127) + leaves);
+                }
+            }
+
+            private void Visit(int i, ref NativeList<int> stack, ref NativeArray<byte> seen){
+                if (Solid[i] < 2 || seen[i] != 0) return;
+                seen[i] = 1;
+                stack.Add(i);
             }
         }
 
@@ -253,7 +291,7 @@ namespace Engine.Tests.EditMode{
             NativeArray<ushort> oreIdArray = new(oreIds, Allocator.Persistent), oreHostArray = new(oreHosts, Allocator.Persistent);
             const int columns = Chunks * N;
             long[] totals = new long[Stride];
-            byte[] openings = new byte[columns * columns], openDepth = new byte[columns * columns], surfaceWater = new byte[columns * columns];
+            byte[] openings = new byte[columns * columns], openDepth = new byte[columns * columns], surfaceWater = new byte[columns * columns], leads = new byte[columns * columns];
             long[] biomeColumns = new long[32];
             CaveWorkCounters work = default;
             Assert.IsTrue(DensityTerrainGraph.TryCreate(graph, out DensityTerrainGraph caveTerrain, out string terrainError), terrainError);
@@ -265,7 +303,7 @@ namespace Engine.Tests.EditMode{
                     DensityProbeResult[] results = new DensityProbeResult[count];
                     NativeArray<DensityWorkCounters>[] counters = new NativeArray<DensityWorkCounters>[count];
                     NativeArray<int>[] counts = new NativeArray<int>[count];
-                    NativeArray<byte>[] open = new NativeArray<byte>[count], depth = new NativeArray<byte>[count], wet = new NativeArray<byte>[count];
+                    NativeArray<byte>[] open = new NativeArray<byte>[count], depth = new NativeArray<byte>[count], wet = new NativeArray<byte>[count], lead = new NativeArray<byte>[count];
                     NativeArray<byte>[] coarse = new NativeArray<byte>[count];
                     NativeArray<short>[] coarseTop = new NativeArray<short>[count];
                     NativeArray<JobHandle> handles = new(count, Allocator.Temp);
@@ -280,6 +318,7 @@ namespace Engine.Tests.EditMode{
                             open[k] = new NativeArray<byte>(N * N, Allocator.TempJob);
                             depth[k] = new NativeArray<byte>(N * N, Allocator.TempJob);
                             wet[k] = new NativeArray<byte>(N * N, Allocator.TempJob);
+                            lead[k] = new NativeArray<byte>(N * N, Allocator.TempJob);
                             coarse[k] = new NativeArray<byte>(Coarse * Coarse * CoarseY, Allocator.TempJob);
                             coarseTop[k] = new NativeArray<short>(Coarse * Coarse, Allocator.TempJob);
                             handles[k] = new CaveStatsJob{
@@ -288,7 +327,7 @@ namespace Engine.Tests.EditMode{
                                 CoarseCarved = coarse[k], CoarseTop = coarseTop[k]
                             }.Schedule(new OpeningJob{
                                 Solid = results[k].Solid, Voxels = results[k].Voxels, Heightmap = results[k].Heightmap, Water = config.WaterVoxel,
-                                WaterLevel = config.WaterLevel, Openings = open[k], Depth = depth[k], SurfaceWater = wet[k]
+                                WaterLevel = config.WaterLevel, Openings = open[k], Depth = depth[k], SurfaceWater = wet[k], Leads = lead[k]
                             }.Schedule(job.Schedule()));
                         }
 
@@ -302,6 +341,7 @@ namespace Engine.Tests.EditMode{
                                 openings[at] = open[k][x * N + z];
                                 openDepth[at] = depth[k][x * N + z];
                                 surfaceWater[at] = wet[k][x * N + z];
+                                leads[at] = lead[k][x * N + z];
                             }
 
                             work.Add(counters[k][0].Caves);
@@ -319,6 +359,7 @@ namespace Engine.Tests.EditMode{
                             if (open[k].IsCreated) open[k].Dispose();
                             if (depth[k].IsCreated) depth[k].Dispose();
                             if (wet[k].IsCreated) wet[k].Dispose();
+                            if (lead[k].IsCreated) lead[k].Dispose();
                             if (coarse[k].IsCreated) coarse[k].Dispose();
                             if (coarseTop[k].IsCreated) coarseTop[k].Dispose();
                         }
@@ -362,7 +403,7 @@ namespace Engine.Tests.EditMode{
                 }
                 // The largest mouths with a spot above each (preliminary surface + 30) for the shots.
                 Largest(s, graph, mouthList, 30f);
-                EntrancesRow(s, inv, graph, openings, openDepth, surfaceWater, columns, km2);
+                EntrancesRow(s, inv, graph, openings, openDepth, surfaceWater, leads, columns, km2);
                 List<(int size, float2 at)> seaList = new();
                 int seaMouths = Mouths(openings, columns, 4, 2, out int seaColumns, seaList);
                 s.AppendLine($"Seabed openings (4+ connected sea columns with a carved top): {seaMouths} = {(seaMouths / km2).ToString("F1", inv)} per km²; {seaColumns} columns");
@@ -595,24 +636,24 @@ namespace Engine.Tests.EditMode{
                 WorldGenConfig config = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath)
                     .ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
                 config.Seed = DensityFixture.Seed;
-                byte[] open = new byte[columns * columns], depth = new byte[columns * columns], water = new byte[columns * columns];
+                byte[] open = new byte[columns * columns], depth = new byte[columns * columns], water = new byte[columns * columns], leads = new byte[columns * columns];
                 long carved = 0;
                 DateTime start = DateTime.Now;
                 for (int b = 0; b < chunks * chunks; b += Batch){
                     int count = Math.Min(Batch, chunks * chunks - b);
                     DensityProbeResult[] results = new DensityProbeResult[count];
                     NativeArray<DensityWorkCounters>[] counters = new NativeArray<DensityWorkCounters>[count];
-                    NativeArray<byte>[] grids = new NativeArray<byte>[3 * count];
+                    NativeArray<byte>[] grids = new NativeArray<byte>[4 * count];
                     NativeArray<JobHandle> handles = new(count, Allocator.Temp);
                     for (int k = 0; k < count; k++){
                         int2 origin = (new int2((b + k) % chunks, (b + k) / chunks) - chunks / 2) * N;
                         DensityProbeJob<InterpretedPrograms> job =
                             DensityProbe.Create<InterpretedPrograms>(graph, config, origin, DensityChunk.PassTerrain, out results[k]);
                         counters[k] = job.Counters;
-                        for (int g = 0; g < 3; g++) grids[3 * k + g] = new NativeArray<byte>(N * N, Allocator.TempJob);
+                        for (int g = 0; g < 4; g++) grids[4 * k + g] = new NativeArray<byte>(N * N, Allocator.TempJob);
                         handles[k] = new OpeningJob{
                             Solid = results[k].Solid, Voxels = results[k].Voxels, Heightmap = results[k].Heightmap, Water = config.WaterVoxel,
-                            WaterLevel = config.WaterLevel, Openings = grids[3 * k], Depth = grids[3 * k + 1], SurfaceWater = grids[3 * k + 2]
+                            WaterLevel = config.WaterLevel, Openings = grids[4 * k], Depth = grids[4 * k + 1], SurfaceWater = grids[4 * k + 2], Leads = grids[4 * k + 3]
                         }.Schedule(job.Schedule());
                     }
 
@@ -622,13 +663,14 @@ namespace Engine.Tests.EditMode{
                         for (int x = 0; x < N; x++)
                         for (int z = 0; z < N; z++){
                             int at = (chunk.y * N + z) * columns + chunk.x * N + x;
-                            open[at] = grids[3 * k][x * N + z];
-                            depth[at] = grids[3 * k + 1][x * N + z];
-                            water[at] = grids[3 * k + 2][x * N + z];
+                            open[at] = grids[4 * k][x * N + z];
+                            depth[at] = grids[4 * k + 1][x * N + z];
+                            water[at] = grids[4 * k + 2][x * N + z];
+                            leads[at] = grids[4 * k + 3][x * N + z];
                         }
 
                         carved += counters[k][0].Caves.CarvedVoxels;
-                        for (int g = 0; g < 3; g++) grids[3 * k + g].Dispose();
+                        for (int g = 0; g < 4; g++) grids[4 * k + g].Dispose();
                         results[k].Dispose();
                         counters[k].Dispose();
                     }
@@ -639,7 +681,7 @@ namespace Engine.Tests.EditMode{
                 int mouths = Mouths(open, columns, 4, 1, out int mouthColumns);
                 s.AppendLine($"== {Path.GetFileNameWithoutExtension(file)}: {graph.InstructionCount} instructions, carved {carved}, {(DateTime.Now - start).TotalSeconds:F0} s; " +
                              $"mouths {(mouths / km2).ToString("F1", inv)} per km², {mouthColumns} columns");
-                EntrancesRow(s, inv, graph, open, depth, water, columns, km2);
+                EntrancesRow(s, inv, graph, open, depth, water, leads, columns, km2);
                 config.Dispose();
             }
 
@@ -647,20 +689,22 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine(s.ToString());
         }
 
-        private const int EntranceDepth = 4, WaterReach = 8;
+        private const int EntranceDepth = 4, WaterReach = 8, LeadsDown = 20, RiverReach = 24;
 
         /// <summary>
         ///     The mouths a player sees as entrances: pieces with at least 4 columns that are open <see cref="EntranceDepth" />
         ///     or more blocks down, so shallow dents fall out. Their count, sizes and size classes, how many have surface water
         ///     within <see cref="WaterReach" /> blocks, and a spot over a mouth of each class.
         /// </summary>
-        private static void EntrancesRow(StringBuilder s, CultureInfo inv, CompiledNoiseGraph graph, byte[] open, byte[] depth, byte[] water, int side, double km2){
+        private static void EntrancesRow(StringBuilder s, CultureInfo inv, CompiledNoiseGraph graph, byte[] open, byte[] depth, byte[] water, byte[] leads, int side, double km2){
             int[] classes ={ 4, 32, 128, 512, 1024 };
             string[] names ={ "4…31", "32…127", "128…511", "512…1023", "1024+" };
             int[] count = new int[classes.Length], wet = new int[classes.Length], wide = new int[classes.Length];
             List<(int size, float2 at)>[] spots = classes.Select(_ => new List<(int size, float2 at)>()).ToArray();
             List<int> sizes = new(), piece = new();
-            List<float2> probes = new();
+            int down = 0, onward = 0;
+            List<float2> probes = new(), round = new();
+            List<int> roundOf = new();
             List<int> probeOf = new();
             bool[] seen = new bool[open.Length];
             Stack<int> stack = new();
@@ -691,6 +735,16 @@ namespace Engine.Tests.EditMode{
                     probeOf.Add(sizes.Count - 1);
                 }
 
+                // Leads down: LeadsDown or more blocks under the surface within the chunks it opens in; the rest may still do so in the next chunk.
+                if (piece.Any(j => (leads[j] & 127) >= LeadsDown)) down++;
+                else if (piece.Any(j => leads[j] >= 128)) onward++;
+                for (int q = 0; q < piece.Count; q += math.max(1, piece.Count / 4))
+                for (int a = 0; a < 8; a++){
+                    math.sincos(a * math.PI / 4f, out float sin, out float cos);
+                    round.Add(math.round(new float2(piece[q] % side - side / 2, piece[q] / side - side / 2) + new float2(cos, sin) * RiverReach));
+                    roundOf.Add(sizes.Count - 1);
+                }
+
                 // Wide: 5 × 5 columns open somewhere, room to walk in; the rest are cracks.
                 if (piece.Any(j => j % side >= 2 && j % side < side - 2 && j / side >= 2 && j / side < side - 2 &&
                                    Enumerable.Range(0, 25).All(o => open[j + o % 5 - 2 + (o / 5 - 2) * side] == 1))) wide[k]++;
@@ -711,12 +765,15 @@ namespace Engine.Tests.EditMode{
             float[] lattice = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, probes.ToArray(), out _);
             int river = graph.Output(GraphOutputs.River).LatticeValue;
             int atRiver = Enumerable.Range(0, probes.Count).Where(q => lattice[river * probes.Count + q] > 0f).Select(q => probeOf[q]).Distinct().Count();
+            lattice = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, round.ToArray(), out _);
+            int nearRiver = Enumerable.Range(0, round.Count).Where(q => lattice[river * round.Count + q] > 0f).Select(q => roundOf[q]).Distinct().Count();
             sizes.Sort();
             long half = (sizes.Sum(v => (long)v) + 1) / 2, run = 0;
             int weighted = sizes[^1];
             for (int i = sizes.Count - 1; i >= 0 && run < half; i--) run += weighted = sizes[i];
             s.AppendLine($"Entrances (mouths with 4+ columns open {EntranceDepth}+ blocks down): {sizes.Count} = {(sizes.Count / km2).ToString("F1", inv)} per km²; size median {sizes[sizes.Count / 2]}, " +
-                         $"p90 {sizes[(int)(sizes.Count * .9)]}, max {sizes[^1]}, column-weighted median {weighted}; surface water within {WaterReach} blocks at {wet.Sum()}, in a river's bed or banks {atRiver}; " +
+                         $"p90 {sizes[(int)(sizes.Count * .9)]}, max {sizes[^1]}, column-weighted median {weighted}; surface water within {WaterReach} blocks at {wet.Sum()}, in a river's bed or banks {atRiver}, {RiverReach} blocks from one {nearRiver}; " +
+                         $"lead {LeadsDown}+ blocks down {down} = {(down / km2).ToString("F1", inv)} per km², leave the chunk before that {onward}; " +
                          $"wide (5 × 5 open) {wide.Sum()} = {(wide.Sum() / km2).ToString("F1", inv)} per km²");
             s.AppendLine("  by size: " + string.Join(", ", Enumerable.Range(0, classes.Length).Select(k => $"{names[k]}: {count[k]} ({wide[k]} wide, {wet[k]} at water)")));
             for (int k = 0; k < classes.Length; k++){

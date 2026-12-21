@@ -12,7 +12,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     <see cref="CaveConfig.CarverRoofUnderWater" /> blocks of rock (0: only the rock skin keeps it from the water). Under
     ///     a sea island's land (DEC-537) it keeps <see cref="IslandRoof" /> blocks, so no carver opens a pit in an island.
     ///     When the graph names cave systems a cave starts only inside one, and when it reads the surface slope the carver
-    ///     keeps the top <see cref="CaveCarver.SurfaceGateDepth" /> blocks of flat columns (AD-260, AD-266).
+    ///     keeps the top <see cref="CaveCarver.SurfaceGateDepth" /> blocks of flat columns and of river beds (AD-260, AD-266).
     /// </summary>
     internal static unsafe class CaveCarverPass{
         private const int N = DensityLayout.ChunkSize;
@@ -32,7 +32,7 @@ namespace Engine.Scripts.WorldGen.Density{
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
                 int c = x * N + z;
-                ceiling[c] = (short)(terrain.SlopeInput != 0 && !SlopeOpen(b.SurfaceSlope, x, z) ? b.Heightmap[c] - CaveCarver.SurfaceGateDepth : H);
+                ceiling[c] = (short)(terrain.SlopeInput != 0 && !SurfaceOpen(b.SurfaceSlope, b.Lattice, terrain.River, x, z) ? b.Heightmap[c] - CaveCarver.SurfaceGateDepth : H);
             }
 
             byte* island = stackalloc byte[N * N];
@@ -129,7 +129,8 @@ namespace Engine.Scripts.WorldGen.Density{
             float3* discs = stackalloc float3[MaxIslands];
             QuerySink sink = new(){
                 Islands = discs, IslandCount = Islands(ref b, discs), Queries = queries, Tops = tops, Carved = carved, Count = count, Chunk = chunk, Middle = middle, Half = half, Lo = lo, Hi = hi,
-                Roof = caves.CarverRoofUnderWater, Water = waterLevel, Slope = terrain.SlopeInput != 0 ? b.SurfaceSlope : null
+                Roof = caves.CarverRoofUnderWater, Water = waterLevel, Slope = terrain.SlopeInput != 0 ? b.SurfaceSlope : null,
+                Lattice = b.Lattice, River = terrain.River
             };
             CaveCarver.SystemGate gate = CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, seed);
             int cells = (int)math.ceil(CaveCarver.Reach(caves) / CaveCarver.CellSize) + 1;
@@ -144,11 +145,12 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Whether the carver may open the top of chunk column (x, z) (AD-266): the surface slope, bilinear from the
-        ///     lattice like every lattice value, reaches <see cref="CaveCarver.SurfaceGateSlope" />. A pure function of the
-        ///     column, so the chunk and its neighbours' flora queries agree.
+        ///     lattice like every lattice value, reaches <see cref="CaveCarver.SurfaceGateSlope" />, and no river runs there
+        ///     (slot <paramref name="river" />, −1 without rivers). A pure function of the column, so the chunk and its
+        ///     neighbours' flora queries agree.
         /// </summary>
-        private static bool SlopeOpen(float* slope, int x, int z){
-            return SurfacePass.Lattice(slope, 0, x, z) >= CaveCarver.SurfaceGateSlope;
+        private static bool SurfaceOpen(float* slope, float* lattice, int river, int x, int z){
+            return SurfacePass.Lattice(slope, 0, x, z) >= CaveCarver.SurfaceGateSlope && (river < 0 || SurfacePass.Lattice(lattice, river, x, z) <= 0f);
         }
 
         /// <summary>Tests the ellipsoids against the queries with <see cref="ChunkSink.Carve" />'s bounds, roof rules and surface gate.</summary>
@@ -169,6 +171,11 @@ namespace Engine.Scripts.WorldGen.Density{
 
             /// <summary>The surface slope on the lattice, null without the surface gate.</summary>
             public float* Slope;
+
+            /// <summary>The lattice values and the river's slot in them.</summary>
+            public float* Lattice;
+
+            public int River;
 
             public bool Reaches(float3 p, int step, int steps, float width){
                 float reach = steps - step + width + 2f + Half;
@@ -194,7 +201,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     if (ey <= floor || flat + ey * ey >= 1f) continue;
                     int top = Tops[i];
                     if (Roof > 0 && top < Water && y > top - Roof) continue;
-                    if (Slope != null && y > top - CaveCarver.SurfaceGateDepth && !SlopeOpen(Slope, q.x, q.z)) continue;
+                    if (Slope != null && y > top - CaveCarver.SurfaceGateDepth && !SurfaceOpen(Slope, Lattice, River, q.x, q.z)) continue;
                     if (IslandCount > 0 && y > top - IslandRoof && UnderIsland(Islands, IslandCount, wx, wz)) continue;
                     Carved[i] = 1;
                 }
