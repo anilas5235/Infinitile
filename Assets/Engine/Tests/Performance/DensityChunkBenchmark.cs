@@ -330,6 +330,19 @@ namespace Engine.Tests.Performance{
             MeasureJob<ShippedNoiseGraphCode>(_shipped, _islandChunks, $"DensityChunkJob.Run game config, caves {part} Island ms/chunk", game);
         }
 
+        /// <summary>
+        ///     The game's job on chunks rich in cave biomes, two each of mossy, karst, ice and volcanic (seed 1337), beside
+        ///     the six-class mean (AD-123).
+        /// </summary>
+        [Test]
+        [Performance]
+        [Timeout(600000)]
+        public void DensityChunkJob_Run_Game_CaveBiomes_MsPerChunk(){
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, CaveBiomeChunks, "DensityChunkJob.Run game config CaveBiomes ms/chunk", _game);
+        }
+
+        private static readonly int2[] CaveBiomeChunks ={ new(54, -108), new(-72, 36), new(90, -36), new(-18, 72), new(-54, 54), new(-36, 0), new(-36, -36), new(18, -90) };
+
         private int2[] _islandChunks;
 
         /// <summary>Switches the caves of <paramref name="config" /> as <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> does.</summary>
