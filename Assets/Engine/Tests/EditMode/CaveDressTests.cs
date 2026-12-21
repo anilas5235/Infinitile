@@ -346,6 +346,42 @@ namespace Engine.Tests.EditMode{
             Assert.That(on, Is.InRange(off * .9f, off * 1.1f), sb.ToString());
         }
         /// <summary>
+        ///     An eye in the open air of the chunk 3…6 over and 4…12 beside <paramref name="target" /> (a world voxel of the
+        ///     chunk at <paramref name="at" />) that sees it along air or water; the farthest one.
+        /// </summary>
+        private static bool Eye(DensityProbeResult p, int2 at, int3 target, out float3 eye, out float yaw, out float pitch){
+            eye = default;
+            yaw = pitch = 0f;
+            float best = -1f;
+            float3 to = new float3(target.x - at.x + .5f, target.y + 1.2f, target.z - at.y + .5f);
+            for (int up = 3; up <= 6; up++)
+            for (int r = 4; r <= 12; r++)
+            for (int k = 0; k < 16; k++){
+                float a = k * math.PI / 8f;
+                float3 e = to + new float3(math.sin(a) * r, up, math.cos(a) * r);
+                if (!Open(p, e, false)) continue;
+                bool clear = true;
+                float length = math.length(to - e);
+                for (float t = .5f; t < length - .8f && clear; t += .5f) clear = Open(p, e + (to - e) * (t / length), true);
+                if (!clear || length <= best) continue;
+                best = length;
+                eye = e + new float3(at.x, 0f, at.y);
+                float3 d = to - e;
+                yaw = (math.degrees(math.atan2(d.x, d.z)) + 360f) % 360f;
+                pitch = math.degrees(math.atan2(-d.y, math.length(d.xz)));
+            }
+
+            return best > 0f;
+        }
+
+        private static bool Open(DensityProbeResult p, float3 local, bool water){
+            int3 v = (int3)math.floor(local);
+            if (math.any(v.xz < 0) || math.any(v.xz >= N) || v.y < 1 || v.y >= H) return false;
+            byte s = p.Solid[Index(v.x, v.y, v.z)];
+            return s == 0 || s == 2 || water && s == CavePass.Flooded;
+        }
+
+        /// <summary>
         ///     Places for the look: per chunk round the rich chunks, the water the dressing adds (terraces, mossy pools) and the
         ///     ice pools' frozen tops, each with its first voxel.
         /// </summary>
@@ -376,6 +412,9 @@ namespace Engine.Tests.EditMode{
 
                     sb.AppendLine($"{biome} round {origin}: chunk {at}: terraces {c.Terraces} ({c.TerraceBasins} basins), mossy pools {c.PoolsMossy}, " +
                                   $"ice pools {c.PoolsIce}; new water {water} first {firstWater}, frozen {frozen} first {firstIce}");
+                    foreach (int3 target in new[]{ firstWater, firstIce })
+                        if (target.y > 0 && Eye(a, at, target, out float3 eye, out float yaw, out float pitch))
+                            sb.AppendLine($"  eye for {target}: [{eye.x}, {eye.y}, {eye.z}] yaw {yaw:F0} pitch {pitch:F0}");
                 }
 
             TestContext.WriteLine(sb.ToString());
