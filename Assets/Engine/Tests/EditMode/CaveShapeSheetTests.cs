@@ -242,7 +242,7 @@ namespace Engine.Tests.EditMode{
         ///     Camera places for the in-game shots of the cave biomes: in every chunk of Temp/cave-shapes/biome-spots.txt ("name
         ///     x z", the chunk's origin) the eye 3 over a cave floor of the chunk's commonest cave biome with the longest free view, and the
         ///     same over the biome's cave water where it has some. A name that begins with "stone" asks
-        ///     for a plain cave. Writes biome-spots.json, a shot list.
+        ///     for a plain cave, one that ends with "tunnel" looks along a narrow passage. Writes biome-spots.json, a shot list.
         /// </summary>
         [Test]
         [Timeout(3600000)]
@@ -269,7 +269,11 @@ namespace Engine.Tests.EditMode{
                     if (!wet && biome != CaveBiome.Volcanic && y < 56) continue; // over the deep slate, which is too dark to read a shape
                     for (int yaw = 0; yaw < 360; yaw += 30){
                         float sum = 0f;
-                        for (int side = -30; side <= 30; side += 15) sum += math.sqrt(Free(probes, eye, yaw + side, 70));
+                        if (f[0].EndsWith("tunnel")){ // along a narrow passage
+                            if (Free(probes, eye, yaw + 90, 8) + Free(probes, eye, yaw + 270, 8) > 8) continue;
+                            sum = Free(probes, eye, yaw, 40) + Free(probes, eye, yaw + 10, 40) + Free(probes, eye, yaw - 10, 40);
+                        }
+                        else for (int side = -30; side <= 30; side += 15) sum += math.sqrt(Free(probes, eye, yaw + side, 70));
                         if (sum > (wet ? water : land).score){
                             if (wet) water = (sum, eye, yaw);
                             else land = (sum, eye, yaw);
