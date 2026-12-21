@@ -191,6 +191,53 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The cave biomes and their forms (AD-110…113, AD-263): cuts along x in cave-biome colours, the shipped graph above
+        ///     the one in Temp/cave-shapes/before.json when a script wrote one, through the spots in
+        ///     Temp/cave-shapes/biome-cuts.txt ("name x0 z length" per line). Writes biome-&lt;name&gt;.png.
+        /// </summary>
+        [Test]
+        [Timeout(3600000)]
+        public void CaveBiomeSheet_Report(){
+            Directory.CreateDirectory(Dir);
+            string spots = Path.Combine(Dir, "biome-cuts.txt"), beforePath = Path.Combine(Dir, "before.json");
+            string[] lines = File.Exists(spots) ? File.ReadAllLines(spots) : new[]{ "origin -512 100 1024" };
+            using CompiledNoiseGraph before = File.Exists(beforePath) ? Compile(File.ReadAllText(beforePath), "before") : null;
+            const int rows = 256, gap = 4;
+            foreach (string line in lines.Where(l => l.Trim().Length > 0)){
+                string[] f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                int x0 = int.Parse(f[1]), z = int.Parse(f[2]), length = int.Parse(f[3]), parts = before != null ? 2 : 1;
+                Color32[] px = new Color32[length * (parts * rows + (parts - 1) * gap)];
+                for (int i = 0; i < px.Length; i++) px[i] = Line;
+                // The biomes come from the shipped graph for both, so the pictures differ only in the form.
+                byte[] carved = new byte[length * rows];
+                short[] tops = new short[length];
+                if (before != null)
+                    using (Probes old = new(before, _config))
+                        for (int i = 0; i < length; i++){
+                            DensityProbeResult p = old.At(new int2(x0 + i, z), out int c);
+                            tops[i] = p.Heightmap[c / H];
+                            for (int y = 0; y < rows; y++) carved[i * rows + y] = p.Solid[c + y];
+                        }
+
+                using Probes now = new(_graphs["M"], _config);
+                for (int i = 0; i < length; i++){
+                    DensityProbeResult p = now.At(new int2(x0 + i, z), out int c);
+                    for (int y = 0; y < rows; y++){
+                        Color32 Colour(byte solid, int top){
+                            if (solid == 0) return y <= top ? Air : y < _config.WaterLevel ? Sea : Sky;
+                            return CaveBiomeColors.Of(p.CaveBiomeOf(CaveBiomes.CellOf(new int3(x0 + i, y, z), _config.Seed)), solid >= 2);
+                        }
+
+                        px[((parts - 1) * (rows + gap) + y) * length + i] = Colour(p.Solid[c + y], p.Heightmap[c / H]);
+                        if (parts > 1) px[y * length + i] = Colour(carved[i * rows + y], tops[i]);
+                    }
+                }
+
+                GeologyReport.WritePng(px, length, px.Length / length, Path.Combine(Dir, $"biome-{f[0]}.png"));
+            }
+        }
+
         [Test]
         [Timeout(3600000)]
         public void CaveShapesSheet_Report(){

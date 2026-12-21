@@ -1,6 +1,7 @@
 ﻿using System;
 using Engine.Scripts.Utils.Collections;
 using Engine.Scripts.Utils.Extensions;
+using Engine.Scripts.WorldGen.Caves;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -194,6 +195,33 @@ namespace Engine.Scripts.Data{
             SurfaceBiomes.Resize(ChunkWidth * ChunkDepth, NativeArrayOptions.ClearMemory);
         }
 
+        /// <summary>
+        ///     Cave biome of every 8 × 8 × 8 cell up to the generation top (<see cref="CaveBiomes.Index" />, WorldGen v2
+        ///     §10.19), derived from the seed and never saved. Not created for a chunk whose cells are all stone.
+        /// </summary>
+        internal UnsafeList<byte> CaveBiomeCells;
+
+        /// <summary>True when the chunk has a cell that is not stone.</summary>
+        public bool HasCaveBiomes => CaveBiomeCells.IsCreated && CaveBiomeCells.Length == CaveBiomes.Cells;
+
+        /// <summary>Cave biome of the cell that holds the chunk-local voxel (<paramref name="x" />, <paramref name="y" />, <paramref name="z" />).</summary>
+        public CaveBiome GetCaveBiome(int x, int y, int z){
+            int cy = y / CaveBiomes.Cell;
+            return HasCaveBiomes && y >= 0 && cy < CaveBiomes.CellsY
+                ? (CaveBiome)CaveBiomeCells[CaveBiomes.Index(x / CaveBiomes.Cell, cy, z / CaveBiomes.Cell)]
+                : CaveBiome.Stone;
+        }
+
+        /// <summary>Keeps <paramref name="cells" /> when one of them is not stone; the chunk job calls it once.</summary>
+        internal void SetCaveBiomes(NativeArray<byte> cells){
+            bool any = false;
+            for (int i = 0; i < cells.Length && !any; i++) any = cells[i] != 0;
+            if (!any || CaveBiomeCells.IsCreated) return;
+            CaveBiomeCells = new UnsafeList<byte>(cells.Length, ChunkLists.Allocator);
+            CaveBiomeCells.Resize(cells.Length);
+            for (int i = 0; i < cells.Length; i++) CaveBiomeCells[i] = cells[i];
+        }
+
         /// <summary>True when partition <paramref name="partitionY" /> may hold a voxel that is not air.</summary>
         public bool PartitionHasVoxels(int partitionY){
             return (uint)partitionY < PartitionsPerChunk && (OccupiedPartitions & (1u << partitionY)) != 0;
@@ -208,6 +236,7 @@ namespace Engine.Scripts.Data{
             OccupiedPartitions = 0;
             Biomes = default;
             SurfaceBiomes = default;
+            CaveBiomeCells = default;
         }
 
         /// <summary>
@@ -280,6 +309,7 @@ namespace Engine.Scripts.Data{
             Data.Dispose();
             if (Biomes.IsCreated) Biomes.Dispose();
             if (SurfaceBiomes.IsCreated) SurfaceBiomes.Dispose();
+            if (CaveBiomeCells.IsCreated) CaveBiomeCells.Dispose();
         }
 
         private static int GetIndex(in int3 pos){

@@ -18,7 +18,7 @@ namespace Engine.Scripts.Render{
     ///     and its ring of neighbours with <see cref="SlackChunks" /> to spare, so two chunks in use never share a
     ///     slot. A chunk's colours are written before its partitions are built (<see cref="Ensure" />), from its
     ///     column biomes (<see cref="ChunkVoxelData.Biomes" />), through one small staging texture copied into the
-    ///     three layers.
+    ///     three layers. The cave layer (<see cref="CaveWaterTint" />, AD-117) lies on the same slots.
     /// </summary>
     internal sealed class BiomeTintMap : IDisposable{
         /// <summary>Chunks the map holds beyond the drawn square, so a chunk leaving it frees its slot late.</summary>
@@ -42,13 +42,14 @@ namespace Engine.Scripts.Render{
         /// <summary>The tint texture array, sRGB, bilinear, repeating, one slice per palette layer, no mips.</summary>
         public RenderTexture Texture{ get; }
 
-        /// <summary>Bytes of the tint texture and of the staging texture.</summary>
+        /// <summary>Bytes of the tint texture, of the staging texture and of the cave layer.</summary>
         public long GpuBytes => 4L * (SizeTexels * (long)SizeTexels * BiomeTintPalette.LayerCount +
-                                      ChunkTexels * ChunkTexels * BiomeTintPalette.LayerCount);
+                                      ChunkTexels * ChunkTexels * BiomeTintPalette.LayerCount) + _caves.GpuBytes;
 
         private readonly int2[] _owners;
         private readonly bool[] _owned;
         private readonly Color32[] _pixels = new Color32[ChunkTexels * ChunkTexels * BiomeTintPalette.LayerCount];
+        private readonly CaveWaterTint _caves;
         private Texture2D _staging;
         private int _paletteVersion = int.MinValue;
 
@@ -68,6 +69,7 @@ namespace Engine.Scripts.Render{
             SizeChunks = SizeChunksAt(drawDistance);
             _owners = new int2[SizeChunks * SizeChunks];
             _owned = new bool[SizeChunks * SizeChunks];
+            _caves = new CaveWaterTint(SizeChunks * SizeChunks);
 
             Texture = new RenderTexture(new RenderTextureDescriptor(SizeTexels, SizeTexels,
                 GraphicsFormat.R8G8B8A8_SRGB, GraphicsFormat.None){
@@ -124,11 +126,12 @@ namespace Engine.Scripts.Render{
             if (_owners[slot].Equals(chunk)) _owned[slot] = false;
         }
 
-        /// <summary>Sets the tint texture array and its scale as the shader globals.</summary>
+        /// <summary>Sets the tint texture array with its scale and the cave layer as the shader globals.</summary>
         public void SetGlobals(){
             Shader.SetGlobalTexture(VoxelRenderConstants.VoxelBiomeTintNameID, Texture);
             Shader.SetGlobalVector(VoxelRenderConstants.VoxelBiomeTintParamsNameID,
-                new Vector4(1f / SizeBlocks, SizeBlocks, 0f, 0f));
+                new Vector4(1f / SizeBlocks, SizeBlocks, SizeChunks, 0f));
+            _caves.SetGlobals();
         }
 
         /// <summary>
@@ -168,6 +171,7 @@ namespace Engine.Scripts.Render{
             }
 
             int slot = SlotIndex(chunk);
+            _caves.Write(slot, data);
             _owners[slot] = chunk;
             _owned[slot] = true;
         }
@@ -191,6 +195,7 @@ namespace Engine.Scripts.Render{
                 DestroyObject(Texture);
             }
 
+            _caves.Dispose();
             if (_staging) DestroyObject(_staging);
             _staging = null;
         }

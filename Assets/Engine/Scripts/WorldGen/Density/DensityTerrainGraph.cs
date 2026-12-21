@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections;
@@ -103,8 +104,8 @@ namespace Engine.Scripts.WorldGen.Density{
         public AquiferSlots Aquifer;
 
         /// <summary>
-        ///     1 when the lattice program reads <see cref="GraphInputs.Slope" />: P1 then reads the unfeatured surface on
-        ///     the lattice and one ring round it and fills the channel (AD-266), and the cave carver keeps its voxels near
+        ///     1 when the lattice program reads <see cref="GraphInputs.Slope" />: P1 then fills the channel from the
+        ///     unfeatured surface of its own lattice (AD-266), and the cave carver keeps its voxels near
         ///     the top of flat columns.
         /// </summary>
         public int SlopeInput;
@@ -117,6 +118,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The noise that names the cave systems (AD-260).</summary>
         public const string CaveSystemNoise = "cave_system";
+
+        /// <summary>The cave biomes' lattice slots (§10.19); <see cref="CaveBiomeSlots.None" /> when the graph lacks them.</summary>
+        public CaveBiomeSlots CaveBiomes;
 
         public readonly bool HasCaves => CaveRegister >= 0;
 
@@ -140,7 +144,7 @@ namespace Engine.Scripts.WorldGen.Density{
         private static readonly string[] LatticeOutputs = GraphOutputs.Climate.Concat(GraphOutputs.Geology).Concat(GraphOutputs.Aquifer).Concat(new[]{
             GraphOutputs.PreliminarySurface, GraphOutputs.Factor, GraphOutputs.River, GraphOutputs.ContinentalnessUnlifted, GraphOutputs.SurfaceUnfeatured,
             GraphOutputs.FaultThrow
-        }).ToArray();
+        }).Concat(GraphOutputs.CaveBiomes).ToArray();
 
         /// <summary>
         ///     The terrain of <paramref name="graph" />, or false with the reason when the graph has no terrain outputs
@@ -194,7 +198,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 Geology = GeologySlots.Of(graph),
                 Aquifer = AquiferSlots.Of(graph),
                 SlopeInput = GraphPoints.ReadsInput(d, d.LatticeProgram, GraphInputs.Slope) ? 1 : 0,
-                CaveSystemEntry = NoiseEntryOf(d, CaveSystemNoise)
+                CaveSystemEntry = NoiseEntryOf(d, CaveSystemNoise),
+                CaveBiomes = CaveBiomeSlots.Of(graph, NoiseEntryOf(d, GraphOutputs.CavePatch))
             };
             if (terrain.SlopeInput != 0 && terrain.SurfaceUnfeaturedSlot < 0){
                 error = $"The graph reads the \"{GraphInputs.Names[GraphInputs.Slope]}\" channel but has no {GraphOutputs.SurfaceUnfeatured} output to take it from.";

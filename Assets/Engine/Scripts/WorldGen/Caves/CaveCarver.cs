@@ -98,8 +98,12 @@ namespace Engine.Scripts.WorldGen.Caves{
 
             /// <summary>S at <paramref name="p" />.</summary>
             public float System(float3 p){
-                float v = GraphKernels.NoiseReference(Entry, Octaves, p.x, p.y, p.z, Seed).x;
-                return math.smoothstep(SystemFrom, SystemTo, v);
+                return math.smoothstep(SystemFrom, SystemTo, Noise(p));
+            }
+
+            /// <summary>The noise itself at <paramref name="p" />.</summary>
+            public float Noise(float3 p){
+                return GraphKernels.NoiseReference(Entry, Octaves, p.x, p.y, p.z, Seed).x;
             }
 
             public bool Open(float3 p){

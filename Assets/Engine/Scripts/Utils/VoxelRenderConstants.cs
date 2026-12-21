@@ -186,9 +186,13 @@ namespace Engine.Scripts.Utils{
         public static readonly int VoxelVolumeFogNameID = Shader.PropertyToID("_VoxelVolumeFog");
 
         // Biome water, grass and plant colours around the player (BiomeTintMap, VoxelShaderCommon.hlsl, DEC-122);
-        // params x = 1 / map size in blocks
+        // params x = 1 / map size in blocks, y = map size in blocks, z = map size in chunks (0 = no cave layer)
         public static readonly int VoxelBiomeTintNameID = Shader.PropertyToID("_VoxelBiomeTint");
         public static readonly int VoxelBiomeTintParamsNameID = Shader.PropertyToID("_VoxelBiomeTintParams");
+
+        // The map's cave layer (CaveWaterTint): the cave biome of every 8³ cell by chunk slot, and each one's water colour
+        public static readonly int VoxelCaveBiomesNameID = Shader.PropertyToID("_VoxelCaveBiomes");
+        public static readonly int VoxelCaveWaterNameID = Shader.PropertyToID("_VoxelCaveWater");
 
         // Biome tint word per texture index of a layer's array (VoxelRegistry, set per material) and the side masks
         public static readonly int VoxelTexTintNameID = Shader.PropertyToID("_VoxelTexTint");

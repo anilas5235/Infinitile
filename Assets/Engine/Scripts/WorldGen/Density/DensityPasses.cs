@@ -313,6 +313,14 @@ namespace Engine.Scripts.WorldGen.Density{
         public float* DatumValues;
         public float* StrataNoise;
 
+        /// <summary>
+        ///     The cave biomes of the chunk's 8³ cells and the cells around it (§10.19,
+        ///     <see cref="Engine.Scripts.WorldGen.Caves.CaveBiomes.PaddedIndex" />); the ring is filled only with <see cref="CaveBiomeRing" /> 1.
+        /// </summary>
+        public byte* CaveBiomes;
+
+        public int CaveBiomeRing;
+
         private Allocator _allocator;
 
         public static DensityChunkBuffers Allocate(in GraphData graph, Allocator allocator){
@@ -405,7 +413,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 Datum = Floats(DensityLayout.Columns, allocator),
                 DatumPoints = (int2*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.Strata.MaxDatumPoints * sizeof(int2), 64, allocator),
                 DatumValues = Floats(Engine.Scripts.WorldGen.Geology.Strata.MaxDatumPoints, allocator),
-                StrataNoise = Floats(Engine.Scripts.WorldGen.Geology.Strata.NoiseFloats, allocator)
+                StrataNoise = Floats(Engine.Scripts.WorldGen.Geology.Strata.NoiseFloats, allocator),
+                CaveBiomes = (byte*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Caves.CaveBiomes.PaddedCells, 64, allocator)
             };
             UnsafeUtility.MemClear(b.IntervalLo, GraphInterpreter.RegisterFloats * sizeof(float));
             UnsafeUtility.MemClear(b.IntervalHi, GraphInterpreter.RegisterFloats * sizeof(float));
@@ -503,6 +512,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(DatumPoints, _allocator);
             UnsafeUtility.Free(DatumValues, _allocator);
             UnsafeUtility.Free(StrataNoise, _allocator);
+            UnsafeUtility.Free(CaveBiomes, _allocator);
         }
     }
 

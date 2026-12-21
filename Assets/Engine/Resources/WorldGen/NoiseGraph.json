@@ -199,22 +199,84 @@
       "cellHeight": 4,
       "in": {
         "a": {
-          "a": "hall_base",
-          "b": 0.065,
-          "op": "add"
+          "a": {
+            "a": "hall_base",
+            "b": 0.065,
+            "op": "add"
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": 2,
+                    "b": "cave_deep_tier",
+                    "op": "sub"
+                  },
+                  "b": "form_volcanic",
+                  "op": "sub"
+                },
+                "b": {
+                  "a": 8,
+                  "b": "form_ice",
+                  "op": "mul"
+                },
+                "op": "add"
+              },
+              "b": "form_karst",
+              "op": "add"
+            },
+            "b": "hall_layer2",
+            "op": "mul"
+          },
+          "op": "sub"
         },
         "b": {
           "a": {
-            "a": 2,
-            "b": "cave_deep_tier",
+            "a": {
+              "a": {
+                "a": "form_ice",
+                "b": {
+                  "a": 0.27,
+                  "b": {
+                    "a": 0.6,
+                    "b": "cave_top_tier",
+                    "op": "mul"
+                  },
+                  "op": "add"
+                },
+                "op": "mul"
+              },
+              "b": {
+                "a": -0.04,
+                "b": "form_volcanic",
+                "op": "mul"
+              },
+              "op": "add"
+            },
+            "b": {
+              "a": 0.19,
+              "b": "form_mossy",
+              "op": "mul"
+            },
             "op": "sub"
           },
-          "b": "hall_layer2",
-          "op": "mul"
+          "b": {
+            "a": 0.055,
+            "b": "form_karst",
+            "op": "mul"
+          },
+          "op": "add"
         },
-        "op": "sub"
+        "op": "add"
       },
       "op": "interpolated"
+    },
+    "cave_ice": {
+      "from": -0.23,
+      "in": "temperature_island",
+      "op": "smoothstep",
+      "to": -0.33
     },
     "cave_inv_k": {
       "coordinate": "terrain_factor",
@@ -277,6 +339,20 @@
       "op": "smoothstep",
       "to": 135
     },
+    "cave_mossy": {
+      "a": {
+        "from": 0.23,
+        "in": "humidity_island",
+        "op": "smoothstep",
+        "to": 0.33
+      },
+      "b": {
+        "a": 1,
+        "b": "cave_ice",
+        "op": "sub"
+      },
+      "op": "mul"
+    },
     "cave_mouth_band": {
       "from": 32,
       "in": "cave_d",
@@ -307,6 +383,10 @@
         "op": "mul"
       },
       "op": "add"
+    },
+    "cave_patch": {
+      "noise": "cave_patch",
+      "op": "fbm"
     },
     "cave_region_value": {
       "noise": "cave_region",
@@ -433,6 +513,25 @@
       "in": "cave_d",
       "op": "smoothstep",
       "to": 24
+    },
+    "cave_volcanic": {
+      "a": {
+        "a": {
+          "from": 0.05,
+          "in": "province_a_value",
+          "op": "smoothstep",
+          "to": -0.05
+        },
+        "b": {
+          "from": 0.05,
+          "in": "province_b_value",
+          "op": "smoothstep",
+          "to": -0.05
+        },
+        "op": "mul"
+      },
+      "b": "feature_weight",
+      "op": "max"
     },
     "cave_warp_x": {
       "a": {
@@ -865,6 +964,75 @@
     "feature_weight": {
       "channel": "weight",
       "op": "feature"
+    },
+    "form_ice": {
+      "a": "form_rest",
+      "b": {
+        "a": "cave_ice",
+        "b": {
+          "a": {
+            "from": 4,
+            "in": "cave_d",
+            "op": "smoothstep",
+            "to": 9
+          },
+          "b": {
+            "from": 68,
+            "in": "cave_d",
+            "op": "smoothstep",
+            "to": 60
+          },
+          "op": "mul"
+        },
+        "op": "mul"
+      },
+      "op": "mul"
+    },
+    "form_karst": {
+      "a": "old_sea_weight",
+      "b": {
+        "a": {
+          "a": "form_rest",
+          "b": "form_ice",
+          "op": "sub"
+        },
+        "b": "form_mossy",
+        "op": "sub"
+      },
+      "op": "mul"
+    },
+    "form_mossy": {
+      "a": "form_rest",
+      "b": {
+        "a": "cave_mossy",
+        "b": {
+          "a": {
+            "from": 22,
+            "in": "cave_d",
+            "op": "smoothstep",
+            "to": 30
+          },
+          "b": {
+            "from": 122,
+            "in": "cave_d",
+            "op": "smoothstep",
+            "to": 108
+          },
+          "op": "mul"
+        },
+        "op": "mul"
+      },
+      "op": "mul"
+    },
+    "form_rest": {
+      "a": 1,
+      "b": "form_volcanic",
+      "op": "sub"
+    },
+    "form_volcanic": {
+      "a": "cave_volcanic",
+      "b": "cave_deep_tier",
+      "op": "mul"
     },
     "galleries": {
       "a": {
@@ -4801,10 +4969,26 @@
       "to": 0.35
     },
     "tunnel_narrow_off": {
-      "a": 0.03,
-      "b": "tunnel_narrow_family",
-      "op": "lerp",
-      "t": "cave_s_gate"
+      "a": {
+        "a": 0.03,
+        "b": "tunnel_narrow_family",
+        "op": "lerp",
+        "t": "cave_s_gate"
+      },
+      "b": {
+        "a": {
+          "a": 0.02,
+          "b": "form_ice",
+          "op": "mul"
+        },
+        "b": {
+          "a": 0.03,
+          "b": "form_mossy",
+          "op": "mul"
+        },
+        "op": "sub"
+      },
+      "op": "add"
     },
     "tunnel_narrow_radius": {
       "a": 0.077,
@@ -5104,6 +5288,14 @@
       "octaves": 1,
       "wavelength": 256,
       "wavelengthY": 32
+    },
+    "cave_patch": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 80
     },
     "cave_region": {
       "amplitude": 1,
@@ -5520,6 +5712,14 @@
     },
     "cave_cover": "cave_cover",
     "cave_density": "cave_density",
+    "cave_ice": "cave_ice",
+    "cave_karst": "old_sea_weight",
+    "cave_mossy": "cave_mossy",
+    "cave_patch": {
+      "boundOnly": true,
+      "node": "cave_patch"
+    },
+    "cave_volcanic": "cave_volcanic",
     "continentalness": "continentalness_lifted",
     "continentalness_unlifted": {
       "node": "continentalness_curve",

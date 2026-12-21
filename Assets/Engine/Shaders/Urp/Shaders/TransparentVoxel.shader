@@ -68,6 +68,7 @@
             float4 positionSS : TEXCOORD3;
             float2 shade : TEXCOORD4; // face shade seen from the front, from the back
             nointerpolation float3 normal : TEXCOORD5; // the quad's normal, for the liquid's world-space pattern
+            float4 caveWater : TEXCOORD7; // the cave biomes' water colour (cave_water_tint), a = its share
         };
 
         // ── Vertex shader with expansion ─────────────────────────────
@@ -100,6 +101,7 @@
             o.positionSS = ComputeScreenPos(o.positionCS);
             o.shade = float2(face_shade(_FaceShade, v.normal), face_shade(_FaceShade, -v.normal));
             o.normal = v.normal;
+            if (volume_pass) o.caveWater = cave_water_tint(o.positionWS);
             return o;
         }
 
@@ -369,7 +371,8 @@
                         strength *= lerp(1.0f, (0.35f + 1.1f * patch) * lerp(1.0f, 0.4f, far), _VoxelLiquidWaves.z);
                     }
                     const float k = Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f);
-                    albedo = biome_tint_color(IN.positionWS, BIOME_TINT_WATER) * (1.0f + (k - 1.0f) * strength);
+                    const float3 water = biome_tint_color(IN.positionWS, BIOME_TINT_WATER) * (1.0f - IN.caveWater.a) + IN.caveWater.rgb;
+                    albedo = water * (1.0f + (k - 1.0f) * strength);
                 }
                 else
                     albedo = mean + (pattern.rgb - mean) * liquid.patternStrength;

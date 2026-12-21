@@ -499,6 +499,23 @@ namespace Engine.Scripts.WorldGen.Graph{
         public static readonly string[] Aquifer ={ AquiferFloodedness, AquiferSpread, AquiferLava, AquiferBarrier };
 
         /// <summary>
+        ///     The cave biomes' column weights (§10.19, AD-263), optional lattice outputs in 0…1 from the climate and the
+        ///     provinces: volcanic, ice, mossy, karst. The form weights in the graph and the placement
+        ///     (<see cref="Engine.Scripts.WorldGen.Caves.CaveBiomes" />) both start from them.
+        /// </summary>
+        public const string CaveVolcanic = "cave_volcanic";
+
+        public const string CaveIce = "cave_ice";
+        public const string CaveMossy = "cave_mossy";
+        public const string CaveKarst = "cave_karst";
+
+        /// <summary>The cave-biome weights in the order each takes from what the earlier ones left; a graph has all of them or no cave biomes.</summary>
+        public static readonly string[] CaveBiomes ={ CaveVolcanic, CaveIce, CaveMossy, CaveKarst };
+
+        /// <summary>The 3D noise that breaks the cave biomes into patches: a bound-only output of a noise of the same name.</summary>
+        public const string CavePatch = "cave_patch";
+
+        /// <summary>
         ///     How far preliminary_surface's bound may pass the graph's generation top (<see cref="TopSlideEnd" />):
         ///     half a block for the interval rules' margins (their sum over a chain of additions reaches a few
         ///     hundredths at this size).

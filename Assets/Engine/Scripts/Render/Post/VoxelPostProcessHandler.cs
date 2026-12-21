@@ -2,6 +2,7 @@ using System;
 using Engine.Scripts.Settings;
 using Engine.Scripts.Utils.Extensions;
 using Engine.Scripts.VoxelConfig;
+using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
 using Engine.Scripts.VoxelConfig.Registry;
@@ -42,6 +43,8 @@ namespace Engine.Scripts.Render.Post{
         internal const int FogColorStep = 4;
 
         private bool _biomeFog;
+        private Color _columnFogColor = Biome.DefaultWaterFogColor;
+        private CaveWaterTint.CellBiome _cellBiome;
         private Vector2Int _fogColumn = new(int.MinValue, int.MinValue);
         private int _fogColorsVersion = -1;
 
@@ -202,7 +205,7 @@ namespace Engine.Scripts.Render.Post{
             }
 
             BindWorld(VoxelWorld.Instance);
-            if (_biomeFog) UpdateBiomeFogColor(camPos.x, camPos.z);
+            if (_biomeFog) UpdateBiomeFogColor(position);
             UpdateAirFogTarget(camPos.x, camPos.z);
             if (VoxelWorld.Instance.TryGetLight(camPos.Int3(), out ushort light))
                 _airFogExposure = SkyExposure(Engine.Scripts.Data.VoxelLight.GetSky(light));
@@ -367,13 +370,29 @@ namespace Engine.Scripts.Render.Post{
             return top.MeshLayer != MeshLayer.Solid || !top.HidesNeighbourFaces;
         }
 
+        /// <summary>
+        ///     The colour of the water the camera is in: the biome's at the camera's column (<see cref="UpdateColumnFogColor" />),
+        ///     in a cave the cave biome's over it (AD-117).
+        /// </summary>
+        private void UpdateBiomeFogColor(Vector3 position){
+            UpdateColumnFogColor(Mathf.FloorToInt(position.x), Mathf.FloorToInt(position.z));
+            UnderwaterFogFeature.FogColor = WithCaveWater(_columnFogColor, CaveWaterTint.Blend(position, _cellBiome));
+        }
+
+        /// <summary><paramref name="surface" /> (sRGB) with the cave water <paramref name="cave" /> (linear, weighted by its alpha) over it.</summary>
+        internal static Color WithCaveWater(Color surface, Color cave){
+            if (cave.a <= 0f) return surface;
+            Color mixed = (surface.linear * (1f - cave.a) + cave).gamma;
+            mixed.a = surface.a;
+            return mixed;
+        }
+
         /// <summary>The biome fog colour at the camera's column, again only when the column or the colours changed.</summary>
-        private void UpdateBiomeFogColor(int x, int z){
+        private void UpdateColumnFogColor(int x, int z){
             VoxelWorld world = VoxelWorld.Instance;
             Vector2Int column = new(x, z);
             if (column == _fogColumn && world.BiomeColorsVersion == _fogColorsVersion) return;
-            UnderwaterFogFeature.FogColor = AverageBiomeColor(x, z, _columnBiome, _waterFogOf,
-                UnderwaterFogFeature.FogColor, out int count);
+            _columnFogColor = AverageBiomeColor(x, z, _columnBiome, _waterFogOf, _columnFogColor, out int count);
             if (count < FogColorSamples) return; // sampled again until every column around is loaded
             _fogColumn = column;
             _fogColorsVersion = world.BiomeColorsVersion;
@@ -384,6 +403,7 @@ namespace Engine.Scripts.Render.Post{
             if (world == _delegateWorld) return;
             _delegateWorld = world;
             _columnBiome = world.TryGetColumnBiome;
+            _cellBiome = world.CaveBiomeAt;
             _airFogOf = world.BiomeAirFog;
             _waterFogOf = world.BiomeWaterFogColor;
         }
