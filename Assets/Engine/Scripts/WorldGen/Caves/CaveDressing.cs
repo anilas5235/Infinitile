@@ -52,7 +52,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         public const int SwapCover = 4;
 
         /// <summary>How far the patch noise's edges fray: a voxel's roll moves it by up to half of this.</summary>
-        public const float Fray = .2f;
+        public const float Fray = .08f;
 
         /// <summary>The column's top terrain voxel at or under <paramref name="from" />, −1 without one.</summary>
         private static int ColumnTop(ref DensityChunkBuffers b, int c, int from){

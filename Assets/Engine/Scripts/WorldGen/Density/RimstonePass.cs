@@ -40,8 +40,11 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>A basin's size across and along the chain, and the most basins of a chain.</summary>
         public const int WidthMin = 3, WidthMax = 5, LengthMin = 2, LengthMax = 3, MaxBasins = 5;
 
-        /// <summary>The most a basin's floor may rise over its lowest column, and the most voxels a rim column builds.</summary>
-        public const int MaxCut = 3, MaxBuilt = 3;
+        /// <summary>
+        ///     The most a basin's floor may rise over its lowest column, the most voxels a rim column builds, and the most rim
+        ///     voxels a basin builds off its downhill dam: no basin stands as a tub on flat floor.
+        /// </summary>
+        public const int MaxCut = 3, MaxBuilt = 3, MaxSideBuilt = 2;
 
         /// <summary>Rim voxels a chunk records at most.</summary>
         public const int MaxRimVoxels = 2048;
@@ -146,7 +149,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int a0 = sign > 0 ? along : along - length + 1, a1 = a0 + length - 1;
                 if (a0 < 1 || a1 > Cell - 2) break;
                 UnsafeUtility.MemCpy(backup, s, Cell * Cell * Layers);
-                int got = Basin(caves, seed, chunk, at, ref box, ref b, axis, across, width, a0, a1, level - 1, out int wl);
+                int got = Basin(caves, seed, chunk, at, ref box, ref b, axis, across, width, a0, a1, sign > 0 ? a1 + 1 : a0 - 1, level - 1, out int wl);
                 if (got <= 0){
                     UnsafeUtility.MemCpy(s, backup, Cell * Cell * Layers);
                     break;
@@ -169,9 +172,10 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     One basin over rows [<paramref name="a0" />, <paramref name="a1" />] along the axis and <paramref name="width" />
         ///     columns from <paramref name="across" />, its water at most at <paramref name="most" />: the water voxels it
         ///     placed, or 0 when it does not fit (the box may be half changed then). <paramref name="level" /> is its water level.
+        ///     The water lies in the floor's lowest layer, and the rim row <paramref name="dam" /> (downhill) is the only one built up.
         /// </summary>
         private static int Basin(in CaveConfig caves, uint seed, int2 chunk, int2 at, ref Box box, ref DensityChunkBuffers b, int axis, int across, int width, int a0,
-            int a1, int most, out int level){
+            int a1, int dam, int most, out int level){
             level = 0;
             int* floors = stackalloc int[WidthMax * LengthMax];
             int fMin = int.MaxValue, fMax = int.MinValue;
@@ -186,7 +190,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if (fMax - fMin > MaxCut) return 0;
-            int wl = fMin + 1;
+            int wl = fMin;
             if (wl > most) return 0;
             {
                 int mx = axis == 0 ? (a0 + a1) / 2 : across + width / 2, mz = axis == 0 ? across + width / 2 : (a0 + a1) / 2;
@@ -212,6 +216,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             // The rim: rock or a built rim from the water's level to one over it, standing on rock.
+            int sides = 0;
             for (int a = a0 - 1; a <= a1 + 1; a++)
             for (int c = across - 1; c <= across + width; c++){
                 if (a >= a0 && a <= a1 && c >= across && c < across + width) continue;
@@ -222,6 +227,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     byte r = box[x, z, y];
                     if (Solid(r)) continue;
                     if (r != 2) return 0;
+                    // Only the downhill dam is built up; the rest of the rim is the floor or the wall around the basin.
+                    if (a != dam && ++sides > MaxSideBuilt) return 0;
                     box[x, z, y] = Rim;
                     built++;
                 }
