@@ -657,7 +657,7 @@ namespace Engine.Tests.EditMode{
         private static void EntrancesRow(StringBuilder s, CultureInfo inv, CompiledNoiseGraph graph, byte[] open, byte[] depth, byte[] water, int side, double km2){
             int[] classes ={ 4, 32, 128, 512, 1024 };
             string[] names ={ "4…31", "32…127", "128…511", "512…1023", "1024+" };
-            int[] count = new int[classes.Length], wet = new int[classes.Length];
+            int[] count = new int[classes.Length], wet = new int[classes.Length], wide = new int[classes.Length];
             List<(int size, float2 at)>[] spots = classes.Select(_ => new List<(int size, float2 at)>()).ToArray();
             List<int> sizes = new(), piece = new();
             List<float2> probes = new();
@@ -691,6 +691,9 @@ namespace Engine.Tests.EditMode{
                     probeOf.Add(sizes.Count - 1);
                 }
 
+                // Wide: 5 × 5 columns open somewhere, room to walk in; the rest are cracks.
+                if (piece.Any(j => j % side >= 2 && j % side < side - 2 && j / side >= 2 && j / side < side - 2 &&
+                                   Enumerable.Range(0, 25).All(o => open[j + o % 5 - 2 + (o / 5 - 2) * side] == 1))) wide[k]++;
                 bool atWater = false;
                 foreach (int j in piece){
                     int x = j % side, z = j / side;
@@ -713,8 +716,9 @@ namespace Engine.Tests.EditMode{
             int weighted = sizes[^1];
             for (int i = sizes.Count - 1; i >= 0 && run < half; i--) run += weighted = sizes[i];
             s.AppendLine($"Entrances (mouths with 4+ columns open {EntranceDepth}+ blocks down): {sizes.Count} = {(sizes.Count / km2).ToString("F1", inv)} per km²; size median {sizes[sizes.Count / 2]}, " +
-                         $"p90 {sizes[(int)(sizes.Count * .9)]}, max {sizes[^1]}, column-weighted median {weighted}; surface water within {WaterReach} blocks at {wet.Sum()}, in a river's bed or banks {atRiver}");
-            s.AppendLine("  by size: " + string.Join(", ", Enumerable.Range(0, classes.Length).Select(k => $"{names[k]}: {count[k]} ({wet[k]} at water)")));
+                         $"p90 {sizes[(int)(sizes.Count * .9)]}, max {sizes[^1]}, column-weighted median {weighted}; surface water within {WaterReach} blocks at {wet.Sum()}, in a river's bed or banks {atRiver}; " +
+                         $"wide (5 × 5 open) {wide.Sum()} = {(wide.Sum() / km2).ToString("F1", inv)} per km²");
+            s.AppendLine("  by size: " + string.Join(", ", Enumerable.Range(0, classes.Length).Select(k => $"{names[k]}: {count[k]} ({wide[k]} wide, {wet[k]} at water)")));
             for (int k = 0; k < classes.Length; k++){
                 if (spots[k].Count == 0) continue;
                 s.Append($"  {names[k]}");

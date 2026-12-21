@@ -29,7 +29,7 @@
         "b": {
           "a": 0.62,
           "b": {
-            "a": 0.07,
+            "a": 0.2,
             "b": "cave_mouth_band",
             "op": "mul"
           },
@@ -183,11 +183,7 @@
       },
       "b": {
         "a": "tunnel_narrow",
-        "b": {
-          "a": 0.04,
-          "b": "cave_mouth_gate",
-          "op": "mul"
-        },
+        "b": "cave_mouth_gate",
         "op": "add"
       },
       "op": "min"
@@ -374,10 +370,10 @@
       "op": "sub"
     },
     "cave_slope_closed": {
-      "from": 0.7,
+      "from": 0.55,
       "in": "cave_surface_slope",
       "op": "smoothstep",
-      "to": 0.5
+      "to": 0.35
     },
     "cave_surface_slope": {
       "channel": "surface_slope",
@@ -5092,8 +5088,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 3,
-      "wavelength": 120,
-      "wavelengthY": 180
+      "wavelength": 48,
+      "wavelengthY": 72
     },
     "cave_layer": {
       "amplitude": 1,

@@ -70,9 +70,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>
         ///     Where the slope of the unfeatured surface over 8 blocks stays under this, the carver keeps the top
         ///     <see cref="SurfaceGateDepth" /> blocks of a column (AD-266): the middle of the graph's mouth fade
-        ///     (<c>cave_slope_closed</c>, 0.5…0.7).
+        ///     (<c>cave_slope_closed</c>, 0.35…0.55).
         /// </summary>
-        public const float SurfaceGateSlope = .6f;
+        public const float SurfaceGateSlope = .45f;
 
         public const int SurfaceGateDepth = 12;
 
