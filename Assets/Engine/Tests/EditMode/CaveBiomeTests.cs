@@ -105,6 +105,29 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(math.all(most - least >= 6), "the jitter moves on every axis");
         }
 
+        /// <summary>No plane of cell faces stays flat: along every one the lookup moves by about 2 blocks either way.</summary>
+        [Test]
+        public void Lookup_BendsEveryCellFace(){
+            for (int k = 0; k < 16; k++)
+            for (int axis = 0; axis < 3; axis++){
+                int sum = 0, up = 0, run = 0, longest = 0, last = 0;
+                for (int i = 0; i < 400; i++){
+                    int3 p = new(4 * i, 4 * (i % 30), 1000 + 4 * (i / 7));
+                    p[axis] = 8 * k;
+                    int j = CaveBiomes.Jitter(p, CaveBiomes.JitterBox(p, _config.Seed))[axis];
+                    sum += math.abs(j);
+                    if (j > 0) up++;
+                    run = j == last ? run + 1 : 1;
+                    longest = math.max(longest, run);
+                    last = j;
+                }
+
+                Assert.Greater(sum, 400, $"axis {axis}, plane {8 * k}: mean {sum / 400f} blocks");
+                Assert.IsTrue(up is > 100 and < 300, $"axis {axis}, plane {8 * k}: {up} of 400 upward");
+                Assert.Less(longest, 16, $"axis {axis}, plane {8 * k}: flat for {longest} blocks of 4");
+            }
+        }
+
         /// <summary>A cell equals the placement function at its centre from the point program's weights and the reference noise.</summary>
         [Test]
         public void Cells_AreThePlacementAtTheirCentre([Values(0, 1, 2, 3)] int rich){
@@ -148,9 +171,9 @@ namespace Engine.Tests.EditMode{
 
             // Volcanic before ice before mossy before karst; a biome of weight 0 never appears.
             Assert.AreEqual(CaveBiome.Volcanic, CaveBiomes.At(all, 100f, 45f, 1f));
-            Assert.AreEqual(CaveBiome.Ice, CaveBiomes.At(all, 100f, 60f, 1f));
-            Assert.AreEqual(CaveBiome.Mossy, CaveBiomes.At(new float4(1f, 0f, 1f, 1f), 160f, 60f, 1f));
-            Assert.AreEqual(CaveBiome.Karst, CaveBiomes.At(new float4(1f, 0f, 0f, 1f), 160f, 60f, 1f));
+            Assert.AreEqual(CaveBiome.Ice, CaveBiomes.At(all, 100f, 62f, 1f));
+            Assert.AreEqual(CaveBiome.Mossy, CaveBiomes.At(new float4(1f, 0f, 1f, 1f), 160f, 62f, 1f));
+            Assert.AreEqual(CaveBiome.Karst, CaveBiomes.At(new float4(1f, 0f, 0f, 1f), 160f, 62f, 1f));
             Assert.AreEqual(CaveBiome.Stone, CaveBiomes.At(0f, 160f, 60f, 1f));
         }
 

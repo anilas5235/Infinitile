@@ -218,6 +218,7 @@ namespace Engine.Tests.EditMode{
                         Pct(c[Runs + r * Bins + b], Enumerable.Range(0, Bins).Sum(i => c[Runs + r * Bins + i])))));
             }
 
+            Terms(s, graph, before, regions);
             long allNow = after.Skip(Carved).Take(Regions * Bands).Sum(), allBefore = old.Skip(Carved).Take(Regions * Bands).Sum();
             s.AppendLine($"Carved in all {allNow}, before {allBefore}" + (allBefore > 0 ? $" ({(100.0 * allNow / allBefore - 100).ToString("+0.0;-0.0", inv)} %)" : ""));
             for (int b = 1; b < B; b++){
@@ -230,6 +231,41 @@ namespace Engine.Tests.EditMode{
             Directory.CreateDirectory("Temp/cave-shapes");
             File.WriteAllText("Temp/cave-shapes/cave-biomes.txt", s.ToString());
             TestContext.WriteLine(s.ToString());
+        }
+
+        /// <summary>
+        ///     The share of each region's rock the halls, the narrow and the wide tunnels open on their own (their node at 0
+        ///     or below at random points, the cover left out): what a form weight does to one term, which the carved share mixes.
+        /// </summary>
+        private static void Terms(StringBuilder s, CompiledNoiseGraph graph, CompiledNoiseGraph before, string[] regions){
+            string[] terms ={ "caverns", "tunnel_narrow", "tunnel_wide" };
+            string[] weights = GraphOutputs.CaveBiomes.Append(GraphOutputs.PreliminarySurface).ToArray();
+            int[] Nodes(CompiledNoiseGraph g) => terms.Select(t => Enumerable.Range(0, g.ReferenceNodeCount).First(i => g.ReferenceName(i) == t)).ToArray();
+            Unity.Mathematics.Random random = new(11u);
+            float3[] points = new float3[400000];
+            for (int i = 0; i < points.Length; i++) points[i] = new float3(random.NextInt(-12000, 12000), random.NextInt(12, 160), random.NextInt(-12000, 12000));
+            float[] values = graph.EvaluateDirect(points, Nodes(graph).Concat(weights.Select(o => graph.Output(o).ReferenceNode)).ToArray(), DensityFixture.Seed);
+            float[] old = before?.EvaluateDirect(points, Nodes(before), DensityFixture.Seed);
+            int per = terms.Length + weights.Length;
+            int[] rock = new int[Regions];
+            int[,] now = new int[Regions, terms.Length], was = new int[Regions, terms.Length];
+            for (int i = 0; i < points.Length; i++){
+                int o = i * per + terms.Length;
+                float surface = values[o + 4], y = points[i].y;
+                if (y > surface - 12) continue;
+                float4 w = CaveBiomes.Weights(new float4(values[o], values[o + 1], values[o + 2], values[o + 3]), surface, y);
+                int r = math.csum(w) <= 0f ? 0 : w.x >= .8f ? 4 : w.y >= .8f ? 3 : w.z >= .8f ? 1 : w.w >= .8f ? 2 : Fade;
+                rock[r]++;
+                for (int t = 0; t < terms.Length; t++){
+                    if (values[i * per + t] <= 0f) now[r, t]++;
+                    if (old != null && old[i * terms.Length + t] <= 0f) was[r, t]++;
+                }
+            }
+
+            s.AppendLine("Opened by one term alone, % of the region's rock, now (before): halls, narrow tunnels, wide tunnels");
+            for (int r = 0; r < Regions; r++)
+                s.AppendLine($"  {regions[r],-8} " + string.Join("   ", Enumerable.Range(0, terms.Length).Select(t =>
+                    $"{(100.0 * now[r, t] / math.max(1, rock[r])).ToString("F2", CultureInfo.InvariantCulture)} ({(100.0 * was[r, t] / math.max(1, rock[r])).ToString("F2", CultureInfo.InvariantCulture)})")));
         }
 
         private static WorldGenConfig Config(CompiledNoiseGraph graph){

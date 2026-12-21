@@ -75,7 +75,13 @@ namespace Engine.Scripts.WorldGen.Caves{
         public const float VolcanicTop = 50f;
 
         /// <summary>What the patch noise has to pass where a biome's weight is 1; 1 (no patch) where it is 0.</summary>
-        public const float MossyPatch = -0.32f, KarstPatch = -0.35f, IcePatch = -0.25f, VolcanicPatch = 0.4f;
+        public const float MossyPatch = -0.5f, KarstPatch = -0.5f, IcePatch = -0.25f, VolcanicPatch = 0.4f;
+
+        /// <summary>
+        ///     How far the patch noise moves the inner depth limits: without it a biome ends in a level line of a hundred blocks
+        ///     under flat ground. Less than the distance from the ice and mossy limits to the top 0.1 · 128.
+        /// </summary>
+        public const float LimitSway = 10f;
 
         /// <summary>The farthest a voxel's lookup moves along each axis.</summary>
         public const int JitterReach = AquiferPass.WarpAmplitude;
@@ -97,13 +103,14 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>
         ///     What is left of the column weights (volcanic, ice, mossy, karst) at height <paramref name="y" /> with
         ///     preliminary_surface at <paramref name="surface" />: each inside its interval, from what the earlier ones left.
+        ///     <paramref name="sway" /> moves the inner limits by blocks, never the ones toward the surface (AD-113).
         /// </summary>
-        public static float4 Weights(float4 column, float surface, float y){
+        public static float4 Weights(float4 column, float surface, float y, float sway = 0f){
             float d = surface - y;
-            float volcanic = d >= MinDepth && y <= VolcanicTop ? column.x : 0f;
+            float volcanic = d >= MinDepth && y <= VolcanicTop + sway ? column.x : 0f;
             float rest = 1f - volcanic;
-            float ice = d >= IceMin && d <= IceMax ? rest * column.y : 0f;
-            float mossy = d >= MossyMin && d <= MossyMax ? rest * column.z : 0f;
+            float ice = d >= IceMin && d <= IceMax + sway ? rest * column.y : 0f;
+            float mossy = d >= MossyMin + sway && d <= MossyMax + sway ? rest * column.z : 0f;
             float karst = d >= MinDepth ? math.max(0f, rest - ice - mossy) * column.w : 0f;
             return new float4(volcanic, ice, mossy, karst);
         }
@@ -130,7 +137,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>The biome at a place with column weights <paramref name="column" />, where the patch noise is <paramref name="patch" />.</summary>
         public static CaveBiome At(float4 column, float surface, float y, float patch){
-            CaveBiome biome = Candidate(Weights(column, surface, y), out float weight);
+            CaveBiome biome = Candidate(Weights(column, surface, y, patch * LimitSway), out float weight);
             return biome != CaveBiome.Stone && patch > math.lerp(1f, PatchMin(biome), weight) ? biome : CaveBiome.Stone;
         }
 
@@ -146,11 +153,52 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     What moves the lookups of the 4 × 8 × 4 block that holds <paramref name="p" />: the integer value noise the
-        ///     aquifer's walls bend by (<see cref="AquiferPass.WarpBox" />), with its own seed.
+        ///     What moves the lookups of the 4 × 8 × 4 block that holds <paramref name="p" />: a value noise with a point on
+        ///     every corner of the 8³ cells, 2 to <see cref="JitterReach" /> blocks strong on each axis there. The aquifer's own
+        ///     warp has every second plane of cell faces halfway between its points, where it nearly cancels out, so those
+        ///     faces would stay flat for a hundred blocks.
         /// </summary>
         public static AquiferPass.WarpBox JitterBox(int3 p, uint seed){
-            return AquiferPass.WarpBox.Of(p & new int3(~3, ~7, ~3), seed ^ JitterSalt);
+            int3 o = p & new int3(~3, ~7, ~3);
+            seed ^= JitterSalt;
+            AquiferPass.WarpBox box = default;
+            Side(o, seed, out box.C000, out box.C010, out box.C001, out box.C011);
+            Side(o + new int3(4, 0, 0), seed, out box.C100, out box.C110, out box.C101, out box.C111);
+            return box;
+        }
+
+        /// <summary>The four corners of a block on the plane of its lowest voxel <paramref name="o" />'s x: names as (y, z).</summary>
+        private static void Side(int3 o, uint seed, out int3 y0Z0, out int3 y1Z0, out int3 y0Z1, out int3 y1Z1){
+            int3 up = new(0, 8, 0), on = new(0, 0, 4);
+            y0Z0 = JitterCorner(o, seed);
+            y1Z0 = JitterCorner(o + up, seed);
+            y0Z1 = JitterCorner(o + on, seed);
+            y1Z1 = JitterCorner(o + up + on, seed);
+        }
+
+        /// <summary>The jitter at a block's corner in 1 / WarpUnit blocks: at a cell's corner its own value, halfway between two the mean.</summary>
+        private static int3 JitterCorner(int3 p, uint seed){
+            int3 g = p >> 3;
+            bool halfX = (p.x & 4) != 0, halfZ = (p.z & 4) != 0;
+            int3 v = JitterPoint(g, seed);
+            if (halfX) v += JitterPoint(g + new int3(1, 0, 0), seed);
+            if (halfZ) v += JitterPoint(g + new int3(0, 0, 1), seed);
+            if (halfX && halfZ) v += JitterPoint(g + new int3(1, 0, 1), seed);
+            return v >> ((halfX ? 1 : 0) + (halfZ ? 1 : 0));
+        }
+
+        /// <summary>The jitter at a cell's corner: per axis a random sign and 2 to 4 blocks.</summary>
+        private static int3 JitterPoint(int3 g, uint seed){
+            uint h = math.hash(new int4(g, (int)seed));
+            // The sum alone turns the top bits in step with the coordinates: neighbours would take opposite signs.
+            h ^= h >> 15;
+            h *= 0x85EBCA6Bu;
+            h ^= h >> 13;
+            h *= 0xC2B2AE35u;
+            h ^= h >> 16;
+            int3 size = new((int)(h & 127u), (int)((h >> 7) & 127u), (int)((h >> 14) & 127u));
+            int3 sign = new int3((int)((h >> 24) & 1u), (int)((h >> 25) & 1u), (int)((h >> 26) & 1u)) * 2 - 1;
+            return sign * (128 + size) * (JitterReach * AquiferPass.WarpUnit / 256);
         }
 
         /// <summary>How far the lookup of a voxel moves, at most <see cref="JitterReach" /> blocks per axis.</summary>
@@ -182,7 +230,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                 for (int y = 0; y <= top; y += 4){
                     float4 centre = Cell * (y + new float4(0f, 1f, 2f, 3f)) + Cell / 2;
                     bool any = false;
-                    for (int i = 0; i < 4; i++) any |= Candidate(Weights(column, surface, centre[i]), out _) != CaveBiome.Stone;
+                    for (int i = 0; i < 4; i++) // the two ends of the sway cover every limit between them
+                        any |= math.any(Weights(column, surface, centre[i], LimitSway) > 0f) || math.any(Weights(column, surface, centre[i], -LimitSway) > 0f);
                     if (!any) continue;
                     float4 patch = GraphKernels.NoiseReference(entry, octaves, at.x, centre, at.y, seed);
                     counters.BiomePatches += 4;

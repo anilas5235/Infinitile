@@ -241,7 +241,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     Camera places for the in-game shots of the cave biomes: in every chunk of Temp/cave-shapes/biome-spots.txt ("name
         ///     x z", the chunk's origin) the eye 3 over a cave floor of the chunk's commonest cave biome with the longest free view, and the
-        ///     same over the biome's cave water where it has some. Writes biome-spots.json, a shot list.
+        ///     same over the biome's cave water where it has some. A name that begins with "stone" asks
+        ///     for a plain cave. Writes biome-spots.json, a shot list.
         /// </summary>
         [Test]
         [Timeout(3600000)]
@@ -254,7 +255,7 @@ namespace Engine.Tests.EditMode{
                 string[] f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 int2 origin = new(int.Parse(f[1]), int.Parse(f[2]));
                 DensityProbeResult own = probes.At(origin, out _);
-                CaveBiome biome = own.CaveBiomeCells.Where(b => b != 0).GroupBy(b => b).OrderByDescending(g => g.Count()).Select(g => (CaveBiome)g.Key).FirstOrDefault();
+                CaveBiome biome = f[0].StartsWith("stone") ? CaveBiome.Stone : own.CaveBiomeCells.Where(b => b != 0).GroupBy(b => b).OrderByDescending(g => g.Count()).Select(g => (CaveBiome)g.Key).FirstOrDefault();
                 (float score, int3 eye, int yaw) land = default, water = default;
                 for (int x = 1; x < N; x += 2)
                 for (int z = 1; z < N; z += 2)

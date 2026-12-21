@@ -223,7 +223,11 @@
                 },
                 "op": "add"
               },
-              "b": "form_karst",
+              "b": {
+                "a": 4,
+                "b": "form_karst",
+                "op": "mul"
+              },
               "op": "add"
             },
             "b": "hall_layer2",
@@ -262,7 +266,7 @@
             "op": "sub"
           },
           "b": {
-            "a": 0.055,
+            "a": 0.18,
             "b": "form_karst",
             "op": "mul"
           },
@@ -4971,22 +4975,22 @@
     "tunnel_narrow_off": {
       "a": {
         "a": 0.03,
-        "b": "tunnel_narrow_family",
+        "b": {
+          "a": "tunnel_narrow_family",
+          "b": {
+            "a": 1,
+            "b": "form_mossy",
+            "op": "sub"
+          },
+          "op": "mul"
+        },
         "op": "lerp",
         "t": "cave_s_gate"
       },
       "b": {
-        "a": {
-          "a": 0.02,
-          "b": "form_ice",
-          "op": "mul"
-        },
-        "b": {
-          "a": 0.03,
-          "b": "form_mossy",
-          "op": "mul"
-        },
-        "op": "sub"
+        "a": 0.02,
+        "b": "form_ice",
+        "op": "mul"
       },
       "op": "add"
     },
@@ -5087,19 +5091,27 @@
     "tunnel_wide_off": {
       "a": {
         "a": {
-          "a": 0.04,
-          "b": "tunnel_wide_family",
-          "op": "lerp",
-          "t": "cave_s_gate"
+          "a": {
+            "a": 0.04,
+            "b": "tunnel_wide_family",
+            "op": "lerp",
+            "t": "cave_s_gate"
+          },
+          "b": {
+            "a": 0.04,
+            "b": "cave_s",
+            "op": "mul"
+          },
+          "op": "sub"
         },
-        "b": {
-          "a": 0.04,
-          "b": "cave_s",
-          "op": "mul"
-        },
-        "op": "sub"
+        "b": "cave_top_tier",
+        "op": "add"
       },
-      "b": "cave_top_tier",
+      "b": {
+        "a": 0.03,
+        "b": "form_mossy",
+        "op": "mul"
+      },
       "op": "add"
     },
     "tunnel_wide_radius": {
@@ -5295,7 +5307,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 1,
-      "wavelength": 80
+      "wavelength": 80,
+      "wavelengthY": 80
     },
     "cave_region": {
       "amplitude": 1,
