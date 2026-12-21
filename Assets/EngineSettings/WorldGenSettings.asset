@@ -322,14 +322,6 @@ MonoBehaviour:
     - Biome: 1
       Face: 0
       Depth: 2
-      Voxel: {fileID: 11400000, guid: 663211ed354141f39516e337f8d1a16f, type: 2}
-      PatchMin: -0.5
-      PatchMax: 1
-      Chance: 1
-      NearVent: 0
-    - Biome: 1
-      Face: 0
-      Depth: 2
       Voxel: {fileID: 11400000, guid: 4c5d16a533e33ceca25a4271e39d70aa, type: 2}
       PatchMin: -1
       PatchMax: -0.7
@@ -340,21 +332,13 @@ MonoBehaviour:
       Depth: 2
       Voxel: {fileID: 11400000, guid: 663211ed354141f39516e337f8d1a16f, type: 2}
       PatchMin: -1
-      PatchMax: -0.6
+      PatchMax: -0.8
       Chance: 1
       NearVent: 0
     - Biome: 2
       Face: 0
       Depth: 1
       Voxel: {fileID: 11400000, guid: 5f1713228b9846d8a68632974b37fc82, type: 2}
-      PatchMin: 0
-      PatchMax: 1
-      Chance: 1
-      NearVent: 0
-    - Biome: 2
-      Face: 0
-      Depth: 2
-      Voxel: {fileID: 11400000, guid: f9df615d34264bbaa7f7a5f8205243fa, type: 2}
       PatchMin: 0
       PatchMax: 1
       Chance: 1
