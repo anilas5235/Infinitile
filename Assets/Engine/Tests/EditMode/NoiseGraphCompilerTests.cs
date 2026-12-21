@@ -152,6 +152,16 @@ namespace Engine.Tests.EditMode{
             AssertError(r, "flat_shift", "must be a simplex2");
         }
 
+        /// <summary>The slope channel's values are read with the features neutral, so one that also reads a feature would lose it.</summary>
+        [Test]
+        public void Validator_RejectsAValueThatReadsTheSlopeAndAFeature(){
+            Dictionary<string, object> slope = Op("feature", ("channel", "surface_slope")), land = Op("feature", ("channel", "land"));
+            AssertError(Compile(new GraphBuilder().Output("o", Op("add", ("a", slope), ("b", land))).Graph), null, "surface_slope");
+            GraphCompileResult r = Compile(new GraphBuilder().Output("o", Op("add", ("a", slope), ("b", 1.0))).Output("p", Op("add", ("a", land), ("b", 1.0))).Graph);
+            r.Graph?.Dispose();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+        }
+
         [Test]
         public void Validator_RejectsAPerColumnOutputThatDependsOnY(){
             GraphBuilder g = new GraphBuilder().Output("p", new Dictionary<string, object>{ ["node"] = "y", ["perColumn"] = true });
@@ -354,16 +364,21 @@ namespace Engine.Tests.EditMode{
             // + the tunnels' second term: 2 more, measured; tunnel_slip went, the 2D tunnel thickness and the two family gates read tunnel_radius and tunnel_region.
             // + the aquifers (§10.8): aquifer_floodedness 2, aquifer_spread, aquifer_lava and aquifer_barrier 1 each.
             // + the fault size noise 1 (scarp height and throw).
-            const int samplesPerPoint = 58;
+            // + the karst galleries' level and path, 1 each (DEC-572).
+            const int samplesPerPoint = 60;
             Assert.AreEqual(points.Length, counters.LatticePoints);
             Assert.AreEqual((long)samplesPerPoint * points.Length, counters.NoiseSamples2D);
             Assert.AreEqual(0, counters.NoiseSamples3D);
 
             using GraphRegionResult region = GraphEvaluator.EvaluateRegion(graph, Seed, new int2(-64, 32), new int2(32, 32), true);
-            Assert.AreEqual(9 * 9, region.Counters.LatticePoints, "a chunk's lattice is 9 × 9 points");
+            // The slope channel (AD-266) reads the unfeatured surface on the 9 × 9 lattice and one ring round it first.
+            const int slopePoints = 11 * 11;
+            Assert.AreEqual(9 * 9 + slopePoints, region.Counters.LatticePoints, "a chunk's lattice is 9 × 9 points, plus the slope's 11 × 11");
             // The per-column outputs (blend_border and the four rule outputs left, ice_wobble, rock_mix and ground_mix with two octaves each, patch_mix with its two warp noises) add their noise samples on each of the chunk's 32 × 32 columns.
             const int columnSamples = 15;
-            Assert.AreEqual(samplesPerPoint * 81 + columnSamples * 32 * 32, region.Counters.NoiseSamples2D);
+            // The unfeatured surface's 2D samples per slope point (the placement's point program), measured.
+            const int slopeSamples = 35;
+            Assert.AreEqual(samplesPerPoint * 81 + columnSamples * 32 * 32 + slopeSamples * slopePoints, region.Counters.NoiseSamples2D);
             Assert.Greater(region.Counters.NoiseSamples3D, 0, "the terrain density is 3D (N3)");
         }
 

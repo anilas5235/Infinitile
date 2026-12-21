@@ -232,6 +232,9 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Whether a cell holds carver caves, and the seed of the generator that draws its caves and tunnels.</summary>
         public const uint CarverStart = 0xC4F61293u;
 
+        /// <summary>The deep carver's start cells and their generators (DEC-574, Minecraft's <c>cave_extra_underground</c>).</summary>
+        public const uint CarverDeepStart = 0xD5073A47u;
+
         // --- Water in carved space -------------------------------------------------------------------------------
         /// <summary>The rock skin's value noise (the width between carved space and water).</summary>
         public const uint WaterSkin = 0x91C3EF60u;

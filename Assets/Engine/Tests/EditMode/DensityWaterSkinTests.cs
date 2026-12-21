@@ -53,12 +53,12 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Ocean and coast chunks of the benchmark fixture, the Desert lake over a canyon, the Forest canyon near the sea
-        ///     level and the Savanna canyon by a river, as block origins.
+        ///     level, the Savanna canyon by a river, and two chunks whose caves come near water of a neighbour chunk, as block origins.
         /// </summary>
         private static IEnumerable<int2> TestChunks(){
             return new[]{ DensityChunkClass.Ocean, DensityChunkClass.Coast, DensityChunkClass.CoastalCliff }
                 .SelectMany(c => DensityFixture.Chunks(c).Take(2)).Select(c => c * Size)
-                .Concat(new[]{ new int2(1504, -768), new int2(1536, -768), new int2(192, 32), new int2(1376, 192) });
+                .Concat(new[]{ new int2(1504, -768), new int2(1536, -768), new int2(192, 32), new int2(1376, 192), new int2(-1120, -1216), new int2(1248, -960) });
         }
 
         /// <summary>The shipped settings without the aquifer and the sea caves, with or without the skin.</summary>

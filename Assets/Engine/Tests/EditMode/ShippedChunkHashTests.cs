@@ -28,8 +28,10 @@ namespace Engine.Tests.EditMode{
         ///     (0x44725A31EF9644C7 before Sinter, 0x7C4D4A73E951524A with it, 0xB455191C462F14AE before the slabs and
         ///     stairs, 0xDA93432C8771611A before LogBleached, 0x266AE0152F96A5FE before the palm voxels, 0x596B21D27FED91E1 before the karst
         ///     voxels, 0xAEAF8C88B3B8B4B9 before the mossy and ice voxels), and likewise for the grove and volcano pins.
+        ///     Then re-recorded with the cave systems, depth tiers, mouths and deep carver (DEC-909…923; old pin 0xF6D641FAD381B20B,
+        ///     grove 0x633DEEBD077D5DCC, volcano 0x8E22645BEFE9CD39).
         /// </summary>
-        private const ulong ExpectedVoxels = 0xF6D641FAD381B20BUL;
+        private const ulong ExpectedVoxels = 0xA7C054266A40A9FDUL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -50,7 +52,7 @@ namespace Engine.Tests.EditMode{
         ///     0x185410A785DC120D before the spring slabs and stairs, 0x14E0C32C9BB348BA before LogBleached, 0xA3147932AF993FEA before the palm voxels,
         ///     0x2AD2C53E242A492E before the karst voxels, 0xEB1E1B5633A46524 before the mossy and ice voxels).
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0x633DEEBD077D5DCCUL;
+        private const ulong ExpectedGroveVoxels = 0x64061CF949F63EA5UL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -64,7 +66,7 @@ namespace Engine.Tests.EditMode{
         ///     stairs, 0x67FB8EEDA106500B before LogBleached, 0xC6712C94F2FED42B before the palm voxels,
         ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels; no relative lies in these chunks).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x8E22645BEFE9CD39UL;
+        private const ulong ExpectedVolcanoVoxels = 0x2559817F0E7A7442UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

@@ -26,7 +26,15 @@
     "cave_blob": {
       "a": {
         "a": "cave_entrance_noise",
-        "b": 0.62,
+        "b": {
+          "a": 0.62,
+          "b": {
+            "a": 0.22,
+            "b": "cave_mouth_band",
+            "op": "mul"
+          },
+          "op": "sub"
+        },
         "op": "add"
       },
       "b": {
@@ -70,6 +78,25 @@
       },
       "op": "smoothstep",
       "to": 0
+    },
+    "cave_d": {
+      "a": "preliminary_surface",
+      "b": "y",
+      "op": "sub"
+    },
+    "cave_deep_tier": {
+      "a": {
+        "from": 56,
+        "in": "y",
+        "op": "smoothstep",
+        "to": 44
+      },
+      "b": {
+        "a": 1,
+        "b": "cave_top_tier",
+        "op": "sub"
+      },
+      "op": "mul"
     },
     "cave_delta_down": {
       "coordinate": "terrain_factor",
@@ -120,8 +147,12 @@
         "a": "cave_entrances_island",
         "b": {
           "a": {
-            "a": "caverns",
-            "b": "tunnels",
+            "a": {
+              "a": "caverns",
+              "b": "tunnels",
+              "op": "min"
+            },
+            "b": "galleries",
             "op": "min"
           },
           "b": {
@@ -147,20 +178,12 @@
     "cave_entrances_island": {
       "a": {
         "a": "cave_blob",
-        "b": {
-          "a": "feature_land",
-          "b": 2,
-          "op": "mul"
-        },
+        "b": "cave_mouth_gate",
         "op": "add"
       },
       "b": {
         "a": "tunnel_narrow",
-        "b": {
-          "a": "feature_land",
-          "b": 2,
-          "op": "mul"
-        },
+        "b": "cave_mouth_gate",
         "op": "add"
       },
       "op": "min"
@@ -181,7 +204,11 @@
           "op": "add"
         },
         "b": {
-          "a": 0.5,
+          "a": {
+            "a": 2,
+            "b": "cave_deep_tier",
+            "op": "sub"
+          },
           "b": "hall_layer2",
           "op": "mul"
         },
@@ -250,9 +277,49 @@
       "op": "smoothstep",
       "to": 135
     },
+    "cave_mouth_band": {
+      "from": 32,
+      "in": "cave_d",
+      "op": "smoothstep",
+      "to": 20
+    },
+    "cave_mouth_gate": {
+      "a": {
+        "a": "feature_land",
+        "b": 2,
+        "op": "mul"
+      },
+      "b": {
+        "a": 0.5,
+        "b": {
+          "a": {
+            "a": "cave_slope_closed",
+            "b": "cave_mouth_band",
+            "op": "mul"
+          },
+          "b": {
+            "a": "cave_river_closed",
+            "b": "cave_mouth_band",
+            "op": "mul"
+          },
+          "op": "max"
+        },
+        "op": "mul"
+      },
+      "op": "add"
+    },
     "cave_region_value": {
       "noise": "cave_region",
       "op": "fbm"
+    },
+    "cave_river_closed": {
+      "a": 20,
+      "b": {
+        "a": "river_weight",
+        "b": "river_near",
+        "op": "mul"
+      },
+      "op": "mul"
     },
     "cave_rock_depth": {
       "a": "terrain_density",
@@ -268,6 +335,30 @@
       },
       "op": "add"
     },
+    "cave_s": {
+      "from": -0.25,
+      "in": {
+        "cellHeight": 8,
+        "in": {
+          "noise": "cave_system",
+          "op": "fbm"
+        },
+        "op": "interpolated"
+      },
+      "op": "smoothstep",
+      "to": 0.15
+    },
+    "cave_s_closed": {
+      "a": 1,
+      "b": "cave_s_gate",
+      "op": "sub"
+    },
+    "cave_s_gate": {
+      "from": 0.2,
+      "in": "cave_s",
+      "op": "smoothstep",
+      "to": 0.4
+    },
     "cave_sea": {
       "a": 1,
       "b": {
@@ -278,10 +369,20 @@
       },
       "op": "sub"
     },
+    "cave_slope_closed": {
+      "from": 0.55,
+      "in": "cave_surface_slope",
+      "op": "smoothstep",
+      "to": 0.35
+    },
+    "cave_surface_slope": {
+      "channel": "surface_slope",
+      "op": "feature"
+    },
     "cave_threshold": {
       "a": {
         "a": {
-          "a": 0.55,
+          "a": 0.385,
           "b": {
             "a": 0.6,
             "b": {
@@ -327,6 +428,12 @@
       "min": 0,
       "op": "clamp"
     },
+    "cave_top_tier": {
+      "from": 36,
+      "in": "cave_d",
+      "op": "smoothstep",
+      "to": 24
+    },
     "cave_warp_x": {
       "a": {
         "noise": "cavern_warp_x",
@@ -344,6 +451,27 @@
       "op": "mul"
     },
     "caverns": {
+      "a": "caverns_raw",
+      "b": {
+        "a": {
+          "a": 0.6,
+          "b": {
+            "a": "cave_s_closed",
+            "b": "cave_top_tier",
+            "op": "add"
+          },
+          "op": "mul"
+        },
+        "b": {
+          "a": 0.08,
+          "b": "cave_deep_tier",
+          "op": "mul"
+        },
+        "op": "sub"
+      },
+      "op": "add"
+    },
+    "caverns_raw": {
       "a": {
         "a": "cave_threshold",
         "b": "cave_hall",
@@ -737,6 +865,128 @@
     "feature_weight": {
       "channel": "weight",
       "op": "feature"
+    },
+    "galleries": {
+      "a": {
+        "a": "gallery_lens",
+        "b": {
+          "a": "gallery_dy",
+          "b": "gallery_half_height",
+          "op": "sub"
+        },
+        "op": "max"
+      },
+      "b": {
+        "a": 0.24,
+        "b": "tunnel_rough_value",
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "gallery_dy": {
+      "a": 0.018,
+      "b": {
+        "in": {
+          "a": "y",
+          "b": "gallery_level",
+          "op": "sub"
+        },
+        "op": "abs"
+      },
+      "op": "mul"
+    },
+    "gallery_half_height": {
+      "a": {
+        "a": 0.018,
+        "b": {
+          "a": 2.5,
+          "b": {
+            "a": 0.5,
+            "b": "tunnel_thickness",
+            "op": "mul"
+          },
+          "op": "add"
+        },
+        "op": "mul"
+      },
+      "b": "gallery_off",
+      "op": "sub"
+    },
+    "gallery_half_width": {
+      "a": 0.018,
+      "b": {
+        "a": 3,
+        "b": "tunnel_thickness",
+        "op": "add"
+      },
+      "op": "mul"
+    },
+    "gallery_lens": {
+      "a": {
+        "a": "gallery_side_a",
+        "b": "gallery_side_b",
+        "op": "max"
+      },
+      "b": {
+        "a": 0.6,
+        "b": "gallery_dy",
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "gallery_level": {
+      "a": 102,
+      "b": {
+        "a": 20,
+        "b": {
+          "noise": "gallery_level",
+          "op": "fbm"
+        },
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "gallery_off": {
+      "a": {
+        "a": 0.2,
+        "b": {
+          "a": 1,
+          "b": "old_sea_weight",
+          "op": "sub"
+        },
+        "op": "mul"
+      },
+      "b": {
+        "a": 0.2,
+        "b": "cave_s_closed",
+        "op": "mul"
+      },
+      "op": "add"
+    },
+    "gallery_path_value": {
+      "noise": "gallery_path",
+      "op": "fbm"
+    },
+    "gallery_side_a": {
+      "a": {
+        "a": "gallery_path_value",
+        "b": "gallery_half_width",
+        "op": "sub"
+      },
+      "b": "gallery_off",
+      "op": "add"
+    },
+    "gallery_side_b": {
+      "a": {
+        "a": {
+          "in": "gallery_path_value",
+          "op": "neg"
+        },
+        "b": "gallery_half_width",
+        "op": "sub"
+      },
+      "b": "gallery_off",
+      "op": "add"
     },
     "hall_base": {
       "a": {
@@ -1996,6 +2246,25 @@
         }
       ]
     },
+    "old_sea_weight": {
+      "a": {
+        "from": -0.02,
+        "in": "province_a_value",
+        "op": "smoothstep",
+        "to": 0.02
+      },
+      "b": {
+        "a": 1,
+        "b": {
+          "from": -0.02,
+          "in": "province_b_value",
+          "op": "smoothstep",
+          "to": 0.02
+        },
+        "op": "sub"
+      },
+      "op": "mul"
+    },
     "peaks": {
       "in": {
         "noise": "peaks",
@@ -2045,6 +2314,48 @@
           "value": 350
         }
       ]
+    },
+    "province_a_value": {
+      "a": {
+        "in": {
+          "noise": "geology_province_a",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": 1709,
+        "z": -2371
+      },
+      "b": {
+        "in": {
+          "noise": "geology_province_edge_a",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": 1709,
+        "z": -2371
+      },
+      "op": "add"
+    },
+    "province_b_value": {
+      "a": {
+        "in": {
+          "noise": "geology_province_b",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": -3307,
+        "z": 1453
+      },
+      "b": {
+        "in": {
+          "noise": "geology_province_edge_b",
+          "op": "fbm"
+        },
+        "op": "shift",
+        "x": -3307,
+        "z": 1453
+      },
+      "op": "add"
     },
     "reef_lift": {
       "a": "reef_shelf_mask",
@@ -3290,6 +3601,12 @@
       "b": "lowland_lift",
       "op": "add"
     },
+    "river_near": {
+      "from": 0.2,
+      "in": "abs_weirdness",
+      "op": "smoothstep",
+      "to": 0.12
+    },
     "river_raw": {
       "in": {
         "a": 1,
@@ -4477,11 +4794,17 @@
       },
       "op": "interpolated"
     },
-    "tunnel_narrow_off": {
+    "tunnel_narrow_family": {
       "from": 0.25,
       "in": "tunnel_region_value",
       "op": "smoothstep",
       "to": 0.35
+    },
+    "tunnel_narrow_off": {
+      "a": 0.03,
+      "b": "tunnel_narrow_family",
+      "op": "lerp",
+      "t": "cave_s_gate"
     },
     "tunnel_narrow_radius": {
       "a": 0.077,
@@ -4567,7 +4890,7 @@
       },
       "op": "interpolated"
     },
-    "tunnel_wide_off": {
+    "tunnel_wide_family": {
       "a": 1,
       "b": {
         "from": -0.35,
@@ -4576,6 +4899,24 @@
         "to": -0.25
       },
       "op": "sub"
+    },
+    "tunnel_wide_off": {
+      "a": {
+        "a": {
+          "a": 0.04,
+          "b": "tunnel_wide_family",
+          "op": "lerp",
+          "t": "cave_s_gate"
+        },
+        "b": {
+          "a": 0.04,
+          "b": "cave_s",
+          "op": "mul"
+        },
+        "op": "sub"
+      },
+      "b": "cave_top_tier",
+      "op": "add"
     },
     "tunnel_wide_radius": {
       "a": 0.083,
@@ -4752,8 +5093,8 @@
       "kind": "simplex3",
       "lacunarity": 2,
       "octaves": 3,
-      "wavelength": 120,
-      "wavelengthY": 180
+      "wavelength": 42,
+      "wavelengthY": 63
     },
     "cave_layer": {
       "amplitude": 1,
@@ -4771,6 +5112,15 @@
       "lacunarity": 2,
       "octaves": 1,
       "wavelength": 512
+    },
+    "cave_system": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex3",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 640,
+      "wavelengthY": 192
     },
     "cavern": {
       "amplitude": 1,
@@ -4839,6 +5189,22 @@
       "lacunarity": 2,
       "octaves": 4,
       "wavelength": 1882
+    },
+    "gallery_level": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 1024
+    },
+    "gallery_path": {
+      "amplitude": 1,
+      "gain": 0.5,
+      "kind": "simplex2",
+      "lacunarity": 2,
+      "octaves": 1,
+      "wavelength": 192
     },
     "geology_fault": {
       "amplitude": 1,
@@ -5243,51 +5609,11 @@
     },
     "preliminary_surface": "preliminary_surface",
     "province_a": {
-      "node": {
-        "a": {
-          "in": {
-            "noise": "geology_province_a",
-            "op": "fbm"
-          },
-          "op": "shift",
-          "x": 1709,
-          "z": -2371
-        },
-        "b": {
-          "in": {
-            "noise": "geology_province_edge_a",
-            "op": "fbm"
-          },
-          "op": "shift",
-          "x": 1709,
-          "z": -2371
-        },
-        "op": "add"
-      },
+      "node": "province_a_value",
       "placement": true
     },
     "province_b": {
-      "node": {
-        "a": {
-          "in": {
-            "noise": "geology_province_b",
-            "op": "fbm"
-          },
-          "op": "shift",
-          "x": -3307,
-          "z": 1453
-        },
-        "b": {
-          "in": {
-            "noise": "geology_province_edge_b",
-            "op": "fbm"
-          },
-          "op": "shift",
-          "x": -3307,
-          "z": 1453
-        },
-        "op": "add"
-      },
+      "node": "province_b_value",
       "placement": true
     },
     "pv": "peaks_valleys",

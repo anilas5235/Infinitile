@@ -76,6 +76,61 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
         }
 
+        /// <summary>Whether program <paramref name="program" /> reads input channel <paramref name="channel" />.</summary>
+        public static bool ReadsInput(in GraphData d, int program, int channel){
+            if (program < 0) return false;
+            GraphProgram p = d.Programs[program];
+            for (int i = 0; i < p.InstructionCount; i++){
+                GraphInstruction ins = d.Instructions[p.InstructionStart + i];
+                if (ins.Op == GraphOp.Input && ins.Aux == channel) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     The lattice slot the slope channel (<see cref="GraphInputs.Slope" />, AD-266) is read from: the unfeatured
+        ///     surface's, −1 when the lattice program does not read the channel or the graph has no such output.
+        /// </summary>
+        public static int SlopeSource(CompiledNoiseGraph graph){
+            if (!ReadsInput(graph.Data, graph.Data.LatticeProgram, GraphInputs.Slope)) return -1;
+            return graph.Output(GraphOutputs.SurfaceUnfeatured) is{ BoundOnly: false, Is3D: false, LatticeValue: >= 0 } o ? o.LatticeValue : -1;
+        }
+
+        /// <summary>
+        ///     The slope channel on <paramref name="lx" /> × <paramref name="lz" /> lattice points from <paramref name="origin" />
+        ///     (a multiple of 4): lattice slot <paramref name="slot" /> (the unfeatured surface) read at the points and one ring
+        ///     round them, with the placement's point program when it writes the slot (the same values as every other read),
+        ///     then per point (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 into <paramref name="slope" />[z · lx + x].
+        ///     <paramref name="points" /> and <paramref name="surface" /> hold (lx + 2) · (lz + 2) entries. Leaves the input rows neutral.
+        /// </summary>
+        internal static void SurfaceSlope<TPrograms>(TPrograms programs, in GraphCode code, in GraphData graph, int slot, uint seed, int2 origin, int lx,
+            int lz, int2* points, float* surface, float* slope, float* registers, float* scratch, ref GraphWorkCounters counters)
+            where TPrograms : struct, IGraphPrograms{
+            int rx = lx + 2, rz = lz + 2;
+            for (int z = 0; z < rz; z++)
+            for (int x = 0; x < rx; x++)
+                points[z * rx + x] = origin + Stride * new int2(x - 1, z - 1);
+            int program = WritesSlot(code, graph.PlacementProgram, slot) ? graph.PlacementProgram : graph.LatticeProgram;
+            GraphInterpreter.NeutralInputs(registers);
+            Run(programs, code, program, seed, points, rx * rz, &slot, 1, surface, registers, scratch, ref counters);
+            for (int z = 0; z < lz; z++)
+            for (int x = 0; x < lx; x++){
+                int c = (z + 1) * rx + x + 1;
+                slope[z * lx + x] = (math.abs(surface[c + 1] - surface[c - 1]) + math.abs(surface[c + rx] - surface[c - rx])) * 0.125f;
+            }
+        }
+
+        /// <summary>Whether program <paramref name="program" /> writes lattice slot <paramref name="slot" />.</summary>
+        internal static bool WritesSlot(in GraphCode code, int program, int slot){
+            if (program < 0 || slot < 0) return false;
+            GraphProgram p = code.Programs[program];
+            for (int o = 0; o < p.OutputCount; o++)
+                if (code.Slots[p.OutputStart + o].Slot == slot)
+                    return true;
+            return false;
+        }
+
         /// <summary>
         ///     The lattice slots of <paramref name="outputs" />; throws when one is not a lattice output of
         ///     <paramref name="graph" /> (missing, 3D, bound-only).

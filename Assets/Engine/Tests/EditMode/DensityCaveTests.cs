@@ -124,7 +124,8 @@ namespace Engine.Tests.EditMode{
             foreach (int2 origin in SomeChunks().Take(3)) AssertExact(graph, origin);
         }
 
-        private void AssertExact(CompiledNoiseGraph graph, int2 origin, bool requireCaves = true){
+        /// <returns>The voxels carved in the chunk.</returns>
+        private long AssertExact(CompiledNoiseGraph graph, int2 origin, bool requireCaves = true){
             using DensityProbeResult plain = DensityProbe.Run(graph, WithoutCaves(), origin, DensityChunk.PassTerrain);
             using DensityProbeResult carved = DensityProbe.Run(graph, WithoutAquifers(), origin, DensityChunk.PassTerrain);
             using GraphRegionResult full = GraphEvaluator.EvaluateRegion(graph, _worldGen.Seed, origin, new int2(Size, Size), true, false, true);
@@ -154,6 +155,143 @@ namespace Engine.Tests.EditMode{
                                   $"({c.TerrainCorners} terrain corners for the cover; the terrain pass computed {carved.Counters.Corners})");
             Assert.AreEqual(carvedVoxels, c.CarvedVoxels + c.LavaVoxels, "the counters count every carved voxel");
             if (requireCaves) Assert.Greater(carvedVoxels, 0, "the chunk holds caves");
+            return carvedVoxels;
+        }
+
+        #endregion
+
+        #region Galleries (DEC-572)
+
+        /// <summary>The province border's half width in noise units (<see cref="Engine.Scripts.WorldGen.Geology.GeologyLayer.ProvinceBorder" />).</summary>
+        private const float Border = 0.02f;
+
+        /// <summary>
+        ///     The shipped graph with the galleries as its only cave term: the entrances, halls and tunnels read 1 (never
+        ///     carve), so every voxel the cave pass carves is a gallery's. Runs on the interpreter.
+        /// </summary>
+        private static CompiledNoiseGraph GalleriesOnly(){
+            NoiseGraph g = NoiseGraphJson.Parse(ShippedNoiseGraph.LoadJson());
+            Assert.IsTrue(g.Nodes.ContainsKey("galleries"), "the shipped graph has the galleries (DEC-572)");
+            foreach (string name in new[]{ "cave_entrances_island", "caverns", "tunnels" }){
+                Assert.IsTrue(g.Nodes.ContainsKey(name), name);
+                g.Nodes[name] = new GraphNodeDefinition{ Name = name, Fields = new Dictionary<string, object>{ ["op"] = "const", ["value"] = 1.0 } };
+            }
+
+            GraphCompileResult r = GraphCompiler.Compile(NoiseGraphJson.Write(g), "galleries-only.json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            return r.Graph;
+        }
+
+        /// <summary>
+        ///     Block origins of chunks whose 5 × 5 lattice corners all lie well inside the old-sea province
+        ///     (<paramref name="inside" />: province_a above the border and province_b below it, so the old-sea weight is 1
+        ///     on every voxel) or all well outside it (old-sea weight 0 on every voxel), on a grid of chunks 256 blocks apart.
+        /// </summary>
+        private List<int2> ProvinceChunks(bool inside, int want){
+            List<int2> found = new();
+            const int corners = Size / 4 + 1;
+            for (int ring = 0; ring <= 24 && found.Count < want; ring++)
+            for (int i = -ring; i <= ring && found.Count < want; i++)
+            for (int j = -ring; j <= ring && found.Count < want; j++){
+                if (math.max(math.abs(i), math.abs(j)) != ring) continue;
+                int2 origin = new int2(i, j) * 256;
+                int2[] points = new int2[corners * corners];
+                for (int cx = 0; cx < corners; cx++)
+                for (int cz = 0; cz < corners; cz++)
+                    points[cx * corners + cz] = origin + 4 * new int2(cx, cz);
+                float[] v = GraphEvaluator.SamplePoints(_graph, _worldGen.Seed, points, new[]{ "province_a", "province_b" }, out _);
+                bool all = true;
+                for (int p = 0; p < points.Length && all; p++){
+                    float a = v[p * 2], b = v[p * 2 + 1];
+                    all = inside ? a > Border && b < -Border : a < -Border || b > Border;
+                }
+
+                if (all) found.Add(origin);
+            }
+
+            Assert.AreEqual(want, found.Count, $"found {found.Count} of {want} chunks {(inside ? "inside" : "outside")} the old sea");
+            return found;
+        }
+
+        /// <summary>
+        ///     The cave pass carves exactly where the full lattice says on old-sea chunks, with the galleries alone (so the
+        ///     check sees gallery voxels) and with the shipped graph: the galleries' block skip (the level's interval) is exact.
+        /// </summary>
+        [Test]
+        public void CavePass_EqualsTheFullLattice_InGalleries(){
+            using CompiledNoiseGraph galleries = GalleriesOnly();
+            long carved = 0;
+            foreach (int2 origin in ProvinceChunks(true, 16)){
+                long here = AssertExact(galleries, origin, false);
+                if (here > 0) AssertExact(_graph, origin, false);
+                carved += here;
+                if (carved > 2000) break;
+            }
+
+            TestContext.WriteLine($"gallery voxels checked {carved}");
+            Assert.Greater(carved, 0, "the old-sea chunks hold galleries");
+        }
+
+        /// <summary>No gallery outside the old-sea province (DEC-572): chunks with old-sea weight 0 carve nothing with the galleries alone.</summary>
+        [Test]
+        public void Galleries_StayInTheOldSea(){
+            using CompiledNoiseGraph galleries = GalleriesOnly();
+            WorldGenConfig w = WithoutAquifers();
+            w.Caves.SeaCaves = false;
+            foreach (int2 origin in ProvinceChunks(false, 12)){
+                using DensityProbeResult r = DensityProbe.Run(galleries, w, origin, DensityChunk.PassTerrain);
+                Assert.AreEqual(0, r.Counters.Caves.CarvedVoxels + r.Counters.Caves.LavaVoxels, $"chunk {origin} lies outside the old sea and carves galleries");
+            }
+        }
+
+        /// <summary>
+        ///     The galleries are level walkways at least 2 blocks wide and tall (§10.19): every gallery voxel lies within its
+        ///     level's band (L in y 82…122 since DEC-922, half-height at most 3, rough at most 0.9), and every one under the full cover (24
+        ///     or more under the top) and away from the chunk's side is walkway (a carved neighbour across x or z and one along
+        ///     y) or a niche of the rough wall that touches walkway.
+        /// </summary>
+        [Test]
+        public void Galleries_AreLevelWalkwaysAtLeastTwoBlocksWide(){
+            using CompiledNoiseGraph galleries = GalleriesOnly();
+            WorldGenConfig w = WithoutAquifers();
+            w.Caves.SeaCaves = false;
+            long voxels = 0, checkedVoxels = 0, niches = 0;
+            List<string> failures = new();
+            foreach (int2 origin in ProvinceChunks(true, 16)){
+                using DensityProbeResult r = DensityProbe.Run(galleries, w, origin, DensityChunk.PassTerrain);
+                for (int x = 0; x < Size; x++)
+                for (int z = 0; z < Size; z++){
+                    int top = r.Heightmap[x * Size + z];
+                    for (int y = CavePass.FloorY + 1; y < Height; y++){
+                        if (r.Solid[Index(x, y, z)] != 2) continue;
+                        voxels++;
+                        if (y < 78 || y > 126) failures.Add($"({origin.x + x}, {y}, {origin.y + z}): outside the levels' band");
+                        if (x < 2 || z < 2 || x > Size - 3 || z > Size - 3 || y > top - 24) continue;
+                        checkedVoxels++;
+                        if (Walkway(r, x, y, z)) continue;
+                        niches++;
+                        if (!Walkway(r, x - 1, y, z) && !Walkway(r, x + 1, y, z) && !Walkway(r, x, y, z - 1) && !Walkway(r, x, y, z + 1) &&
+                            !Walkway(r, x, y - 1, z) && !Walkway(r, x, y + 1, z))
+                            failures.Add($"({origin.x + x}, {y}, {origin.y + z}): neither walkway nor a niche beside it");
+                    }
+                }
+
+                if (checkedVoxels > 4000) break;
+            }
+
+            TestContext.WriteLine($"gallery voxels {voxels}, checked for width {checkedVoxels}, niches of the rough wall {niches}");
+            Assert.IsEmpty(failures, $"{failures.Count} gallery voxels:\n" + string.Join("\n", failures.Take(12)));
+            Assert.Greater(checkedVoxels, 0, "the old-sea chunks hold galleries under the cover");
+            Assert.Less(niches, checkedVoxels / 20, "the walkway is most of the gallery");
+        }
+
+        /// <summary>A carved voxel with a carved neighbour across x or z and one along y.</summary>
+        private static bool Walkway(DensityProbeResult r, int x, int y, int z){
+            if (r.Solid[Index(x, y, z)] != 2) return false;
+            bool side = r.Solid[Index(x - 1, y, z)] == 2 || r.Solid[Index(x + 1, y, z)] == 2 || r.Solid[Index(x, y, z - 1)] == 2 ||
+                        r.Solid[Index(x, y, z + 1)] == 2;
+            bool up = r.Solid[Index(x, y - 1, z)] == 2 || r.Solid[Index(x, y + 1, z)] == 2;
+            return side && up;
         }
 
         #endregion
@@ -827,7 +965,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The shipped cave terms (§10.2, DEC-155): the caverns and the entrance blob on cells 4 high (the lava
-        ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness on cells 8 high (O3, DEC-267);
+        ///     pockets went, DEC-288), the terrain and the tunnels' four noises and roughness and the system field (AD-260) on cells 8 high (O3, DEC-267);
         ///     no cave marker in the terrain. The terrain marker reaches the caves only through the density cover, whose guard
         ///     the cave pass watches (AD-64). The terms are the blob, the narrow tunnels and the cover lerp, whose near
         ///     operand is min(blob, narrow).
@@ -837,8 +975,8 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
             Assert.IsTrue(terrain.HasCaves, "the shipped graph has cave_density");
             int[] heights = _graph.Tables.MarkerCellHeights.ToArray();
-            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8 }, heights,
-                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises and the roughness 8");
+            CollectionAssert.AreEquivalent(new[]{ 8, 4, 4, 8, 8, 8, 8, 8, 8 }, heights,
+                "terrain 8, caverns 4, the entrance blob 4, the narrow and wide tunnel noises, the roughness and the system field 8");
             Assert.AreNotEqual(0u, terrain.CaveMarkers & (1u << terrain.Marker), "the density cover reads the terrain marker");
             Assert.GreaterOrEqual(terrain.CoverGuard, 0, "the cover's guard is watched");
             Assert.AreEqual(-1f, terrain.CoverGuardFrom, "guard smoothstep from −1");

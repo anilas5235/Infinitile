@@ -82,6 +82,12 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// </summary>
         public int ProvinceProgram, PlacementProgram;
 
+        /// <summary>
+        ///     The point program of the lattice values that depend on the slope channel (<see cref="GraphInputs.Slope" />,
+        ///     AD-266), −1 when none does: P1 runs it after the lattice program, once the surface is there to read the slope from.
+        /// </summary>
+        public int SlopeProgram;
+
         public int LatticeValueCount, ColumnOutputCount, MarkerCount, VoxelOutputCount;
     }
 
@@ -140,6 +146,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             Mix(ref h, d.LatticeProgram, d.ColumnProgram, d.CornerProgram4, d.CornerProgram8, d.VoxelProgram);
             // The cut point programs, where the graph has any.
             if (d.ProvinceProgram >= 0 || d.PlacementProgram >= 0) Mix(ref h, d.ProvinceProgram, d.PlacementProgram);
+            if (d.SlopeProgram >= 0) Mix(ref h, d.SlopeProgram);
             // The register file's input rows (AD-148): generated code that reads them must match their place.
             Mix(ref h, GraphLimits.InputRow0, GraphInputs.Count);
             Mix(ref h, d.LatticeValueCount, d.ColumnOutputCount, d.MarkerCount, d.VoxelOutputCount);

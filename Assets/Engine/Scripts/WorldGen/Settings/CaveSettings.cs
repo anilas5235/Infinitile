@@ -396,6 +396,16 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Blocks of rock the carver leaves under a water column (the top below the water level); with 0 only the rock skin keeps it from the water.")]
         public int CarverRoofUnderWater;
 
+        [Tooltip("Chance that a cell of 16 × 16 columns holds deep carver caves (Minecraft's second cave carver): the main carver's tunnels and rooms, " +
+                 "started deep in the rock; 0 turns it off. Needs the carver on.")]
+        [Range(0f, 1f)]
+        public float DeepCarverChance = .07f;
+
+        [Tooltip("Height of a deep cave's start (world y): lowest and highest.")]
+        public int DeepCarverYMin = 11;
+
+        public int DeepCarverYMax = 50;
+
         [Header("Ores")]
         [Tooltip("Ore veins: each rule replaces only its host voxel, within its y range.")]
         public List<OreRule> Ores = new();
