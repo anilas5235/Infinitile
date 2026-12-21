@@ -29,7 +29,7 @@
         "b": {
           "a": 0.62,
           "b": {
-            "a": 0.2,
+            "a": 0.07,
             "b": "cave_mouth_band",
             "op": "mul"
           },
@@ -183,7 +183,11 @@
       },
       "b": {
         "a": "tunnel_narrow",
-        "b": "cave_mouth_gate",
+        "b": {
+          "a": 0.04,
+          "b": "cave_mouth_gate",
+          "op": "mul"
+        },
         "op": "add"
       },
       "op": "min"
@@ -292,9 +296,17 @@
       "b": {
         "a": 0.5,
         "b": {
-          "a": "cave_slope_closed",
-          "b": "cave_mouth_band",
-          "op": "mul"
+          "a": {
+            "a": "cave_slope_closed",
+            "b": "cave_mouth_band",
+            "op": "mul"
+          },
+          "b": {
+            "a": "cave_river_closed",
+            "b": "cave_mouth_band",
+            "op": "mul"
+          },
+          "op": "max"
         },
         "op": "mul"
       },
@@ -303,6 +315,15 @@
     "cave_region_value": {
       "noise": "cave_region",
       "op": "fbm"
+    },
+    "cave_river_closed": {
+      "a": 20,
+      "b": {
+        "a": "river_weight",
+        "b": "river_near",
+        "op": "mul"
+      },
+      "op": "mul"
     },
     "cave_rock_depth": {
       "a": "terrain_density",
@@ -3567,22 +3588,23 @@
         },
         "op": "mul"
       },
-      "b": {
-        "a": 1,
-        "b": {
-          "from": 0.06,
-          "in": "abs_weirdness",
-          "op": "smoothstep",
-          "to": 0.12
-        },
-        "op": "sub"
-      },
+      "b": "river_near",
       "op": "mul"
     },
     "river_bed_input": {
       "a": "valley_floor_offset",
       "b": "lowland_lift",
       "op": "add"
+    },
+    "river_near": {
+      "a": 1,
+      "b": {
+        "from": 0.06,
+        "in": "abs_weirdness",
+        "op": "smoothstep",
+        "to": 0.12
+      },
+      "op": "sub"
     },
     "river_raw": {
       "in": {
@@ -4778,18 +4800,10 @@
       "to": 0.35
     },
     "tunnel_narrow_off": {
-      "a": {
-        "a": 0.03,
-        "b": "tunnel_narrow_family",
-        "op": "lerp",
-        "t": "cave_s_gate"
-      },
-      "b": {
-        "a": 0.025,
-        "b": "cave_top_tier",
-        "op": "mul"
-      },
-      "op": "add"
+      "a": 0.03,
+      "b": "tunnel_narrow_family",
+      "op": "lerp",
+      "t": "cave_s_gate"
     },
     "tunnel_narrow_radius": {
       "a": 0.077,
