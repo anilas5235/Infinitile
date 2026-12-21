@@ -5,9 +5,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
@@ -33,10 +33,8 @@ namespace Engine.Tests.EditMode{
         private const string ShippedSettingsPath = "Assets/EngineSettings/WorldGenSettings.asset";
         private const string Dir = "Temp/cave-shapes";
 
-        /// <summary>The hall versions: name, layer weight, threshold base (master first).</summary>
-        private static readonly (string name, float weight, float threshold)[] Versions ={
-            ("M", .5f, .55f), ("A", 1f, .493f), ("B", 2f, .417f), ("C", 4f, .323f)
-        };
+        /// <summary>The hall versions in the cuts: the shipped graph alone since DEC-923 picked its storeys.</summary>
+        private static readonly (string name, float weight, float threshold)[] Versions ={ ("M", 2f, .385f) };
 
         private static readonly Color32 Sky = new(165, 200, 240, 255), Rock = new(150, 150, 150, 255), Deep = new(100, 100, 108, 255),
             Air = new(12, 12, 12, 255), Water = new(40, 90, 220, 255), Lava = new(255, 110, 20, 255), Gallery = new(255, 190, 40, 255),
@@ -57,7 +55,6 @@ namespace Engine.Tests.EditMode{
             _config.Seed = DensityFixture.Seed;
             _ids = DensityFixture.UseShippedSurface(ref _config, r.Graph);
             string json = ShippedNoiseGraph.LoadJson();
-            foreach ((string name, float weight, float threshold) in Versions.Skip(1)) _graphs[name] = Compile(Version(json, weight, threshold), name);
             _graphs["G"] = Compile(GalleriesOnly(json), "G");
         }
 
@@ -71,17 +68,6 @@ namespace Engine.Tests.EditMode{
             GraphCompileResult r = GraphCompiler.Compile(json, $"cave-shapes-{name}.json");
             Assert.IsTrue(r.Succeeded, name + ": " + string.Join("\n", r.Messages));
             return r.Graph;
-        }
-
-        /// <summary>The shipped graph with the hall layer weight and the threshold base of one version (DEC-571).</summary>
-        public static string Version(string json, float weight, float threshold){
-            CultureInfo inv = CultureInfo.InvariantCulture;
-            Regex layer = new("(\"cave_hall\":\\s*\\{[\\s\\S]{0,400}?\"a\":\\s*)0\\.5(,\\s*\"b\":\\s*\"hall_layer2\")");
-            Regex @base = new("(\"cave_threshold\":\\s*\\{\\s*\"a\":\\s*\\{\\s*\"a\":\\s*\\{\\s*\"a\":\\s*)0\\.55(,)");
-            Assert.AreEqual(1, layer.Matches(json).Count, "cave_hall's layer weight");
-            Assert.AreEqual(1, @base.Matches(json).Count, "cave_threshold's base");
-            json = layer.Replace(json, "${1}" + weight.ToString("R", inv) + "${2}", 1);
-            return @base.Replace(json, "${1}" + threshold.ToString("R", inv) + "${2}", 1);
         }
 
         /// <summary>The shipped graph with the galleries as its only cave term (as in DensityCaveTests).</summary>
@@ -140,6 +126,69 @@ namespace Engine.Tests.EditMode{
             if (v == _config.WaterVoxel) return Water;
             if (v == _config.Caves.LavaVoxel) return Lava;
             return v == _config.Caves.DeepSlateVoxel ? Deep : Rock;
+        }
+
+        /// <summary>
+        ///     The cave structure (AD-260…262): the shipped graph below the one in Temp/cave-shapes/before.json, when a
+        ///     script wrote one. Cuts along x, 1024 blocks, the system field S ≥ 0.3 tinting the rock; a plan of the same square
+        ///     with the air per column. Writes structure-cut-*.png and structure-plan-*.png.
+        /// </summary>
+        [Test]
+        [Timeout(3600000)]
+        public void StructureSheet_Report(){
+            Directory.CreateDirectory(Dir);
+            Assert.IsTrue(DensityTerrainGraph.TryCreate(_graphs["M"], out DensityTerrainGraph terrain, out string error), error);
+            CaveCarver.SystemGate gate = CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, _config.Seed);
+            const int length = 1024, rows = 256, gap = 6, step = 2, side = length / step;
+            string beforePath = Path.Combine(Dir, "before.json");
+            List<(string name, CompiledNoiseGraph graph, WorldGenConfig config)> sides = new();
+            using CompiledNoiseGraph before = File.Exists(beforePath) ? Compile(File.ReadAllText(beforePath), "before") : null;
+            if (before != null) sides.Add(("before", before, WithoutDeepCarver()));
+            sides.Add(("after", _graphs["M"], _config));
+            Color32 system = new(196, 170, 120, 255), systemDeep = new(140, 118, 80, 255);
+            foreach (int z in new[]{ -400, 100, 1336 }){
+                int x0 = z == 1336 ? -1075 : -512;
+                Color32[] px = new Color32[length * (rows * sides.Count + gap * (sides.Count - 1))];
+                for (int i = 0; i < px.Length; i++) px[i] = Line;
+                for (int k = 0; k < sides.Count; k++){
+                    using Probes probes = new(sides[k].graph, sides[k].config);
+                    int row0 = (sides.Count - 1 - k) * (rows + gap);
+                    for (int i = 0; i < length; i++){
+                        DensityProbeResult p = probes.At(new int2(x0 + i, z), out int c);
+                        for (int y = 0; y < rows; y++){
+                            Color32 colour = Colour(p, c, y);
+                            if (sides[k].name == "after" && y <= p.Heightmap[c / H] && p.Voxels[c + y] != 0 && p.Solid[c + y] == 1 &&
+                                gate.System(new float3(x0 + i, y, z)) >= CaveCarver.SystemStart) colour = p.Voxels[c + y] == _config.Caves.DeepSlateVoxel ? systemDeep : system;
+                            px[(row0 + y) * length + i] = colour;
+                        }
+                    }
+                }
+
+                GeologyReport.WritePng(px, length, px.Length / length, Path.Combine(Dir, $"structure-cut-z{z}.png"));
+            }
+
+            foreach ((string name, CompiledNoiseGraph graph, WorldGenConfig config) in sides){
+                Color32[] plan = new Color32[side * side];
+                for (int cx = 0; cx < length / N; cx++)
+                for (int cz = 0; cz < length / N; cz++){
+                    int2 origin = new int2(cx, cz) * N - length / 2;
+                    using DensityProbeResult p = DensityProbe.Run(graph, config, origin, DensityChunk.PassTerrain);
+                    for (int x = 0; x < N; x += step)
+                    for (int z = 0; z < N; z += step){
+                        int c = x * N + z, air = 0, inside = 0;
+                        for (int y = 11; y < p.Heightmap[c]; y++)
+                            if (p.Solid[c * H + y] >= 2) air++;
+                        if (name == "after")
+                            for (int y = 16; y <= 112; y += 16)
+                                if (gate.System(new float3(origin.x + x, y, origin.y + z)) >= CaveCarver.SystemStart) inside++;
+                        float dark = 1f - math.saturate(air / 60f);
+                        float tint = inside / 7f;
+                        plan[((cz * N + z) / step) * side + (cx * N + x) / step] = new Color32((byte)(225 * dark), (byte)(225 * dark * (1f - .22f * tint)), (byte)(225 * dark * (1f - .55f * tint)), 255);
+                    }
+                }
+
+                GeologyReport.WritePng(plan, side, side, Path.Combine(Dir, $"structure-plan-{name}.png"));
+            }
         }
 
         [Test]
