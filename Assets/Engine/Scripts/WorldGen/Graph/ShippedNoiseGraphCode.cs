@@ -15,8 +15,8 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Graph{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct ShippedNoiseGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0xFA72495F81247714UL;
-        public GraphTableSizes Sizes => new(709, 16, 137, 48, 79, 888, 9);
+        public ulong CodeHash => 0xD563428F2D91E331UL;
+        public GraphTableSizes Sizes => new(711, 17, 138, 48, 79, 888, 9);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
             switch (program){
@@ -114,6 +114,11 @@ namespace Engine.Scripts.WorldGen.Graph{
                     counters.Instructions += 192;
                     counters.InstructionLanes += 192L * lanes;
                     counters.NoiseSamples2D += 35L * lanes;
+                    break;
+                case 16:
+                    Point16(registers, code.Points, lanes, seed);
+                    counters.Instructions += 2;
+                    counters.InstructionLanes += 2L * lanes;
                     break;
                 default:
                     code.Run(code.Programs[program], registers, scratch, lanes, seed, ref counters);
@@ -2532,6 +2537,17 @@ namespace Engine.Scripts.WorldGen.Graph{
                 ((float4*)(r + 1152))[q] = r9;
                 ((float4*)(r + 512))[q] = r4;
                 ((float4*)(r + 384))[q] = r3;
+            }
+        }
+
+        /// <summary>Point program: 2 instructions, 5 registers.</summary>
+        private static void Point16(float* r, SplinePoint* points, int lanes, uint seed){
+            int quads = (lanes + 3) >> 2;
+            for (int q = 0; q < quads; q++){
+                float4 r3, r4;
+                r3 = ((float4*)(r + 9600))[q];
+                r4 = GraphKernels.Smoothstep(r3, math.asfloat(0x3F333333u), math.asfloat(0xC0A00001u));
+                ((float4*)(r + 512))[q] = r4;
             }
         }
     }

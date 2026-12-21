@@ -534,7 +534,6 @@ namespace Engine.Scripts.WorldGen.Density{
             GraphProgram program = code.Programs[graph.LatticeProgram];
             float* registers = b.Registers;
             bool slope = terrain.SlopeInput != 0;
-            if (slope) SurfaceSlope(programs, terrain, code, seed, origin, size, ref b, ref counters);
             for (int z = 0; z < size; z++)
             for (int x0 = 0; x0 < size; x0 += Lanes){
                 int n = math.min(Lanes, size - x0);
@@ -546,12 +545,6 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
 
                 if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, padded, false);
-                if (slope){
-                    float* row = registers + (GraphLimits.InputRow0 + GraphInputs.Slope) * Lanes;
-                    float* from = b.SurfaceSlope + z * size + x0;
-                    for (int i = 0; i < padded; i++) row[i] = from[math.min(i, n - 1)];
-                }
-
                 programs.Run(graph.LatticeProgram, code, registers, b.Scratch, n, seed, ref counters);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];
@@ -564,7 +557,8 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             // The point programs after P1 read the unfeatured world.
-            if (b.FeatureNodes != 0 || slope) GraphInterpreter.NeutralInputs(registers);
+            if (b.FeatureNodes != 0) GraphInterpreter.NeutralInputs(registers);
+            if (slope) SurfaceSlope(programs, terrain, code, seed, origin, size, ref b, ref counters);
             float* factor = b.Lattice + terrain.Factor * size * size;
             float scale = 64f * terrain.NoiseBound;
             for (int i = 0; i < size * size; i++){
@@ -576,14 +570,54 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The slope channel of P1 (<see cref="GraphInputs.Slope" />, AD-266) on a square tile of <paramref name="size" />²
-        ///     lattice points from <paramref name="origin" />: the unfeatured surface read at the tile and one ring round it
-        ///     (the placement's point program, so the values equal every other read of it), then per point
-        ///     (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 into <see cref="DensityChunkBuffers.SurfaceSlope" />.
+        ///     lattice points from <paramref name="origin" />, after the lattice program:
+        ///     (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 of the unfeatured surface into
+        ///     <see cref="DensityChunkBuffers.SurfaceSlope" />, then the lattice values that depend on it. Without a feature near,
+        ///     the lattice's own surface is the unfeatured one bit for bit; the tile's outermost points then keep slope 0, which no
+        ///     pass reads (the flora ring ends one cell inside, <see cref="FloraRing.Reach" />). With one, the surface is read
+        ///     again without the features.
         /// </summary>
         private static void SurfaceSlope<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 origin, int size,
             ref DensityChunkBuffers b, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            GraphPoints.SurfaceSlope(programs, code, terrain.Graph, terrain.SurfaceUnfeaturedSlot, seed, origin, size, size, b.SlopePoints, b.SlopeSurface,
-                b.SurfaceSlope, b.Registers, b.Scratch, ref counters);
+            float* registers = b.Registers;
+            float* slope = b.SurfaceSlope;
+            if (b.FeatureNodes != 0){
+                GraphPoints.SurfaceSlope(programs, code, terrain.Graph, terrain.SurfaceUnfeaturedSlot, seed, origin, size, size, b.SlopePoints, b.SlopeSurface,
+                    slope, registers, b.Scratch, ref counters);
+            }
+            else{
+                float* surface = b.Lattice + terrain.SurfaceUnfeaturedSlot * size * size;
+                UnsafeUtility.MemClear(slope, size * size * sizeof(float));
+                for (int z = 1; z < size - 1; z++)
+                for (int x = 1; x < size - 1; x++){
+                    int c = z * size + x;
+                    slope[c] = (math.abs(surface[c + 1] - surface[c - 1]) + math.abs(surface[c + size] - surface[c - size])) * 0.125f;
+                }
+            }
+
+            GraphProgram program = code.Programs[terrain.Graph.SlopeProgram];
+            float* row = registers + (GraphLimits.InputRow0 + GraphInputs.Slope) * Lanes;
+            for (int p0 = 0; p0 < size * size; p0 += Lanes){
+                int n = math.min(Lanes, size * size - p0);
+                int padded = (n + 3) & ~3;
+                for (int i = 0; i < padded; i++){
+                    int p = p0 + math.min(i, n - 1);
+                    registers[i] = origin.x + 4 * (p % size);
+                    registers[Lanes + i] = 0f;
+                    registers[2 * Lanes + i] = origin.y + 4 * (p / size);
+                    row[i] = slope[p];
+                }
+
+                programs.Run(terrain.Graph.SlopeProgram, code, registers, b.Scratch, n, seed, ref counters);
+                for (int o = 0; o < program.OutputCount; o++){
+                    GraphSlot s = code.Slots[program.OutputStart + o];
+                    float* from = registers + s.Register * Lanes;
+                    float* to = b.Lattice + s.Slot * size * size + p0;
+                    for (int i = 0; i < n; i++) to[i] = from[i];
+                }
+            }
+
+            GraphInterpreter.NeutralInputs(registers);
         }
 
         /// <summary>

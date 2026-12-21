@@ -159,6 +159,7 @@ namespace Engine.Scripts.WorldGen.Graph{
                         VoxelProgram = ProgramIndex(GraphStage.Voxel, 0),
                         ProvinceProgram = _provinceProgram,
                         PlacementProgram = _placementProgram,
+                        SlopeProgram = _slopeProgram,
                         LatticeValueCount = _latticeNodes.Count,
                         ColumnOutputCount = outputs.Count(o => o.ColumnOutput >= 0),
                         MarkerCount = _markerNodes.Count,
@@ -304,7 +305,7 @@ namespace Engine.Scripts.WorldGen.Graph{
 
             private readonly List<int> _foldedOutputs = new();
             private readonly List<bool> _dependsInput = new();
-            private int _provinceProgram = -1, _placementProgram = -1, _pointInstructions;
+            private int _provinceProgram = -1, _placementProgram = -1, _slopeProgram = -1, _pointInstructions;
 
             private static int Bits(float v){
                 return BitConverter.SingleToInt32Bits(v);
@@ -453,7 +454,28 @@ namespace Engine.Scripts.WorldGen.Graph{
                     BuildProgram(GraphStage.Point, 0, placement, _ => (false, GraphSlotSource.Lattice, -1));
                 }
 
+                List<(int node, int slot)> slope = _latticeNodes.Select((n, i) => (n, i)).Where(r => ReadsSlope(r.n)).ToList();
+                if (slope.Count > 0){
+                    _slopeProgram = _programs.Count;
+                    BuildProgram(GraphStage.Point, 0, slope, _ => (false, GraphSlotSource.Lattice, -1));
+                }
+
                 _pointInstructions = _code.Count - start;
+            }
+
+            /// <summary>Whether node <paramref name="root" /> depends on the slope channel.</summary>
+            private bool ReadsSlope(int root){
+                HashSet<int> seen = new(){ root };
+                Stack<int> stack = new();
+                stack.Push(root);
+                while (stack.Count > 0){
+                    int f = stack.Pop();
+                    if (_nodes[f].Op == GraphOp.Input && _nodes[f].Aux == GraphInputs.Slope) return true;
+                    foreach (int o in Operands(f))
+                        if (seen.Add(o)) stack.Push(o);
+                }
+
+                return false;
             }
 
             /// <summary>
