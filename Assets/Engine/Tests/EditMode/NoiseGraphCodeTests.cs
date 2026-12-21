@@ -302,6 +302,102 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The programs a chunk runs: the chunk program gives every value but the per-column outputs' with the bits of the
+        ///     lattice program, and with filled feature rows the featured program also gives the unfeatured surface with the bits
+        ///     of a read with neutral rows, in the interpreter and in the generated code.
+        /// </summary>
+        [Test]
+        public unsafe void ChunkPrograms_EqualTheLatticeProgram_AndCarryTheUnfeaturedSurface(){
+            GraphCompileResult result = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(result.Succeeded, string.Join("\n", result.Messages));
+            using CompiledNoiseGraph graph = result.Graph;
+            GraphData data = graph.Data;
+            GraphCode code = GraphCode.Of(data);
+            Assert.AreNotEqual(data.LatticeProgram, data.ChunkProgram, "the per-column outputs leave the chunk's program");
+            Assert.GreaterOrEqual(data.FeaturedProgram, 0);
+            Assert.Less(graph.Programs[data.ChunkProgram].Instructions, graph.Programs[data.LatticeProgram].Instructions);
+            foreach (GraphOutputInfo o in graph.Outputs)
+                if (o.LatticeValue >= 0)
+                    Assert.AreEqual(o.InChunkLattice, GraphPoints.WritesSlot(code, data.ChunkProgram, o.LatticeValue), o.Name);
+            int surface = graph.Output(GraphOutputs.SurfaceUnfeatured).LatticeValue;
+            const int lanes = GraphLimits.MaxLanes;
+            int floats = GraphInterpreter.RegisterFloats;
+            float* full = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* cut = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* neutral = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+            float* scratch = (float*)UnsafeUtility.Malloc(GraphInterpreter.ScratchFloats * sizeof(float), 64, Allocator.Temp);
+            GraphWorkCounters counters = default;
+            int Register(int program, int slot){
+                GraphProgram p = data.Programs[program];
+                for (int o = 0; o < p.OutputCount; o++)
+                    if (data.Slots[p.OutputStart + o].Slot == slot)
+                        return data.Slots[p.OutputStart + o].Register;
+                return -1;
+            }
+
+            try{
+                Unity.Mathematics.Random random = new(99u);
+                int moved = 0;
+                for (int batch = 0; batch < 24; batch++){
+                    GraphInterpreter.ClearRegisters(full);
+                    for (int i = 0; i < lanes; i++){
+                        full[i] = 4 * random.NextInt(-8000, 8000);
+                        full[2 * lanes + i] = 4 * random.NextInt(-8000, 8000);
+                    }
+
+                    UnsafeUtility.MemCpy(neutral, full, floats * sizeof(float));
+                    for (int k = 0; k < GraphInputs.Count; k++){
+                        if (k == GraphInputs.Slope) continue;
+                        GraphBounds bounds = GraphInputs.Bounds(k);
+                        for (int i = 0; i < lanes; i++) full[(GraphLimits.InputRow0 + k) * lanes + i] = random.NextFloat(bounds.Min, bounds.Max);
+                    }
+
+                    bool interpret = batch % 4 == 0;
+                    foreach (int program in new[]{ data.ChunkProgram, data.FeaturedProgram }){
+                        float* reference = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+                        UnsafeUtility.MemCpy(reference, full, floats * sizeof(float));
+                        UnsafeUtility.MemCpy(cut, full, floats * sizeof(float));
+                        default(ShippedNoiseGraphCode).Run(data.LatticeProgram, code, reference, scratch, lanes, Seeds[0], ref counters);
+                        if (interpret) new InterpretedPrograms().Run(program, code, cut, scratch, lanes, Seeds[0], ref counters);
+                        else default(ShippedNoiseGraphCode).Run(program, code, cut, scratch, lanes, Seeds[0], ref counters);
+                        for (int v = 0; v < data.LatticeValueCount; v++){
+                            int from = Register(program, v), to = Register(data.LatticeProgram, v);
+                            if (from < 0) continue;
+                            for (int i = 0; i < lanes; i++)
+                                Assert.AreEqual(BitConverter.SingleToInt32Bits(reference[to * lanes + i]), BitConverter.SingleToInt32Bits(cut[from * lanes + i]),
+                                    $"program {program}, lattice value {v}, lane {i}");
+                        }
+
+                        if (program == data.FeaturedProgram){
+                            float* bare = (float*)UnsafeUtility.Malloc(floats * sizeof(float), 64, Allocator.Temp);
+                            UnsafeUtility.MemCpy(bare, neutral, floats * sizeof(float));
+                            default(ShippedNoiseGraphCode).Run(data.LatticeProgram, code, bare, scratch, lanes, Seeds[0], ref counters);
+                            int from = Register(program, data.NeutralSurface), to = Register(data.LatticeProgram, surface);
+                            Assert.GreaterOrEqual(from, 0);
+                            for (int i = 0; i < lanes; i++){
+                                Assert.AreEqual(BitConverter.SingleToInt32Bits(bare[to * lanes + i]), BitConverter.SingleToInt32Bits(cut[from * lanes + i]),
+                                    $"unfeatured surface, lane {i}");
+                                if (reference[to * lanes + i] != bare[to * lanes + i]) moved++;
+                            }
+
+                            UnsafeUtility.Free(bare, Allocator.Temp);
+                        }
+
+                        UnsafeUtility.Free(reference, Allocator.Temp);
+                    }
+                }
+
+                Assert.Greater(moved, 1000, "the features move the surface, so the two differ");
+            }
+            finally{
+                UnsafeUtility.Free(full, Allocator.Temp);
+                UnsafeUtility.Free(cut, Allocator.Temp);
+                UnsafeUtility.Free(neutral, Allocator.Temp);
+                UnsafeUtility.Free(scratch, Allocator.Temp);
+            }
+        }
+
         [Test]
         public void TerrainCaves_GeneratedCodeEqualsTheInterpreter_BitForBit(){
             using CompiledNoiseGraph graph = CompileOrFail(NoiseGraphEquivalenceTests.TerrainCaves().Graph);

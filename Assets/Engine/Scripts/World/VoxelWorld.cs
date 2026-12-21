@@ -278,6 +278,15 @@ namespace Engine.Scripts.World{
             return true;
         }
 
+        /// <summary>The cave biome of the 8³ cell that holds <paramref name="block" /> (WorldGen v2 §10.19); stone where no chunk is loaded.</summary>
+        internal CaveBiome CaveBiomeAt(int3 block){
+            if (ChunkManager == null) return CaveBiome.Stone;
+            int2 chunkPos = new(FloorDiv(block.x, ChunkWidth), FloorDiv(block.z, ChunkDepth));
+            return ChunkManager.TryGetChunk(chunkPos, out Chunk chunk)
+                ? chunk.VoxelData.GetCaveBiome(block.x - chunkPos.x * ChunkWidth, block.y, block.z - chunkPos.y * ChunkDepth)
+                : CaveBiome.Stone;
+        }
+
         private static int FloorDiv(int a, int b){
             return a >= 0 ? a / b : -((-a + b - 1) / b);
         }
@@ -575,7 +584,8 @@ namespace Engine.Scripts.World{
         /// <summary>
         ///     What <see cref="TryLocate" /> finds: the biome names of the layout, the provinces and <see cref="FaultTarget" />
         ///     when the graph has the geology outputs (§10.11), the feature types (their centres), <see cref="RiverTarget" />, <see cref="FrozenRiverTarget" /> (when
-        ///     rivers freeze) when the graph has a river output, <see cref="CaveTarget" /> and <see cref="SeaCaveTarget" /> when the world has caves, and <see cref="PeakTarget" />; empty
+        ///     rivers freeze) when the graph has a river output, <see cref="CaveTarget" />, the cave biomes (<see cref="CaveBiomes.Names" />, a place inside such a cave) and
+        ///     <see cref="SeaCaveTarget" /> when the world has caves, and <see cref="PeakTarget" />; empty
         ///     unless the density generator runs.
         /// </summary>
         public IReadOnlyList<string> LocateTargets{
@@ -591,6 +601,7 @@ namespace Engine.Scripts.World{
                 }
                 if (_chunkScheduler.WorldGen.Caves.Enabled){
                     targets.Add(CaveTarget);
+                    if (_chunkScheduler.Graph.Output(GraphOutputs.CavePatch) != null) targets.AddRange(CaveBiomes.Names[1..]);
                     targets.Add(SeaCaveTarget);
                 }
                 if (_chunkScheduler.WorldGen.Caves.Canyons) targets.Add(CanyonTarget);
@@ -684,6 +695,12 @@ namespace Engine.Scripts.World{
             else if (string.Equals(target, CaveTarget, StringComparison.OrdinalIgnoreCase)){
                 if (!CaveLocator.Find(graph, cfg, start, false, count, places)){
                     error = cfg.Caves.Enabled ? $"No cave mouth within {CaveLocator.RadiusFor(count)} blocks." : "This world has no caves.";
+                    return false;
+                }
+            }
+            else if (Array.FindIndex(CaveBiomes.Names, n => string.Equals(n, target, StringComparison.OrdinalIgnoreCase)) is > 0 and var caveBiome){
+                if (!CaveLocator.FindBiome(graph, cfg, start, (CaveBiome)caveBiome, count, places)){
+                    error = cfg.Caves.Enabled ? $"No {CaveBiomes.Names[caveBiome]} within {CaveLocator.MaxBiomeRadius} blocks." : "This world has no caves.";
                     return false;
                 }
             }

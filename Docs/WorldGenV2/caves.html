@@ -50,6 +50,7 @@
   <ul class="tight">
     <li><strong>Noise caves</strong> (§10.13, §10.15): <code>cave_density = min(entrances, lerp(entrances, min(caverns, tunnels), cover))</code>, ≤ 0 carves (DEC-476). <code>entrances = min(cave_blob, tunnel_narrow)</code> (DEC-446), the blob 120 × 180 with offset 0.62 (DEC-475); the caverns are the halls of DEC-473 (§10.17); <code>tunnels = min(narrow, wide)</code>, the two families of DEC-286; the cover is <code>smoothstep(rock_depth, 10, 18)</code> with its guard, and none under the sea (DEC-439). No noodles (DEC-476), no thin pillars (DEC-573), no galleries (DEC-572: since V6c C1 they run, next item).</li>
     <li><strong>Structure of the noise caves</strong> (V6c C1, §10.19 revision 2 “As built”): cave systems from the field <code>cave_system</code> with connectors between them, three depth tiers, stacked halls (DEC-923), karst galleries at y 82…122 (DEC-922), and mouths on slopes, kept out of river beds and banks (DEC-916, DEC-924). The entrance blob is now 42 × 63 with offset 0.40 in the top 20…32 blocks and 0.62 below.</li>
+    <li><strong>Cave biomes</strong> (V6c C2, §10.19 revision 2 “As built (C2)”): stone, mossy, karst, ice and volcanic per 8³ cell, each with its own cave form and water colour (DEC-928, AD-270…272); not dressed yet.</li>
     <li><strong>Carvers:</strong> the canyons (§10.9, <code>CanyonPass</code>), which end about 16 blocks before water (DEC-470), and Minecraft's two cave carvers (§10.15, <code>CaveCarverPass</code>, DEC-448, DEC-574): the main one at chance 0.08 (DEC-477, starts y 72…244), the deep one at 0.07 (starts y 11…50). Both start only inside cave systems and keep the top 12 blocks of flat columns and river beds.</li>
     <li><strong>Lava:</strong> every carved voxel at y ≤ 10 (DEC-288, §10.4), and the aquifer's lava cells (§10.8). The aquifer holds lava only (DEC-459).</li>
     <li><strong>Water:</strong> no aquifer water. A rock skin of 3…6 blocks keeps all carved space away from terrain water and sea-cave water (DEC-469). The water underground is the sea caves under the sea floor (DEC-471) and the floor pools on cave and canyon floors from y 30 up (DEC-472, DEC-474); §10.17.</li>
@@ -927,6 +928,37 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <tr><td>Mossy</td><td>small, wet caves: a tighter hall threshold (halls about half the volume), more narrow tunnels, twice the floor pools (DEC-581's rows)</td></tr>
 <tr><td>Stone</td><td>what the system field and the tiers give</td></tr>
 </table>
+
+<h4>As built (C2, 2026-12-21)</h4>
+<ul>
+  <li><strong>Placement.</strong> <code>CaveBiomes.At</code> takes the four column weights of the graph (<code>cave_volcanic</code>, <code>cave_ice</code>, <code>cave_mossy</code>, <code>cave_karst</code>), the preliminary surface, y and one 3D noise (<code>cave_patch</code>, simplex3 of 80 blocks), read only in cells with a weight above 0. Cold is T below −0.28 (fade −0.23…−0.33), humid is F above 0.28 (fade 0.23…0.33), a province axis fades over ±0.05. A biome holds its cell where the patch noise passes a threshold that rises to 1 (never) as the weight falls to 0: −0.5 for mossy and karst, −0.25 for ice, 0.4 for volcanic. The patch noise also moves the inner depth limits by up to 10 blocks, so no biome ends in a level line; the limits toward the surface (AD-113) stay (AD-270).</li>
+  <li><strong>Store and edges.</strong> 768 cells of one byte per chunk (1024 bytes allocated), kept only where a cell is not stone. The generator also has the cells of the ring round the chunk, since a lookup moves by up to 4 blocks. The jitter is its own value noise with a point on every cell corner (2…4 blocks there), not the aquifer's warp: that one nearly cancels out on every second plane of cell faces, which left borders flat for a hundred blocks (AD-271).</li>
+  <li><strong>Forms.</strong> The weights are the nodes <code>form_*</code> of the graph, in the placement's order and with fades round its depth limits. The values that gave a visible form are stronger than the start values of the table above:
+    <ul>
+      <li>karst: layer weight 2 → 6 (not × 1.5), the hall threshold opened by 0.18;</li>
+      <li>ice: layer weight 2 → 10, opened by 0.27 (0.87 in the top tier, which closes the halls elsewhere); narrow tunnels thinned by 0.02;</li>
+      <li>volcanic: layer weight 0, opened by −0.04 beside the deep tier's own 0.08;</li>
+      <li>mossy: the threshold tightened by 0.19; narrow tunnels also run where only wide ones do elsewhere (more of them, not thicker ones); wide tunnels thinned by 0.03. The double floor pools belong to the pool rows of C3.</li>
+    </ul></li>
+  <li><strong>Limit of the layers.</strong> The storeys come from one noise 32 blocks high. Where it stays near 0 over a longer stretch, a tall hall remains, whatever the weight: ice and karst are mostly low, not only low. A sharper limit needs a new term.</li>
+  <li><strong>Water.</strong> The tint map holds the cells of every chunk; water under the ground blends the biome's colour (<code>CaveWaterTint.Colors</code>) over the column's tint, and so does the fog under water (AD-117, AD-272). The cave colour fades out with the sky light at the water (none at level 2 or less, gone at 8, as the biome fog fades in), so sea water beside a steep cold or karst bank keeps the sea's colour; only the colour passes read the cells, not the liquid depth pass.</li>
+  <li><strong>Tools.</strong> <code>locate cave_mossy | cave_karst | cave_ice | cave_volcanic</code> leads to a cave floor in such a biome (within 3072 blocks). It drops chunks without a column weight before it generates any, and reads the weights without features, so it misses a volcanic cave that only a single volcano's <code>feature_weight</code> causes and a mossy or ice cave that only an island's climate makes. <code>locate cave</code> now wants 4 connected columns open 4 blocks down, like the report's entrances, so it no longer leads to dents. The density cross-section of the preview has a “Cave biomes” switch; the older cross-section shows the v1 generator and has none. The report <code>CaveBiomes_Report</code> gives shares, forms and the opening of each term.</li>
+  <li><strong>Graph.</strong> The limits are 768 instructions and 96 registers (DEC-926); the program of a chunk with a feature uses 82 of the 96 registers, the most of any program, so C3…C6 have about 14 left, and an extra lattice value tends to cost one. A chunk runs a lattice program without the per-column outputs, and a chunk with a feature takes the unfeatured surface from the same pass instead of a second one (DEC-927); neither changes a voxel.</li>
+</ul>
+<table>
+<tr><th>Seed 1337</th><th>C1</th><th>C2</th><th>Target</th></tr>
+<tr><td>Caves in a cave biome, y 64…95</td><td>—</td><td>26.5 % (mossy 13.5, karst 6.8, ice 6.2)</td><td>about 28 % (DEC-576)</td></tr>
+<tr><td>Caves in a cave biome, all depths</td><td>—</td><td>24.0 % (volcanic 4.9)</td><td>stone the majority everywhere, volcanic about 4 %</td></tr>
+<tr><td>Mossy: rock opened by halls / narrow / wide tunnels</td><td>6.74 / 1.57 / 2.31 %</td><td>3.37 / 2.02 / 1.33 %</td><td>half the halls, more narrow tunnels</td></tr>
+<tr><td>Karst: cave volume in storeys 4…8 high / 17 or higher</td><td>19.7 / 40.0 %</td><td>28.2 / 30.3 %</td><td>flatter storeys</td></tr>
+<tr><td>Ice: the same</td><td>29.0 / 26.5 %</td><td>36.4 / 20.0 %</td><td>flat halls 4…8 high</td></tr>
+<tr><td>Volcanic: carved share of the rock / 17 or higher</td><td>14.9 / 38.7 %</td><td>20.2 / 54.9 %</td><td>big halls without storeys</td></tr>
+<tr><td>Stone: carved share of the rock</td><td>10.2 %</td><td>10.1 %</td><td>unchanged</td></tr>
+<tr><td>Carved voxels (16.8 km²)</td><td>222.5 M</td><td>228.2 M (+2.6 %)</td><td>±10 % (DEC-911)</td></tr>
+<tr><td>Entrances per km²; gap p99; connectivity; water walls</td><td>72.2; 29; 99.67 %; 0</td><td>72.2; 29; 99.67 %; 0</td><td>as C1</td></tr>
+</table>
+<p>The shares come from 144 chunks 576 blocks apart, the last two rows from the full cave report.</p>
+<p><strong>Cost</strong> (DEC-931, ABBA 2026-12-21, focused): six-class mean 8.65 &rarr; 8.83 ms (+0.17 ms, +2.0 %); eight chunks rich in cave biomes 8.46 &rarr; 8.65 ms; volcano &minus;0.17 ms and island &minus;0.13 ms through the single surface read. With C1 about 0.50 ms of the 1.0 ms sub-gate is left for C3…C6.</p>
 
 <h4>Highlights (slice C5; DEC-914, AD-264)</h4>
 <p>Rare and spectacular, about 1 per km² of all kinds together, over land and sea alike. They are features of the framework (§10.11), listed before P1 like V6v's features and carved as pure functions of position (W2-CAV-02 lets features carve). Each reads only the feature-free placement outputs (<code>surface_unfeatured</code>, the climate, the province weights; AD-188), never a volcano feature or a finished cave. One candidate per 512 × 512 lattice cell (3.8 cells per km²), placed in this order:</p>

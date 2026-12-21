@@ -58,7 +58,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         public long VolcanoTubes, TubePoints, TubeSegments, TubeOverflow, TubeVoxels, VolcanoDeep, ChamberVoxels, PipeVoxels, VolcanoSealVoxels;
 
+        /// <summary>The cave biomes (<see cref="Engine.Scripts.WorldGen.Caves.CaveBiomes" />): patch noise samples, and the chunk's cells that are not stone.</summary>
+        public long BiomePatches, BiomeCells;
+
         public void Add(in CaveWorkCounters o){
+            BiomePatches += o.BiomePatches;
+            BiomeCells += o.BiomeCells;
             Blocks += o.Blocks;
             BlocksAfterBounds += o.BlocksAfterBounds;
             BlocksEvaluated += o.BlocksEvaluated;

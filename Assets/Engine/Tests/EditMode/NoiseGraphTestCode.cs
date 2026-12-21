@@ -13,8 +13,8 @@ using Unity.Mathematics;
 namespace Engine.Tests.EditMode{
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct AllOperationsGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x7A3882A3C51761C6UL;
-        public GraphTableSizes Sizes => new(84, 6, 20, 6, 11, 11, 2);
+        public ulong CodeHash => 0x760310FBC464D70CUL;
+        public GraphTableSizes Sizes => new(126, 7, 26, 6, 11, 18, 2);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){
             switch (program){
@@ -53,6 +53,12 @@ namespace Engine.Tests.EditMode{
                     counters.Instructions += 10;
                     counters.InstructionLanes += 10L * lanes;
                     counters.NoiseSamples2D += 4L * lanes;
+                    break;
+                case 6:
+                    Point6(registers, code.Points, lanes, seed);
+                    counters.Instructions += 42;
+                    counters.InstructionLanes += 42L * lanes;
+                    counters.NoiseSamples2D += 6L * lanes;
                     break;
                 default:
                     code.Run(code.Programs[program], registers, scratch, lanes, seed, ref counters);
@@ -187,7 +193,7 @@ namespace Engine.Tests.EditMode{
                 r10 = GraphKernels.Spline(r5, points + 0, sv, 4, 0);
                 r11 = r10 * math.asfloat(0x42200000u);
                 r12 = r11 + math.asfloat(0x42800000u);
-                r11 = ((float4*)(r + 8576))[q];
+                r11 = ((float4*)(r + 12672))[q];
                 r13 = r11 * math.asfloat(0x41200000u);
                 r11 = r12 + r13;
                 r12 = r5 * math.asfloat(0x41400000u);
@@ -208,10 +214,10 @@ namespace Engine.Tests.EditMode{
                 r5 = r10 + r3;
                 r3 = r7 + r5;
                 r5 = r14 + r3;
-                r3 = ((float4*)(r + 8960))[q];
+                r3 = ((float4*)(r + 13056))[q];
                 r7 = math.min(r3, math.asfloat(0x3F800000u));
                 r3 = r4 + r7;
-                r4 = ((float4*)(r + 9088))[q];
+                r4 = ((float4*)(r + 13184))[q];
                 r7 = r4 * math.asfloat(0x40000000u);
                 ((float4*)(r + 384))[q] = r3;
                 ((float4*)(r + 640))[q] = r5;
@@ -256,10 +262,10 @@ namespace Engine.Tests.EditMode{
                 r3 = GraphKernels.Spline(r5, points + 7, sv, 4, 0);
                 r4 = r3 * math.asfloat(0x42200000u);
                 r3 = r4 + math.asfloat(0x42800000u);
-                r4 = ((float4*)(r + 8576))[q];
+                r4 = ((float4*)(r + 12672))[q];
                 r5 = r4 * math.asfloat(0x41200000u);
                 r4 = r3 + r5;
-                r3 = ((float4*)(r + 9088))[q];
+                r3 = ((float4*)(r + 13184))[q];
                 r5 = r3 * math.asfloat(0x40000000u);
                 ((float4*)(r + 640))[q] = r5;
                 ((float4*)(r + 512))[q] = r4;
@@ -298,11 +304,95 @@ namespace Engine.Tests.EditMode{
                 ((float4*)(r + 512))[q] = r4;
             }
         }
+
+        /// <summary>Point program: 42 instructions, 18 registers.</summary>
+        private static void Point6(float* r, SplinePoint* points, int lanes, uint seed){
+            int quads = (lanes + 3) >> 2;
+            float4* sv = stackalloc float4[4];
+            for (int q = 0; q < quads; q++){
+                float4 r0 = ((float4*)r)[q];
+                float4 r2 = ((float4*)(r + 256))[q];
+                float4 r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, r17;
+                {
+                    float4 nx = r0, nz = r2;
+                    float4 n = float4.zero;
+                    n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3B5A740Eu), nz * math.asfloat(0x3B5A740Eu), seed, 0x9C3EA7D3u) * math.asfloat(0x3F800000u);
+                    r3 = n;
+                }
+                r4 = r3 * math.asfloat(0x42200000u);
+                r3 = math.asfloat(0x418C0000u);
+                {
+                    float4 nx = r0 + r4, nz = r2 + r3;
+                    float4 n = float4.zero;
+                    n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3BB60B61u), nz * math.asfloat(0x3BB60B61u), seed, 0xE472A3D0u) * math.asfloat(0x3F124925u);
+                    n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3C360B61u), nz * math.asfloat(0x3C360B61u), seed, 0x68ECC9B6u) * math.asfloat(0x3E924925u);
+                    n = n + SimplexLanes.Noise2(nx * math.asfloat(0x3CB60B61u), nz * math.asfloat(0x3CB60B61u), seed, 0x8680A1F3u) * math.asfloat(0x3E124925u);
+                    r5 = n;
+                }
+                r3 = math.asfloat(0x3E800000u);
+                r4 = r5 + math.asfloat(0x3E800000u);
+                r6 = r4 - math.asfloat(0x3F000000u);
+                r7 = math.asfloat(0x3F400000u) - r6;
+                r6 = r7 * math.asfloat(0x40400000u);
+                r7 = math.min(r6, math.asfloat(0x3F666666u));
+                r6 = math.max(r7, math.asfloat(0xBF666666u));
+                r7 = r6 * r6;
+                r8 = GraphKernels.Cube(r5);
+                r9 = GraphKernels.RangeChoice(r5, r7, r8, math.asfloat(0xBE4CCCCDu), math.asfloat(0x3E99999Au));
+                {
+                    float4 nx = r0, nz = r2;
+                    float4 n = float4.zero;
+                    n = n + (1f - math.abs(SimplexLanes.Noise2(nx * math.asfloat(0x3B888889u), nz * math.asfloat(0x3B888889u), seed, 0x244A5F46u))) * math.asfloat(0x3F2AAAABu);
+                    n = n + (1f - math.abs(SimplexLanes.Noise2(nx * math.asfloat(0x3C088889u), nz * math.asfloat(0x3C088889u), seed, 0x03550B31u))) * math.asfloat(0x3EAAAAABu);
+                    r7 = n;
+                }
+                r8 = math.clamp(r7, math.asfloat(0x3E4CCCCDu), math.asfloat(0x3F4CCCCDu));
+                r10 = r5 * math.asfloat(0x40200000u);
+                r11 = GraphKernels.SoftClamp(r10);
+                sv[0] = math.asfloat(0xBF000000u);
+                sv[1] = r11;
+                sv[2] = math.asfloat(0x3E4CCCCDu);
+                sv[3] = math.asfloat(0x3F4CCCCDu);
+                r10 = GraphKernels.Spline(r5, points + 11, sv, 4, 0);
+                r11 = r10 * math.asfloat(0x42200000u);
+                r12 = r11 + math.asfloat(0x42800000u);
+                r11 = ((float4*)(r + 12672))[q];
+                r13 = r11 * math.asfloat(0x41200000u);
+                r11 = r12 + r13;
+                r12 = r5 * math.asfloat(0x41400000u);
+                r13 = math.abs(r5);
+                r14 = -r13;
+                r15 = GraphKernels.HalfNegative(r5);
+                r16 = GraphKernels.QuarterNegative(r5);
+                r17 = GraphKernels.Smoothstep(r5, math.asfloat(0xBE99999Au), math.asfloat(0x3F8E38E3u));
+                r5 = GraphKernels.Lerp(r17, r3, r7);
+                sv[0] = math.asfloat(0x00000000u);
+                sv[1] = r8;
+                sv[2] = math.asfloat(0x3F800000u);
+                r3 = GraphKernels.Spline(r7, points + 15, sv, 3, 1);
+                r7 = r6 + r14;
+                r8 = r15 + r16;
+                r14 = r7 + r8;
+                r7 = r9 + r5;
+                r5 = r10 + r3;
+                r3 = r7 + r5;
+                r5 = r14 + r3;
+                r3 = ((float4*)(r + 13056))[q];
+                r7 = math.min(r3, math.asfloat(0x3F800000u));
+                r3 = r4 + r7;
+                ((float4*)(r + 384))[q] = r3;
+                ((float4*)(r + 640))[q] = r5;
+                ((float4*)(r + 768))[q] = r6;
+                ((float4*)(r + 1408))[q] = r11;
+                ((float4*)(r + 1664))[q] = r13;
+                ((float4*)(r + 1536))[q] = r12;
+            }
+        }
     }
 
     /// <summary>Generated programs of one noise graph; see <see cref="IGraphPrograms" />.</summary>
     internal unsafe struct TerrainCavesGraphCode : IGraphPrograms{
-        public ulong CodeHash => 0x345B671A22DCB49EUL;
+        public ulong CodeHash => 0x57A923694A3164ABUL;
         public GraphTableSizes Sizes => new(41, 7, 17, 6, 15, 17, 3);
 
         public void Run(int program, in GraphCode code, float* registers, float* scratch, int lanes, uint seed, ref GraphWorkCounters counters){

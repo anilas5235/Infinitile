@@ -1,5 +1,6 @@
 using System;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
@@ -88,6 +89,14 @@ namespace Engine.Scripts.WorldGen.Density{
         public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved;
         public NativeArray<short> FloraTop, RingHeights;
 
+        /// <summary>The cave biomes of the chunk's cells and the ring around it (from <see cref="DensityChunk.PassTerrain" />).</summary>
+        public NativeArray<byte> CaveBiomeCells;
+
+        /// <summary>The cave biome of world cell <paramref name="cell" /> (blocks / 8), which lies in the chunk or one cell beside it.</summary>
+        public CaveBiome CaveBiomeOf(int3 cell){
+            return (CaveBiome)CaveBiomeCells[CaveBiomes.PaddedIndex(cell.x - (Origin.x >> 3), cell.y, cell.z - (Origin.y >> 3))];
+        }
+
         /// <summary>[0]: what the chunk job takes as the air layer (<see cref="DensityChunk.Run{TPrograms}" />'s result).</summary>
         public NativeArray<int> AirFromStore;
 
@@ -146,6 +155,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (OwnRaw.IsCreated) OwnRaw.Dispose();
             if (RingCarved.IsCreated) RingCarved.Dispose();
             if (AirFromStore.IsCreated) AirFromStore.Dispose();
+            if (CaveBiomeCells.IsCreated) CaveBiomeCells.Dispose();
         }
     }
 
@@ -241,6 +251,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Features = new NativeArray<Engine.Scripts.WorldGen.Geology.Feature>(Engine.Scripts.WorldGen.Geology.FeatureList.ChunkCapacity, Allocator.TempJob),
                 FeatureCounts = new NativeArray<int>(1, Allocator.TempJob),
                 AirFromStore = new NativeArray<int>(1, Allocator.TempJob),
+                CaveBiomeCells = new NativeArray<byte>(CaveBiomes.PaddedCells, Allocator.TempJob),
                 FloraRule = new NativeArray<int>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
                 FloraAnchor = new NativeArray<byte>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
                 FloraTop = new NativeArray<short>(FloraPass.ProbeGridSide * FloraPass.ProbeGridSide, Allocator.TempJob),
@@ -286,6 +297,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 Features = result.Features,
                 FeatureCounts = result.FeatureCounts,
                 AirFrom = result.AirFromStore,
+                CaveBiomeCells = result.CaveBiomeCells,
                 FloraRule = result.FloraRule,
                 FloraAnchor = result.FloraAnchor,
                 FloraTop = result.FloraTop,

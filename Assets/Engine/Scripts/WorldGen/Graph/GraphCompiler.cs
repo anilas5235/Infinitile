@@ -160,6 +160,8 @@ namespace Engine.Scripts.WorldGen.Graph{
                         ProvinceProgram = _provinceProgram,
                         PlacementProgram = _placementProgram,
                         SlopeProgram = _slopeProgram,
+                        ChunkProgram = _chunkProgram >= 0 ? _chunkProgram : ProgramIndex(GraphStage.Lattice, 0),
+                        FeaturedProgram = _featuredProgram,
                         LatticeValueCount = _latticeNodes.Count,
                         ColumnOutputCount = outputs.Count(o => o.ColumnOutput >= 0),
                         MarkerCount = _markerNodes.Count,
@@ -305,7 +307,8 @@ namespace Engine.Scripts.WorldGen.Graph{
 
             private readonly List<int> _foldedOutputs = new();
             private readonly List<bool> _dependsInput = new();
-            private int _provinceProgram = -1, _placementProgram = -1, _slopeProgram = -1, _pointInstructions;
+            private readonly HashSet<int> _neutralValues = new();
+            private int _provinceProgram = -1, _placementProgram = -1, _slopeProgram = -1, _chunkProgram = -1, _featuredProgram = -1, _pointInstructions;
 
             private static int Bits(float v){
                 return BitConverter.SingleToInt32Bits(v);
@@ -464,7 +467,78 @@ namespace Engine.Scripts.WorldGen.Graph{
                     BuildProgram(GraphStage.Point, 0, slope, _ => (false, GraphSlotSource.Lattice, -1));
                 }
 
+                ChunkPrograms(outputs, slope.Count > 0);
                 _pointInstructions = _code.Count - start;
+            }
+
+            /// <summary>
+            ///     The lattice programs a chunk runs: without the values only per-column outputs have (the chunk reads those from
+            ///     the column program), and with a slope the same program with the unfeatured surface beside it, for the chunks
+            ///     that have a feature. That surface shares every node no feature channel reaches, so it costs no noise.
+            /// </summary>
+            private void ChunkPrograms(List<GraphOutputInfo> outputs, bool slope){
+                HashSet<int> read = new();
+                foreach (GraphProgram p in _programs)
+                    for (int i = p.InputStart; i < p.InputStart + p.InputCount; i++)
+                        if (_slots[i].Source == GraphSlotSource.Lattice)
+                            read.Add(_slots[i].Slot);
+                foreach (GraphOutputInfo o in outputs)
+                    if (o.LatticeValue >= 0 && !o.PerColumn)
+                        read.Add(o.LatticeValue);
+                foreach (GraphOutputInfo o in outputs) o.InChunkLattice = read.Contains(o.LatticeValue);
+                List<(int node, int slot)> roots = _latticeNodes.Select((n, i) => (n, i)).Where(r => read.Contains(r.i)).ToList();
+                if (roots.Count == 0) return;
+                if (roots.Count < _latticeNodes.Count){
+                    _chunkProgram = _programs.Count;
+                    BuildProgram(GraphStage.Point, 0, roots, _ => (false, GraphSlotSource.Lattice, -1));
+                }
+
+                GraphOutputInfo surface = outputs.FirstOrDefault(o => o.Name == GraphOutputs.SurfaceUnfeatured && o.LatticeValue >= 0);
+                if (!slope || surface == null || !surface.DependsOnInput) return;
+                roots.Add((Neutral(_latticeNodes[surface.LatticeValue], new Dictionary<int, int>()), _latticeNodes.Count));
+                _featuredProgram = _programs.Count;
+                BuildProgram(GraphStage.Point, 0, roots, _ => (false, GraphSlotSource.Lattice, -1));
+            }
+
+            /// <summary>
+            ///     A copy of node <paramref name="f" /> with every feature channel at its neutral value: the same operations, so its
+            ///     values equal a run with neutral input rows bit for bit (a neutral value stays in a register, as the input row did,
+            ///     so no operation changes its form). Nodes no channel reaches stay shared.
+            /// </summary>
+            private int Neutral(int f, Dictionary<int, int> copies){
+                if (f < 0 || !_dependsInput[f]) return f;
+                if (copies.TryGetValue(f, out int done)) return done;
+                GraphNode n = _nodes[f];
+                if (n.Op == GraphOp.Input){
+                    n = GraphNode.Make(GraphOp.Const);
+                    n.P0 = GraphInputs.Neutral(_nodes[f].Aux);
+                    _neutralValues.Add(_nodes.Count);
+                }
+                else{
+                    n.A = Neutral(n.A, copies);
+                    n.B = Neutral(n.B, copies);
+                    n.C = Neutral(n.C, copies);
+                    if (n.Op == GraphOp.Spline){
+                        SplineInfo s = _splines[n.Aux];
+                        List<SplinePoint> points = _points.GetRange(s.PointStart, s.PointCount);
+                        for (int k = 0; k < points.Count; k++){
+                            SplinePoint p = points[k];
+                            p.Value = Neutral(p.Value, copies);
+                            points[k] = p;
+                        }
+
+                        n.Aux = _splines.Count;
+                        _splines.Add(new SplineInfo{ PointStart = _points.Count, PointCount = s.PointCount, Mode = s.Mode });
+                        _points.AddRange(points);
+                    }
+                }
+
+                copies[f] = _nodes.Count;
+                _nodes.Add(n);
+                _names.Add(_names[f]);
+                _dependsY.Add(false);
+                _dependsInput.Add(false);
+                return copies[f];
             }
 
             /// <summary>Whether node <paramref name="root" /> depends on an input channel <paramref name="channel" /> accepts.</summary>
@@ -661,7 +735,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             }
 
             private bool IsConst(int f){
-                return _nodes[f].Op == GraphOp.Const;
+                return _nodes[f].Op == GraphOp.Const && !_neutralValues.Contains(f);
             }
 
             /// <summary>Operands of <paramref name="f" /> that are read from a register (not folded into a K form).</summary>

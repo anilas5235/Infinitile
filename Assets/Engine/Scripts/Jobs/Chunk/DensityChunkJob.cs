@@ -2,6 +2,7 @@ using Engine.Scripts.Data;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Jobs.Core;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
@@ -38,7 +39,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             NativeArray<ushort> voxels = new(VoxelsPerChunk, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             DensityWorkCounters counters = default;
             // Hard biomes, then the surface-source biomes (the tint follows the material border, DEC-194).
-            NativeArray<byte> biomes = new(2 * DensityLayout.Columns, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            // … and the cave biomes of the 8³ cells (§10.19).
+            NativeArray<byte> biomes = new(2 * DensityLayout.Columns + CaveBiomes.Cells, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             int airFrom = DensityChunk.Generate(default(TPrograms), Terrain, Config.WorldGen, position * ChunkWidth, voxels, biomes, ref counters);
             ChunkJob.WriteToChunkData(voxels, out ChunkVoxelData data, airFrom);
             if (Config.WorldGen.Layout.HasBoxes){
@@ -48,6 +50,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                     data.Biomes[i] = biomes[i];
                     data.SurfaceBiomes[i] = biomes[DensityLayout.Columns + i];
                 }
+
+                data.SetCaveBiomes(biomes.GetSubArray(2 * DensityLayout.Columns, CaveBiomes.Cells));
             }
 
             Results.TryAdd(position, data);
@@ -144,6 +148,9 @@ namespace Engine.Scripts.Jobs.Chunk{
         public NativeArray<byte> FloraAnchor, RingRunBelow, OwnRaw, RingCarved;
         public NativeArray<short> FloraTop, RingHeights;
 
+        /// <summary>The cave biomes of the chunk's cells and the ring around it (<see cref="CaveBiomes.PaddedIndex" />), with <see cref="DensityChunk.PassTerrain" />.</summary>
+        public NativeArray<byte> CaveBiomeCells;
+
         /// <summary>[0]: the air layer the run returned.</summary>
         public NativeArray<int> AirFrom;
 
@@ -152,6 +159,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         public unsafe void Execute(){
             DensityWorkCounters counters = default;
             DensityChunkBuffers b = DensityChunkBuffers.Allocate(Terrain.Graph, Allocator.Temp);
+            b.CaveBiomeRing = CaveBiomeCells.IsCreated ? 1 : 0;
             for (int r = 0; r < math.max(1, Repeat); r++){
                 counters = default;
                 AirFrom[0] = DensityChunk.Run(default(TPrograms), Terrain, WorldGen, Origin, Passes, Voxels, Biomes, ref b, ref counters);
@@ -179,6 +187,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             }
 
             if (Passes >= DensityChunk.PassTerrain){
+                if (CaveBiomeCells.IsCreated) UnsafeUtility.MemCpy(CaveBiomeCells.GetUnsafePtr(), b.CaveBiomes, CaveBiomes.PaddedCells);
                 UnsafeUtility.MemCpy(Solid.GetUnsafePtr(), b.Solid, DensityLayout.Voxels);
                 UnsafeUtility.MemCpy(Heightmap.GetUnsafePtr(), b.Heightmap, DensityLayout.Columns * sizeof(short));
             }
@@ -288,6 +297,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             // uncut terrain and cuts them after its rules (§10.16).
             UnsafeUtility.MemClear(b.CutCells, DensityLayout.CellColumns * DensityLayout.CellColumns);
             b.CarveFlipAny = 0;
+            if (worldGen.Caves.Enabled) CaveBiomes.Fill(terrain, worldGen.Seed, origin, b.Lattice, b.CaveBiomeRing, b.CaveBiomes, ref counters.Caves);
+            else UnsafeUtility.MemClear(b.CaveBiomes, CaveBiomes.PaddedCells);
             if (worldGen.Caves.Enabled){
                 CavePass.Run(programs, terrain, code, worldGen.Seed, origin, worldGen.Caves.LavaLevel, ref b, ref counters);
                 CanyonPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
@@ -379,11 +390,17 @@ namespace Engine.Scripts.Jobs.Chunk{
 
         /// <summary>
         ///     The hard biome of every chunk column ([x · 32 + z]); 255 (none) is stored as 0, without a layout all 0. When
-        ///     <paramref name="biomes" /> holds twice the columns, the second half takes the surface-source biomes (§12).
+        ///     <paramref name="biomes" /> holds twice the columns, the second half takes the surface-source biomes (§12), and
+        ///     what follows the cave biomes of the chunk's cells (§10.19).
         /// </summary>
         private static void WriteBiomes(in DensityChunkBuffers b, NativeArray<byte> biomes, bool layout){
             const int n = DensityLayout.ChunkSize;
             bool surface = biomes.Length >= 2 * DensityLayout.Columns;
+            if (biomes.Length >= 2 * DensityLayout.Columns + CaveBiomes.Cells)
+                for (int x = 0; x < CaveBiomes.CellsXZ; x++)
+                for (int z = 0; z < CaveBiomes.CellsXZ; z++)
+                for (int y = 0; y < CaveBiomes.CellsY; y++)
+                    biomes[2 * DensityLayout.Columns + CaveBiomes.Index(x, y, z)] = b.CaveBiomes[CaveBiomes.PaddedIndex(x, y, z)];
             for (int x = 0; x < n; x++)
             for (int z = 0; z < n; z++){
                 byte id = layout ? b.Hard[(z + DensityLayout.BiomePadding) * DensityLayout.BiomeSpan + x + DensityLayout.BiomePadding] : (byte)0;

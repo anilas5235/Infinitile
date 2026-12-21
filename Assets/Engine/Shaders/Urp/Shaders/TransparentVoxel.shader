@@ -68,6 +68,7 @@
             float4 positionSS : TEXCOORD3;
             float2 shade : TEXCOORD4; // face shade seen from the front, from the back
             nointerpolation float3 normal : TEXCOORD5; // the quad's normal, for the liquid's world-space pattern
+            float4 caveWater : TEXCOORD7; // the cave biomes' water colour (cave_water_tint), a = its share
         };
 
         // ── Vertex shader with expansion ─────────────────────────────
@@ -75,8 +76,9 @@
         // so it wins against a face in its own plane (leaves); at most half the distance to the camera
         static const float LIQUID_DEPTH_PULL = 1.0f / 128.0f;
 
-        // volume_pass: draw the voxels with a volume slot (liquids), else the plain blended ones (glass)
-        Varyings vert_filtered(const uint vertexID, const bool volume_pass)
+        // volume_pass: draw the voxels with a volume slot (liquids), else the plain blended ones (glass); cave_water: also
+        // read the cave water's colour (the colour passes only, not the depth pass)
+        Varyings vert_filtered(const uint vertexID, const bool volume_pass, const bool cave_water)
         {
             VoxelVertexData v = fetch_vertex_data(vertexID);
 
@@ -100,17 +102,26 @@
             o.positionSS = ComputeScreenPos(o.positionCS);
             o.shade = float2(face_shade(_FaceShade, v.normal), face_shade(_FaceShade, -v.normal));
             o.normal = v.normal;
+            // the cave colour fades out where sky light reaches the water, as the biome fog fades in: open water beside a
+            // steep bank keeps the surface's colour
+            if (cave_water)
+                o.caveWater = cave_water_tint(o.positionWS) * (1.0f - biome_fog_exposure(face_sky_light(v.packed, v.faceUv)));
             return o;
         }
 
         Varyings vert_glass(uint vertexID : SV_VertexID)
         {
-            return vert_filtered(vertexID, false);
+            return vert_filtered(vertexID, false, false);
         }
 
         Varyings vert_volume(uint vertexID : SV_VertexID)
         {
-            return vert_filtered(vertexID, true);
+            return vert_filtered(vertexID, true, true);
+        }
+
+        Varyings vert_volume_depth(uint vertexID : SV_VertexID)
+        {
+            return vert_filtered(vertexID, true, false);
         }
 
         TEXTURE2D_ARRAY(_Textures);
@@ -208,7 +219,7 @@
 
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex   vert_volume
+            #pragma vertex   vert_volume_depth
             #pragma fragment frag_depth
 
             half4 frag_depth(Varyings IN) : SV_Target
@@ -369,7 +380,8 @@
                         strength *= lerp(1.0f, (0.35f + 1.1f * patch) * lerp(1.0f, 0.4f, far), _VoxelLiquidWaves.z);
                     }
                     const float k = Luminance(pattern.rgb) / max(Luminance(mean), 1e-3f);
-                    albedo = biome_tint_color(IN.positionWS, BIOME_TINT_WATER) * (1.0f + (k - 1.0f) * strength);
+                    const float3 water = biome_tint_color(IN.positionWS, BIOME_TINT_WATER) * (1.0f - IN.caveWater.a) + IN.caveWater.rgb;
+                    albedo = water * (1.0f + (k - 1.0f) * strength);
                 }
                 else
                     albedo = mean + (pattern.rgb - mean) * liquid.patternStrength;

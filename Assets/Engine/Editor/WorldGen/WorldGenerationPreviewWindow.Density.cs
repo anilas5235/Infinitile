@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
@@ -15,11 +16,13 @@ namespace Engine.Editor.WorldGen{
     ///     the slice shows terrain, water (under the water level of the WorldGenSettings) and air, one pixel per block.
     ///     Yellow marks the preliminary surface, the faint line the start of the top slide. The title counts the
     ///     overhang voxels (air under the top terrain voxel of its column, above the water) and the floating ones
-    ///     (terrain with air right under it, above the water).
+    ///     (terrain with air right under it, above the water). In cave-biome mode the carved caves show in the colour of their
+    ///     cave biome (AD-120) and the floating voxels are not counted.
     /// </summary>
     public partial class WorldGenerationPreviewWindow{
         private Texture2D _densityTexture;
         private string _densityTitle;
+        [SerializeField] private bool _densityCaveBiomes;
 
         private void BuildDensityView(CompiledNoiseGraph graph, uint seed, int2 origin, int extent){
             _densityTitle = null;
@@ -61,7 +64,9 @@ namespace Engine.Editor.WorldGen{
                         for (int y = 0; y < height; y++){
                             bool solid = chunk.IsSolid(lx, y, localZ);
                             Color32 c;
-                            if (solid){
+                            if (solid && _densityCaveBiomes)
+                                c = CaveBiomeColors.Of(chunk.CaveBiomeOf(CaveBiomes.CellOf(new int3(cx + lx, y, z), seed)), chunk.Solid[(lx * 32 + localZ) * height + y] >= 2);
+                            else if (solid){
                                 c = stone;
                                 if (y > waterLevel && y > 0 && !chunk.IsSolid(lx, y - 1, localZ)) floating++;
                             }
@@ -95,7 +100,8 @@ namespace Engine.Editor.WorldGen{
                 _densityTexture.SetPixels32(pixels);
                 _densityTexture.Apply(false);
                 _densityTitle = $"Density cross-section · x {startX}..{startX + width - 1} at z {z} · cell 4×{terrain.CellHeight}×4 · " +
-                                $"top y {top} · overhang air {overhangs} · floating {floating} · water < {waterLevel} · yellow: preliminary surface";
+                                $"top y {top} · overhang air {overhangs} · floating {floating} · water < {waterLevel} · yellow: preliminary surface" +
+                                (_densityCaveBiomes ? " · " + CaveBiomeColors.Legend : "");
                 _graphCounters.Add(counters.Graph);
             }
             catch (Exception e){
@@ -109,6 +115,12 @@ namespace Engine.Editor.WorldGen{
         private void DrawDensityView(){
             if (_densityTitle == null) return;
             EditorGUILayoutLabel(_densityTitle);
+            bool caveBiomes = UnityEditor.EditorGUILayout.ToggleLeft(new GUIContent("Cave biomes", "The caves in the colours of their cave biomes (§10.19)"), _densityCaveBiomes);
+            if (caveBiomes != _densityCaveBiomes){
+                _densityCaveBiomes = caveBiomes;
+                RequestRebuild();
+            }
+
             if (!_densityTexture) return;
             float width = Mathf.Min(position.width - 40f, _densityTexture.width * 2f);
             Rect rect = GUILayoutUtility.GetRect(width, width * _densityTexture.height / _densityTexture.width, GUILayout.ExpandWidth(false));

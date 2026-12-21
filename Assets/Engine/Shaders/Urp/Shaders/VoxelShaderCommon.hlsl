@@ -537,6 +537,43 @@ float3 biome_tint_color(const float3 positionWS, const uint layer)
     return sum * 0.25f;
 }
 
+// The cave layer of the map (CaveWaterTint): one byte per 8 x 8 x 8 cell, 4 x 4 x 48 cells per chunk slot, y contiguous;
+// _VoxelBiomeTintParams.z = map size in chunks, 0 without the layer. _VoxelCaveWater: the water colour of each cave
+// biome, a = how much of the surface water's colour it replaces.
+StructuredBuffer<uint> _VoxelCaveBiomes;
+float4 _VoxelCaveWater[5];
+
+float4 cave_cell_water(const int3 cell)
+{
+    if (cell.y < 0 || cell.y >= 48) return 0.0f;
+    const int size = (int)_VoxelBiomeTintParams.z;
+    const int2 chunk = cell.xz >> 2;
+    const int2 slot = ((chunk % size) + size) % size;
+    const int2 local = cell.xz & 3;
+    const uint i = (uint)((local.x * 4 + local.y) * 48 + cell.y);
+    const uint word = _VoxelCaveBiomes[(uint)(slot.x + slot.y * size) * 192u + (i >> 2)];
+    const float4 water = _VoxelCaveWater[min((word >> ((i & 3u) * 8u)) & 0xFFu, 4u)];
+    return float4(water.rgb * water.a, water.a);
+}
+
+// The cave water round a world position, blended over the 8 cells whose centres surround it: rgb weighted, a = the
+// weight; colour the water with surface * (1 - a) + rgb.
+float4 cave_water_tint(const float3 positionWS)
+{
+    if (_VoxelBiomeTintParams.z < 1.0f) return 0.0f;
+    const float3 q = positionWS / 8.0f - 0.5f;
+    const int3 cell = (int3)floor(q);
+    const float3 t = q - floor(q);
+    float4 sum = 0.0f;
+    for (int i = 0; i < 8; i++)
+    {
+        const int3 d = int3(i & 1, (i >> 1) & 1, i >> 2);
+        const float3 w = lerp(1.0f - t, t, (float3)d);
+        sum += cave_cell_water(cell + d) * (w.x * w.y * w.z);
+    }
+    return sum;
+}
+
 // Biome tint word per texture index of the material's texture array (VoxelRegistry): bits 0-1 the tint map slice
 // (0 = not tinted), bit 2 set when tinted through a mask, bits 16-31 the mask's slice in _VoxelTintMasks.
 StructuredBuffer<uint> _VoxelTexTint;

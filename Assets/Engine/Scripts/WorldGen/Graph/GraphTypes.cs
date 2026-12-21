@@ -256,8 +256,8 @@ namespace Engine.Scripts.WorldGen.Graph{
 
     /// <summary>Limits of a graph (the validator rejects graphs over them).</summary>
     public static class GraphLimits{
-        public const int MaxInstructions = 512;
-        public const int MaxRegisters = 64;
+        public const int MaxInstructions = 768;
+        public const int MaxRegisters = 96;
         public const int MaxNoises = 64;
         public const int MaxSplinePoints = 16;
         public const int MaxSplineDepth = 8;
@@ -308,8 +308,8 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>
         ///     Not a feature's: the slope of the unfeatured surface over 8 blocks at a lattice point,
-        ///     (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 (AD-266). P1 fills it from a point read of
-        ///     <see cref="GraphOutputs.SurfaceUnfeatured" /> on the lattice and one ring round it; every other read sees 0.
+        ///     (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 (AD-266). P1 fills it from the unfeatured surface its own
+        ///     lattice program computes (<see cref="GraphOutputs.SurfaceUnfeatured" />); every other read sees 0.
         /// </summary>
         public const int Slope = 11;
 
@@ -497,6 +497,23 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>The aquifer outputs; a graph has all of them or the aquifers are off.</summary>
         public static readonly string[] Aquifer ={ AquiferFloodedness, AquiferSpread, AquiferLava, AquiferBarrier };
+
+        /// <summary>
+        ///     The cave biomes' column weights (§10.19, AD-263), optional lattice outputs in 0…1 from the climate and the
+        ///     provinces: volcanic, ice, mossy, karst. The form weights in the graph and the placement
+        ///     (<see cref="Engine.Scripts.WorldGen.Caves.CaveBiomes" />) both start from them.
+        /// </summary>
+        public const string CaveVolcanic = "cave_volcanic";
+
+        public const string CaveIce = "cave_ice";
+        public const string CaveMossy = "cave_mossy";
+        public const string CaveKarst = "cave_karst";
+
+        /// <summary>The cave-biome weights in the order each takes from what the earlier ones left; a graph has all of them or no cave biomes.</summary>
+        public static readonly string[] CaveBiomes ={ CaveVolcanic, CaveIce, CaveMossy, CaveKarst };
+
+        /// <summary>The 3D noise that breaks the cave biomes into patches: a bound-only output of a noise of the same name.</summary>
+        public const string CavePatch = "cave_patch";
 
         /// <summary>
         ///     How far preliminary_surface's bound may pass the graph's generation top (<see cref="TopSlideEnd" />):
