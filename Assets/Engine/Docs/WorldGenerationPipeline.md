@@ -160,7 +160,10 @@ over them.
 `Scripts/WorldGen/Density/` holds the passes, `Scripts/WorldGen/Caves/` the shapes they replay: `CanyonPath`,
 `CaveCarver` (Minecraft's carver rooms and tunnels, the entrances of [§10.15](../../../Docs/WorldGenV2/caves.html#s10-15)), `SeaCavePath`. The noise caves come
 from the graph's `cave_density`; the canyon and carver passes replay every start within their reach, so a cave
-from a neighbour chunk carves this chunk the same way. The aquifer decides what fills carved air (air, water or
+from a neighbour chunk carves this chunk the same way. The carver's caves start only inside a cave system (the
+graph's noise `cave_system`), and it keeps the top 12 blocks of flat columns and river beds, so caves open to the
+surface on slopes only; the graph reads that slope from its input channel `surface_slope`, which P1 fills
+([§10.19](../../../Docs/WorldGenV2/caves.html#s10-19-r2)). The aquifer decides what fills carved air (air, water or
 lava) and seals it against terrain water with a lazy halo ([§10.8](../../../Docs/WorldGenV2/caves.html#s10-8), [§10.17](../../../Docs/WorldGenV2/caves.html#s10-17)). `CaveLocator` finds cave mouths for
 `locate`. All switches are in `CaveSettings` (one header per feature in the Inspector).
 
