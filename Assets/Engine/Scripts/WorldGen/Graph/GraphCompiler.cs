@@ -454,7 +454,11 @@ namespace Engine.Scripts.WorldGen.Graph{
                     BuildProgram(GraphStage.Point, 0, placement, _ => (false, GraphSlotSource.Lattice, -1));
                 }
 
-                List<(int node, int slot)> slope = _latticeNodes.Select((n, i) => (n, i)).Where(r => ReadsSlope(r.n)).ToList();
+                List<(int node, int slot)> slope = _latticeNodes.Select((n, i) => (n, i)).Where(r => ReadsInput(r.n, c => c == GraphInputs.Slope)).ToList();
+                foreach ((int node, int _) in slope)
+                    if (ReadsInput(node, c => c != GraphInputs.Slope))
+                        Error(null, $"A 2D value reads the channel \"{GraphInputs.Names[GraphInputs.Slope]}\" and a feature channel; the features read neutral there. " +
+                                    "Read them in separate nodes and combine these per voxel.");
                 if (slope.Count > 0){
                     _slopeProgram = _programs.Count;
                     BuildProgram(GraphStage.Point, 0, slope, _ => (false, GraphSlotSource.Lattice, -1));
@@ -463,14 +467,14 @@ namespace Engine.Scripts.WorldGen.Graph{
                 _pointInstructions = _code.Count - start;
             }
 
-            /// <summary>Whether node <paramref name="root" /> depends on the slope channel.</summary>
-            private bool ReadsSlope(int root){
+            /// <summary>Whether node <paramref name="root" /> depends on an input channel <paramref name="channel" /> accepts.</summary>
+            private bool ReadsInput(int root, Func<int, bool> channel){
                 HashSet<int> seen = new(){ root };
                 Stack<int> stack = new();
                 stack.Push(root);
                 while (stack.Count > 0){
                     int f = stack.Pop();
-                    if (_nodes[f].Op == GraphOp.Input && _nodes[f].Aux == GraphInputs.Slope) return true;
+                    if (_nodes[f].Op == GraphOp.Input && channel(_nodes[f].Aux)) return true;
                     foreach (int o in Operands(f))
                         if (seen.Add(o)) stack.Push(o);
                 }

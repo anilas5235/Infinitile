@@ -188,6 +188,51 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The mouths' slope comes from the chunk's own lattice where no feature shapes it and from a second read of the
+        ///     unfeatured surface elsewhere (AD-266): on every side of a volcano the last chunk that lists it and the first that
+        ///     does not carve their half-chunk overlap alike, with a carver start in every cell.
+        /// </summary>
+        [Test]
+        public void Mouths_AreTheSameWhereAVolcanosListEnds(){
+            (uint seed, Feature f) = First(VolcanoShapes.Active);
+            WorldGenConfig cfg = _configs[seed];
+            cfg.Caves.FloorPools = false;
+            cfg.Caves.CarverChance = cfg.Caves.DeepCarverChance = 1f;
+            long carved = 0;
+            foreach (int2 way in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1) }){
+                int2 at = Origin(f.Centre);
+                int step = 0;
+                for (; step < 256; step++, at += way * (N / 2)){
+                    using DensityProbeResult p = DensityProbe.Run(_graph, cfg, at, DensityChunk.PassP1);
+                    if (!Shaped(p, cfg)) break;
+                }
+
+                Assert.That(step, Is.InRange(1, 255), $"way {way}: the volcano's list ends");
+                int2 shift = way * (N / 2);
+                using DensityProbeResult a = DensityProbe.Run(_graph, cfg, at - shift, DensityChunk.PassTerrain), b = DensityProbe.Run(_graph, cfg, at, DensityChunk.PassTerrain);
+                Assert.IsTrue(Shaped(a, cfg) && !Shaped(b, cfg), $"way {way}: one chunk with the volcano, one without");
+                carved += b.Counters.Caves.CarverVoxels;
+                int2 from = math.max(0, shift), to = math.min(N, N + shift);
+                for (int x = from.x; x < to.x; x++)
+                for (int z = from.y; z < to.y; z++)
+                for (int y = 0; y < H; y++){
+                    byte sa = a.Solid[(x * N + z) * H + y], sb = b.Solid[((x - shift.x) * N + z - shift.y) * H + y];
+                    if (sa != sb) Assert.Fail($"way {way}: ({at.x - shift.x + x}, {y}, {at.y - shift.y + z}) class {sa} with the volcano in the list, {sb} without");
+                }
+            }
+
+            Assert.Greater(carved, 0, "the carver runs there");
+        }
+
+        /// <summary>Whether a feature that shapes the terrain is in the chunk's list.</summary>
+        internal static bool Shaped(DensityProbeResult p, in WorldGenConfig cfg){
+            for (int i = 0; i < p.FeatureCount; i++)
+                if (cfg.Features.Types[p.Features[i].Type].Shape != 0)
+                    return true;
+            return false;
+        }
+
         /// <summary>A chunk that lists no volcano does no volcano work: every volcano counter is 0.</summary>
         [Test]
         public void Counters_AreZeroAwayFromVolcanoes(){

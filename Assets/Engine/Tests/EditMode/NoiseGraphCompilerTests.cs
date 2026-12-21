@@ -152,6 +152,16 @@ namespace Engine.Tests.EditMode{
             AssertError(r, "flat_shift", "must be a simplex2");
         }
 
+        /// <summary>The slope channel's values are read with the features neutral, so one that also reads a feature would lose it.</summary>
+        [Test]
+        public void Validator_RejectsAValueThatReadsTheSlopeAndAFeature(){
+            Dictionary<string, object> slope = Op("feature", ("channel", "surface_slope")), land = Op("feature", ("channel", "land"));
+            AssertError(Compile(new GraphBuilder().Output("o", Op("add", ("a", slope), ("b", land))).Graph), null, "surface_slope");
+            GraphCompileResult r = Compile(new GraphBuilder().Output("o", Op("add", ("a", slope), ("b", 1.0))).Output("p", Op("add", ("a", land), ("b", 1.0))).Graph);
+            r.Graph?.Dispose();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+        }
+
         [Test]
         public void Validator_RejectsAPerColumnOutputThatDependsOnY(){
             GraphBuilder g = new GraphBuilder().Output("p", new Dictionary<string, object>{ ["node"] = "y", ["perColumn"] = true });

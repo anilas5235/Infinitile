@@ -399,7 +399,7 @@ namespace Engine.Tests.EditMode{
                     }
 
                     s.AppendLine($"  mouth size (columns): median {sizes[sizes.Length / 2]}, p90 {sizes[(int)(sizes.Length * .9)]}, max {sizes[^1]}; " +
-                                 $"column-weighted median {weighted} (DEC-916: at least twice the baseline's)");
+                                 $"column-weighted median {weighted}");
                 }
                 // The largest mouths with a spot above each (preliminary surface + 30) for the shots.
                 Largest(s, graph, mouthList, 30f);
@@ -613,7 +613,6 @@ namespace Engine.Tests.EditMode{
                 $"{c.length} long, {(c.ground ? "ground" : "absolute")}, middle at tp {c.middle.x:F0} {(tops[top.LatticeValue * near.Length + k] + 30f):F0} {c.middle.y:F0}")));
         }
 
-        /// <summary>The eight largest pieces with a spot <paramref name="over" /> blocks above the preliminary surface at each.</summary>
         /// <summary>
         ///     The mouths of the graph variants a script wrote to Temp/cave-shapes/mouths/*.json (one graph each), run by the
         ///     interpreter, so no code has to be regenerated: the mouth and entrance rows and the carved volume on a smaller
@@ -680,7 +679,8 @@ namespace Engine.Tests.EditMode{
 
                 int mouths = Mouths(open, columns, 4, 1, out int mouthColumns);
                 s.AppendLine($"== {Path.GetFileNameWithoutExtension(file)}: {graph.InstructionCount} instructions, carved {carved}, {(DateTime.Now - start).TotalSeconds:F0} s; " +
-                             $"mouths {(mouths / km2).ToString("F1", inv)} per km², {mouthColumns} columns");
+                             $"mouths {(mouths / km2).ToString("F1", inv)} per km², {mouthColumns} columns; " +
+                             $"seabed openings {Mouths(open, columns, 4, 2, out int seaColumns)}, {seaColumns} columns");
                 EntrancesRow(s, inv, graph, open, depth, water, leads, columns, km2);
                 config.Dispose();
             }
@@ -783,6 +783,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The eight largest pieces with a spot <paramref name="over" /> blocks above the preliminary surface at each.</summary>
         private static void Largest(StringBuilder s, CompiledNoiseGraph graph, List<(int size, float2 at)> list, float over){
             (int size, float2 at)[] largest = list.OrderByDescending(m => m.size).Take(8).ToArray();
             if (largest.Length == 0) return;

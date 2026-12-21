@@ -208,6 +208,95 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual("smoothstep", slope["op"]);
             Assert.AreEqual(CaveCarver.SurfaceGateSlope, ((float)(double)slope["from"] + (float)(double)slope["to"]) / 2f, 1e-6f,
                 "the carver's surface gate sits in the middle of the mouth fade");
+            // A noise the pass does not find turns its gate off without a word.
+            Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
+            Assert.GreaterOrEqual(terrain.CaveSystemEntry, 0, "the pass finds the system noise");
+            Assert.AreNotEqual(0, terrain.SlopeInput, "the pass reads the slope");
+            Assert.GreaterOrEqual(terrain.River, 0, "the pass reads the river output");
+        }
+
+        /// <summary>
+        ///     Both carvers drop the caves that start outside a cave system (S under <see cref="CaveCarver.SystemStart" />, AD-260):
+        ///     a start cell wholly outside replays nothing and one wholly inside replays all of its caves unchanged.
+        /// </summary>
+        [Test]
+        public void Starts_OutsideACaveSystemAreDropped([Values(false, true)] bool deep){
+            CaveConfig caves = Carver(1f, deep: 1f).Caves;
+            CaveCarver.Starts starts = deep ? CaveCarver.Deep(caves) : CaveCarver.Main(caves);
+            Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
+            CaveCarver.SystemGate gate = CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, _config.Seed);
+            int outside = 0, inside = 0;
+            long dropped = 0, kept = 0;
+            for (int x = -100; x < 100; x += 3)
+            for (int z = -100; z < 100; z += 3){
+                int2 cell = new(x, z);
+                float lo = 1f, hi = 0f;
+                for (int y = starts.Y.x; y <= starts.Y.y; y += 3)
+                for (int k = 0; k < 4; k++){
+                    float s = gate.System(new float3(cell.x + (k & 1), 0f, cell.y + (k >> 1)) * CaveCarver.CellSize + new float3(0f, y, 0f));
+                    lo = math.min(lo, s);
+                    hi = math.max(hi, s);
+                }
+
+                // The margin covers the points between the samples.
+                bool isOut = hi < CaveCarver.SystemStart - .1f, isIn = lo > CaveCarver.SystemStart + .1f;
+                if (!isOut && !isIn) continue;
+                float2 near = new(cell * CaveCarver.CellSize);
+                ListSink all = new(){ Carved = new List<float4>(), Verticals = new List<float>() }, gated = new(){ Carved = new List<float4>(), Verticals = new List<float>() };
+                int free = CaveCarver.Run(cell, _config.Seed, caves, starts, near, 0f, ref all);
+                int left = CaveCarver.Run(cell, _config.Seed, caves, starts, gate, near, 0f, ref gated);
+                if (isOut){
+                    outside++;
+                    dropped += free;
+                    Assert.AreEqual(0, left, $"cell {cell}, S {lo}…{hi}: a cave starts outside the systems");
+                    Assert.IsEmpty(gated.Carved, $"cell {cell}");
+                }
+                else{
+                    inside++;
+                    kept += left;
+                    Assert.AreEqual(free, left, $"cell {cell}, S {lo}…{hi}: a cave inside a system was dropped");
+                    CollectionAssert.AreEqual(all.Carved, gated.Carved, $"cell {cell}");
+                }
+            }
+
+            TestContext.WriteLine($"{outside} cells outside, {dropped} caves dropped; {inside} cells inside, {kept} caves kept");
+            Assert.Greater(dropped, 0, "the cells outside had caves to drop");
+            Assert.Greater(kept, 0, "the cells inside have caves");
+        }
+
+        /// <summary>The pass replays the gated caves: its counters equal the replays with the gate, and it drops some.</summary>
+        [Test]
+        public void Pass_ReplaysOnlyTheCavesOfTheSystems(){
+            const int n = DensityLayout.ChunkSize;
+            WorldGenConfig c = Carver(1f, deep: 1f);
+            Assert.IsTrue(DensityTerrainGraph.TryCreate(_graph, out DensityTerrainGraph terrain, out string error), error);
+            CaveCarver.SystemGate gate = CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, c.Seed);
+            int cells = (int)math.ceil(CaveCarver.Reach(c.Caves) / CaveCarver.CellSize) + 1;
+            long all = 0, gated = 0;
+            foreach (int2 origin in new[]{ new int2(160, 96), new int2(-1024, 512), new int2(2048, -1536) }){
+                using DensityProbeResult p = DensityProbe.Run(_graph, c, origin, DensityChunk.PassTerrain);
+                long[] counted ={ p.Counters.Caves.CarverCaves, p.Counters.Caves.DeepCarverCaves };
+                for (int k = 0; k < 2; k++){
+                    CaveCarver.Starts starts = k == 0 ? CaveCarver.Main(c.Caves) : CaveCarver.Deep(c.Caves);
+                    long expected = 0;
+                    ListSink sink = new(){ Carved = new List<float4>(), Verticals = new List<float>() };
+                    int2 lo = (origin >> 4) - cells, hi = ((origin + n - 1) >> 4) + cells;
+                    for (int z = lo.y; z <= hi.y; z++)
+                    for (int x = lo.x; x <= hi.x; x++){
+                        expected += CaveCarver.Run(new int2(x, z), c.Seed, c.Caves, starts, gate, new float2(origin) + n * .5f, CaveCarverPass.HalfDiagonal, ref sink);
+                        all += CaveCarver.Run(new int2(x, z), c.Seed, c.Caves, starts, new float2(origin) + n * .5f, CaveCarverPass.HalfDiagonal, ref sink);
+                        sink.Carved.Clear();
+                        sink.Verticals.Clear();
+                    }
+
+                    Assert.AreEqual(expected, counted[k], $"chunk {origin}, {(k == 0 ? "main" : "deep")} carver");
+                    gated += expected;
+                }
+            }
+
+            TestContext.WriteLine($"{gated} of {all} caves replayed");
+            Assert.Greater(gated, 0);
+            Assert.Less(gated, all, "some caves start outside the systems");
         }
 
         /// <summary>
@@ -268,23 +357,29 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig on = Carver(1f, deep: 1f), off = Carver(0f, false);
             // The large floor pool belongs to a chunk of the grid, so half a chunk further it is another one.
             on.Caves.FloorPools = off.Caves.FloorPools = false;
-            int weight = _graph.Output(GraphOutputs.River).LatticeValue, chunks = 0;
-            long kept = 0;
+            int weight = _graph.Output(GraphOutputs.River).LatticeValue, surface = _graph.Output(GraphOutputs.SurfaceUnfeatured).LatticeValue, chunks = 0;
+            long kept = 0, flat = 0, steep = 0;
             foreach (int2 chunk in GateChunks(_graph, river, on.WaterLevel)){
                 int2 origin = chunk * n;
                 using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+                // The slope below is read from the chunk's own lattice, which holds the unfeatured surface only away from shaped features.
+                if (VolcanoUndergroundTests.Shaped(a, on)) continue;
                 using DensityProbeResult plain = DensityProbe.Run(_graph, off, origin, DensityChunk.PassTerrain);
                 long held = 0;
                 for (int x = 0; x < n; x++)
                 for (int z = 0; z < n; z++){
                     int c = x * n + z, top = a.Heightmap[c];
-                    if (top < CaveCarver.SurfaceGateDepth || river && Lattice(a, weight, x, z) <= 0f) continue;
+                    if (top < CaveCarver.SurfaceGateDepth) continue;
+                    float slope = Slope(a, surface, x, z);
+                    bool bed = Lattice(a, weight, x, z) > 0f, closed = bed || slope < CaveCarver.SurfaceGateSlope - 1e-4f;
                     bool above = true;
                     for (int y = top; y > top - CaveCarver.SurfaceGateDepth && above; y--) above = a.Solid[c * h + y] == plain.Solid[c * h + y];
-                    if (river) Assert.IsTrue(above, $"chunk {chunk}, column ({x}, {z}): the carver opened a river's bed");
+                    if (closed) Assert.IsTrue(above, $"chunk {chunk}, column ({x}, {z}), slope {slope}, river bed {bed}: the carver took one of the top blocks");
+                    if (closed) flat++;
+                    else if (!above) steep++;
                     // The carver took the block right under the kept ones: only the gate stopped it.
                     int under = c * h + top - CaveCarver.SurfaceGateDepth;
-                    if (above && a.Solid[under] != plain.Solid[under]) held++;
+                    if (closed && a.Solid[under] != plain.Solid[under]) held++;
                 }
 
                 if (held == 0) continue;
@@ -304,8 +399,21 @@ namespace Engine.Tests.EditMode{
                 if (++chunks == 2) break;
             }
 
-            TestContext.WriteLine($"{chunks} chunks, {kept} columns where only the gate stopped the carver");
+            TestContext.WriteLine($"{chunks} chunks, {flat} closed columns, {kept} columns where only the gate stopped the carver, {steep} steep columns opened");
             Assert.Greater(kept, 0, "the gate holds the carver somewhere in the chunks");
+        }
+
+        /// <summary>The slope over 8 blocks of the lattice value <paramref name="surface" /> at a column, as the slope channel defines it.</summary>
+        private static float Slope(DensityProbeResult p, int surface, int x, int z){
+            const int size = DensityLayout.LatticeSize;
+            int px = x + DensityLayout.Padding, pz = z + DensityLayout.Padding, first = surface * size * size;
+            float4 corner = default;
+            for (int k = 0; k < 4; k++){
+                int i = first + ((pz >> 2) + (k >> 1)) * size + (px >> 2) + (k & 1);
+                corner[k] = (math.abs(p.Lattice[i + 1] - p.Lattice[i - 1]) + math.abs(p.Lattice[i + size] - p.Lattice[i - size])) / 8f;
+            }
+
+            return math.lerp(math.lerp(corner.x, corner.y, (px & 3) * .25f), math.lerp(corner.z, corner.w, (px & 3) * .25f), (pz & 3) * .25f);
         }
 
         private static float Lattice(DensityProbeResult p, int slot, int x, int z){

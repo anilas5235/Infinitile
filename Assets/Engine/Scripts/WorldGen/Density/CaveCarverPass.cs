@@ -20,7 +20,7 @@ namespace Engine.Scripts.WorldGen.Density{
         private const int Blocks = DensityLayout.BlocksPerColumn;
 
         /// <summary>Half the diagonal of a chunk, rounded up: a tunnel within this of the chunk's middle can touch it.</summary>
-        private const float HalfDiagonal = 23f;
+        internal const float HalfDiagonal = 23f;
 
         /// <summary>The rock the carver keeps under a sea island's land (<see cref="IslandColumns" />).</summary>
         public const int IslandRoof = 16;
