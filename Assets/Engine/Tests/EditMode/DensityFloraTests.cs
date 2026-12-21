@@ -206,16 +206,42 @@ namespace Engine.Tests.EditMode{
 
         [Test]
         public void Ring_CarvedTestEqualsTheOwningChunks(){
+            CarvedTestEqualsTheOwners(Centres(), Probe);
+        }
+
+        /// <summary>
+        ///     The same where the cave carver's surface gate decides (AD-266), with a start in every cell: chunks half steep and
+        ///     half flat, and steep river beds.
+        /// </summary>
+        [Test]
+        public void Ring_CarvedTestEqualsTheOwningChunksAtTheSurfaceGate([Values(false, true)] bool river){
+            WorldGenConfig config = _worldGen;
+            config.Caves.CarverChance = config.Caves.DeepCarverChance = 1f;
+            Dictionary<int2, DensityProbeResult> probes = new();
+            try{
+                List<int2> centres = CaveCarverTests.GateChunks(_graph, river, config.WaterLevel);
+                Assert.IsNotEmpty(centres, "chunks at the surface gate");
+                CarvedTestEqualsTheOwners(centres, chunk => {
+                    if (!probes.TryGetValue(chunk, out DensityProbeResult p)) probes[chunk] = p = DensityProbe.RunFlora(_graph, config, chunk * Size);
+                    return p;
+                });
+            }
+            finally{
+                foreach (DensityProbeResult p in probes.Values) p.Dispose();
+            }
+        }
+
+        private static void CarvedTestEqualsTheOwners(IEnumerable<int2> centres, System.Func<int2, DensityProbeResult> probe){
             List<string> failures = new();
             int reach = FloraPass.ProbeReach, depth = FloraPass.ProbeDepth, side = Size + 2 * reach;
             long terrain = 0, carved = 0;
-            foreach (int2 centre in Centres()){
-                DensityProbeResult a = Probe(centre);
+            foreach (int2 centre in centres){
+                DensityProbeResult a = probe(centre);
                 for (int x = -reach; x < Size + reach; x++)
                 for (int z = -reach; z < Size + reach; z++){
                     int2 d = Owner(x, z, out int lx, out int lz);
                     if (d.Equals(int2.zero)) continue;
-                    DensityProbeResult b = Probe(centre + d);
+                    DensityProbeResult b = probe(centre + d);
                     for (int k = 0; k < depth; k++){
                         byte got = a.RingCarved[((x + reach) * side + z + reach) * depth + k];
                         byte owner = b.OwnRaw[(lx * Size + lz) * depth + k];

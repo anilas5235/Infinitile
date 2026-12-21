@@ -210,6 +210,111 @@ namespace Engine.Tests.EditMode{
                 "the carver's surface gate sits in the middle of the mouth fade");
         }
 
+        /// <summary>
+        ///     Chunks (chunk coordinates) for the carver's surface gate (AD-266), nearest the origin first: land where the slope over
+        ///     8 blocks crosses the gate, or with <paramref name="river" /> a river's bed on ground steep enough for a mouth.
+        /// </summary>
+        internal static List<int2> GateChunks(CompiledNoiseGraph graph, bool river, int waterLevel){
+            const int half = 48, side = 8, step = DensityLayout.ChunkSize / side;
+            int surface = graph.Output(GraphOutputs.SurfaceUnfeatured).LatticeValue, weight = graph.Output(GraphOutputs.River).LatticeValue;
+            List<int2> chunks = new(), found = new();
+            for (int z = -half; z < half; z++)
+            for (int x = -half; x < half; x++)
+                chunks.Add(new int2(x, z));
+            chunks.Sort((p, q) => math.dot(p, p) != math.dot(q, q) ? math.dot(p, p) - math.dot(q, q) : p.x != q.x ? p.x - q.x : p.y - q.y);
+            if (river){
+                float2[] centres = chunks.ConvertAll(c => new float2(c * DensityLayout.ChunkSize + DensityLayout.ChunkSize / 2)).ToArray();
+                float[] at = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, centres, out _);
+                int k = 0;
+                chunks = chunks.FindAll(_ => at[weight * centres.Length + k++] > 0f);
+            }
+
+            foreach (int2 chunk in chunks){
+                float2[] points = new float2[side * side * 5];
+                for (int i = 0; i < side * side; i++){
+                    float2 p = chunk * DensityLayout.ChunkSize + new int2(i % side, i / side) * step;
+                    points[5 * i] = p;
+                    points[5 * i + 1] = p + new float2(4, 0);
+                    points[5 * i + 2] = p - new float2(4, 0);
+                    points[5 * i + 3] = p + new float2(0, 4);
+                    points[5 * i + 4] = p - new float2(0, 4);
+                }
+
+                float[] v = GraphEvaluator.SampleLattice(graph, DensityFixture.Seed, points, out _);
+                int open = 0, closed = 0, bed = 0;
+                for (int i = 0; i < side * side; i++){
+                    int s = surface * points.Length + 5 * i;
+                    if (!river && v[s] < waterLevel) continue;
+                    float slope = (math.abs(v[s + 1] - v[s + 2]) + math.abs(v[s + 3] - v[s + 4])) / 8f;
+                    if (slope < CaveCarver.SurfaceGateSlope) closed++;
+                    else if (v[weight * points.Length + 5 * i] > 0f) bed++;
+                    else open++;
+                }
+
+                if (river ? bed > 0 : open >= side && closed >= side) found.Add(chunk);
+                if (found.Count == 24) break;
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        ///     Under flat ground and in a river's bed the carver keeps the top blocks and carves below them, and there too the
+        ///     carving is bit-equal from the overlapping chunks on all four sides and the diagonals.
+        /// </summary>
+        [Test]
+        public void SurfaceGate_KeepsTheTopAndIsTheSameFromOverlappingChunks([Values(false, true)] bool river){
+            const int n = DensityLayout.ChunkSize, h = DensityLayout.Height;
+            WorldGenConfig on = Carver(1f, deep: 1f), off = Carver(0f, false);
+            // The large floor pool belongs to a chunk of the grid, so half a chunk further it is another one.
+            on.Caves.FloorPools = off.Caves.FloorPools = false;
+            int weight = _graph.Output(GraphOutputs.River).LatticeValue, chunks = 0;
+            long kept = 0;
+            foreach (int2 chunk in GateChunks(_graph, river, on.WaterLevel)){
+                int2 origin = chunk * n;
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, origin, DensityChunk.PassTerrain);
+                using DensityProbeResult plain = DensityProbe.Run(_graph, off, origin, DensityChunk.PassTerrain);
+                long held = 0;
+                for (int x = 0; x < n; x++)
+                for (int z = 0; z < n; z++){
+                    int c = x * n + z, top = a.Heightmap[c];
+                    if (top < CaveCarver.SurfaceGateDepth || river && Lattice(a, weight, x, z) <= 0f) continue;
+                    bool above = true;
+                    for (int y = top; y > top - CaveCarver.SurfaceGateDepth && above; y--) above = a.Solid[c * h + y] == plain.Solid[c * h + y];
+                    if (river) Assert.IsTrue(above, $"chunk {chunk}, column ({x}, {z}): the carver opened a river's bed");
+                    // The carver took the block right under the kept ones: only the gate stopped it.
+                    int under = c * h + top - CaveCarver.SurfaceGateDepth;
+                    if (above && a.Solid[under] != plain.Solid[under]) held++;
+                }
+
+                if (held == 0) continue;
+                kept += held;
+                for (int d = 0; d < 9; d++){
+                    int2 shift = new int2(d % 3 - 1, d / 3 - 1) * (n / 2);
+                    if (shift.Equals(int2.zero)) continue;
+                    using DensityProbeResult b = DensityProbe.Run(_graph, on, origin + shift, DensityChunk.PassTerrain);
+                    for (int x = math.max(0, shift.x); x < n + math.min(0, shift.x); x++)
+                    for (int z = math.max(0, shift.y); z < n + math.min(0, shift.y); z++)
+                    for (int y = 0; y < h; y++){
+                        byte sa = a.Solid[(x * n + z) * h + y], sb = b.Solid[((x - shift.x) * n + z - shift.y) * h + y];
+                        if (sa != sb) Assert.Fail($"voxel ({origin.x + x}, {y}, {origin.y + z}), shift {shift}: {sa} from one chunk, {sb} from the other");
+                    }
+                }
+
+                if (++chunks == 2) break;
+            }
+
+            TestContext.WriteLine($"{chunks} chunks, {kept} columns where only the gate stopped the carver");
+            Assert.Greater(kept, 0, "the gate holds the carver somewhere in the chunks");
+        }
+
+        private static float Lattice(DensityProbeResult p, int slot, int x, int z){
+            const int size = DensityLayout.LatticeSize;
+            int px = x + DensityLayout.Padding, pz = z + DensityLayout.Padding, i = slot * size * size + (pz >> 2) * size + (px >> 2);
+            float tx = (px & 3) * .25f, tz = (pz & 3) * .25f;
+            return math.lerp(math.lerp(p.Lattice[i], p.Lattice[i + 1], tx), math.lerp(p.Lattice[i + size], p.Lattice[i + size + 1], tx), tz);
+        }
+
         /// <summary>The slope channel's bound holds the steepest slope the surface's range allows.</summary>
         [Test]
         public void SlopeBound_HoldsTheSurfaceRange(){
