@@ -1,0 +1,384 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEditor;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The cave dressing (WorldGen v2 §10.19, P6b swaps, P6f rows, the pools per biome and the rimstone terraces): the
+    ///     same result whichever chunk computes a voxel, only rock hosts change, new water is closed, and the pool kinds per
+    ///     biome. Seed 1337, shipped settings; the chunks rich in a cave biome of <see cref="CaveBiomeTests" />.
+    /// </summary>
+    public class CaveDressTests{
+        private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
+
+        private static readonly (CaveBiome biome, int2 origin)[] Rich ={
+            (CaveBiome.Mossy, new int2(1728, -3456)), (CaveBiome.Karst, new int2(2880, -1152)), (CaveBiome.Ice, new int2(-1728, 1728)),
+            (CaveBiome.Volcanic, new int2(-1152, -1152))
+        };
+
+        private CompiledNoiseGraph _graph;
+        private WorldGenConfig _config;
+        private FixtureVoxelIds _ids;
+        private HashSet<ushort> _dressVoxels, _ores, _swapVoxels, _realOres;
+
+        [OneTimeSetUp]
+        public void SetUp(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            _graph = compile.Graph;
+            _ids = new FixtureVoxelIds();
+            _config = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath)
+                .ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _config.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref _config, _graph);
+            CaveConfig c = _config.Caves;
+            Assert.IsTrue(c.Dressing, "the shipped settings dress the caves");
+            Assert.Greater(c.DressRows.Length, 0);
+            Assert.Greater(c.SwapRows.Length, 0);
+            _dressVoxels = new HashSet<ushort>{ c.PoolClay, c.PoolIce, c.RimstoneVoxel };
+            foreach (CaveDressDef d in c.DressRows) _dressVoxels.Add(d.Voxel);
+            _swapVoxels = new HashSet<ushort>();
+            foreach (CaveSwapDef s in c.SwapRows){
+                _dressVoxels.Add(s.Voxel);
+                _swapVoxels.Add(s.Voxel);
+            }
+            _ores = new HashSet<ushort>();
+            foreach (OreRuleDef o in c.Ores){
+                _ores.Add(o.Ore);
+                if (o.DeepOre != 0) _ores.Add(o.DeepOre);
+            }
+
+            // The veins' raw blocks come after the swaps like the ores; the ore rules also place blobs of rock (tuff,
+            // gravel, diorite and the like), which are no ores for the count.
+            _realOres = new HashSet<ushort>();
+            for (int id = 1; id < _ids.Count; id++){
+                string name = _ids.Name(id);
+                if (name == null) continue;
+                if (name.StartsWith("std:Raw")) _ores.Add((ushort)id);
+                if ((name.StartsWith("std:Raw") || name.EndsWith("Ore")) && _ores.Contains((ushort)id)) _realOres.Add((ushort)id);
+            }
+        }
+
+        [OneTimeTearDown]
+        public void TearDown(){
+            _config.Dispose();
+            _graph?.Dispose();
+        }
+
+        private static int Index(int x, int y, int z){
+            return (x * N + z) * H + y;
+        }
+
+        private static bool Air(byte solid){
+            return solid == 0 || solid == 2;
+        }
+
+        /// <summary>The shipped config with the dressing off: the world of the slices before.</summary>
+        private WorldGenConfig Off(WorldGenConfig cfg){
+            cfg.Caves.Dressing = false;
+            return cfg;
+        }
+
+        /// <summary>No floor pools, mossy pools or terraces: they keep to their chunk, so a shifted window places others.</summary>
+        private WorldGenConfig NoPools(){
+            WorldGenConfig cfg = _config;
+            cfg.Caves.FloorPools = false;
+            cfg.Caves.RimstoneChance = 0f;
+            cfg.Caves.MossyPoolChance = 0f;
+            return cfg;
+        }
+
+        /// <summary>
+        ///     The dress map of the chunk at <paramref name="origin" />: what the dressing put in place of the voxel the world
+        ///     without it has there (0 where nothing changed); <paramref name="world" /> gets the voxels without the dressing.
+        /// </summary>
+        private ushort[] DressMap(WorldGenConfig on, int2 origin, out ushort[] world){
+            using DensityProbeResult a = DensityProbe.Run(_graph, on, origin);
+            using DensityProbeResult b = DensityProbe.Run(_graph, Off(on), origin);
+            ushort[] map = new ushort[DensityLayout.Voxels];
+            world = b.Voxels.ToArray();
+            for (int i = 0; i < map.Length; i++)
+                if (a.Voxels[i] != b.Voxels[i])
+                    map[i] = a.Voxels[i];
+            return map;
+        }
+
+        /// <summary>
+        ///     A chunk and the same world shifted by 8 or 16 voxels: every voxel both windows hold away from their seams and
+        ///     edge cell columns gets the same dressing. A seam voxel's dressing in one window is the other window's or less
+        ///     (a wall flush with a seam keeps its rock), never another voxel.
+        /// </summary>
+        [Test]
+        public void Dressing_IsTheSameWhicheverChunkComputesAVoxel([Values(0, 1, 2, 3)] int rich, [Values(8, 16)] int shift){
+            WorldGenConfig cfg = NoPools();
+            int2 origin = Rich[rich].origin;
+            int differ = 0, compared = 0, dressed = 0, worldMoved = 0, seamLess = 0, seamOther = 0;
+            StringBuilder firsts = new();
+            foreach (int2 step in new[]{ new int2(shift, 0), new int2(0, shift) }){
+                ushort[] a = DressMap(cfg, origin, out ushort[] wa);
+                ushort[] b = DressMap(cfg, origin + step, out ushort[] wb);
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
+                    int2 p = new int2(x, z), q = p - step;
+                    if (math.any(q < 0) || math.any(q >= N)) continue;
+                    bool seamA = x == 0 || x == N - 1 || z == 0 || z == N - 1, seamB = q.x == 0 || q.x == N - 1 || q.y == 0 || q.y == N - 1;
+                    bool edgeA = x < 4 || x >= N - 4 || z < 4 || z >= N - 4, edgeB = q.x < 4 || q.x >= N - 4 || q.y < 4 || q.y >= N - 4;
+                    for (int y = 0; y < H; y++){
+                        int i = Index(x, y, z), j = Index(q.x, y, q.y);
+                        if (wa[i] != wb[j]){
+                            worldMoved++;
+                            continue;
+                        }
+
+                        if (a[i] != 0) dressed++;
+                        if (seamA != seamB){
+                            // The seam window's dressing is the other's or none.
+                            ushort seam = seamA ? a[i] : b[j], inner = seamA ? b[j] : a[i];
+                            // A wall flush with the seam keeps its rock: none, or the rock a swap put there.
+                            if (seam == 0 && inner != 0 || seam != inner && _swapVoxels.Contains(seam)) seamLess++;
+                            else if (seam != inner && seamOther++ < 8)
+                                firsts.AppendLine($"  seam ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(seam)} at the seam, {_ids.Name(inner)} inside, over {_ids.Name(wa[i])}");
+                            continue;
+                        }
+
+                        if (seamA || edgeA || edgeB) continue;
+                        compared++;
+                        if (a[i] == b[j]) continue;
+                        if (differ++ < 8)
+                            firsts.AppendLine($"  ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(a[i])} vs {_ids.Name(b[j])} over {_ids.Name(wa[i])}");
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{Rich[rich].biome} {origin} shift {shift}: {compared} voxels compared, {dressed} dressed, {differ} differ, " +
+                                  $"{worldMoved} where the world without dressing moved, seam faces that keep their rock in one window {seamLess}, other {seamOther}\n{firsts}");
+            Assert.Greater(dressed, 0, "the chunk is dressed at all");
+            Assert.AreEqual(0, differ, firsts.ToString());
+            Assert.AreEqual(0, seamOther, "a seam voxel's dressing is the other window's or none\n" + firsts);
+        }
+
+        /// <summary>
+        ///     The dressing changes only rock hosts into its own voxels (or an ore moved by a swap), keeps the heightmap, and
+        ///     without the swaps stays within three voxels of the cave's air or water.
+        /// </summary>
+        [Test]
+        public void Dressing_ChangesOnlyRockHosts_NearTheCaves([Values(0, 1, 2, 3)] int rich, [Values(true, false)] bool swaps){
+            WorldGenConfig on = _config;
+            NativeArray<CaveSwapDef> none = new(0, Allocator.TempJob);
+            if (!swaps) on.Caves.SwapRows = none;
+            try{
+                int2 origin = Rich[rich].origin;
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, origin);
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(on), origin);
+                Assert.AreEqual(b.Heightmap.ToArray(), a.Heightmap.ToArray(), "the heightmap stays");
+                int changed = 0, wrong = 0, far = 0, solidMoved = 0;
+                Dictionary<string, int> into = new();
+                StringBuilder firsts = new();
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = 0; y < H; y++){
+                    int i = Index(x, y, z);
+                    if (a.Solid[i] != b.Solid[i]){
+                        solidMoved++;
+                        continue;
+                    }
+
+                    ushort va = a.Voxels[i], vb = b.Voxels[i];
+                    if (va == vb) continue;
+                    changed++;
+                    string key = $"{_ids.Name(vb)} → {_ids.Name(va)}";
+                    into[key] = into.TryGetValue(key, out int n) ? n + 1 : 1;
+                    bool fromHost = Host(vb) || _ores.Contains(vb);
+                    bool toDress = _dressVoxels.Contains(va) || _ores.Contains(va) || (Host(va) && _ores.Contains(vb));
+                    if (!fromHost || !toDress || a.Solid[i] != 1 && a.Solid[i] != 4){
+                        if (wrong++ < 8) firsts.AppendLine($"  ({x}, {y}, {z}) class {a.Solid[i]}: {key}");
+                        continue;
+                    }
+
+                    if (!swaps && !_ores.Contains(va) && !_ores.Contains(vb) && !NearAir(a.Solid, x, y, z, 3)) far++;
+                }
+
+                TestContext.WriteLine($"{Rich[rich].biome} {origin} swaps {swaps}: {changed} voxels changed, {wrong} wrong, {far} far from air, " +
+                                      $"{solidMoved} voxels of another class (pools, terraces)\n" +
+                                      string.Join("\n", into.OrderByDescending(e => e.Value).Take(16).Select(e => $"  {e.Key}: {e.Value}")) + "\n" + firsts);
+                Assert.Greater(changed, 0);
+                Assert.AreEqual(0, wrong, firsts.ToString());
+                Assert.AreEqual(0, far, "rows stay within three voxels of the cave");
+            }
+            finally{
+                none.Dispose();
+            }
+        }
+
+        private bool Host(ushort id){
+            return id < _config.Caves.DressHost.Length && _config.Caves.DressHost[id] != 0;
+        }
+
+        private static bool NearAir(NativeArray<byte> solid, int x, int y, int z, int reach){
+            for (int dx = -reach; dx <= reach; dx++)
+            for (int dz = -reach; dz <= reach; dz++)
+            for (int dy = -reach; dy <= reach; dy++){
+                int px = x + dx, pz = z + dz, py = y + dy;
+                if (px < 0 || px >= N || pz < 0 || pz >= N || py < 0 || py >= H) continue;
+                byte s = solid[Index(px, py, pz)];
+                if (s >= 2) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     Water the dressing adds (mossy pools, terraces) is closed below and on its four sides by rock or water, and lies
+        ///     inside the chunk; the terraces' rims are rimstone.
+        /// </summary>
+        [Test]
+        public void NewWater_IsClosed_AndInsideTheChunk([Values(0, 1, 2, 3)] int rich){
+            long water = 0, open = 0, terraces = 0, basins = 0, pools = 0, poolDress = 0, rims = 0;
+            StringBuilder firsts = new();
+            int2 origin = Rich[rich].origin;
+            for (int k = 0; k < 9; k++){
+                int2 at = origin + new int2(k % 3 - 1, k / 3 - 1) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
+                terraces += a.Counters.Caves.Terraces;
+                basins += a.Counters.Caves.TerraceBasins;
+                rims += a.Counters.Caves.RimVoxels;
+                pools += a.Counters.Caves.PoolsMossy;
+                poolDress += a.Counters.Caves.PoolDressVoxels;
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = 1; y < H; y++){
+                    int i = Index(x, y, z);
+                    if (a.Solid[i] != CavePass.Flooded || b.Solid[i] == CavePass.Flooded) continue;
+                    water++;
+                    bool closed = x > 0 && x < N - 1 && z > 0 && z < N - 1 && !Air(a.Solid[i - 1]) && !Air(a.Solid[Index(x - 1, y, z)]) &&
+                                  !Air(a.Solid[Index(x + 1, y, z)]) && !Air(a.Solid[Index(x, y, z - 1)]) && !Air(a.Solid[Index(x, y, z + 1)]);
+                    if (closed) continue;
+                    if (open++ < 8) firsts.AppendLine($"  ({at.x + x}, {y}, {at.y + z})");
+                }
+            }
+
+            TestContext.WriteLine($"{Rich[rich].biome} {origin} and its eight neighbours: {water} new water voxels, {open} open, {terraces} terraces " +
+                                  $"of {basins} basins, {rims} rim voxels, {pools} mossy pools, {poolDress} pool voxels dressed\n{firsts}");
+            Assert.AreEqual(0, open, firsts.ToString());
+        }
+
+        /// <summary>
+        ///     The pools per biome round the chunks of each biome: mossy caves hold about twice the pools, shallower, with clay
+        ///     beds and rims; an ice pool's water freezes at the top; karst caves hold terraces.
+        /// </summary>
+        [Test]
+        public void Pools_PerBiome(){
+            WorldGenConfig fewer = _config;
+            fewer.Caves.MossyPoolChance = 0f;
+            StringBuilder sb = new();
+            CaveWorkCounters[] on = new CaveWorkCounters[Rich.Length], plain = new CaveWorkCounters[Rich.Length];
+            for (int r = 0; r < Rich.Length; r++)
+                for (int k = 0; k < 25; k++){
+                    int2 at = Rich[r].origin + new int2(k % 5 - 2, k / 5 - 2) * N;
+                    using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                    using DensityProbeResult b = DensityProbe.Run(_graph, fewer, at);
+                    on[r].Add(a.Counters.Caves);
+                    plain[r].Add(b.Counters.Caves);
+                }
+
+            for (int r = 0; r < Rich.Length; r++)
+                sb.AppendLine($"{Rich[r].biome} {Rich[r].origin} 5 × 5 chunks: {on[r]}\n  without the mossy pools: pools mossy {plain[r].PoolsMossy}");
+            TestContext.WriteLine(sb.ToString());
+            CaveWorkCounters mossy = on[0], karst = on[1], ice = on[2];
+            Assert.GreaterOrEqual(mossy.PoolsMossy, 1.6f * plain[0].PoolsMossy, "mossy caves hold about twice the pools");
+            Assert.Greater(plain[0].PoolsMossy, 0);
+            Assert.Greater(mossy.PoolDressVoxels, 0, "clay under and round the mossy pools");
+            Assert.Greater(ice.PoolsIce, 0, "the ice caves hold pools");
+            Assert.Greater(ice.PoolDressVoxels, 0, "an ice pool freezes at the top");
+            Assert.Greater(karst.Terraces, 0, "the karst caves hold terraces");
+            Assert.GreaterOrEqual(karst.TerraceBasins, 2 * karst.Terraces);
+        }
+
+        /// <summary>
+        ///     The swaps take hosts the ores would use; the ores (and the veins' raw blocks) of the dressed chunks stay within a
+        ///     tenth of the world without the dressing (a report as well, per biome).
+        /// </summary>
+        [Test]
+        public void Ores_StayWithinATenth(){
+            int on = 0, off = 0;
+            StringBuilder sb = new();
+            Dictionary<string, int> byOre = new();
+            foreach ((CaveBiome biome, int2 origin) in Rich){
+                int ownOn = 0, ownOff = 0;
+                for (int k = 0; k < 4; k++){
+                    int2 at = origin + new int2(k % 2, k / 2) * N;
+                    using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                    using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
+                    for (int i = 0; i < DensityLayout.Voxels; i++){
+                        if (_realOres.Contains(a.Voxels[i])){
+                            ownOn++;
+                            string key = $"{biome} {_ids.Name(a.Voxels[i])}";
+                            byOre[key] = byOre.TryGetValue(key, out int n) ? n + 1 : 1;
+                        }
+
+                        if (_realOres.Contains(b.Voxels[i])){
+                            ownOff++;
+                            string key = $"{biome} {_ids.Name(b.Voxels[i])}";
+                            byOre[key] = byOre.TryGetValue(key, out int n) ? n - 1 : -1;
+                        }
+                    }
+                }
+
+                sb.AppendLine($"{biome} {origin} 2 × 2 chunks: {ownOn} ore voxels with the dressing, {ownOff} without");
+                on += ownOn;
+                off += ownOff;
+            }
+
+            foreach (KeyValuePair<string, int> e in byOre.Where(e => e.Value != 0).OrderByDescending(e => math.abs(e.Value)).Take(24))
+                sb.AppendLine($"  {e.Key}: {e.Value:+#;-#}");
+            TestContext.WriteLine(sb.ToString());
+            Assert.Greater(off, 0);
+            Assert.That(on, Is.InRange(off * .9f, off * 1.1f), sb.ToString());
+        }
+        /// <summary>
+        ///     Places for the look: per chunk round the rich chunks, the water the dressing adds (terraces, mossy pools) and the
+        ///     ice pools' frozen tops, each with its first voxel.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void PoolPlaces_Report(){
+            StringBuilder sb = new();
+            foreach ((CaveBiome biome, int2 origin) in Rich)
+                for (int k = 0; k < 49; k++){
+                    int2 at = origin + new int2(k % 7 - 3, k / 7 - 3) * N;
+                    using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                    CaveWorkCounters c = a.Counters.Caves;
+                    if (c.Terraces == 0 && c.PoolsMossy == 0 && c.PoolsIce == 0) continue;
+                    using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
+                    int water = 0, frozen = 0;
+                    int3 firstWater = -1, firstIce = -1;
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++)
+                    for (int y = 1; y < H; y++){
+                        int i = Index(x, y, z);
+                        if (a.Solid[i] == CavePass.Flooded && b.Solid[i] != CavePass.Flooded){
+                            if (water++ == 0) firstWater = new int3(at.x + x, y, at.y + z);
+                        }
+                        else if (a.Voxels[i] == _config.Caves.PoolIce && b.Solid[i] == CavePass.Flooded)
+                            if (frozen++ == 0) firstIce = new int3(at.x + x, y, at.y + z);
+                    }
+
+                    sb.AppendLine($"{biome} round {origin}: chunk {at}: terraces {c.Terraces} ({c.TerraceBasins} basins), mossy pools {c.PoolsMossy}, " +
+                                  $"ice pools {c.PoolsIce}; new water {water} first {firstWater}, frozen {frozen} first {firstIce}");
+                }
+
+            TestContext.WriteLine(sb.ToString());
+        }
+    }
+}

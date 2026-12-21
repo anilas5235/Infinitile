@@ -352,6 +352,43 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(0, 511)]
         public int FloorPoolMinY = 30;
 
+        // §10.19, DEC-577, DEC-578, DEC-581
+        [Header("Cave dressing")]
+        [Tooltip("Dress the cave biomes (density generator only): the floor, ceiling and wall rows, the rock swaps, the pools per biome and the " +
+                 "rimstone terraces.")]
+        public bool Dressing = true;
+
+        [Tooltip("P6f: the dressing rows of every cave biome, floors first, then ceilings, then walls.")]
+        public List<CaveDressRow> DressRows = new();
+
+        [Tooltip("P6b: the rock swap rows (lenses in the biome volume).")]
+        public List<CaveSwapRow> SwapRows = new();
+
+        [Tooltip("Horizontal size of the dressing's patch noise cells in blocks (half of it along y).")]
+        [Range(4, 64)]
+        public int DressPatchCell = 8;
+
+        [Tooltip("Chance that a 16 × 16 cell holds a second small floor pool candidate that becomes a pool only in a mossy cave (twice the pools).")]
+        [Range(0f, 1f)]
+        public float MossyPoolChance = .49f;
+
+        [Tooltip("The bed and the rim of a pool in a mossy cave.")]
+        public Voxel PoolClay;
+
+        [Tooltip("The top water layer of a pool in an ice cave.")]
+        public Voxel PoolIce;
+
+        [Tooltip("Chance that a 16 × 16 cell holds a rimstone terrace candidate; it is built only on a sloping karst floor.")]
+        [Range(0f, 1f)]
+        public float RimstoneChance = .5f;
+
+        [Tooltip("The rims of the rimstone terraces.")]
+        public Voxel RimstoneVoxel;
+
+        [Tooltip("The rows with NearVent hold within this share of an active or dormant volcano's radius R from its centre.")]
+        [Range(0f, 1f)]
+        public float VentReach = .5f;
+
         [Header("Cave carver")]
         [Tooltip("Carve Minecraft's carver caves: winding tunnels and rooms that ignore the surface, so they open hillsides (density generator only).")]
         public bool Carver;

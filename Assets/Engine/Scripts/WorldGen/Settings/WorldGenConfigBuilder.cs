@@ -339,6 +339,14 @@ namespace Engine.Scripts.WorldGen.Settings{
                 FloorPoolChance = math.saturate(s.FloorPoolChance),
                 FloorPoolLargeChance = math.saturate(s.FloorPoolLargeChance),
                 FloorPoolMinY = math.max(0, s.FloorPoolMinY),
+                Dressing = density && s.Dressing,
+                DressPatchCell = math.clamp(s.DressPatchCell, 4, 64),
+                MossyPoolChance = math.saturate(s.MossyPoolChance),
+                PoolClay = density ? Id(s.PoolClay, voxelId) : (ushort)0,
+                PoolIce = density ? Id(s.PoolIce, voxelId) : (ushort)0,
+                RimstoneChance = math.saturate(s.RimstoneChance),
+                RimstoneVoxel = density ? Id(s.RimstoneVoxel, voxelId) : (ushort)0,
+                VentReach = math.saturate(s.VentReach),
                 BedrockVoxel = Id(s.BedrockVoxel, voxelId),
                 BedrockChance1 = math.saturate(s.BedrockChance1),
                 BedrockChance2 = math.saturate(s.BedrockChance2),
@@ -437,6 +445,54 @@ namespace Engine.Scripts.WorldGen.Settings{
             foreach ((ushort id, byte kind) in hosts)
                 if (id != 0) hostClass[id] = Math.Max(hostClass[id], kind);
             caves.HostClass = new NativeArray<byte>(hostClass, allocator);
+            BuildDressing(s, density, biomeSet, voxelId, hostClass, allocator, ref caves);
+        }
+
+        /// <summary>
+        ///     The cave dressing's rows, swap rows and hosts (§10.19): the rock and deep rock hosts without the voxels a biome
+        ///     puts on top or under its top (AD-86, AD-116). A row without a voxel id (no registry) is left out.
+        /// </summary>
+        private static void BuildDressing(CaveSettings s, bool density, BiomeSet biomeSet, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, byte[] hostClass,
+            Allocator allocator, ref CaveConfig caves){
+            List<CaveDressDef> rows = new();
+            List<CaveSwapDef> swaps = new();
+            byte[] dressHost = new byte[hostClass.Length];
+            if (density && s.Dressing){
+                // Floors, then ceilings, then walls: the pass tries the rows of a face in this order.
+                if (s.DressRows != null)
+                    for (int face = 0; face <= (int)CaveDressFace.LowWall; face++)
+                        foreach (CaveDressRow r in s.DressRows){
+                            if (r == null || (int)r.Face != face) continue;
+                            ushort id = Id(r.Voxel, voxelId);
+                            if (id == 0) continue;
+                            rows.Add(new CaveDressDef{
+                                Biome = (byte)r.Biome, Face = (byte)r.Face, Depth = (byte)(r.Face >= CaveDressFace.Wall ? 1 : math.clamp(r.Depth, 1, 3)),
+                                NearVent = r.NearVent ? (byte)1 : (byte)0, Voxel = id, PatchMin = r.PatchMin, PatchMax = r.PatchMax, Chance = math.saturate(r.Chance)
+                            });
+                        }
+
+                if (s.SwapRows != null)
+                    for (int i = 0; i < s.SwapRows.Count; i++){
+                        CaveSwapRow r = s.SwapRows[i];
+                        ushort id = r != null ? Id(r.Voxel, voxelId) : (ushort)0;
+                        if (id == 0) continue;
+                        swaps.Add(new CaveSwapDef{
+                            Biome = (byte)r.Biome, NearVent = r.NearVent ? (byte)1 : (byte)0, Voxel = id, Cell = math.max(4, r.Wavelength), CellY = math.max(2, r.Height),
+                            Threshold = r.Threshold, Salt = Core.HashSalts.CaveSwap ^ (uint)(i + 1) * 0x9E3779B9u
+                        });
+                    }
+
+                HashSet<VoxelConfig.Data.Voxel.Voxel> tops = Geology.Strata.SurfaceTops(biomeSet);
+                HashSet<ushort> topIds = new();
+                foreach (VoxelConfig.Data.Voxel.Voxel v in tops) topIds.Add(Id(v, voxelId));
+                for (int id = 1; id < hostClass.Length; id++)
+                    if (hostClass[id] != 0 && !topIds.Contains((ushort)id))
+                        dressHost[id] = 1;
+            }
+
+            caves.DressRows = new NativeArray<CaveDressDef>(rows.ToArray(), allocator);
+            caves.SwapRows = new NativeArray<CaveSwapDef>(swaps.ToArray(), allocator);
+            caves.DressHost = new NativeArray<byte>(dressHost, allocator);
         }
 
         /// <summary>

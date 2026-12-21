@@ -71,7 +71,7 @@ namespace Engine.Tests.EditMode{
                 for (int i = 0; i < p.arraySize; i++){
                     SerializedProperty e = p.GetArrayElementAtIndex(i);
                     if (e.propertyType == SerializedPropertyType.ObjectReference && e.objectReferenceValue is Biome b) entries.Add((b.name, ""));
-                    else if (e.propertyType == SerializedPropertyType.Generic && e.FindPropertyRelative("Biome") is{ objectReferenceValue: Biome eb }){
+                    else if (e.propertyType == SerializedPropertyType.Generic && e.FindPropertyRelative("Biome") is{ propertyType: SerializedPropertyType.ObjectReference, objectReferenceValue: Biome eb }){
                         SerializedProperty floor = e.FindPropertyRelative("Floor"), dry = e.FindPropertyRelative("Dry");
                         entries.Add((eb.name, $"{(floor != null ? floor.objectReferenceValue?.name : "")}/{(dry != null ? dry.boolValue.ToString() : "")}"));
                     }

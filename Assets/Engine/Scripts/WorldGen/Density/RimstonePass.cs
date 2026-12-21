@@ -1,0 +1,303 @@
+using System.Runtime.CompilerServices;
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Core;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Mathematics;
+
+namespace Engine.Scripts.WorldGen.Density{
+    /// <summary>
+    ///     The rimstone terraces of karst caves (§10.19, DEC-581), a pool kind of its own after the floor pools (they cannot dig into its dams): a chain of
+    ///     flat basins that steps down a sloping cave floor.
+    ///     <list type="bullet">
+    ///         <item>
+    ///             Candidates: each world cell of <see cref="Cell" />² columns holds one with
+    ///             <see cref="Caves.CaveConfig.RimstoneChance" />; it picks a direction along x or z and a start column, takes
+    ///             the highest floor of that column (terrain under carved air) whose cave biome is karst, and goes on only
+    ///             where the floor falls along its direction.
+    ///         </item>
+    ///         <item>
+    ///             A basin is <see cref="WidthMin" />…<see cref="WidthMax" /> columns across and <see cref="LengthMin" />…
+    ///             <see cref="LengthMax" /> along. Its water lies one block over its lowest floor, one voxel deep: the rock over
+    ///             the water in its higher columns is cut away, so the basin is cut flat into the slope. Its rim (the
+    ///             columns round it) holds rock or a built rim up to one block over the water; a rim is built only on rock at
+    ///             most three voxels under its top. The next basin starts past the rim, at least one block lower.
+    ///         </item>
+    ///         <item>
+    ///             Every water voxel is closed below and on its four sides by rock, rim or water, checked basin by basin; a
+    ///             basin that fails is undone and ends the chain. A chain of fewer than two basins is not kept.
+    ///         </item>
+    ///     </list>
+    ///     A candidate lies wholly inside its cell, so the terraces need no neighbour and match across seams. The rims and the
+    ///     basins' beds are recorded (<see cref="DensityChunkBuffers.RimVoxels" />); the dressing writes the rim voxel there.
+    /// </summary>
+    internal static unsafe class RimstonePass{
+        private const int N = DensityLayout.ChunkSize;
+        private const int H = DensityLayout.Height;
+
+        /// <summary>Side of a candidate's cell, in columns.</summary>
+        public const int Cell = 16;
+
+        /// <summary>A basin's size across and along the chain, and the most basins of a chain.</summary>
+        public const int WidthMin = 3, WidthMax = 5, LengthMin = 2, LengthMax = 3, MaxBasins = 5;
+
+        /// <summary>The most a basin's floor may rise over its lowest column, and the most voxels a rim column builds.</summary>
+        public const int MaxCut = 3, MaxBuilt = 3;
+
+        /// <summary>Rim voxels a chunk records at most.</summary>
+        public const int MaxRimVoxels = 2048;
+
+        /// <summary>Layers of the working copy: from <see cref="Below" /> under the start floor up.</summary>
+        private const int Layers = 32, Below = 24;
+
+        /// <summary>Classes of the working copy beside <see cref="DensityChunkBuffers.Solid" />'s: a built rim voxel.</summary>
+        private const byte Rim = 5;
+
+        internal static void Run(in CaveConfig caves, uint seed, int2 chunk, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            if (!caves.Dressing || caves.RimstoneChance <= 0f || caves.RimstoneVoxel == 0 || !AnyKarst(b.CaveBiomes)) return;
+            for (int cz = 0; cz < N / Cell; cz++)
+            for (int cx = 0; cx < N / Cell; cx++){
+                int2 cell = (chunk >> 4) + new int2(cx, cz);
+                if (Hash.Hash01(cell.x, cell.y, seed, HashSalts.Rimstone) >= caves.RimstoneChance) continue;
+                uint id = Hash.Hash32(cell.x, cell.y, seed, HashSalts.Rimstone ^ 0x9E3779B9u);
+                counters.Caves.RimstoneCandidates++;
+                Candidate(caves, seed, chunk, new int2(cx, cz) * Cell, id, ref b, ref counters);
+            }
+        }
+
+        private static bool AnyKarst(byte* cells){
+            for (int i = 0; i < CaveBiomes.PaddedCells; i++)
+                if (cells[i] == (byte)CaveBiome.Karst)
+                    return true;
+            return false;
+        }
+
+        private static float Roll(uint id, int i, uint seed){
+            return Hash.Hash01((int)id, i, seed, HashSalts.Rimstone);
+        }
+
+        /// <summary>The working copy of the cell's columns over <see cref="Layers" /> layers from <c>Low</c>.</summary>
+        private struct Box{
+            public byte* S;
+            public int Low;
+
+            public readonly byte this[int x, int z, int y]{
+                get => y < Low || y >= Low + Layers ? (byte)0 : S[(x * Cell + z) * Layers + y - Low];
+                set{
+                    if (y >= Low && y < Low + Layers) S[(x * Cell + z) * Layers + y - Low] = value;
+                }
+            }
+
+            public readonly bool Inside(int y){
+                return y >= Low && y < Low + Layers;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Solid(byte s){
+            return s == 1 || s == Rim;
+        }
+
+        /// <summary>The highest floor of column (x, z) of the box from <paramref name="from" /> down to <paramref name="to" />; int.MinValue for none.</summary>
+        private static int Floor(in Box box, int x, int z, int from, int to){
+            for (int y = from; y >= to; y--)
+                if (box[x, z, y] == 1 && box[x, z, y + 1] == 2)
+                    return y;
+            return int.MinValue;
+        }
+
+        private static void Candidate(in CaveConfig caves, uint seed, int2 chunk, int2 at, uint id, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            int axis = Roll(id, 1, seed) < .5f ? 0 : 1;
+            int width = WidthMin + (int)(Roll(id, 2, seed) * (WidthMax - WidthMin + 1));
+            // Start across so the basin and its rim lie inside the cell; along, one column in from the edge it starts at.
+            int across = 1 + (int)(Roll(id, 3, seed) * (Cell - 2 - width + 1));
+            int startHigh = Roll(id, 4, seed) < .5f ? 0 : 1;
+            int mid = across + width / 2;
+
+            // The start floor: the highest karst floor of the start column.
+            int sx = axis == 0 ? (startHigh == 0 ? 1 : Cell - 2) : mid, sz = axis == 0 ? mid : (startHigh == 0 ? 1 : Cell - 2);
+            byte* column = b.Solid + ((at.x + sx) * N + at.y + sz) * H;
+            int f0 = int.MinValue;
+            int lowest = math.max(caves.FloorPoolMinY, CavePass.FloorY + Below + 2);
+            for (int y = H - 3; y >= lowest; y--){
+                if (column[y] != 1 || column[y + 1] != 2) continue;
+                if (CaveDressing.BiomeAt(chunk, new int3(at.x + sx, y + 1, at.y + sz), seed, ref b) != CaveBiome.Karst) continue;
+                f0 = y;
+                break;
+            }
+
+            if (f0 == int.MinValue || f0 - Below + Layers > H) return;
+            int sign = startHigh == 0 ? 1 : -1;
+
+            byte* s = stackalloc byte[Cell * Cell * Layers];
+            byte* backup = stackalloc byte[Cell * Cell * Layers];
+            Box box = new(){ S = s, Low = f0 - Below };
+            for (int x = 0; x < Cell; x++)
+            for (int z = 0; z < Cell; z++){
+                byte* from = b.Solid + ((at.x + x) * N + at.y + z) * H + box.Low;
+                UnsafeUtility.MemCpy(s + (x * Cell + z) * Layers, from, Layers);
+            }
+
+            int basins = 0, water = 0;
+            int along = startHigh == 0 ? 1 : Cell - 2; // the first row of the next basin
+            int level = f0 + 2; // the water level of the basin before (the first one may lie up to one over the start floor)
+            for (int i = 0; i < MaxBasins; i++){
+                int length = LengthMin + (int)(Roll(id, 10 + i, seed) * (LengthMax - LengthMin + 1));
+                // The basin's rows along [a0, a1] and its rim one past each end; all inside the cell.
+                int a0 = sign > 0 ? along : along - length + 1, a1 = a0 + length - 1;
+                if (a0 < 1 || a1 > Cell - 2) break;
+                UnsafeUtility.MemCpy(backup, s, Cell * Cell * Layers);
+                int got = Basin(caves, seed, chunk, at, ref box, ref b, axis, across, width, a0, a1, level - 1, out int wl);
+                if (got <= 0){
+                    UnsafeUtility.MemCpy(s, backup, Cell * Cell * Layers);
+                    break;
+                }
+
+                basins++;
+                water += got;
+                level = wl;
+                along = sign > 0 ? a1 + 2 : a0 - 2;
+            }
+
+            if (basins < 2) return;
+            Commit(at, ref box, ref b);
+            counters.Caves.Terraces++;
+            counters.Caves.TerraceBasins += basins;
+            counters.Caves.TerraceWater += water;
+        }
+
+        /// <summary>
+        ///     One basin over rows [<paramref name="a0" />, <paramref name="a1" />] along the axis and <paramref name="width" />
+        ///     columns from <paramref name="across" />, its water at most at <paramref name="most" />: the water voxels it
+        ///     placed, or 0 when it does not fit (the box may be half changed then). <paramref name="level" /> is its water level.
+        /// </summary>
+        private static int Basin(in CaveConfig caves, uint seed, int2 chunk, int2 at, ref Box box, ref DensityChunkBuffers b, int axis, int across, int width, int a0,
+            int a1, int most, out int level){
+            level = 0;
+            int* floors = stackalloc int[WidthMax * LengthMax];
+            int fMin = int.MaxValue, fMax = int.MinValue;
+            for (int a = a0; a <= a1; a++)
+            for (int c = across; c < across + width; c++){
+                int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
+                int f = Floor(box, x, z, most + 2, most - 6);
+                if (f == int.MinValue || !box.Inside(f - 2) || !box.Inside(f + 4)) return 0;
+                floors[(a - a0) * WidthMax + c - across] = f;
+                fMin = math.min(fMin, f);
+                fMax = math.max(fMax, f);
+            }
+
+            if (fMax - fMin > MaxCut) return 0;
+            int wl = fMin + 1;
+            if (wl > most) return 0;
+            {
+                int mx = axis == 0 ? (a0 + a1) / 2 : across + width / 2, mz = axis == 0 ? across + width / 2 : (a0 + a1) / 2;
+                if (CaveDressing.BiomeAt(chunk, new int3(at.x + mx, wl, at.y + mz), seed, ref b) != CaveBiome.Karst) return 0;
+            }
+
+            // The basin: flat water at wl over solid rock, carved air over it.
+            int placed = 0;
+            for (int a = a0; a <= a1; a++)
+            for (int c = across; c < across + width; c++){
+                int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
+                int f = floors[(a - a0) * WidthMax + c - across];
+                for (int y = wl + 1; y <= f; y++){
+                    if (box[x, z, y] != 1) return 0;
+                    box[x, z, y] = 2;
+                }
+
+                byte w = box[x, z, wl];
+                if (w != 1 && w != 2) return 0;
+                if (!Solid(box[x, z, wl - 1]) || box[x, z, wl + 1] != 2) return 0;
+                box[x, z, wl] = CavePass.Flooded;
+                placed++;
+            }
+
+            // The rim: rock or a built rim from the water's level to one over it, standing on rock.
+            for (int a = a0 - 1; a <= a1 + 1; a++)
+            for (int c = across - 1; c <= across + width; c++){
+                if (a >= a0 && a <= a1 && c >= across && c < across + width) continue;
+                int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
+                if (x < 0 || z < 0 || x >= Cell || z >= Cell) return 0;
+                int built = 0;
+                for (int y = wl + 1; y >= wl; y--){
+                    byte r = box[x, z, y];
+                    if (Solid(r)) continue;
+                    if (r != 2) return 0;
+                    box[x, z, y] = Rim;
+                    built++;
+                }
+
+                // A rim built at the water's level stands on rock, filling the carved air under it.
+                if (box[x, z, wl] == Rim && built > 0)
+                    for (int under = wl - 1; !Solid(box[x, z, under]); under--){
+                        if (box[x, z, under] != 2 || ++built > MaxBuilt) return 0;
+                        box[x, z, under] = Rim;
+                    }
+            }
+
+            // Every water voxel closed below and on its four sides.
+            for (int a = a0; a <= a1; a++)
+            for (int c = across; c < across + width; c++){
+                int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
+                if (!Held(box, x, z, wl)) return 0;
+            }
+
+            level = wl;
+            return placed;
+        }
+
+        private static bool Held(in Box box, int x, int z, int y){
+            if (!Closed(box[x, z, y - 1])) return false;
+            if (x == 0 || z == 0 || x == Cell - 1 || z == Cell - 1) return false;
+            return Closed(box[x - 1, z, y]) && Closed(box[x + 1, z, y]) && Closed(box[x, z - 1, y]) && Closed(box[x, z + 1, y]);
+        }
+
+        private static bool Closed(byte s){
+            return s == 1 || s == Rim || s == CavePass.Flooded;
+        }
+
+        /// <summary>
+        ///     Writes the box back: built rims become terrain, cut rock carved air, the basins water; the carve flips are
+        ///     tracked. First records the built rims, the beds under the new water and the lips: rock beside the new water,
+        ///     at its level or one over it, with carved air above.
+        /// </summary>
+        private static void Commit(int2 at, ref Box box, ref DensityChunkBuffers b){
+            for (int x = 0; x < Cell; x++)
+            for (int z = 0; z < Cell; z++){
+                byte* column = b.Solid + ((at.x + x) * N + at.y + z) * H;
+                for (int y = box.Low + 1; y < box.Low + Layers - 1; y++){
+                    byte now = box[x, z, y];
+                    if (now == Rim) Record(ref b, at.x + x, at.y + z, y);
+                    if (now != CavePass.Flooded || column[y] == CavePass.Flooded) continue;
+                    if (Solid(box[x, z, y - 1])) Record(ref b, at.x + x, at.y + z, y - 1);
+                    for (int d = 0; d < 4; d++){
+                        int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
+                        if (nx < 0 || nz < 0 || nx >= Cell || nz >= Cell) continue;
+                        for (int yy = y; yy <= y + 1; yy++)
+                            if (box[nx, nz, yy] == 1 && box[nx, nz, yy + 1] == 2)
+                                Record(ref b, at.x + nx, at.y + nz, yy);
+                    }
+                }
+            }
+
+            for (int x = 0; x < Cell; x++)
+            for (int z = 0; z < Cell; z++){
+                int lx = at.x + x, lz = at.y + z;
+                byte* column = b.Solid + (lx * N + lz) * H;
+                bool changed = false;
+                for (int y = box.Low; y < box.Low + Layers; y++){
+                    byte now = box[x, z, y], write = now == Rim ? (byte)1 : now, old = column[y];
+                    if (write == old) continue;
+                    b.TrackCarve(lx, y, lz, old, write);
+                    column[y] = write;
+                    changed = true;
+                }
+
+                if (changed) b.CutCells[(lz >> 2) * DensityLayout.CellColumns + (lx >> 2)] = 1;
+            }
+        }
+
+        private static void Record(ref DensityChunkBuffers b, int x, int z, int y){
+            if (b.RimVoxelCount < MaxRimVoxels) b.RimVoxels[b.RimVoxelCount++] = (x * N + z) * H + y;
+        }
+    }
+}

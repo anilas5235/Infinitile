@@ -37,13 +37,21 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The deepslate ore an ore turns into inside the cone (DEC-566); 0: the cone rock. As long as <see cref="Foreign" />.</summary>
         [ReadOnly] public NativeArray<ushort> Deep;
 
+        /// <summary>
+        ///     1 per voxel id the cave dressing writes (its rows, swaps, pool and rim voxels): the cone takes these over too, under
+        ///     its column's top voxel, so a cave inside the cone, its pipe, plug or dykes stays cone rock. Ids past its end stay.
+        /// </summary>
+        [ReadOnly] public NativeArray<byte> Dressed;
+
         public readonly bool IsCreated => Foreign.IsCreated;
 
         /// <summary>True when the cone rock is written.</summary>
         public readonly bool On => Rock != 0 && Foreign.IsCreated && Foreign.Length > 0;
 
         public static VolcanoBodyConfig Empty(Allocator allocator){
-            return new VolcanoBodyConfig{ Foreign = new NativeArray<byte>(0, allocator), Deep = new NativeArray<ushort>(0, allocator) };
+            return new VolcanoBodyConfig{
+                Foreign = new NativeArray<byte>(0, allocator), Deep = new NativeArray<ushort>(0, allocator), Dressed = new NativeArray<byte>(0, allocator)
+            };
         }
 
         /// <summary>
@@ -146,12 +154,35 @@ namespace Engine.Scripts.WorldGen.Geology{
                 foreach (OreRuleDef o in caves.Ores) Deepen(o.Ore, o.DeepOre);
             foreach (LargeVeinDef d in new[]{ caves.VeinPositive, caves.VeinNegative, caves.VeinThird }) Deepen(d.Ore, d.DeepOre);
             c.Deep = new NativeArray<ushort>(deep, allocator);
+            c.Dressed = DressedOf(caves, c, allocator);
             return c;
+        }
+
+        private static NativeArray<byte> DressedOf(in CaveConfig caves, in VolcanoBodyConfig c, Allocator allocator){
+            HashSet<ushort> ids = new();
+            if (caves.Dressing){
+                if (caves.DressRows.IsCreated)
+                    foreach (CaveDressDef d in caves.DressRows) ids.Add(d.Voxel);
+                if (caves.SwapRows.IsCreated)
+                    foreach (CaveSwapDef d in caves.SwapRows) ids.Add(d.Voxel);
+                ids.Add(caves.PoolClay);
+                ids.Add(caves.PoolIce);
+                ids.Add(caves.RimstoneVoxel);
+            }
+
+            // The cone's own rock and nests are never taken.
+            foreach (ushort own in new[]{ (ushort)0, c.Rock, c.FootRock, c.Obsidian, c.Sulfur, c.Ash }) ids.Remove(own);
+            int length = 0;
+            foreach (ushort id in ids) length = math.max(length, id + 1);
+            byte[] table = new byte[length];
+            foreach (ushort id in ids) table[id] = 1;
+            return new NativeArray<byte>(table, allocator);
         }
 
         public void Dispose(){
             if (Foreign.IsCreated) Foreign.Dispose();
             if (Deep.IsCreated) Deep.Dispose();
+            if (Dressed.IsCreated) Dressed.Dispose();
         }
     }
 
@@ -200,6 +231,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             byte* foreign = (byte*)body.Foreign.GetUnsafeReadOnlyPtr();
             ushort* deep = (ushort*)body.Deep.GetUnsafeReadOnlyPtr();
             int length = body.Foreign.Length, upTo = math.min(top, H - 1);
+            byte* dressed = body.Dressed.IsCreated ? (byte*)body.Dressed.GetUnsafeReadOnlyPtr() : null;
+            int dressedLength = body.Dressed.IsCreated ? body.Dressed.Length : 0;
             byte* ground = cfg.PlantGround.IsCreated ? (byte*)cfg.PlantGround.GetUnsafeReadOnlyPtr() : null;
             int grounds = cfg.PlantGround.IsCreated ? cfg.PlantGround.Length : 0;
             short* from = stackalloc short[N * N], till = stackalloc short[N * N];
@@ -225,7 +258,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 for (int y = start; y <= end; y++){
                     ushort v = column[y];
                     if (solid[y] == 0) continue;
-                    bool take = v < length && foreign[v] != 0;
+                    bool take = v < length && foreign[v] != 0 || y < surface && v < dressedLength && dressed[v] != 0;
                     if (!take && y < surface && v < grounds){
                         byte g = ground[v];
                         take = g == (byte)VoxelPlantGround.Soil || g == (byte)VoxelPlantGround.Sand;
@@ -284,7 +317,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     byte* solid = b.Solid + c * H;
                     for (int y = math.max(1, start); y <= end; y++){
                         ushort v = column[y];
-                        if (solid[y] == 0 || v >= length || foreign[v] == 0) continue;
+                        if (solid[y] == 0) continue;
+                        if ((v >= length || foreign[v] == 0) && (y >= top || v >= body.Dressed.Length || body.Dressed[v] == 0)) continue;
                         // The cold islands' ice patches are the surface rules' dress, not foreign rock.
                         if (y == top && v == ice) continue;
                         byte g = v < grounds ? ground[v] : (byte)0;
@@ -334,7 +368,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         private static bool Takes(in VolcanoBodyConfig body, ushort v, int y, int surface, byte* ground, int grounds){
             if (v < body.Foreign.Length && body.Foreign[v] != 0) return true;
-            if (y >= surface || v >= grounds) return false;
+            if (y >= surface) return false;
+            if (v < body.Dressed.Length && body.Dressed[v] != 0) return true;
+            if (v >= grounds) return false;
             byte g = ground[v];
             return g == (byte)VoxelPlantGround.Soil || g == (byte)VoxelPlantGround.Sand;
         }

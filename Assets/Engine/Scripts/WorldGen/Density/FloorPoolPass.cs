@@ -28,6 +28,12 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     </list>
     ///     A candidate's square lies wholly inside every chunk that holds it, so the pools need no neighbour and match
     ///     across seams.
+    ///     <para>
+    ///         With the cave dressing (§10.19, DEC-581) a pool takes the cave biome of its surface voxel: a mossy one is
+    ///         shallower (1 deep, a large one 2) and each cell holds a second small candidate with
+    ///         <see cref="CaveConfig.MossyPoolChance" /> that is kept only in a mossy cave, so mossy caves hold about twice the
+    ///         pools. Every pool is recorded (<see cref="Pool" />) for the dressing's rows per biome.
+    ///     </para>
     /// </summary>
     internal static unsafe class FloorPoolPass{
         private const int N = DensityLayout.ChunkSize;
@@ -47,22 +53,50 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Positions a large candidate tries in its chunk before it gives up.</summary>
         public const int LargeTries = 8;
 
+        /// <summary>Pools a chunk records: one large, and two small per 16 × 16 cell.</summary>
+        public const int MaxPools = 16;
+
+        /// <summary>A pool dug in the chunk: its centre column and surface y (chunk-local), its shape and its cave biome.</summary>
+        public struct Pool{
+            public int X, Y, Z;
+            public float Radius;
+            public int Reach, Depth;
+            public uint Id;
+            public byte Biome;
+
+            /// <summary>The pool's depth at column offset (dx, dz) from its centre: 0 outside its disc.</summary>
+            public readonly int DepthAt(int dx, int dz, uint seed){
+                return FloorPoolPass.DepthAt(dx, dz, Radius, Depth, Id, seed);
+            }
+
+            /// <summary>Whether column offset (dx, dz) is the pool's rim.</summary>
+            public readonly bool IsRim(int dx, int dz, uint seed){
+                return DepthAt(dx, dz, seed) == 0 && Near(dx, dz, Radius, Depth, Id, seed);
+            }
+        }
+
         internal static void Run(in CaveConfig caves, uint seed, int2 chunk, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             if (!caves.FloorPools) return;
             // A large candidate per chunk first (it needs a wide basin, so it tries several positions), then a small one
             // per 16 × 16 cell; a small pool cannot overlap the large one, whose water is no longer terrain or air.
             if (Hash.Hash01(chunk.x >> 5, chunk.y >> 5, seed, HashSalts.FloorPool ^ 0x3C6EF372u) < caves.FloorPoolLargeChance){
                 uint id = Hash.Hash32(chunk.x >> 5, chunk.y >> 5, seed, HashSalts.FloorPool ^ 0xA54FF53Au);
-                Candidate(caves, seed, chunk, int2.zero, N, id, true, LargeTries, ref b, ref counters);
+                Candidate(caves, seed, chunk, int2.zero, N, id, true, LargeTries, false, ref b, ref counters);
             }
 
-            if (caves.FloorPoolChance <= 0f) return;
             for (int cz = 0; cz < N / Cell; cz++)
             for (int cx = 0; cx < N / Cell; cx++){
                 int2 cell = (chunk >> 4) + new int2(cx, cz);
-                if (Hash.Hash01(cell.x, cell.y, seed, HashSalts.FloorPool) >= caves.FloorPoolChance) continue;
-                uint id = Hash.Hash32(cell.x, cell.y, seed, HashSalts.FloorPool ^ 0x9E3779B9u);
-                Candidate(caves, seed, chunk, new int2(cx, cz) * Cell, Cell, id, false, 1, ref b, ref counters);
+                if (Hash.Hash01(cell.x, cell.y, seed, HashSalts.FloorPool) < caves.FloorPoolChance){
+                    uint id = Hash.Hash32(cell.x, cell.y, seed, HashSalts.FloorPool ^ 0x9E3779B9u);
+                    Candidate(caves, seed, chunk, new int2(cx, cz) * Cell, Cell, id, false, 1, false, ref b, ref counters);
+                }
+
+                // DEC-581: a second small candidate that only a mossy cave keeps.
+                if (caves.Dressing && Hash.Hash01(cell.x, cell.y, seed, HashSalts.FloorPool ^ 0x5BD1E995u) < caves.MossyPoolChance){
+                    uint id = Hash.Hash32(cell.x, cell.y, seed, HashSalts.FloorPool ^ 0x1B873593u);
+                    Candidate(caves, seed, chunk, new int2(cx, cz) * Cell, Cell, id, false, 1, true, ref b, ref counters);
+                }
             }
         }
 
@@ -71,34 +105,45 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     size, then up to <paramref name="tries" /> centre columns with the pool and its rim inside the square; at each,
         ///     the highest floor that fits.
         /// </summary>
-        private static void Candidate(in CaveConfig caves, uint seed, int2 chunk, int2 at, int side, uint id, bool large, int tries,
+        private static void Candidate(in CaveConfig caves, uint seed, int2 chunk, int2 at, int side, uint id, bool large, int tries, bool mossyOnly,
             ref DensityChunkBuffers b, ref DensityWorkCounters counters){
             int2 widths = large ? new int2(LargeWidthMin, LargeWidthMax) : new int2(SmallWidthMin, SmallWidthMax);
             int2 depths = large ? new int2(LargeDepthMin, LargeDepthMax) : new int2(SmallDepthMin, SmallDepthMax);
             int width = widths.x + (int)(Roll(id, 1, seed) * (widths.y - widths.x + 1));
-            int depth = depths.x + (int)(Roll(id, 2, seed) * (depths.y - depths.x + 1));
+            int rolled = depths.x + (int)(Roll(id, 2, seed) * (depths.y - depths.x + 1));
             float radius = .5f * width;
             int reach = (int)math.ceil(radius) + 1;
             int span = side - 2 * reach;
             counters.Caves.PoolCandidates++;
             // The deepest water voxel (y − depth + 1) at or above the lowest y, the bed above the floor.
-            int lowest = math.max(caves.FloorPoolMinY + depth - 1, CavePass.FloorY + depth + 1);
+            int lowest = math.max(caves.FloorPoolMinY + rolled - 1, CavePass.FloorY + rolled + 1);
             for (int t = 0; t < tries; t++){
                 int px = at.x + reach + (int)(Roll(id, 3 + 2 * t, seed) * span), pz = at.y + reach + (int)(Roll(id, 4 + 2 * t, seed) * span);
                 byte* centre = b.Solid + (px * N + pz) * H;
                 for (int y = H - 2; y >= lowest; y--){
                     if (centre[y] != 1 || centre[y + 1] != 2) continue;
+                    int depth = rolled;
+                    CaveBiome biome = CaveBiome.Stone;
+                    if (caves.Dressing){
+                        biome = CaveDressing.BiomeAt(chunk, new int3(px, y, pz), seed, ref b);
+                        if (mossyOnly && biome != CaveBiome.Mossy) continue;
+                        if (biome == CaveBiome.Mossy) depth = math.min(depth, large ? 2 : 1);
+                    }
+
                     if (!Fits(px, pz, y, radius, reach, depth, id, seed, ref b)) continue;
                     Dig(chunk, px, pz, y, radius, reach, depth, id, seed, ref b, ref counters);
                     counters.Caves.Pools++;
+                    counters.Caves.CountPool(biome);
                     if (large) counters.Caves.LargePools++;
+                    if (b.PoolCount < MaxPools)
+                        b.Pools[b.PoolCount++] = new Pool{ X = px, Y = y, Z = pz, Radius = radius, Reach = reach, Depth = depth, Id = id, Biome = (byte)biome };
                     return;
                 }
             }
         }
 
         /// <summary>The pool's depth at column offset (dx, dz) from the centre: 0 outside its jagged disc.</summary>
-        private static int DepthAt(int dx, int dz, float radius, int depth, uint id, uint seed){
+        internal static int DepthAt(int dx, int dz, float radius, int depth, uint id, uint seed){
             float d2 = dx * dx + dz * dz;
             // The rim wanders inwards by up to a quarter of the radius, per column.
             float r = radius * (.75f + .25f * Hash.Hash01((int)id + dx, dz, seed, HashSalts.FloorPool ^ 0x27D4EB2Fu));
@@ -137,7 +182,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>Whether column offset (dx, dz) lies outside the disc beside one of its columns: the rim.</summary>
-        private static bool Near(int dx, int dz, float radius, int depth, uint id, uint seed){
+        internal static bool Near(int dx, int dz, float radius, int depth, uint id, uint seed){
             for (int ex = -1; ex <= 1; ex++)
             for (int ez = -1; ez <= 1; ez++)
                 if ((ex != 0 || ez != 0) && DepthAt(dx + ex, dz + ez, radius, depth, id, seed) > 0)

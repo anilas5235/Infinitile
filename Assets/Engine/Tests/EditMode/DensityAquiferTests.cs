@@ -68,9 +68,10 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig w = _worldGen;
             if (floodAll) w.Caves.AquiferFloodThreshold = -1f;
             w.Caves.Aquifers = aquifers;
-            // The other water (sea caves, floor pools) has its own tests.
+            // The other water (sea caves, floor pools, the dressing's pools and terraces) has its own tests.
             w.Caves.SeaCaves = false;
             w.Caves.FloorPools = false;
+            w.Caves.Dressing = false;
             return w;
         }
 
