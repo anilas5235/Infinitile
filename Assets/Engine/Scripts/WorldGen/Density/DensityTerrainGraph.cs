@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Collections;
@@ -134,6 +136,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Most cave terms the passes track.</summary>
         public const int MaxTerms = 15;
 
+        /// <summary>The outputs the passes read from the chunk's lattice.</summary>
+        private static readonly string[] LatticeOutputs = GraphOutputs.Climate.Concat(GraphOutputs.Geology).Concat(GraphOutputs.Aquifer).Concat(new[]{
+            GraphOutputs.PreliminarySurface, GraphOutputs.Factor, GraphOutputs.River, GraphOutputs.ContinentalnessUnlifted, GraphOutputs.SurfaceUnfeatured,
+            GraphOutputs.FaultThrow
+        }).ToArray();
+
         /// <summary>
         ///     The terrain of <paramref name="graph" />, or false with the reason when the graph has no terrain outputs
         ///     (the compiler has checked them when it has).
@@ -192,6 +200,13 @@ namespace Engine.Scripts.WorldGen.Density{
                 error = $"The graph reads the \"{GraphInputs.Names[GraphInputs.Slope]}\" channel but has no {GraphOutputs.SurfaceUnfeatured} output to take it from.";
                 return false;
             }
+
+            // The passes read these slots from the chunk's lattice, which leaves out a value only a per-column output has.
+            foreach (GraphOutputInfo o in graph.Outputs)
+                if (o.LatticeValue >= 0 && !o.InChunkLattice && Array.IndexOf(LatticeOutputs, o.Name) >= 0){
+                    error = $"The output \"{o.Name}\" is read on the lattice: it cannot be a per-column output.";
+                    return false;
+                }
 
             return Caves(graph, ref terrain, out error);
         }

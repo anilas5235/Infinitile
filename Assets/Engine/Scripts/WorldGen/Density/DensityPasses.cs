@@ -86,7 +86,11 @@ namespace Engine.Scripts.WorldGen.Density{
     public unsafe struct DensityChunkBuffers : IDisposable{
         public float* Registers, Scratch;
 
-        /// <summary>[value][lz][lx] on the padded lattice.</summary>
+        /// <summary>
+        ///     [value][lz][lx] on the padded lattice, NaN in a value the chunk's program leaves out
+        ///     (<see cref="GraphOutputInfo.InChunkLattice" />); the last plane is the unfeatured surface of a chunk with a feature
+        ///     (<see cref="GraphData.NeutralSurface" />).
+        /// </summary>
         public float* Lattice;
 
         /// <summary>Δup and Δdown per lattice point.</summary>
@@ -97,11 +101,6 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     AD-266), 0 when the graph does not read it.
         /// </summary>
         public float* SurfaceSlope;
-
-        /// <summary>The slope's point read: the lattice and one ring round it, (size + 2)² columns and their unfeatured surface.</summary>
-        public int2* SlopePoints;
-
-        public float* SlopeSurface;
 
         /// <summary>[corner column (z · 9 + x)][layer] of the terrain marker.</summary>
         public float* Corners;
@@ -328,12 +327,10 @@ namespace Engine.Scripts.WorldGen.Density{
                 _allocator = allocator,
                 Registers = Floats(GraphInterpreter.RegisterFloats, allocator),
                 Scratch = Floats(GraphInterpreter.ScratchFloats, allocator),
-                Lattice = Floats(math.max(1, latticeValues) * points, allocator),
+                Lattice = Floats((latticeValues + 1) * points, allocator),
                 DeltaUp = Floats(points, allocator),
                 DeltaDown = Floats(points, allocator),
                 SurfaceSlope = Floats(points, allocator),
-                SlopePoints = (int2*)UnsafeUtility.Malloc(SlopeRing * SlopeRing * sizeof(int2), 64, allocator),
-                SlopeSurface = Floats(SlopeRing * SlopeRing, allocator),
                 Corners = Floats(cornerColumns * DensityLayout.MaxLayers, allocator),
                 OwnLow = Ints(cornerColumns, allocator),
                 OwnHigh = Ints(cornerColumns, allocator),
@@ -418,9 +415,6 @@ namespace Engine.Scripts.WorldGen.Density{
             return b;
         }
 
-        /// <summary>Side of the slope's point read: the padded lattice and one ring round it.</summary>
-        private const int SlopeRing = DensityLayout.LatticeSize + 2;
-
         private static float* Floats(int count, Allocator allocator){
             return (float*)UnsafeUtility.Malloc(count * sizeof(float), 64, allocator);
         }
@@ -436,8 +430,6 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(DeltaUp, _allocator);
             UnsafeUtility.Free(DeltaDown, _allocator);
             UnsafeUtility.Free(SurfaceSlope, _allocator);
-            UnsafeUtility.Free(SlopePoints, _allocator);
-            UnsafeUtility.Free(SlopeSurface, _allocator);
             UnsafeUtility.Free(Corners, _allocator);
             UnsafeUtility.Free(OwnLow, _allocator);
             UnsafeUtility.Free(OwnHigh, _allocator);
@@ -526,12 +518,13 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     P1 on a square tile of <paramref name="size" />² lattice points from <paramref name="origin" /> (a
-        ///     multiple of 4): the lattice program, then Δup = 64 · A / K and Δdown = min(32, Δup) per point (§5.1).
+        ///     multiple of 4): the chunk's lattice program, then Δup = 64 · A / K and Δdown = min(32, Δup) per point (§5.1).
         /// </summary>
         internal static void Columns<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 origin, int size,
             ref DensityChunkBuffers b, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             GraphData graph = terrain.Graph;
-            GraphProgram program = code.Programs[graph.LatticeProgram];
+            int lattice = b.FeatureNodes != 0 && graph.FeaturedProgram >= 0 ? graph.FeaturedProgram : graph.ChunkProgram;
+            GraphProgram program = code.Programs[lattice];
             float* registers = b.Registers;
             bool slope = terrain.SlopeInput != 0;
             for (int z = 0; z < size; z++)
@@ -545,7 +538,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 }
 
                 if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, padded, false);
-                programs.Run(graph.LatticeProgram, code, registers, b.Scratch, n, seed, ref counters);
+                programs.Run(lattice, code, registers, b.Scratch, n, seed, ref counters);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];
                     float* row = registers + s.Register * Lanes;
@@ -555,6 +548,11 @@ namespace Engine.Scripts.WorldGen.Density{
 
                 counters.LatticePoints += n;
             }
+
+            if (lattice != graph.LatticeProgram)
+                for (int v = 0; v < graph.LatticeValueCount; v++)
+                    if (!GraphPoints.WritesSlot(code, lattice, v))
+                        UnsafeUtility.MemSet(b.Lattice + v * size * size, 0xFF, size * size * sizeof(float));
 
             // The point programs after P1 read the unfeatured world.
             if (b.FeatureNodes != 0) GraphInterpreter.NeutralInputs(registers);
@@ -573,26 +571,21 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     lattice points from <paramref name="origin" />, after the lattice program:
         ///     (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 of the unfeatured surface into
         ///     <see cref="DensityChunkBuffers.SurfaceSlope" />, then the lattice values that depend on it. Without a feature near,
-        ///     the lattice's own surface is the unfeatured one bit for bit; the tile's outermost points then keep slope 0, which no
-        ///     pass reads (the flora ring ends one cell inside, <see cref="FloraRing.Reach" />). With one, the surface is read
-        ///     again without the features.
+        ///     the lattice's own surface is the unfeatured one bit for bit; with one, the lattice program wrote the unfeatured one
+        ///     beside it (<see cref="GraphData.FeaturedProgram" />). The tile's outermost points keep slope 0, which no pass reads
+        ///     (the flora ring ends one cell inside, <see cref="FloraRing.Reach" />).
         /// </summary>
         private static void SurfaceSlope<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 origin, int size,
             ref DensityChunkBuffers b, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
             float* registers = b.Registers;
             float* slope = b.SurfaceSlope;
-            if (b.FeatureNodes != 0){
-                GraphPoints.SurfaceSlope(programs, code, terrain.Graph, terrain.SurfaceUnfeaturedSlot, seed, origin, size, size, b.SlopePoints, b.SlopeSurface,
-                    slope, registers, b.Scratch, ref counters);
-            }
-            else{
-                float* surface = b.Lattice + terrain.SurfaceUnfeaturedSlot * size * size;
-                UnsafeUtility.MemClear(slope, size * size * sizeof(float));
-                for (int z = 1; z < size - 1; z++)
-                for (int x = 1; x < size - 1; x++){
-                    int c = z * size + x;
-                    slope[c] = (math.abs(surface[c + 1] - surface[c - 1]) + math.abs(surface[c + size] - surface[c - size])) * 0.125f;
-                }
+            bool neutral = b.FeatureNodes != 0 && terrain.Graph.FeaturedProgram >= 0;
+            float* surface = b.Lattice + (neutral ? terrain.Graph.NeutralSurface : terrain.SurfaceUnfeaturedSlot) * size * size;
+            UnsafeUtility.MemClear(slope, size * size * sizeof(float));
+            for (int z = 1; z < size - 1; z++)
+            for (int x = 1; x < size - 1; x++){
+                int c = z * size + x;
+                slope[c] = (math.abs(surface[c + 1] - surface[c - 1]) + math.abs(surface[c + size] - surface[c - size])) * 0.125f;
             }
 
             GraphProgram program = code.Programs[terrain.Graph.SlopeProgram];

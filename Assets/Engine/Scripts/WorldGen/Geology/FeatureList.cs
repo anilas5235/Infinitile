@@ -1131,6 +1131,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                     continue;
                 }
 
+                // A chunk does not compute the lattice copy of a per-column output.
+                if (!unfeatured && !o.InChunkLattice){
+                    errors.Add($"{what} condition \"{name}\" reads a per-column output: a chunk has it only per column, not on the lattice");
+                    continue;
+                }
+
                 // Write only a changed slot: the live config is bound when it is built, and locate binds it again
                 // while chunk jobs read it, so a write there would race them (and trip the job safety system).
                 if (d.Slot == o.LatticeValue) continue;

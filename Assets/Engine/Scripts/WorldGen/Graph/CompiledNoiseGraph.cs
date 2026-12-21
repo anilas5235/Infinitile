@@ -19,6 +19,9 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// <summary>Index among the lattice values (2D outputs), else −1.</summary>
         public int LatticeValue = -1;
 
+        /// <summary>A chunk computes the lattice value (<see cref="GraphData.ChunkProgram" />): not one only a per-column output has.</summary>
+        public bool InChunkLattice;
+
         /// <summary>Index among the voxel outputs (3D outputs), else −1.</summary>
         public int VoxelOutput = -1;
 
@@ -88,7 +91,23 @@ namespace Engine.Scripts.WorldGen.Graph{
         /// </summary>
         public int SlopeProgram;
 
+        /// <summary>
+        ///     The lattice program as a chunk runs it (P1): every lattice value except those only a per-column output has, which
+        ///     a chunk reads from the column program. The lattice program itself when there are none.
+        /// </summary>
+        public int ChunkProgram;
+
+        /// <summary>
+        ///     The chunk program for a chunk with a feature: it also writes the unfeatured surface, computed beside the featured
+        ///     values from the same noises, into lattice value <see cref="NeutralSurface" />, for the slope. −1 when the graph
+        ///     reads no slope or its unfeatured surface reads no feature channel.
+        /// </summary>
+        public int FeaturedProgram;
+
         public int LatticeValueCount, ColumnOutputCount, MarkerCount, VoxelOutputCount;
+
+        /// <summary>The extra lattice value of <see cref="FeaturedProgram" />, one after the graph's own.</summary>
+        public int NeutralSurface => LatticeValueCount;
     }
 
     /// <summary>
@@ -147,6 +166,7 @@ namespace Engine.Scripts.WorldGen.Graph{
             // The cut point programs, where the graph has any.
             if (d.ProvinceProgram >= 0 || d.PlacementProgram >= 0) Mix(ref h, d.ProvinceProgram, d.PlacementProgram);
             if (d.SlopeProgram >= 0) Mix(ref h, d.SlopeProgram);
+            Mix(ref h, d.ChunkProgram, d.FeaturedProgram);
             // The register file's input rows (AD-148): generated code that reads them must match their place.
             Mix(ref h, GraphLimits.InputRow0, GraphInputs.Count);
             Mix(ref h, d.LatticeValueCount, d.ColumnOutputCount, d.MarkerCount, d.VoxelOutputCount);

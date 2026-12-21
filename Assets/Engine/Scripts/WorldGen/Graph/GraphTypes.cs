@@ -256,8 +256,8 @@ namespace Engine.Scripts.WorldGen.Graph{
 
     /// <summary>Limits of a graph (the validator rejects graphs over them).</summary>
     public static class GraphLimits{
-        public const int MaxInstructions = 512;
-        public const int MaxRegisters = 64;
+        public const int MaxInstructions = 768;
+        public const int MaxRegisters = 96;
         public const int MaxNoises = 64;
         public const int MaxSplinePoints = 16;
         public const int MaxSplineDepth = 8;
@@ -308,8 +308,8 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>
         ///     Not a feature's: the slope of the unfeatured surface over 8 blocks at a lattice point,
-        ///     (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 (AD-266). P1 fills it from a point read of
-        ///     <see cref="GraphOutputs.SurfaceUnfeatured" /> on the lattice and one ring round it; every other read sees 0.
+        ///     (|s(x + 4) − s(x − 4)| + |s(z + 4) − s(z − 4)|) / 8 (AD-266). P1 fills it from the unfeatured surface its own
+        ///     lattice program computes (<see cref="GraphOutputs.SurfaceUnfeatured" />); every other read sees 0.
         /// </summary>
         public const int Slope = 11;
 
