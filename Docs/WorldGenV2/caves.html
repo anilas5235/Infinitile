@@ -958,6 +958,7 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 <tr><td>Entrances per km²; gap p99; connectivity; water walls</td><td>72.2; 29; 99.67 %; 0</td><td>72.2; 29; 99.67 %; 0</td><td>as C1</td></tr>
 </table>
 <p>The shares come from 144 chunks 576 blocks apart, the last two rows from the full cave report.</p>
+<p><strong>Cost</strong> (DEC-931, ABBA 2026-12-21, focused): six-class mean 8.65 &rarr; 8.83 ms (+0.17 ms, +2.0 %); eight chunks rich in cave biomes 8.46 &rarr; 8.65 ms; volcano &minus;0.17 ms and island &minus;0.13 ms through the single surface read. With C1 about 0.50 ms of the 1.0 ms sub-gate is left for C3…C6.</p>
 
 <h4>Highlights (slice C5; DEC-914, AD-264)</h4>
 <p>Rare and spectacular, about 1 per km² of all kinds together, over land and sea alike. They are features of the framework (§10.11), listed before P1 like V6v's features and carved as pure functions of position (W2-CAV-02 lets features carve). Each reads only the feature-free placement outputs (<code>surface_unfeatured</code>, the climate, the province weights; AD-188), never a volcano feature or a finished cave. One candidate per 512 × 512 lattice cell (3.8 cells per km²), placed in this order:</p>
