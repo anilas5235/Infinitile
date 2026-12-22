@@ -56,9 +56,10 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The cone rock of <paramref name="s" />, with the foreign rock from the built <paramref name="caves" /> and
-        ///     <paramref name="strata" />; empty without a rock or without <paramref name="voxelId" />.
+        ///     <paramref name="strata" />; empty without a rock or without <paramref name="voxelId" />. The voxels of the surface
+        ///     <paramref name="dress" /> stay where a cave carries them.
         /// </summary>
-        public static VolcanoBodyConfig Create(VolcanoBodySettings s, in CaveConfig caves, in StrataConfig strata, Func<VoxelAsset, ushort> voxelId,
+        public static VolcanoBodyConfig Create(VolcanoBodySettings s, in VolcanoDressConfig dress, in CaveConfig caves, in StrataConfig strata, Func<VoxelAsset, ushort> voxelId,
             Allocator allocator, NativeArray<VoxelConfig.Data.Generation.Biome.BiomeDef> biomes = default,
             Func<ushort, ushort> inLiquidOf = null){
             if (s == null || voxelId == null || !s.Rock) return Empty(allocator);
@@ -154,11 +155,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 foreach (OreRuleDef o in caves.Ores) Deepen(o.Ore, o.DeepOre);
             foreach (LargeVeinDef d in new[]{ caves.VeinPositive, caves.VeinNegative, caves.VeinThird }) Deepen(d.Ore, d.DeepOre);
             c.Deep = new NativeArray<ushort>(deep, allocator);
-            c.Dressed = DressedOf(caves, c, allocator);
+            c.Dressed = DressedOf(caves, c, dress, allocator);
             return c;
         }
 
-        private static NativeArray<byte> DressedOf(in CaveConfig caves, in VolcanoBodyConfig c, Allocator allocator){
+        private static NativeArray<byte> DressedOf(in CaveConfig caves, in VolcanoBodyConfig c, in VolcanoDressConfig dress, Allocator allocator){
             HashSet<ushort> ids = new();
             if (caves.Dressing){
                 if (caves.DressRows.IsCreated)
@@ -170,8 +171,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 ids.Add(caves.RimstoneVoxel);
             }
 
-            // The cone's own rock and nests are never taken.
-            foreach (ushort own in new[]{ (ushort)0, c.Rock, c.FootRock, c.Obsidian, c.Sulfur, c.Ash }) ids.Remove(own);
+            // The cone's own rock and nests are never taken, nor the voxels of the volcanoes' dress.
+            foreach (ushort own in new[]{ (ushort)0, c.Rock, c.FootRock, c.Obsidian, c.Sulfur, c.Ash, dress.Scoria, dress.Magma, dress.Glow, dress.Columns }) ids.Remove(own);
             int length = 0;
             foreach (ushort id in ids) length = math.max(length, id + 1);
             byte[] table = new byte[length];
@@ -319,8 +320,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                         ushort v = column[y];
                         if (solid[y] == 0) continue;
                         if ((v >= length || foreign[v] == 0) && (y >= top || v >= body.Dressed.Length || body.Dressed[v] == 0)) continue;
-                        // The cold islands' ice patches are the surface rules' dress, not foreign rock.
-                        if (y == top && v == ice) continue;
+                        // The cold islands' ice patches are the surface rules' dress, not foreign rock, on the steps' faces too.
+                        if (y > top - IslandDress && v == ice) continue;
                         byte g = v < grounds ? ground[v] : (byte)0;
                         if (y > sandFrom){
                             // Under a sand top any other sand and rock turn to that sand.

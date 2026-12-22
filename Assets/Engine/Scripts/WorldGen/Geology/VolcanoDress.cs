@@ -1,0 +1,624 @@
+using System;
+using System.Runtime.CompilerServices;
+using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Mathematics;
+using static Engine.Scripts.Utils.VoxelConstants;
+using VoxelAsset = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
+
+namespace Engine.Scripts.WorldGen.Geology{
+    /// <summary>The voxels of the volcanoes' surface dress (<see cref="VolcanoDress" />) as the job reads them; 0: that part is off.</summary>
+    public struct VolcanoDressConfig{
+        public ushort Scoria, Magma, Glow, Columns;
+
+        public readonly bool Any => Scoria != 0 || Magma != 0 || Glow != 0 || Columns != 0;
+
+        /// <summary>The dress of <paramref name="s" />; empty without the cone rock, which it is written over, or without <paramref name="voxelId" />.</summary>
+        public static VolcanoDressConfig Create(VolcanoBodySettings s, Func<VoxelAsset, ushort> voxelId){
+            if (s == null || voxelId == null || !s.Rock) return default;
+            ushort Id(VoxelAsset v){
+                return v ? voxelId(v) : (ushort)0;
+            }
+
+            return new VolcanoDressConfig{ Scoria = Id(s.Scoria), Magma = Id(s.Magma), Glow = Id(s.Glow), Columns = Id(s.Columns) };
+        }
+    }
+
+    /// <summary>
+    ///     The volcanic surface dress (§10.18), after the cone rock: cinder cones of scoria, magma and glowing crust
+    ///     round the lava of the active volcanoes, scoria and glowing crust on the active shield's flow, plugs of
+    ///     basalt columns, and cliffs of basalt columns on the rocky headlands of the warm sea islands, with a few low
+    ///     steps in the water before them. Only the headlands' columns change the ground, and only upward.
+    ///     <para>
+    ///         Two glow levels by the distance to the lava: magma right at it, glowing crust in patches a little farther off,
+    ///         then the plain rock. A dormant or extinct volcano has no lava and so no glow.
+    ///     </para>
+    ///     <para>
+    ///         Everything reads the world position, the chunk's feature list and its own column, so chunks agree at their
+    ///         borders. The flora ring decides its plants from the feature list alone, so where the dress must stay bare
+    ///         <see cref="CinderBare" /> and <see cref="FieldBare" /> say so from the feature too.
+    ///     </para>
+    /// </summary>
+    public static unsafe class VolcanoDress{
+        private const int N = DensityLayout.ChunkSize, H = ChunkHeight;
+
+        // ---- Cinder cones -----------------------------------------------------------------------------------------------
+
+        /// <summary>How far out the scoria covers a cinder cone, in shares of its radius, by the volcano's activity (extinct, dormant, active).</summary>
+        public const float CoverExtinct = .5f, CoverDormant = .7f, CoverActive = .74f;
+
+        /// <summary>The cover's edge: ± half of these shares of the radius, in lobes of <see cref="LobeSpan" /> and frays of <see cref="FraySpan" /> blocks.</summary>
+        public const float CoverLobe = .36f, CoverFray = .1f, LobeSpan = 11f, FraySpan = 6f;
+
+        /// <summary>The scoria's least depth.</summary>
+        public const int ScoriaDepth = 3;
+
+        /// <summary>
+        ///     The lanes of black basalt that run down the red cone, no two alike: two, or with <see cref="LaneThird" /> three, turned
+        ///     off their even places by a tangent up to <see cref="LaneTurn" />, half <see cref="LaneThin" />…<see cref="LaneWide" />
+        ///     of the cone's radius wide at its foot. The first starts on the top, the others <see cref="LaneStartMin" />…
+        ///     <see cref="LaneStartMax" /> of the radius down from it, so that no two meet up there. They bend by up to
+        ///     <see cref="LaneBend" /> of the way down, and their edges are ragged.
+        /// </summary>
+        public const float LaneThird = .5f, LaneTurn = .4f, LaneThin = .08f, LaneWide = .2f, LaneStartMin = .22f, LaneStartMax = .34f, LaneBend = .2f;
+
+        // ---- Lava ------------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        ///     The magma reaches a noise-drawn distance of <see cref="MagmaMin" />…<see cref="MagmaMax" /> blocks from the lava
+        ///     (under 0: a gap in the rim), the glowing crust in patches out to <see cref="GlowReach" />, thinning outward.
+        ///     A block of height counts <see cref="Rise" /> of a block of distance.
+        /// </summary>
+        public const float MagmaMin = -1.4f, MagmaMax = 3.4f, GlowReach = 5.5f, Rise = .6f, MagmaSpan = 3.1f, GlowSpan = 3.4f;
+
+        /// <summary>The noise a glow patch needs right at the lava and at <see cref="GlowReach" />.</summary>
+        public const float GlowNear = .36f, GlowFar = .74f;
+
+        /// <summary>The plain rock round a volcano's lava lake, past the glow: out to a noise-drawn distance from the lava, over the pale ash. A shield has no ash there.</summary>
+        public const float MarginMin = 4.5f, MarginMax = 9f;
+
+        /// <summary>The channel's banks: their width swings with the noise, in bulges this long; scoria over this noise.</summary>
+        public const float BankMin = 0f, BankMax = 8.5f, BankSpan = 7f, BankScoria = .55f;
+
+        /// <summary>The shield's flow: scoria over this noise, glow over a noise rising from the pit to <see cref="FlowGlowEnd" /> of the shape radius, past which it is cold.</summary>
+        public const float FlowScoria = .55f, FlowGlowNear = .1f, FlowGlowFar = 1f, FlowGlowEnd = .75f, FlowScoriaSpan = 5.5f;
+
+        // ---- Columns ----------------------------------------------------------------------------------------------------
+
+        /// <summary>How far under its base a plug's columns begin.</summary>
+        public const int PlugColumnRoot = 2;
+
+        /// <summary>The flow runs into the sea down to a noise-drawn depth of these, in tongues this long.</summary>
+        public const float FlowEndMin = 3f, FlowEndMax = 11f, FlowEndSpan = 6f;
+
+        /// <summary>From so many blocks over the water down, the flow is plain black basalt.</summary>
+        public const int FlowPlain = 5;
+
+        /// <summary>
+        ///     The bare basalt of a rocky headland turns to columns where the headland is at least this strong, out to this many
+        ///     blocks off the coast, where its top lies this far over or under the sea, this deep.
+        /// </summary>
+        public const float CoastCrag = .25f, CoastOut = 23f;
+
+        public const int CoastAbove = 14, CoastBelow = 12, CoastDepth = 8;
+
+        /// <summary>
+        ///     Under this temperature an island is cold, as the surface rules have it (island_black_sand, island_cold_snow), and has
+        ///     no basalt columns; over <see cref="ColdFade" /> more they thin out toward it.
+        /// </summary>
+        public const float Cold = -.05f, ColdFade = .03f;
+
+        /// <summary>
+        ///     The columns of a rocky headland, in stretched blocks off its coast: how far their steps go out to sea, most of it
+        ///     under water, and how far they reach up the land, on a small island the <see cref="Small" /> share of it. Both swing by ±
+        ///     <see cref="RimSwing" />. A block is up to two stretched ones, and the water begins some seven of them off the coast.
+        /// </summary>
+        public const float FieldLength = 23f, FieldInland = 11f, Small = .6f, RimSwing = .35f;
+
+        /// <summary>The columns' cells: one jittered point per square of this side; a cell shares one top.</summary>
+        public const float Cell = 2.8f;
+
+        /// <summary>
+        ///     The cliff: the least height of its front over the water's top voxel, the swing of its cells, and the first
+        ///     blocks off the coast that still belong to it. Before it the steps fall from <see cref="StepTop" /> to
+        ///     <see cref="StepEnd" /> at the sea rim, about where the sea floor (<see cref="IslandShapes.SubSlope" />) lies, and
+        ///     follow the floor where it lies higher or lower (<see cref="SeaProud" />).
+        /// </summary>
+        public const float CliffLeast = 1.5f, CliffSwing = 1.6f, CliffFront = 1f, StepTop = 2f, StepEnd = -8f;
+
+        /// <summary>
+        ///     Under the sea a cell stands one to this many blocks out of the floor, one at the sea rim, and no higher than
+        ///     <see cref="SeaRise" /> at the shore and <see cref="SeaRiseEnd" /> at the rim: the field goes down with the floor.
+        /// </summary>
+        public const float SeaProud = 3f, SeaRise = 8f, SeaRiseEnd = 2f;
+
+        /// <summary>No column stands higher out of the land than this: the cliff's front closes the slope of the shore under it.</summary>
+        public const int FieldRise = 7;
+
+        /// <summary>
+        ///     Between these strengths of the headland (<see cref="IslandCoast.Distance" />) the columns set in. A cell stands where
+        ///     its strength, swung by the clumps' noise and its own roll, is over <see cref="FieldKeep" />.
+        /// </summary>
+        private const float FieldFrom = .2f, FieldWhole = .75f, ClumpSwing = .6f, CellSwing = .3f, FieldKeep = .34f;
+
+        /// <summary>A cell with less strength than this over the least is worn down to a stub: its columns within the first distance of its point at none, the second at this one.</summary>
+        private const float StubFrom = .2f, StubReach = .9f, StubFull = 2.6f;
+
+        /// <summary>The share of the cells that stand a block out of the ground on the land.</summary>
+        private const float FieldProud = .3f;
+
+        /// <summary>The plants keep this far off a field's columns.</summary>
+        private const int FieldMargin = 1;
+
+        // ---- The pass ---------------------------------------------------------------------------------------------------
+
+        /// <summary>Writes the dress; returns the first y over everything written, at least <paramref name="airFrom" />.</summary>
+        public static int Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b, int airFrom){
+            VolcanoDressConfig dress = cfg.VolcanoDress;
+            b.AnyRaised = 0;
+            if (b.FeatureNodes == 0 || !dress.Any || !cfg.VolcanoBody.On) return airFrom;
+            Context k = new(){
+                To = (ushort*)voxels.GetUnsafePtr(), Origin = origin, Seed = cfg.Seed, Dress = dress, Body = cfg.VolcanoBody,
+                Ground = cfg.PlantGround.IsCreated ? (byte*)cfg.PlantGround.GetUnsafeReadOnlyPtr() : null,
+                Grounds = cfg.PlantGround.IsCreated ? cfg.PlantGround.Length : 0, High = airFrom, TemperatureSlot = cfg.SurfaceRules.TemperatureSlot
+            };
+            for (int i = 0; i < b.FeatureCount; i++){
+                Feature f = b.Features[i];
+                if (f.ShapeRadius <= 0) continue;
+                switch ((FeatureShape)b.FeatureTypes[f.Type].Shape){
+                    case FeatureShape.Volcano:
+                        if (f.IsMember) Cinder(ref k, ref b, f);
+                        else if (f.Fluid == (byte)LocalFluidKind.Lava){
+                            LavaLake(ref k, ref b, f, false);
+                            Channel(ref k, ref b, f);
+                        }
+
+                        break;
+                    case FeatureShape.Plug:
+                        Plug(ref k, ref b, f);
+                        break;
+                    case FeatureShape.Hotspot:
+                        if (f.Variant == IslandShapes.Guyot) break;
+                        if (f.Fluid == (byte)LocalFluidKind.Lava) Flow(ref k, ref b, f);
+                        Coast(ref k, ref b, f);
+                        if (f.Fluid == (byte)LocalFluidKind.Lava){
+                            // Round the lake the rim's heat covers the start of the flow.
+                            k.OverFlow = true;
+                            LavaLake(ref k, ref b, f, true);
+                            k.OverFlow = false;
+                        }
+
+                        break;
+                }
+            }
+
+            return k.High;
+        }
+
+        /// <summary>What every part reads and writes.</summary>
+        private struct Context{
+            public ushort* To;
+            public int2 Origin;
+            public uint Seed;
+            public VolcanoDressConfig Dress;
+            public VolcanoBodyConfig Body;
+            public byte* Ground;
+            public int Grounds, High;
+            public int TemperatureSlot;
+
+            /// <summary>Whether the dress may cover the scoria and glowing crust it wrote itself.</summary>
+            public bool OverFlow;
+
+            /// <summary>The chunk's columns within <paramref name="reach" /> of <paramref name="centre" />, as a box; false when none.</summary>
+            public readonly bool Box(int2 centre, float reach, out int2 lo, out int2 hi){
+                int r = (int)math.ceil(reach);
+                lo = math.max(centre - r - Origin, 0);
+                hi = math.min(centre + r - Origin, N - 1);
+                return math.all(lo <= hi);
+            }
+
+            /// <summary>Whether the dress may take voxel <paramref name="v" />: the volcano's rock and its dress, foreign rock (the ice of the strata too, <see cref="VolcanoBodyConfig.Foreign" />), soil and sand; never snow or a fluid.</summary>
+            public readonly bool Takes(ushort v){
+                if (v == 0) return false;
+                if (v == Body.Rock || v == Body.FootRock || v == Body.Ash || v == Body.Obsidian || v == Body.Sulfur) return true;
+                if (v < Body.Foreign.Length && Body.Foreign[v] != 0) return true;
+                if (OverFlow && (v == Dress.Scoria || v == Dress.Glow)) return true;
+                return Loose(v);
+            }
+
+            /// <summary>Whether voxel <paramref name="v" /> is soil or sand.</summary>
+            public readonly bool Loose(ushort v){
+                return v < Grounds && (Ground[v] == (byte)VoxelPlantGround.Soil || Ground[v] == (byte)VoxelPlantGround.Sand);
+            }
+
+            /// <summary>Writes lava rock <paramref name="block" /> over the solid voxels from <paramref name="from" /> up to <paramref name="to" />, black sand and gravel too.</summary>
+            public readonly void Pour(int c, byte* solid, int from, int to, ushort block){
+                if (block == 0) return;
+                ushort* column = To + c * H;
+                for (int y = math.max(1, from); y <= to; y++)
+                    if (solid[y] == 1 && (Takes(column[y]) || (column[y] < Grounds && Ground[column[y]] == (byte)VoxelPlantGround.Rock))) column[y] = block;
+            }
+
+            /// <summary>Writes <paramref name="block" /> over the solid voxels the dress takes from <paramref name="from" /> up to <paramref name="to" />.</summary>
+            public readonly void Fill(int c, byte* solid, int from, int to, ushort block){
+                if (block == 0) return;
+                ushort* column = To + c * H;
+                for (int y = math.max(1, from); y <= to; y++)
+                    if (solid[y] == 1 && Takes(column[y])) column[y] = block;
+            }
+        }
+
+        // ---- Cinder cones -----------------------------------------------------------------------------------------------
+
+        /// <summary>How far out the scoria covers cinder cone <paramref name="f" />, in shares of its radius.</summary>
+        private static float Cover(in Feature f){
+            return f.Activity == VolcanoShapes.Active ? CoverActive : f.Activity == VolcanoShapes.Dormant ? CoverDormant : CoverExtinct;
+        }
+
+        /// <summary>Whether cinder cone <paramref name="f" /> is bare at (<paramref name="dx" />, <paramref name="dz" />) from its centre: a ragged disc, less of it on a quiet volcano.</summary>
+        public static bool CinderBare(in Feature f, float dx, float dz){
+            float cover = Cover(f);
+            float t = math.sqrt(dx * dx + dz * dz) / f.ShapeRadius, most = (CoverLobe + CoverFray) / 2f;
+            if (t <= cover - most) return true;
+            if (t >= math.min(1f, cover + most)) return false;
+            // By the direction alone, so that no hole opens in the cover.
+            float2 rim = new float2(dx, dz) * (cover / t);
+            t += CoverLobe * (Value(rim.x / LobeSpan, rim.y / LobeSpan, f.Hash, HashSalts.VolcanoDress) - .5f);
+            t += CoverFray * (Value(rim.x / FraySpan, rim.y / FraySpan, f.Hash, HashSalts.VolcanoDress + 1u) - .5f);
+            return t < cover;
+        }
+
+        /// <summary>
+        ///     The skin of cinder cone <paramref name="f" /> at (<paramref name="dx" />, <paramref name="dz" />) from its centre: red
+        ///     scoria, and a few broad lanes of black basalt that run down from its top.
+        /// </summary>
+        private static ushort Skin(in Context k, in Feature f, float dx, float dz){
+            const uint salt = HashSalts.VolcanoDress + 2u;
+            int lanes = Hash.Hash01(0, 0, f.Hash, salt) < LaneThird ? 3 : 2;
+            float2 first = new float2(Hash.Hash01(0, 1, f.Hash, salt), Hash.Hash01(0, 2, f.Hash, salt)) - .5f;
+            first = math.lengthsq(first) < 1e-4f ? new float2(1f, 0f) : math.normalize(first);
+            float rough = Value(dx / 5f, dz / 5f, f.Hash, HashSalts.VolcanoDress + 14u) - .5f;
+            for (int i = 0; i < lanes; i++){
+                // A third of a turn on from the lane before, and off that by its own tangent.
+                float2 u = i == 0 ? first : new float2(-.5f * first.x - (i == 1 ? .8660254f : -.8660254f) * first.y, (i == 1 ? .8660254f : -.8660254f) * first.x - .5f * first.y);
+                float turn = LaneTurn * (2f * Hash.Hash01(i, 3, f.Hash, salt) - 1f);
+                u = math.normalize(new float2(u.x - turn * u.y, u.y + turn * u.x));
+                float along = u.x * dx + u.y * dz, start = i == 0 ? 0f : f.ShapeRadius * math.lerp(LaneStartMin, LaneStartMax, Hash.Hash01(i, 4, f.Hash, salt));
+                if (along <= start) continue;
+                float bend = LaneBend * along * (2f * Value(along / 17f, i, f.Hash, HashSalts.VolcanoDress + 15u) - 1f);
+                float half = f.ShapeRadius * math.lerp(LaneThin, LaneWide, Hash.Hash01(i, 5, f.Hash, salt)) * math.lerp(.4f, 1f, math.saturate(along / f.ShapeRadius));
+                half *= math.sqrt(math.saturate((along - start) / 9f));
+                if (math.abs(u.x * dz - u.y * dx - bend) < half + math.min(4f, half) * rough) return k.Body.Rock;
+            }
+
+            return k.Dress.Scoria;
+        }
+
+        private static void Cinder(ref Context k, ref DensityChunkBuffers b, in Feature f){
+            if (k.Dress.Scoria == 0 || !k.Box(f.Centre, f.ShapeRadius, out int2 lo, out int2 hi)) return;
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
+                float dx = wx - f.Centre.x, dz = wz - f.Centre.y;
+                if (surface < 1 || !CinderBare(f, dx, dz)) continue;
+                byte* solid = b.Solid + c * H;
+                float t = math.sqrt(dx * dx + dz * dz) / f.ShapeRadius;
+                int depth = math.max(ScoriaDepth, (int)math.ceil(f.Top * (1f - t)));
+                k.Fill(c, solid, surface - depth, surface, Skin(k, f, dx, dz));
+            }
+        }
+
+        // ---- Lava -------------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        ///     The glow at distance <paramref name="e" /> from the lava, at world column (<paramref name="x" />,
+        ///     <paramref name="z" />): the magma voxel, the glowing crust's, or 0 for the plain rock.
+        /// </summary>
+        private static ushort Heat(in Context k, int x, int z, float e){
+            if (e >= GlowReach) return 0;
+            if (e < math.lerp(MagmaMin, MagmaMax, Value(x / MagmaSpan, z / MagmaSpan, k.Seed, HashSalts.VolcanoDress + 4u))) return k.Dress.Magma;
+            float n = Value(x / GlowSpan, z / GlowSpan, k.Seed, HashSalts.VolcanoDress + 5u);
+            return n > math.lerp(GlowNear, GlowFar, math.saturate(e / GlowReach)) ? k.Dress.Glow : (ushort)0;
+        }
+
+        /// <summary>
+        ///     The radius at which the bowl of <paramref name="f" /> meets its lava's top, toward (<paramref name="dx" />,
+        ///     <paramref name="dz" />): the bowl rises with (r / crater)² from its floor to its rim.
+        /// </summary>
+        public static float LavaEdge(in Feature f, float dx, float dz, float r, bool island){
+            float rim = f.Top, floor = f.Top - f.Depth;
+            if (!island){
+                float along = r > 1e-3f ? (f.Dir.x * dx + f.Dir.y * dz) / r : 0f, a = math.saturate((along - .9f) / .1f);
+                rim = VolcanoShapes.SmoothMin(f.Top - f.Notch * a * a * (3f - 2f * a), VolcanoShapes.SoftCap, VolcanoShapes.SoftCapK);
+                floor = VolcanoShapes.SmoothMin(floor, VolcanoShapes.SoftCap, VolcanoShapes.SoftCapK);
+            }
+
+            return f.Crater * math.sqrt(math.saturate((f.Level - .5f - floor) / math.max(1f, rim - floor)));
+        }
+
+        private static void LavaLake(ref Context k, ref DensityChunkBuffers b, in Feature f, bool island){
+            if (k.Dress.Magma == 0 && k.Dress.Glow == 0) return;
+            float reach = f.Crater + MarginMax;
+            if (f.Level < 1 || !k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
+                // Under the lake the bed stays as it is.
+                if (surface < f.Level - 1) continue;
+                float dx = wx - f.Centre.x, dz = wz - f.Centre.y, r = math.sqrt(dx * dx + dz * dz);
+                if (r > reach) continue;
+                float d = math.max(0f, r - LavaEdge(f, dx, dz, r, island));
+                if (d >= (island ? GlowReach : MarginMax)) continue;
+                float margin = island ? 0f : math.lerp(MarginMin, MarginMax, Value(wx / BankSpan, wz / BankSpan, k.Seed, HashSalts.VolcanoDress + 3u));
+                byte* solid = b.Solid + c * H;
+                for (int y = math.max(f.Level - 2, surface - 3); y <= surface; y++){
+                    float up = Rise * math.max(0, y - (f.Level - 1)), e = math.sqrt(d * d + up * up);
+                    ushort block = Heat(k, wx, wz, e);
+                    k.Fill(c, solid, y, y, block == 0 && !island && e < margin ? k.Body.Rock : block);
+                }
+            }
+        }
+
+        private static void Channel(ref Context k, ref DensityChunkBuffers b, in Feature f){
+            float reach = f.Crater + VolcanoShapes.Band + VolcanoShapes.ChannelLength(f) + 16f;
+            if (!k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
+                float dx = wx - f.Centre.x, dz = wz - f.Centre.y;
+                if (surface < 1) continue;
+                VolcanoShapes.Ribbons(f, dx, dz, math.sqrt(dx * dx + dz * dz), out _, out float lava, true, BankMax);
+                float d = (lava - 1f) * VolcanoShapes.ChannelHalfWidth;
+                if (d < 0f || d > BankMax) continue;
+                float bank = math.lerp(BankMin, BankMax, Value(wx / BankSpan, wz / BankSpan, k.Seed, HashSalts.VolcanoDress + 3u));
+                if (d > bank) continue;
+                // A narrow bank cools within its width.
+                ushort block = Heat(k, wx, wz, d * math.max(1f, .7f * GlowReach / bank));
+                if (block == 0 && Value(wx / FlowScoriaSpan, wz / FlowScoriaSpan, k.Seed, HashSalts.VolcanoDress + 6u) > BankScoria) block = k.Dress.Scoria;
+                k.Fill(c, b.Solid + c * H, surface - 1, surface, block);
+            }
+        }
+
+        /// <summary>
+        ///     The active shield's flow: scoria clumps on its rough crust, glowing patches that thin out down the flow. It runs
+        ///     over the beach into the sea as black basalt and ends in tongues on its floor.
+        /// </summary>
+        private static void Flow(ref Context k, ref DensityChunkBuffers b, in Feature f){
+            float reach = IslandShapes.LiftEnd * f.ShapeRadius;
+            if (!IslandShapes.HasFlow(f) || !k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
+                float dx = wx - f.Centre.x, dz = wz - f.Centre.y, r = math.sqrt(dx * dx + dz * dz);
+                if (r > reach || surface < 1) continue;
+                float under = IslandShapes.Sea - 1f - surface;
+                if (under > FlowEndMin && under > math.lerp(FlowEndMin, FlowEndMax, Value(wx / FlowEndSpan, wz / FlowEndSpan, k.Seed, HashSalts.VolcanoDress + 13u))) continue;
+                float flow = IslandShapes.Flows(f, dx, dz, r);
+                if (flow >= 1f) continue;
+                k.Pour(c, b.Solid + c * H, surface - 3, surface, k.Body.Rock);
+                if (under > -FlowPlain) continue;
+                float glow = Value(wx / GlowSpan, wz / GlowSpan, k.Seed, HashSalts.VolcanoDress + 5u);
+                ushort block = 0;
+                if (flow < .75f && r < FlowGlowEnd * f.ShapeRadius && glow > math.lerp(FlowGlowNear, FlowGlowFar, math.saturate(r / (FlowGlowEnd * f.ShapeRadius)))) block = k.Dress.Glow;
+                else if (Value(wx / FlowScoriaSpan, wz / FlowScoriaSpan, k.Seed, HashSalts.VolcanoDress + 6u) > FlowScoria) block = k.Dress.Scoria;
+                k.Fill(c, b.Solid + c * H, surface - 1, surface, block);
+            }
+        }
+
+        // ---- Columns ----------------------------------------------------------------------------------------------------
+
+        /// <summary>A plug's tower and wall: its rock becomes columns; the talus round it and the dress on its top stay.</summary>
+        private static void Plug(ref Context k, ref DensityChunkBuffers b, in Feature f){
+            float reach = f.Crater + RelativeShapes.PlugWall;
+            if (k.Dress.Columns == 0 || !k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
+            int start = math.max(1, (int)math.floor(f.BaseY) - PlugColumnRoot);
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                float dx = k.Origin.x + x - f.Centre.x, dz = k.Origin.y + z - f.Centre.y;
+                if (dx * dx + dz * dz <= reach * reach) ToColumns(ref k, ref b, x * N + z, start);
+            }
+        }
+
+        /// <summary>Turns the volcano's basalt of column <paramref name="c" /> into columns, from <paramref name="from" /> up to its top.</summary>
+        private static void ToColumns(ref Context k, ref DensityChunkBuffers b, int c, int from){
+            ushort* column = k.To + c * H;
+            byte* solid = b.Solid + c * H;
+            for (int y = math.max(1, from); y <= b.Heightmap[c]; y++)
+                if (solid[y] == 1 && (column[y] == k.Body.Rock || column[y] == k.Body.FootRock)) column[y] = k.Dress.Columns;
+        }
+
+        /// <summary>How far from its centre island <paramref name="f" /> may have a column of a field.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float FieldReach(in Feature f){
+            // From CoastEnd R on a stretched block is no longer than a block.
+            return math.max(f.ShapeRadius * IslandShapes.CoastEnd, f.ShapeRadius + (1f + RimSwing) * FieldLength) + Cell;
+        }
+
+        /// <summary>The share of the field's lengths island <paramref name="f" /> has.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Share(in Feature f){
+            return f.ShapeRadius < IslandCoast.SmallIsland ? Small : 1f;
+        }
+
+        /// <summary>
+        ///     Whether the point (<paramref name="dx" />, <paramref name="dz" />) from the centre of <paramref name="f" /> lies within
+        ///     <paramref name="margin" /> blocks of a rocky headland's columns. <paramref name="v" />: how far off the coast it lies,
+        ///     in stretched blocks (under 0 on the land), <paramref name="crag" /> the headland's strength there.
+        /// </summary>
+        private static bool Place(in Feature f, in IslandCoast coast, float dx, float dz, float margin, out float v, out float crag){
+            v = crag = 0f;
+            float r = math.sqrt(dx * dx + dz * dz);
+            if (r < 1f || !coast.NearCrag(dx, dz, r, margin)) return false;
+            v = coast.Distance(dx, dz, r, out crag) - f.ShapeRadius;
+            // A block on the ground is up to two stretched ones.
+            float share = (1f + RimSwing) * Share(f);
+            return v >= -share * FieldInland - 2f * margin && v <= share * FieldLength + 2f * margin;
+        }
+
+        /// <summary>
+        ///     Whether world column (<paramref name="x" />, <paramref name="z" />) is one of the headland's columns, from its cell's
+        ///     own point, the same for the whole cell: a cliff over the shore, low steps in the water before it and on down the sea
+        ///     floor, breaking up into clumps toward the rims. <paramref name="top" /> is its height over the water's top voxel, <paramref name="proud" />
+        ///     its height over the ground or the sea floor, at most <paramref name="most" />, <paramref name="over" /> its strength over
+        ///     the least a cell stands with.
+        /// </summary>
+        private static bool Stands(in Feature f, in IslandCoast coast, int x, int z, out int top, out int proud, out int most, out float over){
+            top = proud = 0;
+            most = FieldRise;
+            over = 0f;
+            float2 s = CellOf(x, z, f.Hash, out int2 id) - f.Centre;
+            if (!Place(f, coast, s.x, s.y, 0f, out float v, out float crag)) return false;
+            float whole = math.smoothstep(FieldFrom, FieldWhole, crag);
+            if (whole <= 0f) return false;
+            float swing = 2f * Value(s.x / 6f, s.y / 6f, f.Hash, HashSalts.VolcanoDress + 9u) - 1f;
+            float t = math.max(0f, v < 0f ? -v / FieldInland : (v - CliffFront) / FieldLength) / (Share(f) * (.5f + .5f * whole) * (1f + RimSwing * swing));
+            if (t >= 1f) return false;
+            // Off the coast the field stays whole further out and ends sooner.
+            float worn = v < 0f ? t * t : t * t * t * t;
+            over = whole * (1f - worn) + ClumpSwing * (Value(s.x / 5f, s.y / 5f, f.Hash, HashSalts.VolcanoDress + 10u) - .5f) +
+                   CellSwing * (Hash.Hash01(id.x, id.y, f.Hash, HashSalts.VolcanoDress + 11u) - .5f) - FieldKeep;
+            if (over <= 0f) return false;
+            // Toward the rims of the field a cell is worn down to a few low columns.
+            float wear = 1f - math.saturate(over / StubFrom), near = math.lerp(StubFull, StubReach, wear);
+            if (wear > 0f && math.distancesq(new float2(x, z) + .5f - f.Centre, s) > near * near) return false;
+            float jitter = Hash.Hash01(id.x, id.y, f.Hash, HashSalts.VolcanoDress + 12u);
+            float h = v <= CliffFront ? math.max(CliffLeast, IslandShapes.Cliff(f) * crag) * (1f - .6f * wear) : math.lerp(StepTop, StepEnd, t);
+            h += CliffSwing * (jitter - .5f) + .5f * swing;
+            // A top level with the water looks like a floating tile.
+            top = (int)math.floor(h);
+            if (top == 0) top = h < .5f ? -1 : 1;
+            if (v <= CliffFront) proud = jitter < FieldProud ? 1 : 0;
+            else{
+                proud = 1 + (int)(SeaProud * jitter * (1f - t));
+                most = (int)math.lerp(SeaRise, SeaRiseEnd, t);
+            }
+
+            return true;
+        }
+
+        /// <summary>The strength a cell needs where the land is <paramref name="warm" /> over the <see cref="Cold" /> temperature: toward a cold land the field thins out.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float Least(float warm){
+            return .7f * (1f - math.saturate(warm / ColdFade));
+        }
+
+        /// <summary>
+        ///     Whether plants keep off world column (<paramref name="x" />, <paramref name="z" />) for a column field of island
+        ///     <paramref name="f" />: on its columns and right beside them, none where the land is cold (<paramref name="warm" />,
+        ///     <see cref="Warmth" /> at the column).
+        /// </summary>
+        public static bool FieldBare(in Feature f, int x, int z, float warm = ColdFade){
+            if (warm <= 0f) return false;
+            // A column beside this one may be a trace warmer.
+            float least = math.max(0f, Least(warm) - .1f), dx = x - f.Centre.x, dz = z - f.Centre.y, reach = FieldReach(f) + FieldMargin;
+            if (f.Variant == IslandShapes.Guyot || f.ShapeRadius <= 0 || dx * dx + dz * dz > reach * reach) return false;
+            IslandCoast coast = IslandCoast.Of(f);
+            if (!Place(f, coast, dx, dz, Cell + FieldMargin, out _, out _)) return false;
+            if (Stands(f, coast, x, z, out _, out _, out _, out float over) && over > least || Stands(f, coast, x - FieldMargin, z, out _, out _, out _, out over) && over > least ||
+                Stands(f, coast, x + FieldMargin, z, out _, out _, out _, out over) && over > least || Stands(f, coast, x, z - FieldMargin, out _, out _, out _, out over) && over > least ||
+                Stands(f, coast, x, z + FieldMargin, out _, out _, out _, out over) && over > least)
+                return true;
+            return false;
+        }
+
+        /// <summary>The jittered point of the column cell world column (<paramref name="x" />, <paramref name="z" />) lies in: the nearest of the squares round it, on a grid turned against the world's axes so that no row of cells ends along a line of blocks.</summary>
+        private static float2 CellOf(int x, int z, uint seed, out int2 id){
+            float2 at = new(.8f * (x + .5f) + .6f * (z + .5f), .8f * (z + .5f) - .6f * (x + .5f));
+            int2 own = (int2)math.floor(at / Cell);
+            float best = float.MaxValue;
+            float2 point = at;
+            id = own;
+            for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++){
+                int2 g = own + new int2(i, j);
+                float2 s = (g + new float2(.15f + .7f * Hash.Hash01(g.x, g.y, seed, HashSalts.VolcanoDress + 7u),
+                    .15f + .7f * Hash.Hash01(g.x, g.y, seed, HashSalts.VolcanoDress + 8u))) * Cell;
+                float d = math.distancesq(s, at);
+                if (d >= best) continue;
+                best = d;
+                point = s;
+                id = g;
+            }
+
+            return new float2(.8f * point.x - .6f * point.y, .6f * point.x + .8f * point.y);
+        }
+
+        /// <summary>How far column (<paramref name="x" />, <paramref name="z" />) of the chunk or its flora ring is over the <see cref="Cold" /> temperature; <see cref="ColdFade" /> without a temperature.</summary>
+        public static float Warmth(int temperatureSlot, in DensityChunkBuffers b, int x, int z){
+            return temperatureSlot >= 0 ? SurfacePass.Lattice(b.Lattice, temperatureSlot, x, z) - Cold : ColdFade;
+        }
+
+        /// <summary>The rocky headlands of a sea island over the sea: their columns, and their bare basalt as columns; not where the land is cold (snow and ice down to a black shore).</summary>
+        private static void Coast(ref Context k, ref DensityChunkBuffers b, in Feature f){
+            if (k.Dress.Columns == 0) return;
+            float reach = FieldReach(f);
+            if (!k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
+            const int water = (int)IslandShapes.Sea - 1;
+            if (b.AnyRaised == 0) UnsafeUtility.MemClear(b.Raised, DensityLayout.Columns);
+            IslandCoast coast = IslandCoast.Of(f);
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
+                float dx = wx - f.Centre.x, dz = wz - f.Centre.y, r2 = dx * dx + dz * dz;
+                if (surface < 1 || r2 > reach * reach) continue;
+                float warm = Warmth(k.TemperatureSlot, b, x, z);
+                if (warm <= 0f) continue;
+                if (!Place(f, coast, dx, dz, Cell, out float v, out float crag)) continue;
+                if (Stands(f, coast, wx, wz, out int top, out int proud, out int most, out float over) && over > Least(warm)){
+                    // A worn cell may be a single column: none stands alone in or at the water.
+                    bool stub = over < StubFrom;
+                    if (stub && surface == water) continue;
+                    int to = water + top;
+                    // On the land the columns close the shore's slope to a cliff and lie on the ground behind it, some a block out of it.
+                    if (surface >= water) to = math.max(math.min(to, surface + FieldRise), math.max(surface + proud, water + 1));
+                    else{
+                        // Under water they stand out of the floor and go down with it; none ends level with the water.
+                        to = math.max(math.min(to, surface + most), math.min(surface + proud, water - 1));
+                        if (to == water || stub) to = math.min(to, water - 1);
+                    }
+
+                    Raise(ref k, ref b, c, surface, to);
+                }
+                else if (crag > CoastCrag && v < CoastOut && surface <= water + CoastAbove && surface >= water - CoastBelow) ToColumns(ref k, ref b, c, surface - CoastDepth);
+            }
+        }
+
+        /// <summary>Builds column <paramref name="c" /> of a field up to <paramref name="top" />, through the water; ground that stands higher only gets a top of columns.</summary>
+        private static void Raise(ref Context k, ref DensityChunkBuffers b, int c, int surface, int top){
+            ushort* column = k.To + c * H;
+            byte* solid = b.Solid + c * H;
+            // Never over an opening a cave cut into the ground.
+            if (solid[surface] != 1) return;
+            k.Pour(c, solid, surface - 4, surface, k.Dress.Columns);
+            top = math.min(top, H - 2);
+            if (top <= surface) return;
+            for (int y = surface + 1; y <= top; y++){
+                column[y] = k.Dress.Columns;
+                solid[y] = 1;
+            }
+
+            b.Raised[c] += (byte)(top - surface);
+            b.AnyRaised = 1;
+            b.Heightmap[c] = (short)top;
+            k.High = math.max(k.High, top + 1);
+        }
+
+        // ---- Noise ------------------------------------------------------------------------------------------------------
+
+        /// <summary>A smooth value noise in [0, 1) at (x, z) over the integer lattice, hashed from the seed and salt.</summary>
+        private static float Value(float x, float z, uint seed, uint salt){
+            float fx = math.floor(x), fz = math.floor(z);
+            int ix = (int)fx, iz = (int)fz;
+            float tx = x - fx, tz = z - fz;
+            tx = tx * tx * (3f - 2f * tx);
+            tz = tz * tz * (3f - 2f * tz);
+            float a = Hash.Hash01(ix, iz, seed, salt), b = Hash.Hash01(ix + 1, iz, seed, salt);
+            float c = Hash.Hash01(ix, iz + 1, seed, salt), d = Hash.Hash01(ix + 1, iz + 1, seed, salt);
+            return math.lerp(math.lerp(a, b, tx), math.lerp(c, d, tx), tz);
+        }
+    }
+}

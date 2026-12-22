@@ -2503,6 +2503,10 @@ MonoBehaviour:
     MatYellowSlab: {fileID: 11400000, guid: f56c820d0dca448a819bdd3c1e1f490e, type: 2}
     MatOrangeSlab: {fileID: 11400000, guid: f4f9a6abeebf48b9bdbedae500fda877, type: 2}
     SpringFloorSlab: {fileID: 11400000, guid: a390efd2f2b44502ba40a289717f1d85, type: 2}
+    Scoria: {fileID: 11400000, guid: 40c6e38946a94e1c9a40d29023607784, type: 2}
+    Magma: {fileID: 11400000, guid: 97bbe8f588c240f58dd107b5d5845471, type: 2}
+    Glow: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
+    Columns: {fileID: 11400000, guid: 71cae9c14b224114bb88575760d32934, type: 2}
     DeadTrees: {fileID: 4900000, guid: 36047a79c1424f07a9854ddc62407f39, type: 3}
     PalmTrees: {fileID: 4900000, guid: 601cef4606e349e8aae3622b9a906d48, type: 3}
     PalmBiomes:

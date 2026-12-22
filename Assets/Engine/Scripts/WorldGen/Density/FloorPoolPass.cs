@@ -116,7 +116,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int rolled = depths.x + (int)(Roll(id, 2, seed) * (depths.y - depths.x + 1));
             float radius = .5f * width;
             int reach = (int)math.ceil(radius) + 1;
-            // DEC-945: the jagged disc of a 4-wide pool is always the full 3 × 3 square; with a little less radius it loses corners.
+            // DEC-946: the jagged disc of a 4-wide pool is always the full 3 × 3 square; with a little less radius it loses corners.
             if (caves.Dressing && width == 4) radius = UnevenRadius;
             int span = side - 2 * reach;
             counters.Caves.PoolCandidates++;

@@ -292,13 +292,15 @@ namespace Engine.Tests.EditMode{
             int checkedCount = 0;
             foreach ((uint seed, Feature f) in islands.Where(p => p.f.Variant != IslandShapes.Guyot && p.f.ShapeRadius > 0)){
                 int highest = int.MinValue;
-                int2 lo = Origin(f.Centre - f.ShapeRadius), hi = f.Centre + f.ShapeRadius;
+                // Out to where no headland reaches any more.
+                int reach = (int)math.ceil(IslandShapes.CoastEnd * f.ShapeRadius);
+                int2 lo = Origin(f.Centre - reach), hi = f.Centre + reach;
                 for (int ox = lo.x; ox <= hi.x; ox += N)
                 for (int oz = lo.y; oz <= hi.y; oz += N){
                     using DensityProbeResult p = DensityProbe.Run(_graph, _configs[seed], new int2(ox, oz));
                     for (int x = 0; x < N; x++)
                     for (int z = 0; z < N; z++)
-                        if (math.distancesq(new float2(ox + x, oz + z), f.Centre) <= f.ShapeRadius * f.ShapeRadius)
+                        if (math.distancesq(new float2(ox + x, oz + z), f.Centre) <= reach * reach)
                             highest = math.max(highest, p.Heightmap[x * N + z]);
                 }
 
@@ -308,6 +310,42 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.Greater(checkedCount, 0, "islands checked");
+        }
+
+        /// <summary>
+        ///     The headlands past an island's shape radius count as inside its shape, so no pond, log, canyon or sea cave opens
+        ///     in them; past <see cref="IslandShapes.CoastEnd" /> R the open sea begins again. A guyot ends at its radius.
+        /// </summary>
+        [Test]
+        public unsafe void Headlands_LieInsideTheirIslandsShape(){
+            int islands = 0, guyots = 0, land = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                FeatureTypeDef* types = (FeatureTypeDef*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(_configs[seed].Features.Types);
+                foreach (Feature island in Chains(seed).SelectMany(c => c.islands).Where(i => i.ShapeRadius > 0)){
+                    Feature f = island;
+                    bool guyot = f.Variant == IslandShapes.Guyot;
+                    float end = guyot ? f.ShapeRadius : IslandShapes.CoastEnd * f.ShapeRadius;
+                    IslandCoast coast = guyot ? default : IslandCoast.Of(f);
+                    int reach = (int)math.ceil(end) + 3;
+                    for (int x = -reach; x <= reach; x++)
+                    for (int z = -reach; z <= reach; z++){
+                        float r = math.sqrt(x * x + z * z);
+                        if (r <= f.ShapeRadius) continue;
+                        bool inside = FeatureField.InsideShape(&f, 1, types, f.Centre.x + x, f.Centre.y + z);
+                        bool headland = r <= end && coast.Distance(x, z, r, out _) <= f.ShapeRadius;
+                        if (headland) land++;
+                        if (headland && !inside) Assert.Fail($"seed {seed} {Name(f)}, R {f.ShapeRadius}: the headland at ({x}, {z}) counts as open ground");
+                        if (r > end && inside) Assert.Fail($"seed {seed} {Name(f)}, R {f.ShapeRadius}: the open sea at ({x}, {z}) counts as the island");
+                    }
+
+                    if (guyot) guyots++;
+                    else islands++;
+                }
+            }
+
+            TestContext.WriteLine($"{islands} islands with {land} columns of land past their radius, {guyots} guyots");
+            Assert.Greater(land, 1000);
+            Assert.Greater(guyots, 0);
         }
 
         /// <summary>

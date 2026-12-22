@@ -19,7 +19,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         <item>
     ///             A basin is <see cref="WidthMin" />…<see cref="WidthMax" /> columns across and <see cref="LengthMin" />…
     ///             <see cref="LengthMax" /> along, less the ends of its rows: each row gives up to two columns to the rock at
-    ///             either end, never the same in all rows, so no basin is a rectangle (DEC-945). Its water lies in the layer of
+    ///             either end, never the same in all rows, so no basin is a rectangle (DEC-946). Its water lies in the layer of
     ///             its lowest floor, one voxel deep: the rock over the water in its higher columns is cut away, so the basin
     ///             is sunk flat into the slope. Its rim (the
     ///             columns beside it) holds rock or a built rim at the water's level; only the downhill dam (and at most

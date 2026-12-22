@@ -340,6 +340,14 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public int RimVoxelCount;
 
+        /// <summary>
+        ///     How many blocks the volcanoes' dress raised each column (<see cref="Engine.Scripts.WorldGen.Geology.VolcanoDress" />);
+        ///     valid only with <see cref="AnyRaised" /> 1.
+        /// </summary>
+        public byte* Raised;
+
+        public byte AnyRaised;
+
         private Allocator _allocator;
 
         public static DensityChunkBuffers Allocate(in GraphData graph, Allocator allocator){
@@ -416,6 +424,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 SeaCaveSegments = (SeaCavePath.Segment*)UnsafeUtility.Malloc(SeaCavePass.MaxSegments * sizeof(SeaCavePath.Segment), 64, allocator),
                 TubeSegments = (LavaTubes.Segment*)UnsafeUtility.Malloc(VolcanoCarvePass.MaxSegments * sizeof(LavaTubes.Segment), 64, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
+                Raised = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
                 FaultSide = (sbyte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 FaultDistance = Floats(DensityLayout.Columns, allocator),
@@ -522,6 +531,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(SeaCaveSegments, _allocator);
             UnsafeUtility.Free(TubeSegments, _allocator);
             UnsafeUtility.Free(Province, _allocator);
+            UnsafeUtility.Free(Raised, _allocator);
             UnsafeUtility.Free(ProvinceWeights, _allocator);
             UnsafeUtility.Free(FaultSide, _allocator);
             UnsafeUtility.Free(FaultDistance, _allocator);
