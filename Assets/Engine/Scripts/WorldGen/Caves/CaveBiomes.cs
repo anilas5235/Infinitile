@@ -207,11 +207,6 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     The cells of the chunk at <paramref name="origin" /> from P1's padded lattice, with <paramref name="ring" /> 1 also
-        ///     the cells around it, into the padded store <paramref name="cells" /> (<see cref="PaddedIndex" />). A cell's
-        ///     centre column (8k + 4) is a lattice point, so neighbours compute the same cells.
-        /// </summary>
-        /// <summary>
         ///     The cave biome of world cell <paramref name="cell" /> from the padded lattice of the chunk at <paramref name="origin" />,
         ///     as <see cref="Fill" /> computes it: a pure function of the cell for every cell whose centre column the lattice holds
         ///     (up to four cells beyond the chunk on each side); stone beyond that.
@@ -238,6 +233,11 @@ namespace Engine.Scripts.WorldGen.Caves{
             return At(column, surface, centre, patch);
         }
 
+        /// <summary>
+        ///     The cells of the chunk at <paramref name="origin" /> from P1's padded lattice, with <paramref name="ring" /> 1 also
+        ///     the cells around it, into the padded store <paramref name="cells" /> (<see cref="PaddedIndex" />). A cell's
+        ///     centre column (8k + 4) is a lattice point, so neighbours compute the same cells.
+        /// </summary>
         public static void Fill(in DensityTerrainGraph terrain, uint seed, int2 origin, float* lattice, int ring, byte* cells, ref CaveWorkCounters counters){
             UnsafeUtility.MemClear(cells, PaddedCells);
             CaveBiomeSlots s = terrain.CaveBiomes;
