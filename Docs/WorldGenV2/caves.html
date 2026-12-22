@@ -50,7 +50,7 @@
   <ul class="tight">
     <li><strong>Noise caves</strong> (§10.13, §10.15): <code>cave_density = min(entrances, lerp(entrances, min(caverns, tunnels), cover))</code>, ≤ 0 carves (DEC-476). <code>entrances = min(cave_blob, tunnel_narrow)</code> (DEC-446), the blob 120 × 180 with offset 0.62 (DEC-475); the caverns are the halls of DEC-473 (§10.17); <code>tunnels = min(narrow, wide)</code>, the two families of DEC-286; the cover is <code>smoothstep(rock_depth, 10, 18)</code> with its guard, and none under the sea (DEC-439). No noodles (DEC-476), no thin pillars (DEC-573), no galleries (DEC-572: since V6c C1 they run, next item).</li>
     <li><strong>Structure of the noise caves</strong> (V6c C1, §10.19 revision 2 “As built”): cave systems from the field <code>cave_system</code> with connectors between them, three depth tiers, stacked halls (DEC-923), karst galleries at y 82…122 (DEC-922), and mouths on slopes, kept out of river beds and banks (DEC-916, DEC-924). The entrance blob is now 42 × 63 with offset 0.40 in the top 20…32 blocks and 0.62 below.</li>
-    <li><strong>Cave biomes</strong> (V6c C2, §10.19 revision 2 “As built (C2)”): stone, mossy, karst, ice and volcanic per 8³ cell, each with its own cave form and water colour (DEC-928, AD-270…272); not dressed yet.</li>
+    <li><strong>Cave biomes</strong> (V6c C2, §10.19 revision 2 “As built (C2)”): stone, mossy, karst, ice and volcanic per 8³ cell, each with its own cave form and water colour (DEC-928, AD-270…272), dressed since C3 with floor, ceiling and wall rows, rock lenses, pools and terraces (“As built (C3)”, DEC-932…938, AD-273…279).</li>
     <li><strong>Carvers:</strong> the canyons (§10.9, <code>CanyonPass</code>), which end about 16 blocks before water (DEC-470), and Minecraft's two cave carvers (§10.15, <code>CaveCarverPass</code>, DEC-448, DEC-574): the main one at chance 0.08 (DEC-477, starts y 72…244), the deep one at 0.07 (starts y 11…50). Both start only inside cave systems and keep the top 12 blocks of flat columns and river beds.</li>
     <li><strong>Lava:</strong> every carved voxel at y ≤ 10 (DEC-288, §10.4), and the aquifer's lava cells (§10.8). The aquifer holds lava only (DEC-459).</li>
     <li><strong>Water:</strong> no aquifer water. A rock skin of 3…6 blocks keeps all carved space away from terrain water and sea-cave water (DEC-469). The water underground is the sea caves under the sea floor (DEC-471) and the floor pools on cave and canyon floors from y 30 up (DEC-472, DEC-474); §10.17.</li>
@@ -959,6 +959,25 @@ cave_density = min(caves + bottom_fade, noodles)        ≤ 0 carves</code></pre
 </table>
 <p>The shares come from 144 chunks 576 blocks apart, the last two rows from the full cave report.</p>
 <p><strong>Cost</strong> (DEC-931, ABBA 2026-12-21, focused): six-class mean 8.65 &rarr; 8.83 ms (+0.17 ms, +2.0 %); eight chunks rich in cave biomes 8.46 &rarr; 8.65 ms; volcano &minus;0.17 ms and island &minus;0.13 ms through the single surface read. With C1 about 0.50 ms of the 1.0 ms sub-gate is left for C3…C6.</p>
+
+<h4>As built (C3, 2026-12-22)</h4>
+<ul>
+  <li><strong>Passes.</strong> <code>CaveDressing.Swap</code> puts the rock lenses into P6b after the strata and before veins, geodes and ores; <code>CaveDressing.Run</code> is P6f, after the ores and before the volcano body, whose cone rock takes the dressing back inside a cone, pipe, plug or dyke (AD-273). Both work on rock hosts only, in the cell columns the cut visited and the ones beside them. A floor open to the sky, a surface top and the 4 blocks under it stay as they are (AD-274).</li>
+  <li><strong>Rows.</strong> <code>CaveSettings.DressRows</code> holds biome, face (floor, ceiling, wall, low wall), depth, voxel, patch range, chance, and whether the row needs a vent or lava near by. The first row that holds wins; the rows near lava come before all others.
+    <ul>
+      <li>stone: gravel patches and a little clay on floors, nothing else (DEC-944);</li>
+      <li>mossy: MossBlock on most floors, in patches on ceilings and walls and more of it low on the walls; mud floors, rooted dirt on ceilings (DEC-938);</li>
+      <li>karst: flowstone on floors and walls, dripstone on ceilings;</li>
+      <li>ice: Ice over PackedIce on floors, both on walls, PackedIce on ceilings;</li>
+      <li>volcanic: basalt floors and ceilings, basalt and tuff walls with obsidian specks, sulfur crusts within half a volcano&rsquo;s radius of its vent;</li>
+      <li>every biome: obsidian on the floor and wall blocks that touch lava, in volcanic caves in patches one block farther on floors (DEC-935, AD-276).</li>
+    </ul></li>
+  <li><strong>Lenses</strong> of a flattened value noise: clay in mossy caves; limestone, calcite and flowstone in karst; PackedIce and Ice in ice caves; basalt and tuff in volcanic caves, sulfur near vents.</li>
+  <li><strong>Pools and terraces.</strong> Mossy caves have about twice the pools, shallow and lined with clay; ice pools are frozen on top (AD-278). Karst terraces step down a falling floor with calcite rims flush with the water (DEC-937); volcanic caves have the same chains as hot pools with sinter rims and a sinter crust round them (DEC-933, AD-275). Water in volcanic caves is milky turquoise (DEC-934), open water in ice caves paler (DEC-932).</li>
+  <li><strong>Geodes</strong> are twice as common in volcanic caves (DEC-936, AD-277).</li>
+  <li><strong>Limits at a chunk seam.</strong> Walls and lava are read inside the chunk only, so a wall face flush with a seam keeps its rock (AD-279), and a shore whose lava lies only across the seam has no obsidian. Rock that hangs over lava with air between keeps its own voxel.</li>
+  <li><strong>Off switch.</strong> With <code>Dressing</code> off the world is bit for bit the one before C3.</li>
+</ul>
 
 <h4>Highlights (slice C5; DEC-914, AD-264)</h4>
 <p>Rare and spectacular, about 1 per km² of all kinds together, over land and sea alike. They are features of the framework (§10.11), listed before P1 like V6v's features and carved as pure functions of position (W2-CAV-02 lets features carve). Each reads only the feature-free placement outputs (<code>surface_unfeatured</code>, the climate, the province weights; AD-188), never a volcano feature or a finished cave. One candidate per 512 × 512 lattice cell (3.8 cells per km²), placed in this order:</p>
