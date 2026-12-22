@@ -15,7 +15,7 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///     <list type="bullet">
     ///         <item>
     ///             It reads the finished voxels: the air under a column's top as bits (<see cref="Air" />), so water, lava, seals,
-    ///             ponds and plants are what they are. Everything goes into air, except the column fields and the ash,
+    ///             ponds and plants are what they are, and each part sees what the parts before it took. Everything goes into air, except the column fields and the ash,
     ///             which take the floor's rock too.
     ///         </item>
     ///         <item>
@@ -59,6 +59,10 @@ namespace Engine.Scripts.WorldGen.Caves{
             public ushort* Voxels;
             public ulong* Air;
             public byte* Support;
+
+            /// <summary>The top of every column; over it lies the open sky.</summary>
+            public short* Tops;
+
             public int Supports, WordCount;
             public int2 Origin;
             public uint Seed;
@@ -72,6 +76,19 @@ namespace Engine.Scripts.WorldGen.Caves{
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public readonly bool IsAir(int c, int y){
                 return (Air[c * Words + (y >> 6)] >> (y & 63) & 1UL) != 0;
+            }
+
+            /// <summary>Whether the voxel is cave air or lies in the open sky.</summary>
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly bool IsOpen(int c, int y){
+                return y > Tops[c] || IsAir(c, y);
+            }
+
+            /// <summary>Writes a voxel into air; from then on it counts as taken for the parts after it.</summary>
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly void Put(int c, int y, ushort id){
+                Voxels[c * H + y] = id;
+                Air[c * Words + (y >> 6)] &= ~(1UL << (y & 63));
             }
 
             /// <summary>The storey of column <paramref name="c" /> with air at <paramref name="y" />: its lowest air voxel and the rock over it.</summary>
@@ -109,7 +126,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             public readonly void Fill(int c, int from, int to, ushort id){
                 for (int y = from; y < to; y++)
                     if (Voxels[c * H + y] == 0)
-                        Voxels[c * H + y] = id;
+                        Put(c, y, id);
             }
         }
 
@@ -146,14 +163,19 @@ namespace Engine.Scripts.WorldGen.Caves{
                 WordCount = math.min(Words, (topY >> 6) + 1), Origin = origin, Seed = seed
             };
             short* tops = stackalloc short[N * N];
+            w.Tops = tops;
             if (!Air(ref w, ref b, cut, topY, tops)) return;
+            // The mouths' rows cost nothing where no cave meets the open sky.
+            bool mouths = (anyHumid || (has >> (int)CaveBiome.Ice & 1u) != 0) && Mouths(w, ref b);
+            anyHumid &= mouths;
+            if (!anyBiome && !anyHumid && !stoneColumn) return;
 
             byte* uniform = stackalloc byte[CaveBiomes.Cells];
             CaveDressing.Uniform(b.CaveBiomes, uniform);
             AquiferPass.WarpBox* boxes = stackalloc AquiferPass.WarpBox[CaveDressing.BiomeReader.BoxCount];
             CaveDressing.BiomeReader reader = new(){ Cells = b.CaveBiomes, UniformCells = uniform, Boxes = boxes, Chunk = origin, Seed = seed, Any = anyBiome };
             bool mossy = (has >> (int)CaveBiome.Mossy & 1u) != 0, ice = (has >> (int)CaveBiome.Ice & 1u) != 0, volcanic = (has >> (int)CaveBiome.Volcanic & 1u) != 0;
-            bool drifts = ice && decor.DriftLayer != 0 && decor.DriftBlock != 0 && decor.DriftChance > 0f;
+            bool drifts = ice && mouths && decor.DriftLayer != 0 && decor.DriftBlock != 0 && decor.DriftChance > 0f;
 
             // The lowest top within reach: over it the place sees the sky there.
             short* open = stackalloc short[N * N], openFar = stackalloc short[drifts ? N * N : 1];
@@ -220,6 +242,23 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             return any != 0;
+        }
+
+        /// <summary>Whether a cave opens to the sky in the chunk: a column cut from its top, or air beside a lower column's sky.</summary>
+        private static bool Mouths(in Work w, ref DensityChunkBuffers b){
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                int c = x * N + z, high = -1;
+                ulong* air = w.Air + c * Words;
+                for (int k = w.WordCount - 1; k >= 0 && high < 0; k--)
+                    if (air[k] != 0)
+                        high = k * 64 + 63 - math.lzcnt(air[k]);
+                if (high < 0) continue;
+                if (w.Tops[c] < b.Heightmap[c]) return true;
+                if (x > 0 && high > w.Tops[c - N] || x < N - 1 && high > w.Tops[c + N] || z > 0 && high > w.Tops[c - 1] || z < N - 1 && high > w.Tops[c + 1]) return true;
+            }
+
+            return false;
         }
 
         /// <summary>The air among 64 voxels as bits.</summary>
@@ -320,7 +359,8 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int s = 1; s <= 3; s++){
                 int nx = x + dx * s, nz = z + dz * s;
                 if (nx < 0 || nz < 0 || nx >= N || nz >= N) break;
-                open &= w.Air[(nx * N + nz) * Words + k];
+                int n = nx * N + nz, sky = w.Tops[n] + 1 - k * 64;
+                open &= w.Air[n * Words + k] | (sky >= 64 ? 0UL : sky <= 0 ? ~0UL : ~0UL << sky);
             }
 
             return ~open;
@@ -340,13 +380,16 @@ namespace Engine.Scripts.WorldGen.Caves{
         // ------------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        ///     One hashed column per 4 × 4 columns looks at each of its storeys for a column or a pair of cones, a cluster on the
-        ///     ceiling and one on the floor. In caves without a biome only a chunk that rolled <paramref name="stoneColumn" />
+        ///     One hashed column per 4 × 4 columns looks at each of its storeys: first all columns and pairs of cones, then the
+        ///     clusters on ceilings and floors, which keep off what stands there. In caves without a biome only a chunk that rolled <paramref name="stoneColumn" />
         ///     gets one column, the first that fits.
         /// </summary>
         private static void Speleothems(in Work w, CaveSpeleothemDef* rows, int* rowOf, bool stoneColumn, bool anyBiome, ref CaveDressing.BiomeReader reader, byte* cut,
             ref CaveWorkCounters counters){
             if (!anyBiome && !stoneColumn) return;
+            // Without a biome in the chunk there are only the stone columns.
+            int passes = anyBiome ? 2 : 1;
+            for (int pass = 0; pass < passes; pass++)
             for (int cx = 0; cx < CellColumns; cx++)
             for (int cz = 0; cz < CellColumns; cz++){
                 if (cut[cz * CellColumns + cx] != 1) continue;
@@ -360,8 +403,9 @@ namespace Engine.Scripts.WorldGen.Caves{
                     float column = (roll & 0xFFFF) * (1f / 65536f), cluster = (roll >> 16) * (1f / 65536f);
                     uint shape = Hash.Mix(roll ^ 0x9E3779B9u);
                     int row = rowOf[floor];
-                    if (row >= 0 && (floor != 0 ? column < rows[row].ColumnChance : stoneColumn) && Column(w, rows[row], x, z, low, high, shape, ref counters)){
-                        if (floor == 0) stoneColumn = false;
+                    if (pass == 0){
+                        if (row >= 0 && (floor != 0 ? column < rows[row].ColumnChance : stoneColumn) && Column(w, rows[row], x, z, low, high, shape, ref counters) && floor == 0)
+                            stoneColumn = false;
                         continue;
                     }
 
@@ -380,7 +424,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// </summary>
         private static bool Column(in Work w, in CaveSpeleothemDef row, int x, int z, int low, int high, uint shape, ref CaveWorkCounters counters){
             int centre = x * N + z, gap = high - low, biome = 1 << row.Biome;
-            if (!w.Carries(centre, low - 1, biome) || !w.Carries(centre, high, biome)) return false;
+            // Without a block of its own a column is made of the floor's rock: never gravel, clay or an ore.
+            if (!w.Carries(centre, low - 1, row.Block != 0 ? biome : CaveDecorConfig.Field) || !w.Carries(centre, high, biome)) return false;
             ushort block = row.Block != 0 ? row.Block : w.Voxels[centre * H + low - 1];
             bool joined = gap <= MaxGap;
             float u = (shape & 0xFF) * (1f / 256f), split = .35f + .3f * (shape >> 8 & 0xFF) * (1f / 256f);
@@ -443,7 +488,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 for (int k = 1; k <= radius + 2 && open; k++){
                     int nx = x + dx * k, nz = z + dz * k;
                     if (nx < 0 || nz < 0 || nx >= N || nz >= N) break;
-                    open = w.IsAir(nx * N + nz, y);
+                    open = w.IsOpen(nx * N + nz, y);
                 }
 
                 if (open) sides++;
@@ -485,7 +530,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     return false;
             for (int i = 0; i < length; i++){
                 int left = length - 1 - i;
-                w.Voxels[c * H + y + i * step] = left == 0 ? pieces.W : left == 1 ? pieces.Z : i == 0 ? pieces.X : pieces.Y;
+                w.Put(c, y + i * step, left == 0 ? pieces.W : left == 1 ? pieces.Z : i == 0 ? pieces.X : pieces.Y);
                 counters.SpeleoPieces++;
             }
 
@@ -529,7 +574,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                         w.Fill(c, ownLow, ownLow + full, decor.DriftBlock);
                         if (rest > 0 && w.Voxels[c * H + ownLow + full] == 0){
                             int height8 = math.min(rest, decor.DriftLayers);
-                            w.Voxels[c * H + ownLow + full] = height8 < 2 ? decor.DriftLayer : (ushort)(decor.DriftTwoLayers + height8 - 2);
+                            w.Put(c, ownLow + full, height8 < 2 ? decor.DriftLayer : (ushort)(decor.DriftTwoLayers + height8 - 2));
                         }
                     }
 
@@ -540,7 +585,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>Whether rock stands beside the voxel in the chunk.</summary>
         private static bool Walled(in Work w, int x, int z, int y){
-            return x > 0 && !w.IsAir((x - 1) * N + z, y) || x < N - 1 && !w.IsAir((x + 1) * N + z, y) || z > 0 && !w.IsAir(x * N + z - 1, y) || z < N - 1 && !w.IsAir(x * N + z + 1, y);
+            return x > 0 && !w.IsOpen((x - 1) * N + z, y) || x < N - 1 && !w.IsOpen((x + 1) * N + z, y) || z > 0 && !w.IsOpen(x * N + z - 1, y) || z < N - 1 && !w.IsOpen(x * N + z + 1, y);
         }
 
         // ------------------------------------------------------------------------------------------------------------
@@ -572,7 +617,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                         if (!prized && Hash.Hash01(w.Origin.x + x, high, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 5) >= .3f) continue;
                         reader.Next();
                         if (w.Voxels[c * H + high - 1] != 0 || !w.Carries(c, high, 1 << (int)CaveBiome.Mossy) || reader.At(x, high, z) != CaveBiome.Mossy) continue;
-                        w.Voxels[c * H + high - 1] = decor.GlowWorm;
+                        w.Put(c, high - 1, decor.GlowWorm);
                         counters.GlowThreads++;
                     }
                 }

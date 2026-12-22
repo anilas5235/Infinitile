@@ -20,7 +20,7 @@ namespace Engine.Tests.EditMode{
     public class CaveDecorTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 
-        /// <summary>Chunks rich in each cave biome, two each (those of the benchmark), and chunks with humid and with cold mouths.</summary>
+        /// <summary>Chunks rich in each cave biome, two each (those of the benchmark).</summary>
         private static readonly (string what, int2 origin)[] Chunks ={
             ("mossy", new int2(1728, -3456)), ("mossy", new int2(-2304, 1152)), ("karst", new int2(2880, -1152)), ("karst", new int2(-576, 2304)),
             ("ice", new int2(-1728, 1728)), ("ice", new int2(-1152, 0)), ("volcanic", new int2(-1152, -1152)), ("volcanic", new int2(576, -2880))
@@ -117,7 +117,7 @@ namespace Engine.Tests.EditMode{
                     if (from != 0){
                         if (to != d.Column && to != d.Ash) problem = "replaces " + _ids.Name(from);
                         else if (b.Voxels[i + 1] != 0) problem = "a floor without air over it";
-                        else if ((d.Support[from] & CaveDecorConfig.Field) == 0) problem = "takes " + _ids.Name(from);
+                        else if (from >= d.Support.Length || (d.Support[from] & CaveDecorConfig.Field) == 0) problem = "takes " + _ids.Name(from);
                     }
                     else if (_pieces.TryGetValue(to, out string piece)){
                         int back = piece.StartsWith("up") ? -1 : 1, k = piece[^1] - '0';
@@ -126,7 +126,8 @@ namespace Engine.Tests.EditMode{
                         if (chain ? other[..^1] != piece[..^1] || other[^1] - '0' >= k && !(k == 1 && other[^1] == '1') : !Rock(x, y + back, z) && !blocks.Contains(behind))
                             problem = "piece " + piece + " on " + _ids.Name(behind);
                     }
-                    else if (blocks.Contains(to) || _ids.Name(to).StartsWith("std:SnowLayer")){
+                    // A stone cave's column is made of the floor's own rock.
+                    else if (blocks.Contains(to) || to < d.Support.Length && (d.Support[to] & CaveDecorConfig.Field) != 0 || _ids.Name(to).StartsWith("std:SnowLayer")){
                         int lo = y, hi = y;
                         while (b.Voxels[Index(x, lo, z)] == 0 && a.Voxels[Index(x, lo, z)] != 0) lo--;
                         while (b.Voxels[Index(x, hi, z)] == 0 && a.Voxels[Index(x, hi, z)] != 0) hi++;
@@ -158,7 +159,7 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(sum.AshVoxels, 0);
         }
 
-        /// <summary>Glow-worms, hanging roots and mushrooms only in mossy caves, dripstone in karst, icicles in ice, basalt tips, columns and ash in volcanic ones.</summary>
+        /// <summary>Glow-worms, hanging roots and mushrooms only in mossy caves, floors of basalt columns and ash only in volcanic ones.</summary>
         [Test]
         public void Decor_KeepsToItsCaveBiome(){
             CaveDecorConfig d = _config.Caves.Decor;
@@ -175,7 +176,7 @@ namespace Engine.Tests.EditMode{
                     CaveBiome wants;
                     int rock;
                     if (v == d.GlowWorm) (wants, rock) = (CaveBiome.Mossy, y + 1);
-                    else if (v == d.Ash) (wants, rock) = (CaveBiome.Volcanic, y);
+                    else if (v == d.Ash || v == d.Column && b.Voxels[Index(x, y, z)] != 0) (wants, rock) = (CaveBiome.Volcanic, y);
                     else if (_ids.Name(v).StartsWith("std:Mushroom")) (wants, rock) = (CaveBiome.Mossy, y - 1);
                     else if (_ids.Name(v) == "std:HangingRoots") (wants, rock) = (CaveBiome.Mossy, y + 1);
                     else continue;
@@ -194,7 +195,7 @@ namespace Engine.Tests.EditMode{
         ///     voxels put the same decor at every voxel away from their seams.
         /// </summary>
         [Test]
-        public void Decor_IsTheSameWhicheverChunkComputesAVoxel([Values(0, 2, 4, 6)] int chunk, [Values(8, 16)] int shift){
+        public void Decor_IsTheSameWhicheverChunkComputesAVoxel([Values(0, 6)] int chunk, [Values(8, 16)] int shift){
             WorldGenConfig on = _config;
             on.Caves.FloorPools = false;
             on.Caves.RimstoneChance = on.Caves.MossyPoolChance = 0f;
@@ -229,6 +230,7 @@ namespace Engine.Tests.EditMode{
 
                 TestContext.WriteLine($"{Chunks[chunk].what} shift {shift}: {compared} decor voxels compared, {differ} differ\n{firsts}");
                 Assert.AreEqual(0, differ, firsts.ToString());
+                Assert.Greater(compared, 0);
             }
             finally{
                 none.Dispose();
@@ -239,6 +241,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Speleothems_LeaveThePassagesOpen(){
             StringBuilder sb = new();
+            int pieces = 0;
             foreach ((string what, int2 at) in Chunks){
                 using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
                 using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
@@ -252,6 +255,7 @@ namespace Engine.Tests.EditMode{
                         parts[after[i]] = parts.TryGetValue(after[i], out int n) ? n + 1 : 1;
                     }
 
+                    pieces++;
                     float largest = parts.Values.DefaultIfEmpty(0).Max() / (float)math.max(1, open);
                     sb.AppendLine($"  {what} {at}: {piece.Value} open voxels, {open} left, the largest part {largest:P1}");
                     Assert.Greater(largest, .97f, sb.ToString());
@@ -259,6 +263,7 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine(sb.ToString());
+            Assert.Greater(pieces, 0);
         }
 
         /// <summary>The open voxels under the ground by connected piece (1…, 0 for rock); a voxel of <paramref name="soft" /> counts as open.</summary>

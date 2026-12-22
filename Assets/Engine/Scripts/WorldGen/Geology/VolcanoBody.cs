@@ -172,8 +172,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 ids.Add(caves.SinterVoxel);
             }
 
-            // The cone's own rock and nests are never taken, nor the voxels of the volcanoes' dress.
-            foreach (ushort own in new[]{ (ushort)0, c.Rock, c.FootRock, c.Obsidian, c.Sulfur, c.Ash, dress.Scoria, dress.Magma, dress.Glow, dress.Columns }) ids.Remove(own);
+            // The cone's own rock and nests are never taken. The volcanoes' dress comes after this pass, so what the caves have of its voxels goes too.
+            foreach (ushort own in new[]{ (ushort)0, c.Rock, c.FootRock, c.Obsidian, c.Sulfur, c.Ash, dress.Columns }) ids.Remove(own);
             int length = 0;
             foreach (ushort id in ids) length = math.max(length, id + 1);
             byte[] table = new byte[length];

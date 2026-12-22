@@ -513,7 +513,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 d.Ash = Id(s.AshBlock, voxelId);
                 d.ColumnPatchMin = s.ColumnPatchMin;
                 d.AshPatchMin = s.AshPatchMin;
-                support = DecorSupport(caves);
+                support = DecorSupport(caves, d);
             }
 
             d.Speleothems = new NativeArray<CaveSpeleothemDef>(speleothems.ToArray(), allocator);
@@ -523,7 +523,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         }
 
         /// <summary>What may carry cave decor (<see cref="CaveDecorConfig.Support" />), from the dressing's hosts, rows and swaps and the ores.</summary>
-        private static byte[] DecorSupport(in CaveConfig caves){
+        private static byte[] DecorSupport(in CaveConfig caves, in CaveDecorConfig decor){
             Dictionary<ushort, byte> bits = new();
             void Add(ushort id, int b){
                 if (id == 0) return;
@@ -548,6 +548,9 @@ namespace Engine.Scripts.WorldGen.Settings{
             Add(caves.PoolIce, 1 << (int)CaveBiome.Ice);
             Add(caves.RimstoneVoxel, 1 << (int)CaveBiome.Karst);
             Add(caves.SinterVoxel, 1 << (int)CaveBiome.Volcanic);
+            // The volcanic floors the decor itself lays, for the basalt columns and tips on them.
+            Add(decor.Column, 1 << (int)CaveBiome.Volcanic);
+            Add(decor.Ash, 1 << (int)CaveBiome.Volcanic);
             int length = 1;
             foreach (ushort id in bits.Keys) length = math.max(length, id + 1);
             byte[] support = new byte[length];

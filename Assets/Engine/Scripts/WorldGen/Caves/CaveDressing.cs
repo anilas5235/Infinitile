@@ -542,7 +542,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 wants[k] = 0;
             }
 
-            bool nearVentRows = false;
+            bool nearVentRows = false, anyBiome = AnyBiome(b.CaveBiomes);
             int lavaReach = 0;
             for (int r = 0; r < rowCount; r++){
                 CaveDressDef d = dress[r];
@@ -551,7 +551,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 if (d.NearLava == 0) wants[d.Biome] |= Want(d);
                 else lavaWants[d.NearLava * CaveBiomes.Count + d.Biome] |= Want(d);
                 nearVentRows |= d.NearVent != 0;
-                lavaReach = math.max(lavaReach, d.NearLava);
+                if (anyBiome || d.Biome == 0) lavaReach = math.max(lavaReach, d.NearLava);
             }
 
             if (caves.LavaVoxel == 0) lavaReach = 0;
@@ -570,7 +570,6 @@ namespace Engine.Scripts.WorldGen.Caves{
             // No row near lava holds over this height.
             int lavaHigh = lavaReach > 0 ? level + lavaReach : -1;
 
-            bool anyBiome = AnyBiome(b.CaveBiomes);
             uint want = wants[0], lavaWant = 0;
             if (anyBiome)
                 for (int k = 1; k < CaveBiomes.Count; k++) want |= wants[k];
