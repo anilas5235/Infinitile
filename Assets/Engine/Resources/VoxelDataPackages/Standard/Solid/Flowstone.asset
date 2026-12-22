@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Flowstone
   m_EditorClassIdentifier: 
   package: {fileID: 0}
-  textureMode: 0
+  textureMode: 1
   meshLayer: 0
   category: 2
   alwaysRenderAllFaces: 0
@@ -34,12 +34,12 @@ MonoBehaviour:
   model: {fileID: 4900000, guid: 4f233acb5e735874f81d54b07e03336a, type: 3}
   facing: 0
   topBottom: 0
-  top: {fileID: 0}
-  bottom: {fileID: 0}
+  top: {fileID: 2800000, guid: 89b94d23928044f0abd9b9f4775ddb2b, type: 3}
+  bottom: {fileID: 2800000, guid: 89b94d23928044f0abd9b9f4775ddb2b, type: 3}
   front: {fileID: 0}
   back: {fileID: 0}
   right: {fileID: 0}
   left: {fileID: 0}
-  side: {fileID: 0}
-  all: {fileID: 2800000, guid: 2493d059c2164a3783d9f3ceb89e42a3, type: 3}
+  side: {fileID: 2800000, guid: 2493d059c2164a3783d9f3ceb89e42a3, type: 3}
+  all: {fileID: 0}
   collision: 1
