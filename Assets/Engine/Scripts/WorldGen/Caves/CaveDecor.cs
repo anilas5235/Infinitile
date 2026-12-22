@@ -66,6 +66,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             public int Supports, WordCount;
             public int2 Origin;
             public uint Seed;
+            public ushort Lava;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public readonly bool Carries(int c, int y, int bits){
@@ -105,6 +106,12 @@ namespace Engine.Scripts.WorldGen.Caves{
                 while (rock == 0 && w > 0) rock = ~a[--w];
                 low = w * 64 + 64 - math.lzcnt(rock);
                 return true;
+            }
+
+            /// <summary>Whether lava lies under the storey whose lowest air voxel is <paramref name="low" />: nothing grows over it.</summary>
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly bool OverLava(int c, int low){
+                return Lava != 0 && low > 0 && Voxels[c * H + low - 1] == Lava;
             }
 
             /// <summary>The next storey of column <paramref name="c" /> from <paramref name="from" /> up.</summary>
@@ -160,7 +167,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
             Work w = new(){
                 Voxels = (ushort*)voxels.GetUnsafePtr(), Air = b.DressMasks, Support = (byte*)decor.Support.GetUnsafeReadOnlyPtr(), Supports = decor.Support.Length,
-                WordCount = math.min(Words, (topY >> 6) + 1), Origin = origin, Seed = seed
+                WordCount = math.min(Words, (topY >> 6) + 1), Origin = origin, Seed = seed, Lava = worldGen.Caves.LavaVoxel
             };
             short* tops = stackalloc short[N * N];
             w.Tops = tops;
@@ -613,6 +620,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
                         int gap = high - low;
                         if (gap < 4) continue;
+                        if (w.OverLava(c, low)) continue;
                         bool prized = gap >= 8 || w.Voxels[c * H + low - 1] == water;
                         if (!prized && Hash.Hash01(w.Origin.x + x, high, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 5) >= .3f) continue;
                         reader.Next();
@@ -740,6 +748,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     continue;
                 }
 
+                if (w.Storey(c, y, out int low, out int _) && w.OverLava(c, low)) return false;
                 w.Voxels[c * H + y] = row->Voxels[facing];
                 return true;
             }

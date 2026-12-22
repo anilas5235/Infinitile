@@ -133,7 +133,11 @@ namespace Engine.Tests.EditMode{
                         while (b.Voxels[Index(x, hi, z)] == 0 && a.Voxels[Index(x, hi, z)] != 0) hi++;
                         if (!Rock(x, lo, z) && !Rock(x, hi, z)) problem = "hangs in the air";
                     }
-                    else if (hanging.Contains(to)) problem = Rock(x, y + 1, z) ? null : "nothing over it";
+                    else if (hanging.Contains(to)){
+                        int low = y;
+                        while (low > 0 && b.Voxels[Index(x, low, z)] == 0) low--;
+                        problem = !Rock(x, y + 1, z) ? "nothing over it" : b.Voxels[Index(x, low, z)] == _config.Caves.LavaVoxel ? "over lava" : null;
+                    }
                     else if (standing.Contains(to)) problem = Rock(x, y - 1, z) ? null : "nothing under it";
                     else if (wall.Contains(to)){
                         CavePlantDef p = d.Plants.ToArray().First(q => Enumerable.Range(0, 4).Any(k => q.Voxels[k] == to) && q.Place == (byte)CavePlantPlace.Wall);
@@ -249,6 +253,12 @@ namespace Engine.Tests.EditMode{
                 int k = i + step, l = j + step;
                 if (k < 0 || l < 0 || k >= a.Voxels.Length || l >= b.Voxels.Length) continue;
                 if (a.Voxels[k] != b.Voxels[l]) return false;
+            }
+
+            // Down to the floor under it, for the lava.
+            for (; i % H > 0; i--, j--){
+                if (a.Voxels[i] != b.Voxels[j]) return false;
+                if (a.Voxels[i] != 0) break;
             }
 
             return true;
