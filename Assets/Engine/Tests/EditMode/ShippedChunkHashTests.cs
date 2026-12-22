@@ -36,7 +36,7 @@ namespace Engine.Tests.EditMode{
         ///     0x9CD5B1C745C7895E; with the dressing off the world kept the old pins 0xC1980C9EACF33AFA, grove
         ///     0x451DD53067A2531D, volcano 0x10F290368354E10D).
         /// </summary>
-        private const ulong ExpectedVoxels = 0x7BE30D2EF51B6F2EUL;
+        private const ulong ExpectedVoxels = 0x630886ABBD82AE04UL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -73,7 +73,7 @@ namespace Engine.Tests.EditMode{
         ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels, 0x10F290368354E10D before MossBlock; no relative lies in these chunks),
         ///     and with the cave dressing like <see cref="ExpectedVoxels" /> (the volcanic rows near the vents).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0xF4B8819CCDD2113FUL;
+        private const ulong ExpectedVolcanoVoxels = 0xF817E21E546325FFUL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

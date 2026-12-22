@@ -460,11 +460,12 @@ namespace Engine.Scripts.WorldGen.Settings{
             List<CaveSwapDef> swaps = new();
             byte[] dressHost = new byte[hostClass.Length];
             if (density && s.Dressing){
-                // Floors, then ceilings, then walls: the pass tries the rows of a face in this order.
+                // The rows near lava, then the others, each floors, then ceilings, then walls: the pass tries a biome's rows in
+                // this order, so a ledge over lava, ceiling and wall at once, still gets its margin.
                 if (s.DressRows != null)
-                    for (int face = 0; face <= (int)CaveDressFace.LowWall; face++)
+                    for (int k = 0; k <= 2 * (int)CaveDressFace.LowWall + 1; k++)
                         foreach (CaveDressRow r in s.DressRows){
-                            if (r == null || (int)r.Face != face) continue;
+                            if (r == null || (int)r.Face != k % ((int)CaveDressFace.LowWall + 1) || r.NearLava > 0 != k <= (int)CaveDressFace.LowWall) continue;
                             ushort id = Id(r.Voxel, voxelId);
                             if (id == 0) continue;
                             rows.Add(new CaveDressDef{

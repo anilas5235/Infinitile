@@ -385,7 +385,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The rock beside a cave's lava with air over it is obsidian in every cave biome, also at a chunk's seam where the
+        ///     The rock beside a cave's lava, its shore and the foot of the wall over it, is obsidian in every cave biome, also at a chunk's seam where the
         ///     lava lies in the chunk itself.
         /// </summary>
         [Test]
@@ -393,21 +393,23 @@ namespace Engine.Tests.EditMode{
             ushort lava = _config.Caves.LavaVoxel, obsidian = _config.Caves.ObsidianVoxel;
             int stone = 0, volcanic = 0, bare = 0;
             StringBuilder firsts = new();
-            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1824, 1760) }){
+            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1824, 1760), new int2(-1760, 1728), new int2(-1760, 1760) }){
                 using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
                 using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
                 for (int x = 0; x < N; x++)
                 for (int z = 0; z < N; z++)
-                for (int y = CavePass.FloorY + 1; y <= _config.Caves.LavaLevel; y++){
+                for (int y = CavePass.FloorY + 1; y <= _config.Caves.LavaLevel + 1; y++){
                     int i = Index(x, y, z);
-                    if (a.Solid[i] != 1 || !Host(o.Voxels[i]) || a.Voxels[Index(x, y + 1, z)] != 0) continue;
-                    bool shore = false;
+                    if (a.Solid[i] != 1 || !Host(o.Voxels[i])) continue;
+                    bool shore = false, open = a.Voxels[Index(x, y + 1, z)] == 0;
                     for (int d = 0; d < 4; d++){
                         int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
-                        shore |= nx >= 0 && nz >= 0 && nx < N && nz < N && a.Voxels[Index(nx, y, nz)] == lava;
+                        if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+                        shore |= a.Voxels[Index(nx, y, nz)] == lava || a.Voxels[Index(nx, y, nz)] == 0 && a.Voxels[Index(nx, y - 1, nz)] == lava;
+                        open |= a.Voxels[Index(nx, y, nz)] == 0;
                     }
 
-                    if (!shore) continue;
+                    if (!shore || !open) continue;
                     CaveBiome biome = a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y, at.y + z), _config.Seed));
                     if (biome == CaveBiome.Stone) stone++;
                     if (biome == CaveBiome.Volcanic) volcanic++;
@@ -457,6 +459,59 @@ namespace Engine.Tests.EditMode{
 
                 sb.AppendLine($"chunk {at}: lava voxels {lavaVoxels}, near-lava dressing {a.Counters.Caves.DressNearLava}");
                 foreach (KeyValuePair<string, int> kv in tally.OrderByDescending(k => k.Value).Take(12)) sb.AppendLine($"  {kv.Value} x {kv.Key}");
+            }
+
+            TestContext.WriteLine(sb.ToString());
+        }
+
+        /// <summary>
+        ///     The rock that shows a face to air and touches lava (corners too) but is no obsidian, for one lava shore: by voxel,
+        ///     cave biome, height, face and distance to the chunk's seam.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void BareShores_Report(){
+            ushort lava = _config.Caves.LavaVoxel;
+            StringBuilder sb = new();
+            foreach (int2 at in new[]{ new int2(-1760, 1728), new int2(-1792, 1728), new int2(-1760, 1760), new int2(-1792, 1760) }){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
+                Dictionary<string, int> tally = new();
+                int shores = 0, good = 0;
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = 1; y <= 20; y++){
+                    ushort id = a.Voxels[Index(x, y, z)];
+                    if (id == 0 || id == lava || a.Solid[Index(x, y, z)] != 1) continue;
+                    bool near = false, side = false;
+                    for (int dx = -1; dx <= 1; dx++)
+                    for (int dz = -1; dz <= 1; dz++)
+                    for (int dy = -1; dy <= 1; dy++){
+                        int nx = x + dx, nz = z + dz;
+                        if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+                        ushort other = a.Voxels[Index(nx, y + dy, nz)];
+                        near |= other == lava;
+                        side |= other == 0 && dy == 0 && math.abs(dx) + math.abs(dz) == 1;
+                    }
+
+                    bool floor = a.Voxels[Index(x, y + 1, z)] == 0;
+                    if (!near || !floor && !side) continue;
+                    shores++;
+                    if (id == _config.Caves.ObsidianVoxel){
+                        good++;
+                        continue;
+                    }
+
+                    CaveBiome biome = a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y, at.y + z), _config.Seed));
+                    int seam = math.min(math.min(x, z), math.min(N - 1 - x, N - 1 - z));
+                    ushort was = o.Voxels[Index(x, y, z)];
+                    string key = $"{_ids.Name(id)} (was {_ids.Name(was)}, host {_config.Caves.DressHost[was]}) {biome} y {y} {(floor ? "floor" : "wall")} seam {math.min(seam, 2)}";
+                    tally[key] = tally.TryGetValue(key, out int n) ? n + 1 : 1;
+                }
+
+                sb.AppendLine($"chunk {at}: shores {shores}, obsidian {good}");
+                foreach (KeyValuePair<string, int> kv in tally.OrderByDescending(k => k.Value).Take(14)) sb.AppendLine($"  {kv.Value} x {kv.Key}");
             }
 
             TestContext.WriteLine(sb.ToString());

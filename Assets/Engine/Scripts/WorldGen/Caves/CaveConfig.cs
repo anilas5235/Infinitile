@@ -226,8 +226,8 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         // --- Cave dressing (§10.19) ---------------------------------------------------------------------------------
         /// <summary>
-        ///     The cave dressing (<see cref="CaveDressing" />): on or off; its rows (P6f, the order of the settings: floors before
-        ///     ceilings before walls within a biome) and the rock swap rows (P6b). Owned.
+        ///     The cave dressing (<see cref="CaveDressing" />): on or off; its rows (P6f, the order of the settings: the ones
+        ///     near lava first, then floors before ceilings before walls within a biome) and the rock swap rows (P6b). Owned.
         /// </summary>
         [MarshalAs(UnmanagedType.U1)] public bool Dressing;
 

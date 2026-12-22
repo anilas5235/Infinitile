@@ -358,7 +358,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                  "rimstone terraces.")]
         public bool Dressing = true;
 
-        [Tooltip("P6f: the dressing rows of every cave biome, floors first, then ceilings, then walls.")]
+        [Tooltip("P6f: the dressing rows of every cave biome, the ones near lava first, then floors, ceilings and walls.")]
         public List<CaveDressRow> DressRows = new();
 
         [Tooltip("P6b: the rock swap rows (lenses in the biome volume).")]

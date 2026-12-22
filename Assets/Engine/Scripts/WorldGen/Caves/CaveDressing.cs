@@ -489,6 +489,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                                     break;
                             }
 
+                            // The fray may push the noise past ±1; a row over the whole range still takes it.
+                            value = math.clamp(value, -1f, 1f);
                             if (value < d.PatchMin || value > d.PatchMax) continue;
                             if (d.Chance < 1f && speck >= d.Chance) continue;
                             if (d.NearVent != 0 && !vent) continue;
