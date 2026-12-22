@@ -414,8 +414,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The voxels with in-liquid variants: the seagrass stages, kelp and the living coral plants (standing,
-        ///     fan and wall fan), all in water and only there, and the slabs of the geothermal spring pools (Travertine,
+        ///     The voxels with in-liquid variants: the seagrass stages, kelp, the living coral plants (standing, fan and
+        ///     wall fan), the sea pickles, tube sponge and tube worm, all in water and only there, and the slabs of the geothermal spring pools (Travertine,
         ///     MatYellow, MatOrange, SpringFloor), in water or dry; dead coral and every other voxel have none. Every
         ///     dry id of them (base and turned) has one in-liquid variant, appended after all turned variants, with
         ///     the dry id's base and orientation, and the two forms map to each other.
@@ -424,7 +424,7 @@ namespace Engine.Tests.EditMode{
         public void InLiquidVariants_AreTheSeaPlantsAndTheSpringSlabs(){
             VoxelRegistry registry = _importer.VoxelRegistry;
             NativeArray<Voxel.VoxelDef> defs = registry.GetVoxelGenData().VoxelRenderDefs;
-            Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan|SeaPickle|TubeSponge)(?!Dead)");
+            Regex seaPlant = new("^std:(Seagrass|Kelp|CoralBranch|CoralFan|CoralWallFan|SeaPickle|TubeSponge|TubeWorm)(?!Dead)");
             Regex springSlab = new("^std:(Travertine|MatYellow|MatOrange|SpringFloor)Slab$");
             ushort water = registry.GetIdOrThrow("std:Water");
             List<string> flagged = new(), expected = new();
@@ -441,7 +441,7 @@ namespace Engine.Tests.EditMode{
             }
 
             CollectionAssert.AreEquivalent(expected, flagged);
-            Assert.AreEqual(24, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants, 4 sea pickles, 1 tube sponge, 4 spring slabs");
+            Assert.AreEqual(25, flagged.Count, "4 seagrass, 2 kelp, 9 living coral plants, 4 sea pickles, 1 tube sponge, 1 tube worm, 4 spring slabs");
 
             ushort[] inLiquid = Ids(defs, d => d.InLiquid != 0);
             Assert.AreEqual(variants, inLiquid.Length, "one in-liquid variant per dry id");
