@@ -18,9 +18,11 @@ namespace Engine.Scripts.WorldGen.Density{
     ///         </item>
     ///         <item>
     ///             A basin is <see cref="WidthMin" />…<see cref="WidthMax" /> columns across and <see cref="LengthMin" />…
-    ///             <see cref="LengthMax" /> along. Its water lies in the layer of its lowest floor, one voxel deep: the rock
-    ///             over the water in its higher columns is cut away, so the basin is sunk flat into the slope. Its rim (the
-    ///             columns round it) holds rock or a built rim at the water's level; only the downhill dam (and at most
+    ///             <see cref="LengthMax" /> along, less the ends of its rows: each row gives up to two columns to the rock at
+    ///             either end, never the same in all rows, so no basin is a rectangle (DEC-945). Its water lies in the layer of
+    ///             its lowest floor, one voxel deep: the rock over the water in its higher columns is cut away, so the basin
+    ///             is sunk flat into the slope. Its rim (the
+    ///             columns beside it) holds rock or a built rim at the water's level; only the downhill dam (and at most
     ///             <see cref="MaxSideBuilt" /> other rim voxels) is built, on rock right under the water's level and flush
     ///             with it. The next basin starts past the dam, at least one block lower.
     ///         </item>
@@ -32,7 +34,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     </list>
     ///     A candidate lies wholly inside its cell, so the terraces need no neighbour and match across seams. The rims and the
     ///     basins' beds are recorded (<see cref="DensityChunkBuffers.RimVoxels" />, a sinter chain's with <see cref="SinterBit" />);
-    ///     the dressing writes the rim voxel there.
+    ///     the dressing writes the rim voxel there. <see cref="RimGap" /> of the rock beside the water is left out, so the rim
+    ///     breaks off here and there.
     /// </summary>
     internal static unsafe class RimstonePass{
         private const int N = DensityLayout.ChunkSize;
@@ -41,14 +44,17 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Side of a candidate's cell, in columns.</summary>
         public const int Cell = 16;
 
-        /// <summary>A basin's size across and along the chain, and the most basins of a chain.</summary>
-        public const int WidthMin = 3, WidthMax = 5, LengthMin = 2, LengthMax = 3, MaxBasins = 5;
+        /// <summary>A basin's size across (its rows are up to two columns shorter at either end) and along the chain, and the most basins of a chain.</summary>
+        public const int WidthMin = 4, WidthMax = 6, LengthMin = 2, LengthMax = 3, MaxBasins = 5;
 
         /// <summary>
         ///     The most a basin's floor may rise over its lowest column, the most voxels a rim column builds, and the most rim
         ///     voxels a basin builds off its downhill dam: no basin stands as a tub on flat floor.
         /// </summary>
         public const int MaxCut = 3, MaxBuilt = 2, MaxSideBuilt = 2;
+
+        /// <summary>The share of the natural rock beside a basin or a mossy pool that takes no rim voxel.</summary>
+        public const float RimGap = .3f;
 
         /// <summary>Rim voxels a chunk records at most.</summary>
         public const int MaxRimVoxels = 2048;
@@ -158,6 +164,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             int basins = 0, water = 0;
+            int* first = stackalloc int[LengthMax], last = stackalloc int[LengthMax];
             int along = startHigh == 0 ? 1 : Cell - 2; // the first row of the next basin
             int level = f0 + 2; // the water level of the basin before (the first one may lie up to one over the start floor)
             for (int i = 0; i < MaxBasins; i++){
@@ -166,7 +173,8 @@ namespace Engine.Scripts.WorldGen.Density{
                 int a0 = sign > 0 ? along : along - length + 1, a1 = a0 + length - 1;
                 if (a0 < 1 || a1 > Cell - 2) break;
                 UnsafeUtility.MemCpy(backup, s, Cell * Cell * Layers);
-                int got = Basin(seed, chunk, at, ref box, ref b, kind, axis, across, width, a0, a1, sign > 0 ? a1 + 1 : a0 - 1, level - 1, out int wl);
+                Outline(id, i, seed, across, width, length, first, last);
+                int got = Basin(seed, chunk, at, ref box, ref b, kind, axis, first, last, across + width / 2, a0, a1, sign > 0 ? a1 + 1 : a0 - 1, level - 1, out int wl);
                 if (got <= 0){
                     UnsafeUtility.MemCpy(s, backup, Cell * Cell * Layers);
                     break;
@@ -179,7 +187,7 @@ namespace Engine.Scripts.WorldGen.Density{
             }
 
             if (basins < (kind == CaveBiome.Volcanic ? 1 : 2)) return;
-            Commit(at, ref box, ref b, kind == CaveBiome.Volcanic ? SinterBit : 0);
+            Commit(at, id, seed, ref box, ref b, kind == CaveBiome.Volcanic ? SinterBit : 0);
             counters.Caves.Terraces++;
             if (kind == CaveBiome.Volcanic) counters.Caves.SinterTerraces++;
             counters.Caves.TerraceBasins += basins;
@@ -187,22 +195,42 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>
-        ///     One basin over rows [<paramref name="a0" />, <paramref name="a1" />] along the axis and <paramref name="width" />
-        ///     columns from <paramref name="across" />, its water at most at <paramref name="most" />: the water voxels it
+        ///     The outline of basin <paramref name="basin" />: per row its first and last water column across. A row is shorter by
+        ///     up to two columns at either end but at least two long and always over the middle column, so the rows hang
+        ///     together; rows that all came out alike get one end moved.
+        /// </summary>
+        private static void Outline(uint id, int basin, uint seed, int across, int width, int length, int* first, int* last){
+            int most = width > 4 ? 2 : 1, mid = across + width / 2;
+            bool alike = true;
+            for (int a = 0; a < length; a++){
+                int roll = 20 + 2 * (basin * LengthMax + a);
+                first[a] = across + (int)(Roll(id, roll, seed) * (most + 1));
+                last[a] = math.max(across + width - 1 - (int)(Roll(id, roll + 1, seed) * (most + 1)), math.max(mid, first[a] + 1));
+                alike &= first[a] == first[0] && last[a] == last[0];
+            }
+
+            if (!alike) return;
+            if (first[0] > across) first[0]--;
+            else first[0]++;
+        }
+
+        /// <summary>
+        ///     One basin over rows [<paramref name="a0" />, <paramref name="a1" />] along the axis and the columns
+        ///     <paramref name="first" />…<paramref name="last" /> of each row, its water at most at <paramref name="most" />: the water voxels it
         ///     placed, or 0 when it does not fit (the box may be half changed then). <paramref name="level" /> is its water level.
         ///     The water lies in the floor's lowest layer, and the rim row <paramref name="dam" /> (downhill) is the only one built up.
         /// </summary>
-        private static int Basin(uint seed, int2 chunk, int2 at, ref Box box, ref DensityChunkBuffers b, CaveBiome kind, int axis, int across, int width, int a0,
-            int a1, int dam, int most, out int level){
+        private static int Basin(uint seed, int2 chunk, int2 at, ref Box box, ref DensityChunkBuffers b, CaveBiome kind, int axis, int* first, int* last,
+            int mid, int a0, int a1, int dam, int most, out int level){
             level = 0;
             int* floors = stackalloc int[WidthMax * LengthMax];
             int fMin = int.MaxValue, fMax = int.MinValue;
             for (int a = a0; a <= a1; a++)
-            for (int c = across; c < across + width; c++){
+            for (int c = first[a - a0]; c <= last[a - a0]; c++){
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
                 int f = Floor(box, x, z, most + 2, most - 6);
                 if (f == int.MinValue || !box.Inside(f - 2) || !box.Inside(f + 4)) return 0;
-                floors[(a - a0) * WidthMax + c - across] = f;
+                floors[(a - a0) * WidthMax + c - first[a - a0]] = f;
                 fMin = math.min(fMin, f);
                 fMax = math.max(fMax, f);
             }
@@ -211,16 +239,16 @@ namespace Engine.Scripts.WorldGen.Density{
             int wl = fMin;
             if (wl > most) return 0;
             {
-                int mx = axis == 0 ? (a0 + a1) / 2 : across + width / 2, mz = axis == 0 ? across + width / 2 : (a0 + a1) / 2;
+                int mx = axis == 0 ? (a0 + a1) / 2 : mid, mz = axis == 0 ? mid : (a0 + a1) / 2;
                 if (CaveDressing.BiomeAt(chunk, new int3(at.x + mx, wl, at.y + mz), seed, ref b) != kind) return 0;
             }
 
             // The basin: flat water at wl over solid rock, carved air over it.
             int placed = 0;
             for (int a = a0; a <= a1; a++)
-            for (int c = across; c < across + width; c++){
+            for (int c = first[a - a0]; c <= last[a - a0]; c++){
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
-                int f = floors[(a - a0) * WidthMax + c - across];
+                int f = floors[(a - a0) * WidthMax + c - first[a - a0]];
                 for (int y = wl + 1; y <= f; y++){
                     if (box[x, z, y] != 1) return 0;
                     box[x, z, y] = 2;
@@ -233,11 +261,13 @@ namespace Engine.Scripts.WorldGen.Density{
                 placed++;
             }
 
-            // The rim: rock or a built rim at the water's level, standing on rock.
-            int sides = 0;
+            // The rim, the columns beside the water: rock or a built rim at the water's level, standing on rock.
+            int sides = 0, uphill = dam > a1 ? -1 : 1;
             for (int a = a0 - 1; a <= a1 + 1; a++)
-            for (int c = across - 1; c <= across + width; c++){
-                if (a >= a0 && a <= a1 && c >= across && c < across + width) continue;
+            for (int c = mid - WidthMax; c <= mid + WidthMax; c++){
+                if (Wet(first, last, a0, a1, a, c)) continue;
+                bool downhill = Wet(first, last, a0, a1, a + uphill, c);
+                if (!downhill && !Wet(first, last, a0, a1, a - uphill, c) && !Wet(first, last, a0, a1, a, c - 1) && !Wet(first, last, a0, a1, a, c + 1)) continue;
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
                 if (x < 0 || z < 0 || x >= Cell || z >= Cell) return 0;
                 int built = 0;
@@ -246,7 +276,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 if (!Solid(r)){
                     if (r != 2) return 0;
                     // Only the downhill dam is built up; the rest of the rim is the floor or the wall around the basin.
-                    if (a != dam && ++sides > MaxSideBuilt) return 0;
+                    if (!downhill && ++sides > MaxSideBuilt) return 0;
                     box[x, z, wl] = Rim;
                     built++;
                 }
@@ -261,13 +291,19 @@ namespace Engine.Scripts.WorldGen.Density{
 
             // Every water voxel closed below and on its four sides.
             for (int a = a0; a <= a1; a++)
-            for (int c = across; c < across + width; c++){
+            for (int c = first[a - a0]; c <= last[a - a0]; c++){
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
                 if (!Held(box, x, z, wl)) return 0;
             }
 
             level = wl;
             return placed;
+        }
+
+        /// <summary>Whether row <paramref name="a" />, column <paramref name="c" /> lies in the basin's water.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Wet(int* first, int* last, int a0, int a1, int a, int c){
+            return a >= a0 && a <= a1 && c >= first[a - a0] && c <= last[a - a0];
         }
 
         private static bool Held(in Box box, int x, int z, int y){
@@ -283,9 +319,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>
         ///     Writes the box back: built rims become terrain, cut rock carved air, the basins water; the carve flips are
         ///     tracked. First records the built rims, the beds under the new water and the lips: rock beside the new water
-        ///     at its level, with carved air above.
+        ///     at its level, with carved air above, less <see cref="RimGap" /> of them.
         /// </summary>
-        private static void Commit(int2 at, ref Box box, ref DensityChunkBuffers b, int bit){
+        private static void Commit(int2 at, uint id, uint seed, ref Box box, ref DensityChunkBuffers b, int bit){
             for (int x = 0; x < Cell; x++)
             for (int z = 0; z < Cell; z++){
                 byte* column = b.Solid + ((at.x + x) * N + at.y + z) * H;
@@ -297,7 +333,8 @@ namespace Engine.Scripts.WorldGen.Density{
                     for (int d = 0; d < 4; d++){
                         int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
                         if (nx < 0 || nz < 0 || nx >= Cell || nz >= Cell) continue;
-                        if (box[nx, nz, y] == 1 && box[nx, nz, y + 1] == 2) Record(ref b, at.x + nx, at.y + nz, y, bit);
+                        if (box[nx, nz, y] == 1 && box[nx, nz, y + 1] == 2 &&
+                            Hash.Hash01((int)id + nx, nz, seed, HashSalts.Rimstone ^ 0x85EBCA6Bu) >= RimGap) Record(ref b, at.x + nx, at.y + nz, y, bit);
                     }
                 }
             }

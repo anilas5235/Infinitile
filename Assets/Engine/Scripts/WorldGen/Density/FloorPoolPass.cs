@@ -47,6 +47,9 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public const int LargeWidthMin = 8, LargeWidthMax = 14, LargeDepthMin = 2, LargeDepthMax = 3;
 
+        /// <summary>The radius of a 4-wide pool with the cave dressing: 3 × 3 columns, each corner with about every second one.</summary>
+        public const float UnevenRadius = 1.6f;
+
         /// <summary>The largest reach of a pool from its centre column: its radius and the rim.</summary>
         public const int MaxReach = 8;
 
@@ -113,6 +116,8 @@ namespace Engine.Scripts.WorldGen.Density{
             int rolled = depths.x + (int)(Roll(id, 2, seed) * (depths.y - depths.x + 1));
             float radius = .5f * width;
             int reach = (int)math.ceil(radius) + 1;
+            // DEC-945: the jagged disc of a 4-wide pool is always the full 3 × 3 square; with a little less radius it loses corners.
+            if (caves.Dressing && width == 4) radius = UnevenRadius;
             int span = side - 2 * reach;
             counters.Caves.PoolCandidates++;
             // The deepest water voxel (y − depth + 1) at or above the lowest y, the bed above the floor.

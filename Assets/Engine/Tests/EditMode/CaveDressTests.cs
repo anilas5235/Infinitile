@@ -44,7 +44,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(c.Dressing, "the shipped settings dress the caves");
             Assert.Greater(c.DressRows.Length, 0);
             Assert.Greater(c.SwapRows.Length, 0);
-            _dressVoxels = new HashSet<ushort>{ c.PoolClay, c.PoolIce, c.RimstoneVoxel };
+            _dressVoxels = new HashSet<ushort>{ c.PoolClay, c.PoolIce, c.RimstoneVoxel, c.SinterVoxel };
             foreach (CaveDressDef d in c.DressRows) _dressVoxels.Add(d.Voxel);
             _swapVoxels = new HashSet<ushort>();
             foreach (CaveSwapDef s in c.SwapRows){
@@ -273,6 +273,81 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{Rich[rich].biome} {origin} and its eight neighbours: {water} new water voxels, {open} open, {terraces} terraces " +
                                   $"of {basins} basins, {rims} rim voxels, {pools} mossy pools, {poolDress} pool voxels dressed\n{firsts}");
             Assert.AreEqual(0, open, firsts.ToString());
+        }
+
+        /// <summary>No terrace basin and no hot pool fills its bounding box: a rectangle in a cave floor looks built.</summary>
+        [Test]
+        public void TerraceBasins_AreNoRectangles([Values(1, 3)] int rich){
+            WorldGenConfig on = _config, off = Off(_config);
+            on.Caves.FloorPools = off.Caves.FloorPools = false; // so every new water voxel is a basin's
+            int basins = 0;
+            StringBuilder failures = new();
+            for (int k = 0; k < 25; k++){
+                int2 at = Rich[rich].origin + new int2(k % 5 - 2, k / 5 - 2) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, off, at);
+                bool[] seen = new bool[N * N * H];
+                bool New(int3 p){
+                    if (math.any(p.xz < 0) || math.any(p.xz >= N)) return false;
+                    int i = Index(p.x, p.y, p.z);
+                    return !seen[i] && a.Solid[i] == CavePass.Flooded && b.Solid[i] != CavePass.Flooded;
+                }
+
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = 1; y < H; y++){
+                    int3 start = new(x, y, z);
+                    if (!New(start)) continue;
+                    Queue<int3> open = new();
+                    open.Enqueue(start);
+                    seen[Index(x, y, z)] = true;
+                    int3 lo = start, hi = start;
+                    int size = 0;
+                    while (open.Count > 0){
+                        int3 p = open.Dequeue();
+                        size++;
+                        lo = math.min(lo, p);
+                        hi = math.max(hi, p);
+                        foreach (int3 d in new[]{ new int3(1, 0, 0), new int3(-1, 0, 0), new int3(0, 0, 1), new int3(0, 0, -1) }){
+                            if (!New(p + d)) continue;
+                            seen[Index(p.x + d.x, p.y, p.z + d.z)] = true;
+                            open.Enqueue(p + d);
+                        }
+                    }
+
+                    basins++;
+                    int3 box = hi - lo + 1;
+                    if (size == box.x * box.z) failures.AppendLine($"  ({at.x + lo.x}, {lo.y}, {at.y + lo.z}): {box.x} × {box.z}");
+                }
+
+                Assert.AreEqual(0, a.Counters.Caves.Pools);
+            }
+
+            TestContext.WriteLine($"{Rich[rich].biome}: {basins} basins\n{failures}");
+            Assert.Greater(basins, 0);
+            Assert.AreEqual(0, failures.Length, failures.ToString());
+        }
+
+        /// <summary>A pool rolled 4 wide is seldom the plain 3 × 3 square: it loses corners, never a side.</summary>
+        [Test]
+        public void SmallPools_AreUneven(){
+            int square = 0;
+            const int count = 2000;
+            for (uint id = 1; id <= count; id++){
+                int wet = 0;
+                for (int dx = -3; dx <= 3; dx++)
+                for (int dz = -3; dz <= 3; dz++){
+                    int depth = FloorPoolPass.DepthAt(dx, dz, FloorPoolPass.UnevenRadius, 2, id * 2654435761u, 1337);
+                    if (depth == 0) continue;
+                    wet++;
+                    Assert.LessOrEqual(math.max(math.abs(dx), math.abs(dz)), 1, "no wider than the square it replaces");
+                }
+
+                Assert.GreaterOrEqual(wet, 5);
+                if (wet == 9) square++;
+            }
+
+            Assert.Less(square, count / 10);
         }
 
         /// <summary>

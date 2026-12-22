@@ -38,7 +38,7 @@ namespace Engine.Tests.EditMode{
         ///     (§10.19 "As built (C3)"; with the dressing off the hashes are the old pins 0x3E59F8C67335FD3F, grove
         ///     0xEF3FB5F676BB9E17, volcano 0x9023B816700294F4).
         /// </summary>
-        private const ulong ExpectedVoxels = 0xCE88C574AA5F7AF5UL;
+        private const ulong ExpectedVoxels = 0xBDB613F87FB61D22UL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -76,7 +76,7 @@ namespace Engine.Tests.EditMode{
         ///     0x9CD5B1C745C7895E before the volcanic cave voxels; no relative lies in these chunks), and with the cave dressing like
         ///     <see cref="ExpectedVoxels" /> (the volcanic rows near the vents).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x48DEAF34676A6C01UL;
+        private const ulong ExpectedVolcanoVoxels = 0xC76492ED49E3191CUL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

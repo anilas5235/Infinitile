@@ -654,8 +654,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     The pools' rows per biome (DEC-581): a mossy pool's bed and its rim at the water's level and one under it take
-        ///     clay where they are rock hosts; an ice pool's top water layer freezes.
+        ///     The pools' rows per biome (DEC-581): a mossy pool's bed and most of its rim (less <see cref="RimstonePass.RimGap" />)
+        ///     at the water's level and one under it take clay where they are rock hosts; an ice pool's top water layer freezes.
         /// </summary>
         private static void PoolRows(ushort* v, in WorldGenConfig worldGen, ref DensityChunkBuffers b, ref CaveWorkCounters counters){
             CaveConfig caves = worldGen.Caves;
@@ -693,6 +693,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     }
 
                     if (!mossy || !pool.IsRim(dx, dz, worldGen.Seed)) continue;
+                    if (Hash.Hash01((int)pool.Id + dx, dz, worldGen.Seed, HashSalts.FloorPool ^ 0x85EBCA6Bu) < RimstonePass.RimGap) continue;
                     for (int y = pool.Y - 1; y <= pool.Y; y++)
                         if (Host(host, v[c + y])){
                             v[c + y] = caves.PoolClay;
