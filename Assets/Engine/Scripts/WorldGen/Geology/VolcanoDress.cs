@@ -60,10 +60,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     The lanes of black basalt that run down the red cone, no two alike: two, or with <see cref="LaneThird" /> three, turned
         ///     off their even places by a tangent up to <see cref="LaneTurn" />, half <see cref="LaneThin" />…<see cref="LaneWide" />
-        ///     of the cone's radius wide at its foot. The first starts on the top, the others up to <see cref="LaneStart" /> of the
-        ///     radius down from it. They bend by up to <see cref="LaneBend" /> of the way down, and their edges are ragged.
+        ///     of the cone's radius wide at its foot. The first starts on the top, the others <see cref="LaneStartMin" />…
+        ///     <see cref="LaneStartMax" /> of the radius down from it, so that no two meet up there. They bend by up to
+        ///     <see cref="LaneBend" /> of the way down, and their edges are ragged.
         /// </summary>
-        public const float LaneThird = .5f, LaneTurn = .55f, LaneThin = .08f, LaneWide = .2f, LaneStart = .45f, LaneBend = .3f;
+        public const float LaneThird = .5f, LaneTurn = .4f, LaneThin = .08f, LaneWide = .2f, LaneStartMin = .22f, LaneStartMax = .34f, LaneBend = .2f;
 
         // ---- Lava ------------------------------------------------------------------------------------------------------
 
@@ -101,9 +102,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The bare basalt of a rocky headland turns to columns where the headland is at least this strong, out to this many
         ///     blocks off the coast, where its top lies this far over or under the sea, this deep.
         /// </summary>
-        public const float CoastCrag = .25f, CoastOut = 10f;
+        public const float CoastCrag = .25f, CoastOut = 23f;
 
-        public const int CoastAbove = 14, CoastBelow = 6, CoastDepth = 8;
+        public const int CoastAbove = 14, CoastBelow = 12, CoastDepth = 8;
 
         /// <summary>
         ///     Under this temperature an island is cold, as the surface rules have it (island_black_sand, island_cold_snow), and has
@@ -112,10 +113,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float Cold = -.05f, ColdFade = .03f;
 
         /// <summary>
-        ///     The columns of a rocky headland, in stretched blocks off its coast: how far their steps go out to sea and how far
-        ///     they reach up the land, on a small island the <see cref="Small" /> share of it. Both swing by ± <see cref="RimSwing" />.
+        ///     The columns of a rocky headland, in stretched blocks off its coast: how far their steps go out to sea, most of it
+        ///     under water, and how far they reach up the land, on a small island the <see cref="Small" /> share of it. Both swing by ±
+        ///     <see cref="RimSwing" />. A block is up to two stretched ones, and the water begins some seven of them off the coast.
         /// </summary>
-        public const float FieldLength = 10f, FieldInland = 11f, Small = .6f, RimSwing = .35f;
+        public const float FieldLength = 23f, FieldInland = 11f, Small = .6f, RimSwing = .35f;
 
         /// <summary>The columns' cells: one jittered point per square of this side; a cell shares one top.</summary>
         public const float Cell = 2.8f;
@@ -123,9 +125,16 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     The cliff: the least height of its front over the water's top voxel, the swing of its cells, and the first
         ///     blocks off the coast that still belong to it. Before it the steps fall from <see cref="StepTop" /> to
-        ///     <see cref="StepEnd" /> at the sea rim.
+        ///     <see cref="StepEnd" /> at the sea rim, about where the sea floor (<see cref="IslandShapes.SubSlope" />) lies, and
+        ///     follow the floor where it lies higher or lower (<see cref="SeaProud" />).
         /// </summary>
-        public const float CliffLeast = 1.5f, CliffSwing = 1.6f, CliffFront = 1f, StepTop = 2f, StepEnd = -3.4f;
+        public const float CliffLeast = 1.5f, CliffSwing = 1.6f, CliffFront = 1f, StepTop = 2f, StepEnd = -6f;
+
+        /// <summary>
+        ///     Under the sea a cell stands one to this many blocks out of the floor, one at the sea rim, and no higher than
+        ///     <see cref="SeaRise" /> at the shore and <see cref="SeaRiseEnd" /> at the rim: the field goes down with the floor.
+        /// </summary>
+        public const float SeaProud = 3f, SeaRise = 8f, SeaRiseEnd = 2f;
 
         /// <summary>No column stands higher out of the land than this: the cliff's front closes the slope of the shore under it.</summary>
         public const int FieldRise = 7;
@@ -278,12 +287,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float2 u = i == 0 ? first : new float2(-.5f * first.x - (i == 1 ? .8660254f : -.8660254f) * first.y, (i == 1 ? .8660254f : -.8660254f) * first.x - .5f * first.y);
                 float turn = LaneTurn * (2f * Hash.Hash01(i, 3, f.Hash, salt) - 1f);
                 u = math.normalize(new float2(u.x - turn * u.y, u.y + turn * u.x));
-                float along = u.x * dx + u.y * dz, start = i == 0 ? -1f : LaneStart * f.ShapeRadius * Hash.Hash01(i, 4, f.Hash, salt);
+                float along = u.x * dx + u.y * dz, start = i == 0 ? 0f : f.ShapeRadius * math.lerp(LaneStartMin, LaneStartMax, Hash.Hash01(i, 4, f.Hash, salt));
                 if (along <= start) continue;
                 float bend = LaneBend * along * (2f * Value(along / 17f, i, f.Hash, HashSalts.VolcanoDress + 15u) - 1f);
                 float half = f.ShapeRadius * math.lerp(LaneThin, LaneWide, Hash.Hash01(i, 5, f.Hash, salt)) * math.lerp(.4f, 1f, math.saturate(along / f.ShapeRadius));
                 half *= math.sqrt(math.saturate((along - start) / 9f));
-                if (math.abs(u.x * dz - u.y * dx - bend) < half + 4f * rough * math.saturate(half / 3f)) return k.Body.Rock;
+                if (math.abs(u.x * dz - u.y * dx - bend) < half + math.min(4f, half) * rough) return k.Body.Rock;
             }
 
             return k.Dress.Scoria;
@@ -425,7 +434,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>How far from its centre island <paramref name="f" /> may have a column of a field.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float FieldReach(in Feature f){
-            return f.ShapeRadius * IslandShapes.CoastEnd + (1f + RimSwing) * FieldLength + Cell;
+            // From CoastEnd R on a stretched block is no longer than a block.
+            return math.max(f.ShapeRadius * IslandShapes.CoastEnd, f.ShapeRadius + (1f + RimSwing) * FieldLength) + Cell;
         }
 
         /// <summary>The share of the field's lengths island <paramref name="f" /> has.</summary>
@@ -451,12 +461,14 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Whether world column (<paramref name="x" />, <paramref name="z" />) is one of the headland's columns, from its cell's
-        ///     own point, the same for the whole cell: a cliff over the shore and low steps in the water before it, breaking up into
-        ///     clumps toward the rims. <paramref name="top" /> is its height over the water's top voxel, <paramref name="proud" />
-        ///     its height over the land's own ground, <paramref name="over" /> its strength over the least a cell stands with.
+        ///     own point, the same for the whole cell: a cliff over the shore, low steps in the water before it and on down the sea
+        ///     floor, breaking up into clumps toward the rims. <paramref name="top" /> is its height over the water's top voxel, <paramref name="proud" />
+        ///     its height over the ground or the sea floor, at most <paramref name="most" />, <paramref name="over" /> its strength over
+        ///     the least a cell stands with.
         /// </summary>
-        private static bool Stands(in Feature f, in IslandCoast coast, int x, int z, out int top, out int proud, out float over){
+        private static bool Stands(in Feature f, in IslandCoast coast, int x, int z, out int top, out int proud, out int most, out float over){
             top = proud = 0;
+            most = FieldRise;
             over = 0f;
             float2 s = CellOf(x, z, f.Hash, out int2 id) - f.Centre;
             if (!Place(f, coast, s.x, s.y, 0f, out float v, out float crag)) return false;
@@ -465,7 +477,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             float swing = 2f * Value(s.x / 6f, s.y / 6f, f.Hash, HashSalts.VolcanoDress + 9u) - 1f;
             float t = math.max(0f, v < 0f ? -v / FieldInland : (v - CliffFront) / FieldLength) / (Share(f) * (.5f + .5f * whole) * (1f + RimSwing * swing));
             if (t >= 1f) return false;
-            over = whole * (1f - t * t) + ClumpSwing * (Value(s.x / 5f, s.y / 5f, f.Hash, HashSalts.VolcanoDress + 10u) - .5f) +
+            // Off the coast the field stays whole further out and ends sooner.
+            float worn = v < 0f ? t * t : t * t * t * t;
+            over = whole * (1f - worn) + ClumpSwing * (Value(s.x / 5f, s.y / 5f, f.Hash, HashSalts.VolcanoDress + 10u) - .5f) +
                    CellSwing * (Hash.Hash01(id.x, id.y, f.Hash, HashSalts.VolcanoDress + 11u) - .5f) - FieldKeep;
             if (over <= 0f) return false;
             // Toward the rims of the field a cell is worn down to a few low columns.
@@ -477,7 +491,12 @@ namespace Engine.Scripts.WorldGen.Geology{
             // A top level with the water looks like a floating tile.
             top = (int)math.floor(h);
             if (top == 0) top = h < .5f ? -1 : 1;
-            proud = jitter < FieldProud ? 1 : 0;
+            if (v <= CliffFront) proud = jitter < FieldProud ? 1 : 0;
+            else{
+                proud = 1 + (int)(SeaProud * jitter * (1f - t));
+                most = (int)math.lerp(SeaRise, SeaRiseEnd, t);
+            }
+
             return true;
         }
 
@@ -499,9 +518,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (f.Variant == IslandShapes.Guyot || f.ShapeRadius <= 0 || dx * dx + dz * dz > reach * reach) return false;
             IslandCoast coast = IslandCoast.Of(f);
             if (!Place(f, coast, dx, dz, Cell + FieldMargin, out _, out _)) return false;
-            if (Stands(f, coast, x, z, out _, out _, out float over) && over > least || Stands(f, coast, x - FieldMargin, z, out _, out _, out over) && over > least ||
-                Stands(f, coast, x + FieldMargin, z, out _, out _, out over) && over > least || Stands(f, coast, x, z - FieldMargin, out _, out _, out over) && over > least ||
-                Stands(f, coast, x, z + FieldMargin, out _, out _, out over) && over > least)
+            if (Stands(f, coast, x, z, out _, out _, out _, out float over) && over > least || Stands(f, coast, x - FieldMargin, z, out _, out _, out _, out over) && over > least ||
+                Stands(f, coast, x + FieldMargin, z, out _, out _, out _, out over) && over > least || Stands(f, coast, x, z - FieldMargin, out _, out _, out _, out over) && over > least ||
+                Stands(f, coast, x, z + FieldMargin, out _, out _, out _, out over) && over > least)
                 return true;
             return false;
         }
@@ -549,10 +568,16 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float warm = Warmth(k.TemperatureSlot, b, x, z);
                 if (warm <= 0f) continue;
                 if (!Place(f, coast, dx, dz, Cell, out float v, out float crag)) continue;
-                if (Stands(f, coast, wx, wz, out int top, out int proud, out float over) && over > Least(warm)){
+                if (Stands(f, coast, wx, wz, out int top, out int proud, out int most, out float over) && over > Least(warm)){
                     int to = water + top;
                     // On the land the columns close the shore's slope to a cliff and lie on the ground behind it, some a block out of it.
                     if (surface >= water) to = math.max(math.min(to, surface + FieldRise), math.max(surface + proud, water + 1));
+                    else{
+                        // Under water they stand out of the floor and go down with it; none ends level with the water.
+                        to = math.max(math.min(to, surface + most), math.min(surface + proud, water - 1));
+                        if (to == water) to--;
+                    }
+
                     Raise(ref k, ref b, c, surface, to);
                 }
                 else if (crag > CoastCrag && v < CoastOut && surface <= water + CoastAbove && surface >= water - CoastBelow) ToColumns(ref k, ref b, c, surface - CoastDepth);

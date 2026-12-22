@@ -157,6 +157,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The island kind's reach as a share of the island's own (the lift's end): past it the beach is the sea's.</summary>
         public const float KindReach = 1.25f;
 
+        /// <summary>
+        ///     The summit distance of a shield, for its black summit: <see cref="SummitPit" /> at the pit's edge and twice that,
+        ///     where the bare rock ends, <see cref="SummitNarrow" />…<see cref="SummitWide" /> of R farther out, by a noise of the
+        ///     direction alone (<see cref="SummitLobes" /> is its circle). So the rock runs down in tongues, and none of it lies
+        ///     apart from the pit. Past <see cref="SummitEnd" /> widths no tongue reaches, so the noise is left out there.
+        /// </summary>
+        public const float SummitPit = .15f, SummitNarrow = .03f, SummitWide = .3f, SummitLobes = 1.1f, SummitEnd = 1.5f;
+
         /// <summary>The share of the palms a warm island drops, so its coast is not a wall of palms.</summary>
         public const float PalmDrop = .2f;
 
@@ -361,6 +369,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 bool shield = f.Variant == Shield;
                 float rin = shield ? f.Crater + PitBand : 0f;
                 float rs = IslandCoast.Of(f).Distance(dx, dz, r, out float crag);
+                float uneven = math.saturate(.5f + .9f * SeededSimplex.Noise(new float2(dx, dz) / (SlopeSpan * radius), f.Hash, HashSalts.IslandCoast + 2u));
                 float top = f.Top;
                 if (shield && r < f.Crater){
                     float q = r / f.Crater, floor = top - f.Depth;
@@ -369,7 +378,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 else if (shield && r <= rin) cone = top;
                 else if (rs <= radius){
                     float u = (rs - rin) / (radius - rin), u2 = u * u;
-                    float sag = math.saturate(.5f + .9f * SeededSimplex.Noise(new float2(dx, dz) / (SlopeSpan * radius), f.Hash, HashSalts.IslandCoast + 2u)) * (1f - crag);
+                    float sag = uneven * (1f - crag);
                     cone = Sea + (top - Sea) * (1f - u2) * (1f - .4f * u2) * (1f - SlopeSag * sag * u);
                     // A rocky headland ends in a ledge over the water.
                     cone = math.min(top, cone + Cliff(f) * crag * Smooth(0f, CragEdge, radius - rs));
@@ -383,7 +392,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 weight = 1f - Smooth(IslandWeightFull * radius, IslandWeightEnd * radius, rs);
 
                 land = Lifts(f) * (1f - Smooth(LiftFull * radius, LiftEnd * radius, rs));
-                distance = u1;
+                distance = !shield ? u1 : r <= rin ? SummitPit * r / rin : math.min(1f, SummitPit * (1f + (r - rin) / (radius * Summit(f, dx, dz, r - rin, r))));
                 reach = LiftEnd * radius;
                 r = rs;
             }
@@ -395,10 +404,18 @@ namespace Engine.Scripts.WorldGen.Geology{
             channels[GraphInputs.Land] = math.max(channels[GraphInputs.Land], land);
             // The island's kind reaches a little past its lift, so the surface rules dress its whole beach.
             if (r >= KindReach * reach) return false;
-            if (r >= reach) return true;
+            // As far as its kind: the beach of a young island is black to its last headland.
             channels[GraphInputs.Activity] = math.max(channels[GraphInputs.Activity], f.Activity + 1);
+            if (r >= reach) return true;
             if (columns && f.Variant == Shield) channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], Flows(f, dx, dz, r));
             return true;
+        }
+
+        /// <summary>How far the bare summit of <paramref name="f" /> runs down from the pit toward (<paramref name="dx" />, <paramref name="dz" />), in shares of R.</summary>
+        private static float Summit(in Feature f, float dx, float dz, float past, float r){
+            if (past > SummitEnd * SummitWide * f.ShapeRadius) return SummitWide;
+            float lobe = SeededSimplex.Noise(new float2(dx, dz) * (SummitLobes / r), f.Hash, HashSalts.IslandCoast + 3u);
+            return math.lerp(SummitNarrow, SummitWide, math.saturate(.5f + .9f * lobe));
         }
 
         /// <summary>

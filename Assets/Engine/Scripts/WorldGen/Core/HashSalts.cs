@@ -300,7 +300,7 @@ namespace Engine.Scripts.WorldGen.Core{
         /// </summary>
         public const uint ColourSpring = 0x6F1D93C5u;
 
-        /// <summary>A sea island's bays and headlands, their small ones and its uneven slopes (<see cref="Geology.IslandCoast" />, salt + 0…2).</summary>
+        /// <summary>A sea island's bays and headlands, their small ones, its uneven slopes and its bare summit (<see cref="Geology.IslandCoast" />, salt + 0…3).</summary>
         public const uint IslandCoast = 0x91E6B35Fu;
 
         /// <summary>

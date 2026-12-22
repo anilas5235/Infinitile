@@ -84,6 +84,7 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+
         /// <summary>
         ///     A sea island is no round plate: its coast comes in and out in bays and headlands, and its bays lie nearer the
         ///     centre than its headlands. Its columns stand only at some stretches of the coast.
@@ -141,6 +142,62 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{ice} ice tops, {black} with the cone rock right under them");
             Assert.Greater(ice, 200);
             Assert.LessOrEqual(black, ice / 100);
+        }
+
+        /// <summary>A young island has no pale sand and no bare grey stone, and its black summit is one piece round the pit: no level black patches farther out.</summary>
+        [Test]
+        public void YoungIslands_HaveNoPaleGround_AndNoBlackPatches(){
+            int pale = _ids.ByName("std:Sand"), stone = _ids.ByName("std:Stone");
+            foreach (Feature f in Of(_hotspot, v => v.Variant == IslandShapes.Shield && v.ShapeRadius >= IslandCoast.SmallIsland && !IslandShapes.HasFlow(v)).Take(5)){
+                int land = 0, patches = 0;
+                float summit = f.Crater + IslandShapes.PitBand + .45f * f.ShapeRadius;
+                foreach (int2 origin in Around(f, f.ShapeRadius)){
+                    using DensityProbeResult on = DensityProbe.Run(_graph, _on, origin);
+                    for (int x = 1; x < N - 1; x++)
+                    for (int z = 1; z < N - 1; z++){
+                        int c = x * N + z, top = on.Heightmap[c];
+                        float r = math.distance(origin + new int2(x, z), f.Centre);
+                        if (top < 126 || r > f.ShapeRadius) continue;
+                        land++;
+                        ushort v = on.Voxels[c * H + top];
+                        Assert.AreNotEqual(pale, v, $"pale sand at {origin + new int2(x, z)}, y {top}, on the island at {f.Centre}");
+                        Assert.AreNotEqual(stone, v, $"grey stone at {origin + new int2(x, z)}, y {top}, on the island at {f.Centre}");
+                        bool level = on.Heightmap[c - 1] == top && on.Heightmap[c + 1] == top && on.Heightmap[c - N] == top && on.Heightmap[c + N] == top;
+                        if (level && top > 131 && r > summit && v == _on.VolcanoBody.Rock) patches++;
+                    }
+                }
+
+                TestContext.WriteLine($"island at {f.Centre}, R {f.ShapeRadius}: {land} columns of land, {patches} level black ones off the summit");
+                Assert.Greater(land, 500);
+                Assert.LessOrEqual(patches, land / 100);
+            }
+        }
+
+        /// <summary>The black sea floor before a young island is black on the sides of its steps too, down to two blocks.</summary>
+        [Test]
+        public void YoungIslands_BlackSeaFloor_HasNoPaleSteps(){
+            ushort black = (ushort)_ids.ByName("std:BlackSand");
+            foreach (Feature f in Of(_hotspot, v => v.Variant == IslandShapes.Shield && v.ShapeRadius >= IslandCoast.SmallIsland).Take(3)){
+                int steps = 0;
+                Dictionary<ushort, int> other = new();
+                foreach (int2 origin in Around(f, (int)(1.3f * f.ShapeRadius))){
+                    using DensityProbeResult on = DensityProbe.Run(_graph, _on, origin);
+                    for (int x = 1; x < N - 1; x++)
+                    for (int z = 1; z < N - 1; z++){
+                        int c = x * N + z, top = on.Heightmap[c];
+                        if (top is >= 125 or < 116 || on.Voxels[c * H + top] != black) continue;
+                        int low = math.min(math.min(on.Heightmap[c - 1], on.Heightmap[c + 1]), math.min(on.Heightmap[c - N], on.Heightmap[c + N]));
+                        if (low > top - 2) continue;
+                        steps++;
+                        ushort v = on.Voxels[c * H + top - 1];
+                        if (v != black && v != _on.VolcanoBody.Rock && v != _on.VolcanoDress.Columns) other[v] = other.GetValueOrDefault(v) + 1;
+                    }
+                }
+
+                TestContext.WriteLine($"island at {f.Centre}, R {f.ShapeRadius}: {steps} steps in the black sea floor, other blocks in them: {string.Join(", ", other.Select(o => $"{o.Key} x {o.Value}"))}");
+                Assert.Greater(steps, 20);
+                Assert.IsEmpty(other);
+            }
         }
 
         [Test]
@@ -271,7 +328,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The column fields only build up, only where <see cref="VolcanoDress.FieldBare" /> keeps the plants off, and in
-        ///     whole columns with no gap under their top; the island's coast shows columns.
+        ///     whole columns with no gap under their top; the island's coast shows columns, and they run on under the sea.
         /// </summary>
         [TestCase(IslandShapes.Shield)]
         [TestCase(IslandShapes.Forested)]
@@ -281,20 +338,27 @@ namespace Engine.Tests.EditMode{
             int raised = 0, columns = 0, seen = 0;
             foreach (Feature f in found){
                 raised = columns = 0;
+                List<int2> wet = new(), dry = new();
                 HashSet<int> heights = new();
                 Compare(f, (int)VolcanoDress.FieldReach(f) + 2, (on, off, column, c) => {
                     int top = on.Heightmap[c], before = off.Heightmap[c];
                     Assert.GreaterOrEqual(top, before, $"the dress dug at {column}");
                     if (top >= 1 && on.Voxels[c * H + top] == _on.VolcanoDress.Columns) columns++;
+                    if (top >= (int)IslandShapes.Sea - 1) dry.Add(column);
                     if (top == before) return;
+                    if (top < (int)IslandShapes.Sea - 1 && VolcanoDress.FieldBare(f, column.x, column.y)) wet.Add(column);
                     raised++;
                     heights.Add(top);
                     if (before >= (int)IslandShapes.Sea - 1) Assert.LessOrEqual(top - before, VolcanoDress.FieldRise, $"the cliff stands too high out of the land at {column}");
                     Assert.IsTrue(islands.Any(i => VolcanoDress.FieldBare(i, column.x, column.y)), $"plants may stand on the raised column at {column}");
                     for (int y = before + 1; y <= top; y++) Assert.AreEqual(1, on.Solid[c * H + y], $"a gap in the column at {column}, y {y}");
                 });
-                TestContext.WriteLine($"{(age == IslandShapes.Shield ? "shield" : "forested")} at {f.Centre}, R {f.ShapeRadius}: {raised} raised columns on {heights.Count} heights, {columns} column tops");
+                List<float> shore = wet.Select(w => dry.Min(l => math.distance(l, w))).OrderBy(d => d).ToList();
+                float far = shore.Count == 0 ? 0f : shore[shore.Count * 19 / 20];
+                TestContext.WriteLine($"{(age == IslandShapes.Shield ? "shield" : "forested")} at {f.Centre}, R {f.ShapeRadius}: {raised} raised columns on {heights.Count} heights, {columns} column tops, {wet.Count} raised under water, most out to {far:0} blocks off the shore, all to {shore.LastOrDefault():0}");
                 if (raised == 0) continue; // A cold island has none.
+                Assert.Greater(wet.Count, 200, "the columns run on under the sea");
+                Assert.That(far, Is.InRange(f.ShapeRadius < IslandCoast.SmallIsland ? 4f : 9f, 17f), "how far the columns run out");
                 Assert.Greater(heights.Count, 3, "the field is stepped");
                 if (++seen == 2) break;
             }
