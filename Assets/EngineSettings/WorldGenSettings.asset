@@ -335,6 +335,33 @@ MonoBehaviour:
       PatchMax: -0.8
       Chance: 1
       NearVent: 0
+    - Biome: 1
+      Face: 1
+      Depth: 1
+      Voxel: {fileID: 11400000, guid: 185cab02712f49269e35b86c8bef19f4, type: 2}
+      PatchMin: 0.35
+      PatchMax: 1
+      Chance: 1
+      NearVent: 0
+      NearLava: 0
+    - Biome: 1
+      Face: 2
+      Depth: 1
+      Voxel: {fileID: 11400000, guid: 185cab02712f49269e35b86c8bef19f4, type: 2}
+      PatchMin: 0.1
+      PatchMax: 1
+      Chance: 1
+      NearVent: 0
+      NearLava: 0
+    - Biome: 1
+      Face: 3
+      Depth: 1
+      Voxel: {fileID: 11400000, guid: 185cab02712f49269e35b86c8bef19f4, type: 2}
+      PatchMin: -0.3
+      PatchMax: 1
+      Chance: 1
+      NearVent: 0
+      NearLava: 0
     - Biome: 2
       Face: 0
       Depth: 1

@@ -23,7 +23,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     FNV-1a over every voxel of the chunks, in class order. Re-recorded when new voxel assets moved the later
-        ///     fixture voxel ids (Sinter, then MatYellow, MatOrange and SpringFloor, then the spring slabs and stairs, then LogBleached, then LogPalm and LeavesPalm, then the karst Dripstone, Flowstone and four PointedDripstone pieces, then the mossy and ice cave voxels: MossCarpet, RootedDirt, HangingRoots, GlowWormThreads and the four Icicle and four PointedBasalt pieces); the
+        ///     fixture voxel ids (Sinter, then MatYellow, MatOrange and SpringFloor, then the spring slabs and stairs, then LogBleached, then LogPalm and LeavesPalm, then the karst Dripstone, Flowstone and four PointedDripstone pieces, then the mossy and ice cave voxels: MossCarpet, RootedDirt, HangingRoots, GlowWormThreads and the four Icicle and four PointedBasalt pieces, then MossBlock); the
         ///     world itself kept every voxel: with the new voxels' ids mapped out the hash was the old pin
         ///     (0x44725A31EF9644C7 before Sinter, 0x7C4D4A73E951524A with it, 0xB455191C462F14AE before the slabs and
         ///     stairs, 0xDA93432C8771611A before LogBleached, 0x266AE0152F96A5FE before the palm voxels, 0x596B21D27FED91E1 before the karst
@@ -32,10 +32,11 @@ namespace Engine.Tests.EditMode{
         ///     grove 0x633DEEBD077D5DCC, volcano 0x8E22645BEFE9CD39), then with a cave form per cave biome (DEC-928, AD-263;
         ///     old pin 0xA7C054266A40A9FD, grove 0x64061CF949F63EA5, volcano 0x2559817F0E7A7442), then with the cave dressing: the
         ///     floor, ceiling and wall rows, the rock swaps, the mossy pools, the frozen ice pools and the rimstone terraces
-        ///     (§10.19 "As built (C3)"; with the dressing off the world kept the old pins 0xC1980C9EACF33AFA, grove
+        ///     (§10.19 "As built (C3)"; master's MossBlock pins 0x2E4423B9E3942674, grove 0x74D602041963FD84, volcano
+        ///     0x9CD5B1C745C7895E; with the dressing off the world kept the old pins 0xC1980C9EACF33AFA, grove
         ///     0x451DD53067A2531D, volcano 0x10F290368354E10D).
         /// </summary>
-        private const ulong ExpectedVoxels = 0x3231D81678E04177UL;
+        private const ulong ExpectedVoxels = 0x2B698B36E3967749UL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -54,10 +55,10 @@ namespace Engine.Tests.EditMode{
         ///     a child biome of the valleys, so these pin the grove's ground, petals and cherries. Re-recorded for the new
         ///     voxels' ids like <see cref="ExpectedVoxels" /> (old pins 0xB23607EA9A339BA1, 0x0FE9300FDDCE9F8E with Sinter,
         ///     0x185410A785DC120D before the spring slabs and stairs, 0x14E0C32C9BB348BA before LogBleached, 0xA3147932AF993FEA before the palm voxels,
-        ///     0x2AD2C53E242A492E before the karst voxels, 0xEB1E1B5633A46524 before the mossy and ice voxels), and with the cave
+        ///     0x2AD2C53E242A492E before the karst voxels, 0xEB1E1B5633A46524 before the mossy and ice voxels, 0x451DD53067A2531D before MossBlock), and with the cave
         ///     dressing like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0x3D1CCFE4333C1DB8UL;
+        private const ulong ExpectedGroveVoxels = 0xAAAD014F2B34F363UL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -69,10 +70,10 @@ namespace Engine.Tests.EditMode{
         ///     underground, its review fixes and the chamber full of lava (DEC-569, DEC-813…822), then re-recorded for the
         ///     new voxels' ids like <see cref="ExpectedVoxels" /> (old pins 0x8D27D38ABE0FFBE4, 0xAC637AE5FFE06B13 with Sinter, 0xF29078C797FDA685 before the spring slabs and
         ///     stairs, 0x67FB8EEDA106500B before LogBleached, 0xC6712C94F2FED42B before the palm voxels,
-        ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels; no relative lies in these chunks),
+        ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels, 0x10F290368354E10D before MossBlock; no relative lies in these chunks),
         ///     and with the cave dressing like <see cref="ExpectedVoxels" /> (the volcanic rows near the vents).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0xA56AE44727A53E41UL;
+        private const ulong ExpectedVolcanoVoxels = 0x1893DD109862E681UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
