@@ -593,7 +593,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>
         ///     The rimstone terraces' rims: every voxel <see cref="RimstonePass" /> recorded that is still solid, in the rimstone
         ///     voxel, or the sinter voxel for a volcanic cave's hot pools. A hot pool's sinter also crusts the floor round its
-        ///     rim (the floor's top rock host in the four columns beside a rim voxel, at most <see cref="ApronDrop" /> under it).
+        ///     rim (beside a rim voxel open to the air above: the floor's top rock host in the four columns beside it, level with
+        ///     it or at most <see cref="ApronDrop" /> under it, so the crust never climbs a wall).
         /// </summary>
         private static void Rims(ushort* v, in WorldGenConfig worldGen, ref DensityChunkBuffers b, ref CaveWorkCounters counters){
             ushort rim = worldGen.Caves.RimstoneVoxel, sinter = worldGen.Caves.SinterVoxel;
@@ -605,7 +606,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 bool hot = (record & RimstonePass.SinterBit) != 0 && sinter != 0;
                 v[at] = hot ? sinter : rim;
                 counters.RimVoxels++;
-                if (hot) Apron(v, worldGen.Caves.DressHost, sinter, at, ref counters);
+                if (hot && at % H < H - 1 && v[at + 1] == 0) Apron(v, worldGen.Caves.DressHost, sinter, at, ref counters);
             }
         }
 
@@ -618,7 +619,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
                 if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
                 ushort* column = v + (nx * N + nz) * H;
-                for (int yy = math.min(y + 1, H - 2); yy >= math.max(1, y - ApronDrop); yy--){
+                for (int yy = math.min(y, H - 2); yy >= math.max(1, y - ApronDrop); yy--){
                     ushort id = column[yy];
                     if (id == 0) continue;
                     // The floor's top voxel: crust it where it is a rock host and open to the air above.

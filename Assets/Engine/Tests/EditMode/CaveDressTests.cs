@@ -382,6 +382,47 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     What stands on the lava shores of the volcanic shot spots: per voxel name and cave biome, the solid voxels with
+        ///     lava beside them and air above, with the dressing on and the voxel the dressing found there.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void LavaShores_Report(){
+            ushort lava = _config.Caves.LavaVoxel;
+            StringBuilder sb = new();
+            foreach (int2 at in new[]{ new int2(544, -2880), new int2(576, -2880), new int2(544, -2912), new int2(576, -2912), new int2(1728, 576), new int2(1728, 608) }){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
+                Dictionary<string, int> tally = new();
+                int lavaVoxels = 0;
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = 1; y < H - 1; y++){
+                    int i = Index(x, y, z);
+                    if (a.Voxels[i] == lava) lavaVoxels++;
+                    if (a.Voxels[i] == 0 || a.Voxels[i] == lava || a.Voxels[Index(x, y + 1, z)] != 0) continue;
+                    bool shore = false;
+                    for (int d = 0; d < 4; d++){
+                        int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
+                        if (nx >= 0 && nz >= 0 && nx < N && nz < N && a.Voxels[Index(nx, y, nz)] == lava) shore = true;
+                    }
+
+                    if (!shore) continue;
+                    CaveBiome biome = a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y, at.y + z), _config.Seed));
+                    bool seam = x < 2 || z < 2 || x >= N - 2 || z >= N - 2;
+                    string key = $"{_ids.Name(a.Voxels[i])} (was {_ids.Name(o.Voxels[i])}, {biome}{(seam ? ", seam" : "")}, host {_config.Caves.DressHost[o.Voxels[i]]}, solid {a.Solid[i]})";
+                    tally[key] = tally.TryGetValue(key, out int n) ? n + 1 : 1;
+                }
+
+                sb.AppendLine($"chunk {at}: lava voxels {lavaVoxels}, near-lava dressing {a.Counters.Caves.DressNearLava}");
+                foreach (KeyValuePair<string, int> kv in tally.OrderByDescending(k => k.Value).Take(12)) sb.AppendLine($"  {kv.Value} x {kv.Key}");
+            }
+
+            TestContext.WriteLine(sb.ToString());
+        }
+
+        /// <summary>
         ///     Places for the look: per chunk round the rich chunks, the water the dressing adds (terraces, mossy pools) and the
         ///     ice pools' frozen tops, each with its first voxel.
         /// </summary>

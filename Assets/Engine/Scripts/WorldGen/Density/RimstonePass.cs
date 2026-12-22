@@ -21,8 +21,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///             <see cref="LengthMax" /> along. Its water lies in the layer of its lowest floor, one voxel deep: the rock
     ///             over the water in its higher columns is cut away, so the basin is sunk flat into the slope. Its rim (the
     ///             columns round it) holds rock or a built rim at the water's level; only the downhill dam is built up to one
-    ///             block over it (at most <see cref="MaxSideBuilt" /> other rim voxels), on rock at most three voxels under its top. The
-    ///             next basin starts past the dam, at least one block lower.
+    ///             block over it (at most <see cref="MaxSideBuilt" /> other rim voxels), on rock right under the
+    ///             water's level. The next basin starts past the dam, at least one block lower.
     ///         </item>
     ///         <item>
     ///             Every water voxel is closed below and on its four sides by rock, rim or water, checked basin by basin; a
@@ -48,7 +48,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     The most a basin's floor may rise over its lowest column, the most voxels a rim column builds, and the most rim
         ///     voxels a basin builds off its downhill dam: no basin stands as a tub on flat floor.
         /// </summary>
-        public const int MaxCut = 3, MaxBuilt = 3, MaxSideBuilt = 2;
+        public const int MaxCut = 3, MaxBuilt = 2, MaxSideBuilt = 2;
 
         /// <summary>Rim voxels a chunk records at most.</summary>
         public const int MaxRimVoxels = 2048;
