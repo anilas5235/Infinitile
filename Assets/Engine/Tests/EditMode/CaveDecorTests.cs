@@ -372,6 +372,109 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine(sb.ToString());
         }
 
+        /// <summary>What the shot list shows: the voxels of each subject, the rich chunks to search round, and how many places.</summary>
+        private static readonly (string name, int middle, int places, string[] voxels)[] Subjects ={
+            ("karst-columns", 2, 3, new[]{ "Dripstone" }), ("karst-tips", 2, 3, new[]{ "PointedDripstoneTip" }), ("glow-worms", 0, 3, new[]{ "GlowWormThreads" }),
+            ("roots", 0, 1, new[]{ "HangingRoots" }), ("mushrooms", 0, 2, new[]{ "MushroomBrown", "MushroomTan", "MushroomRed" }), ("wall-moss", 0, 2, new[]{ "WallMoss" }),
+            ("magma", 6, 3, new[]{ "Magma" }), ("glowing", 6, 2, new[]{ "BasaltGlowing" }), ("column-field", 6, 3, new[]{ "BasaltColumnar" }), ("ash", 6, 2, new[]{ "Ash" }),
+            ("basalt-tips", 6, 2, new[]{ "PointedBasaltTip" }), ("scoria", 6, 2, new[]{ "Scoria" }), ("ice-columns", 4, 2, new[]{ "PackedIce" }), ("icicles", 4, 2, new[]{ "IcicleTip" }),
+            ("drifts", 4, 2, new[]{ "Snow", "SnowLayer" }), ("mouth", 0, 2, new[]{ "Fern", "Lichen" }), ("mouth-b", 6, 2, new[]{ "Fern", "Lichen" }), ("stone-column", 2, 1, new[]{ "Stone", "DeepSlate" })
+        };
+
+        /// <summary>
+        ///     Writes a shot list over the decor (<c>Temp/cave-decor-shots.json</c>): for each subject the chunks with the most
+        ///     of it, seen from the open air voxel that has the most of it in view.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void Decor_ShotList_Report(){
+            List<string> spots = new();
+            foreach (IGrouping<int, (string name, int middle, int places, string[] voxels)> round in Subjects.GroupBy(e => e.middle)){
+                Dictionary<string, List<(int count, int2 at)>> best = round.ToDictionary(e => e.name, _ => new List<(int, int2)>());
+                for (int cx = -6; cx <= 6; cx++)
+                for (int cz = -6; cz <= 6; cz++){
+                    int2 at = Chunks[round.Key].origin + new int2(cx, cz) * N;
+                    using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                    using DensityProbeResult b = DensityProbe.Run(_graph, WithoutDecorAndDress(), at);
+                    foreach ((string name, int _, int _, string[] voxels) in round) best[name].Add((Placed(a, b, voxels).Count, at));
+                }
+
+                foreach ((string name, int _, int places, string[] voxels) in round)
+                    foreach ((int count, int2 at) in best[name].OrderByDescending(e => e.count).Take(places)){
+                        if (count == 0) continue;
+                        using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                        using DensityProbeResult b = DensityProbe.Run(_graph, WithoutDecorAndDress(), at);
+                        if (!View(a, Placed(a, b, voxels), out float3 eye, out float3 d, out int seen)) continue;
+                        eye += new float3(at.x, 0f, at.y);
+                        int yaw = (int)((math.degrees(math.atan2(d.x, d.z)) + 360f) % 360f), pitch = (int)math.degrees(math.atan2(-d.y, math.length(d.xz)));
+                        string pos = string.Format(System.Globalization.CultureInfo.InvariantCulture, "[{0:F1}, {1:F1}, {2:F1}]", eye.x, eye.y, eye.z);
+                        spots.Add($"    {{ \"name\": \"{name}-{spots.Count(e => e.Contains($"\"{name}-")) + 1}\", \"shots\": [ {{ \"name\": \"view\", \"pos\": {pos}, \"yaw\": {yaw}, \"pitch\": {pitch} }} ] }}");
+                        TestContext.WriteLine($"{name} chunk {at}: {count} placed, {seen} in view from {pos}");
+                    }
+            }
+
+            System.IO.File.WriteAllText("Temp/cave-decor-shots.json",
+                "{\n  \"name\": \"cave-decor\",\n  \"seed\": 1337,\n  \"width\": 1920,\n  \"height\": 1080,\n  \"defaults\": { \"time\": 12.5 },\n  \"spots\": [\n" +
+                string.Join(",\n", spots) + "\n  ]\n}\n");
+        }
+
+        private WorldGenConfig WithoutDecorAndDress(){
+            WorldGenConfig cfg = Off(_config);
+            cfg.Caves.Dressing = false;
+            return cfg;
+        }
+
+        /// <summary>The voxels with one of the names that <paramref name="b" /> does not have, every eighth.</summary>
+        private List<int3> Placed(DensityProbeResult a, DensityProbeResult b, string[] names){
+            List<int3> placed = new();
+            HashSet<ushort> ids = new();
+            for (ushort id = 1; id < _ids.Count; id++)
+                if (names.Contains(_ids.Name(id).Split(':')[^1].Split('#', '@')[0]))
+                    ids.Add(id);
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++)
+            for (int y = 1; y < H - 1; y++)
+                if (ids.Contains(a.Voxels[Index(x, y, z)]) && a.Voxels[Index(x, y, z)] != b.Voxels[Index(x, y, z)])
+                    placed.Add(new int3(x, y, z));
+            return placed;
+        }
+
+        /// <summary>Of 1500 hashed open voxels the one with the most of <paramref name="targets" /> 5…20 blocks off in one view.</summary>
+        private static bool View(DensityProbeResult p, List<int3> targets, out float3 eye, out float3 direction, out int seen){
+            eye = direction = default;
+            seen = 0;
+            if (targets.Count == 0) return false;
+            Random random = new(7);
+            List<int3> some = targets.OrderBy(_ => random.NextInt()).Take(160).ToList();
+            for (int i = 0; i < 1500; i++){
+                int3 t = some[random.NextInt(some.Count)], e = t + random.NextInt3(new int3(-14, -5, -14), new int3(15, 9, 15));
+                if (e.x < 1 || e.z < 1 || e.x >= N - 1 || e.z >= N - 1 || e.y < 2 || e.y >= H - 2) continue;
+                bool open = true;
+                for (int k = 0; k < 7 && open; k++) open = p.Voxels[Index(e.x + (k == 1 ? 1 : k == 2 ? -1 : 0), e.y + (k == 3 ? 1 : k == 4 ? -1 : 0), e.z + (k == 5 ? 1 : k == 6 ? -1 : 0))] == 0;
+                if (!open) continue;
+                float3 from = (float3)e + .5f, look = math.normalizesafe((float3)t + .5f - from);
+                int count = 0;
+                foreach (int3 q in some){
+                    float3 to = (float3)q + .5f - from;
+                    float length = math.length(to);
+                    if (length < 5f || length > 20f || math.dot(to / length, look) < .82f) continue;
+                    bool clear = true;
+                    for (float s = 1f; s < length - 1.2f && clear; s += .7f){
+                        int3 v = (int3)math.floor(from + to * (s / length));
+                        clear = p.Voxels[Index(v.x, v.y, v.z)] == 0;
+                    }
+
+                    if (clear) count++;
+                }
+
+                if (count <= seen) continue;
+                (seen, eye, direction) = (count, from, look);
+            }
+
+            return seen > 0;
+        }
+
         /// <summary>
         ///     Whether the radius cap at the chunk border shows as a grid: the share of the wide voxels (a block column with
         ///     blocks on all four sides) by the distance of their column to the chunk's edge, over karst chunks.
