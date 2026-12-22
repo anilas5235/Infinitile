@@ -21,9 +21,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///             <see cref="LengthMax" /> along. Its water lies in the layer of its lowest floor, one voxel deep: the rock
     ///             over the water in its higher columns is cut away, so the basin is sunk flat into the slope. Its rim (the
     ///             columns round it) holds rock or a built rim at the water's level; only the downhill dam (and at most
-    ///             <see cref="MaxSideBuilt" /> other rim voxels) is built, on rock right under the water's level: one block over
-    ///             the water in a karst cave, flush with it round a hot pool. The next basin starts past the dam, at least one
-    ///             block lower.
+    ///             <see cref="MaxSideBuilt" /> other rim voxels) is built, on rock right under the water's level and flush
+    ///             with it. The next basin starts past the dam, at least one block lower.
     ///         </item>
     ///         <item>
     ///             Every water voxel is closed below and on its four sides by rock, rim or water, checked basin by basin; a
@@ -191,7 +190,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     One basin over rows [<paramref name="a0" />, <paramref name="a1" />] along the axis and <paramref name="width" />
         ///     columns from <paramref name="across" />, its water at most at <paramref name="most" />: the water voxels it
         ///     placed, or 0 when it does not fit (the box may be half changed then). <paramref name="level" /> is its water level.
-        ///     The water lies in the floor's lowest layer, and the rim row <paramref name="dam" /> (downhill) is the only one built up (karst only).
+        ///     The water lies in the floor's lowest layer, and the rim row <paramref name="dam" /> (downhill) is the only one built up.
         /// </summary>
         private static int Basin(uint seed, int2 chunk, int2 at, ref Box box, ref DensityChunkBuffers b, CaveBiome kind, int axis, int across, int width, int a0,
             int a1, int dam, int most, out int level){
@@ -234,7 +233,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 placed++;
             }
 
-            // The rim: rock or a built rim from the water's level to one over it, standing on rock.
+            // The rim: rock or a built rim at the water's level, standing on rock.
             int sides = 0;
             for (int a = a0 - 1; a <= a1 + 1; a++)
             for (int c = across - 1; c <= across + width; c++){
@@ -242,15 +241,13 @@ namespace Engine.Scripts.WorldGen.Density{
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
                 if (x < 0 || z < 0 || x >= Cell || z >= Cell) return 0;
                 int built = 0;
-                // A karst dam stands one over the water; the rest of the rim, and a hot pool's dam, only holds the water's
-                // level, so no lip or post stands on the floor beside the basin.
-                for (int y = a == dam && kind == CaveBiome.Karst ? wl + 1 : wl; y >= wl; y--){
-                    byte r = box[x, z, y];
-                    if (Solid(r)) continue;
+                // The rim only holds the water's level, so no lip or post stands on the floor beside the basin.
+                byte r = box[x, z, wl];
+                if (!Solid(r)){
                     if (r != 2) return 0;
                     // Only the downhill dam is built up; the rest of the rim is the floor or the wall around the basin.
                     if (a != dam && ++sides > MaxSideBuilt) return 0;
-                    box[x, z, y] = Rim;
+                    box[x, z, wl] = Rim;
                     built++;
                 }
 
@@ -285,8 +282,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     Writes the box back: built rims become terrain, cut rock carved air, the basins water; the carve flips are
-        ///     tracked. First records the built rims, the beds under the new water and the lips: rock beside the new water,
-        ///     at its level or (karst only) one over it, with carved air above.
+        ///     tracked. First records the built rims, the beds under the new water and the lips: rock beside the new water
+        ///     at its level, with carved air above.
         /// </summary>
         private static void Commit(int2 at, ref Box box, ref DensityChunkBuffers b, int bit){
             for (int x = 0; x < Cell; x++)
@@ -300,9 +297,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     for (int d = 0; d < 4; d++){
                         int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
                         if (nx < 0 || nz < 0 || nx >= Cell || nz >= Cell) continue;
-                        for (int yy = y; yy <= (bit == 0 ? y + 1 : y); yy++)
-                            if (box[nx, nz, yy] == 1 && box[nx, nz, yy + 1] == 2)
-                                Record(ref b, at.x + nx, at.y + nz, yy, bit);
+                        if (box[nx, nz, y] == 1 && box[nx, nz, y + 1] == 2) Record(ref b, at.x + nx, at.y + nz, y, bit);
                     }
                 }
             }

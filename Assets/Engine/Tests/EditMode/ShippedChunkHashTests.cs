@@ -36,7 +36,7 @@ namespace Engine.Tests.EditMode{
         ///     0x9CD5B1C745C7895E; with the dressing off the world kept the old pins 0xC1980C9EACF33AFA, grove
         ///     0x451DD53067A2531D, volcano 0x10F290368354E10D).
         /// </summary>
-        private const ulong ExpectedVoxels = 0x2B698B36E3967749UL;
+        private const ulong ExpectedVoxels = 0x7BE30D2EF51B6F2EUL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -58,7 +58,7 @@ namespace Engine.Tests.EditMode{
         ///     0x2AD2C53E242A492E before the karst voxels, 0xEB1E1B5633A46524 before the mossy and ice voxels, 0x451DD53067A2531D before MossBlock), and with the cave
         ///     dressing like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0xAAAD014F2B34F363UL;
+        private const ulong ExpectedGroveVoxels = 0x120AEC87797DE8A0UL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -73,7 +73,7 @@ namespace Engine.Tests.EditMode{
         ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels, 0x10F290368354E10D before MossBlock; no relative lies in these chunks),
         ///     and with the cave dressing like <see cref="ExpectedVoxels" /> (the volcanic rows near the vents).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0xB321B23B62E7CDC0UL;
+        private const ulong ExpectedVolcanoVoxels = 0xF4B8819CCDD2113FUL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

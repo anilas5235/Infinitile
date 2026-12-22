@@ -115,7 +115,8 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     A chunk and the same world shifted by 8 or 16 voxels: every voxel both windows hold away from their seams and
         ///     edge cell columns gets the same dressing. A seam voxel's dressing in one window is the other window's or less
-        ///     (a wall flush with a seam keeps its rock), never another voxel.
+        ///     (a wall flush with a seam keeps its rock), never another voxel; only a lava shore's obsidian gives way to the other
+        ///     rows where the lava lies across the seam.
         /// </summary>
         [Test]
         public void Dressing_IsTheSameWhicheverChunkComputesAVoxel([Values(0, 1, 2, 3)] int rich, [Values(8, 16)] int shift){
@@ -144,7 +145,9 @@ namespace Engine.Tests.EditMode{
                             // The seam window's dressing is the other's or none.
                             ushort seam = seamA ? a[i] : b[j], inner = seamA ? b[j] : a[i];
                             // A wall flush with the seam keeps its rock: none, or the rock a swap put there.
+                            // A lava shore whose lava lies across the seam keeps its other rows: obsidian only in the inner window.
                             if (seam == 0 && inner != 0 || seam != inner && _swapVoxels.Contains(seam)) seamLess++;
+                            else if (inner == _config.Caves.ObsidianVoxel && seam != inner && y <= _config.Caves.LavaLevel + 3) seamLess++;
                             else if (seam != inner && seamOther++ < 8)
                                 firsts.AppendLine($"  seam ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(seam)} at the seam, {_ids.Name(inner)} inside, over {_ids.Name(wa[i])}");
                             continue;
@@ -379,6 +382,43 @@ namespace Engine.Tests.EditMode{
             if (math.any(v.xz < 0) || math.any(v.xz >= N) || v.y < 1 || v.y >= H) return false;
             byte s = p.Solid[Index(v.x, v.y, v.z)];
             return s == 0 || s == 2 || water && s == CavePass.Flooded;
+        }
+
+        /// <summary>
+        ///     The rock beside a cave's lava with air over it is obsidian in every cave biome, also at a chunk's seam where the
+        ///     lava lies in the chunk itself.
+        /// </summary>
+        [Test]
+        public void LavaShores_AreObsidian_InEveryCaveBiome(){
+            ushort lava = _config.Caves.LavaVoxel, obsidian = _config.Caves.ObsidianVoxel;
+            int stone = 0, volcanic = 0, bare = 0;
+            StringBuilder firsts = new();
+            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1824, 1760) }){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = CavePass.FloorY + 1; y <= _config.Caves.LavaLevel; y++){
+                    int i = Index(x, y, z);
+                    if (a.Solid[i] != 1 || !Host(o.Voxels[i]) || a.Voxels[Index(x, y + 1, z)] != 0) continue;
+                    bool shore = false;
+                    for (int d = 0; d < 4; d++){
+                        int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
+                        shore |= nx >= 0 && nz >= 0 && nx < N && nz < N && a.Voxels[Index(nx, y, nz)] == lava;
+                    }
+
+                    if (!shore) continue;
+                    CaveBiome biome = a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y, at.y + z), _config.Seed));
+                    if (biome == CaveBiome.Stone) stone++;
+                    if (biome == CaveBiome.Volcanic) volcanic++;
+                    if (a.Voxels[i] != obsidian && !_ores.Contains(a.Voxels[i]) && bare++ < 8) firsts.AppendLine($"  ({at.x + x}, {y}, {at.y + z}) {biome}: {_ids.Name(a.Voxels[i])}");
+                }
+            }
+
+            TestContext.WriteLine($"shore voxels: stone {stone}, volcanic {volcanic}, bare {bare}\n{firsts}");
+            Assert.Greater(stone, 0);
+            Assert.Greater(volcanic, 0);
+            Assert.AreEqual(0, bare, firsts.ToString());
         }
 
         /// <summary>
