@@ -569,12 +569,14 @@ namespace Engine.Scripts.WorldGen.Settings{
             List<(int priority, CaveSwapDef row)> ranked = new();
             byte[] dressHost = new byte[hostClass.Length];
             if (density && s.Dressing){
-                // The rows near lava, then the others, each floors, then ceilings, then walls: the pass tries a biome's rows in
-                // this order, so a ledge over lava, ceiling and wall at once, still gets its margin.
+                // The rows near lava from the smallest distance on, then the others, each floors, then ceilings, then walls:
+                // the pass tries a biome's rows in this order, so a ledge over lava, ceiling and wall at once, still gets its margin.
+                const int faces = (int)CaveDressFace.LowWall + 1;
                 if (s.DressRows != null)
-                    for (int k = 0; k <= 2 * (int)CaveDressFace.LowWall + 1; k++)
+                    for (int k = 0; k < (CaveDressing.MaxLavaReach + 1) * faces; k++)
                         foreach (CaveDressRow r in s.DressRows){
-                            if (r == null || (int)r.Face != k % ((int)CaveDressFace.LowWall + 1) || r.NearLava > 0 != k <= (int)CaveDressFace.LowWall) continue;
+                            // The last round holds the rows that ask for no lava.
+                            if (r == null || (int)r.Face != k % faces || (math.clamp(r.NearLava, 0, CaveDressing.MaxLavaReach) + CaveDressing.MaxLavaReach) % (CaveDressing.MaxLavaReach + 1) != k / faces) continue;
                             ushort id = Id(r.Voxel, voxelId);
                             if (id == 0) continue;
                             rows.Add(new CaveDressDef{

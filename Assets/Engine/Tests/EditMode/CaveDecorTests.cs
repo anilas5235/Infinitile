@@ -206,7 +206,7 @@ namespace Engine.Tests.EditMode{
                 int2 origin = Chunks[chunk].origin;
                 // The open sky is read up to MouthReach columns away, lava as far as its rows reach.
                 const int edge = 7;
-                int differ = 0, compared = 0;
+                int differ = 0, compared = 0, other = 0;
                 StringBuilder firsts = new();
                 foreach (int2 step in new[]{ new int2(shift, 0), new int2(0, shift) }){
                     using DensityProbeResult a = DensityProbe.Run(_graph, on, origin);
@@ -220,7 +220,13 @@ namespace Engine.Tests.EditMode{
                         for (int y = 1; y < H; y++){
                             int i = Index(x, y, z), j = Index(q.x, y, q.y);
                             bool dressed = a.Voxels[i] != a0.Voxels[i] || b.Voxels[j] != b0.Voxels[j];
-                            if (!dressed || a0.Voxels[i] != b0.Voxels[j]) continue;
+                            if (!dressed) continue;
+                            // Where the cave itself differs (its walls hang on the chunk), so may what stands on them.
+                            if (!SameAround(a0, b0, i, j)){
+                                other++;
+                                continue;
+                            }
+
                             compared++;
                             if (a.Voxels[i] != b.Voxels[j] && differ++ < 8)
                                 firsts.AppendLine($"  ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(a.Voxels[i])} vs {_ids.Name(b.Voxels[j])}");
@@ -228,13 +234,24 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                TestContext.WriteLine($"{Chunks[chunk].what} shift {shift}: {compared} decor voxels compared, {differ} differ\n{firsts}");
+                TestContext.WriteLine($"{Chunks[chunk].what} shift {shift}: {compared} decor voxels compared, {differ} differ, {other} left out in caves that differ themselves\n{firsts}");
                 Assert.AreEqual(0, differ, firsts.ToString());
                 Assert.Greater(compared, 0);
+                Assert.Less(other, compared / 4);
             }
             finally{
                 none.Dispose();
             }
+        }
+
+        private static bool SameAround(DensityProbeResult a, DensityProbeResult b, int i, int j){
+            foreach (int step in new[]{ 0, 1, -1, H, -H, H * N, -H * N }){
+                int k = i + step, l = j + step;
+                if (k < 0 || l < 0 || k >= a.Voxels.Length || l >= b.Voxels.Length) continue;
+                if (a.Voxels[k] != b.Voxels[l]) return false;
+            }
+
+            return true;
         }
 
         /// <summary>The caves stay passable: of the open pieces of 1000 and more voxels in a chunk, 97 % of the open voxels still hang together with their piece.</summary>

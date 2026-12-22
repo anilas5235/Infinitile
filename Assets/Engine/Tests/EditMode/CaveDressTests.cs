@@ -123,6 +123,23 @@ namespace Engine.Tests.EditMode{
             return map;
         }
 
+        /// <summary>Whether the undressed world has lava within the rows' reach in one of the two windows only (its aquifers hang on the chunk).</summary>
+        private bool LavaMoved(ushort[] a, ushort[] b, int2 p, int2 q, int y){
+            const int r = CaveDressing.MaxLavaReach;
+            ushort lava = _config.Caves.LavaVoxel;
+            for (int dx = -r; dx <= r; dx++)
+            for (int dz = -r; dz <= r; dz++){
+                int2 d = new(dx, dz);
+                bool inA = math.all(p + d >= 0) && math.all(p + d < N), inB = math.all(q + d >= 0) && math.all(q + d < N);
+                if (!inA && !inB) continue;
+                for (int k = math.max(0, y - r); k <= math.min(H - 1, y + r); k++)
+                    if ((inA && a[Index(p.x + dx, k, p.y + dz)] == lava) != (inB && b[Index(q.x + dx, k, q.y + dz)] == lava))
+                        return true;
+            }
+
+            return false;
+        }
+
         /// <summary>
         ///     A chunk and the same world shifted by 8 or 16 voxels: every voxel both windows hold away from their seams and
         ///     edge cell columns gets the same dressing. A seam voxel's dressing in one window is the other window's or less
@@ -133,7 +150,7 @@ namespace Engine.Tests.EditMode{
         public void Dressing_IsTheSameWhicheverChunkComputesAVoxel([Values(0, 1, 2, 3)] int rich, [Values(8, 16)] int shift){
             WorldGenConfig cfg = NoPools();
             int2 origin = Rich[rich].origin;
-            int differ = 0, compared = 0, dressed = 0, worldMoved = 0, seamLess = 0, seamOther = 0;
+            int differ = 0, compared = 0, dressed = 0, worldMoved = 0, seamLess = 0, seamOther = 0, lavaMoved = 0;
             StringBuilder firsts = new();
             foreach (int2 step in new[]{ new int2(shift, 0), new int2(0, shift) }){
                 ushort[] a = DressMap(cfg, origin, out ushort[] wa);
@@ -160,6 +177,7 @@ namespace Engine.Tests.EditMode{
                             // A lava shore whose lava lies across the seam keeps its other rows.
                             if (seam == 0 && inner != 0 || seam != inner && _swapVoxels.Contains(seam)) seamLess++;
                             else if (_lavaVoxels.Contains(inner) && seam != inner && y <= _config.Caves.AquiferLavaMaxLevel + CaveDressing.MaxLavaReach) seamLess++;
+                            else if (seam != inner && LavaMoved(wa, wb, p, q, y)) lavaMoved++;
                             else if (seam != inner && seamOther++ < 8)
                                 firsts.AppendLine($"  seam ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(seam)} at the seam, {_ids.Name(inner)} inside, over {_ids.Name(wa[i])}");
                             continue;
@@ -168,6 +186,11 @@ namespace Engine.Tests.EditMode{
                         if (seamA || edgeA || edgeB) continue;
                         compared++;
                         if (a[i] == b[j]) continue;
+                        if (LavaMoved(wa, wb, p, q, y)){
+                            lavaMoved++;
+                            continue;
+                        }
+
                         if (differ++ < 8)
                             firsts.AppendLine($"  ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(a[i])} vs {_ids.Name(b[j])} over {_ids.Name(wa[i])}");
                     }
@@ -175,7 +198,7 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{Rich[rich].biome} {origin} shift {shift}: {compared} voxels compared, {dressed} dressed, {differ} differ, " +
-                                  $"{worldMoved} where the world without dressing moved, seam faces that keep their rock in one window {seamLess}, other {seamOther}\n{firsts}");
+                                  $"{worldMoved} where the world without dressing moved, {lavaMoved} beside lava that moved, seam faces that keep their rock in one window {seamLess}, other {seamOther}\n{firsts}");
             Assert.Greater(dressed, 0, "the chunk is dressed at all");
             Assert.AreEqual(0, differ, firsts.ToString());
             Assert.AreEqual(0, seamOther, "a seam voxel's dressing is the other window's or none\n" + firsts);
