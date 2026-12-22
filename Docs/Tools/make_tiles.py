@@ -278,6 +278,12 @@ tiles['coarse_dirt'] = inner_shapes(recolour(load('dirt'), ALL, None, .97, .96),
 tiles['moss_top'] = inner_shapes(recolour(load('leaves'), ALL, 74, .66, .78), 37, 5, 11, 15,
                                  [(146, 166, 72, 255), (100, 120, 52, 255)], (6, 8))
 tiles['dirt_moss'] = recolour(load('dirt_grass'), GREEN, 74, .66, .66)
+# MossBlock side (MB4, voxel session 2026-12-22; moss on cave walls and ceilings): the moss_top base turned a quarter
+# with its five cushions laid out by another seed (6: no three cushions in a column) and drawn halfway to the base's
+# mean colour (119, 135, 65), so a big wall seen face on shows no dot lattice (MB2, full contrast, did in game); top
+# and bottom of the block are moss_top.
+tiles['moss_block_side'] = inner_shapes(recolour(load('leaves'), ALL, 74, .66, .78).rotate(90), 6, 5, 11, 15,
+                                        [(132, 150, 68, 255), (110, 128, 58, 255)], (6, 8))
 # Leaf litter (DEC-206): tinted per biome like grass (Biome.LitterColor, tint layer 3). The tile is the Kenney leaves in
 # the Jungle look picked by the owner (L1: dark green with olive, dark and ochre fallen leaves of pebble size), turned grey
 # with a linear mean of TINT_GREY_MEAN, so the biome colour is its mean; the side is a copy of the grass side tint tile
@@ -1821,9 +1827,56 @@ def dashes(base, seed, count, cols, lmin=7, lmax=14, h=4):
 # Dripstone (DS1): the Kenney stone squares turned by 90 degrees in mauve-brown (Lab 56/9/10) with 16 dashes.
 _ds = karst_base('stone', lab_rgb(56, 9, 10), 18, .14, .55, Image.Transpose.ROTATE_90)
 tiles['dripstone'] = dashes(_ds, 31, 16, [tone(_ds, 1.10), tone(_ds, .88), tone(_ds, 1.06), tone(_ds, .92)])
-# Flowstone (FL1): the redsand squares in a warm cream (Lab 79/7/18, ~9 from travertine) with Dripstone's dashes.
-_fl = karst_base('redsand', lab_rgb(79, 7, 18), 30, .19, .70)
-tiles['flowstone'] = dashes(_fl, 37, 14, [tone(_fl, 1.04), tone(_fl, .95)])
+def _wave(x, n, parts):
+    """Sum of (amplitude, whole periods per tile, phase) sines: seamless across the tile's left and right edges."""
+    return sum(a * math.sin(math.tau * k * x / n + ph) for a, k, ph in parts)
+
+
+def _edge_mask(n, poly):
+    """Antialiased 0..1 mask of one polygon touching the tile's top or bottom edge, wrapped sideways only (a vertical
+    wrap would paint the top layer over the bottom one)."""
+    import numpy as np
+    m = Image.new('L', (n * SS, n * SS), 0); d = ImageDraw.Draw(m)
+    for ox in (-n, 0, n):
+        d.polygon([((x + ox) * SS, y * SS) for x, y in poly], fill=255)
+    return np.asarray(m.resize((n, n), Image.BOX)).astype(float) / 255
+
+
+def flow_layers(base, edges, factors, step=2):
+    """Flow bands as broad tonal layers: edges[i](x) is the i-th boundary from the top (each seamless sideways, kept
+    >= 3 px inside the tile); layer i lies between boundary i-1 and i and shades the base by factors[i], keeping its
+    squares (shade). First and last factor are equal: the layer across a block's upper and lower edge is one layer."""
+    n = base.width; xs = list(range(0, n + 1, step)); img = base
+    assert len(factors) == len(edges) + 1 and factors[0] == factors[-1]
+    ys = [[e(x) for x in xs] for e in edges]
+    assert all(3 <= min(e) and max(e) <= n - 3 for e in ys)
+    for i, f in enumerate(factors):
+        top = [(x, -4) for x in xs] if i == 0 else list(zip(xs, ys[i - 1]))
+        bot = [(x, n + 4) for x in xs] if i == len(edges) else list(zip(xs, ys[i]))
+        poly = top + bot[::-1]
+        img = shade(img, _edge_mask(n, poly) if i in (0, len(edges)) else _soft_mask(n, [poly]), f)
+    return img
+
+
+# Flowstone (FL8, owner pick of the redraw 2026-12-22; owner: "flow bands, lighter beige"; FL1 of #215 read flat and pink in karst
+# caves): the redsand squares calmed to .60 in a light beige (Lab 84/4/18; sand dE 4.5, never in karst caves and set
+# apart by the bands; travertine 6.2, limestone ~12, calcite ~15)
+# with one uneven band set per block, top down: mid tone, a broad dark band (~38 px), a light band (~20 px), mid, a thin
+# dark line (~9 px), mid again across the block edge; one gentle wave per block. The factors are scaled by 1/.984 so the
+# bands keep the mean colour. The top (flowstone_top) is the same cream with the squares at .85 and no bands (banded
+# tops made big floors a striped carpet). Rejected (do not retry): two even dark bands per block (half-block rhythm =
+# ripples / corduroy), festoon arcs (sand ripples), stepped 8/16-px edges (sandstone layering), thin flat bands (wood
+# grain), horizontal lenses (eyes), b* 14-15 at L 83 (dE 3 from travertine). FL7 (the same bands in cream 82.5/4.5/16,
+# a faint peach cast) was the other option.
+_fl_col = lab_rgb(84, 4, 18)
+tiles['flowstone'] = flow_layers(karst_base('redsand', _fl_col, 36, .16, .60), [
+    lambda x: 28 + _wave(x, 128, [(1.5, 1, .4)]),
+    lambda x: 66 + _wave(x, 128, [(1.5, 1, .9)]),
+    lambda x: 86 + _wave(x, 128, [(1.0, 1, 2.1)]),
+    lambda x: 95 + _wave(x, 128, [(.5, 1, 4.0)]),
+    lambda x: 104 + _wave(x, 128, [(.5, 1, 4.6)]),
+], [1.016, .95, 1.062, 1.016, .965, 1.016])
+tiles['flowstone_top'] = karst_base('redsand', _fl_col, 36, .16, .85)
 
 
 # PointedDripstone (PD1): four cut-out sprite pieces on the Cross model, each its own voxel; a column of n blocks is the
