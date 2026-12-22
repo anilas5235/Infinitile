@@ -297,7 +297,10 @@ namespace Engine.Scripts.Jobs.Chunk{
             // uncut terrain and cuts them after its rules (§10.16).
             UnsafeUtility.MemClear(b.CutCells, DensityLayout.CellColumns * DensityLayout.CellColumns);
             b.CarveFlipAny = 0;
-            if (worldGen.Caves.Enabled) CaveBiomes.Fill(terrain, worldGen.Seed, origin, b.Lattice, b.CaveBiomeRing, b.CaveBiomes, ref counters.Caves);
+            b.PoolCount = b.RimVoxelCount = 0;
+            // The dressing reads the cells round the chunk too: a voxel's lookup moves by up to 4 blocks.
+            if (worldGen.Caves.Enabled)
+                CaveBiomes.Fill(terrain, worldGen.Seed, origin, b.Lattice, worldGen.Caves.Dressing ? 1 : b.CaveBiomeRing, b.CaveBiomes, ref counters.Caves);
             else UnsafeUtility.MemClear(b.CaveBiomes, CaveBiomes.PaddedCells);
             if (worldGen.Caves.Enabled){
                 CavePass.Run(programs, terrain, code, worldGen.Seed, origin, worldGen.Caves.LavaLevel, ref b, ref counters);
@@ -316,6 +319,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 AquiferPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
                 // §10.17: pools of water in flat cave and canyon floors, after the seal.
                 FloorPoolPass.Run(worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
+                // §10.19: the rimstone terraces of karst caves, a pool kind of their own.
+                RimstonePass.Run(worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
                 // §10.18: the magma chambers and active vent pipes with their own seal, after the aquifer and the pools.
                 VolcanoCarvePass.Deep(origin, ref b, ref counters);
             }
@@ -353,19 +358,23 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             // P6b (§10.10): the strata over the rock hosts, before the veins and ores that cut them.
             Strata.OreFreeSkin oreFree = default;
-            if (layout && terrain.Geology.IsCreated){
-                Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
-                if (p6) oreFree = Strata.SaveOreFree(voxels, worldGen, ref b, airFrom - 1);
-            }
+            if (layout && terrain.Geology.IsCreated) Strata.Run(voxels, worldGen, origin, ref b, airFrom - 1);
+            // §10.19: the cave biomes' rock swaps, strata-like lenses before the veins and ores that cut them.
+            if (p6) CaveDressing.Swap(voxels, worldGen, origin, ref b, airFrom - 1, ref counters.Caves);
+            if (layout && terrain.Geology.IsCreated && p6) oreFree = Strata.SaveOreFree(voxels, worldGen, ref b, airFrom - 1);
 
             if (p6){
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1, layout ? b.BlendBiomes : null, layout ? b.BlendWeights : null,
                     layout && terrain.Geology.IsCreated ? b.ProvinceWeights : null, layout && terrain.Geology.IsCreated ? b.FaultDistance : null);
-                ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1);
+                ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1, terrain, b.Lattice);
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
                 // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.
                 Strata.RestoreOreFree(voxels, ref oreFree);
             }
+
+            // P6f (§10.19): the cave dressing, the rows of every cave biome over the rock next to carved air; before the cone
+            // rock, which takes the dressing back inside a volcano's body, pipe, plug and dykes.
+            if (p6) CaveDressing.Run(voxels, worldGen, origin, ref b, airFrom - 1, ref counters.Caves);
 
             // P6v (§10.18): the volcanoes' cone rock over the foreign rock the passes above left in the cone, and its nests.
             if (layout) VolcanoBody.Run(voxels, worldGen, origin, ref b, airFrom - 1);

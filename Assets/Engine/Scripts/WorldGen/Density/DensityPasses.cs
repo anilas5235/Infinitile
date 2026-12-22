@@ -322,6 +322,25 @@ namespace Engine.Scripts.WorldGen.Density{
         public int CaveBiomeRing;
 
         /// <summary>
+        ///     The cave dressing (<see cref="Engine.Scripts.WorldGen.Caves.CaveDressing" />): per column (x · 32 + z) a bit per
+        ///     voxel of the raw carve (<see cref="RawCarved" />), <see cref="CarveFlipWords" /> words each.
+        /// </summary>
+        public ulong* DressMasks;
+
+        /// <summary>The floor pools dug in the chunk (<see cref="FloorPoolPass" />), for the dressing's rows per cave biome.</summary>
+        internal FloorPoolPass.Pool* Pools;
+
+        public int PoolCount;
+
+        /// <summary>
+        ///     Voxels (column · height + y) the rimstone terraces (<see cref="RimstonePass" />) made rim: the dressing writes the
+        ///     rim voxel over them.
+        /// </summary>
+        public int* RimVoxels;
+
+        public int RimVoxelCount;
+
+        /// <summary>
         ///     How many blocks the volcanoes' dress raised each column (<see cref="Engine.Scripts.WorldGen.Geology.VolcanoDress" />);
         ///     valid only with <see cref="AnyRaised" /> 1.
         /// </summary>
@@ -423,7 +442,10 @@ namespace Engine.Scripts.WorldGen.Density{
                 DatumPoints = (int2*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Geology.Strata.MaxDatumPoints * sizeof(int2), 64, allocator),
                 DatumValues = Floats(Engine.Scripts.WorldGen.Geology.Strata.MaxDatumPoints, allocator),
                 StrataNoise = Floats(Engine.Scripts.WorldGen.Geology.Strata.NoiseFloats, allocator),
-                CaveBiomes = (byte*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Caves.CaveBiomes.PaddedCells, 64, allocator)
+                CaveBiomes = (byte*)UnsafeUtility.Malloc(Engine.Scripts.WorldGen.Caves.CaveBiomes.PaddedCells, 64, allocator),
+                DressMasks = (ulong*)UnsafeUtility.Malloc(DensityLayout.Columns * CarveFlipWords * sizeof(ulong), 64, allocator),
+                Pools = (FloorPoolPass.Pool*)UnsafeUtility.Malloc(FloorPoolPass.MaxPools * sizeof(FloorPoolPass.Pool), 64, allocator),
+                RimVoxels = Ints(RimstonePass.MaxRimVoxels, allocator)
             };
             UnsafeUtility.MemClear(b.IntervalLo, GraphInterpreter.RegisterFloats * sizeof(float));
             UnsafeUtility.MemClear(b.IntervalHi, GraphInterpreter.RegisterFloats * sizeof(float));
@@ -482,6 +504,9 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(CaveLanes, _allocator);
             UnsafeUtility.Free(CarvedBlocks, _allocator);
             UnsafeUtility.Free(CutCells, _allocator);
+            UnsafeUtility.Free(DressMasks, _allocator);
+            UnsafeUtility.Free(Pools, _allocator);
+            UnsafeUtility.Free(RimVoxels, _allocator);
             UnsafeUtility.Free(CarveFlip, _allocator);
             UnsafeUtility.Free(AquiferCells, _allocator);
             UnsafeUtility.Free(AquiferLevels, _allocator);

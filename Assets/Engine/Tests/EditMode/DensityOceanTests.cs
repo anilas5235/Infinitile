@@ -236,6 +236,8 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             using CompiledNoiseGraph graph = r.Graph;
             WorldGenConfig cfg = ShippedConfig(graph, out FixtureVoxelIds ids);
+            // The ice of the ice caves' dressing under the sea floor is no berg.
+            cfg.Caves.Dressing = false;
             try{
                 int waterLevel = cfg.WaterLevel, columns = 0, overSnow = 0, notches = 0;
                 int maxLayers = math.max(1, (int)cfg.SurfaceRules.IceSnowCover.CoverMax);

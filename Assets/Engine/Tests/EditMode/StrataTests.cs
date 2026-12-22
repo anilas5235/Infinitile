@@ -61,6 +61,9 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(_worldGen.Caves.Enabled, "the shipped settings carve caves");
             Assert.Greater(_worldGen.Strata.Count, 0, "the shipped settings have strata rules");
             Assert.IsTrue(_worldGen.Strata.IsBound, "the strata conditions are bound");
+            // These compare the strata, ores and veins on and off; the cave dressing reacts to each (its rows take only the
+            // hosts left) and has its own tests (CaveDressTests).
+            _worldGen.Caves.Dressing = false;
             _noStrata = StrataConfig.Empty(Allocator.Persistent);
             _noBodies = new NativeArray<StrataBodyDef>(0, Allocator.Persistent);
             _noRibbons = new NativeArray<StrataRibbonDef>(0, Allocator.Persistent);

@@ -347,5 +347,85 @@ namespace Engine.Tests.Performance{
             TestContext.WriteLine(sb.ToString());
             UnityEngine.Debug.Log(sb.ToString());
         }
+
+        /// <summary>The chunks rich in a cave biome of <c>DensityChunkBenchmark</c>: two each of mossy, karst, ice and volcanic.</summary>
+        private static readonly int2[] CaveBiomeChunks ={ new(54, -108), new(-72, 36), new(90, -36), new(-18, 72), new(-54, 54), new(-36, 0), new(-36, -36), new(18, -90) };
+
+        /// <summary>
+        ///     The parts of the cave dressing (§10.19), ms per chunk of the whole chunk job as steps from the dressing off: the
+        ///     pools, terraces and the biome cells round the chunk, then the rock swaps, then the floor, ceiling and wall rows;
+        ///     per class and over the chunks rich in cave biomes.
+        /// </summary>
+        [Test]
+        [Timeout(1800000)]
+        public void DressSplit_Report(){
+            WorldGenConfig off = _game, pools = _game, swaps = _game;
+            off.Caves.Dressing = false;
+            pools.Caves.SwapRows = new NativeArray<CaveSwapDef>(0, Allocator.Persistent);
+            pools.Caves.DressRows = swaps.Caves.DressRows = new NativeArray<CaveDressDef>(0, Allocator.Persistent);
+            WorldGenConfig[] steps ={ off, pools, swaps, _game };
+            StringBuilder sb = new($"cave dressing, ms per chunk (median of {Samples}): off, + pools and terraces, + swaps, + rows, together\n");
+            try{
+                double[] sum = new double[steps.Length];
+                foreach ((string name, IReadOnlyList<int2> chunks) in DensityFixture.Classes.Select(c => (c.ToString(), DensityFixture.Chunks(c))).Append(("CaveBiomes", CaveBiomeChunks))){
+                    double[] ms = new double[steps.Length];
+                    foreach (int2 chunk in chunks)
+                        for (int i = 0; i < steps.Length; i++){
+                            Generate(chunk, steps[i]).Dispose(); // warm-up
+                            double[] samples = new double[Samples];
+                            for (int k = 0; k < Samples; k++){
+                                Stopwatch watch = Stopwatch.StartNew();
+                                Generate(chunk, steps[i]).Dispose();
+                                samples[k] = watch.Elapsed.TotalMilliseconds;
+                            }
+
+                            Array.Sort(samples);
+                            ms[i] += samples[Samples / 2] / chunks.Count;
+                        }
+
+                    if (name != "CaveBiomes")
+                        for (int i = 0; i < ms.Length; i++) sum[i] += ms[i] / DensityFixture.Classes.Length;
+                    sb.Append($"{name,-14}{ms[0],9:F3}{ms[1] - ms[0],9:F3}{ms[2] - ms[1],9:F3}{ms[3] - ms[2],9:F3}{ms[3] - ms[0],9:F3}\n");
+                }
+
+                sb.Append($"{"class mean",-14}{sum[0],9:F3}{sum[1] - sum[0],9:F3}{sum[2] - sum[1],9:F3}{sum[3] - sum[2],9:F3}{sum[3] - sum[0],9:F3}\n");
+            }
+            finally{
+                pools.Caves.SwapRows.Dispose();
+                pools.Caves.DressRows.Dispose();
+            }
+
+            TestContext.WriteLine(sb.ToString());
+            UnityEngine.Debug.Log(sb.ToString());
+        }
+
+        /// <summary>
+        ///     FNV-1a over the voxels of the chunks rich in cave biomes and the eight around each, and of the volcano chunks: a
+        ///     look-neutral change of the cave dressing keeps both hashes (<see cref="P6VoxelHash_Report" /> holds few cave biomes).
+        /// </summary>
+        [Test]
+        [Timeout(1800000)]
+        public void DressVoxelHash_Report(){
+            List<int2> biomes = new();
+            foreach (int2 c in CaveBiomeChunks)
+                for (int k = 0; k < 9; k++)
+                    biomes.Add(c + new int2(k % 3 - 1, k / 3 - 1));
+            StringBuilder sb = new();
+            foreach ((string name, List<int2> set) in new[]{ ("cave biome", biomes), ("volcano", DensityFixture.VolcanoChunks(_shipped, _game).Select(p => p.Chunk).ToList()) }){
+                ulong h = 14695981039346656037UL;
+                foreach (int2 chunk in set){
+                    using Start s = Generate(chunk, _game);
+                    foreach (ushort v in s.Voxels){
+                        h = (h ^ (byte)v) * 1099511628211UL;
+                        h = (h ^ (byte)(v >> 8)) * 1099511628211UL;
+                    }
+                }
+
+                sb.Append($"dress voxel hash over {set.Count} {name} chunks: 0x{h:X16}\n");
+            }
+
+            TestContext.WriteLine(sb.ToString());
+            UnityEngine.Debug.Log(sb.ToString());
+        }
     }
 }

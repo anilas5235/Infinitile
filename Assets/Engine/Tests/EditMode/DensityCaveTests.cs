@@ -42,6 +42,9 @@ namespace Engine.Tests.EditMode{
             _worldGen.Seed = DensityFixture.Seed;
             _ids = DensityFixture.UseShippedSurface(ref _worldGen, _graph);
             Assert.IsTrue(_worldGen.Caves.Enabled, "the shipped settings carve caves");
+            // These compare passes on and off; the cave dressing reacts to each (its rows take only the hosts left) and has
+            // its own tests (CaveDressTests).
+            _worldGen.Caves.Dressing = false;
         }
 
         [OneTimeTearDown]

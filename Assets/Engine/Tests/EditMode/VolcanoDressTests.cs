@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Geology;
@@ -213,6 +214,31 @@ namespace Engine.Tests.EditMode{
                 Assert.Greater(steps, 20);
                 Assert.IsEmpty(other);
             }
+        }
+        /// <summary>
+        ///     The cone rock turns the cave dressing's voxels in a cone back to rock, but not the voxels of the volcanoes' own
+        ///     dress: a cave that carries scoria, magma or columns keeps them.
+        /// </summary>
+        [Test]
+        public void ConeRock_LeavesTheDressVoxelsInCaves(){
+            VolcanoDressConfig d = _on.VolcanoDress;
+            ushort[] own ={ d.Scoria, d.Magma, d.Glow, d.Columns };
+            ushort control = _on.Caves.PoolClay;
+            Assert.AreNotEqual(0, control);
+            CaveConfig caves = _on.Caves;
+            Assert.IsTrue(caves.Dressing);
+            using NativeArray<CaveDressDef> rows = new(own.Select(v => new CaveDressDef{ Voxel = v }).ToArray(), Allocator.Temp);
+            caves.DressRows = rows;
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            VolcanoBodyConfig body = VolcanoBodyConfig.Create(shipped.Volcano, d, caves, _on.Strata, _ids.Id, Allocator.Temp, _on.Biomes);
+            Assert.AreEqual(1, body.Dressed[control], "the pools' clay goes in a cone");
+            foreach (ushort v in own){
+                Assert.AreNotEqual(0, v);
+                Assert.IsTrue(v >= body.Dressed.Length || body.Dressed[v] == 0, $"{_ids.Name(v)} stays as a cave's voxel");
+                Assert.IsTrue(v >= body.Foreign.Length || body.Foreign[v] == 0, $"{_ids.Name(v)} is no foreign rock");
+            }
+
+            body.Dispose();
         }
 
         [Test]

@@ -147,6 +147,8 @@ namespace Engine.Tests.EditMode{
             (uint seed, Feature f) = First(VolcanoShapes.Active);
             WorldGenConfig cfg = _configs[seed];
             cfg.Caves.FloorPools = false;
+            // The dressing's walls flush with a seam keep their rock (its own shift test is in CaveDressTests).
+            cfg.Caves.Dressing = false;
             using NativeArray<OreRuleDef> noOres = new(0, Allocator.Persistent);
             cfg.Caves.Ores = noOres;
             LavaTubes.Segment[] tubes = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed));

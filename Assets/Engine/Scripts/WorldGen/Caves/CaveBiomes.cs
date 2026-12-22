@@ -211,6 +211,33 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     the cells around it, into the padded store <paramref name="cells" /> (<see cref="PaddedIndex" />). A cell's
         ///     centre column (8k + 4) is a lattice point, so neighbours compute the same cells.
         /// </summary>
+        /// <summary>
+        ///     The cave biome of world cell <paramref name="cell" /> from the padded lattice of the chunk at <paramref name="origin" />,
+        ///     as <see cref="Fill" /> computes it: a pure function of the cell for every cell whose centre column the lattice holds
+        ///     (up to four cells beyond the chunk on each side); stone beyond that.
+        /// </summary>
+        public static CaveBiome CellBiome(in DensityTerrainGraph terrain, uint seed, int2 origin, float* lattice, int3 cell){
+            CaveBiomeSlots s = terrain.CaveBiomes;
+            if (!s.IsCreated || lattice == null) return CaveBiome.Stone;
+            const int size = DensityLayout.LatticeSize, plane = size * size, step = Cell / GraphLimits.LatticeStride;
+            const int first = DensityLayout.Padding / GraphLimits.LatticeStride + step / 2;
+            int x = cell.x - (origin.x >> 3), z = cell.z - (origin.y >> 3);
+            int lx = first + step * x, lz = first + step * z;
+            if (lx < 0 || lz < 0 || lx >= size || lz >= size) return CaveBiome.Stone;
+            int l = lz * size + lx;
+            float4 column = new(lattice[s.Volcanic * plane + l], lattice[s.Ice * plane + l], lattice[s.Mossy * plane + l], lattice[s.Karst * plane + l]);
+            if (!math.any(column > 0f)) return CaveBiome.Stone;
+            float surface = lattice[terrain.PreliminarySurface * plane + l];
+            int top = math.min(CellsY - 1, (int)math.floor((surface - IceMin - Cell / 2) / Cell));
+            if (cell.y > top) return CaveBiome.Stone;
+            NoiseEntry entry = terrain.Graph.Entries[s.PatchEntry];
+            NoiseOctave* octaves = (NoiseOctave*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(terrain.Graph.Octaves);
+            float2 at = (float2)(cell.xz * Cell) + Cell / 2;
+            float centre = Cell * cell.y + Cell / 2;
+            float patch = GraphKernels.NoiseReference(entry, octaves, at.x, new float4(centre), at.y, seed).x;
+            return At(column, surface, centre, patch);
+        }
+
         public static void Fill(in DensityTerrainGraph terrain, uint seed, int2 origin, float* lattice, int ring, byte* cells, ref CaveWorkCounters counters){
             UnsafeUtility.MemClear(cells, PaddedCells);
             CaveBiomeSlots s = terrain.CaveBiomes;

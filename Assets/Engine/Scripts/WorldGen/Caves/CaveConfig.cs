@@ -224,6 +224,40 @@ namespace Engine.Scripts.WorldGen.Caves{
         public float FloorPoolChance, FloorPoolLargeChance;
         public int FloorPoolMinY;
 
+        // --- Cave dressing (§10.19) ---------------------------------------------------------------------------------
+        /// <summary>
+        ///     The cave dressing (<see cref="CaveDressing" />): on or off; its rows (P6f, the order of the settings: the ones
+        ///     near lava first, then floors before ceilings before walls within a biome) and the rock swap rows (P6b). Owned.
+        /// </summary>
+        [MarshalAs(UnmanagedType.U1)] public bool Dressing;
+
+        [ReadOnly] public NativeArray<CaveDressDef> DressRows;
+        [ReadOnly] public NativeArray<CaveSwapDef> SwapRows;
+
+        /// <summary>
+        ///     1 per voxel id the dressing and the swaps may replace: the rock and deep rock hosts that no biome puts on top or
+        ///     under its top (AD-86, AD-116). Ids past its end are no host. Owned.
+        /// </summary>
+        [ReadOnly] public NativeArray<byte> DressHost;
+
+        /// <summary>Horizontal size of the dressing's patch noise cells in blocks (half of it along y).</summary>
+        public int DressPatchCell;
+
+        /// <summary>Chance of the second small pool candidate per 16 × 16 cell that is kept only in a mossy cave.</summary>
+        public float MossyPoolChance;
+
+        /// <summary>A mossy pool's bed and rim, the top layer of an ice pool, the rimstone terraces' rims, the hot pools' sinter rims.</summary>
+        public ushort PoolClay, PoolIce, RimstoneVoxel, SinterVoxel;
+
+        /// <summary>How many times as often a geode whose origin lies in a volcanic cave cell is kept (1: as everywhere).</summary>
+        public float VolcanicGeodeFactor;
+
+        /// <summary>Chance of a rimstone terrace candidate per 16 × 16 cell.</summary>
+        public float RimstoneChance;
+
+        /// <summary>The rows near a vent hold within this share of an active or dormant volcano's radius R from its centre.</summary>
+        public float VentReach;
+
         // --- Ores and bedrock ---------------------------------------------------------------------------------------
         /// <summary>Ore rules in settings order; rules without an ore or host voxel are left out. Owned.</summary>
         [ReadOnly] public NativeArray<OreRuleDef> Ores;
@@ -292,7 +326,26 @@ namespace Engine.Scripts.WorldGen.Caves{
         public void Dispose(){
             if (Ores.IsCreated) Ores.Dispose();
             if (HostClass.IsCreated) HostClass.Dispose();
+            if (DressRows.IsCreated) DressRows.Dispose();
+            if (SwapRows.IsCreated) SwapRows.Dispose();
+            if (DressHost.IsCreated) DressHost.Dispose();
         }
+    }
+
+    /// <summary>Burst mirror of a <see cref="CaveDressRow" />.</summary>
+    public struct CaveDressDef{
+        public byte Biome, Face, Depth, NearVent, NearLava;
+        public ushort Voxel;
+        public float PatchMin, PatchMax, Chance;
+    }
+
+    /// <summary>Burst mirror of a <see cref="CaveSwapRow" />: its cell sizes, threshold, salt and the vent condition.</summary>
+    public struct CaveSwapDef{
+        public byte Biome, NearVent;
+        public ushort Voxel;
+        public int Cell, CellY;
+        public float Threshold;
+        public uint Salt;
     }
 
     /// <summary>One side of the large ore veins, as voxel ids (0: none).</summary>

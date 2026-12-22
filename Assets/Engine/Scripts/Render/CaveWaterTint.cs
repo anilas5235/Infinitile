@@ -22,8 +22,8 @@ namespace Engine.Scripts.Render{
             new(0f, 0f, 0f, 0f),
             new Color32(56, 150, 118, 215), // mossy: green, full of life
             new Color32(76, 190, 200, 215), // karst: clear turquoise over pale rock
-            new Color32(130, 200, 232, 215), // ice: pale melt water
-            new Color32(168, 158, 70, 215) // volcanic: sulfur yellow
+            new Color32(160, 215, 220, 215), // ice: pale glacier melt water
+            new Color32(120, 205, 200, 215) // volcanic: milky turquoise
         };
 
         private const int WordsPerChunk = CaveBiomes.Cells / sizeof(uint);

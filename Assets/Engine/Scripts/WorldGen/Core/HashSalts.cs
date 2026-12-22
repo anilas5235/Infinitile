@@ -245,6 +245,17 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>The floor pools' rolls: a candidate per pool cell, its place and size.</summary>
         public const uint FloorPool = 0xB3E50182u;
 
+        /// <summary>The cave dressing's patch noise (its lattice values) and the speck roll of a dressed voxel (§10.19).</summary>
+        public const uint CaveDressPatch = 0x6E2B94D3u;
+
+        public const uint CaveDressSpeck = 0x3A91C5E7u;
+
+        /// <summary>The rock swaps' lens noises (one per row, the row index mixed in).</summary>
+        public const uint CaveSwap = 0x58F0A2B9u;
+
+        /// <summary>The rimstone terraces: a candidate per 16 × 16 cell, its place, direction and sizes.</summary>
+        public const uint Rimstone = 0x2CD7E64Bu;
+
         /// <summary>The ponds of a chunk: whether it has any, then each spot's place, axes, turn and edge.</summary>
         public const uint Pond = 0xD5A7C3E1u;
 

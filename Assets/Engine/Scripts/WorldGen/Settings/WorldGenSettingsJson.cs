@@ -468,6 +468,18 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["FloorPoolChance"] = c.FloorPoolChance,
                 ["FloorPoolLargeChance"] = c.FloorPoolLargeChance,
                 ["FloorPoolMinY"] = c.FloorPoolMinY,
+                ["Dressing"] = c.Dressing,
+                ["DressRows"] = DressRowsTree(c.DressRows),
+                ["SwapRows"] = SwapRowsTree(c.SwapRows),
+                ["DressPatchCell"] = c.DressPatchCell,
+                ["MossyPoolChance"] = c.MossyPoolChance,
+                ["PoolClay"] = VoxelName(c.PoolClay),
+                ["PoolIce"] = VoxelName(c.PoolIce),
+                ["RimstoneChance"] = c.RimstoneChance,
+                ["RimstoneVoxel"] = VoxelName(c.RimstoneVoxel),
+                ["SinterVoxel"] = VoxelName(c.SinterVoxel),
+                ["VolcanicGeodeFactor"] = c.VolcanicGeodeFactor,
+                ["VentReach"] = c.VentReach,
                 ["Ores"] = ores,
                 ["DensityOres"] = densityOres,
                 ["OreRegions"] = RegionTree(c.OreRegions),
@@ -505,6 +517,31 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["BedrockChance1"] = c.BedrockChance1,
                 ["BedrockChance2"] = c.BedrockChance2
             };
+        }
+
+        private static List<object> DressRowsTree(List<CaveDressRow> rows){
+            List<object> list = new();
+            if (rows != null)
+                foreach (CaveDressRow r in rows)
+                    if (r != null)
+                        list.Add(new Dictionary<string, object>{
+                            ["Biome"] = r.Biome.ToString(), ["Face"] = r.Face.ToString(), ["Depth"] = r.Depth, ["Voxel"] = VoxelName(r.Voxel),
+                            ["PatchMin"] = r.PatchMin, ["PatchMax"] = r.PatchMax, ["Chance"] = r.Chance, ["NearVent"] = r.NearVent,
+                            ["NearLava"] = r.NearLava
+                        });
+            return list;
+        }
+
+        private static List<object> SwapRowsTree(List<CaveSwapRow> rows){
+            List<object> list = new();
+            if (rows != null)
+                foreach (CaveSwapRow r in rows)
+                    if (r != null)
+                        list.Add(new Dictionary<string, object>{
+                            ["Biome"] = r.Biome.ToString(), ["Voxel"] = VoxelName(r.Voxel), ["Wavelength"] = r.Wavelength, ["Height"] = r.Height,
+                            ["Threshold"] = r.Threshold, ["NearVent"] = r.NearVent
+                        });
+            return list;
         }
 
         private static Dictionary<string, object> VeinTree(LargeVeinType v){
