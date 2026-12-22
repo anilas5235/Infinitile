@@ -128,7 +128,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <see cref="StepEnd" /> at the sea rim, about where the sea floor (<see cref="IslandShapes.SubSlope" />) lies, and
         ///     follow the floor where it lies higher or lower (<see cref="SeaProud" />).
         /// </summary>
-        public const float CliffLeast = 1.5f, CliffSwing = 1.6f, CliffFront = 1f, StepTop = 2f, StepEnd = -6f;
+        public const float CliffLeast = 1.5f, CliffSwing = 1.6f, CliffFront = 1f, StepTop = 2f, StepEnd = -8f;
 
         /// <summary>
         ///     Under the sea a cell stands one to this many blocks out of the floor, one at the sea rim, and no higher than
@@ -569,13 +569,16 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (warm <= 0f) continue;
                 if (!Place(f, coast, dx, dz, Cell, out float v, out float crag)) continue;
                 if (Stands(f, coast, wx, wz, out int top, out int proud, out int most, out float over) && over > Least(warm)){
+                    // A worn cell may be a single column: none stands alone in or at the water.
+                    bool stub = over < StubFrom;
+                    if (stub && surface == water) continue;
                     int to = water + top;
                     // On the land the columns close the shore's slope to a cliff and lie on the ground behind it, some a block out of it.
                     if (surface >= water) to = math.max(math.min(to, surface + FieldRise), math.max(surface + proud, water + 1));
                     else{
                         // Under water they stand out of the floor and go down with it; none ends level with the water.
                         to = math.max(math.min(to, surface + most), math.min(surface + proud, water - 1));
-                        if (to == water) to--;
+                        if (to == water || stub) to = math.min(to, water - 1);
                     }
 
                     Raise(ref k, ref b, c, surface, to);
