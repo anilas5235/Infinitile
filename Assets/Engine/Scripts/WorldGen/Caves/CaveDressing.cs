@@ -307,6 +307,17 @@ namespace Engine.Scripts.WorldGen.Caves{
             return work[(z >> 2) * CellColumns + (x >> 2)];
         }
 
+        /// <summary>The voxels of <paramref name="carved" /> in word <paramref name="w" /> of a column that are rock in the finished cave.</summary>
+        private static ulong Sealed(byte* solid, ulong carved, int w){
+            ulong rock = 0;
+            for (ulong left = carved; left != 0; left &= left - 1){
+                int bit = math.tzcnt(left);
+                if (solid[w * 64 + bit] == 1) rock |= 1UL << bit;
+            }
+
+            return rock;
+        }
+
         /// <summary>
         ///     The raw carve of column <paramref name="c" /> as bits (<see cref="DensityChunkBuffers.DressMasks" />), the
         ///     <paramref name="words" /> lowest words; the rest 0. A class of 2 or more has bit 1 or 2 set.
@@ -671,7 +682,9 @@ namespace Engine.Scripts.WorldGen.Caves{
                         ulong* ask = asked + w * Faces;
                         ulong cand = f1 & ask[0] | f2 & ask[1] | f3 & ask[2] | k1 & ask[3] | k2 & ask[4] | k3 & ask[5] | side & ask[6] | lowSide & ask[7];
                         ulong shore = w < lavaWords && lavaHigh >= 0 ? near[((lavaReach - 1) * N * N + c) * lavaWords + w] : 0;
-                        if (shore != 0)
+                        if (shore != 0){
+                            // The seal the aquifers put between their lava and the air is carved in the raw carve: beside lava it is wall.
+                            if (b.CarveFlipAny != 0) side |= Sealed(b.Solid + c * H, c0 & shore, w);
                             for (uint left = distances; left != 0; left &= left - 1){
                                 int d = math.tzcnt(left);
                                 ulong within = near[((d - 1) * N * N + c) * lavaWords + w];
@@ -680,6 +693,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                                 cand |= (f1 & lavaAsk[0] | f2 & lavaAsk[1] | f3 & lavaAsk[2] | k1 & lavaAsk[3] | k2 & lavaAsk[4] | k3 & lavaAsk[5] | side & lavaAsk[6] |
                                          lowSide & lavaAsk[7]) & within;
                             }
+                        }
 
                         while (cand != 0){
                             int bit = math.tzcnt(cand);

@@ -820,7 +820,7 @@ namespace Engine.Tests.EditMode{
             int stone = 0, volcanic = 0, bare = 0, high = 0, magma = 0;
             ushort glowing = (ushort)_ids.ByName("std:Magma");
             StringBuilder firsts = new();
-            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1824, 1760), new int2(-1760, 1728), new int2(-1760, 1760) }){
+            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1824, 1760), new int2(-1760, 1728), new int2(-1760, 1760), new int2(-1152, -1248), new int2(1728, -3424) }){
                 using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
                 using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
                 for (int x = 0; x < N; x++)
@@ -852,6 +852,7 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"shore voxels: stone {stone}, volcanic {volcanic} ({magma} magma), over the lava floor {high}, bare {bare}\n{firsts}");
             Assert.Greater(stone, 0);
+            Assert.Greater(high, 0, "lava over the lava floor has its shore too");
             Assert.Greater(volcanic, magma);
             Assert.Greater(magma, 0);
             Assert.AreEqual(0, bare, firsts.ToString());

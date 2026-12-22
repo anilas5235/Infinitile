@@ -334,7 +334,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                         ulong hollow = Hollow(w, x, z, k);
                         for (; floors != 0; floors &= floors - 1){
                             int y = k * 64 + math.tzcnt(floors);
-                            if (!w.Carries(c, y - 1, CaveDecorConfig.Field) || reader.At(x, y - 1, z) != CaveBiome.Volcanic) continue;
+                            // A floor one block thick would show the columns from below.
+                            if (w.IsAir(c, y - 2) || !w.Carries(c, y - 1, CaveDecorConfig.Field) || reader.At(x, y - 1, z) != CaveBiome.Volcanic) continue;
                             uint roll = Hash.Hash32(w.Origin.x + x, y, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 8);
                             float value = patch.At(y - 1) + ((roll & 0xFFFF) * (1f / 65536f) - .5f) * CaveDressing.Fray;
                             if (decor.Column != 0 && value > decor.ColumnPatchMin){
@@ -450,7 +451,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int dz = -radius; dz <= radius; dz++){
                 int px = x + dx, pz = z + dz, c = px * N + pz;
                 float wobble = Hash.Hash01(w.Origin.x + px, low, w.Origin.y + pz, w.Seed, HashSalts.CaveDecor + 2) - .5f;
-                float d = math.sqrt(dx * dx + dz * dz) + (dx != 0 || dz != 0 ? wobble * .7f : 0f);
+                float d = math.sqrt(dx * dx + dz * dz) + (dx != 0 || dz != 0 ? wobble * (radius <= 2 ? 1.2f : .7f) : 0f);
                 if (d > radius + .3f || !w.Storey(c, joint, out int ownLow, out int ownHigh)) continue;
                 float up, down;
                 if (joined){
@@ -523,6 +524,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                 for (int k = 0; k < 3 && !found; k++) found = w.Storey(c, hanging ? high - 1 - k : low + k, out ownLow, out ownHigh);
                 if (!found || math.abs(hanging ? ownHigh - high : ownLow - low) > 3) continue;
                 int length = math.clamp((int)math.round(4.3f - away - 1.8f * (h >> 24) * (1f / 256f)), 1, math.min(4, ownHigh - ownLow - 3));
+                // Few lone stubs on the floor.
+                if (!hanging && length == 1 && (h & 3u) != 0) continue;
                 if (ownHigh - ownLow < 4 || !w.Carries(c, hanging ? ownHigh : ownLow - 1, 1 << row.Biome)) continue;
                 if (Pieces(w, pieces, c, hanging ? ownHigh - 1 : ownLow, hanging ? -1 : 1, length, ref counters)) placed++;
             }
@@ -600,8 +603,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         // ------------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        ///     The glow-worms: loose colonies by position alone, whose threads each take the ceilings of their own column in a
-        ///     mossy cave, always over water or eight blocks of air, sometimes over less, never under a low ceiling.
+        ///     The glow-worms: loose colonies by position alone, whose threads each take the highest mossy ceiling of their own
+        ///     column, always over eight blocks of air or four over water, seldom over less, never over lava.
         /// </summary>
         private static void GlowWorms(in Work w, in CaveDecorConfig decor, ushort water, ref CaveDressing.BiomeReader reader, ref CaveWorkCounters counters){
             int2 first = (w.Origin - ColonyReach) >> 3, last = (w.Origin + N - 1 + ColonyReach) >> 3;
@@ -616,18 +619,22 @@ namespace Engine.Scripts.WorldGen.Caves{
                     // Two rolls per axis: denser in the middle.
                     int x = centre.x + (int)(h % 5u) + (int)((h >> 8) % 5u) - ColonyReach, z = centre.y + (int)((h >> 16) % 5u) + (int)((h >> 24) % 5u) - ColonyReach;
                     if (x < 0 || z < 0 || x >= N || z >= N) continue;
-                    int c = x * N + z;
+                    int c = x * N + z, best = 0, ceiling = 0;
+                    reader.Next();
+                    // Of the column's mossy ceilings the highest over its floor; water under it counts as four blocks more.
                     for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
                         int gap = high - low;
-                        if (gap < 4) continue;
-                        if (w.OverLava(c, low)) continue;
-                        bool prized = gap >= 8 || w.Voxels[c * H + low - 1] == water;
-                        if (!prized && Hash.Hash01(w.Origin.x + x, high, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 5) >= .3f) continue;
-                        reader.Next();
-                        if (w.Voxels[c * H + high - 1] != 0 || !w.Carries(c, high, 1 << (int)CaveBiome.Mossy) || reader.At(x, high, z) != CaveBiome.Mossy) continue;
-                        w.Put(c, high - 1, decor.GlowWorm);
-                        counters.GlowThreads++;
+                        if (gap < 4 || w.OverLava(c, low)) continue;
+                        if (w.Voxels[c * H + low - 1] == water) gap += 4;
+                        if (gap <= best || !w.Carries(c, high, 1 << (int)CaveBiome.Mossy) || reader.At(x, high, z) != CaveBiome.Mossy) continue;
+                        best = gap;
+                        ceiling = high;
                     }
+
+                    if (best < 8 && (best == 0 || Hash.Hash01(w.Origin.x + x, ceiling, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 5) >= .15f)) continue;
+                    if (w.Voxels[c * H + ceiling - 1] != 0) continue;
+                    w.Put(c, ceiling - 1, decor.GlowWorm);
+                    counters.GlowThreads++;
                 }
             }
         }

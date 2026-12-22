@@ -551,6 +551,9 @@ namespace Engine.Scripts.WorldGen.Settings{
             // The volcanic floors the decor itself lays, for the basalt columns and tips on them.
             Add(decor.Column, 1 << (int)CaveBiome.Volcanic);
             Add(decor.Ash, 1 << (int)CaveBiome.Volcanic);
+            // Nothing stands on or hangs from what the dressing puts beside lava: it is too hot there.
+            foreach (CaveDressDef r in caves.DressRows)
+                if (r.NearLava > 0) bits.Remove(r.Voxel);
             int length = 1;
             foreach (ushort id in bits.Keys) length = math.max(length, id + 1);
             byte[] support = new byte[length];

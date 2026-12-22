@@ -564,7 +564,7 @@ MonoBehaviour:
       Face: 0
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.25
+      PatchMin: 0.38
       PatchMax: 1
       Chance: 1
       NearVent: 0
@@ -573,7 +573,7 @@ MonoBehaviour:
       Face: 0
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.42
+      PatchMin: 0.5
       PatchMax: 1
       Chance: 1
       NearVent: 0
@@ -582,7 +582,7 @@ MonoBehaviour:
       Face: 1
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.4
+      PatchMin: 0.52
       PatchMax: 1
       Chance: 1
       NearVent: 0
@@ -591,7 +591,7 @@ MonoBehaviour:
       Face: 2
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.3
+      PatchMin: 0.42
       PatchMax: 1
       Chance: 1
       NearVent: 0
@@ -600,7 +600,7 @@ MonoBehaviour:
       Face: 2
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.45
+      PatchMin: 0.52
       PatchMax: 1
       Chance: 1
       NearVent: 0
@@ -734,7 +734,7 @@ MonoBehaviour:
         PieceMiddle: {fileID: 11400000, guid: 4fae24af6cb04ee09072b8ceb645e12a, type: 2}
         PieceFrustum: {fileID: 11400000, guid: c18904c0bca7496fb636562c5c53e5fd, type: 2}
         PieceTip: {fileID: 11400000, guid: e4d16c9d8a4a4430bff172274c54715a, type: 2}
-        ColumnChance: 0.25
+        ColumnChance: 0.15
         ClusterChance: 0.4
         MaxRadius: 5
       - Biome: 3
@@ -819,16 +819,16 @@ MonoBehaviour:
         NearMouth: 0
         Place: 2
         Voxel: {fileID: 11400000, guid: ac96d550b22f4375b29084c1fad813b5, type: 2}
-        PatchMin: -0.35
-        PatchMax: 0.1
+        PatchMin: -0.18
+        PatchMax: 0.08
         Chance: 0.3
       - Biome: 1
         NearMouth: 0
         Place: 2
         Voxel: {fileID: 11400000, guid: ac96d550b22f4375b29084c1fad813b5, type: 2}
-        PatchMin: 0.1
+        PatchMin: 0.08
         PatchMax: 1
-        Chance: 0.04
+        Chance: 0.015
       - Biome: 0
         NearMouth: 1
         Place: 0
@@ -849,16 +849,16 @@ MonoBehaviour:
         Voxel: {fileID: 11400000, guid: ac96d550b22f4375b29084c1fad813b5, type: 2}
         PatchMin: 0
         PatchMax: 1
-        Chance: 0.4
+        Chance: 0.18
       - Biome: 0
         NearMouth: 1
         Place: 2
         Voxel: {fileID: 11400000, guid: 70f39db4d5db49538fc322cdc19a8fdb, type: 2}
         PatchMin: -1
         PatchMax: -0.1
-        Chance: 0.4
+        Chance: 0.6
       GlowWorm: {fileID: 11400000, guid: bfa4db2114a1407a9e8e8ca137b77673, type: 2}
-      GlowColonyChance: 0.15
+      GlowColonyChance: 0.12
       GlowThreads: {x: 4, y: 12}
       DriftLayer: {fileID: 11400000, guid: d20a5b67891044a996f90a6f523aca66, type: 2}
       DriftBlock: {fileID: 11400000, guid: 718e517cfa2f0b945a8f3566abd28090, type: 2}
