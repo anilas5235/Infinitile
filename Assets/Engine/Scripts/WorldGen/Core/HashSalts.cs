@@ -326,7 +326,7 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>
         ///     A vent field's rock (<see cref="Geology.VentDress" />): its frayed foot (salt + 0, 1), the magma veins and their
-        ///     gaps (+ 2, 3), the glowing crust (+ 4), the pillow mounds (+ 5…7), the chimneys' rubble, heat, skin and worms (+ 8…11).
+        ///     gaps (+ 2, 3), the glowing crust (+ 4), the pillow mounds (+ 5…7), the chimneys' rubble, heat, skin and worms (+ 8…11), the veins' bends (+ 12…14).
         /// </summary>
         public const uint VentDress = 0x74D3B02Bu;
     }
