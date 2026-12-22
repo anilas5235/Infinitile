@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|v6c-mossy-ice]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|v6c-mossy-ice|volcanic]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -2328,7 +2328,174 @@ def pa_family(p):
     return s
 
 
-if BATCH == 'palm':
+# --- Sections for the V6c volcanic cave voxels (voxel session, 2026-12-22; owner picks V1, V2, V6) ------------------
+# Magma block (fully glowing, weak light; only at lava and vents), glowing basalt (almost black, glowing veins, very
+# weak light; patches farther from lava), columnar basalt (vertical joints on the sides, a hexagon top; C4's column
+# fields, 1x1 columns stepping 0...2 high) and Scoria (red-brown porous slag). The two glowing blocks light their own
+# faces fully (a model face's light_emission 15: a quad's least block light) and give the world only a weak light
+# (lightEmission): drawn here at their own colour in every light, the cells round them lit by 0.85^(15 - level) like
+# the engine's light_curve(). VOPICK holds the shipped tiles; --pick swaps them; --options shows every <key>_<code>.
+VOPICK = {'magma': 'magma', 'basalt_glowing': 'basalt_glowing', 'basalt_columnar': 'basalt_columnar',
+          'basalt_columnar_top': 'basalt_columnar_top', 'scoria': 'scoria'}
+VOPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in VOPICK))
+VO_RISKS = {'magma': ['lava', 'mat_orange', 'terracotta_orange', 'sandstone_red', 'redsand'],
+            'basalt_glowing': ['basalt', 'obsidian', 'peat', 'black_sand', 'deepslate_coal'],
+            'basalt_columnar': ['basalt', 'obsidian', 'bog_oak_side', 'black_sand', 'deepslate'],
+            'basalt_columnar_top': ['basalt', 'obsidian', 'black_sand', 'deepslate'],
+            'scoria': ['laterite', 'terracotta_brown', 'trunk_jungle_side', 'deepslate_ruby', 'mud', 'tuff', 'ash']}
+VO_LIGHT = {'magma': (6, 4, 1), 'basalt_glowing': (3, 2, 0), 'lava': (15, 9, 3)}  # the assets' lightEmission
+VO_SELF = ('magma', 'basalt_glowing')  # faces lit by themselves (light_emission 15 on the model faces)
+VO_AMBIENT = .04  # VoxelLightingGlobals.DefaultAmbient
+
+
+def _vo_key(name):
+    if name == 'lava': return 'lava'
+    return next((k for k in sorted(VOPICK, key=len, reverse=True) if name == VOPICK[k] or name.startswith(k + '_')), None)
+
+
+def _vo_code(name):
+    k = _vo_key(name)
+    return name[len(k) + 1:] if k and name.startswith(k + '_') else 'pick'
+
+
+def vo_scene(grid, px, amb=1.0, back='basalt', back_f=.55):
+    """A cave face on: grid cells are tile names, None = open (the far wall `back` at back_f). Light per cell: the
+    ambient amb, or the block light of the emitters (VO_LIGHT, falling 1 per block, Manhattan) through 0.85^(15 - level)
+    per channel, smoothed between cell centres like the vertex light. VO_SELF blocks keep their own colour; lava is
+    drawn x1.3 (its glow)."""
+    import numpy as np
+    h, w = len(grid), max(len(r) for r in grid)
+    emit = [(x, y, VO_LIGHT[_vo_key(c)]) for y, r in enumerate(grid) for x, c in enumerate(r) if c and _vo_key(c) in VO_LIGHT]
+    L = np.full((h, w, 3), float(amb))
+    for y in range(h):
+        for x in range(w):
+            for ex, ey, e in emit:
+                d = abs(ex - x) + abs(ey - y)
+                lv = [max(0, v - max(1, d)) for v in e]
+                L[y, x] = np.maximum(L[y, x], [0.85 ** (15 - v) if v > 0 else 0 for v in lv])
+    base = Image.new('RGBA', (w * px, h * px), (0, 0, 0, 255)); over = []
+    for y, row in enumerate(grid):
+        for x, c in enumerate(row):
+            if c is None:
+                t = at(back, px).point(lambda v: int(v * back_f)); t.putalpha(255); base.paste(t, (x * px, y * px))
+            elif _vo_key(c) in VO_SELF or c == 'lava':
+                over.append((at(c, px, 1.3) if c == 'lava' else at(c, px), (x * px, y * px)))
+            else:
+                base.paste(at(c, px), (x * px, y * px))
+    big = np.stack([np.asarray(Image.fromarray(L[..., i].astype(np.float32), 'F').resize(base.size, Image.BILINEAR))
+                    for i in range(3)], -1)
+    a = np.asarray(base).astype(float); a[..., :3] = np.clip(a[..., :3] * big, 0, 255)
+    base = Image.fromarray(a.astype(np.uint8), 'RGBA')
+    for t, pos in over: base.paste(t, pos)
+    return base
+
+
+def _vo_cave(p, w=30, h=13):
+    """A volcanic cave face on: basalt round it, a lava pool in the floor lined with magma blocks, glowing basalt patches
+    farther off (floor, wall, ceiling), Scoria patches on a wall and the floor, a column field of columnar basalt
+    stepping 0...2 high on the right."""
+    g = [['basalt'] * w for _ in range(h)]
+    for y in range(2, 10):
+        for x in range(2, w - 2): g[y][x] = None
+    for x in range(12, 18): g[10][x] = 'lava'; g[11][x] = 'lava' if 13 <= x <= 16 else p['magma']
+    for x in (10, 11, 18, 19): g[10][x] = p['magma']
+    g[9][11] = g[9][18] = None
+    for x, y in ((5, 10), (6, 10), (6, 11), (23, 10), (1, 5), (1, 6), (0, 6), (8, 1), (9, 1), (21, 1)): g[y][x] = p['basalt_glowing']
+    for x, y in ((2, 10), (3, 10), (3, 11), (28, 4), (28, 5), (27, 5), (29, 6)): g[y][x] = p['scoria']
+    for x, n in ((22, 1), (24, 2), (25, 1), (26, 3), (27, 2)):
+        for i in range(n): g[9 - i][x] = p['basalt_columnar']
+    return g
+
+
+def vo_candidates(opts):
+    rows = []
+    for key, os_ in opts:
+        if not os_: continue
+        ims = [named([at(o, 128) for o in os_], [_vo_code(o) for o in os_], 10),
+               named([tiled(o, 3, 48) for o in os_], ['3x3'] * len(os_), 10)]
+        if key in VO_SELF:  # a 3x2 patch in a dark basalt wall: the block keeps its colour, the basalt round it lit by it
+            ims.append(named([vo_scene([['basalt'] * 5, ['basalt', o, o, 'basalt', 'basalt'], ['basalt', o, 'basalt', 'basalt', 'basalt'],
+                                        ['basalt'] * 5], 24, VO_AMBIENT) for o in os_], ['dark'] * len(os_), 8))
+        ims.append(named([at(r, 48) for r in VO_RISKS[key]], VO_RISKS[key]))
+        rows.append((key, ims, 'each option at 1x,\nthen 3x3 (repeats?)' + ('\n| in a dark basalt wall\n(only its own light)' if key in VO_SELF else '')
+                     + '\nright: mixed up with?'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6c volcanic cave voxels: candidates at 1x, as 3x3, the glowing ones in the dark, then the existing tiles '
+              'they could be mixed up with (48 px)', width)
+    for r in rows: s.row(*r)
+    s.save('vo_1_candidates.png')
+
+
+def _vo_columns_above(p, w=10, h=7, seed=3):
+    """Column field from above: every block a column top, heights 0...2 shown as light x.80 / .90 / 1.0, basalt round."""
+    rnd = random.Random(seed); g = []
+    for y in range(h):
+        row = []
+        for x in range(w):
+            edge = x in (0, w - 1) or y in (0, h - 1)
+            row.append(('basalt', 1.0) if edge else (p['basalt_columnar_top'], (.80, .90, 1.0)[rnd.randrange(3)]))
+        g.append(row)
+    return g
+
+
+def vo_columns(sets):
+    rows = []
+    for tag, p in sets:
+        g = _vo_columns_above(p)
+        im = Image.new('RGBA', (len(g[0]) * 32, len(g) * 32), BG + (255,))
+        for y, r in enumerate(g):
+            for x, (n, f) in enumerate(r): im.paste(at(n, 32, f), (x * 32, y * 32))
+        side = [[None] * 10 for _ in range(4)]
+        for x, n in enumerate((1, 2, 1, 3, 2, 2, 1, 3, 1, 2)):
+            for i in range(n): side[3 - i][x] = p['basalt_columnar']
+        rows.append((tag, [im, vo_scene(side + [['basalt'] * 10], 32, 1.0, back_f=.40), vo_scene(side + [['basalt'] * 10], 16, .45, back_f=.40)],
+                     'column field from above\n(heights 0..2 as light)\n| side 32 px | 16 px cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Columnar basalt fields (C4): tops from above, 1x1 columns stepping 0...2 high, then from the side', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def vo_caves(sets):
+    rows = []
+    for tag, p in sets:
+        g = _vo_cave(p)
+        rows.append((tag, [vo_scene(g, 24, 1.0), vo_scene(g, 24, .45)], 'lit | cave light x0.45'))
+        rows.append(('', [vo_scene(g, 24, VO_AMBIENT), vo_scene(g, 12, VO_AMBIENT)],
+                     'dark: only lava, magma\n(6,4,1) and glowing\nbasalt (3,2,0) light it\n24 px | 12 px'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Mock volcanic cave face on: lava pool lined with magma, glowing basalt farther off, Scoria patches, a column '
+              'field; open cells show the far wall x0.55', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def vo_family(p):
+    rows = []
+    for key in VOPICK:
+        o = p[key]; names = [o] + VO_RISKS[key]; lab = [_vo_code(o)] + VO_RISKS[key]
+        rows.append((key, [named([at(n, 40) for n in names], lab, 12), named([at(n, 20, .45) for n in names], [''] * len(lab), 6)],
+                     '40 px | 20 px cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('V6c volcanic voxels with their look-alikes: 40 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'volcanic':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        _opts = [(k, [f for f in _files if _vo_key(f) == k and f != VOPICK[k]]) for k in VOPICK]
+        vo_candidates(_opts)
+        _by = {k: o for k, o in _opts if o}; _n = max(len(o) for o in _by.values())
+        _sets = [(f'set {i + 1}', {k: (_by[k][i] if k in _by and i < len(_by[k]) else _by.get(k, [VOPICK[k]])[0])
+                                   for k in VOPICK}) for i in range(_n)]
+        vo_caves(_sets).save('vo_2_caves_all.png'); vo_columns(_sets).save('vo_3_columns_all.png')
+        for t, p in _sets: vo_family(p).save(f"vo_4_family_{t.replace(' ', '')}.png")
+    else:
+        vo_caves([('pick', VOPICK)]).save('vo_2_caves.png'); vo_columns([('pick', VOPICK)]).save('vo_3_columns.png')
+        vo_family(VOPICK).save('vo_4_family.png')
+elif BATCH == 'palm':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _logs = [f for f in _files if f.startswith('log_palm_') and not f.endswith('_top')]
