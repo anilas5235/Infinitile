@@ -65,16 +65,16 @@ namespace Engine.Scripts.WorldGen.Density{
         public long PoolsStone, PoolsMossy, PoolsKarst, PoolsIce, PoolsVolcanic;
 
         /// <summary>
-        ///     The rimstone terraces (<see cref="RimstonePass" />): candidates tested, chains built, their basins and water
-        ///     voxels; the rim voxels the dressing wrote.
+        ///     The rimstone terraces (<see cref="RimstonePass" />): candidates tested, chains built (of them the hot sinter
+        ///     pools of volcanic caves), their basins and water voxels; the rim voxels the dressing wrote.
         /// </summary>
-        public long RimstoneCandidates, Terraces, TerraceBasins, TerraceWater, RimVoxels;
+        public long RimstoneCandidates, Terraces, SinterTerraces, TerraceBasins, TerraceWater, RimVoxels;
 
         /// <summary>
         ///     The cave dressing (<see cref="Engine.Scripts.WorldGen.Caves.CaveDressing" />): rock hosts next to carved air it
         ///     tested, voxels its floor, ceiling and wall rows wrote, the pools' clay and ice voxels, and the rock swaps' voxels.
         /// </summary>
-        public long DressCandidates, DressFloor, DressCeiling, DressWall, PoolDressVoxels, SwapVoxels;
+        public long DressCandidates, DressFloor, DressCeiling, DressWall, DressNearLava, PoolDressVoxels, SwapVoxels;
 
         /// <summary>Counts a floor pool of <paramref name="biome" />.</summary>
         public void CountPool(Engine.Scripts.WorldGen.Caves.CaveBiome biome){
@@ -107,6 +107,7 @@ namespace Engine.Scripts.WorldGen.Density{
             PoolsVolcanic += o.PoolsVolcanic;
             RimstoneCandidates += o.RimstoneCandidates;
             Terraces += o.Terraces;
+            SinterTerraces += o.SinterTerraces;
             TerraceBasins += o.TerraceBasins;
             TerraceWater += o.TerraceWater;
             RimVoxels += o.RimVoxels;
@@ -114,6 +115,7 @@ namespace Engine.Scripts.WorldGen.Density{
             DressFloor += o.DressFloor;
             DressCeiling += o.DressCeiling;
             DressWall += o.DressWall;
+            DressNearLava += o.DressNearLava;
             PoolDressVoxels += o.PoolDressVoxels;
             SwapVoxels += o.SwapVoxels;
             Blocks += o.Blocks;
@@ -179,8 +181,8 @@ namespace Engine.Scripts.WorldGen.Density{
                    $"volcano tubes {VolcanoTubes} (points {TubePoints}, pieces {TubeSegments}, overflow {TubeOverflow}) carved {TubeVoxels}, " +
                    $"chambers and pipes {VolcanoDeep}: chamber {ChamberVoxels}, pipe {PipeVoxels}, sealed {VolcanoSealVoxels}; " +
                    $"pools by biome {PoolsStone}/{PoolsMossy}/{PoolsKarst}/{PoolsIce}/{PoolsVolcanic}; rimstone: candidates {RimstoneCandidates}, " +
-                   $"terraces {Terraces}, basins {TerraceBasins}, water {TerraceWater}, rims {RimVoxels}; dressing: candidates {DressCandidates}, " +
-                   $"floor {DressFloor}, ceiling {DressCeiling}, wall {DressWall}, pools {PoolDressVoxels}, swaps {SwapVoxels}";
+                   $"terraces {Terraces} (sinter {SinterTerraces}), basins {TerraceBasins}, water {TerraceWater}, rims {RimVoxels}; dressing: candidates {DressCandidates}, " +
+                   $"floor {DressFloor}, ceiling {DressCeiling}, wall {DressWall} (near lava {DressNearLava}), pools {PoolDressVoxels}, swaps {SwapVoxels}";
         }
     }
 

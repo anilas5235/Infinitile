@@ -35,6 +35,11 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///             The swaps put lenses of a flattened value noise into the rock hosts of their biome's volume, in the same
     ///             cell columns; ores come after them and keep out of the voxels that are no longer hosts.
     ///         </item>
+    ///         <item>
+    ///             A row near lava (<see cref="CaveDressDef.NearLava" />, the obsidian margins) applies only within that many
+    ///             blocks of a lava voxel of the chunk; within that reach of a seam it does not apply, because the lava across
+    ///             the seam is not known here.
+    ///         </item>
     ///     </list>
     ///     Every input is a pure function of the position or lies in the voxel's own chunk, so the result does not depend
     ///     on which chunk computes a seam's neighbour.
@@ -345,13 +350,21 @@ namespace Engine.Scripts.WorldGen.Caves{
                 wants[k] = 0;
             }
             bool nearVentRows = false;
+            int lavaReach = 0;
             for (int r = 0; r < rowCount; r++){
                 CaveDressDef d = caves.DressRows[r];
                 if (d.Biome >= CaveBiomes.Count) continue;
                 order[d.Biome * MaxRows + perBiome[d.Biome]++] = r;
                 wants[d.Biome] |= Want(d);
                 nearVentRows |= d.NearVent != 0;
+                lavaReach = math.max(lavaReach, d.NearLava);
             }
+
+            // The highest lava voxel per column, found the first time a row near lava asks (−2: not yet).
+            int* lavaTops = stackalloc int[lavaReach > 0 ? N * N : 1];
+            if (lavaReach > 0)
+                for (int i = 0; i < N * N; i++)
+                    lavaTops[i] = -2;
 
             bool anyBiome = AnyBiome(b.CaveBiomes);
             uint want = wants[0];
@@ -428,8 +441,14 @@ namespace Engine.Scripts.WorldGen.Caves{
                         uint roll = Hash.Hash32(origin.x + x, y, origin.y + z, worldGen.Seed, HashSalts.CaveDressSpeck);
                         float fray = ((roll & 0xFFFF) * (1f / 65536f) - .5f) * Fray, speck = (roll >> 16) * (1f / 65536f);
                         float floorPatch = float.NaN, ceilingPatch = float.NaN, wallPatch = float.NaN;
+                        int lava = -2;
                         for (int k = 0; k < rows; k++){
                             CaveDressDef d = caves.DressRows[order[(int)biome * MaxRows + k]];
+                            if (d.NearLava != 0){
+                                if (lava == -2) lava = LavaDistance(v, caves.LavaVoxel, lavaTops, x, y, z, lavaReach);
+                                if (lava <= 0 || lava > d.NearLava) continue;
+                            }
+
                             float value;
                             switch ((CaveDressFace)d.Face){
                                 case CaveDressFace.Floor:
@@ -458,6 +477,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                             if (d.Chance < 1f && speck >= d.Chance) continue;
                             if (d.NearVent != 0 && !vent) continue;
                             v[c * H + y] = d.Voxel;
+                            if (d.NearLava != 0) counters.DressNearLava++;
                             switch ((CaveDressFace)d.Face){
                                 case CaveDressFace.Floor:
                                     counters.DressFloor++;
@@ -475,6 +495,51 @@ namespace Engine.Scripts.WorldGen.Caves{
                     }
                 }
             }
+        }
+
+        /// <summary>
+        ///     The distance (the largest of the three axes, 1…<paramref name="reach" />) from voxel (x, y, z) to the nearest lava
+        ///     voxel of the chunk, 0 for none within reach, −1 where the cube of <paramref name="reach" /> leaves the chunk: the lava
+        ///     across the seam is not known here, so a seam's band keeps its other rows (the walls' fallback).
+        /// </summary>
+        private static int LavaDistance(ushort* v, ushort lava, int* lavaTops, int x, int y, int z, int reach){
+            if (lava == 0) return 0;
+            if (x < reach || z < reach || x >= N - reach || z >= N - reach) return -1;
+            bool any = false;
+            for (int dx = -reach; dx <= reach; dx++)
+            for (int dz = -reach; dz <= reach; dz++){
+                int c = (x + dx) * N + z + dz;
+                if (lavaTops[c] == -2){
+                    ushort* column = v + c * H;
+                    int top = -1;
+                    for (int yy = H - 1; yy >= 0; yy--)
+                        if (column[yy] == lava){
+                            top = yy;
+                            break;
+                        }
+
+                    lavaTops[c] = top;
+                }
+
+                any |= lavaTops[c] >= y - reach;
+            }
+
+            if (!any) return 0;
+            int best = 0;
+            for (int dx = -reach; dx <= reach; dx++)
+            for (int dz = -reach; dz <= reach; dz++){
+                int c = (x + dx) * N + z + dz;
+                if (lavaTops[c] < y - reach) continue;
+                ushort* column = v + c * H;
+                for (int dy = -reach; dy <= reach; dy++){
+                    int yy = y + dy;
+                    if (yy < 0 || yy >= H || column[yy] != lava) continue;
+                    int d = math.max(math.max(math.abs(dx), math.abs(dz)), math.abs(dy));
+                    if (best == 0 || d < best) best = d;
+                }
+            }
+
+            return best;
         }
 
         private const uint WantFloor1 = 1, WantFloor2 = 2, WantFloor3 = 4, WantCeiling1 = 8, WantCeiling2 = 16, WantCeiling3 = 32, WantWall = 64, WantLowWall = 128;
@@ -513,15 +578,18 @@ namespace Engine.Scripts.WorldGen.Caves{
             return c & rockBelow;
         }
 
-        /// <summary>The rimstone terraces' rims: every voxel <see cref="RimstonePass" /> recorded that is still solid.</summary>
+        /// <summary>
+        ///     The rimstone terraces' rims: every voxel <see cref="RimstonePass" /> recorded that is still solid, in the rimstone
+        ///     voxel, or the sinter voxel for a volcanic cave's hot pools.
+        /// </summary>
         private static void Rims(ushort* v, in WorldGenConfig worldGen, ref DensityChunkBuffers b, ref CaveWorkCounters counters){
-            ushort rim = worldGen.Caves.RimstoneVoxel;
+            ushort rim = worldGen.Caves.RimstoneVoxel, sinter = worldGen.Caves.SinterVoxel;
             if (rim == 0) return;
             for (int i = 0; i < b.RimVoxelCount; i++){
-                int at = b.RimVoxels[i];
+                int record = b.RimVoxels[i], at = record & ~RimstonePass.SinterBit;
                 ushort id = v[at];
                 if (id == 0 || id == worldGen.WaterVoxel || id == worldGen.Caves.LavaVoxel) continue;
-                v[at] = rim;
+                v[at] = (record & RimstonePass.SinterBit) != 0 && sinter != 0 ? sinter : rim;
                 counters.RimVoxels++;
             }
         }

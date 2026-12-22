@@ -246,8 +246,11 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Chance of the second small pool candidate per 16 × 16 cell that is kept only in a mossy cave.</summary>
         public float MossyPoolChance;
 
-        /// <summary>A mossy pool's bed and rim, the top layer of an ice pool, the rimstone terraces' rims.</summary>
-        public ushort PoolClay, PoolIce, RimstoneVoxel;
+        /// <summary>A mossy pool's bed and rim, the top layer of an ice pool, the rimstone terraces' rims, the hot pools' sinter rims.</summary>
+        public ushort PoolClay, PoolIce, RimstoneVoxel, SinterVoxel;
+
+        /// <summary>How many times as often a geode whose origin lies in a volcanic cave cell is kept (1: as everywhere).</summary>
+        public float VolcanicGeodeFactor;
 
         /// <summary>Chance of a rimstone terrace candidate per 16 × 16 cell.</summary>
         public float RimstoneChance;
@@ -331,7 +334,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
     /// <summary>Burst mirror of a <see cref="CaveDressRow" />.</summary>
     public struct CaveDressDef{
-        public byte Biome, Face, Depth, NearVent;
+        public byte Biome, Face, Depth, NearVent, NearLava;
         public ushort Voxel;
         public float PatchMin, PatchMax, Chance;
     }

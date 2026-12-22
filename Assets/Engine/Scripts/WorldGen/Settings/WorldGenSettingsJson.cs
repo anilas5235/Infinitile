@@ -471,6 +471,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["PoolIce"] = VoxelName(c.PoolIce),
                 ["RimstoneChance"] = c.RimstoneChance,
                 ["RimstoneVoxel"] = VoxelName(c.RimstoneVoxel),
+                ["SinterVoxel"] = VoxelName(c.SinterVoxel),
+                ["VolcanicGeodeFactor"] = c.VolcanicGeodeFactor,
                 ["VentReach"] = c.VentReach,
                 ["Ores"] = ores,
                 ["DensityOres"] = densityOres,
@@ -518,7 +520,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                     if (r != null)
                         list.Add(new Dictionary<string, object>{
                             ["Biome"] = r.Biome.ToString(), ["Face"] = r.Face.ToString(), ["Depth"] = r.Depth, ["Voxel"] = VoxelName(r.Voxel),
-                            ["PatchMin"] = r.PatchMin, ["PatchMax"] = r.PatchMax, ["Chance"] = r.Chance, ["NearVent"] = r.NearVent
+                            ["PatchMin"] = r.PatchMin, ["PatchMax"] = r.PatchMax, ["Chance"] = r.Chance, ["NearVent"] = r.NearVent,
+                            ["NearLava"] = r.NearLava
                         });
             return list;
         }

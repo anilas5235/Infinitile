@@ -410,6 +410,33 @@ MonoBehaviour:
     - Biome: 4
       Face: 0
       Depth: 1
+      Voxel: {fileID: 11400000, guid: 7601d1d554e5497b8d9a2687f30bfc04, type: 2}
+      PatchMin: -1
+      PatchMax: 1
+      Chance: 1
+      NearVent: 0
+      NearLava: 1
+    - Biome: 4
+      Face: 0
+      Depth: 1
+      Voxel: {fileID: 11400000, guid: 7601d1d554e5497b8d9a2687f30bfc04, type: 2}
+      PatchMin: -0.3
+      PatchMax: 1
+      Chance: 0.6
+      NearVent: 0
+      NearLava: 2
+    - Biome: 4
+      Face: 2
+      Depth: 1
+      Voxel: {fileID: 11400000, guid: 7601d1d554e5497b8d9a2687f30bfc04, type: 2}
+      PatchMin: -1
+      PatchMax: 1
+      Chance: 1
+      NearVent: 0
+      NearLava: 1
+    - Biome: 4
+      Face: 0
+      Depth: 1
       Voxel: {fileID: 11400000, guid: 536da29da8cc4f1eba9ac9f7ce9187e8, type: 2}
       PatchMin: 0.35
       PatchMax: 1
@@ -516,6 +543,8 @@ MonoBehaviour:
     PoolIce: {fileID: 11400000, guid: c0a26ee58ebd4d59a429072a77d61f22, type: 2}
     RimstoneChance: 0.5
     RimstoneVoxel: {fileID: 11400000, guid: f9df615d34264bbaa7f7a5f8205243fa, type: 2}
+    SinterVoxel: {fileID: 11400000, guid: f52fb2bf4a2043f0bf8c84d2049d98a9, type: 2}
+    VolcanicGeodeFactor: 2
     VentReach: 0.5
     Ores:
     - Ore: {fileID: 11400000, guid: a2857eb2181196349b551c8869efe5ff, type: 2}

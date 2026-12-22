@@ -48,6 +48,10 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Only near an active or dormant volcano's vent (CaveSettings.VentReach).")]
         public bool NearVent;
+
+        [Tooltip("Only within this many blocks of lava inside the chunk (0: anywhere), such as obsidian margins and tongues.")]
+        [Range(0, 3)]
+        public int NearLava;
     }
 
     /// <summary>

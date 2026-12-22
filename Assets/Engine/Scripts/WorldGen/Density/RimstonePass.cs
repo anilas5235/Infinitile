@@ -6,29 +6,33 @@ using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Density{
     /// <summary>
-    ///     The rimstone terraces of karst caves (§10.19, DEC-581), a pool kind of its own after the floor pools (they cannot dig into its dams): a chain of
-    ///     flat basins that steps down a sloping cave floor.
+    ///     The rimstone terraces of karst caves (§10.19, DEC-581) and the hot sinter pools of volcanic caves, a pool kind of its
+    ///     own after the floor pools (they cannot dig into its dams): a chain of flat basins that steps down a sloping cave floor.
     ///     <list type="bullet">
     ///         <item>
     ///             Candidates: each world cell of <see cref="Cell" />² columns holds one with
     ///             <see cref="Caves.CaveConfig.RimstoneChance" />; it picks a direction along x or z and a start column, takes
-    ///             the highest floor of that column (terrain under carved air) whose cave biome is karst, and goes on only
-    ///             where the floor falls along its direction.
+    ///             the highest floor of that column (terrain under carved air) whose cave biome is karst (or volcanic, with a
+    ///             <see cref="Caves.CaveConfig.SinterVoxel" />), and goes on only where the floor falls along its direction. Every
+    ///             basin of the chain lies in that biome.
     ///         </item>
     ///         <item>
     ///             A basin is <see cref="WidthMin" />…<see cref="WidthMax" /> columns across and <see cref="LengthMin" />…
-    ///             <see cref="LengthMax" /> along. Its water lies one block over its lowest floor, one voxel deep: the rock over
-    ///             the water in its higher columns is cut away, so the basin is cut flat into the slope. Its rim (the
-    ///             columns round it) holds rock or a built rim up to one block over the water; a rim is built only on rock at
-    ///             most three voxels under its top. The next basin starts past the rim, at least one block lower.
+    ///             <see cref="LengthMax" /> along. Its water lies in the layer of its lowest floor, one voxel deep: the rock
+    ///             over the water in its higher columns is cut away, so the basin is sunk flat into the slope. Its rim (the
+    ///             columns round it) holds rock or a built rim up to one block over the water; only the downhill dam is built
+    ///             up (at most <see cref="MaxSideBuilt" /> other rim voxels), on rock at most three voxels under its top. The
+    ///             next basin starts past the dam, at least one block lower.
     ///         </item>
     ///         <item>
     ///             Every water voxel is closed below and on its four sides by rock, rim or water, checked basin by basin; a
-    ///             basin that fails is undone and ends the chain. A chain of fewer than two basins is not kept.
+    ///             basin that fails is undone and ends the chain. A karst chain of fewer than two basins is not kept; a hot pool
+    ///             may stand alone.
     ///         </item>
     ///     </list>
     ///     A candidate lies wholly inside its cell, so the terraces need no neighbour and match across seams. The rims and the
-    ///     basins' beds are recorded (<see cref="DensityChunkBuffers.RimVoxels" />); the dressing writes the rim voxel there.
+    ///     basins' beds are recorded (<see cref="DensityChunkBuffers.RimVoxels" />, a sinter chain's with <see cref="SinterBit" />);
+    ///     the dressing writes the rim voxel there.
     /// </summary>
     internal static unsafe class RimstonePass{
         private const int N = DensityLayout.ChunkSize;
@@ -55,8 +59,11 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Classes of the working copy beside <see cref="DensityChunkBuffers.Solid" />'s: a built rim voxel.</summary>
         private const byte Rim = 5;
 
+        /// <summary>Set on a recorded voxel of a sinter chain (a volcanic cave's hot pools); the rest is the voxel's index.</summary>
+        public const int SinterBit = 1 << 30;
+
         internal static void Run(in CaveConfig caves, uint seed, int2 chunk, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
-            if (!caves.Dressing || caves.RimstoneChance <= 0f || caves.RimstoneVoxel == 0 || !AnyKarst(b.CaveBiomes)) return;
+            if (!caves.Dressing || caves.RimstoneChance <= 0f || caves.RimstoneVoxel == 0 || !AnyKind(b.CaveBiomes, caves.SinterVoxel != 0)) return;
             for (int cz = 0; cz < N / Cell; cz++)
             for (int cx = 0; cx < N / Cell; cx++){
                 int2 cell = (chunk >> 4) + new int2(cx, cz);
@@ -67,11 +74,16 @@ namespace Engine.Scripts.WorldGen.Density{
             }
         }
 
-        private static bool AnyKarst(byte* cells){
+        private static bool AnyKind(byte* cells, bool sinter){
             for (int i = 0; i < CaveBiomes.PaddedCells; i++)
-                if (cells[i] == (byte)CaveBiome.Karst)
+                if (Kind(cells[i], sinter))
                     return true;
             return false;
+        }
+
+        /// <summary>Whether cave biome <paramref name="biome" /> grows a chain: karst, and volcanic with a sinter voxel.</summary>
+        private static bool Kind(byte biome, bool sinter){
+            return biome == (byte)CaveBiome.Karst || sinter && biome == (byte)CaveBiome.Volcanic;
         }
 
         private static float Roll(uint id, int i, uint seed){
@@ -116,14 +128,19 @@ namespace Engine.Scripts.WorldGen.Density{
             int startHigh = Roll(id, 4, seed) < .5f ? 0 : 1;
             int mid = across + width / 2;
 
-            // The start floor: the highest karst floor of the start column.
+            // The start floor: the highest karst (or volcanic) floor of the start column; the chain keeps its biome.
             int sx = axis == 0 ? (startHigh == 0 ? 1 : Cell - 2) : mid, sz = axis == 0 ? mid : (startHigh == 0 ? 1 : Cell - 2);
             byte* column = b.Solid + ((at.x + sx) * N + at.y + sz) * H;
             int f0 = int.MinValue;
-            int lowest = math.max(caves.FloorPoolMinY, CavePass.FloorY + Below + 2);
+            CaveBiome kind = CaveBiome.Stone;
+            // Karst floors as high as the floor pools; the volcanic caves lie deep, so a hot pool may start just over the lava.
+            int karstLowest = math.max(caves.FloorPoolMinY, CavePass.FloorY + Below + 2), hotLowest = math.max(caves.LavaLevel + 2, CavePass.FloorY + 2);
+            int lowest = caves.SinterVoxel != 0 ? math.min(karstLowest, hotLowest) : karstLowest;
             for (int y = H - 3; y >= lowest; y--){
                 if (column[y] != 1 || column[y + 1] != 2) continue;
-                if (CaveDressing.BiomeAt(chunk, new int3(at.x + sx, y + 1, at.y + sz), seed, ref b) != CaveBiome.Karst) continue;
+                CaveBiome here = CaveDressing.BiomeAt(chunk, new int3(at.x + sx, y + 1, at.y + sz), seed, ref b);
+                if (!Kind((byte)here, caves.SinterVoxel != 0) || y < (here == CaveBiome.Karst ? karstLowest : hotLowest)) continue;
+                kind = here;
                 f0 = y;
                 break;
             }
@@ -133,7 +150,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
             byte* s = stackalloc byte[Cell * Cell * Layers];
             byte* backup = stackalloc byte[Cell * Cell * Layers];
-            Box box = new(){ S = s, Low = f0 - Below };
+            Box box = new(){ S = s, Low = math.max(0, f0 - Below) };
             for (int x = 0; x < Cell; x++)
             for (int z = 0; z < Cell; z++){
                 byte* from = b.Solid + ((at.x + x) * N + at.y + z) * H + box.Low;
@@ -149,7 +166,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int a0 = sign > 0 ? along : along - length + 1, a1 = a0 + length - 1;
                 if (a0 < 1 || a1 > Cell - 2) break;
                 UnsafeUtility.MemCpy(backup, s, Cell * Cell * Layers);
-                int got = Basin(caves, seed, chunk, at, ref box, ref b, axis, across, width, a0, a1, sign > 0 ? a1 + 1 : a0 - 1, level - 1, out int wl);
+                int got = Basin(seed, chunk, at, ref box, ref b, kind, axis, across, width, a0, a1, sign > 0 ? a1 + 1 : a0 - 1, level - 1, out int wl);
                 if (got <= 0){
                     UnsafeUtility.MemCpy(s, backup, Cell * Cell * Layers);
                     break;
@@ -161,9 +178,10 @@ namespace Engine.Scripts.WorldGen.Density{
                 along = sign > 0 ? a1 + 2 : a0 - 2;
             }
 
-            if (basins < 2) return;
-            Commit(at, ref box, ref b);
+            if (basins < (kind == CaveBiome.Volcanic ? 1 : 2)) return;
+            Commit(at, ref box, ref b, kind == CaveBiome.Volcanic ? SinterBit : 0);
             counters.Caves.Terraces++;
+            if (kind == CaveBiome.Volcanic) counters.Caves.SinterTerraces++;
             counters.Caves.TerraceBasins += basins;
             counters.Caves.TerraceWater += water;
         }
@@ -174,7 +192,7 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     placed, or 0 when it does not fit (the box may be half changed then). <paramref name="level" /> is its water level.
         ///     The water lies in the floor's lowest layer, and the rim row <paramref name="dam" /> (downhill) is the only one built up.
         /// </summary>
-        private static int Basin(in CaveConfig caves, uint seed, int2 chunk, int2 at, ref Box box, ref DensityChunkBuffers b, int axis, int across, int width, int a0,
+        private static int Basin(uint seed, int2 chunk, int2 at, ref Box box, ref DensityChunkBuffers b, CaveBiome kind, int axis, int across, int width, int a0,
             int a1, int dam, int most, out int level){
             level = 0;
             int* floors = stackalloc int[WidthMax * LengthMax];
@@ -194,7 +212,7 @@ namespace Engine.Scripts.WorldGen.Density{
             if (wl > most) return 0;
             {
                 int mx = axis == 0 ? (a0 + a1) / 2 : across + width / 2, mz = axis == 0 ? across + width / 2 : (a0 + a1) / 2;
-                if (CaveDressing.BiomeAt(chunk, new int3(at.x + mx, wl, at.y + mz), seed, ref b) != CaveBiome.Karst) return 0;
+                if (CaveDressing.BiomeAt(chunk, new int3(at.x + mx, wl, at.y + mz), seed, ref b) != kind) return 0;
             }
 
             // The basin: flat water at wl over solid rock, carved air over it.
@@ -267,21 +285,21 @@ namespace Engine.Scripts.WorldGen.Density{
         ///     tracked. First records the built rims, the beds under the new water and the lips: rock beside the new water,
         ///     at its level or one over it, with carved air above.
         /// </summary>
-        private static void Commit(int2 at, ref Box box, ref DensityChunkBuffers b){
+        private static void Commit(int2 at, ref Box box, ref DensityChunkBuffers b, int bit){
             for (int x = 0; x < Cell; x++)
             for (int z = 0; z < Cell; z++){
                 byte* column = b.Solid + ((at.x + x) * N + at.y + z) * H;
                 for (int y = box.Low + 1; y < box.Low + Layers - 1; y++){
                     byte now = box[x, z, y];
-                    if (now == Rim) Record(ref b, at.x + x, at.y + z, y);
+                    if (now == Rim) Record(ref b, at.x + x, at.y + z, y, bit);
                     if (now != CavePass.Flooded || column[y] == CavePass.Flooded) continue;
-                    if (Solid(box[x, z, y - 1])) Record(ref b, at.x + x, at.y + z, y - 1);
+                    if (Solid(box[x, z, y - 1])) Record(ref b, at.x + x, at.y + z, y - 1, bit);
                     for (int d = 0; d < 4; d++){
                         int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
                         if (nx < 0 || nz < 0 || nx >= Cell || nz >= Cell) continue;
                         for (int yy = y; yy <= y + 1; yy++)
                             if (box[nx, nz, yy] == 1 && box[nx, nz, yy + 1] == 2)
-                                Record(ref b, at.x + nx, at.y + nz, yy);
+                                Record(ref b, at.x + nx, at.y + nz, yy, bit);
                     }
                 }
             }
@@ -303,8 +321,8 @@ namespace Engine.Scripts.WorldGen.Density{
             }
         }
 
-        private static void Record(ref DensityChunkBuffers b, int x, int z, int y){
-            if (b.RimVoxelCount < MaxRimVoxels) b.RimVoxels[b.RimVoxelCount++] = (x * N + z) * H + y;
+        private static void Record(ref DensityChunkBuffers b, int x, int z, int y, int bit){
+            if (b.RimVoxelCount < MaxRimVoxels) b.RimVoxels[b.RimVoxelCount++] = (x * N + z) * H + y | bit;
         }
     }
 }

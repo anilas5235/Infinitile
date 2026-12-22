@@ -385,6 +385,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The rims of the rimstone terraces.")]
         public Voxel RimstoneVoxel;
 
+        [Tooltip("The rims of the hot pools: the rimstone terraces of volcanic caves (none: karst only).")]
+        public Voxel SinterVoxel;
+
+        [Tooltip("How many times as often a geode whose origin lies in a volcanic cave is kept (1: as everywhere).")]
+        [Range(1f, 4f)]
+        public float VolcanicGeodeFactor = 2f;
+
         [Tooltip("The rows with NearVent hold within this share of an active or dormant volcano's radius R from its centre.")]
         [Range(0f, 1f)]
         public float VentReach = .5f;
