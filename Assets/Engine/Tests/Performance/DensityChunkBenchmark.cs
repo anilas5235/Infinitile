@@ -331,6 +331,34 @@ namespace Engine.Tests.Performance{
         }
 
         /// <summary>
+        ///     The game's job on the chunks of two vent fields (<see cref="DensityFixture.VentChunks" />), beside the six-class
+        ///     mean (DEC-541); compare with the Ocean class they replace.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Vent_MsPerChunk(){
+            int2[] chunks = DensityFixture.VentChunks(_shipped, _game.WorldGen).Select(p => p.Chunk).Distinct().ToArray();
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, "DensityChunkJob.Run game config Vent ms/chunk", _game);
+        }
+
+        /// <summary>The feature list and P1 of the game's config with and without the vent row: what looking for vent fields costs every chunk.</summary>
+        [Test]
+        [Performance]
+        public void FeatureList_Build_VentRow_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values(false, true)] bool vents){
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            config.WorldGen.Features = FeatureConfig.Create(settings.Features.Where(f => vents || f.Shape != FeatureShape.Vent).ToList(), settings.Biomes, Allocator.Persistent);
+            try{
+                string bind = FeatureList.Bind(config.WorldGen.Features, _shipped);
+                Assert.IsNull(bind, bind);
+                MeasureProbe<ShippedNoiseGraphCode>(_shipped, c, DensityChunk.PassP1, $"Game P1 with the feature list {(vents ? "with" : "without")} the vent row {c} ms/chunk", config);
+            }
+            finally{
+                config.WorldGen.Features.Dispose();
+            }
+        }
+
+        /// <summary>
         ///     The game's job on chunks rich in cave biomes, two each of mossy, karst, ice and volcanic (seed 1337), beside
         ///     the six-class mean (AD-123).
         /// </summary>

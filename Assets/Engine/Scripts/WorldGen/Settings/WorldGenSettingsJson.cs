@@ -111,6 +111,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["Scoria"] = VoxelName(s.Volcano.Scoria), ["Magma"] = VoxelName(s.Volcano.Magma),
                     ["Glow"] = VoxelName(s.Volcano.Glow), ["Columns"] = VoxelName(s.Volcano.Columns)
                 };
+            // Likewise only with vent fields.
+            if (s.Volcano != null && (s.Volcano.VentChimney || s.Volcano.VentWorms))
+                tree["VentDress"] = new Dictionary<string, object>{ ["Chimney"] = VoxelName(s.Volcano.VentChimney), ["Worms"] = VoxelName(s.Volcano.VentWorms) };
 
             if (seed.HasValue) tree["Seed"] = seed.Value;
             return tree;

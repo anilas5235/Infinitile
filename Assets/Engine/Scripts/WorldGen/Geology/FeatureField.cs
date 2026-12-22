@@ -36,7 +36,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     A hot-spot chain (<see cref="IslandShapes" />): the chain's middle island, with the other islands of the line
         ///     as members; each draws its age (shield, forested, guyot).
         /// </summary>
-        Hotspot = 6
+        Hotspot = 6,
+
+        /// <summary>
+        ///     A vent field of the deep sea (<see cref="VentShapes" />): a low swell with a crack, as added height alone; every
+        ///     other channel stays neutral.
+        /// </summary>
+        Vent = 7
     }
 
     /// <summary>
@@ -132,6 +138,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                         island |= IslandShapes.Channels(f, shape, dx, dz, math.sqrt(d2), channels, columns);
                         break;
                     }
+                    case FeatureShape.Vent:{
+                        float reach = f.ShapeRadius;
+                        if (d2 >= reach * reach) continue;
+                        channels[GraphInputs.Add] += VentShapes.Height(f, dx, dz);
+                        break;
+                    }
                     case FeatureShape.Geothermal:{
                         // A field's springs and geysers draw no channel: P6e writes them.
                         if (ColourSprings.IsPart(f)) continue;
@@ -162,7 +174,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The share of plants the volcanoes keep at column (x, z) (DEC-534, <see cref="VolcanoShapes.FloraKeep" />): 1
         ///     off every volcano's shape radius. The active shield islands thin theirs too (<see cref="IslandShapes.FloraKeep" />);
         ///     the bare scoria of the cinder cones (<see cref="VolcanoDress.CinderBare" />) and the islands' column fields
-        ///     (<see cref="VolcanoDress.FieldBare" />) keep none; the geothermal fields' plants
+        ///     (<see cref="VolcanoDress.FieldBare" />) and the deep sea's vent fields (<see cref="VentShapes.Bare" />) keep none; the geothermal fields' plants
         ///     follow their fringe (<see cref="ColourSprings.Fringe" />). <paramref name="cinder" /> and <paramref name="columns" />
         ///     say whether the dress has the scoria and the columns, <paramref name="warm" /> is the column's
         ///     <see cref="VolcanoDress.Warmth" />.
@@ -182,6 +194,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     keep = math.min(keep, IslandShapes.FloraKeep(f, FeatureShape.Hotspot, er));
                 }
 
+                if (shape == (byte)FeatureShape.Vent && VentShapes.Bare(f, x - f.Centre.x, z - f.Centre.y)) return 0f;
                 if (columns && shape == (byte)FeatureShape.Hotspot && VolcanoDress.FieldBare(f, (int)math.floor(x), (int)math.floor(z), warm)) return 0f;
                 if (shape != (byte)FeatureShape.Volcano) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;

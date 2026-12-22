@@ -316,6 +316,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>The volcanoes' surface dress (§10.18); empty for v1 and without a registry.</summary>
         public Geology.VolcanoDressConfig VolcanoDress;
 
+        /// <summary>The deep sea's vent fields' rock (§10.18); empty for v1 and without a registry.</summary>
+        public Geology.VentDressConfig VentDress;
+
         /// <summary>True when at least one active biome has a flora rule.</summary>
         public bool HasFlora => FloraRules.IsCreated && FloraRules.Length > 0;
 

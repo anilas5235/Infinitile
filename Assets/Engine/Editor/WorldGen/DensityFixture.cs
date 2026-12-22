@@ -197,6 +197,23 @@ namespace Engine.Editor.WorldGen{
             return chunks.ToArray();
         }
 
+        /// <summary>
+        ///     Six chunks of the two vent fields nearest the origin (§10.18), in chunk coordinates, from the shipped feature list
+        ///     of <paramref name="cfg" />: of each the chunk of its main chimney, one along the crack and one on the flank.
+        /// </summary>
+        public static (int2 Chunk, Feature Field, string What)[] VentChunks(CompiledNoiseGraph graph, in WorldGenConfig cfg){
+            int vent = cfg.Features.TypeIndex("vent");
+            if (vent < 0) throw new InvalidOperationException("no vent row in the settings");
+            Feature[] fields = FeatureList.Find(graph, cfg, new int2(-16384, -16384), new int2(16383, 16383)).Where(f => f.Type == vent && f.ShapeRadius > 0)
+                .OrderBy(f => math.lengthsq((float2)f.Centre)).Take(2).ToArray();
+            if (fields.Length == 0) throw new InvalidOperationException("no vent field in the 32 km square");
+            int2 Chunk(float2 column) => (int2)math.floor(column / DensityLayout.ChunkSize);
+            return fields.SelectMany(f => {
+                VentShapes.Chimney main = Enumerable.Range(0, VentShapes.ChimneyCount(f)).Select(i => VentShapes.ChimneyAt(f, i)).OrderByDescending(m => m.Height).First();
+                return new[]{ (Chunk(main.At), f, "main chimney"), (Chunk(f.Centre + f.Dir * (.5f * f.ShapeRadius)), f, "crack"), (Chunk(f.Centre + new float2(-f.Dir.y, f.Dir.x) * (.35f * f.ShapeRadius)), f, "flank") };
+            }).ToArray();
+        }
+
         /// <summary>The chunks of <paramref name="c" />, in chunk coordinates.</summary>
         public static IReadOnlyList<int2> Chunks(DensityChunkClass c){
             return c switch{
