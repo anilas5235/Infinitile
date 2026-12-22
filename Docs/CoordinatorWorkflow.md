@@ -18,7 +18,7 @@ engine should do is in the specs (section 2).
 The coordinator does no task work itself beyond quick checks (owner, 2026-11-08: "Subsession?"). A task
 session never merges, never starts the next task of its phase, and asks the owner mid-task only through its
 wrap-up or a message to the coordinator. Every sub session and every delegated subagent runs on Opus
-(`claude-opus-5-5`, effort high; owner, 2026-11-08 and 2026-11-15: "always use opus for subsessions"). An
+(`claude-opus-5-6` since 2026-12-22, effort high; owner, 2026-11-08 and 2026-11-15: "always use opus for subsessions"). An
 "offer" card leaves the model to the card: check the started session and switch it if it is not Opus.
 
 New voxels and new templates always get their own sub session and their own PR (owner, 2026-11-28), started by
