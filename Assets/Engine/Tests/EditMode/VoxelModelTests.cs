@@ -216,6 +216,28 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The tube worms: eight leaning worms, each a tube and a slimmer plume that starts where the tube ends (ten
+        ///     quads), turned by a quarter turn per column, and all of it at most a texel outside the block.
+        /// </summary>
+        [Test]
+        public void TubeWorm_BakesToEightLeaningTubesWithTheirPlumes(){
+            TextAsset asset = Resources.Load<TextAsset>(ModelPath + "TubeWorm");
+            Assert.IsNotNull(asset);
+            List<string> warnings = new();
+            VoxelModel model = VoxelModel.Parse(asset.text, "TubeWorm");
+            List<BakedQuad> baked = model.Bake(warnings);
+            Assert.IsEmpty(warnings, string.Join("\n", warnings));
+            Assert.IsTrue(model.RandomRotation, "a group of tufts does not repeat");
+            Assert.AreEqual(8 * 2 * 5, baked.Count, "five quads per box");
+            const float texel = 1f / 16f;
+            foreach (BakedQuad b in baked){
+                Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                foreach (float3 p in new[]{ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 })
+                    Assert.IsTrue(math.all(p >= -texel) && math.all(p <= 1f + texel), $"corner {p} near the block");
+            }
+        }
+
         #endregion
 
         #region Parse
