@@ -26,6 +26,18 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Nests anywhere in the cone.")]
         public VoxelAsset Ash;
 
+        [Tooltip("The cinder cones, and patches on the young lava flows; none: they keep the volcano's rock.")]
+        public VoxelAsset Scoria;
+
+        [Tooltip("The rims of the lava lakes and lava channels, right at the lava; none: no magma.")]
+        public VoxelAsset Magma;
+
+        [Tooltip("The cooled crust a little off the lava and on the young flows, in patches; none: no glowing crust.")]
+        public VoxelAsset Glow;
+
+        [Tooltip("The volcanic plugs, and the cliffs and steps on the rocky headlands of the warm sea islands; none: plain rock and no cliffs.")]
+        public VoxelAsset Columns;
+
         [Tooltip("The geothermal fields' pale ground, the springs' shells and bowls, the outer flanks, and the geyser cones; none switches the springs off.")]
         public VoxelAsset Sinter;
 

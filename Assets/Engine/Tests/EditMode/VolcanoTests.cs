@@ -780,7 +780,10 @@ namespace Engine.Tests.EditMode{
             foreach (uint seed in BiomeWorldReport.Seeds)
             foreach ((Feature f, int _) in Volcanoes(seed).Take(2)){
                 volcanoes++;
-                WorldGenConfig cfg = _configs[seed], off = cfg;
+                WorldGenConfig cfg = _configs[seed];
+                // The cone rock alone: the dress also lies on the cinder cones outside the outline.
+                cfg.VolcanoDress = default;
+                WorldGenConfig off = cfg;
                 off.VolcanoBody.Rock = 0;
                 Assert.IsFalse(off.VolcanoBody.On, "a config without the cone rock");
                 string at = $"seed {seed} {Name(f)}";
@@ -869,7 +872,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The lava channel (AD-144, AD-147) on two active volcanoes: every column with lava on its ground outside the lake
-        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt, a cone
+        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt, its dress, a cone
         ///     nest or air unless it lies deeper than the bank in higher ground, and the channel holds lava.
         /// </summary>
         [Test]
@@ -881,6 +884,8 @@ namespace Engine.Tests.EditMode{
                 WorldGenConfig cfg = _configs[seed];
                 (ushort _, ushort basalt, ushort _, ushort lava) = DressIds(cfg);
                 HashSet<ushort> nests = Nests(cfg);
+                // The dress puts magma, glowing crust and scoria on the banks (§10.18).
+                nests.UnionWith(new[]{ cfg.VolcanoDress.Magma, cfg.VolcanoDress.Glow, cfg.VolcanoDress.Scoria });
                 string at = $"seed {seed} {Name(f)}";
                 float rin = f.Crater + VolcanoShapes.Band, lake = VolcanoShapes.LakeRadius(f);
                 using Block block = new(_graph, cfg, Along(f.Centre, f.Dir, (int)rin - 8, (int)(rin + VolcanoShapes.ChannelLength(f)) + 8));

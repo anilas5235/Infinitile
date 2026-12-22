@@ -299,5 +299,15 @@ namespace Engine.Scripts.WorldGen.Core{
         ///     (+ 11, 12), a pool's edge wobble and fringe fray (+ 14, 15) and the dead trees (+ 16); + 6…8 and + 13 unused.
         /// </summary>
         public const uint ColourSpring = 0x6F1D93C5u;
+
+        /// <summary>A sea island's bays and headlands, their small ones, its uneven slopes and its bare summit (<see cref="Geology.IslandCoast" />, salt + 0…3).</summary>
+        public const uint IslandCoast = 0x91E6B35Fu;
+
+        /// <summary>
+        ///     The volcanoes' surface dress (<see cref="Geology.VolcanoDress" />): a cinder cone's edge (salt + 0, 1) and its
+        ///     basalt lanes (+ 2, their edges and bends + 14, 15), the lava's plain margin and banks (+ 3), the magma's reach, the glow's and the scoria's patches
+        ///     (+ 4…6), the column cells (+ 7, 8), their heights, clumps and single rolls (+ 9…12), the flow's end in the sea (+ 13).
+        /// </summary>
+        public const uint VolcanoDress = 0x2B8F47D9u;
     }
 }

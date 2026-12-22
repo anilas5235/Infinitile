@@ -105,6 +105,12 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["Rock"] = VoxelName(s.Volcano.Rock), ["FootRock"] = VoxelName(s.Volcano.FootRock), ["Obsidian"] = VoxelName(s.Volcano.Obsidian),
                     ["Sulfur"] = VoxelName(s.Volcano.Sulfur), ["Ash"] = VoxelName(s.Volcano.Ash)
                 };
+            // Likewise only with a surface dress.
+            if (s.Volcano != null && (s.Volcano.Scoria || s.Volcano.Magma || s.Volcano.Glow || s.Volcano.Columns))
+                tree["VolcanoDress"] = new Dictionary<string, object>{
+                    ["Scoria"] = VoxelName(s.Volcano.Scoria), ["Magma"] = VoxelName(s.Volcano.Magma),
+                    ["Glow"] = VoxelName(s.Volcano.Glow), ["Columns"] = VoxelName(s.Volcano.Columns)
+                };
 
             if (seed.HasValue) tree["Seed"] = seed.Value;
             return tree;

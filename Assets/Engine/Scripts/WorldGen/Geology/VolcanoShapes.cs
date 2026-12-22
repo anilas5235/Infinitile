@@ -206,7 +206,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         private static float Frac(float x) => x - math.floor(x);
 
         /// <summary>A hashed unit vector (a phase without trigonometry): two 16-bit halves of a roll, normalised.</summary>
-        private static float2 Phase(uint hash, int roll){
+        internal static float2 Phase(uint hash, int roll){
             uint h = FeatureList.Roll(hash, roll);
             float2 v = new float2((h & 0xFFFF) / 32768f - 1f, (h >> 16) / 32768f - 1f);
             float l = v.x * v.x + v.y * v.y;
@@ -469,9 +469,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     inside its shape radius: the nearest ribbon's distance from its centre line in half widths (under 1 inside a flow,
         ///     <see cref="GraphInputs.NoRibbon" /> far from every flow) and the lava channel's (its own half width; active volcanoes
         ///     only). Dot and cross products along each ribbon's direction, no angle. With <paramref name="channelOnly" /> only
-        ///     ribbon 0, the one that carries the channel.
+        ///     ribbon 0, the one that carries the channel. The distances are known <paramref name="banks" /> blocks past the edges.
         /// </summary>
-        public static void Ribbons(in Feature f, float dx, float dz, float r, out float ribbon, out float lava, bool channelOnly = false){
+        public static void Ribbons(in Feature f, float dx, float dz, float r, out float ribbon, out float lava, bool channelOnly = false, float banks = 1f){
             ribbon = GraphInputs.NoRibbon;
             lava = GraphInputs.NoRibbon;
             // The channel starts round, so its banks close round its start as round its end.
@@ -491,7 +491,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float width = RibbonWidth + RibbonWidthGrowth * along, reach = math.min(RibbonWiggle, RibbonWiggleGrowth * along);
                 float side = u.x * dz - u.y * dx;
                 // Far to the side of this ribbon (and of its channel and banks): no noise needed.
-                if (math.abs(side) > reach + math.max(width, 2f * ChannelHalfWidth) + 1f) continue;
+                if (math.abs(side) > reach + math.max(width, 2f * ChannelHalfWidth) + banks) continue;
                 float s = side - reach * Wiggle(f, k, t);
                 if (t >= 0f && t <= length){
                     float tongue = math.max(0f, t - (length - (RibbonWidth + RibbonWidthGrowth * length)));
