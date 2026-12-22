@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options] [--order FL4,FL5,...]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -2681,7 +2681,106 @@ def vo_family(p):
     return s
 
 
-if BATCH == 'volcanic':
+# --- Sections for the tube worms (voxel session, 2026-12-22; DEC-960) ----------------------------------------------
+# A tuft of white tubes with red plumes at the foot of a vent chimney (V6v S6), 25...30 deep. Box models, so every view
+# is 3D. Under water the sheet does what the game does: sky light down one level per 3 blocks, block light from magma
+# (6,4,1) and glowing basalt (3,2,0), then the light lost per block and channel on the way down and to the eye and the
+# fog (Water.asset, UnderwaterFog.shader). A candidate's boxes come from layouts.json in the candidate dir.
+TWPICK = {'tube_worm': 'tube_worm'}
+TWPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in TWPICK))
+TW_FOG, TW_FOG_DENSITY, TW_FOG_DARK = (.11, .44, .85), .008, .03  # fog colour, density and darkening of the water
+TW_LOSS = [.005 + .0065 * min(4, -math.log(c / .85)) for c in TW_FOG]
+
+
+def tw_boxes(t):
+    bs = _box(); path = os.path.join(EXTRA or '', 'layouts.json')
+    if t != 'tube_worm' and os.path.exists(path):
+        import json
+        return [bs.Box(x, z, w, h, top, y0, tuple(lean) if lean else None, tx=tx) for x, z, w, h, top, y0, lean, tx in json.load(open(path))[t]]
+    return bs.LAYOUTS['TubeWorm']
+
+
+def tw_lit(im, depth, dist, levels):
+    """A block image as seen depth blocks under the surface from dist blocks away, at block light levels (r, g, b)."""
+    import numpy as np
+    a = np.asarray(im.convert('RGBA')); l = _lin_np(a[..., :3])
+    sky = max(0, 15 - depth // 3); f = 1 - math.exp(-(TW_FOG_DENSITY * dist) ** 2)
+    for i in range(3):
+        k = .85 ** (15 - max(sky, levels[i])) * math.exp(-TW_LOSS[i] * (depth + dist))
+        l[..., i] = l[..., i] * k * (1 - f) + f * _lin_np([TW_FOG[i] * 255])[0] * math.exp(-TW_FOG_DARK * depth)
+    out = Image.fromarray(_srgb_np(l)).convert('RGBA'); out.putalpha(im.getchannel('A')); return out
+
+
+def tw_scene(ground, worms, t, px=64, depth=0, dist=6):
+    """Isometric: ground {(x, z): [tiles from the bottom up]}, worms on top of the columns in `worms`."""
+    c30, s30 = math.cos(math.pi / 6), math.sin(math.pi / 6); bs = _box()
+    W = max(x for x, _ in ground) + 1; D = max(z for _, z in ground) + 1; H = max(len(v) for v in ground.values()) + 1
+    im = Image.new('RGBA', (int((W + D) * c30 * px) + 4, int((W + D) * s30 * px + (H + .3) * px)), DEEP + (255,))
+    if depth: im.paste(tw_lit(Image.new('RGBA', (1, 1), (0, 0, 0, 255)), depth, 60, (0, 0, 0)).getpixel((0, 0)), (0, 0, im.width, im.height))
+    em = [((x, y, z), VO_LIGHT[n]) for (x, z), col in ground.items() for y, n in enumerate(col) if n in VO_SELF]
+    for (x, z) in sorted(ground, key=lambda c: c[0] + c[1]):
+        col = ground[(x, z)]
+        for y in range(len(col) + 1):
+            if y == len(col) and (x, z) not in worms: continue
+            b = bs.render('cube', tile(col[y]), px) if y < len(col) else bs.render(tw_boxes(t), tile(t), px, turn=(x * 7 + z * 5 + x * z) % 4)
+            if depth:
+                own = y < len(col) and col[y] in VO_SELF
+                lv = [15] * 3 if own else [max([0] + [e[i] - max(1, abs(p[0] - x) + abs(p[1] - y) + abs(p[2] - z)) for p, e in em]) for i in range(3)]
+                b = tw_lit(b, depth, dist, lv)
+            im.alpha_composite(b, (max(0, int((x - z + D - 1) * c30 * px)), int((x + z) * s30 * px + (H - 1 - y) * px - .2 * px)))
+    return im.crop((0, 0, im.width, im.height - int(1.1 * px))) if (H > 3) else im
+
+
+def tw_vent():
+    """The foot of a chimney: basalt ground with a magma spot and glowing basalt, a sulfide chimney at the back."""
+    g = {(x, z): ['basalt'] for x in range(6) for z in range(5)}
+    for c, n in {(0, 0): 4, (1, 0): 5, (0, 1): 3, (1, 1): 2, (2, 0): 2}.items(): g[c] = ['basalt'] + ['sulfide'] * n
+    for c in ((3, 1), (4, 1)): g[c] = ['magma']
+    for c in ((3, 0), (4, 2), (5, 1)): g[c] = ['basalt_glowing']
+    for c in ((0, 3), (1, 3), (2, 1)): g[c] = ['sulfide']
+    return g, {(0, 2), (1, 2), (2, 1), (2, 2), (0, 3), (3, 2), (3, 3)}
+
+
+def tw_candidates(opts):
+    s = Sheet('Tube worm candidates: tile (also the inventory icon) | 3D close by, on sulfide | a group of three | small, as from '
+              '10 / 20 / 40 blocks', 1500)
+    for t in opts:
+        one = _box().render(tw_boxes(t), tile(t), 200, ground=tile('sulfide'))
+        three = tw_scene({(x, z): ['sulfide'] for x in range(3) for z in range(2)}, {(0, 0), (1, 1), (2, 0)}, t, 84)
+        s.row(t.split('_')[-1], [tile(t), one, three] + [tw_scene({(0, 0): ['sulfide']}, {(0, 0)}, t, n) for n in (48, 24, 12)],
+              f'{len(tw_boxes(t))} boxes')
+    s.save('tw_1_candidates.png')
+
+
+def tw_vents(opts):
+    g, w = tw_vent()
+    s = Sheet('At the foot of a chimney (sulfide, basalt, magma, glowing basalt): daylight | 28 blocks deep from 6 blocks away | '
+              '28 deep from 25 away', 1700)
+    for t in opts:
+        far = tw_scene(g, w, t, 24, 28, 25)
+        s.row(t.split('_')[-1], [tw_scene(g, w, t, 60), tw_scene(g, w, t, 60, 28, 6), far], 'red loses about half there')
+    return s
+
+
+def tw_neighbours(opts):
+    names = ['sulfide', 'basalt', 'magma', 'basalt_glowing']
+    s = Sheet('On and beside each vent block: ' + ', '.join(names) + '; daylight (top), 28 deep (below)', 1500)
+    for t in opts:
+        for lab, d in (('day', 0), ('28 deep', 28)):
+            s.row(t.split('_')[-1] if not d else '', [tw_scene({(0, 0): [n, n], (1, 0): [n], (0, 1): [n], (1, 1): [n]}, {(1, 0), (0, 1)}, t, 84, d, 5)
+                                                       for n in names], lab)
+    return s
+
+
+if BATCH == 'tube-worm':
+    if OPTIONS:
+        _opts = sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith('tube_worm_') and f.endswith('.png'))
+        if _opt('--order'): _opts = [f'tube_worm_{c}' for c in _opt('--order').split(',')]
+        tw_candidates(_opts); tw_vents(_opts).save('tw_2_vent_all.png'); tw_neighbours(_opts[:1]).save('tw_3_neighbours.png')
+    else:
+        _o = [TWPICK['tube_worm']]
+        tw_vents(_o).save('tw_2_vent.png'); tw_neighbours(_o).save('tw_3_neighbours.png')
+elif BATCH == 'volcanic':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _opts = [(k, [f for f in _files if _vo_key(f) == k and f != VOPICK[k]]) for k in VOPICK]

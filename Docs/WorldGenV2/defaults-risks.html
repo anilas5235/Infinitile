@@ -444,6 +444,7 @@
 <tr><td>AD-288</td><td>A chimney stands in one chunk: its middle keeps 6 blocks off the chunk&rsquo;s edges, and only that chunk measures its foot. It is made shorter where the water is low, never left out.</td><td>Seam-safe as AD-137; the chunks beside it know from the hash alone where chimneys stand (rubble, worms).</td><td>&sect;10.18, V6v S6</td></tr>
 <tr><td>AD-289</td><td>No kelp, coral, sponge or boulder on the swell and within 10 blocks of its foot (<code>FeatureField.FloraKeep</code>); a boulder rooted outside may reach into that margin, not onto the swell.</td><td>Fresh, hot rock; the flora ring reads the same function, so nothing hangs over the edge.</td><td>&sect;10.18, V6v S6</td></tr>
 <tr><td>AD-290</td><td><code>goto vent</code> arrives in the water a few blocks over the swell&rsquo;s back, not on the sea&rsquo;s surface.</td><td>Nothing of a vent field shows from the surface (DEC-957).</td><td>&sect;10.18, V6v S6</td></tr>
+<tr><td>AD-291</td><td>TubeWorm: 80 quads per tuft; the tile holds five worms with gaps between them, three of them stand twice in the tuft. Each column turns its tuft by a quarter turn (<code>random_rotation</code>) and shifts it sideways like the other sea plants. Category Plants, no collision.</td><td>The tile is also the inventory icon, and eight tubes side by side fused into one white block there. Without the turn a group shows the same tuft again and again. Tufts are few (at the feet of 5&hellip;9 chimneys), so the quads do not matter.</td><td>&sect;10.18, V6v S6</td></tr>
 </tbody>
 </table>
 

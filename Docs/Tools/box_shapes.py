@@ -1,5 +1,5 @@
-"""Box-model voxels (ocean voxel session, 2026-12-09): small upright boxes standing on the block floor, such as sea
-pickles and tube sponges. Like the Torch, a box is five quads (four sides and a top) and the model is data only.
+"""Box-model voxels (ocean voxel session, 2026-12-09): small boxes standing on the block floor, such as sea pickles,
+tube sponges and the leaning tube worms. Like the Torch, a box is five quads (four sides and a top) and the model is data only.
 
 One tile per voxel is the front view of its boxes, so it is also the flat inventory icon. Every box has its own
 rectangle in the tile: its x range in texels (1/16 block) and its height from the bottom. All four sides of a box show
@@ -23,16 +23,32 @@ T = 8    # px per texel (16 texels per block)
 
 
 class Box:
-    """An upright box on the block floor: x0..x1 and z0..z1 in texels (square footprint), h texels high."""
+    """A box standing on the block floor: x0..x1 and z0..z1 in texels (square footprint), its top h texels up. y0
+    lifts its underside off the floor (a head on a stalk; a head wider than its stalk needs under=True, a bottom face
+    showing its lowest texel row). lean = (axis 'x' or 'z', degrees) tips it about the floor point under its middle, so
+    a stalk and its head lean as one; its tile rectangle stays upright. tx: the x of its tile rectangle when it shows
+    another box's (a copy of that box standing elsewhere); by default its own x0."""
 
-    def __init__(self, x0, z0, w, h, top='tip'):
+    def __init__(self, x0, z0, w, h, top='tip', y0=0, lean=None, under=False, tx=None):
         self.x0, self.x1, self.z0, self.z1, self.h, self.top = x0, x0 + w, z0, z0 + w, h, top
-        self.w = w
+        self.w, self.y0, self.lean, self.under = w, y0, lean, under
+        self.tx = x0 if tx is None else tx
         assert 0 <= self.x0 and self.x1 <= 16 and 0 <= self.z0 and self.z1 <= 16, 'box inside the block'
         assert h + (w if top == 'cap' else 0) <= 16, 'rectangle (and cap) inside the tile'
 
 
-# The layouts: shape name -> boxes. No two boxes of one layout overlap in x (each has its own tile rectangle).
+# Tube worms: five worms in the tile, by their tile x: the top in texels, and how many of those rows are the plume.
+WORM_TOP = {1: 12, 4: 7, 7: 15, 10: 10, 13: 13}
+WORM_PLUME = {1: 5, 4: 1, 7: 3, 10: 4, 13: 2}
+
+
+def worm(x, z, tx, lean):
+    """One tube worm at x, z showing the tile's worm tx: a tube 2 texels wide and the slimmer plume that comes out of it."""
+    foot = WORM_TOP[tx] - WORM_PLUME[tx]
+    return [Box(x, z, 2, foot, lean=lean, tx=tx), Box(x + .25, z + .25, 1.5, WORM_TOP[tx], y0=foot, lean=lean, tx=tx + .25)]
+
+
+# The layouts: shape name -> boxes. No two boxes of one layout share tile space, except copies (tx).
 LAYOUTS = {
     # Sea pickles: 1 to 4 slender colonies, 3 texels wide, 4 to 7 high; the top shows the glowing tip row.
     'SeaPickle1': [Box(7, 6, 3, 6)],
@@ -41,12 +57,16 @@ LAYOUTS = {
     'SeaPickle4': [Box(1, 3, 3, 6), Box(5, 10, 3, 4), Box(9, 4, 3, 7), Box(12, 11, 3, 5)],
     # Tube sponge: three tubes of different heights, open at the top (the cap square shows the opening).
     'TubeSponge': [Box(2, 3, 4, 10, 'cap'), Box(7, 9, 3, 6, 'cap'), Box(11, 4, 3, 8, 'cap')],
+    # Tube worms: a tuft of eight that lean out from the middle; three worms of the tile stand twice.
+    'TubeWorm': (worm(7, 7, 7, ('x', -4)) + worm(4, 10, 1, ('x', 14)) + worm(9, 3, 13, ('x', -13)) + worm(2, 6, 10, ('z', 17))
+                 + worm(12, 7, 4, ('z', -18)) + worm(9, 11, 10, ('x', 21)) + worm(4, 5, 1, ('z', 8)) + worm(5, 1, 4, ('x', -15))),
 }
+TURNED = {'TubeWorm'}  # models with random_rotation: a quarter turn picked per column, so a group of them does not repeat
 
 
 def rect(b):
     """The box's side rectangle in the tile, in px (left, top, right, bottom); the cap square sits on top of it."""
-    return b.x0 * T, N - b.h * T, b.x1 * T, N
+    return b.tx * T, N - b.h * T, (b.tx + b.w) * T, N - b.y0 * T
 
 
 def tile(boxes, paint):
@@ -55,12 +75,12 @@ def tile(boxes, paint):
     im = Image.new('RGBA', (N, N), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
     for b in boxes:
         rows = b.h + (b.w if b.top == 'cap' else 0)
-        for j in range(rows):
-            for i in range(b.w):
+        for j in range(b.y0, rows):
+            for i in range(math.ceil(b.w)):
                 c = paint(b, i, j)
                 if c is None: continue
-                x = (b.x0 + i) * T; y = N - (j + 1) * T
-                d.rectangle([x, y, x + T - 1, y + T - 1], fill=tuple(c[:3]) + (255,))
+                x = (b.tx + i) * T; y = N - (j + 1) * T
+                d.rectangle([x, y, min(x + T, (b.tx + b.w) * T) - 1, y + T - 1], fill=tuple(c[:3]) + (255,))
     return im
 
 
@@ -69,16 +89,29 @@ def quads(b):
     shows the tile rectangle unmirrored as seen from outside, the normal (p01 - p00) x (p02 - p00) points out."""
     s = 1 / 16
     x0, x1, z0, z1, h = b.x0 * s, b.x1 * s, b.z0 * s, b.z1 * s, b.h * s
-    u0, u1, v0, vh = b.x0 * s, b.x1 * s, 0.0, b.h * s
+    y0 = b.y0 * s
+    u0, u1, v0, vh = b.tx * s, (b.tx + b.w) * s, y0, b.h * s
     if b.top == 'cap': tv0, tv1 = vh, vh + b.w * s
     else: tv0, tv1 = vh - s, vh
-    return [
-        ('Front', [(x0, 0, z1), (x1, 0, z1), (x0, h, z1), (x1, h, z1)], [(u1, v0), (u0, v0), (u1, vh), (u0, vh)]),
-        ('Back', [(x0, 0, z0), (x0, h, z0), (x1, 0, z0), (x1, h, z0)], [(u0, v0), (u0, vh), (u1, v0), (u1, vh)]),
-        ('Left', [(x0, 0, z0), (x0, 0, z1), (x0, h, z0), (x0, h, z1)], [(u1, v0), (u0, v0), (u1, vh), (u0, vh)]),
-        ('Right', [(x1, 0, z0), (x1, h, z0), (x1, 0, z1), (x1, h, z1)], [(u0, v0), (u0, vh), (u1, v0), (u1, vh)]),
+    out = [
+        ('Front', [(x0, y0, z1), (x1, y0, z1), (x0, h, z1), (x1, h, z1)], [(u1, v0), (u0, v0), (u1, vh), (u0, vh)]),
+        ('Back', [(x0, y0, z0), (x0, h, z0), (x1, y0, z0), (x1, h, z0)], [(u0, v0), (u0, vh), (u1, v0), (u1, vh)]),
+        ('Left', [(x0, y0, z0), (x0, y0, z1), (x0, h, z0), (x0, h, z1)], [(u1, v0), (u0, v0), (u1, vh), (u0, vh)]),
+        ('Right', [(x1, y0, z0), (x1, h, z0), (x1, y0, z1), (x1, h, z1)], [(u0, v0), (u0, vh), (u1, v0), (u1, vh)]),
         ('Up', [(x0, h, z0), (x0, h, z1), (x1, h, z0), (x1, h, z1)], [(u0, tv0), (u0, tv1), (u1, tv0), (u1, tv1)]),
     ]
+    if b.under: out.append(('Down', [(x0, y0, z0), (x1, y0, z0), (x0, y0, z1), (x1, y0, z1)],
+                         [(u0, v0), (u1, v0), (u0, v0 + s), (u1, v0 + s)]))
+    return [(n, [_leaned(b, q) for q in p], uv) for n, p, uv in out] if b.lean else out
+
+
+def _leaned(b, q):
+    """The point q (blocks) of box b turned by its lean about the floor point under its middle, in Unity's left-handed sense."""
+    axis, deg = b.lean; r = math.radians(deg); c, s = math.cos(r), math.sin(r)
+    o = ((b.x0 + b.x1) / 32, 0, (b.z0 + b.z1) / 32); x, y, z = (q[k] - o[k] for k in range(3))
+    if axis == 'x': y, z = y * c - z * s, y * s + z * c
+    else: x, y = x * c - y * s, x * s + y * c
+    return x + o[0], y + o[1], z + o[2]
 
 
 def _normal(p):
@@ -96,10 +129,11 @@ CROSS = [('D1', [(0, 0, 0), (0, 1, 0), (1, 0, 1), (1, 1, 1)], [(0, 0), (0, 1), (
          ('D2', [(0, 0, 1), (0, 1, 1), (1, 0, 0), (1, 1, 0)], [(0, 0), (0, 1), (1, 0), (1, 1)])]
 
 
-def render(boxes, tex, px=128, light=1.0, bg=None, ground=None):
+def render(boxes, tex, px=128, light=1.0, bg=None, ground=None, turn=0):
     """An isometric view of the boxes (seen from +x +z, above) drawn from their quads and the tile tex, px wide per
     block, times light (a factor or an (r, g, b) tuple); boxes='cross' draws the tile on the two diagonal quads of a cross plant instead, 'cube' on a whole block; ground: an optional block
-    tile drawn as the floor under them."""
+    tile drawn as the floor under them; turn: quarter turns of the boxes about the block's middle, like a model with
+    random_rotation."""
     c30, s30 = math.cos(math.pi / 6), math.sin(math.pi / 6)
     W = px * 2 * c30; H = px * (2 * s30 + 1.2)
     im = Image.new('RGBA', (int(W) + 2, int(H) + 2), (bg or (0, 0, 0)) + ((255,) if bg else (0,)))
@@ -140,9 +174,21 @@ def render(boxes, tex, px=128, light=1.0, bg=None, ground=None):
                      ([(1, 0, 1), (0, 0, 1), (1, 1, 1), (0, 1, 1)], .90)):
             face(p, [(0, 0), (0, 1), (1, 0), (1, 1)], tex, k)
         return im
-    for b in sorted(boxes, key=lambda b: (b.x0 + b.z0)):  # far boxes first
+    def turned(q):
+        for _ in range(turn % 4): q = (q[2], q[1], 1 - q[0])
+        return q
+
+    def near(b):
+        m = turned(((b.x0 + b.x1) / 32, 0, (b.z0 + b.z1) / 32)); return round(m[0] + m[2], 6), b.y0
+
+    for b in sorted(boxes, key=near):  # far boxes first
         for _, p, uv in quads(b):
-            n = tuple(round(v) for v in _normal(p))
+            p = [turned(q) for q in p]
+            n = _normal(p)
+            if b.lean:  # the view comes from (1, ~.8, 1); shade by the share of each axis in the normal
+                if n[0] + n[2] + .8 * n[1] > 1e-6: face(p, uv, tex, sum(SHADE[a] * n[k] ** 2 for k, a in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1)))))
+                continue
+            n = tuple(round(v) for v in n)
             if n in SHADE: face(p, uv, tex, SHADE[n])
     return im
 
@@ -161,25 +207,30 @@ def _n(v):
     return str(int(v)) if v == int(v) else repr(v)
 
 
-def model(boxes):
+def model(boxes, turned=False):
     """The JSON box model of one layout (Standard/Models/<layout>.json), in texels: per box its top and its four sides,
     each side with the box's rectangle of the tile. It bakes to the quads quads() gives."""
     els = []
     for b in boxes:
-        side = '[%s, 0, %s, %s]' % (_n(b.x0), _n(b.x1), _n(b.h))
+        side = '[%s, %s, %s, %s]' % (_n(b.tx), _n(b.y0), _n(b.tx + b.w), _n(b.h))
         v0, v1 = (b.h, b.h + b.w) if b.top == 'cap' else (b.h - 1, b.h)
-        up = '[%s, %s, %s, %s]' % (_n(b.x0), _n(v0), _n(b.x1), _n(v1))
+        up = '[%s, %s, %s, %s]' % (_n(b.tx), _n(v0), _n(b.tx + b.w), _n(v1))
+        turn = ('      "rotation": {"origin": [%s, 0, %s], "axis": "%s", "angle": %s},\n' % (
+            _n((b.x0 + b.x1) / 2), _n((b.z0 + b.z1) / 2), *b.lean)) if b.lean else ''
+        down = '        "down": {"uv": [%s, %s, %s, %s]},\n' % (_n(b.tx), _n(b.y0), _n(b.tx + b.w), _n(b.y0 + 1)) if b.under else ''
         els.append('    {\n'
-                   f'      "from": [{_n(b.x0)}, 0, {_n(b.z0)}], "to": [{_n(b.x1)}, {_n(b.h)}, {_n(b.z1)}],\n'
+                   f'      "from": [{_n(b.x0)}, {_n(b.y0)}, {_n(b.z0)}], "to": [{_n(b.x1)}, {_n(b.h)}, {_n(b.z1)}],\n'
+                   + turn +
                    '      "faces": {\n'
                    f'        "up": {{"uv": {up}}},\n'
+                   + down +
                    f'        "south": {{"uv": {side}}},\n'
                    f'        "north": {{"uv": {side}}},\n'
                    f'        "west": {{"uv": {side}}},\n'
                    f'        "east": {{"uv": {side}}}\n'
                    '      }\n    }')
-    return ('{\n  "comment": "Written by Docs/Tools/box_shapes.py: upright boxes on the block floor, every side shows '
-            'its box\'s rectangle of the tile.",\n  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
+    return ('{\n  "comment": "Written by Docs/Tools/box_shapes.py: ' + ('leaning' if any(b.lean for b in boxes) else 'upright') + ' boxes on the block floor, every side shows '
+            'its box\'s rectangle of the tile.",\n' + ('  "random_rotation": true,\n' if turned else '') + '  "elements": [\n' + ',\n'.join(els) + '\n  ]\n}\n')
 
 
 def assets():
@@ -187,7 +238,7 @@ def assets():
     asset it replaced, so the voxel assets that use it keep their reference."""
     out = {}
     for shape, boxes in LAYOUTS.items():
-        out[f'{shape}.json'] = model(boxes)
+        out[f'{shape}.json'] = model(boxes, shape in TURNED)
         out[f'{shape}.json.meta'] = META.format(guid(shape))
     return out
 
