@@ -391,7 +391,7 @@ namespace Engine.Tests.EditMode{
         public void LavaShores_Report(){
             ushort lava = _config.Caves.LavaVoxel;
             StringBuilder sb = new();
-            foreach (int2 at in new[]{ new int2(544, -2880), new int2(576, -2880), new int2(544, -2912), new int2(576, -2912), new int2(1728, 576), new int2(1728, 608) }){
+            foreach (int2 at in new[]{ new int2(544, -2880), new int2(576, -2880), new int2(544, -2912), new int2(576, -2912), new int2(1728, 576), new int2(1728, 608), new int2(-1824, 1760), new int2(-1760, 1728), new int2(-1632, 1632) }){
                 using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
                 using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
                 Dictionary<string, int> tally = new();
