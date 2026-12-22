@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|v6c-mossy-ice]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|v6c-mossy-ice|moss-block]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -2328,7 +2328,128 @@ def pa_family(p):
     return s
 
 
-if BATCH == 'palm':
+# --- Sections for the MossBlock voxel (voxel session, 2026-12-22) ------------------------------------------------
+# A full moss block for cave walls and ceilings (V6c C3; owner pick MB2): moss_top on top and bottom, and on the sides either moss_top
+# too (moss_block_MB<i>: one tile on every face) or a varied side tile (moss_block_side_MB<i>). MBPICK holds the shipped
+# side tile; --pick side=<tile> swaps it; --options shows every candidate in the extra tile dir.
+MBPICK = {'side': 'moss_block_side'}
+MBPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in MBPICK))
+MB_RISKS = ['moss_top', 'wall_moss', 'rock_moss', 'dirt_moss', 'lichen', 'litter_top', 'leaves', 'grass_top']
+MB_CAVE = (40, 40, 46)
+
+
+def _mb_code(side):
+    return side.split('_')[-1] if side.startswith('moss_block') else 'moss_top'
+
+
+def _mb_iso(cells, px, light=1.0, bg=MB_CAVE):
+    """Blocks seen isometrically from +x +z above: cells {(x, y, z): (top tile, side tile)}; the faces in view (top,
+    +x, +z) are drawn unless a block covers them, top x1.0, +x x0.80, +z x0.90 (the face light), times light."""
+    c30, s30 = math.cos(math.pi / 6), math.sin(math.pi / 6)
+    X = max(c[0] for c in cells) + 1; Y = max(c[1] for c in cells) + 1; Z = max(c[2] for c in cells) + 1
+    W = int((X + Z) * c30 * px) + 4; H = int((X + Z) * s30 * px + Y * px) + 4
+    im = Image.new('RGBA', (W, H), bg + (255,))
+    ox, oy = Z * c30 * px + 2, Y * px + 2
+    proj = lambda p: (ox + (p[0] - p[2]) * c30 * px, oy + (p[0] + p[2]) * s30 * px - p[1] * px)
+
+    def face(p3, img, shade):
+        (ax, ay), (bx, by), (cx, cy) = proj(p3[0]), proj(p3[1]), proj(p3[2])
+        n = img.width; e1, e2 = (bx - ax, by - ay), (cx - ax, cy - ay)
+        det = e1[0] * e2[1] - e1[1] * e2[0]
+        i11, i12, i21, i22 = e2[1] / det, -e2[0] / det, -e1[1] / det, e1[0] / det
+        # uv: A (0, 0) bottom left, B (0, 1) top left, C (1, 0) bottom right -> texture u = a.. along C, v = up along B
+        ka = (n * i21, n * i22); kb = (-n * i11, -n * i12)
+        coef = (ka[0], ka[1], n - ka[0] * ax - ka[1] * ay, kb[0], kb[1], 2 * n - kb[0] * ax - kb[1] * ay)
+        wrap = Image.new('RGB', (3 * n, 3 * n))  # the tile 3x3, sampled in the middle: no black seam at the face edges
+        for i in range(9): wrap.paste(img.convert('RGB'), (i % 3 * n, i // 3 * n))
+        f = wrap.transform(im.size, Image.AFFINE, coef, Image.NEAREST)
+        f = f.point(lambda v: int(v * shade * light)).convert('RGBA')
+        m = Image.new('L', im.size, 0)
+        ImageDraw.Draw(m).polygon([(ax, ay), (bx, by), proj(p3[3]), (cx, cy)], fill=255, outline=255)
+        f.putalpha(m); im.alpha_composite(f)
+
+    for (x, y, z) in sorted(cells, key=lambda c: (c[0] + c[1] + c[2], c[1])):
+        top, side = cells[(x, y, z)]
+        t, s = at(top, 128), at(side, 128)
+        if (x, y + 1, z) not in cells:
+            face([(x, y + 1, z), (x, y + 1, z + 1), (x + 1, y + 1, z), (x + 1, y + 1, z + 1)], t, 1.0)
+        if (x + 1, y, z) not in cells:
+            face([(x + 1, y, z), (x + 1, y + 1, z), (x + 1, y, z + 1), (x + 1, y + 1, z + 1)], s, .80)
+        if (x, y, z + 1) not in cells:
+            face([(x + 1, y, z + 1), (x + 1, y + 1, z + 1), (x, y, z + 1), (x, y + 1, z + 1)], s, .90)
+    return im
+
+
+def _mb_corner(side, n=7, h=5):
+    """A cave corner: stone floor and two stone walls (x = 0, z = 0), moss blocks on the floor and grown up both walls
+    in a patch, a two-block moss mound on the floor."""
+    mb, st = ('moss_top', side), ('stone', 'stone')
+    cells = {}
+    for a in range(n):
+        for b in range(n): cells[(a, 0, b)] = st
+        for y in range(1, h + 1): cells[(0, y, a)] = st; cells[(a, y, 0)] = st
+    rnd = random.Random(7)
+    for a in range(n):  # moss up the walls: higher near the corner, ragged
+        top = max(0, h - a + rnd.randint(-1, 1))
+        for y in range(1, min(h, top) + 1): cells[(0, y, a)] = mb; cells[(a, y, 0)] = mb if a + y + rnd.randint(0, 1) < h + 1 else st
+    for a in range(n):
+        for b in range(n):
+            if a + b < 7 + rnd.randint(-1, 1): cells[(a, 0, b)] = mb
+    cells[(3, 1, 2)] = cells[(2, 1, 3)] = cells[(2, 1, 2)] = cells[(2, 2, 2)] = mb
+    return cells
+
+
+def mb_candidates(sides):
+    rows = []
+    for s in sides:
+        face_on = [['stone'] * 8 for _ in range(5)]
+        for x, y in ((2, 1), (3, 1), (4, 1), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2), (2, 3), (3, 3), (4, 3), (5, 3), (6, 3)):
+            face_on[y][x] = s
+        rows.append((_mb_code(s), [named([at(s, 128), tiled(s, 3, 48)], ['side 1x', 'side 3x3']),
+                                   named([wall(face_on, 32), wall(face_on, 16), wall(face_on, 32, .45)],
+                                         ['wall 32 px', '16 px', 'cave x0.45'], 8)],
+                     'side at 1x, 3x3 (repeats?),\nthen a moss patch on a\nstone wall, face on'))
+    rows.append(('mixed up with?', [named([at(r, 48) for r in MB_RISKS], MB_RISKS, 8)], 'existing moss and green\ntiles'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('MossBlock: the side tile of each option (top and bottom are moss_top in every option) at 1x, as 3x3, and '
+              'as a patch on a stone wall', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def mb_corners(sides):
+    rows = []
+    for s in sides:
+        c = _mb_corner(s)
+        rows.append((_mb_code(s), [_mb_iso(c, 40), _mb_iso(c, 20), _mb_iso(c, 40, .45)],
+                     'cave corner: moss floor\n(tops), walls (sides),\na mound; 40 | 20 px |\n40 cave x0.45'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('MossBlock in a cave corner, seen from above: the floor shows moss_top, the walls the side tile', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def mb_family(sides):
+    rows = []
+    for s in sides:
+        names = [s] + [r for r in MB_RISKS if r != s]; lab = [_mb_code(s)] + names[1:]
+        rows.append((_mb_code(s), [named([at(n, 40) for n in names], lab, 12),
+                                   named([at(n, 20, .45) for n in names], [''] * len(names), 6)], '40 px | 20 px cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('MossBlock side with its look-alikes: 40 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
+if BATCH == 'moss-block':
+    if OPTIONS:
+        _sides = sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith('moss_block') and f.endswith('.png'))
+        _sfx = '_all'
+    else:
+        _sides = [MBPICK['side']]; _sfx = ''
+    mb_candidates(_sides).save(f'mb_1_candidates{_sfx}.png'); mb_corners(_sides).save(f'mb_2_corner{_sfx}.png')
+    mb_family(_sides).save(f'mb_3_family{_sfx}.png')
+elif BATCH == 'palm':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         _logs = [f for f in _files if f.startswith('log_palm_') and not f.endswith('_top')]
