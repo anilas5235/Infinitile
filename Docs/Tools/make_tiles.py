@@ -1971,6 +1971,100 @@ for _key, _seed, _t, _lit, _shade in (('icicle', 11, 'ice', 1.06, .86), ('pointe
         tiles[_key if _piece == 'middle' else f'{_key}_{_piece}'] = _im
 
 
+# --- Volcanic cave voxels (voxel session 2026-12-22, owner picks V1, V2, V6; notes volcanic-voxels) -----------------
+# Magma (pick MA4): the greystone hexagons as dark crust plates (each its own tone, grown 2 px so the gaps are narrow),
+# the field between them glowing orange. Glowing basalt (GB25, after eight rounds): near-black basalt (Basalt x .38),
+# the greystone hexagons as faint plates, the seams between them glowing round two spots in three tones (yellow,
+# orange, dark red). Rejected: free-hand veins (too small, a repeating motif), a seamless crack net (too continuous),
+# embers alone ("fits the game, not the look"). Columnar basalt (CB6 + TD): the side is the Kenney stone in the Basalt
+# mean with two vertical joints (dark groove, light left bevel) and the two column faces either side of the middle
+# joint lit and shaded (a hexagonal prism on its edge); the top one flat hexagon per block, a light rim, the corners in
+# the joint tone. Scoria (SC4): the Kenney stone in red-brown with ten big dark pores.
+def two_tone(name, field_sum, field_col, shape_col, k=1.0):
+    """A Kenney tile with its field (colour sum field_sum) in one colour and its shapes in another, each keeping its
+    own relative tones pushed k times."""
+    n = 128; p = load(name).convert('RGB').load()
+    fm = [[abs(sum(p[x, y]) - field_sum) <= 4 for x in range(n)] for y in range(n)]
+    fv = [sum(p[x, y]) for y in range(n) for x in range(n) if fm[y][x]]; fmean = sum(fv) / len(fv)
+    sv = [sum(p[x, y]) for y in range(n) for x in range(n) if not fm[y][x]]; smean = sum(sv) / max(1, len(sv))
+    o = Image.new('RGBA', (n, n)); po = o.load()
+    for y in range(n):
+        for x in range(n):
+            f = fm[y][x]; rel = 1 + (sum(p[x, y]) / (fmean if f else smean) - 1) * k
+            po[x, y] = tuple(max(0, min(255, round(c * rel))) for c in (field_col if f else shape_col)) + (255,)
+    return o
+
+
+def greystone_plates(grow):
+    """Mask of the greystone hexagons grown by `grow` px (worked on a 3x3 tiling, so it stays seamless)."""
+    n = 128; p = load('greystone').convert('RGB').load(); m = Image.new('L', (n, n), 0); mp = m.load()
+    for y in range(n):
+        for x in range(n):
+            if abs(sum(p[x, y]) - 353) > 4: mp[x, y] = 255
+    big = Image.new('L', (3 * n, 3 * n))
+    for a in range(3):
+        for b in range(3): big.paste(m, (a * n, b * n))
+    return big.filter(ImageFilter.MaxFilter(2 * grow + 1)).crop((n, n, 2 * n, 2 * n))
+
+
+_mg_plates = per_hexagon(Image.new('RGBA', (128, 128), (104, 34, 18, 255)), _hexes, _hn, .78, 1.22, 9)
+tiles['magma'] = Image.composite(_mg_plates, two_tone('greystone', 353, (244, 124, 30), (104, 34, 18), 1.6), greystone_plates(2))
+
+GLOW = [(255, 214, 120, 255), (246, 122, 30, 255), (150, 44, 16, 255)]  # core, orange, rim
+_bg = _scaled(tiles['basalt'], (15, 13, 11))  # warm: a self-lit cool grey shows as blue-black squares by lava light
+
+
+def hot_seams(spots, r):
+    """The near-black basalt with the greystone hexagons as faint plates; the seams between them (the field, the plates
+    grown 1 px) glow by the distance d to the nearest spot: yellow d < .28 r, orange < .62 r, dark red < r, else dark."""
+    plates = greystone_plates(1).load(); o = per_hexagon(_bg, _hexes, _hn, .85, 1.25, 3); po = o.load()
+    dark = tone(_bg, .45)
+    for y in range(128):
+        for x in range(128):
+            if plates[x, y]: continue
+            d = min(math.hypot(x - a, y - b) for a, b in spots)
+            po[x, y] = GLOW[0] if d < r * .28 else GLOW[1] if d < r * .62 else GLOW[2] if d < r else dark
+    return o
+
+
+tiles['basalt_glowing'] = hot_seams([(40, 44), (92, 90)], 36)
+
+_bm = tone(tiles['basalt'], 1.0)[:3]
+_cs = _scaled(spread_tones(recolour(load('stone'), ALL, 220, sat_abs=.14, val=1.0), 2.0), _bm)
+
+
+def column_side(base, joint_x=(0, 62), faces=((3, 62, 1.20), (65, 128, .82)), dark=.45, lit=1.40, w=3):
+    """Two column faces (x range times f), then vertical joints: w px times dark, the column left of each lit."""
+    o = base.copy(); po = o.load()
+    for x0, x1, f in faces:
+        for y in range(128):
+            for x in range(x0, x1):
+                *c, a = po[x, y]; po[x, y] = tuple(min(255, round(v * f)) for v in c) + (a,)
+    for x0 in joint_x:
+        for y in range(128):
+            for x in range(x0, x0 + w):
+                *c, a = po[x % 128, y]; po[x % 128, y] = tuple(round(v * dark) for v in c) + (a,)
+            *c, a = po[(x0 - 1) % 128, y]; po[(x0 - 1) % 128, y] = tuple(min(255, round(v * lit)) for v in c) + (a,)
+    return o
+
+
+def column_top(col, r=60, field=.52, rim=1.32):
+    """One flat-topped hexagon (radius r, squashed to .92 high) filling the block, a light top rim (3 px), the
+    corners in the joint tone; inside it the Kenney stone squares at 1.6 times their tones in its colour."""
+    o = Image.new('RGBA', (128, 128), tuple(round(c * field) for c in col) + (255,))
+    pts = [(64 + r * math.cos(math.radians(a)), 64 + r * .92 * math.sin(math.radians(a))) for a in range(0, 360, 60)]
+    o = flat_shapes(o, [([pts], tuple(col) + (255,))], light=(rim, 3))
+    st = _scaled(spread_tones(recolour(load('stone'), ALL, 220, sat_abs=.14, val=1.0), 1.6), col)
+    m = Image.new('L', (128, 128), 0); ImageDraw.Draw(m).polygon([(x, y + 3) for x, y in pts], fill=255)
+    return Image.composite(st, o, m.filter(ImageFilter.MinFilter(9)))
+
+
+tiles['basalt_columnar'] = column_side(_cs)
+tiles['basalt_columnar_top'] = column_top(tuple(round(c * 1.12) for c in _bm))
+_sco = _scaled(recolour(load('stone'), ALL, 10, sat_abs=.42, val=1.0), (96, 46, 42))
+tiles['scoria'] = speckle(_sco, 41, 10, [tone(_sco, .48), tone(_sco, .58)], 4.5, 7.0, (6, 8), True)
+
+
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
 
