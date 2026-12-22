@@ -123,6 +123,26 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(withColumns, seen / 2);
         }
 
+        /// <summary>The ice patches of a cold island go down past its steps' faces, so no black rock shows between two of them.</summary>
+        [Test]
+        public void ColdIslands_HaveNoBlackLineUnderTheirIce(){
+            int ice = 0, black = 0;
+            foreach (Feature f in Of(_hotspot, v => v.Variant != IslandShapes.Guyot && v.ShapeRadius >= IslandCoast.SmallIsland).Take(12))
+                foreach (int2 origin in Around(f, f.ShapeRadius)){
+                    using DensityProbeResult on = DensityProbe.Run(_graph, _on, origin);
+                    for (int c = 0; c < N * N; c++){
+                        int top = on.Heightmap[c];
+                        if (top <= 131 || on.Voxels[c * H + top] != _on.IceVoxel) continue;
+                        ice++;
+                        if (on.Voxels[c * H + top - 1] == _on.VolcanoBody.Rock) black++;
+                    }
+                }
+
+            TestContext.WriteLine($"{ice} ice tops, {black} with the cone rock right under them");
+            Assert.Greater(ice, 200);
+            Assert.LessOrEqual(black, ice / 100);
+        }
+
         [Test]
         public void Settings_CarryTheDress(){
             VolcanoDressConfig d = _on.VolcanoDress;

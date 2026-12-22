@@ -285,8 +285,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     for (int y = math.max(1, start); y <= end; y++){
                         ushort v = column[y];
                         if (solid[y] == 0 || v >= length || foreign[v] == 0) continue;
-                        // The cold islands' ice patches are the surface rules' dress, not foreign rock.
-                        if (y == top && v == ice) continue;
+                        // The cold islands' ice patches are the surface rules' dress, not foreign rock, on the steps' faces too.
+                        if (y > top - IslandDress && v == ice) continue;
                         byte g = v < grounds ? ground[v] : (byte)0;
                         if (y > sandFrom){
                             // Under a sand top any other sand and rock turn to that sand.
