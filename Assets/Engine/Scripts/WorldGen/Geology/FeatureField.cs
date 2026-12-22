@@ -232,13 +232,16 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Whether column (x, z) lies inside the shape radius of a feature that draws a shape (where its weight is above
-        ///     0): no pond, log, canyon or sea cave there.
+        ///     0): no pond, log, canyon or sea cave there. A sea island over the sea counts to <see cref="IslandShapes.CoastEnd" />
+        ///     of its radius, which no headland passes.
         /// </summary>
         public static bool InsideShape(Feature* list, int count, FeatureTypeDef* types, float x, float z){
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
-                if (types[f.Type].Shape == (byte)FeatureShape.None || f.ShapeRadius <= 0) continue;
+                byte shape = types[f.Type].Shape;
+                if (shape == (byte)FeatureShape.None || f.ShapeRadius <= 0) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, radius = f.ShapeRadius;
+                if (shape == (byte)FeatureShape.Hotspot && f.Variant != IslandShapes.Guyot) radius *= IslandShapes.CoastEnd;
                 if (dx * dx + dz * dz < radius * radius) return true;
             }
 

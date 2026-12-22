@@ -66,6 +66,13 @@ namespace Engine.Tests.EditMode{
                 .OrderBy(f => math.lengthsq((float2)f.Centre)).ToArray();
         }
 
+        /// <summary>The first <paramref name="most" /> features of <paramref name="type" /> that <paramref name="keep" /> takes, by their distance from the origin; the test fails when there is none.</summary>
+        private Feature[] Some(int type, int most, Func<Feature, bool> keep){
+            Feature[] found = Of(type, keep).Take(most).ToArray();
+            Assert.Greater(found.Length, 0, "no feature to look at");
+            return found;
+        }
+
         /// <summary>The origins of the chunks a square of half side <paramref name="reach" /> round the centre of <paramref name="f" /> touches.</summary>
         private static IEnumerable<int2> Around(Feature f, int reach){
             int2 lo = (int2)math.floor((float2)(f.Centre - reach) / N), hi = (int2)math.floor((float2)(f.Centre + reach) / N);
@@ -148,16 +155,24 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void YoungIslands_HaveNoPaleGround_AndNoBlackPatches(){
             int pale = _ids.ByName("std:Sand"), stone = _ids.ByName("std:Stone");
-            foreach (Feature f in Of(_hotspot, v => v.Variant == IslandShapes.Shield && v.ShapeRadius >= IslandCoast.SmallIsland && !IslandShapes.HasFlow(v)).Take(5)){
-                int land = 0, patches = 0;
+            foreach (Feature f in Some(_hotspot, 5, v => v.Variant == IslandShapes.Shield && v.ShapeRadius >= IslandCoast.SmallIsland && !IslandShapes.HasFlow(v))){
+                IslandCoast coast = IslandCoast.Of(f);
+                int land = 0, far = 0, patches = 0;
                 float summit = f.Crater + IslandShapes.PitBand + .45f * f.ShapeRadius;
-                foreach (int2 origin in Around(f, f.ShapeRadius)){
+                foreach (int2 origin in Around(f, (int)math.ceil(IslandShapes.CoastEnd * f.ShapeRadius))){
                     using DensityProbeResult on = DensityProbe.Run(_graph, _on, origin);
                     for (int x = 1; x < N - 1; x++)
                     for (int z = 1; z < N - 1; z++){
                         int c = x * N + z, top = on.Heightmap[c];
-                        float r = math.distance(origin + new int2(x, z), f.Centre);
-                        if (top < 126 || r > f.ShapeRadius) continue;
+                        float2 d = origin + new int2(x, z) - f.Centre;
+                        float r = math.length(d);
+                        if (top < 126) continue;
+                        // Past R only the headlands are the island's.
+                        if (r > f.ShapeRadius){
+                            if (coast.Distance(d.x, d.y, r, out _) > f.ShapeRadius) continue;
+                            far++;
+                        }
+
                         land++;
                         ushort v = on.Voxels[c * H + top];
                         Assert.AreNotEqual(pale, v, $"pale sand at {origin + new int2(x, z)}, y {top}, on the island at {f.Centre}");
@@ -167,7 +182,7 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                TestContext.WriteLine($"island at {f.Centre}, R {f.ShapeRadius}: {land} columns of land, {patches} level black ones off the summit");
+                TestContext.WriteLine($"island at {f.Centre}, R {f.ShapeRadius}: {land} columns of land, {far} of them past R, {patches} level black ones off the summit");
                 Assert.Greater(land, 500);
                 Assert.LessOrEqual(patches, land / 100);
             }
@@ -177,7 +192,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void YoungIslands_BlackSeaFloor_HasNoPaleSteps(){
             ushort black = (ushort)_ids.ByName("std:BlackSand");
-            foreach (Feature f in Of(_hotspot, v => v.Variant == IslandShapes.Shield && v.ShapeRadius >= IslandCoast.SmallIsland).Take(3)){
+            foreach (Feature f in Some(_hotspot, 3, v => v.Variant == IslandShapes.Shield && v.ShapeRadius >= IslandCoast.SmallIsland)){
                 int steps = 0;
                 Dictionary<ushort, int> other = new();
                 foreach (int2 origin in Around(f, (int)(1.3f * f.ShapeRadius))){
@@ -213,7 +228,7 @@ namespace Engine.Tests.EditMode{
         [TestCase(VolcanoShapes.Active)]
         [TestCase(VolcanoShapes.Dormant)]
         public void CinderCones_AreRedWithFewBroadLanes(byte activity){
-            foreach (Feature f in Of(_volcano, v => v.IsMember && v.Activity == activity).Take(3)){
+            foreach (Feature f in Some(_volcano, 3, v => v.IsMember && v.Activity == activity)){
                 int bare = 0, scoria = 0;
                 HashSet<int2> basalt = new();
                 Compare(f, f.ShapeRadius, (on, off, column, c) => {
@@ -284,7 +299,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>The flow covers the beach sand and the snow: it runs as lava rock into the sea.</summary>
         [Test]
         public void ActiveShield_FlowReachesTheSea(){
-            foreach (Feature f in Of(_hotspot, h => IslandShapes.HasFlow(h) && h.Fluid == (byte)LocalFluidKind.Lava).Take(2)) FlowReachesTheSea(f);
+            foreach (Feature f in Some(_hotspot, 2, h => IslandShapes.HasFlow(h) && h.Fluid == (byte)LocalFluidKind.Lava)) FlowReachesTheSea(f);
         }
 
         private void FlowReachesTheSea(Feature f){

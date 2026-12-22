@@ -221,7 +221,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return math.all(lo <= hi);
             }
 
-            /// <summary>Whether the dress may take voxel <paramref name="v" />: the volcano's rock and its dress, foreign rock, soil and sand; never snow, ice or a fluid.</summary>
+            /// <summary>Whether the dress may take voxel <paramref name="v" />: the volcano's rock and its dress, foreign rock (the ice of the strata too, <see cref="VolcanoBodyConfig.Foreign" />), soil and sand; never snow or a fluid.</summary>
             public readonly bool Takes(ushort v){
                 if (v == 0) return false;
                 if (v == Body.Rock || v == Body.FootRock || v == Body.Ash || v == Body.Obsidian || v == Body.Sulfur) return true;

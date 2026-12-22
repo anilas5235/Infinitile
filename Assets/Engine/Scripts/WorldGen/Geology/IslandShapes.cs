@@ -497,8 +497,9 @@ namespace Engine.Scripts.WorldGen.Geology{
     }
 
     /// <summary>
-    ///     The coast of a sea island over the sea: a skewed outline with bays and headlands, one or two of them rocky. Made once
-    ///     per island and pass; <see cref="Distance" /> is what the island's shape, its flow's mouth and the dress read.
+    ///     The coast of a sea island over the sea: a skewed outline with bays and headlands, one or two of them rocky. It holds
+    ///     the island's rolls only, so a pass makes it once per island and a single point's sampler for that point;
+    ///     <see cref="Distance" /> is what the island's shape, its flow's mouth and the dress read.
     /// </summary>
     public struct IslandCoast{
         private const int RollSkew = 170, RollTwo = 171, RollThree = 172, RollTwoShare = 173, RollThreeShare = 174, RollCrag = 175, RollCragSide = 176, RollCragTurn0 = 177,
