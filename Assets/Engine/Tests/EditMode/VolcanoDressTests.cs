@@ -231,7 +231,8 @@ namespace Engine.Tests.EditMode{
             caves.DressRows = rows;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             VolcanoBodyConfig body = VolcanoBodyConfig.Create(shipped.Volcano, d, caves, _on.Strata, _ids.Id, Allocator.Temp, _on.Biomes);
-            Assert.AreEqual(1, body.Dressed[control], "the pools' clay goes in a cone");
+            foreach (ushort v in new[]{ control, caves.PoolIce, caves.RimstoneVoxel, caves.SinterVoxel })
+                Assert.IsTrue(v != 0 && v < body.Dressed.Length && body.Dressed[v] == 1, $"{_ids.Name(v)} goes in a cone");
             foreach (ushort v in own){
                 Assert.AreNotEqual(0, v);
                 Assert.IsTrue(v >= body.Dressed.Length || body.Dressed[v] == 0, $"{_ids.Name(v)} stays as a cave's voxel");

@@ -245,7 +245,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     crystal too: the lava across the border may touch it (AD-58). Runs after the large veins, before the deposits
         ///     and ores. With the chunk's padded lattice (<paramref name="lattice" />), a geode whose origin lies in a volcanic
         ///     cave cell (<see cref="CaveBiomes.CellBiome" />, a pure function of the origin) is kept
-        ///     <see cref="CaveConfig.VolcanicGeodeFactor" /> times as often.
+        ///     <see cref="CaveConfig.VolcanicGeodeFactor" /> times as often while the cave dressing is on.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static unsafe void PlaceGeodes(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, in DensityTerrainGraph terrain = default,
@@ -277,7 +277,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             uint h = Hash.Hash32(cell.x, cell.y, cfg.Seed, HashSalts.Geode);
             float roll = (GeodeRoll(h, 0) & 0xFFFFFF) / 16777216f;
             bool extra = roll >= c.GeodeChance;
-            if (extra && (lattice == null || roll >= c.GeodeChance * c.VolcanicGeodeFactor)) return;
+            if (extra && (!c.Dressing || lattice == null || roll >= c.GeodeChance * c.VolcanicGeodeFactor)) return;
             int span = math.max(c.GeodeMaxY - c.GeodeMinY + 1, 1);
             int3 at = new(cell.x * c.GeodeCellSize + (int)(GeodeRoll(h, 1) % (uint)c.GeodeCellSize), c.GeodeMinY + (int)(GeodeRoll(h, 2) % (uint)span),
                 cell.y * c.GeodeCellSize + (int)(GeodeRoll(h, 3) % (uint)c.GeodeCellSize));

@@ -169,6 +169,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 ids.Add(caves.PoolClay);
                 ids.Add(caves.PoolIce);
                 ids.Add(caves.RimstoneVoxel);
+                ids.Add(caves.SinterVoxel);
             }
 
             // The cone's own rock and nests are never taken, nor the voxels of the volcanoes' dress.

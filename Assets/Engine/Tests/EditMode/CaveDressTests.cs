@@ -4,6 +4,7 @@ using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
@@ -24,6 +25,9 @@ namespace Engine.Tests.EditMode{
             (CaveBiome.Mossy, new int2(1728, -3456)), (CaveBiome.Karst, new int2(2880, -1152)), (CaveBiome.Ice, new int2(-1728, 1728)),
             (CaveBiome.Volcanic, new int2(-1152, -1152))
         };
+
+        /// <summary>Chunks with a terrace right beside older water or lava, from <see cref="OpenSides_Report" />; the last two only when <see cref="Crowded" />.</summary>
+        private static readonly int2[] BesideWater ={ new(3840, -384), new(-4416, -960), new(-3648, -192) };
 
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _config;
@@ -272,8 +276,301 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{Rich[rich].biome} {origin} and its eight neighbours: {water} new water voxels, {open} open, {terraces} terraces " +
                                   $"of {basins} basins, {rims} rim voxels, {pools} mossy pools, {poolDress} pool voxels dressed\n{firsts}");
+            Assert.Greater(water, 0, "no new water to look at");
             Assert.AreEqual(0, open, firsts.ToString());
         }
+
+        /// <summary>
+        ///     The sides the terraces open: every water or lava voxel with air beside or below it (water with lava, too) that the
+        ///     world without the terraces does not have so, and cut rock beside the open sky. Chunk-local, a voxel per side.
+        /// </summary>
+        private static int Opened(DensityProbeResult with, DensityProbeResult without, int2 at, List<int3> where){
+            int open = 0;
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++)
+            for (int y = 1; y < H; y++){
+                int i = Index(x, y, z);
+                byte s = with.Solid[i];
+                bool fluid = s == CavePass.Flooded || s == 3, cut = s == 2 && without.Solid[i] == 1;
+                if (!fluid && !cut) continue;
+                for (int d = 0; d < 5; d++){
+                    int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0), ny = d == 4 ? y - 1 : y;
+                    if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+                    int j = Index(nx, ny, nz);
+                    byte n = with.Solid[j];
+                    bool leak = cut ? n == 0 && d < 4 : Air(n) || n != s && n >= 3;
+                    if (!leak || without.Solid[i] == s && without.Solid[j] == n) continue;
+                    open++;
+                    where?.Add(new int3(at.x + x, y, at.y + z));
+                }
+            }
+
+            return open;
+        }
+
+        /// <summary>The shipped config with a pool and a terrace candidate in every cell, so they meet far more often.</summary>
+        private WorldGenConfig Crowded(){
+            WorldGenConfig cfg = _config;
+            cfg.Caves.RimstoneChance = cfg.Caves.FloorPoolChance = cfg.Caves.FloorPoolLargeChance = cfg.Caves.MossyPoolChance = 1f;
+            return cfg;
+        }
+
+        /// <summary>
+        ///     Chunks where a terrace lies beside older water or lava: no basin cuts away the rock that holds the fluid beside
+        ///     it, neither at its own level nor over it.
+        /// </summary>
+        [Test]
+        public void Terraces_OpenNoOldWater([Values(false, true)] bool crowded){
+            WorldGenConfig full = crowded ? Crowded() : _config, bare = full;
+            bare.Caves.RimstoneChance = 0f;
+            List<int3> where = new();
+            foreach (int2 at in BesideWater){
+                using DensityProbeResult a = DensityProbe.Run(_graph, full, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, bare, at);
+                Opened(a, b, at, where);
+            }
+
+            Assert.IsEmpty(where, string.Join(" ", where.Take(12)));
+        }
+
+        /// <summary>The terraces' rims and the sinter crust take rock and the lenses in it, never an ore or a geode's crystal.</summary>
+        [Test]
+        public void Rims_LeaveOresAndCrystals([Values(1, 3)] int rich){
+            WorldGenConfig full = Crowded(), bare = full;
+            bare.Caves.RimstoneChance = 0f;
+            HashSet<ushort> crystals = Crystals();
+            ushort rim = _config.Caves.RimstoneVoxel, sinter = _config.Caves.SinterVoxel;
+            long rims = 0;
+            Dictionary<string, int> from = new();
+            StringBuilder wrong = new();
+            for (int k = 0; k < 49; k++){
+                int2 at = Rich[rich].origin + new int2(k % 7 - 3, k / 7 - 3) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, full, at);
+                if (a.Counters.Caves.Terraces == 0) continue;
+                rims += a.Counters.Caves.RimVoxels;
+                using DensityProbeResult b = DensityProbe.Run(_graph, bare, at);
+                for (int i = 0; i < DensityLayout.Voxels; i++){
+                    ushort was = b.Voxels[i];
+                    if (a.Voxels[i] == was || a.Voxels[i] != rim && a.Voxels[i] != sinter) continue;
+                    string name = was == 0 ? "air" : _ids.Name(was);
+                    from[name] = from.TryGetValue(name, out int n) ? n + 1 : 1;
+                    if (_realOres.Contains(was) || crystals.Contains(was)) wrong.AppendLine($"  {name} at ({at.x + i / H / N}, {i % H}, {at.y + i / H % N})");
+                }
+            }
+
+            TestContext.WriteLine($"{Rich[rich].biome}: {rims} rim voxels, from " + string.Join(", ", from.OrderByDescending(e => e.Value).Select(e => $"{e.Key} {e.Value}")));
+            Assert.Greater(rims, 0);
+            Assert.AreEqual(0, wrong.Length, wrong.ToString());
+        }
+
+        private HashSet<ushort> Crystals(){
+            HashSet<ushort> crystals = new();
+            for (int k = 0; k < _config.Caves.GeodeCrystalCount; k++) crystals.Add(_config.Caves.GeodeCrystals[k]);
+            return crystals;
+        }
+
+        /// <summary>
+        ///     With the chance at a half and the factor at 2, every geode there can be stands in the volcanic caves and
+        ///     about half of them elsewhere, as without the factor.
+        /// </summary>
+        [Test]
+        public void Geodes_AreTwiceAsCommon_InVolcanicCaves(){
+            WorldGenConfig all = _config;
+            all.Caves.GeodeChance = 1f;
+            all.Caves.VolcanicGeodeFactor = 1f;
+            WorldGenConfig half = all, twice = all;
+            half.Caves.GeodeChance = twice.Caves.GeodeChance = .5f;
+            twice.Caves.VolcanicGeodeFactor = 2f;
+            HashSet<ushort> crystals = Crystals();
+            // [volcanic or not]: the crystals of every possible geode, and those of them the half and the doubled chance keep.
+            float3x2 n = default;
+            float3 deep = default;
+            for (int k = 0; k < 49; k++){
+                int2 at = Rich[3].origin + new int2(k % 7 - 3, k / 7 - 3) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, all, at), h = DensityProbe.Run(_graph, half, at), t = DensityProbe.Run(_graph, twice, at);
+                for (int i = 0; i < DensityLayout.Voxels; i++){
+                    if (!crystals.Contains(a.Voxels[i])) continue;
+                    int3 p = new(at.x + i / H / N, i % H, at.y + i / H % N);
+                    // A geode counts by its origin's cell, up to 16 blocks away, so at the edge of a volcanic region a crystal's own cell can differ.
+                    int volcanic = 0;
+                    int3 cell = CaveBiomes.CellOf(p, _config.Seed);
+                    for (int d = 0; d < 27; d++)
+                        if (a.CaveBiomeOf(math.clamp(cell + new int3(d % 3 - 1, d / 3 % 3 - 1, d / 9 - 1), new int3((at.x >> 3) - 1, 0, (at.y >> 3) - 1), new int3((at.x >> 3) + 4, CaveBiomes.CellsY - 1, (at.y >> 3) + 4))) == CaveBiome.Volcanic)
+                            volcanic++;
+                    float3 one = new(1f, h.Voxels[i] == a.Voxels[i] ? 1f : 0f, t.Voxels[i] == a.Voxels[i] ? 1f : 0f);
+                    n[a.CaveBiomeOf(cell) == CaveBiome.Volcanic ? 1 : 0] += one;
+                    if (volcanic == 27) deep += one;
+                }
+            }
+
+            float2 other = n[0].yz / n[0].x, inside = n[1].yz / n[1].x;
+            TestContext.WriteLine($"volcanic {n[1].x} crystals, kept {inside.x:P0} at a half, {inside.y:P0} doubled; elsewhere {n[0].x}, {other.x:P0} and {other.y:P0}; " +
+                                  $"well inside a volcanic region {deep.x}, {deep.z} kept doubled");
+            Assert.Greater(n[1].x, 1000f);
+            Assert.Greater(n[0].x, 1000f);
+            Assert.That(inside.x, Is.InRange(.2f, .7f));
+            Assert.That(other.x, Is.InRange(.2f, .7f));
+            Assert.Greater(inside.y, 1.3f * inside.x);
+            Assert.Less(other.y, 1.25f * other.x);
+            Assert.Greater(deep.x, 100f);
+            Assert.AreEqual(deep.x, deep.z, "every geode there can be stands well inside a volcanic region");
+        }
+
+        /// <summary>Without the dressing no value of it counts, the geodes' factor included: the world is the one with all of them neutral.</summary>
+        [Test]
+        public void WithoutTheDressing_NoValueOfItCounts(){
+            WorldGenConfig on = _config;
+            on.Caves.GeodeChance = .5f;
+            WorldGenConfig plain = on, off = Off(on), neutral;
+            plain.Caves.VolcanicGeodeFactor = 1f;
+            neutral = off;
+            neutral.Caves.VolcanicGeodeFactor = 1f;
+            neutral.Caves.RimstoneChance = neutral.Caves.MossyPoolChance = 0f;
+            int differ = 0, control = 0;
+            for (int k = 0; k < 9; k++){
+                int2 at = Rich[3].origin + new int2(k % 3 - 1, k / 3 - 1) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, off, at), b = DensityProbe.Run(_graph, neutral, at);
+                using DensityProbeResult c = DensityProbe.Run(_graph, on, at), d = DensityProbe.Run(_graph, plain, at);
+                for (int i = 0; i < DensityLayout.Voxels; i++){
+                    if (a.Voxels[i] != b.Voxels[i]) differ++;
+                    if (c.Voxels[i] != d.Voxels[i]) control++;
+                }
+            }
+
+            TestContext.WriteLine($"{differ} voxels differ without the dressing, {control} with it");
+            Assert.Greater(control, 0, "the factor adds a geode here");
+            Assert.AreEqual(0, differ);
+        }
+
+        /// <summary>More rows than the passes read are an error of the settings, not rows that silently never run.</summary>
+        [Test]
+        public void Validator_ReportsTooManyRows(){
+            CaveSettings c = new();
+            for (int k = 0; k <= CaveDressing.MaxRows; k++){
+                c.DressRows.Add(new CaveDressRow());
+                c.SwapRows.Add(new CaveSwapRow());
+            }
+
+            List<string> fields = c.InvalidRanges().Select(e => e.field).ToList();
+            Assert.Contains(nameof(CaveSettings.DressRows), fields);
+            Assert.Contains(nameof(CaveSettings.SwapRows), fields);
+            c.DressRows.RemoveAt(0);
+            c.SwapRows.RemoveAt(0);
+            fields = c.InvalidRanges().Select(e => e.field).ToList();
+            Assert.IsFalse(fields.Contains(nameof(CaveSettings.DressRows)) || fields.Contains(nameof(CaveSettings.SwapRows)));
+        }
+
+        /// <summary>The open sides (<see cref="Opened" />) over an even grid of chunks, with the terraces' counts and the rim voxels by the voxel they replace.</summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        [Timeout(1200000)]
+        public void OpenSides_Report([Values(0, 1, 2, 3)] int grid, [Values(false, true)] bool crowded){
+            const int side = 48, step = 6;
+            WorldGenConfig full = crowded ? Crowded() : _config, bare = full;
+            bare.Caves.RimstoneChance = 0f;
+            long chunks = 0, chains = 0, sinter = 0, basins = 0, water = 0, open = 0, openChunks = 0;
+            StringBuilder sb = new();
+            for (int k = 0; k < side * side; k++){
+                int2 at = ((new int2(k % side, k / side) - side / 2) * step + new int2(grid % 2, grid / 2) * 3) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, full, at);
+                CaveWorkCounters c = a.Counters.Caves;
+                chunks++;
+                if (c.Terraces == 0) continue;
+                chains += c.Terraces;
+                sinter += c.SinterTerraces;
+                basins += c.TerraceBasins;
+                water += c.TerraceWater;
+                using DensityProbeResult b = DensityProbe.Run(_graph, bare, at);
+                List<int3> where = new();
+                int n = Opened(a, b, at, where);
+                if (n == 0) continue;
+                open += n;
+                openChunks++;
+                sb.AppendLine($"  chunk ({at.x}, {at.y}): {n} open, first {where[0]} ({(a.Solid[Index(where[0].x - at.x, where[0].y, where[0].z - at.y)] == 3 ? "lava" : a.Solid[Index(where[0].x - at.x, where[0].y, where[0].z - at.y)] == 2 ? "cut" : "water")}, {c.SinterTerraces} of {c.Terraces} chains sinter)");
+            }
+
+            TestContext.WriteLine($"{chunks} chunks: {chains} chains ({sinter} sinter), {basins} basins, {water} water; {open} open sides in {openChunks} chunks\n{sb}");
+        }
+
+        /// <summary>
+        ///     What the cone rock takes back by voxel type: the natural voxels (the world without the dressing) it turns to
+        ///     cone rock under a volcano's top, by voxel and depth, and the sinter it would take from hot pools.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        [Timeout(1200000)]
+        public void ConeTakeBack_Report(){
+            const int half = 12000;
+            Feature[] list = FeatureList.Find(_graph, _config, new int2(-half), new int2(half - 1));
+            using NativeArray<byte> none = new(0, Allocator.Persistent);
+            ushort sinterId = _config.Caves.SinterVoxel;
+            byte[] table = _config.VolcanoBody.Dressed.ToArray();
+            byte[] without = (byte[])table.Clone();
+            if (sinterId < without.Length) without[sinterId] = 0;
+            System.Array.Resize(ref table, math.max(table.Length, sinterId + 1));
+            table[sinterId] = 1;
+            using NativeArray<byte> withSinter = new(table, Allocator.Persistent), noSinter = new(without, Allocator.Persistent);
+            WorldGenConfig natural = Off(_config), plain = Off(_config), keeping = _config, taking = _config, leaving = _config;
+            natural.VolcanoBody.Dressed = keeping.VolcanoBody.Dressed = none;
+            taking.VolcanoBody.Dressed = withSinter;
+            leaving.VolcanoBody.Dressed = noSinter;
+            Dictionary<string, int> taken = new();
+            HashSet<int2> seen = new();
+            long chunks = 0, sinterAll = 0, sinterTaken = 0, chains = 0, dressTaken = 0;
+            StringBuilder places = new();
+            foreach (Feature f in list.Where(f => f.ShapeRadius > 0).OrderBy(f => math.lengthsq((float2)f.Centre)).Take(60))
+                for (int k = 0; k < 9; k++){
+                    int2 at = (int2)math.floor(((float2)f.Centre + new float2(k % 3 - 1, k / 3 - 1) * f.ShapeRadius * .6f) / N) * N;
+                    if (!seen.Add(at)) continue;
+                    chunks++;
+                    using (DensityProbeResult a = DensityProbe.Run(_graph, plain, at), b = DensityProbe.Run(_graph, natural, at))
+                        for (int i = 0; i < DensityLayout.Voxels; i++){
+                            if (a.Voxels[i] == b.Voxels[i]) continue;
+                            int depth = a.Heightmap[i / H] - i % H;
+                            string key = $"type {f.Type} variant {f.Variant}: {_ids.Name(b.Voxels[i])} → {_ids.Name(a.Voxels[i])}, {(depth <= 8 ? "1…8" : "deeper")} under the top";
+                            if (!taken.TryGetValue(key, out int n)) places.AppendLine($"  {key} at ({at.x + i / H / N}, {i % H}, {at.y + i / H % N})");
+                            taken[key] = n + 1;
+                        }
+
+                    using DensityProbeResult c = DensityProbe.Run(_graph, leaving, at);
+                    using (DensityProbeResult e = DensityProbe.Run(_graph, keeping, at))
+                        for (int i = 0; i < DensityLayout.Voxels; i++)
+                            if (c.Voxels[i] != e.Voxels[i])
+                                dressTaken++;
+                    if (c.Counters.Caves.SinterTerraces == 0) continue;
+                    chains += c.Counters.Caves.SinterTerraces;
+                    using DensityProbeResult d = DensityProbe.Run(_graph, taking, at);
+                    for (int i = 0; i < DensityLayout.Voxels; i++)
+                        if (c.Voxels[i] == sinterId){
+                            if (i % H < SinterCaveTop) sinterAll++;
+                            if (d.Voxels[i] != sinterId && sinterTaken++ < 6) places.AppendLine($"  sinter at ({at.x + i / H / N}, {i % H}, {at.y + i / H % N}), feature type {f.Type}");
+                        }
+                }
+
+            // The same over an even grid: the share of all hot pools' sinter that lies inside a volcano's body.
+            long gridAll = 0, gridTaken = 0, gridChains = 0;
+            for (int k = 0; k < 40 * 40; k++){
+                int2 at = (new int2(k % 40, k / 40) - 20) * 7 * N;
+                using DensityProbeResult c = DensityProbe.Run(_graph, leaving, at);
+                if (c.Counters.Caves.SinterTerraces == 0) continue;
+                gridChains += c.Counters.Caves.SinterTerraces;
+                using DensityProbeResult d = DensityProbe.Run(_graph, taking, at);
+                for (int i = 0; i < DensityLayout.Voxels; i++)
+                    if (c.Voxels[i] == sinterId && i % H < SinterCaveTop){
+                        gridAll++;
+                        if (d.Voxels[i] != sinterId) gridTaken++;
+                    }
+            }
+
+            TestContext.WriteLine($"{chunks} volcano chunks: {chains} hot chains, sinter {sinterAll}, taken by the cone {sinterTaken}; other dressing taken {dressTaken}\n" +
+                                  $"even grid of 1600 chunks: {gridChains} hot chains, sinter {gridAll}, taken {gridTaken}\nnatural voxels the dressing's table takes:\n" +
+                                  string.Join("\n", taken.OrderByDescending(e => e.Value).Select(e => $"  {e.Key}: {e.Value}")) + "\nplaces\n" + places);
+        }
+
+        /// <summary>Below this y sinter comes from the caves' hot pools, not from the geothermal fields at the surface.</summary>
+        private const int SinterCaveTop = 60;
 
         /// <summary>No terrace basin and no hot pool fills its bounding box: a rectangle in a cave floor looks built.</summary>
         [Test]
