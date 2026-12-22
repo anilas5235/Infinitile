@@ -99,25 +99,22 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     jitter), 0 elsewhere.
         /// </summary>
         private static void Uniform(byte* cells, byte* uniform){
-            const int words = CaveBiomes.CellsY / 8;
-            const int alongX = CaveBiomes.PaddedXZ * words;
-            ulong* diff = stackalloc ulong[words];
+            const int height = CaveBiomes.CellsY, alongX = CaveBiomes.PaddedXZ * height;
+            // Per cell of a column whether one of the eight cells beside it at its height differs.
+            byte* mixed = stackalloc byte[height];
             for (int x = 0; x < CaveBiomes.CellsXZ; x++)
             for (int z = 0; z < CaveBiomes.CellsXZ; z++){
-                ulong* own = (ulong*)(cells + CaveBiomes.PaddedIndex(x, 0, z));
-                // Per cell of the column a byte that is not 0 where one of the eight cells beside it differs.
-                for (int w = 0; w < words; w++){
-                    ulong o = own[w];
-                    diff[w] = (own[w - words] ^ o) | (own[w + words] ^ o) | (own[w - alongX] ^ o) | (own[w + alongX] ^ o) |
-                              (own[w - alongX - words] ^ o) | (own[w - alongX + words] ^ o) | (own[w + alongX - words] ^ o) | (own[w + alongX + words] ^ o);
+                byte* own = cells + CaveBiomes.PaddedIndex(x, 0, z), into = uniform + CaveBiomes.Index(x, 0, z);
+                for (int y = 0; y < height; y++){
+                    int o = own[y];
+                    mixed[y] = (byte)((own[y - height] ^ o) | (own[y + height] ^ o) | (own[y - alongX] ^ o) | (own[y + alongX] ^ o) |
+                                      (own[y - alongX - height] ^ o) | (own[y - alongX + height] ^ o) | (own[y + alongX - height] ^ o) | (own[y + alongX + height] ^ o));
                 }
 
-                byte* into = uniform + CaveBiomes.Index(x, 0, z);
-                for (int w = 0; w < words; w++){
-                    ulong o = own[w];
-                    ulong below = (o << 8) | (w > 0 ? own[w - 1] >> 56 : o & 0xFFUL), above = (o >> 8) | (w + 1 < words ? own[w + 1] << 56 : o & (0xFFUL << 56));
-                    ulong mixed = diff[w] | (diff[w] << 8) | (diff[w] >> 8) | (w > 0 ? diff[w - 1] >> 56 : 0) | (w + 1 < words ? diff[w + 1] << 56 : 0) | (o ^ below) | (o ^ above);
-                    for (int k = 0; k < 8; k++) into[w * 8 + k] = ((mixed >> (k * 8)) & 0xFFUL) == 0 ? (byte)(((o >> (k * 8)) & 0xFFUL) + 1) : (byte)0;
+                for (int y = 0; y < height; y++){
+                    int below = math.max(0, y - 1), above = math.min(height - 1, y + 1);
+                    bool same = (mixed[below] | mixed[y] | mixed[above] | (own[below] ^ own[y]) | (own[above] ^ own[y])) == 0;
+                    into[y] = same ? (byte)(own[y] + 1) : (byte)0;
                 }
             }
         }
