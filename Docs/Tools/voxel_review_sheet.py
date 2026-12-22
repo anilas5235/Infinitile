@@ -2,8 +2,8 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|v6c-mossy-ice|moss-block]
-                                         [--pick limestone=<tile>,gypsum=<tile>,...] [--options]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block]
+                                         [--pick limestone=<tile>,gypsum=<tile>,...] [--options] [--order FL4,FL5,...]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
 --options adds the candidate sheets (needs the candidate dir with the *_L1, *_G1, ... tiles)."""
@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 _args = sys.argv[1:]
 _opt = lambda k, d=None: _args[_args.index(k) + 1] if k in _args else d
 BATCH = _opt('--batch', 'v6a'); PICK_ARG = _opt('--pick', ''); OPTIONS = '--options' in _args
-_pos = [a for i, a in enumerate(_args) if not a.startswith('--') and (i == 0 or _args[i - 1] not in ('--batch', '--pick'))]
+_pos = [a for i, a in enumerate(_args) if not a.startswith('--') and (i == 0 or _args[i - 1] not in ('--batch', '--pick', '--order'))]
 ROOT, OUT = _pos[0], _pos[1]
 EXTRA = _pos[2] if len(_pos) > 2 else None
 DIRS = [d for d in (EXTRA, os.path.join(ROOT, 'Assets/Engine/Resources/Artwork/KenneyDerived'),
@@ -2182,6 +2182,92 @@ def ka_family(sets):
     return s
 
 
+# --- Sections for the Flowstone redraw (voxel session, 2026-12-22; owner: flow bands, lighter beige) --------------
+# Flowstone covers most karst cave floors and many walls (V6c C3), next to Limestone, Calcite and the Dripstone
+# ceilings. With --options every flowstone_<code> tile in the candidate dir is one set (in the order the codes are
+# given by --order, the recommended first; flowstone_<code>_top is its top, if there is one), and the shipped tile
+# ('flowstone', FL1 since #215) is shown as "now".
+# Without --options the shipped tile alone (after the redraw: the pick). The other karst voxels stay the shipped ones.
+FL_RISKS = ['limestone', 'calcite', 'travertine', 'sand', 'sandstone_top', 'chalk', 'sinter', 'gypsum',
+            'terracotta_white', 'loess', 'dripstone']
+FL_HOSTS = ['limestone', 'calcite', 'dripstone', 'travertine', 'stone', 'deepslate']
+
+
+def fl_sets():
+    """[(label, pick dict)]: the karst picks with Flowstone swapped for each candidate, then the shipped tile."""
+    if not OPTIONS: return [('pick', dict(KAPICK))]
+    order = [c for c in (_opt('--order', '') or '').split(',') if c]
+    files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith('flowstone_FL') and f.endswith('.png')
+                   and not f.endswith('_top.png'))
+    codes = order + [f.rsplit('_', 1)[-1] for f in files if f.rsplit('_', 1)[-1] not in order]
+    top = lambda c: f'flowstone_{c}_top' if _ka_has(f'flowstone_{c}_top') else f'flowstone_{c}'
+    sets = [(c, dict(KAPICK, flowstone=f'flowstone_{c}', flowstone_top=top(c))) for c in codes]
+    return sets + [('now FL1', dict(KAPICK))]
+
+
+def fl_candidates(sets):
+    rows = []
+    for t, p in sets:
+        f, ft = p['flowstone'], p['flowstone_top']
+        rows.append((t, [named([at(f, 128)] + ([at(ft, 128)] if ft != f else []) + [tiled(f, 3, 64), _hcat([tiled(f, 3, 64)], 0).point(lambda v: int(v * .45)),
+                                tiled(f, 6, 16)], ['1x'] + (['its top'] if ft != f else []) +
+                               ['3x3, 64 px', '3x3, cave x0.45', '6x6, 16 px'], 10),
+                         named([wall([['limestone', f, 'calcite'], [f, f, 'limestone']], 48),
+                                wall([['limestone', f, 'calcite'], [f, f, 'limestone']], 48, .45)],
+                               ['with limestone, calcite', 'cave light'], 10)],
+                     'block at 1x | 3x3 (repeats?)\n| cave light | far away\n| next to limestone and\ncalcite, day and cave'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Flowstone redraw: flow bands, lighter beige. Options (recommended first), then the shipped tile (now FL1)',
+              width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def fl_neighbours(sets):
+    """Flowstone as a 2-block layer in the blocks it meets in karst caves: 32 px day | 16 px day | 16 px cave x0.45."""
+    rows = []
+    for t, p in sets:
+        o = p['flowstone']
+        rows.append((t, [named([wall(band(h, o, 4, 5), 32) for h in FL_HOSTS], FL_HOSTS),
+                         _hcat([wall(band(h, o, 4, 5), 16) for h in FL_HOSTS], 4),
+                         _hcat([wall(band(h, o, 4, 5), 16, .45) for h in FL_HOSTS], 4)], _lines(FL_HOSTS)))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Flowstone as a 2-block layer next to the rocks it meets: 32 px day | 16 px day | 16 px cave light x0.45',
+              width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def fl_floor(sets):
+    """A karst floor from above: a Flowstone sheet with Limestone and Calcite gaps and a calcite rim."""
+    rows = []
+    for t, p in sets:
+        F = p['flowstone_top']; g = [[F] * 14 for _ in range(8)]
+        for x, y, b in ((0, 0, 'limestone'), (1, 0, 'limestone'), (0, 1, 'limestone'), (12, 6, 'limestone'),
+                        (13, 6, 'limestone'), (13, 7, 'limestone'), (6, 3, 'calcite'), (7, 3, 'calcite'),
+                        (8, 3, 'calcite'), (8, 4, 'calcite'), (3, 7, 'limestone'), (11, 1, 'calcite')):
+            g[y][x] = b
+        rows.append((t, [scene(g, 32, KA_CAVE), scene(g, 16, KA_CAVE), scene(g, 32, KA_CAVE, .45)],
+                     'from above: 32 px | 16 px\n| 32 px cave light'))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Karst floor from above: Flowstone sheet (its top tile) with Limestone and Calcite gaps',
+              width)
+    for r in rows: s.row(*r)
+    return s
+
+
+def fl_family(sets):
+    rows = []
+    for t, p in sets:
+        o = p['flowstone']; names = [o] + FL_RISKS; lab = [t] + FL_RISKS
+        rows.append((t, [named([at(n, 40) for n in names], lab, 12), named([at(n, 20) for n in names], [''] * len(names), 6),
+                         named([at(n, 20, .45) for n in names], [''] * len(names), 6)], ''))
+    width = 190 + max(sum(im.width + 10 for im in ims) for _, ims, _ in rows)
+    s = Sheet('Flowstone with its look-alikes (option first): 40 px | 20 px | 20 px cave light', width)
+    for r in rows: s.row(*r)
+    return s
+
+
 # --- Sections for the palm voxels (voxel session, 2026-12-19; V6v S5 island palms, DEC-739 A) ---------------------
 # std:LogPalm (the palm's own trunk, DEC-750: a ringed grey-brown Kenney trunk) and std:LeavesPalm (cut-out fronds in
 # the Leaves* family). PAPICK maps each to its tile; --pick log_palm=<tile>,leaves_palm=<tile> swaps them. With
@@ -2468,6 +2554,11 @@ elif BATCH == 'karst':
     _sets = ka_sets(); _sfx = '_all' if OPTIONS else ''
     ka_candidates(_sets).save(f'ka_1_candidates{_sfx}.png'); ka_neighbours(_sets).save(f'ka_2_neighbours{_sfx}.png')
     ka_hall(_sets).save(f'ka_3_hall{_sfx}.png'); ka_family(_sets).save(f'ka_4_family{_sfx}.png')
+elif BATCH == 'flowstone':
+    _sets = fl_sets(); _sfx = '_all' if OPTIONS else ''
+    fl_candidates(_sets).save(f'fl_1_candidates{_sfx}.png'); fl_neighbours(_sets).save(f'fl_2_neighbours{_sfx}.png')
+    fl_floor(_sets).save(f'fl_3_floor{_sfx}.png'); ka_hall(_sets).save(f'fl_4_hall{_sfx}.png')
+    fl_family(_sets).save(f'fl_5_family{_sfx}.png')
 elif BATCH == 'v6c-mossy-ice':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
