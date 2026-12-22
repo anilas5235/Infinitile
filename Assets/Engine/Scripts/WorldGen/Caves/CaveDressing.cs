@@ -52,8 +52,11 @@ namespace Engine.Scripts.WorldGen.Caves{
         private const int Words = DensityChunkBuffers.CarveFlipWords;
         private const int CellColumns = DensityLayout.CellColumns;
 
-        /// <summary>Most volcanoes whose vent a chunk reads, and most rows of one biome and face.</summary>
-        private const int MaxVents = 8, MaxRows = 64;
+        /// <summary>Most volcanoes whose vent a chunk reads.</summary>
+        private const int MaxVents = 8;
+
+        /// <summary>The most dress rows and the most swap rows the passes read; the settings reject more.</summary>
+        internal const int MaxRows = 64;
 
         /// <summary>The swaps keep this many voxels under their column's top terrain voxel: a lens never shows at the open surface.</summary>
         public const int SwapCover = 4;
@@ -870,8 +873,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     The rimstone terraces' rims: every voxel <see cref="RimstonePass" /> recorded that is still solid, in the rimstone
-        ///     voxel, or the sinter voxel for a volcanic cave's hot pools. A hot pool's sinter also crusts the floor round its
+        ///     The rimstone terraces' rims: every voxel <see cref="RimstonePass" /> recorded that is still a rock host or a rock
+        ///     lens (an ore or a geode's crystal stays), in the rimstone voxel, or the sinter voxel for a volcanic cave's hot pools. A hot pool's sinter also crusts the floor round its
         ///     rim (beside a rim voxel open to the air above: the floor's top rock host in the four columns beside it, level with
         ///     it or at most <see cref="ApronDrop" /> under it, so the crust never climbs a wall).
         /// </summary>
@@ -881,12 +884,21 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int i = 0; i < b.RimVoxelCount; i++){
                 int record = b.RimVoxels[i], at = record & ~RimstonePass.SinterBit;
                 ushort id = v[at];
-                if (id == 0 || id == worldGen.WaterVoxel || id == worldGen.Caves.LavaVoxel) continue;
+                // A voxel two basins share, or one in another rim's crust, is a rim voxel already.
+                if (id == 0 || id != rim && id != sinter && !Host(worldGen.Caves.DressHost, id) && !Lens(worldGen.Caves.SwapRows, id)) continue;
                 bool hot = (record & RimstonePass.SinterBit) != 0 && sinter != 0;
                 v[at] = hot ? sinter : rim;
                 counters.RimVoxels++;
                 if (hot && at % H < H - 1 && v[at + 1] == 0) Apron(v, worldGen.Caves.DressHost, sinter, at, ref counters);
             }
+        }
+
+        /// <summary>Whether <paramref name="id" /> is a voxel the rock lenses write.</summary>
+        private static bool Lens(in NativeArray<CaveSwapDef> rows, ushort id){
+            for (int r = 0; r < rows.Length; r++)
+                if (rows[r].Voxel == id)
+                    return true;
+            return false;
         }
 
         /// <summary>How far under a hot pool's rim voxel the sinter crust still reaches the floor beside it.</summary>

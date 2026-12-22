@@ -27,7 +27,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///             with it. The next basin starts past the dam, at least one block lower.
     ///         </item>
     ///         <item>
-    ///             Every water voxel is closed below and on its four sides by rock, rim or water, checked basin by basin; a
+    ///             Every water voxel is closed below and on its four sides by rock, rim or water, and the rock cut away over it
+    ///             held no older water, lava or open sky beside it (DEC-949), checked basin by basin; a
     ///             basin that fails is undone and ends the chain. A karst chain of fewer than two basins is not kept; a hot pool
     ///             may stand alone.
     ///         </item>
@@ -250,7 +251,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
                 int f = floors[(a - a0) * WidthMax + c - first[a - a0]];
                 for (int y = wl + 1; y <= f; y++){
-                    if (box[x, z, y] != 1) return 0;
+                    if (box[x, z, y] != 1 || !HoldsNothing(box, x, z, y)) return 0;
                     box[x, z, y] = 2;
                 }
 
@@ -310,6 +311,18 @@ namespace Engine.Scripts.WorldGen.Density{
             if (!Closed(box[x, z, y - 1])) return false;
             if (x == 0 || z == 0 || x == Cell - 1 || z == Cell - 1) return false;
             return Closed(box[x - 1, z, y]) && Closed(box[x + 1, z, y]) && Closed(box[x, z - 1, y]) && Closed(box[x, z + 1, y]);
+        }
+
+        /// <summary>
+        ///     Whether the rock at (x, z, y) may go: rock, a rim or carved air on its four sides, so no pool, aquifer or lava
+        ///     beside it runs out and no cave opens to the sky. The voxel over a cut is the cave's own air already.
+        /// </summary>
+        private static bool HoldsNothing(in Box box, int x, int z, int y){
+            return Dry(box[x - 1, z, y]) && Dry(box[x + 1, z, y]) && Dry(box[x, z - 1, y]) && Dry(box[x, z + 1, y]);
+        }
+
+        private static bool Dry(byte s){
+            return Solid(s) || s == 2;
         }
 
         private static bool Closed(byte s){

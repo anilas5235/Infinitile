@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.WorldGen.Caves;
 using UnityEngine;
 using Voxel = Engine.Scripts.VoxelConfig.Data.Voxel.Voxel;
 
@@ -621,6 +622,10 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (GeodeCellSize < 24) yield return (nameof(GeodeCellSize), $"must be at least 24 (a geode reaches 16 blocks from its cell), got {GeodeCellSize}");
             if (GeodeMaxY < GeodeMinY) yield return (nameof(GeodeMinY), $"must be min ≤ max, got {GeodeMinY}…{GeodeMaxY}");
             if (GeodeCrystals != null && GeodeCrystals.Count > 4) yield return (nameof(GeodeCrystals), $"holds at most 4 kinds, got {GeodeCrystals.Count}");
+            if (DressRows != null && DressRows.Count > CaveDressing.MaxRows)
+                yield return (nameof(DressRows), $"holds at most {CaveDressing.MaxRows} rows, got {DressRows.Count}");
+            if (SwapRows != null && SwapRows.Count > CaveDressing.MaxRows)
+                yield return (nameof(SwapRows), $"holds at most {CaveDressing.MaxRows} rows, got {SwapRows.Count}");
             foreach ((string field, string problem) in InvalidOres(nameof(Ores), Ores)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidOres(nameof(DensityOres), DensityOres)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidRegions()) yield return (field, problem);
