@@ -159,47 +159,58 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     A value noise on a lattice of <see cref="Cell" /> × <see cref="CellY" /> × <see cref="Cell" /> blocks (corner
-        ///     values in −1…1, smoothstep between them) for a walk column by column: the corners are hashed once per chunk,
-        ///     and a column keeps what does not change along the height of one lattice cell.
+        ///     The corner values (−1…1) of a value noise on a lattice of <see cref="Cell" /> × <see cref="CellY" /> ×
+        ///     <see cref="Cell" /> blocks round a chunk, each hashed the first time it is read; between them the noise runs by
+        ///     <see cref="Smooth(int,int)" />. Free with <see cref="Dispose" />.
         /// </summary>
-        private struct ColumnNoise{
-            /// <summary>More than the rounding of the interpolation: a lattice cell under a threshold by this has no voxel over it.</summary>
-            private const float Rounding = 1e-5f;
-
-            private int _cell, _cellY, _firstX, _firstZ, _countZ, _countY, _x, _z, _corner;
+        private struct Lattice{
+            public int Cell, CellY;
+            private int _firstX, _firstZ, _countZ, _countY;
             private uint _seed, _salt;
             private float* _corners;
-            private bool _placed;
-            private float _tx, _tz, _x00, _x10, _x01, _x11, _most;
 
-            /// <summary>The heights the loaded lattice cell covers.</summary>
-            private int _start, _end;
-
-            public int End => _end;
-
-            /// <summary>For the chunk at <paramref name="origin" /> and heights 0 … H − 1. Free with <see cref="Dispose" />.</summary>
-            public static ColumnNoise Of(int cell, int cellY, uint seed, uint salt, int2 origin){
-                ColumnNoise n = default;
-                n._cell = cell;
-                n._cellY = cellY;
-                n._seed = seed;
-                n._salt = salt;
-                n._firstX = DensityPasses.FloorDiv(origin.x, cell);
-                n._firstZ = DensityPasses.FloorDiv(origin.y, cell);
+            /// <summary>For the chunk at <paramref name="origin" /> and heights 0 … H − 1.</summary>
+            public static Lattice Of(int cell, int cellY, uint seed, uint salt, int2 origin){
+                Lattice n = new(){
+                    Cell = cell, CellY = cellY, _seed = seed, _salt = salt, _firstX = DensityPasses.FloorDiv(origin.x, cell), _firstZ = DensityPasses.FloorDiv(origin.y, cell)
+                };
                 int countX = DensityPasses.FloorDiv(origin.x + N - 1, cell) - n._firstX + 2;
                 n._countZ = DensityPasses.FloorDiv(origin.y + N - 1, cell) - n._firstZ + 2;
                 n._countY = (H - 1) / cellY + 2;
                 long bytes = (long)countX * n._countZ * n._countY * sizeof(float);
                 n._corners = (float*)UnsafeUtility.Malloc(bytes, 16, Allocator.Temp);
                 UnsafeUtility.MemSet(n._corners, 0xFF, bytes); // NaN: not hashed yet
-                n.Column(origin.x, origin.y);
                 return n;
             }
 
             public void Dispose(){
                 UnsafeUtility.Free(_corners, Allocator.Temp);
             }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly float Corner(int x, int y, int z){
+                float* at = _corners + ((x - _firstX) * _countZ + z - _firstZ) * _countY + y;
+                if (math.isnan(*at)) *at = Hash.Hash01(x, y, z, _seed, _salt) * 2f - 1f;
+                return *at;
+            }
+
+            /// <summary>How far block <paramref name="offset" /> of a lattice cell lies between its corners, smoothstep.</summary>
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static float Smooth(int offset, int size){
+                float t = (offset + .5f) / size;
+                return t * t * (3f - 2f * t);
+            }
+        }
+
+        /// <summary>
+        ///     The noise of a <see cref="Lattice" /> for a walk column by column: a column keeps what does not change along the
+        ///     height of one lattice cell.
+        /// </summary>
+        private struct ColumnNoise{
+            public Lattice Lattice;
+            private int _x, _z, _kx, _kz, _start, _end;
+            private bool _placed;
+            private float _tx, _tz, _x00, _x10, _x01, _x11;
 
             /// <summary>The walk goes on in the column at world (<paramref name="x" />, <paramref name="z" />).</summary>
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -211,49 +222,28 @@ namespace Engine.Scripts.WorldGen.Caves{
                 _end = int.MinValue;
             }
 
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            private static float Smooth(int offset, int size){
-                float t = (offset + .5f) / size;
-                return t * t * (3f - 2f * t);
-            }
-
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            private float Corner(int dx, int y, int dz){
-                float* at = _corners + _corner + (dx * _countZ + dz) * _countY + y;
-                if (math.isnan(*at)) *at = Hash.Hash01(_firstX + _corner / _countY / _countZ + dx, y, _firstZ + _corner / _countY % _countZ + dz, _seed, _salt) * 2f - 1f;
-                return *at;
-            }
-
             private void Load(int y){
                 if (!_placed){
-                    int kx = DensityPasses.FloorDiv(_x, _cell), kz = DensityPasses.FloorDiv(_z, _cell);
-                    _corner = ((kx - _firstX) * _countZ + kz - _firstZ) * _countY;
-                    _tx = Smooth(_x - kx * _cell, _cell);
-                    _tz = Smooth(_z - kz * _cell, _cell);
+                    _kx = DensityPasses.FloorDiv(_x, Lattice.Cell);
+                    _kz = DensityPasses.FloorDiv(_z, Lattice.Cell);
+                    _tx = Lattice.Smooth(_x - _kx * Lattice.Cell, Lattice.Cell);
+                    _tz = Lattice.Smooth(_z - _kz * Lattice.Cell, Lattice.Cell);
                     _placed = true;
                 }
 
-                int k = y / _cellY;
-                _start = k * _cellY;
-                _end = _start + _cellY;
-                _x00 = math.lerp(Corner(0, k, 0), Corner(1, k, 0), _tx);
-                _x10 = math.lerp(Corner(0, k + 1, 0), Corner(1, k + 1, 0), _tx);
-                _x01 = math.lerp(Corner(0, k, 1), Corner(1, k, 1), _tx);
-                _x11 = math.lerp(Corner(0, k + 1, 1), Corner(1, k + 1, 1), _tx);
-                _most = math.max(math.max(_x00, _x10), math.max(_x01, _x11)) + Rounding;
-            }
-
-            /// <summary>Whether the noise may pass <paramref name="threshold" /> between height <paramref name="y" /> and <see cref="End" />.</summary>
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public bool MayPass(int y, float threshold){
-                if (y < _start || y >= _end) Load(y);
-                return _most > threshold;
+                int k = y / Lattice.CellY;
+                _start = k * Lattice.CellY;
+                _end = _start + Lattice.CellY;
+                _x00 = math.lerp(Lattice.Corner(_kx, k, _kz), Lattice.Corner(_kx + 1, k, _kz), _tx);
+                _x10 = math.lerp(Lattice.Corner(_kx, k + 1, _kz), Lattice.Corner(_kx + 1, k + 1, _kz), _tx);
+                _x01 = math.lerp(Lattice.Corner(_kx, k, _kz + 1), Lattice.Corner(_kx + 1, k, _kz + 1), _tx);
+                _x11 = math.lerp(Lattice.Corner(_kx, k + 1, _kz + 1), Lattice.Corner(_kx + 1, k + 1, _kz + 1), _tx);
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public float At(int y){
                 if (y < _start || y >= _end) Load(y);
-                float ty = Smooth(y - _start, _cellY);
+                float ty = Lattice.Smooth(y - _start, Lattice.CellY);
                 return math.lerp(math.lerp(_x00, _x10, ty), math.lerp(_x01, _x11, ty), _tz);
             }
         }
@@ -360,11 +350,23 @@ namespace Engine.Scripts.WorldGen.Caves{
             Uniform(b.CaveBiomes, uniform);
             int swaps = math.min(caves.SwapRows.Length, MaxRows);
             CaveSwapDef* rows = (CaveSwapDef*)caves.SwapRows.GetUnsafeReadOnlyPtr();
-            uint biomes = 0;
-            ColumnNoise* lens = stackalloc ColumnNoise[swaps];
+            // The rows of each biome as bits, in the order of the settings.
+            ulong* rowsOf = stackalloc ulong[CaveBiomes.Count];
+            for (int k = 0; k < CaveBiomes.Count; k++) rowsOf[k] = 0;
+            Lattice* lens = stackalloc Lattice[swaps];
             for (int r = 0; r < swaps; r++){
-                biomes |= 1u << rows[r].Biome;
-                lens[r] = ColumnNoise.Of(rows[r].Cell, rows[r].CellY, worldGen.Seed, rows[r].Salt, origin);
+                if (rows[r].Biome < CaveBiomes.Count) rowsOf[rows[r].Biome] |= 1UL << r;
+                lens[r] = Lattice.Of(rows[r].Cell, rows[r].CellY, worldGen.Seed, rows[r].Salt, origin);
+            }
+
+            // The rows a biome cell may need: its biome's, or in a mixed cell those of every biome a voxel there may read.
+            int top = math.min(topY, CaveBiomes.CellsY * CaveBiomes.Cell - 1);
+            ulong* rowsAt = stackalloc ulong[CaveBiomes.Cells];
+            for (int x = 0; x < CaveBiomes.CellsXZ; x++)
+            for (int z = 0; z < CaveBiomes.CellsXZ; z++)
+            for (int y = 0; y * CaveBiomes.Cell <= top; y++){
+                int i = CaveBiomes.Index(x, y, z);
+                rowsAt[i] = uniform[i] != 0 ? rowsOf[uniform[i] - 1] : RowsNear(b.CaveBiomes, x, y, z, rowsOf);
             }
 
             float3* vents = stackalloc float3[MaxVents];
@@ -374,56 +376,53 @@ namespace Engine.Scripts.WorldGen.Caves{
             ushort* v = (ushort*)voxels.GetUnsafePtr();
             byte* host = (byte*)caves.DressHost.GetUnsafeReadOnlyPtr();
             int hosts = caves.DressHost.Length;
-            int top = math.min(topY, CaveBiomes.CellsY * CaveBiomes.Cell - 1);
+            // Per layer of a biome cell the 4 × 4 columns as bits (x · 4 + z).
+            uint* open = stackalloc uint[CaveBiomes.Cell], hits = stackalloc uint[CaveBiomes.Cell];
+            int* under = stackalloc int[16];
             for (int cx = 0; cx < CellColumns; cx++)
             for (int cz = 0; cz < CellColumns; cz++){
                 if (work[cz * CellColumns + cx] == 0) continue;
-                // The biome cells of this cell column with something to swap: a voxel reads its own cell or a neighbour.
-                ulong open = 0;
-                byte* same = uniform + CaveBiomes.Index(cx >> 1, 0, cz >> 1);
-                for (int cy = 0; cy * CaveBiomes.Cell <= top; cy++)
-                    if (same[cy] != 0 ? (biomes >> (same[cy] - 1) & 1u) != 0 : AnyNear(b.CaveBiomes, cx >> 1, cy, cz >> 1, biomes))
-                        open |= 1UL << cy;
-                if (open == 0) continue;
-                reader.Next();
-                for (int x = cx * 4; x < cx * 4 + 4; x++)
-                for (int z = cz * 4; z < cz * 4 + 4; z++){
-                    int c = x * N + z;
-                    int under = math.min(top, ColumnTop(ref b, c, topY) - SwapCover);
-                    if (under < 0) continue;
-                    bool vent = ventCount > 0 && NearVent(vents, ventCount, origin.x + x + .5f, origin.y + z + .5f);
-                    for (int r = 0; r < swaps; r++) lens[r].Column(origin.x + x, origin.y + z);
-                    ushort* column = v + c * H;
-                    for (ulong left = open; left != 0; left &= left - 1){
-                        int cy = math.tzcnt(left);
-                        if (cy * 8 > under) break;
-                        int first = cy * 8, last = math.min(first + 7, under);
-                        // The rock hosts of the cell; a swap takes its voxel out, so the first row whose lens holds wins.
-                        uint rock = 0;
-                        for (int y = first; y <= last; y++)
-                            if (column[y] < hosts && host[column[y]] != 0)
-                                rock |= 1u << (y - first);
-                        if (rock == 0) continue;
-                        if (same[cy] != 0){
-                            byte biome = (byte)(same[cy] - 1);
-                            for (int r = 0; r < swaps && rock != 0; r++)
-                                if (rows[r].Biome == biome && (rows[r].NearVent == 0 || vent))
-                                    Lens(ref lens[r], rows[r], column, first, last, ref rock, ref counters);
-                            continue;
-                        }
+                int column = CaveBiomes.Index(cx >> 1, 0, cz >> 1), x0 = cx * 4, z0 = cz * 4, highest = -1;
+                uint vent = 0;
+                for (int i = 0; i < 16; i++){
+                    int x = x0 + (i >> 2), z = z0 + (i & 3);
+                    under[i] = math.min(top, ColumnTop(ref b, x * N + z, topY) - SwapCover);
+                    highest = math.max(highest, under[i]);
+                    if (ventCount > 0 && NearVent(vents, ventCount, origin.x + x + .5f, origin.y + z + .5f)) vent |= 1u << i;
+                }
 
-                        for (; rock != 0; rock &= rock - 1){
-                            int y = first + math.tzcnt(rock);
-                            byte biome = (byte)reader.Jittered(x, y, z);
-                            if ((biomes >> biome & 1u) == 0) continue;
-                            for (int r = 0; r < swaps; r++){
-                                if (rows[r].Biome != biome || (rows[r].NearVent != 0 && !vent) || !lens[r].MayPass(y, rows[r].Threshold)) continue;
-                                if (lens[r].At(y) <= rows[r].Threshold) continue;
-                                column[y] = rows[r].Voxel;
+                reader.Next();
+                for (int cy = 0; cy * CaveBiomes.Cell <= highest; cy++){
+                    ulong here = rowsAt[column + cy];
+                    if (here == 0) continue;
+                    bool mixed = uniform[column + cy] == 0;
+                    int first = cy * CaveBiomes.Cell, layers = math.min(CaveBiomes.Cell, highest - first + 1);
+                    // The voxels no row has taken yet, under their column's cover.
+                    for (int y = 0; y < layers; y++){
+                        uint o = 0;
+                        for (int i = 0; i < 16; i++) o |= under[i] >= first + y ? 1u << i : 0u;
+                        open[y] = o;
+                    }
+
+                    for (; here != 0; here &= here - 1){
+                        int r = math.tzcnt(here);
+                        CaveSwapDef row = rows[r];
+                        uint columns = row.NearVent != 0 ? vent : 0xFFFFu;
+                        if (columns == 0 || !Hits(lens[r], origin.x + x0, origin.y + z0, first, layers, row.Threshold, hits)) continue;
+                        for (int y = 0; y < layers; y++)
+                            for (uint left = hits[y] & open[y] & columns; left != 0; left &= left - 1){
+                                int i = math.tzcnt(left), x = x0 + (i >> 2), z = z0 + (i & 3);
+                                ushort* at = v + (x * N + z) * H + first + y;
+                                if (*at >= hosts || host[*at] == 0){
+                                    open[y] &= ~(1u << i);
+                                    continue;
+                                }
+
+                                if (mixed && (byte)reader.Jittered(x, first + y, z) != row.Biome) continue;
+                                *at = row.Voxel;
+                                open[y] &= ~(1u << i);
                                 counters.SwapVoxels++;
-                                break;
                             }
-                        }
                     }
                 }
             }
@@ -431,32 +430,76 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int r = 0; r < swaps; r++) lens[r].Dispose();
         }
 
-        /// <summary>One swap row over the hosts <paramref name="rock" /> (bit y − first) of one biome cell of a column.</summary>
-        private static void Lens(ref ColumnNoise lens, in CaveSwapDef row, ushort* column, int first, int last, ref uint rock, ref CaveWorkCounters counters){
-            for (int y = first; y <= last;){
-                bool may = lens.MayPass(y, row.Threshold);
-                int end = math.min(lens.End, last + 1);
-                if (may)
-                    for (; y < end; y++){
-                        uint bit = 1u << (y - first);
-                        if ((rock & bit) == 0 || lens.At(y) <= row.Threshold) continue;
-                        column[y] = row.Voxel;
-                        rock &= ~bit;
-                        counters.SwapVoxels++;
+        /// <summary>More than the rounding of the noise: a box of voxels this far off the threshold is on one side of it as a whole.</summary>
+        private const float Rounding = 1e-5f;
+
+        /// <summary>
+        ///     Where a lens (its noise over <paramref name="threshold" />) holds in the 4 × 4 columns from world
+        ///     (<paramref name="wx" />, <paramref name="wz" />) over <paramref name="layers" /> layers from <paramref name="first" />:
+        ///     the columns as bits (x · 4 + z) per layer. False where it holds nowhere. Between the corners of a lattice cell the
+        ///     noise is largest and smallest at the corners of a box, so most boxes are decided by theirs.
+        /// </summary>
+        private static bool Hits(in Lattice n, int wx, int wz, int first, int layers, float threshold, uint* hits){
+            for (int y = 0; y < layers; y++) hits[y] = 0;
+            bool any = false;
+            int end = first + layers;
+            float* tx = stackalloc float[4], ty = stackalloc float[CaveBiomes.Cell];
+            for (int xa = 0; xa < 4;){
+                int kx = DensityPasses.FloorDiv(wx + xa, n.Cell), xb = math.min(4, (kx + 1) * n.Cell - wx);
+                for (int x = xa; x < xb; x++) tx[x] = Lattice.Smooth(wx + x - kx * n.Cell, n.Cell);
+                for (int za = 0; za < 4;){
+                    int kz = DensityPasses.FloorDiv(wz + za, n.Cell), zb = math.min(4, (kz + 1) * n.Cell - wz);
+                    float4 tz = default;
+                    for (int z = za; z < zb; z++) tz[z] = Lattice.Smooth(wz + z - kz * n.Cell, n.Cell);
+                    uint line = (1u << zb) - (1u << za), box = 0;
+                    for (int x = xa; x < xb; x++) box |= line << (x * 4);
+                    float4 px = new(tx[xa], tx[xb - 1], tx[xa], tx[xb - 1]), pz = new(tz[za], tz[za], tz[zb - 1], tz[zb - 1]);
+                    for (int y = first; y < end;){
+                        int k = y / n.CellY, to = math.min(end, (k + 1) * n.CellY);
+                        float c000 = n.Corner(kx, k, kz), c100 = n.Corner(kx + 1, k, kz), c010 = n.Corner(kx, k + 1, kz), c110 = n.Corner(kx + 1, k + 1, kz);
+                        float c001 = n.Corner(kx, k, kz + 1), c101 = n.Corner(kx + 1, k, kz + 1), c011 = n.Corner(kx, k + 1, kz + 1), c111 = n.Corner(kx + 1, k + 1, kz + 1);
+                        for (int l = y; l < to; l++) ty[l - y] = Lattice.Smooth(l - k * n.CellY, n.CellY);
+                        float4 low = math.lerp(c000 + px * (c100 - c000), c001 + px * (c101 - c001), pz), high = math.lerp(c010 + px * (c110 - c010), c011 + px * (c111 - c011), pz);
+                        float4 bottom = math.lerp(low, high, ty[0]), over = math.lerp(low, high, ty[to - y - 1]);
+                        if (math.cmax(math.max(bottom, over)) + Rounding <= threshold){
+                            y = to;
+                            continue;
+                        }
+
+                        any = true;
+                        if (math.cmin(math.min(bottom, over)) - Rounding > threshold){
+                            for (; y < to; y++) hits[y - first] |= box;
+                            continue;
+                        }
+
+                        for (int x = xa; x < xb; x++){
+                            float x00 = math.lerp(c000, c100, tx[x]), x10 = math.lerp(c010, c110, tx[x]), x01 = math.lerp(c001, c101, tx[x]), x11 = math.lerp(c011, c111, tx[x]);
+                            for (int l = y; l < to; l++){
+                                float near = math.lerp(x00, x10, ty[l - y]), far = math.lerp(x01, x11, ty[l - y]);
+                                hits[l - first] |= ((uint)math.bitmask(near + tz * (far - near) > threshold) & line) << (x * 4);
+                            }
+                        }
+
+                        y = to;
                     }
 
-                y = end;
+                    za = zb;
+                }
+
+                xa = xb;
             }
+
+            return any;
         }
 
-        /// <summary>Whether a cell or one of its 26 neighbours has one of <paramref name="biomes" /> (as bits).</summary>
-        private static bool AnyNear(byte* cells, int x, int y, int z, uint biomes){
+        /// <summary>The rows of the biomes of a cell and its 26 neighbours, one of which each of its voxels reads.</summary>
+        private static ulong RowsNear(byte* cells, int x, int y, int z, ulong* rowsOf){
+            ulong rows = 0;
             for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
             for (int dy = -1; dy <= 1; dy++)
-                if ((biomes >> cells[CaveBiomes.PaddedIndex(x + dx, math.clamp(y + dy, 0, CaveBiomes.CellsY - 1), z + dz)] & 1u) != 0)
-                    return true;
-            return false;
+                rows |= rowsOf[cells[CaveBiomes.PaddedIndex(x + dx, math.clamp(y + dy, 0, CaveBiomes.CellsY - 1), z + dz)]];
+            return rows;
         }
 
         // ------------------------------------------------------------------------------------------------------------
@@ -541,7 +584,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             BiomeReader reader = new(){ Cells = b.CaveBiomes, UniformCells = uniform, Boxes = boxes, Chunk = origin, Seed = worldGen.Seed, Any = anyBiome };
             float3* vents = stackalloc float3[MaxVents];
             int ventCount = nearVentRows ? Vents(caves, ref b, vents) : 0;
-            ColumnNoise patch = ColumnNoise.Of(caves.DressPatchCell, math.max(2, caves.DressPatchCell / 2), worldGen.Seed, HashSalts.CaveDressPatch, origin);
+            ColumnNoise patch = new(){ Lattice = Lattice.Of(caves.DressPatchCell, math.max(2, caves.DressPatchCell / 2), worldGen.Seed, HashSalts.CaveDressPatch, origin) };
 
             // The raw carve of the visited columns; columns beside them read 0 for an unvisited cell column.
             int words = math.min(Words, ((topY + 4) >> 6) + 1);
@@ -564,13 +607,17 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             int low = CavePass.FloorY + 1, high = math.min(topY, H - 2);
-            // Per word of the current cell column and per face the voxels whose biome has a row for that face.
-            ulong* asked = stackalloc ulong[Words * Faces];
+            // Per biome cell column, word and face the voxels whose biome has a row for that face.
+            const int perCell = Words * Faces;
+            ulong* askedAt = stackalloc ulong[CaveBiomes.CellsXZ * CaveBiomes.CellsXZ * perCell];
+            for (int x = 0; x < CaveBiomes.CellsXZ; x++)
+            for (int z = 0; z < CaveBiomes.CellsXZ; z++)
+                Asked(anyBiome ? uniform + CaveBiomes.Index(x, 0, z) : null, wants, want, words, askedAt + (x * CaveBiomes.CellsXZ + z) * perCell);
             for (int cx = 0; cx < CellColumns; cx++)
             for (int cz = 0; cz < CellColumns; cz++){
                 byte at = work[cz * CellColumns + cx];
                 if (at == 0) continue;
-                Asked(anyBiome ? uniform + CaveBiomes.Index(cx >> 1, 0, cz >> 1) : null, wants, want, words, asked);
+                ulong* asked = askedAt + ((cx >> 1) * CaveBiomes.CellsXZ + (cz >> 1)) * perCell;
                 reader.Next();
                 for (int x = cx * 4; x < cx * 4 + 4; x++)
                 for (int z = cz * 4; z < cz * 4 + 4; z++){
@@ -681,7 +728,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 }
             }
 
-            patch.Dispose();
+            patch.Lattice.Dispose();
         }
 
         /// <summary>
