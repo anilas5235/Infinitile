@@ -1976,7 +1976,7 @@ for _key, _seed, _t, _lit, _shade in (('icicle', 11, 'ice', 1.06, .86), ('pointe
 # the field between them glowing orange. Glowing basalt (GB25, after eight rounds): near-black basalt (Basalt x .38),
 # the greystone hexagons as faint plates, the seams between them glowing round two spots in three tones (yellow,
 # orange, dark red). Rejected: free-hand veins (too small, a repeating motif), a seamless crack net (too continuous),
-# embers alone ("fits the game, not the look"). Columnar basalt (CB4 + TC): the side is the Kenney stone in the Basalt
+# embers alone ("fits the game, not the look"). Columnar basalt (CB6 + TD): the side is the Kenney stone in the Basalt
 # mean with two vertical joints (dark groove, light left bevel) and the two column faces either side of the middle
 # joint lit and shaded (a hexagonal prism on its edge); the top one flat hexagon per block, a light rim, the corners in
 # the joint tone. Scoria (SC4): the Kenney stone in red-brown with ten big dark pores.
@@ -2011,7 +2011,7 @@ _mg_plates = per_hexagon(Image.new('RGBA', (128, 128), (104, 34, 18, 255)), _hex
 tiles['magma'] = Image.composite(_mg_plates, two_tone('greystone', 353, (244, 124, 30), (104, 34, 18), 1.6), greystone_plates(2))
 
 GLOW = [(255, 214, 120, 255), (246, 122, 30, 255), (150, 44, 16, 255)]  # core, orange, rim
-_bg = _scaled(tiles['basalt'], tuple(round(c * .38) for c in tone(tiles['basalt'], 1.0)[:3]))
+_bg = _scaled(tiles['basalt'], (15, 13, 11))  # warm: a self-lit cool grey shows as blue-black squares by lava light
 
 
 def hot_seams(spots, r):
@@ -2030,7 +2030,7 @@ def hot_seams(spots, r):
 tiles['basalt_glowing'] = hot_seams([(40, 44), (92, 90)], 36)
 
 _bm = tone(tiles['basalt'], 1.0)[:3]
-_cs = _scaled(spread_tones(recolour(load('stone'), ALL, 220, sat_abs=.14, val=1.0), .8), _bm)
+_cs = _scaled(spread_tones(recolour(load('stone'), ALL, 220, sat_abs=.14, val=1.0), 2.0), _bm)
 
 
 def column_side(base, joint_x=(0, 62), faces=((3, 62, 1.20), (65, 128, .82)), dark=.45, lit=1.40, w=3):
@@ -2050,11 +2050,11 @@ def column_side(base, joint_x=(0, 62), faces=((3, 62, 1.20), (65, 128, .82)), da
 
 def column_top(col, r=60, field=.52, rim=1.32):
     """One flat-topped hexagon (radius r, squashed to .92 high) filling the block, a light top rim (3 px), the
-    corners in the joint tone; inside it the Kenney stone squares calmed to .6 in its colour."""
+    corners in the joint tone; inside it the Kenney stone squares at 1.6 times their tones in its colour."""
     o = Image.new('RGBA', (128, 128), tuple(round(c * field) for c in col) + (255,))
     pts = [(64 + r * math.cos(math.radians(a)), 64 + r * .92 * math.sin(math.radians(a))) for a in range(0, 360, 60)]
     o = flat_shapes(o, [([pts], tuple(col) + (255,))], light=(rim, 3))
-    st = _scaled(spread_tones(recolour(load('stone'), ALL, 220, sat_abs=.14, val=1.0), .6), col)
+    st = _scaled(spread_tones(recolour(load('stone'), ALL, 220, sat_abs=.14, val=1.0), 1.6), col)
     m = Image.new('L', (128, 128), 0); ImageDraw.Draw(m).polygon([(x, y + 3) for x, y in pts], fill=255)
     return Image.composite(st, o, m.filter(ImageFilter.MinFilter(9)))
 
