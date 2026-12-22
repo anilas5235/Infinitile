@@ -343,6 +343,24 @@ namespace Engine.Editor.WorldGen{
             return wet;
         }
 
+        // Turned variants, made on first ask like the in-liquid ones
+        private readonly Dictionary<(ushort id, byte orientation), ushort> _turned = new();
+
+        /// <summary>The id of <paramref name="id" />'s voxel in <paramref name="orientation" />; the id itself for one its voxel does not have.</summary>
+        public ushort VariantOf(ushort id, byte orientation){
+            Voxel v = VoxelOf(id);
+            if (!v || orientation == 0 || VoxelOrientation.Index(v.facing, v.topBottom, orientation) <= 0) return id;
+            if (_turned.TryGetValue((id, orientation), out ushort turned)) return turned;
+            turned = Append(v, Name(id) + "@" + orientation);
+            _turned.Add((id, orientation), turned);
+            return turned;
+        }
+
+        /// <summary>The id of <paramref name="id" />'s layered voxel with <paramref name="layers" /> layers, 0 without it.</summary>
+        public ushort LayersOf(ushort id, int layers){
+            return layers == 1 ? id : (ushort)Math.Max(0, ByName(Name(id) + "#" + layers));
+        }
+
         private ushort Append(Voxel v, string name){
             ushort id = (ushort)_voxels.Count;
             _voxels.Add(v);

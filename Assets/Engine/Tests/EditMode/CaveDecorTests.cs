@@ -1,0 +1,388 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEditor;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The cave decor (WorldGen v2 §10.19, P8c, <see cref="CaveDecor" />): it only fills air (or turns a volcanic floor
+    ///     into columns and ash), everything is carried, the passages stay open, and what is decided by position is the same
+    ///     whichever chunk computes it. Seed 1337, shipped settings.
+    /// </summary>
+    public class CaveDecorTests{
+        private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
+
+        /// <summary>Chunks rich in each cave biome, two each (those of the benchmark), and chunks with humid and with cold mouths.</summary>
+        private static readonly (string what, int2 origin)[] Chunks ={
+            ("mossy", new int2(1728, -3456)), ("mossy", new int2(-2304, 1152)), ("karst", new int2(2880, -1152)), ("karst", new int2(-576, 2304)),
+            ("ice", new int2(-1728, 1728)), ("ice", new int2(-1152, 0)), ("volcanic", new int2(-1152, -1152)), ("volcanic", new int2(576, -2880))
+        };
+
+        private CompiledNoiseGraph _graph;
+        private WorldGenConfig _config;
+        private FixtureVoxelIds _ids;
+        private Dictionary<ushort, string> _pieces;
+
+        [OneTimeSetUp]
+        public void SetUp(){
+            GraphCompileResult compile = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(compile.Succeeded, string.Join("\n", compile.Messages));
+            _graph = compile.Graph;
+            _ids = new FixtureVoxelIds();
+            _config = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath)
+                .ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, _ids.VariantOf, _ids.InLiquidOf, _ids.LayersOf);
+            _config.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref _config, _graph);
+            CaveDecorConfig d = _config.Caves.Decor;
+            Assert.IsTrue(d.Enabled, "the shipped settings decorate the caves");
+            Assert.AreEqual(4, d.Speleothems.Length);
+            Assert.Greater(d.Plants.Length, 0);
+            Assert.AreEqual(7, d.DriftLayers);
+            _pieces = new Dictionary<ushort, string>();
+            foreach (CaveSpeleothemDef s in d.Speleothems){
+                if (s.Up.W == 0) continue;
+                for (int i = 0; i < 4; i++){
+                    Assert.AreNotEqual(s.Up[i], s.Down[i], "a hanging piece is turned");
+                    _pieces[s.Up[i]] = "up" + i;
+                    _pieces[s.Down[i]] = "down" + i;
+                }
+            }
+        }
+
+        [OneTimeTearDown]
+        public void TearDown(){
+            _config.Dispose();
+            _graph?.Dispose();
+        }
+
+        private static int Index(int x, int y, int z){
+            return (x * N + z) * H + y;
+        }
+
+        private static WorldGenConfig Off(WorldGenConfig cfg){
+            cfg.Caves.Decor.Enabled = false;
+            return cfg;
+        }
+
+        private static bool Inside(int x, int z){
+            return x >= 0 && z >= 0 && x < N && z < N;
+        }
+
+        /// <summary>
+        ///     Against the world without the decor: only air changes, or a floor under air into columns or ash; the heightmap
+        ///     stays; and what the decor put there is carried: tips in their order from the rock on, hanging plants under a full
+        ///     block, standing ones on one, wall plants with rock behind them, and every block of a column ends on older rock.
+        /// </summary>
+        [Test]
+        public void Decor_FillsOnlyAir_AndIsCarried(){
+            CaveDecorConfig d = _config.Caves.Decor;
+            HashSet<ushort> blocks = new(){ d.Column, d.DriftBlock };
+            foreach (CaveSpeleothemDef s in d.Speleothems) blocks.Add(s.Block);
+            blocks.Remove(0);
+            HashSet<ushort> hanging = new(){ d.GlowWorm }, standing = new(), wall = new();
+            foreach (CavePlantDef p in d.Plants)
+                for (int i = 0; i < 4; i++)
+                    (p.Place == (byte)CavePlantPlace.Wall ? wall : p.Place == (byte)CavePlantPlace.Ceiling ? hanging : standing).Add(p.Voxels[i]);
+            Dictionary<string, int> placed = new();
+            StringBuilder wrong = new();
+            int bad = 0;
+            CaveWorkCounters sum = default;
+            foreach ((string what, int2 at) in Chunks){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
+                sum.Add(a.Counters.Caves);
+                Assert.AreEqual(b.Heightmap.ToArray(), a.Heightmap.ToArray(), "the heightmap stays");
+                Assert.AreEqual(b.AirFrom, a.AirFrom);
+                bool Rock(int x, int y, int z){
+                    return b.Voxels[Index(x, y, z)] != 0 && b.Voxels[Index(x, y, z)] != _config.WaterVoxel && b.Voxels[Index(x, y, z)] != _config.Caves.LavaVoxel;
+                }
+
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = 1; y < H - 1; y++){
+                    int i = Index(x, y, z);
+                    ushort to = a.Voxels[i], from = b.Voxels[i];
+                    if (to == from) continue;
+                    string key = what + " " + _ids.Name(to);
+                    placed[key] = placed.TryGetValue(key, out int n) ? n + 1 : 1;
+                    string problem = null;
+                    if (from != 0){
+                        if (to != d.Column && to != d.Ash) problem = "replaces " + _ids.Name(from);
+                        else if (b.Voxels[i + 1] != 0) problem = "a floor without air over it";
+                        else if ((d.Support[from] & CaveDecorConfig.Field) == 0) problem = "takes " + _ids.Name(from);
+                    }
+                    else if (_pieces.TryGetValue(to, out string piece)){
+                        int back = piece.StartsWith("up") ? -1 : 1, k = piece[^1] - '0';
+                        ushort behind = a.Voxels[i + back];
+                        bool chain = _pieces.TryGetValue(behind, out string other);
+                        if (chain ? other[..^1] != piece[..^1] || other[^1] - '0' >= k && !(k == 1 && other[^1] == '1') : !Rock(x, y + back, z) && !blocks.Contains(behind))
+                            problem = "piece " + piece + " on " + _ids.Name(behind);
+                    }
+                    else if (blocks.Contains(to) || _ids.Name(to).StartsWith("std:SnowLayer")){
+                        int lo = y, hi = y;
+                        while (b.Voxels[Index(x, lo, z)] == 0 && a.Voxels[Index(x, lo, z)] != 0) lo--;
+                        while (b.Voxels[Index(x, hi, z)] == 0 && a.Voxels[Index(x, hi, z)] != 0) hi++;
+                        if (!Rock(x, lo, z) && !Rock(x, hi, z)) problem = "hangs in the air";
+                    }
+                    else if (hanging.Contains(to)) problem = Rock(x, y + 1, z) ? null : "nothing over it";
+                    else if (standing.Contains(to)) problem = Rock(x, y - 1, z) ? null : "nothing under it";
+                    else if (wall.Contains(to)){
+                        CavePlantDef p = d.Plants.ToArray().First(q => Enumerable.Range(0, 4).Any(k => q.Voxels[k] == to) && q.Place == (byte)CavePlantPlace.Wall);
+                        int f = Enumerable.Range(0, 4).First(k => p.Voxels[k] == to);
+                        int nx = x + (f == 1 ? -1 : f == 3 ? 1 : 0), nz = z + (f == 0 ? -1 : f == 2 ? 1 : 0);
+                        problem = Inside(nx, nz) && Rock(nx, y, nz) ? null : "no rock behind it";
+                    }
+                    else problem = "no decor voxel";
+
+                    if (problem != null && bad++ < 12) wrong.AppendLine($"  {what} ({at.x + x}, {y}, {at.y + z}) {_ids.Name(to)}: {problem}");
+                }
+            }
+
+            TestContext.WriteLine(string.Join("\n", placed.OrderBy(e => e.Key).Select(e => $"  {e.Key}: {e.Value}")));
+            TestContext.WriteLine($"columns {sum.SpeleoColumns}, pairs {sum.SpeleoPairs}, clusters {sum.SpeleoClusters}, pieces {sum.SpeleoPieces}, plants {sum.CavePlants}, " +
+                                  $"threads {sum.GlowThreads}, drifts {sum.SnowDrifts}, field columns {sum.FieldColumns}, ash {sum.AshVoxels}, rolled {sum.DecorCandidates}\n{wrong}");
+            Assert.AreEqual(0, bad, wrong.ToString());
+            Assert.Greater(sum.SpeleoColumns, 0);
+            Assert.Greater(sum.SpeleoClusters, 0);
+            Assert.Greater(sum.CavePlants, 0);
+            Assert.Greater(sum.GlowThreads, 0);
+            Assert.Greater(sum.FieldColumns, 0);
+            Assert.Greater(sum.AshVoxels, 0);
+        }
+
+        /// <summary>Glow-worms, hanging roots and mushrooms only in mossy caves, dripstone in karst, icicles in ice, basalt tips, columns and ash in volcanic ones.</summary>
+        [Test]
+        public void Decor_KeepsToItsCaveBiome(){
+            CaveDecorConfig d = _config.Caves.Decor;
+            int wrong = 0, seen = 0;
+            StringBuilder firsts = new();
+            foreach ((string what, int2 at) in Chunks){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = 1; y < H - 1; y++){
+                    ushort v = a.Voxels[Index(x, y, z)];
+                    if (v == b.Voxels[Index(x, y, z)]) continue;
+                    CaveBiome wants;
+                    int rock;
+                    if (v == d.GlowWorm) (wants, rock) = (CaveBiome.Mossy, y + 1);
+                    else if (v == d.Ash) (wants, rock) = (CaveBiome.Volcanic, y);
+                    else if (_ids.Name(v).StartsWith("std:Mushroom")) (wants, rock) = (CaveBiome.Mossy, y - 1);
+                    else if (_ids.Name(v) == "std:HangingRoots") (wants, rock) = (CaveBiome.Mossy, y + 1);
+                    else continue;
+                    seen++;
+                    CaveBiome biome = a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, rock, at.y + z), _config.Seed));
+                    if (biome != wants && wrong++ < 8) firsts.AppendLine($"  {what} ({at.x + x}, {y}, {at.y + z}) {_ids.Name(v)} in {biome}");
+                }
+            }
+
+            Assert.Greater(seen, 0);
+            Assert.AreEqual(0, wrong, firsts.ToString());
+        }
+
+        /// <summary>
+        ///     Without what lies wholly inside a chunk (speleothems and drifts), a chunk and the same world shifted by 8 or 16
+        ///     voxels put the same decor at every voxel away from their seams.
+        /// </summary>
+        [Test]
+        public void Decor_IsTheSameWhicheverChunkComputesAVoxel([Values(0, 2, 4, 6)] int chunk, [Values(8, 16)] int shift){
+            WorldGenConfig on = _config;
+            on.Caves.FloorPools = false;
+            on.Caves.RimstoneChance = on.Caves.MossyPoolChance = 0f;
+            on.Caves.Decor.DriftLayer = 0;
+            NativeArray<CaveSpeleothemDef> none = new(0, Allocator.TempJob);
+            on.Caves.Decor.Speleothems = none;
+            try{
+                int2 origin = Chunks[chunk].origin;
+                // The open sky is read up to MouthReach columns away, lava as far as its rows reach.
+                const int edge = 7;
+                int differ = 0, compared = 0;
+                StringBuilder firsts = new();
+                foreach (int2 step in new[]{ new int2(shift, 0), new int2(0, shift) }){
+                    using DensityProbeResult a = DensityProbe.Run(_graph, on, origin);
+                    using DensityProbeResult a0 = DensityProbe.Run(_graph, Off(on), origin);
+                    using DensityProbeResult b = DensityProbe.Run(_graph, on, origin + step);
+                    using DensityProbeResult b0 = DensityProbe.Run(_graph, Off(on), origin + step);
+                    for (int x = edge; x < N - edge; x++)
+                    for (int z = edge; z < N - edge; z++){
+                        int2 q = new int2(x, z) - step;
+                        if (math.any(q < edge) || math.any(q >= N - edge)) continue;
+                        for (int y = 1; y < H; y++){
+                            int i = Index(x, y, z), j = Index(q.x, y, q.y);
+                            bool dressed = a.Voxels[i] != a0.Voxels[i] || b.Voxels[j] != b0.Voxels[j];
+                            if (!dressed || a0.Voxels[i] != b0.Voxels[j]) continue;
+                            compared++;
+                            if (a.Voxels[i] != b.Voxels[j] && differ++ < 8)
+                                firsts.AppendLine($"  ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(a.Voxels[i])} vs {_ids.Name(b.Voxels[j])}");
+                        }
+                    }
+                }
+
+                TestContext.WriteLine($"{Chunks[chunk].what} shift {shift}: {compared} decor voxels compared, {differ} differ\n{firsts}");
+                Assert.AreEqual(0, differ, firsts.ToString());
+            }
+            finally{
+                none.Dispose();
+            }
+        }
+
+        /// <summary>The caves stay passable: of the open pieces of 1000 and more voxels in a chunk, 97 % of the open voxels still hang together with their piece.</summary>
+        [Test]
+        public void Speleothems_LeaveThePassagesOpen(){
+            StringBuilder sb = new();
+            foreach ((string what, int2 at) in Chunks){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
+                int[] before = Pieces(b, null, out Dictionary<int, int> sizes), after = Pieces(a, _pieces, out _);
+                foreach (KeyValuePair<int, int> piece in sizes.Where(e => e.Value >= 1000)){
+                    Dictionary<int, int> parts = new();
+                    int open = 0;
+                    for (int i = 0; i < before.Length; i++){
+                        if (before[i] != piece.Key || after[i] == 0) continue;
+                        open++;
+                        parts[after[i]] = parts.TryGetValue(after[i], out int n) ? n + 1 : 1;
+                    }
+
+                    float largest = parts.Values.DefaultIfEmpty(0).Max() / (float)math.max(1, open);
+                    sb.AppendLine($"  {what} {at}: {piece.Value} open voxels, {open} left, the largest part {largest:P1}");
+                    Assert.Greater(largest, .97f, sb.ToString());
+                }
+            }
+
+            TestContext.WriteLine(sb.ToString());
+        }
+
+        /// <summary>The open voxels under the ground by connected piece (1…, 0 for rock); a voxel of <paramref name="soft" /> counts as open.</summary>
+        private static int[] Pieces(DensityProbeResult p, Dictionary<ushort, string> soft, out Dictionary<int, int> sizes){
+            int[] of = new int[DensityLayout.Voxels];
+            sizes = new Dictionary<int, int>();
+            Stack<int> stack = new();
+            bool Open(int i){
+                int top = p.Heightmap[i / H];
+                return i % H < top && (p.Voxels[i] == 0 || soft != null && soft.ContainsKey(p.Voxels[i]));
+            }
+
+            int next = 0;
+            for (int s = 0; s < of.Length; s++){
+                if (of[s] != 0 || !Open(s)) continue;
+                next++;
+                int size = 0;
+                of[s] = next;
+                stack.Push(s);
+                while (stack.Count > 0){
+                    int i = stack.Pop();
+                    size++;
+                    int y = i % H, z = i / H % N, x = i / H / N;
+                    void Visit(int k){
+                        if (of[k] != 0 || !Open(k)) return;
+                        of[k] = next;
+                        stack.Push(k);
+                    }
+
+                    if (y > 0) Visit(i - 1);
+                    if (y < H - 1) Visit(i + 1);
+                    if (z > 0) Visit(i - H);
+                    if (z < N - 1) Visit(i + H);
+                    if (x > 0) Visit(i - H * N);
+                    if (x < N - 1) Visit(i + H * N);
+                }
+
+                sizes[next] = size;
+            }
+
+            return of;
+        }
+
+        /// <summary>
+        ///     For the tuning and the look: what the decor places over the chunks round the rich ones, per 16 × 16 blocks of
+        ///     the biome's floor, and for each kind the chunks with the most of it with one of its places.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void Decor_Report([Values(0, 2, 4, 6)] int chunk, [Values(6)] int reach){
+            CaveDecorConfig d = _config.Caves.Decor;
+            int2 middle = Chunks[chunk].origin;
+            CaveWorkCounters sum = default;
+            long[] floor = new long[CaveBiomes.Count];
+            Dictionary<string, List<(int n, int3 at)>> spots = new();
+            Dictionary<string, int> total = new();
+            for (int cx = -reach; cx <= reach; cx++)
+            for (int cz = -reach; cz <= reach; cz++){
+                int2 at = middle + new int2(cx, cz) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
+                sum.Add(a.Counters.Caves);
+                Dictionary<string, (int n, int3 at)> here = new();
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = 1; y < b.Heightmap[x * N + z]; y++){
+                    int i = Index(x, y, z);
+                    if (b.Voxels[i] == 0 && b.Voxels[i - 1] != 0) floor[(int)a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y - 1, at.y + z), _config.Seed))]++;
+                    if (a.Voxels[i] == b.Voxels[i]) continue;
+                    string name = _ids.Name(a.Voxels[i]).Split('#', '@')[0];
+                    total[name] = total.TryGetValue(name, out int t) ? t + 1 : 1;
+                    here[name] = (here.TryGetValue(name, out (int n, int3 at) e) ? e.n + 1 : 1, new int3(at.x + x, y, at.y + z));
+                }
+
+                foreach (KeyValuePair<string, (int n, int3 at)> e in here){
+                    if (!spots.TryGetValue(e.Key, out List<(int, int3)> list)) spots[e.Key] = list = new List<(int, int3)>();
+                    list.Add(e.Value);
+                }
+            }
+
+            StringBuilder sb = new($"decor round {Chunks[chunk].what} {middle}, {2 * reach + 1}² chunks\nfloor voxels: ");
+            for (int k = 0; k < CaveBiomes.Count; k++) sb.Append($"{(CaveBiome)k} {floor[k]}, ");
+            double per = 256.0 / math.max(1, floor[1 + chunk / 2]);
+            sb.AppendLine($"\nper 256 floor voxels of the biome: columns {sum.SpeleoColumns * per:F2}, pairs {sum.SpeleoPairs * per:F2}, clusters {sum.SpeleoClusters * per:F2}, " +
+                          $"pieces {sum.SpeleoPieces * per:F2}, plants {sum.CavePlants * per:F2}, threads {sum.GlowThreads * per:F2}; drifts {sum.SnowDrifts}, field columns {sum.FieldColumns}, ash {sum.AshVoxels}");
+            foreach (string name in total.Keys.OrderBy(n => n))
+                sb.AppendLine($"  {name}: {total[name]}; most at " + string.Join(", ", spots[name].OrderByDescending(e => e.n).Take(5).Select(e => $"{e.n} ({e.at.x} {e.at.y} {e.at.z})")));
+            TestContext.WriteLine(sb.ToString());
+        }
+
+        /// <summary>
+        ///     Whether the radius cap at the chunk border shows as a grid: the share of the wide voxels (a block column with
+        ///     blocks on all four sides) by the distance of their column to the chunk's edge, over karst chunks.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void ColumnWidth_ByDistanceToTheEdge_Report(){
+            ushort block = _config.Caves.Decor.Speleothems.ToArray().First(s => s.Biome == (byte)CaveBiome.Karst).Block;
+            long[] all = new long[N / 2], wide = new long[N / 2];
+            for (int cx = -6; cx <= 6; cx++)
+            for (int cz = -6; cz <= 6; cz++){
+                int2 at = Chunks[2].origin + new int2(cx, cz) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
+                for (int x = 1; x < N - 1; x++)
+                for (int z = 1; z < N - 1; z++)
+                for (int y = 1; y < H - 1; y++){
+                    int i = Index(x, y, z);
+                    if (a.Voxels[i] != block || b.Voxels[i] == block) continue;
+                    int edge = math.min(math.min(x, z), math.min(N - 1 - x, N - 1 - z));
+                    all[edge]++;
+                    if (a.Voxels[i - H] == block && a.Voxels[i + H] == block && a.Voxels[i - H * N] == block && a.Voxels[i + H * N] == block) wide[edge]++;
+                }
+            }
+
+            StringBuilder sb = new("distance to the edge: block voxels per column of that ring, of them inside a column\n");
+            for (int e = 1; e < N / 2; e++){
+                int ring = 4 * (N - 1 - 2 * e);
+                sb.AppendLine($"  {e,2}: {all[e] / (double)ring,8:F1} {wide[e] / (double)ring,8:F1}");
+            }
+
+            TestContext.WriteLine(sb.ToString());
+        }
+    }
+}

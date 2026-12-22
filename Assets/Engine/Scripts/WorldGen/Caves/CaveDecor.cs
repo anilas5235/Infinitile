@@ -1,0 +1,705 @@
+using System.Runtime.CompilerServices;
+using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Mathematics;
+using static Unity.Burst.Intrinsics.X86;
+
+namespace Engine.Scripts.WorldGen.Caves{
+    /// <summary>
+    ///     P8c (WorldGen v2 §10.19): what stands and hangs in the caves, after the flora: speleothems (DEC-579), the plants and
+    ///     glow-worms of the mossy caves (DEC-580), plants and snow drifts near the mouths (AD-113, DEC-942), and on volcanic
+    ///     floors the columnar basalt fields (DEC-940) and the ash in the hollows (DEC-941).
+    ///     <list type="bullet">
+    ///         <item>
+    ///             It reads the finished voxels: the air under a column's top as bits (<see cref="Air" />), so water, lava, seals,
+    ///             ponds and plants are what they are. Everything goes into air, except the column fields and the ash,
+    ///             which take the floor's rock too.
+    ///         </item>
+    ///         <item>
+    ///             Everything stands on, under or beside a voxel that may carry it (<see cref="CaveDecorConfig.Support" />):
+    ///             rock, an ore, or a voxel the dressing of that cave biome writes.
+    ///         </item>
+    ///         <item>
+    ///             Speleothems and drifts lie wholly inside the chunk; the rest is decided voxel by voxel from its own column
+    ///             and position. The open sky, a wall and a hollow are read inside the chunk only.
+    ///         </item>
+    ///     </list>
+    /// </summary>
+    public static unsafe class CaveDecor{
+        private const int N = DensityLayout.ChunkSize;
+        private const int H = DensityLayout.Height;
+        private const int Words = DensityChunkBuffers.CarveFlipWords;
+        private const int CellColumns = DensityLayout.CellColumns;
+
+        /// <summary>The largest radius of a column.</summary>
+        public const int MaxRadius = 5;
+
+        /// <summary>The most threads of a glow-worm colony, and how far they hang from its centre.</summary>
+        public const int MaxThreads = 32, ColonyReach = 4;
+
+        /// <summary>The most plant rows the pass reads; the settings reject more.</summary>
+        internal const int MaxPlants = 32;
+
+        /// <summary>The least air between a floor and a ceiling that a column joins, and the most; over it stand pairs of cones.</summary>
+        public const int MinGap = 3, MaxGap = 20;
+
+        /// <summary>How far a column's own floor or ceiling may lie off the centre's.</summary>
+        private const int MaxStep = 4;
+
+        /// <summary>How far from a place near a mouth the open sky is, for plants and for snow drifts, and how deep under its column's top it lies at most.</summary>
+        public const int MouthReach = 6, DriftReach = 10, MouthDepth = 13;
+
+        private const int GroundFaces = 0, CeilingFaces = 1, WallFaces = 2;
+
+        /// <summary>What the parts share for one chunk.</summary>
+        private struct Work{
+            public ushort* Voxels;
+            public ulong* Air;
+            public byte* Support;
+            public int Supports, WordCount;
+            public int2 Origin;
+            public uint Seed;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly bool Carries(int c, int y, int bits){
+                ushort id = Voxels[c * H + y];
+                return id < Supports && (Support[id] & bits) != 0;
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public readonly bool IsAir(int c, int y){
+                return (Air[c * Words + (y >> 6)] >> (y & 63) & 1UL) != 0;
+            }
+
+            /// <summary>The storey of column <paramref name="c" /> with air at <paramref name="y" />: its lowest air voxel and the rock over it.</summary>
+            public readonly bool Storey(int c, int y, out int low, out int high){
+                low = high = 0;
+                if (y < 1 || y >= H - 1 || !IsAir(c, y)) return false;
+                ulong* a = Air + c * Words;
+                int w = y >> 6;
+                ulong rock = ~a[w] & (~0UL << (y & 63));
+                while (rock == 0 && w + 1 < Words) rock = ~a[++w];
+                high = w * 64 + math.tzcnt(rock);
+                w = y >> 6;
+                rock = ~a[w] & (~0UL >> (63 - (y & 63)));
+                while (rock == 0 && w > 0) rock = ~a[--w];
+                low = w * 64 + 64 - math.lzcnt(rock);
+                return true;
+            }
+
+            /// <summary>The next storey of column <paramref name="c" /> from <paramref name="from" /> up.</summary>
+            public readonly bool Next(int c, int from, out int low, out int high){
+                low = high = 0;
+                ulong* a = Air + c * Words;
+                int w = from >> 6;
+                if (w >= WordCount) return false;
+                ulong air = a[w] & (~0UL << (from & 63));
+                while (air == 0){
+                    if (++w >= WordCount) return false;
+                    air = a[w];
+                }
+
+                return Storey(c, w * 64 + math.tzcnt(air), out low, out high);
+            }
+
+            /// <summary>Fills the air of column <paramref name="c" /> from <paramref name="from" /> up to under <paramref name="to" />.</summary>
+            public readonly void Fill(int c, int from, int to, ushort id){
+                for (int y = from; y < to; y++)
+                    if (Voxels[c * H + y] == 0)
+                        Voxels[c * H + y] = id;
+            }
+        }
+
+        internal static void Run(NativeArray<ushort> voxels, in WorldGenConfig worldGen, in DensityTerrainGraph terrain, int2 origin, ref DensityChunkBuffers b, int topY,
+            ref CaveWorkCounters counters){
+            CaveDecorConfig decor = worldGen.Caves.Decor;
+            if (!decor.Enabled || !worldGen.Caves.Dressing) return;
+            uint seed = worldGen.Seed;
+            bool anyBiome = CaveDressing.AnyBiome(b.CaveBiomes);
+            byte* cut = stackalloc byte[CellColumns * CellColumns];
+            // The speleothem row of each biome.
+            CaveSpeleothemDef* speleothems = (CaveSpeleothemDef*)decor.Speleothems.GetUnsafeReadOnlyPtr();
+            int* rowOf = stackalloc int[CaveBiomes.Count];
+            for (int k = 0; k < CaveBiomes.Count; k++) rowOf[k] = -1;
+            for (int i = 0; i < decor.Speleothems.Length; i++)
+                if (speleothems[i].Biome < CaveBiomes.Count)
+                    rowOf[speleothems[i].Biome] = i;
+            bool stoneColumn = rowOf[0] >= 0 && Hash.Hash01(origin.x, origin.y, seed, HashSalts.CaveDecor + 10) < decor.StoneColumnChance;
+
+            // The humid land of the mouths' plants: the weight of the mossy caves per biome cell column.
+            float* humid = stackalloc float[CaveBiomes.CellsXZ * CaveBiomes.CellsXZ];
+            bool anyHumid = false;
+            CavePlantDef* plants = (CavePlantDef*)decor.Plants.GetUnsafeReadOnlyPtr();
+            int plantCount = math.min(decor.Plants.Length, MaxPlants);
+            uint has = Has(b.CaveBiomes);
+            bool mouthPlants = false;
+            for (int i = 0; i < plantCount; i++) mouthPlants |= plants[i].NearMouth != 0;
+            if (mouthPlants) anyHumid = Humid(terrain, b.Lattice, humid);
+            if (!anyBiome && !anyHumid && !stoneColumn) return;
+            if (!CaveDressing.Columns(ref b, cut)) return;
+
+            Work w = new(){
+                Voxels = (ushort*)voxels.GetUnsafePtr(), Air = b.DressMasks, Support = (byte*)decor.Support.GetUnsafeReadOnlyPtr(), Supports = decor.Support.Length,
+                WordCount = math.min(Words, (topY >> 6) + 1), Origin = origin, Seed = seed
+            };
+            short* tops = stackalloc short[N * N];
+            if (!Air(ref w, ref b, cut, topY, tops)) return;
+
+            byte* uniform = stackalloc byte[CaveBiomes.Cells];
+            CaveDressing.Uniform(b.CaveBiomes, uniform);
+            AquiferPass.WarpBox* boxes = stackalloc AquiferPass.WarpBox[CaveDressing.BiomeReader.BoxCount];
+            CaveDressing.BiomeReader reader = new(){ Cells = b.CaveBiomes, UniformCells = uniform, Boxes = boxes, Chunk = origin, Seed = seed, Any = anyBiome };
+            bool mossy = (has >> (int)CaveBiome.Mossy & 1u) != 0, ice = (has >> (int)CaveBiome.Ice & 1u) != 0, volcanic = (has >> (int)CaveBiome.Volcanic & 1u) != 0;
+            bool drifts = ice && decor.DriftLayer != 0 && decor.DriftBlock != 0 && decor.DriftChance > 0f;
+
+            // The lowest top within reach: over it the place sees the sky there.
+            short* open = stackalloc short[N * N], openFar = stackalloc short[drifts ? N * N : 1];
+            if (anyHumid) Lowest(tops, MouthReach, open);
+            if (drifts) Lowest(tops, DriftReach, openFar);
+
+            CaveDressing.ColumnNoise patch = new(){
+                Lattice = CaveDressing.Lattice.Of(worldGen.Caves.DressPatchCell, math.max(2, worldGen.Caves.DressPatchCell / 2), seed, HashSalts.CaveDressPatch, origin)
+            };
+            if (volcanic && (decor.Column != 0 || decor.Ash != 0)) Floors(w, decor, uniform, ref reader, ref patch, cut, ref counters);
+            Speleothems(w, speleothems, rowOf, stoneColumn, anyBiome, ref reader, cut, ref counters);
+            if (drifts) Drifts(w, decor, tops, openFar, ref reader, ref counters);
+            if (mossy && decor.GlowWorm != 0) GlowWorms(w, decor, worldGen.WaterVoxel, ref reader, ref counters);
+            if (plantCount > 0 && (anyBiome || anyHumid)) Plants(w, plants, plantCount, uniform, humid, anyHumid, tops, open, ref reader, ref patch, cut, ref counters);
+            patch.Lattice.Dispose();
+        }
+
+        /// <summary>The biomes of the padded store as bits.</summary>
+        private static uint Has(byte* cells){
+            uint has = 0;
+            for (int i = 0; i < CaveBiomes.PaddedCells; i++) has |= 1u << cells[i];
+            return has;
+        }
+
+        /// <summary>The weight of the mossy caves' climate at the centre of each biome cell column; false where it is 0 everywhere.</summary>
+        private static bool Humid(in DensityTerrainGraph terrain, float* lattice, float* humid){
+            int slot = terrain.CaveBiomes.Mossy;
+            if (!terrain.CaveBiomes.IsCreated) return false;
+            const int size = DensityLayout.LatticeSize, plane = size * size, step = CaveBiomes.Cell / Graph.GraphLimits.LatticeStride;
+            const int first = DensityLayout.Padding / Graph.GraphLimits.LatticeStride + step / 2;
+            bool any = false;
+            for (int x = 0; x < CaveBiomes.CellsXZ; x++)
+            for (int z = 0; z < CaveBiomes.CellsXZ; z++){
+                float v = lattice[slot * plane + (first + step * z) * size + first + step * x];
+                humid[x * CaveBiomes.CellsXZ + z] = v;
+                any |= v > 0f;
+            }
+
+            return any;
+        }
+
+        /// <summary>
+        ///     The air under the top of every column the cut visited as bits, 0 in the others, and the tops of all columns: the
+        ///     highest voxel of the ground or of the water, a pond or a spring cut into it. False without such air.
+        /// </summary>
+        private static bool Air(ref Work w, ref DensityChunkBuffers b, byte* cut, int topY, short* tops){
+            ulong any = 0;
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                int c = x * N + z;
+                ulong* air = w.Air + c * Words;
+                for (int k = 0; k < Words; k++) air[k] = 0;
+                ushort* v = w.Voxels + c * H;
+                bool visited = cut[(z >> 2) * CellColumns + (x >> 2)] == 1;
+                int top = visited ? CaveDressing.ColumnTop(ref b, c, topY) : b.Heightmap[c];
+                while (top > 0 && v[top] == 0) top--;
+                tops[c] = (short)top;
+                if (!visited || top <= 0) continue;
+                int last = top >> 6;
+                for (int k = 0; k <= last; k++) air[k] = Empty(v + k * 64);
+                air[last] &= ~0UL >> (63 - (top & 63));
+                air[0] &= ~0UL << (CavePass.FloorY + 1);
+                for (int k = 0; k <= last; k++) any |= air[k];
+            }
+
+            return any != 0;
+        }
+
+        /// <summary>The air among 64 voxels as bits.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ulong Empty(ushort* v){
+            ulong bits = 0;
+            if (Sse2.IsSse2Supported){
+                Unity.Burst.Intrinsics.v128 zero = Sse2.setzero_si128();
+                for (int k = 0; k < 4; k++)
+                    bits |= (ulong)(uint)Sse2.movemask_epi8(Sse2.packs_epi16(Sse2.cmpeq_epi16(Sse2.loadu_si128(v + k * 16), zero),
+                        Sse2.cmpeq_epi16(Sse2.loadu_si128(v + k * 16 + 8), zero))) << (k * 16);
+                return bits;
+            }
+
+            for (int k = 0; k < 64; k++) bits |= v[k] == 0 ? 1UL << k : 0UL;
+            return bits;
+        }
+
+        /// <summary>Per column the lowest of the tops within <paramref name="reach" /> columns along x and z, inside the chunk.</summary>
+        private static void Lowest(short* tops, int reach, short* lowest){
+            short* along = stackalloc short[N * N];
+            for (int x = 0; x < N; x++){
+                int from = math.max(0, x - reach), to = math.min(N - 1, x + reach);
+                for (int z = 0; z < N; z++) along[x * N + z] = tops[from * N + z];
+                for (int k = from + 1; k <= to; k++)
+                    for (int z = 0; z < N; z++)
+                        along[x * N + z] = along[x * N + z] < tops[k * N + z] ? along[x * N + z] : tops[k * N + z];
+            }
+
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                int from = math.max(0, z - reach), to = math.min(N - 1, z + reach);
+                short low = along[x * N + from];
+                for (int k = from + 1; k <= to; k++) low = low < along[x * N + k] ? low : along[x * N + k];
+                lowest[x * N + z] = low;
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------------------
+        // The floors of volcanic caves
+        // ------------------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        ///     The column fields: in the patch noise's high patches the floor turns to columns, each 0…2 blocks high from a
+        ///     value noise of 4 blocks and its own roll. The ash: a floor with rock at most three blocks off on three or four of
+        ///     its sides, where the noise lies between the ash's and the fields' limit; a side that leaves the chunk counts as open.
+        /// </summary>
+        private static void Floors(in Work w, in CaveDecorConfig decor, byte* uniform, ref CaveDressing.BiomeReader reader, ref CaveDressing.ColumnNoise patch, byte* cut,
+            ref CaveWorkCounters counters){
+            uint* wants = stackalloc uint[CaveBiomes.Count];
+            for (int k = 0; k < CaveBiomes.Count; k++) wants[k] = k == (int)CaveBiome.Volcanic ? 1u : 0u;
+            ulong* asked = stackalloc ulong[Words * CaveDressing.Faces];
+            for (int cx = 0; cx < CellColumns; cx++)
+            for (int cz = 0; cz < CellColumns; cz++){
+                if (cut[cz * CellColumns + cx] != 1) continue;
+                CaveDressing.Asked(uniform + CaveBiomes.Index(cx >> 1, 0, cz >> 1), wants, 1u, w.WordCount, asked);
+                reader.Next();
+                for (int x = cx * 4; x < cx * 4 + 4; x++)
+                for (int z = cz * 4; z < cz * 4 + 4; z++){
+                    int c = x * N + z;
+                    patch.Column(w.Origin.x + x, w.Origin.y + z);
+                    for (int k = 0; k < w.WordCount; k++){
+                        ulong* air = w.Air + c * Words;
+                        ulong floors = air[k] & ~CaveDressing.Down(air[k], k > 0 ? air[k - 1] : 0, 1) & asked[k * CaveDressing.Faces];
+                        if (floors == 0) continue;
+                        ulong hollow = Hollow(w, x, z, k);
+                        for (; floors != 0; floors &= floors - 1){
+                            int y = k * 64 + math.tzcnt(floors);
+                            if (!w.Carries(c, y - 1, CaveDecorConfig.Field) || reader.At(x, y - 1, z) != CaveBiome.Volcanic) continue;
+                            uint roll = Hash.Hash32(w.Origin.x + x, y, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 8);
+                            float value = patch.At(y - 1) + ((roll & 0xFFFF) * (1f / 65536f) - .5f) * CaveDressing.Fray;
+                            if (decor.Column != 0 && value > decor.ColumnPatchMin){
+                                w.Storey(c, y, out int low, out int high);
+                                float step = Smooth(w.Origin.x + x, w.Origin.y + z, w.Seed) * 2.4f + (roll >> 16) * (1.1f / 65536f) - .25f;
+                                int raised = math.clamp((int)math.floor(step), 0, math.clamp(high - low - 3, 0, 2));
+                                w.Voxels[c * H + y - 1] = decor.Column;
+                                w.Fill(c, y, y + raised, decor.Column);
+                                counters.FieldColumns++;
+                            }
+                            else if (decor.Ash != 0 && (hollow >> (y & 63) & 1UL) != 0 && value > decor.AshPatchMin){
+                                w.Voxels[c * H + y - 1] = decor.Ash;
+                                counters.AshVoxels++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Per voxel of word <paramref name="k" /> whether rock stands within three blocks on at least three of the four sides.</summary>
+        private static ulong Hollow(in Work w, int x, int z, int k){
+            ulong a = Side(w, x, z, -1, 0, k), b = Side(w, x, z, 1, 0, k), c = Side(w, x, z, 0, -1, k), d = Side(w, x, z, 0, 1, k);
+            return a & b & (c | d) | c & d & (a | b);
+        }
+
+        private static ulong Side(in Work w, int x, int z, int dx, int dz, int k){
+            ulong open = ~0UL;
+            for (int s = 1; s <= 3; s++){
+                int nx = x + dx * s, nz = z + dz * s;
+                if (nx < 0 || nz < 0 || nx >= N || nz >= N) break;
+                open &= w.Air[(nx * N + nz) * Words + k];
+            }
+
+            return ~open;
+        }
+
+        /// <summary>A value noise (0…1) of 4 blocks over the columns.</summary>
+        private static float Smooth(int x, int z, uint seed){
+            int kx = x >> 2, kz = z >> 2;
+            float tx = math.smoothstep(0f, 1f, ((x & 3) + .5f) * .25f), tz = math.smoothstep(0f, 1f, ((z & 3) + .5f) * .25f);
+            const uint salt = HashSalts.CaveDecor + 9;
+            return math.lerp(math.lerp(Hash.Hash01(kx, kz, seed, salt), Hash.Hash01(kx + 1, kz, seed, salt), tx),
+                math.lerp(Hash.Hash01(kx, kz + 1, seed, salt), Hash.Hash01(kx + 1, kz + 1, seed, salt), tx), tz);
+        }
+
+        // ------------------------------------------------------------------------------------------------------------
+        // Speleothems
+        // ------------------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        ///     One hashed column per 4 × 4 columns looks at each of its storeys for a column or a pair of cones, a cluster on the
+        ///     ceiling and one on the floor. In caves without a biome only a chunk that rolled <paramref name="stoneColumn" />
+        ///     gets one column, the first that fits.
+        /// </summary>
+        private static void Speleothems(in Work w, CaveSpeleothemDef* rows, int* rowOf, bool stoneColumn, bool anyBiome, ref CaveDressing.BiomeReader reader, byte* cut,
+            ref CaveWorkCounters counters){
+            if (!anyBiome && !stoneColumn) return;
+            for (int cx = 0; cx < CellColumns; cx++)
+            for (int cz = 0; cz < CellColumns; cz++){
+                if (cut[cz * CellColumns + cx] != 1) continue;
+                uint pick = Hash.Hash32(w.Origin.x + cx * 4, w.Origin.y + cz * 4, w.Seed, HashSalts.CaveDecor);
+                int x = cx * 4 + (int)(pick & 3u), z = cz * 4 + (int)(pick >> 2 & 3u), c = x * N + z;
+                reader.Next();
+                for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
+                    if (high - low < MinGap) continue;
+                    int floor = (int)reader.At(x, low - 1, z), ceiling = (int)reader.At(x, high, z);
+                    uint roll = Hash.Hash32(w.Origin.x + x, low, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 1);
+                    float column = (roll & 0xFFFF) * (1f / 65536f), cluster = (roll >> 16) * (1f / 65536f);
+                    uint shape = Hash.Mix(roll ^ 0x9E3779B9u);
+                    int row = rowOf[floor];
+                    if (row >= 0 && (floor != 0 ? column < rows[row].ColumnChance : stoneColumn) && Column(w, rows[row], x, z, low, high, shape, ref counters)){
+                        if (floor == 0) stoneColumn = false;
+                        continue;
+                    }
+
+                    row = rowOf[ceiling];
+                    if (row >= 0 && cluster < rows[row].ClusterChance) Cluster(w, rows[row], x, z, low, high, true, Hash.Mix(shape ^ 0x85EBCA6Bu), ref counters);
+                    row = rowOf[floor];
+                    if (row >= 0 && 1f - cluster < rows[row].ClusterChance * .5f) Cluster(w, rows[row], x, z, low, high, false, Hash.Mix(shape ^ 0xC2B2AE35u), ref counters);
+                }
+            }
+        }
+
+        /// <summary>
+        ///     A column where floor and ceiling lie at most <see cref="MaxGap" /> apart, else a pair of cones: thick at the rock,
+        ///     thinning to the joint or the tip. Each column of its plan starts at its own floor and ceiling. The radius
+        ///     shrinks until the way past it stays open on three sides; false where none fits.
+        /// </summary>
+        private static bool Column(in Work w, in CaveSpeleothemDef row, int x, int z, int low, int high, uint shape, ref CaveWorkCounters counters){
+            int centre = x * N + z, gap = high - low, biome = 1 << row.Biome;
+            if (!w.Carries(centre, low - 1, biome) || !w.Carries(centre, high, biome)) return false;
+            ushort block = row.Block != 0 ? row.Block : w.Voxels[centre * H + low - 1];
+            bool joined = gap <= MaxGap;
+            float u = (shape & 0xFF) * (1f / 256f), split = .35f + .3f * (shape >> 8 & 0xFF) * (1f / 256f);
+            int edge = math.min(math.min(x, z), math.min(N - 1 - x, N - 1 - z));
+            int radius = math.min(math.min(row.MaxRadius, 1 + (int)(u * u * MaxRadius)), math.min(edge, gap / 4 + 1));
+            int joint = low + (int)math.round(gap * split), smallest = joined && gap <= 8 ? 0 : 1;
+            for (; radius >= smallest; radius--)
+                if (Passable(w, x, z, joint, radius))
+                    break;
+            if (radius < smallest) return false;
+
+            // Half the width at the joint, and the cones' lengths.
+            float waist = radius >= 3 ? 1.3f : .5f, hang = math.min(radius * 3 + 2 + (shape >> 16 & 7), gap * .45f), stand = hang * (.5f + .3f * u);
+            for (int dx = -radius; dx <= radius; dx++)
+            for (int dz = -radius; dz <= radius; dz++){
+                int px = x + dx, pz = z + dz, c = px * N + pz;
+                float wobble = Hash.Hash01(w.Origin.x + px, low, w.Origin.y + pz, w.Seed, HashSalts.CaveDecor + 2) - .5f;
+                float d = math.sqrt(dx * dx + dz * dz) + (dx != 0 || dz != 0 ? wobble * .7f : 0f);
+                if (d > radius + .3f || !w.Storey(c, joint, out int ownLow, out int ownHigh)) continue;
+                float up, down;
+                if (joined){
+                    // How far from the joint, 0…1, the column is this wide.
+                    float t = d <= waist ? 0f : math.pow(math.saturate((d - waist) / (radius + .8f - waist)), .62f);
+                    up = joint + t * (high - joint);
+                    down = joint - t * (joint - low);
+                }
+                else{
+                    float t = math.pow(math.saturate(1f - d / (radius + .8f)), 1.3f);
+                    up = high - hang * t + wobble;
+                    down = low + stand * t + wobble;
+                }
+
+                if (math.abs(ownHigh - high) <= MaxStep && w.Carries(c, ownHigh, 0xFF)) w.Fill(c, math.max(ownLow, (int)math.ceil(up)), ownHigh, block);
+                if (math.abs(ownLow - low) <= MaxStep && w.Carries(c, ownLow - 1, 0xFF)) w.Fill(c, ownLow, math.min(ownHigh, (int)math.floor(down)), block);
+            }
+
+            if (joined) counters.SpeleoColumns++;
+            else{
+                counters.SpeleoPairs++;
+                // The tips of the cones, where the biome has pieces.
+                if (row.Down.W != 0){
+                    int y = high - 1;
+                    while (y > low && w.Voxels[centre * H + y] != 0) y--;
+                    Pieces(w, row.Down, centre, y, -1, 2, ref counters);
+                    y = low;
+                    while (y < high && w.Voxels[centre * H + y] != 0) y++;
+                    Pieces(w, row.Up, centre, y, 1, 2, ref counters);
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether at least three sides stay open for two blocks past the radius; what lies outside the chunk counts as open.</summary>
+        private static bool Passable(in Work w, int x, int z, int y, int radius){
+            int sides = 0;
+            for (int d = 0; d < 4; d++){
+                int dx = d == 0 ? -1 : d == 1 ? 1 : 0, dz = d == 2 ? -1 : d == 3 ? 1 : 0;
+                bool open = true;
+                for (int k = 1; k <= radius + 2 && open; k++){
+                    int nx = x + dx * k, nz = z + dz * k;
+                    if (nx < 0 || nz < 0 || nx >= N || nz >= N) break;
+                    open = w.IsAir(nx * N + nz, y);
+                }
+
+                if (open) sides++;
+            }
+
+            return sides >= 3;
+        }
+
+        /// <summary>
+        ///     A cluster of 3…8 tips within three blocks, longer in the middle, each under its own ceiling or on its own floor,
+        ///     leaving at least three blocks of air.
+        /// </summary>
+        private static void Cluster(in Work w, in CaveSpeleothemDef row, int x, int z, int low, int high, bool hanging, uint shape, ref CaveWorkCounters counters){
+            VoxelIds4 pieces = hanging ? row.Down : row.Up;
+            if (pieces.W == 0) return;
+            int tips = 3 + (int)(shape % 6u), placed = 0;
+            for (int i = 0; i < tips; i++){
+                uint h = Hash.Mix(shape + (uint)i * 0x9E3779B9u);
+                float angle = (h & 0xFFFF) * (2f * math.PI / 65536f), away = i == 0 ? 0f : 1f + 2.4f * (h >> 16 & 0xFF) * (1f / 256f);
+                int px = x + (int)math.round(math.cos(angle) * away), pz = z + (int)math.round(math.sin(angle) * away);
+                if (px < 0 || pz < 0 || px >= N || pz >= N) continue;
+                int c = px * N + pz;
+                bool found = false;
+                int ownLow = 0, ownHigh = 0;
+                for (int k = 0; k < 3 && !found; k++) found = w.Storey(c, hanging ? high - 1 - k : low + k, out ownLow, out ownHigh);
+                if (!found || math.abs(hanging ? ownHigh - high : ownLow - low) > 3) continue;
+                int length = math.clamp((int)math.round(4.3f - away - 1.8f * (h >> 24) * (1f / 256f)), 1, math.min(4, ownHigh - ownLow - 3));
+                if (ownHigh - ownLow < 4 || !w.Carries(c, hanging ? ownHigh : ownLow - 1, 1 << row.Biome)) continue;
+                if (Pieces(w, pieces, c, hanging ? ownHigh - 1 : ownLow, hanging ? -1 : 1, length, ref counters)) placed++;
+            }
+
+            if (placed > 0) counters.SpeleoClusters++;
+        }
+
+        /// <summary>Pointed pieces from <paramref name="y" /> on, away from the rock: one is a tip, two add the frustum, three the base, four the middle; false where the space is taken.</summary>
+        private static bool Pieces(in Work w, in VoxelIds4 pieces, int c, int y, int step, int length, ref CaveWorkCounters counters){
+            for (int i = 0; i < length; i++)
+                if (y + i * step <= CavePass.FloorY || y + i * step >= H || w.Voxels[c * H + y + i * step] != 0)
+                    return false;
+            for (int i = 0; i < length; i++){
+                int left = length - 1 - i;
+                w.Voxels[c * H + y + i * step] = left == 0 ? pieces.W : left == 1 ? pieces.Z : i == 0 ? pieces.X : pieces.Y;
+                counters.SpeleoPieces++;
+            }
+
+            return true;
+        }
+
+        // ------------------------------------------------------------------------------------------------------------
+        // Snow drifts
+        // ------------------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        ///     Snow drifts on the floors of ice caves near a mouth: mounds 3…9 across and at most two blocks high in steps of a
+        ///     layer, a little higher against a wall, wholly inside the chunk.
+        /// </summary>
+        private static void Drifts(in Work w, in CaveDecorConfig decor, short* tops, short* open, ref CaveDressing.BiomeReader reader, ref CaveWorkCounters counters){
+            const int cell = 8, bits = 1 << (int)CaveBiome.Ice;
+            for (int cx = 0; cx < N / cell; cx++)
+            for (int cz = 0; cz < N / cell; cz++){
+                uint pick = Hash.Hash32(w.Origin.x + cx * cell, w.Origin.y + cz * cell, w.Seed, HashSalts.CaveDecor + 6);
+                int x = cx * cell + (int)(pick & 7u), z = cz * cell + (int)(pick >> 3 & 7u), centre = x * N + z;
+                int edge = math.min(math.min(x, z), math.min(N - 1 - x, N - 1 - z));
+                if (edge < 1) continue;
+                reader.Next();
+                for (int from = math.max(0, math.max(open[centre] + 1, tops[centre] - MouthDepth)); w.Next(centre, from, out int low, out int high); from = high){
+                    if (low <= open[centre] || high - low < 3 || reader.At(x, low - 1, z) != CaveBiome.Ice || !w.Carries(centre, low - 1, bits)) continue;
+                    uint roll = Hash.Hash32(w.Origin.x + x, low, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 7);
+                    if ((roll & 0xFFFF) * (1f / 65536f) >= decor.DriftChance) continue;
+                    float radius = math.min(1.6f + 3f * (roll >> 16 & 0xFF) * (1f / 256f), edge + .4f), height = math.min(.6f + 1.3f * (roll >> 24) * (1f / 256f), radius * .5f);
+                    int reach = (int)math.floor(radius);
+                    for (int dx = -reach; dx <= reach; dx++)
+                    for (int dz = -reach; dz <= reach; dz++){
+                        float d = (dx * dx + dz * dz) / (radius * radius);
+                        int c = (x + dx) * N + z + dz;
+                        if (d >= 1f || !w.Storey(c, low, out int ownLow, out int ownHigh) && !w.Storey(c, low + 1, out ownLow, out ownHigh)) continue;
+                        if (math.abs(ownLow - low) > 2 || !w.Carries(c, ownLow - 1, bits)) continue;
+                        float own = Hash.Hash01(w.Origin.x + x + dx, low, w.Origin.y + z + dz, w.Seed, HashSalts.CaveDecor + 7);
+                        float surface = low + height * (1f - d) + .15f * own + (Walled(w, x + dx, z + dz, ownLow) ? .2f : 0f);
+                        int layers = math.min((int)math.round((surface - ownLow) * 8f), (ownHigh - ownLow - 1) * 8);
+                        if (layers <= 0) continue;
+                        int full = layers >> 3, rest = layers & 7;
+                        w.Fill(c, ownLow, ownLow + full, decor.DriftBlock);
+                        if (rest > 0 && w.Voxels[c * H + ownLow + full] == 0){
+                            int height8 = math.min(rest, decor.DriftLayers);
+                            w.Voxels[c * H + ownLow + full] = height8 < 2 ? decor.DriftLayer : (ushort)(decor.DriftTwoLayers + height8 - 2);
+                        }
+                    }
+
+                    counters.SnowDrifts++;
+                }
+            }
+        }
+
+        /// <summary>Whether rock stands beside the voxel in the chunk.</summary>
+        private static bool Walled(in Work w, int x, int z, int y){
+            return x > 0 && !w.IsAir((x - 1) * N + z, y) || x < N - 1 && !w.IsAir((x + 1) * N + z, y) || z > 0 && !w.IsAir(x * N + z - 1, y) || z < N - 1 && !w.IsAir(x * N + z + 1, y);
+        }
+
+        // ------------------------------------------------------------------------------------------------------------
+        // Glow-worms and plants
+        // ------------------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        ///     The glow-worms: loose colonies by position alone, whose threads each take the ceilings of their own column in a
+        ///     mossy cave, always over water or eight blocks of air, sometimes over less, never under a low ceiling.
+        /// </summary>
+        private static void GlowWorms(in Work w, in CaveDecorConfig decor, ushort water, ref CaveDressing.BiomeReader reader, ref CaveWorkCounters counters){
+            int2 first = (w.Origin - ColonyReach) >> 3, last = (w.Origin + N - 1 + ColonyReach) >> 3;
+            for (int kx = first.x; kx <= last.x; kx++)
+            for (int kz = first.y; kz <= last.y; kz++){
+                uint colony = Hash.Hash32(kx, kz, w.Seed, HashSalts.CaveDecor + 4);
+                if ((colony & 0xFFFF) * (1f / 65536f) >= decor.GlowColonyChance) continue;
+                int2 centre = new int2(kx, kz) * 8 + new int2((int)(colony >> 16 & 7u), (int)(colony >> 19 & 7u)) - w.Origin;
+                int threads = decor.GlowThreads.x + (int)((colony >> 22) % (uint)(decor.GlowThreads.y - decor.GlowThreads.x + 1));
+                for (int i = 0; i < threads; i++){
+                    uint h = Hash.Mix(colony + (uint)(i + 1) * 0x9E3779B9u);
+                    // Two rolls per axis: denser in the middle.
+                    int x = centre.x + (int)(h % 5u) + (int)((h >> 8) % 5u) - ColonyReach, z = centre.y + (int)((h >> 16) % 5u) + (int)((h >> 24) % 5u) - ColonyReach;
+                    if (x < 0 || z < 0 || x >= N || z >= N) continue;
+                    int c = x * N + z;
+                    for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
+                        int gap = high - low;
+                        if (gap < 4) continue;
+                        bool prized = gap >= 8 || w.Voxels[c * H + low - 1] == water;
+                        if (!prized && Hash.Hash01(w.Origin.x + x, high, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 5) >= .3f) continue;
+                        reader.Next();
+                        if (w.Voxels[c * H + high - 1] != 0 || !w.Carries(c, high, 1 << (int)CaveBiome.Mossy) || reader.At(x, high, z) != CaveBiome.Mossy) continue;
+                        w.Voxels[c * H + high - 1] = decor.GlowWorm;
+                        counters.GlowThreads++;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        ///     The plant rows over the floors, ceilings and walls: a biome's own in its cells, the mouths' where the place lies
+        ///     under a roof at most <see cref="MouthDepth" /> thick with the open sky within <see cref="MouthReach" /> columns, with their chance times the
+        ///     mossy climate's weight. A voxel's roll is compared with the sum of all chances first, so most faces cost one hash.
+        /// </summary>
+        private static void Plants(in Work w, CavePlantDef* rows, int count, byte* uniform, float* humid, bool anyHumid, short* tops, short* open,
+            ref CaveDressing.BiomeReader reader, ref CaveDressing.ColumnNoise patch, byte* cut, ref CaveWorkCounters counters){
+            // Per place the rows and the sum of their chances: the most any biome has, and the mouths'.
+            const int places = 3;
+            uint* wants = stackalloc uint[CaveBiomes.Count];
+            float* sums = stackalloc float[(CaveBiomes.Count + 1) * places];
+            for (int i = 0; i < (CaveBiomes.Count + 1) * places; i++) sums[i] = 0f;
+            for (int k = 0; k < CaveBiomes.Count; k++) wants[k] = 0;
+            uint all = 0;
+            for (int i = 0; i < count; i++){
+                int k = rows[i].NearMouth != 0 ? CaveBiomes.Count : rows[i].Biome;
+                sums[k * places + rows[i].Place] += rows[i].Chance;
+                if (rows[i].NearMouth != 0) continue;
+                wants[k] |= 1u << rows[i].Place;
+                all |= 1u << rows[i].Place;
+            }
+
+            float* most = stackalloc float[places];
+            for (int p = 0; p < places; p++){
+                most[p] = 0f;
+                for (int k = 0; k <= CaveBiomes.Count; k++) most[p] = math.max(most[p], sums[k * places + p]);
+            }
+
+            ulong* asked = stackalloc ulong[Words * CaveDressing.Faces], none = stackalloc ulong[Words];
+            for (int k = 0; k < Words; k++) none[k] = ~0UL;
+            for (int cx = 0; cx < CellColumns; cx++)
+            for (int cz = 0; cz < CellColumns; cz++){
+                if (cut[cz * CellColumns + cx] != 1) continue;
+                CaveDressing.Asked(uniform + CaveBiomes.Index(cx >> 1, 0, cz >> 1), wants, all, w.WordCount, asked);
+                float weight = anyHumid ? humid[(cx >> 1) * CaveBiomes.CellsXZ + (cz >> 1)] : 0f;
+                reader.Next();
+                for (int x = cx * 4; x < cx * 4 + 4; x++)
+                for (int z = cz * 4; z < cz * 4 + 4; z++){
+                    int c = x * N + z;
+                    // The voxels near a mouth: [near, tops).
+                    int near = weight > 0f ? math.max(open[c] + 1, tops[c] - MouthDepth) : int.MaxValue;
+                    ulong* air = w.Air + c * Words;
+                    ulong* xm = x > 0 ? air - N * Words : none, xp = x < N - 1 ? air + N * Words : none, zm = z > 0 ? air - Words : none, zp = z < N - 1 ? air + Words : none;
+                    bool placed = false;
+                    for (int k = 0; k < w.WordCount; k++){
+                        ulong here = air[k];
+                        if (here == 0) continue;
+                        ulong* ask = asked + k * CaveDressing.Faces;
+                        ulong mouth = near >= k * 64 + 64 ? 0UL : near <= k * 64 ? ~0UL : ~0UL << (near & 63);
+                        if ((ask[GroundFaces] | ask[CeilingFaces] | ask[WallFaces] | mouth) == 0) continue;
+                        ulong floors = here & ~CaveDressing.Down(here, k > 0 ? air[k - 1] : 0, 1), ceilings = here & ~CaveDressing.Up(here, k + 1 < Words ? air[k + 1] : 0, 1);
+                        ulong walls = here & ~(xm[k] & xp[k] & zm[k] & zp[k]);
+                        floors &= ask[GroundFaces] | mouth;
+                        ceilings &= ask[CeilingFaces] | mouth;
+                        walls &= ask[WallFaces] | mouth;
+                        for (ulong left = floors | ceilings | walls; left != 0; left &= left - 1){
+                            int bit = math.tzcnt(left), y = k * 64 + bit;
+                            counters.DecorCandidates++;
+                            uint roll = Hash.Hash32(w.Origin.x + x, y, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 3);
+                            // The places one after the other, each with a roll of its own.
+                            for (int p = 0; p < places; p++, roll = Hash.Mix(roll)){
+                                if (((p == GroundFaces ? floors : p == CeilingFaces ? ceilings : walls) >> bit & 1UL) == 0) continue;
+                                float u = (roll & 0xFFFFFF) * (1f / 16777216f);
+                                if (u >= most[p]) continue;
+                                if (!placed){
+                                    patch.Column(w.Origin.x + x, w.Origin.y + z);
+                                    placed = true;
+                                }
+
+                                bool atMouth = (mouth >> bit & 1UL) != 0;
+                                if (Plant(w, rows, count, p, x, z, y, u, roll >> 24, atMouth ? weight : 0f, xm, xp, zm, zp, ref reader, ref patch)){
+                                    counters.CavePlants++;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Tries the rows of place <paramref name="p" /> at an air voxel; the rows share the roll <paramref name="u" />.</summary>
+        private static bool Plant(in Work w, CavePlantDef* rows, int count, int p, int x, int z, int y, float u, uint turn, float weight, ulong* xm, ulong* xp, ulong* zm, ulong* zp,
+            ref CaveDressing.BiomeReader reader, ref CaveDressing.ColumnNoise patch){
+            int c = x * N + z, facing = 0, rock = c, rockY = p == GroundFaces ? y - 1 : p == CeilingFaces ? y + 1 : y;
+            if (w.Voxels[c * H + y] != 0) return false;
+            if (p == WallFaces){
+                // One of the sides with rock, from a hashed side on.
+                int k = y >> 6, s = y & 63, tries = 0;
+                for (; tries < 4; tries++){
+                    facing = (int)(turn + (uint)tries & 3u);
+                    ulong* beside = facing == 0 ? zm : facing == 1 ? xm : facing == 2 ? zp : xp;
+                    if ((beside[k] >> s & 1UL) != 0) continue;
+                    rock = c + (facing == 0 ? -1 : facing == 1 ? -N : facing == 2 ? 1 : N);
+                    if (w.Carries(rock, y, 0xFF)) break;
+                }
+
+                if (tries == 4) return false;
+            }
+
+            int biome = (int)reader.At(x, rockY, z);
+            float value = float.NaN;
+            for (int i = 0; i < count; i++){
+                CavePlantDef* row = rows + i;
+                if (row->Place != p) continue;
+                bool mouth = row->NearMouth != 0;
+                if (mouth ? weight <= 0f : row->Biome != biome) continue;
+                if (!w.Carries(rock, rockY, mouth ? CaveDecorConfig.Host : 1 << biome)) continue;
+                if (float.IsNaN(value)) value = math.clamp(patch.At(rockY), -1f, 1f);
+                if (value < row->PatchMin || value > row->PatchMax) continue;
+                float chance = mouth ? row->Chance * weight : row->Chance;
+                if (u >= chance){
+                    u -= chance;
+                    continue;
+                }
+
+                w.Voxels[c * H + y] = row->Voxels[facing];
+                return true;
+            }
+
+            return false;
+        }
+    }
+}

@@ -26,7 +26,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     caller owns the result and must dispose it.
         /// </summary>
         internal static WorldGenConfig Build(WorldGenSettings settings, int seed,
-            Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Allocator allocator, Func<ushort, ushort> inLiquidOf = null){
+            Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Allocator allocator, Func<ushort, ushort> inLiquidOf = null,
+            Func<ushort, int, ushort> layersOf = null){
             string name = settings.name;
             int octaveCount = settings.OctaveCount;
             if (octaveCount == 0) throw new InvalidOperationException($"{name}: OctaveWavelengths is empty.");
@@ -173,7 +174,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         if (settings.Volcano.SparseBiomes.Contains(active[b]))
                             cfg.FloraSparseBiomes |= 1u << b;
 
-                BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, allocator, ref cfg.Caves);
+                BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, variantOf, layersOf, allocator, ref cfg.Caves);
 
                 // The feature rows (§10.11); their conditions are bound where the graph is compiled. v1 has none.
                 cfg.Features = settings.Generator == WorldGenerator.Density
@@ -242,7 +243,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     host voxel is left out.
         /// </summary>
         private static void BuildCaves(CaveSettings s, bool density, BiomeSet biomeSet, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId,
-            Allocator allocator, ref CaveConfig caves){
+            Func<ushort, byte, ushort> variantOf, Func<ushort, int, ushort> layersOf, Allocator allocator, ref CaveConfig caves){
             caves = new CaveConfig{
                 Enabled = s.Enabled,
                 Cover = math.max(s.Cover, 0),
@@ -449,6 +450,109 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (id != 0) hostClass[id] = Math.Max(hostClass[id], kind);
             caves.HostClass = new NativeArray<byte>(hostClass, allocator);
             BuildDressing(s, density, biomeSet, voxelId, hostClass, allocator, ref caves);
+            BuildDecor(s.Decor, density && s.Dressing, voxelId, variantOf, layersOf, allocator, ref caves);
+        }
+
+        /// <summary>
+        ///     The cave decor (§10.19) over the dressing's rows: the hanging pieces and the turned wall plants from
+        ///     <paramref name="variantOf" />, the heights of the snow drifts from <paramref name="layersOf" /> (base id, layers →
+        ///     id); without them every piece keeps its base voxel.
+        /// </summary>
+        private static void BuildDecor(CaveDecorSettings s, bool on, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf,
+            Func<ushort, int, ushort> layersOf, Allocator allocator, ref CaveConfig caves){
+            on = on && s is{ Enabled: true } && voxelId != null;
+            List<CaveSpeleothemDef> speleothems = new();
+            List<CavePlantDef> plants = new();
+            byte[] support = new byte[1];
+            CaveDecorConfig d = new(){ Enabled = on };
+            if (on){
+                ushort Turned(ushort id, byte orientation){
+                    return id != 0 && variantOf != null ? variantOf(id, orientation) : id;
+                }
+
+                if (s.Speleothems != null)
+                    foreach (CaveSpeleothemRow r in s.Speleothems){
+                        if (r == null) continue;
+                        ushort[] up ={ Id(r.PieceBase, voxelId), Id(r.PieceMiddle, voxelId), Id(r.PieceFrustum, voxelId), Id(r.PieceTip, voxelId) };
+                        ushort[] down = Array.ConvertAll(up, id => Turned(id, VoxelConfig.Data.Voxel.VoxelOrientation.UpsideDown));
+                        speleothems.Add(new CaveSpeleothemDef{
+                            Biome = (byte)r.Biome, MaxRadius = (byte)math.clamp(r.MaxRadius, 0, CaveDecor.MaxRadius), Block = Id(r.Block, voxelId),
+                            Up = new VoxelIds4{ X = up[0], Y = up[1], Z = up[2], W = up[3] }, Down = new VoxelIds4{ X = down[0], Y = down[1], Z = down[2], W = down[3] },
+                            ColumnChance = math.saturate(r.ColumnChance), ClusterChance = math.saturate(r.ClusterChance)
+                        });
+                    }
+
+                if (s.Plants != null)
+                    foreach (CavePlantRow r in s.Plants){
+                        ushort id = r != null ? Id(r.Voxel, voxelId) : (ushort)0;
+                        if (id == 0) continue;
+                        bool wall = r.Place == CavePlantPlace.Wall;
+                        // The front points out of the rock.
+                        VoxelIds4 turned = new(){
+                            X = id, Y = wall ? Turned(id, VoxelConfig.Data.Voxel.VoxelOrientation.FrontPosX) : id,
+                            Z = wall ? Turned(id, VoxelConfig.Data.Voxel.VoxelOrientation.FrontNegZ) : id, W = wall ? Turned(id, VoxelConfig.Data.Voxel.VoxelOrientation.FrontNegX) : id
+                        };
+                        plants.Add(new CavePlantDef{
+                            Biome = (byte)r.Biome, NearMouth = r.NearMouth ? (byte)1 : (byte)0, Place = (byte)r.Place, Voxels = turned, PatchMin = r.PatchMin,
+                            PatchMax = r.PatchMax, Chance = math.saturate(r.Chance)
+                        });
+                    }
+
+                d.StoneColumnChance = math.saturate(s.StoneColumnChance);
+                d.GlowWorm = Id(s.GlowWorm, voxelId);
+                d.GlowColonyChance = math.saturate(s.GlowColonyChance);
+                int threads = math.clamp(s.GlowThreads.x, 0, CaveDecor.MaxThreads);
+                d.GlowThreads = new int2(threads, math.clamp(s.GlowThreads.y, threads, CaveDecor.MaxThreads));
+                d.DriftLayer = Id(s.DriftLayer, voxelId);
+                d.DriftBlock = Id(s.DriftBlock, voxelId);
+                d.DriftLayers = d.DriftLayer != 0 && layersOf != null ? math.clamp(s.DriftLayer.layers, 1, 7) : 1;
+                d.DriftTwoLayers = d.DriftLayers > 1 ? layersOf(d.DriftLayer, 2) : (ushort)0;
+                if (d.DriftTwoLayers == 0) d.DriftLayers = 1;
+                d.DriftChance = math.saturate(s.DriftChance);
+                d.Column = Id(s.ColumnBlock, voxelId);
+                d.Ash = Id(s.AshBlock, voxelId);
+                d.ColumnPatchMin = s.ColumnPatchMin;
+                d.AshPatchMin = s.AshPatchMin;
+                support = DecorSupport(caves);
+            }
+
+            d.Speleothems = new NativeArray<CaveSpeleothemDef>(speleothems.ToArray(), allocator);
+            d.Plants = new NativeArray<CavePlantDef>(plants.ToArray(), allocator);
+            d.Support = new NativeArray<byte>(support, allocator);
+            caves.Decor = d;
+        }
+
+        /// <summary>What may carry cave decor (<see cref="CaveDecorConfig.Support" />), from the dressing's hosts, rows and swaps and the ores.</summary>
+        private static byte[] DecorSupport(in CaveConfig caves){
+            Dictionary<ushort, byte> bits = new();
+            void Add(ushort id, int b){
+                if (id == 0) return;
+                bits.TryGetValue(id, out byte old);
+                bits[id] = (byte)(old | b);
+            }
+
+            const int every = (1 << CaveBiomes.Count) - 1;
+            for (int id = 1; id < caves.DressHost.Length; id++)
+                if (caves.DressHost[id] != 0)
+                    Add((ushort)id, every | CaveDecorConfig.Host | CaveDecorConfig.Field);
+            foreach (OreRuleDef o in caves.Ores){
+                Add(o.Ore, every | CaveDecorConfig.Host);
+                Add(o.DeepOre, every | CaveDecorConfig.Host);
+            }
+
+            foreach (CaveDressDef r in caves.DressRows)
+                Add(r.Voxel, 1 << r.Biome | (r.Biome == (byte)CaveBiome.Volcanic && r.NearVent == 0 && r.NearLava == 0 ? CaveDecorConfig.Field : 0));
+            foreach (CaveSwapDef r in caves.SwapRows)
+                Add(r.Voxel, 1 << r.Biome | (r.Biome == (byte)CaveBiome.Volcanic && r.NearVent == 0 ? CaveDecorConfig.Field : 0));
+            Add(caves.PoolClay, 1 << (int)CaveBiome.Mossy);
+            Add(caves.PoolIce, 1 << (int)CaveBiome.Ice);
+            Add(caves.RimstoneVoxel, 1 << (int)CaveBiome.Karst);
+            Add(caves.SinterVoxel, 1 << (int)CaveBiome.Volcanic);
+            int length = 1;
+            foreach (ushort id in bits.Keys) length = math.max(length, id + 1);
+            byte[] support = new byte[length];
+            foreach (KeyValuePair<ushort, byte> e in bits) support[e.Key] = e.Value;
+            return support;
         }
 
         /// <summary>
@@ -459,6 +563,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             Allocator allocator, ref CaveConfig caves){
             List<CaveDressDef> rows = new();
             List<CaveSwapDef> swaps = new();
+            List<(int priority, CaveSwapDef row)> ranked = new();
             byte[] dressHost = new byte[hostClass.Length];
             if (density && s.Dressing){
                 // The rows near lava, then the others, each floors, then ceilings, then walls: the pass tries a biome's rows in
@@ -471,7 +576,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                             if (id == 0) continue;
                             rows.Add(new CaveDressDef{
                                 Biome = (byte)r.Biome, Face = (byte)r.Face, Depth = (byte)(r.Face >= CaveDressFace.Wall ? 1 : math.clamp(r.Depth, 1, 3)),
-                                NearVent = r.NearVent ? (byte)1 : (byte)0, NearLava = (byte)math.clamp(r.NearLava, 0, 3), Voxel = id, PatchMin = r.PatchMin, PatchMax = r.PatchMax, Chance = math.saturate(r.Chance)
+                                NearVent = r.NearVent ? (byte)1 : (byte)0, NearLava = (byte)math.clamp(r.NearLava, 0, CaveDressing.MaxLavaReach), Voxel = id, PatchMin = r.PatchMin, PatchMax = r.PatchMax, Chance = math.saturate(r.Chance)
                             });
                         }
 
@@ -480,11 +585,14 @@ namespace Engine.Scripts.WorldGen.Settings{
                         CaveSwapRow r = s.SwapRows[i];
                         ushort id = r != null ? Id(r.Voxel, voxelId) : (ushort)0;
                         if (id == 0) continue;
-                        swaps.Add(new CaveSwapDef{
+                        ranked.Add((r.Priority, new CaveSwapDef{
                             Biome = (byte)r.Biome, NearVent = r.NearVent ? (byte)1 : (byte)0, Voxel = id, Cell = math.max(4, r.Wavelength), CellY = math.max(2, r.Height),
                             Threshold = r.Threshold, Salt = Core.HashSalts.CaveSwap ^ (uint)(i + 1) * 0x9E3779B9u
-                        });
+                        }));
                     }
+
+                // A stable sort: rows of one priority keep the order of the settings.
+                foreach ((int _, CaveSwapDef row) in System.Linq.Enumerable.OrderByDescending(ranked, e => e.priority)) swaps.Add(row);
 
                 HashSet<VoxelConfig.Data.Voxel.Voxel> tops = Geology.Strata.SurfaceTops(biomeSet);
                 HashSet<ushort> topIds = new();

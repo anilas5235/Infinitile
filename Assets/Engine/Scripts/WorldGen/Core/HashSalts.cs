@@ -315,6 +315,12 @@ namespace Engine.Scripts.WorldGen.Core{
         public const uint IslandCoast = 0x91E6B35Fu;
 
         /// <summary>
+        ///     The cave decor (<see cref="Caves.CaveDecor" />): speleothems and their outlines (salt + 0…2), plants (+ 3),
+        ///     glow-worm colonies and threads (+ 4, 5), snow drifts (+ 6, 7), column fields (+ 8, 9), the stone caves' columns (+ 10).
+        /// </summary>
+        public const uint CaveDecor = 0x74C3A15Eu;
+
+        /// <summary>
         ///     The volcanoes' surface dress (<see cref="Geology.VolcanoDress" />): a cinder cone's edge (salt + 0, 1) and its
         ///     basalt lanes (+ 2, their edges and bends + 14, 15), the lava's plain margin and banks (+ 3), the magma's reach, the glow's and the scoria's patches
         ///     (+ 4…6), the column cells (+ 7, 8), their heights, clumps and single rolls (+ 9…12), the flow's end in the sea (+ 13).

@@ -323,7 +323,8 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>
         ///     The cave dressing (<see cref="Engine.Scripts.WorldGen.Caves.CaveDressing" />): per column (x · 32 + z) a bit per
-        ///     voxel of the raw carve (<see cref="RawCarved" />), <see cref="CarveFlipWords" /> words each.
+        ///     voxel of the raw carve (<see cref="RawCarved" />), <see cref="CarveFlipWords" /> words each. The cave decor then
+        ///     holds the finished air under the ground in them.
         /// </summary>
         public ulong* DressMasks;
 

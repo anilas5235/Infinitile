@@ -471,6 +471,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["Dressing"] = c.Dressing,
                 ["DressRows"] = DressRowsTree(c.DressRows),
                 ["SwapRows"] = SwapRowsTree(c.SwapRows),
+                ["Decor"] = DecorTree(c.Decor),
                 ["DressPatchCell"] = c.DressPatchCell,
                 ["MossyPoolChance"] = c.MossyPoolChance,
                 ["PoolClay"] = VoxelName(c.PoolClay),
@@ -532,6 +533,32 @@ namespace Engine.Scripts.WorldGen.Settings{
             return list;
         }
 
+        private static Dictionary<string, object> DecorTree(CaveDecorSettings d){
+            if (d == null) return null;
+            List<object> speleothems = new(), plants = new();
+            if (d.Speleothems != null)
+                foreach (CaveSpeleothemRow r in d.Speleothems)
+                    if (r != null)
+                        speleothems.Add(new Dictionary<string, object>{
+                            ["Biome"] = r.Biome.ToString(), ["Block"] = VoxelName(r.Block), ["PieceBase"] = VoxelName(r.PieceBase), ["PieceMiddle"] = VoxelName(r.PieceMiddle),
+                            ["PieceFrustum"] = VoxelName(r.PieceFrustum), ["PieceTip"] = VoxelName(r.PieceTip), ["ColumnChance"] = r.ColumnChance,
+                            ["ClusterChance"] = r.ClusterChance, ["MaxRadius"] = r.MaxRadius
+                        });
+            if (d.Plants != null)
+                foreach (CavePlantRow r in d.Plants)
+                    if (r != null)
+                        plants.Add(new Dictionary<string, object>{
+                            ["Biome"] = r.Biome.ToString(), ["NearMouth"] = r.NearMouth, ["Place"] = r.Place.ToString(), ["Voxel"] = VoxelName(r.Voxel),
+                            ["PatchMin"] = r.PatchMin, ["PatchMax"] = r.PatchMax, ["Chance"] = r.Chance
+                        });
+            return new Dictionary<string, object>{
+                ["Enabled"] = d.Enabled, ["Speleothems"] = speleothems, ["StoneColumnChance"] = d.StoneColumnChance, ["Plants"] = plants,
+                ["GlowWorm"] = VoxelName(d.GlowWorm), ["GlowColonyChance"] = d.GlowColonyChance, ["GlowThreads"] = new List<object>{ d.GlowThreads.x, d.GlowThreads.y },
+                ["DriftLayer"] = VoxelName(d.DriftLayer), ["DriftBlock"] = VoxelName(d.DriftBlock), ["DriftChance"] = d.DriftChance,
+                ["ColumnBlock"] = VoxelName(d.ColumnBlock), ["ColumnPatchMin"] = d.ColumnPatchMin, ["AshBlock"] = VoxelName(d.AshBlock), ["AshPatchMin"] = d.AshPatchMin
+            };
+        }
+
         private static List<object> SwapRowsTree(List<CaveSwapRow> rows){
             List<object> list = new();
             if (rows != null)
@@ -539,7 +566,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                     if (r != null)
                         list.Add(new Dictionary<string, object>{
                             ["Biome"] = r.Biome.ToString(), ["Voxel"] = VoxelName(r.Voxel), ["Wavelength"] = r.Wavelength, ["Height"] = r.Height,
-                            ["Threshold"] = r.Threshold, ["NearVent"] = r.NearVent
+                            ["Threshold"] = r.Threshold, ["NearVent"] = r.NearVent, ["Priority"] = r.Priority
                         });
             return list;
         }
