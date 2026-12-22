@@ -610,7 +610,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The plugs (DEC-823, DEC-831, AD-227) on two plugs: the tower's columns stand within a few blocks of the top and wear basalt
+        ///     The plugs (DEC-823, DEC-831, AD-227) on two plugs: the tower's columns stand within a few blocks of the top and wear columnar basalt
         ///     (a cave entrance may open in the top: those columns are counted apart and must stay the minority), and the body from 20 under the base to the top holds no foreign rock and, under the top, no soil or sand.
         /// </summary>
         [Test]
@@ -619,7 +619,7 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(plugs.Count, 0, "a plug on the five seeds");
             foreach ((uint seed, Feature f) in plugs){
                 WorldGenConfig cfg = _configs[seed];
-                ushort basalt = (ushort)_ids.ByName("std:Basalt");
+                ushort basalt = (ushort)_ids.ByName("std:BasaltColumnar");
                 string at = $"seed {seed} plug at {f.Centre}, R {f.ShapeRadius}, tower {f.Crater:0.0}, base {f.BaseY:0}, top {f.Top:0}";
                 float reach = f.Crater + RelativeShapes.PlugWall;
                 using Block block = new(_graph, cfg, Around(f.Centre, (int)math.ceil(reach) + 1));
@@ -673,7 +673,7 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         [Test]
         public void Plugs_HaveNoSeamAtAChunkBorder(){
-            ushort basalt = (ushort)_ids.ByName("std:Basalt");
+            ushort basalt = (ushort)_ids.ByName("std:BasaltColumnar");
             foreach (uint seed in BiomeWorldReport.Seeds)
             foreach ((Feature f, int _) in Of(seed, _plug)){
                 float inner = f.Crater - 1f;

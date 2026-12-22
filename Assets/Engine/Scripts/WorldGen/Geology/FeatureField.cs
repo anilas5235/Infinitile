@@ -160,11 +160,15 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The share of plants the volcanoes keep at column (x, z) (DEC-534, <see cref="VolcanoShapes.FloraKeep" />): 1
-        ///     off every volcano's shape radius. The volcanoes themselves, not their cinder cones, and the active shield islands
-        ///     (<see cref="IslandShapes.FloraKeep" />); the geothermal fields' plants
-        ///     follow their fringe (<see cref="ColourSprings.Fringe" />).
+        ///     off every volcano's shape radius. The active shield islands thin theirs too (<see cref="IslandShapes.FloraKeep" />);
+        ///     the bare scoria of the cinder cones (<see cref="VolcanoDress.CinderBare" />) and the islands' column fields
+        ///     (<see cref="VolcanoDress.FieldBare" />) keep none; the geothermal fields' plants
+        ///     follow their fringe (<see cref="ColourSprings.Fringe" />). <paramref name="cinder" /> and <paramref name="columns" />
+        ///     say whether the dress has the scoria and the columns, <paramref name="warm" /> is the column's
+        ///     <see cref="VolcanoDress.Warmth" />.
         /// </summary>
-        public static float FloraKeep(Feature* list, int count, FeatureTypeDef* types, float x, float z){
+        public static float FloraKeep(Feature* list, int count, FeatureTypeDef* types, float x, float z, bool cinder = true, bool columns = true,
+            float warm = VolcanoDress.ColdFade){
             float keep = 1f;
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
@@ -172,13 +176,21 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (f.ShapeRadius <= 0) continue;
                 if (shape == (byte)FeatureShape.Hotspot && f.Variant == IslandShapes.Shield){
                     float ex = x - f.Centre.x, ez = z - f.Centre.y;
-                    keep = math.min(keep, IslandShapes.FloraKeep(f, FeatureShape.Hotspot, math.sqrt(ex * ex + ez * ez)));
+                    float er = math.sqrt(ex * ex + ez * ez);
+                    // Nothing grows on the fresh flow, nor right at its edge.
+                    if (er <= IslandShapes.LiftEnd * f.ShapeRadius && IslandShapes.HasFlow(f) && IslandShapes.Flows(f, ex, ez, er) < 1.25f) return 0f;
+                    keep = math.min(keep, IslandShapes.FloraKeep(f, FeatureShape.Hotspot, er));
+                }
+
+                if (columns && shape == (byte)FeatureShape.Hotspot && VolcanoDress.FieldBare(f, (int)math.floor(x), (int)math.floor(z), warm)) return 0f;
+                if (shape != (byte)FeatureShape.Volcano) continue;
+                float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
+                if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;
+                if (f.IsMember){
+                    if (cinder && VolcanoDress.CinderBare(f, dx, dz)) return 0f;
                     continue;
                 }
 
-                if (shape != (byte)FeatureShape.Volcano || f.IsMember) continue;
-                float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
-                if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) continue;
                 float r = math.sqrt(d2);
                 keep = math.min(keep, VolcanoShapes.FloraKeep(f, VolcanoShapes.Reach(f, dx, dz, r)));
             }

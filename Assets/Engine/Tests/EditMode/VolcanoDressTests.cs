@@ -1,0 +1,384 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Editor.WorldGen;
+using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Flora;
+using Engine.Scripts.WorldGen.Geology;
+using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Settings;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEditor;
+
+namespace Engine.Tests.EditMode{
+    /// <summary>
+    ///     The volcanoes' surface dress (§10.18) on the shipped settings and seed: each chunk is built with the dress and
+    ///     without it, so what the dress did is what differs. Scoria on the cinder cones, magma and glowing crust only near
+    ///     the lava of active volcanoes, columns on the plugs and the warm islands' rocky headlands, which only build up.
+    /// </summary>
+    public class VolcanoDressTests{
+        private const int N = DensityLayout.ChunkSize;
+        private const int H = DensityLayout.Height;
+
+        /// <summary>Half the side of the square searched: the shipped seed's nearest warm islands lie 27 km out.</summary>
+        private const int Half = 32000;
+
+        private const uint Seed = 1337;
+
+        private CompiledNoiseGraph _graph;
+        private FixtureVoxelIds _ids;
+        private WorldGenConfig _on, _off;
+        private Feature[] _list;
+        private int _volcano, _plug, _hotspot;
+
+        [OneTimeSetUp]
+        public void SetUp(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            _graph = r.Graph;
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            Assert.IsNotNull(shipped);
+            _ids = new FixtureVoxelIds();
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)Seed, _ids.Id, Allocator.Persistent);
+            cfg.Seed = Seed;
+            DensityFixture.UseShippedSurface(ref cfg, _graph);
+            _on = cfg;
+            // A copy that shares the arrays: only _on is disposed.
+            _off = cfg;
+            _off.VolcanoDress = default;
+            _volcano = cfg.Features.TypeIndex("volcano");
+            _plug = cfg.Features.TypeIndex("plug");
+            _hotspot = cfg.Features.TypeIndex("hotspot");
+            _list = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1));
+        }
+
+        [OneTimeTearDown]
+        public void TearDown(){
+            _on.Dispose();
+            _graph?.Dispose();
+        }
+
+        private Feature[] Of(int type, Func<Feature, bool> keep){
+            return _list.Where(f => f.Type == type && f.ShapeRadius > 0 && math.all(math.abs(f.Centre) < Half) && keep(f))
+                .OrderBy(f => math.lengthsq((float2)f.Centre)).ToArray();
+        }
+
+        /// <summary>The origins of the chunks a square of half side <paramref name="reach" /> round the centre of <paramref name="f" /> touches.</summary>
+        private static IEnumerable<int2> Around(Feature f, int reach){
+            int2 lo = (int2)math.floor((float2)(f.Centre - reach) / N), hi = (int2)math.floor((float2)(f.Centre + reach) / N);
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++)
+                yield return new int2(x, z) * N;
+        }
+
+        /// <summary>Calls <paramref name="see" /> with both builds, the column's world place and index, for every column round <paramref name="f" />.</summary>
+        private void Compare(Feature f, int reach, Action<DensityProbeResult, DensityProbeResult, int2, int> see){
+            foreach (int2 origin in Around(f, reach)){
+                using DensityProbeResult on = DensityProbe.Run(_graph, _on, origin), off = DensityProbe.Run(_graph, _off, origin);
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                    see(on, off, origin + new int2(x, z), x * N + z);
+            }
+        }
+
+        /// <summary>
+        ///     A sea island is no round plate: its coast comes in and out in bays and headlands, and its bays lie nearer the
+        ///     centre than its headlands. Its columns stand only at some stretches of the coast.
+        /// </summary>
+        [Test]
+        public void SeaIslands_HaveBaysAndHeadlands_AndColumnsOnlyAtSome(){
+            int seen = 0, withColumns = 0;
+            foreach (Feature f in Of(_hotspot, v => v.Variant != IslandShapes.Guyot && v.ShapeRadius >= IslandCoast.SmallIsland).Take(12)){
+                IslandCoast coast = IslandCoast.Of(f);
+                const int steps = 180;
+                float least = float.MaxValue, most = 0f;
+                int turns = 0, columns = 0, last = 0;
+                float before = 0f;
+                for (int i = 0; i <= steps; i++){
+                    float a = 2f * math.PI * i / steps, r = f.ShapeRadius * IslandShapes.CoastEnd;
+                    float2 u = new(math.cos(a), math.sin(a));
+                    while (r > 1f && coast.Distance(u.x * r, u.y * r, r, out _) > f.ShapeRadius) r -= .5f;
+                    least = math.min(least, r);
+                    most = math.max(most, r);
+                    int way = i == 0 || math.abs(r - before) < 1f ? 0 : r > before ? 1 : -1;
+                    if (way != 0 && last != 0 && way != last) turns++;
+                    if (way != 0) last = way;
+                    before = r;
+                    if (VolcanoDress.FieldBare(f, (int)math.floor(f.Centre.x + u.x * r), (int)math.floor(f.Centre.y + u.y * r))) columns++;
+                }
+
+                seen++;
+                if (columns > 0) withColumns++;
+                TestContext.WriteLine($"island at {f.Centre}, R {f.ShapeRadius}: coast {least:0}..{most:0}, {turns} turns, columns on {100f * columns / steps:0} % of it");
+                Assert.Less(most, f.ShapeRadius * IslandShapes.CoastEnd - .4f, "the coast stays inside its bound");
+                Assert.Greater(most, least * 1.25f, "bays and headlands");
+                Assert.GreaterOrEqual(turns, 6, "the coast goes in and out");
+                Assert.Less(columns, steps / 2, "columns only at some stretches");
+            }
+
+            Assert.Greater(seen, 4);
+            Assert.Greater(withColumns, seen / 2);
+        }
+
+        [Test]
+        public void Settings_CarryTheDress(){
+            VolcanoDressConfig d = _on.VolcanoDress;
+            Assert.AreEqual(_ids.ByName("std:Scoria"), d.Scoria);
+            Assert.AreEqual(_ids.ByName("std:Magma"), d.Magma);
+            Assert.AreEqual(_ids.ByName("std:BasaltGlowing"), d.Glow);
+            Assert.AreEqual(_ids.ByName("std:BasaltColumnar"), d.Columns);
+        }
+
+        /// <summary>A cinder cone is red scoria with a few broad lanes of black basalt, on the columns <see cref="VolcanoDress.CinderBare" /> names and no plants there; no single blocks.</summary>
+        [TestCase(VolcanoShapes.Active)]
+        [TestCase(VolcanoShapes.Dormant)]
+        public void CinderCones_AreRedWithFewBroadLanes(byte activity){
+            foreach (Feature f in Of(_volcano, v => v.IsMember && v.Activity == activity).Take(3)){
+                int bare = 0, scoria = 0;
+                HashSet<int2> basalt = new();
+                Compare(f, f.ShapeRadius, (on, off, column, c) => {
+                    float2 d = column - f.Centre;
+                    int top = on.Heightmap[c];
+                    Assert.AreEqual(off.Heightmap[c], top, $"the dress moved the ground at {column}");
+                    if (top < 1 || math.length(d) >= f.ShapeRadius || !VolcanoDress.CinderBare(f, d.x, d.y)) return;
+                    ushort v = on.Voxels[c * H + top];
+                    // A cave's mouth.
+                    if (v == 0) return;
+                    bare++;
+                    if (v == _on.VolcanoDress.Scoria) scoria++;
+                    else if (v == _on.VolcanoBody.Rock) basalt.Add(column);
+                });
+                int single = basalt.Count(p => !basalt.Contains(p + new int2(1, 0)) && !basalt.Contains(p - new int2(1, 0)) && !basalt.Contains(p + new int2(0, 1)) && !basalt.Contains(p - new int2(0, 1)));
+                TestContext.WriteLine($"cinder cone at {f.Centre}, R {f.ShapeRadius}, activity {activity}: {bare} bare columns, {scoria} scoria, {basalt.Count} basalt, {single} of them single");
+                Assert.Greater(bare, 300);
+                Assert.GreaterOrEqual(scoria + basalt.Count, bare * 95 / 100);
+                Assert.GreaterOrEqual(scoria, bare * 6 / 10, "red scoria is the cone's main ground");
+                Assert.Greater(basalt.Count, bare / 25, "a lane of basalt");
+                Assert.LessOrEqual(single, bare / 100, "no speckle");
+            }
+        }
+
+        /// <summary>Magma lies right at the lava lake and channel of an active volcano and glowing crust a little farther out, none far from the lava.</summary>
+        [Test]
+        public void ActiveVolcano_GlowsAtItsLava(){
+            Feature f = Of(_volcano, v => !v.IsMember && v.Activity == VolcanoShapes.Active && v.Fluid == (byte)LocalFluidKind.Lava).First();
+            List<int2> lava = new(), magma = new(), glow = new();
+            Compare(f, (int)f.Crater + 40, (on, off, column, c) => {
+                bool wet = false, hot = false, warm = false;
+                for (int y = math.max(0, on.Heightmap[c] - 4); y < math.min(H, on.Heightmap[c] + 24); y++){
+                    ushort v = on.Voxels[c * H + y];
+                    wet |= v == _on.Caves.LavaVoxel;
+                    if (v == off.Voxels[c * H + y]) continue;
+                    hot |= v == _on.VolcanoDress.Magma;
+                    warm |= v == _on.VolcanoDress.Glow;
+                }
+
+                if (wet) lava.Add(column);
+                if (hot) magma.Add(column);
+                if (warm) glow.Add(column);
+            });
+            float Far(List<int2> of, out float mean){
+                float[] d = of.Select(o => lava.Min(l => math.distance(o, l))).ToArray();
+                mean = d.Average();
+                return d.Max();
+            }
+
+            Assert.Greater(magma.Count, 40);
+            Assert.Greater(glow.Count, 40);
+            float magmaFar = Far(magma, out float magmaMean), glowFar = Far(glow, out float glowMean);
+            TestContext.WriteLine($"active volcano at {f.Centre}: {lava.Count} lava, {magma.Count} magma columns to {magmaFar:0.0} (mean {magmaMean:0.0}), {glow.Count} glowing to {glowFar:0.0} (mean {glowMean:0.0})");
+            Assert.LessOrEqual(magmaFar, VolcanoDress.MagmaMax + 4f);
+            Assert.LessOrEqual(glowFar, VolcanoDress.GlowReach + 4f);
+            Assert.Less(magmaMean, glowMean);
+        }
+
+        [Test]
+        public void ActiveShield_GlowsAtItsLavaAndOnItsFlow(){
+            Feature f = Of(_hotspot, v => v.Variant == IslandShapes.Shield && v.Fluid == (byte)LocalFluidKind.Lava).First();
+            (int magma, int glow) = Heat(f, (int)(f.ShapeRadius * IslandShapes.LiftEnd));
+            TestContext.WriteLine($"shield at {f.Centre}: {magma} magma, {glow} glowing crust");
+            Assert.Greater(magma, 5);
+            Assert.Greater(glow, 20);
+        }
+
+        /// <summary>The flow covers the beach sand and the snow: it runs as lava rock into the sea.</summary>
+        [Test]
+        public void ActiveShield_FlowReachesTheSea(){
+            foreach (Feature f in Of(_hotspot, h => IslandShapes.HasFlow(h) && h.Fluid == (byte)LocalFluidKind.Lava).Take(2)) FlowReachesTheSea(f);
+        }
+
+        private void FlowReachesTheSea(Feature f){
+            HashSet<ushort> lava = new(){ _on.VolcanoBody.Rock, _on.VolcanoDress.Scoria, _on.VolcanoDress.Glow, _on.VolcanoDress.Magma };
+            int flow = 0, covered = 0, beach = 0;
+            Compare(f, (int)(IslandShapes.LiftEnd * f.ShapeRadius), (on, off, column, c) => {
+                float2 d = (float2)(column - f.Centre);
+                float r = math.length(d);
+                if (r < f.Crater + 8f || on.Heightmap[c] < IslandShapes.Sea || IslandShapes.Flows(f, d.x, d.y, r) >= 1f) return;
+                flow++;
+                if (on.Heightmap[c] < IslandShapes.Sea + 3) beach++;
+                if (lava.Contains(on.Voxels[c * H + on.Heightmap[c]])) covered++;
+            });
+            TestContext.WriteLine($"flow at {f.Centre}: {flow} columns, {beach} of them low, {covered} of lava rock");
+            Assert.Greater(beach, 5, "the flow comes down to the water");
+            Assert.AreEqual(flow, covered);
+        }
+
+        /// <summary>Neither a dormant nor an extinct volcano has any glow.</summary>
+        [TestCase(VolcanoShapes.Dormant)]
+        [TestCase(VolcanoShapes.Extinct)]
+        public void QuietVolcano_HasNoGlow(byte activity){
+            Feature f = Of(_volcano, v => !v.IsMember && v.Activity == activity).First();
+            Assert.AreEqual((0, 0), Heat(f, (int)f.Crater + 40), $"glow on the quiet volcano at {f.Centre}");
+        }
+
+        /// <summary>The magma and glowing crust the dress wrote round <paramref name="f" />; the caves' own are the same in both builds.</summary>
+        private (int magma, int glow) Heat(Feature f, int reach){
+            int magma = 0, glow = 0;
+            Compare(f, reach, (on, off, column, c) => {
+                for (int i = c * H; i < (c + 1) * H; i++){
+                    ushort v = on.Voxels[i];
+                    if (v == 0 || v == off.Voxels[i]) continue;
+                    if (v == _on.VolcanoDress.Magma) magma++;
+                    else if (v == _on.VolcanoDress.Glow) glow++;
+                    if (off.Voxels[i] == _on.Caves.LavaVoxel) Assert.Fail($"the dress wrote over lava at {column}, y {i - c * H}");
+                }
+            });
+            return (magma, glow);
+        }
+
+        /// <summary>
+        ///     The column fields only build up, only where <see cref="VolcanoDress.FieldBare" /> keeps the plants off, and in
+        ///     whole columns with no gap under their top; the island's coast shows columns.
+        /// </summary>
+        [TestCase(IslandShapes.Shield)]
+        [TestCase(IslandShapes.Forested)]
+        public void ColumnFields_OnlyBuildUp_AndKeepPlantsOff(byte age){
+            // A neighbouring island's field may lie in the same chunks.
+            Feature[] found = Of(_hotspot, v => v.Variant == age), islands = Of(_hotspot, _ => true);
+            int raised = 0, columns = 0, seen = 0;
+            foreach (Feature f in found){
+                raised = columns = 0;
+                HashSet<int> heights = new();
+                Compare(f, (int)VolcanoDress.FieldReach(f) + 2, (on, off, column, c) => {
+                    int top = on.Heightmap[c], before = off.Heightmap[c];
+                    Assert.GreaterOrEqual(top, before, $"the dress dug at {column}");
+                    if (top >= 1 && on.Voxels[c * H + top] == _on.VolcanoDress.Columns) columns++;
+                    if (top == before) return;
+                    raised++;
+                    heights.Add(top);
+                    if (before >= (int)IslandShapes.Sea - 1) Assert.LessOrEqual(top - before, VolcanoDress.FieldRise, $"the cliff stands too high out of the land at {column}");
+                    Assert.IsTrue(islands.Any(i => VolcanoDress.FieldBare(i, column.x, column.y)), $"plants may stand on the raised column at {column}");
+                    for (int y = before + 1; y <= top; y++) Assert.AreEqual(1, on.Solid[c * H + y], $"a gap in the column at {column}, y {y}");
+                });
+                TestContext.WriteLine($"{(age == IslandShapes.Shield ? "shield" : "forested")} at {f.Centre}, R {f.ShapeRadius}: {raised} raised columns on {heights.Count} heights, {columns} column tops");
+                if (raised == 0) continue; // A cold island has none.
+                Assert.Greater(heights.Count, 3, "the field is stepped");
+                if (++seen == 2) break;
+            }
+
+            Assert.Greater(seen, 0, "an island with a column field");
+        }
+
+        /// <summary>A cold island keeps its black shore: no column field and no columnar coast.</summary>
+        [Test]
+        public void ColdIsland_HasNoBasaltCoast(){
+            Feature f = Of(_hotspot, v => v.Variant == IslandShapes.Shield).First();
+            int cold = 0, columns = 0;
+            Compare(f, (int)VolcanoDress.FieldReach(f) + 2, (on, off, column, c) => {
+                if (on.Voxels[c * H + math.max(0, on.Heightmap[c])] == _ids.ByName("std:Snow")) cold++;
+                Assert.AreEqual(off.Heightmap[c], on.Heightmap[c], $"the dress moved the ground at {column}");
+                for (int y = 0; y < H; y++)
+                    if (on.Voxels[c * H + y] == _on.VolcanoDress.Columns) columns++;
+            });
+            TestContext.WriteLine($"cold shield at {f.Centre}, R {f.ShapeRadius}: {cold} snow tops");
+            Assert.Greater(cold, 500, "the nearest shield of the shipped seed is cold");
+            Assert.AreEqual(0, columns);
+        }
+
+        /// <summary>
+        ///     Beside a column field the flora ring decides as the chunk that owns the column: the field's raised ground, which
+        ///     only its own chunk knows, sways no plant's decision, so none is cut at a chunk border.
+        /// </summary>
+        [Test]
+        public void ColumnFields_DoNotCutPlantsAtChunkBorders(){
+            Feature f = Of(_hotspot, h => h.Variant == IslandShapes.Forested && Raises(h)).First();
+            Dictionary<int2, DensityProbeResult> built = new();
+            try{
+                foreach (int2 origin in Around(f, (int)VolcanoDress.FieldReach(f))) built[origin] = DensityProbe.RunFlora(_graph, _on, origin);
+                const int off = DensityLayout.FloraRing, side = FloraPass.ProbeGridSide;
+                int reach = _on.FloraReach, anchors = 0, raised = 0;
+                List<string> failures = new();
+                foreach ((int2 origin, DensityProbeResult a) in built)
+                for (int x = -reach; x < N + reach; x++)
+                for (int z = -reach; z < N + reach; z++){
+                    int2 at = origin + new int2(x, z), own = (int2)math.floor((float2)at / N) * N, l = at - own;
+                    if (own.Equals(origin) || !built.TryGetValue(own, out DensityProbeResult b)) continue;
+                    int ia = (x + off) * side + z + off, ib = (l.x + off) * side + l.y + off;
+                    int rule = FloraPlacement.IsMultiBlock(b.FloraRule[ib], _on) ? b.FloraRule[ib] : -1;
+                    if (a.FloraRule[ia] != rule || a.FloraAnchor[ia] != b.FloraAnchor[ib] || rule >= 0 && a.FloraTop[ia] != b.FloraTop[ib])
+                        failures.Add($"{at} from chunk {origin}: rule {a.FloraRule[ia]} / {rule}, anchor {a.FloraAnchor[ia]} / {b.FloraAnchor[ib]}, top {a.FloraTop[ia]} / {b.FloraTop[ib]}");
+                    if (b.FloraAnchor[ib] != 0) anchors++;
+                    // Both rings know the ground as it was before the field.
+                    int here = a.RingHeights[(x + FloraRing.Reach) * FloraRing.Side + z + FloraRing.Reach], there = b.RingHeights[(l.x + FloraRing.Reach) * FloraRing.Side + l.y + FloraRing.Reach];
+                    if (here != there) failures.Add($"{at} from chunk {origin}: ground {here}, its own chunk {there}");
+                    if (b.Heightmap[l.x * N + l.y] != there) raised++;
+                }
+
+                TestContext.WriteLine($"forested island at {f.Centre}: {built.Count} chunks, {anchors} plants and {raised} raised columns near borders");
+                Assert.IsEmpty(failures, $"{failures.Count} decisions differ:\n" + string.Join("\n", failures.Take(12)));
+                Assert.Greater(anchors, 20);
+                Assert.Greater(raised, 20);
+            }
+            finally{
+                foreach (DensityProbeResult p in built.Values) p.Dispose();
+            }
+        }
+
+        /// <summary>Whether the dress raises a column field on island <paramref name="f" />.</summary>
+        private bool Raises(Feature f){
+            bool any = false;
+            Compare(f, (int)VolcanoDress.FieldReach(f), (on, off, _, c) => any |= on.Heightmap[c] != off.Heightmap[c]);
+            return any;
+        }
+
+        /// <summary>Without its voxel a part of the dress keeps no plants off, and on a cold island the column fields keep none off.</summary>
+        [Test]
+        public unsafe void WithoutADress_NothingStaysBare(){
+            Feature cone = Of(_volcano, v => v.IsMember).First(), island = Of(_hotspot, h => h.Variant == IslandShapes.Forested).First();
+            FeatureTypeDef* types = (FeatureTypeDef*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(_on.Features.Types);
+            Assert.AreEqual(0f, FeatureField.FloraKeep(&cone, 1, types, cone.Centre.x, cone.Centre.y));
+            Assert.Greater(FeatureField.FloraKeep(&cone, 1, types, cone.Centre.x, cone.Centre.y, false), 0f);
+            int reach = (int)VolcanoDress.FieldReach(island), bare = 0;
+            for (int x = -reach; x <= reach; x += 2)
+            for (int z = -reach; z <= reach; z += 2){
+                int2 at = island.Centre + new int2(x, z);
+                if (FeatureField.FloraKeep(&island, 1, types, at.x, at.y) <= 0f) bare++;
+                Assert.Greater(FeatureField.FloraKeep(&island, 1, types, at.x, at.y, true, false), 0f, $"no columns, yet bare at {at}");
+                Assert.Greater(FeatureField.FloraKeep(&island, 1, types, at.x, at.y, true, true, -.01f), 0f, $"cold, yet bare at {at}");
+            }
+
+            Assert.Greater(bare, 20);
+        }
+
+        /// <summary>A plug's tower shows columns, and the dress leaves its shape alone.</summary>
+        [Test]
+        public void Plugs_AreColumns(){
+            Feature f = Of(_plug, _ => true).First();
+            int columns = 0, basalt = 0;
+            Compare(f, (int)math.ceil(f.Crater) + (int)RelativeShapes.PlugWall, (on, off, column, c) => {
+                Assert.AreEqual(off.Heightmap[c], on.Heightmap[c], $"the dress moved the plug's ground at {column}");
+                if (math.length((float2)(column - f.Centre)) > f.Crater) return;
+                for (int y = (int)f.BaseY; y <= on.Heightmap[c]; y++){
+                    if (on.Voxels[c * H + y] == _on.VolcanoDress.Columns) columns++;
+                    else if (on.Voxels[c * H + y] == _on.VolcanoBody.Rock) basalt++;
+                }
+            });
+            TestContext.WriteLine($"plug at {f.Centre}: {columns} columns, {basalt} plain basalt");
+            Assert.Greater(columns, 500);
+            Assert.AreEqual(0, basalt);
+        }
+    }
+}

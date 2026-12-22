@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
+using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Graph;
+using Engine.Scripts.WorldGen.Noise;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Geology{
@@ -107,8 +109,31 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         public const int PitLavaMargin = 2;
 
-        /// <summary>The irregular outline: R · (1 − share · lobes), the volcano's harmonics (<see cref="VolcanoShapes.Harmonics" />).</summary>
-        public const float IslandLobe = .25f;
+        /// <summary>
+        ///     The coast (<see cref="IslandCoast" />): its mean distance in shares of R, how far the hashed skew pushes it to one
+        ///     side (so the summit lies off the island's middle), the least and most shares of the double and triple waves
+        ///     round it, and the bounds of the sum.
+        /// </summary>
+        public const float CoastMean = .86f, CoastSkew = .19f, CoastTwoMin = .05f, CoastTwoMax = .14f, CoastThreeMin = .03f, CoastThreeMax = .09f, CoastLeast = .5f,
+            CoastMost = 1.06f;
+
+        /// <summary>
+        ///     The bays, headlands, ridges and valleys: position noise on the stretched distance, its reach and its wavelength
+        ///     in shares of R (a wavelength at least so many blocks), growing in over <see cref="NoiseRamp" /> of R past the pit.
+        /// </summary>
+        public const float BigReach = .3f, BigSpan = .55f, BigSpanMin = 16f, SmallReach = .09f, SmallSpan = .2f, SmallSpanMin = 9f, NoiseRamp = .45f;
+
+        /// <summary>No coast lies past this share of R: from 1 to it the noise fades to the plain distance.</summary>
+        public const float CoastEnd = 1.25f;
+
+        /// <summary>
+        ///     The rocky headlands: the half width as the chord of the unit circle, the share of R they stand out by, and the
+        ///     height of the ledge over their shore, at most this share of the island's own.
+        /// </summary>
+        public const float CragWidthMin = .38f, CragWidthMax = .58f, CragOut = .1f, CragHeight = 7f, CragShare = .32f, CragEdge = 6f;
+
+        /// <summary>The slopes: concave toward the coast by up to this much where the slow noise (this span, in shares of R) says so, else a dome.</summary>
+        public const float SlopeSag = .65f, SlopeSpan = .9f;
 
         /// <summary>
         ///     Past the coast (or the base) every shape falls under the sea by <see cref="SubSlope" /> per block and a
@@ -137,24 +162,22 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The active shield's flow (<see cref="Flows" />): the chance it has one (in one of eight directions), the hashed
-        ///     turn (a tangent), the length as a share of the flank, the half width at the rim and its growth per block
-        ///     downslope, the wiggle's reach; the ragged edge: the width's swing along the flow, the lobes' reach at its
-        ///     front in half widths, and the short sway of its centre line in half widths.
+        ///     turn (a tangent), the half width at the rim and its growth per block downslope, the wiggle's reach; the ragged
+        ///     edge: the width's swing along the flow and the short sway of its centre line in half widths.
         /// </summary>
-        public const float FlowChance = .6f, FlowTurn = .3f, FlowLengthMin = .55f, FlowLengthMax = 1.05f, FlowWidth = 3f, FlowGrowth = .08f, FlowWiggle = 6f,
-            FlowSwing = .5f, FlowLobes = 1.6f, FlowSway = .45f;
+        public const float FlowChance = .6f, FlowTurn = .3f, FlowWidth = 3f, FlowGrowth = .08f, FlowWiggle = 6f, FlowSwing = .5f, FlowSway = .45f;
 
         /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
         private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollCount = 57, RollSpacing = 58, RollYoung = 59, RollMember0 = 60,
-            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowLength0 = 120, RollFlowOne = 130;
+            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowOne = 130;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static float U(uint hash, int roll){
+        internal static float U(uint hash, int roll){
             return (FeatureList.Roll(hash, roll) & 0xFFFFFF) / 16777216f;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static float Smooth(float from, float to, float x){
+        internal static float Smooth(float from, float to, float x){
             float t = math.saturate((x - from) / (to - from));
             return t * t * (3f - 2f * t);
         }
@@ -306,13 +329,10 @@ namespace Engine.Scripts.WorldGen.Geology{
             return h0 - slope * v - SkirtDrop * q * q;
         }
 
-        /// <summary>The island's stretched distance (DEC-565's outline): r · R / outline, so the outline maps to R.</summary>
+        /// <summary>How high the ledge over the shore of a rocky headland of <paramref name="f" /> stands.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static float Stretch(in Feature f, float c, float s, float r, float lobe, float from, out float share){
-            VolcanoShapes.Harmonics(f, c, s, out float lobes, out share);
-            if (r <= from) return r;
-            float radius = f.ShapeRadius, outline = radius * (1f - lobe * lobes);
-            return from + (r - from) * (radius - from) / (outline - from);
+        public static float Cliff(in Feature f){
+            return math.min(CragHeight, CragShare * (f.Top - Sea));
         }
 
         /// <summary>
@@ -323,7 +343,6 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     column lies on the island (its kind's reach).
         /// </summary>
         public static unsafe bool Channels(in Feature f, FeatureShape shape, float dx, float dz, float r, float* channels, bool columns = true){
-            float c = r > 1e-3f ? dx / r : 1f, s = r > 1e-3f ? dz / r : 0f;
             float radius = f.ShapeRadius, span = SkirtSpan;
             float cone, crater = 0f, weight, land = 0f, distance, reach;
             if (f.Variant == Guyot){
@@ -338,10 +357,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                 reach = radius;
             }
             else{
-                // The shield and the forested islands: a dome over the irregular outline.
+                // The shield and the forested islands: ridges, valleys and uneven slopes over the irregular coast.
                 bool shield = f.Variant == Shield;
                 float rin = shield ? f.Crater + PitBand : 0f;
-                float rs = Stretch(f, c, s, r, IslandLobe, rin, out _);
+                float rs = IslandCoast.Of(f).Distance(dx, dz, r, out float crag);
                 float top = f.Top;
                 if (shield && r < f.Crater){
                     float q = r / f.Crater, floor = top - f.Depth;
@@ -350,9 +369,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                 else if (shield && r <= rin) cone = top;
                 else if (rs <= radius){
                     float u = (rs - rin) / (radius - rin), u2 = u * u;
-                    cone = Sea + (top - Sea) * (1f - u2) * (1f - .4f * u2);
-                    // The gullies scale with the peak, so a small island keeps its top over the sea.
-                    if (!shield) cone -= VolcanoShapes.Gullies(f, dx, dz, r, .12f * radius, u) * math.min(1f, (top - Sea) / 20f);
+                    float sag = math.saturate(.5f + .9f * SeededSimplex.Noise(new float2(dx, dz) / (SlopeSpan * radius), f.Hash, HashSalts.IslandCoast + 2u)) * (1f - crag);
+                    cone = Sea + (top - Sea) * (1f - u2) * (1f - .4f * u2) * (1f - SlopeSag * sag * u);
+                    // A rocky headland ends in a ledge over the water.
+                    cone = math.min(top, cone + Cliff(f) * crag * Smooth(0f, CragEdge, radius - rs));
                 }
                 else cone = Submarine(f, Sea, rs - radius, SubSlope, span);
 
@@ -389,37 +409,34 @@ namespace Engine.Scripts.WorldGen.Geology{
             return f.Variant == Shield && U(f.Hash, RollFlowOne) < FlowChance;
         }
 
+        /// <summary>The unit direction from the centre of <paramref name="f" /> its flow runs in (<see cref="Flows" />); meaningless without one.</summary>
+        public static float2 FlowDirection(in Feature f){
+            int k = (int)(U(f.Hash, RollFlow0) * 8f) & 7;
+            float2 b = Compass(k);
+            float j = FlowTurn * (2f * U(f.Hash, RollFlowTurn0 + k) - 1f);
+            return new float2(b.x - b.y * j, b.y + b.x * j) / math.sqrt(1f + j * j);
+        }
+
         /// <summary>
         ///     The active shield's fresh lava flow (DEC-557), if <see cref="HasFlow" />: from the pit's rim down the cone in
-        ///     one of eight directions, turned by the hash (a tangent turn, no angle), as long as
-        ///     <see cref="FlowLengthMin" />…<see cref="FlowLengthMax" /> of the flank, widening and wiggling downslope like a
-        ///     volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />), with a ragged edge: its width swings along it, its
-        ///     centre line sways in short bends, and its front splits into lobes. Returns the distance from its centre line in
-        ///     half widths: under 1 inside the flow, <see cref="GraphInputs.NoRibbon" /> far from it.
+        ///     one of eight directions, turned by the hash (a tangent turn, no angle), over the coast and into the sea to the
+        ///     lift's end, widening and wiggling downslope like a volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />), with
+        ///     a ragged edge: its width swings along it and its centre line sways in short bends. Returns the distance from
+        ///     its centre line in half widths: under 1 inside the flow, <see cref="GraphInputs.NoRibbon" /> far from it.
         /// </summary>
         public static float Flows(in Feature f, float dx, float dz, float r){
             float rin = f.Crater + PitBand, span = LiftEnd * f.ShapeRadius - rin;
             if (r < rin - FlowWidth || span <= 0f || !HasFlow(f)) return GraphInputs.NoRibbon;
-            float best = GraphInputs.NoRibbon;
-            int one = (int)(U(f.Hash, RollFlow0) * 8f) & 7;
-            for (int k = 0; k < 8; k++){
-                if (k != one) continue;
-                float2 b = Compass(k);
-                float j = FlowTurn * (2f * U(f.Hash, RollFlowTurn0 + k) - 1f);
-                float2 u = new float2(b.x - b.y * j, b.y + b.x * j) / math.sqrt(1f + j * j);
-                float t = u.x * dx + u.y * dz - rin, length = span * math.lerp(FlowLengthMin, FlowLengthMax, U(f.Hash, RollFlowLength0 + k));
-                if (t < -FlowWidth || t > length) continue;
-                float along = math.max(t, 0f), reach = math.min(FlowWiggle, .12f * along);
-                float width = (FlowWidth + FlowGrowth * along) * (1f + FlowSwing * VolcanoShapes.Wiggle(f, k + 8, 4f * t));
-                float side = u.x * dz - u.y * dx;
-                if (math.abs(side) > reach + 2f * width + 1f) continue;
-                float s = side - reach * VolcanoShapes.Wiggle(f, k, t) - FlowSway * width * VolcanoShapes.Wiggle(f, k + 24, 10f * t);
-                float front = length - width + FlowLobes * width * VolcanoShapes.Wiggle(f, k + 16, 60f * s / math.max(width, 1f));
-                float tongue = math.max(0f, t - front) + math.max(0f, -t);
-                best = math.min(best, math.sqrt(s * s + tongue * tongue) / width);
-            }
-
-            return best;
+            int k = (int)(U(f.Hash, RollFlow0) * 8f) & 7;
+            float2 u = FlowDirection(f);
+            float t = u.x * dx + u.y * dz - rin, side = u.x * dz - u.y * dx, along = math.max(t, 0f);
+            if (t < -FlowWidth || t > span) return GraphInputs.NoRibbon;
+            float width = FlowWidth + FlowGrowth * along, reach = math.min(FlowWiggle, .12f * along);
+            if (math.abs(side) > reach + 2f * (1f + FlowSwing) * width + 1f) return GraphInputs.NoRibbon;
+            width *= 1f + FlowSwing * VolcanoShapes.Wiggle(f, k + 8, 4f * t);
+            float s = side - reach * VolcanoShapes.Wiggle(f, k, t) - FlowSway * width * VolcanoShapes.Wiggle(f, k + 24, 10f * t);
+            float tongue = math.max(0f, -t);
+            return math.min(GraphInputs.NoRibbon, math.sqrt(s * s + tongue * tongue) / width);
         }
 
         /// <summary>Unit vector <paramref name="k" /> of the eight compass directions, by a table (no angle).</summary>
@@ -459,6 +476,80 @@ namespace Engine.Scripts.WorldGen.Geology{
             float u = r / f.ShapeRadius;
             if (u >= LiftEnd) return 1f;
             return ActiveKeep * Smooth(ActiveBare, ActiveSparse, u);
+        }
+    }
+
+    /// <summary>
+    ///     The coast of a sea island over the sea: a skewed outline with bays and headlands, one or two of them rocky. Made once
+    ///     per island and pass; <see cref="Distance" /> is what the island's shape, its flow's mouth and the dress read.
+    /// </summary>
+    public struct IslandCoast{
+        private const int RollSkew = 170, RollTwo = 171, RollThree = 172, RollTwoShare = 173, RollThreeShare = 174, RollCrag = 175, RollCragSide = 176, RollCragTurn0 = 177,
+            RollCragWidth0 = 179;
+
+        /// <summary>The islands of a shape radius under this one are small: one rocky headland, not two.</summary>
+        public const int SmallIsland = 40;
+
+        /// <summary>The headland grows out of the island between these shares of R and is whole this far inside its half width.</summary>
+        private const float CragFrom = .35f, CragFull = .75f, CragSoft = .6f;
+
+        private float _radius, _rin, _two, _three;
+        private float2 _skew, _p2, _p3, _crag0, _crag1, _width;
+        private uint _hash;
+
+        /// <summary>The coast of <paramref name="f" />, a shield or forested island.</summary>
+        public static IslandCoast Of(in Feature f){
+            IslandCoast o = new(){
+                _radius = f.ShapeRadius, _rin = f.Variant == IslandShapes.Shield ? f.Crater + IslandShapes.PitBand : 0f, _hash = f.Hash,
+                _skew = VolcanoShapes.Phase(f.Hash, RollSkew), _p2 = VolcanoShapes.Phase(f.Hash, RollTwo), _p3 = VolcanoShapes.Phase(f.Hash, RollThree),
+                _two = math.lerp(IslandShapes.CoastTwoMin, IslandShapes.CoastTwoMax, IslandShapes.U(f.Hash, RollTwoShare)),
+                _three = math.lerp(IslandShapes.CoastThreeMin, IslandShapes.CoastThreeMax, IslandShapes.U(f.Hash, RollThreeShare)),
+                _width = new float2(math.lerp(IslandShapes.CragWidthMin, IslandShapes.CragWidthMax, IslandShapes.U(f.Hash, RollCragWidth0)),
+                    math.lerp(IslandShapes.CragWidthMin, IslandShapes.CragWidthMax, IslandShapes.U(f.Hash, RollCragWidth0 + 1)))
+            };
+            // The rocky headlands lie on either side of the island, off the way of its flow.
+            float2 d = IslandShapes.HasFlow(f) ? IslandShapes.FlowDirection(f) : VolcanoShapes.Phase(f.Hash, RollCrag);
+            float side = (FeatureList.Roll(f.Hash, RollCragSide) & 1) == 0 ? 1f : -1f;
+            o._crag0 = Turned(d, side, IslandShapes.U(f.Hash, RollCragTurn0));
+            o._crag1 = f.ShapeRadius < SmallIsland ? o._crag0 : Turned(d, -side, IslandShapes.U(f.Hash, RollCragTurn0 + 1));
+            return o;
+        }
+
+        /// <summary>The unit vector 85…130 degrees from <paramref name="d" />, to the <paramref name="side" />, by <paramref name="roll" />.</summary>
+        private static float2 Turned(float2 d, float side, float roll){
+            float2 v = side * new float2(-d.y, d.x) + (.09f - .93f * roll) * d;
+            return v / math.sqrt(math.dot(v, v));
+        }
+
+        /// <summary>Whether (<paramref name="dx" />, <paramref name="dz" />), <paramref name="r" /> from the centre, lies within <paramref name="margin" /> blocks of a rocky headland's sector.</summary>
+        public readonly bool NearCrag(float dx, float dz, float r, float margin){
+            if (r < CragFrom * _radius - margin) return false;
+            float2 p = new(dx, dz);
+            float a = _width.x * r + margin, b = _width.y * r + margin;
+            return math.distancesq(p, r * _crag0) < a * a || math.distancesq(p, r * _crag1) < b * b;
+        }
+
+        /// <summary>
+        ///     The distance of (<paramref name="dx" />, <paramref name="dz" />), <paramref name="r" /> from the centre, stretched so
+        ///     that the coast lies at R: <paramref name="r" /> itself on the summit pit and at least that from
+        ///     <see cref="IslandShapes.CoastEnd" /> R on. <paramref name="crag" /> is how much of a rocky headland it is, 0…1.
+        /// </summary>
+        public readonly float Distance(float dx, float dz, float r, out float crag){
+            crag = 0f;
+            if (r <= _rin || r < 1e-3f) return r;
+            float2 n = new float2(dx, dz) / r;
+            float c2 = n.x * n.x - n.y * n.y, s2 = 2f * n.x * n.y, c3 = c2 * n.x - s2 * n.y, s3 = s2 * n.x + c2 * n.y;
+            float outline = _radius * math.clamp(IslandShapes.CoastMean + IslandShapes.CoastSkew * math.dot(n, _skew) + _two * (c2 * _p2.x + s2 * _p2.y) + _three * (c3 * _p3.x + s3 * _p3.y),
+                IslandShapes.CoastLeast, IslandShapes.CoastMost);
+            float near = math.max(1f - math.distance(n, _crag0) / _width.x, 1f - math.distance(n, _crag1) / _width.y);
+            crag = IslandShapes.Smooth(0f, CragSoft, near) * IslandShapes.Smooth(CragFrom * _radius, CragFull * _radius, r);
+            float big = SeededSimplex.Noise(new float2(dx, dz) / math.max(IslandShapes.BigSpanMin, IslandShapes.BigSpan * _radius), _hash, HashSalts.IslandCoast);
+            float small = SeededSimplex.Noise(new float2(dx, dz) / math.max(IslandShapes.SmallSpanMin, IslandShapes.SmallSpan * _radius), _hash, HashSalts.IslandCoast + 1u);
+            float d = _rin + (r - _rin) * (_radius - _rin) / (outline - _rin);
+            d += _radius * IslandShapes.Smooth(0f, IslandShapes.NoiseRamp * _radius, r - _rin) *
+                 (IslandShapes.BigReach * big * (1f - .6f * crag) + IslandShapes.SmallReach * small - IslandShapes.CragOut * crag);
+            d = math.max(d, _rin);
+            return math.lerp(d, math.max(d, r), IslandShapes.Smooth(_radius, IslandShapes.CoastEnd * _radius, r));
         }
     }
 }

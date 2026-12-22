@@ -189,6 +189,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 cfg.VolcanoBody = settings.Generator == WorldGenerator.Density
                     ? Geology.VolcanoBodyConfig.Create(settings.Volcano, cfg.Caves, cfg.Strata, voxelId, allocator, cfg.Biomes, inLiquidOf)
                     : Geology.VolcanoBodyConfig.Empty(allocator);
+                cfg.VolcanoDress = settings.Generator == WorldGenerator.Density ? Geology.VolcanoDressConfig.Create(settings.Volcano, voxelId) : default;
 
                 // WorldGen v2: the base game's layout from the BiomeSet; the validator runs where the graph is (§6.6).
                 // Other generators get an empty layout, so the jobs that carry the config see valid containers.

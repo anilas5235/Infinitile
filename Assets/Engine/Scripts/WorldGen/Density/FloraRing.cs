@@ -66,7 +66,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(_cornerHi, _allocator);
         }
 
-        /// <summary>Takes the chunk's own heights from the terrain pass (<see cref="DensityChunkBuffers.Solid" /> non-zero is uncut terrain).</summary>
+        /// <summary>Takes the chunk's own heights from the terrain pass, without what the volcanoes' dress raised, which no other chunk's ring knows (<see cref="DensityChunkBuffers.Solid" /> non-zero is uncut terrain).</summary>
         public void Reset(in DensityTerrainGraph terrain, in GraphCode code, ref DensityChunkBuffers b){
             UnsafeUtility.MemClear(_cellDone, CellSide * CellSide);
             for (int i = 0; i < CornerSide * CornerSide; i++){
@@ -83,7 +83,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
-                int top = b.Heightmap[x * N + z];
+                int top = b.Heightmap[x * N + z] - (b.AnyRaised != 0 ? b.Raised[x * N + z] : 0);
                 byte* column = b.Solid + (x * N + z) * H;
                 int below = 0;
                 while (below < MaxRunBelow && top - below - 1 >= 0 && column[top - below - 1] != 0) below++;

@@ -330,20 +330,24 @@ namespace Engine.Scripts.WorldGen.Density{
             ring.Dispose();
         }
 
-        /// <summary>Steps 1 and 2 for the chunk's columns: single-block rules pass on the roll, multi-block ones also on the ground.</summary>
+        /// <summary>
+        ///     Steps 1 and 2 for the chunk's columns, on the ring's heights: the ground before the volcanoes' dress raised its
+        ///     column fields, as the neighbours' rings know it. Single-block rules pass on the roll, multi-block ones also on the ground.
+        /// </summary>
         private static void DecideChunk<TPrograms>(ref Context<TPrograms> ctx, in WorldGenConfig cfg, ref Grid grid, ref FloraRing ring, ref DensityChunkBuffers b,
             ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            SurfacePass.HeightView own = ring.View(0, 0);
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
                 int c = x * N + z, g = grid.Index(x, z);
-                int top = b.Heightmap[c];
+                int top = ring.Heights[FloraRing.Index(x, z)];
                 grid.Top[g] = (short)top;
                 int r = Roll(ctx.Origin.x + x, ctx.Origin.y + z, b.Surface[c], b.BlendBiomes[c], b.BlendWeights[c], top, RollLevel(cfg, b, x, z), cfg);
                 if (r >= 0 && b.FeatureNodes != 0)
                     r = FeaturesRule(ctx.Origin, cfg, ref b, x, z, r, SurfacePass.TreeLineWobble(cfg.SurfaceRules, ref b, x, z), b.Surface[c]);
                 if (r >= 0 && (cfg.FloraRules[r].MultiBlock | cfg.FloraRules[r].PositionChecks) != 0){
                     SurfacePass.ColumnInputs at = new(){
-                        X = x, Z = z, Biome = b.Surface[c], Heights = SurfacePass.HeightView.Chunk(b.Heightmap), Values = b.ColumnValues,
+                        X = x, Z = z, Biome = b.Surface[c], Heights = own, Values = b.ColumnValues,
                         Stride = DensityLayout.Columns, Index = z * N + x, BlendIds = b.BlendBiomes[c], BlendWeights = b.BlendWeights[c]
                     };
                     bool allows = cfg.FloraRules[r].MultiBlock != 0
@@ -485,7 +489,8 @@ namespace Engine.Scripts.WorldGen.Density{
         private static int FeaturesRule(int2 origin, in WorldGenConfig cfg, ref DensityChunkBuffers b, int x, int z, int rule, float wobble, byte biome){
             int wx = origin.x + x, wz = origin.y + z;
             bool multiBlock = cfg.FloraRules[rule].MultiBlock != 0;
-            float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz);
+            float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, cfg.VolcanoDress.Scoria != 0, cfg.VolcanoDress.Columns != 0,
+                VolcanoDress.Warmth(cfg.SurfaceRules.TemperatureSlot, b, x, z));
             // A sea island in a sparse biome keeps few trees (the palm share is over 0 exactly on an island's land).
             if (multiBlock && biome < 32 && ((cfg.FloraSparseBiomes >> biome) & 1u) != 0 && FeatureField.PalmShare(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz) > 0f)
                 keep = math.min(keep, IslandShapes.SparseKeep);

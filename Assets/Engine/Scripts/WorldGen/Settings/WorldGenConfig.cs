@@ -313,6 +313,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>The land volcanoes' cone rock and nests (§10.18). Owned; empty for v1 and without a registry.</summary>
         public Geology.VolcanoBodyConfig VolcanoBody;
 
+        /// <summary>The volcanoes' surface dress (§10.18); empty for v1 and without a registry.</summary>
+        public Geology.VolcanoDressConfig VolcanoDress;
+
         /// <summary>True when at least one active biome has a flora rule.</summary>
         public bool HasFlora => FloraRules.IsCreated && FloraRules.Length > 0;
 
