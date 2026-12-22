@@ -654,7 +654,30 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     The pools' rows per biome (DEC-581): a mossy pool's bed and most of its rim (less <see cref="RimstonePass.RimGap" />)
+        ///     Whether column offset (dx, dz) of a mossy pool takes the clay rim: a column beside the water unless it is one of
+        ///     the gaps, a column at a corner of the water only next to such a rim column, so no rim voxel lies alone.
+        /// </summary>
+        internal static bool ClayRim(in FloorPoolPass.Pool pool, int dx, int dz, uint seed){
+            if (!pool.IsRim(dx, dz, seed)) return false;
+            if (Beside(pool, dx, dz, seed)) return !Gap(pool, dx, dz, seed);
+            for (int d = 0; d < 4; d++){
+                int nx = dx + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = dz + (d == 2 ? -1 : d == 3 ? 1 : 0);
+                if (pool.DepthAt(nx, nz, seed) == 0 && Beside(pool, nx, nz, seed) && !Gap(pool, nx, nz, seed)) return true;
+            }
+
+            return false;
+        }
+
+        private static bool Gap(in FloorPoolPass.Pool pool, int dx, int dz, uint seed){
+            return Hash.Hash01((int)pool.Id + dx, dz, seed, HashSalts.FloorPool ^ 0x85EBCA6Bu) < RimstonePass.RimGap;
+        }
+
+        private static bool Beside(in FloorPoolPass.Pool pool, int dx, int dz, uint seed){
+            return pool.DepthAt(dx - 1, dz, seed) > 0 || pool.DepthAt(dx + 1, dz, seed) > 0 || pool.DepthAt(dx, dz - 1, seed) > 0 || pool.DepthAt(dx, dz + 1, seed) > 0;
+        }
+
+        /// <summary>
+        ///     The pools' rows per biome (DEC-581): a mossy pool's bed and most of its rim (<see cref="ClayRim" />)
         ///     at the water's level and one under it take clay where they are rock hosts; an ice pool's top water layer freezes.
         /// </summary>
         private static void PoolRows(ushort* v, in WorldGenConfig worldGen, ref DensityChunkBuffers b, ref CaveWorkCounters counters){
@@ -692,8 +715,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                         continue;
                     }
 
-                    if (!mossy || !pool.IsRim(dx, dz, worldGen.Seed)) continue;
-                    if (Hash.Hash01((int)pool.Id + dx, dz, worldGen.Seed, HashSalts.FloorPool ^ 0x85EBCA6Bu) < RimstonePass.RimGap) continue;
+                    if (!mossy || !ClayRim(pool, dx, dz, worldGen.Seed)) continue;
                     for (int y = pool.Y - 1; y <= pool.Y; y++)
                         if (Host(host, v[c + y])){
                             v[c + y] = caves.PoolClay;

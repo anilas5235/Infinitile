@@ -350,6 +350,28 @@ namespace Engine.Tests.EditMode{
             Assert.Less(square, count / 10);
         }
 
+        /// <summary>A mossy pool's clay rim has gaps, but no rim column touches the water only over a corner and lies alone.</summary>
+        [Test]
+        public void ClayRim_HasNoLooseBlocks(){
+            int kept = 0, beside = 0;
+            for (uint id = 1; id <= 2000; id++){
+                FloorPoolPass.Pool pool = new(){ Id = id * 2654435761u, Radius = FloorPoolPass.UnevenRadius, Depth = 2 };
+                bool Rim(int dx, int dz) => CaveDressing.ClayRim(pool, dx, dz, 1337);
+                bool Wet(int dx, int dz) => pool.DepthAt(dx, dz, 1337) > 0;
+                for (int dx = -3; dx <= 3; dx++)
+                for (int dz = -3; dz <= 3; dz++){
+                    bool side = Wet(dx - 1, dz) || Wet(dx + 1, dz) || Wet(dx, dz - 1) || Wet(dx, dz + 1);
+                    if (side && !Wet(dx, dz)) beside++;
+                    if (!Rim(dx, dz)) continue;
+                    Assert.IsFalse(Wet(dx, dz), "the rim is dry");
+                    if (side) kept++;
+                    else Assert.IsTrue(Rim(dx - 1, dz) || Rim(dx + 1, dz) || Rim(dx, dz - 1) || Rim(dx, dz + 1), $"pool {id}: ({dx}, {dz}) lies alone");
+                }
+            }
+
+            Assert.AreEqual(1f - RimstonePass.RimGap, kept / (float)beside, .03f);
+        }
+
         /// <summary>
         ///     The pools per biome round the chunks of each biome: mossy caves hold about twice the pools, shallower, with clay
         ///     beds and rims; an ice pool's water freezes at the top; karst caves hold terraces.
