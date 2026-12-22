@@ -1385,6 +1385,26 @@ def tube_paint(h, s, v):
 
 tiles['tube_sponge'] = box_shapes.tile(box_shapes.LAYOUTS['TubeSponge'], tube_paint(22, .70, .86))
 
+
+def worm_paint(rings, tube=(44, .07, .94), red=(355, .80, .86)):
+    """Tube worms: an off-white tube with a shaded left edge, a pale rim, faint growth rows (rings, by tile x) and a
+    stained foot; the plume (the lifted box) is deep red at the tube and light on top."""
+    th, ts, tv = tube; rh, rs, rv = red
+    def paint(b, i, j):
+        side = .85 if i == 0 else 1.0
+        if b.y0:
+            if j == b.h - 1: return hsv(rh, rs * .82, 1.0 if i else .90)
+            return hsv(rh, rs, rv * (.72 if j == b.y0 else .88 if i == 0 else 1.0))
+        if j == b.h - 1: return hsv(th, ts * .5, .93 if i == 0 else 1.0)
+        if j == 0: return hsv(34, .30, .62 * side)
+        if j == 1: return hsv(38, .17, .80 * side)
+        ring = j in rings.get(b.tx, ())
+        return hsv(th, ts * (1.5 if ring else 1), tv * side * (.90 if ring else 1.0))
+    return paint
+
+
+tiles['tube_worm'] = box_shapes.tile(box_shapes.LAYOUTS['TubeWorm'], worm_paint({1: (3,), 4: (4,), 7: (5, 6), 13: (3, 8)}))
+
 # Snow (owner pick SN1, redrawn with the ice): the sand recipe on the Kenney snow, its darker grains a light ice blue.
 tiles['snow'] = calm_grains('snow', dark_to=hsv(200, .16, .92)[:3])
 
