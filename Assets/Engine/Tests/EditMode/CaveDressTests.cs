@@ -423,8 +423,8 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Places for the look: per chunk round the rich chunks, the water the dressing adds (terraces, mossy pools) and the
-        ///     ice pools' frozen tops, each with its first voxel.
+        ///     Places for the look: per chunk round the rich chunks, the water the dressing adds (terraces, mossy pools), the ice
+        ///     pools' frozen tops and the open water of ice caves, each with its first voxel.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
@@ -438,12 +438,14 @@ namespace Engine.Tests.EditMode{
                     CaveWorkCounters c = a.Counters.Caves;
                     if (c.Terraces == 0 && c.PoolsMossy == 0 && c.PoolsIce == 0 && c.DressNearLava == 0) continue;
                     using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
-                    int water = 0, frozen = 0, obsidian = 0;
-                    int3 firstWater = -1, firstIce = -1, firstObsidian = -1;
+                    int water = 0, frozen = 0, obsidian = 0, openIce = 0;
+                    int3 firstWater = -1, firstIce = -1, firstObsidian = -1, firstOpenIce = -1;
                     for (int x = 0; x < N; x++)
                     for (int z = 0; z < N; z++)
                     for (int y = 1; y < H; y++){
                         int i = Index(x, y, z);
+                        if (y < H - 1 && a.Solid[i] == CavePass.Flooded && a.Voxels[i + 1] == 0 && a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y, at.y + z), _config.Seed)) == CaveBiome.Ice)
+                            if (openIce++ == 0) firstOpenIce = new int3(at.x + x, y, at.y + z);
                         if (a.Solid[i] == CavePass.Flooded && b.Solid[i] != CavePass.Flooded){
                             if (water++ == 0) firstWater = new int3(at.x + x, y, at.y + z);
                         }
@@ -456,8 +458,8 @@ namespace Engine.Tests.EditMode{
 
                     sb.AppendLine($"{biome} round {origin}: chunk {at}: terraces {c.Terraces} (sinter {c.SinterTerraces}, {c.TerraceBasins} basins), " +
                                   $"mossy pools {c.PoolsMossy}, ice pools {c.PoolsIce}; new water {water} first {firstWater}, frozen {frozen} first {firstIce}, " +
-                                  $"new obsidian {obsidian} first {firstObsidian}");
-                    foreach (int3 target in new[]{ firstWater, firstIce, firstObsidian })
+                                  $"new obsidian {obsidian} first {firstObsidian}, open water in ice cells {openIce} first {firstOpenIce}");
+                    foreach (int3 target in new[]{ firstWater, firstIce, firstObsidian, firstOpenIce })
                         if (target.y > 0 && Eye(a, at, target, out float3 eye, out float yaw, out float pitch))
                             sb.AppendLine($"  eye for {target}: [{eye.x}, {eye.y}, {eye.z}] yaw {yaw:F0} pitch {pitch:F0}");
                 }
