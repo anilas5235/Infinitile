@@ -1,0 +1,16 @@
+{
+  "comment": "A full block whose faces light themselves (light_emission 15: every corner's block light raised to 15), so it shows its own colour in a dark cave; the light it gives the world is the voxel's lightEmission (Magma, BasaltGlowing).",
+  "elements": [
+    {
+      "from": [0, 0, 0], "to": [16, 16, 16],
+      "faces": {
+        "up": {"cullface": "up", "light_emission": 15},
+        "down": {"cullface": "down", "light_emission": 15},
+        "south": {"cullface": "south", "light_emission": 15},
+        "north": {"cullface": "north", "light_emission": 15},
+        "west": {"cullface": "west", "light_emission": 15},
+        "east": {"cullface": "east", "light_emission": 15}
+      }
+    }
+  ]
+}
