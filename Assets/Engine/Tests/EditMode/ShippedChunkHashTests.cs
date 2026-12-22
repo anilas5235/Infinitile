@@ -49,7 +49,8 @@ namespace Engine.Tests.EditMode{
         ///     the voxels again kept their pin), then with the fields' small pools and the springs' reach over their runoff
         ///     fans (DEC-856…859; old pin 0x28DA9D56E93A4EFD, the voxels kept their pin), then with the springs 33…50 and 18…29
         ///     across, flat pools with a frayed orange fringe, the parts clear of the fringe and no outlets (DEC-863, DEC-864:
-        ///     other radii, reach and pool places; old pin 0xF9D62A4060765D50, the voxels kept their pin).
+        ///     other radii, reach and pool places; old pin 0xF9D62A4060765D50, the voxels kept their pin), then with the vent
+        ///     fields' row (DEC-950; old pin 0xC0AD4CD083C28BF7, the voxels kept their pin).
         /// </summary>
         private const ulong ExpectedLists = 0xA215F165796EE539UL;
 
