@@ -44,10 +44,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float CrackMin = 8f, CrackMax = 12f, CrackDepthMin = 10f, CrackDepthMax = 13f, CrackWall = 4f, CrackSwing = 5f, CrackSwingSpan = 23f,
             CrackNarrow = .3f, CrackNarrowSpan = 29f, CrackWhole = .5f, CrackEnd = .82f;
 
-        /// <summary>The chimneys: so many in so many groups, the main one's height and the others'.</summary>
+        /// <summary>The chimneys: so many in so many groups, the main one's height, the others' and their most as a share of the main one's.</summary>
         public const int ChimneysMin = 5, ChimneysMax = 9, GroupsMin = 2, GroupsMax = 3;
 
-        public const float MainMin = 10f, MainMax = 14f, OtherMin = 4f, OtherMax = 8f;
+        public const float MainMin = 11f, MainMax = 14f, OtherMin = 4f, OtherMax = 8f, OtherShare = .62f;
 
         /// <summary>How far a chimney's middle keeps from its chunk's edge: its foot's radius, its lean and its foot's flare fit in between.</summary>
         public const int ChimneyMargin = 6;
@@ -183,7 +183,10 @@ namespace Engine.Scripts.WorldGen.Geology{
             // The groups' even places along the crack, each off it by a roll.
             float q = (g - .5f * (groups - 1)) * (groups == 2 ? .5f : .4f) + .14f * (U(f.Hash, RollGroup0 + 3 * g) - .5f);
             float along = q * half, crack = CrackHalf(f, along);
-            float off = (U(f.Hash, RollGroup0 + 3 * g + 1) < .5f ? -1f : 1f) * crack * math.lerp(.55f, 1.05f, U(f.Hash, RollGroup0 + 3 * g + 2));
+            int tall = (int)(FeatureList.Roll(f.Hash, RollMain) % (uint)groups);
+            // The main chimney's group stands on the crack's rim, where its top clears the back; the others in the crack and at its edge.
+            float reach = g == tall ? crack + math.lerp(1f, 3f, U(f.Hash, RollGroup0 + 3 * g + 2)) : crack * math.lerp(.55f, 1.05f, U(f.Hash, RollGroup0 + 3 * g + 2));
+            float off = (U(f.Hash, RollGroup0 + 3 * g + 1) < .5f ? -1f : 1f) * reach;
             float side = off + Swing(f, along) + Bend(f, q);
             float2 at = f.Centre + f.Dir * along + new float2(-f.Dir.y, f.Dir.x) * side;
             int roll = RollChimney0 + ChimneyRolls * i;
@@ -196,12 +199,13 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             int2 p = (int2)math.floor(at), chunk = (int2)math.floor((float2)p / Density.DensityLayout.ChunkSize) * Density.DensityLayout.ChunkSize;
             p = chunk + math.clamp(p - chunk, ChimneyMargin, Density.DensityLayout.ChunkSize - 1 - ChimneyMargin);
-            bool main = place == 0 && g == (int)(FeatureList.Roll(f.Hash, RollMain) % (uint)groups);
-            float height = main ? math.lerp(MainMin, MainMax, U(f.Hash, roll + 2)) : math.lerp(OtherMin, OtherMax, U(f.Hash, roll + 2));
+            bool main = place == 0 && g == tall;
+            float most = math.lerp(MainMin, MainMax, U(f.Hash, RollChimney0 + ChimneyRolls * tall + 2));
+            float height = main ? most : math.lerp(OtherMin, math.min(OtherMax, OtherShare * most), U(f.Hash, roll + 2));
             float2 lean = FeatureList.Direction(FeatureList.Roll(f.Hash, roll + 3)), bow = FeatureList.Direction(FeatureList.Roll(f.Hash, roll + 4));
             return new Chimney{
                 At = p, Height = height, Foot = main ? math.lerp(2f, 2.5f, U(f.Hash, roll + 5)) : math.lerp(1.2f, 1.9f, U(f.Hash, roll + 5)),
-                Tip = main ? .8f : .7f, Lean = lean * (height * math.lerp(.08f, .16f, U(f.Hash, roll + 6))), Bow = bow * (main ? math.lerp(.9f, 1.5f, U(f.Hash, roll + 7)) : math.lerp(.4f, 1f, U(f.Hash, roll + 7)))
+                Tip = main ? .6f : .55f, Lean = lean * (height * math.lerp(.08f, .16f, U(f.Hash, roll + 6))), Bow = bow * (main ? math.lerp(.9f, 1.5f, U(f.Hash, roll + 7)) : math.lerp(.4f, 1f, U(f.Hash, roll + 7)))
             };
         }
     }

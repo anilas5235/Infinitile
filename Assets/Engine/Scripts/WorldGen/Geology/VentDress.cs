@@ -51,19 +51,19 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int CoverDepth = 5;
 
         /// <summary>
-        ///     The crack's floor: its share of the crack's half width, the veins' half width in blocks at the crack's middle, the
+        ///     The crack's floor: its least share of the crack's half width where the walls leave less, the veins' half width in blocks at the crack's middle, the
         ///     gaps' noise, and how far the glowing crust reaches beside them.
         /// </summary>
-        public const float FloorShare = .8f, VeinSpan = 8.5f, VeinWidth = 1.25f, GapSpan = 9f, Gap = .36f, GlowWidth = 2.9f, GlowSpan = 3.1f, GlowOver = .45f;
+        public const float FloorShare = .4f, VeinSpan = 8.5f, VeinWidth = .95f, GapSpan = 9f, Gap = .36f, GlowWidth = 2.7f, GlowSpan = 3.1f, GlowOver = .45f;
 
         /// <summary>The pillow mounds: one jittered point per square of this side; their chance at the crack's edge and off it, the span of the noise that heaps them, their radius and height, and how far they keep from a chimney.</summary>
-        public const float MoundCell = 5f, MoundEdge = .75f, MoundFar = .25f, MoundHeapSpan = 13f, MoundRadiusMin = 1.2f, MoundRadiusMax = 3.6f, MoundHeightMin = 1.1f, MoundHeightMax = 3.3f, MoundClear = 5.5f;
+        public const float MoundCell = 7f, MoundEdge = .8f, MoundFar = .3f, MoundHeapSpan = 17f, MoundRadiusMin = 2.4f, MoundRadiusMax = 4.8f, MoundHeightMin = 1.2f, MoundHeightMax = 2.6f, MoundClear = 5.5f;
 
         /// <summary>Round a chimney's middle: how far the rubble, the hot spot and the worms reach past its foot's radius.</summary>
         public const float RubbleReach = 3.2f, HeatReach = 1.7f, WormFrom = .6f, WormReach = 4.2f, WormShare = .42f;
 
-        /// <summary>How much wider a chimney's lowest blocks are, and the share of its height above which it stands straight, so no top hangs over like a hook.</summary>
-        public const float Flare = .8f, Straight = .82f;
+        /// <summary>How much wider a chimney's lowest blocks are, and the radius under which it steps to no side any more, so no thin top hangs over like a hook.</summary>
+        public const float Flare = .8f, Thick = 1.15f;
 
         /// <summary>Writes the vent fields of the chunk's list; everything lies under the sea, so the first layer of air stays.</summary>
         public static void Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b){
@@ -98,12 +98,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // An opening in the floor stays as it is.
                 if (solid[surface] != 1) continue;
                 float near = Nearest(chimneys, count, wx, wz, out int chimney);
-                float half = VentShapes.CrackHalf(f, along), a = math.abs(off);
+                float half = VentShapes.CrackHalf(f, along), floor = Floor(half), a = math.abs(off);
                 ushort skin = 0;
                 if (near < WormReach + VentShapes.ChimneyMargin) skin = Foot(dress, f, chimneys[chimney], wx, wz, near);
-                if (skin == 0 && half > 2f && a < FloorShare * half) skin = Vein(dress, f, wx, wz, a / half);
+                if (skin == 0 && a < floor) skin = Vein(dress, f, wx, wz, a / floor);
                 if (skin != 0) Rock(column, solid, surface - (skin == dress.Magma ? 1 : 0), surface, skin);
-                if (near > MoundClear && !(half > 2f && a < FloorShare * half)){
+                if (near > MoundClear && a >= floor){
                     int mound = Mound(f, wx, wz, half);
                     if (mound > 0) Raise(ref b, column, solid, c, surface, math.min(surface + mound, top), dress.Rock);
                 }
@@ -133,6 +133,11 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         private static float Value(int x, int z, float span, uint seed, uint salt){
             return VolcanoDress.Value(x / span, z / span, seed, HashSalts.VentDress + salt);
+        }
+
+        /// <summary>How far the floor of a crack of half width <paramref name="half" /> reaches from its middle, inside its walls.</summary>
+        private static float Floor(float half){
+            return half <= 2f ? 0f : math.max(FloorShare * half, half - VentShapes.CrackWall - 1f);
         }
 
         /// <summary>The distance from column (<paramref name="x" />, <paramref name="z" />) to the nearest chimney's middle and that chimney.</summary>
@@ -178,7 +183,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return dress.Chimney != 0 && share > 0f && Value(x, z, 2.1f, f.Hash, 8u) < .25f + .6f * share ? dress.Chimney : (ushort)0;
         }
 
-        /// <summary>The crack's floor at <paramref name="u" /> shares of its half width off its middle: a magma vein, the glowing crust beside one, or 0.</summary>
+        /// <summary>The crack's floor at <paramref name="u" /> shares of the way from its middle to its wall: a magma vein, the glowing crust beside one, or 0.</summary>
         private static ushort Vein(in VentDressConfig dress, in Feature f, int x, int z, float u){
             // Lines where a noise crosses its middle, by the noise's slope of an even width in blocks, broken where a second one
             // is low, thinner toward the walls.
@@ -203,9 +208,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // The mound's own place decides whether it stands, so a mound is whole.
                 float2 d = s - f.Centre;
                 float body = VentShapes.Locate(f, d.x, d.y, out _, out float off), edge = math.abs(math.abs(off) - half);
-                float chance = body > .75f ? 0f : math.lerp(MoundEdge, MoundFar, math.saturate((edge - 3f) / 6f)) * (2.2f * Value(g.x * 5, g.y * 5, MoundHeapSpan, f.Hash, 8u));
+                float chance = body > .75f ? 0f : math.lerp(MoundEdge, MoundFar, math.saturate((edge - 3f) / 6f)) * (2.2f * Value(g.x * 7, g.y * 7, MoundHeapSpan, f.Hash, 8u));
                 if (Hash.Hash01(g.x, g.y, f.Hash, salt + 2u) >= chance) continue;
-                best = math.max(best, math.lerp(MoundHeightMin, MoundHeightMax, size) * math.sqrt(1f - e / (radius * radius)) + .35f);
+                best = math.max(best, math.lerp(MoundHeightMin, MoundHeightMax, size) * (1f - e / (radius * radius)) + .3f);
             }
 
             return (int)best;
@@ -219,22 +224,47 @@ namespace Engine.Scripts.WorldGen.Geology{
             int2 p = chimney.At - origin;
             int foot = b.Heightmap[p.x * N + p.y], top = math.min(foot + (int)math.round(chimney.Height), most);
             if (foot < 1 || top <= foot) return;
-            for (int x = math.max(0, p.x - VentShapes.ChimneyMargin); x <= math.min(N - 1, p.x + VentShapes.ChimneyMargin); x++)
-            for (int z = math.max(0, p.y - VentShapes.ChimneyMargin); z <= math.min(N - 1, p.y + VentShapes.ChimneyMargin); z++){
-                int c = x * N + z;
-                byte* solid = b.Solid + c * H;
-                for (int y = math.max(1, b.Heightmap[c] + 1); y <= top; y++){
-                    float u = math.saturate((y - foot) / (float)(top - foot));
-                    // The lower half bows to one side, the whole leans to another.
-                    float s = math.min(u, Straight);
-                    float2 axis = chimney.Lean * s + chimney.Bow * (4f * s * (1f - s));
-                    float radius = math.lerp(chimney.Foot, chimney.Tip, u * (1.6f - .6f * u)) + (y <= foot + 1 ? Flare * (foot + 2 - math.max(y, foot)) / 2f : 0f);
-                    // Knobbly: ledges every few blocks.
-                    radius += .5f * (VolcanoDress.Value(y / 1.7f, chimney.At.x, f.Hash, HashSalts.VentDress + 10u) - .5f) * (1f - u);
-                    if (solid[y] == 0 && math.distancesq(new float2(x - p.x, z - p.y), axis) <= radius * radius){
-                        to[c * H + y] = block;
-                        solid[y] = 1;
-                    }
+            const int m = VentShapes.ChimneyMargin, w = 2 * m + 1;
+            bool* below = stackalloc bool[w * w];
+            bool* layer = stackalloc bool[w * w];
+            int low = foot;
+            for (int k = 0; k < w * w; k++){
+                int2 q = p + new int2(k / w - m, k % w - m);
+                below[k] = false;
+                if (math.all(q >= 0) && math.all(q < N)) low = math.min(low, b.Heightmap[q.x * N + q.y]);
+            }
+
+            for (int y = math.max(1, low + 1); y <= top; y++){
+                float u = math.saturate((y - foot) / (float)(top - foot));
+                // The lower half bows to one side, the whole leans to another.
+                float2 axis = chimney.Lean * u + chimney.Bow * (4f * u * (1f - u));
+                float radius = math.lerp(chimney.Foot, chimney.Tip, u * (1.6f - .6f * u)) + (y <= foot + 1 ? Flare * (foot + 2 - math.max(y, foot)) / 2f : 0f);
+                // Knobbly: ledges every few blocks.
+                radius += .5f * (VolcanoDress.Value(y / 1.7f, chimney.At.x, f.Hash, HashSalts.VentDress + 10u) - .5f) * (1f - u);
+                int count = 0, nearest = -1;
+                float best = float.MaxValue;
+                for (int k = 0; k < w * w; k++){
+                    int kx = k / w, kz = k % w;
+                    float e = math.distancesq(new float2(kx - m, kz - m), axis);
+                    // Over its foot each block stands on one of the layer under it, or beside one where the spire is thick.
+                    bool side = kx > 0 && below[k - w] || kx < w - 1 && below[k + w] || kz > 0 && below[k - 1] || kz < w - 1 && below[k + 1];
+                    layer[k] = e <= radius * radius && (y <= foot + 1 || below[k] || radius > Thick && side);
+                    if (layer[k]) count++;
+                    if (!below[k] || e >= best) continue;
+                    best = e;
+                    nearest = k;
+                }
+
+                // A thin tip whose axis has moved on goes straight up.
+                if (count == 0 && nearest >= 0) layer[nearest] = true;
+                for (int k = 0; k < w * w; k++){
+                    below[k] = layer[k];
+                    int2 q = p + new int2(k / w - m, k % w - m);
+                    if (!layer[k] || math.any(q < 0) || math.any(q >= N)) continue;
+                    int at = (q.x * N + q.y) * H + y;
+                    if (b.Solid[at] != 0 || y <= b.Heightmap[q.x * N + q.y]) continue;
+                    to[at] = block;
+                    b.Solid[at] = 1;
                 }
             }
         }

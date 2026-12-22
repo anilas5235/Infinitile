@@ -484,11 +484,13 @@ namespace Engine.Tests.EditMode{
                     return eye;
                 }
 
-                float2 crack = f.Dir * .8f + side * .3f;
+                // The free side for the near view: the one with the lowest ground on the way.
+                int Highest(float2 way) => Enumerable.Range(3, 14).Max(k => ground.TryGetValue((int2)math.floor(foot.xz + way * k), out int g) ? g : 0);
+                float2 crack = Enumerable.Range(0, 16).Select(k => new float2(math.sin(k * math.PI / 8f), math.cos(k * math.PI / 8f))).OrderBy(Highest).First();
                 List<string> shots = new(){
                     Look("far", Off(centre, side, 60f, 8f), centre), Look("along", Off(foot, f.Dir, 26f, 6f), foot), Look("along-back", Off(foot, -f.Dir, 26f, 6f), foot),
                     Look("chimney", Off(foot, crack, 13f, 3f), foot + new float3(0f, 1f, 0f)), Look("above", new float3(foot.x - 4f, 122f, foot.z), foot - new float3(0f, 4f, 0f)),
-                    Look("along-night", Off(foot, f.Dir, 26f, 6f), foot, 0f), Look("chimney-night", Off(foot, crack, 13f, 3f), foot, 0f), Look("surface", Off(foot, side, 20f, 140f - foot.y), foot)
+                    Look("far-night", Off(centre, side, 45f, 8f), centre, 0f), Look("along-night", Off(foot, f.Dir, 26f, 6f), foot, 0f), Look("chimney-night", Off(foot, crack, 13f, 3f), foot, 0f), Look("surface", Off(foot, side, 20f, 140f - foot.y), foot)
                 };
                 json.Append(string.Format(CultureInfo.InvariantCulture, "    {{ \"name\": \"{0}\", \"at\": [{1:0.0}, {2:0.0}, {3:0.0}], \"shots\": [\n{4}\n    ] }}{5}\n", name, foot.x, foot.y + 12f, foot.z,
                     string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));
