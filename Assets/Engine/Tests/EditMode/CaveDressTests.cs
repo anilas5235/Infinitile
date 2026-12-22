@@ -518,6 +518,48 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     Cave walls flush with a chunk seam against walls inside a chunk: how many faces still show a rock host. Prints the
+        ///     bare seam faces by the face the block over them has, and the first places.
+        /// </summary>
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        [Test]
+        public void SeamWalls_Report(){
+            StringBuilder sb = new();
+            foreach (int2 at in new[]{ new int2(2912, -1216), new int2(2944, -1216), Rich[0].origin, Rich[1].origin, Rich[2].origin, Rich[3].origin }){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult b = DensityProbe.Run(_graph, _config, at + new int2(0, N));
+                int seam = 0, seamBare = 0, inner = 0, innerBare = 0, underFloor = 0;
+                StringBuilder firsts = new();
+                for (int x = 1; x < N - 1; x++)
+                for (int y = 2; y < H - 2; y++){
+                    // Both sides of the seam z = 32, and the same two ways inside chunk a at z = 15 | 16.
+                    for (int way = 0; way < 2; way++){
+                        int i = way == 0 ? Index(x, y, N - 1) : Index(x, y, 0), o = way == 0 ? Index(x, y, 0) : Index(x, y, N - 1);
+                        DensityProbeResult rock = way == 0 ? a : b, air = way == 0 ? b : a;
+                        if (rock.Solid[i] == 1 && air.Solid[o] == 2){
+                            seam++;
+                            if (Host(rock.Voxels[i])){
+                                seamBare++;
+                                if (rock.Solid[i + 1] != 1 || rock.Solid[i + 2] != 1 || rock.Solid[i + 3] != 1) underFloor++;
+                                if (firsts.Length < 700) firsts.Append($" ({at.x + x},{y},{at.y + (way == 0 ? N - 1 : N)} {_ids.Name(rock.Voxels[i])})");
+                            }
+                        }
+
+                        int p = Index(x, y, 15 + way), q = Index(x, y, 16 - way);
+                        if (a.Solid[p] != 1 || a.Solid[q] != 2) continue;
+                        inner++;
+                        if (Host(a.Voxels[p])) innerBare++;
+                    }
+                }
+
+                sb.AppendLine($"{at}: seam faces {seam}, bare {seamBare} (within 3 under a floor {underFloor}); inner faces {inner}, bare {innerBare}\n {firsts}");
+            }
+
+            TestContext.WriteLine(sb.ToString());
+        }
+
+        /// <summary>
         ///     Places for the look: per chunk round the rich chunks, the water the dressing adds (terraces, mossy pools), the ice
         ///     pools' frozen tops and the open water of ice caves, each with its first voxel.
         /// </summary>

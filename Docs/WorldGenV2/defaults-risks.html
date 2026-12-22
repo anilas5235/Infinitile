@@ -428,7 +428,7 @@
 <tr><td>AD-276</td><td>Obsidian at lava reads only the chunk&rsquo;s own lava: distance 1 (the largest of the three axes) in every cave biome, distance 2 in patches with chance 0.6 on volcanic floors. A shore whose lava lies only across a chunk seam keeps its other rows.</td><td>The lava across a seam is not known when the chunk is dressed.</td><td>&sect;10.19 rev. 2, V6c C3</td></tr>
 <tr><td>AD-277</td><td>A geode past the usual chance is kept where its origin&rsquo;s cell is volcanic, up to twice the chance (<code>VolcanicGeodeFactor</code>).</td><td>A pure function of the origin, so every chunk the geode touches agrees.</td><td>&sect;10.19 rev. 2, V6c C3</td></tr>
 <tr><td>AD-278</td><td>Pools take the biome of their surface voxel: mossy ones are 1 deep (large ones 2) with a clay bed and rim, and each 16 &times; 16 cell has a second small candidate that only a mossy cave keeps; the top water layer of an ice pool is BlueIce.</td><td>DEC-581; solid ice on top needs no new liquid rule.</td><td>&sect;10.19 rev. 2, V6c C3</td></tr>
-<tr><td>AD-279</td><td>Walls read the chunk alone: a vertical face flush with a chunk seam keeps its rock (the fallback of AD-115).</td><td>The edge ring needs the carve of the next chunk.</td><td>&sect;10.19 rev. 2, V6c C3</td></tr>
+<tr><td>AD-279</td><td>Walls read the chunk alone: a vertical face flush with a chunk seam keeps its rock (the fallback of AD-115).</td><td>The edge ring needs the carve of the next chunk. The report counts 73 % of the wall faces at a seam as plain rock against 72 % inside a chunk (six places), so no line shows.</td><td>&sect;10.19 rev. 2, V6c C3</td></tr>
 </tbody>
 </table>
 
