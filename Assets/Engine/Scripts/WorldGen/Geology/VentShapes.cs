@@ -41,8 +41,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The crack: its half width and depth, the wall's run, the swing of its line and of its width along it, and the
         ///     shares of the half length between which it closes.
         /// </summary>
-        public const float CrackMin = 8f, CrackMax = 12f, CrackDepthMin = 7f, CrackDepthMax = 10f, CrackWall = 5f, CrackSwing = 5f, CrackSwingSpan = 23f,
-            CrackNarrow = .35f, CrackNarrowSpan = 29f, CrackWhole = .5f, CrackEnd = .82f;
+        public const float CrackMin = 8f, CrackMax = 12f, CrackDepthMin = 10f, CrackDepthMax = 13f, CrackWall = 4f, CrackSwing = 5f, CrackSwingSpan = 23f,
+            CrackNarrow = .3f, CrackNarrowSpan = 29f, CrackWhole = .5f, CrackEnd = .82f;
 
         /// <summary>The chimneys: so many in so many groups, the main one's height and the others'.</summary>
         public const int ChimneysMin = 5, ChimneysMax = 9, GroupsMin = 2, GroupsMax = 3;
@@ -201,7 +201,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             float2 lean = FeatureList.Direction(FeatureList.Roll(f.Hash, roll + 3)), bow = FeatureList.Direction(FeatureList.Roll(f.Hash, roll + 4));
             return new Chimney{
                 At = p, Height = height, Foot = main ? math.lerp(2f, 2.5f, U(f.Hash, roll + 5)) : math.lerp(1.2f, 1.9f, U(f.Hash, roll + 5)),
-                Tip = main ? 1f : .8f, Lean = lean * math.lerp(.2f, .13f * height, U(f.Hash, roll + 6)), Bow = bow * math.lerp(.2f, 1f, U(f.Hash, roll + 7))
+                Tip = main ? .8f : .7f, Lean = lean * (height * math.lerp(.08f, .16f, U(f.Hash, roll + 6))), Bow = bow * (main ? math.lerp(.9f, 1.5f, U(f.Hash, roll + 7)) : math.lerp(.4f, 1f, U(f.Hash, roll + 7)))
             };
         }
     }

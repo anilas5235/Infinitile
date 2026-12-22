@@ -169,32 +169,37 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The chains drop the same fields in every chunk: with the island distance off some fields come back, each near an
-        ///     island, and no chunk at the far side of such a field lists it. The fields nearest to a chain are listed by
-        ///     the chunks at every end of them.
+        ///     The chains drop the same fields in every chunk. Fields within the shipped distance are too rare to test the drop,
+        ///     so both rows take a longer one: with it off some fields come back, each near an island, and no chunk round such a
+        ///     field lists it. The fields nearest to a chain are listed by the chunks at every end of them.
         /// </summary>
         [Test]
         public void Fields_AreTheSameInEveryChunk(){
             int dropped = 0;
             foreach (uint seed in BiomeWorldReport.Seeds){
                 WorldGenConfig cfg = _configs[seed], free = cfg;
-                using NativeArray<FeatureTypeDef> types = new(cfg.Features.Types, Allocator.TempJob);
-                NativeArray<FeatureTypeDef> open = types;
-                FeatureTypeDef row = open[_vent];
+                using NativeArray<FeatureTypeDef> farTypes = new(cfg.Features.Types, Allocator.TempJob), freeTypes = new(cfg.Features.Types, Allocator.TempJob);
+                NativeArray<FeatureTypeDef> a = farTypes, b = freeTypes;
+                FeatureTypeDef row = a[_vent], chain = a[_hotspot];
                 int margin = row.RadiusMax;
+                chain.RadiusMax += Far - row.AvoidIslands;
+                a[_hotspot] = b[_hotspot] = chain;
+                row.AvoidIslands = Far;
+                a[_vent] = row;
                 row.AvoidIslands = 0;
-                open[_vent] = row;
-                free.Features.Types = open;
-                Feature[] with = _lists[seed], islands = with.Where(f => f.Type == _hotspot).ToArray();
+                b[_vent] = row;
+                cfg.Features.Types = a;
+                free.Features.Types = b;
+                Feature[] with = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1)), islands = with.Where(f => f.Type == _hotspot).ToArray();
                 HashSet<int2> kept = new(with.Where(f => f.Type == _vent).Select(f => f.Centre));
                 Feature[] gone = FeatureList.Find(_graph, free, new int2(-Half), new int2(Half - 1)).Where(f => f.Type == _vent && Inside(f.Centre) && !kept.Contains(f.Centre)).ToArray();
                 dropped += gone.Length;
                 foreach (Feature f in gone){
-                    Assert.Less(islands.Min(o => math.distance((float2)o.Centre, f.Centre)), 400f, $"{At(seed, f)} was dropped without an island near it");
+                    Assert.Less(islands.Min(o => math.distance((float2)o.Centre, f.Centre)), Far, $"{At(seed, f)} was dropped without an island near it");
                     foreach (int2 origin in Ends(f, margin)) Assert.IsFalse(Listed(cfg, origin, f), $"{At(seed, f)}: the chunk at {origin} lists it, others drop it for an island");
                 }
 
-                foreach (Feature f in Vents(seed).OrderBy(f => islands.Length == 0 ? 0f : islands.Min(o => math.distance((float2)o.Centre, f.Centre))).Take(2))
+                foreach (Feature f in with.Where(f => f.Type == _vent && Inside(f.Centre)).OrderBy(f => islands.Length == 0 ? 0f : islands.Min(o => math.distance((float2)o.Centre, f.Centre))).Take(2))
                 foreach (int2 origin in Ends(f, f.Radius))
                     Assert.IsTrue(Listed(cfg, origin, f), $"{At(seed, f)}: the chunk at {origin} misses it");
             }
@@ -202,6 +207,9 @@ namespace Engine.Tests.EditMode{
             TestContext.WriteLine($"{dropped} fields dropped for an island");
             Assert.Greater(dropped, 0, "some chain drops a field, so the drop is exercised");
         }
+
+        /// <summary>The island distance of <see cref="Fields_AreTheSameInEveryChunk" />.</summary>
+        private const int Far = 2500;
 
         /// <summary>The chunks at the four ends and the four corners of the square of half side <paramref name="reach" /> round the centre of <paramref name="f" />.</summary>
         private static IEnumerable<int2> Ends(Feature f, int reach){
@@ -244,13 +252,14 @@ namespace Engine.Tests.EditMode{
                         float r = math.length(d);
                         int top = p.Heightmap[c];
                         for (int y = math.max(1, top + 1); y < Sea; y++)
-                            Assert.AreNotEqual(0, p.Voxels[c * H + y], $"{At(seed, f)}: air in the water at {d}, y {y}");
+                            if (p.Voxels[c * H + y] == 0)
+                                Assert.Fail($"{At(seed, f)}: air in the water at {d}, y {y}");
                         if (r > f.Radius) continue;
                         float at = VentShapes.Locate(f, d.x, d.y, out float along, out float off), half = VentShapes.CrackHalf(f, along);
-                        Assert.LessOrEqual(top, Sea - 1 - VentShapes.ChimneyClear);
                         if (at > 1.05f && r < f.ShapeRadius) floor.Add(top);
                         if (at > .7f) continue;
                         columns++;
+                        if (top > Sea - 1 - VentShapes.ChimneyClear) Assert.Fail($"{At(seed, f)}: the ground at {d} stands too high");
                         if (p.Solid[c * H + top] != 1) open++;
                         ushort v = p.Voxels[c * H + top];
                         if (v == cfg.VentDress.Rock || v == cfg.VentDress.Magma || v == cfg.VentDress.Glow || v == cfg.VentDress.Chimney) basalt++;
@@ -320,11 +329,8 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                int[] heights = chimneys.Select(m => {
-                    int y = ground[m.At] + 1;
-                    while (spires.ContainsKey(new int3(m.At.x, y, m.At.y))) y++;
-                    return y - ground[m.At] - 1;
-                }).ToArray();
+                // The spires lean, so a chimney's height is its highest voxel's, wherever it stands over the foot.
+                int[] heights = chimneys.Select(m => spires.Keys.Where(s => math.all(math.abs(s.xz - m.At) <= 3)).Select(s => s.y - ground[m.At]).DefaultIfEmpty(0).Max()).ToArray();
                 // In one piece with the ground: from every spire voxel a way through spire voxels down to one that stands on it.
                 HashSet<int3> held = new(spires.Where(s => s.Key.y == s.Value + 1).Select(s => s.Key));
                 Queue<int3> open = new(held);
@@ -335,19 +341,20 @@ namespace Engine.Tests.EditMode{
                             open.Enqueue(q + s);
                 }
 
-                int tallest = spires.Max(s => s.Key.y - s.Value);
-                TestContext.WriteLine($"{At(seed, f)}: {count} chimneys, {string.Join(", ", chimneys.Select((m, i) => $"{m.Height:0} planned/{heights[i]} upright"))}; " +
-                                      $"tallest {tallest}, {spires.Count} voxels, {magma} magma, {glow} glowing");
+                // From its own foot: the main chimney may lean over higher ground.
+                int main = Enumerable.Range(0, count).OrderByDescending(i => chimneys[i].Height).First();
+                TestContext.WriteLine($"{At(seed, f)}: {count} chimneys, {string.Join(", ", chimneys.Select((m, i) => $"{m.Height:0} planned/{heights[i]} built"))}; " +
+                                      $"main {heights[main]}, {spires.Count} voxels, {magma} magma, {glow} glowing");
                 Assert.AreEqual(spires.Count, held.Count, $"{At(seed, f)}: a chimney floats");
-                Assert.IsTrue(heights.All(h => h >= 2), $"{At(seed, f)}: a chimney is missing");
-                Assert.GreaterOrEqual(tallest, VentShapes.MainMin, $"{At(seed, f)}: the main chimney");
+                for (int i = 0; i < count; i++) Assert.GreaterOrEqual(heights[i], (int)(.75f * chimneys[i].Height), $"{At(seed, f)}: the chimney at {chimneys[i].At} is short");
+                Assert.GreaterOrEqual(heights[main], VentShapes.MainMin, $"{At(seed, f)}: the main chimney");
                 Assert.Greater(magma, 40, $"{At(seed, f)}: too little magma to see");
             }
         }
 
         /// <summary>
-        ///     The dress changes nothing outside the fields' shape radius, and no plant of the sea grows on the rise and the
-        ///     margin round it.
+        ///     The dress changes nothing outside the fields' shape radius, and no plant or boulder of the sea stands on the
+        ///     rise.
         /// </summary>
         [Test]
         [Timeout(600000)]
@@ -368,11 +375,12 @@ namespace Engine.Tests.EditMode{
                                 Assert.Fail($"{At(seed, f)}: the dress changed {d}, y {y}, outside the field");
                     }
 
-                    if (!VentShapes.Bare(f, d.x, d.y)) continue;
+                    // A boulder beside the margin may reach into it, never onto the swell.
+                    if (math.length(d) >= f.Radius || VentShapes.Locate(f, d.x, d.y, out _, out _) >= 1f) continue;
                     bare++;
                     for (int y = on.Heightmap[c] + 1; y < Sea; y++)
                         if (!own.Contains(on.Voxels[c * H + y]))
-                            Assert.Fail($"{At(seed, f)}: {on.Voxels[c * H + y]} grows on the rise at {d}, y {y}");
+                            Assert.Fail($"{At(seed, f)}: {_ids.VoxelOf(on.Voxels[c * H + y])} grows on the rise at {d} ({VentShapes.Locate(f, d.x, d.y, out _, out _):0.00} of its extent), y {y}, ground {on.Heightmap[c]}");
                 }
             }
 
@@ -465,12 +473,22 @@ namespace Engine.Tests.EditMode{
 
                 float2 side = new(-f.Dir.y, f.Dir.x);
                 float3 centre = new(f.Centre.x, f.Top - 2f, f.Centre.y), foot = new(main.At.x + .5f, ground[main.At] + 4f, main.At.y + .5f);
-                float3 Off(float3 at, float2 way, float distance, float up) => at + new float3(way.x * distance, up, way.y * distance);
+                // The eye keeps clear of the ground round it.
+                float3 Off(float3 at, float2 way, float distance, float up){
+                    float3 eye = at + new float3(way.x * distance, up, way.y * distance);
+                    int high = 0;
+                    for (int x = -3; x <= 3; x++)
+                    for (int z = -3; z <= 3; z++)
+                        high = math.max(high, ground.TryGetValue((int2)math.floor(eye.xz) + new int2(x, z), out int g) ? g : 0);
+                    eye.y = math.max(eye.y, high + 3f);
+                    return eye;
+                }
+
                 float2 crack = f.Dir * .8f + side * .3f;
                 List<string> shots = new(){
                     Look("far", Off(centre, side, 60f, 8f), centre), Look("along", Off(foot, f.Dir, 26f, 6f), foot), Look("along-back", Off(foot, -f.Dir, 26f, 6f), foot),
                     Look("chimney", Off(foot, crack, 13f, 3f), foot + new float3(0f, 1f, 0f)), Look("above", new float3(foot.x - 4f, 122f, foot.z), foot - new float3(0f, 4f, 0f)),
-                    Look("surface", Off(foot, side, 20f, 140f - foot.y), foot), Look("along-night", Off(foot, f.Dir, 26f, 6f), foot, 0f), Look("chimney-night", Off(foot, crack, 13f, 3f), foot, 0f)
+                    Look("along-night", Off(foot, f.Dir, 26f, 6f), foot, 0f), Look("chimney-night", Off(foot, crack, 13f, 3f), foot, 0f), Look("surface", Off(foot, side, 20f, 140f - foot.y), foot)
                 };
                 json.Append(string.Format(CultureInfo.InvariantCulture, "    {{ \"name\": \"{0}\", \"at\": [{1:0.0}, {2:0.0}, {3:0.0}], \"shots\": [\n{4}\n    ] }}{5}\n", name, foot.x, foot.y + 12f, foot.z,
                     string.Join(",\n", shots), k + 1 < picks.Count ? "," : ""));

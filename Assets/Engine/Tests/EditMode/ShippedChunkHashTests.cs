@@ -50,7 +50,7 @@ namespace Engine.Tests.EditMode{
         ///     across, flat pools with a frayed orange fringe, the parts clear of the fringe and no outlets (DEC-863, DEC-864:
         ///     other radii, reach and pool places; old pin 0xF9D62A4060765D50, the voxels kept their pin).
         /// </summary>
-        private const ulong ExpectedLists = 0xC0AD4CD083C28BF7UL;
+        private const ulong ExpectedLists = 0xA215F165796EE539UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
