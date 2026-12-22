@@ -2329,7 +2329,7 @@ def pa_family(p):
 
 
 # --- Sections for the MossBlock voxel (voxel session, 2026-12-22) ------------------------------------------------
-# A full moss block for cave walls and ceilings (V6c C3; owner pick MB2): moss_top on top and bottom, and on the sides either moss_top
+# A full moss block for cave walls and ceilings (V6c C3; owner pick MB4, after MB2 showed a dot lattice in game): moss_top on top and bottom, and on the sides either moss_top
 # too (moss_block_MB<i>: one tile on every face) or a varied side tile (moss_block_side_MB<i>). MBPICK holds the shipped
 # side tile; --pick side=<tile> swaps it; --options shows every candidate in the extra tile dir.
 MBPICK = {'side': 'moss_block_side'}

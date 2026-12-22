@@ -278,11 +278,12 @@ tiles['coarse_dirt'] = inner_shapes(recolour(load('dirt'), ALL, None, .97, .96),
 tiles['moss_top'] = inner_shapes(recolour(load('leaves'), ALL, 74, .66, .78), 37, 5, 11, 15,
                                  [(146, 166, 72, 255), (100, 120, 52, 255)], (6, 8))
 tiles['dirt_moss'] = recolour(load('dirt_grass'), GREEN, 74, .66, .66)
-# MossBlock side (MB2, voxel session 2026-12-22; moss on cave walls and ceilings): the moss_top base turned a quarter
-# with its five cushions laid out by another seed (6: no three cushions in a column, so a wall seen face on shows no
-# grid); top and bottom of the block are moss_top.
+# MossBlock side (MB4, voxel session 2026-12-22; moss on cave walls and ceilings): the moss_top base turned a quarter
+# with its five cushions laid out by another seed (6: no three cushions in a column) and drawn halfway to the base's
+# mean colour (119, 135, 65), so a big wall seen face on shows no dot lattice (MB2, full contrast, did in game); top
+# and bottom of the block are moss_top.
 tiles['moss_block_side'] = inner_shapes(recolour(load('leaves'), ALL, 74, .66, .78).rotate(90), 6, 5, 11, 15,
-                                        [(146, 166, 72, 255), (100, 120, 52, 255)], (6, 8))
+                                        [(132, 150, 68, 255), (110, 128, 58, 255)], (6, 8))
 # Leaf litter (DEC-206): tinted per biome like grass (Biome.LitterColor, tint layer 3). The tile is the Kenney leaves in
 # the Jungle look picked by the owner (L1: dark green with olive, dark and ochre fallen leaves of pebble size), turned grey
 # with a linear mean of TINT_GREY_MEAN, so the biome colour is its mean; the side is a copy of the grass side tint tile
