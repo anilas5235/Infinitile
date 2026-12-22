@@ -390,6 +390,15 @@ namespace Engine.Scripts.WorldGen.Caves{
             ulong* zero = stackalloc ulong[Words];
             for (int w = 0; w < Words; w++) zero[w] = 0;
             NativeArray<byte> host = caves.DressHost;
+            // The swaps' voxels (tuff, the volcanic lenses) are no hosts, but the rows near lava still take them.
+            byte* swapped = stackalloc byte[lavaReach > 0 ? host.Length : 1];
+            if (lavaReach > 0){
+                for (int i = 0; i < host.Length; i++) swapped[i] = 0;
+                for (int i = 0; i < caves.SwapRows.Length; i++)
+                    if (caves.SwapRows[i].Voxel < host.Length)
+                        swapped[caves.SwapRows[i].Voxel] = 1;
+            }
+
             int low = CavePass.FloorY + 1, high = math.min(topY, H - 2);
             for (int x = 0; x < N; x++)
             for (int z = 0; z < N; z++){
@@ -428,7 +437,9 @@ namespace Engine.Scripts.WorldGen.Caves{
                         int y = w * 64 + bit;
                         if (y < low || y > high || y >= columnTop) continue;
                         ushort id = v[c * H + y];
-                        if (id >= host.Length || host[id] == 0) continue;
+                        if (id >= host.Length) continue;
+                        bool lensOnly = host[id] == 0;
+                        if (lensOnly && (lavaReach == 0 || swapped[id] == 0)) continue;
                         counters.DressCandidates++;
                         ulong m = 1ul << bit;
                         int floor = (f1 & m) != 0 ? 1 : (f2 & m) != 0 ? 2 : (f3 & m) != 0 ? 3 : 0;
@@ -444,6 +455,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                         int lava = -2;
                         for (int k = 0; k < rows; k++){
                             CaveDressDef d = caves.DressRows[order[(int)biome * MaxRows + k]];
+                            if (lensOnly && d.NearLava == 0) continue;
                             if (d.NearLava != 0){
                                 if (lava == -2) lava = LavaDistance(v, caves.LavaVoxel, lavaTops, x, y, z, lavaReach);
                                 if (lava <= 0 || lava > d.NearLava) continue;
@@ -580,7 +592,8 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>
         ///     The rimstone terraces' rims: every voxel <see cref="RimstonePass" /> recorded that is still solid, in the rimstone
-        ///     voxel, or the sinter voxel for a volcanic cave's hot pools.
+        ///     voxel, or the sinter voxel for a volcanic cave's hot pools. A hot pool's sinter also crusts the floor round its
+        ///     rim (the floor's top rock host in the four columns beside a rim voxel, at most <see cref="ApronDrop" /> under it).
         /// </summary>
         private static void Rims(ushort* v, in WorldGenConfig worldGen, ref DensityChunkBuffers b, ref CaveWorkCounters counters){
             ushort rim = worldGen.Caves.RimstoneVoxel, sinter = worldGen.Caves.SinterVoxel;
@@ -589,8 +602,33 @@ namespace Engine.Scripts.WorldGen.Caves{
                 int record = b.RimVoxels[i], at = record & ~RimstonePass.SinterBit;
                 ushort id = v[at];
                 if (id == 0 || id == worldGen.WaterVoxel || id == worldGen.Caves.LavaVoxel) continue;
-                v[at] = (record & RimstonePass.SinterBit) != 0 && sinter != 0 ? sinter : rim;
+                bool hot = (record & RimstonePass.SinterBit) != 0 && sinter != 0;
+                v[at] = hot ? sinter : rim;
                 counters.RimVoxels++;
+                if (hot) Apron(v, worldGen.Caves.DressHost, sinter, at, ref counters);
+            }
+        }
+
+        /// <summary>How far under a hot pool's rim voxel the sinter crust still reaches the floor beside it.</summary>
+        private const int ApronDrop = 3;
+
+        private static void Apron(ushort* v, in NativeArray<byte> host, ushort sinter, int at, ref CaveWorkCounters counters){
+            int x = at / (N * H), z = at / H % N, y = at % H;
+            for (int d = 0; d < 4; d++){
+                int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
+                if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+                ushort* column = v + (nx * N + nz) * H;
+                for (int yy = math.min(y + 1, H - 2); yy >= math.max(1, y - ApronDrop); yy--){
+                    ushort id = column[yy];
+                    if (id == 0) continue;
+                    // The floor's top voxel: crust it where it is a rock host and open to the air above.
+                    if (column[yy + 1] == 0 && id < host.Length && host[id] != 0){
+                        column[yy] = sinter;
+                        counters.RimVoxels++;
+                    }
+
+                    break;
+                }
             }
         }
 

@@ -314,7 +314,7 @@ MonoBehaviour:
     - Biome: 1
       Face: 0
       Depth: 1
-      Voxel: {fileID: 11400000, guid: 5171ac11732e44c88e9c8b7d3ab2995a, type: 2}
+      Voxel: {fileID: 11400000, guid: 185cab02712f49269e35b86c8bef19f4, type: 2}
       PatchMin: -0.5
       PatchMax: 1
       Chance: 1

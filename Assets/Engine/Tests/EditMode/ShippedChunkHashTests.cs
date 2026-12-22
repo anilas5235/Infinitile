@@ -73,7 +73,7 @@ namespace Engine.Tests.EditMode{
         ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels, 0x10F290368354E10D before MossBlock; no relative lies in these chunks),
         ///     and with the cave dressing like <see cref="ExpectedVoxels" /> (the volcanic rows near the vents).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x1893DD109862E681UL;
+        private const ulong ExpectedVolcanoVoxels = 0xB321B23B62E7CDC0UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

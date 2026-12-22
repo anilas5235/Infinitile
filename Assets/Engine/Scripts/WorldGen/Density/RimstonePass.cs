@@ -20,8 +20,8 @@ namespace Engine.Scripts.WorldGen.Density{
     ///             A basin is <see cref="WidthMin" />…<see cref="WidthMax" /> columns across and <see cref="LengthMin" />…
     ///             <see cref="LengthMax" /> along. Its water lies in the layer of its lowest floor, one voxel deep: the rock
     ///             over the water in its higher columns is cut away, so the basin is sunk flat into the slope. Its rim (the
-    ///             columns round it) holds rock or a built rim up to one block over the water; only the downhill dam is built
-    ///             up (at most <see cref="MaxSideBuilt" /> other rim voxels), on rock at most three voxels under its top. The
+    ///             columns round it) holds rock or a built rim at the water's level; only the downhill dam is built up to one
+    ///             block over it (at most <see cref="MaxSideBuilt" /> other rim voxels), on rock at most three voxels under its top. The
     ///             next basin starts past the dam, at least one block lower.
     ///         </item>
     ///         <item>
@@ -241,7 +241,9 @@ namespace Engine.Scripts.WorldGen.Density{
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
                 if (x < 0 || z < 0 || x >= Cell || z >= Cell) return 0;
                 int built = 0;
-                for (int y = wl + 1; y >= wl; y--){
+                // The dam stands one over the water; the rest of the rim only holds the water's level, so no lip or post
+                // stands on the floor beside the basin.
+                for (int y = a == dam ? wl + 1 : wl; y >= wl; y--){
                     byte r = box[x, z, y];
                     if (Solid(r)) continue;
                     if (r != 2) return 0;
