@@ -127,7 +127,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 int c = x * N + z, surface = b.Heightmap[c];
                 if (surface < 1 || surface >= top || b.Solid[c * H + surface] != 1) continue;
                 ushort* at = to + c * H + surface;
-                if (at[1] == water && at[0] != dress.Magma) at[1] = dress.Worms;
+                if (at[1] == water && at[0] != dress.Magma && at[0] != dress.Glow) at[1] = dress.Worms;
             }
         }
 
