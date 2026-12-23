@@ -191,7 +191,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>The direction of sixteenth <paramref name="k" /> of a turn.</summary>
-        private static float2 Turn16(int k){
+        internal static float2 Turn16(int k){
             const float c = .92387953f, s = .38268343f, d = .70710678f;
             float2 v = (k & 3) switch{
                 0 => new float2(1f, 0f),
@@ -277,6 +277,9 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             /// <summary>The lowest height of the hall's air in the column (a voxel at or over it is open).</summary>
             public float Floor;
+
+            /// <summary>How much of the floor under <see cref="Floor" /> is a fallen boulder.</summary>
+            public float Fallen;
 
             /// <summary>The lowest voxel of the lake; <see cref="int.MaxValue" /> off it.</summary>
             public int Bed;
@@ -404,7 +407,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // Rubble lies against the wall.
                 float foot = math.saturate((share - .72f) / .28f);
                 float rise = swell + (Kind == HighlightKind.CaveLake ? 2f : 6f) * foot * foot * VolcanoDress.Value(c.X / 6f, c.Z / 6f, Seed, 2u);
-                if (Kind == HighlightKind.GiantHall && Level < 0) rise += Boulders(c.X, c.Z);
+                if (Kind == HighlightKind.GiantHall && Level < 0) {
+                    c.Fallen = Boulders(c.X, c.Z);
+                    rise += c.Fallen;
+                }
+
                 if (Level >= 0){
                     float2 l = new float2(c.X, c.Z) - Lake;
                     l = new float2(math.dot(l, Axis), l.y * Axis.x - l.x * Axis.y) / LakeAxes;

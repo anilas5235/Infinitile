@@ -9,8 +9,8 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>
     ///     P6h (§10.19): what stands in the cave highlights (<see cref="HighlightShapes" />): the great dripstone columns of a
-    ///     dome, and the glow-worms over a lake in mossy caves. A column's place, radius and kind come from its site on a world grid, its foot and crown from each voxel column's own
-    ///     floor and roof, so both chunks at a seam build the same one. It fills air only. Before the caves' own decor, which
+    ///     dome, the lighter rock of the boulders in a dry giant hall, and the glow-worms over a lake in mossy caves. A column's place, radius and kind come from its site on a world grid, its foot and crown from each voxel column's own
+    ///     floor and roof, so both chunks at a seam build the same one. Columns and glow-worms fill air only. Before the caves' own decor, which
     ///     hangs its small tips between them.
     /// </summary>
     internal static unsafe class HighlightDress{
@@ -18,7 +18,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         private const int H = DensityLayout.Height;
 
         /// <summary>The columns' grid, and the farthest a column reaches from its middle, with foot and crown.</summary>
-        internal const int Site = 11, Reach = 5;
+        internal const int Site = 10, Reach = 5;
 
         /// <summary>The share of the sites that carry a stalagmite under a stalactite instead of a column.</summary>
         private const float PairShare = .33f;
@@ -34,8 +34,26 @@ namespace Engine.Scripts.WorldGen.Geology{
                 Feature f = b.Features[i];
                 if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Highlight) continue;
                 if (f.Variant == (byte)HighlightKind.CaveLake && f.Activity != 0 && worm != 0) GlowWorms(vox, cfg, worm, HighlightShapes.Space.Of(f), origin, ref counters);
+                if (f.Variant == (byte)HighlightKind.GiantHall && f.Level < 0) Boulders(vox, cfg, HighlightShapes.Space.Of(f), origin);
                 if (f.Variant == (byte)HighlightKind.DripstoneDome && block != 0)
                     Columns(vox, cfg, block, HighlightShapes.Space.Of(f), origin, ref counters);
+            }
+        }
+
+        /// <summary>The fallen boulders of a dry giant hall in the deep rock are of the lighter rock over it, so they stand out from the floor.</summary>
+        private static void Boulders(ushort* vox, in WorldGenConfig cfg, in HighlightShapes.Space s, int2 origin){
+            ushort deep = cfg.Caves.DeepSlateVoxel, light = cfg.Caves.DeepSlateHost;
+            if (deep == 0 || light == 0) return;
+            s.Bounds(out int2 lo, out int2 hi);
+            lo = math.max(0, lo - origin);
+            hi = math.min(N - 1, hi - origin);
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                if (!s.At(origin.x + x, origin.y + z, out HighlightShapes.Column c) || c.Fallen <= 0f) continue;
+                ushort* column = vox + (x * N + z) * H;
+                for (int y = (int)math.ceil(c.Floor - c.Fallen); y < c.Floor; y++)
+                    if (column[y] == deep)
+                        column[y] = light;
             }
         }
 
@@ -72,15 +90,33 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int gx = first.x; gx <= last.x; gx++)
             for (int gz = first.y; gz <= last.y; gz++){
                 uint h = Hash.Hash32(gx, gz, s.Seed, 10u);
-                float2 at = new float2(gx, gz) * Site + 1.5f + 8f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
-                // In groups, with free ground between them.
-                if (VolcanoDress.Value(at.x / 27f, at.y / 27f, s.Seed, 11u) < .54f) continue;
+                float2 at = new float2(gx, gz) * Site + 1.5f + 7f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
+                if (!InGroup(s, at)) continue;
                 if (!s.At((int)at.x, (int)at.y, out HighlightShapes.Column middle) || !middle.Room || middle.Q2 > .72f) continue;
                 float2 mouth = s.Middle + s.Dir * s.TubeFrom - at;
                 if (math.dot(mouth, mouth) < 144f) continue;
                 float u = (h >> 16 & 0xFF) / 256f, core = math.lerp(1.1f, 3.2f, u * u);
                 Column(vox, cfg, block, s, origin, at, core, (h >> 24) / 256f < PairShare, Hash.Mix(h ^ 0x9E3779B9u), ref counters);
             }
+        }
+
+        /// <summary>
+        ///     Whether a column's place belongs to one of the dome's groups: three to five, by its size, spread round the middle, with free
+        ///     ground between them. A noise would leave one dome bare and fill the next.
+        /// </summary>
+        private static bool InGroup(in HighlightShapes.Space s, float2 at){
+            uint turn = Hash.Hash32(0, 0, s.Seed, 11u);
+            int groups = (int)math.clamp(s.Half / 8f, 3f, 5f);
+            float edge = .75f + .5f * VolcanoDress.Value(at.x / 7f, at.y / 7f, s.Seed, 19u);
+            for (int k = 0; k < groups; k++){
+                uint h = Hash.Hash32(k, 1, s.Seed, 11u);
+                float2 to = HighlightShapes.Turn16((int)(turn + (uint)(16 * k / groups) + (h & 1u) & 15u)) * math.lerp(.34f, .66f, (h >> 8 & 0xFF) / 256f);
+                float2 middle = s.Middle + to.x * s.Half * s.Axis + to.y * s.Across * new float2(-s.Axis.y, s.Axis.x), d = at - middle;
+                float radius = math.lerp(8f, 13f, (h >> 16 & 0xFF) / 256f) * edge;
+                if (math.dot(d, d) < radius * radius) return true;
+            }
+
+            return false;
         }
 
         private static void Column(ushort* vox, in WorldGenConfig cfg, ushort block, in HighlightShapes.Space s, int2 origin, float2 at, float core, bool pair, uint roll,
