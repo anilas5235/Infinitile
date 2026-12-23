@@ -142,14 +142,16 @@ def shade(img, m, f):
     return Image.fromarray(a.astype(np.uint8), 'RGBA')
 
 
-def speckle(base, seed, count, colours, rmin, rmax, sides=(4, 6), even=False):
+def speckle(base, seed, count, colours, rmin, rmax, sides=(4, 6), even=False, centres=None):
     """Base tile with small flat polygons (pebbles, grains) in the given colours; seamless (patches wrap). With `even`
-    the centres come from spread(), so the flecks do not line up in rows when the tile repeats."""
+    the centres come from spread(), so the flecks do not line up in rows when the tile repeats; `centres` sets them by
+    hand (count of them), for a tile whose large walls still show lines."""
     n = base.width; ss = 4
     layer = Image.new('RGBA', (n * ss, n * ss), (0, 0, 0, 0)); d = ImageDraw.Draw(layer)
     rnd = random.Random(seed)
+    even = even or centres is not None
     radii = [rnd.uniform(rmin, rmax) for _ in range(count)] if even else None
-    centres = spread(rnd, n, radii) if even else None
+    if even and centres is None: centres = spread(rnd, n, radii)
     for i in range(count):
         if even: (cx, cy), r = centres[i], radii[i]
         else: cx, cy = rnd.uniform(0, n), rnd.uniform(0, n); r = rnd.uniform(rmin, rmax)
@@ -1999,7 +2001,8 @@ for _key, _seed, _t, _lit, _shade in (('icicle', 11, 'ice', 1.06, .86), ('pointe
 # embers alone ("fits the game, not the look"). Columnar basalt (CB6 + TD): the side is the Kenney stone in the Basalt
 # mean with two vertical joints (dark groove, light left bevel) and the two column faces either side of the middle
 # joint lit and shaded (a hexagonal prism on its edge); the top one flat hexagon per block, a light rim, the corners in
-# the joint tone. Scoria (SC4): the Kenney stone in red-brown with ten big dark pores.
+# the joint tone. Scoria (SC4): the Kenney stone in red-brown with ten big dark pores. Its
+# muted red (M2) and the dark scoria of the cinder cones' flanks (E1) share one pore layout (DEC-990, DEC-991).
 def two_tone(name, field_sum, field_col, shape_col, k=1.0):
     """A Kenney tile with its field (colour sum field_sum) in one colour and its shapes in another, each keeping its
     own relative tones pushed k times."""
@@ -2081,8 +2084,18 @@ def column_top(col, r=60, field=.52, rim=1.32):
 
 tiles['basalt_columnar'] = column_side(_cs)
 tiles['basalt_columnar_top'] = column_top(tuple(round(c * 1.12) for c in _bm))
-_sco = _scaled(recolour(load('stone'), ALL, 10, sat_abs=.42, val=1.0), (96, 46, 42))
-tiles['scoria'] = speckle(_sco, 41, 10, [tone(_sco, .48), tone(_sco, .58)], 4.5, 7.0, (6, 8), True)
+# One pore per column and per row of a 10x10 grid (jittered): no seed of spread() kept large slopes free of dotted lines.
+SCORIA_PORES = [(8, 35), (20, 60), (31, 84), (44, 21), (59, 123), (70, 96), (82, 5), (94, 47), (107, 111), (123, 69)]
+
+
+def scoria(col, sat):
+    """Porous slag: the Kenney stone in one red-brown hue at mean colour col, ten big dark pores."""
+    b = _scaled(recolour(load('stone'), ALL, 10, sat_abs=sat, val=1.0), col)
+    return speckle(b, 41, 10, [tone(b, .48), tone(b, .58)], 4.5, 7.0, (6, 8), True, SCORIA_PORES)
+
+
+tiles['scoria'] = scoria((87, 47, 42), .38)
+tiles['scoria_dark'] = scoria((57, 50, 48), .16)
 
 
 for name, im in tiles.items():
