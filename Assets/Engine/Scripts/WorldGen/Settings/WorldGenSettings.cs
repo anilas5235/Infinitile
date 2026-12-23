@@ -354,6 +354,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                     Debug.LogWarning($"{name}: Caves.{field} {problem}.", this);
             foreach (string problem in FeatureRules.Errors(Features))
                 Debug.LogWarning($"{name}: {problem}.", this);
+            foreach (string problem in FeatureRules.DressErrors(Features, Volcano))
+                Debug.LogWarning($"{name}: {problem}.", this);
             foreach (string problem in StrataRules.Errors(Strata, Geology.Strata.SurfaceTops(Biomes), Features, Caves?.BedrockVoxel))
                 Debug.LogWarning($"{name}: {problem}.", this);
         }

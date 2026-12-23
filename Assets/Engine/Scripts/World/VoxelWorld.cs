@@ -750,6 +750,12 @@ namespace Engine.Scripts.World{
                     // An island's centre is its summit: arrive above it (above the water over a guyot).
                     else if (IslandShapes.IsIsland(shape) && !float.IsNaN(f.Top))
                         top = Math.Max(top, (int)Math.Ceiling(f.Top) + 1);
+                    // A vent field lies on the deep sea's floor: arrive in the water over its back, not on the waves.
+                    else if (shape == (byte)FeatureShape.Vent){
+                        top = Math.Max(top, (int)Math.Ceiling(f.Top) + 6);
+                        wet = false;
+                    }
+
                     places.Add(new LocatedColumn(f.Centre, top, wet));
                 }
             }

@@ -2241,7 +2241,7 @@ MonoBehaviour:
     Rarity: 0.9
     Spacing: 4096
     RadiusMin: 0
-    RadiusMax: 900
+    RadiusMax: 1250
     Salt: 106
     Provinces: 0
     Biomes: []
@@ -2261,6 +2261,36 @@ MonoBehaviour:
     Fluid: 0
     FluidLevel: 0
     AvoidVolcano: 0
+    AvoidIslands: 0
+  - Name: vent
+    CellSize: 768
+    Rarity: 1
+    Spacing: 1500
+    RadiusMin: 0
+    RadiusMax: 142
+    Salt: 107
+    Provinces: 0
+    Biomes: []
+    Conditions:
+    - Output: continentalness_unlifted
+      Min: -1000
+      Max: -0.48
+    - Output: temperature
+      Min: -0.28
+      Max: 1000
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 7
+    ShapeRadiusMin: 104
+    ShapeRadiusMax: 126
+    ListRadiusScale: 1
+    ListRadiusAdd: 16
+    VariantWeights: []
+    ActivityWeights: []
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 0
+    AvoidIslands: 400
   Strata:
     DatumStride: 64
     DatumBase: 127
@@ -3185,6 +3215,8 @@ MonoBehaviour:
     Magma: {fileID: 11400000, guid: 97bbe8f588c240f58dd107b5d5845471, type: 2}
     Glow: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
     Columns: {fileID: 11400000, guid: 71cae9c14b224114bb88575760d32934, type: 2}
+    VentChimney: {fileID: 11400000, guid: 64e8bb0b3c034b17886287fcc71481fd, type: 2}
+    VentWorms: {fileID: 11400000, guid: db765b5498b24599a275b1ee98b1ba5c, type: 2}
     DeadTrees: {fileID: 4900000, guid: 36047a79c1424f07a9854ddc62407f39, type: 3}
     PalmTrees: {fileID: 4900000, guid: 601cef4606e349e8aae3622b9a906d48, type: 3}
     PalmBiomes:

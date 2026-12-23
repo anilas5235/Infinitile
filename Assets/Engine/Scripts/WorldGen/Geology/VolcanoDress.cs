@@ -610,7 +610,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         // ---- Noise ------------------------------------------------------------------------------------------------------
 
         /// <summary>A smooth value noise in [0, 1) at (x, z) over the integer lattice, hashed from the seed and salt.</summary>
-        private static float Value(float x, float z, uint seed, uint salt){
+        internal static float Value(float x, float z, uint seed, uint salt){
             float fx = math.floor(x), fz = math.floor(z);
             int ix = (int)fx, iz = (int)fz;
             float tx = x - fx, tz = z - fz;

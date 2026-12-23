@@ -86,6 +86,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("A shaped row's distance from volcanoes: a feature is dropped where a volcano's shape radius plus this reaches its centre; 0: none.")]
         [Min(0)]
         public int AvoidVolcano;
+
+        [Tooltip("A vent row's distance from the islands of the hot-spot chains: a feature is dropped where an island's centre lies closer to its own; 0: none.")]
+        [Min(0)]
+        public int AvoidIslands;
     }
 
     /// <summary>A set of provinces (bit p for <see cref="Province" /> p); none means any province.</summary>
@@ -145,6 +149,14 @@ namespace Engine.Scripts.WorldGen.Settings{
             return volcano.RadiusMax - VolcanoShapes.StratoRadiusMax;
         }
 
+        /// <summary>
+        ///     The RadiusMax a hot-spot row needs so that every chain with an island that drops a feature of <paramref name="t" />
+        ///     (<see cref="FeatureType.AvoidIslands" />) is listed wherever the feature is.
+        /// </summary>
+        public static int AvoidIslandsReach(FeatureType t){
+            return t.AvoidIslands + t.RadiusMax + IslandShapes.ChainCentreMax;
+        }
+
         /// <summary>The cumulative weights of a row's variants or activities, normalised; (1, 1, 1, 1) when none are given.</summary>
         public static Unity.Mathematics.float4 Cdf(List<float> weights){
             Unity.Mathematics.float4 cdf = 1f;
@@ -189,6 +201,14 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (rows != null)
                 foreach (FeatureType t in rows) sum += ChunkListed(t);
             return sum;
+        }
+
+        /// <summary>The rows of <paramref name="rows" /> that place something the voxels of <paramref name="volcano" /> cannot build: a warning, the world still generates.</summary>
+        public static IEnumerable<string> DressErrors(IReadOnlyList<FeatureType> rows, VolcanoBodySettings volcano){
+            if (rows == null || volcano != null && volcano.Rock) yield break;
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i] is{ Shape: FeatureShape.Vent, Rarity: > 0f })
+                    yield return $"Features[{i}] ({rows[i].Name}) needs Volcano.Rock, or its vent fields are bare rises without rock, magma and chimneys";
         }
 
         /// <summary>Every problem of <paramref name="rows" />, as "Features[i].Field: problem".</summary>
@@ -270,6 +290,17 @@ namespace Engine.Scripts.WorldGen.Settings{
                                 yield return $"{at}: AvoidVolcano + RadiusMax ({t.AvoidVolcano} + {t.RadiusMax}) must stay within the volcano row \"{v.Name}\"'s " +
                                              $"RadiusMax − {VolcanoShapes.StratoRadiusMax} ({AvoidReach(v)}), or a chunk could miss the volcano that drops it";
 
+                    if (t.Shape == FeatureShape.Vent && t.ShapeRadiusMax > VentShapes.ClearRadius)
+                        yield return $"{at}.ShapeRadiusMax must lie inside the vent field's clearance ring ({VentShapes.ClearRadius}), got {t.ShapeRadiusMax}";
+                    if (t.Shape == FeatureShape.Vent && (t.VariantWeights?.Count > 0 || t.ActivityWeights?.Count > 0))
+                        yield return $"{at}: a vent row takes no variant or activity weights";
+                    if (t.AvoidIslands > 0 && t.Shape != FeatureShape.Vent) yield return $"{at}.AvoidIslands needs the Vent shape";
+                    else if (t.AvoidIslands > 0)
+                        foreach (FeatureType h in rows)
+                            if (h != null && h.Shape == FeatureShape.Hotspot && AvoidIslandsReach(t) > h.RadiusMax)
+                                yield return $"{at}: AvoidIslands + RadiusMax ({t.AvoidIslands} + {t.RadiusMax}) needs the hot-spot row \"{h.Name}\" to have a RadiusMax of at least " +
+                                             $"{AvoidIslandsReach(t)}, got {h.RadiusMax}, or a chunk could miss the chain that drops it";
+
                     foreach (string e in WeightErrors($"{at}.VariantWeights", t.VariantWeights)) yield return e;
                     foreach (string e in WeightErrors($"{at}.ActivityWeights", t.ActivityWeights)) yield return e;
                     if (t.Shape == FeatureShape.Geothermal && t.VariantWeights != null && t.VariantWeights.Count > 1)
@@ -278,6 +309,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 else{
                     if (t.Fluid != LocalFluidKind.None) yield return $"{at}.Fluid needs a Shape: a list-only row holds no fluid";
                     if (t.AvoidVolcano > 0) yield return $"{at}.AvoidVolcano needs a Shape: a list-only row is never dropped";
+                    if (t.AvoidIslands > 0) yield return $"{at}.AvoidIslands needs the Vent shape";
                 }
 
                 if (t.Fluid != LocalFluidKind.None && (t.FluidLevel < 1 || t.FluidLevel >= GraphLimits.WorldHeight))

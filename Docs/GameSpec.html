@@ -151,13 +151,14 @@ td > a:only-child{white-space:nowrap}
 <p class="sub">Game features for Infinitile that wait until the owner schedules them. Modding is the top goal (section M). The rest: game mechanics, worlds and persistence, content, feedback and feel, UI and menus, audio and input. The current work is world generation and the engine core; that lives in the WorldGen v2 spec (<a href="WorldGenV2/index.html">Docs/WorldGenV2/</a>) and the <a href="EngineSpec.html">Engine spec</a>. Decisions are in <a href="Decisions.html">Decisions.html</a>.</p>
 <div class="meta">
   <span class="chip">Unity 6000.3.28f1 · C# · UI Toolkit · Input System</span>
-  <span class="chip">37 items: 36 later, 1 done (GAME-37 sky)</span>
+  <span class="chip">38 items: 37 later, 1 done (GAME-37 sky)</span>
   <span class="chip">Top goal: modding (5 items, high priority)</span>
   <span class="chip">Focus decision 2026-11-17</span>
   <span class="chip">Persistence concept and decisions 2026-11-17 (§3)</span>
 </div>
 <div class="box"><p><strong>Version log</strong> (one line per PR, newest first)</p>
 <ul class="tight small">
+  <li><b>v1.5</b> · 2026-12-22 · PR (V6v S6) — GAME-38 particle effects, first the smoke of the deep-sea vents (DEC-955).</li>
   <li><b>v1.4</b> · 2026-12-10 · PR #164 — fixes from the final docs review: a dated note on the light figure (§3.2), 625 drawn and 961 loaded chunks (GAME-04), flora padding 13 and no cave worms (§3.3, §3.7), the R8 summary under IDs, the WorldGen v2 §5.7 link.</li>
   <li><b>v1.3</b> · 2026-12-09 · PR #157 — the v1 spec is archived: WorldGenSpec citations point at the Engine spec (R8, PERF-13, Part E, §16, §18), the WorldGen v2 spec or the archive; DEC-660…662 (GAME-37) moved to the decision register, GAME-37 links them.</li>
   <li><b>v1.2</b> · 2026-12-09 · PR #153 — stale facts fixed: Unity 28f1 (header, GAME-15), the status rule (GAME-37 is done), M.1 snapshot note, §3.2 chunk and generator rows (H1 and v2 are shipped), GAME-34 no longer waits on the leaf fix, GAME-43 line and upgrade, §9 marks the done items; the private link to the persistence concept page removed (owner 2026-12-09); §3.7 dated note (the v1 Burst test is gone, more transcendental code in v2).</li>
@@ -227,6 +228,7 @@ td > a:only-child{white-space:nowrap}
 <tr><td><a href="#GAME-35">GAME-35</a></td><td>Inventory slot hover animation (optional)</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-36">GAME-36</a></td><td>Texture variants for blocks</td><td>Feel</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-37">GAME-37</a></td><td>Sky that fits the game</td><td>Feel</td><td>normal</td><td>—</td><td>done (PR #149)</td></tr>
+<tr><td><a href="#GAME-38">GAME-38</a></td><td>Particle effects in the world (vent smoke)</td><td>Feel</td><td>normal</td><td>&mdash;</td><td>later</td></tr>
 <tr><td><a href="#GAME-40">GAME-40</a></td><td>UI dark/light mode</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-41">GAME-41</a></td><td>Version number in the menus</td><td>UI</td><td>normal</td><td>—</td><td>later</td></tr>
 <tr><td><a href="#GAME-42">GAME-42</a></td><td>Controls page in settings</td><td>UI</td><td>normal</td><td><span class="nw">GAME-60</span></td><td>later</td></tr>
@@ -928,6 +930,16 @@ Autosave / quit / region leaves cache ──► snapshot dirty loaded kept chunk
 <dt>Origin</dt><dd><q>open a session that builds a better fitting skybox for the game</q> — owner, 2026-12-09.</dd>
 <dt>Decisions</dt><dd>DEC-660 (sky picks), DEC-661 (in-game look), DEC-662 (cloud pass cost): <a href="Decisions.html#dec-660">Decisions.html</a>.</dd>
 <dt>Left open</dt><dd>No player-build measurement yet. The mobile renderer has no depth texture, so cameras there draw no clouds; not tried on that renderer.</dd>
+</dl>
+</div>
+
+<div class="item" id="GAME-38">
+<h3><span class="id">GAME-38</span>Particle effects in the world (vent smoke) <span class="st">LATER</span></h3>
+<dl class="f">
+<dt>What</dt><dd>Moving effects for places the world generator builds. First on the list: the dark smoke over the sulfide chimneys of the deep sea&rsquo;s vent fields (&sect;10.18 of the WorldGen v2 spec), which ship without it.</dd>
+<dt>Origin</dt><dd><q>erst ohne Rauch, aber schreib das auf die polisch liste mit den anderen Sachen, die Effekte brachen (Partikel usw.)</q> &mdash; owner, 2026-12-22.</dd>
+<dt>Decisions</dt><dd>DEC-955: <a href="Decisions.html#dec-955">Decisions.html</a>.</dd>
+<dt>Depends on</dt><dd>&mdash;</dd>
 </dl>
 </div>
 
