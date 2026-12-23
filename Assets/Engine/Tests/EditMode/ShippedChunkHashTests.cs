@@ -39,9 +39,13 @@ namespace Engine.Tests.EditMode{
         ///     0xEF3FB5F676BB9E17, volcano 0x9023B816700294F4), then for the TubeWorm voxel's id (with its id mapped out the hashes
         ///     were the old pins 0xBDB613F87FB61D22, grove 0x507CB05D43C48145, volcano 0x5F8836572D74DD88), then for the
         ///     ScoriaDark voxel's id (with its id mapped out the hashes were the old pins 0xBCAE2DF75794DB06, grove
-        ///     0xDA56E009CA3692B3, volcano 0x902E82808E0855E1, vents 0x5E95F63793CC9A2C).
+        ///     0xDA56E009CA3692B3, volcano 0x902E82808E0855E1, vents 0x5E95F63793CC9A2C), then with the cave decor, the magma and
+        ///     glowing basalt beside lava and near vents, the Scoria lenses (§10.19 "As built (C4a)") and the ids of turned,
+        ///     layered and in-liquid voxels as the game has them (old pins 0x62B9998F3DF33CC6, grove 0xD58F6C85E0CB1989, volcano
+        ///     0x827698EDE794E23F, vents 0x0EE82C9A5171B01C; with the same settings, no rows near lava and the decor off, all
+        ///     four hashes are those of the code before it).
         /// </summary>
-        private const ulong ExpectedVoxels = 0x62B9998F3DF33CC6UL;
+        private const ulong ExpectedVoxels = 0x289DDCDBF0216DF0UL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -62,10 +66,10 @@ namespace Engine.Tests.EditMode{
         ///     voxels' ids like <see cref="ExpectedVoxels" /> (old pins 0xB23607EA9A339BA1, 0x0FE9300FDDCE9F8E with Sinter,
         ///     0x185410A785DC120D before the spring slabs and stairs, 0x14E0C32C9BB348BA before LogBleached, 0xA3147932AF993FEA before the palm voxels,
         ///     0x2AD2C53E242A492E before the karst voxels, 0xEB1E1B5633A46524 before the mossy and ice voxels, 0x451DD53067A2531D before MossBlock,
-        ///     0x74D602041963FD84 before the volcanic cave voxels), and with the cave dressing, for TubeWorm and for ScoriaDark like
-        ///     <see cref="ExpectedVoxels" />.
+        ///     0x74D602041963FD84 before the volcanic cave voxels), and with the cave dressing, for TubeWorm, for ScoriaDark and with
+        ///     the cave decor like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0xD58F6C85E0CB1989UL;
+        private const ulong ExpectedGroveVoxels = 0x1F64F388C5D3F9F1UL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -79,18 +83,23 @@ namespace Engine.Tests.EditMode{
         ///     stairs, 0x67FB8EEDA106500B before LogBleached, 0xC6712C94F2FED42B before the palm voxels,
         ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels, 0x10F290368354E10D before MossBlock,
         ///     0x9CD5B1C745C7895E before the volcanic cave voxels; no relative lies in these chunks), and with the cave dressing (the
-        ///     volcanic rows near the vents), for TubeWorm and for ScoriaDark like <see cref="ExpectedVoxels" />.
+        ///     volcanic rows near the vents), for TubeWorm, for ScoriaDark and with the cave decor like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x827698EDE794E23FUL;
+        private const ulong ExpectedVolcanoVoxels = 0xC0F7E4FBD7587C41UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
         ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
-        ///     Re-recorded for ScoriaDark like <see cref="ExpectedVoxels" />.
+        ///     Re-recorded for ScoriaDark and with the cave decor like <see cref="ExpectedVoxels" /> (the volcanic caves under them).
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0x0EE82C9A5171B01CUL;
+        private const ulong ExpectedVentVoxels = 0x371DCF493BB78B4CUL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
+
+        /// <summary>The shipped settings with the ids of turned, layered and in-liquid voxels, as the game builds them.</summary>
+        private static WorldGenConfig Config(WorldGenSettings shipped, FixtureVoxelIds ids){
+            return shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent, ids.VariantOf, ids.InLiquidOf, ids.LayersOf);
+        }
 
         [Test]
         public void ShippedVolcanoChunks_KeepTheirHash(){
@@ -99,7 +108,7 @@ namespace Engine.Tests.EditMode{
             using CompiledNoiseGraph graph = r.Graph;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{
@@ -129,7 +138,7 @@ namespace Engine.Tests.EditMode{
             using CompiledNoiseGraph graph = r.Graph;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{
@@ -168,7 +177,7 @@ namespace Engine.Tests.EditMode{
             using CompiledNoiseGraph graph = r.Graph;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{
@@ -212,7 +221,7 @@ namespace Engine.Tests.EditMode{
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
             FixtureVoxelIds ids = new();
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            WorldGenConfig cfg = Config(shipped, ids);
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{

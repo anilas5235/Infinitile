@@ -781,8 +781,9 @@ namespace Engine.Tests.EditMode{
             foreach ((Feature f, int _) in Volcanoes(seed).Take(2)){
                 volcanoes++;
                 WorldGenConfig cfg = _configs[seed];
-                // The cone rock alone: the dress also lies on the cinder cones outside the outline.
+                // The cone rock alone: the dress also lies on the cinder cones outside the outline, and the caves' decor grows on the rock it finds.
                 cfg.VolcanoDress = default;
+                cfg.Caves.Decor.Enabled = false;
                 WorldGenConfig off = cfg;
                 off.VolcanoBody.Rock = 0;
                 Assert.IsFalse(off.VolcanoBody.On, "a config without the cone rock");

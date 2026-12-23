@@ -371,6 +371,40 @@ namespace Engine.Tests.Performance{
 
         private static readonly int2[] CaveBiomeChunks ={ new(54, -108), new(-72, 36), new(90, -36), new(-18, 72), new(-54, 54), new(-36, 0), new(-36, -36), new(18, -90) };
 
+        /// <summary>The rows of the cave decor (§10.19): glow-worms and plants in mossy caves, magma, glowing basalt and columns in volcanic ones.</summary>
+        private static readonly string[] CaveDecorRows ={ "Mossy", "Volcanic" };
+
+        /// <summary>
+        ///     Eight chunks of a cave decor row: two by two round the row's two chunks of <see cref="CaveBiomeChunks" />. Eight
+        ///     is all the light and collider rows time (their job lists hold eight chunks).
+        /// </summary>
+        private static int2[] DecorChunks(string row){
+            int first = row == "Mossy" ? 0 : 6;
+            return new[]{ CaveBiomeChunks[first], CaveBiomeChunks[first + 1] }
+                .SelectMany(c => new[]{ c, c + new int2(1, 0), c + new int2(0, 1), c + new int2(1, 1) }).ToArray();
+        }
+
+        /// <summary>The game's config with or without the cave decor.</summary>
+        private GeneratorConfig DecorConfig(bool decor){
+            GeneratorConfig game = _game;
+            game.WorldGen.Caves.Decor.Enabled = decor;
+            return game;
+        }
+
+        /// <summary>The light job on the chunks of a cave decor row with and without the decor: glow-worms light, columns shade (W2-PERF-03).</summary>
+        [Test]
+        [Performance]
+        public void LightJob_Run_Game_CaveDecor_MsPerChunk([ValueSource(nameof(CaveDecorRows))] string row, [Values] bool decor){
+            MeasureLight(DecorChunks(row), true, GameLightTable(), $"LightJob.Run game config, cave decor {(decor ? "on" : "off")} {row} ms/chunk", DecorConfig(decor));
+        }
+
+        /// <summary>The collider meshes of the chunks of a cave decor row with and without the decor (W2-PERF-03).</summary>
+        [Test]
+        [Performance]
+        public void CMeshBuildJob_Run_Game_CaveDecor_MsPerChunk([ValueSource(nameof(CaveDecorRows))] string row, [Values] bool decor){
+            MeasureColliders(DecorChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, cave decor {(decor ? "on" : "off")} {row} ms/chunk", DecorConfig(decor));
+        }
+
         private int2[] _islandChunks;
 
         /// <summary>Switches the caves of <paramref name="config" /> as <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> does.</summary>
