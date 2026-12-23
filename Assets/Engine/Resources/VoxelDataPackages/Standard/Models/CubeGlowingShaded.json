@@ -1,0 +1,16 @@
+{
+  "comment": "A full block whose faces light themselves like CubeGlowing, but unevenly (top and x sides 15, z sides 14, underside 13), so a glowing heap keeps its form: the face shade works on sky light only. The voxel's lightEmission must stay below 14, or its own light evens out the faces (GypsumCrystal).",
+  "elements": [
+    {
+      "from": [0, 0, 0], "to": [16, 16, 16],
+      "faces": {
+        "up": {"cullface": "up", "light_emission": 15},
+        "down": {"cullface": "down", "light_emission": 13},
+        "south": {"cullface": "south", "light_emission": 14},
+        "north": {"cullface": "north", "light_emission": 14},
+        "west": {"cullface": "west", "light_emission": 15},
+        "east": {"cullface": "east", "light_emission": 15}
+      }
+    }
+  ]
+}
