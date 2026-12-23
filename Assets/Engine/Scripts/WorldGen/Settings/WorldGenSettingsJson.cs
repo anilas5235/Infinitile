@@ -158,7 +158,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (t.Conditions != null)
                     foreach (FeatureCondition c in t.Conditions)
                         conditions.Add(c == null ? null : new Dictionary<string, object>{ ["Output"] = c.Output, ["Min"] = c.Min, ["Max"] = c.Max });
-                list.Add(new Dictionary<string, object>{
+                Dictionary<string, object> row = new(){
                     ["Name"] = t.Name,
                     ["CellSize"] = t.CellSize,
                     ["Rarity"] = t.Rarity,
@@ -170,7 +170,12 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["Biomes"] = biomes,
                     ["Conditions"] = conditions,
                     ["NearFault"] = t.NearFault
-                });
+                };
+                // Written only when set, so the manifests of rows without them keep their hash.
+                if (t.Shape != Geology.FeatureShape.None) row["Shape"] = t.Shape.ToString();
+                if (t.AvoidVolcano > 0) row["AvoidVolcano"] = t.AvoidVolcano;
+                if (t.AvoidIslands > 0) row["AvoidIslands"] = t.AvoidIslands;
+                list.Add(row);
             }
 
             return list;

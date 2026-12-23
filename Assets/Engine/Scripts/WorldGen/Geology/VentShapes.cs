@@ -52,6 +52,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>How far a chimney's middle keeps from its chunk's edge: its foot's radius, its lean and its foot's flare fit in between.</summary>
         public const int ChimneyMargin = 6;
 
+        /// <summary>How far apart the chimneys' middles stand at least, and how many places one tries for it.</summary>
+        public const float ChimneyApart = 5f;
+
+        private const int PlaceTries = 16;
+
         /// <summary>No chimney's top comes nearer to the sea's surface than this.</summary>
         public const int ChimneyClear = 8;
 
@@ -173,40 +178,83 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     Chimney <paramref name="i" /> of vent field <paramref name="f" />: in groups along the crack's edges, the first
-        ///     one of a hashed group the tallest. Its middle keeps <see cref="ChimneyMargin" /> off its chunk's edges, so one
-        ///     chunk holds all of it (AD-137) and measures its foot.
+        ///     The chimneys of vent field <paramref name="f" /> into <paramref name="to" /> (<see cref="ChimneysMax" /> of them fit);
+        ///     how many. They stand in groups along the crack's edges, the first one of a hashed group the tallest. Each middle
+        ///     keeps <see cref="ChimneyMargin" /> off its chunk's edges, so one chunk holds all of it (AD-137) and measures its
+        ///     foot; one that this would push to within <see cref="ChimneyApart" /> of an earlier one takes another place round its group.
         /// </summary>
-        public static Chimney ChimneyAt(in Feature f, int i){
-            int groups = GroupsMin + (int)(FeatureList.Roll(f.Hash, RollGroups) % (uint)(GroupsMax - GroupsMin + 1)), g = i % groups, place = i / groups;
-            float half = HalfLength * f.ShapeRadius;
-            // The groups' even places along the crack, each off it by a roll.
-            float q = (g - .5f * (groups - 1)) * (groups == 2 ? .5f : .4f) + .14f * (U(f.Hash, RollGroup0 + 3 * g) - .5f);
-            float along = q * half, crack = CrackHalf(f, along);
+        public static unsafe int Chimneys(in Feature f, Chimney* to){
+            int count = ChimneyCount(f), groups = GroupsMin + (int)(FeatureList.Roll(f.Hash, RollGroups) % (uint)(GroupsMax - GroupsMin + 1));
             int tall = (int)(FeatureList.Roll(f.Hash, RollMain) % (uint)groups);
-            // The main chimney's group stands on the crack's rim, where its top clears the back; the others in the crack and at its edge.
-            float reach = g == tall ? crack + math.lerp(1f, 3f, U(f.Hash, RollGroup0 + 3 * g + 2)) : crack * math.lerp(.55f, 1.05f, U(f.Hash, RollGroup0 + 3 * g + 2));
-            float off = (U(f.Hash, RollGroup0 + 3 * g + 1) < .5f ? -1f : 1f) * reach;
-            float side = off + Swing(f, along) + Bend(f, q);
-            float2 at = f.Centre + f.Dir * along + new float2(-f.Dir.y, f.Dir.x) * side;
-            int roll = RollChimney0 + ChimneyRolls * i;
-            if (place > 0){
-                // Round the group's first chimney, a third of a turn apart.
-                float2 u = FeatureList.Direction(FeatureList.Roll(f.Hash, RollChimney0 + ChimneyRolls * g));
-                for (int k = 1; k < place; k++) u = new float2(-.5f * u.x - .8660254f * u.y, .8660254f * u.x - .5f * u.y);
-                at += u * math.lerp(5f, 8f, U(f.Hash, roll + 1));
+            float most = math.lerp(MainMin, MainMax, U(f.Hash, RollChimney0 + ChimneyRolls * tall + 2));
+            for (int i = 0; i < count; i++){
+                int g = i % groups, place = i / groups, roll = RollChimney0 + ChimneyRolls * i;
+                float2 middle = GroupAt(f, groups, g, g == tall), u = Round(FeatureList.Direction(FeatureList.Roll(f.Hash, RollChimney0 + ChimneyRolls * g)), place);
+                float away = place > 0 ? math.lerp(5f, 8f, U(f.Hash, roll + 1)) : 0f, best = -1f;
+                int2 at = default;
+                for (int k = 0; k < PlaceTries && best < ChimneyApart * ChimneyApart; k++){
+                    int2 p = Inside((int2)math.floor(middle + u * away));
+                    float near = float.MaxValue;
+                    for (int j = 0; j < i; j++) near = math.min(near, math.distancesq((float2)p, to[j].At));
+                    if (near > best){
+                        best = near;
+                        at = p;
+                    }
+
+                    // The next place: most of a third of a turn on, and a little further out after each time round.
+                    u = new float2(-.7373688f * u.x - .6754903f * u.y, .6754903f * u.x - .7373688f * u.y);
+                    away = math.max(away, 5f) + .4f;
+                }
+
+                bool main = place == 0 && g == tall;
+                float height = main ? most : math.lerp(OtherMin, math.min(OtherMax, OtherShare * most), U(f.Hash, roll + 2));
+                float2 lean = FeatureList.Direction(FeatureList.Roll(f.Hash, roll + 3)), bow = FeatureList.Direction(FeatureList.Roll(f.Hash, roll + 4));
+                to[i] = new Chimney{
+                    At = at, Height = height, Foot = main ? math.lerp(2f, 2.5f, U(f.Hash, roll + 5)) : math.lerp(1.2f, 1.9f, U(f.Hash, roll + 5)),
+                    Tip = .4f, Lean = lean * (height * math.lerp(.08f, .16f, U(f.Hash, roll + 6))), Bow = bow * (main ? math.lerp(.9f, 1.5f, U(f.Hash, roll + 7)) : math.lerp(.4f, 1f, U(f.Hash, roll + 7)))
+                };
             }
 
-            int2 p = (int2)math.floor(at), chunk = (int2)math.floor((float2)p / Density.DensityLayout.ChunkSize) * Density.DensityLayout.ChunkSize;
-            p = chunk + math.clamp(p - chunk, ChimneyMargin, Density.DensityLayout.ChunkSize - 1 - ChimneyMargin);
-            bool main = place == 0 && g == tall;
-            float most = math.lerp(MainMin, MainMax, U(f.Hash, RollChimney0 + ChimneyRolls * tall + 2));
-            float height = main ? most : math.lerp(OtherMin, math.min(OtherMax, OtherShare * most), U(f.Hash, roll + 2));
-            float2 lean = FeatureList.Direction(FeatureList.Roll(f.Hash, roll + 3)), bow = FeatureList.Direction(FeatureList.Roll(f.Hash, roll + 4));
-            return new Chimney{
-                At = p, Height = height, Foot = main ? math.lerp(2f, 2.5f, U(f.Hash, roll + 5)) : math.lerp(1.2f, 1.9f, U(f.Hash, roll + 5)),
-                Tip = .4f, Lean = lean * (height * math.lerp(.08f, .16f, U(f.Hash, roll + 6))), Bow = bow * (main ? math.lerp(.9f, 1.5f, U(f.Hash, roll + 7)) : math.lerp(.4f, 1f, U(f.Hash, roll + 7)))
+            return count;
+        }
+
+        /// <summary>The chimneys of vent field <paramref name="f" /> as an array, for tools and tests.</summary>
+        public static unsafe Chimney[] Chimneys(in Feature f){
+            Chimney* to = stackalloc Chimney[ChimneysMax];
+            Chimney[] all = new Chimney[Chimneys(f, to)];
+            for (int i = 0; i < all.Length; i++) all[i] = to[i];
+            return all;
+        }
+
+        /// <summary>
+        ///     The middle of chimney group <paramref name="g" /> of <paramref name="groups" />: at even places along the crack, each
+        ///     off it by a roll. The group with the main chimney (<paramref name="tall" />) stands on the crack's rim, where its
+        ///     top clears the back; the others in the crack and at its edge.
+        /// </summary>
+        private static float2 GroupAt(in Feature f, int groups, int g, bool tall){
+            float half = HalfLength * f.ShapeRadius;
+            float q = (g - .5f * (groups - 1)) * (groups == 2 ? .5f : .4f) + .14f * (U(f.Hash, RollGroup0 + 3 * g) - .5f);
+            float along = q * half, crack = CrackHalf(f, along);
+            float reach = tall ? crack + math.lerp(1f, 3f, U(f.Hash, RollGroup0 + 3 * g + 2)) : crack * math.lerp(.55f, 1.05f, U(f.Hash, RollGroup0 + 3 * g + 2));
+            float off = (U(f.Hash, RollGroup0 + 3 * g + 1) < .5f ? -1f : 1f) * reach;
+            float side = off + Swing(f, along) + Bend(f, q);
+            return f.Centre + f.Dir * along + new float2(-f.Dir.y, f.Dir.x) * side;
+        }
+
+        /// <summary>The direction of place <paramref name="place" /> round a group from its first one <paramref name="u" />: the first three a third of a turn apart, the fourth in the gap between the third and the first.</summary>
+        private static float2 Round(float2 u, int place){
+            return place switch{
+                2 => new float2(-.5f * u.x - .8660254f * u.y, .8660254f * u.x - .5f * u.y),
+                3 => new float2(-.5f * u.x + .8660254f * u.y, -.8660254f * u.x - .5f * u.y),
+                4 => new float2(.5f * u.x + .8660254f * u.y, -.8660254f * u.x + .5f * u.y),
+                _ => u
             };
+        }
+
+        /// <summary>Column <paramref name="p" /> moved to <see cref="ChimneyMargin" /> off the edges of its chunk.</summary>
+        private static int2 Inside(int2 p){
+            int2 chunk = (int2)math.floor((float2)p / Density.DensityLayout.ChunkSize) * Density.DensityLayout.ChunkSize;
+            return chunk + math.clamp(p - chunk, ChimneyMargin, Density.DensityLayout.ChunkSize - 1 - ChimneyMargin);
         }
     }
 }

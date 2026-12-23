@@ -38,7 +38,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     crack's floor, and chimneys of sulfide with rubble, hot spots and tube worms round their feet.
     ///     <para>
     ///         Rock, mounds, veins, rubble and worms read the world position, the feature and their own column, so chunks agree
-    ///         at their borders. A chimney lies wholly in one chunk (<see cref="VentShapes.ChimneyAt" />), which measures its foot;
+    ///         at their borders. A chimney lies wholly in one chunk (<see cref="VentShapes.Chimneys(in Feature, VentShapes.Chimney*)" />), which measures its foot;
     ///         it is only ever made shorter, never left out, because the chunks beside it cannot know.
     ///     </para>
     /// </summary>
@@ -84,9 +84,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         private static void Field(ushort* to, in VentDressConfig dress, ushort water, int sea, int2 origin, ref DensityChunkBuffers b, in Feature f, int2 lo, int2 hi){
-            int count = VentShapes.ChimneyCount(f), top = sea - 1 - VentShapes.ChimneyClear;
             VentShapes.Chimney* chimneys = stackalloc VentShapes.Chimney[VentShapes.ChimneysMax];
-            for (int i = 0; i < count; i++) chimneys[i] = VentShapes.ChimneyAt(f, i);
+            int count = VentShapes.Chimneys(f, chimneys), top = sea - 1 - VentShapes.ChimneyClear;
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
                 int c = x * N + z, surface = b.Heightmap[c], wx = origin.x + x, wz = origin.y + z;

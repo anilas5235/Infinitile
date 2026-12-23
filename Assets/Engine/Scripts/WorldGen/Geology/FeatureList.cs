@@ -444,9 +444,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A conditions-first row (AD-142): every raw candidate of the search area reads its conditions (in batches, as
-        ///     list entries after the first <paramref name="count" />); those that fail are no longer raw, then the spacing
-        ///     runs among the rest. The new count, −1 when the scratch is too small.
+        ///     A conditions-first row (AD-142): the spacing runs among the raw candidates that pass their conditions. The ones
+        ///     inside the list margin read them first; most chunks have none there and stop. Of the others only those read
+        ///     them that could drop a passing one, by their distance and priority, so the list is the one that reading every
+        ///     candidate gives. The new count, −1 when the scratch is too small.
         /// </summary>
         private static int ConditionsFirst<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in BiomeLayoutData layout, int type, int2 lo, int2 hi, in FeatureScratch s, int count, float* registers, float* scratchFloats,
@@ -455,14 +456,57 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (!RawCells(t, seed, lo, hi, s, out int2 first, out int2 n)) return -1;
             int batch = math.min(ConditionBatch, s.ListCapacity - count);
             if (batch <= 0) return -1;
+            int2 listLo = lo - t.ListMargin, listHi = hi + t.ListMargin;
+            int cells = n.x * n.y, inside = 0;
+            for (int i = 0; i < cells; i++){
+                FeatureCell* c = s.Cells + i;
+                if (c->Raw == 0 || math.any(c->Centre < listLo) || math.any(c->Centre > listHi)) continue;
+                c->Raw = Asked;
+                inside++;
+            }
+
+            if (inside == 0) return count;
+            if (Ask(programs, code, terrain, seed, features, layout, type, first, n, s, count, batch, registers, scratchFloats, ref counters, staged) == 0) return count;
+            // The rivals of those that passed.
+            int reach = t.Spacing > 0 ? t.Spacing / t.CellSize + 1 : 0;
+            long spacing2 = (long)t.Spacing * t.Spacing;
+            for (int i = 0; i < cells; i++){
+                FeatureCell c = s.Cells[i];
+                if (c.Raw != Passed || math.any(c.Centre < listLo) || math.any(c.Centre > listHi)) continue;
+                int2 g = new(i % n.x, i / n.x);
+                for (int gz = math.max(0, g.y - reach); gz <= math.min(n.y - 1, g.y + reach); gz++)
+                for (int gx = math.max(0, g.x - reach); gx <= math.min(n.x - 1, g.x + reach); gx++){
+                    FeatureCell* o = s.Cells + gz * n.x + gx;
+                    if (o->Raw != 1 || !Outranks(o->Priority, new int2(gx, gz), c.Priority, g)) continue;
+                    long ex = o->Centre.x - c.Centre.x, ez = o->Centre.y - c.Centre.y;
+                    if (ex * ex + ez * ez < spacing2) o->Raw = Asked;
+                }
+            }
+
+            Ask(programs, code, terrain, seed, features, layout, type, first, n, s, count, batch, registers, scratchFloats, ref counters, staged);
+            for (int i = 0; i < cells; i++) s.Cells[i].Raw = s.Cells[i].Raw == Passed ? 1 : 0;
+            return Spaced(t, type, seed, lo, hi, s, count, reverse, true, first, n);
+        }
+
+        /// <summary>The states of a conditions-first candidate past raw (1): passed its conditions, and still to read them.</summary>
+        private const int Passed = 2, Asked = 3;
+
+        /// <summary>
+        ///     Reads the conditions of the <see cref="Asked" /> candidates of <c>s.Cells</c>, in batches of <paramref name="batch" /> as
+        ///     list entries after the first <paramref name="count" />: they become <see cref="Passed" /> or 0. How many passed.
+        /// </summary>
+        private static int Ask<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in BiomeLayoutData layout, int type, int2 first, int2 n, in FeatureScratch s, int count, int batch, float* registers, float* scratchFloats,
+            ref GraphWorkCounters counters, bool staged) where TPrograms : struct, IGraphPrograms{
+            int size = features.Types[type].CellSize, cells = n.x * n.y, passed = 0;
             FeatureScratch sub = s;
             sub.List = s.List + count;
             sub.ListCapacity = s.ListCapacity - count;
-            int cells = n.x * n.y;
             for (int start = 0; start < cells;){
                 int m = 0;
                 for (; start < cells && m < batch; start++){
-                    if (s.Cells[start].Raw == 0) continue;
+                    if (s.Cells[start].Raw != Asked) continue;
+                    s.Cells[start].Raw = 0;
                     sub.List[m++] = new Feature{ Type = type, Centre = s.Cells[start].Centre, Parent = -1 };
                 }
 
@@ -470,13 +514,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 int kept = Conditions(programs, code, terrain, seed, features, layout, sub, m, registers, scratchFloats, ref counters, staged);
                 // A kept candidate's cell is the one its centre lies in.
                 for (int k = 0; k < kept; k++){
-                    int2 g = new int2(FloorDiv(sub.List[k].Centre.x, t.CellSize), FloorDiv(sub.List[k].Centre.y, t.CellSize)) - first;
-                    s.Cells[g.y * n.x + g.x].Raw = 2;
+                    int2 g = new int2(FloorDiv(sub.List[k].Centre.x, size), FloorDiv(sub.List[k].Centre.y, size)) - first;
+                    s.Cells[g.y * n.x + g.x].Raw = Passed;
                 }
+
+                passed += kept;
             }
 
-            for (int i = 0; i < cells; i++) s.Cells[i].Raw = s.Cells[i].Raw == 2 ? 1 : 0;
-            return Spaced(t, type, seed, lo, hi, s, count, reverse, true, first, n);
+            return passed;
         }
 
         /// <summary>Whether program <paramref name="program" /> writes lattice slot <paramref name="slot" /> (a cut point program may not).</summary>

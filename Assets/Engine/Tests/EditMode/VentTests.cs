@@ -114,6 +114,15 @@ namespace Engine.Tests.EditMode{
                 Assert.GreaterOrEqual(chain.RadiusMax, FeatureRules.AvoidIslandsReach(vent));
                 // Bare ground past the swell's foot stays inside the list radius.
                 Assert.GreaterOrEqual(vent.ListRadiusAdd, VentShapes.BareMargin);
+                CollectionAssert.IsEmpty(FeatureRules.DressErrors(shipped.Features, shipped.Volcano).ToArray());
+                shipped.Volcano.Rock = null;
+                StringAssert.Contains("needs Volcano.Rock", string.Join("\n", FeatureRules.DressErrors(shipped.Features, shipped.Volcano)));
+                // What moves a field takes part in the manifest.
+                string json = shipped.ToCanonicalJson();
+                vent.AvoidIslands += 100;
+                Assert.AreNotEqual(json, shipped.ToCanonicalJson());
+                vent.AvoidIslands -= 100;
+                Assert.AreEqual(json, shipped.ToCanonicalJson());
 
                 int radius = chain.RadiusMax;
                 chain.RadiusMax = FeatureRules.AvoidIslandsReach(vent) - 1;
@@ -292,18 +301,19 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The chimneys: five to nine per field, each whole inside one chunk, standing on the ground in one piece, the main
-        ///     one the tallest at ten blocks or more where the sea leaves room, no top nearer to the surface than allowed; magma
-        ///     lies only on the crack's floor and at the feet, and every field has some.
+        ///     The chimneys: five to nine per field, each whole inside one chunk with a summit of its own, standing on the ground
+        ///     in one piece, the main one the tallest at ten blocks or more where the sea leaves room, no top nearer to the
+        ///     surface than allowed; magma lies only on the crack's floor and at the feet, and every field has some. Tube worms
+        ///     stand in tufts one block high in the water at the feet, some under a leaning spire, never on magma or glowing crust.
         /// </summary>
         [Test]
         [Timeout(600000)]
         public void Chimneys_StandWholeInOneChunk_AndMagmaLiesOnlyInTheCrackAndAtTheirFeet(){
             foreach ((uint seed, Feature f) in Built()){
                 WorldGenConfig cfg = _configs[seed];
-                int count = VentShapes.ChimneyCount(f), magma = 0, glow = 0;
+                VentShapes.Chimney[] chimneys = VentShapes.Chimneys(f);
+                int count = chimneys.Length, magma = 0, glow = 0, worms = 0;
                 Assert.That(count, Is.InRange(VentShapes.ChimneysMin, VentShapes.ChimneysMax));
-                VentShapes.Chimney[] chimneys = Enumerable.Range(0, count).Select(i => VentShapes.ChimneyAt(f, i)).ToArray();
                 Dictionary<int3, int> spires = new();
                 Dictionary<int2, int> ground = new();
                 foreach (int2 origin in Chunks(f.Centre, f.Radius)){
@@ -313,6 +323,16 @@ namespace Engine.Tests.EditMode{
                         int top = p.Heightmap[c];
                         ground[w] = top;
                         for (int y = top + 1; y < Sea; y++){
+                            if (p.Voxels[c * H + y] == cfg.VentDress.Worms){
+                                worms++;
+                                Assert.AreEqual(top + 1, y, $"{At(seed, f)}: worms off the ground at {w}");
+                                ushort over = p.Voxels[c * H + y + 1];
+                                Assert.IsTrue(over == cfg.WaterVoxel || over == cfg.VentDress.Chimney, $"{At(seed, f)}: neither water nor a leaning chimney over the worms at {w}");
+                                ushort under = p.Voxels[c * H + top];
+                                Assert.IsTrue(under != cfg.VentDress.Magma && under != cfg.VentDress.Glow, $"{At(seed, f)}: worms on the heat at {w}");
+                                Assert.IsTrue(chimneys.Any(m => math.distance(m.At, w) <= m.Foot + VentDress.WormFrom + VentDress.WormReach), $"{At(seed, f)}: worms off the chimneys at {w}");
+                            }
+
                             if (p.Voxels[c * H + y] != cfg.VentDress.Chimney) continue;
                             Assert.Less(y, Sea - VentShapes.ChimneyClear, $"{At(seed, f)}: a chimney too near to the surface");
                             Assert.IsTrue(math.all(new int2(c / N, c % N) > 0) && math.all(new int2(c / N, c % N) < N - 1), $"{At(seed, f)}: a chimney at a chunk's edge at {w}");
@@ -329,8 +349,30 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                // The spires lean, so a chimney's height is its highest voxel's, wherever it stands over the foot.
-                int[] heights = chimneys.Select(m => spires.Keys.Where(s => math.all(math.abs(s.xz - m.At) <= 3)).Select(s => s.y - ground[m.At]).DefaultIfEmpty(0).Max()).ToArray();
+                // The summits: joined spire voxels of one layer with no spire over any of them. Each chimney has its own, the
+                // nearest one left, and its height is that summit's over its foot.
+                List<(int3 at, List<int3> all)> summits = new();
+                HashSet<int3> seen = new();
+                foreach (int3 s in spires.Keys){
+                    if (!seen.Add(s)) continue;
+                    List<int3> flat = new(){ s };
+                    for (int k = 0; k < flat.Count; k++)
+                        foreach (int3 side in new[]{ new int3(1, 0, 0), new int3(-1, 0, 0), new int3(0, 0, 1), new int3(0, 0, -1) })
+                            if (spires.ContainsKey(flat[k] + side) && seen.Add(flat[k] + side))
+                                flat.Add(flat[k] + side);
+                    if (!flat.Any(q => spires.ContainsKey(q + new int3(0, 1, 0)))) summits.Add((s, flat));
+                }
+
+                int[] heights = new int[count];
+                List<(int3 at, List<int3> all)> left = new(summits);
+                foreach (int i in Enumerable.Range(0, count).OrderByDescending(i => chimneys[i].Height)){
+                    int2 at = chimneys[i].At;
+                    var own = left.Where(s => s.all.Any(q => math.all(math.abs(q.xz - at) <= 3))).OrderByDescending(s => s.at.y).ToArray();
+                    if (own.Length == 0) continue;
+                    heights[i] = own[0].at.y - ground[at];
+                    left.Remove(own[0]);
+                }
+
                 // In one piece with the ground: from every spire voxel a way through spire voxels down to one that stands on it.
                 HashSet<int3> held = new(spires.Where(s => s.Key.y == s.Value + 1).Select(s => s.Key));
                 Queue<int3> open = new(held);
@@ -344,78 +386,146 @@ namespace Engine.Tests.EditMode{
                 // From its own foot: the main chimney may lean over higher ground.
                 int main = Enumerable.Range(0, count).OrderByDescending(i => chimneys[i].Height).First();
                 TestContext.WriteLine($"{At(seed, f)}: {count} chimneys, {string.Join(", ", chimneys.Select((m, i) => $"{m.Height:0} planned/{heights[i]} built"))}; " +
-                                      $"main {heights[main]}, {spires.Count} voxels, {magma} magma, {glow} glowing");
+                                      $"main {heights[main]}, {summits.Count} summits, {spires.Count} voxels, {magma} magma, {glow} glowing, {worms} worms");
                 Assert.AreEqual(spires.Count, held.Count, $"{At(seed, f)}: a chimney floats");
                 for (int i = 0; i < count; i++) Assert.GreaterOrEqual(heights[i], (int)(.75f * chimneys[i].Height), $"{At(seed, f)}: the chimney at {chimneys[i].At} is short");
                 Assert.GreaterOrEqual(heights[main], VentShapes.MainMin, $"{At(seed, f)}: the main chimney");
+                Assert.GreaterOrEqual(summits.Count, count, $"{At(seed, f)}: two chimneys are one");
                 Assert.Greater(magma, 40, $"{At(seed, f)}: too little magma to see");
+                Assert.Greater(worms, 20, $"{At(seed, f)}: too few worms to see");
             }
+        }
+
+        /// <summary>
+        ///     The chimneys' middles over every listed field and many hashed ones: none in a chunk's margin, never two under
+        ///     three blocks apart, and under <see cref="VentShapes.ChimneyApart" /> in at most one field of a hundred.
+        /// </summary>
+        [Test]
+        public void Chimneys_StandApart(){
+            Unity.Mathematics.Random random = new(5u);
+            IEnumerable<Feature> hashed = Enumerable.Range(0, 20000).Select(_ => {
+                Feature f = new(){ Hash = random.NextUInt(), Centre = random.NextInt2(-4000, 4000) * 4, ShapeRadius = random.NextInt(104, 127), BaseY = 75f, Dir = random.NextFloat2Direction() };
+                VentShapes.Heights(ref f);
+                return f;
+            });
+            int fields = 0, close = 0;
+            float least = float.MaxValue;
+            foreach (Feature f in BiomeWorldReport.Seeds.SelectMany(Vents).Concat(hashed)){
+                VentShapes.Chimney[] all = VentShapes.Chimneys(f);
+                Assert.That(all.Length, Is.InRange(VentShapes.ChimneysMin, VentShapes.ChimneysMax));
+                float near = float.MaxValue;
+                for (int i = 0; i < all.Length; i++){
+                    int2 own = all[i].At - (int2)math.floor((float2)all[i].At / N) * N;
+                    Assert.IsTrue(math.all(own >= VentShapes.ChimneyMargin) && math.all(own < N - VentShapes.ChimneyMargin), $"field {f.Hash:X8}: the chimney at {all[i].At} stands too near to a chunk's edge");
+                    for (int j = 0; j < i; j++) near = math.min(near, math.distance((float2)all[i].At, all[j].At));
+                }
+
+                fields++;
+                if (near < VentShapes.ChimneyApart) close++;
+                least = math.min(least, near);
+            }
+
+            TestContext.WriteLine($"{fields} fields, {close} with two chimneys under {VentShapes.ChimneyApart} apart, the least {least:0.00}");
+            Assert.GreaterOrEqual(least, 3f);
+            Assert.Less(close, .01f * fields);
         }
 
         /// <summary>
         ///     The dress changes nothing outside the fields' shape radius, and no plant or boulder of the sea stands on the
-        ///     rise.
+        ///     rise, though without the vent row some grow on the same columns.
         /// </summary>
         [Test]
         [Timeout(600000)]
         public void Fields_KeepPlantsOff_AndChangeNothingOutside(){
-            (uint seed, Feature f) = Built().First();
-            WorldGenConfig cfg = _configs[seed], off = cfg;
-            off.VentDress = default;
-            ushort[] own ={ cfg.WaterVoxel, cfg.VentDress.Rock, cfg.VentDress.Chimney, cfg.VentDress.Worms };
-            int outside = 0, bare = 0;
-            foreach (int2 origin in Chunks(f.Centre, f.Radius + N)){
-                using DensityProbeResult on = DensityProbe.RunFlora(_graph, cfg, origin), without = DensityProbe.RunFlora(_graph, off, origin);
-                for (int c = 0; c < N * N; c++){
-                    float2 d = origin + new int2(c / N, c % N) - f.Centre;
-                    if (math.length(d) >= f.ShapeRadius){
-                        outside++;
-                        for (int y = 0; y < H; y++)
-                            if (on.Voxels[c * H + y] != without.Voxels[c * H + y])
-                                Assert.Fail($"{At(seed, f)}: the dress changed {d}, y {y}, outside the field");
-                    }
+            int outside = 0, bare = 0, grown = 0;
+            foreach ((uint seed, Feature f) in Built()){
+                WorldGenConfig cfg = _configs[seed], off = cfg, none = cfg;
+                off.VentDress = default;
+                using NativeArray<FeatureTypeDef> types = new(cfg.Features.Types, Allocator.TempJob);
+                NativeArray<FeatureTypeDef> rows = types;
+                FeatureTypeDef row = rows[_vent];
+                row.Rarity = 0f;
+                rows[_vent] = row;
+                none.Features.Types = rows;
+                ushort[] own ={ cfg.WaterVoxel, cfg.VentDress.Rock, cfg.VentDress.Chimney, cfg.VentDress.Worms };
+                bool first = outside == 0;
+                foreach (int2 origin in Chunks(f.Centre, f.Radius + (first ? N : 0))){
+                    using DensityProbeResult on = DensityProbe.RunFlora(_graph, cfg, origin), free = DensityProbe.RunFlora(_graph, none, origin);
+                    using DensityProbeResult without = first ? DensityProbe.RunFlora(_graph, off, origin) : null;
+                    for (int c = 0; c < N * N; c++){
+                        float2 d = origin + new int2(c / N, c % N) - f.Centre;
+                        if (first && math.length(d) >= f.ShapeRadius){
+                            outside++;
+                            for (int y = 0; y < H; y++)
+                                if (on.Voxels[c * H + y] != without.Voxels[c * H + y])
+                                    Assert.Fail($"{At(seed, f)}: the dress changed {d}, y {y}, outside the field");
+                        }
 
-                    // A boulder beside the margin may reach into it, never onto the swell.
-                    if (math.length(d) >= f.Radius || VentShapes.Locate(f, d.x, d.y, out _, out _) >= 1f) continue;
-                    bare++;
-                    for (int y = on.Heightmap[c] + 1; y < Sea; y++)
-                        if (!own.Contains(on.Voxels[c * H + y]))
-                            Assert.Fail($"{At(seed, f)}: {_ids.VoxelOf(on.Voxels[c * H + y])} grows on the rise at {d} ({VentShapes.Locate(f, d.x, d.y, out _, out _):0.00} of its extent), y {y}, ground {on.Heightmap[c]}");
+                        // A boulder beside the margin may reach into it, never onto the swell.
+                        if (math.length(d) >= f.Radius || VentShapes.Locate(f, d.x, d.y, out _, out _) >= 1f) continue;
+                        bare++;
+                        if (free.Heightmap[c] < Sea - 1 && free.Voxels[c * H + free.Heightmap[c] + 1] != cfg.WaterVoxel) grown++;
+                        for (int y = on.Heightmap[c] + 1; y < Sea; y++)
+                            if (!own.Contains(on.Voxels[c * H + y]))
+                                Assert.Fail($"{At(seed, f)}: {_ids.VoxelOf(on.Voxels[c * H + y])} grows on the rise at {d} ({VentShapes.Locate(f, d.x, d.y, out _, out _):0.00} of its extent), y {y}, ground {on.Heightmap[c]}");
+                    }
                 }
             }
 
+            TestContext.WriteLine($"{bare} bare columns, on {grown} of them something grows without the vent row");
             Assert.Greater(outside, 10000);
             Assert.Greater(bare, 10000);
+            Assert.Greater(grown, 100, "plants would grow there");
         }
 
         /// <summary>
         ///     The rise is the same whichever chunk builds it: chunks shifted by half a chunk give every shared column the
-        ///     ground height and the ground voxel of the chunks on the grid, across all their borders.
+        ///     ground height and all voxels of the chunks on the grid, across all their borders. A chimney belongs to the chunk
+        ///     that holds all of it, so where a shifted chunk cuts one, its columns are left out.
         /// </summary>
         [Test]
         [Timeout(600000)]
-        public void Ground_IsTheSameAcrossChunkBorders(){
+        public void Fields_AreTheSameAcrossChunkBorders(){
             (uint seed, Feature f) = Built().First();
             WorldGenConfig cfg = _configs[seed];
-            Dictionary<int2, (int top, ushort voxel)> grid = new();
+            VentShapes.Chimney[] chimneys = VentShapes.Chimneys(f);
+            Dictionary<int2, (int top, ushort[] voxels)> grid = new();
             foreach (int2 origin in Chunks(f.Centre, 64)){
                 using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin);
-                for (int c = 0; c < N * N; c++) grid[origin + new int2(c / N, c % N)] = (p.Heightmap[c], p.Voxels[c * H + p.Heightmap[c]]);
+                for (int c = 0; c < N * N; c++) grid[origin + new int2(c / N, c % N)] = (p.Heightmap[c], Enumerable.Range(c * H + p.Heightmap[c], Sea - p.Heightmap[c]).Select(k => p.Voxels[k]).ToArray());
             }
 
-            int compared = 0;
+            int compared = 0, spires = 0, worms = 0, cut = 0;
             foreach (int2 origin in Chunks(f.Centre, 48)){
-                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin + N / 2);
+                int2 lo = origin + N / 2, hi = lo + N - 1;
+                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, lo);
                 for (int c = 0; c < N * N; c++){
-                    int2 w = origin + N / 2 + new int2(c / N, c % N);
-                    if (!grid.TryGetValue(w, out (int top, ushort voxel) g)) continue;
+                    int2 w = lo + new int2(c / N, c % N);
+                    if (!grid.TryGetValue(w, out (int top, ushort[] voxels) g)) continue;
                     compared++;
-                    Assert.AreEqual(g.top, p.Heightmap[c], $"{At(seed, f)}: the ground's height at {w}");
-                    Assert.AreEqual(g.voxel, p.Voxels[c * H + p.Heightmap[c]], $"{At(seed, f)}: the ground's voxel at {w}");
+                    int top = p.Heightmap[c];
+                    Assert.AreEqual(g.top, top, $"{At(seed, f)}: the ground's height at {w}");
+                    ushort ground = p.Voxels[c * H + top];
+                    if (chimneys.Any(m => math.all(math.abs(m.At - w) <= VentShapes.ChimneyMargin) && (math.any(m.At - VentShapes.ChimneyMargin < lo) || math.any(m.At + VentShapes.ChimneyMargin > hi)))){
+                        cut++;
+                        // Whether its hot spot lies on a step, and so is magma or glowing crust, only its own chunk knows.
+                        if ((g.voxels[0] == cfg.VentDress.Magma || g.voxels[0] == cfg.VentDress.Glow) && (ground == cfg.VentDress.Magma || ground == cfg.VentDress.Glow)) continue;
+                        Assert.AreEqual(g.voxels[0], ground, $"{At(seed, f)}: the ground's voxel at {w}, beside a cut chimney");
+                        continue;
+                    }
+
+                    Assert.AreEqual(g.voxels[0], ground, $"{At(seed, f)}: the ground's voxel at {w}");
+
+                    for (int y = top + 1; y < Sea; y++) Assert.AreEqual(g.voxels[y - top], p.Voxels[c * H + y], $"{At(seed, f)}: the voxel at {w}, y {y}");
+                    if (g.voxels.Skip(1).Contains(cfg.VentDress.Chimney)) spires++;
+                    if (g.voxels.Contains(cfg.VentDress.Worms)) worms++;
                 }
             }
 
+            TestContext.WriteLine($"{compared} columns, {spires} with a chimney and {worms} with worms, {cut} beside a cut chimney");
             Assert.Greater(compared, 10000);
+            Assert.Greater(spires, 0, "a chimney is compared");
+            Assert.Greater(worms, 0, "worms are compared");
         }
 
         // ---- The report --------------------------------------------------------------------------------------------------
@@ -458,8 +568,7 @@ namespace Engine.Tests.EditMode{
                     for (int i = 0; i < N * N; i++) ground[origin + new int2(i / N, i % N)] = p.Heightmap[i];
                 }
 
-                int count = VentShapes.ChimneyCount(f);
-                VentShapes.Chimney[] chimneys = Enumerable.Range(0, count).Select(i => VentShapes.ChimneyAt(f, i)).ToArray();
+                VentShapes.Chimney[] chimneys = VentShapes.Chimneys(f);
                 VentShapes.Chimney main = chimneys.OrderByDescending(m => m.Height).First();
                 TestContext.WriteLine($"{name}: {At(seed, f)}, T {Read(seed, new[]{ f.Centre }, GraphOutputs.Temperature)[0]:0.00}, rise {f.Foot:0} to y {f.Top:0}, dir {f.Dir}; chimneys " +
                                       string.Join(", ", chimneys.Select(m => $"{m.At} y {ground[m.At]} +{m.Height:0}")));

@@ -81,6 +81,12 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private const ulong ExpectedVolcanoVoxels = 0x902E82808E0855E1UL;
 
+        /// <summary>
+        ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
+        ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
+        /// </summary>
+        private const ulong ExpectedVentVoxels = 0x5E95F63793CC9A2CUL;
+
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
         [Test]
@@ -107,6 +113,45 @@ namespace Engine.Tests.EditMode{
                 sb.Insert(0, $"volcano chunks: voxel hash 0x{voxels:X16}\n");
                 TestContext.WriteLine(sb.ToString());
                 Assert.AreEqual(ExpectedVolcanoVoxels, voxels, $"the shipped volcano voxels moved: 0x{voxels:X16}");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        [Test]
+        public void ShippedVentChunks_KeepTheirHash(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            cfg.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref cfg, graph);
+            try{
+                ulong voxels = Offset;
+                int chimneys = 0, worms = 0, magma = 0;
+                StringBuilder sb = new();
+                foreach ((int2 chunk, Feature _, string what) in DensityFixture.VentChunks(graph, cfg)){
+                    using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, chunk * DensityLayout.ChunkSize);
+                    ulong own = Offset;
+                    for (int i = 0; i < DensityLayout.Voxels; i++){
+                        ushort v = p.Voxels[i];
+                        own = (own ^ v) * Prime;
+                        if (v == cfg.VentDress.Chimney) chimneys++;
+                        else if (v == cfg.VentDress.Worms) worms++;
+                        else if (v == cfg.VentDress.Magma) magma++;
+                    }
+
+                    voxels = (voxels ^ own) * Prime;
+                    sb.AppendLine($"{what} {chunk}: voxels 0x{own:X16}");
+                }
+
+                sb.Insert(0, $"vent chunks: voxel hash 0x{voxels:X16}, {chimneys} chimney, {worms} worm and {magma} magma voxels\n");
+                TestContext.WriteLine(sb.ToString());
+                Assert.IsTrue(chimneys > 0 && worms > 0 && magma > 0, "the chunks hold chimneys, worms and magma");
+                Assert.AreEqual(ExpectedVentVoxels, voxels, $"the shipped vent voxels moved: 0x{voxels:X16}");
             }
             finally{
                 cfg.Dispose();

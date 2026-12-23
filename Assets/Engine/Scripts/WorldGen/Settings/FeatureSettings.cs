@@ -203,6 +203,14 @@ namespace Engine.Scripts.WorldGen.Settings{
             return sum;
         }
 
+        /// <summary>The rows of <paramref name="rows" /> that place something the voxels of <paramref name="volcano" /> cannot build: a warning, the world still generates.</summary>
+        public static IEnumerable<string> DressErrors(IReadOnlyList<FeatureType> rows, VolcanoBodySettings volcano){
+            if (rows == null || volcano != null && volcano.Rock) yield break;
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i] is{ Shape: FeatureShape.Vent, Rarity: > 0f })
+                    yield return $"Features[{i}] ({rows[i].Name}) needs Volcano.Rock, or its vent fields are bare rises without rock, magma and chimneys";
+        }
+
         /// <summary>Every problem of <paramref name="rows" />, as "Features[i].Field: problem".</summary>
         public static IEnumerable<string> Errors(IReadOnlyList<FeatureType> rows){
             if (rows == null) yield break;

@@ -209,7 +209,7 @@ namespace Engine.Editor.WorldGen{
             if (fields.Length == 0) throw new InvalidOperationException("no vent field in the 32 km square");
             int2 Chunk(float2 column) => (int2)math.floor(column / DensityLayout.ChunkSize);
             return fields.SelectMany(f => {
-                VentShapes.Chimney main = Enumerable.Range(0, VentShapes.ChimneyCount(f)).Select(i => VentShapes.ChimneyAt(f, i)).OrderByDescending(m => m.Height).First();
+                VentShapes.Chimney main = VentShapes.Chimneys(f).OrderByDescending(m => m.Height).First();
                 return new[]{ (Chunk(main.At), f, "main chimney"), (Chunk(f.Centre + f.Dir * (.5f * f.ShapeRadius)), f, "crack"), (Chunk(f.Centre + new float2(-f.Dir.y, f.Dir.x) * (.35f * f.ShapeRadius)), f, "flank") };
             }).ToArray();
         }
