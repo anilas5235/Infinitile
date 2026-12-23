@@ -42,9 +42,10 @@ namespace Engine.Tests.EditMode{
         ///     0xDA56E009CA3692B3, volcano 0x902E82808E0855E1, vents 0x5E95F63793CC9A2C), then with the cave decor, the magma and
         ///     glowing basalt beside lava and near vents, the Scoria lenses (§10.19 "As built (C4a)") and the ids of turned,
         ///     layered and in-liquid voxels as the game has them (old pins 0x62B9998F3DF33CC6, grove 0xD58F6C85E0CB1989, volcano
-        ///     0x827698EDE794E23F, vents 0x0EE82C9A5171B01C).
+        ///     0x827698EDE794E23F, vents 0x0EE82C9A5171B01C; with the same settings, no rows near lava and the decor off, all
+        ///     four hashes are those of the code before it).
         /// </summary>
-        private const ulong ExpectedVoxels = 0xA1DFF025FDD17DE7UL;
+        private const ulong ExpectedVoxels = 0x289DDCDBF0216DF0UL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -68,7 +69,7 @@ namespace Engine.Tests.EditMode{
         ///     0x74D602041963FD84 before the volcanic cave voxels), and with the cave dressing, for TubeWorm, for ScoriaDark and with
         ///     the cave decor like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0xC823CD35F33E6CA9UL;
+        private const ulong ExpectedGroveVoxels = 0x1F64F388C5D3F9F1UL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -84,14 +85,14 @@ namespace Engine.Tests.EditMode{
         ///     0x9CD5B1C745C7895E before the volcanic cave voxels; no relative lies in these chunks), and with the cave dressing (the
         ///     volcanic rows near the vents), for TubeWorm, for ScoriaDark and with the cave decor like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x0548DB0ED2C807FDUL;
+        private const ulong ExpectedVolcanoVoxels = 0xC0F7E4FBD7587C41UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
         ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
         ///     Re-recorded for ScoriaDark and with the cave decor like <see cref="ExpectedVoxels" /> (the volcanic caves under them).
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0xA58E27D17D350303UL;
+        private const ulong ExpectedVentVoxels = 0x371DCF493BB78B4CUL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
