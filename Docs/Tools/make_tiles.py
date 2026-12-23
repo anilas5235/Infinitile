@@ -2127,8 +2127,8 @@ def crystal_cluster(boxes, lit, dark, foot, end):
 
 
 tiles['gypsum_crystal'] = gypsum_crystal(43, .14, .985, .65, .7, (40, .165))
-tiles['gypsum_crystal_cluster'] = crystal_cluster(box_shapes.LAYOUTS['GypsumCrystalCluster'], hsv(43, .11, 1.0), hsv(37, .19, .90),
-                                                  hsv(36, .22, .84), hsv(48, .045, 1.0))
+tiles['gypsum_crystal_cluster'] = crystal_cluster(box_shapes.LAYOUTS['GypsumCrystalCluster'], hsv(42, .135, .97), hsv(37, .20, .88),
+                                                  hsv(36, .22, .84), hsv(44, .095, 1.0))
 
 
 for name, im in tiles.items():

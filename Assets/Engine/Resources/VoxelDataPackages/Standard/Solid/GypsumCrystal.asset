@@ -21,7 +21,7 @@ MonoBehaviour:
   surfaceAlpha: 1
   glow: 0
   lightAttenuation: 15
-  lightEmission: {x: 10, y: 9, z: 8}
+  lightEmission: {x: 13, y: 12, z: 11}
   usePostProcess: 0
   postProcess:
     postProcessColor: {r: 0, g: 0, b: 0, a: 0}

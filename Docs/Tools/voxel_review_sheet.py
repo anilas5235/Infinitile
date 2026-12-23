@@ -2815,7 +2815,7 @@ def tiled_wh(name, w, h, px):
     return wall([[name] * w for _ in range(h)], px)
 
 
-# --- Sections for the gypsum crystals (voxel session, 2026-12-23; DEC-1012...1014) ------------------------------------
+# --- Sections for the gypsum crystals (voxel session, 2026-12-23; DEC-1012...1015) ------------------------------------
 # GypsumCrystal is the block of the giant beams, GypsumCrystalCluster the small tuft. Both light themselves, so the
 # neighbours are shown in day light and in cave light (x0.45) while the crystal keeps its full tone.
 GCPICK = {'gypsum_crystal': 'gypsum_crystal', 'gypsum_crystal_cluster': 'gypsum_crystal_cluster'}
