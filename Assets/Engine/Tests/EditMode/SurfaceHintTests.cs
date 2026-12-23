@@ -106,6 +106,23 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>A graph without the galleries' level is refused by name, instead of a world without dolines.</summary>
+        [Test]
+        public void Row_NeedsTheGalleriesOfTheGraph(){
+            NoiseGraph graph = NoiseGraphJson.Parse(ShippedNoiseGraph.LoadJson());
+            Assert.IsTrue(graph.Outputs.Remove(GraphOutputs.KarstGalleryLevel));
+            GraphCompileResult r = GraphCompiler.Compile(NoiseGraphJson.Write(graph), "no-galleries.json");
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            FeatureConfig features = _configs[DensityFixture.Seed].Features;
+            try{
+                StringAssert.Contains(GraphOutputs.KarstGalleryLevel, FeatureList.Bind(features, r.Graph));
+            }
+            finally{
+                r.Graph.Dispose();
+                Assert.IsNull(FeatureList.Bind(features, _graph));
+            }
+        }
+
         /// <summary>One to two dolines per km² of old-sea land on the five seeds, single, over a gallery, on fairly flat ground above the rivers.</summary>
         [Test]
         public void Dolines_AreRare_AndLieOverAGallery(){

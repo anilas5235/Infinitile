@@ -1263,11 +1263,21 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Sets every condition's lattice slot from <paramref name="graph" />; the problems (an output the graph lacks
-        ///     or that is not a 2D lattice output, a feature output) or null. Call it where the graph is compiled, before
+        ///     or that is not a 2D lattice output, a feature output; a doline row on a graph without the galleries it reads) or null. Call it where the graph is compiled, before
         ///     the config enters a job.
         /// </summary>
         public static string Bind(in FeatureConfig features, CompiledNoiseGraph graph){
-            return features.Conditions.IsCreated ? BindConditions(features.Conditions, graph, "feature", true) : null;
+            string problems = features.Conditions.IsCreated ? BindConditions(features.Conditions, graph, "feature", true) : null;
+            for (int i = 0; i < features.Count; i++){
+                if (features.Types[i].Shape != (byte)FeatureShape.Doline) continue;
+                foreach (string name in new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel, GraphOutputs.SurfaceUnfeatured }){
+                    if (graph.Output(name) is{ LatticeValue: >= 0 }) continue;
+                    string missing = $"feature row \"{features.Types[i].Name}\" needs the graph's output \"{name}\"";
+                    problems = problems == null ? missing : problems + "\n" + missing;
+                }
+            }
+
+            return problems;
         }
 
         /// <summary>
