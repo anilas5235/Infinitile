@@ -93,6 +93,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The channel's banks: their width swings with the noise, in bulges this long; scoria over this noise.</summary>
         public const float BankMin = 2.5f, BankMax = 8.5f, BankSpan = 7f, BankScoria = .55f, FlowScoriaSpan = 5.5f;
 
+        /// <summary>The hot edge of the open channel: this share of the columns so near the lava is magma or glowing crust.</summary>
+        public const float EdgeReach = 2f, EdgeShare = .92f;
+
         /// <summary>
         ///     A flow cools downhill: a length of the open lava counts this many blocks of distance from it, on the volcano and on
         ///     the island's short flow, so magma follows on the lava's end, then glowing crust, then black rock.
@@ -435,8 +438,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // A narrow bank cools within its width.
                 float narrow = d > 0f && side >= tongue ? math.max(1f, .7f * GlowReach / bank) : 1f;
                 ushort block = Heat(k, wx, wz, d * narrow + cool);
+                // Right beside the open lava hardly a block stays cold, up the outlet's walls too.
+                bool edge = q < 1f && d > 0f && d < EdgeReach;
+                if (block == 0 && edge && Hash.Hash01(wx, wz, k.Seed, HashSalts.VolcanoDress + 24u) < EdgeShare) block = k.Dress.Glow;
                 if (block == 0 && q < 1f && Value(wx / FlowScoriaSpan, wz / FlowScoriaSpan, k.Seed, HashSalts.VolcanoDress + 6u) > BankScoria) block = k.Dress.DarkScoria;
-                k.Fill(c, solid, surface - 1, surface, block);
+                k.Fill(c, solid, surface - (edge ? 3 : 1), surface, block);
             }
         }
 
