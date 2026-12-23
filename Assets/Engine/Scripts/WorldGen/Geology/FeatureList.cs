@@ -1335,7 +1335,15 @@ namespace Engine.Scripts.WorldGen.Geology{
                 cells = math.max(cells, (long)(b.x - a.x + 1) * (b.y - a.y + 1));
                 CellRange(lo, hi, t.ListMargin, t.CellSize, out a, out b);
                 // A volcano lists its cinder cones and fields after it, a field its springs and geysers (AD-133, AD-234).
-                list += (long)(b.x - a.x + 1) * (b.y - a.y + 1) * FeatureRules.Listed(t.Shape);
+                long fields = (long)(b.x - a.x + 1) * (b.y - a.y + 1);
+                if (t.Spacing > 0){
+                    // A square with the spacing as its diagonal holds one at most: far fewer than cells on a row of small cells.
+                    int side = math.max(1, (int)(t.Spacing * .7071f));
+                    int2 squares = (hi - lo + 2 * t.ListMargin) / side + 1;
+                    fields = math.min(fields, (long)squares.x * squares.y);
+                }
+
+                list += fields * FeatureRules.Listed(t.Shape);
             }
 
             if (cells > int.MaxValue / 64 || list > int.MaxValue / (64 * MaxSlots)) throw new ArgumentException("The rectangle is too large for the feature search.");

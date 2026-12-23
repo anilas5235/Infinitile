@@ -204,10 +204,14 @@ namespace Engine.Scripts.WorldGen.Settings{
         }
 
         /// <summary>The rows of <paramref name="rows" /> that place something the voxels of <paramref name="volcano" /> cannot build: a warning, the world still generates.</summary>
-        public static IEnumerable<string> DressErrors(IReadOnlyList<FeatureType> rows, VolcanoBodySettings volcano){
-            if (rows == null || volcano != null && volcano.Rock) yield break;
+        public static IEnumerable<string> DressErrors(IReadOnlyList<FeatureType> rows, VolcanoBodySettings volcano, CaveSettings caves){
+            if (rows == null) yield break;
             for (int i = 0; i < rows.Count; i++)
-                if (rows[i] is{ Shape: FeatureShape.Vent, Rarity: > 0f })
+                if (rows[i] is{ Shape: FeatureShape.Doline, Rarity: > 0f }){
+                    if (caves is not{ Enabled: true }) yield return $"Features[{i}] ({rows[i].Name}) needs Caves.Enabled, or its shafts end in solid rock";
+                    else if (caves.Decor == null || !caves.Decor.DolineRock) yield return $"Features[{i}] ({rows[i].Name}) needs Caves.Decor.DolineRock, or its bowls have no limestone";
+                }
+                else if (!(volcano != null && volcano.Rock) && rows[i] is{ Shape: FeatureShape.Vent, Rarity: > 0f })
                     yield return $"Features[{i}] ({rows[i].Name}) needs Volcano.Rock, or its vent fields are bare rises without rock, magma and chimneys";
         }
 

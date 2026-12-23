@@ -28,6 +28,10 @@ namespace Engine.Tests.EditMode{
         private CompiledNoiseGraph _graph;
         private readonly Dictionary<uint, WorldGenConfig> _configs = new();
         private readonly Dictionary<uint, Feature[]> _dolines = new();
+
+        /// <summary>Every other feature with a shape of its own on the seeds' squares, members included.</summary>
+        private readonly Dictionary<uint, Feature[]> _others = new();
+
         private FixtureVoxelIds _ids;
         private int _type;
 
@@ -45,7 +49,9 @@ namespace Engine.Tests.EditMode{
                 _configs[seed] = cfg;
                 _type = cfg.Features.TypeIndex("doline");
                 Assert.GreaterOrEqual(_type, 0, "the shipped settings have a doline row");
-                _dolines[seed] = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1)).Where(f => f.Type == _type && math.all(f.Centre >= -Half) && math.all(f.Centre < Half))
+                Feature[] found = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1));
+                _others[seed] = found.Where(f => f.Type != _type && f.ShapeRadius > 0).ToArray();
+                _dolines[seed] = found.Where(f => f.Type == _type && math.all(f.Centre >= -Half) && math.all(f.Centre < Half))
                     .OrderBy(f => math.lengthsq((float2)f.Centre)).ToArray();
             }
         }
@@ -87,7 +93,12 @@ namespace Engine.Tests.EditMode{
                 StringAssert.Contains("on a doline row", string.Join("\n", FeatureRules.Errors(shipped.Features)));
                 row.ShapeRadiusMax = radius;
                 string json = shipped.ToCanonicalJson();
+                CollectionAssert.IsEmpty(FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves).ToArray());
                 shipped.Caves.Decor.DolineRock = null;
+                StringAssert.Contains("needs Caves.Decor.DolineRock", string.Join("\n", FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves)));
+                shipped.Caves.Enabled = false;
+                StringAssert.Contains("needs Caves.Enabled", string.Join("\n", FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves)));
+                shipped.Caves.Enabled = true;
                 Assert.AreNotEqual(json, shipped.ToCanonicalJson(), "the doline's rock takes part in the manifest");
             }
             finally{
@@ -112,7 +123,9 @@ namespace Engine.Tests.EditMode{
                                       string.Join(", ", own.Take(4).Select(f => $"{f.Centre} (r {f.ShapeRadius}, depth {f.Depth:0.0}, ground {f.BaseY:0}, shaft to {f.Foot:0})")));
                 for (int i = 0; i < own.Length; i++){
                     Feature f = own[i];
-                    float[] at = GraphEvaluator.SamplePoints(_graph, seed, new[]{ Read(f) }, new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel }, out _);
+                    float[] at = GraphEvaluator.SamplePoints(_graph, seed, new[]{ Read(f) }, new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel, GraphOutputs.CaveKarst }, out _);
+                    // Where the province thins out the gallery closes, and the shaft would end in rock.
+                    Assert.GreaterOrEqual(at[2], .8f, At(seed, f));
                     Assert.LessOrEqual(at[0], DolineShapes.GalleryMax, At(seed, f));
                     Assert.AreEqual(math.floor(at[1]) - 1f, f.Foot, At(seed, f));
                     Assert.That(f.Depth, Is.InRange(DolineShapes.DepthMin, DolineShapes.DepthMax), At(seed, f));
@@ -122,6 +135,30 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{all} on {land:0} km²: {all / land:0.00} per km² of old-sea land");
             Assert.That(all / land, Is.InRange(.8, 2.2));
+        }
+
+        /// <summary>
+        ///     No doline cuts into a volcano, its cinder cones or the fields at its foot: the row keeps clear of volcanoes. The small
+        ///     features far from one (plugs, maars, geothermal fields) are too rare on karst land for a check of their own.
+        /// </summary>
+        [Test]
+        public void Dolines_KeepClearOfVolcanoes(){
+            int apart = 0, all = 0;
+            foreach (uint seed in BiomeWorldReport.Seeds)
+                foreach (Feature f in _dolines[seed]){
+                    all++;
+                    foreach (Feature o in _others[seed]){
+                        float gap = math.distance((float2)f.Centre, o.Centre) - f.ShapeRadius - o.ShapeRadius;
+                        if (gap > 0f) continue;
+                        FeatureTypeDef t = _configs[seed].Features.Types[o.Type];
+                        Assert.IsFalse(o.IsMember || t.Shape == (byte)FeatureShape.Volcano, $"{At(seed, f)}: {t.Name} at {o.Centre}, radius {o.ShapeRadius}");
+                        TestContext.WriteLine($"{At(seed, f)}: {t.Name} at {o.Centre}, radius {o.ShapeRadius}");
+                        apart++;
+                    }
+                }
+
+            TestContext.WriteLine($"{apart} of {all} dolines meet a small feature");
+            Assert.LessOrEqual(apart, all / 50);
         }
 
         /// <summary>The chunks at every end of a doline list it with the same record.</summary>
@@ -198,7 +235,7 @@ namespace Engine.Tests.EditMode{
                     float r = math.distance(new float2(x, z), f.Centre);
                     int top = b.Top[b.Column(x, z)];
                     if (r > f.ShapeRadius && r < f.ShapeRadius + 3) rim.Add(top);
-                    if (r > f.Crater + 1.5f && r < f.Crater + 3.5f) bowl.Add(top);
+                    if (r < f.Crater + 2f) bowl.Add(top);
                     if (!DolineShapes.Bare(f, x - f.Centre.x, z - f.Centre.y) || b.Solid[b.Column(x, z) * H + top] != 1) continue;
                     ring++;
                     if (b.At(x, top, z) == rock) limestone++;
@@ -247,8 +284,9 @@ namespace Engine.Tests.EditMode{
         // ---- The rooted trees --------------------------------------------------------------------------------------------
 
         /// <summary>
-        ///     With the roots on, the only voxels that change are rock and soil under a tree turned to rooted soil and air under a
-        ///     cave's ceiling turned to roots; every root hangs from rock, soil or another root and has air under the last one.
+        ///     With the roots on, the only voxels that change are rock and soil turned to rooted soil and air turned to roots, all
+        ///     within reach of a trunk; every string of roots hangs from rock, soil or rooted soil and has air under it. Some trees
+        ///     at a chunk's edge have roots in both chunks.
         /// </summary>
         [Test]
         [Timeout(600000)]
@@ -264,44 +302,77 @@ namespace Engine.Tests.EditMode{
                 .Concat(decor.Speleothems.SelectMany(p => Enumerable.Range(0, 4).SelectMany(k => new[]{ p.Up[k], p.Down[k] }))).Append(decor.GlowWorm));
             pieces.Remove(0);
             pieces.Remove(decor.Roots);
-            long trunks = 0;
-            int soil = 0, roots = 0, chunks = 0;
+            Dictionary<ushort, bool> log = new();
+            int soil = 0, roots = 0, across = 0, trees = 0;
             List<string> spots = new();
-            for (int cx = -4; cx < 4; cx++)
-            for (int cz = -4; cz < 4; cz++)
-                foreach (int2 centre in new[]{ new int2(1728, -3456), new int2(-2304, 1152) }){
-                    int2 origin = centre + new int2(cx, cz) * N;
-                    using DensityProbeResult a = DensityProbe.Run(_graph, cfg, origin);
-                    if (a.Counters.Flora.RootedTrunks == 0) continue;
-                    using DensityProbeResult b = DensityProbe.Run(_graph, off, origin);
-                    trunks += a.Counters.Flora.RootedTrunks;
-                    chunks++;
-                    int before = roots;
-                    for (int i = 0; i < a.Voxels.Length; i++){
-                        ushort v = a.Voxels[i], was = b.Voxels[i];
-                        if (v == was || pieces.Contains(v)) continue;
-                        if (pieces.Contains(was)) was = 0;
-                        if (v == was) continue;
-                        int2 w = origin + new int2(i / H / N, i / H % N);
-                        if (v == decor.RootSoil){
-                            soil++;
-                            Assert.AreNotEqual(0, was, $"rooted soil in the air at {w}, y {i % H}");
-                            Assert.AreNotEqual(cfg.WaterVoxel, was);
-                        }
-                        else{
-                            Assert.AreEqual(decor.Roots, v, $"another voxel changed at {w}, y {i % H}: {_ids.Name(was)} to {_ids.Name(v)}");
-                            roots++;
-                            if (roots == before + 1 && spots.Count < 12) spots.Add($"({w.x}, {i % H}, {w.y}) under ground {b.Heightmap[i / H]}");
-                            Assert.AreEqual(0, was, $"roots in {_ids.Name(was)} at {w}, y {i % H}");
-                            Assert.AreNotEqual(0, a.Voxels[i + 1], $"roots hang from nothing at {w}, y {i % H}");
-                            Assert.AreNotEqual(cfg.WaterVoxel, a.Voxels[i - 1], $"roots touch water at {w}, y {i % H}");
-                        }
+            foreach (int2 centre in new[]{ new int2(1728, -3456), new int2(-2304, 1152) }){
+                const int half = 4 * N - 1, reach = TreeRoots.Reach;
+                Block a = Build(cfg, centre, half), b = Build(off, centre, half);
+                // The columns with a trunk that starts within two blocks over the ground, and those with new roots under a ceiling.
+                HashSet<int2> trunks = new(), hung = new();
+                for (int x = a.Lo.x; x < a.Lo.x + a.Size; x++)
+                for (int z = a.Lo.y; z < a.Lo.y + a.Size; z++){
+                    int top = a.Top[a.Column(x, z)];
+                    for (int y = top; y <= math.min(H - 1, top + 2); y++){
+                        ushort v = a.At(x, y, z);
+                        if (!log.TryGetValue(v, out bool is_)) log[v] = is_ = v != 0 && _ids.Name(v).Contains("Log");
+                        if (is_) trunks.Add(new int2(x, z));
                     }
                 }
 
-            TestContext.WriteLine($"{trunks} rooted trunk columns in {chunks} of 128 chunks: {soil} rooted soil, {roots} roots; at {string.Join(", ", spots)}");
-            Assert.Greater(trunks, 10);
+                for (int x = a.Lo.x + reach; x < a.Lo.x + a.Size - reach; x++)
+                for (int z = a.Lo.y + reach; z < a.Lo.y + a.Size - reach; z++){
+                    bool changed = false;
+                    for (int y = 1; y < H - 1; y++){
+                        ushort v = a.At(x, y, z), was = b.At(x, y, z);
+                        if (v == was || pieces.Contains(v)) continue;
+                        if (pieces.Contains(was)) was = 0;
+                        if (v == was) continue;
+                        string at = $"({x}, {y}, {z})";
+                        changed = true;
+                        if (v == decor.RootSoil){
+                            soil++;
+                            Assert.IsTrue(TreeRoots.Takes(was, cfg), $"rooted soil in place of {_ids.Name(was)} at {at}");
+                            continue;
+                        }
+
+                        Assert.AreEqual(decor.Roots, v, $"another voxel changed at {at}: {_ids.Name(was)} to {_ids.Name(v)}");
+                        Assert.AreEqual(0, was, $"roots in {_ids.Name(was)} at {at}");
+                        roots++;
+                        if (hung.Add(new int2(x, z)) && spots.Count < 12) spots.Add($"{at} under ground {a.Top[a.Column(x, z)]}");
+                        ushort over = a.At(x, y + 1, z), under = a.At(x, y - 1, z);
+                        Assert.IsTrue(over == decor.Roots || TreeRoots.Takes(over, cfg) || over == decor.RootSoil, $"roots hang from {_ids.Name(over)} at {at}");
+                        Assert.IsTrue(under == 0 || under == decor.Roots || pieces.Contains(under), $"{_ids.Name(under)} under the roots at {at}");
+                    }
+
+                    if (!changed) continue;
+                    bool near = false;
+                    for (int dx = -reach; dx <= reach && !near; dx++)
+                    for (int dz = -reach; dz <= reach && !near; dz++)
+                        near = math.abs(dx) + math.abs(dz) <= 3 && trunks.Contains(new int2(x + dx, z + dz));
+                    Assert.IsTrue(near, $"no trunk within reach of the roots in column ({x}, {z})");
+                }
+
+                foreach (int2 t in trunks){
+                    int2 chunk = (int2)math.floor((float2)t / N);
+                    int here = 0, there = 0;
+                    for (int dx = -reach; dx <= reach; dx++)
+                    for (int dz = -reach; dz <= reach; dz++){
+                        int2 c = t + new int2(dx, dz);
+                        if (math.abs(dx) + math.abs(dz) > 3 || !hung.Contains(c)) continue;
+                        if (((int2)math.floor((float2)c / N)).Equals(chunk)) here++;
+                        else there++;
+                    }
+
+                    if (here > 0) trees++;
+                    if (here > 0 && there > 0) across++;
+                }
+            }
+
+            TestContext.WriteLine($"{trees} trunk columns with roots, {across} with roots on both sides of a chunk's edge: {soil} rooted soil, {roots} roots; at {string.Join(", ", spots)}");
+            Assert.Greater(trees, 10);
             Assert.Greater(roots, 20);
+            Assert.Greater(across, 0, "a tree at a chunk's edge");
         }
     }
 }

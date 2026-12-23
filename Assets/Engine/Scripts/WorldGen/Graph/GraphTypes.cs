@@ -517,8 +517,9 @@ namespace Engine.Scripts.WorldGen.Graph{
 
         /// <summary>
         ///     The karst galleries as the dolines read them (§10.19), optional placement outputs: how far the column lies
-        ///     outside a gallery's plan (0 or less over one, in the galleries' own density units), and the height a gallery there
-        ///     lies at. Whether one runs there also asks the old-sea province and the cave system field.
+        ///     outside a gallery's plan (0 or less over one, in the galleries' own density units; more where the old-sea province
+        ///     runs out and the galleries close), and the height a gallery there lies at. Whether one runs there also asks the cave
+        ///     system field.
         /// </summary>
         public const string KarstGallery = "karst_gallery";
 

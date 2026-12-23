@@ -2289,7 +2289,7 @@ MonoBehaviour:
     ActivityWeights: []
     Fluid: 0
     FluidLevel: 0
-    AvoidVolcano: 48
+    AvoidVolcano: 324
     AvoidIslands: 0
   Strata:
     DatumStride: 64
