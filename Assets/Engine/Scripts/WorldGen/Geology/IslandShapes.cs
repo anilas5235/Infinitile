@@ -169,15 +169,24 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float PalmDrop = .2f;
 
         /// <summary>
-        ///     The active shield's flow (<see cref="Flows" />): the chance it has one (in one of eight directions), the hashed
-        ///     turn (a tangent), the half width at the rim and its growth per block downslope, the wiggle's reach; the ragged
-        ///     edge: the width's swing along the flow and the short sway of its centre line in half widths.
+        ///     The active shield's flow (<see cref="Flows" />): the chance it has one (in one of eight directions) and the hashed
+        ///     turn (a tangent). The lake spills over the pit's rim into one stem; <see cref="ForkMin" />…<see cref="ForkMax" /> of the way down it
+        ///     forks into two or, with <see cref="ThirdArm" />, three arms that part by <see cref="ArmSpreadMin" />…<see cref="ArmSpreadMax" />
+        ///     blocks a block. One arm reaches the sea floor, the others end between <see cref="ArmLengthMin" /> and 1 of the way. The half widths of the
+        ///     stem and the arms swing by <see cref="FlowSwing" /> along them, and each wiggles by up to <see cref="FlowWiggle" />.
         /// </summary>
-        public const float FlowChance = .6f, FlowTurn = .3f, FlowWidth = 3f, FlowGrowth = .08f, FlowWiggle = 6f, FlowSwing = .5f, FlowSway = .45f;
+        public const float FlowChance = .6f, FlowTurn = .3f, FlowStem = 2.6f, FlowArmMin = 1.4f, FlowArmMax = 2.1f, ForkMin = .14f, ForkMax = .26f,
+            ThirdArm = .45f, ArmSpreadMin = .36f, ArmSpreadMax = .62f, ArmLengthMin = .6f, FlowWiggle = 4f, FlowSwing = .4f;
+
+        /// <summary>The open lava on the flow: so many blocks from the pit's rim down it, over the last of them in clots.</summary>
+        public const float FlowLavaMin = 5f, FlowLavaMax = 11f;
+
+        /// <summary>The outlet of the pit's lava lake, as <see cref="VolcanoShapes.SpillHalf" />.</summary>
+        public const float SpillHalf = 4f, SpillBank = 5f;
 
         /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
         private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollCount = 57, RollSpacing = 58, RollYoung = 59, RollMember0 = 60,
-            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowOne = 130;
+            RollFlow0 = 100, RollFlowTurn0 = 110, RollFlowOne = 130, RollFork = 131, RollArm0 = 132, RollFlowLava = 144;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static float U(uint hash, int roll){
@@ -385,6 +394,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
                 else cone = Submarine(f, Sea, rs - radius, SubSlope, span);
 
+                // The outlet of the lava lake where the flow leaves it.
+                if (shield && f.Fluid == (byte)LocalFluidKind.Lava && cone > f.Level - .5f && HasFlow(f)){
+                    float2 way = FlowDirection(f);
+                    float side = math.abs(way.x * dz - way.y * dx);
+                    if (way.x * dx + way.y * dz > 0f && side < SpillHalf + SpillBank)
+                        cone = math.lerp(f.Level - .5f, cone, Smooth(SpillHalf, SpillHalf + SpillBank, side));
+                }
+
                 float u1 = math.min(1f, rs / radius);
                 if (shield) crater = r <= rin ? 1f : 1f - math.saturate((r - rin) / PitBand);
                 // The island's own shape holds over its land: the terrain's peaks and noise fade out there (weight 1), and
@@ -407,7 +424,16 @@ namespace Engine.Scripts.WorldGen.Geology{
             // As far as its kind: the beach of a young island is black to its last headland.
             channels[GraphInputs.Activity] = math.max(channels[GraphInputs.Activity], f.Activity + 1);
             if (r >= reach) return true;
-            if (columns && f.Variant == Shield) channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], Flows(f, dx, dz, r));
+            if (columns && f.Variant == Shield){
+                float flow = Flows(f, dx, dz, math.sqrt(dx * dx + dz * dz), out float t);
+                channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], flow);
+                float open = FlowLava(f);
+                if (flow < 2f && t < open){
+                    float q = math.max(0f, t) / open, lava = flow / LavaShare(q);
+                    channels[GraphInputs.Lava] = math.min(channels[GraphInputs.Lava], lava < 1f && VolcanoShapes.Open(f, q, t, dx + dz) ? lava : math.max(flow, 1.5f));
+                }
+            }
+
             return true;
         }
 
@@ -434,25 +460,62 @@ namespace Engine.Scripts.WorldGen.Geology{
             return new float2(b.x - b.y * j, b.y + b.x * j) / math.sqrt(1f + j * j);
         }
 
+        /// <summary>How far the open lava runs down the flow of <paramref name="f" /> from the pit's rim.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float FlowLava(in Feature f){
+            return math.lerp(FlowLavaMin, FlowLavaMax, U(f.Hash, RollFlowLava));
+        }
+
         /// <summary>
-        ///     The active shield's fresh lava flow (DEC-557), if <see cref="HasFlow" />: from the pit's rim down the cone in
-        ///     one of eight directions, turned by the hash (a tangent turn, no angle), over the coast and into the sea to the
-        ///     lift's end, widening and wiggling downslope like a volcano's ribbons (<see cref="VolcanoShapes.Wiggle" />), with
-        ///     a ragged edge: its width swings along it and its centre line sways in short bends. Returns the distance from
-        ///     its centre line in half widths: under 1 inside the flow, <see cref="GraphInputs.NoRibbon" /> far from it.
+        ///     The open lava's half width as a share of the flow's, at <paramref name="q" /> of its length: it leaves the lake wide
+        ///     and narrows to a tongue.
         /// </summary>
-        public static float Flows(in Feature f, float dx, float dz, float r){
+        public static float LavaShare(float q){
+            return math.lerp(1.35f, .4f, Smooth(0f, 1f, q));
+        }
+
+        /// <summary>
+        ///     The active shield's fresh lava flow (DEC-557), if <see cref="HasFlow" />: from the pit's lava over its rim down the
+        ///     cone in one of eight directions, turned by the hash (a tangent turn, no angle), first one stem and then two or
+        ///     three arms with land between them, over the coast and into the sea to the lift's end. Returns the distance from
+        ///     the nearest centre line in half widths: under 1 inside the flow, <see cref="GraphInputs.NoRibbon" /> far from it;
+        ///     <paramref name="t" /> is how far down from the pit's rim the point lies.
+        /// </summary>
+        public static float Flows(in Feature f, float dx, float dz, float r, out float t){
             float rin = f.Crater + PitBand, span = LiftEnd * f.ShapeRadius - rin;
-            if (r < rin - FlowWidth || span <= 0f || !HasFlow(f)) return GraphInputs.NoRibbon;
-            int k = (int)(U(f.Hash, RollFlow0) * 8f) & 7;
+            t = 0f;
+            if (r < f.Crater / 2f || span <= 0f || !HasFlow(f)) return GraphInputs.NoRibbon;
             float2 u = FlowDirection(f);
-            float t = u.x * dx + u.y * dz - rin, side = u.x * dz - u.y * dx, along = math.max(t, 0f);
-            if (t < -FlowWidth || t > span) return GraphInputs.NoRibbon;
-            float width = FlowWidth + FlowGrowth * along, reach = math.min(FlowWiggle, .12f * along);
-            if (math.abs(side) > reach + 2f * (1f + FlowSwing) * width + 1f) return GraphInputs.NoRibbon;
-            width *= 1f + FlowSwing * VolcanoShapes.Wiggle(f, k + 8, 4f * t);
-            float s = side - reach * VolcanoShapes.Wiggle(f, k, t) - FlowSway * width * VolcanoShapes.Wiggle(f, k + 24, 10f * t);
-            float tongue = math.max(0f, -t);
+            t = u.x * dx + u.y * dz - rin;
+            if (t < -PitBand - f.Crater / 2f || t > span) return GraphInputs.NoRibbon;
+            float side = u.x * dz - u.y * dx, along = math.max(t, 0f), fork = span * math.lerp(ForkMin, ForkMax, U(f.Hash, RollFork));
+            float past = math.max(0f, along - fork), reach = math.min(FlowWiggle, .12f * along);
+            if (math.abs(side) > ArmSpreadMax * past + reach + 2f * (1f + FlowSwing) * FlowStem + 1f) return GraphInputs.NoRibbon;
+            float best = GraphInputs.NoRibbon;
+            if (t < fork + FlowStem) best = Arm(f, 40, side, t, reach, FlowStem, t - fork);
+            if (past <= 0f) return best;
+            int arms = U(f.Hash, RollArm0) < ThirdArm ? 3 : 2, whole = (int)(FeatureList.Roll(f.Hash, RollArm0 + 1) % (uint)arms);
+            for (int i = 0; i < arms; i++){
+                int roll = RollArm0 + 2 + 3 * i;
+                // The middle of three arms runs on straight; the outer ones part from it to either side.
+                float spread = arms == 3 && i == 2 ? .2f * U(f.Hash, roll) - .1f : math.lerp(ArmSpreadMin, ArmSpreadMax, U(f.Hash, roll)) * (i == 0 ? -1f : 1f);
+                float width = math.lerp(FlowArmMin, FlowArmMax, U(f.Hash, roll + 1));
+                float end = i == whole ? span : span * math.lerp(ArmLengthMin, 1f, U(f.Hash, roll + 2));
+                // It leaves the stem in a bend, not a corner.
+                float aside = spread * past * past / (past + 4f);
+                best = math.min(best, Arm(f, 8 * (i + 6), side - aside, t, reach, width, i == whole ? 0f : t - end + width));
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        ///     The distance from the centre line of one piece of the flow in its half widths: <paramref name="side" /> beside it,
+        ///     <paramref name="width" /> its half width, <paramref name="over" /> how far past its end (rounded off there).
+        /// </summary>
+        private static float Arm(in Feature f, int noise, float side, float t, float reach, float width, float over){
+            width *= 1f + FlowSwing * VolcanoShapes.Wiggle(f, noise + 1, 4f * t);
+            float s = side - reach * VolcanoShapes.Wiggle(f, noise, 2f * t), tongue = math.max(0f, over);
             return math.min(GraphInputs.NoRibbon, math.sqrt(s * s + tongue * tongue) / width);
         }
 

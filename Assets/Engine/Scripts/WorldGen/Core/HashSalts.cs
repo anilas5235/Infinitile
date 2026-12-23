@@ -327,7 +327,8 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>
         ///     The volcanoes' surface dress (<see cref="Geology.VolcanoDress" />): a cinder cone's edge (salt + 0, 1) and its
         ///     basalt lanes (+ 2, their edges and bends + 14, 15), the lava's plain margin and banks (+ 3), the magma's reach, the glow's and the scoria's patches
-        ///     (+ 4…6), the column cells (+ 7, 8), their heights, clumps and single rolls (+ 9…12), the flow's end in the sea (+ 13).
+        ///     (+ 4…6), the column cells (+ 7, 8), their heights, clumps and single rolls (+ 9…12), the flow's end in the sea (+ 13), the clots of the cooling lava (+ 16), the cones' red caps (+ 17),
+        ///     the cooled flow's edge (+ 18), the crust round the magma chamber (+ 19…22), the mix of the cooling flow (+ 23), its hot edge (+ 24).
         /// </summary>
         public const uint VolcanoDress = 0x2B8F47D9u;
 

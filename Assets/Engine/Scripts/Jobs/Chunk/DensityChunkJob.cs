@@ -284,7 +284,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             // The feature list (§10.11) first: its point programs read the unfeatured world, and its node features
             // shape P1's lattice through the feature channels (AD-148) and hold the local fluid (AD-189). The
             // strata bodies of P6b read it too.
-            b.TubeSegmentCount = 0;
+            b.TubeSegmentCount = b.LavaFlowCount = 0;
             FeatureList.Run(programs, code, terrain, worldGen, origin, ref b);
             LocalFluid.Build(b.FeatureTypes, origin, ref b);
             DensityPasses.Columns(programs, terrain, code, worldGen.Seed, origin - DensityLayout.Padding, DensityLayout.LatticeSize, ref b, ref counters.Graph);
@@ -327,6 +327,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 VolcanoCarvePass.Deep(origin, ref b, ref counters);
             }
 
+            // §10.18: where rising land ends the arms of the lava flows, for the dress and the flora.
+            VolcanoCarvePass.Flows(programs, terrain, code, worldGen.Seed, origin, ref b, ref counters);
             bool layout = worldGen.Layout.HasBoxes;
             if (passes < PassBiomes) return ChunkHeight;
             if (layout) BiomePasses.Biomes(programs, terrain, code, worldGen.Seed, origin, worldGen.Layout, worldGen.WaterLevel, ref b, ref counters);

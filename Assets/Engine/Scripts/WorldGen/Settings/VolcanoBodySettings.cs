@@ -26,10 +26,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Nests anywhere in the cone.")]
         public VoxelAsset Ash;
 
-        [Tooltip("The cinder cones, and patches on the young lava flows; none: they keep the volcano's rock.")]
+        [Tooltip("The cinder cones' red caps; none: the cones keep the volcano's rock.")]
         public VoxelAsset Scoria;
 
-        [Tooltip("The rims of the lava lakes and lava channels, right at the lava; none: no magma.")]
+        [Tooltip("The cinder cones' flanks, and patches on the lava channels' banks; none: the red scoria there too.")]
+        public VoxelAsset DarkScoria;
+
+        [Tooltip("The rims of the lava lakes, lava flows, magma chambers and vent pipes, right at the lava; none: no magma.")]
         public VoxelAsset Magma;
 
         [Tooltip("The cooled crust a little off the lava and on the young flows, in patches; none: no glowing crust.")]

@@ -534,6 +534,48 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     DEC-987: no skylight of any tube lies on an active volcano's lava flow or right beside it, and the flow closes no
+        ///     tube: wherever a tube or a shaft reaches its column's top, that is open.
+        /// </summary>
+        [Test]
+        public void Tubes_StayOpenUnderTheLavaFlow(){
+            const float tongue = VolcanoDress.TongueTo + VolcanoDress.TongueFray / 2f;
+            int volcanoes = 0, lights = 0, tops = 0;
+            List<string> wrong = new();
+            foreach ((uint seed, Feature f) in All().Where(p => p.f.Activity == VolcanoShapes.Active)){
+                LavaTubes.Segment[] segs = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed));
+                if (segs.Length == 0) continue;
+                volcanoes++;
+                foreach (LavaTubes.Segment s in segs.Where(s => s.Kind == LavaTubes.Skylight)){
+                    lights++;
+                    float2 d = s.A.xz - (float2)f.Centre;
+                    if (VolcanoShapes.OnFlow(f, d.x, d.y, math.length(d), tongue + s.HalfWidth, out _, out float beside, out float half) &&
+                        math.abs(beside) < math.max(half, tongue) + s.HalfWidth) wrong.Add($"seed {seed} {Name(f)}: a skylight on the flow at {s.A}");
+                }
+
+                // The pieces that come near their column's top: the shafts and the mouths.
+                List<LavaTubes.Segment> up = new();
+                for (int i = 0; i < segs.Length; i++)
+                    if (segs[i].Kind == LavaTubes.Skylight || i + 1 == segs.Length || segs[i + 1].Kind == LavaTubes.Skylight || math.any(segs[i + 1].A != segs[i].B)) up.Add(segs[i]);
+                using Block block = new(_graph, _configs[seed], Along(up.ToArray()));
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                    for (int c = 0; c < N * N; c++){
+                        int2 column = chunk.Key + new int2(c / N, c % N);
+                        int top = chunk.Value.Heightmap[c];
+                        if (!up.Any(s => s.Contains(column.x, top, column.y, top))) continue;
+                        tops++;
+                        if (chunk.Value.Solid[c * H + top] == 1)
+                            wrong.Add($"seed {seed} {Name(f)}: {_ids.Name(chunk.Value.Voxels[c * H + top])} closes a tube at ({column.x}, {top}, {column.y})");
+                    }
+            }
+
+            TestContext.WriteLine($"{volcanoes} active volcanoes, {lights} skylights, {tops} open tops");
+            Assert.Greater(volcanoes, 3);
+            Assert.Greater(lights, 0);
+            Assert.IsEmpty(wrong, $"{wrong.Count} wrong of {lights} skylights and {tops} tops; {string.Join("\n", wrong.Take(12))}");
+        }
+
+        /// <summary>
         ///     AD-135: the node surface (the feature-free M joined to the volcano's cone and cinder cones) follows the chunk's
         ///     own preliminary surface at the node's lattice column: within 6 blocks at 90 % of the nodes (the graph fades the
         ///     mountain's detail on the upper cone, the node surface does not).
@@ -625,6 +667,61 @@ namespace Engine.Tests.EditMode{
 
             TestContext.WriteLine($"{Name(f)}: {checkedVoxels} cone voxels west of the vent, no foreign rock");
             Assert.Greater(checkedVoxels, 1000);
+        }
+
+        /// <summary>
+        ///     The report rows of the underground (§13.5), every volcano of the five 32 km squares: tubes, their length and
+        ///     skylights, the chamber's volume (its ellipsoid), and for the active ones the lava voxels over the ground
+        ///     within the shape radius (lake, channel). Writes Temp/volcano-underground.txt.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(3600000)]
+        public void UndergroundReport_FiveSeeds(){
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            StringBuilder s = new("Volcano underground report (32 km square per seed)\n");
+            List<double> lengths = new(), lights = new(), chambers = new(), lavas = new();
+            foreach ((uint seed, Feature f) in All()){
+                LavaTubes.Segment[] segs = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed));
+                double length = segs.Where(t => t.Kind == LavaTubes.Tube).Sum(t => (double)math.distance(t.A, t.B));
+                int light = segs.Count(t => t.Kind == LavaTubes.Skylight);
+                lengths.Add(length);
+                lights.Add(light);
+                string chamber = "no chamber", surface = "";
+                if (VolcanoUnderground.HasChamber(f)){
+                    VolcanoUnderground.Chamber c = VolcanoUnderground.ChamberOf(f);
+                    double volume = 4.0 / 3.0 * Math.PI * c.HalfWidth * c.HalfWidth * c.HalfHeight;
+                    chambers.Add(volume);
+                    chamber = string.Format(inv, "chamber {0:0} m³", volume);
+                }
+
+                if (f.Activity == VolcanoShapes.Active){
+                    ushort lava = _configs[seed].Caves.LavaVoxel;
+                    long count = 0;
+                    foreach (int2 o in Box(f.Centre - f.ShapeRadius, f.Centre + f.ShapeRadius)){
+                        using DensityProbeResult p = DensityProbe.Run<ShippedNoiseGraphCode>(_graph, _configs[seed], o);
+                        for (int c = 0; c < N * N; c++)
+                            for (int y = math.max(1, p.Heightmap[c] - 3); y < H; y++)
+                                if (p.Voxels[c * H + y] == lava)
+                                    count++;
+                    }
+
+                    lavas.Add(count);
+                    surface = $", {count} lava voxels in the lake and the channel";
+                }
+
+                s.AppendLine(string.Format(inv, "seed {0} {1}: {2} tubes, {3:0} blocks long together, {4} skylights; {5}{6}", seed, Name(f), LavaTubes.Count(f), length, light, chamber, surface));
+            }
+
+            foreach ((string what, List<double> values) in new[]{ ("tube length", lengths), ("skylights", lights), ("chamber volume", chambers), ("surface lava of an active volcano", lavas) }){
+                double[] v = values.OrderBy(x => x).ToArray();
+                if (v.Length > 0) s.AppendLine(string.Format(inv, "{0}: {1} volcanoes, min {2:0}, p50 {3:0}, mean {4:0.0}, max {5:0}", what, v.Length, v[0], v[v.Length / 2], v.Average(), v[^1]));
+            }
+
+            TestContext.WriteLine(s.ToString());
+            Directory.CreateDirectory("Temp");
+            File.WriteAllText("Temp/volcano-underground.txt", s.ToString());
         }
 
         /// <summary>

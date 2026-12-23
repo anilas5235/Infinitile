@@ -127,6 +127,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public float Top, Foot, Crater, Depth, Notch;
 
+        /// <summary>An active volcano's flow length (<see cref="VolcanoShapes.FlowLength" />), solved once with its heights; 0 for every other feature.</summary>
+        public float Flow;
+
         /// <summary>The level of the feature's own lake (−1 none; its fluid fills the open blocks below it) and its <see cref="LocalFluidKind" />.</summary>
         public short Level;
 
@@ -140,7 +143,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                    math.asuint(BaseY) == math.asuint(o.BaseY) && Variant == o.Variant && Activity == o.Activity && Member == o.Member &&
                    IsMember == o.IsMember && math.all(math.asuint(Dir) == math.asuint(o.Dir)) && math.asuint(Top) == math.asuint(o.Top) &&
                    math.asuint(Foot) == math.asuint(o.Foot) && math.asuint(Crater) == math.asuint(o.Crater) && math.asuint(Depth) == math.asuint(o.Depth) &&
-                   math.asuint(Notch) == math.asuint(o.Notch) && Level == o.Level && Fluid == o.Fluid;
+                   math.asuint(Notch) == math.asuint(o.Notch) && math.asuint(Flow) == math.asuint(o.Flow) && Level == o.Level && Fluid == o.Fluid;
         }
 
         public override bool Equals(object obj){

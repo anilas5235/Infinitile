@@ -51,8 +51,8 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         public const float SkylightPad = .5f;
 
-        /// <summary>On an active volcano's first tube no skylight lies under its lava channel or this close past its end.</summary>
-        public const float ChannelClear = 12f;
+        /// <summary>No skylight of an active volcano's tubes lies on its lava flow or this close beside it.</summary>
+        public const float ChannelClear = 2f;
 
         /// <summary>
         ///     A tube ends before a node whose node surface lies under the sea level + <see cref="SeaMargin" /> (before the sea
@@ -221,10 +221,13 @@ namespace Engine.Scripts.WorldGen.Caves{
             // Skylights on hashed nodes between the second node and the mouth.
             int span = kept - MouthNodes - 1 - SkylightFirstNode;
             int lights = (int)(FeatureList.Roll(f.Hash, roll + 2) % (uint)(SkylightMax + 1));
-            float clear = k == 0 && f.Activity == VolcanoShapes.Active ? VolcanoShapes.ChannelLength(f) + ChannelClear : 0f;
             for (int j = 0; j < lights && span > 0 && count < capacity; j++){
                 int node = SkylightFirstNode + (int)(FeatureList.Roll(f.Hash, roll + 3 + j) % (uint)span);
-                if (Start + NodeStep * node < clear) continue;
+                // None where the lava flow lies or right beside it: the flow would close it.
+                float2 off = new float2(at[node].x, at[node].z) - f.Centre;
+                float pad = ChannelClear + a + SkylightPad;
+                if (f.Activity == VolcanoShapes.Active && VolcanoShapes.OnFlow(f, off.x, off.y, math.length(off), VolcanoDress.TongueReach + pad, out _, out float beside, out float half) &&
+                    math.abs(beside) < math.max(half, VolcanoDress.TongueReach) + pad) continue;
                 into[count++] = new Segment{ A = at[node], B = at[node], HalfWidth = a + SkylightPad, HalfHeight = h, Kind = Skylight };
             }
 
