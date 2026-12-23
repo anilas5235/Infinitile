@@ -18,7 +18,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         private const int H = DensityLayout.Height;
 
         /// <summary>The columns' grid, and the farthest a column reaches from its middle, with foot and crown.</summary>
-        internal const int Site = 10, Reach = 5;
+        internal const int Site = 11, Reach = 5;
 
         /// <summary>The share of the sites that carry a stalagmite under a stalactite instead of a column.</summary>
         private const float PairShare = .33f;
@@ -57,15 +57,15 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
-        /// <summary>The listed dome whose box lies within <paramref name="reach" /> of the chunk; highlights lie too far apart for a second one.</summary>
-        internal static bool Dome(ref DensityChunkBuffers b, int2 origin, int reach, out HighlightShapes.Space dome){
-            dome = default;
+        /// <summary>The listed highlight whose box lies within <paramref name="reach" /> of the chunk; highlights lie too far apart for a second one.</summary>
+        internal static bool Near(ref DensityChunkBuffers b, int2 origin, int reach, out HighlightShapes.Space near){
+            near = default;
             if (b.Highlights == 0) return false;
             for (int i = 0; i < b.FeatureCount; i++){
                 Feature f = b.Features[i];
-                if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Highlight || f.Variant != (byte)HighlightKind.DripstoneDome || f.ShapeRadius <= 0) continue;
-                dome = HighlightShapes.Space.Of(f);
-                dome.Bounds(out int2 lo, out int2 hi);
+                if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Highlight || f.ShapeRadius <= 0) continue;
+                near = HighlightShapes.Space.Of(f);
+                near.Bounds(out int2 lo, out int2 hi);
                 if (math.all(lo <= origin + N - 1 + reach & hi >= origin - reach)) return true;
             }
 
@@ -90,12 +90,12 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int gx = first.x; gx <= last.x; gx++)
             for (int gz = first.y; gz <= last.y; gz++){
                 uint h = Hash.Hash32(gx, gz, s.Seed, 10u);
-                float2 at = new float2(gx, gz) * Site + 1.5f + 7f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
+                float2 at = new float2(gx, gz) * Site + 1.5f + 8f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
                 if (!InGroup(s, at)) continue;
                 if (!s.At((int)at.x, (int)at.y, out HighlightShapes.Column middle) || !middle.Room || middle.Q2 > .72f) continue;
                 float2 mouth = s.Middle + s.Dir * s.TubeFrom - at;
-                if (math.dot(mouth, mouth) < 144f) continue;
-                float u = (h >> 16 & 0xFF) / 256f, core = math.lerp(1.1f, 3.2f, u * u);
+                if (math.dot(mouth, mouth) < 196f) continue;
+                float u = (h >> 16 & 0xFF) / 256f, core = math.lerp(1.1f, 2.8f, u * u);
                 Column(vox, cfg, block, s, origin, at, core, (h >> 24) / 256f < PairShare, Hash.Mix(h ^ 0x9E3779B9u), ref counters);
             }
         }
@@ -112,7 +112,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 uint h = Hash.Hash32(k, 1, s.Seed, 11u);
                 float2 to = HighlightShapes.Turn16((int)(turn + (uint)(16 * k / groups) + (h & 1u) & 15u)) * math.lerp(.34f, .66f, (h >> 8 & 0xFF) / 256f);
                 float2 middle = s.Middle + to.x * s.Half * s.Axis + to.y * s.Across * new float2(-s.Axis.y, s.Axis.x), d = at - middle;
-                float radius = math.lerp(8f, 13f, (h >> 16 & 0xFF) / 256f) * edge;
+                float radius = math.lerp(9f, 13f, (h >> 16 & 0xFF) / 256f) * edge;
                 if (math.dot(d, d) < radius * radius) return true;
             }
 
@@ -121,6 +121,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         private static void Column(ushort* vox, in WorldGenConfig cfg, ushort block, in HighlightShapes.Space s, int2 origin, float2 at, float core, bool pair, uint roll,
             ref CaveWorkCounters counters){
+            // A cone stands on a voxel's middle, so it ends in a single block.
+            if (pair) at = math.floor(at);
             int2 lo = math.max(0, (int2)math.floor(at) - Reach - origin), hi = math.min(N - 1, (int2)math.floor(at) + Reach + 1 - origin);
             float flare = math.min(1.8f, Reach - .3f - core), hang = .34f + .14f * (roll & 0xFF) / 256f, stand = .22f + .16f * (roll >> 8 & 0xFF) / 256f;
             bool any = false;
@@ -143,9 +145,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     float up = y - low, down = high - 1 - y, width;
                     if (pair){
                         float below = 1f - up / (stand * gap), over = 1f - down / (hang * gap);
-                        // A cone that ends in a single block.
                         float left = math.max(below, over);
-                        width = left > 0f ? .75f + (core + .6f) * left : 0f;
+                        width = left > 0f ? .6f + (core + .7f) * left : 0f;
                     }
                     else{
                         float foot = math.max(0f, 1f - up / 5f), crown = math.max(0f, 1f - down / 7f);

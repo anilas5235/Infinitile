@@ -80,14 +80,14 @@ namespace Engine.Scripts.WorldGen.Caves{
             public uint Seed;
             public ushort Lava;
 
-            /// <summary>The dripstone dome at the chunk, if any: its own great columns stand there (<see cref="HighlightDress" />), not the ones of this pass.</summary>
-            public HighlightShapes.Space Dome;
+            /// <summary>The cave highlight at the chunk, if any: no great columns of this pass stand in its room (a dome has its own, <see cref="HighlightDress" />).</summary>
+            public HighlightShapes.Space Highlight;
 
-            public bool HasDome;
+            public bool HasHighlight;
 
-            /// <summary>Whether the storey from <paramref name="low" /> to <paramref name="high" /> over a place in or beside the chunk lies in the dome.</summary>
-            public readonly bool InDome(int x, int z, int low, int high){
-                return HasDome && low < Dome.Top && high > Dome.Foot && Dome.At(Origin.x + x, Origin.y + z, out HighlightShapes.Column column) && column.Room;
+            /// <summary>Whether the storey from <paramref name="low" /> to <paramref name="high" /> over a place in or beside the chunk lies in the highlight's room.</summary>
+            public readonly bool InHighlight(int x, int z, int low, int high){
+                return HasHighlight && low < Highlight.Top && high > Highlight.Foot && Highlight.At(Origin.x + x, Origin.y + z, out HighlightShapes.Column column) && column.Room;
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -193,7 +193,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             };
             short* tops = stackalloc short[N * N];
             w.Tops = tops;
-            w.HasDome = HighlightDress.Dome(ref b, origin, MaxRadius, out w.Dome);
+            w.HasHighlight = HighlightDress.Near(ref b, origin, MaxRadius, out w.Highlight);
             if (!Air(ref w, ref b, cut, topY, tops)) return;
             // The mouths' rows cost nothing where no cave meets the open sky.
             bool mouths = (anyHumid || (has >> (int)CaveBiome.Ice & 1u) != 0) && Mouths(w, ref b);
@@ -467,7 +467,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     uint shape = Hash.Mix(roll ^ 0x9E3779B9u);
                     int row = rowOf[floor];
                     if (pass == 0){
-                        if (!crosses && floor != 0 && row >= 0 && column < rows[row].ColumnChance && !w.InDome(x, z, low, high)) Column(w, rows[row], x, z, low, high, size, shape, ref counters);
+                        if (!crosses && floor != 0 && row >= 0 && column < rows[row].ColumnChance && !w.InHighlight(x, z, low, high)) Column(w, rows[row], x, z, low, high, size, shape, ref counters);
                         continue;
                     }
 
@@ -496,7 +496,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 int size = Radius(Hash.Hash32(w.Origin.x + x, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 11));
                 reader.Next();
                 for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
-                    if (high - low < MinGap || reader.At(x, low - 1, z) != 0) continue;
+                    if (high - low < MinGap || reader.At(x, low - 1, z) != 0 || w.InHighlight(x, z, low, high)) continue;
                     uint shape = Hash.Mix(Hash.Hash32(w.Origin.x + x, low, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 1) ^ 0x9E3779B9u);
                     if (Column(w, rows[rowOf[0]], x, z, low, high, size, shape, ref counters)) return;
                 }
@@ -544,7 +544,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     reader.Next();
                     for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
                         int gap = high - low;
-                        if (gap < 6 || w.InDome(x, z, low, high)) continue;
+                        if (gap < 6 || w.InHighlight(x, z, low, high)) continue;
                         float t = math.pow(math.saturate(1f - d / (math.min(size, gap / 4 + 1) + .8f)), 1.3f), hang = math.min(size * 3 + 2 + (int)(place >> 27 & 7u), (gap - 3) * .55f);
                         int down = (int)math.round(hang * t), up = (int)math.round(math.min(hang * (.5f + .3f * u), (gap - 3) * .4f) * t);
                         int row = down > 0 ? rowOf[(int)reader.At(px, high, pz)] : -1;

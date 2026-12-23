@@ -182,7 +182,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (k < Outer + Inner){
                 float2 d = k < Outer ? Turn16(k) : Turn16(2 * (k - Outer));
                 float share = k < Outer ? 1.05f : .55f;
-                d *= share * new float2(s.Half, s.Kind == HighlightKind.Ravine ? 14f : s.Across);
+                d *= share * new float2(s.Half, s.Kind == HighlightKind.Ravine ? 16f : s.Across);
                 at = s.Axis * d.x + new float2(-s.Axis.y, s.Axis.x) * d.y;
             }
             else at = f.Dir * (s.TubeFrom + (k == Outer + Inner ? .5f : 1f) * s.TubeLength);
@@ -375,7 +375,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             /// <summary>The box in plan that holds the highlight.</summary>
             public readonly void Bounds(out int2 lo, out int2 hi){
-                float room = Kind == HighlightKind.Ravine ? Half + 16f : Half + Rough + 1f;
+                float room = Kind == HighlightKind.Ravine ? Half + 20f : Half + Rough + 1f;
                 float2 end = Middle + Dir * (TubeFrom + TubeLength), pad = TubeSwing + TubeRadiusMax + 2f;
                 lo = (int2)math.floor(math.min(Middle - room, end - pad));
                 hi = (int2)math.ceil(math.max(Middle + room, end + pad));
@@ -467,7 +467,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (t * t >= 1f) return;
                 c.Along = along;
                 c.Beside = across - Bend(along);
-                if (math.abs(c.Beside) > Across + LedgeWidth + 1f) return;
+                if (math.abs(c.Beside) > 1.2f * Across + LedgeWidth + 1f) return;
                 c.Taper = math.sqrt(1f - t * t);
                 c.Room = true;
                 c.Q2 = t * t;
@@ -478,15 +478,17 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             /// <summary>How far a ravine's middle lies beside its axis.</summary>
             private readonly float Bend(float along){
-                return 12f * (VolcanoDress.Value(along / 24f, .5f, Seed, 4u) - .5f);
+                return 12f * (VolcanoDress.Value(along / 24f, .5f, Seed, 4u) - .5f) + 5f * (VolcanoDress.Value(along / 9f, 30.5f, Seed, 4u) - .5f);
             }
 
             /// <summary>Whether a ravine is open at height <paramref name="y" /> of the column: narrower upwards, with ledges, and closed by its bridges.</summary>
             private readonly bool Split(in Column c, int y){
                 float bottom = Foot + .15f * Height * c.Q2, top = Top - .25f * Height * c.Q2, h = math.saturate((y - bottom) / math.max(1f, top - bottom)), h4 = h * h * h * h;
                 float beside = math.abs(c.Beside), narrow = Across * (1f - .32f * h), end = c.Taper * math.sqrt(math.max(0f, 1f - h4 * h4));
-                if (beside >= end * (narrow + LedgeWidth)) return false;
                 float side = c.Beside < 0f ? 0f : 31.5f;
+                // Noses and hollows in either wall.
+                narrow *= .8f + .4f * VolcanoDress.Value(c.Along / 7f + side, y / 9f, Seed, 20u);
+                if (beside >= end * (narrow + LedgeWidth)) return false;
                 // Each step of the wall stands back by its own width, so a wider one over a narrower one leaves a ledge.
                 if (beside >= end * narrow){
                     float step = math.floor((y + 5f * VolcanoDress.Value(c.Along / 15f, 8.5f + side, Seed, 5u)) / LedgeStep);
@@ -579,10 +581,11 @@ namespace Engine.Scripts.WorldGen.Geology{
             bool ravine = s.Kind == HighlightKind.Ravine;
             if (ravine && s.Foot < FloorMin)
                 for (int i = 0; i < s.Bridges; i++)
-                for (int beside = 0; beside < 24; beside++){
-                    float side = (beside & 1) == 0 ? .5f * beside : -.5f * (beside + 1);
-                    int2 at = (int2)math.round(s.Middle + s.BridgeAlong[i] * s.Axis + side * new float2(-s.Axis.y, s.Axis.x));
-                    if (!s.At(at.x, at.y, out Column c) || math.abs(c.Beside) > 1.5f) continue;
+                for (int step = 0; step < 5 * 24; step++){
+                    int beside = step % 24, off = step / 24;
+                    float side = (beside & 1) == 0 ? .5f * beside : -.5f * (beside + 1), along = (off & 1) == 0 ? .5f * off : -.5f * (off + 1);
+                    int2 at = (int2)math.round(s.Middle + (s.BridgeAlong[i] + along) * s.Axis + side * new float2(-s.Axis.y, s.Axis.x));
+                    if (!s.At(at.x, at.y, out Column c) || math.abs(c.Beside) > 2.5f) continue;
                     for (int y = (int)s.BridgeHigh[i] - 2; y < s.BridgeHigh[i] + 4; y++)
                         if (!s.Takes(c, y - 1) && s.Takes(c, y) && s.Takes(c, y + 1) && s.Takes(c, y + 2))
                             return new int3(at.x, y, at.y);
