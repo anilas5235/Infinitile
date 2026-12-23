@@ -356,16 +356,6 @@ MonoBehaviour:
       NearLava: 4
       FromLava: 0
     - Biome: 0
-      Face: 0
-      Depth: 1
-      Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.25
-      PatchMax: 1
-      Chance: 0.2
-      NearVent: 0
-      NearLava: 5
-      FromLava: 0
-    - Biome: 0
       Face: 2
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
@@ -474,16 +464,6 @@ MonoBehaviour:
       Chance: 0.2
       NearVent: 0
       NearLava: 4
-      FromLava: 0
-    - Biome: 1
-      Face: 0
-      Depth: 1
-      Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.25
-      PatchMax: 1
-      Chance: 0.2
-      NearVent: 0
-      NearLava: 5
       FromLava: 0
     - Biome: 1
       Face: 2
@@ -596,16 +576,6 @@ MonoBehaviour:
       NearLava: 4
       FromLava: 0
     - Biome: 2
-      Face: 0
-      Depth: 1
-      Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.25
-      PatchMax: 1
-      Chance: 0.2
-      NearVent: 0
-      NearLava: 5
-      FromLava: 0
-    - Biome: 2
       Face: 2
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
@@ -714,16 +684,6 @@ MonoBehaviour:
       Chance: 0.2
       NearVent: 0
       NearLava: 4
-      FromLava: 0
-    - Biome: 3
-      Face: 0
-      Depth: 1
-      Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.25
-      PatchMax: 1
-      Chance: 0.2
-      NearVent: 0
-      NearLava: 5
       FromLava: 0
     - Biome: 3
       Face: 2

@@ -57,8 +57,11 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Most volcanoes whose vent a chunk reads.</summary>
         private const int MaxVents = 8;
 
-        /// <summary>The most dress rows and the most swap rows the passes read; the settings reject more.</summary>
+        /// <summary>The most dress rows the pass reads; the settings reject more.</summary>
         internal const int MaxRows = 96;
+
+        /// <summary>The most swap rows the pass reads, one bit each in a word; the settings reject more.</summary>
+        internal const int MaxSwapRows = 64;
 
         /// <summary>The farthest a row near lava reaches (<see cref="CaveDressRow.NearLava" />).</summary>
         internal const int MaxLavaReach = 6;
@@ -375,7 +378,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             if (!Columns(ref b, work)) return;
             byte* uniform = stackalloc byte[CaveBiomes.Cells];
             Uniform(b.CaveBiomes, uniform);
-            int swaps = math.min(caves.SwapRows.Length, MaxRows);
+            int swaps = math.min(caves.SwapRows.Length, MaxSwapRows);
             CaveSwapDef* rows = (CaveSwapDef*)caves.SwapRows.GetUnsafeReadOnlyPtr();
             // The rows of each biome as bits, in the order of the settings.
             ulong* rowsOf = stackalloc ulong[CaveBiomes.Count];
@@ -586,7 +589,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 lava = (ulong*)UnsafeUtility.Malloc((lavaReach + 4) * N * N * lavaWords * sizeof(ulong), 16, Allocator.Temp);
                 otherAir = lava + N * N * lavaWords;
                 near = otherAir + N * N * lavaWords;
-                if (!Lava(v, caves.LavaVoxel, level, lavaReach, lavaWords, lava, near, otherAir)) lavaReach = 0;
+                if (!Lava(v, work, caves.LavaVoxel, level, lavaReach, lavaWords, lava, near, otherAir)) lavaReach = 0;
             }
 
             // No row near lava holds over this height.
@@ -827,14 +830,16 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     the voxels within 1, 2 … <paramref name="reach" /> steps of a lava surface (lava under air) that lead through air,
         ///     sideways and up to <see cref="MaxLavaRise" /> over it but never down (for a floor only the steps sideways count), one set of columns after the other, each with the one before. Into
         ///     <paramref name="flood" /> the surfaces and the air those steps went through, two steps farther, and into
-        ///     <paramref name="other" /> the rest of the air near those heights. False when the chunk has none (all then undefined).
+        ///     <paramref name="other" /> the rest of the air near those heights. A column the cut did not visit
+        ///     (<paramref name="work" />, <see cref="Columns" />) has neither. False when the chunk has none (all then undefined).
         /// </summary>
-        private static bool Lava(ushort* v, ushort id, int level, int reach, int words, ulong* flood, ulong* near, ulong* other){
+        private static bool Lava(ushort* v, byte* work, ushort id, int level, int reach, int words, ulong* flood, ulong* near, ulong* other){
             int lowest = H, highest = -1;
             for (int c = 0; c < N * N; c++){
                 ushort* column = v + c * H;
                 ulong* bits = flood + c * words;
                 for (int w = 0; w < words; w++) bits[w] = 0;
+                if (WorkAt(work, c / N, c % N) != 1) continue;
                 int hit = 0;
                 for (int y = 0; y <= level; y++) hit |= column[y] == id ? 1 : 0;
                 if (hit == 0) continue;
@@ -853,6 +858,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 ushort* column = v + c * H;
                 ulong* bits = other + c * words;
                 for (int w = 0; w < words; w++) bits[w] = 0;
+                if (WorkAt(work, c / N, c % N) != 1) continue;
                 for (int y = from; y <= to; y++) bits[y >> 6] |= (column[y] == 0 ? 1UL : 0UL) << (y & 63);
             }
 

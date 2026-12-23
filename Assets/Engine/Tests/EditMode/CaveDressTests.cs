@@ -477,10 +477,8 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Validator_ReportsTooManyRows(){
             CaveSettings c = new();
-            for (int k = 0; k <= CaveDressing.MaxRows; k++){
-                c.DressRows.Add(new CaveDressRow());
-                c.SwapRows.Add(new CaveSwapRow());
-            }
+            for (int k = 0; k <= CaveDressing.MaxRows; k++) c.DressRows.Add(new CaveDressRow());
+            for (int k = 0; k <= CaveDressing.MaxSwapRows; k++) c.SwapRows.Add(new CaveSwapRow());
 
             List<string> fields = c.InvalidRanges().Select(e => e.field).ToList();
             Assert.Contains(nameof(CaveSettings.DressRows), fields);

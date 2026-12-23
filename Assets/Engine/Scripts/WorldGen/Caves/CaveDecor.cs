@@ -234,7 +234,8 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>
         ///     The air under the top of every column the cut visited as bits, 0 in the others, and the tops of all columns: the
-        ///     highest voxel of the ground or of the water, a pond or a spring cut into it. False without such air.
+        ///     highest voxel left of the ground after the cut, or the water of a pond or a spring in it; the sea over it does
+        ///     not count. False without such air.
         /// </summary>
         private static bool Air(ref Work w, ref DensityChunkBuffers b, byte* cut, int topY, short* tops){
             ulong any = 0;
@@ -484,14 +485,19 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// </summary>
         private static void BorderCones(in Work w, CaveSpeleothemDef* rows, int* rowOf, ref CaveDressing.BiomeReader reader, ref CaveWorkCounters counters){
             const int beside = (MaxRadius + 3) / 4;
+            float most = 0f;
+            for (int k = 0; k < CaveBiomes.Count; k++)
+                if (rowOf[k] >= 0 && rows[rowOf[k]].Block != 0)
+                    most = math.max(most, rows[rowOf[k]].ColumnChance);
             for (int cx = -beside; cx < CellColumns + beside; cx++)
             for (int cz = -beside; cz < CellColumns + beside; cz++){
                 uint pick = Hash.Hash32(w.Origin.x + cx * 4, w.Origin.y + cz * 4, w.Seed, HashSalts.CaveDecor);
                 int x = cx * 4 + (int)(pick & 3u), z = cz * 4 + (int)(pick >> 2 & 3u);
                 uint place = Hash.Hash32(w.Origin.x + x, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 11);
+                float chance = (place & 0xFFFF) * (1f / 65536f), u = (place >> 24) * (1f / 256f);
+                if (chance >= most) continue;
                 int size = Radius(place);
                 if (!Crosses(x, z, size) || x + size < 0 || z + size < 0 || x - size >= N || z - size >= N) continue;
-                float chance = (place & 0xFFFF) * (1f / 65536f), u = (place >> 24) * (1f / 256f);
                 bool built = false;
                 for (int px = math.max(0, x - size); px <= math.min(N - 1, x + size); px++)
                 for (int pz = math.max(0, z - size); pz <= math.min(N - 1, z + size); pz++){
@@ -508,7 +514,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                         bool centre = px == x && pz == z;
                         if (row >= 0 && rows[row].Block != 0 && size <= rows[row].MaxRadius && chance < rows[row].ColumnChance && w.Carries(c, high, 1 << rows[row].Biome)){
                             w.Fill(c, high - down, high, rows[row].Block);
-                            if (centre) Pieces(w, rows[row].Down, c, high - down - 1, -1, math.min(2, gap - down - up - 3), ref counters);
+                            if (centre && rows[row].Down.W != 0) Pieces(w, rows[row].Down, c, high - down - 1, -1, math.min(2, gap - down - up - 3), ref counters);
                             built = true;
                         }
 
@@ -765,7 +771,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// </summary>
         private static void Plants(in Work w, CavePlantDef* rows, int count, byte* uniform, float* humid, bool anyHumid, short* tops, short* open,
             ref CaveDressing.BiomeReader reader, ref CaveDressing.ColumnNoise patch, byte* cut, ref CaveWorkCounters counters){
-            // Per place the rows and the sum of their chances: the most any biome has, and the mouths'.
+            // Per place the rows and the sum of their chances, per biome and for the mouths.
             const int places = 3;
             uint* wants = stackalloc uint[CaveBiomes.Count];
             float* sums = stackalloc float[(CaveBiomes.Count + 1) * places];
@@ -780,10 +786,12 @@ namespace Engine.Scripts.WorldGen.Caves{
                 all |= 1u << rows[i].Place;
             }
 
-            float* most = stackalloc float[places];
+            // The most a biome asks for, and with the mouths' rows beside it.
+            float* most = stackalloc float[places], mostAtMouth = stackalloc float[places];
             for (int p = 0; p < places; p++){
                 most[p] = 0f;
-                for (int k = 0; k <= CaveBiomes.Count; k++) most[p] = math.max(most[p], sums[k * places + p]);
+                for (int k = 0; k < CaveBiomes.Count; k++) most[p] = math.max(most[p], sums[k * places + p]);
+                mostAtMouth[p] = math.max(most[p], sums[CaveBiomes.Count * places + p]);
             }
 
             ulong* asked = stackalloc ulong[Words * CaveDressing.Faces], none = stackalloc ulong[Words];
@@ -817,17 +825,17 @@ namespace Engine.Scripts.WorldGen.Caves{
                             int bit = math.tzcnt(left), y = k * 64 + bit;
                             counters.DecorCandidates++;
                             uint roll = Hash.Hash32(w.Origin.x + x, y, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 3);
+                            bool atMouth = (mouth >> bit & 1UL) != 0;
                             // The places one after the other, each with a roll of its own.
                             for (int p = 0; p < places; p++, roll = Hash.Mix(roll)){
                                 if (((p == GroundFaces ? floors : p == CeilingFaces ? ceilings : walls) >> bit & 1UL) == 0) continue;
                                 float u = (roll & 0xFFFFFF) * (1f / 16777216f);
-                                if (u >= most[p]) continue;
+                                if (u >= (atMouth ? mostAtMouth[p] : most[p])) continue;
                                 if (!placed){
                                     patch.Column(w.Origin.x + x, w.Origin.y + z);
                                     placed = true;
                                 }
 
-                                bool atMouth = (mouth >> bit & 1UL) != 0;
                                 if (Plant(w, rows, count, p, x, z, y, u, roll >> 24, atMouth ? weight : 0f, xm, xp, zm, zp, ref reader, ref patch)){
                                     counters.CavePlants++;
                                     break;

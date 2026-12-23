@@ -46,7 +46,7 @@ namespace Engine.Tests.Performance{
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>("Assets/EngineSettings/WorldGenSettings.asset");
             Assert.IsNotNull(settings, "the shipped WorldGenSettings");
             _ids = new FixtureVoxelIds();
-            _game = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _game = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, _ids.VariantOf, _ids.InLiquidOf, _ids.LayersOf);
             _game.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref _game, _shipped);
             Assert.IsTrue(_game.Caves.Enabled, "the shipped settings carve caves");
