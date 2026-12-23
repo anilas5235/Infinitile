@@ -490,7 +490,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Whether the chunk's edge shows in the speleothems, over karst chunks: the blocks and pieces per column of voxels by
-        ///     its distance to the edge, and how often a block of a column has another beside it across the edge and across the middle.
+        ///     its distance to the edge, a map of them from above (<c>Temp/speleothem-map.txt</c>), and how often a block of a column has another beside it across the edge and across the middle.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
@@ -498,6 +498,7 @@ namespace Engine.Tests.EditMode{
         public void Speleothems_ByDistanceToTheEdge_Report(){
             ushort block = _config.Caves.Decor.Speleothems.ToArray().First(s => s.Biome == (byte)CaveBiome.Karst).Block;
             long[] blocks = new long[N / 2], tips = new long[N / 2];
+            int[] map = new int[(2 * 6 + 1) * N * (2 * 6 + 1) * N];
             long atEdge = 0, overEdge = 0, atMiddle = 0, overMiddle = 0;
             const int reach = 6;
             bool[][] last = new bool[2 * reach + 1][];
@@ -515,6 +516,7 @@ namespace Engine.Tests.EditMode{
                         if (_pieces.ContainsKey(a.Voxels[Index(x, y, z)])) tips[edge]++;
                         if (!Placed(x, y, z)) continue;
                         blocks[edge]++;
+                        map[((cx + reach) * N + x) * (2 * reach + 1) * N + (cz + reach) * N + z]++;
                         if (x == 0) first[z * H + y] = true;
                         if (x == N - 1) end[z * H + y] = true;
                         if (x != N / 2) continue;
@@ -536,6 +538,7 @@ namespace Engine.Tests.EditMode{
             StringBuilder sb = new("distance to the edge: blocks, pieces per column of voxels in that ring\n");
             for (int e = 0; e < N / 2; e++) sb.AppendLine($"  {e,2}: {blocks[e] / (4.0 * (N - 1 - 2 * e)),7:F1} {tips[e] / (4.0 * (N - 1 - 2 * e)),7:F1}");
             sb.AppendLine($"a block beside it: across the edge {overEdge / (double)math.max(1, atEdge):P1} of {atEdge}, across the middle {overMiddle / (double)math.max(1, atMiddle):P1} of {atMiddle}");
+            System.IO.File.WriteAllText("Temp/speleothem-map.txt", string.Join(" ", map));
             TestContext.WriteLine(sb.ToString());
         }
     }

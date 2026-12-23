@@ -316,7 +316,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>
         ///     The column fields: in the patch noise's high patches the floor turns to columns, each 0…2 blocks high from a
         ///     value noise of 4 blocks and its own roll. The ash: a floor with rock at most four blocks off on three or four of
-        ///     its sides, where the noise lies between the ash's and the fields' limit; a side that leaves the chunk counts as open.
+        ///     its sides, where the noise lies between the ash's and the fields' limit; a side that leaves the chunk counts as open. Its own ground does not fall away on any side.
         /// </summary>
         private static void Floors(in Work w, in CaveDecorConfig decor, byte* uniform, ref CaveDressing.BiomeReader reader, ref CaveDressing.ColumnNoise patch, byte* cut,
             ref CaveWorkCounters counters){
@@ -351,7 +351,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                                 w.Fill(c, y, y + raised, decor.Column);
                                 counters.FieldColumns++;
                             }
-                            else if (decor.Ash != 0 && (hollow >> (y & 63) & 1UL) != 0 && value > decor.AshPatchMin && value < decor.ColumnPatchMin - .15f){
+                            else if (decor.Ash != 0 && (hollow >> (y & 63) & 1UL) != 0 && !Drops(w, x, z, y - 1) && value > decor.AshPatchMin && value < decor.ColumnPatchMin - .15f){
                                 w.Voxels[c * H + y - 1] = decor.Ash;
                                 counters.AshVoxels++;
                             }
@@ -359,6 +359,12 @@ namespace Engine.Scripts.WorldGen.Caves{
                     }
                 }
             }
+        }
+
+        /// <summary>Whether the ground falls away beside the floor voxel: ash lies in the bottom of a hollow, never on a step.</summary>
+        private static bool Drops(in Work w, int x, int z, int y){
+            int c = x * N + z;
+            return x > 0 && w.IsOpen(c - N, y) || x < N - 1 && w.IsOpen(c + N, y) || z > 0 && w.IsOpen(c - 1, y) || z < N - 1 && w.IsOpen(c + 1, y);
         }
 
         /// <summary>Per voxel of word <paramref name="k" /> whether rock stands within four blocks on at least three of the four sides.</summary>
