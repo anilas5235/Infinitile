@@ -37,10 +37,12 @@ namespace Engine.Tests.EditMode{
         ///     the floor, ceiling and wall rows, the rock swaps, the mossy pools, the frozen ice pools and the rimstone terraces
         ///     (§10.19 "As built (C3)"; with the dressing off the hashes are the old pins 0x3E59F8C67335FD3F, grove
         ///     0xEF3FB5F676BB9E17, volcano 0x9023B816700294F4), then for the TubeWorm voxel's id (with its id mapped out the hashes
-        ///     were the old pins 0xBDB613F87FB61D22, grove 0x507CB05D43C48145, volcano 0x5F8836572D74DD88), then with the
-        ///     cave decor, the magma and glowing basalt beside lava and near vents and the Scoria lenses (§10.19 "As built (C4a)"; old pins
-        ///     0xBCAE2DF75794DB06, grove 0xDA56E009CA3692B3, volcano 0x902E82808E0855E1, vents 0x5E95F63793CC9A2C; with the settings before it
-        ///     but no rows near lava, and the decor off, all four hashes are the same as those of the code before it).
+        ///     were the old pins 0xBDB613F87FB61D22, grove 0x507CB05D43C48145, volcano 0x5F8836572D74DD88), then for the
+        ///     ScoriaDark voxel's id (with its id mapped out the hashes were the old pins 0xBCAE2DF75794DB06, grove
+        ///     0xDA56E009CA3692B3, volcano 0x902E82808E0855E1, vents 0x5E95F63793CC9A2C), then with the cave decor, the magma and
+        ///     glowing basalt beside lava and near vents, the Scoria lenses (§10.19 "As built (C4a)") and the ids of turned,
+        ///     layered and in-liquid voxels as the game has them (old pins 0x62B9998F3DF33CC6, grove 0xD58F6C85E0CB1989, volcano
+        ///     0x827698EDE794E23F, vents 0x0EE82C9A5171B01C).
         /// </summary>
         private const ulong ExpectedVoxels = 0xA1DFF025FDD17DE7UL;
 
@@ -63,8 +65,8 @@ namespace Engine.Tests.EditMode{
         ///     voxels' ids like <see cref="ExpectedVoxels" /> (old pins 0xB23607EA9A339BA1, 0x0FE9300FDDCE9F8E with Sinter,
         ///     0x185410A785DC120D before the spring slabs and stairs, 0x14E0C32C9BB348BA before LogBleached, 0xA3147932AF993FEA before the palm voxels,
         ///     0x2AD2C53E242A492E before the karst voxels, 0xEB1E1B5633A46524 before the mossy and ice voxels, 0x451DD53067A2531D before MossBlock,
-        ///     0x74D602041963FD84 before the volcanic cave voxels), and with the cave dressing for TubeWorm and with the cave decor like
-        ///     <see cref="ExpectedVoxels" />.
+        ///     0x74D602041963FD84 before the volcanic cave voxels), and with the cave dressing, for TubeWorm, for ScoriaDark and with
+        ///     the cave decor like <see cref="ExpectedVoxels" />.
         /// </summary>
         private const ulong ExpectedGroveVoxels = 0xC823CD35F33E6CA9UL;
 
@@ -80,14 +82,14 @@ namespace Engine.Tests.EditMode{
         ///     stairs, 0x67FB8EEDA106500B before LogBleached, 0xC6712C94F2FED42B before the palm voxels,
         ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels, 0x10F290368354E10D before MossBlock,
         ///     0x9CD5B1C745C7895E before the volcanic cave voxels; no relative lies in these chunks), and with the cave dressing (the
-        ///     volcanic rows near the vents) for TubeWorm and with the cave decor like <see cref="ExpectedVoxels" />.
+        ///     volcanic rows near the vents), for TubeWorm, for ScoriaDark and with the cave decor like <see cref="ExpectedVoxels" />.
         /// </summary>
         private const ulong ExpectedVolcanoVoxels = 0x0548DB0ED2C807FDUL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
-        ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms. Re-recorded
-        ///     with the cave decor like <see cref="ExpectedVoxels" /> (the volcanic caves under them; chimneys and worms kept their counts).
+        ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
+        ///     Re-recorded for ScoriaDark and with the cave decor like <see cref="ExpectedVoxels" /> (the volcanic caves under them).
         /// </summary>
         private const ulong ExpectedVentVoxels = 0xA58E27D17D350303UL;
 
