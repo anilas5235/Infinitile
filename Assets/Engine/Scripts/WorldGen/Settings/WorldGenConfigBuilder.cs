@@ -174,7 +174,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         if (settings.Volcano.SparseBiomes.Contains(active[b]))
                             cfg.FloraSparseBiomes |= 1u << b;
 
-                BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, voxelId, variantOf, layersOf, allocator, ref cfg.Caves);
+                BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, settings.Volcano, voxelId, variantOf, layersOf, allocator, ref cfg.Caves);
 
                 // The feature rows (§10.11); their conditions are bound where the graph is compiled. v1 has none.
                 cfg.Features = settings.Generator == WorldGenerator.Density
@@ -243,7 +243,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     The cave passes' values, with angles in radians and the ore rules flattened; a rule without its ore or
         ///     host voxel is left out.
         /// </summary>
-        private static void BuildCaves(CaveSettings s, bool density, BiomeSet biomeSet, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId,
+        private static void BuildCaves(CaveSettings s, bool density, BiomeSet biomeSet, VolcanoBodySettings volcano, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId,
             Func<ushort, byte, ushort> variantOf, Func<ushort, int, ushort> layersOf, Allocator allocator, ref CaveConfig caves){
             caves = new CaveConfig{
                 Enabled = s.Enabled,
@@ -451,7 +451,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (id != 0) hostClass[id] = Math.Max(hostClass[id], kind);
             caves.HostClass = new NativeArray<byte>(hostClass, allocator);
             BuildDressing(s, density, biomeSet, voxelId, hostClass, allocator, ref caves);
-            BuildDecor(s.Decor, density && s.Dressing, voxelId, variantOf, layersOf, allocator, ref caves);
+            BuildDecor(s.Decor, density && s.Dressing, volcano, voxelId, variantOf, layersOf, allocator, ref caves);
         }
 
         /// <summary>
@@ -459,7 +459,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     <paramref name="variantOf" />, the heights of the snow drifts from <paramref name="layersOf" /> (base id, layers →
         ///     id); without them every piece keeps its base voxel.
         /// </summary>
-        private static void BuildDecor(CaveDecorSettings s, bool on, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf,
+        private static void BuildDecor(CaveDecorSettings s, bool on, VolcanoBodySettings volcano, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf,
             Func<ushort, int, ushort> layersOf, Allocator allocator, ref CaveConfig caves){
             on = on && s is{ Enabled: true } && voxelId != null;
             List<CaveSpeleothemDef> speleothems = new();
@@ -514,7 +514,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 d.Ash = Id(s.AshBlock, voxelId);
                 d.ColumnPatchMin = s.ColumnPatchMin;
                 d.AshPatchMin = s.AshPatchMin;
-                support = DecorSupport(caves, d);
+                support = DecorSupport(caves, d, Id(volcano?.Rock, voxelId), Id(volcano?.FootRock, voxelId));
             }
 
             d.Speleothems = new NativeArray<CaveSpeleothemDef>(speleothems.ToArray(), allocator);
@@ -523,8 +523,12 @@ namespace Engine.Scripts.WorldGen.Settings{
             caves.Decor = d;
         }
 
-        /// <summary>What may carry cave decor (<see cref="CaveDecorConfig.Support" />), from the dressing's hosts, rows and swaps and the ores.</summary>
-        private static byte[] DecorSupport(in CaveConfig caves, in CaveDecorConfig decor){
+        /// <summary>
+        ///     What may carry cave decor (<see cref="CaveDecorConfig.Support" />), from the dressing's hosts, rows and swaps and
+        ///     the ores. The rock of the volcanoes' cones (<paramref name="coneRock" />, <paramref name="coneFoot" />), which took
+        ///     the dressing back, carries nothing of the mossy, karst and ice caves; the plants at a mouth do grow on it.
+        /// </summary>
+        private static byte[] DecorSupport(in CaveConfig caves, in CaveDecorConfig decor, ushort coneRock, ushort coneFoot){
             Dictionary<ushort, byte> bits = new();
             void Add(ushort id, int b){
                 if (id == 0) return;
@@ -555,6 +559,9 @@ namespace Engine.Scripts.WorldGen.Settings{
             // Nothing stands on or hangs from what the dressing puts beside lava: it is too hot there.
             foreach (CaveDressDef r in caves.DressRows)
                 if (r.NearLava > 0) bits.Remove(r.Voxel);
+            const int cool = 1 << (int)CaveBiome.Mossy | 1 << (int)CaveBiome.Karst | 1 << (int)CaveBiome.Ice;
+            foreach (ushort cone in new[]{ coneRock, coneFoot })
+                if (bits.TryGetValue(cone, out byte carries)) bits[cone] = (byte)(carries & ~cool);
             int length = 1;
             foreach (ushort id in bits.Keys) length = math.max(length, id + 1);
             byte[] support = new byte[length];

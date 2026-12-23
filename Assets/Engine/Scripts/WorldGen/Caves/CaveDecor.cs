@@ -426,16 +426,16 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>
         ///     One hashed column per 4 × 4 columns looks at each of its storeys: first all columns and pairs of cones, then the
-        ///     clusters on ceilings and floors, which keep off what stands there. In caves without a biome only a chunk that rolled <paramref name="stoneColumn" />
-        ///     gets one column, the first that fits.
+        ///     clusters on ceilings and floors, which keep off what stands there. Caves without a biome get one column in a
+        ///     chunk that rolled <paramref name="stoneColumn" /> and nothing else.
         /// </summary>
         private static void Speleothems(in Work w, CaveSpeleothemDef* rows, int* rowOf, bool stoneColumn, bool anyBiome, ref CaveDressing.BiomeReader reader, byte* cut,
             ref CaveWorkCounters counters){
             if (!anyBiome && !stoneColumn) return;
-            if (anyBiome) BorderCones(w, rows, rowOf, ref reader, ref counters);
-            // Without a biome in the chunk there are only the stone columns.
-            int passes = anyBiome ? 2 : 1;
-            for (int pass = 0; pass < passes; pass++)
+            if (stoneColumn) StoneColumn(w, rows, rowOf, ref reader, cut, ref counters);
+            if (!anyBiome) return;
+            BorderCones(w, rows, rowOf, ref reader, ref counters);
+            for (int pass = 0; pass < 2; pass++)
             for (int cx = 0; cx < CellColumns; cx++)
             for (int cz = 0; cz < CellColumns; cz++){
                 if (cut[cz * CellColumns + cx] != 1) continue;
@@ -452,9 +452,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     uint shape = Hash.Mix(roll ^ 0x9E3779B9u);
                     int row = rowOf[floor];
                     if (pass == 0){
-                        if (crosses && floor != 0) continue;
-                        if (row >= 0 && (floor != 0 ? column < rows[row].ColumnChance : stoneColumn) && Column(w, rows[row], x, z, low, high, size, shape, ref counters) && floor == 0)
-                            stoneColumn = false;
+                        if (!crosses && floor != 0 && row >= 0 && column < rows[row].ColumnChance) Column(w, rows[row], x, z, low, high, size, shape, ref counters);
                         continue;
                     }
 
@@ -462,6 +460,30 @@ namespace Engine.Scripts.WorldGen.Caves{
                     if (row >= 0 && cluster < rows[row].ClusterChance) Cluster(w, rows[row], x, z, low, high, true, Hash.Mix(shape ^ 0x85EBCA6Bu), ref counters);
                     row = rowOf[floor];
                     if (row >= 0 && 1f - cluster < rows[row].ClusterChance * .5f) Cluster(w, rows[row], x, z, low, high, false, Hash.Mix(shape ^ 0xC2B2AE35u), ref counters);
+                }
+            }
+        }
+
+        /// <summary>
+        ///     The one column of a chunk in its caves without a biome: the first that fits, over the places in a hashed order,
+        ///     so it stands on no side of the chunk more often than on another.
+        /// </summary>
+        private static void StoneColumn(in Work w, CaveSpeleothemDef* rows, int* rowOf, ref CaveDressing.BiomeReader reader, byte* cut, ref CaveWorkCounters counters){
+            const int places = CellColumns * CellColumns;
+            uint order = Hash.Hash32(w.Origin.x, w.Origin.y, w.Seed, HashSalts.CaveDecor + 10);
+            // An odd step visits every one of the places, whose number is a power of two.
+            uint first = order >> 8, step = order >> 16 | 1u;
+            for (uint k = 0; k < places; k++){
+                int cell = (int)((first + k * step) % places), cx = cell % CellColumns, cz = cell / CellColumns;
+                if (cut[cell] != 1) continue;
+                uint pick = Hash.Hash32(w.Origin.x + cx * 4, w.Origin.y + cz * 4, w.Seed, HashSalts.CaveDecor);
+                int x = cx * 4 + (int)(pick & 3u), z = cz * 4 + (int)(pick >> 2 & 3u), c = x * N + z;
+                int size = Radius(Hash.Hash32(w.Origin.x + x, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 11));
+                reader.Next();
+                for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
+                    if (high - low < MinGap || reader.At(x, low - 1, z) != 0) continue;
+                    uint shape = Hash.Mix(Hash.Hash32(w.Origin.x + x, low, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 1) ^ 0x9E3779B9u);
+                    if (Column(w, rows[rowOf[0]], x, z, low, high, size, shape, ref counters)) return;
                 }
             }
         }
@@ -669,23 +691,22 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>
         ///     Snow drifts on the floors of ice caves near a mouth: mounds 3…9 across and at most two blocks high in steps of a
-        ///     layer, a little higher against a wall, wholly inside the chunk.
+        ///     layer, a little higher against a wall. One that would cross the chunk's edge moves inside at its full size.
         /// </summary>
         private static void Drifts(in Work w, in CaveDecorConfig decor, short* tops, short* open, ref CaveDressing.BiomeReader reader, ref CaveWorkCounters counters){
             const int cell = 8, bits = 1 << (int)CaveBiome.Ice;
             for (int cx = 0; cx < N / cell; cx++)
             for (int cz = 0; cz < N / cell; cz++){
                 uint pick = Hash.Hash32(w.Origin.x + cx * cell, w.Origin.y + cz * cell, w.Seed, HashSalts.CaveDecor + 6);
-                int x = cx * cell + (int)(pick & 7u), z = cz * cell + (int)(pick >> 3 & 7u), centre = x * N + z;
-                int edge = math.min(math.min(x, z), math.min(N - 1 - x, N - 1 - z));
-                if (edge < 1) continue;
+                float radius = 1.6f + 3f * (pick >> 16 & 0xFF) * (1f / 256f);
+                int reach = (int)math.floor(radius);
+                int x = math.clamp(cx * cell + (int)(pick & 7u), reach, N - 1 - reach), z = math.clamp(cz * cell + (int)(pick >> 3 & 7u), reach, N - 1 - reach), centre = x * N + z;
                 reader.Next();
                 for (int from = math.max(0, math.max(open[centre] + 1, tops[centre] - MouthDepth)); w.Next(centre, from, out int low, out int high); from = high){
                     if (low <= open[centre] || high - low < 3 || reader.At(x, low - 1, z) != CaveBiome.Ice || !w.Carries(centre, low - 1, bits)) continue;
                     uint roll = Hash.Hash32(w.Origin.x + x, low, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 7);
                     if ((roll & 0xFFFF) * (1f / 65536f) >= decor.DriftChance) continue;
-                    float radius = math.min(1.6f + 3f * (roll >> 16 & 0xFF) * (1f / 256f), edge + .4f), height = math.min(.6f + 1.3f * (roll >> 24) * (1f / 256f), radius * .5f);
-                    int reach = (int)math.floor(radius);
+                    float height = math.min(.6f + 1.3f * (roll >> 24) * (1f / 256f), radius * .5f);
                     for (int dx = -reach; dx <= reach; dx++)
                     for (int dz = -reach; dz <= reach; dz++){
                         float d = (dx * dx + dz * dz) / (radius * radius);

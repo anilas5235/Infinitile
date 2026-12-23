@@ -93,6 +93,11 @@ namespace Engine.Tests.EditMode{
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
+        /// <summary>The shipped settings with the ids of turned, layered and in-liquid voxels, as the game builds them.</summary>
+        private static WorldGenConfig Config(WorldGenSettings shipped, FixtureVoxelIds ids){
+            return shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent, ids.VariantOf, ids.InLiquidOf, ids.LayersOf);
+        }
+
         [Test]
         public void ShippedVolcanoChunks_KeepTheirHash(){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
@@ -100,7 +105,7 @@ namespace Engine.Tests.EditMode{
             using CompiledNoiseGraph graph = r.Graph;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{
@@ -130,7 +135,7 @@ namespace Engine.Tests.EditMode{
             using CompiledNoiseGraph graph = r.Graph;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{
@@ -169,7 +174,7 @@ namespace Engine.Tests.EditMode{
             using CompiledNoiseGraph graph = r.Graph;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, new FixtureVoxelIds().Id, Allocator.Persistent);
+            WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{
@@ -213,7 +218,7 @@ namespace Engine.Tests.EditMode{
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
             Assert.IsNotNull(shipped, ShippedSettingsPath);
             FixtureVoxelIds ids = new();
-            WorldGenConfig cfg = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, ids.Id, Allocator.Persistent);
+            WorldGenConfig cfg = Config(shipped, ids);
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
             try{

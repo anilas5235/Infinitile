@@ -201,6 +201,7 @@ namespace Engine.Tests.EditMode{
                                   $"{worldMoved} where the world without dressing moved, {lavaMoved} beside lava that moved, seam faces that keep their rock in one window {seamLess}, other {seamOther}\n{firsts}");
             Assert.Greater(dressed, 0, "the chunk is dressed at all");
             Assert.AreEqual(0, differ, firsts.ToString());
+            Assert.LessOrEqual(lavaMoved, compared / 50, "few voxels lie beside lava that moved");
             Assert.AreEqual(0, seamOther, "a seam voxel's dressing is the other window's or none\n" + firsts);
         }
 
@@ -487,6 +488,20 @@ namespace Engine.Tests.EditMode{
             c.SwapRows.RemoveAt(0);
             fields = c.InvalidRanges().Select(e => e.field).ToList();
             Assert.IsFalse(fields.Contains(nameof(CaveSettings.DressRows)) || fields.Contains(nameof(CaveSettings.SwapRows)));
+        }
+
+        /// <summary>A speleothem row has all four pointed pieces or none.</summary>
+        [Test]
+        public void Validator_ReportsAnIncompletePieceSet(){
+            CaveSpeleothemRow row = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath).Caves.Decor.Speleothems.First(r => r.PieceTip);
+            CaveSettings c = new();
+            CaveSpeleothemRow own = new(){ Biome = row.Biome, PieceBase = row.PieceBase, PieceMiddle = row.PieceMiddle, PieceFrustum = row.PieceFrustum, PieceTip = row.PieceTip };
+            c.Decor.Speleothems.Add(own);
+            Assert.IsFalse(c.InvalidRanges().Any(e => e.field == nameof(CaveSettings.Decor)));
+            own.PieceFrustum = null;
+            Assert.IsTrue(c.InvalidRanges().Any(e => e.field == nameof(CaveSettings.Decor)));
+            own.PieceBase = own.PieceMiddle = own.PieceTip = null;
+            Assert.IsFalse(c.InvalidRanges().Any(e => e.field == nameof(CaveSettings.Decor)));
         }
 
         /// <summary>The open sides (<see cref="Opened" />) over an even grid of chunks, with the terraces' counts and the rim voxels by the voxel they replace.</summary>

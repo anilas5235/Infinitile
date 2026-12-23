@@ -20,10 +20,11 @@ namespace Engine.Tests.EditMode{
     public class CaveDecorTests{
         private const int N = DensityLayout.ChunkSize, H = DensityLayout.Height;
 
-        /// <summary>Chunks rich in each cave biome, two each (those of the benchmark).</summary>
+        /// <summary>Chunks rich in each cave biome, two each (those of the benchmark), then one with snow drifts and one with plants at a mouth.</summary>
         private static readonly (string what, int2 origin)[] Chunks ={
             ("mossy", new int2(1728, -3456)), ("mossy", new int2(-2304, 1152)), ("karst", new int2(2880, -1152)), ("karst", new int2(-576, 2304)),
-            ("ice", new int2(-1728, 1728)), ("ice", new int2(-1152, 0)), ("volcanic", new int2(-1152, -1152)), ("volcanic", new int2(576, -2880))
+            ("ice", new int2(-1728, 1728)), ("ice", new int2(-1152, 0)), ("volcanic", new int2(-1152, -1152)), ("volcanic", new int2(576, -2880)),
+            ("drifts", new int2(-1696, 1824)), ("mouth", new int2(1568, -3392))
         };
 
         private CompiledNoiseGraph _graph;
@@ -161,6 +162,116 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(sum.GlowThreads, 0);
             Assert.Greater(sum.FieldColumns, 0);
             Assert.Greater(sum.AshVoxels, 0);
+            Assert.Greater(sum.SnowDrifts, 0);
+            foreach (string at in new[]{ "Fern", "Lichen" }) Assert.IsTrue(placed.Keys.Any(k => k.StartsWith("mouth std:" + at)), $"{at} near a mouth");
+        }
+
+        /// <summary>
+        ///     A snow drift keeps its size at the chunk's edge: over the chunks round one with drifts the ones in the outer
+        ///     columns hold as much snow each as the ones farther in, and the snow stays inside its chunk by construction.
+        /// </summary>
+        [Test]
+        public void SnowDrifts_KeepTheirSizeAtTheEdge(){
+            WorldGenConfig on = _config;
+            using NativeArray<CaveSpeleothemDef> none = new(0, Allocator.TempJob);
+            using NativeArray<CavePlantDef> bare = new(0, Allocator.TempJob);
+            on.Caves.Decor.Speleothems = none;
+            on.Caves.Decor.Plants = bare;
+            // Heaps by the distance of their middle to the edge: the outer 5 columns, and the rest.
+            int[] heaps = new int[2];
+            float[] columns = new float[2], ring = new float[N / 2];
+            for (int cx = -4; cx <= 4; cx++)
+            for (int cz = -4; cz <= 4; cz++){
+                int2 at = Chunks[8].origin + new int2(cx, cz) * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, at);
+                if (a.Counters.Caves.SnowDrifts == 0) continue;
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(on), at);
+                bool[] snow = new bool[N * N];
+                for (int c = 0; c < N * N; c++)
+                for (int y = 1; y < H - 1 && !snow[c]; y++)
+                    snow[c] = a.Voxels[c * H + y] != b.Voxels[c * H + y];
+                for (int s = 0; s < N * N; s++){
+                    if (snow[s]) ring[math.min(math.min(s / N, s % N), math.min(N - 1 - s / N, N - 1 - s % N))]++;
+                }
+
+                for (int s = 0; s < N * N; s++){
+                    if (!snow[s]) continue;
+                    int size = 0;
+                    int2 sum = 0;
+                    Stack<int> stack = new();
+                    stack.Push(s);
+                    snow[s] = false;
+                    while (stack.Count > 0){
+                        int c = stack.Pop(), x = c / N, z = c % N;
+                        size++;
+                        sum += new int2(x, z);
+                        foreach (int2 n in new[]{ new int2(x - 1, z), new int2(x + 1, z), new int2(x, z - 1), new int2(x, z + 1) })
+                            if (Inside(n.x, n.y) && snow[n.x * N + n.y]){
+                                snow[n.x * N + n.y] = false;
+                                stack.Push(n.x * N + n.y);
+                            }
+                    }
+
+                    int2 middle = sum / size;
+                    int where = math.cmin(math.min(middle, N - 1 - middle)) < 5 ? 0 : 1;
+                    heaps[where]++;
+                    columns[where] += size;
+                }
+            }
+
+            StringBuilder sb = new($"{heaps[0]} heaps at the edge with {columns[0] / math.max(1, heaps[0]):F1} columns each, {heaps[1]} farther in with {columns[1] / math.max(1, heaps[1]):F1}\nsnow columns per ring, per 100: ");
+            for (int e = 0; e < N / 2; e++) sb.Append($"{ring[e] / (81 * .04f * (N - 1 - 2 * e)):F2} ");
+            TestContext.WriteLine(sb.ToString());
+            Assert.Greater(heaps[0], 4);
+            Assert.Greater(heaps[1], 4);
+            Assert.Greater(columns[0] / heaps[0], .6f * columns[1] / heaps[1], sb.ToString());
+        }
+
+        /// <summary>
+        ///     Cones on both sides of a chunk's edge belong together: the pairs whose plan crosses it go on in the next chunk
+        ///     about as often as a column does inside one, and the outermost columns hold no less rock than the inner ones.
+        /// </summary>
+        [Test]
+        public void Speleothems_GoOnAcrossTheEdge(){
+            string report = AcrossTheEdge(3, null, out double across, out double inside, out double outer, out double inner);
+            TestContext.WriteLine(report);
+            Assert.Greater(across, .6 * inside, report);
+            Assert.Greater(outer, .5 * inner, report);
+        }
+
+        /// <summary>Every chunk with a stone column in its caves without a biome: the columns stand on all sides of their chunks alike.</summary>
+        [Test]
+        public void StoneColumns_StandAnywhereInTheirChunk(){
+            WorldGenConfig on = _config;
+            on.Caves.Decor.StoneColumnChance = 1f;
+            using NativeArray<CaveSpeleothemDef> stone = new(_config.Caves.Decor.Speleothems.Where(s => s.Biome == 0).ToArray(), Allocator.TempJob);
+            using NativeArray<CavePlantDef> bare = new(0, Allocator.TempJob);
+            on.Caves.Decor.Speleothems = stone;
+            on.Caves.Decor.Plants = bare;
+            int found = 0;
+            float2 sum = 0f;
+            for (int k = 0; k < 40; k++){
+                int2 at = new int2(k % 8, k / 8) * 11 * N;
+                using DensityProbeResult a = DensityProbe.Run(_graph, on, at);
+                Assert.LessOrEqual(a.Counters.Caves.SpeleoColumns, 1);
+                if (a.Counters.Caves.SpeleoColumns == 0) continue;
+                using DensityProbeResult b = DensityProbe.Run(_graph, Off(on), at);
+                int n = 0;
+                float2 middle = 0f;
+                for (int i = 0; i < DensityLayout.Voxels; i++){
+                    if (a.Voxels[i] == b.Voxels[i] || b.Voxels[i] != 0) continue;
+                    middle += new float2(i / H / N, i / H % N);
+                    n++;
+                }
+
+                if (n == 0) continue;
+                sum += middle / n;
+                found++;
+            }
+
+            TestContext.WriteLine($"{found} columns, on average at {sum / math.max(1, found)}");
+            Assert.Greater(found, 15);
+            Assert.IsTrue(math.all(math.abs(sum / found - (N - 1) * .5f) < 5f), $"on average at {sum / found}");
         }
 
         /// <summary>Glow-worms, hanging roots and mushrooms only in mossy caves, floors of basalt columns and ash only in volcanic ones.</summary>
@@ -497,11 +608,19 @@ namespace Engine.Tests.EditMode{
         [Explicit(TestTiers.ReportReason)]
         [Category(TestTiers.Report)]
         public void Speleothems_ByDistanceToTheEdge_Report(){
+            TestContext.WriteLine(AcrossTheEdge(6, "Temp/speleothem-map.txt", out _, out _, out _, out _));
+        }
+
+        /// <summary>
+        ///     Over the karst chunks within <paramref name="reach" /> of a rich one: the share of the blocks of columns with
+        ///     another beside them across the edge and across the middle, and the blocks per column of voxels in the outer three
+        ///     rings and in the ones farther in; a map from above into <paramref name="mapFile" />.
+        /// </summary>
+        private string AcrossTheEdge(int reach, string mapFile, out double across, out double inside, out double outer, out double inner){
             ushort block = _config.Caves.Decor.Speleothems.ToArray().First(s => s.Biome == (byte)CaveBiome.Karst).Block;
             long[] blocks = new long[N / 2], tips = new long[N / 2];
-            int[] map = new int[(2 * 6 + 1) * N * (2 * 6 + 1) * N];
+            int[] map = new int[(2 * reach + 1) * N * (2 * reach + 1) * N];
             long atEdge = 0, overEdge = 0, atMiddle = 0, overMiddle = 0;
-            const int reach = 6;
             bool[][] last = new bool[2 * reach + 1][];
             for (int cx = -reach; cx <= reach; cx++)
             for (int cz = -reach; cz <= reach; cz++){
@@ -538,9 +657,14 @@ namespace Engine.Tests.EditMode{
 
             StringBuilder sb = new("distance to the edge: blocks, pieces per column of voxels in that ring\n");
             for (int e = 0; e < N / 2; e++) sb.AppendLine($"  {e,2}: {blocks[e] / (4.0 * (N - 1 - 2 * e)),7:F1} {tips[e] / (4.0 * (N - 1 - 2 * e)),7:F1}");
-            sb.AppendLine($"a block beside it: across the edge {overEdge / (double)math.max(1, atEdge):P1} of {atEdge}, across the middle {overMiddle / (double)math.max(1, atMiddle):P1} of {atMiddle}");
-            System.IO.File.WriteAllText("Temp/speleothem-map.txt", string.Join(" ", map));
-            TestContext.WriteLine(sb.ToString());
+            across = overEdge / (double)math.max(1, atEdge);
+            inside = overMiddle / (double)math.max(1, atMiddle);
+            double Rings(int from, int to) => Enumerable.Range(from, to - from).Sum(e => blocks[e]) / Enumerable.Range(from, to - from).Sum(e => 4.0 * (N - 1 - 2 * e));
+            outer = Rings(0, 3);
+            inner = Rings(3, N / 2);
+            sb.AppendLine($"a block beside it: across the edge {across:P1} of {atEdge}, across the middle {inside:P1} of {atMiddle}; blocks per column {outer:F1} in the outer three rings, {inner:F1} farther in");
+            if (mapFile != null) System.IO.File.WriteAllText(mapFile, string.Join(" ", map));
+            return sb.ToString();
         }
     }
 }
