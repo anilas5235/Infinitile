@@ -240,6 +240,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// </summary>
         [ReadOnly] public NativeArray<byte> DressHost;
 
+        /// <summary>The cave decor (<see cref="CaveDecor" />). Owned.</summary>
+        public CaveDecorConfig Decor;
+
         /// <summary>Horizontal size of the dressing's patch noise cells in blocks (half of it along y).</summary>
         public int DressPatchCell;
 
@@ -329,12 +332,13 @@ namespace Engine.Scripts.WorldGen.Caves{
             if (DressRows.IsCreated) DressRows.Dispose();
             if (SwapRows.IsCreated) SwapRows.Dispose();
             if (DressHost.IsCreated) DressHost.Dispose();
+            Decor.Dispose();
         }
     }
 
     /// <summary>Burst mirror of a <see cref="CaveDressRow" />.</summary>
     public struct CaveDressDef{
-        public byte Biome, Face, Depth, NearVent, NearLava;
+        public byte Biome, Face, Depth, NearVent, NearLava, FromLava;
         public ushort Voxel;
         public float PatchMin, PatchMax, Chance;
     }
@@ -346,6 +350,60 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int Cell, CellY;
         public float Threshold;
         public uint Salt;
+    }
+
+    /// <summary>Burst mirror of <see cref="CaveDecorSettings" />, as voxel ids (0: left out). Owns its arrays.</summary>
+    public struct CaveDecorConfig{
+        /// <summary>On: the settings' switch, the dressing and the density generator.</summary>
+        [MarshalAs(UnmanagedType.U1)] public bool Enabled;
+
+        [ReadOnly] public NativeArray<CaveSpeleothemDef> Speleothems;
+        [ReadOnly] public NativeArray<CavePlantDef> Plants;
+
+        /// <summary>
+        ///     Per voxel id what may carry decor: bit k for the cave biome k (the dressing's rock hosts and the ores in every
+        ///     one, the voxels its rows and swaps write in their own), <see cref="Host" /> for a rock host or an ore,
+        ///     <see cref="Field" /> for the floors the column fields and the ash replace. Ids past its end carry none.
+        /// </summary>
+        [ReadOnly] public NativeArray<byte> Support;
+
+        public const byte Host = 0x20, Field = 0x40;
+
+        public float StoneColumnChance;
+
+        public ushort GlowWorm;
+        public float GlowColonyChance;
+        public int2 GlowThreads;
+
+        /// <summary>A drift's layer voxel with one layer, the first id of its heights (two layers; 0: only one height), its height count and its full block.</summary>
+        public ushort DriftLayer, DriftTwoLayers, DriftBlock;
+
+        public int DriftLayers;
+        public float DriftChance;
+
+        public ushort Column, Ash;
+        public float ColumnPatchMin, AshPatchMin;
+
+        public void Dispose(){
+            if (Speleothems.IsCreated) Speleothems.Dispose();
+            if (Plants.IsCreated) Plants.Dispose();
+            if (Support.IsCreated) Support.Dispose();
+        }
+    }
+
+    /// <summary>Burst mirror of a <see cref="CaveSpeleothemRow" />: the pieces from the rock to the tip, standing and hanging.</summary>
+    public struct CaveSpeleothemDef{
+        public byte Biome, MaxRadius;
+        public ushort Block;
+        public VoxelIds4 Up, Down;
+        public float ColumnChance, ClusterChance;
+    }
+
+    /// <summary>Burst mirror of a <see cref="CavePlantRow" />: the voxel as it stands with the rock at −z, −x, +z, +x (walls; elsewhere all alike).</summary>
+    public struct CavePlantDef{
+        public byte Biome, NearMouth, Place;
+        public VoxelIds4 Voxels;
+        public float PatchMin, PatchMax, Chance;
     }
 
     /// <summary>One side of the large ore veins, as voxel ids (0: none).</summary>

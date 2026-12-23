@@ -76,6 +76,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// </summary>
         public long DressCandidates, DressFloor, DressCeiling, DressWall, DressNearLava, PoolDressVoxels, SwapVoxels;
 
+        /// <summary>
+        ///     The cave decor (<see cref="Engine.Scripts.WorldGen.Caves.CaveDecor" />): columns, pairs of cones, clusters and
+        ///     their pointed pieces; plants, glow-worm threads, snow drifts, column field and ash voxels; the face voxels rolled for a plant.
+        /// </summary>
+        public long SpeleoColumns, SpeleoPairs, SpeleoClusters, SpeleoPieces, CavePlants, GlowThreads, SnowDrifts, FieldColumns, AshVoxels, DecorCandidates;
+
         /// <summary>Counts a floor pool of <paramref name="biome" />.</summary>
         public void CountPool(Engine.Scripts.WorldGen.Caves.CaveBiome biome){
             switch (biome){
@@ -118,6 +124,16 @@ namespace Engine.Scripts.WorldGen.Density{
             DressNearLava += o.DressNearLava;
             PoolDressVoxels += o.PoolDressVoxels;
             SwapVoxels += o.SwapVoxels;
+            SpeleoColumns += o.SpeleoColumns;
+            SpeleoPairs += o.SpeleoPairs;
+            SpeleoClusters += o.SpeleoClusters;
+            SpeleoPieces += o.SpeleoPieces;
+            CavePlants += o.CavePlants;
+            GlowThreads += o.GlowThreads;
+            SnowDrifts += o.SnowDrifts;
+            FieldColumns += o.FieldColumns;
+            AshVoxels += o.AshVoxels;
+            DecorCandidates += o.DecorCandidates;
             Blocks += o.Blocks;
             BlocksAfterBounds += o.BlocksAfterBounds;
             BlocksEvaluated += o.BlocksEvaluated;

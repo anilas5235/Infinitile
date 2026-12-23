@@ -398,6 +398,9 @@ namespace Engine.Scripts.Jobs.Chunk{
             // P8 (§11.4): the flora, last, on the final ground; the ring around the chunk decides as its owners do.
             if (layout) airFrom = math.max(airFrom, FloraPass.Run(programs, terrain, code, worldGen, origin, voxels, ref b, ref counters));
 
+            // P8c (§10.19): what stands and hangs in the caves, on the finished ground and never over water, lava or a plant.
+            if (p6) CaveDecor.Run(voxels, worldGen, terrain, origin, ref b, airFrom - 1, ref counters.Caves);
+
             ChunkJob.ApplyBottomLayer(voxels, new int3(origin.x, 0, origin.y), worldGen);
             if (biomes.IsCreated) WriteBiomes(b, biomes, layout);
             return airFrom;

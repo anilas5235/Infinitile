@@ -250,6 +250,9 @@ namespace Engine.Scripts.WorldGen.Core{
 
         public const uint CaveDressSpeck = 0x3A91C5E7u;
 
+        /// <summary>The fine noise that mixes the rocks beside the caves' lava (its lattice values).</summary>
+        public const uint CaveLavaMix = 0x7C41E9A3u;
+
         /// <summary>The rock swaps' lens noises (one per row, the row index mixed in).</summary>
         public const uint CaveSwap = 0x58F0A2B9u;
 
@@ -313,6 +316,13 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>A sea island's bays and headlands, their small ones, its uneven slopes and its bare summit (<see cref="Geology.IslandCoast" />, salt + 0…3).</summary>
         public const uint IslandCoast = 0x91E6B35Fu;
+
+        /// <summary>
+        ///     The cave decor (<see cref="Caves.CaveDecor" />): speleothems and their outlines (salt + 0…2), plants (+ 3),
+        ///     glow-worm colonies and threads (+ 4, 5), snow drifts (+ 6, 7), column fields (+ 8, 9), the stone caves' columns (+ 10), the
+        ///     columns' sizes (+ 11).
+        /// </summary>
+        public const uint CaveDecor = 0x74C3A15Eu;
 
         /// <summary>
         ///     The volcanoes' surface dress (<see cref="Geology.VolcanoDress" />): a cinder cone's edge (salt + 0, 1) and its

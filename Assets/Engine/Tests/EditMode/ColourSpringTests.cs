@@ -522,6 +522,8 @@ namespace Engine.Tests.EditMode{
             string cascadeCutAt = "";
             foreach (Field field in fields){
                 WorldGenConfig cfg = _configs[field.Seed], off = cfg;
+                // The springs alone: a snow drift at a cave's mouth looks at the ground they change.
+                cfg.Caves.Decor.Enabled = off.Caves.Decor.Enabled = false;
                 VolcanoBodyConfig blocks = cfg.VolcanoBody;
                 HashSet<ushort> dry = DryHalves(blocks), wetSlabs = WetSlabs(blocks);
                 off.VolcanoBody.Sinter = 0;

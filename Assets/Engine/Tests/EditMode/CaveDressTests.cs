@@ -32,7 +32,7 @@ namespace Engine.Tests.EditMode{
         private CompiledNoiseGraph _graph;
         private WorldGenConfig _config;
         private FixtureVoxelIds _ids;
-        private HashSet<ushort> _dressVoxels, _ores, _swapVoxels, _realOres;
+        private HashSet<ushort> _dressVoxels, _ores, _swapVoxels, _realOres, _lavaVoxels;
 
         [OneTimeSetUp]
         public void SetUp(){
@@ -43,13 +43,20 @@ namespace Engine.Tests.EditMode{
             _config = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath)
                 .ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
             _config.Seed = DensityFixture.Seed;
+            // What stands and hangs in the caves has its own tests (CaveDecorTests).
+            _config.Caves.Decor.Enabled = false;
             DensityFixture.UseShippedSurface(ref _config, _graph);
             CaveConfig c = _config.Caves;
             Assert.IsTrue(c.Dressing, "the shipped settings dress the caves");
             Assert.Greater(c.DressRows.Length, 0);
             Assert.Greater(c.SwapRows.Length, 0);
             _dressVoxels = new HashSet<ushort>{ c.PoolClay, c.PoolIce, c.RimstoneVoxel, c.SinterVoxel };
-            foreach (CaveDressDef d in c.DressRows) _dressVoxels.Add(d.Voxel);
+            _lavaVoxels = new HashSet<ushort>();
+            foreach (CaveDressDef d in c.DressRows){
+                _dressVoxels.Add(d.Voxel);
+                if (d.NearLava > 0) _lavaVoxels.Add(d.Voxel);
+            }
+
             _swapVoxels = new HashSet<ushort>();
             foreach (CaveSwapDef s in c.SwapRows){
                 _dressVoxels.Add(s.Voxel);
@@ -116,17 +123,34 @@ namespace Engine.Tests.EditMode{
             return map;
         }
 
+        /// <summary>Whether the undressed world has lava within the rows' reach in one of the two windows only (its aquifers hang on the chunk).</summary>
+        private bool LavaMoved(ushort[] a, ushort[] b, int2 p, int2 q, int y){
+            const int r = CaveDressing.MaxLavaReach;
+            ushort lava = _config.Caves.LavaVoxel;
+            for (int dx = -r; dx <= r; dx++)
+            for (int dz = -r; dz <= r; dz++){
+                int2 d = new(dx, dz);
+                bool inA = math.all(p + d >= 0) && math.all(p + d < N), inB = math.all(q + d >= 0) && math.all(q + d < N);
+                if (!inA && !inB) continue;
+                for (int k = math.max(0, y - r); k <= math.min(H - 1, y + r); k++)
+                    if ((inA && a[Index(p.x + dx, k, p.y + dz)] == lava) != (inB && b[Index(q.x + dx, k, q.y + dz)] == lava))
+                        return true;
+            }
+
+            return false;
+        }
+
         /// <summary>
         ///     A chunk and the same world shifted by 8 or 16 voxels: every voxel both windows hold away from their seams and
         ///     edge cell columns gets the same dressing. A seam voxel's dressing in one window is the other window's or less
-        ///     (a wall flush with a seam keeps its rock), never another voxel; only a lava shore's obsidian gives way to the other
+        ///     (a wall flush with a seam keeps its rock), never another voxel; only the rows near lava give way to the other
         ///     rows where the lava lies across the seam.
         /// </summary>
         [Test]
         public void Dressing_IsTheSameWhicheverChunkComputesAVoxel([Values(0, 1, 2, 3)] int rich, [Values(8, 16)] int shift){
             WorldGenConfig cfg = NoPools();
             int2 origin = Rich[rich].origin;
-            int differ = 0, compared = 0, dressed = 0, worldMoved = 0, seamLess = 0, seamOther = 0;
+            int differ = 0, compared = 0, dressed = 0, worldMoved = 0, seamLess = 0, seamOther = 0, lavaMoved = 0;
             StringBuilder firsts = new();
             foreach (int2 step in new[]{ new int2(shift, 0), new int2(0, shift) }){
                 ushort[] a = DressMap(cfg, origin, out ushort[] wa);
@@ -136,7 +160,8 @@ namespace Engine.Tests.EditMode{
                     int2 p = new int2(x, z), q = p - step;
                     if (math.any(q < 0) || math.any(q >= N)) continue;
                     bool seamA = x == 0 || x == N - 1 || z == 0 || z == N - 1, seamB = q.x == 0 || q.x == N - 1 || q.y == 0 || q.y == N - 1;
-                    bool edgeA = x < 4 || x >= N - 4 || z < 4 || z >= N - 4, edgeB = q.x < 4 || q.x >= N - 4 || q.y < 4 || q.y >= N - 4;
+                    const int edge = CaveDressing.MaxLavaReach;
+                    bool edgeA = x < edge || x >= N - edge || z < edge || z >= N - edge, edgeB = q.x < edge || q.x >= N - edge || q.y < edge || q.y >= N - edge;
                     for (int y = 0; y < H; y++){
                         int i = Index(x, y, z), j = Index(q.x, y, q.y);
                         if (wa[i] != wb[j]){
@@ -149,9 +174,10 @@ namespace Engine.Tests.EditMode{
                             // The seam window's dressing is the other's or none.
                             ushort seam = seamA ? a[i] : b[j], inner = seamA ? b[j] : a[i];
                             // A wall flush with the seam keeps its rock: none, or the rock a swap put there.
-                            // A lava shore whose lava lies across the seam keeps its other rows: obsidian only in the inner window.
+                            // A lava shore whose lava lies across the seam keeps its other rows.
                             if (seam == 0 && inner != 0 || seam != inner && _swapVoxels.Contains(seam)) seamLess++;
-                            else if (inner == _config.Caves.ObsidianVoxel && seam != inner && y <= _config.Caves.LavaLevel + 3) seamLess++;
+                            else if (_lavaVoxels.Contains(inner) && seam != inner && y <= _config.Caves.AquiferLavaMaxLevel + CaveDressing.MaxLavaReach) seamLess++;
+                            else if (seam != inner && LavaMoved(wa, wb, p, q, y)) lavaMoved++;
                             else if (seam != inner && seamOther++ < 8)
                                 firsts.AppendLine($"  seam ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(seam)} at the seam, {_ids.Name(inner)} inside, over {_ids.Name(wa[i])}");
                             continue;
@@ -160,6 +186,11 @@ namespace Engine.Tests.EditMode{
                         if (seamA || edgeA || edgeB) continue;
                         compared++;
                         if (a[i] == b[j]) continue;
+                        if (LavaMoved(wa, wb, p, q, y)){
+                            lavaMoved++;
+                            continue;
+                        }
+
                         if (differ++ < 8)
                             firsts.AppendLine($"  ({origin.x + x}, {y}, {origin.y + z}): {_ids.Name(a[i])} vs {_ids.Name(b[j])} over {_ids.Name(wa[i])}");
                     }
@@ -167,9 +198,10 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{Rich[rich].biome} {origin} shift {shift}: {compared} voxels compared, {dressed} dressed, {differ} differ, " +
-                                  $"{worldMoved} where the world without dressing moved, seam faces that keep their rock in one window {seamLess}, other {seamOther}\n{firsts}");
+                                  $"{worldMoved} where the world without dressing moved, {lavaMoved} beside lava that moved, seam faces that keep their rock in one window {seamLess}, other {seamOther}\n{firsts}");
             Assert.Greater(dressed, 0, "the chunk is dressed at all");
             Assert.AreEqual(0, differ, firsts.ToString());
+            Assert.LessOrEqual(lavaMoved, dressed / 100, "few voxels lie beside lava that moved");
             Assert.AreEqual(0, seamOther, "a seam voxel's dressing is the other window's or none\n" + firsts);
         }
 
@@ -446,10 +478,8 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Validator_ReportsTooManyRows(){
             CaveSettings c = new();
-            for (int k = 0; k <= CaveDressing.MaxRows; k++){
-                c.DressRows.Add(new CaveDressRow());
-                c.SwapRows.Add(new CaveSwapRow());
-            }
+            for (int k = 0; k <= CaveDressing.MaxRows; k++) c.DressRows.Add(new CaveDressRow());
+            for (int k = 0; k <= CaveDressing.MaxSwapRows; k++) c.SwapRows.Add(new CaveSwapRow());
 
             List<string> fields = c.InvalidRanges().Select(e => e.field).ToList();
             Assert.Contains(nameof(CaveSettings.DressRows), fields);
@@ -458,6 +488,20 @@ namespace Engine.Tests.EditMode{
             c.SwapRows.RemoveAt(0);
             fields = c.InvalidRanges().Select(e => e.field).ToList();
             Assert.IsFalse(fields.Contains(nameof(CaveSettings.DressRows)) || fields.Contains(nameof(CaveSettings.SwapRows)));
+        }
+
+        /// <summary>A speleothem row has all four pointed pieces or none.</summary>
+        [Test]
+        public void Validator_ReportsAnIncompletePieceSet(){
+            CaveSpeleothemRow row = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath).Caves.Decor.Speleothems.First(r => r.PieceTip);
+            CaveSettings c = new();
+            CaveSpeleothemRow own = new(){ Biome = row.Biome, PieceBase = row.PieceBase, PieceMiddle = row.PieceMiddle, PieceFrustum = row.PieceFrustum, PieceTip = row.PieceTip };
+            c.Decor.Speleothems.Add(own);
+            Assert.IsFalse(c.InvalidRanges().Any(e => e.field == nameof(CaveSettings.Decor)));
+            own.PieceFrustum = null;
+            Assert.IsTrue(c.InvalidRanges().Any(e => e.field == nameof(CaveSettings.Decor)));
+            own.PieceBase = own.PieceMiddle = own.PieceTip = null;
+            Assert.IsFalse(c.InvalidRanges().Any(e => e.field == nameof(CaveSettings.Decor)));
         }
 
         /// <summary>The open sides (<see cref="Opened" />) over an even grid of chunks, with the terraces' counts and the rim voxels by the voxel they replace.</summary>
@@ -779,27 +823,32 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The rock beside a cave's lava, its shore and the foot of the wall over it, is obsidian in every cave biome, also at a chunk's seam where the
-        ///     lava lies in the chunk itself.
+        ///     The rock beside a cave's lava, its shore and the foot of the wall over it, is magma or glowing basalt in every
+        ///     cave biome, up to the aquifers' highest lava, also at a chunk's seam where the lava lies in the chunk itself.
+        ///     Obsidian lies farther off and is rarer than either.
         /// </summary>
         [Test]
-        public void LavaShores_AreObsidian_InEveryCaveBiome(){
+        public void LavaShores_Glow_InEveryCaveBiome(){
             ushort lava = _config.Caves.LavaVoxel, obsidian = _config.Caves.ObsidianVoxel;
-            int stone = 0, volcanic = 0, bare = 0;
+            int stone = 0, volcanic = 0, bare = 0, high = 0, magma = 0, basalt = 0, cooled = 0;
+            ushort hot = (ushort)_ids.ByName("std:Magma"), glowing = (ushort)_ids.ByName("std:BasaltGlowing");
             StringBuilder firsts = new();
-            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1824, 1760), new int2(-1760, 1728), new int2(-1760, 1760) }){
+            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1824, 1760), new int2(-1760, 1728), new int2(-1760, 1760), new int2(-1152, -1248), new int2(1728, -3424) }){
                 using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
                 using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
                 for (int x = 0; x < N; x++)
                 for (int z = 0; z < N; z++)
-                for (int y = CavePass.FloorY + 1; y <= _config.Caves.LavaLevel + 1; y++){
+                for (int y = CavePass.FloorY + 1; y <= _config.Caves.AquiferLavaMaxLevel + 1; y++){
                     int i = Index(x, y, z);
                     if (a.Solid[i] != 1 || !Host(o.Voxels[i])) continue;
+                    if (a.Voxels[i] == obsidian) cooled++;
                     bool shore = false, open = a.Voxels[Index(x, y + 1, z)] == 0;
                     for (int d = 0; d < 4; d++){
                         int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
                         if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
-                        shore |= a.Voxels[Index(nx, y, nz)] == lava || a.Voxels[Index(nx, y, nz)] == 0 && a.Voxels[Index(nx, y - 1, nz)] == lava;
+                        // Only an open surface makes a shore: lava behind the rock leaves the wall before it as it is.
+                        shore |= a.Voxels[Index(nx, y, nz)] == lava && a.Voxels[Index(nx, y + 1, nz)] == 0 ||
+                                 a.Voxels[Index(nx, y, nz)] == 0 && a.Voxels[Index(nx, y - 1, nz)] == lava;
                         open |= a.Voxels[Index(nx, y, nz)] == 0;
                     }
 
@@ -807,14 +856,123 @@ namespace Engine.Tests.EditMode{
                     CaveBiome biome = a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y, at.y + z), _config.Seed));
                     if (biome == CaveBiome.Stone) stone++;
                     if (biome == CaveBiome.Volcanic) volcanic++;
-                    if (a.Voxels[i] != obsidian && !_ores.Contains(a.Voxels[i]) && bare++ < 8) firsts.AppendLine($"  ({at.x + x}, {y}, {at.y + z}) {biome}: {_ids.Name(a.Voxels[i])}");
+                    if (y > _config.Caves.LavaLevel + 1) high++;
+                    if (a.Voxels[i] == hot) magma++;
+                    else if (a.Voxels[i] == glowing) basalt++;
+                    else if (!_ores.Contains(a.Voxels[i]) && bare++ < 8) firsts.AppendLine($"  ({at.x + x}, {y}, {at.y + z}) {biome}: {_ids.Name(a.Voxels[i])}");
                 }
             }
 
-            TestContext.WriteLine($"shore voxels: stone {stone}, volcanic {volcanic}, bare {bare}\n{firsts}");
+            TestContext.WriteLine($"shore voxels: stone {stone}, volcanic {volcanic}; magma {magma}, glowing basalt {basalt}, obsidian farther off {cooled}, over the lava floor {high}, bare {bare}\n{firsts}");
             Assert.Greater(stone, 0);
+            Assert.Greater(high, 0, "lava over the lava floor has its shore too");
             Assert.Greater(volcanic, 0);
-            Assert.AreEqual(0, bare, firsts.ToString());
+            Assert.Greater(cooled, 0);
+            Assert.Greater(magma, cooled);
+            Assert.Greater(basalt, cooled);
+            Assert.Less(bare, (magma + basalt) / 5, firsts.ToString());
+        }
+
+        /// <summary>
+        ///     What glows beside a cave's lava stays low: every such voxel has an open lava surface at its height or at most a few blocks under it,
+        ///     and an open side of it leads through air to one, unless its top is open.
+        /// </summary>
+        [Test]
+        public void LavaShores_StayLow(){
+            ushort lava = _config.Caves.LavaVoxel;
+            HashSet<(byte biome, ushort voxel)> elsewhere = new();
+            foreach (CaveDressDef d in _config.Caves.DressRows)
+                if (d.NearLava == 0) elsewhere.Add((d.Biome, d.Voxel));
+            int seen = 0, high = 0, through = 0;
+            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1760, 1760), new int2(-1152, -1248), new int2(1728, -3424) }){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = CavePass.FloorY + 1; y <= _config.Caves.AquiferLavaMaxLevel + CaveDressing.MaxLavaReach + 1; y++){
+                    int i = Index(x, y, z);
+                    if (!_lavaVoxels.Contains(a.Voxels[i]) || a.Voxels[i] == o.Voxels[i]) continue;
+                    if (elsewhere.Contains(((byte)a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y, at.y + z), _config.Seed)), a.Voxels[i]))) continue;
+                    seen++;
+                    bool found = false;
+                    const int reach = CaveDressing.MaxLavaReach;
+                    for (int nx = math.max(0, x - reach); nx <= math.min(N - 1, x + reach) && !found; nx++)
+                    for (int nz = math.max(0, z - reach); nz <= math.min(N - 1, z + reach) && !found; nz++)
+                    for (int ny = math.max(0, y - CaveDressing.MaxLavaRise); ny <= y && !found; ny++)
+                        found = a.Voxels[Index(nx, ny, nz)] == lava && o.Voxels[Index(nx, ny + 1, nz)] == 0;
+                    if (!found) high++;
+                    if (o.Voxels[Index(x, y + 1, z)] == 0) continue;
+                    foreach (int3 side in new[]{ new int3(-1, 0, 0), new int3(1, 0, 0), new int3(0, 0, -1), new int3(0, 0, 1) }){
+                        int3 air = new int3(x, y, z) + side;
+                        if (air.x < 0 || air.z < 0 || air.x >= N || air.z >= N || o.Voxels[Index(air.x, y, air.z)] != 0) continue;
+                        if (!LeadsToLava(o, air, lava, CaveDressing.MaxLavaReach + 3)) through++;
+                    }
+                }
+            }
+
+            TestContext.WriteLine($"{seen} voxels beside lava, {high} without a surface near under them, {through} sides open to another cave");
+            Assert.Greater(seen, 0);
+            Assert.AreEqual(0, high);
+            Assert.AreEqual(0, through);
+        }
+
+        /// <summary>
+        ///     The rocks round the lava of 5 × 5 chunks from above, at the lava floor's surface and the two layers over it, into
+        ///     <c>Temp/lava-edge-map.txt</c>: L lava, M magma, G glowing basalt, O obsidian, # other rock, . air. The highest rock counts.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void LavaEdge_Map_Report(){
+            const int count = 5;
+            ushort lava = _config.Caves.LavaVoxel;
+            Dictionary<ushort, char> marks = new(){ [(ushort)_ids.ByName("std:Magma")] = 'M', [(ushort)_ids.ByName("std:BasaltGlowing")] = 'G', [_config.Caves.ObsidianVoxel] = 'O', [lava] = 'L' };
+            StringBuilder sb = new();
+            foreach (int2 at in new[]{ new int2(1664, 512), new int2(-1216, -1312), new int2(480, -2944) }){
+                char[,] map = new char[count * N, count * N];
+                for (int cx = 0; cx < count; cx++)
+                for (int cz = 0; cz < count; cz++){
+                    using DensityProbeResult a = DensityProbe.Run(_graph, _config, at + new int2(cx, cz) * N);
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int y = _config.Caves.LavaLevel + 2;
+                        while (y > _config.Caves.LavaLevel - 1 && a.Voxels[Index(x, y, z)] == 0) y--;
+                        ushort id = a.Voxels[Index(x, y, z)];
+                        map[cx * N + x, cz * N + z] = id == 0 ? '.' : marks.TryGetValue(id, out char mark) ? mark : '#';
+                    }
+                }
+
+                sb.AppendLine($"{at.x} {at.y}");
+                for (int z = 0; z < count * N; z++){
+                    for (int x = 0; x < count * N; x++) sb.Append(map[x, z]);
+                    sb.AppendLine();
+                }
+            }
+
+            System.IO.File.WriteAllText("Temp/lava-edge-map.txt", sb.ToString());
+        }
+
+        /// <summary>Whether <paramref name="steps" /> steps through the chunk's air, each along any axes, lead from an air voxel to one over lava.</summary>
+        private static bool LeadsToLava(DensityProbeResult p, int3 start, ushort lava, int steps){
+            HashSet<int3> seen = new(){ start };
+            List<int3> edge = new(){ start };
+            for (int s = 0; s <= steps && edge.Count > 0; s++){
+                List<int3> next = new();
+                foreach (int3 a in edge){
+                    if (p.Voxels[Index(a.x, a.y - 1, a.z)] == lava) return true;
+                    for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                    for (int dz = -1; dz <= 1; dz++){
+                        int3 n = a + new int3(dx, dy, dz);
+                        if (n.x < 0 || n.z < 0 || n.x >= N || n.z >= N || n.y < 1 || p.Voxels[Index(n.x, n.y, n.z)] != 0 || !seen.Add(n)) continue;
+                        next.Add(n);
+                    }
+                }
+
+                edge = next;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -859,7 +1017,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The rock that shows a face to air and touches lava (corners too) but is no obsidian, for one lava shore: by voxel,
+        ///     The rock that shows a face to air and touches lava (corners too) but is neither magma nor glowing basalt, for one lava shore: by voxel,
         ///     cave biome, height, face and distance to the chunk's seam.
         /// </summary>
         [Test]
@@ -892,7 +1050,7 @@ namespace Engine.Tests.EditMode{
                     bool floor = a.Voxels[Index(x, y + 1, z)] == 0;
                     if (!near || !floor && !side) continue;
                     shores++;
-                    if (id == _config.Caves.ObsidianVoxel){
+                    if (id == _ids.ByName("std:Magma") || id == _ids.ByName("std:BasaltGlowing")){
                         good++;
                         continue;
                     }
@@ -904,7 +1062,7 @@ namespace Engine.Tests.EditMode{
                     tally[key] = tally.TryGetValue(key, out int n) ? n + 1 : 1;
                 }
 
-                sb.AppendLine($"chunk {at}: shores {shores}, obsidian {good}");
+                sb.AppendLine($"chunk {at}: shores {shores}, glowing {good}");
                 foreach (KeyValuePair<string, int> kv in tally.OrderByDescending(k => k.Value).Take(14)) sb.AppendLine($"  {kv.Value} x {kv.Key}");
             }
 

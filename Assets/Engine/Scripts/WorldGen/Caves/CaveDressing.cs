@@ -37,10 +37,12 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///             cell columns; ores come after them and keep out of the voxels that are no longer hosts.
     ///         </item>
     ///         <item>
-    ///             A row near lava (<see cref="CaveDressDef.NearLava" />, the obsidian margins) applies only within that many
-    ///             blocks of a lava voxel of the chunk: a shore whose lava lies only across a seam keeps its other rows,
-    ///             because that lava is not known here. The caves' lava ends at <see cref="CaveConfig.LavaLevel" />, so these
-    ///             rows cost nothing over it.
+    ///             A row near lava (<see cref="CaveDressDef.NearLava" />, the glowing margins) applies only within that many
+    ///             blocks of an open lava surface of the chunk and at most <see cref="MaxLavaRise" /> over it and none below it, counted through the air, so
+    ///             lava behind the rock does not light a wall. Its patches come from a finer noise of their own that knows no distance, so the
+    ///             rocks mix instead of lying in shells. A shore whose lava lies only across a seam keeps its other rows,
+    ///             because that lava is not known here. The caves' lava ends at <see cref="CaveConfig.LavaLevel" /> or the
+    ///             aquifers' highest lava (<see cref="CaveConfig.AquiferLavaMaxLevel" />), so these rows cost nothing over it.
     ///         </item>
     ///     </list>
     ///     Every input is a pure function of the position or lies in the voxel's own chunk, so the result does not depend
@@ -55,8 +57,22 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Most volcanoes whose vent a chunk reads.</summary>
         private const int MaxVents = 8;
 
-        /// <summary>The most dress rows and the most swap rows the passes read; the settings reject more.</summary>
-        internal const int MaxRows = 64;
+        /// <summary>The most dress rows the pass reads; the settings reject more.</summary>
+        internal const int MaxRows = 96;
+
+        /// <summary>The most swap rows the pass reads, one bit each in a word; the settings reject more.</summary>
+        internal const int MaxSwapRows = 64;
+
+        /// <summary>The farthest a row near lava reaches (<see cref="CaveDressRow.NearLava" />).</summary>
+        internal const int MaxLavaReach = 6;
+
+        /// <summary>How far over a lava surface a row near lava still holds.</summary>
+        internal const int MaxLavaRise = 3;
+
+        /// <summary>The lattice cell of the noise that mixes the rocks beside lava, and how far a voxel's roll moves it (half of this either way).</summary>
+        private const int LavaMixCell = 4;
+
+        private const float LavaFray = .6f;
 
         /// <summary>The swaps keep this many voxels under their column's top terrain voxel: a lens never shows at the open surface.</summary>
         public const int SwapCover = 4;
@@ -65,7 +81,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         public const float Fray = .08f;
 
         /// <summary>The column's top terrain voxel at or under <paramref name="from" />, −1 without one.</summary>
-        private static int ColumnTop(ref DensityChunkBuffers b, int c, int from){
+        internal static int ColumnTop(ref DensityChunkBuffers b, int c, int from){
             byte* solid = b.Solid + c * H;
             int y = math.min(from, H - 1);
             for (; y >= 0 && (y & 7) != 7; y--)
@@ -89,7 +105,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>Whether any cell of the padded store is not stone.</summary>
-        private static bool AnyBiome(byte* cells){
+        internal static bool AnyBiome(byte* cells){
             ulong* words = (ulong*)cells;
             for (int i = 0; i < CaveBiomes.PaddedCells / 8; i++)
                 if (words[i] != 0)
@@ -101,7 +117,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     Per chunk cell: its biome + 1 where the cell and its 26 neighbours share it (a voxel there reads it whatever its
         ///     jitter), 0 elsewhere.
         /// </summary>
-        private static void Uniform(byte* cells, byte* uniform){
+        internal static void Uniform(byte* cells, byte* uniform){
             const int height = CaveBiomes.CellsY, alongX = CaveBiomes.PaddedXZ * height;
             // Per cell of a column whether one of the eight cells beside it at its height differs.
             byte* mixed = stackalloc byte[height];
@@ -126,7 +142,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     The biome of a voxel, by the uniform cells or the jittered lookup. The walks go cell column by cell column
         ///     (4 × 4), so the jitter boxes of the current one are kept (<see cref="Next" />).
         /// </summary>
-        private struct BiomeReader{
+        internal struct BiomeReader{
             public const int BoxCount = H / 8;
 
             public byte* Cells, UniformCells;
@@ -166,7 +182,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     <see cref="Cell" /> blocks round a chunk, each hashed the first time it is read; between them the noise runs by
         ///     <see cref="Smooth(int,int)" />. Free with <see cref="Dispose" />.
         /// </summary>
-        private struct Lattice{
+        internal struct Lattice{
             public int Cell, CellY;
             private int _firstX, _firstZ, _countZ, _countY;
             private uint _seed, _salt;
@@ -209,7 +225,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     The noise of a <see cref="Lattice" /> for a walk column by column: a column keeps what does not change along the
         ///     height of one lattice cell.
         /// </summary>
-        private struct ColumnNoise{
+        internal struct ColumnNoise{
             public Lattice Lattice;
             private int _x, _z, _kx, _kz, _start, _end;
             private bool _placed;
@@ -279,7 +295,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     The cell columns the dressing works in: the ones the cut visited (1) and the ones beside them in the chunk (2).
         ///     False when none was visited.
         /// </summary>
-        private static bool Columns(ref DensityChunkBuffers b, byte* work){
+        internal static bool Columns(ref DensityChunkBuffers b, byte* work){
             bool any = false;
             for (int i = 0; i < CellColumns * CellColumns; i++){
                 work[i] = b.CutCells[i] != 0 ? (byte)1 : (byte)0;
@@ -302,6 +318,17 @@ namespace Engine.Scripts.WorldGen.Caves{
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static byte WorkAt(byte* work, int x, int z){
             return work[(z >> 2) * CellColumns + (x >> 2)];
+        }
+
+        /// <summary>The voxels of <paramref name="carved" /> in word <paramref name="w" /> of a column that are rock in the finished cave.</summary>
+        private static ulong Sealed(byte* solid, ulong carved, int w){
+            ulong rock = 0;
+            for (ulong left = carved; left != 0; left &= left - 1){
+                int bit = math.tzcnt(left);
+                if (solid[w * 64 + bit] == 1) rock |= 1UL << bit;
+            }
+
+            return rock;
         }
 
         /// <summary>
@@ -351,7 +378,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             if (!Columns(ref b, work)) return;
             byte* uniform = stackalloc byte[CaveBiomes.Cells];
             Uniform(b.CaveBiomes, uniform);
-            int swaps = math.min(caves.SwapRows.Length, MaxRows);
+            int swaps = math.min(caves.SwapRows.Length, MaxSwapRows);
             CaveSwapDef* rows = (CaveSwapDef*)caves.SwapRows.GetUnsafeReadOnlyPtr();
             // The rows of each biome as bits, in the order of the settings.
             ulong* rowsOf = stackalloc ulong[CaveBiomes.Count];
@@ -530,55 +557,59 @@ namespace Engine.Scripts.WorldGen.Caves{
             int rowCount = math.min(caves.DressRows.Length, MaxRows);
             int* order = stackalloc int[CaveBiomes.Count * MaxRows];
             int* perBiome = stackalloc int[CaveBiomes.Count];
-            uint* wants = stackalloc uint[CaveBiomes.Count], lavaWants = stackalloc uint[CaveBiomes.Count];
+            uint* wants = stackalloc uint[CaveBiomes.Count];
+            // Per distance to the lava what each biome's rows for that distance ask for.
+            uint* lavaWants = stackalloc uint[(MaxLavaReach + 1) * CaveBiomes.Count];
+            for (int k = 0; k < (MaxLavaReach + 1) * CaveBiomes.Count; k++) lavaWants[k] = 0;
             for (int k = 0; k < CaveBiomes.Count; k++){
                 perBiome[k] = 0;
-                wants[k] = lavaWants[k] = 0;
+                wants[k] = 0;
             }
 
-            bool nearVentRows = false;
+            bool nearVentRows = false, anyBiome = AnyBiome(b.CaveBiomes);
             int lavaReach = 0;
             for (int r = 0; r < rowCount; r++){
                 CaveDressDef d = dress[r];
                 if (d.Biome >= CaveBiomes.Count) continue;
                 order[d.Biome * MaxRows + perBiome[d.Biome]++] = r;
                 if (d.NearLava == 0) wants[d.Biome] |= Want(d);
-                else lavaWants[d.Biome] |= Want(d);
+                else lavaWants[d.NearLava * CaveBiomes.Count + d.Biome] |= Want(d);
                 nearVentRows |= d.NearVent != 0;
-                lavaReach = math.max(lavaReach, d.NearLava);
+                if (anyBiome || d.Biome == 0) lavaReach = math.max(lavaReach, d.NearLava);
             }
 
             if (caves.LavaVoxel == 0) lavaReach = 0;
-            int level = math.min(caves.LavaLevel, H - 1);
+            int level = math.min(caves.Aquifers ? math.max(caves.LavaLevel, caves.AquiferLavaMaxLevel) : caves.LavaLevel, H - 2);
             if (level < 0) lavaReach = 0;
             // The lava as bits per column, and the voxels within reach of it; without lava in the chunk no row near lava holds.
             int lavaWords = lavaReach > 0 ? math.min(Words, ((level + lavaReach) >> 6) + 1) : 0;
-            ulong* lava = null, near = null;
+            ulong* lava = null, near = null, otherAir = null;
             if (lavaReach > 0){
-                lava = (ulong*)UnsafeUtility.Malloc(2 * N * N * lavaWords * sizeof(ulong), 16, Allocator.Temp);
-                near = lava + N * N * lavaWords;
-                if (!Lava(v, caves.LavaVoxel, level, lavaReach, lavaWords, lava, near)) lavaReach = 0;
+                // The surfaces and the air by them, the other air, the voxels within 1, 2 … reach, and two sets to work in.
+                lava = (ulong*)UnsafeUtility.Malloc((lavaReach + 4) * N * N * lavaWords * sizeof(ulong), 16, Allocator.Temp);
+                otherAir = lava + N * N * lavaWords;
+                near = otherAir + N * N * lavaWords;
+                if (!Lava(v, work, caves.LavaVoxel, level, lavaReach, lavaWords, lava, near, otherAir)) lavaReach = 0;
             }
 
             // No row near lava holds over this height.
-            int lavaHigh = lavaReach > 0 ? caves.LavaLevel + lavaReach : -1;
+            int lavaHigh = lavaReach > 0 ? level + lavaReach : -1;
 
-            bool anyBiome = AnyBiome(b.CaveBiomes);
-            uint want = wants[0], lavaWant = lavaHigh >= 0 ? lavaWants[0] : 0;
+            uint want = wants[0], lavaWant = 0;
             if (anyBiome)
-                for (int k = 1; k < CaveBiomes.Count; k++){
-                    want |= wants[k];
-                    if (lavaHigh >= 0) lavaWant |= lavaWants[k];
-                }
+                for (int k = 1; k < CaveBiomes.Count; k++) want |= wants[k];
+            for (int d = 1; d <= lavaReach; d++)
+                for (int k = 0; k < (anyBiome ? CaveBiomes.Count : 1); k++) lavaWant |= lavaWants[d * CaveBiomes.Count + k];
+            if (lavaWant == 0) lavaHigh = -1;
 
             if ((want | lavaWant) != 0)
-                Rows(v, worldGen, origin, ref b, topY, work, dress, order, perBiome, wants, want, lavaWant, lavaHigh, lavaReach, lavaWords, lava, near, anyBiome, nearVentRows,
+                Rows(v, worldGen, origin, ref b, topY, work, dress, order, perBiome, wants, want, lavaWants, lavaHigh, lavaReach, lavaWords, near, lava, otherAir, anyBiome, nearVentRows,
                     ref counters);
             if (lava != null) UnsafeUtility.Free(lava, Allocator.Temp);
         }
 
         private static void Rows(ushort* v, in WorldGenConfig worldGen, int2 origin, ref DensityChunkBuffers b, int topY, byte* work, CaveDressDef* dress, int* order,
-            int* perBiome, uint* wants, uint want, uint lavaWant, int lavaHigh, int lavaReach, int lavaWords, ulong* lava, ulong* near, bool anyBiome, bool nearVentRows,
+            int* perBiome, uint* wants, uint want, uint* lavaWants, int lavaHigh, int lavaReach, int lavaWords, ulong* near, ulong* flood, ulong* otherAir, bool anyBiome, bool nearVentRows,
             ref CaveWorkCounters counters){
             CaveConfig caves = worldGen.Caves;
             byte* uniform = stackalloc byte[CaveBiomes.Cells];
@@ -588,6 +619,8 @@ namespace Engine.Scripts.WorldGen.Caves{
             float3* vents = stackalloc float3[MaxVents];
             int ventCount = nearVentRows ? Vents(caves, ref b, vents) : 0;
             ColumnNoise patch = new(){ Lattice = Lattice.Of(caves.DressPatchCell, math.max(2, caves.DressPatchCell / 2), worldGen.Seed, HashSalts.CaveDressPatch, origin) };
+            ColumnNoise mix = default;
+            if (lavaReach > 0) mix.Lattice = Lattice.Of(LavaMixCell, LavaMixCell, worldGen.Seed, HashSalts.CaveLavaMix, origin);
 
             // The raw carve of the visited columns; columns beside them read 0 for an unvisited cell column.
             int words = math.min(Words, ((topY + 4) >> 6) + 1);
@@ -616,11 +649,27 @@ namespace Engine.Scripts.WorldGen.Caves{
             for (int x = 0; x < CaveBiomes.CellsXZ; x++)
             for (int z = 0; z < CaveBiomes.CellsXZ; z++)
                 Asked(anyBiome ? uniform + CaveBiomes.Index(x, 0, z) : null, wants, want, words, askedAt + (x * CaveBiomes.CellsXZ + z) * perCell);
+            // The same per distance to the lava, for the rows of that distance.
+            int lavaCell = lavaHigh >= 0 ? lavaReach * lavaWords * Faces : 0;
+            ulong* lavaAskedAt = stackalloc ulong[math.max(1, CaveBiomes.CellsXZ * CaveBiomes.CellsXZ * lavaCell)];
+            uint distances = 0;
+            for (int d = 1; d <= lavaReach && lavaHigh >= 0; d++){
+                uint* wantsHere = lavaWants + d * CaveBiomes.Count;
+                uint all = 0;
+                for (int k = 0; k < CaveBiomes.Count; k++) all |= wantsHere[k];
+                if (all == 0) continue;
+                distances |= 1u << d;
+                for (int x = 0; x < CaveBiomes.CellsXZ; x++)
+                for (int z = 0; z < CaveBiomes.CellsXZ; z++)
+                    Asked(anyBiome ? uniform + CaveBiomes.Index(x, 0, z) : null, wantsHere, all, lavaWords, lavaAskedAt + (x * CaveBiomes.CellsXZ + z) * lavaCell + (d - 1) * lavaWords * Faces);
+            }
+
             for (int cx = 0; cx < CellColumns; cx++)
             for (int cz = 0; cz < CellColumns; cz++){
                 byte at = work[cz * CellColumns + cx];
                 if (at == 0) continue;
                 ulong* asked = askedAt + ((cx >> 1) * CaveBiomes.CellsXZ + (cz >> 1)) * perCell;
+                ulong* lavaAsked = lavaAskedAt + ((cx >> 1) * CaveBiomes.CellsXZ + (cz >> 1)) * lavaCell;
                 reader.Next();
                 for (int x = cx * 4; x < cx * 4 + 4; x++)
                 for (int z = cz * 4; z < cz * 4 + 4; z++){
@@ -635,6 +684,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     int columnTop = ColumnTop(ref b, c, topY);
                     ushort* column = v + c * H;
                     patch.Column(origin.x + x, origin.y + z);
+                    mix.Column(origin.x + x, origin.y + z);
                     for (int w = 0; w < words && w * 64 < columnTop; w++){
                         ulong c0 = own[w], cm = w > 0 ? own[w - 1] : 0, cp = w + 1 < Words ? own[w + 1] : 0;
                         ulong beside = xm[w] | xp[w] | zm[w] | zp[w];
@@ -648,8 +698,26 @@ namespace Engine.Scripts.WorldGen.Caves{
                         ulong lowSide = rock & (Low(xm, w) | Low(xp, w) | Low(zm, w) | Low(zp, w));
                         ulong* ask = asked + w * Faces;
                         ulong cand = f1 & ask[0] | f2 & ask[1] | f3 & ask[2] | k1 & ask[3] | k2 & ask[4] | k3 & ask[5] | side & ask[6] | lowSide & ask[7];
-                        ulong shore = w < lavaWords && lavaHigh >= 0 ? near[c * lavaWords + w] : 0;
-                        if (shore != 0) cand |= Candidates(lavaWant, f1, f2, f3, k1, k2, k3, side, lowSide) & shore;
+                        ulong shore = w < lavaWords && lavaHigh >= 0 ? near[((lavaReach - 1) * N * N + c) * lavaWords + w] : 0;
+                        ulong shoreFloor = 0, shoreWall = 0;
+                        if (shore != 0){
+                            // Beside lava counts what the lava's own air touches. A thin wall that shows its other side to another cave stays rock there.
+                            ulong* by = flood + c * lavaWords;
+                            ulong top = Up(by[w], w + 1 < lavaWords ? by[w + 1] : 0, 1);
+                            shoreFloor = f1 & top;
+                            shoreWall = Beside(flood, x, z, lavaWords, w) & (~Beside(otherAir, x, z, lavaWords, w) | top);
+                            // The seal the aquifers put between their lava and the air is carved in the raw carve: beside lava it is wall.
+                            if (b.CarveFlipAny != 0) side |= Sealed(b.Solid + c * H, c0 & shore, w);
+                            for (uint left = distances; left != 0; left &= left - 1){
+                                int d = math.tzcnt(left);
+                                ulong within = near[((d - 1) * N * N + c) * lavaWords + w];
+                                if (within == 0) continue;
+                                ulong* lavaAsk = lavaAsked + ((d - 1) * lavaWords + w) * Faces;
+                                cand |= (shoreFloor & lavaAsk[0] | f2 & lavaAsk[1] | f3 & lavaAsk[2] | k1 & lavaAsk[3] | k2 & lavaAsk[4] | k3 & lavaAsk[5] | side & shoreWall & lavaAsk[6] |
+                                         lowSide & shoreWall & lavaAsk[7]) & within;
+                            }
+                        }
+
                         while (cand != 0){
                             int bit = math.tzcnt(cand);
                             cand &= cand - 1;
@@ -669,15 +737,16 @@ namespace Engine.Scripts.WorldGen.Caves{
                             int rows = perBiome[biome];
                             if (rows == 0) continue;
                             uint roll = Hash.Hash32(origin.x + x, y, origin.y + z, worldGen.Seed, HashSalts.CaveDressSpeck);
-                            float fray = ((roll & 0xFFFF) * (1f / 65536f) - .5f) * Fray, speck = (roll >> 16) * (1f / 65536f);
-                            float floorPatch = float.NaN, ceilingPatch = float.NaN, wallPatch = float.NaN;
+                            float shift = (roll & 0xFFFF) * (1f / 65536f) - .5f, fray = shift * Fray, speck = (roll >> 16) * (1f / 65536f);
+                            float floorPatch = float.NaN, ceilingPatch = float.NaN, wallPatch = float.NaN, lavaPatch = float.NaN;
                             int distance = -1;
                             for (int k = 0; k < rows; k++){
                                 CaveDressDef* d = dress + order[biome * MaxRows + k];
                                 if (d->NearLava != 0){
                                     if (!nearLava) continue;
-                                    if (distance < 0) distance = LavaDistance(lava, lavaWords, x, y, z, lavaReach);
-                                    if (distance > d->NearLava) continue;
+                                    if (distance < 0) distance = LavaDistance(near, lavaWords, c, w, m, lavaReach);
+                                    if (distance > d->NearLava || distance <= d->FromLava) continue;
+                                    if (d->Face == (byte)CaveDressFace.Floor ? floor == 1 && (shoreFloor & m) == 0 : d->Face != (byte)CaveDressFace.Ceiling && (shoreWall & m) == 0) continue;
                                 }
                                 else if (lensOnly) continue;
 
@@ -703,6 +772,11 @@ namespace Engine.Scripts.WorldGen.Caves{
                                         if (float.IsNaN(wallPatch)) wallPatch = patch.At(y) + fray;
                                         value = wallPatch;
                                         break;
+                                }
+
+                                if (d->NearLava != 0){
+                                    if (float.IsNaN(lavaPatch)) lavaPatch = mix.At(y) + shift * LavaFray;
+                                    value = lavaPatch;
                                 }
 
                                 // The fray may push the noise past ±1; a row over the whole range still takes it.
@@ -732,13 +806,14 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             patch.Lattice.Dispose();
+            if (lavaReach > 0) mix.Lattice.Dispose();
         }
 
         /// <summary>
         ///     Per word of a cell column and per face bit the voxels a row may ask for: in a uniform cell what its biome asks
         ///     for, in a mixed one what any biome of the chunk does. <paramref name="same" /> null: stone everywhere.
         /// </summary>
-        private static void Asked(byte* same, uint* wants, uint all, int words, ulong* asked){
+        internal static void Asked(byte* same, uint* wants, uint all, int words, ulong* asked){
             for (int w = 0; w < words; w++){
                 ulong* ask = asked + w * Faces;
                 for (int f = 0; f < Faces; f++) ask[f] = 0;
@@ -751,76 +826,126 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     The lava voxels at or under <paramref name="level" /> as bits per column, and into <paramref name="near" /> the voxels
-        ///     within <paramref name="reach" /> of one along every axis. False when the chunk has none (both then undefined).
+        ///     What the open lava at or under <paramref name="level" /> reaches, as bits per column. Into <paramref name="near" />
+        ///     the voxels within 1, 2 … <paramref name="reach" /> steps of a lava surface (lava under air) that lead through air,
+        ///     sideways and up to <see cref="MaxLavaRise" /> over it but never down (for a floor only the steps sideways count), one set of columns after the other, each with the one before. Into
+        ///     <paramref name="flood" /> the surfaces and the air those steps went through, two steps farther, and into
+        ///     <paramref name="other" /> the rest of the air near those heights. A column the cut did not visit
+        ///     (<paramref name="work" />, <see cref="Columns" />) has neither. False when the chunk has none (all then undefined).
         /// </summary>
-        private static bool Lava(ushort* v, ushort id, int level, int reach, int words, ulong* lava, ulong* near){
-            bool any = false;
+        private static bool Lava(ushort* v, byte* work, ushort id, int level, int reach, int words, ulong* flood, ulong* near, ulong* other){
+            int lowest = H, highest = -1;
             for (int c = 0; c < N * N; c++){
                 ushort* column = v + c * H;
-                ulong* bits = lava + c * words;
+                ulong* bits = flood + c * words;
                 for (int w = 0; w < words; w++) bits[w] = 0;
+                if (WorkAt(work, c / N, c % N) != 1) continue;
                 int hit = 0;
                 for (int y = 0; y <= level; y++) hit |= column[y] == id ? 1 : 0;
                 if (hit == 0) continue;
-                any = true;
                 for (int y = 0; y <= level; y++)
-                    if (column[y] == id)
+                    if (column[y] == id && column[y + 1] == 0){
                         bits[y >> 6] |= 1UL << (y & 63);
+                        bits[(y + 1) >> 6] |= 1UL << ((y + 1) & 63);
+                        lowest = math.min(lowest, y);
+                        highest = math.max(highest, y);
+                    }
             }
 
-            if (!any) return false;
-            // One axis after the other: along y, then x, then z.
+            if (highest < 0) return false;
+            int from = lowest, to = math.min(words * 64 - 1, highest + MaxLavaRise + 1);
+            for (int c = 0; c < N * N; c++){
+                ushort* column = v + c * H;
+                ulong* bits = other + c * words;
+                for (int w = 0; w < words; w++) bits[w] = 0;
+                if (WorkAt(work, c / N, c % N) != 1) continue;
+                for (int y = from; y <= to; y++) bits[y >> 6] |= (column[y] == 0 ? 1UL : 0UL) << (y & 63);
+            }
+
+            // Each distance is the air reached before spread by a voxel, one axis after the other: up, then along x, then z.
             ulong* high = stackalloc ulong[N * N], row = stackalloc ulong[N];
-            for (int w = 0; w < words; w++){
-                for (int c = 0; c < N * N; c++){
-                    ulong* bits = lava + c * words;
-                    ulong own = bits[w], below = w > 0 ? bits[w - 1] : 0, above = w + 1 < words ? bits[w + 1] : 0;
-                    ulong wide = own;
-                    for (int d = 1; d <= reach; d++) wide |= Up(own, above, d) | Down(own, below, d);
-                    high[c] = wide;
-                }
+            int size = N * N * words;
+            ulong* last = near + reach * size, wide = last + size;
+            // For the floors only the way sideways counts: the air over the lava as high as a row holds, then spread flat.
+            for (int c = 0; c < N * N; c++){
+                ulong* bits = wide + c * words;
+                UnsafeUtility.MemCpy(bits, flood + c * words, words * sizeof(ulong));
+                for (int r = 0; r < MaxLavaRise; r++)
+                    for (int w = words - 1; w >= 0; w--)
+                        bits[w] |= Down(bits[w], w > 0 ? bits[w - 1] : 0, 1) & other[c * words + w];
+            }
 
-                for (int x = 0; x < N; x++){
-                    for (int z = 0; z < N; z++){
-                        ulong wide = 0;
-                        for (int k = math.max(0, x - reach); k <= math.min(N - 1, x + reach); k++) wide |= high[k * N + z];
-                        row[z] = wide;
+            for (int d = 0; d < reach + 2; d++){
+                ulong* into = d < reach ? near + d * size : last;
+                for (int w = 0; w < words; w++){
+                    for (int c = 0; c < N * N; c++){
+                        ulong* bits = flood + c * words;
+                        ulong own = bits[w];
+                        high[c] = d > 0 && d < MaxLavaRise ? own | Down(own, w > 0 ? bits[w - 1] : 0, 1) : own;
                     }
 
-                    for (int z = 0; z < N; z++){
-                        ulong wide = 0;
-                        for (int k = math.max(0, z - reach); k <= math.min(N - 1, z + reach); k++) wide |= row[k];
-                        near[(x * N + z) * words + w] = wide;
+                    for (int x = 0; x < N; x++){
+                        for (int z = 0; z < N; z++)
+                            row[z] = high[x * N + z] | (x > 0 ? high[(x - 1) * N + z] : 0) | (x < N - 1 ? high[(x + 1) * N + z] : 0);
+                        for (int z = 0; z < N; z++)
+                            into[(x * N + z) * words + w] = row[z] | (z > 0 ? row[z - 1] : 0) | (z < N - 1 ? row[z + 1] : 0);
                     }
                 }
+
+                for (int i = 0; i < size; i++) flood[i] |= into[i] & other[i];
+                if (d < reach){
+                    for (int w = 0; w < words; w++){
+                        for (int c = 0; c < N * N; c++) high[c] = wide[c * words + w];
+                        for (int x = 0; x < N; x++){
+                            for (int z = 0; z < N; z++)
+                                row[z] = high[x * N + z] | (x > 0 ? high[(x - 1) * N + z] : 0) | (x < N - 1 ? high[(x + 1) * N + z] : 0);
+                            for (int z = 0; z < N; z++){
+                                int i = (x * N + z) * words + w;
+                                wide[i] |= (row[z] | (z > 0 ? row[z - 1] : 0) | (z < N - 1 ? row[z + 1] : 0)) & other[i];
+                            }
+                        }
+                    }
+
+                    // The rock right under that air, not the lava's own bed.
+                    for (int c = 0; c < N * N; c++)
+                        for (int w = 0; w < words; w++){
+                            int i = c * words + w;
+                            into[i] |= Up(wide[i] & other[i], w + 1 < words ? wide[i + 1] & other[i + 1] : 0, 1);
+                        }
+                }
+
+                if (d > 0 && d < reach)
+                    for (int i = 0; i < size; i++) into[i] |= into[i - size];
+            }
+
+            for (int i = 0; i < size; i++){
+                flood[i] |= wide[i];
+                other[i] &= ~flood[i];
             }
 
             return true;
         }
 
-        /// <summary>
-        ///     The distance (the largest of the three axes) from voxel (x, y, z), which has one within
-        ///     <paramref name="reach" />, to the nearest lava voxel of the chunk. The lava across a seam is not known here
-        ///     and does not count.
-        /// </summary>
-        private static int LavaDistance(ulong* lava, int words, int x, int y, int z, int reach){
-            for (int d = 1; d < reach; d++){
-                int from = math.max(0, y - d), count = y + d - from + 1;
-                int w = from >> 6, shift = from & 63;
-                for (int cx = math.max(0, x - d); cx <= math.min(N - 1, x + d); cx++)
-                for (int cz = math.max(0, z - d); cz <= math.min(N - 1, z + d); cz++){
-                    ulong* bits = lava + (cx * N + cz) * words;
-                    ulong span = w < words ? bits[w] >> shift : 0;
-                    if (shift > 0 && w + 1 < words) span |= bits[w + 1] << (64 - shift);
-                    if ((span & ((1UL << count) - 1)) != 0) return d;
-                }
-            }
+        /// <summary>The bits of word <paramref name="w" /> of the four columns beside (x, z) inside the chunk, together.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ulong Beside(ulong* columns, int x, int z, int words, int w){
+            ulong* own = columns + (x * N + z) * words + w;
+            return (x > 0 ? *(own - N * words) : 0) | (x < N - 1 ? *(own + N * words) : 0) | (z > 0 ? *(own - words) : 0) | (z < N - 1 ? *(own + words) : 0);
+        }
 
+        /// <summary>
+        ///     The distance (steps through air, each along any of the three axes) from the voxel <paramref name="bit" /> of word <paramref name="w" />
+        ///     of column <paramref name="c" />, which has one within <paramref name="reach" />, to the nearest lava voxel of the
+        ///     chunk. The lava across a seam is not known here and does not count.
+        /// </summary>
+        private static int LavaDistance(ulong* near, int words, int c, int w, ulong bit, int reach){
+            for (int d = 1; d < reach; d++)
+                if ((near[((d - 1) * N * N + c) * words + w] & bit) != 0)
+                    return d;
             return reach;
         }
 
-        private const int Faces = 8;
+        internal const int Faces = 8;
         private const uint WantFloor1 = 1, WantFloor2 = 2, WantFloor3 = 4, WantCeiling1 = 8, WantCeiling2 = 16, WantCeiling3 = 32, WantWall = 64, WantLowWall = 128;
 
         /// <summary>The candidate bits a row asks for: its face at every depth up to its own.</summary>
@@ -837,30 +962,15 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
         }
 
-        /// <summary>The voxels of a column word on a face <paramref name="want" /> asks for.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static ulong Candidates(uint want, ulong f1, ulong f2, ulong f3, ulong k1, ulong k2, ulong k3, ulong side, ulong lowSide){
-            ulong cand = 0;
-            if ((want & WantFloor1) != 0) cand |= f1;
-            if ((want & WantFloor2) != 0) cand |= f2;
-            if ((want & WantFloor3) != 0) cand |= f3;
-            if ((want & WantCeiling1) != 0) cand |= k1;
-            if ((want & WantCeiling2) != 0) cand |= k2;
-            if ((want & WantCeiling3) != 0) cand |= k3;
-            if ((want & WantWall) != 0) cand |= side;
-            if ((want & WantLowWall) != 0) cand |= lowSide;
-            return cand;
-        }
-
         /// <summary>Bit y set where bit y + <paramref name="d" /> of the column is set (the word above carries in).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static ulong Up(ulong word, ulong above, int d){
+        internal static ulong Up(ulong word, ulong above, int d){
             return (word >> d) | (above << (64 - d));
         }
 
         /// <summary>Bit y set where bit y − <paramref name="d" /> of the column is set (the word below carries in).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static ulong Down(ulong word, ulong below, int d){
+        internal static ulong Down(ulong word, ulong below, int d){
             return (word << d) | (below >> (64 - d));
         }
 

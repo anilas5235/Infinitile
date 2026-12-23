@@ -49,9 +49,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Only near an active or dormant volcano's vent (CaveSettings.VentReach).")]
         public bool NearVent;
 
-        [Tooltip("Only within this many blocks of lava inside the chunk (0: anywhere), such as obsidian margins and tongues.")]
-        [Range(0, 3)]
+        [Tooltip("Only within this many blocks of an open lava surface inside the chunk, a few blocks over it at most (0: anywhere), such as margins of magma and glowing basalt.")]
+        [Range(0, CaveDressing.MaxLavaReach)]
         public int NearLava;
+
+        [Tooltip("Only farther than this many blocks from that lava; the patch then has a smooth edge.")]
+        [Range(0, CaveDressing.MaxLavaReach - 1)]
+        public int FromLava;
     }
 
     /// <summary>
@@ -78,5 +82,8 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("Only near an active or dormant volcano's vent (CaveSettings.VentReach).")]
         public bool NearVent;
+
+        [Tooltip("Rows of a higher priority come before the rows above them in the list; a row's place in the list alone picks its noise.")]
+        public int Priority;
     }
 }

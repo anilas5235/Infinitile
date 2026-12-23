@@ -365,6 +365,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("P6b: the rock swap rows (lenses in the biome volume).")]
         public List<CaveSwapRow> SwapRows = new();
 
+        [Tooltip("What stands and hangs in the caves: speleothems, plants, glow-worms, snow drifts, column fields and ash.")]
+        public CaveDecorSettings Decor = new();
+
         [Tooltip("Horizontal size of the dressing's patch noise cells in blocks (half of it along y).")]
         [Range(4, 64)]
         public int DressPatchCell = 8;
@@ -624,8 +627,22 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (GeodeCrystals != null && GeodeCrystals.Count > 4) yield return (nameof(GeodeCrystals), $"holds at most 4 kinds, got {GeodeCrystals.Count}");
             if (DressRows != null && DressRows.Count > CaveDressing.MaxRows)
                 yield return (nameof(DressRows), $"holds at most {CaveDressing.MaxRows} rows, got {DressRows.Count}");
-            if (SwapRows != null && SwapRows.Count > CaveDressing.MaxRows)
-                yield return (nameof(SwapRows), $"holds at most {CaveDressing.MaxRows} rows, got {SwapRows.Count}");
+            if (SwapRows != null && SwapRows.Count > CaveDressing.MaxSwapRows)
+                yield return (nameof(SwapRows), $"holds at most {CaveDressing.MaxSwapRows} rows, got {SwapRows.Count}");
+            if (Decor?.Plants != null && Decor.Plants.Count > CaveDecor.MaxPlants)
+                yield return (nameof(Decor), $"holds at most {CaveDecor.MaxPlants} plants, got {Decor.Plants.Count}");
+            if (Decor?.Speleothems != null)
+                foreach (CaveSpeleothemRow row in Decor.Speleothems){
+                    if (row == null) continue;
+                    int pieces = (row.PieceBase ? 1 : 0) + (row.PieceMiddle ? 1 : 0) + (row.PieceFrustum ? 1 : 0) + (row.PieceTip ? 1 : 0);
+                    if (pieces is not (0 or 4)) yield return (nameof(Decor), $"needs all four pointed pieces for {row.Biome} or none, got {pieces}");
+                }
+
+            if (Decor?.Speleothems != null)
+                for (int i = 0; i < Decor.Speleothems.Count; i++)
+                    for (int k = 0; k < i; k++)
+                        if (Decor.Speleothems[i] != null && Decor.Speleothems[k] != null && Decor.Speleothems[i].Biome == Decor.Speleothems[k].Biome)
+                            yield return (nameof(Decor), $"has two speleothem rows for {Decor.Speleothems[i].Biome}");
             foreach ((string field, string problem) in InvalidOres(nameof(Ores), Ores)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidOres(nameof(DensityOres), DensityOres)) yield return (field, problem);
             foreach ((string field, string problem) in InvalidRegions()) yield return (field, problem);

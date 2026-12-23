@@ -46,7 +46,7 @@ namespace Engine.Tests.Performance{
             WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>("Assets/EngineSettings/WorldGenSettings.asset");
             Assert.IsNotNull(settings, "the shipped WorldGenSettings");
             _ids = new FixtureVoxelIds();
-            _game = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent);
+            _game = settings.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, _ids.VariantOf, _ids.InLiquidOf, _ids.LayersOf);
             _game.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref _game, _shipped);
             Assert.IsTrue(_game.Caves.Enabled, "the shipped settings carve caves");
@@ -353,18 +353,29 @@ namespace Engine.Tests.Performance{
 
         /// <summary>
         ///     The parts of the cave dressing (§10.19), ms per chunk of the whole chunk job as steps from the dressing off: the
-        ///     pools, terraces and the biome cells round the chunk, then the rock swaps, then the floor, ceiling and wall rows;
+        ///     pools, terraces and the biome cells round the chunk, then the rock swaps, then the floor, ceiling and wall rows, then the cave decor and
+        ///     in it the plants, the speleothems, and the rest (glow-worms, drifts, column fields, ash);
         ///     per class and over the chunks rich in cave biomes.
         /// </summary>
         [Test]
         [Timeout(1800000)]
         public void DressSplit_Report(){
-            WorldGenConfig off = _game, pools = _game, swaps = _game;
+            WorldGenConfig off = _game, pools = _game, swaps = _game, rows = _game, speleothems = _game, plants = _game;
             off.Caves.Dressing = false;
             pools.Caves.SwapRows = new NativeArray<CaveSwapDef>(0, Allocator.Persistent);
             pools.Caves.DressRows = swaps.Caves.DressRows = new NativeArray<CaveDressDef>(0, Allocator.Persistent);
-            WorldGenConfig[] steps ={ off, pools, swaps, _game };
-            StringBuilder sb = new($"cave dressing, ms per chunk (median of {Samples}): off, + pools and terraces, + swaps, + rows, together\n");
+            pools.Caves.Decor.Enabled = swaps.Caves.Decor.Enabled = rows.Caves.Decor.Enabled = false;
+            speleothems.Caves.Decor.Plants = new NativeArray<CavePlantDef>(0, Allocator.Persistent);
+            plants.Caves.Decor.Speleothems = new NativeArray<CaveSpeleothemDef>(0, Allocator.Persistent);
+            foreach (int i in new[]{ 0, 1 }){
+                CaveDecorConfig d = i == 0 ? speleothems.Caves.Decor : plants.Caves.Decor;
+                d.GlowWorm = d.DriftLayer = d.Column = d.Ash = 0;
+                if (i == 0) speleothems.Caves.Decor = d;
+                else plants.Caves.Decor = d;
+            }
+
+            WorldGenConfig[] steps ={ off, pools, swaps, rows, _game, speleothems, plants };
+            StringBuilder sb = new($"cave dressing, ms per chunk (median of {Samples}): off, + pools and terraces, + swaps, + rows, dressing | + decor; speleothems alone, plants alone\n");
             try{
                 double[] sum = new double[steps.Length];
                 foreach ((string name, IReadOnlyList<int2> chunks) in DensityFixture.Classes.Select(c => (c.ToString(), DensityFixture.Chunks(c))).Append(("CaveBiomes", CaveBiomeChunks))){
@@ -385,14 +396,16 @@ namespace Engine.Tests.Performance{
 
                     if (name != "CaveBiomes")
                         for (int i = 0; i < ms.Length; i++) sum[i] += ms[i] / DensityFixture.Classes.Length;
-                    sb.Append($"{name,-14}{ms[0],9:F3}{ms[1] - ms[0],9:F3}{ms[2] - ms[1],9:F3}{ms[3] - ms[2],9:F3}{ms[3] - ms[0],9:F3}\n");
+                    sb.Append($"{name,-14}{ms[0],9:F3}{ms[1] - ms[0],9:F3}{ms[2] - ms[1],9:F3}{ms[3] - ms[2],9:F3}{ms[3] - ms[0],9:F3} |{ms[4] - ms[3],9:F3}{ms[5] - ms[3],9:F3}{ms[6] - ms[3],9:F3}\n");
                 }
 
-                sb.Append($"{"class mean",-14}{sum[0],9:F3}{sum[1] - sum[0],9:F3}{sum[2] - sum[1],9:F3}{sum[3] - sum[2],9:F3}{sum[3] - sum[0],9:F3}\n");
+                sb.Append($"{"class mean",-14}{sum[0],9:F3}{sum[1] - sum[0],9:F3}{sum[2] - sum[1],9:F3}{sum[3] - sum[2],9:F3}{sum[3] - sum[0],9:F3} |{sum[4] - sum[3],9:F3}{sum[5] - sum[3],9:F3}{sum[6] - sum[3],9:F3}\n");
             }
             finally{
                 pools.Caves.SwapRows.Dispose();
                 pools.Caves.DressRows.Dispose();
+                speleothems.Caves.Decor.Plants.Dispose();
+                plants.Caves.Decor.Speleothems.Dispose();
             }
 
             TestContext.WriteLine(sb.ToString());
