@@ -861,7 +861,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     What glows beside a cave's lava stays low: every such voxel has an open lava surface at most a few blocks under it,
+        ///     What glows beside a cave's lava stays low: every such voxel has an open lava surface at its height or at most a few blocks under it,
         ///     and an open side of it leads through air to one, unless its top is open.
         /// </summary>
         [Test]
@@ -885,7 +885,7 @@ namespace Engine.Tests.EditMode{
                     const int reach = CaveDressing.MaxLavaReach;
                     for (int nx = math.max(0, x - reach); nx <= math.min(N - 1, x + reach) && !found; nx++)
                     for (int nz = math.max(0, z - reach); nz <= math.min(N - 1, z + reach) && !found; nz++)
-                    for (int ny = math.max(0, y - CaveDressing.MaxLavaRise); ny <= y + reach && !found; ny++)
+                    for (int ny = math.max(0, y - CaveDressing.MaxLavaRise); ny <= y && !found; ny++)
                         found = a.Voxels[Index(nx, ny, nz)] == lava && o.Voxels[Index(nx, ny + 1, nz)] == 0;
                     if (!found) high++;
                     if (o.Voxels[Index(x, y + 1, z)] == 0) continue;

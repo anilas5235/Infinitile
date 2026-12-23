@@ -38,7 +38,7 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///         </item>
     ///         <item>
     ///             A row near lava (<see cref="CaveDressDef.NearLava" />, the glowing margins) applies only within that many
-    ///             blocks of an open lava surface of the chunk and at most <see cref="MaxLavaRise" /> over it, counted through the air, so
+    ///             blocks of an open lava surface of the chunk and at most <see cref="MaxLavaRise" /> over it and none below it, counted through the air, so
     ///             lava behind the rock does not light a wall. Its patches come from a finer noise of their own that knows no distance, so the
     ///             rocks mix instead of lying in shells. A shore whose lava lies only across a seam keeps its other rows,
     ///             because that lava is not known here. The caves' lava ends at <see cref="CaveConfig.LavaLevel" /> or the
@@ -825,7 +825,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>
         ///     What the open lava at or under <paramref name="level" /> reaches, as bits per column. Into <paramref name="near" />
         ///     the voxels within 1, 2 … <paramref name="reach" /> steps of a lava surface (lava under air) that lead through air,
-        ///     at most <see cref="MaxLavaRise" /> over it, one set of columns after the other, each with the one before. Into
+        ///     sideways and up to <see cref="MaxLavaRise" /> over it but never down, one set of columns after the other, each with the one before. Into
         ///     <paramref name="flood" /> the surfaces and the air those steps went through, two steps farther, and into
         ///     <paramref name="other" /> the rest of the air near those heights. False when the chunk has none (all then undefined).
         /// </summary>
@@ -848,7 +848,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             if (highest < 0) return false;
-            int from = math.max(0, lowest - reach - 2), to = math.min(words * 64 - 1, highest + MaxLavaRise + 1);
+            int from = lowest, to = math.min(words * 64 - 1, highest + MaxLavaRise + 1);
             for (int c = 0; c < N * N; c++){
                 ushort* column = v + c * H;
                 ulong* bits = other + c * words;
@@ -856,7 +856,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 for (int y = from; y <= to; y++) bits[y >> 6] |= (column[y] == 0 ? 1UL : 0UL) << (y & 63);
             }
 
-            // Each distance is the air reached before spread by a voxel, one axis after the other: along y, then x, then z.
+            // Each distance is the air reached before spread by a voxel, one axis after the other: up, then along x, then z.
             ulong* high = stackalloc ulong[N * N], row = stackalloc ulong[N];
             int size = N * N * words;
             ulong* last = near + reach * size;
@@ -866,8 +866,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     for (int c = 0; c < N * N; c++){
                         ulong* bits = flood + c * words;
                         ulong own = bits[w];
-                        high[c] = own | Up(own, w + 1 < words ? bits[w + 1] : 0, 1);
-                        if (d < MaxLavaRise - 1) high[c] |= Down(own, w > 0 ? bits[w - 1] : 0, 1);
+                        high[c] = d > 0 && d < MaxLavaRise ? own | Down(own, w > 0 ? bits[w - 1] : 0, 1) : own;
                     }
 
                     for (int x = 0; x < N; x++){
