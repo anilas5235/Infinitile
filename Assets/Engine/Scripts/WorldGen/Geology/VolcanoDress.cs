@@ -425,17 +425,18 @@ namespace Engine.Scripts.WorldGen.Geology{
             float length = VolcanoShapes.FlowLength(f), open = VolcanoShapes.ChannelShare * length, reach = (f.Crater + VolcanoShapes.Band + length) * 1.2f + VolcanoShapes.StemWiggle + VolcanoShapes.ArmWiggle;
             if (!k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
             const float wide = VolcanoShapes.ChannelWide + BankMax;
+            VolcanoShapes.LavaFlow flow = default;
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
                 int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
                 float dx = wx - f.Centre.x, dz = wz - f.Centre.y;
-                if (surface < 1 || !VolcanoShapes.OnFlow(f, dx, dz, math.sqrt(dx * dx + dz * dz), wide, out float t, out float s, out float half)) continue;
+                if (surface < 1 || !VolcanoShapes.OnFlow(f, dx, dz, math.sqrt(dx * dx + dz * dz), wide, ref flow, out float t, out float s, out float half)) continue;
                 byte* solid = b.Solid + c * H;
                 float q = math.max(0f, t) / open, side = math.abs(s), d = math.max(0f, side - half);
                 // An arm that runs into other land ends there.
                 float over = t > 0f && d < BankMax ? VolcanoShapes.OverCone(f, dx, dz, math.sqrt(dx * dx + dz * dz), surface) : 0f;
                 if (t < open + 2f && side < half + 2f){
-                    Seal(k, ref b, f, x, z, surface);
+                    Seal(k, ref b, f, ref flow, x, z, surface);
                     if (over > VolcanoShapes.FlowStop)
                         for (int y = math.max(1, surface - LavaDeep); y <= surface; y++)
                             if (solid[y] == 1 && k.To[c * H + y] == k.Lava) k.To[c * H + y] = k.Body.Rock;
@@ -484,15 +485,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     Closes a cave that cuts into the open channel, in the column's top blocks, where the column or one beside it holds the
         ///     channel's lava: the lava back where the cave took it, rock under and beside it. The cave stays open below.
         /// </summary>
-        private static void Seal(in Context k, ref DensityChunkBuffers b, in Feature f, int x, int z, int surface){
+        private static void Seal(in Context k, ref DensityChunkBuffers b, in Feature f, ref VolcanoShapes.LavaFlow flow, int x, int z, int surface){
             int c = x * N + z, from = math.max(1, surface - SealDepth);
             byte* solid = b.Solid + c * H;
             bool any = false;
             for (int y = from; y <= surface; y++) any |= solid[y] != 1;
             if (!any) return;
             float dx = k.Origin.x + x - f.Centre.x, dz = k.Origin.y + z - f.Centre.y;
-            float lava = OpenLava(f, dx, dz);
-            if (lava >= 1f && OpenLava(f, dx + 1f, dz) >= 1f && OpenLava(f, dx - 1f, dz) >= 1f && OpenLava(f, dx, dz + 1f) >= 1f && OpenLava(f, dx, dz - 1f) >= 1f) return;
+            float lava = OpenLava(f, dx, dz, ref flow);
+            if (lava >= 1f && OpenLava(f, dx + 1f, dz, ref flow) >= 1f && OpenLava(f, dx - 1f, dz, ref flow) >= 1f && OpenLava(f, dx, dz + 1f, ref flow) >= 1f && OpenLava(f, dx, dz - 1f, ref flow) >= 1f) return;
             // Inside the crater under the lake lies its bed.
             bool bed = surface < f.Level - 1 && math.sqrt(dx * dx + dz * dz) <= VolcanoShapes.LakeRadius(f);
             int depth = lava >= 1f || bed ? 0 : lava <= LavaCore ? LavaDeep : LavaShallow;
@@ -508,8 +509,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
-        private static float OpenLava(in Feature f, float dx, float dz){
-            return VolcanoShapes.OpenLava(f, dx, dz, math.sqrt(dx * dx + dz * dz));
+        private static float OpenLava(in Feature f, float dx, float dz, ref VolcanoShapes.LavaFlow flow){
+            return VolcanoShapes.OpenLava(f, dx, dz, math.sqrt(dx * dx + dz * dz), ref flow);
         }
 
         /// <summary>

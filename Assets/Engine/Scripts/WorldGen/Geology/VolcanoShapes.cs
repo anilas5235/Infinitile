@@ -520,86 +520,147 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <paramref name="half" /> the lava's half width there. False farther than <paramref name="wide" /> beside it or off its ends.
         /// </summary>
         public static bool OnFlow(in Feature f, float dx, float dz, float r, float wide, out float t, out float s, out float half){
-            float rin = f.Crater + Band;
-            t = f.Dir.x * dx + f.Dir.y * dz - rin;
+            LavaFlow flow = default;
+            return OnFlow(f, dx, dz, r, wide, ref flow, out t, out s, out half);
+        }
+
+        /// <summary>The same with the volcano's <paramref name="flow" />, made here when it is not this volcano's: a pass keeps it over its columns.</summary>
+        internal static bool OnFlow(in Feature f, float dx, float dz, float r, float wide, ref LavaFlow flow, out float t, out float s, out float half){
+            t = f.Dir.x * dx + f.Dir.y * dz - (f.Crater + Band);
             s = 0f;
             half = ChannelWide;
-            float length = FlowLength(f);
-            if (r >= f.ShapeRadius || t < -Band - f.Crater / 2f || t > length) return false;
-            float side = f.Dir.x * dz - f.Dir.y * dx, along = math.max(t, 0f), past = math.max(0f, along - FlowFork(f));
+            if (r >= f.ShapeRadius || t < -Band - f.Crater / 2f || t > FlowLength(f)) return false;
+            // Far beside every arm, wherever this flow forks: no roll needed.
+            float side = f.Dir.x * dz - f.Dir.y * dx, along = math.max(t, 0f), past = math.max(0f, along - FlowForkMin * ChannelLength(f));
             if (math.abs(side) > math.min(StemWiggle, StemWiggleGrowth * along) + ArmSpreadMax * past + math.min(ArmWiggle, ArmWiggleGrowth * past) + 1.2f * wide) return false;
-            if (past <= 0f){
-                s = side - FlowCentre(f, 0, t, out _);
-                half = FlowHalf(f, 0, t, t);
-                return true;
-            }
-
-            // The arm whose edge is nearest.
-            int arms = FlowArms(f);
-            float best = float.MaxValue, at = t;
-            for (int arm = 0; arm < arms; arm++){
-                float way = FlowWay(f, arm, at);
-                if (way > length) continue;
-                float beside = side - FlowCentre(f, arm, at, out float slant), width = FlowHalf(f, arm, at, way);
-                beside *= slant;
-                if (math.abs(beside) - width >= best) continue;
-                best = math.abs(beside) - width;
-                t = way;
-                s = beside;
-                half = width;
-            }
-
-            return best < float.MaxValue;
+            if (!flow.IsOf(f)) flow = LavaFlow.Of(f);
+            return flow.On(f, side, wide, ref t, out s, out half);
         }
 
         /// <summary>How many arms the flow of <paramref name="f" /> forks into: two, or three with <see cref="ArmThird" />.</summary>
         public static int FlowArms(in Feature f){
-            return U(f.Hash, RollFork + 1) < ArmThird ? 3 : 2;
+            return LavaFlow.Of(f).Arms;
         }
 
         /// <summary>The arm that runs the flow's whole length.</summary>
         public static int FlowWhole(in Feature f){
-            return (int)(FeatureList.Roll(f.Hash, RollFork + 2) % (uint)FlowArms(f));
+            return LavaFlow.Of(f).Whole;
         }
 
         /// <summary>Where the flow forks, in blocks down it from the crest band's end.</summary>
         public static float FlowFork(in Feature f){
-            return ChannelLength(f) * math.lerp(FlowForkMin, FlowForkMax, U(f.Hash, RollFork));
+            return LavaFlow.Of(f).Fork;
         }
 
-        /// <summary>
-        ///     The way down arm <paramref name="arm" /> at <paramref name="t" /> blocks down the flow, stretched on a shorter arm so that each
-        ///     ends at <see cref="FlowLength" />: its lava breaks up and cools at the same shares of it.
-        /// </summary>
+        /// <summary><see cref="LavaFlow.Way" /> of the flow of <paramref name="f" />.</summary>
         public static float FlowWay(in Feature f, int arm, float t){
-            float fork = FlowFork(f), length = FlowLength(f);
-            if (t <= fork || arm == FlowWhole(f)) return t;
-            float end = length * math.lerp(ArmEndMin, ArmEndMax, U(f.Hash, RollFork + 5 + 2 * arm));
-            return fork + (t - fork) * (length - fork) / (end - fork);
+            return LavaFlow.Of(f).Way(arm, t);
+        }
+
+        /// <summary><see cref="LavaFlow.Centre" /> of the flow of <paramref name="f" />.</summary>
+        public static float FlowCentre(in Feature f, int arm, float t, out float slant){
+            LavaFlow flow = LavaFlow.Of(f);
+            return flow.Centre(f, arm, t, flow.Stem(f, t), out slant);
         }
 
         /// <summary>
-        ///     How far beside the flow's direction the centre line of arm <paramref name="arm" /> lies, <paramref name="t" /> blocks down it: the
-        ///     stem's bends, and past the fork the arm's way to its side and its own bends. <paramref name="slant" /> turns a
-        ///     distance along the side into one across the arm.
+        ///     The way of an active volcano's lava flow: its rolls, the same for every column, so a pass makes it once per volcano (<see cref="IsOf" />).
         /// </summary>
-        public static float FlowCentre(in Feature f, int arm, float t, out float slant){
-            float along = math.max(t, 0f), past = along - FlowFork(f), centre = math.min(StemWiggle, StemWiggleGrowth * along) * Wiggle(f, WiggleStem, 2f * along);
-            slant = 1f;
-            if (past <= 0f) return centre;
-            float roll = U(f.Hash, RollFork + 4 + 2 * arm);
-            // The middle one of three arms runs on straight; the outer ones part from it to either side, in a bend, not a corner.
-            float spread = arm == 2 ? .2f * roll - .1f : math.lerp(ArmSpreadMin, ArmSpreadMax, roll) * (arm == 0 ? -1f : 1f);
-            slant = math.lerp(1f, 1f / math.sqrt(1f + spread * spread), math.saturate(past / ArmBend));
-            return centre + spread * past * past / (past + ArmBend) + math.min(ArmWiggle, ArmWiggleGrowth * past) * Wiggle(f, WiggleStem + 2 + arm, 2f * past);
-        }
+        internal struct LavaFlow{
+            /// <summary>The number of arms (two, or three with <see cref="ArmThird" />) and the one that runs the whole length.</summary>
+            public int Arms, Whole;
 
-        /// <summary>The lava's half width on arm <paramref name="arm" />, <paramref name="t" /> blocks down the flow and <paramref name="way" /> down the arm: the stem's, past the fork narrower.</summary>
-        private static float FlowHalf(in Feature f, int arm, float t, float way){
-            float q = Smooth(0f, 1f, math.max(way, 0f) / ChannelLength(f)), half = math.lerp(ChannelWide, ChannelThin, q), past = t - FlowFork(f);
-            if (past > 0f) half = math.lerp(half, math.lerp(ArmWide, ChannelThin, q), math.saturate(past / ArmBend));
-            // The lake's outlet keeps its width.
-            return half * (1f + FlowSwing * math.saturate(t / 8f) * Wiggle(f, WiggleStem + 1, 4f * math.max(t, 0f)));
+            /// <summary>Where it forks, its length and its open lava's, in blocks down it from the crest band's end.</summary>
+            public float Fork, Length, Open;
+
+            /// <summary>Per arm: how far it parts from the stem a block, what turns a distance along the side into one across it, and where it ends.</summary>
+            private float3 _spread, _slant, _end;
+
+            private uint _hash;
+
+            public readonly bool IsOf(in Feature f){
+                return _hash == f.Hash && Length == f.Flow && Arms != 0;
+            }
+
+            public static LavaFlow Of(in Feature f){
+                LavaFlow o = new(){ _hash = f.Hash, Length = FlowLength(f), Open = ChannelLength(f), Arms = U(f.Hash, RollFork + 1) < ArmThird ? 3 : 2 };
+                o.Fork = o.Open * math.lerp(FlowForkMin, FlowForkMax, U(f.Hash, RollFork));
+                o.Whole = (int)(FeatureList.Roll(f.Hash, RollFork + 2) % (uint)o.Arms);
+                for (int arm = 0; arm < o.Arms; arm++){
+                    float roll = U(f.Hash, RollFork + 4 + 2 * arm);
+                    // The middle one of three arms runs on straight; the outer ones part from it to either side.
+                    float spread = arm == 2 ? .2f * roll - .1f : math.lerp(ArmSpreadMin, ArmSpreadMax, roll) * (arm == 0 ? -1f : 1f);
+                    o._spread[arm] = spread;
+                    o._slant[arm] = 1f / math.sqrt(1f + spread * spread);
+                    o._end[arm] = o.Length * math.lerp(ArmEndMin, ArmEndMax, U(f.Hash, RollFork + 5 + 2 * arm));
+                }
+
+                return o;
+            }
+
+            /// <summary>
+            ///     The way down arm <paramref name="arm" /> at <paramref name="t" /> blocks down the flow, stretched on a shorter arm so that each
+            ///     ends at <see cref="Length" />: its lava breaks up and cools at the same shares of it.
+            /// </summary>
+            public readonly float Way(int arm, float t){
+                return t <= Fork || arm == Whole ? t : Fork + (t - Fork) * (Length - Fork) / (_end[arm] - Fork);
+            }
+
+            /// <summary>How far beside the flow's direction the stem's bends lie, <paramref name="t" /> blocks down it.</summary>
+            public readonly float Stem(in Feature f, float t){
+                float along = math.max(t, 0f);
+                return math.min(StemWiggle, StemWiggleGrowth * along) * Wiggle(f, WiggleStem, 2f * along);
+            }
+
+            /// <summary>
+            ///     How far beside the flow's direction the centre line of arm <paramref name="arm" /> lies, <paramref name="t" /> blocks down it: the
+            ///     <paramref name="stem" />'s bends, and past the fork the arm's way to its side, in a bend, not a corner, and its own bends.
+            ///     <paramref name="slant" /> turns a distance along the side into one across the arm.
+            /// </summary>
+            public readonly float Centre(in Feature f, int arm, float t, float stem, out float slant){
+                float past = math.max(t, 0f) - Fork;
+                slant = 1f;
+                if (past <= 0f) return stem;
+                slant = math.lerp(1f, _slant[arm], math.saturate(past / ArmBend));
+                return stem + _spread[arm] * past * past / (past + ArmBend) + math.min(ArmWiggle, ArmWiggleGrowth * past) * Wiggle(f, WiggleStem + 2 + arm, 2f * past);
+            }
+
+            /// <summary>The lava's half width before its swing, <paramref name="t" /> blocks down the flow and <paramref name="way" /> down the arm: the stem's, past the fork narrower.</summary>
+            private readonly float Half(float t, float way){
+                float q = Smooth(0f, 1f, math.max(way, 0f) / Open), half = math.lerp(ChannelWide, ChannelThin, q), past = t - Fork;
+                return past > 0f ? math.lerp(half, math.lerp(ArmWide, ChannelThin, q), math.saturate(past / ArmBend)) : half;
+            }
+
+            /// <summary><see cref="OnFlow" /> at <paramref name="side" /> blocks beside the flow's direction; <paramref name="t" /> becomes the way down the nearest arm.</summary>
+            public readonly bool On(in Feature f, float side, float wide, ref float t, out float s, out float half){
+                float along = math.max(t, 0f), past = math.max(0f, along - Fork);
+                s = 0f;
+                half = ChannelWide;
+                if (math.abs(side) > math.min(StemWiggle, StemWiggleGrowth * along) + ArmSpreadMax * past + math.min(ArmWiggle, ArmWiggleGrowth * past) + 1.2f * wide) return false;
+                // The lake's outlet keeps its width.
+                float stem = Stem(f, t), swing = 1f + FlowSwing * math.saturate(t / 8f) * Wiggle(f, WiggleStem + 1, 4f * along);
+                if (past <= 0f){
+                    s = side - stem;
+                    half = Half(t, t) * swing;
+                    return true;
+                }
+
+                // The arm whose edge is nearest.
+                float best = float.MaxValue, at = t;
+                for (int arm = 0; arm < Arms; arm++){
+                    float way = Way(arm, at);
+                    if (way > Length) continue;
+                    float beside = side - Centre(f, arm, at, stem, out float slant), width = Half(at, way) * swing;
+                    beside *= slant;
+                    if (math.abs(beside) - width >= best) continue;
+                    best = math.abs(beside) - width;
+                    t = way;
+                    s = beside;
+                    half = width;
+                }
+
+                return best < float.MaxValue;
+            }
         }
 
         /// <summary>
@@ -641,7 +702,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <see cref="GraphInputs.NoRibbon" /> far from it.
         /// </summary>
         internal static float OpenLava(in Feature f, float dx, float dz, float r){
-            if (r < f.Crater / 2f || !OnFlow(f, dx, dz, r, 2f * ChannelWide, out float t, out float s, out float half)) return GraphInputs.NoRibbon;
+            LavaFlow flow = default;
+            return OpenLava(f, dx, dz, r, ref flow);
+        }
+
+        internal static float OpenLava(in Feature f, float dx, float dz, float r, ref LavaFlow flow){
+            // Past the open lava's length down the flow no arm has any left.
+            if (r < f.Crater / 2f || f.Dir.x * dx + f.Dir.y * dz - (f.Crater + Band) > ChannelLength(f) || !OnFlow(f, dx, dz, r, 2f * ChannelWide, ref flow, out float t, out float s, out float half)) return GraphInputs.NoRibbon;
             float q = math.max(0f, t) / ChannelLength(f);
             if (q >= 1f) return GraphInputs.NoRibbon;
             float lava = math.abs(s) / half;
@@ -657,11 +724,16 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     ribbon 0, the one that carries the lava.
         /// </summary>
         public static void Ribbons(in Feature f, float dx, float dz, float r, out float ribbon, out float lava, bool channelOnly = false){
+            LavaFlow flow = default;
+            Ribbons(f, dx, dz, r, ref flow, out ribbon, out lava, channelOnly);
+        }
+
+        internal static void Ribbons(in Feature f, float dx, float dz, float r, ref LavaFlow flow, out float ribbon, out float lava, bool channelOnly){
             ribbon = GraphInputs.NoRibbon;
             lava = GraphInputs.NoRibbon;
             float rin = f.Crater + Band;
             if (r >= f.ShapeRadius || r < f.Crater / 2f) return;
-            if (f.Activity == Active) lava = OpenLava(f, dx, dz, r);
+            if (f.Activity == Active) lava = OpenLava(f, dx, dz, r, ref flow);
             if (r < rin - Band / 2f) return;
             int n = RibbonCount(f), last = channelOnly ? 1 : n;
             for (int k = 0; k < last; k++){

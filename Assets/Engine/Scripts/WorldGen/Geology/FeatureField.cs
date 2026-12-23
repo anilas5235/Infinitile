@@ -68,8 +68,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     (<see cref="GraphInputs.Kind" />, <see cref="GraphInputs.Field" />, AD-226) only when <paramref name="columns" />:
         ///     they are read by per-column outputs alone, and the lattice keeps them neutral.
         /// </summary>
-        [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Fill(Feature* list, int count, FeatureTypeDef* types, float x, float z, float* channels, bool columns = true){
+            VolcanoShapes.LavaFlow flow = default;
+            Fill(list, count, types, x, z, channels, columns, ref flow);
+        }
+
+        /// <summary><paramref name="flow" /> keeps the lava flow of the last volcano over the columns.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Fill(Feature* list, int count, FeatureTypeDef* types, float x, float z, float* channels, bool columns, ref VolcanoShapes.LavaFlow flow){
             for (int k = 0; k < GraphInputs.Count; k++) channels[k] = GraphInputs.Neutral(k);
             // AD-191: the activity of the volcano with the highest weight here, constant over its list radius.
             float best = -1f;
@@ -105,9 +111,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                         volcano = true;
                         float r = math.sqrt(d2);
                         float w = VolcanoShapes.Volcano(f, dx, dz, r, channels);
-                        // No rule reads the flows since DEC-557: only the lava channel on ribbon 0 of an active volcano.
+                        // No rule reads the flows since DEC-557: only the lava flow of an active volcano.
                         if (columns && f.Activity == VolcanoShapes.Active && r < f.ShapeRadius){
-                            VolcanoShapes.Ribbons(f, dx, dz, r, out float ribbon, out float lava, true);
+                            VolcanoShapes.Ribbons(f, dx, dz, r, ref flow, out float ribbon, out float lava, true);
                             channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], ribbon);
                             channels[GraphInputs.Lava] = math.min(channels[GraphInputs.Lava], lava);
                         }
@@ -288,8 +294,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public static void FillRows(Feature* list, int count, FeatureTypeDef* types, float* registers, int padded, bool columns){
             float* channels = stackalloc float[GraphInputs.Count];
+            VolcanoShapes.LavaFlow flow = default;
             for (int i = 0; i < padded; i++){
-                Fill(list, count, types, registers[i], registers[2 * Lanes + i], channels, columns);
+                Fill(list, count, types, registers[i], registers[2 * Lanes + i], channels, columns, ref flow);
                 for (int k = 0; k < GraphInputs.Count; k++) registers[(GraphLimits.InputRow0 + k) * Lanes + i] = channels[k];
             }
         }
