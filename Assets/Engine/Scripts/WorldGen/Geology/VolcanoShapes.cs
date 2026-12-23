@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Graph;
 using Unity.Mathematics;
@@ -97,7 +98,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             RibbonWidthGrowth = .02f, RibbonWiggle = 12f, RibbonWiggleGrowth = .1f, RibbonWavelength = 80f;
 
         /// <summary>
-        ///     The lava channel (AD-144) on ribbon 0 of an active volcano: the lake spills through the notch
+        ///     The lava flow (AD-144) of an active volcano, down its direction: the lake spills through the notch
         ///     (<see cref="SpillHeight" />) and runs down the flank to a share <see cref="FlowEndMin" />…<see cref="FlowEndMax" />
         ///     of it, open lava only on the first <see cref="ChannelShare" /> of that way. The lava narrows from
         ///     <see cref="ChannelWide" /> to <see cref="ChannelThin" /> half width, breaks up from <see cref="FlowBreak" /> of its length on
@@ -115,9 +116,6 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const float FlowForkMin = .16f, FlowForkMax = .3f, ArmThird = .5f, ArmSpreadMin = .4f, ArmSpreadMax = .65f, ArmEndMin = .6f, ArmEndMax = .9f, ArmWide = 3f,
             ArmBend = 8f, StemWiggle = 14f, StemWiggleGrowth = .5f, ArmWiggle = 16f, ArmWiggleGrowth = .4f, FlowSwing = .35f;
-
-        /// <summary>The open lava ends where the ground stands more than this over the cone (<see cref="OverCone" />).</summary>
-        internal const float FlowStop = 5f;
 
         /// <summary>The noise lines of the flow's bends (<see cref="Wiggle" />), after the ribbons'.</summary>
         private const int WiggleStem = 6;
@@ -508,7 +506,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             return f.Flow;
         }
 
-        /// <summary>The length of the open lava from the notch (an active volcano's ribbon 0).</summary>
+        /// <summary>The length of an active volcano's open lava, in blocks down the flow from the crest band's end.</summary>
         public static float ChannelLength(in Feature f){
             return ChannelShare * FlowLength(f);
         }
@@ -521,11 +519,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public static bool OnFlow(in Feature f, float dx, float dz, float r, float wide, out float t, out float s, out float half){
             LavaFlow flow = default;
-            return OnFlow(f, dx, dz, r, wide, ref flow, out t, out s, out half);
+            return OnFlow(f, dx, dz, r, wide, ref flow, out t, out s, out half, out _);
         }
 
-        /// <summary>The same with the volcano's <paramref name="flow" />, made here when it is not this volcano's: a pass keeps it over its columns.</summary>
-        internal static bool OnFlow(in Feature f, float dx, float dz, float r, float wide, ref LavaFlow flow, out float t, out float s, out float half){
+        /// <summary>
+        ///     The same with the volcano's <paramref name="flow" />, made here when it is not this volcano's: a pass keeps it over its columns.
+        ///     <paramref name="left" /> is how many blocks down the flow its arm still has before rising land ends it (<see cref="LavaFlow.Stop" />).
+        /// </summary>
+        internal static bool OnFlow(in Feature f, float dx, float dz, float r, float wide, ref LavaFlow flow, out float t, out float s, out float half, out float left){
+            left = 0f;
             t = f.Dir.x * dx + f.Dir.y * dz - (f.Crater + Band);
             s = 0f;
             half = ChannelWide;
@@ -534,7 +536,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             float side = f.Dir.x * dz - f.Dir.y * dx, along = math.max(t, 0f), past = math.max(0f, along - FlowForkMin * ChannelLength(f));
             if (math.abs(side) > math.min(StemWiggle, StemWiggleGrowth * along) + ArmSpreadMax * past + math.min(ArmWiggle, ArmWiggleGrowth * past) + 1.2f * wide) return false;
             if (!flow.IsOf(f)) flow = LavaFlow.Of(f);
-            return flow.On(f, side, wide, ref t, out s, out half);
+            return flow.On(f, side, wide, ref t, out s, out half, out left);
         }
 
         /// <summary>How many arms the flow of <paramref name="f" /> forks into: two, or three with <see cref="ArmThird" />.</summary>
@@ -576,14 +578,35 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>Per arm: how far it parts from the stem a block, what turns a distance along the side into one across it, and where it ends.</summary>
             private float3 _spread, _slant, _end;
 
+            /// <summary>
+            ///     Per arm how many blocks down the flow it ends because the land rises before it; far past its end where none does.
+            ///     Solved by <see cref="Solve" /> from the ground, so only a pass that has the graph knows it.
+            /// </summary>
+            public float3 Stop;
+
+            /// <summary>The ground is read every so many blocks down an arm; it ends where that is more than <see cref="Climb" /> over the lowest before.</summary>
+            public const float NodeStep = 6f, Climb = 1.5f;
+
+            /// <summary>The most nodes of one arm (a flank of at most 450 − 18 blocks, <see cref="FlowEndMax" /> of it).</summary>
+            public const int MaxNodes = 44;
+
+            private const float Never = 1e6f;
+
             private uint _hash;
+
+            /// <summary>The flow of <paramref name="f" /> among the chunk's, with its ends; one that no land ends when the chunk has none.</summary>
+            public static unsafe LavaFlow Find(LavaFlow* flows, int count, in Feature f){
+                for (int i = 0; i < count; i++)
+                    if (flows[i].IsOf(f)) return flows[i];
+                return Of(f);
+            }
 
             public readonly bool IsOf(in Feature f){
                 return _hash == f.Hash && Length == f.Flow && Arms != 0;
             }
 
             public static LavaFlow Of(in Feature f){
-                LavaFlow o = new(){ _hash = f.Hash, Length = FlowLength(f), Open = ChannelLength(f), Arms = U(f.Hash, RollFork + 1) < ArmThird ? 3 : 2 };
+                LavaFlow o = new(){ _hash = f.Hash, Stop = Never, Length = FlowLength(f), Open = ChannelLength(f), Arms = U(f.Hash, RollFork + 1) < ArmThird ? 3 : 2 };
                 o.Fork = o.Open * math.lerp(FlowForkMin, FlowForkMax, U(f.Hash, RollFork));
                 o.Whole = (int)(FeatureList.Roll(f.Hash, RollFork + 2) % (uint)o.Arms);
                 for (int arm = 0; arm < o.Arms; arm++){
@@ -604,6 +627,58 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// </summary>
             public readonly float Way(int arm, float t){
                 return t <= Fork || arm == Whole ? t : Fork + (t - Fork) * (Length - Fork) / (_end[arm] - Fork);
+            }
+
+            /// <summary>
+            ///     The nodes down the middle of arm <paramref name="arm" /> from the crest band's end to the arm's into <paramref name="xz" /> (world x, z) and
+            ///     the lattice columns their ground is read at into <paramref name="points" />; returns their number.
+            /// </summary>
+            public readonly unsafe int Nodes(in Feature f, int arm, float2* xz, int2* points){
+                float2 across = new(-f.Dir.y, f.Dir.x);
+                float rin = f.Crater + Band;
+                int count = 0;
+                for (float t = 0f; count < MaxNodes && Way(arm, t) <= Length; t += NodeStep){
+                    float2 p = (float2)f.Centre + f.Dir * (rin + t) + across * Centre(f, arm, t, Stem(f, t), out _);
+                    xz[count] = p;
+                    points[count++] = GraphPoints.Snap(p);
+                }
+
+                return count;
+            }
+
+            /// <summary>
+            ///     Ends arm <paramref name="arm" /> at the foot of the first rise on its way: <paramref name="m" /> is the unfeatured ground at its
+            ///     <paramref name="count" /> nodes.
+            /// </summary>
+            public unsafe void Solve(in Feature f, int arm, float2* xz, float* m, int count){
+                float low = float.MaxValue;
+                int foot = 0;
+                for (int i = 0; i < count; i++){
+                    if (math.isnan(m[i])) return;
+                    float s = LavaTubes.NodeSurface(f, xz[i].x, xz[i].y, m[i]);
+                    if (s > low + Climb){
+                        Stop[arm] = NodeStep * (foot + 1);
+                        return;
+                    }
+
+                    if (s >= low) continue;
+                    low = s;
+                    foot = i;
+                }
+            }
+
+            /// <summary>The flow of <paramref name="f" /> with its ends, with the graph's point evaluation for the ground (tools, tests): the one the chunks build.</summary>
+            public static unsafe LavaFlow OfVolcano(CompiledNoiseGraph graph, in Feature f, uint seed){
+                LavaFlow o = Of(f);
+                float2* xz = stackalloc float2[MaxNodes];
+                int2* points = stackalloc int2[MaxNodes];
+                for (int arm = 0; arm < o.Arms; arm++){
+                    int2[] p = new int2[o.Nodes(f, arm, xz, points)];
+                    for (int i = 0; i < p.Length; i++) p[i] = points[i];
+                    fixed (float* m = GraphEvaluator.SamplePoints(graph, seed, p, new[]{ GraphOutputs.SurfaceUnfeatured }, out _)) o.Solve(f, arm, xz, m, p.Length);
+                }
+
+                return o;
             }
 
             /// <summary>How far beside the flow's direction the stem's bends lie, <paramref name="t" /> blocks down it.</summary>
@@ -631,8 +706,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return past > 0f ? math.lerp(half, math.lerp(ArmWide, ChannelThin, q), math.saturate(past / ArmBend)) : half;
             }
 
-            /// <summary><see cref="OnFlow" /> at <paramref name="side" /> blocks beside the flow's direction; <paramref name="t" /> becomes the way down the nearest arm.</summary>
-            public readonly bool On(in Feature f, float side, float wide, ref float t, out float s, out float half){
+            /// <summary>
+            ///     <see cref="OnFlow" /> at <paramref name="side" /> blocks beside the flow's direction; <paramref name="t" /> becomes the way down the nearest
+            ///     arm that has not ended, <paramref name="left" /> what that arm still has before its <see cref="Stop" />.
+            /// </summary>
+            public readonly bool On(in Feature f, float side, float wide, ref float t, out float s, out float half, out float left){
+                left = 0f;
                 float along = math.max(t, 0f), past = math.max(0f, along - Fork);
                 s = 0f;
                 half = ChannelWide;
@@ -642,14 +721,15 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (past <= 0f){
                     s = side - stem;
                     half = Half(t, t) * swing;
-                    return true;
+                    for (int arm = 0; arm < Arms; arm++) left = math.max(left, Stop[arm] - along);
+                    return left > 0f;
                 }
 
                 // The arm whose edge is nearest.
                 float best = float.MaxValue, at = t;
                 for (int arm = 0; arm < Arms; arm++){
                     float way = Way(arm, at);
-                    if (way > Length) continue;
+                    if (way > Length || at >= Stop[arm]) continue;
                     float beside = side - Centre(f, arm, at, stem, out float slant), width = Half(at, way) * swing;
                     beside *= slant;
                     if (math.abs(beside) - width >= best) continue;
@@ -657,6 +737,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     t = way;
                     s = beside;
                     half = width;
+                    left = Stop[arm] - at;
                 }
 
                 return best < float.MaxValue;
@@ -689,14 +770,6 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     How far the ground <paramref name="surface" /> stands over the cone of <paramref name="f" />: other land rises
-        ///     through it there. The lava ends where that is over <see cref="FlowStop" />, so no arm climbs a neighbouring slope.
-        /// </summary>
-        internal static float OverCone(in Feature f, float dx, float dz, float r, float surface){
-            return surface - ConeHeight(f, dx, dz, r, out _);
-        }
-
-        /// <summary>
         ///     The open lava of active volcano <paramref name="f" /> at (<paramref name="dx" />, <paramref name="dz" />) from its centre,
         ///     distance <paramref name="r" />: how far from the flow's centre line in half widths of the lava, under 1 on it;
         ///     <see cref="GraphInputs.NoRibbon" /> far from it.
@@ -708,12 +781,12 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         internal static float OpenLava(in Feature f, float dx, float dz, float r, ref LavaFlow flow){
             // Past the open lava's length down the flow no arm has any left.
-            if (r < f.Crater / 2f || f.Dir.x * dx + f.Dir.y * dz - (f.Crater + Band) > ChannelLength(f) || !OnFlow(f, dx, dz, r, 2f * ChannelWide, ref flow, out float t, out float s, out float half)) return GraphInputs.NoRibbon;
+            if (r < f.Crater / 2f || f.Dir.x * dx + f.Dir.y * dz - (f.Crater + Band) > ChannelLength(f) || !OnFlow(f, dx, dz, r, 2f * ChannelWide, ref flow, out float t, out float s, out float half, out float left)) return GraphInputs.NoRibbon;
             float q = math.max(0f, t) / ChannelLength(f);
             if (q >= 1f) return GraphInputs.NoRibbon;
             float lava = math.abs(s) / half;
-            // Between the clots the flow's crust: the banks' rock.
-            return lava < 1f && !Open(f, q, t, s, FlowBreak) ? 1.5f : lava;
+            // Between the clots, and where rising land ends the arm, the flow's crust: the banks' rock.
+            return lava < 1f && (left < VolcanoDress.TongueTo || !Open(f, q, t, s, FlowBreak)) ? 1.5f : lava;
         }
 
         /// <summary>

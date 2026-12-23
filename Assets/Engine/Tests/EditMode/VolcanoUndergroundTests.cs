@@ -534,6 +534,48 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     DEC-987: no skylight of any tube lies on an active volcano's lava flow or right beside it, and the flow closes no
+        ///     tube: wherever a tube or a shaft reaches its column's top, that is open.
+        /// </summary>
+        [Test]
+        public void Tubes_StayOpenUnderTheLavaFlow(){
+            const float tongue = VolcanoDress.TongueTo + VolcanoDress.TongueFray / 2f;
+            int volcanoes = 0, lights = 0, tops = 0;
+            List<string> wrong = new();
+            foreach ((uint seed, Feature f) in All().Where(p => p.f.Activity == VolcanoShapes.Active)){
+                LavaTubes.Segment[] segs = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed));
+                if (segs.Length == 0) continue;
+                volcanoes++;
+                foreach (LavaTubes.Segment s in segs.Where(s => s.Kind == LavaTubes.Skylight)){
+                    lights++;
+                    float2 d = s.A.xz - (float2)f.Centre;
+                    if (VolcanoShapes.OnFlow(f, d.x, d.y, math.length(d), tongue + s.HalfWidth, out _, out float beside, out float half) &&
+                        math.abs(beside) < math.max(half, tongue) + s.HalfWidth) wrong.Add($"seed {seed} {Name(f)}: a skylight on the flow at {s.A}");
+                }
+
+                // The pieces that come near their column's top: the shafts and the mouths.
+                List<LavaTubes.Segment> up = new();
+                for (int i = 0; i < segs.Length; i++)
+                    if (segs[i].Kind == LavaTubes.Skylight || i + 1 == segs.Length || segs[i + 1].Kind == LavaTubes.Skylight || math.any(segs[i + 1].A != segs[i].B)) up.Add(segs[i]);
+                using Block block = new(_graph, _configs[seed], Along(up.ToArray()));
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                    for (int c = 0; c < N * N; c++){
+                        int2 column = chunk.Key + new int2(c / N, c % N);
+                        int top = chunk.Value.Heightmap[c];
+                        if (!up.Any(s => s.Contains(column.x, top, column.y, top))) continue;
+                        tops++;
+                        if (chunk.Value.Solid[c * H + top] == 1)
+                            wrong.Add($"seed {seed} {Name(f)}: {_ids.Name(chunk.Value.Voxels[c * H + top])} closes a tube at ({column.x}, {top}, {column.y})");
+                    }
+            }
+
+            TestContext.WriteLine($"{volcanoes} active volcanoes, {lights} skylights, {tops} open tops");
+            Assert.Greater(volcanoes, 3);
+            Assert.Greater(lights, 0);
+            Assert.IsEmpty(wrong, $"{wrong.Count} wrong of {lights} skylights and {tops} tops; {string.Join("\n", wrong.Take(12))}");
+        }
+
+        /// <summary>
         ///     AD-135: the node surface (the feature-free M joined to the volcano's cone and cinder cones) follows the chunk's
         ///     own preliminary surface at the node's lattice column: within 6 blocks at 90 % of the nodes (the graph fades the
         ///     mountain's detail on the upper cone, the node surface does not).

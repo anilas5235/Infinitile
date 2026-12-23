@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using Engine.Scripts.VoxelConfig.Data.Voxel;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Settings;
@@ -120,7 +121,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The cooled flow's half width at the lava's end and at its own, frayed by half of <see cref="TongueFray" /> either way
         ///     in bulges of <see cref="TongueSpan" /> blocks. It is this deep, so that no pale ash shows in its steps.
         /// </summary>
-        public const float TongueFrom = 3f, TongueTo = 5.5f, TongueFray = 3f, TongueSpan = 5f;
+        public const float TongueFrom = 3f, TongueTo = 5.5f, TongueFray = 3f, TongueSpan = 5f, TongueReach = TongueTo + TongueFray / 2f;
+
+        /// <summary>Before the end of an arm at rising land its crust cools within so many blocks.</summary>
+        private const float StopCool = 10f;
 
         public const int TongueDepth = 3;
 
@@ -425,23 +429,15 @@ namespace Engine.Scripts.WorldGen.Geology{
             float length = VolcanoShapes.FlowLength(f), open = VolcanoShapes.ChannelShare * length, reach = (f.Crater + VolcanoShapes.Band + length) * 1.2f + VolcanoShapes.StemWiggle + VolcanoShapes.ArmWiggle;
             if (!k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
             const float wide = VolcanoShapes.ChannelWide + BankMax;
-            VolcanoShapes.LavaFlow flow = default;
+            VolcanoShapes.LavaFlow flow = VolcanoShapes.LavaFlow.Find(b.LavaFlows, b.LavaFlowCount, f);
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
                 int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
                 float dx = wx - f.Centre.x, dz = wz - f.Centre.y;
-                if (surface < 1 || !VolcanoShapes.OnFlow(f, dx, dz, math.sqrt(dx * dx + dz * dz), wide, ref flow, out float t, out float s, out float half)) continue;
+                if (surface < 1 || !VolcanoShapes.OnFlow(f, dx, dz, math.sqrt(dx * dx + dz * dz), wide, ref flow, out float t, out float s, out float half, out float left)) continue;
                 byte* solid = b.Solid + c * H;
                 float q = math.max(0f, t) / open, side = math.abs(s), d = math.max(0f, side - half);
-                // An arm that runs into other land ends there.
-                float over = t > 0f && d < BankMax ? VolcanoShapes.OverCone(f, dx, dz, math.sqrt(dx * dx + dz * dz), surface) : 0f;
-                if (t < open + 2f && side < half + 2f){
-                    Seal(k, ref b, f, ref flow, x, z, surface);
-                    if (over > VolcanoShapes.FlowStop)
-                        for (int y = math.max(1, surface - LavaDeep); y <= surface; y++)
-                            if (solid[y] == 1 && k.To[c * H + y] == k.Lava) k.To[c * H + y] = k.Body.Rock;
-                }
-
+                if (t < open + 2f && side < half + 2f) Seal(k, ref b, f, ref flow, x, z, surface);
                 float bank = math.lerp(BankMin, BankMax, Value(wx / BankSpan, wz / BankSpan, k.Seed, HashSalts.VolcanoDress + 3u)) * math.saturate(2f * (1.1f - q));
                 float tongue = 0f;
                 if (q > VolcanoShapes.FlowBreak){
@@ -452,12 +448,15 @@ namespace Engine.Scripts.WorldGen.Geology{
                     tongue *= math.sqrt(math.saturate((length - t) / TongueTo));
                 }
 
+                // Where rising land ends the arm, a rounded crust closes it off.
+                if (left < TongueTo) tongue = math.max(tongue, half + 1f) * math.sqrt(left / TongueTo);
+
                 // No single blocks at its ends.
                 if (tongue < 1.5f) tongue = 0f;
                 if (side < tongue){
-                    // The cooled flow bridges a cave that cuts into it.
+                    // The cooled flow bridges a cave that cuts into it, but not a lava tube's mouth.
                     for (int y = math.max(1, surface - TongueDepth); y <= surface; y++){
-                        if (solid[y] == 1) continue;
+                        if (solid[y] == 1 || LavaTubes.Contains(b.TubeSegments, b.TubeSegmentCount, wx, y, wz, surface)) continue;
                         b.TrackCarve(x, y, z, solid[y], 1);
                         solid[y] = 1;
                         k.To[c * H + y] = k.Body.Rock;
@@ -468,7 +467,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 if (d > bank && side >= tongue) continue;
                 float cool = CoolChannel * math.max(0f, q - 1f) * Cooling(k, wx, wz);
-                cool += GlowReach * math.saturate((over - VolcanoShapes.FlowStop) / VolcanoShapes.FlowStop);
+                cool += GlowReach * math.saturate(1f - left / StopCool);
                 if (cool >= GlowReach) continue;
                 // A narrow bank cools within its width.
                 float narrow = d > 0f && side >= tongue ? math.max(1f, .7f * GlowReach / bank) : 1f;

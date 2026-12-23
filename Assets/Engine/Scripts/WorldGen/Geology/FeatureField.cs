@@ -75,7 +75,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary><paramref name="flow" /> keeps the lava flow of the last volcano over the columns.</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void Fill(Feature* list, int count, FeatureTypeDef* types, float x, float z, float* channels, bool columns, ref VolcanoShapes.LavaFlow flow){
+        private static void Fill(Feature* list, int count, FeatureTypeDef* types, float x, float z, float* channels, bool columns, ref VolcanoShapes.LavaFlow flow,
+            VolcanoShapes.LavaFlow* flows = null, int flowCount = 0){
             for (int k = 0; k < GraphInputs.Count; k++) channels[k] = GraphInputs.Neutral(k);
             // AD-191: the activity of the volcano with the highest weight here, constant over its list radius.
             float best = -1f;
@@ -113,6 +114,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         float w = VolcanoShapes.Volcano(f, dx, dz, r, channels);
                         // No rule reads the flows since DEC-557: only the lava flow of an active volcano.
                         if (columns && f.Activity == VolcanoShapes.Active && r < f.ShapeRadius){
+                            if (flowCount > 0 && !flow.IsOf(f)) flow = VolcanoShapes.LavaFlow.Find(flows, flowCount, f);
                             VolcanoShapes.Ribbons(f, dx, dz, r, ref flow, out float ribbon, out float lava, true);
                             channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], ribbon);
                             channels[GraphInputs.Lava] = math.min(channels[GraphInputs.Lava], lava);
@@ -183,10 +185,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     (<see cref="VolcanoDress.FieldBare" />) and the deep sea's vent fields (<see cref="VentShapes.Bare" />) keep none; the geothermal fields' plants
         ///     follow their fringe (<see cref="ColourSprings.Fringe" />). <paramref name="cinder" /> and <paramref name="columns" />
         ///     say whether the dress has the scoria and the columns, <paramref name="warm" /> is the column's
-        ///     <see cref="VolcanoDress.Warmth" />.
+        ///     <see cref="VolcanoDress.Warmth" />, <paramref name="flows" /> the chunk's lava flows with their ends.
         /// </summary>
-        public static float FloraKeep(Feature* list, int count, FeatureTypeDef* types, float x, float z, bool cinder = true, bool columns = true,
-            float warm = VolcanoDress.ColdFade){
+        internal static float FloraKeep(Feature* list, int count, FeatureTypeDef* types, float x, float z, bool cinder = true, bool columns = true,
+            float warm = VolcanoDress.ColdFade, VolcanoShapes.LavaFlow* flows = null, int flowCount = 0){
             float keep = 1f;
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
@@ -212,11 +214,19 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 float r = math.sqrt(d2);
                 // Nothing grows on the lava's way, down to the cooled tongue's end in the ash or the woods.
-                if (f.Activity == VolcanoShapes.Active && VolcanoShapes.OnFlow(f, dx, dz, r, VolcanoDress.TongueTo, out _, out float beside, out _) && math.abs(beside) < VolcanoDress.TongueTo) return 0f;
+                if (f.Activity == VolcanoShapes.Active && OnTongue(f, dx, dz, r, flows, flowCount)) return 0f;
                 keep = math.min(keep, VolcanoShapes.FloraKeep(f, VolcanoShapes.Reach(f, dx, dz, r)));
             }
 
             return keep;
+        }
+
+        /// <summary>Whether the column lies on the flow's lava or its cooled tongue, before the end of its arm.</summary>
+        private static bool OnTongue(in Feature f, float dx, float dz, float r, VolcanoShapes.LavaFlow* flows, int flowCount){
+            VolcanoShapes.LavaFlow flow = default;
+            for (int i = 0; i < flowCount; i++)
+                if (flows[i].IsOf(f)) flow = flows[i];
+            return VolcanoShapes.OnFlow(f, dx, dz, r, VolcanoDress.TongueReach, ref flow, out _, out float beside, out _, out _) && math.abs(beside) < VolcanoDress.TongueReach;
         }
 
         /// <summary>
@@ -290,13 +300,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     The channels of the first <paramref name="padded" /> lanes of a register file into its input rows, at the
         ///     columns in rows 0 (x) and 2 (z); the flow channels only for per-column programs (<paramref name="columns" />,
-        ///     <see cref="Fill" />). Without a shape in the list the rows keep their neutral values.
+        ///     <see cref="Fill" />), with the ends of the chunk's lava <paramref name="flows" />. Without a shape in the list the rows keep their neutral values.
         /// </summary>
-        public static void FillRows(Feature* list, int count, FeatureTypeDef* types, float* registers, int padded, bool columns){
+        internal static void FillRows(Feature* list, int count, FeatureTypeDef* types, float* registers, int padded, bool columns, VolcanoShapes.LavaFlow* flows = null, int flowCount = 0){
             float* channels = stackalloc float[GraphInputs.Count];
             VolcanoShapes.LavaFlow flow = default;
             for (int i = 0; i < padded; i++){
-                Fill(list, count, types, registers[i], registers[2 * Lanes + i], channels, columns, ref flow);
+                Fill(list, count, types, registers[i], registers[2 * Lanes + i], channels, columns, ref flow, flows, flowCount);
                 for (int k = 0; k < GraphInputs.Count; k++) registers[(GraphLimits.InputRow0 + k) * Lanes + i] = channels[k];
             }
         }

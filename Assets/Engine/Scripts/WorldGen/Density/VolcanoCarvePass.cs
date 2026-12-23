@@ -39,6 +39,49 @@ namespace Engine.Scripts.WorldGen.Density{
             return !f.IsMember && f.ShapeRadius > 0 && b.FeatureTypes[f.Type].Shape == (byte)FeatureShape.Volcano;
         }
 
+        /// <summary>The most lava flows a chunk keeps: two active volcanoes hardly ever stand that close.</summary>
+        public const int MaxFlows = 4;
+
+        /// <summary>
+        ///     The lava flows of the listed active volcanoes near the chunk: where rising land ends their arms (<see cref="VolcanoShapes.LavaFlow.Solve" />).
+        ///     It carves nothing; the surface rules, the dress and the flora read them.
+        /// </summary>
+        internal static void Flows<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, ref DensityChunkBuffers b,
+            ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            b.LavaFlowCount = 0;
+            if (b.FeatureNodes == 0) return;
+            int slot = terrain.SurfaceUnfeaturedSlot;
+            if (slot < 0) return;
+            int program = FeatureList.Writes(code, terrain.Graph.PlacementProgram, slot) ? terrain.Graph.PlacementProgram : terrain.Graph.LatticeProgram;
+            const float near = Margin + VolcanoShapes.LavaFlow.NodeStep + 2f * VolcanoDress.TongueReach;
+            float2 lo = (float2)chunk - near, hi = (float2)chunk + N + near;
+            const int most = VolcanoShapes.LavaFlow.MaxNodes;
+            float2* xz = stackalloc float2[most];
+            int2* points = stackalloc int2[most];
+            float* m = stackalloc float[most];
+            for (int i = 0; i < b.FeatureCount && b.LavaFlowCount < MaxFlows; i++){
+                Feature f = b.Features[i];
+                if (!IsVolcano(ref b, f) || f.Activity != VolcanoShapes.Active) continue;
+                VolcanoShapes.LavaFlow flow = VolcanoShapes.LavaFlow.Of(f);
+                bool any = false;
+                for (int arm = 0; arm < flow.Arms; arm++){
+                    int nodes = flow.Nodes(f, arm, xz, points);
+                    float2 nlo = xz[0], nhi = xz[0];
+                    for (int j = 1; j < nodes; j++){
+                        nlo = math.min(nlo, xz[j]);
+                        nhi = math.max(nhi, xz[j]);
+                    }
+
+                    if (math.any(nhi < lo) || math.any(nlo > hi)) continue;
+                    any = true;
+                    GraphPoints.Run(programs, code, program, seed, points, nodes, &slot, 1, m, b.Registers, b.Scratch, ref counters.Graph);
+                    flow.Solve(f, arm, xz, m, nodes);
+                }
+
+                if (any) b.LavaFlows[b.LavaFlowCount++] = flow;
+            }
+        }
+
         /// <summary>The lava tubes of the listed volcanoes that reach the chunk or its ring, carved into the chunk.</summary>
         internal static void Tubes<TPrograms>(TPrograms programs, in DensityTerrainGraph terrain, in GraphCode code, uint seed, int2 chunk, int seaLevel,
             int lavaLevel, ref DensityChunkBuffers b, ref DensityWorkCounters counters) where TPrograms : struct, IGraphPrograms{

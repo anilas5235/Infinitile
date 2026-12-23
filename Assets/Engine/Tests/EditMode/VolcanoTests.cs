@@ -735,13 +735,14 @@ namespace Engine.Tests.EditMode{
                 string at = $"seed {seed} {Name(f)}, level {f.Level}";
                 float rin = f.Crater + VolcanoShapes.Band, length = VolcanoShapes.FlowLength(f), open = VolcanoShapes.ChannelLength(f);
                 using Block block = new(_graph, cfg, Down(f, 0f, length));
-                int columns = 0, wet = 0, arms = VolcanoShapes.FlowArms(f), whole = VolcanoShapes.FlowWhole(f);
+                VolcanoShapes.LavaFlow flow = VolcanoShapes.LavaFlow.OfVolcano(_graph, f, seed);
+                int columns = 0, wet = 0, arms = flow.Arms, whole = flow.Whole;
                 float magma = 0f, glow = 0f, rock = 0f;
                 int magmas = 0, glows = 0, rocks = 0;
                 bool ended = false;
                 Dictionary<string, int> other = new();
                 for (int arm = 0; arm < arms; arm++){
-                    int before = f.Level - 1;
+                    int before = f.Level - 1, lowest = int.MaxValue;
                     for (float r = 0f; r < rin + length - 6f; r += .5f){
                         // The middle of the flow, down this arm.
                         float t = r - rin, way = VolcanoShapes.FlowWay(f, arm, t);
@@ -753,13 +754,15 @@ namespace Engine.Tests.EditMode{
                         int y = H - 1;
                         while (y > 0 && p.Voxels[c * H + y] == 0) y--;
                         ushort v = p.Voxels[c * H + y];
-                        // The arm has run into other land.
-                        float2 off = column - f.Centre;
-                        if (t > 0f && way < open && VolcanoShapes.OverCone(f, off.x, off.y, math.length(off), top) > VolcanoShapes.FlowStop){
-                            Assert.AreNotEqual(lava, v, $"{at}: lava climbs the land at {column}");
+                        // Rising land has ended the arm: no lava and no crust go on up it.
+                        if (t > flow.Stop[arm] - VolcanoDress.TongueTo){
+                            Assert.AreNotEqual(lava, v, $"{at}: lava past the end of arm {arm} at {column}");
                             continue;
                         }
 
+                        // The whole flow runs down: rolls of the ground lift it by a few blocks at most.
+                        if (lowest < int.MaxValue) Assert.LessOrEqual(top, lowest + 4, $"{at}: arm {arm} climbs the land at {column}, r {r:0}");
+                        if (t > 0f) lowest = math.min(lowest, top);
                         // A block short of the first clots: the column is rounded.
                         if (way < VolcanoShapes.FlowBreak * open - 1f){
                             Assert.AreEqual(lava, v, $"{at}: {_ids.Name(v)} on the lava's way at {column}, arm {arm}, r {r:0}, top {top}");
@@ -800,9 +803,11 @@ namespace Engine.Tests.EditMode{
                     $"{at}: plants on the end of the tongue");
                 TestContext.WriteLine($"{at}: flow {length:0}, {arms} arms, open {open:0}, {wet} steps of lava, then {columns}: magma {magmas} at {magma / math.max(1, magmas):0}, glow {glows} at {glow / math.max(1, glows):0}, rock {rocks} at {rock / math.max(1, rocks):0}");
                 Assert.Greater(magmas, 0, $"{at}: magma where the lava ends");
+                // Rising land ended every arm in its open lava.
+                if (Enumerable.Range(0, arms).All(arm => flow.Stop[arm] < open)) continue;
                 Assert.Greater(rocks, columns / 4, $"{at}: black rock below; {columns} columns, magma {magmas}, glow {glows}, {string.Join(", ", other)}");
                 Assert.Less(magma / magmas, rock / rocks, $"{at}: the flow cools downhill");
-                Assert.IsTrue(ended, $"{at}: the black tongue reaches the flow's end");
+                Assert.IsTrue(ended || flow.Stop[whole] < length, $"{at}: the black tongue reaches the flow's end");
             }
         }
 
@@ -1067,6 +1072,7 @@ namespace Engine.Tests.EditMode{
             foreach ((uint seed, Feature f) in active){
                 WorldGenConfig cfg = _configs[seed];
                 ushort lava = cfg.Caves.LavaVoxel;
+                VolcanoShapes.LavaFlow flow = VolcanoShapes.LavaFlow.OfVolcano(_graph, f, seed);
                 using Block block = new(_graph, cfg, Down(f, f.Crater, VolcanoShapes.ChannelLength(f)));
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
                     for (int c = 0; c < N * N; c++){
@@ -1074,8 +1080,7 @@ namespace Engine.Tests.EditMode{
                         int2 column = chunk.Key + new int2(c / N, c % N);
                         float2 d = column - f.Centre;
                         int top = p.Heightmap[c];
-                        if (top < f.Level - 1 && math.length(d) <= VolcanoShapes.LakeRadius(f) || VolcanoShapes.OpenLava(f, d.x, d.y, math.length(d)) >= 1f
-                            || VolcanoShapes.OverCone(f, d.x, d.y, math.length(d), top) > VolcanoShapes.FlowStop) continue;
+                        if (top < f.Level - 1 && math.length(d) <= VolcanoShapes.LakeRadius(f) || VolcanoShapes.OpenLava(f, d.x, d.y, math.length(d), ref flow) >= 1f) continue;
                         string at = $"seed {seed} {Name(f)}, ({column.x}, {top}, {column.y})";
                         if (p.Voxels[c * H + top] != lava){
                             open.Add($"{at}: {_ids.Name(p.Voxels[c * H + top])} in the lava");

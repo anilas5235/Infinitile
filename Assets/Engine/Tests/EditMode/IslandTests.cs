@@ -252,6 +252,14 @@ namespace Engine.Tests.EditMode{
                         tops[column] = y;
                         if (y == ground) flow.Add(column);
                         Assert.Less(y, f.Level, $"{at}: lava over the lake at {column}");
+                        // No cave under the lava or, below the ground there, beside it.
+                        for (; chunk.Value.Voxels[c * H + y] == lava; y--)
+                            foreach (int2 o in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1) }){
+                                DensityProbeResult n = block.At(column + o, out int nc);
+                                if (n != null && y <= n.Heightmap[nc]) Assert.AreNotEqual(0, n.Voxels[nc * H + y], $"{at}: a cave beside the lava at {column}, y {y}");
+                            }
+
+                        Assert.AreNotEqual(0, chunk.Value.Voxels[c * H + y], $"{at}: a cave under the lava at {column}");
                     }
 
                 for (float r = 0f; r <= rin; r += .5f){
