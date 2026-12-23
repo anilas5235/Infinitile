@@ -23,11 +23,14 @@ namespace Engine.Scripts.WorldGen.Geology{
             ushort rock = cfg.Caves.Decor.DolineRock;
             if (b.FeatureNodes == 0 || rock == 0) return;
             ushort* vox = (ushort*)voxels.GetUnsafePtr();
+            float3* axis = stackalloc float3[H];
             for (int i = 0; i < b.FeatureCount; i++){
                 Feature f = b.Features[i];
                 if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Doline) continue;
                 int2 lo = math.max(0, f.Centre - f.ShapeRadius - origin), hi = math.min(N - 1, f.Centre + f.ShapeRadius - origin);
                 float wall = f.Crater + DolineShapes.ShaftPad + DolineShapes.WallWidth;
+                // The shaft's axis per height, known up to here: filled as the columns reach higher.
+                int foot = math.max(CavePass.FloorY + 1, (int)f.Foot), known = foot;
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.y; z <= hi.y; z++){
                     int c = x * N + z, top = b.Heightmap[c], wx = origin.x + x, wz = origin.y + z;
@@ -38,8 +41,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                         for (int y = math.max(0, top - RibDepth + 1); y <= top; y++)
                             Set(column + y, rock, cfg);
                     if (dx * dx + dz * dz > wall * wall) continue;
-                    for (int y = math.max(CavePass.FloorY + 1, (int)f.Foot); y < top; y++)
-                        if (column[y] != 0 && DolineShapes.Outside(f, DolineShapes.Shaft(f, y), wx, y, wz) <= DolineShapes.WallWidth)
+                    for (; known < top; known++) axis[known] = DolineShapes.Shaft(f, known);
+                    for (int y = foot; y < top; y++)
+                        if (column[y] != 0 && DolineShapes.Outside(f, axis[y], wx, y, wz) <= DolineShapes.WallWidth)
                             Set(column + y, rock, cfg);
                 }
             }

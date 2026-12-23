@@ -35,6 +35,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
         /// <summary>The roots of a trunk column at chunk-relative (<paramref name="tx" />, <paramref name="tz" />) whose lowest voxel stands on <paramref name="ground" />.</summary>
         internal static void Grow(ushort* vox, in WorldGenConfig cfg, int2 origin, int tx, int tz, int ground, ref DensityChunkBuffers b, ref DensityWorkCounters counters){
+            if (!Near(tx, tz, ground, ref b)) return;
             for (int dx = -Reach; dx <= Reach; dx++)
             for (int dz = -Reach; dz <= Reach; dz++){
                 int x = tx + dx, z = tz + dz, away = math.abs(dx) + math.abs(dz);
@@ -66,6 +67,35 @@ namespace Engine.Scripts.WorldGen.Density{
                     column[y] = decor.Roots;
                 }
             }
+        }
+
+        /// <summary>
+        ///     Whether a cell the <see cref="Ceiling" /> of a column round the trunk can ask for is mossy: a few cells to read before
+        ///     each of those columns is walked down.
+        /// </summary>
+        private static bool Near(int tx, int tz, int ground, ref DensityChunkBuffers b){
+            const int jitter = CaveBiomes.JitterReach;
+            int2 lo = math.max(0, new int2(tx, tz) - Reach), hi = math.min(N - 1, new int2(tx, tz) + Reach);
+            if (math.any(lo > hi)) return false;
+            int low = ground, high = ground;
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int top = b.Heightmap[x * N + z];
+                low = math.min(low, top);
+                high = math.max(high, top);
+            }
+
+            int2 from = (lo - jitter) >> 3, to = (hi + jitter) >> 3;
+            int yFrom = math.clamp((low - MaxDepth - jitter) >> 3, 0, CaveBiomes.CellsY - 1), yTo = math.clamp((high + jitter) >> 3, 0, CaveBiomes.CellsY - 1);
+            for (int x = from.x; x <= to.x; x++)
+            for (int z = from.y; z <= to.y; z++){
+                int cell = CaveBiomes.PaddedIndex(x, 0, z);
+                for (int y = yFrom; y <= yTo; y++)
+                    if (b.CaveBiomes[cell + y] == (byte)CaveBiome.Mossy)
+                        return true;
+            }
+
+            return false;
         }
 
         /// <summary>
