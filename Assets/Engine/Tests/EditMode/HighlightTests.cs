@@ -105,6 +105,34 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>For shot lists: where the bridges of a ravine are, and a free place 15 blocks before each, a little higher.</summary>
+        private static string Views(in Feature f){
+            HighlightShapes.Space s = HighlightShapes.Space.Of(f);
+            string text = "";
+            for (int i = 0; i < s.Bridges; i++){
+                int3 bridge = new((int2)math.round(Middle(s, s.BridgeAlong[i])), (int)s.BridgeHigh[i]);
+                text += $", bridge ({bridge.x}, {bridge.z}, {bridge.y})";
+                float along = s.BridgeAlong[i] + (s.BridgeAlong[i] > 0f ? -15f : 15f);
+                text += $" from ({Middle(s, along).x:0}, {bridge.z + 7}, {Middle(s, along).y:0})";
+            }
+
+            return text;
+        }
+
+        /// <summary>The middle of a ravine's open width at a place along its axis.</summary>
+        private static float2 Middle(in HighlightShapes.Space s, float along){
+            float2 best = s.Middle + along * s.Axis;
+            float least = float.MaxValue;
+            for (float side = -8f; side <= 8f; side += .5f){
+                float2 p = s.Middle + along * s.Axis + side * new float2(-s.Axis.y, s.Axis.x);
+                if (!s.At((int)math.round(p.x), (int)math.round(p.y), out HighlightShapes.Column c) || math.abs(c.Beside) >= least) continue;
+                least = math.abs(c.Beside);
+                best = p;
+            }
+
+            return best;
+        }
+
         /// <summary>About one highlight per km² of land over the five seeds, of all kinds, each with its room under the ground.</summary>
         [Test]
         public void Highlights_AreRare_AndOfEveryKind(){
@@ -124,12 +152,14 @@ namespace Engine.Tests.EditMode{
                 all += dry.Length;
                 land += km2;
                 s.AppendLine($"seed {seed}: {dry.Length} on {km2:0.0} km² of land ({dry.Length / km2:0.00} per km²), {own.Length - dry.Length} under the sea; {own.Count(f => f.Level >= 0 && f.Fluid == 2)} with lava");
-                foreach (Feature f in own.Take(12))
-                    s.AppendLine($"  {Name(f)} at {f.Centre}, ground {f.BaseY:0}, y {f.Foot:0}…{f.Top:0}, half {f.ShapeRadius}, width {f.Notch:0.00}/{f.Crater:0.0}, level {f.Level}, depth {f.Depth:0.0}, tube {f.Flow:0}, moss {f.Activity}");
+                foreach (Feature f in own.GroupBy(f => f.Variant * 8 + f.Fluid * 2 + f.Activity).OrderBy(g => g.Key).SelectMany(g => g.Take(5)))
+                    s.AppendLine($"  {Name(f)} at {f.Centre}, ground {f.BaseY:0}, y {f.Foot:0}…{f.Top:0}, half {f.ShapeRadius}, width {f.Notch:0.00}/{f.Crater:0.0}, level {f.Level}, depth {f.Depth:0.0}, tube {f.Flow:0}, moss {f.Activity}, arrive at {HighlightShapes.Stand(f)}, tube toward {f.Dir}, axis {HighlightShapes.Space.Of(f).Axis}{Views(f)}");
                 for (int i = 0; i < own.Length; i++){
                     Feature f = own[i];
                     Assert.LessOrEqual(f.Top, f.BaseY - HighlightShapes.Roof, At(seed, f));
                     Assert.AreEqual(1f, math.length(f.Dir), 1e-3f, At(seed, f));
+                    Assert.AreNotEqual(f.Centre, HighlightShapes.Stand(f).xz * (f.Variant == (byte)HighlightKind.Ravine ? 0 : 1), "no dry ground to arrive on: " + At(seed, f));
+                    Assert.GreaterOrEqual(HighlightShapes.Stand(f).y, HighlightShapes.FloorMin - 1, "arrives over the lava: " + At(seed, f));
                     for (int j = 0; j < i; j++) Assert.GreaterOrEqual(math.distance((float2)own[j].Centre, f.Centre), 2f * HighlightShapes.ReachMax, At(seed, f));
                 }
             }

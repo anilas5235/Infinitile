@@ -143,6 +143,13 @@ namespace Engine.Editor.WorldGen{
         public static readonly int2[] RootedTrees ={ new int2(53, -112), new int2(53, -107), new int2(53, -110), new int2(52, -111), new int2(52, -110), new int2(55, -110), new int2(54, -112), new int2(54, -108) };
 
         /// <summary>
+        ///     Chunks in the middle of the cave highlights (§10.19), beside the six classes: two giant halls (lava, dry), two
+        ///     dripstone domes, two lakes (the second in a mossy cave) and two ravines of seed 1337. Fixed, so a world without the
+        ///     highlights times the same chunks. Outside the six-class mean.
+        /// </summary>
+        public static readonly int2[] Highlights ={ new int2(-18, -7), new int2(-28, 48), new int2(5, -1), new int2(7, 78), new int2(-33, 16), new int2(81, 77), new int2(-27, 6), new int2(57, 21) };
+
+        /// <summary>
         ///     The volcano chunks beside the six classes (DEC-541), in chunk coordinates, with their volcano: picked from the
         ///     shipped feature list of <paramref name="cfg" /> at fixed shares of each cone, so they stay on the cones when the
         ///     shapes change. The active, dormant and extinct volcano nearest the origin; the active one's crater, upper flank

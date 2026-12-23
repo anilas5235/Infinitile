@@ -77,6 +77,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>A tube's radius, how far it swings, and the steepest it runs.</summary>
         private const float TubeRadiusMin = 1.7f, TubeRadiusMax = 2.5f, TubeSwing = 2.5f, TubeSlope = .26f;
 
+        /// <summary>The grid of a dry giant hall's boulders and the margin a boulder keeps in its cell, so a column asks one cell only.</summary>
+        private const int BoulderCell = 16;
+
+        private const float BoulderMin = 1.8f, BoulderMax = 4.4f;
+
         private const int LedgeStep = 9, LedgeWidth = 3, BridgesMax = 3;
 
         /// <summary>The roll indices of a highlight's own fields (the list's rolls end at 39).</summary>
@@ -352,8 +357,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     s.TubeY = f.Foot + s.TubeRadius + 1.5f;
                     // A lake lies away from the tube, so the tube leaves from the dry shore.
                     bool water = s.Kind == HighlightKind.CaveLake;
-                    s.LakeAxes = (water ? .8f : .5f) * new float2(s.Half, s.Across);
-                    s.Lake = s.Middle - (water ? .24f : .1f) * s.Across * f.Dir;
+                    s.LakeAxes = (water ? .74f : .5f) * new float2(s.Half, s.Across);
+                    s.Lake = s.Middle - (water ? .32f : .1f) * s.Across * f.Dir;
                 }
 
                 // The tube of a lake never goes down, and no tube down into the caves' lava.
@@ -396,6 +401,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // Rubble lies against the wall.
                 float foot = math.saturate((share - .72f) / .28f);
                 float rise = swell + (Kind == HighlightKind.CaveLake ? 2f : 6f) * foot * foot * VolcanoDress.Value(c.X / 6f, c.Z / 6f, Seed, 2u);
+                if (Kind == HighlightKind.GiantHall && Level < 0) rise += Boulder(c.X, c.Z);
                 if (Level >= 0){
                     float2 l = new float2(c.X, c.Z) - Lake;
                     l = new float2(math.dot(l, Axis), l.y * Axis.x - l.x * Axis.y) / LakeAxes;
@@ -411,6 +417,17 @@ namespace Engine.Scripts.WorldGen.Geology{
                 c.Floor = Foot + rise;
                 c.Low = math.min(c.Bed, (int)math.ceil(c.Floor));
                 c.High = (int)math.ceil(Foot + math.sqrt(math.max(0f, limit * limit - c.Q2)) * Height);
+            }
+
+            /// <summary>How high a fallen boulder stands over the floor at the column, 0 beside one: about every second cell of a grid has one.</summary>
+            private readonly float Boulder(int x, int z){
+                int2 cell = new int2(x, z) >> 4;
+                uint h = Hash.Hash32(cell.x, cell.y, Seed, 15u);
+                if ((h & 1u) == 0u) return 0f;
+                float u = (h >> 24) / 256f, radius = math.lerp(BoulderMin, BoulderMax, u * u);
+                float2 d = new float2(x, z) - (float2)(cell * BoulderCell) - BoulderMax - (BoulderCell - 1 - 2f * BoulderMax) * new float2(h >> 8 & 0xFF, h >> 16 & 0xFF) / 256f;
+                float left = radius * radius - math.dot(d, d) * (1f + .4f * VolcanoDress.Value(x / 3f, z / 3f, Seed, 16u));
+                return left > 0f ? 1.2f * math.sqrt(left) : 0f;
             }
 
             /// <summary>Whether the dome over the hall holds the voxel at height <paramref name="y" /> of the column.</summary>
@@ -520,13 +537,24 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Where a visitor of highlight <paramref name="f" /> arrives: the lowest open voxel of a dry column, in a hall toward
-        ///     its tube, in a ravine on its bent middle.
+        ///     its tube, in a ravine on its bent middle, or on a bridge where lava fills the ground.
         /// </summary>
         public static int3 Stand(in Feature f){
             Space s = Space.Of(f);
             bool ravine = s.Kind == HighlightKind.Ravine;
+            if (ravine && s.Foot < FloorMin)
+                for (int i = 0; i < s.Bridges; i++)
+                for (int beside = 0; beside < 24; beside++){
+                    float side = (beside & 1) == 0 ? .5f * beside : -.5f * (beside + 1);
+                    int2 at = (int2)math.round(s.Middle + s.BridgeAlong[i] * s.Axis + side * new float2(-s.Axis.y, s.Axis.x));
+                    if (!s.At(at.x, at.y, out Column c) || math.abs(c.Beside) > 1.5f) continue;
+                    for (int y = (int)s.BridgeHigh[i] - 2; y < s.BridgeHigh[i] + 4; y++)
+                        if (!s.Takes(c, y - 1) && s.Takes(c, y) && s.Takes(c, y + 1) && s.Takes(c, y + 2))
+                            return new int3(at.x, y, at.y);
+                }
+
             for (int step = 0; step < 32; step++){
-                float at = ravine ? (step & 1) == 0 ? .5f * step : -.5f * (step + 1) : math.max(4f, s.TubeFrom - 5f - step);
+                float at = ravine ? (step & 1) == 0 ? .5f * step : -.5f * (step + 1) : math.max(4f, s.TubeFrom - (s.Kind == HighlightKind.CaveLake ? 0f : 5f) - step);
                 float2 p = s.Middle + at * (ravine ? new float2(-s.Axis.y, s.Axis.x) : s.Dir);
                 int2 column = (int2)math.round(p);
                 if (!s.At(column.x, column.y, out Column c) || !c.Room || c.Bed != int.MaxValue) continue;

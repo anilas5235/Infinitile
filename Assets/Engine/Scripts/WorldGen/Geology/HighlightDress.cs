@@ -18,7 +18,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         private const int H = DensityLayout.Height;
 
         /// <summary>The columns' grid, and the farthest a column reaches from its middle, with foot and crown.</summary>
-        internal const int Site = 9, Reach = 5;
+        internal const int Site = 11, Reach = 5;
 
         /// <summary>The share of the sites that carry a stalagmite under a stalactite instead of a column.</summary>
         private const float PairShare = .33f;
@@ -39,6 +39,21 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
+        /// <summary>The listed dome whose box lies within <paramref name="reach" /> of the chunk; highlights lie too far apart for a second one.</summary>
+        internal static bool Dome(ref DensityChunkBuffers b, int2 origin, int reach, out HighlightShapes.Space dome){
+            dome = default;
+            if (b.Highlights == 0) return false;
+            for (int i = 0; i < b.FeatureCount; i++){
+                Feature f = b.Features[i];
+                if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Highlight || f.Variant != (byte)HighlightKind.DripstoneDome || f.ShapeRadius <= 0) continue;
+                dome = HighlightShapes.Space.Of(f);
+                dome.Bounds(out int2 lo, out int2 hi);
+                if (math.all(lo <= origin + N - 1 + reach & hi >= origin - reach)) return true;
+            }
+
+            return false;
+        }
+
         /// <summary>The full block of a cave biome's speleothems, 0 without one.</summary>
         private static ushort Block(in WorldGenConfig cfg, CaveBiome biome){
             NativeArray<CaveSpeleothemDef> rows = cfg.Caves.Decor.Speleothems;
@@ -57,9 +72,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int gx = first.x; gx <= last.x; gx++)
             for (int gz = first.y; gz <= last.y; gz++){
                 uint h = Hash.Hash32(gx, gz, s.Seed, 10u);
-                float2 at = new float2(gx, gz) * Site + 1.5f + 6f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
+                float2 at = new float2(gx, gz) * Site + 1.5f + 8f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
                 // In groups, with free ground between them.
-                if (VolcanoDress.Value(at.x / 21f, at.y / 21f, s.Seed, 11u) < .5f) continue;
+                if (VolcanoDress.Value(at.x / 27f, at.y / 27f, s.Seed, 11u) < .54f) continue;
                 if (!s.At((int)at.x, (int)at.y, out HighlightShapes.Column middle) || !middle.Room || middle.Q2 > .72f) continue;
                 float2 mouth = s.Middle + s.Dir * s.TubeFrom - at;
                 if (math.dot(mouth, mouth) < 144f) continue;
