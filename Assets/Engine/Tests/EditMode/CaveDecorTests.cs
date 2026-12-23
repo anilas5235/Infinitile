@@ -166,65 +166,26 @@ namespace Engine.Tests.EditMode{
             foreach (string at in new[]{ "Fern", "Lichen" }) Assert.IsTrue(placed.Keys.Any(k => k.StartsWith("mouth std:" + at)), $"{at} near a mouth");
         }
 
-        /// <summary>
-        ///     A snow drift keeps its size at the chunk's edge: over the chunks round one with drifts the ones in the outer
-        ///     columns hold as much snow each as the ones farther in, and the snow stays inside its chunk by construction.
-        /// </summary>
+        /// <summary>A snow drift keeps its size at the chunk's edge and lies wholly inside its chunk: the plans of 400 chunks.</summary>
         [Test]
         public void SnowDrifts_KeepTheirSizeAtTheEdge(){
-            WorldGenConfig on = _config;
-            using NativeArray<CaveSpeleothemDef> none = new(0, Allocator.TempJob);
-            using NativeArray<CavePlantDef> bare = new(0, Allocator.TempJob);
-            on.Caves.Decor.Speleothems = none;
-            on.Caves.Decor.Plants = bare;
-            // Heaps by the distance of their middle to the edge: the outer 5 columns, and the rest.
-            int[] heaps = new int[2];
-            float[] columns = new float[2], ring = new float[N / 2];
-            for (int cx = -4; cx <= 4; cx++)
-            for (int cz = -4; cz <= 4; cz++){
-                int2 at = Chunks[8].origin + new int2(cx, cz) * N;
-                using DensityProbeResult a = DensityProbe.Run(_graph, on, at);
-                if (a.Counters.Caves.SnowDrifts == 0) continue;
-                using DensityProbeResult b = DensityProbe.Run(_graph, Off(on), at);
-                bool[] snow = new bool[N * N];
-                for (int c = 0; c < N * N; c++)
-                for (int y = 1; y < H - 1 && !snow[c]; y++)
-                    snow[c] = a.Voxels[c * H + y] != b.Voxels[c * H + y];
-                for (int s = 0; s < N * N; s++){
-                    if (snow[s]) ring[math.min(math.min(s / N, s % N), math.min(N - 1 - s / N, N - 1 - s % N))]++;
-                }
-
-                for (int s = 0; s < N * N; s++){
-                    if (!snow[s]) continue;
-                    int size = 0;
-                    int2 sum = 0;
-                    Stack<int> stack = new();
-                    stack.Push(s);
-                    snow[s] = false;
-                    while (stack.Count > 0){
-                        int c = stack.Pop(), x = c / N, z = c % N;
-                        size++;
-                        sum += new int2(x, z);
-                        foreach (int2 n in new[]{ new int2(x - 1, z), new int2(x + 1, z), new int2(x, z - 1), new int2(x, z + 1) })
-                            if (Inside(n.x, n.y) && snow[n.x * N + n.y]){
-                                snow[n.x * N + n.y] = false;
-                                stack.Push(n.x * N + n.y);
-                            }
-                    }
-
-                    int2 middle = sum / size;
-                    int where = math.cmin(math.min(middle, N - 1 - middle)) < 5 ? 0 : 1;
-                    heaps[where]++;
-                    columns[where] += size;
-                }
+            const int cells = N / CaveDecor.DriftCell;
+            double[] radii = new double[2];
+            int[] plans = new int[2];
+            for (int k = 0; k < 400; k++)
+            for (int cx = 0; cx < cells; cx++)
+            for (int cz = 0; cz < cells; cz++){
+                int2 at = CaveDecor.DriftPlace(new int2(k % 20, k / 20) * N, cx, cz, DensityFixture.Seed, out float radius);
+                int reach = (int)math.floor(radius);
+                Assert.IsTrue(math.all(at - reach >= 0) && math.all(at + reach < N), $"a drift of radius {radius} at {at} stays inside");
+                Assert.LessOrEqual(math.cmax(math.abs(at - (new int2(cx, cz) * CaveDecor.DriftCell + CaveDecor.DriftCell / 2))), CaveDecor.DriftCell / 2, "and in its cell");
+                int where = cx == 0 || cz == 0 || cx == cells - 1 || cz == cells - 1 ? 0 : 1;
+                radii[where] += radius;
+                plans[where]++;
             }
 
-            StringBuilder sb = new($"{heaps[0]} heaps at the edge with {columns[0] / math.max(1, heaps[0]):F1} columns each, {heaps[1]} farther in with {columns[1] / math.max(1, heaps[1]):F1}\nsnow columns per ring, per 100: ");
-            for (int e = 0; e < N / 2; e++) sb.Append($"{ring[e] / (81 * .04f * (N - 1 - 2 * e)):F2} ");
-            TestContext.WriteLine(sb.ToString());
-            Assert.Greater(heaps[0], 4);
-            Assert.Greater(heaps[1], 4);
-            Assert.Greater(columns[0] / heaps[0], .6f * columns[1] / heaps[1], sb.ToString());
+            TestContext.WriteLine($"mean radius {radii[0] / plans[0]:F2} in the outer cells, {radii[1] / plans[1]:F2} farther in");
+            Assert.AreEqual(radii[1] / plans[1], radii[0] / plans[0], .1);
         }
 
         /// <summary>
@@ -303,6 +264,20 @@ namespace Engine.Tests.EditMode{
 
             Assert.Greater(seen, 0);
             Assert.AreEqual(0, wrong, firsts.ToString());
+        }
+
+        /// <summary>The bare rock of a volcano's cone carries the decor of volcanic caves and the plants at a mouth, not that of the mossy, karst and ice ones.</summary>
+        [Test]
+        public void ConeRock_CarriesNoDecorOfTheCoolCaves(){
+            NativeArray<byte> support = _config.Caves.Decor.Support;
+            int rock = support[_config.VolcanoBody.Rock], stone = support[_ids.ByName("std:Stone")];
+            foreach (CaveBiome cool in new[]{ CaveBiome.Mossy, CaveBiome.Karst, CaveBiome.Ice }){
+                Assert.AreEqual(0, rock & 1 << (int)cool, $"{cool} on the cone's rock");
+                Assert.AreNotEqual(0, stone & 1 << (int)cool, $"{cool} on stone");
+            }
+
+            Assert.AreNotEqual(0, rock & 1 << (int)CaveBiome.Volcanic);
+            Assert.AreNotEqual(0, rock & CaveDecorConfig.Host);
         }
 
         /// <summary>

@@ -54,6 +54,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>How far from a place near a mouth the open sky is, for plants and for snow drifts, and how deep under its column's top it lies at most.</summary>
         public const int MouthReach = 6, DriftReach = 10, MouthDepth = 13;
 
+        /// <summary>The columns along one side of a snow drift's cell.</summary>
+        internal const int DriftCell = 8;
+
         /// <summary>The columns along one side of a glow-worm colony's cell.</summary>
         public const int ColonyCell = 12;
 
@@ -694,13 +697,11 @@ namespace Engine.Scripts.WorldGen.Caves{
         ///     layer, a little higher against a wall. One that would cross the chunk's edge moves inside at its full size.
         /// </summary>
         private static void Drifts(in Work w, in CaveDecorConfig decor, short* tops, short* open, ref CaveDressing.BiomeReader reader, ref CaveWorkCounters counters){
-            const int cell = 8, bits = 1 << (int)CaveBiome.Ice;
-            for (int cx = 0; cx < N / cell; cx++)
-            for (int cz = 0; cz < N / cell; cz++){
-                uint pick = Hash.Hash32(w.Origin.x + cx * cell, w.Origin.y + cz * cell, w.Seed, HashSalts.CaveDecor + 6);
-                float radius = 1.6f + 3f * (pick >> 16 & 0xFF) * (1f / 256f);
-                int reach = (int)math.floor(radius);
-                int x = math.clamp(cx * cell + (int)(pick & 7u), reach, N - 1 - reach), z = math.clamp(cz * cell + (int)(pick >> 3 & 7u), reach, N - 1 - reach), centre = x * N + z;
+            const int bits = 1 << (int)CaveBiome.Ice;
+            for (int cx = 0; cx < N / DriftCell; cx++)
+            for (int cz = 0; cz < N / DriftCell; cz++){
+                int2 place = DriftPlace(w.Origin, cx, cz, w.Seed, out float radius);
+                int x = place.x, z = place.y, centre = x * N + z, reach = (int)math.floor(radius);
                 reader.Next();
                 for (int from = math.max(0, math.max(open[centre] + 1, tops[centre] - MouthDepth)); w.Next(centre, from, out int low, out int high); from = high){
                     if (low <= open[centre] || high - low < 3 || reader.At(x, low - 1, z) != CaveBiome.Ice || !w.Carries(centre, low - 1, bits)) continue;
@@ -728,6 +729,17 @@ namespace Engine.Scripts.WorldGen.Caves{
                     counters.SnowDrifts++;
                 }
             }
+        }
+
+        /// <summary>
+        ///     The middle of the drift of a cell in the chunk at <paramref name="origin" /> and its <paramref name="radius" />,
+        ///     which no edge shortens: the middle keeps that far inside.
+        /// </summary>
+        internal static int2 DriftPlace(int2 origin, int cx, int cz, uint seed, out float radius){
+            uint pick = Hash.Hash32(origin.x + cx * DriftCell, origin.y + cz * DriftCell, seed, HashSalts.CaveDecor + 6);
+            radius = 1.6f + 3f * (pick >> 16 & 0xFF) * (1f / 256f);
+            int reach = (int)math.floor(radius);
+            return math.clamp(new int2(cx * DriftCell + (int)(pick & 7u), cz * DriftCell + (int)(pick >> 3 & 7u)), reach, N - 1 - reach);
         }
 
         /// <summary>Whether rock stands beside the voxel in the chunk.</summary>
