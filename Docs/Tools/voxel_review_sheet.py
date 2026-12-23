@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark|gypsum-crystal]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options] [--order FL4,FL5,...]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -2815,7 +2815,39 @@ def tiled_wh(name, w, h, px):
     return wall([[name] * w for _ in range(h)], px)
 
 
-if BATCH == 'scoria-dark':
+# --- Sections for the gypsum crystals (voxel session, 2026-12-23; DEC-1012...1015) ------------------------------------
+# GypsumCrystal is the block of the giant beams, GypsumCrystalCluster the small tuft. Both light themselves, so the
+# neighbours are shown in day light and in cave light (x0.45) while the crystal keeps its full tone.
+GCPICK = {'gypsum_crystal': 'gypsum_crystal', 'gypsum_crystal_cluster': 'gypsum_crystal_cluster'}
+GCPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in GCPICK))
+GC_NEAR = ['snow', 'ice', 'packed_ice', 'gypsum', 'crystal_quartz', 'crystal_amethyst', 'calcite', 'sinter', 'marble', 'chalk', 'terracotta_white', 'flowstone_top']
+
+
+def gc_sheets(blocks, clusters, sfx):
+    s = Sheet('GypsumCrystal: 1x | 8x6 wall at 40 px (repeats?) | 8x6 at 16 px', 880)
+    for o in blocks: s.row(o.split('_')[-1], [at(o, 128), tiled_wh(o, 8, 6, 40), tiled_wh(o, 8, 6, 16)])
+    s.save(f'gc_1_walls{sfx}.png')
+    s = Sheet('GypsumCrystal inside its look-alikes, 24 px: day | cave light (the crystal lights itself)', 1560)
+    for o in blocks:
+        for f, lab in ((1, 'day'), (.45, 'cave light')):
+            ims = []
+            for n in GC_NEAR:
+                im = tiled(n, 4, 24) if f == 1 else wall([[n] * 4] * 4, 24, f); im.paste(tiled(o, 2, 24), (24, 24)); ims.append(im)
+            s.row(o.split('_')[-1], [named(ims, GC_NEAR)], lab)
+    s.save(f'gc_2_neighbours{sfx}.png')
+    s = Sheet('GypsumCrystalCluster: tile (also the inventory icon) | on a limestone floor, four turns', 1300)
+    for o in clusters:
+        s.row(o.split('_')[-1], [tile(o)] + [_box().render(_box().LAYOUTS['GypsumCrystalCluster'], tile(o), 130, ground=tile('limestone'), turn=t) for t in range(4)])
+    s.save(f'gc_3_cluster{sfx}.png')
+
+
+if BATCH == 'gypsum-crystal':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        gc_sheets([f for f in _files if f.startswith('gypsum_crystal_')], [f for f in _files if f.startswith('gypsum_cluster_K')], '_all')
+    else:
+        gc_sheets([GCPICK['gypsum_crystal']], [GCPICK['gypsum_crystal_cluster']], '')
+elif BATCH == 'scoria-dark':
     if OPTIONS:
         _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
         sd_sheets([f for f in _files if f.startswith('scoria_dark_')], ['scoria'] + [f for f in _files if f.startswith('scoria_M')], '_all')

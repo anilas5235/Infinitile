@@ -465,6 +465,8 @@
 <tr><td>AD-314</td><td>The rock round a lake is put back by a pure function of its record: at least the rock skin&rsquo;s width round water, 1.5 blocks round lava, never too few and where the bed is steep a little too many.</td><td>Both chunks at a seam seal the same voxels without reading each other, also in a chunk that holds no part of the lake.</td><td>&sect;10.19 rev. 2, V6c C5a</td></tr>
 <tr><td>AD-315</td><td>Boulders and rubble are floor that was never carved.</td><td>They carry the ores and the dressing of their place, and nothing floats. Boulders in deep slate are turned to stone, or they do not show on the floor.</td><td>&sect;10.19 rev. 2, V6c C5a</td></tr>
 <tr><td>AD-316</td><td>A lake counts as mossy when the mossy weight at its centre is at least one half; then the whole hall takes the mossy cave biome.</td><td>A hall on the border would else be half green and half bare.</td><td>&sect;10.19 rev. 2, V6c C5a</td></tr>
+<tr><td>AD-324</td><td>GypsumCrystal lights its faces unevenly: top and x sides 15, z sides 14, underside 13 (<code>Models/CubeGlowingShaded.json</code>). The light it gives stays at or below 13.</td><td>The face shade works on sky light only, so evenly lit blocks merge into one flat shape. Light in front of a face that is brighter than the face itself would even that out and tint it.</td><td>&sect;10.19, V6c C5</td></tr>
+<tr><td>AD-325</td><td>GypsumCrystalCluster has facing Full and the top/bottom toggle: twelve forms, two looks (half a turn about the growth axis) for each of floor, ceiling and four walls. The front is the direction it grows in.</td><td>A generator picks one of the two looks by a hash, so neighbouring clusters differ without a second voxel.</td><td>&sect;10.19, V6c C5</td></tr>
 </tbody>
 </table>
 
