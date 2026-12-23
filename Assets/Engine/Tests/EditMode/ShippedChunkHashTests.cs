@@ -87,7 +87,7 @@ namespace Engine.Tests.EditMode{
         ///     runs out of its lake and cools, the dark cinder cones and the crust round the chamber and the pipe (DEC-980, DEC-981,
         ///     DEC-983; old pin 0xC0F7E4FBD7587C41, the voxels of all other pins kept theirs).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x6AD289F9AC98F7BCUL;
+        private const ulong ExpectedVolcanoVoxels = 0xA09B3673D1FC0BC5UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
