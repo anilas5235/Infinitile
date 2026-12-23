@@ -810,15 +810,15 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The rock beside a cave's lava, its shore and the foot of the wall over it, is obsidian in every cave biome, in the
-        ///     volcanic ones obsidian and magma, up to the aquifers' highest lava, also at a chunk's seam where the lava lies in
-        ///     the chunk itself.
+        ///     The rock beside a cave's lava, its shore and the foot of the wall over it, is magma or glowing basalt in every
+        ///     cave biome, up to the aquifers' highest lava, also at a chunk's seam where the lava lies in the chunk itself.
+        ///     Obsidian lies farther off and is rarer than either.
         /// </summary>
         [Test]
-        public void LavaShores_AreObsidian_InEveryCaveBiome(){
+        public void LavaShores_Glow_InEveryCaveBiome(){
             ushort lava = _config.Caves.LavaVoxel, obsidian = _config.Caves.ObsidianVoxel;
-            int stone = 0, volcanic = 0, bare = 0, high = 0, magma = 0;
-            ushort glowing = (ushort)_ids.ByName("std:Magma");
+            int stone = 0, volcanic = 0, bare = 0, high = 0, magma = 0, basalt = 0, cooled = 0;
+            ushort hot = (ushort)_ids.ByName("std:Magma"), glowing = (ushort)_ids.ByName("std:BasaltGlowing");
             StringBuilder firsts = new();
             foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1824, 1760), new int2(-1760, 1728), new int2(-1760, 1760), new int2(-1152, -1248), new int2(1728, -3424) }){
                 using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
@@ -828,6 +828,7 @@ namespace Engine.Tests.EditMode{
                 for (int y = CavePass.FloorY + 1; y <= _config.Caves.AquiferLavaMaxLevel + 1; y++){
                     int i = Index(x, y, z);
                     if (a.Solid[i] != 1 || !Host(o.Voxels[i])) continue;
+                    if (a.Voxels[i] == obsidian) cooled++;
                     bool shore = false, open = a.Voxels[Index(x, y + 1, z)] == 0;
                     for (int d = 0; d < 4; d++){
                         int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
@@ -841,20 +842,19 @@ namespace Engine.Tests.EditMode{
                     if (biome == CaveBiome.Stone) stone++;
                     if (biome == CaveBiome.Volcanic) volcanic++;
                     if (y > _config.Caves.LavaLevel + 1) high++;
-                    if (biome == CaveBiome.Volcanic && a.Voxels[i] == glowing){
-                        magma++;
-                        continue;
-                    }
-
-                    if (a.Voxels[i] != obsidian && !_ores.Contains(a.Voxels[i]) && bare++ < 8) firsts.AppendLine($"  ({at.x + x}, {y}, {at.y + z}) {biome}: {_ids.Name(a.Voxels[i])}");
+                    if (a.Voxels[i] == hot) magma++;
+                    else if (a.Voxels[i] == glowing) basalt++;
+                    else if (!_ores.Contains(a.Voxels[i]) && bare++ < 8) firsts.AppendLine($"  ({at.x + x}, {y}, {at.y + z}) {biome}: {_ids.Name(a.Voxels[i])}");
                 }
             }
 
-            TestContext.WriteLine($"shore voxels: stone {stone}, volcanic {volcanic} ({magma} magma), over the lava floor {high}, bare {bare}\n{firsts}");
+            TestContext.WriteLine($"shore voxels: stone {stone}, volcanic {volcanic}; magma {magma}, glowing basalt {basalt}, obsidian farther off {cooled}, over the lava floor {high}, bare {bare}\n{firsts}");
             Assert.Greater(stone, 0);
             Assert.Greater(high, 0, "lava over the lava floor has its shore too");
-            Assert.Greater(volcanic, magma);
-            Assert.Greater(magma, 0);
+            Assert.Greater(volcanic, 0);
+            Assert.Greater(cooled, 0);
+            Assert.Greater(magma, cooled);
+            Assert.Greater(basalt, cooled);
             Assert.AreEqual(0, bare, firsts.ToString());
         }
 
@@ -900,7 +900,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     The rock that shows a face to air and touches lava (corners too) but is no obsidian, for one lava shore: by voxel,
+        ///     The rock that shows a face to air and touches lava (corners too) but is neither magma nor glowing basalt, for one lava shore: by voxel,
         ///     cave biome, height, face and distance to the chunk's seam.
         /// </summary>
         [Test]
@@ -933,7 +933,7 @@ namespace Engine.Tests.EditMode{
                     bool floor = a.Voxels[Index(x, y + 1, z)] == 0;
                     if (!near || !floor && !side) continue;
                     shores++;
-                    if (id == _config.Caves.ObsidianVoxel){
+                    if (id == _ids.ByName("std:Magma") || id == _ids.ByName("std:BasaltGlowing")){
                         good++;
                         continue;
                     }
@@ -945,7 +945,7 @@ namespace Engine.Tests.EditMode{
                     tally[key] = tally.TryGetValue(key, out int n) ? n + 1 : 1;
                 }
 
-                sb.AppendLine($"chunk {at}: shores {shores}, obsidian {good}");
+                sb.AppendLine($"chunk {at}: shores {shores}, glowing {good}");
                 foreach (KeyValuePair<string, int> kv in tally.OrderByDescending(k => k.Value).Take(14)) sb.AppendLine($"  {kv.Value} x {kv.Key}");
             }
 

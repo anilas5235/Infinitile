@@ -388,7 +388,8 @@ namespace Engine.Tests.EditMode{
             ("roots", 0, 1, new[]{ "HangingRoots" }), ("mushrooms", 0, 2, new[]{ "MushroomBrown", "MushroomTan", "MushroomRed" }), ("wall-moss", 0, 2, new[]{ "WallMoss" }),
             ("magma", 6, 3, new[]{ "Magma" }), ("glowing", 6, 2, new[]{ "BasaltGlowing" }), ("column-field", 6, 3, new[]{ "BasaltColumnar" }), ("ash", 6, 2, new[]{ "Ash" }),
             ("basalt-tips", 6, 2, new[]{ "PointedBasaltTip" }), ("scoria", 6, 2, new[]{ "Scoria" }), ("ice-columns", 4, 2, new[]{ "PackedIce" }), ("icicles", 4, 2, new[]{ "IcicleTip" }),
-            ("drifts", 4, 2, new[]{ "Snow", "SnowLayer" }), ("mouth", 0, 2, new[]{ "Fern", "Lichen" }), ("mouth-b", 6, 2, new[]{ "Fern", "Lichen" }), ("stone-column", 2, 1, new[]{ "Stone", "DeepSlate" })
+            ("drifts", 4, 2, new[]{ "Snow", "SnowLayer" }), ("mouth", 0, 2, new[]{ "Fern", "Lichen" }), ("mouth-b", 6, 2, new[]{ "Fern", "Lichen" }), ("stone-column", 2, 1, new[]{ "Stone", "DeepSlate" }),
+            ("lava-karst", 2, 3, new[]{ "Magma" }), ("lava-moss", 0, 2, new[]{ "Magma" }), ("lava-ice", 4, 1, new[]{ "Magma" }), ("obsidian", 6, 2, new[]{ "Obsidian" })
         };
 
         /// <summary>

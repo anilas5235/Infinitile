@@ -37,7 +37,7 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///             cell columns; ores come after them and keep out of the voxels that are no longer hosts.
     ///         </item>
     ///         <item>
-    ///             A row near lava (<see cref="CaveDressDef.NearLava" />, the obsidian margins) applies only within that many
+    ///             A row near lava (<see cref="CaveDressDef.NearLava" />, the glowing margins) applies only within that many
     ///             blocks of a lava voxel of the chunk: a shore whose lava lies only across a seam keeps its other rows,
     ///             because that lava is not known here. The caves' lava ends at <see cref="CaveConfig.LavaLevel" /> or the
     ///             aquifers' highest lava (<see cref="CaveConfig.AquiferLavaMaxLevel" />), so these rows cost nothing over it.
