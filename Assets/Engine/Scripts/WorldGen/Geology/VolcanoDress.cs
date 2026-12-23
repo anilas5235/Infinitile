@@ -126,6 +126,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>Before the end of an arm at rising land its crust cools within so many blocks.</summary>
         private const float StopCool = 10f;
 
+        /// <summary>The ground belongs to other land from this many blocks over the cone on, wholly at twice as many.</summary>
+        private const float OtherLand = 5f;
+
         public const int TongueDepth = 3;
 
         // ---- The crust underground --------------------------------------------------------------------------------------
@@ -468,6 +471,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (d > bank && side >= tongue) continue;
                 float cool = CoolChannel * math.max(0f, q - 1f) * Cooling(k, wx, wz);
                 cool += GlowReach * math.saturate(1f - left / StopCool);
+                // Past the open lava the flow is cold and black where it lies on other land.
+                if (q >= 1f) cool += GlowReach * math.saturate((VolcanoShapes.OverCone(f, dx, dz, math.sqrt(dx * dx + dz * dz), surface) - OtherLand) / OtherLand);
                 if (cool >= GlowReach) continue;
                 // A narrow bank cools within its width.
                 float narrow = d > 0f && side >= tongue ? math.max(1f, .7f * GlowReach / bank) : 1f;

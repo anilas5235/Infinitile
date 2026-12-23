@@ -769,6 +769,11 @@ namespace Engine.Scripts.WorldGen.Geology{
             return 2f * (a + (b - a) * s);
         }
 
+        /// <summary>How far the ground <paramref name="surface" /> stands over the cone of <paramref name="f" />: other land rises through it there.</summary>
+        internal static float OverCone(in Feature f, float dx, float dz, float r, float surface){
+            return surface - ConeHeight(f, dx, dz, r, out _);
+        }
+
         /// <summary>
         ///     The open lava of active volcano <paramref name="f" /> at (<paramref name="dx" />, <paramref name="dz" />) from its centre,
         ///     distance <paramref name="r" />: how far from the flow's centre line in half widths of the lava, under 1 on it;
@@ -786,7 +791,9 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (q >= 1f) return GraphInputs.NoRibbon;
             float lava = math.abs(s) / half;
             // Between the clots, and where rising land ends the arm, the flow's crust: the banks' rock.
-            return lava < 1f && (left < VolcanoDress.TongueTo || !Open(f, q, t, s, FlowBreak)) ? 1.5f : lava;
+            // No lone clot right before such an end.
+            bool open = left < VolcanoDress.TongueTo ? false : left < 3f * VolcanoDress.TongueTo ? q <= FlowBreak : Open(f, q, t, s, FlowBreak);
+            return lava < 1f && !open ? 1.5f : lava;
         }
 
         /// <summary>
