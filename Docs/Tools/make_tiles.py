@@ -2133,28 +2133,32 @@ tiles['gypsum_crystal_cluster'] = crystal_cluster(box_shapes.LAYOUTS['GypsumCrys
 
 def pointed_cluster(points, lit, dark, tip_lit, tip_dark, foot):
     """The front view of a layout of box_shapes.Point, copies not drawn: every shaft half lit, half dark, its lowest 12 px
-    half way to foot, and the point on it half tip_lit, half tip_dark. The point's outline is cut out: its slopes show it."""
+    half way to foot, and the point on it half tip_lit, half tip_dark. The point's outline is cut out: its slopes show it.
+    Everything reaches 1 px past its outline inside the crystal's own columns, or its faces show slits where they meet."""
     im = Image.new('RGBA', (128, 128), (0, 0, 0, 0)); p = im.load()
     for b in points:
         if b.ty: continue
-        x0, w, eave, top = b.tx * 8, b.w * 8, 128 - b.shaft * 8, 128 - b.h * 8
+        x0, w, eave, top = b.tx * 8, b.w * 8, 128 - b.shaft * 8, 128 - b.h * 8; own = {}
         for y in range(math.floor(top), 128):
             for x in range(math.floor(x0), math.ceil(x0 + w)):
-                m = (x + .5 - x0) / w
-                if not 0 <= m <= 1: continue
+                m = min(1, max(0, (x + .5 - x0) / w))
                 if y + .5 < eave:
                     if abs(m - .5) > .5 * (y + 1 - top) / (eave - top): continue
                     c = tip_lit if m < .5 else tip_dark
                 else:
                     c = lit if m < .5 else dark
                     if y >= 116: c = tuple(round((q + r) / 2) for q, r in zip(c, foot))
-                p[x, y] = c[:3] + (255,)
+                own[x, y] = c[:3] + (255,)
+        for y in range(max(0, math.floor(top) - 1), 128):
+            for x in range(math.floor(x0), math.ceil(x0 + w)):
+                near = [q for q in ((x, y), (x - 1, y), (x + 1, y), (x, y + 1)) if q in own]
+                if near: p[x, y] = own[near[0]]
     return im
 
 
 # The clusters of the geode crystals: the block's hue, wider steps than its tile has, so a cluster stands off its own block.
 for _n, _c in {'amethyst': [(272, .50, .90), (277, .60, .62), (270, .30, 1.), (273, .46, .84), (278, .64, .44)],
-               'quartz': [(212, .05, 1.), (216, .22, .84), (205, .02, 1.), (214, .13, .94), (218, .28, .66)],
+               'quartz': [(212, .04, 1.), (216, .11, .80), (205, .02, 1.), (214, .07, .92), (218, .15, .63)],
                'citrine': [(45, .62, 1.), (37, .80, .84), (49, .40, 1.), (43, .68, .96), (34, .84, .58)],
                'celestine': [(196, .36, 1.), (203, .54, .82), (191, .20, 1.), (198, .42, .95), (206, .58, .58)]}.items():
     tiles[f'crystal_{_n}_cluster'] = pointed_cluster(box_shapes.LAYOUTS[f'{_n.capitalize()}Cluster'], *(hsv(*c) for c in _c))

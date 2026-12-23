@@ -58,7 +58,8 @@ def crystal(x, z, w, h, axis, deg, tx, ty=0):
 class Point:
     """A pointed crystal of a WALL layout, in texels on the back wall: x, y the middle of its foot (y up), a square shaft w
     wide and shaft long, then a pyramid of tip. It leans by deg towards az (degrees from +x towards up) and is turned by
-    twist about its own axis. tx, ty: its rectangle in the tile, as for a Box (a copy shows the top of a longer crystal)."""
+    twist about its own axis. tx, ty: its rectangle in the tile, as for a Box (a copy shows the top of a longer crystal);
+    a pixel column that two crystals share shows as a spike beside their tips."""
 
     def __init__(self, x, y, w, shaft, tip, az, deg, twist, tx, ty=0):
         self.x, self.y, self.w, self.shaft, self.tip, self.tx, self.ty = x, y, w, shaft, tip, tx, ty
@@ -89,8 +90,8 @@ LAYOUTS = {
                              crystal(4.5, 5.5, 2, 4.5, 'z', 50, 10.5, 4), crystal(10, 9.5, 2, 4.5, 'z', -47, 13.5, 1.5)],
     # Geode crystals, one form each: a big crystal off the middle and unlike smaller ones round it, so no view of them is a
     # flower or a plus. Amethyst low and broad, quartz tall and slim, citrine thick, celestine with blunt ends.
-    'AmethystCluster': [Point(7, 8.6, 4, 3.6, 4.2, 50, 8, 12, 6), Point(11, 7.4, 3.4, 3, 3.8, -12, 22, 35, 2.6), Point(4.4, 11.8, 2.8, 2, 3.2, 140, 28, 55, 10),
-                        Point(10.4, 12, 2.6, 1.8, 3, 55, 30, 5, 0), Point(6.4, 4.4, 3, 2.2, 3.4, 255, 26, 40, 13), Point(12, 3.6, 2.6, 1, 3, -45, 38, 20, 0, .8)],
+    'AmethystCluster': [Point(7, 8.6, 4, 3.6, 4.2, 50, 8, 12, 6), Point(11, 7.4, 3.25, 3, 3.8, -12, 22, 35, 2.625), Point(4.4, 11.8, 2.75, 2, 3.2, 140, 28, 55, 10.125),
+                        Point(10.4, 12, 2.5, 1.8, 3, 55, 30, 5, 0), Point(6.4, 4.4, 3, 2.2, 3.4, 255, 26, 40, 13), Point(12, 3.6, 2.5, 1, 3, -45, 38, 20, 0, .8)],
     'QuartzCluster': [Point(7.4, 8.4, 3.4, 9.4, 4.2, 50, 10, 15, 6.3), Point(10.4, 7, 2.6, 6, 3.2, -22, 27, 35, 3.2), Point(5.4, 10.6, 2.2, 4.4, 2.8, 140, 30, 55, 10.2),
                       Point(6.2, 5.2, 2.2, 2.8, 2.6, 240, 40, 30, 13), Point(10.6, 11.2, 2, 2.2, 2.4, 42, 42, 10, .6)],
     'CitrineCluster': [Point(7, 8.4, 5, 5, 4.6, 45, 10, 14, 5.2), Point(11.4, 7, 4, 3, 3.8, -20, 28, 35, .8), Point(5, 12, 3.4, 2, 3.2, 125, 32, 60, 11),
