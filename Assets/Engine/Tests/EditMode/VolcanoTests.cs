@@ -228,6 +228,16 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The chunks round every arm of the lava flow of <paramref name="f" />, with their neighbours, from <paramref name="from" /> blocks off the centre to <paramref name="to" /> down the flow.</summary>
+        private static IEnumerable<int2> Down(Feature f, float from, float to){
+            float rin = f.Crater + VolcanoShapes.Band;
+            for (int arm = 0; arm < VolcanoShapes.FlowArms(f); arm++)
+            for (float r = from; r <= rin + to + 8f; r += 8f){
+                int2 o = Origin(f.Centre + (int2)math.round(f.Dir * r + Perp(f.Dir) * VolcanoShapes.FlowCentre(f, arm, r - rin, out _)));
+                for (int k = 0; k < 9; k++) yield return o + new int2(k / 3 - 1, k % 3 - 1) * N;
+            }
+        }
+
         /// <summary>
         ///     The list of a volcano row is one list (AD-133): the chunks round a volcano list it with all its cinder cones,
         ///     every member after its parent in the chunk's own list, and every feature a chunk lists is in the list of a
@@ -614,7 +624,7 @@ namespace Engine.Tests.EditMode{
                     float flank = f.ShapeRadius - rin;
                     Assert.That(length, Is.InRange(.1f * flank, VolcanoShapes.ChannelShare * VolcanoShapes.FlowEndMax * flank), at);
                     // Past its end the channel is gone, wherever the wiggle puts it.
-                    for (float side = -20f; side <= 20f; side += .5f){
+                    for (float side = -80f; side <= 80f; side += .5f){
                         float2 q = f.Dir * (rin + length + .5f) + Perp(f.Dir) * side;
                         VolcanoShapes.Ribbons(f, q.x, q.y, math.length(q), out _, out float past);
                         Assert.GreaterOrEqual(past, 1f, $"{at}: lava past the channel's end");
@@ -688,7 +698,7 @@ namespace Engine.Tests.EditMode{
                             lavaTops++;
                             string where = $"{at}: lava on the ground at {column}, r {r:0}";
                             Assert.AreEqual(VolcanoShapes.Active, f.Activity, $"{where} off an active volcano");
-                            Assert.LessOrEqual(r, rin + VolcanoShapes.ChannelLength(f) + VolcanoShapes.RibbonWiggle + 2f, $"{where}, past the channel");
+                            Assert.LessOrEqual(r, 1.2f * (rin + VolcanoShapes.ChannelLength(f)) + VolcanoShapes.StemWiggle + VolcanoShapes.ArmWiggle + 2f, $"{where}, past the channel");
                             Assert.Greater(math.dot(d, f.Dir), 0f, $"{where}, on the far side");
                         }
                     }
@@ -716,7 +726,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void LavaLake_SpillsIntoItsChannel_AndCools(){
             List<(uint seed, Feature f)> active = BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f)))
-                .Where(p => p.f.Activity == VolcanoShapes.Active).Take(4).ToList();
+                .Where(p => p.f.Activity == VolcanoShapes.Active).ToList();
             Assert.Greater(active.Count, 1, "active volcanoes on the five seeds");
             foreach ((uint seed, Feature f) in active){
                 WorldGenConfig cfg = _configs[seed];
@@ -724,42 +734,59 @@ namespace Engine.Tests.EditMode{
                 VolcanoDressConfig dress = cfg.VolcanoDress;
                 string at = $"seed {seed} {Name(f)}, level {f.Level}";
                 float rin = f.Crater + VolcanoShapes.Band, length = VolcanoShapes.FlowLength(f), open = VolcanoShapes.ChannelLength(f);
-                using Block block = new(_graph, cfg, Along(f.Centre, f.Dir, 0, (int)(rin + length) + 8));
-                int before = f.Level - 1, columns = 0, wet = 0;
+                using Block block = new(_graph, cfg, Down(f, 0f, length));
+                int columns = 0, wet = 0, arms = VolcanoShapes.FlowArms(f), whole = VolcanoShapes.FlowWhole(f);
                 float magma = 0f, glow = 0f, rock = 0f;
                 int magmas = 0, glows = 0, rocks = 0;
                 bool ended = false;
-                for (float r = 0f; r < rin + length - 6f; r += .5f){
-                    // The middle of the flow.
-                    float t = r - rin, along = math.max(t, 0f), side = math.min(VolcanoShapes.RibbonWiggle, VolcanoShapes.RibbonWiggleGrowth * along) * VolcanoShapes.Wiggle(f, 0, t);
-                    int2 column = f.Centre + (int2)math.round(f.Dir * r + Perp(f.Dir) * side);
-                    DensityProbeResult p = block.At(column, out int c);
-                    if (p == null) continue;
-                    int top = p.Heightmap[c];
-                    int y = H - 1;
-                    while (y > 0 && p.Voxels[c * H + y] == 0) y--;
-                    ushort v = p.Voxels[c * H + y];
-                    // A block short of the first clots: the column is rounded.
-                    if (t < VolcanoShapes.ChannelBreak * open - 1f){
-                        Assert.AreEqual(lava, v, $"{at}: {_ids.Name(v)} on the lava's way at {column}, r {r:0}, top {top}");
-                        // A bend across the slope may step up by a block.
-                        Assert.LessOrEqual(y, before + 1, $"{at}: the lava climbs at {column}, r {r:0}");
-                        if (t < 0f) Assert.AreEqual(f.Level - 1, y, $"{at}: the lava leaves the lake's height before the crest ends, at {column}, r {r:0}");
-                        before = math.min(before, y);
-                        wet++;
-                        continue;
-                    }
+                Dictionary<string, int> other = new();
+                for (int arm = 0; arm < arms; arm++){
+                    int before = f.Level - 1;
+                    for (float r = 0f; r < rin + length - 6f; r += .5f){
+                        // The middle of the flow, down this arm.
+                        float t = r - rin, way = VolcanoShapes.FlowWay(f, arm, t);
+                        if (way > length - 6f) break;
+                        int2 column = f.Centre + (int2)math.round(f.Dir * r + Perp(f.Dir) * VolcanoShapes.FlowCentre(f, arm, t, out _));
+                        DensityProbeResult p = block.At(column, out int c);
+                        if (p == null) continue;
+                        int top = p.Heightmap[c];
+                        int y = H - 1;
+                        while (y > 0 && p.Voxels[c * H + y] == 0) y--;
+                        ushort v = p.Voxels[c * H + y];
+                        // The arm has run into other land.
+                        float2 off = column - f.Centre;
+                        if (t > 0f && way < open && VolcanoShapes.OverCone(f, off.x, off.y, math.length(off), top) > VolcanoShapes.FlowStop){
+                            Assert.AreNotEqual(lava, v, $"{at}: lava climbs the land at {column}");
+                            continue;
+                        }
 
-                    columns++;
-                    if (v == lava){
-                        Assert.Less(t, open + 1f, $"{at}: lava past its end at {column}");
-                        continue;
-                    }
+                        // A block short of the first clots: the column is rounded.
+                        if (way < VolcanoShapes.FlowBreak * open - 1f){
+                            Assert.AreEqual(lava, v, $"{at}: {_ids.Name(v)} on the lava's way at {column}, arm {arm}, r {r:0}, top {top}");
+                            // A bend across the slope may step up by a block.
+                            Assert.LessOrEqual(y, before + 1, $"{at}: the lava climbs at {column}, arm {arm}, r {r:0}");
+                            if (t < 0f) Assert.AreEqual(f.Level - 1, y, $"{at}: the lava leaves the lake's height before the crest ends, at {column}, r {r:0}");
+                            before = math.min(before, y);
+                            wet++;
+                            continue;
+                        }
 
-                    if (v == dress.Magma){ magma += t; magmas++; }
-                    else if (v == dress.Glow){ glow += t; glows++; }
-                    else if (v == cfg.VolcanoBody.Rock){ rock += t; rocks++; }
-                    ended |= v == cfg.VolcanoBody.Rock && t > .85f * length - 6f;
+                        // Snow lies on the cooled flow of a high volcano.
+                        if (SnowOrIce(v)) continue;
+                        if (v == lava){
+                            Assert.Less(way, open + 1f, $"{at}: lava past its end at {column}");
+                            continue;
+                        }
+
+                        if (way > open + 2f && way < .85f * length) Assert.GreaterOrEqual(y, top, $"{at}: a hole in the cooled flow at {column}");
+                        columns++;
+
+                        if (v == dress.Magma){ magma += way; magmas++; }
+                        else if (v == dress.Glow){ glow += way; glows++; }
+                        else if (v == cfg.VolcanoBody.Rock){ rock += way; rocks++; }
+                        else other[_ids.Name(v)] = other.TryGetValue(_ids.Name(v), out int had) ? had + 1 : 1;
+                        ended |= arm == whole && v == cfg.VolcanoBody.Rock && way > .85f * length - 6f;
+                    }
                 }
 
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
@@ -769,11 +796,11 @@ namespace Engine.Tests.EditMode{
                         if (chunk.Value.Voxels[c * H + --y] == lava) Assert.Less(y, f.Level, $"{at}: lava over the lake at {chunk.Key + new int2(c / N, c % N)}");
                     }
 
-                Assert.AreEqual(0f, KeepAt(cfg, f, f.Centre + (int2)math.round(f.Dir * (rin + .95f * length) + Perp(f.Dir) * math.min(VolcanoShapes.RibbonWiggle, VolcanoShapes.RibbonWiggleGrowth * .95f * length) * VolcanoShapes.Wiggle(f, 0, .95f * length))),
+                Assert.AreEqual(0f, KeepAt(cfg, f, f.Centre + (int2)math.round(f.Dir * (rin + .95f * length) + Perp(f.Dir) * VolcanoShapes.FlowCentre(f, whole, .95f * length, out _))),
                     $"{at}: plants on the end of the tongue");
-                TestContext.WriteLine($"{at}: flow {length:0}, open {open:0}, {wet} steps of lava, then {columns}: magma {magmas} at {magma / math.max(1, magmas):0}, glow {glows} at {glow / math.max(1, glows):0}, rock {rocks} at {rock / math.max(1, rocks):0}");
+                TestContext.WriteLine($"{at}: flow {length:0}, {arms} arms, open {open:0}, {wet} steps of lava, then {columns}: magma {magmas} at {magma / math.max(1, magmas):0}, glow {glows} at {glow / math.max(1, glows):0}, rock {rocks} at {rock / math.max(1, rocks):0}");
                 Assert.Greater(magmas, 0, $"{at}: magma where the lava ends");
-                Assert.Greater(rocks, columns / 4, $"{at}: black rock below");
+                Assert.Greater(rocks, columns / 4, $"{at}: black rock below; {columns} columns, magma {magmas}, glow {glows}, {string.Join(", ", other)}");
                 Assert.Less(magma / magmas, rock / rocks, $"{at}: the flow cools downhill");
                 Assert.IsTrue(ended, $"{at}: the black tongue reaches the flow's end");
             }
@@ -976,7 +1003,7 @@ namespace Engine.Tests.EditMode{
                 nests.UnionWith(new[]{ cfg.VolcanoDress.Magma, cfg.VolcanoDress.Glow, cfg.VolcanoDress.Scoria, cfg.VolcanoDress.DarkScoria });
                 string at = $"seed {seed} {Name(f)}";
                 float rin = f.Crater + VolcanoShapes.Band, lake = VolcanoShapes.LakeRadius(f);
-                using Block block = new(_graph, cfg, Along(f.Centre, f.Dir, (int)rin - 8, (int)(rin + VolcanoShapes.ChannelLength(f)) + 8));
+                using Block block = new(_graph, cfg, Down(f, rin - 8f, VolcanoShapes.ChannelLength(f)));
                 int columns = 0, voxels = 0;
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
                     DensityProbeResult p = chunk.Value;
@@ -1040,14 +1067,15 @@ namespace Engine.Tests.EditMode{
             foreach ((uint seed, Feature f) in active){
                 WorldGenConfig cfg = _configs[seed];
                 ushort lava = cfg.Caves.LavaVoxel;
-                using Block block = new(_graph, cfg, Along(f.Centre, f.Dir, (int)f.Crater, (int)(f.Crater + VolcanoShapes.Band + VolcanoShapes.ChannelLength(f)) + 8));
+                using Block block = new(_graph, cfg, Down(f, f.Crater, VolcanoShapes.ChannelLength(f)));
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
                     for (int c = 0; c < N * N; c++){
                         DensityProbeResult p = chunk.Value;
                         int2 column = chunk.Key + new int2(c / N, c % N);
                         float2 d = column - f.Centre;
                         int top = p.Heightmap[c];
-                        if (top < f.Level - 1 && math.length(d) <= VolcanoShapes.LakeRadius(f) || VolcanoShapes.OpenLava(f, d.x, d.y, math.length(d)) >= 1f) continue;
+                        if (top < f.Level - 1 && math.length(d) <= VolcanoShapes.LakeRadius(f) || VolcanoShapes.OpenLava(f, d.x, d.y, math.length(d)) >= 1f
+                            || VolcanoShapes.OverCone(f, d.x, d.y, math.length(d), top) > VolcanoShapes.FlowStop) continue;
                         string at = $"seed {seed} {Name(f)}, ({column.x}, {top}, {column.y})";
                         if (p.Voxels[c * H + top] != lava){
                             open.Add($"{at}: {_ids.Name(p.Voxels[c * H + top])} in the lava");

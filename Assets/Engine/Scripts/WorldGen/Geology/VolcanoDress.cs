@@ -120,7 +120,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The cooled flow's half width at the lava's end and at its own, frayed by half of <see cref="TongueFray" /> either way
         ///     in bulges of <see cref="TongueSpan" /> blocks. It is this deep, so that no pale ash shows in its steps.
         /// </summary>
-        public const float TongueFrom = 3.5f, TongueTo = 8f, TongueFray = 5f, TongueSpan = 5f;
+        public const float TongueFrom = 3f, TongueTo = 5.5f, TongueFray = 3f, TongueSpan = 5f;
 
         public const int TongueDepth = 3;
 
@@ -422,7 +422,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     past them, and then a tongue of black rock down over the pale ash. The lava itself comes from the surface rules.
         /// </summary>
         private static void Channel(ref Context k, ref DensityChunkBuffers b, in Feature f){
-            float length = VolcanoShapes.FlowLength(f), open = VolcanoShapes.ChannelShare * length, reach = f.Crater + VolcanoShapes.Band + length + VolcanoShapes.RibbonWiggle;
+            float length = VolcanoShapes.FlowLength(f), open = VolcanoShapes.ChannelShare * length, reach = (f.Crater + VolcanoShapes.Band + length) * 1.2f + VolcanoShapes.StemWiggle + VolcanoShapes.ArmWiggle;
             if (!k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
             const float wide = VolcanoShapes.ChannelWide + BankMax;
             for (int x = lo.x; x <= hi.x; x++)
@@ -432,12 +432,20 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (surface < 1 || !VolcanoShapes.OnFlow(f, dx, dz, math.sqrt(dx * dx + dz * dz), wide, out float t, out float s, out float half)) continue;
                 byte* solid = b.Solid + c * H;
                 float q = math.max(0f, t) / open, side = math.abs(s), d = math.max(0f, side - half);
-                if (t < open + 2f && side < half + 2f) Seal(k, ref b, f, x, z, surface);
+                // An arm that runs into other land ends there.
+                float over = t > 0f && d < BankMax ? VolcanoShapes.OverCone(f, dx, dz, math.sqrt(dx * dx + dz * dz), surface) : 0f;
+                if (t < open + 2f && side < half + 2f){
+                    Seal(k, ref b, f, x, z, surface);
+                    if (over > VolcanoShapes.FlowStop)
+                        for (int y = math.max(1, surface - LavaDeep); y <= surface; y++)
+                            if (solid[y] == 1 && k.To[c * H + y] == k.Lava) k.To[c * H + y] = k.Body.Rock;
+                }
+
                 float bank = math.lerp(BankMin, BankMax, Value(wx / BankSpan, wz / BankSpan, k.Seed, HashSalts.VolcanoDress + 3u)) * math.saturate(2f * (1.1f - q));
                 float tongue = 0f;
-                if (q > VolcanoShapes.ChannelBreak){
+                if (q > VolcanoShapes.FlowBreak){
                     // The crust the lava sinks into, wider and more ragged down to its rounded end.
-                    float down = (t - VolcanoShapes.ChannelBreak * open) / (length - VolcanoShapes.ChannelBreak * open);
+                    float down = (t - VolcanoShapes.FlowBreak * open) / (length - VolcanoShapes.FlowBreak * open);
                     tongue = math.lerp(half + 1f, math.lerp(TongueFrom, TongueTo, down), math.saturate(4f * down));
                     tongue += TongueFray * (Value(wx / TongueSpan, wz / TongueSpan, k.Seed, HashSalts.VolcanoDress + 18u) - .5f) * math.saturate(4f * down);
                     tongue *= math.sqrt(math.saturate((length - t) / TongueTo));
@@ -445,9 +453,21 @@ namespace Engine.Scripts.WorldGen.Geology{
 
                 // No single blocks at its ends.
                 if (tongue < 1.5f) tongue = 0f;
-                if (side < tongue) k.Fill(c, solid, surface - TongueDepth, surface, k.Body.Rock);
+                if (side < tongue){
+                    // The cooled flow bridges a cave that cuts into it.
+                    for (int y = math.max(1, surface - TongueDepth); y <= surface; y++){
+                        if (solid[y] == 1) continue;
+                        b.TrackCarve(x, y, z, solid[y], 1);
+                        solid[y] = 1;
+                        k.To[c * H + y] = k.Body.Rock;
+                    }
+
+                    k.Pour(c, solid, surface - TongueDepth, surface, k.Body.Rock);
+                }
+
                 if (d > bank && side >= tongue) continue;
                 float cool = CoolChannel * math.max(0f, q - 1f) * Cooling(k, wx, wz);
+                cool += GlowReach * math.saturate((over - VolcanoShapes.FlowStop) / VolcanoShapes.FlowStop);
                 if (cool >= GlowReach) continue;
                 // A narrow bank cools within its width.
                 float narrow = d > 0f && side >= tongue ? math.max(1f, .7f * GlowReach / bank) : 1f;

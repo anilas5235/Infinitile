@@ -85,7 +85,10 @@ namespace Engine.Tests.EditMode{
         /// <summary>Calls <paramref name="see" /> with both builds, the column's world place and index, for every column round <paramref name="f" />.</summary>
         private void Compare(Feature f, int reach, Action<DensityProbeResult, DensityProbeResult, int2, int> see){
             foreach (int2 origin in Around(f, reach)){
-                using DensityProbeResult on = DensityProbe.Run(_graph, _on, origin), off = DensityProbe.Run(_graph, _off, origin);
+                // Without the cave decor: it hangs on the rock, so it differs wherever the dress does.
+                WorldGenConfig with = _on, without = _off;
+                with.Caves.Decor.Enabled = without.Caves.Decor.Enabled = false;
+                using DensityProbeResult on = DensityProbe.Run(_graph, with, origin), off = DensityProbe.Run(_graph, without, origin);
                 for (int x = 0; x < N; x++)
                 for (int z = 0; z < N; z++)
                     see(on, off, origin + new int2(x, z), x * N + z);

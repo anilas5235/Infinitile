@@ -96,7 +96,7 @@ namespace Engine.Tests.Performance{
             float2 across = new(-way.y, way.x);
             List<int2> near = new();
             for (float t = from; t <= to; t += 4f)
-            for (int s = -8; s <= 8; s += 8)
+            for (int s = -48; s <= 48; s += 8)
                 near.Add(ChunkOf(centre + way * t + across * s));
             int2[] found = near.Distinct().Select(c => (c, n: OpenLava(c))).Where(p => p.n >= 10).OrderByDescending(p => p.n).Take(most).Select(p => p.c).ToArray();
             Assert.Greater(found.Length, 0, $"open lava outside the lake at {centre}");

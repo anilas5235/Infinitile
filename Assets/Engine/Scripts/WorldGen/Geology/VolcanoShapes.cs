@@ -100,11 +100,30 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The lava channel (AD-144) on ribbon 0 of an active volcano: the lake spills through the notch
         ///     (<see cref="SpillHeight" />) and runs down the flank to a share <see cref="FlowEndMin" />…<see cref="FlowEndMax" />
         ///     of it, open lava only on the first <see cref="ChannelShare" /> of that way. The lava narrows from
-        ///     <see cref="ChannelWide" /> to <see cref="ChannelThin" /> half width, breaks up from <see cref="ChannelBreak" /> of its length on
-        ///     and is gone at its end; the cooled flow goes on as rock (<see cref="VolcanoDress" />). The lava input channel holds the
+        ///     <see cref="ChannelWide" /> to <see cref="ChannelThin" /> half width, breaks up from <see cref="FlowBreak" /> of its length on
+        ///     (an island's from <see cref="ChannelBreak" />) and is gone at its end; the cooled flow goes on as rock (<see cref="VolcanoDress" />). The lava input channel holds the
         ///     distance from its centre line in half widths, so the rules draw lava under 1 and its banks to 2.
         /// </summary>
-        public const float FlowEndMin = .46f, FlowEndMax = .58f, ChannelShare = .45f, ChannelWide = 4.5f, ChannelThin = 1.7f, ChannelBreak = .45f;
+        public const float FlowEndMin = .46f, FlowEndMax = .58f, ChannelShare = .5f, ChannelWide = 4.5f, ChannelThin = 1.7f, ChannelBreak = .45f, FlowBreak = .6f;
+
+        /// <summary>
+        ///     The flow's way (<see cref="FlowCentre" />): one winding stem that forks <see cref="FlowForkMin" />…<see cref="FlowForkMax" /> of the
+        ///     open lava's length down into two arms, or three with <see cref="ArmThird" />, with land between them. The outer arms part
+        ///     from the stem by <see cref="ArmSpreadMin" />…<see cref="ArmSpreadMax" /> blocks a block; one arm runs the whole length, the others
+        ///     end at <see cref="ArmEndMin" />…<see cref="ArmEndMax" /> of it. The stem bends by up to <see cref="StemWiggle" />, each arm by up to
+        ///     <see cref="ArmWiggle" /> more, both growing from 0, and the width swings by <see cref="FlowSwing" />.
+        /// </summary>
+        public const float FlowForkMin = .16f, FlowForkMax = .3f, ArmThird = .5f, ArmSpreadMin = .4f, ArmSpreadMax = .65f, ArmEndMin = .6f, ArmEndMax = .9f, ArmWide = 3f,
+            ArmBend = 8f, StemWiggle = 14f, StemWiggleGrowth = .5f, ArmWiggle = 16f, ArmWiggleGrowth = .4f, FlowSwing = .35f;
+
+        /// <summary>The open lava ends where the ground stands more than this over the cone (<see cref="OverCone" />).</summary>
+        internal const float FlowStop = 5f;
+
+        /// <summary>The noise lines of the flow's bends (<see cref="Wiggle" />), after the ribbons'.</summary>
+        private const int WiggleStem = 6;
+
+        /// <summary>The lava has filled the gullies on its way: none within this many blocks of the ground the arms may reach, all of them so many farther.</summary>
+        private const float GullyClear = 14f, GullyClearSoft = 18f;
 
         /// <summary>The clots the lava breaks up into: this long down the flow and this wide across it.</summary>
         private const float ClotLength = 4f, ClotWidth = 2.2f;
@@ -140,7 +159,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The roll indices of the volcano's own fields (the list's rolls end at 39).</summary>
         private const int RollRadius = 48, RollRise = 49, RollCrater = 50, RollCinders = 54,
             RollGullies = 55, RollGullyPhase = 47, RollGullyWobble = 46, RollCinder0 = 56, RollRibbons = 64, RollRibbon0 = 65, RollRibbonLength0 = 72,
-            RollChannel = 79, RollWiggle0 = 128, RollLobe = 80, RollProfile = 86;
+            RollChannel = 79, RollFork = 110, RollWiggle0 = 128, RollLobe = 80, RollProfile = 86;
 
         /// <summary>cos and sin of 2π / n for n = 3…8: constants, no trigonometry at run time.</summary>
         private static float2 Step(int n){
@@ -190,6 +209,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         public static float Gullies(in Feature f, float dx, float dz, float r, float rin, float u){
             if (r <= rin + GullyStart || u >= 1f) return 0f;
             float ramp = Smooth(rin + GullyStart, rin + GullyFull, r) * (1f - u);
+            if (f.Activity == Active){
+                float down = f.Dir.x * dx + f.Dir.y * dz - rin, beside = math.abs(f.Dir.x * dz - f.Dir.y * dx), lane = GullyClear + ArmSpreadMax * math.max(0f, down);
+                if (down > 0f) ramp *= math.max(Smooth(lane, lane + GullyClearSoft, beside), Smooth(FlowLength(f), FlowLength(f) + 2f * GullyClearSoft, down));
+                if (ramp <= 0f) return 0f;
+            }
+
             int n = GullyMin + (int)(FeatureList.Roll(f.Hash, RollGullies) % (uint)(GullyMax - GullyMin + 1));
             float2 step = GullyStep(n);
             float phase = U(f.Hash, RollGullyPhase), wobble = U(f.Hash, RollGullyWobble);
@@ -491,7 +516,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     Where (<paramref name="dx" />, <paramref name="dz" />) lies on the lava flow of active volcano <paramref name="f" />, with
         ///     <paramref name="r" /> its distance from the centre: <paramref name="t" /> blocks down it from the crest band's end
-        ///     (from half a crater before it, inside the lake: the bowl may rise to the outlet's height before the crest), <paramref name="s" /> blocks beside its centre line,
+        ///     (from half a crater before it, inside the lake: the bowl may rise to the outlet's height before the crest), <paramref name="s" /> blocks beside the centre line of its nearest arm (<see cref="FlowWay" /> makes <paramref name="t" /> the way down that arm),
         ///     <paramref name="half" /> the lava's half width there. False farther than <paramref name="wide" /> beside it or off its ends.
         /// </summary>
         public static bool OnFlow(in Feature f, float dx, float dz, float r, float wide, out float t, out float s, out float half){
@@ -499,24 +524,92 @@ namespace Engine.Scripts.WorldGen.Geology{
             t = f.Dir.x * dx + f.Dir.y * dz - rin;
             s = 0f;
             half = ChannelWide;
-            if (r >= f.ShapeRadius || t < -Band - f.Crater / 2f) return false;
-            float side = f.Dir.x * dz - f.Dir.y * dx, along = math.max(t, 0f), reach = math.min(RibbonWiggle, RibbonWiggleGrowth * along);
-            if (math.abs(side) > reach + wide) return false;
             float length = FlowLength(f);
-            if (t > length) return false;
-            s = side - reach * Wiggle(f, 0, t);
-            half = math.lerp(ChannelWide, ChannelThin, Smooth(0f, 1f, along / (ChannelShare * length)));
-            return true;
+            if (r >= f.ShapeRadius || t < -Band - f.Crater / 2f || t > length) return false;
+            float side = f.Dir.x * dz - f.Dir.y * dx, along = math.max(t, 0f), past = math.max(0f, along - FlowFork(f));
+            if (math.abs(side) > math.min(StemWiggle, StemWiggleGrowth * along) + ArmSpreadMax * past + math.min(ArmWiggle, ArmWiggleGrowth * past) + 1.2f * wide) return false;
+            if (past <= 0f){
+                s = side - FlowCentre(f, 0, t, out _);
+                half = FlowHalf(f, 0, t, t);
+                return true;
+            }
+
+            // The arm whose edge is nearest.
+            int arms = FlowArms(f);
+            float best = float.MaxValue, at = t;
+            for (int arm = 0; arm < arms; arm++){
+                float way = FlowWay(f, arm, at);
+                if (way > length) continue;
+                float beside = side - FlowCentre(f, arm, at, out float slant), width = FlowHalf(f, arm, at, way);
+                beside *= slant;
+                if (math.abs(beside) - width >= best) continue;
+                best = math.abs(beside) - width;
+                t = way;
+                s = beside;
+                half = width;
+            }
+
+            return best < float.MaxValue;
+        }
+
+        /// <summary>How many arms the flow of <paramref name="f" /> forks into: two, or three with <see cref="ArmThird" />.</summary>
+        public static int FlowArms(in Feature f){
+            return U(f.Hash, RollFork + 1) < ArmThird ? 3 : 2;
+        }
+
+        /// <summary>The arm that runs the flow's whole length.</summary>
+        public static int FlowWhole(in Feature f){
+            return (int)(FeatureList.Roll(f.Hash, RollFork + 2) % (uint)FlowArms(f));
+        }
+
+        /// <summary>Where the flow forks, in blocks down it from the crest band's end.</summary>
+        public static float FlowFork(in Feature f){
+            return ChannelLength(f) * math.lerp(FlowForkMin, FlowForkMax, U(f.Hash, RollFork));
+        }
+
+        /// <summary>
+        ///     The way down arm <paramref name="arm" /> at <paramref name="t" /> blocks down the flow, stretched on a shorter arm so that each
+        ///     ends at <see cref="FlowLength" />: its lava breaks up and cools at the same shares of it.
+        /// </summary>
+        public static float FlowWay(in Feature f, int arm, float t){
+            float fork = FlowFork(f), length = FlowLength(f);
+            if (t <= fork || arm == FlowWhole(f)) return t;
+            float end = length * math.lerp(ArmEndMin, ArmEndMax, U(f.Hash, RollFork + 5 + 2 * arm));
+            return fork + (t - fork) * (length - fork) / (end - fork);
+        }
+
+        /// <summary>
+        ///     How far beside the flow's direction the centre line of arm <paramref name="arm" /> lies, <paramref name="t" /> blocks down it: the
+        ///     stem's bends, and past the fork the arm's way to its side and its own bends. <paramref name="slant" /> turns a
+        ///     distance along the side into one across the arm.
+        /// </summary>
+        public static float FlowCentre(in Feature f, int arm, float t, out float slant){
+            float along = math.max(t, 0f), past = along - FlowFork(f), centre = math.min(StemWiggle, StemWiggleGrowth * along) * Wiggle(f, WiggleStem, 2f * along);
+            slant = 1f;
+            if (past <= 0f) return centre;
+            float roll = U(f.Hash, RollFork + 4 + 2 * arm);
+            // The middle one of three arms runs on straight; the outer ones part from it to either side, in a bend, not a corner.
+            float spread = arm == 2 ? .2f * roll - .1f : math.lerp(ArmSpreadMin, ArmSpreadMax, roll) * (arm == 0 ? -1f : 1f);
+            slant = math.lerp(1f, 1f / math.sqrt(1f + spread * spread), math.saturate(past / ArmBend));
+            return centre + spread * past * past / (past + ArmBend) + math.min(ArmWiggle, ArmWiggleGrowth * past) * Wiggle(f, WiggleStem + 2 + arm, 2f * past);
+        }
+
+        /// <summary>The lava's half width on arm <paramref name="arm" />, <paramref name="t" /> blocks down the flow and <paramref name="way" /> down the arm: the stem's, past the fork narrower.</summary>
+        private static float FlowHalf(in Feature f, int arm, float t, float way){
+            float q = Smooth(0f, 1f, math.max(way, 0f) / ChannelLength(f)), half = math.lerp(ChannelWide, ChannelThin, q), past = t - FlowFork(f);
+            if (past > 0f) half = math.lerp(half, math.lerp(ArmWide, ChannelThin, q), math.saturate(past / ArmBend));
+            // The lake's outlet keeps its width.
+            return half * (1f + FlowSwing * math.saturate(t / 8f) * Wiggle(f, WiggleStem + 1, 4f * math.max(t, 0f)));
         }
 
         /// <summary>
         ///     Whether the lava of a flow is still open at <paramref name="q" /> of its length: all of it up to
-        ///     <see cref="ChannelBreak" />, then in clots, fewer and fewer, and none from 1 on.
+        ///     <paramref name="from" />, then in clots, fewer and fewer, and none from 1 on.
         /// </summary>
-        internal static bool Open(in Feature f, float q, float t, float s){
-            if (q <= ChannelBreak) return true;
+        internal static bool Open(in Feature f, float q, float t, float s, float from = ChannelBreak){
+            if (q <= from) return true;
             if (q >= 1f) return false;
-            float left = 1f - (q - ChannelBreak) / (1f - ChannelBreak);
+            float left = 1f - (q - from) / (1f - from);
             return VolcanoDress.Value(t / ClotLength, s / ClotWidth, f.Hash, HashSalts.VolcanoDress + 16u) < .22f + .56f * left;
         }
 
@@ -535,6 +628,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
+        ///     How far the ground <paramref name="surface" /> stands over the cone of <paramref name="f" />: other land rises
+        ///     through it there. The lava ends where that is over <see cref="FlowStop" />, so no arm climbs a neighbouring slope.
+        /// </summary>
+        internal static float OverCone(in Feature f, float dx, float dz, float r, float surface){
+            return surface - ConeHeight(f, dx, dz, r, out _);
+        }
+
+        /// <summary>
         ///     The open lava of active volcano <paramref name="f" /> at (<paramref name="dx" />, <paramref name="dz" />) from its centre,
         ///     distance <paramref name="r" />: how far from the flow's centre line in half widths of the lava, under 1 on it;
         ///     <see cref="GraphInputs.NoRibbon" /> far from it.
@@ -545,7 +646,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (q >= 1f) return GraphInputs.NoRibbon;
             float lava = math.abs(s) / half;
             // Between the clots the flow's crust: the banks' rock.
-            return lava < 1f && !Open(f, q, t, s) ? 1.5f : lava;
+            return lava < 1f && !Open(f, q, t, s, FlowBreak) ? 1.5f : lava;
         }
 
         /// <summary>
