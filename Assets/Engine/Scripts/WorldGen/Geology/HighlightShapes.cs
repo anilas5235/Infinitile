@@ -66,7 +66,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const int Outer = 16, Inner = 8, Probes = Outer + Inner + 2;
 
         /// <summary>How far the wall noise moves a hall's wall at most.</summary>
-        public const float RoughLarge = 4f, RoughSmall = 2.5f;
+        public const float RoughLarge = 6f, RoughSmall = 3f;
 
         /// <summary>How much farther than the shape a highlight's cave biome reaches: over its walls and their dressing.</summary>
         public const float BiomeMargin = 10f;
@@ -77,10 +77,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>A tube's radius, how far it swings, and the steepest it runs.</summary>
         private const float TubeRadiusMin = 1.7f, TubeRadiusMax = 2.5f, TubeSwing = 2.5f, TubeSlope = .26f;
 
-        /// <summary>The grid of a dry giant hall's boulders and the margin a boulder keeps in its cell, so a column asks one cell only.</summary>
-        private const int BoulderCell = 16;
+        /// <summary>The grids of a dry giant hall's boulders, great and small, and their radii.</summary>
+        private const int GreatCell = 21, SmallCell = 8;
 
-        private const float BoulderMin = 1.8f, BoulderMax = 4.4f;
+        private const float GreatMin = 2.8f, GreatMax = 6.5f, SmallMin = 1f, SmallMax = 2.3f;
+
+        /// <summary>How thick the rock under the floor of a dry hall is at least.</summary>
+        private const float FloorRock = 5f;
 
         private const int LedgeStep = 9, LedgeWidth = 3, BridgesMax = 3;
 
@@ -401,7 +404,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 // Rubble lies against the wall.
                 float foot = math.saturate((share - .72f) / .28f);
                 float rise = swell + (Kind == HighlightKind.CaveLake ? 2f : 6f) * foot * foot * VolcanoDress.Value(c.X / 6f, c.Z / 6f, Seed, 2u);
-                if (Kind == HighlightKind.GiantHall && Level < 0) rise += Boulder(c.X, c.Z);
+                if (Kind == HighlightKind.GiantHall && Level < 0) rise += Boulders(c.X, c.Z);
                 if (Level >= 0){
                     float2 l = new float2(c.X, c.Z) - Lake;
                     l = new float2(math.dot(l, Axis), l.y * Axis.x - l.x * Axis.y) / LakeAxes;
@@ -411,7 +414,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         c.Bed = Level - math.max(1, (int)math.round(Depth * (1f - edge * edge)));
                         rise = 0f;
                     }
-                    else rise *= math.saturate((edge - 1f) * 3f);
+                    else rise *= math.saturate((edge - 1.08f) * 3f);
                 }
 
                 c.Floor = Foot + rise;
@@ -419,15 +422,26 @@ namespace Engine.Scripts.WorldGen.Geology{
                 c.High = (int)math.ceil(Foot + math.sqrt(math.max(0f, limit * limit - c.Q2)) * Height);
             }
 
-            /// <summary>How high a fallen boulder stands over the floor at the column, 0 beside one: about every second cell of a grid has one.</summary>
-            private readonly float Boulder(int x, int z){
-                int2 cell = new int2(x, z) >> 4;
-                uint h = Hash.Hash32(cell.x, cell.y, Seed, 15u);
-                if ((h & 1u) == 0u) return 0f;
-                float u = (h >> 24) / 256f, radius = math.lerp(BoulderMin, BoulderMax, u * u);
-                float2 d = new float2(x, z) - (float2)(cell * BoulderCell) - BoulderMax - (BoulderCell - 1 - 2f * BoulderMax) * new float2(h >> 8 & 0xFF, h >> 16 & 0xFF) / 256f;
-                float left = radius * radius - math.dot(d, d) * (1f + .4f * VolcanoDress.Value(x / 3f, z / 3f, Seed, 16u));
-                return left > 0f ? 1.2f * math.sqrt(left) : 0f;
+            /// <summary>How high fallen rock stands over the floor at the column, 0 beside it: great boulders, most of them toward the wall, and small ones in groups.</summary>
+            private readonly float Boulders(int x, int z){
+                return math.max(Boulder(x, z, GreatCell, GreatMin, GreatMax, 15u), Boulder(x, z, SmallCell, SmallMin, SmallMax, 17u));
+            }
+
+            /// <summary>The boulders of one size: at most one in a cell of a grid, wholly inside it, so a column asks its own cell only.</summary>
+            private readonly float Boulder(int x, int z, int size, float least, float most, uint salt){
+                int2 cell = (int2)math.floor(new float2(x, z) / size);
+                uint h = Hash.Hash32(cell.x, cell.y, Seed, salt);
+                float2 at = (float2)(cell * size) + most + (size - 1 - 2f * most) * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f, d = at - Middle;
+                // The way in stays free.
+                float2 mouth = d - Dir * TubeFrom;
+                if (math.dot(mouth, mouth) < (most + 7f) * (most + 7f)) return 0f;
+                float2 q = new(math.dot(d, Axis) / Half, (d.y * Axis.x - d.x * Axis.y) / Across);
+                float chance = salt == 15u ? .3f + .5f * math.saturate(math.dot(q, q)) : VolcanoDress.Value(at.x / 19f, at.y / 19f, Seed, 18u) > .52f ? .75f : .06f;
+                if ((h >> 16 & 0xFF) >= 256f * chance) return 0f;
+                float u = (h >> 24) / 256f, radius = math.lerp(least, most, u);
+                d = new float2(x, z) - at;
+                float left = radius * radius - math.dot(d, d) * (1f + .5f * VolcanoDress.Value(x / 3f, z / 3f, Seed, 16u));
+                return left > 0f ? 1.15f * math.sqrt(left) : 0f;
             }
 
             /// <summary>Whether the dome over the hall holds the voxel at height <paramref name="y" /> of the column.</summary>
@@ -435,7 +449,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float e = math.max(0f, y - Foot) / Height, v = math.sqrt(c.Q2 + e * e);
                 if (v <= 1f - Band) return true;
                 if (v >= 1f + Band) return false;
-                return v < 1f + Band * (2f * Noise(new float3(c.X, y, c.Z), 11f, Seed) - 1f);
+                // Broad bays and noses, with smaller ones on them.
+                float3 p = new(c.X, y, c.Z);
+                float n = .62f * Noise(p, 19f, Seed) + .38f * Noise(p, 7f, Seed ^ 0x5bd1e995u);
+                return v < 1f + Band * math.clamp(3.4f * n - 1.7f, -1f, 1f);
             }
 
             private readonly void Cleft(ref Column c, float along, float across){
@@ -460,7 +477,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>Whether a ravine is open at height <paramref name="y" /> of the column: narrower upwards, with ledges, and closed by its bridges.</summary>
             private readonly bool Split(in Column c, int y){
                 float bottom = Foot + .15f * Height * c.Q2, top = Top - .25f * Height * c.Q2, h = math.saturate((y - bottom) / math.max(1f, top - bottom)), h4 = h * h * h * h;
-                float beside = math.abs(c.Beside), narrow = Across * (1f - .45f * h), end = c.Taper * math.sqrt(math.max(0f, 1f - h4 * h4));
+                float beside = math.abs(c.Beside), narrow = Across * (1f - .32f * h), end = c.Taper * math.sqrt(math.max(0f, 1f - h4 * h4));
                 if (beside >= end * (narrow + LedgeWidth)) return false;
                 float side = c.Beside < 0f ? 0f : 31.5f;
                 // Each step of the wall stands back by its own width, so a wider one over a narrower one leaves a ledge.
@@ -470,10 +487,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 for (int i = 0; i < Bridges; i++){
-                    if (math.abs(c.Along - BridgeAlong[i]) >= 3.6f || math.abs(y - BridgeHigh[i]) > 5f) continue;
-                    if (math.abs(c.Along - BridgeAlong[i]) >= 2f + 1.6f * VolcanoDress.Value(c.Beside / 4f, i * 9.5f, Seed, 7u)) continue;
-                    float high = BridgeHigh[i] + 2.5f * (VolcanoDress.Value(c.X / 5f, c.Z / 5f, Seed, 8u) - .5f);
-                    if (y <= high && y > high - 3.2f) return false;
+                    float along = math.abs(c.Along - BridgeAlong[i]);
+                    if (along >= 6.4f || math.abs(y - BridgeHigh[i]) > 10f) continue;
+                    // An arch: wide and thick at the walls, slender in the middle, its two ends unlike each other.
+                    float wall = math.saturate(beside / math.max(1f, narrow)), wall2 = wall * wall;
+                    if (along >= 1.3f + 1.6f * VolcanoDress.Value(c.Beside / 4f, i * 9.5f, Seed, 7u) + 3.4f * wall2) continue;
+                    float high = BridgeHigh[i] + 2.4f * (VolcanoDress.Value(c.X / 5f, c.Z / 5f, Seed, 8u) - .5f) + 1.6f * wall2;
+                    float thick = 2.2f + (2.5f + 4f * VolcanoDress.Value(i * 7.5f, 3.5f + side, Seed, 7u)) * wall2;
+                    if (y <= high && y > high - thick) return false;
                 }
 
                 return true;
@@ -484,12 +505,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (s < 0f || s > TubeLength) return;
                 float side = d.y * Dir.x - d.x * Dir.y, free = math.saturate(s / 8f);
                 side -= 2f * TubeSwing * free * (VolcanoDress.Value(s / 13f, 20.5f, Seed, 9u) - .5f);
-                float radius = TubeRadius + .7f * (VolcanoDress.Value(s / 5f, 40.5f, Seed, 9u) - .5f);
+                // Its mouth in a hall opens like a funnel, on the same floor.
+                float funnel = Kind == HighlightKind.Ravine ? 0f : .7f * TubeRadius * math.saturate(1f - (s - 3f) / 9f);
+                float radius = TubeRadius + funnel + .7f * (VolcanoDress.Value(s / 5f, 40.5f, Seed, 9u) - .5f);
                 c.TubeSide2 = side * side;
                 if (c.TubeSide2 >= radius * radius) return;
                 c.Tube = true;
                 c.TubeRadius = radius;
-                c.TubeHeight = TubeY + Slope * s + 2f * free * VolcanoDress.Value(s / 11f, 60.5f, Seed, 9u);
+                c.TubeHeight = TubeY + funnel + Slope * s + 2f * free * VolcanoDress.Value(s / 11f, 60.5f, Seed, 9u);
                 c.Low = math.min(c.Low, (int)math.floor(c.TubeHeight - radius));
                 c.High = math.max(c.High, (int)math.ceil(c.TubeHeight + radius));
             }
@@ -523,6 +546,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 l = new float2(math.dot(l, Axis), l.y * Axis.x - l.x * Axis.y) / axes;
                 float q2 = math.dot(l, l);
                 return q2 < 1f && y > Level - Depth * (1f - math.max(0f, q2 - .3f)) - 1.2f * width - 2f;
+            }
+
+            /// <summary>Whether voxel <paramref name="y" /> lies in the rock a dry hall keeps under its floor, so that it breaks into no cave below.</summary>
+            public readonly bool Under(in Column c, int y){
+                return c.Room && (Kind == HighlightKind.GiantHall || Kind == HighlightKind.DripstoneDome) && c.Bed == int.MaxValue && y < c.Floor && y >= c.Floor - FloorRock;
             }
 
             /// <summary>Whether a cave cell whose middle is <paramref name="p" /> takes the highlight's cave biome.</summary>

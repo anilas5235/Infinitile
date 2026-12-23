@@ -92,7 +92,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int z = lo.y; z <= hi.y; z++){
                 int wx = origin.x + x, wz = origin.y + z;
                 float2 d2 = new float2(wx, wz) - at;
-                float d = math.sqrt(math.dot(d2, d2)) + .8f * (Hash.Hash01(wx, wz, s.Seed, 12u) - .5f);
+                float d = math.sqrt(math.dot(d2, d2)) + (pair ? .3f : .8f) * (Hash.Hash01(wx, wz, s.Seed, 12u) - .5f);
                 if (d >= core + flare || !s.At(wx, wz, out HighlightShapes.Column c) || !c.Room) continue;
                 ushort* column = vox + (x * N + z) * H;
                 int low = math.max(CavePass.FloorY + 2, (int)math.ceil(c.Floor)), top = math.min(H - 2, c.High + 1);
@@ -107,7 +107,9 @@ namespace Engine.Scripts.WorldGen.Geology{
                     float up = y - low, down = high - 1 - y, width;
                     if (pair){
                         float below = 1f - up / (stand * gap), over = 1f - down / (hang * gap);
-                        width = (core + .9f) * math.sqrt(math.max(0f, math.max(below, over)));
+                        // A cone that ends in a single block.
+                        float left = math.max(below, over);
+                        width = left > 0f ? .75f + (core + .6f) * left : 0f;
                     }
                     else{
                         float foot = math.max(0f, 1f - up / 5f), crown = math.max(0f, 1f - down / 7f);

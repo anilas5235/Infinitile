@@ -141,7 +141,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
                         if (Own(b, c, y)) continue;
                         bool rock = lake && s.NearLake(wx, y, wz, water ? WaterSkinPass.Width(new int3(wx, y, wz), seed, caves.WaterSkin) : LavaShell) ||
-                                    old == 3 && y > caves.LavaLevel && Beside(s, wx, y, wz);
+                                    any && s.Under(column, y) || old == 3 && y > caves.LavaLevel && Beside(s, wx, y, wz);
                         if (!rock) continue;
                         solid[y] = 1;
                         b.TrackCarve(x, y, z, old, 1);

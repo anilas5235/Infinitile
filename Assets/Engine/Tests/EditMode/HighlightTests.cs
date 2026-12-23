@@ -334,6 +334,23 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
+                // The way in: the tube's middle, a block apart.
+                string way = "";
+                for (float at = 0f; at <= space.TubeLength; at++){
+                    int3 found = default;
+                    float least = float.MaxValue;
+                    for (int side = -4; side <= 4; side++){
+                        int2 p = (int2)math.round(space.Middle + (space.TubeFrom + at) * space.Dir + side * new float2(-space.Dir.y, space.Dir.x));
+                        if (!space.At(p.x, p.y, out HighlightShapes.Column c) || !c.Tube || c.TubeSide2 >= least) continue;
+                        least = c.TubeSide2;
+                        found = new int3(p.x, (int)math.round(c.TubeHeight), p.y);
+                    }
+
+                    if (least == float.MaxValue || !b.Has(found)) continue;
+                    ushort v = b.Voxels[b.Index(found)], under = b.Voxels[b.Index(found - new int3(0, 1, 0))];
+                    way += v == lava || under == lava ? "L" : v == water || under == water ? "w" : v == 0 ? "." : "#";
+                }
+
                 // Everything the highlight opens to.
                 int beyond = 0;
                 while (queue.Count > 0 && beyond < 4000){
@@ -349,7 +366,7 @@ namespace Engine.Tests.EditMode{
 
                 all++;
                 if (beyond >= 1000) joined++;
-                s.AppendLine($"{At(seed, f)}, y {f.Foot:0}…{f.Top:0}, half {f.ShapeRadius}, tube {f.Flow:0}: {own} voxels, {air} air, {wet} water, {hot} lava, {rock} rock, roof {roof}, {beyond} of the caves, {leaks} leaks{leak}; " +
+                s.AppendLine($"{At(seed, f)}, y {f.Foot:0}…{f.Top:0}, half {f.ShapeRadius}, tube {f.Flow:0}: {own} voxels, {air} air, {wet} water, {hot} lava, {rock} rock, roof {roof}, {beyond} of the caves, {leaks} leaks{leak}, way in {way}; " +
                              string.Join(", ", held.OrderByDescending(h => h.Value).Take(8).Select(h => $"{_ids.Name(h.Key)} {h.Value}")));
                 if (kind == HighlightKind.DripstoneDome && held.Sum(h => h.Value) > .02f * own) drip++;
                 if (leaks > 0) bad.Add($"{At(seed, f)}: {leaks} leaks:{leak}");
