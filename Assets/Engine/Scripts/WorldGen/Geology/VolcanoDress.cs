@@ -41,7 +41,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///     and only upward.
     ///     <para>
     ///         Two glow levels by the distance to the lava: magma right at it, glowing crust in patches a little farther off,
-    ///         then the plain rock. A dormant or extinct volcano has no lava and so no glow.
+    ///         then the plain rock. A dormant or extinct volcano has no open lava and no glow above the ground; a dormant one's chamber still has its crust.
     ///     </para>
     ///     <para>
     ///         Everything reads the world position, the chunk's feature list and its own column, so chunks agree at their
@@ -494,6 +494,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (outer <= 0f) continue;
                 int up = (int)math.ceil(gh * math.sqrt(outer)), within = (int)math.floor(h * math.sqrt(math.max(0f, 1f - d2 / (a * a)))) - 1, mid = (int)math.floor(ch.Centre.y);
                 float swing = Value(wx / CrustSwing, wz / CrustSwing, k.Seed, HashSalts.VolcanoDress + 19u);
+                byte* solid = b.Solid + c * H;
                 for (int y = math.max(1, mid - up); y <= math.min(b.Heightmap[c], mid + up); y++){
                     // Over the lava's layers of this column.
                     if (math.abs(y - mid) < within){
@@ -501,6 +502,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         continue;
                     }
 
+                    if (solid[y] != 1 || !k.Takes(k.To[c * H + y])) continue;
                     float dy = y - mid, e = dx * dx / (a * a) + dz * dz / (a * a) + dy * dy / (h * h);
                     if (e < 1f) continue;
                     // The distance to the ellipsoid to first order.
@@ -516,15 +518,22 @@ namespace Engine.Scripts.WorldGen.Geology{
             VolcanoUnderground.Pipe pipe = VolcanoUnderground.PipeOf(f);
             const float past = CrustMax * CrustPipe;
             if (!k.Box(f.Centre, pipe.Radius + VolcanoUnderground.PipeSwing + past, out int2 lo, out int2 hi)) return;
-            for (int y = pipe.Lowest; y < f.Level; y++){
+            for (int y = math.max(1, pipe.Lowest); y < f.Level; y++){
                 float2 axis = pipe.Axis(y);
                 float radius = pipe.RadiusAt(y), reach = radius + past;
-                for (int x = lo.x; x <= hi.x; x++)
-                for (int z = lo.y; z <= hi.y; z++){
-                    int c = x * N + z, wx = k.Origin.x + x, wz = k.Origin.y + z;
-                    float d2 = math.distancesq(new float2(wx, wz), axis);
-                    if (d2 > reach * reach || d2 <= radius * radius || y > b.Heightmap[c]) continue;
-                    Harden(k, ref b, c, wx, y, wz, math.sqrt(d2) - radius, Value((wx + wz) / CrustSwing, y / CrustSwing, k.Seed, HashSalts.VolcanoDress + 19u), CrustPipe);
+                // Only this layer's ring, a block wider than its edge.
+                int2 from = math.max(lo, (int2)math.floor(axis - reach) - k.Origin), to = math.min(hi, (int2)math.ceil(axis + reach) - k.Origin);
+                for (int x = from.x; x <= to.x; x++){
+                    float dx = k.Origin.x + x - axis.x, half = math.sqrt(math.max(0f, reach * reach - dx * dx)) + 1f;
+                    int first = math.max(from.y, (int)math.floor(axis.y - half) - k.Origin.y), last = math.min(to.y, (int)math.ceil(axis.y + half) - k.Origin.y);
+                    for (int z = first; z <= last; z++){
+                        int c = x * N + z, wx = k.Origin.x + x, wz = k.Origin.y + z;
+                        // The voxel first: the noise only where the crust may lie.
+                        if (y > b.Heightmap[c] || b.Solid[c * H + y] != 1 || !k.Takes(k.To[c * H + y])) continue;
+                        float d2 = math.distancesq(new float2(wx, wz), axis);
+                        if (d2 > reach * reach || d2 <= radius * radius) continue;
+                        Harden(k, ref b, c, wx, y, wz, math.sqrt(d2) - radius, Value((wx + wz) / CrustSwing, y / CrustSwing, k.Seed, HashSalts.VolcanoDress + 19u), CrustPipe);
+                    }
                 }
             }
         }

@@ -326,6 +326,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             else if (f.Activity == Active){
                 f.Fluid = (byte)LocalFluidKind.Lava;
                 f.Level = (short)((int)math.floor(crest) - LavaMargin);
+                Harmonics(f, f.Dir.x, f.Dir.y, out float lobes, out _);
+                f.Flow = (f.ShapeRadius * (1f - Lobe * lobes) - (f.Crater + Band)) * math.lerp(FlowEndMin, FlowEndMax, U(f.Hash, RollChannel));
             }
             else{
                 f.Fluid = (byte)LocalFluidKind.None;
@@ -476,10 +478,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>How far the lava flow of <paramref name="f" /> runs from the crest band's end down its direction, the cooled rock included.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float FlowLength(in Feature f){
-            float rin = f.Crater + Band;
-            Harmonics(f, f.Dir.x, f.Dir.y, out float lobes, out _);
-            return (f.ShapeRadius * (1f - Lobe * lobes) - rin) * math.lerp(FlowEndMin, FlowEndMax, U(f.Hash, RollChannel));
+            return f.Flow;
         }
 
         /// <summary>The length of the open lava from the notch (an active volcano's ribbon 0).</summary>

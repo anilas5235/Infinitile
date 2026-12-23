@@ -79,9 +79,11 @@ namespace Engine.Tests.EditMode{
         ///     stairs, 0x67FB8EEDA106500B before LogBleached, 0xC6712C94F2FED42B before the palm voxels,
         ///     0x468783BAE855C46F before the karst voxels, 0x6856CC6A0619B4F9 before the mossy and ice voxels, 0x10F290368354E10D before MossBlock,
         ///     0x9CD5B1C745C7895E before the volcanic cave voxels; no relative lies in these chunks), and with the cave dressing (the
-        ///     volcanic rows near the vents), for TubeWorm and for ScoriaDark like <see cref="ExpectedVoxels" />.
+        ///     volcanic rows near the vents), for TubeWorm and for ScoriaDark like <see cref="ExpectedVoxels" />, then for the lava channel that
+        ///     runs out of its lake and cools, the dark cinder cones and the crust round the chamber and the pipe (DEC-980, DEC-981,
+        ///     DEC-983; old pin 0x827698EDE794E23F, the voxels of all other pins kept theirs).
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x827698EDE794E23FUL;
+        private const ulong ExpectedVolcanoVoxels = 0xFCBACAA0D991E979UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
