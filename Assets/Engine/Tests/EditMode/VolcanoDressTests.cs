@@ -85,7 +85,10 @@ namespace Engine.Tests.EditMode{
         /// <summary>Calls <paramref name="see" /> with both builds, the column's world place and index, for every column round <paramref name="f" />.</summary>
         private void Compare(Feature f, int reach, Action<DensityProbeResult, DensityProbeResult, int2, int> see){
             foreach (int2 origin in Around(f, reach)){
-                using DensityProbeResult on = DensityProbe.Run(_graph, _on, origin), off = DensityProbe.Run(_graph, _off, origin);
+                // Without the cave decor: it hangs on the rock, so it differs wherever the dress does.
+                WorldGenConfig with = _on, without = _off;
+                with.Caves.Decor.Enabled = without.Caves.Decor.Enabled = false;
+                using DensityProbeResult on = DensityProbe.Run(_graph, with, origin), off = DensityProbe.Run(_graph, without, origin);
                 for (int x = 0; x < N; x++)
                 for (int z = 0; z < N; z++)
                     see(on, off, origin + new int2(x, z), x * N + z);
@@ -222,7 +225,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void ConeRock_TakesTheCaveDressBack(){
             VolcanoDressConfig d = _on.VolcanoDress;
-            ushort[] taken ={ d.Scoria, d.Magma, d.Glow }, own = taken.Append(d.Columns).ToArray();
+            ushort[] taken ={ d.Scoria, d.DarkScoria, d.Magma, d.Glow }, own = taken.Append(d.Columns).ToArray();
             ushort control = _on.Caves.PoolClay;
             Assert.AreNotEqual(0, control);
             CaveConfig caves = _on.Caves;
@@ -246,17 +249,18 @@ namespace Engine.Tests.EditMode{
         public void Settings_CarryTheDress(){
             VolcanoDressConfig d = _on.VolcanoDress;
             Assert.AreEqual(_ids.ByName("std:Scoria"), d.Scoria);
+            Assert.AreEqual(_ids.ByName("std:ScoriaDark"), d.DarkScoria);
             Assert.AreEqual(_ids.ByName("std:Magma"), d.Magma);
             Assert.AreEqual(_ids.ByName("std:BasaltGlowing"), d.Glow);
             Assert.AreEqual(_ids.ByName("std:BasaltColumnar"), d.Columns);
         }
 
-        /// <summary>A cinder cone is red scoria with a few broad lanes of black basalt, on the columns <see cref="VolcanoDress.CinderBare" /> names and no plants there; no single blocks.</summary>
+        /// <summary>A cinder cone is dark scoria under a red cap with a few broad lanes of black basalt, on the columns <see cref="VolcanoDress.CinderBare" /> names and no plants there; no single blocks.</summary>
         [TestCase(VolcanoShapes.Active)]
         [TestCase(VolcanoShapes.Dormant)]
-        public void CinderCones_AreRedWithFewBroadLanes(byte activity){
+        public void CinderCones_AreDarkUnderARedCap(byte activity){
             foreach (Feature f in Some(_volcano, 3, v => v.IsMember && v.Activity == activity)){
-                int bare = 0, scoria = 0;
+                int bare = 0, scoria = 0, red = 0;
                 HashSet<int2> basalt = new();
                 Compare(f, f.ShapeRadius, (on, off, column, c) => {
                     float2 d = column - f.Centre;
@@ -267,14 +271,19 @@ namespace Engine.Tests.EditMode{
                     // A cave's mouth.
                     if (v == 0) return;
                     bare++;
-                    if (v == _on.VolcanoDress.Scoria) scoria++;
+                    if (v == _on.VolcanoDress.DarkScoria) scoria++;
+                    else if (v == _on.VolcanoDress.Scoria){
+                        red++;
+                        Assert.LessOrEqual(math.length(d), (VolcanoDress.Cap + VolcanoDress.CapSwing / 2f) * f.ShapeRadius, $"red on the flank at {column}");
+                    }
                     else if (v == _on.VolcanoBody.Rock) basalt.Add(column);
                 });
                 int single = basalt.Count(p => !basalt.Contains(p + new int2(1, 0)) && !basalt.Contains(p - new int2(1, 0)) && !basalt.Contains(p + new int2(0, 1)) && !basalt.Contains(p - new int2(0, 1)));
-                TestContext.WriteLine($"cinder cone at {f.Centre}, R {f.ShapeRadius}, activity {activity}: {bare} bare columns, {scoria} scoria, {basalt.Count} basalt, {single} of them single");
+                TestContext.WriteLine($"cinder cone at {f.Centre}, R {f.ShapeRadius}, activity {activity}: {bare} bare columns, {scoria} dark scoria, {red} red, {basalt.Count} basalt, {single} of them single");
                 Assert.Greater(bare, 300);
-                Assert.GreaterOrEqual(scoria + basalt.Count, bare * 95 / 100);
-                Assert.GreaterOrEqual(scoria, bare * 6 / 10, "red scoria is the cone's main ground");
+                Assert.GreaterOrEqual(scoria + red + basalt.Count, bare * 95 / 100);
+                Assert.GreaterOrEqual(scoria, bare * 6 / 10, "dark scoria is the cone's main ground");
+                Assert.That(red, Is.InRange(bare / 50, bare * 3 / 10), "the red cap is small");
                 Assert.Greater(basalt.Count, bare / 25, "a lane of basalt");
                 Assert.LessOrEqual(single, bare / 100, "no speckle");
             }
@@ -330,18 +339,20 @@ namespace Engine.Tests.EditMode{
         }
 
         private void FlowReachesTheSea(Feature f){
-            HashSet<ushort> lava = new(){ _on.VolcanoBody.Rock, _on.VolcanoDress.Scoria, _on.VolcanoDress.Glow, _on.VolcanoDress.Magma };
-            int flow = 0, covered = 0, beach = 0;
+            HashSet<ushort> lava = new(){ _on.VolcanoBody.Rock, _on.VolcanoDress.Glow, _on.VolcanoDress.Magma, _on.Caves.LavaVoxel };
+            int flow = 0, covered = 0, beach = 0, open = 0;
             Compare(f, (int)(IslandShapes.LiftEnd * f.ShapeRadius), (on, off, column, c) => {
                 float2 d = (float2)(column - f.Centre);
                 float r = math.length(d);
-                if (r < f.Crater + 8f || on.Heightmap[c] < IslandShapes.Sea || IslandShapes.Flows(f, d.x, d.y, r) >= 1f) return;
+                if (on.Heightmap[c] > 0 && on.Voxels[c * H + on.Heightmap[c]] == _on.Caves.LavaVoxel) open++;
+                if (r < f.Crater + 8f || on.Heightmap[c] < IslandShapes.Sea || IslandShapes.Flows(f, d.x, d.y, r, out _) >= 1f) return;
                 flow++;
                 if (on.Heightmap[c] < IslandShapes.Sea + 3) beach++;
                 if (lava.Contains(on.Voxels[c * H + on.Heightmap[c]])) covered++;
             });
-            TestContext.WriteLine($"flow at {f.Centre}: {flow} columns, {beach} of them low, {covered} of lava rock");
+            TestContext.WriteLine($"flow at {f.Centre}: {flow} columns, {beach} of them low, {covered} of lava rock, {open} of open lava");
             Assert.Greater(beach, 5, "the flow comes down to the water");
+            Assert.Greater(open, 20, "open lava runs out of the lake over the ground");
             Assert.AreEqual(flow, covered);
         }
 
@@ -350,14 +361,68 @@ namespace Engine.Tests.EditMode{
         [TestCase(VolcanoShapes.Extinct)]
         public void QuietVolcano_HasNoGlow(byte activity){
             Feature f = Of(_volcano, v => !v.IsMember && v.Activity == activity).First();
-            Assert.AreEqual((0, 0), Heat(f, (int)f.Crater + 40), $"glow on the quiet volcano at {f.Centre}");
+            Assert.AreEqual((0, 0), Heat(f, (int)f.Crater + 40, (int)f.BaseY), $"glow on the quiet volcano at {f.Centre}");
+        }
+
+        /// <summary>
+        ///     The magma chamber of an active or dormant volcano and the active pipe lie in a crust: magma and glowing crust mixed at
+        ///     the lava, then basalt with a little obsidian; it reaches no farther than <see cref="VolcanoDress.CrustMax" /> and a
+        ///     block, no lava changes, and an extinct volcano has none.
+        /// </summary>
+        [TestCase(VolcanoShapes.Active)]
+        [TestCase(VolcanoShapes.Dormant)]
+        [TestCase(VolcanoShapes.Extinct)]
+        public void Chamber_LiesInItsCrust(byte activity){
+            Feature f = Of(_volcano, v => !v.IsMember && v.Activity == activity).First();
+            VolcanoUnderground.Chamber ch = VolcanoUnderground.ChamberOf(f);
+            VolcanoUnderground.Pipe pipe = VolcanoUnderground.PipeOf(f);
+            Dictionary<ushort, int> near = new(), far = new(), shaft = new();
+            int bare = 0, touching = 0;
+            Compare(f, (int)ch.HalfWidth + 9, (on, off, column, c) => {
+                for (int y = 1; y < (int)f.BaseY; y++){
+                    ushort v = on.Voxels[c * H + y], was = off.Voxels[c * H + y];
+                    float3 at = new(column.x + .5f, y + .5f, column.y + .5f);
+                    bool shell = VolcanoUnderground.HasChamber(f) && ch.Value(at) >= 1f && ch.Grown(at, 1f) < 1f;
+                    if (shell && was != 0 && was != _on.Caves.LavaVoxel){
+                        touching++;
+                        if (v == was && v != _on.VolcanoBody.Rock) bare++;
+                    }
+
+                    if (v == was) continue;
+                    Assert.AreNotEqual(_on.Caves.LavaVoxel, was, $"lava changed at {column}, y {y}");
+                    Assert.AreNotEqual(0, was, $"a cave was filled at {column}, y {y}");
+                    bool atChamber = VolcanoUnderground.HasChamber(f) && ch.Grown(at, VolcanoDress.CrustMax + 2f) < 1f;
+                    float beside = math.distance((float2)column, pipe.Axis(y)) - pipe.RadiusAt(y);
+                    bool atPipe = VolcanoUnderground.HasLavaPipe(f) && y >= pipe.Lowest && beside <= VolcanoDress.CrustMax;
+                    Assert.IsTrue(atChamber || atPipe, $"{_ids.Name(v)} far from the lava at {column}, y {y}");
+                    Dictionary<ushort, int> to = !atChamber ? shaft : ch.Grown(at, 2f) < 1f ? near : far;
+                    to[v] = to.GetValueOrDefault(v) + 1;
+                }
+            });
+            string Said(Dictionary<ushort, int> of) => string.Join(", ", of.Select(p => $"{_ids.Name(p.Key)} {p.Value}"));
+            TestContext.WriteLine($"activity {activity} at {f.Centre}, chamber {2 * ch.HalfWidth:0} x {2 * ch.HalfHeight:0}: at the lava {Said(near)}; farther {Said(far)}; at the pipe {Said(shaft)}; {bare} of {touching} rock voxels at the lava unchanged");
+            if (activity == VolcanoShapes.Extinct){
+                Assert.IsEmpty(near);
+                Assert.IsEmpty(far);
+                Assert.IsEmpty(shaft);
+                return;
+            }
+
+            VolcanoDressConfig d = _on.VolcanoDress;
+            int all = near.Values.Sum();
+            Assert.Greater(near.GetValueOrDefault(d.Magma), all / 5);
+            Assert.Greater(near.GetValueOrDefault(d.Glow), all / 5);
+            Assert.Greater(far.GetValueOrDefault(_on.VolcanoBody.Rock), far.Values.Sum() / 2);
+            Assert.That(far.GetValueOrDefault(_on.VolcanoBody.Obsidian), Is.InRange(1, far.Values.Sum() / 8));
+            Assert.Less(bare, touching / 20, "the crust closes round the lava");
+            if (activity == VolcanoShapes.Active) Assert.Greater(shaft.GetValueOrDefault(d.Magma) + shaft.GetValueOrDefault(d.Glow), 100, "the pipe glows");
         }
 
         /// <summary>The magma and glowing crust the dress wrote round <paramref name="f" />; the caves' own are the same in both builds.</summary>
-        private (int magma, int glow) Heat(Feature f, int reach){
+        private (int magma, int glow) Heat(Feature f, int reach, int from = 100){
             int magma = 0, glow = 0;
             Compare(f, reach, (on, off, column, c) => {
-                for (int i = c * H; i < (c + 1) * H; i++){
+                for (int i = c * H + from; i < (c + 1) * H; i++){
                     ushort v = on.Voxels[i];
                     if (v == 0 || v == off.Voxels[i]) continue;
                     if (v == _on.VolcanoDress.Magma) magma++;

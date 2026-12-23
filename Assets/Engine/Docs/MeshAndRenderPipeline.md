@@ -1029,12 +1029,15 @@ like opaque blocks with holes.
 - **Liquid top.** A liquid (category Liquids, `VoxelDef.Liquid`) whose upper neighbour is not the same voxel and
   not a full opaque block is a liquid top (`packed.z` bit 15). The vertex shader lowers its top corners by
   `LIQUID_SURFACE_DROP` 0.1 (`VoxelRenderConstants.LiquidSurfaceDrop`); `VoxelPostProcessHandler.IsLiquidTop`
-  uses the same rule (a slab or other partial solid on the water still lowers it) for the under-water check. Where a lowered top meets a full block of the same liquid at its side, a
-  0.1 slit can show (accepted).
+  uses the same rule (a slab or other partial solid on the water still lowers it) for the under-water check.
+- **Liquid step.** Where a liquid's side face stands above a lower liquid's surface (a lava flow, a spring's
+  terraces), the block between the two would show as a 0.1 line. The point builder marks that face
+  (`is_liquid_step`, `packed.x` bit 30), and the vertex shader pulls its lower corners down to the lower surface and
+  moves the face 0.002 blocks out of the plane it shares with the block below.
 - **Packed z.** ao u8 | volume fog slot u6 | cut-out u1 | liquid top u1 | surface alpha u8 | glow u8. The volume
   fog slots shrink from 8 to 6 bits (63 liquids with fog).
 - **Tests.** `PointBuildTests.BuildPoints_SeeThroughFaceRules` (GPU build of small scenes: face counts and the
-  two flags), `LiquidTop_CameraMatchesDrawnSurface` (camera check = drawn surface, also under slabs) and
+  two flags), `BuildPoints_LiquidSteps_ReachTheLowerSurface`, `LiquidTop_CameraMatchesDrawnSurface` (camera check = drawn surface, also under slabs) and
   `GpuVoxelDefs_CarryTheBaseVoxel`; `RenderDataTests` (cut-out materials in queue AlphaTest, the three voxel
   shaders compile, the shipped face shade strength, both glass passes and the feature on both renderers, the
   missing cut-out material warning, `GPUVoxelDef` 100 bytes); `RegistryTests.TexRegistry_TileWithFewerMips_WarnsAndNamesIt`; `GpuConstantsTests` (`MESH_LAYER_TRANSPARENT`, `VOLUME_FOG_SLOT_MASK`,
@@ -1437,7 +1440,7 @@ judges it in the game.
 - **Which faces** (`PointBuilder.compute`, `casts_caustics`). A point carries the caustics flag (`packed.x` bit 31)
   when it is a face whose front voxel is a liquid that lets the sky's light through and does not glow (water, not
   lava; an in-liquid plant counts as its water), or a quad inside a voxel that stands in such a liquid (sea plants).
-  The liquid's own faces never carry it. The texture index keeps 15 bits (`get_tex_index` masks `0x7FFF`; a texture
+  The liquid's own faces never carry it. The texture index keeps 14 bits (`get_tex_index` masks `0x3FFF`; a texture
   array holds at most 2048 layers). The flag is the cheap signal the shader needs: no world height test, so lakes and
   rivers above the sea get it and dry ground below the sea level does not.
 - **Pattern** (`Render.VoxelCaustics`). A 256 × 256 single-channel tile made at start (no asset): the edges of a

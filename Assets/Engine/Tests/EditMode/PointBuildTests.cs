@@ -69,7 +69,9 @@ namespace Engine.Tests.EditMode{
         // height hides 3 solid faces, inset tops lit from their own cell)
         // Partition 3 re-recorded: inset tops take their AO from the voxels at their own level, counting those that rise half
         // a block above them (same point counts)
-        [TestCase(3, 12167, 1254, 398, 2549699915291933240UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
+        // Partition 3 re-recorded: a liquid's side above a lower liquid surface carries the step flag (same point counts; with
+        // the flag masked out the hash was the old one)
+        [TestCase(3, 12167, 1254, 398, 519653514789912176UL)] // surface, water and every voxel type (Water alpha 0.6, DEC-119; texture ids: sandstone tops, new gravel/sand/terracotta tiles)
         [TestCase(7, 5737, 0, 0, 16801187266041425973UL)] // floating blocks under the 256-high world's top
         [TestCase(PartitionsPerChunk - 1, 6115, 0, 0, 3237186216782477692UL)] // floating blocks under the world top (y 506 … 511)
         public void BuildPoints_MatchesRecordedPoints(int partitionY, int solid, int transparent, int foliage,
@@ -243,6 +245,29 @@ namespace Engine.Tests.EditMode{
             RawPoint[] covered = BuildBlocks((0, 0, 0, water), (0, 1, 0, solid));
             Assert.AreEqual(5, covered.Length, "water under stone");
             Assert.IsFalse(covered.Any(p => p.LiquidTop), "water under stone");
+        }
+
+        /// <summary>
+        ///     A liquid's surface lies a little below its block's top, so at a step the upper liquid's side reaches down to the
+        ///     lower surface (packed.x bit 30); else the block between them shows as a line. Only the side over the lower
+        ///     liquid's surface does, with liquid or rock under the upper block, for a step of one block or more.
+        /// </summary>
+        [Test]
+        public void BuildPoints_LiquidSteps_ReachTheLowerSurface(){
+            NativeArray<Voxel.VoxelDef> defs = _importer.VoxelRegistry.GetVoxelGenData().VoxelRenderDefs;
+            ushort solid = Ids(defs, d => d.MeshLayer == MeshLayer.Solid && d.HidesNeighbourFaces)[0];
+            foreach (ushort liquid in Ids(defs, d => d.Liquid && d.MeshLayer == MeshLayer.Transparent)){
+                foreach (ushort under in new[]{ solid, liquid }){
+                    RawPoint[] step = BuildBlocks((0, 0, 0, under), (0, 1, 0, liquid), (1, 0, 0, liquid));
+                    Assert.AreEqual(1, step.Count(p => p.LiquidStep), $"liquid {liquid} on {under}");
+                    Assert.AreEqual(step.Max(p => p.Y), step.Single(p => p.LiquidStep).Y, $"liquid {liquid} on {under}: the upper block's side");
+                }
+
+                Assert.AreEqual(1, BuildBlocks((0, 0, 0, liquid), (0, 1, 0, liquid), (0, 2, 0, liquid), (1, 0, 0, liquid)).Count(p => p.LiquidStep),
+                    "a step of two blocks: the lower side only");
+                Assert.IsFalse(BuildBlocks((0, 0, 0, liquid), (1, 0, 0, liquid)).Any(p => p.LiquidStep), "a level surface");
+                Assert.IsFalse(BuildBlocks((0, 0, 0, solid), (0, 1, 0, liquid), (1, 0, 0, solid)).Any(p => p.LiquidStep), "over rock");
+            }
         }
 
         /// <summary>
@@ -955,6 +980,9 @@ namespace Engine.Tests.EditMode{
 
             /// <summary>packed.x bit 31 (VoxelCommon.hlsl): the face lies under water.</summary>
             public bool Caustics => D >> 31 != 0;
+
+            /// <summary>packed.x bit 30 (VoxelCommon.hlsl): a liquid's side that reaches down to a lower liquid's surface.</summary>
+            public bool LiquidStep => (D >> 30 & 1u) != 0;
 
             /// <summary>packed.z bit 14 (VoxelCommon.hlsl).</summary>
             public bool Cutout => (F >> 14 & 1u) != 0;

@@ -108,7 +108,7 @@ namespace Engine.Scripts.WorldGen.Settings{
             // Likewise only with a surface dress.
             if (s.Volcano != null && (s.Volcano.Scoria || s.Volcano.Magma || s.Volcano.Glow || s.Volcano.Columns))
                 tree["VolcanoDress"] = new Dictionary<string, object>{
-                    ["Scoria"] = VoxelName(s.Volcano.Scoria), ["Magma"] = VoxelName(s.Volcano.Magma),
+                    ["Scoria"] = VoxelName(s.Volcano.Scoria), ["DarkScoria"] = VoxelName(s.Volcano.DarkScoria), ["Magma"] = VoxelName(s.Volcano.Magma),
                     ["Glow"] = VoxelName(s.Volcano.Glow), ["Columns"] = VoxelName(s.Volcano.Columns)
                 };
             // Likewise only with vent fields.
@@ -172,7 +172,16 @@ namespace Engine.Scripts.WorldGen.Settings{
                     ["NearFault"] = t.NearFault
                 };
                 // Written only when set, so the manifests of rows without them keep their hash.
-                if (t.Shape != Geology.FeatureShape.None) row["Shape"] = t.Shape.ToString();
+                if (t.Shape != Geology.FeatureShape.None){
+                    row["Shape"] = t.Shape.ToString();
+                    row["ShapeRadius"] = new[]{ t.ShapeRadiusMin, t.ShapeRadiusMax };
+                    row["ListRadius"] = new Dictionary<string, object>{ ["Scale"] = t.ListRadiusScale, ["Add"] = t.ListRadiusAdd };
+                    if (t.VariantWeights is{ Count: > 0 }) row["VariantWeights"] = t.VariantWeights.ToArray();
+                    if (t.ActivityWeights is{ Count: > 0 }) row["ActivityWeights"] = t.ActivityWeights.ToArray();
+                    if (t.Fluid != Geology.LocalFluidKind.None) row["Fluid"] = new Dictionary<string, object>{ ["Kind"] = t.Fluid.ToString(), ["Level"] = t.FluidLevel };
+                }
+
+                if (t.ConditionsFirst) row["ConditionsFirst"] = true;
                 if (t.AvoidVolcano > 0) row["AvoidVolcano"] = t.AvoidVolcano;
                 if (t.AvoidIslands > 0) row["AvoidIslands"] = t.AvoidIslands;
                 list.Add(row);

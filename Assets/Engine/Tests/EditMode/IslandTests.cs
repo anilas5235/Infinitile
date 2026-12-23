@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
@@ -211,6 +212,79 @@ namespace Engine.Tests.EditMode{
             return default;
         }
 
+        private List<(uint seed, Feature f)> _flowShields;
+
+        /// <summary>Active shields with a lava flow, at most one per seed; they are rare, so in a wider square than the other tests'.</summary>
+        private List<(uint seed, Feature f)> FlowShields(){
+            const int wide = 32768;
+            return _flowShields ??= BiomeWorldReport.Seeds.SelectMany(seed => Enumerable.Range(0, 4)
+                .SelectMany(q => {
+                    int2 lo = new(q % 2 == 0 ? -wide : 0, q / 2 == 0 ? -wide : 0), hi = lo + wide - 1;
+                    return FeatureList.Find(_graph, _configs[seed], lo, hi).Where(f => math.all(f.Centre >= lo) && math.all(f.Centre <= hi));
+                })
+                .Where(f => f.Type == _hotspot && f.ShapeRadius > 0 && f.Fluid == (byte)LocalFluidKind.Lava && IslandShapes.HasFlow(f))
+                .OrderBy(f => math.lengthsq((float2)f.Centre)).Take(1).Select(f => (seed, f))).ToList();
+        }
+
+        /// <summary>
+        ///     The lava of an active shield with a flow is one piece from its lake down the slope: the outlet's middle holds it at the lake's height,
+        ///     none stands over the lake, a step is at most two blocks, and it ends where <see cref="IslandShapes.FlowLava" /> says.
+        /// </summary>
+        [Test]
+        public void ShieldFlow_RunsOutOfItsLake(){
+            Assert.Greater(FlowShields().Count, 1, "shields with a flow");
+            foreach ((uint seed, Feature f) in FlowShields()){
+                WorldGenConfig cfg = _configs[seed];
+                ushort lava = cfg.Caves.LavaVoxel;
+                float2 way = IslandShapes.FlowDirection(f);
+                float rin = f.Crater + IslandShapes.PitBand, open = IslandShapes.FlowLava(f);
+                string at = $"seed {seed} {Name(f)}, level {f.Level}, open {open:0}";
+                int reach = (int)math.ceil(rin + open) + 8, side = 2 * reach / N + 2;
+                using Block block = new(_graph, cfg, Enumerable.Range(0, side * side).Select(k => Origin(f.Centre - reach + new int2(k % side, k / side) * N)));
+                Dictionary<int2, int> tops = new();
+                HashSet<int2> flow = new();
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                    for (int c = 0; c < N * N; c++){
+                        int ground = chunk.Value.Heightmap[c], y = ground + 1;
+                        while (chunk.Value.Voxels[c * H + y] == lava) y++;
+                        if (chunk.Value.Voxels[c * H + --y] != lava) continue;
+                        int2 column = chunk.Key + new int2(c / N, c % N);
+                        tops[column] = y;
+                        if (y == ground) flow.Add(column);
+                        Assert.Less(y, f.Level, $"{at}: lava over the lake at {column}");
+                        // No cave under the lava or, below the ground there, beside it.
+                        for (; chunk.Value.Voxels[c * H + y] == lava; y--)
+                            foreach (int2 o in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1) }){
+                                DensityProbeResult n = block.At(column + o, out int nc);
+                                if (n != null && y <= n.Heightmap[nc]) Assert.AreNotEqual(0, n.Voxels[nc * H + y], $"{at}: a cave beside the lava at {column}, y {y}");
+                            }
+
+                        Assert.AreNotEqual(0, chunk.Value.Voxels[c * H + y], $"{at}: a cave under the lava at {column}");
+                    }
+
+                for (float r = 0f; r <= rin; r += .5f){
+                    int2 column = f.Centre + (int2)math.round(way * r);
+                    Assert.IsTrue(tops.TryGetValue(column, out int top) && top == f.Level - 1, $"{at}: the outlet at {column}, r {r:0}, holds no lava at the lake's height");
+                }
+
+                // From the lake on, side by side.
+                HashSet<int2> seen = new(){ f.Centre };
+                Queue<int2> next = new(seen);
+                while (next.Count > 0){
+                    int2 a = next.Dequeue();
+                    foreach (int2 o in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1) })
+                        if (tops.TryGetValue(a + o, out int top) && math.abs(top - tops[a]) <= 2 && seen.Add(a + o)) next.Enqueue(a + o);
+                }
+
+                float down = flow.Where(seen.Contains).Select(q => math.dot(way, q - f.Centre) - rin).DefaultIfEmpty(float.MinValue).Max();
+                float far = flow.Select(q => math.dot(way, q - f.Centre) - rin).DefaultIfEmpty(float.MinValue).Max();
+                TestContext.WriteLine($"{at}: {flow.Count} columns of open lava, in one piece {down:0.0} down, the last {far:0.0}");
+                Assert.Greater(flow.Count, 20, $"{at}: open lava on the slope");
+                Assert.Greater(down, VolcanoShapes.ChannelBreak * open - 1.5f, $"{at}: the lava breaks off near the lake");
+                Assert.LessOrEqual(far, open + 1f, $"{at}: lava past its end");
+            }
+        }
+
         /// <summary>The first island of age <paramref name="age" /> on the five seeds; false when there is none (guyots need a chain of three).</summary>
         private bool TryFirstOfAge(byte age, out uint seed, out Feature island){
             foreach (uint s in BiomeWorldReport.Seeds){
@@ -395,7 +469,7 @@ namespace Engine.Tests.EditMode{
                     float r = math.sqrt(x * x + z * z);
                     if (r < rin || r > f.ShapeRadius) continue;
                     flank++;
-                    if (IslandShapes.Flows(f, x, z, r) < 1f) inside++;
+                    if (IslandShapes.Flows(f, x, z, r, out _) < 1f) inside++;
                 }
 
                 TestContext.WriteLine($"seed {seed} {Name(f)}: flow {IslandShapes.HasFlow(f)}, {inside} of {flank} flank columns in it");
@@ -417,8 +491,8 @@ namespace Engine.Tests.EditMode{
         ///     lava touches air, and the rim round the lake stands at least at the level.
         /// </summary>
         [Test]
-        public void ShieldLavaLake_IsHeldByItsRim(){
-            (uint seed, Feature f) = FirstOfAge(IslandShapes.Shield);
+        public void ShieldLavaLake_IsHeldByItsRim([Values] bool flow){
+            (uint seed, Feature f) = flow ? FlowShields().First() : FirstOfAge(IslandShapes.Shield);
             WorldGenConfig cfg = _configs[seed];
             string at = $"seed {seed} {Name(f)}, level {f.Level}";
             float radius = IslandShapes.LakeRadius(f);
@@ -438,7 +512,8 @@ namespace Engine.Tests.EditMode{
                     if (d2 >= inside2){
                         if (d2 < rimFar2){
                             rim++;
-                            Assert.GreaterOrEqual(p.Heightmap[c], f.Level, $"{at}: the rim at {column} is lower than the lake");
+                            bool spill = IslandShapes.HasFlow(f) && VolcanoTests.Spills(IslandShapes.FlowDirection(f), column - f.Centre, IslandShapes.SpillHalf + IslandShapes.SpillBank);
+                            Assert.GreaterOrEqual(p.Heightmap[c], spill ? f.Level - 1 : f.Level, $"{at}: the rim at {column} is lower than the lake");
                         }
 
                         continue;
@@ -466,9 +541,49 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     A chain is one list (AD-133): a chunk at the far end of a chain lists the parent and every island of it, members
-        ///     after the parent, and the chunk's list is part of the list of a rectangle round it.
+        ///     Two probes that overlap by half a chunk build an island alike, voxel for voxel, across all four borders and the
+        ///     diagonal: the shield's crater with its lake, the coasts of a shield and a forested island on both sides, and the
+        ///     guyot's top and edge. Off are the floor pools, the cave dressing and the ores, which look only inside the chunk. The
+        ///     terrain is compared everywhere, the voxels from two columns inside: the steep rules' footprint shrinks at a chunk's edge (AD-34).
         /// </summary>
+        [Test]
+        [Timeout(600000)]
+        public void Islands_AreTheSameFromOverlappingChunks([Values(IslandShapes.Shield, IslandShapes.Forested, IslandShapes.Guyot)] byte age){
+            (uint seed, Feature f) = age == IslandShapes.Shield ? FlowShields().First() : FirstOfAge(age);
+            WorldGenConfig cfg = _configs[seed];
+            cfg.Caves.FloorPools = false;
+            cfg.Caves.Dressing = false;
+            using NativeArray<OreRuleDef> noOres = new(0, Allocator.Persistent);
+            cfg.Caves.Ores = noOres;
+            List<string> differ = new();
+            float2 along = (float2)f.Dir * f.ShapeRadius, across = new float2(-f.Dir.y, f.Dir.x) * f.ShapeRadius;
+            List<(string, float2)> places = new(){ ("middle", 0f), ("edge along the chain", along), ("edge across", across), ("edge across, far side", -across) };
+            if (age == IslandShapes.Shield){
+                float2 way = IslandShapes.FlowDirection(f);
+                places.Add(("open lava of the flow", way * (f.Crater + IslandShapes.PitBand + IslandShapes.FlowLava(f) / 2f)));
+                places.Add(("flow at the coast", way * f.ShapeRadius));
+            }
+
+            foreach ((string what, float2 offset) in places){
+                int2 at = ((int2)math.round((float2)f.Centre + offset) & ~3) - N / 2;
+                using DensityProbeResult a = DensityProbe.Run(_graph, cfg, at);
+                foreach (int2 shift in new[]{ new int2(16, 0), new int2(-16, 0), new int2(0, 16), new int2(0, -16), new int2(16, 16) }){
+                    using DensityProbeResult b = DensityProbe.Run(_graph, cfg, at + shift);
+                    int2 from = math.max(0, shift), to = math.min(N, N + shift);
+                    for (int x = from.x; x < to.x; x++)
+                    for (int z = from.y; z < to.y; z++)
+                    for (int y = 0; y < H; y++){
+                        int ia = (x * N + z) * H + y, ib = ((x - shift.x) * N + z - shift.y) * H + y;
+                        if (a.Solid[ia] == b.Solid[ib] && (a.Voxels[ia] == b.Voxels[ib] || x < from.x + 2 || z < from.y + 2 || x >= to.x - 2 || z >= to.y - 2)) continue;
+                        differ.Add($"seed {seed} {Name(f)}, {what}, shift {shift}: ({at.x + x}, {y}, {at.y + z}) class {a.Solid[ia]} {_ids.Name(a.Voxels[ia])} from {at}, " +
+                                   $"class {b.Solid[ib]} {_ids.Name(b.Voxels[ib])} from {at + shift}");
+                    }
+                }
+            }
+
+            Assert.IsEmpty(differ, $"{differ.Count} voxels differ, first {differ.FirstOrDefault()}");
+        }
+
         /// <summary>
         ///     A chain whose middle island has no deep ocean round it goes whole (DEC-873): on the five squares the hot-spot
         ///     candidates that pass the row's ocean condition but fail the clearance ring list no island at their centre, and
@@ -507,6 +622,10 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(failing, 0, "some middle island fails its ring, so the drop is exercised");
         }
 
+        /// <summary>
+        ///     A chain is one list (AD-133): a chunk at the far end of a chain lists the parent and every island of it, members
+        ///     after the parent, and the chunk's list is part of the list of a rectangle round it.
+        /// </summary>
         [Test]
         public void ChainList_IsTheSameInChunksAndRectangles(){
             (uint seed, (Feature parent, Feature[] islands) chain) = BiomeWorldReport.Seeds.SelectMany(s => Chains(s).Select(c => (s, c))).OrderByDescending(p => p.c.islands.Length).First();
@@ -759,9 +878,19 @@ namespace Engine.Tests.EditMode{
             double area = 2.0 * Half / 1000 * (2.0 * Half / 1000) / 100;
             StringBuilder s = new(), spots = new();
             s.AppendLine("Island report (32 km square per seed)");
-            Dictionary<string, int> biomes = new();
+            Dictionary<string, int> biomes = new(), beach = new();
+            List<int>[] radii ={ new(), new(), new() };
+            int warm = 0, temperate = 0, cold = 0;
             foreach (uint seed in BiomeWorldReport.Seeds){
                 List<(Feature parent, Feature[] islands)> chains = Chains(seed);
+                foreach (Feature f in chains.SelectMany(c => c.islands)) radii[f.Variant].Add(f.ShapeRadius);
+                if (chains.Count > 0)
+                    foreach (float t in GraphEvaluator.SamplePoints(_graph, seed, chains.Select(c => GraphPoints.Snap(c.parent.Centre)).ToArray(), new[]{ GraphOutputs.Temperature }, out _)){
+                        if (t > .1f) warm++;
+                        else if (t < -.1f) cold++;
+                        else temperate++;
+                    }
+
                 int[] ages = new int[3];
                 foreach (Feature f in chains.SelectMany(c => c.islands)) ages[f.Variant]++;
                 s.AppendLine(string.Format(inv, "seed {0}: {1} chains ({2:0.00} per 100 km²), islands {3}",
@@ -775,12 +904,32 @@ namespace Engine.Tests.EditMode{
                     using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius));
                     foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
                         for (int c = 0; c < N * N; c++){
-                            if (chunk.Value.Heightmap[c] < Sea) continue;
+                            int top = chunk.Value.Heightmap[c];
+                            if (top < Sea) continue;
+                            if (top <= Sea + 2){
+                                string ground = $"{AgeName(f.Variant)}: {_ids.Name(chunk.Value.Voxels[c * H + top])}";
+                                beach[ground] = beach.TryGetValue(ground, out int m) ? m + 1 : 1;
+                            }
+
                             byte b = chunk.Value.Biomes[c];
                             string key = $"{AgeName(f.Variant)}: {(b < shipped.Biomes.Count ? shipped.Biomes.Biomes[b].name : b.ToString())}";
                             biomes[key] = biomes.TryGetValue(key, out int n) ? n + 1 : 1;
                         }
                 }
+            }
+
+            s.AppendLine();
+            for (int a = 0; a < 3; a++){
+                List<int> r = radii[a].OrderBy(v => v).ToList();
+                if (r.Count > 0) s.AppendLine($"{AgeName((byte)a)} radius: {r.Count} islands, min {r[0]}, p50 {r[r.Count / 2]}, max {r[^1]}");
+            }
+
+            s.AppendLine($"Chains by the sea's temperature at the shield: warm {warm}, temperate {temperate}, cold {cold}");
+            s.AppendLine();
+            s.AppendLine("Beach columns (dry, at most 2 over the sea's level) by their top voxel, share per age:");
+            foreach (IGrouping<string, KeyValuePair<string, int>> age in beach.GroupBy(p => p.Key[..p.Key.IndexOf(':')])){
+                double all = age.Sum(p => p.Value);
+                foreach (KeyValuePair<string, int> p in age.OrderByDescending(p => p.Value)) s.AppendLine(string.Format(inv, "  {0}: {1} ({2:0.0} %)", p.Key, p.Value, 100 * p.Value / all));
             }
 
             s.AppendLine();

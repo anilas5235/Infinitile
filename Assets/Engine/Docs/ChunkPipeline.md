@@ -249,7 +249,8 @@ claims nothing while a bake runs and when the dispatch stops before the claim of
    Do not touch mouse or keyboard and leave the window in front for the whole run (about 6 to 10 minutes; the
    file counts frames without focus). The player quits by itself when it is done. Optional: `-goalrun-draw 12`
    for one draw distance only, `-screen-width 1920 -screen-height 1080 -screen-fullscreen 1` for a fixed
-   window, `-goalrun-timeout <minutes>` (default 30).
+   window, `-goalrun-timeout <minutes>` (default 30), `-goalrun-at <x>,<z>` to stand and start over another column
+   than the spawn's (a landmark in view; compare such a run only with one of the same place).
 4. The result is `GoalRunResults/goal-run-<label>-<date>-<time>.txt` next to the executable. Send back that file
    and `Player.log` (`%USERPROFILE%\AppData\LocalLow\anilas5235\Infinitile\Player.log`).
 

@@ -258,6 +258,11 @@ namespace Engine.Scripts.WorldGen.Density{
 
         public int TubeSegmentCount;
 
+        /// <summary>The lava flows of the active volcanoes that reach the chunk or the flora ring round it, with their ends (<see cref="VolcanoCarvePass.Flows{TPrograms}" />).</summary>
+        internal Engine.Scripts.WorldGen.Geology.VolcanoShapes.LavaFlow* LavaFlows;
+
+        internal int LavaFlowCount;
+
         /// <summary>
         ///     P1g per chunk column (x · 32 + z, <see cref="Engine.Scripts.WorldGen.Geology.GeologyPass" />): the province, its
         ///     border weights (by province), the fault side (1 or −1), the distance to the fault trace in blocks and the
@@ -424,6 +429,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 SkinDist = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * DensityLayout.ChunkSize * WaterSkinPass.GridRows, 64, allocator),
                 SeaCaveSegments = (SeaCavePath.Segment*)UnsafeUtility.Malloc(SeaCavePass.MaxSegments * sizeof(SeaCavePath.Segment), 64, allocator),
                 TubeSegments = (LavaTubes.Segment*)UnsafeUtility.Malloc(VolcanoCarvePass.MaxSegments * sizeof(LavaTubes.Segment), 64, allocator),
+                LavaFlows = (Engine.Scripts.WorldGen.Geology.VolcanoShapes.LavaFlow*)UnsafeUtility.Malloc(VolcanoCarvePass.MaxFlows * sizeof(Engine.Scripts.WorldGen.Geology.VolcanoShapes.LavaFlow), 64, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 Raised = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
                 ProvinceWeights = (float4*)UnsafeUtility.Malloc(DensityLayout.Columns * sizeof(float4), 64, allocator),
@@ -531,6 +537,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(SkinDist, _allocator);
             UnsafeUtility.Free(SeaCaveSegments, _allocator);
             UnsafeUtility.Free(TubeSegments, _allocator);
+            UnsafeUtility.Free(LavaFlows, _allocator);
             UnsafeUtility.Free(Province, _allocator);
             UnsafeUtility.Free(Raised, _allocator);
             UnsafeUtility.Free(ProvinceWeights, _allocator);
@@ -679,7 +686,7 @@ namespace Engine.Scripts.WorldGen.Density{
                     registers[2 * Lanes + i] = chunk.y + z0 + i / n;
                 }
 
-                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, Lanes, true);
+                if (b.FeatureNodes != 0) Engine.Scripts.WorldGen.Geology.FeatureField.FillRows(b.Features, b.FeatureCount, b.FeatureTypes, registers, Lanes, true, b.LavaFlows, b.LavaFlowCount);
                 programs.Run(graph.ColumnProgram, code, registers, b.Scratch, Lanes, seed, ref counters);
                 for (int o = 0; o < program.OutputCount; o++){
                     GraphSlot s = code.Slots[program.OutputStart + o];

@@ -228,6 +228,16 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>The chunks round every arm of the lava flow of <paramref name="f" />, with their neighbours, from <paramref name="from" /> blocks off the centre to <paramref name="to" /> down the flow.</summary>
+        private static IEnumerable<int2> Down(Feature f, float from, float to){
+            float rin = f.Crater + VolcanoShapes.Band;
+            for (int arm = 0; arm < VolcanoShapes.FlowArms(f); arm++)
+            for (float r = from; r <= rin + to + 8f; r += 8f){
+                int2 o = Origin(f.Centre + (int2)math.round(f.Dir * r + Perp(f.Dir) * VolcanoShapes.FlowCentre(f, arm, r - rin, out _)));
+                for (int k = 0; k < 9; k++) yield return o + new int2(k / 3 - 1, k % 3 - 1) * N;
+            }
+        }
+
         /// <summary>
         ///     The list of a volcano row is one list (AD-133): the chunks round a volcano list it with all its cinder cones,
         ///     every member after its parent in the chunk's own list, and every feature a chunk lists is in the list of a
@@ -353,7 +363,9 @@ namespace Engine.Tests.EditMode{
                         if (d2 >= inside2){
                             if (d2 < rimFar2){
                                 rim++;
-                                Assert.GreaterOrEqual(p.Heightmap[c], f.Level, $"{at}: the rim at {column} is lower than the lake");
+                                // Only where the lava spills into its channel the ground is as high as the lava, never lower.
+                                bool spill = isLava && Spills(f.Dir, column - f.Centre, VolcanoShapes.SpillHalf + VolcanoShapes.SpillBank);
+                                Assert.GreaterOrEqual(p.Heightmap[c], spill ? f.Level - 1 : f.Level, $"{at}: the rim at {column} is lower than the lake");
                             }
 
                             continue;
@@ -609,9 +621,10 @@ namespace Engine.Tests.EditMode{
                 else{
                     Assert.Less(lava, .5f, $"{at}: the channel down the notch");
                     float length = VolcanoShapes.ChannelLength(f);
-                    Assert.That(length, Is.InRange(VolcanoShapes.ChannelLengthMin, VolcanoShapes.ChannelLengthMax), at);
+                    float flank = f.ShapeRadius - rin;
+                    Assert.That(length, Is.InRange(.1f * flank, VolcanoShapes.ChannelShare * VolcanoShapes.FlowEndMax * flank), at);
                     // Past its end the channel is gone, wherever the wiggle puts it.
-                    for (float side = -20f; side <= 20f; side += .5f){
+                    for (float side = -80f; side <= 80f; side += .5f){
                         float2 q = f.Dir * (rin + length + .5f) + Perp(f.Dir) * side;
                         VolcanoShapes.Ribbons(f, q.x, q.y, math.length(q), out _, out float past);
                         Assert.GreaterOrEqual(past, 1f, $"{at}: lava past the channel's end");
@@ -685,7 +698,7 @@ namespace Engine.Tests.EditMode{
                             lavaTops++;
                             string where = $"{at}: lava on the ground at {column}, r {r:0}";
                             Assert.AreEqual(VolcanoShapes.Active, f.Activity, $"{where} off an active volcano");
-                            Assert.LessOrEqual(r, rin + VolcanoShapes.ChannelLength(f) + VolcanoShapes.RibbonWiggle + 2f, $"{where}, past the channel");
+                            Assert.LessOrEqual(r, 1.2f * (rin + VolcanoShapes.ChannelLength(f)) + VolcanoShapes.StemWiggle + VolcanoShapes.ArmWiggle + 2f, $"{where}, past the channel");
                             Assert.Greater(math.dot(d, f.Dir), 0f, $"{where}, on the far side");
                         }
                     }
@@ -698,6 +711,109 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine(s.ToString());
+        }
+
+        /// <summary>Whether (<paramref name="d" />) from a crater's centre lies within <paramref name="half" /> of the line its lava leaves it along.</summary>
+        internal static bool Spills(float2 way, float2 d, float half){
+            return math.dot(way, d) > 0f && math.abs(way.x * d.y - way.y * d.x) <= half;
+        }
+
+        /// <summary>
+        ///     The lava of an active volcano is one piece from the lake down the channel: every column of the outlet's middle holds lava at the
+        ///     lake's height as far as the crest, the flow then goes down a step at a time, and below the open lava it cools: magma, then
+        ///     glowing crust, then black rock to its end in the ash.
+        /// </summary>
+        [Test]
+        public void LavaLake_SpillsIntoItsChannel_AndCools(){
+            List<(uint seed, Feature f)> active = BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f)))
+                .Where(p => p.f.Activity == VolcanoShapes.Active).ToList();
+            Assert.Greater(active.Count, 1, "active volcanoes on the five seeds");
+            foreach ((uint seed, Feature f) in active){
+                WorldGenConfig cfg = _configs[seed];
+                ushort lava = cfg.Caves.LavaVoxel;
+                VolcanoDressConfig dress = cfg.VolcanoDress;
+                string at = $"seed {seed} {Name(f)}, level {f.Level}";
+                float rin = f.Crater + VolcanoShapes.Band, length = VolcanoShapes.FlowLength(f), open = VolcanoShapes.ChannelLength(f);
+                using Block block = new(_graph, cfg, Down(f, 0f, length));
+                VolcanoShapes.LavaFlow flow = VolcanoShapes.LavaFlow.OfVolcano(_graph, f, seed);
+                int columns = 0, wet = 0, arms = flow.Arms, whole = flow.Whole;
+                float magma = 0f, glow = 0f, rock = 0f;
+                int magmas = 0, glows = 0, rocks = 0;
+                bool ended = false;
+                Dictionary<string, int> other = new();
+                for (int arm = 0; arm < arms; arm++){
+                    int before = f.Level - 1, lowest = int.MaxValue;
+                    for (float r = 0f; r < rin + length - 6f; r += .5f){
+                        // The middle of the flow, down this arm.
+                        float t = r - rin, way = VolcanoShapes.FlowWay(f, arm, t);
+                        if (way > length - 6f) break;
+                        int2 column = f.Centre + (int2)math.round(f.Dir * r + Perp(f.Dir) * VolcanoShapes.FlowCentre(f, arm, t, out _));
+                        DensityProbeResult p = block.At(column, out int c);
+                        if (p == null) continue;
+                        int top = p.Heightmap[c];
+                        int y = H - 1;
+                        while (y > 0 && p.Voxels[c * H + y] == 0) y--;
+                        ushort v = p.Voxels[c * H + y];
+                        // Rising land has ended the arm: no lava and no crust go on up it.
+                        if (t > flow.Stop[arm] - VolcanoDress.TongueTo){
+                            Assert.AreNotEqual(lava, v, $"{at}: lava past the end of arm {arm} at {column}");
+                            continue;
+                        }
+
+                        // The whole flow runs down: rolls of the ground lift it by a few blocks at most.
+                        if (lowest < int.MaxValue) Assert.LessOrEqual(top, lowest + 4, $"{at}: arm {arm} climbs the land at {column}, r {r:0}");
+                        if (t > 0f) lowest = math.min(lowest, top);
+                        // A block short of the first clots: the column is rounded.
+                        if (way < VolcanoShapes.FlowBreak * open - 1f){
+                            Assert.AreEqual(lava, v, $"{at}: {_ids.Name(v)} on the lava's way at {column}, arm {arm}, r {r:0}, top {top}");
+                            // A bend across the slope may step up by a block.
+                            Assert.LessOrEqual(y, before + 1, $"{at}: the lava climbs at {column}, arm {arm}, r {r:0}");
+                            if (t < 0f) Assert.AreEqual(f.Level - 1, y, $"{at}: the lava leaves the lake's height before the crest ends, at {column}, r {r:0}");
+                            before = math.min(before, y);
+                            wet++;
+                            continue;
+                        }
+
+                        // Snow lies on the cooled flow of a high volcano.
+                        if (SnowOrIce(v)) continue;
+                        if (v == lava){
+                            Assert.Less(way, open + 1f, $"{at}: lava past its end at {column}");
+                            continue;
+                        }
+
+                        if (way > open + 2f && way < .85f * length) Assert.GreaterOrEqual(y, top, $"{at}: a hole in the cooled flow at {column}");
+                        columns++;
+
+                        if (v == dress.Magma){ magma += way; magmas++; }
+                        else if (v == dress.Glow){ glow += way; glows++; }
+                        else if (v == cfg.VolcanoBody.Rock){ rock += way; rocks++; }
+                        else other[_ids.Name(v)] = other.TryGetValue(_ids.Name(v), out int had) ? had + 1 : 1;
+                        ended |= arm == whole && v == cfg.VolcanoBody.Rock && way > .85f * length - 6f;
+                    }
+                }
+
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                    for (int c = 0; c < N * N; c++){
+                        int y = chunk.Value.Heightmap[c] + 1;
+                        while (chunk.Value.Voxels[c * H + y] == lava) y++;
+                        if (chunk.Value.Voxels[c * H + --y] == lava) Assert.Less(y, f.Level, $"{at}: lava over the lake at {chunk.Key + new int2(c / N, c % N)}");
+                    }
+
+                Assert.AreEqual(0f, KeepAt(cfg, f, f.Centre + (int2)math.round(f.Dir * (rin + .95f * length) + Perp(f.Dir) * VolcanoShapes.FlowCentre(f, whole, .95f * length, out _))),
+                    $"{at}: plants on the end of the tongue");
+                TestContext.WriteLine($"{at}: flow {length:0}, {arms} arms, open {open:0}, {wet} steps of lava, then {columns}: magma {magmas} at {magma / math.max(1, magmas):0}, glow {glows} at {glow / math.max(1, glows):0}, rock {rocks} at {rock / math.max(1, rocks):0}");
+                Assert.Greater(magmas, 0, $"{at}: magma where the lava ends");
+                // Rising land ended every arm in its open lava.
+                if (Enumerable.Range(0, arms).All(arm => flow.Stop[arm] < open)) continue;
+                Assert.Greater(rocks, columns / 4, $"{at}: black rock below; {columns} columns, magma {magmas}, glow {glows}, {string.Join(", ", other)}");
+                Assert.Less(magma / magmas, rock / rocks, $"{at}: the flow cools downhill");
+                Assert.IsTrue(ended || flow.Stop[whole] < length, $"{at}: the black tongue reaches the flow's end");
+            }
+        }
+
+        /// <summary>The share of plants volcano <paramref name="f" /> alone keeps at <paramref name="column" />.</summary>
+        private static unsafe float KeepAt(in WorldGenConfig cfg, Feature f, int2 column){
+            return FeatureField.FloraKeep(&f, 1, (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr(), column.x, column.y);
         }
 
         /// <summary>Snow and ice: the snow rules lie under the volcano's dress and may fill a hollow deeper than its top voxels.</summary>
@@ -727,6 +843,7 @@ namespace Engine.Tests.EditMode{
                 WorldGenConfig cfg = _configs[seed];
                 Assert.IsTrue(cfg.VolcanoBody.On, "the shipped settings carry the cone rock");
                 HashSet<ushort> nests = Nests(cfg);
+                VolcanoUnderground.Pipe pipe = VolcanoUnderground.PipeOf(f);
                 string at = $"seed {seed} {Name(f)}";
                 float2[] dirs ={ f.Dir, -f.Dir, Perp(f.Dir), -Perp(f.Dir) };
                 using Block block = new(_graph, cfg, Lines(f.Centre, dirs, f.ShapeRadius));
@@ -747,7 +864,9 @@ namespace Engine.Tests.EditMode{
                             if (ConeOre(cfg, v)) oreVoxels++;
                             // The cone's own blocks only (DEC-558, DEC-566); open and carved voxels, fluids, snow and ice keep theirs, the dress its top.
                             bool own = v == cfg.VolcanoBody.Rock || v == cfg.VolcanoBody.FootRock || nests.Contains(v) || ConeOre(cfg, v) || SnowOrIce(v);
-                            if (!own && p.Solid[c * H + y] == 1 && y <= top - DressDepth)
+                            // The crust round the lava pipe has its own test (Chamber_LiesInItsCrust).
+                            bool crust = VolcanoUnderground.HasLavaPipe(f) && math.distance((float2)column, pipe.Axis(y)) <= pipe.RadiusAt(y) + VolcanoDress.CrustMax;
+                            if (!own && !crust && p.Solid[c * H + y] == 1 && y <= top - DressDepth)
                                 Assert.Fail($"{at}: {_ids.Name(v)} in the cone at ({column.x}, {y}, {column.y}), r {r:0}, top {top}");
                             byte ground = cfg.PlantGroundOf(v);
                             if (y < top && p.Solid[c * H + y] != 0 && (ground == (byte)Engine.Scripts.VoxelConfig.Data.Voxel.VoxelPlantGround.Soil
@@ -873,8 +992,8 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The lava channel (AD-144, AD-147) on two active volcanoes: every column with lava on its ground outside the lake
-        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt, its dress, a cone
-        ///     nest or air unless it lies deeper than the bank in higher ground, and the channel holds lava.
+        ///     holds 1…3 lava voxels on basalt, every voxel beside them at their height is lava, basalt, its dress, a cone
+        ///     nest or, over the ground there, air unless it lies deeper than the bank in higher ground, and the channel holds lava.
         /// </summary>
         [Test]
         public void LavaChannel_IsShallow_BetweenBasaltBanks(){
@@ -886,10 +1005,10 @@ namespace Engine.Tests.EditMode{
                 (ushort _, ushort basalt, ushort _, ushort lava) = DressIds(cfg);
                 HashSet<ushort> nests = Nests(cfg);
                 // The dress puts magma, glowing crust and scoria on the banks (§10.18).
-                nests.UnionWith(new[]{ cfg.VolcanoDress.Magma, cfg.VolcanoDress.Glow, cfg.VolcanoDress.Scoria });
+                nests.UnionWith(new[]{ cfg.VolcanoDress.Magma, cfg.VolcanoDress.Glow, cfg.VolcanoDress.Scoria, cfg.VolcanoDress.DarkScoria });
                 string at = $"seed {seed} {Name(f)}";
                 float rin = f.Crater + VolcanoShapes.Band, lake = VolcanoShapes.LakeRadius(f);
-                using Block block = new(_graph, cfg, Along(f.Centre, f.Dir, (int)rin - 8, (int)(rin + VolcanoShapes.ChannelLength(f)) + 8));
+                using Block block = new(_graph, cfg, Down(f, rin - 8f, VolcanoShapes.ChannelLength(f)));
                 int columns = 0, voxels = 0;
                 foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks){
                     DensityProbeResult p = chunk.Value;
@@ -901,9 +1020,9 @@ namespace Engine.Tests.EditMode{
                         if (top < 0 || p.Voxels[c * H + top] != lava) continue;
                         int depth = 0;
                         while (top - depth >= 0 && p.Voxels[c * H + top - depth] == lava) depth++;
-                        Assert.That(depth, Is.InRange(1, 2), $"{at}: lava {depth} deep at {column}");
+                        Assert.That(depth, Is.InRange(1, 3), $"{at}: lava {depth} deep at {column}");
                         int under = c * H + top - depth;
-                        Assert.IsTrue(p.Voxels[under] == basalt || p.Solid[under] == 2 || ConeOre(cfg, p.Voxels[under]), $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
+                        Assert.IsTrue(p.Voxels[under] == basalt || nests.Contains(p.Voxels[under]) || ConeOre(cfg, p.Voxels[under]), $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
                         for (int k = 0; k < depth; k++){
                             int y = top - k;
                             foreach (int3 side in Sides){
@@ -915,7 +1034,7 @@ namespace Engine.Tests.EditMode{
                                 int nt = n.Heightmap[qc];
                                 if (nt - y > 3) continue;
                                 ushort w = n.Voxels[qc * H + y];
-                                if (w != lava && w != basalt && w != 0 && !nests.Contains(w) && !ConeOre(cfg, w))
+                                if (w != lava && w != basalt && (w != 0 || y <= nt) && !nests.Contains(w) && !ConeOre(cfg, w))
                                     Assert.Fail($"{at}: beside the lava at ({column.x}, {y}, {column.y}): {_ids.Name(w)} at {q}, its top {nt}: "
                                                 + string.Join(", ", Enumerable.Range(0, 14).Select(k2 => nt + 2 - k2).Where(yy => yy >= 0 && yy < H)
                                                     .Select(yy => $"{yy} {_ids.Name(n.Voxels[qc * H + yy])} s{n.Solid[qc * H + yy]}"))
@@ -934,6 +1053,59 @@ namespace Engine.Tests.EditMode{
                 TestContext.WriteLine($"{at}: dir ({f.Dir.x:0.000}, {f.Dir.y:0.000}), crater {f.Crater:0}, R {f.ShapeRadius:0}, channel {VolcanoShapes.ChannelLength(f):0} long, {columns} lava columns, {voxels} lava voxels");
                 Assert.Greater(columns, 10, $"{at}: the channel holds lava");
             }
+        }
+
+        /// <summary>
+        ///     No cave opens at the channel: on every active volcano of the five seeds' lists, and on one with a cave right through its
+        ///     flow, the open lava has no gap in it, no air under it or, below the ground there, beside it, and none lies in the cave below.
+        /// </summary>
+        [Test]
+        public void LavaChannel_IsClosedToTheCaves(){
+            uint first = BiomeWorldReport.Seeds[0];
+            int2 far = new(-33328, 14356);
+            List<(uint seed, Feature f)> active = BiomeWorldReport.Seeds.SelectMany(seed => Volcanoes(seed).Select(p => (seed, p.f)))
+                .Concat(FeatureList.Find(_graph, _configs[first], far - 64, far + 64).Where(f => f.Type == _type && !f.IsMember && f.Centre.Equals(far)).Select(f => (first, f)))
+                .Where(p => p.Item2.Activity == VolcanoShapes.Active).ToList();
+            Assert.IsTrue(active.Any(p => p.f.Centre.Equals(far)), "the volcano with a cave through its flow");
+            int closed = 0;
+            List<string> open = new();
+            foreach ((uint seed, Feature f) in active){
+                WorldGenConfig cfg = _configs[seed];
+                ushort lava = cfg.Caves.LavaVoxel;
+                VolcanoShapes.LavaFlow flow = VolcanoShapes.LavaFlow.OfVolcano(_graph, f, seed);
+                using Block block = new(_graph, cfg, Down(f, f.Crater, VolcanoShapes.ChannelLength(f)));
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                    for (int c = 0; c < N * N; c++){
+                        DensityProbeResult p = chunk.Value;
+                        int2 column = chunk.Key + new int2(c / N, c % N);
+                        float2 d = column - f.Centre;
+                        int top = p.Heightmap[c];
+                        if (top < f.Level - 1 && math.length(d) <= VolcanoShapes.LakeRadius(f) || VolcanoShapes.OpenLava(f, d.x, d.y, math.length(d), ref flow) >= 1f) continue;
+                        string at = $"seed {seed} {Name(f)}, ({column.x}, {top}, {column.y})";
+                        if (p.Voxels[c * H + top] != lava){
+                            open.Add($"{at}: {_ids.Name(p.Voxels[c * H + top])} in the lava");
+                            continue;
+                        }
+
+                        int y = top;
+                        for (; p.Voxels[c * H + y] == lava; y--)
+                            foreach (int3 side in Sides){
+                                if (side.y != 0) continue;
+                                DensityProbeResult n = block.At(column + side.xz, out int nc);
+                                if (n != null && y <= n.Heightmap[nc] && n.Voxels[nc * H + y] == 0) open.Add($"{at}: a cave beside it");
+                            }
+
+                        if (p.Voxels[c * H + y] == 0) open.Add($"{at}: a cave under it");
+                        for (int k = y; k > top - 60; k--)
+                            if (p.Voxels[c * H + k] == lava) open.Add($"{at}: a second lava at {k}");
+                        while (p.Solid[c * H + y] == 1 && y > top - 2 * VolcanoDress.SealDepth) y--;
+                        if (p.Solid[c * H + y] == 2) closed++;
+                    }
+            }
+
+            TestContext.WriteLine($"{active.Count} active volcanoes, {closed} columns of lava over a cave, {open.Count} open to it");
+            Assert.Greater(closed + open.Count, 20, "caves under the channels");
+            Assert.IsEmpty(open.Take(5), $"{open.Count} places where the lava lies open to a cave");
         }
 
         /// <summary>
