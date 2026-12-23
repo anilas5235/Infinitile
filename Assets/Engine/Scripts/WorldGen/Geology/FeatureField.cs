@@ -190,7 +190,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     float ex = x - f.Centre.x, ez = z - f.Centre.y;
                     float er = math.sqrt(ex * ex + ez * ez);
                     // Nothing grows on the fresh flow, nor right at its edge.
-                    if (er <= IslandShapes.LiftEnd * f.ShapeRadius && IslandShapes.HasFlow(f) && IslandShapes.Flows(f, ex, ez, er) < 1.25f) return 0f;
+                    if (er <= IslandShapes.LiftEnd * f.ShapeRadius && IslandShapes.HasFlow(f) && IslandShapes.Flows(f, ex, ez, er, out _) < 1.25f) return 0f;
                     keep = math.min(keep, IslandShapes.FloraKeep(f, FeatureShape.Hotspot, er));
                 }
 

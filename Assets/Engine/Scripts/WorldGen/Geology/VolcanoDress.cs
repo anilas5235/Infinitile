@@ -15,6 +15,9 @@ namespace Engine.Scripts.WorldGen.Geology{
     public struct VolcanoDressConfig{
         public ushort Scoria, Magma, Glow, Columns;
 
+        /// <summary>The dark scoria of the cinder cones' flanks and the banks; the red one without it.</summary>
+        public ushort DarkScoria;
+
         public readonly bool Any => Scoria != 0 || Magma != 0 || Glow != 0 || Columns != 0;
 
         /// <summary>The dress of <paramref name="s" />; empty without the cone rock, which it is written over, or without <paramref name="voxelId" />.</summary>
@@ -24,15 +27,18 @@ namespace Engine.Scripts.WorldGen.Geology{
                 return v ? voxelId(v) : (ushort)0;
             }
 
-            return new VolcanoDressConfig{ Scoria = Id(s.Scoria), Magma = Id(s.Magma), Glow = Id(s.Glow), Columns = Id(s.Columns) };
+            VolcanoDressConfig d = new(){ Scoria = Id(s.Scoria), DarkScoria = Id(s.DarkScoria), Magma = Id(s.Magma), Glow = Id(s.Glow), Columns = Id(s.Columns) };
+            if (d.DarkScoria == 0) d.DarkScoria = d.Scoria;
+            return d;
         }
     }
 
     /// <summary>
-    ///     The volcanic surface dress (§10.18), after the cone rock: cinder cones of scoria, magma and glowing crust
-    ///     round the lava of the active volcanoes, scoria and glowing crust on the active shield's flow, plugs of
-    ///     basalt columns, and cliffs of basalt columns on the rocky headlands of the warm sea islands, with a few low
-    ///     steps in the water before them. Only the headlands' columns change the ground, and only upward.
+    ///     The volcanic dress (§10.18), after the cone rock: cinder cones of scoria, magma and glowing crust
+    ///     round the lava of the active volcanoes, flows that cool from lava to black rock, a crust round the magma
+    ///     chamber and the active pipe, plugs of basalt columns, and cliffs of basalt columns on the rocky headlands of the
+    ///     warm sea islands, with a few low steps in the water before them. Only the headlands' columns change the ground,
+    ///     and only upward.
     ///     <para>
     ///         Two glow levels by the distance to the lava: magma right at it, glowing crust in patches a little farther off,
     ///         then the plain rock. A dormant or extinct volcano has no lava and so no glow.
@@ -66,6 +72,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const float LaneThird = .5f, LaneTurn = .4f, LaneThin = .08f, LaneWide = .2f, LaneStartMin = .22f, LaneStartMax = .34f, LaneBend = .2f;
 
+        /// <summary>The red cap on a cinder cone's dark flanks: out to this share of its radius, ± half of <see cref="CapSwing" /> in lobes.</summary>
+        public const float Cap = .3f, CapSwing = .3f;
+
         // ---- Lava ------------------------------------------------------------------------------------------------------
 
         /// <summary>
@@ -82,10 +91,33 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float MarginMin = 4.5f, MarginMax = 9f;
 
         /// <summary>The channel's banks: their width swings with the noise, in bulges this long; scoria over this noise.</summary>
-        public const float BankMin = 0f, BankMax = 8.5f, BankSpan = 7f, BankScoria = .55f;
+        public const float BankMin = 0f, BankMax = 8.5f, BankSpan = 7f, BankScoria = .55f, FlowScoriaSpan = 5.5f;
 
-        /// <summary>The shield's flow: scoria over this noise, glow over a noise rising from the pit to <see cref="FlowGlowEnd" /> of the shape radius, past which it is cold.</summary>
-        public const float FlowScoria = .55f, FlowGlowNear = .1f, FlowGlowFar = 1f, FlowGlowEnd = .75f, FlowScoriaSpan = 5.5f;
+        /// <summary>
+        ///     A flow cools downhill: a length of the open lava counts this many blocks of distance from it, on the volcano and on
+        ///     the island's short flow, so magma follows on the lava's end, then glowing crust, then black rock.
+        /// </summary>
+        public const float CoolChannel = 9f, CoolFlow = 4f;
+
+        /// <summary>
+        ///     The cooled flow's half width at the lava's end and at its own, frayed by half of <see cref="TongueFray" /> either way
+        ///     in bulges of <see cref="TongueSpan" /> blocks. It is this deep, so that no pale ash shows in its steps.
+        /// </summary>
+        public const float TongueFrom = 3.5f, TongueTo = 8f, TongueFray = 5f, TongueSpan = 5f;
+
+        public const int TongueDepth = 3;
+
+        // ---- The crust underground --------------------------------------------------------------------------------------
+
+        /// <summary>
+        ///     The crust round the magma chamber and the active pipe: magma and glowing crust mixed over the first blocks from the lava,
+        ///     <see cref="CrustHotMin" />…<see cref="CrustHotMax" /> by a noise, then basalt with single obsidian blocks out to
+        ///     <see cref="CrustMin" />…<see cref="CrustMax" />. The pipe's is thinner by <see cref="CrustPipe" />.
+        /// </summary>
+        public const float CrustHotMin = .8f, CrustHotMax = 3.2f, CrustMin = 3f, CrustMax = 5.4f, CrustPipe = .6f, CrustObsidian = .08f;
+
+        /// <summary>The noise that mixes magma and glowing crust and the one that swings the crust's thickness: their wavelengths.</summary>
+        private const float CrustMix = 3.5f, CrustSwing = 7f;
 
         // ---- Columns ----------------------------------------------------------------------------------------------------
 
@@ -177,6 +209,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                             Channel(ref k, ref b, f);
                         }
 
+                        if (!f.IsMember && VolcanoUnderground.HasChamber(f)) Crust(ref k, ref b, f);
+
                         break;
                     case FeatureShape.Plug:
                         Plug(ref k, ref b, f);
@@ -226,7 +260,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (v == 0) return false;
                 if (v == Body.Rock || v == Body.FootRock || v == Body.Ash || v == Body.Obsidian || v == Body.Sulfur) return true;
                 if (v < Body.Foreign.Length && Body.Foreign[v] != 0) return true;
-                if (OverFlow && (v == Dress.Scoria || v == Dress.Glow)) return true;
+                if (OverFlow && (v == Dress.Scoria || v == Dress.DarkScoria || v == Dress.Glow)) return true;
                 return Loose(v);
             }
 
@@ -273,8 +307,8 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     The skin of cinder cone <paramref name="f" /> at (<paramref name="dx" />, <paramref name="dz" />) from its centre: red
-        ///     scoria, and a few broad lanes of black basalt that run down from its top.
+        ///     The skin of cinder cone <paramref name="f" /> at (<paramref name="dx" />, <paramref name="dz" />) from its centre: dark
+        ///     scoria under a red cap, and a few broad lanes of black basalt that run down from its top.
         /// </summary>
         private static ushort Skin(in Context k, in Feature f, float dx, float dz){
             const uint salt = HashSalts.VolcanoDress + 2u;
@@ -295,7 +329,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (math.abs(u.x * dz - u.y * dx - bend) < half + math.min(4f, half) * rough) return k.Body.Rock;
             }
 
-            return k.Dress.Scoria;
+            float cap = Cap + CapSwing * (Value(dx / LobeSpan, dz / LobeSpan, f.Hash, HashSalts.VolcanoDress + 17u) - .5f);
+            return dx * dx + dz * dz < cap * cap * f.ShapeRadius * f.ShapeRadius ? k.Dress.Scoria : k.Dress.DarkScoria;
         }
 
         private static void Cinder(ref Context k, ref DensityChunkBuffers b, in Feature f){
@@ -363,33 +398,51 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
         }
 
+        /// <summary>
+        ///     The lava flow of an active volcano: hot banks beside the open lava, magma and glowing crust between its last clots and
+        ///     past them, and then a tongue of black rock down over the pale ash. The lava itself comes from the surface rules.
+        /// </summary>
         private static void Channel(ref Context k, ref DensityChunkBuffers b, in Feature f){
-            float reach = f.Crater + VolcanoShapes.Band + VolcanoShapes.ChannelLength(f) + 16f;
+            float length = VolcanoShapes.FlowLength(f), open = VolcanoShapes.ChannelShare * length, reach = f.Crater + VolcanoShapes.Band + length + VolcanoShapes.RibbonWiggle;
             if (!k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
+            const float wide = VolcanoShapes.ChannelWide + BankMax;
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
                 int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
                 float dx = wx - f.Centre.x, dz = wz - f.Centre.y;
-                if (surface < 1) continue;
-                VolcanoShapes.Ribbons(f, dx, dz, math.sqrt(dx * dx + dz * dz), out _, out float lava, true, BankMax);
-                float d = (lava - 1f) * VolcanoShapes.ChannelHalfWidth;
-                if (d < 0f || d > BankMax) continue;
-                float bank = math.lerp(BankMin, BankMax, Value(wx / BankSpan, wz / BankSpan, k.Seed, HashSalts.VolcanoDress + 3u));
-                if (d > bank) continue;
+                if (surface < 1 || !VolcanoShapes.OnFlow(f, dx, dz, math.sqrt(dx * dx + dz * dz), wide, out float t, out float s, out float half)) continue;
+                byte* solid = b.Solid + c * H;
+                float q = math.max(0f, t) / open, side = math.abs(s), d = math.max(0f, side - half);
+                float bank = math.lerp(BankMin, BankMax, Value(wx / BankSpan, wz / BankSpan, k.Seed, HashSalts.VolcanoDress + 3u)) * math.saturate(2f * (1.1f - q));
+                float tongue = 0f;
+                if (q > VolcanoShapes.ChannelBreak){
+                    // The crust the lava sinks into, wider and more ragged down to its rounded end.
+                    float down = (t - VolcanoShapes.ChannelBreak * open) / (length - VolcanoShapes.ChannelBreak * open);
+                    tongue = math.lerp(half + 1f, math.lerp(TongueFrom, TongueTo, down), math.saturate(4f * down));
+                    tongue += TongueFray * (Value(wx / TongueSpan, wz / TongueSpan, k.Seed, HashSalts.VolcanoDress + 18u) - .5f) * math.saturate(4f * down);
+                    tongue *= math.sqrt(math.saturate((length - t) / TongueTo));
+                }
+
+                if (side < tongue) k.Fill(c, solid, surface - TongueDepth, surface, k.Body.Rock);
+                if (d > bank && side >= tongue) continue;
+                float cool = CoolChannel * math.max(0f, q - 1f);
+                if (cool >= GlowReach) continue;
                 // A narrow bank cools within its width.
-                ushort block = Heat(k, wx, wz, d * math.max(1f, .7f * GlowReach / bank));
-                if (block == 0 && Value(wx / FlowScoriaSpan, wz / FlowScoriaSpan, k.Seed, HashSalts.VolcanoDress + 6u) > BankScoria) block = k.Dress.Scoria;
-                k.Fill(c, b.Solid + c * H, surface - 1, surface, block);
+                float narrow = d > 0f && side >= tongue ? math.max(1f, .7f * GlowReach / bank) : 1f;
+                ushort block = Heat(k, wx, wz, d * narrow + cool);
+                if (block == 0 && q < 1f && Value(wx / FlowScoriaSpan, wz / FlowScoriaSpan, k.Seed, HashSalts.VolcanoDress + 6u) > BankScoria) block = k.Dress.DarkScoria;
+                k.Fill(c, solid, surface - 1, surface, block);
             }
         }
 
         /// <summary>
-        ///     The active shield's flow: scoria clumps on its rough crust, glowing patches that thin out down the flow. It runs
-        ///     over the beach into the sea as black basalt and ends in tongues on its floor.
+        ///     The active shield's flow: a few blocks of open lava from the lake, magma and glowing crust right after them, then narrow
+        ///     arms of black rock over the beach into the sea, ending in tongues on its floor.
         /// </summary>
         private static void Flow(ref Context k, ref DensityChunkBuffers b, in Feature f){
             float reach = IslandShapes.LiftEnd * f.ShapeRadius;
             if (!IslandShapes.HasFlow(f) || !k.Box(f.Centre, reach, out int2 lo, out int2 hi)) return;
+            float open = IslandShapes.FlowLava(f);
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
                 int c = x * N + z, surface = b.Heightmap[c], wx = k.Origin.x + x, wz = k.Origin.y + z;
@@ -397,16 +450,76 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (r > reach || surface < 1) continue;
                 float under = IslandShapes.Sea - 1f - surface;
                 if (under > FlowEndMin && under > math.lerp(FlowEndMin, FlowEndMax, Value(wx / FlowEndSpan, wz / FlowEndSpan, k.Seed, HashSalts.VolcanoDress + 13u))) continue;
-                float flow = IslandShapes.Flows(f, dx, dz, r);
+                float flow = IslandShapes.Flows(f, dx, dz, r, out float t);
                 if (flow >= 1f) continue;
                 k.Pour(c, b.Solid + c * H, surface - 3, surface, k.Body.Rock);
                 if (under > -FlowPlain) continue;
-                float glow = Value(wx / GlowSpan, wz / GlowSpan, k.Seed, HashSalts.VolcanoDress + 5u);
-                ushort block = 0;
-                if (flow < .75f && r < FlowGlowEnd * f.ShapeRadius && glow > math.lerp(FlowGlowNear, FlowGlowFar, math.saturate(r / (FlowGlowEnd * f.ShapeRadius)))) block = k.Dress.Glow;
-                else if (Value(wx / FlowScoriaSpan, wz / FlowScoriaSpan, k.Seed, HashSalts.VolcanoDress + 6u) > FlowScoria) block = k.Dress.Scoria;
-                k.Fill(c, b.Solid + c * H, surface - 1, surface, block);
+                k.Fill(c, b.Solid + c * H, surface - 1, surface, Heat(k, wx, wz, CoolFlow * math.max(0f, t / open - 1f)));
             }
+        }
+
+        // ---- The crust underground --------------------------------------------------------------------------------------
+
+        /// <summary>The crust round the chamber of volcano <paramref name="f" /> and, on an active one, round its pipe, in solid rock only: caves keep their walls' dress.</summary>
+        private static void Crust(ref Context k, ref DensityChunkBuffers b, in Feature f){
+            VolcanoUnderground.Chamber ch = VolcanoUnderground.ChamberOf(f);
+            float a = ch.HalfWidth, h = ch.HalfHeight, ga = a + CrustMax, gh = h + CrustMax;
+            if (!k.Box(f.Centre, ga + 1f, out int2 lo, out int2 hi)) return;
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int c = x * N + z, wx = k.Origin.x + x, wz = k.Origin.y + z;
+                float dx = wx - f.Centre.x, dz = wz - f.Centre.y, d2 = dx * dx + dz * dz, outer = 1f - d2 / (ga * ga);
+                if (outer <= 0f) continue;
+                int up = (int)math.ceil(gh * math.sqrt(outer)), within = (int)math.floor(h * math.sqrt(math.max(0f, 1f - d2 / (a * a)))) - 1, mid = (int)math.floor(ch.Centre.y);
+                float swing = Value(wx / CrustSwing, wz / CrustSwing, k.Seed, HashSalts.VolcanoDress + 19u);
+                for (int y = math.max(1, mid - up); y <= math.min(b.Heightmap[c], mid + up); y++){
+                    // Over the lava's layers of this column.
+                    if (math.abs(y - mid) < within){
+                        y = mid + within - 1;
+                        continue;
+                    }
+
+                    float dy = y - mid, e = dx * dx / (a * a) + dz * dz / (a * a) + dy * dy / (h * h);
+                    if (e < 1f) continue;
+                    // The distance to the ellipsoid to first order.
+                    float m = math.sqrt(e), slope = math.sqrt(d2 / (a * a * a * a) + dy * dy / (h * h * h * h)) / m;
+                    Harden(k, ref b, c, wx, y, wz, (m - 1f) / slope, swing, 1f);
+                }
+            }
+
+            if (VolcanoUnderground.HasLavaPipe(f)) PipeCrust(k, ref b, f);
+        }
+
+        private static void PipeCrust(in Context k, ref DensityChunkBuffers b, in Feature f){
+            VolcanoUnderground.Pipe pipe = VolcanoUnderground.PipeOf(f);
+            const float past = CrustMax * CrustPipe;
+            if (!k.Box(f.Centre, pipe.Radius + VolcanoUnderground.PipeSwing + past, out int2 lo, out int2 hi)) return;
+            for (int y = pipe.Lowest; y < f.Level; y++){
+                float2 axis = pipe.Axis(y);
+                float radius = pipe.RadiusAt(y), reach = radius + past;
+                for (int x = lo.x; x <= hi.x; x++)
+                for (int z = lo.y; z <= hi.y; z++){
+                    int c = x * N + z, wx = k.Origin.x + x, wz = k.Origin.y + z;
+                    float d2 = math.distancesq(new float2(wx, wz), axis);
+                    if (d2 > reach * reach || d2 <= radius * radius || y > b.Heightmap[c]) continue;
+                    Harden(k, ref b, c, wx, y, wz, math.sqrt(d2) - radius, Value((wx + wz) / CrustSwing, y / CrustSwing, k.Seed, HashSalts.VolcanoDress + 19u), CrustPipe);
+                }
+            }
+        }
+
+        /// <summary>One voxel of the crust, <paramref name="d" /> blocks from the lava; <paramref name="swing" /> moves its zones, <paramref name="thick" /> scales them.</summary>
+        private static void Harden(in Context k, ref DensityChunkBuffers b, int c, int wx, int y, int wz, float d, float swing, float thick){
+            // Each block on its own edge, so that the zones mix and lie in no shells.
+            float roll = Hash.Hash01(wx + 57 * y, wz - 31 * y, k.Seed, HashSalts.VolcanoDress + 20u), at = d / thick + 1.2f * (roll - .5f);
+            if (at > math.lerp(CrustMin, CrustMax, swing)) return;
+            ushort block = k.Body.Rock;
+            if (at < math.lerp(CrustHotMin, CrustHotMax, swing)){
+                float n = Value((wx + .5f * y) / CrustMix, (wz - .5f * y) / CrustMix, k.Seed, HashSalts.VolcanoDress + 21u) + .3f * (roll - .5f);
+                block = n > .5f ? k.Dress.Magma : k.Dress.Glow;
+            }
+            else if (d > 2f && Hash.Hash01(wx - 23 * y, wz + 41 * y, k.Seed, HashSalts.VolcanoDress + 22u) < CrustObsidian) block = k.Body.Obsidian;
+
+            k.Fill(c, b.Solid + c * H, y, y, block == 0 ? k.Body.Rock : block);
         }
 
         // ---- Columns ----------------------------------------------------------------------------------------------------

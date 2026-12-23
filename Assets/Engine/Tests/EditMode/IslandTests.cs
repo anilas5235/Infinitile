@@ -396,7 +396,7 @@ namespace Engine.Tests.EditMode{
                     float r = math.sqrt(x * x + z * z);
                     if (r < rin || r > f.ShapeRadius) continue;
                     flank++;
-                    if (IslandShapes.Flows(f, x, z, r) < 1f) inside++;
+                    if (IslandShapes.Flows(f, x, z, r, out _) < 1f) inside++;
                 }
 
                 TestContext.WriteLine($"seed {seed} {Name(f)}: flow {IslandShapes.HasFlow(f)}, {inside} of {flank} flank columns in it");
@@ -439,7 +439,8 @@ namespace Engine.Tests.EditMode{
                     if (d2 >= inside2){
                         if (d2 < rimFar2){
                             rim++;
-                            Assert.GreaterOrEqual(p.Heightmap[c], f.Level, $"{at}: the rim at {column} is lower than the lake");
+                            bool spill = IslandShapes.HasFlow(f) && VolcanoTests.Spills(IslandShapes.FlowDirection(f), column - f.Centre, IslandShapes.SpillHalf + IslandShapes.SpillBank);
+                            Assert.GreaterOrEqual(p.Heightmap[c], spill ? f.Level - 1 : f.Level, $"{at}: the rim at {column} is lower than the lake");
                         }
 
                         continue;
