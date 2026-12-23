@@ -62,7 +62,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     round the bowl (<see cref="RibTurns" /> lattice cells per radian) passes <see cref="RibMin" />, rising by <see cref="RibTaper" />
         ///     to the rim, so they run out upwards; a second one of <see cref="RibSpan" /> blocks breaks them up by <see cref="RibBreak" />.
         /// </summary>
-        public const float RimWidth = 1.6f, RibTo = .92f, RibTurns = 2.6f, RibMin = .54f, RibTaper = .34f, RibSpan = 3f, RibBreak = .3f;
+        public const float RimWidth = 1.6f, RibTo = .92f, RibTurns = 3f, RibMin = .54f, RibTaper = .34f, RibSpan = 3f, RibBreak = .3f;
 
         /// <summary>The share of the trees and other tall plants that stand in the bowl, and how far round it: the bowl stays a clearing.</summary>
         public const float TreeKeep = .06f, TreeMargin = 2f;
@@ -70,10 +70,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>How thick the shaft's limestone wall is.</summary>
         public const float WallWidth = 1.5f;
 
-        private const float Lobe = .16f, LobeSpan = 9f;
+        private const float Lobe = .26f, LobeSpan = 7f;
 
         /// <summary>The roll indices of a doline's own fields (the list's rolls end at 39).</summary>
-        private const int RollDepth = 48, RollShaft = 49, RollWidth = 50;
+        private const int RollDepth = 48, RollShaft = 49, RollWidth = 50, RollX = 51, RollZ = 52;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static float U(uint hash, int roll){
@@ -109,6 +109,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 _ => new float2(d, -d)
             };
             return GraphPoints.Snap(f.Centre + (int2)math.round(p));
+        }
+
+        /// <summary>
+        ///     The middle of doline <paramref name="f" /> beside the lattice point it was read at: half a lattice cell off along x and
+        ///     z. On the point itself the bowl's interpolated height would crease along a straight line through its middle.
+        /// </summary>
+        public static int2 Middle(in Feature f){
+            return f.Centre + new int2(U(f.Hash, RollX) < .5f ? -2 : 2, U(f.Hash, RollZ) < .5f ? -2 : 2);
         }
 
         /// <summary>

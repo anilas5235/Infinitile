@@ -2259,7 +2259,7 @@ MonoBehaviour:
     Rarity: 1
     Spacing: 200
     RadiusMin: 0
-    RadiusMax: 24
+    RadiusMax: 26
     Salt: 108
     Provinces: 2
     Biomes:
@@ -2284,7 +2284,7 @@ MonoBehaviour:
     ShapeRadiusMin: 12
     ShapeRadiusMax: 16
     ListRadiusScale: 1
-    ListRadiusAdd: 8
+    ListRadiusAdd: 10
     VariantWeights: []
     ActivityWeights: []
     Fluid: 0

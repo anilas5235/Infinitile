@@ -1016,6 +1016,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         GraphPoints.Run(programs, code, program, seed, s.Points, DolineShapes.Probes, slots, 2, s.Values, registers, scratchFloats, ref counters);
                         for (int k = 0; k < DolineShapes.Probes; k++) ground[k] = s.Values[2 * k + 1];
                         fits = DolineShapes.Fit(ref f, level, ground);
+                        f.Centre = DolineShapes.Middle(f);
                     }
                 }
 

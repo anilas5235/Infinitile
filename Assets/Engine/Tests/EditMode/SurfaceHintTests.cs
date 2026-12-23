@@ -66,6 +66,12 @@ namespace Engine.Tests.EditMode{
             return BiomeWorldReport.Seeds.SelectMany(s => _dolines[s].Take(perSeed).Select(f => (s, f)));
         }
 
+        /// <summary>The lattice point doline <paramref name="f" /> was read at: its middle lies half a lattice cell beside it.</summary>
+        private static int2 Read(Feature f){
+            return new[]{ new int2(2, 2), new int2(-2, 2), new int2(2, -2), new int2(-2, -2) }.Select(d => f.Centre + d)
+                .First(p => DolineShapes.Middle(new Feature{ Hash = f.Hash, Centre = p }).Equals(f.Centre));
+        }
+
         // ---- The dolines -------------------------------------------------------------------------------------------------
 
         /// <summary>The shipped row passes the validator, which refuses a bowl past its probes and weights the shape does not use.</summary>
@@ -106,7 +112,7 @@ namespace Engine.Tests.EditMode{
                                       string.Join(", ", own.Take(4).Select(f => $"{f.Centre} (r {f.ShapeRadius}, depth {f.Depth:0.0}, ground {f.BaseY:0}, shaft to {f.Foot:0})")));
                 for (int i = 0; i < own.Length; i++){
                     Feature f = own[i];
-                    float[] at = GraphEvaluator.SamplePoints(_graph, seed, new[]{ f.Centre }, new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel }, out _);
+                    float[] at = GraphEvaluator.SamplePoints(_graph, seed, new[]{ Read(f) }, new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel }, out _);
                     Assert.LessOrEqual(at[0], DolineShapes.GalleryMax, At(seed, f));
                     Assert.AreEqual(math.floor(at[1]) - 1f, f.Foot, At(seed, f));
                     Assert.That(f.Depth, Is.InRange(DolineShapes.DepthMin, DolineShapes.DepthMax), At(seed, f));
@@ -227,7 +233,8 @@ namespace Engine.Tests.EditMode{
                 all++;
                 if (seen.Count >= 1000 && closed == 0) open++;
                 TestContext.WriteLine($"{At(seed, f)}: rim {rim[rim.Count / 2]}, {deep} deep (planned {f.Depth:0.0}), shaft {f.Top - f.Foot:0} long, {closed} closed and {wet} wet layers, " +
-                                      $"{limestone} of {ring} bare columns limestone {other}, {seen.Count} voxels of cave");
+                                      $"{limestone} of {ring} bare columns limestone {other}, {seen.Count} voxels of cave; ground at the rim " +
+                                      string.Join(", ", new[]{ new int2(-1, 0), new int2(1, 0), new int2(0, -1), new int2(0, 1) }.Select(d => f.Centre + d * (f.ShapeRadius + 1)).Select(p => $"{p.x} {b.Top[b.Column(p.x, p.y)]} {p.y}")));
                 Assert.AreEqual(0, wet, $"{At(seed, f)}: liquid in the shaft");
                 Assert.GreaterOrEqual(deep, 3, $"{At(seed, f)}: no bowl");
                 Assert.GreaterOrEqual(limestone, .95f * ring, $"{At(seed, f)}: the ribs are not limestone");

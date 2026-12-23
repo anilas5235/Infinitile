@@ -33,7 +33,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                     int c = x * N + z, top = b.Heightmap[c], wx = origin.x + x, wz = origin.y + z;
                     float dx = wx - f.Centre.x, dz = wz - f.Centre.y;
                     ushort* column = vox + c * H;
-                    if (DolineShapes.Bare(f, dx, dz))
+                    // The surface rules bare single blocks of grey stone on the bowl's steps: those are limestone too.
+                    if (DolineShapes.Bare(f, dx, dz) || Rock(column[top], cfg) && DolineShapes.Share(f, dx, dz) < 1f)
                         for (int y = math.max(0, top - RibDepth + 1); y <= top; y++)
                             Set(column + y, rock, cfg);
                     if (dx * dx + dz * dz > wall * wall) continue;
@@ -42,6 +43,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                             Set(column + y, rock, cfg);
                 }
             }
+        }
+
+        private static bool Rock(ushort id, in WorldGenConfig cfg){
+            return id != 0 && cfg.PlantGroundOf(id) == (byte)VoxelPlantGround.Rock && TreeRoots.Takes(id, cfg);
         }
 
         private static void Set(ushort* voxel, ushort rock, in WorldGenConfig cfg){

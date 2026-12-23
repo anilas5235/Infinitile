@@ -42,6 +42,8 @@ namespace Engine.Tests.EditMode{
                 .ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, _ids.VariantOf, _ids.InLiquidOf, _ids.LayersOf);
             _config.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref _config, _graph);
+            // The roots of the trees over the caves come with the flora and have their own test (SurfaceHintTests).
+            _config.Caves.Decor.RootSoil = _config.Caves.Decor.Roots = 0;
             CaveDecorConfig d = _config.Caves.Decor;
             Assert.IsTrue(d.Enabled, "the shipped settings decorate the caves");
             Assert.AreEqual(4, d.Speleothems.Length);
