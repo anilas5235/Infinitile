@@ -945,7 +945,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     The lava channel (AD-144, AD-147) on two active volcanoes: every column with lava on its ground outside the lake
-        ///     holds 1…2 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt, its dress, a cone
+        ///     holds 1…3 lava voxels on basalt (or carved space), every voxel beside them at their height is lava, basalt, its dress, a cone
         ///     nest or air unless it lies deeper than the bank in higher ground, and the channel holds lava.
         /// </summary>
         [Test]
