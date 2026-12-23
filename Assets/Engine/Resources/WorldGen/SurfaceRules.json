@@ -50,8 +50,8 @@
       "if": { "all": [{ "noise_threshold": { "name": "feature_lava", "max": 2 } }, "sky_open", { "stone_depth_above": 3 }] },
       "then": {
         "sequence": [
-          { "name": "volcano_lava_core", "if": { "all": [{ "noise_threshold": { "name": "feature_lava", "max": 0.5 } }, "dry", { "stone_depth_above": 1 }] }, "then": { "block": "@lava" } },
-          { "name": "volcano_lava_edge", "if": { "all": [{ "noise_threshold": { "name": "feature_lava", "max": 1 } }, "dry", "floor"] }, "then": { "block": "@lava" } },
+          { "name": "volcano_lava_core", "if": { "all": [{ "noise_threshold": { "name": "feature_lava", "max": 0.5 } }, "dry", { "stone_depth_above": 2 }] }, "then": { "block": "@lava" } },
+          { "name": "volcano_lava_edge", "if": { "all": [{ "noise_threshold": { "name": "feature_lava", "max": 1 } }, "dry", { "stone_depth_above": 1 }] }, "then": { "block": "@lava" } },
           { "name": "volcano_lava_bank", "if": "dry", "then": { "block": "@basalt" } }
         ]
       }

@@ -91,13 +91,16 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float MarginMin = 4.5f, MarginMax = 9f;
 
         /// <summary>The channel's banks: their width swings with the noise, in bulges this long; scoria over this noise.</summary>
-        public const float BankMin = 0f, BankMax = 8.5f, BankSpan = 7f, BankScoria = .55f, FlowScoriaSpan = 5.5f;
+        public const float BankMin = 2.5f, BankMax = 8.5f, BankSpan = 7f, BankScoria = .55f, FlowScoriaSpan = 5.5f;
 
         /// <summary>
         ///     A flow cools downhill: a length of the open lava counts this many blocks of distance from it, on the volcano and on
         ///     the island's short flow, so magma follows on the lava's end, then glowing crust, then black rock.
         /// </summary>
         public const float CoolChannel = 9f, CoolFlow = 4f;
+
+        /// <summary>That distance swings by this share either way, in patches this long, so that magma and crust mix and lie in no bands.</summary>
+        private const float CoolSwing = .6f, CoolSpan = 2.7f;
 
         /// <summary>
         ///     The cooled flow's half width at the lava's end and at its own, frayed by half of <see cref="TongueFray" /> either way
@@ -114,7 +117,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     <see cref="CrustHotMin" />…<see cref="CrustHotMax" /> by a noise, then basalt with single obsidian blocks out to
         ///     <see cref="CrustMin" />…<see cref="CrustMax" />. The pipe's is thinner by <see cref="CrustPipe" />.
         /// </summary>
-        public const float CrustHotMin = .8f, CrustHotMax = 3.2f, CrustMin = 3f, CrustMax = 5.4f, CrustPipe = .6f, CrustObsidian = .08f;
+        public const float CrustHotMin = 1.2f, CrustHotMax = 3.2f, CrustMin = 3f, CrustMax = 5.4f, CrustPipe = .85f, CrustObsidian = .08f;
 
         /// <summary>The noise that mixes magma and glowing crust and the one that swings the crust's thickness: their wavelengths.</summary>
         private const float CrustMix = 3.5f, CrustSwing = 7f;
@@ -423,9 +426,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                     tongue *= math.sqrt(math.saturate((length - t) / TongueTo));
                 }
 
+                // No single blocks at its ends.
+                if (tongue < 1.5f) tongue = 0f;
                 if (side < tongue) k.Fill(c, solid, surface - TongueDepth, surface, k.Body.Rock);
                 if (d > bank && side >= tongue) continue;
-                float cool = CoolChannel * math.max(0f, q - 1f);
+                float cool = CoolChannel * math.max(0f, q - 1f) * Cooling(k, wx, wz);
                 if (cool >= GlowReach) continue;
                 // A narrow bank cools within its width.
                 float narrow = d > 0f && side >= tongue ? math.max(1f, .7f * GlowReach / bank) : 1f;
@@ -451,11 +456,22 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float under = IslandShapes.Sea - 1f - surface;
                 if (under > FlowEndMin && under > math.lerp(FlowEndMin, FlowEndMax, Value(wx / FlowEndSpan, wz / FlowEndSpan, k.Seed, HashSalts.VolcanoDress + 13u))) continue;
                 float flow = IslandShapes.Flows(f, dx, dz, r, out float t);
-                if (flow >= 1f) continue;
+                // The lava's hot edge, beside the flow too.
+                float q = math.max(0f, t) / open, hot = IslandShapes.FlowStem * math.max(0f, flow - IslandShapes.LavaShare(math.min(q, 1f)));
+                hot += CoolFlow * math.max(0f, q - 1f) * Cooling(k, wx, wz);
+                if (flow >= 1f){
+                    if (q < 1f && hot < GlowReach && under <= -FlowPlain) k.Fill(c, b.Solid + c * H, surface - 1, surface, Heat(k, wx, wz, hot));
+                    continue;
+                }
+
                 k.Pour(c, b.Solid + c * H, surface - 3, surface, k.Body.Rock);
                 if (under > -FlowPlain) continue;
-                k.Fill(c, b.Solid + c * H, surface - 1, surface, Heat(k, wx, wz, CoolFlow * math.max(0f, t / open - 1f)));
+                k.Fill(c, b.Solid + c * H, surface - 1, surface, Heat(k, wx, wz, hot));
             }
+        }
+
+        private static float Cooling(in Context k, int x, int z){
+            return 1f - CoolSwing + 2f * CoolSwing * Value(x / CoolSpan, z / CoolSpan, k.Seed, HashSalts.VolcanoDress + 23u);
         }
 
         // ---- The crust underground --------------------------------------------------------------------------------------

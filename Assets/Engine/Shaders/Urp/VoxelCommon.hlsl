@@ -10,7 +10,7 @@
 struct PointData
 {
     float3 position; // Voxel position in partition local space
-    // x: quadIndex(u16) | texIndex(u15) | caustics(u1)
+    // x: quadIndex(u16) | texIndex(u14) | liquidStep(u1) | caustics(u1)
     // y: sky (4 corners × u4) | red (4 corners × u4)
     // z: ao(u8) | volumeFog(u6, slot, 0 = none) | cutout(u1) | liquidTop(u1) | surfaceAlpha(unorm8) | glow(u8)
     // w: green (4 corners × u4) | blue (4 corners × u4)
@@ -72,15 +72,27 @@ void set_quad_index(inout uint4 packed, uint quad_index)
     packed.x = (packed.x & 0xFFFF0000) | (quad_index & 0xFFFF);
 }
 
-// A texture array holds at most 2048 layers, so the index needs 15 bits; bit 31 is the caustics flag.
+// A texture array holds at most 2048 layers, so 14 bits are plenty; bit 30 is the liquid step, bit 31 the caustics flag.
 uint get_tex_index(in uint4 packed)
 {
-    return packed.x >> 16 & 0x7FFF;
+    return packed.x >> 16 & 0x3FFF;
 }
 
 void set_tex_index(inout uint4 packed, uint tex_index)
 {
-    packed.x = (packed.x & 0x8000FFFF) | ((tex_index & 0x7FFF) << 16);
+    packed.x = (packed.x & 0xC000FFFF) | ((tex_index & 0x3FFF) << 16);
+}
+
+// A liquid's side face above a lower liquid surface (a step in a lava flow): it reaches LIQUID_SURFACE_DROP further
+// down, to that surface.
+bool get_liquid_step(in uint4 packed)
+{
+    return (packed.x >> 30 & 1) != 0;
+}
+
+void set_liquid_step(inout uint4 packed, in bool liquid_step)
+{
+    packed.x = (packed.x & 0xBFFFFFFF) | ((liquid_step ? 1u : 0u) << 30); // bit 30
 }
 
 // The face lies under a liquid that lets the sky's light through (water): the voxel shaders draw the light pattern

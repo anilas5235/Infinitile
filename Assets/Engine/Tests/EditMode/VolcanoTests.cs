@@ -973,7 +973,7 @@ namespace Engine.Tests.EditMode{
                         if (top < 0 || p.Voxels[c * H + top] != lava) continue;
                         int depth = 0;
                         while (top - depth >= 0 && p.Voxels[c * H + top - depth] == lava) depth++;
-                        Assert.That(depth, Is.InRange(1, 2), $"{at}: lava {depth} deep at {column}");
+                        Assert.That(depth, Is.InRange(1, 3), $"{at}: lava {depth} deep at {column}");
                         int under = c * H + top - depth;
                         Assert.IsTrue(p.Voxels[under] == basalt || nests.Contains(p.Voxels[under]) || p.Solid[under] == 2 || ConeOre(cfg, p.Voxels[under]), $"{at}: under the lava at {column}: {_ids.Name(p.Voxels[under])}");
                         for (int k = 0; k < depth; k++){

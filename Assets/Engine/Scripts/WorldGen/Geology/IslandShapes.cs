@@ -182,7 +182,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float FlowLavaMin = 5f, FlowLavaMax = 11f;
 
         /// <summary>The outlet of the pit's lava lake, as <see cref="VolcanoShapes.SpillHalf" />.</summary>
-        public const float SpillHalf = 3f, SpillBank = 5f;
+        public const float SpillHalf = 4f, SpillBank = 5f;
 
         /// <summary>The roll indices of the islands' own fields (the list's rolls end at 39).</summary>
         private const int RollSize = 48, RollPeak = 49, RollPit = 50, RollPitDepth = 51, RollCount = 57, RollSpacing = 58, RollYoung = 59, RollMember0 = 60,
@@ -428,8 +428,10 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float flow = Flows(f, dx, dz, math.sqrt(dx * dx + dz * dz), out float t);
                 channels[GraphInputs.Ribbon] = math.min(channels[GraphInputs.Ribbon], flow);
                 float open = FlowLava(f);
-                if (flow < 2f && t < open)
-                    channels[GraphInputs.Lava] = math.min(channels[GraphInputs.Lava], flow >= 1f || VolcanoShapes.Open(f, math.max(0f, t) / open, t, dx + dz) ? flow : 1.5f);
+                if (flow < 2f && t < open){
+                    float q = math.max(0f, t) / open, lava = flow / LavaShare(q);
+                    channels[GraphInputs.Lava] = math.min(channels[GraphInputs.Lava], lava < 1f && VolcanoShapes.Open(f, q, t, dx + dz) ? lava : math.max(flow, 1.5f));
+                }
             }
 
             return true;
@@ -462,6 +464,14 @@ namespace Engine.Scripts.WorldGen.Geology{
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float FlowLava(in Feature f){
             return math.lerp(FlowLavaMin, FlowLavaMax, U(f.Hash, RollFlowLava));
+        }
+
+        /// <summary>
+        ///     The open lava's half width as a share of the flow's, at <paramref name="q" /> of its length: it leaves the lake wide
+        ///     and narrows to a tongue.
+        /// </summary>
+        public static float LavaShare(float q){
+            return math.lerp(1.35f, .4f, Smooth(0f, 1f, q));
         }
 
         /// <summary>

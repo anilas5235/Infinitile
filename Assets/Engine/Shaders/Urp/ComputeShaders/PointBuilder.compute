@@ -257,6 +257,15 @@ bool is_liquid_top(in VoxelDef def, int3 in_chunk_pos)
     return above_def.MeshLayer != MESH_LAYER_SOLID || above_def.HidesNeighbourFaces == 0u;
 }
 
+// A side face of a liquid (towards the open cell at open_pos) stands on a lower liquid's surface: that surface is the
+// top layer of the block below the open cell, so it lies lower than the face's edge.
+bool is_liquid_step(in VoxelDef def, int3 open_pos, uint dir)
+{
+    if (def.Liquid == 0u || dir >> 1 == 1u) return false;
+    int3 below = open_pos - int3(0, 1, 0);
+    return is_liquid_top(face_def(get_voxel_def(cell_id(get_voxel_safe(below)))), below);
+}
+
 uint get_quad_tex_pair(uint index)
 {
     if (index >= _VoxelQuadTexPairsCount) return 0; // Invalid
@@ -399,9 +408,10 @@ uint4 raise_block_light(uint4 corners, uint level)
 // voxel's own cell when that holds light (a snow layer), as Minecraft does for faces inside the block, else around the
 // cell in front, as a face (an opaque slab, whose cell holds none)
 // liquid_top: the voxel is the top layer of a liquid (is_liquid_top)
+// liquid_step: the face reaches down to a lower liquid surface (is_liquid_step)
 // offset: added to the point position (plant_offset for the always-drawn quads of a RandomOffset voxel, else 0)
 void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uint2 quadRange, uint inner_light_value,
-               bool liquid_top, float3 offset)
+               bool liquid_top, bool liquid_step, float3 offset)
 {
     for (uint i = 0u; i < quadRange.y; i++)
     {
@@ -454,6 +464,7 @@ void add_quads(int3 in_chunk_pos, in float3 partitionPos, in VoxelDef myDef, uin
         set_volume_fog(packed, myDef.VolumeFog);
         set_cutout(packed, myDef.AlphaCutout != 0u);
         set_liquid_top(packed, liquid_top);
+        set_liquid_step(packed, liquid_step);
         set_surface_alpha(packed, myDef.SurfaceAlpha);
         set_glow(packed, max(myDef.Glow, quad.flags & QUAD_GLOW_MASK));
 
@@ -523,7 +534,7 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
             // The registry lays out the unturned quads and then their three quarter turns, each set always.y long
             if ((myDef.RandomOffset & RANDOM_ROTATION_BIT) != 0u) always.x += (h >> 12 & 3u) * always.y;
         }
-        add_quads(in_chunk_pos, partitionWS, myDef, always, inner_light(in_chunk_pos, cell), own_top, offset);
+        add_quads(in_chunk_pos, partitionWS, myDef, always, inner_light(in_chunk_pos, cell), own_top, false, offset);
     }
 
     // Check 6 neighbors for face exposure
@@ -534,10 +545,11 @@ void BuildPoints(uint3 id : SV_DispatchThreadID)
         VoxelDef otherDef = face_def(get_voxel_def(neighborId));
 
         if (should_render_face(myDef, otherDef, dir))
-            add_quads(in_chunk_pos, partitionWS, myDef, get_voxel_quad_indices(myDef, dir), NO_INNER_LIGHT, own_top, 0);
+            add_quads(in_chunk_pos, partitionWS, myDef, get_voxel_quad_indices(myDef, dir), NO_INNER_LIGHT, own_top,
+                      is_liquid_step(myDef, neighbor_chunk_pos, dir), 0);
         if (in_liquid && should_render_face(liquidDef, otherDef, dir))
             add_quads(in_chunk_pos, partitionWS, liquidDef, get_voxel_quad_indices(liquidDef, dir), NO_INNER_LIGHT,
-                      liquid_top, 0);
+                      liquid_top, is_liquid_step(liquidDef, neighbor_chunk_pos, dir), 0);
     }
 }
 

@@ -22,6 +22,10 @@ struct VoxelVertexData
 // How far the surface of a liquid sits below the top of its top block (VoxelRenderConstants.LiquidSurfaceDrop).
 static const float LIQUID_SURFACE_DROP = 0.1f;
 
+// How far the side of a liquid step stands in front of its block, so that it covers the block below it, which lies in
+// the same plane.
+static const float LIQUID_STEP_OFFSET = 0.002f;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Vertex helpers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -92,6 +96,12 @@ VoxelVertexData fetch_vertex_data(uint vertexID)
 
     // The top layer of a liquid: its top corners sit lower, so a full lake does not fill its top block
     if (get_liquid_top(p.packed) && corner.y > 0.5f) corner.y -= LIQUID_SURFACE_DROP;
+    // A step down to a lower liquid: the side reaches that surface, or the block below would show between the two
+    if (get_liquid_step(p.packed))
+    {
+        if (corner.y < 0.5f) corner.y -= LIQUID_SURFACE_DROP;
+        corner += quad.normal * LIQUID_STEP_OFFSET;
+    }
     v.positionOS += corner;
     return v;
 }
