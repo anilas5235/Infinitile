@@ -38,8 +38,8 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///         </item>
     ///         <item>
     ///             A row near lava (<see cref="CaveDressDef.NearLava" />, the glowing margins) applies only within that many
-    ///             blocks of an open lava surface of the chunk and at most <see cref="MaxLavaRise" /> over it, so lava behind the
-    ///             rock does not light a wall. Its patches come from a finer noise of their own that knows no distance, so the
+    ///             blocks of an open lava surface of the chunk and at most <see cref="MaxLavaRise" /> over it, counted through the air, so
+    ///             lava behind the rock does not light a wall. Its patches come from a finer noise of their own that knows no distance, so the
     ///             rocks mix instead of lying in shells. A shore whose lava lies only across a seam keeps its other rows,
     ///             because that lava is not known here. The caves' lava ends at <see cref="CaveConfig.LavaLevel" /> or the
     ///             aquifers' highest lava (<see cref="CaveConfig.AquiferLavaMaxLevel" />), so these rows cost nothing over it.
@@ -576,16 +576,17 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             if (caves.LavaVoxel == 0) lavaReach = 0;
-            int level = math.min(caves.Aquifers ? math.max(caves.LavaLevel, caves.AquiferLavaMaxLevel) : caves.LavaLevel, H - 1);
+            int level = math.min(caves.Aquifers ? math.max(caves.LavaLevel, caves.AquiferLavaMaxLevel) : caves.LavaLevel, H - 2);
             if (level < 0) lavaReach = 0;
             // The lava as bits per column, and the voxels within reach of it; without lava in the chunk no row near lava holds.
             int lavaWords = lavaReach > 0 ? math.min(Words, ((level + lavaReach) >> 6) + 1) : 0;
-            ulong* lava = null, near = null;
+            ulong* lava = null, near = null, otherAir = null;
             if (lavaReach > 0){
-                // The lava itself, then the voxels within 1, 2 … reach of it.
-                lava = (ulong*)UnsafeUtility.Malloc((lavaReach + 1) * N * N * lavaWords * sizeof(ulong), 16, Allocator.Temp);
-                near = lava + N * N * lavaWords;
-                if (!Lava(v, caves.LavaVoxel, level, lavaReach, lavaWords, lava, near)) lavaReach = 0;
+                // The surfaces and the air by them, the other air, the voxels within 1, 2 … reach, and one set to work in.
+                lava = (ulong*)UnsafeUtility.Malloc((lavaReach + 3) * N * N * lavaWords * sizeof(ulong), 16, Allocator.Temp);
+                otherAir = lava + N * N * lavaWords;
+                near = otherAir + N * N * lavaWords;
+                if (!Lava(v, caves.LavaVoxel, level, lavaReach, lavaWords, lava, near, otherAir)) lavaReach = 0;
             }
 
             // No row near lava holds over this height.
@@ -599,13 +600,13 @@ namespace Engine.Scripts.WorldGen.Caves{
             if (lavaWant == 0) lavaHigh = -1;
 
             if ((want | lavaWant) != 0)
-                Rows(v, worldGen, origin, ref b, topY, work, dress, order, perBiome, wants, want, lavaWants, lavaHigh, lavaReach, lavaWords, near, anyBiome, nearVentRows,
+                Rows(v, worldGen, origin, ref b, topY, work, dress, order, perBiome, wants, want, lavaWants, lavaHigh, lavaReach, lavaWords, near, lava, otherAir, anyBiome, nearVentRows,
                     ref counters);
             if (lava != null) UnsafeUtility.Free(lava, Allocator.Temp);
         }
 
         private static void Rows(ushort* v, in WorldGenConfig worldGen, int2 origin, ref DensityChunkBuffers b, int topY, byte* work, CaveDressDef* dress, int* order,
-            int* perBiome, uint* wants, uint want, uint* lavaWants, int lavaHigh, int lavaReach, int lavaWords, ulong* near, bool anyBiome, bool nearVentRows,
+            int* perBiome, uint* wants, uint want, uint* lavaWants, int lavaHigh, int lavaReach, int lavaWords, ulong* near, ulong* flood, ulong* otherAir, bool anyBiome, bool nearVentRows,
             ref CaveWorkCounters counters){
             CaveConfig caves = worldGen.Caves;
             byte* uniform = stackalloc byte[CaveBiomes.Cells];
@@ -695,7 +696,13 @@ namespace Engine.Scripts.WorldGen.Caves{
                         ulong* ask = asked + w * Faces;
                         ulong cand = f1 & ask[0] | f2 & ask[1] | f3 & ask[2] | k1 & ask[3] | k2 & ask[4] | k3 & ask[5] | side & ask[6] | lowSide & ask[7];
                         ulong shore = w < lavaWords && lavaHigh >= 0 ? near[((lavaReach - 1) * N * N + c) * lavaWords + w] : 0;
+                        ulong shoreFloor = 0, shoreWall = 0;
                         if (shore != 0){
+                            // Beside lava counts what the lava's own air touches. A thin wall that shows its other side to another cave stays rock there.
+                            ulong* by = flood + c * lavaWords;
+                            ulong top = Up(by[w], w + 1 < lavaWords ? by[w + 1] : 0, 1);
+                            shoreFloor = f1 & top;
+                            shoreWall = Beside(flood, x, z, lavaWords, w) & (~Beside(otherAir, x, z, lavaWords, w) | top);
                             // The seal the aquifers put between their lava and the air is carved in the raw carve: beside lava it is wall.
                             if (b.CarveFlipAny != 0) side |= Sealed(b.Solid + c * H, c0 & shore, w);
                             for (uint left = distances; left != 0; left &= left - 1){
@@ -703,8 +710,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                                 ulong within = near[((d - 1) * N * N + c) * lavaWords + w];
                                 if (within == 0) continue;
                                 ulong* lavaAsk = lavaAsked + ((d - 1) * lavaWords + w) * Faces;
-                                cand |= (f1 & lavaAsk[0] | f2 & lavaAsk[1] | f3 & lavaAsk[2] | k1 & lavaAsk[3] | k2 & lavaAsk[4] | k3 & lavaAsk[5] | side & lavaAsk[6] |
-                                         lowSide & lavaAsk[7]) & within;
+                                cand |= (shoreFloor & lavaAsk[0] | f2 & lavaAsk[1] | f3 & lavaAsk[2] | k1 & lavaAsk[3] | k2 & lavaAsk[4] | k3 & lavaAsk[5] | side & shoreWall & lavaAsk[6] |
+                                         lowSide & shoreWall & lavaAsk[7]) & within;
                             }
                         }
 
@@ -736,6 +743,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                                     if (!nearLava) continue;
                                     if (distance < 0) distance = LavaDistance(near, lavaWords, c, w, m, lavaReach);
                                     if (distance > d->NearLava || distance <= d->FromLava) continue;
+                                    if (d->Face == (byte)CaveDressFace.Floor ? floor == 1 && (shoreFloor & m) == 0 : d->Face != (byte)CaveDressFace.Ceiling && (shoreWall & m) == 0) continue;
                                 }
                                 else if (lensOnly) continue;
 
@@ -815,15 +823,17 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     The lava surfaces (lava under air) at or under <paramref name="level" /> as bits per column, and into
-        ///     <paramref name="near" /> the voxels within 1, 2 … <paramref name="reach" /> of one along every axis, but at most
-        ///     <see cref="MaxLavaRise" /> over it, one set of columns after the other. False when the chunk has none (both then undefined).
+        ///     What the open lava at or under <paramref name="level" /> reaches, as bits per column. Into <paramref name="near" />
+        ///     the voxels within 1, 2 … <paramref name="reach" /> steps of a lava surface (lava under air) that lead through air,
+        ///     at most <see cref="MaxLavaRise" /> over it, one set of columns after the other, each with the one before. Into
+        ///     <paramref name="flood" /> the surfaces and the air those steps went through, two steps farther, and into
+        ///     <paramref name="other" /> the rest of the air near those heights. False when the chunk has none (all then undefined).
         /// </summary>
-        private static bool Lava(ushort* v, ushort id, int level, int reach, int words, ulong* lava, ulong* near){
-            bool any = false;
+        private static bool Lava(ushort* v, ushort id, int level, int reach, int words, ulong* flood, ulong* near, ulong* other){
+            int lowest = H, highest = -1;
             for (int c = 0; c < N * N; c++){
                 ushort* column = v + c * H;
-                ulong* bits = lava + c * words;
+                ulong* bits = flood + c * words;
                 for (int w = 0; w < words; w++) bits[w] = 0;
                 int hit = 0;
                 for (int y = 0; y <= level; y++) hit |= column[y] == id ? 1 : 0;
@@ -831,21 +841,33 @@ namespace Engine.Scripts.WorldGen.Caves{
                 for (int y = 0; y <= level; y++)
                     if (column[y] == id && column[y + 1] == 0){
                         bits[y >> 6] |= 1UL << (y & 63);
-                        any = true;
+                        bits[(y + 1) >> 6] |= 1UL << ((y + 1) & 63);
+                        lowest = math.min(lowest, y);
+                        highest = math.max(highest, y);
                     }
             }
 
-            if (!any) return false;
-            // Each distance is the one before spread by a voxel, one axis after the other: along y, then x, then z.
+            if (highest < 0) return false;
+            int from = math.max(0, lowest - reach - 2), to = math.min(words * 64 - 1, highest + MaxLavaRise + 1);
+            for (int c = 0; c < N * N; c++){
+                ushort* column = v + c * H;
+                ulong* bits = other + c * words;
+                for (int w = 0; w < words; w++) bits[w] = 0;
+                for (int y = from; y <= to; y++) bits[y >> 6] |= (column[y] == 0 ? 1UL : 0UL) << (y & 63);
+            }
+
+            // Each distance is the air reached before spread by a voxel, one axis after the other: along y, then x, then z.
             ulong* high = stackalloc ulong[N * N], row = stackalloc ulong[N];
-            for (int d = 0; d < reach; d++){
-                ulong* from = d == 0 ? lava : near + (d - 1) * N * N * words, into = near + d * N * N * words;
+            int size = N * N * words;
+            ulong* last = near + reach * size;
+            for (int d = 0; d < reach + 2; d++){
+                ulong* into = d < reach ? near + d * size : last;
                 for (int w = 0; w < words; w++){
                     for (int c = 0; c < N * N; c++){
-                        ulong* bits = from + c * words;
+                        ulong* bits = flood + c * words;
                         ulong own = bits[w];
                         high[c] = own | Up(own, w + 1 < words ? bits[w + 1] : 0, 1);
-                        if (d < MaxLavaRise) high[c] |= Down(own, w > 0 ? bits[w - 1] : 0, 1);
+                        if (d < MaxLavaRise - 1) high[c] |= Down(own, w > 0 ? bits[w - 1] : 0, 1);
                     }
 
                     for (int x = 0; x < N; x++){
@@ -855,13 +877,25 @@ namespace Engine.Scripts.WorldGen.Caves{
                             into[(x * N + z) * words + w] = row[z] | (z > 0 ? row[z - 1] : 0) | (z < N - 1 ? row[z + 1] : 0);
                     }
                 }
+
+                for (int i = 0; i < size; i++) flood[i] |= into[i] & other[i];
+                if (d > 0 && d < reach)
+                    for (int i = 0; i < size; i++) into[i] |= into[i - size];
             }
 
+            for (int i = 0; i < size; i++) other[i] &= ~flood[i];
             return true;
         }
 
+        /// <summary>The bits of word <paramref name="w" /> of the four columns beside (x, z) inside the chunk, together.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ulong Beside(ulong* columns, int x, int z, int words, int w){
+            ulong* own = columns + (x * N + z) * words + w;
+            return (x > 0 ? *(own - N * words) : 0) | (x < N - 1 ? *(own + N * words) : 0) | (z > 0 ? *(own - words) : 0) | (z < N - 1 ? *(own + words) : 0);
+        }
+
         /// <summary>
-        ///     The distance (the largest of the three axes) from the voxel <paramref name="bit" /> of word <paramref name="w" />
+        ///     The distance (steps through air, each along any of the three axes) from the voxel <paramref name="bit" /> of word <paramref name="w" />
         ///     of column <paramref name="c" />, which has one within <paramref name="reach" />, to the nearest lava voxel of the
         ///     chunk. The lava across a seam is not known here and does not count.
         /// </summary>

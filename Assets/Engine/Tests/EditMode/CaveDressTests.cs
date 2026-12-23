@@ -860,14 +860,17 @@ namespace Engine.Tests.EditMode{
             Assert.Less(bare, (magma + basalt) / 5, firsts.ToString());
         }
 
-        /// <summary>What glows beside a cave's lava stays low: every such voxel has an open lava surface at most a few blocks under it.</summary>
+        /// <summary>
+        ///     What glows beside a cave's lava stays low: every such voxel has an open lava surface at most a few blocks under it,
+        ///     and an open side of it leads through air to one, unless its top is open.
+        /// </summary>
         [Test]
         public void LavaShores_StayLow(){
             ushort lava = _config.Caves.LavaVoxel;
             HashSet<(byte biome, ushort voxel)> elsewhere = new();
             foreach (CaveDressDef d in _config.Caves.DressRows)
                 if (d.NearLava == 0) elsewhere.Add((d.Biome, d.Voxel));
-            int seen = 0, high = 0;
+            int seen = 0, high = 0, through = 0;
             foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1760, 1760), new int2(-1152, -1248), new int2(1728, -3424) }){
                 using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
                 using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
@@ -885,12 +888,42 @@ namespace Engine.Tests.EditMode{
                     for (int ny = math.max(0, y - CaveDressing.MaxLavaRise); ny <= y + reach && !found; ny++)
                         found = a.Voxels[Index(nx, ny, nz)] == lava && o.Voxels[Index(nx, ny + 1, nz)] == 0;
                     if (!found) high++;
+                    if (o.Voxels[Index(x, y + 1, z)] == 0) continue;
+                    foreach (int3 side in new[]{ new int3(-1, 0, 0), new int3(1, 0, 0), new int3(0, 0, -1), new int3(0, 0, 1) }){
+                        int3 air = new int3(x, y, z) + side;
+                        if (air.x < 0 || air.z < 0 || air.x >= N || air.z >= N || o.Voxels[Index(air.x, y, air.z)] != 0) continue;
+                        if (!LeadsToLava(o, air, lava, CaveDressing.MaxLavaReach + 3)) through++;
+                    }
                 }
             }
 
-            TestContext.WriteLine($"{seen} voxels beside lava, {high} without a surface near under them");
+            TestContext.WriteLine($"{seen} voxels beside lava, {high} without a surface near under them, {through} sides open to another cave");
             Assert.Greater(seen, 0);
             Assert.AreEqual(0, high);
+            Assert.AreEqual(0, through);
+        }
+
+        /// <summary>Whether <paramref name="steps" /> steps through the chunk's air, each along any axes, lead from an air voxel to one over lava.</summary>
+        private static bool LeadsToLava(DensityProbeResult p, int3 start, ushort lava, int steps){
+            HashSet<int3> seen = new(){ start };
+            List<int3> edge = new(){ start };
+            for (int s = 0; s <= steps && edge.Count > 0; s++){
+                List<int3> next = new();
+                foreach (int3 a in edge){
+                    if (p.Voxels[Index(a.x, a.y - 1, a.z)] == lava) return true;
+                    for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                    for (int dz = -1; dz <= 1; dz++){
+                        int3 n = a + new int3(dx, dy, dz);
+                        if (n.x < 0 || n.z < 0 || n.x >= N || n.z >= N || n.y < 1 || p.Voxels[Index(n.x, n.y, n.z)] != 0 || !seen.Add(n)) continue;
+                        next.Add(n);
+                    }
+                }
+
+                edge = next;
+            }
+
+            return false;
         }
 
         /// <summary>
