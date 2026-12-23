@@ -292,7 +292,7 @@ namespace Engine.Tests.EditMode{
                 Block b = Build(cfg, f);
                 HighlightShapes.Space space = HighlightShapes.Space.Of(f);
                 ushort water = cfg.WaterVoxel, lava = cfg.Caves.LavaVoxel;
-                int own = 0, rock = 0, air = 0, wet = 0, hot = 0, leaks = 0, roof = int.MaxValue;
+                int own = 0, rock = 0, air = 0, wet = 0, hot = 0, pools = 0, leaks = 0, roof = int.MaxValue;
                 string leak = "";
                 HashSet<int3> seen = new();
                 Queue<int3> queue = new();
@@ -320,6 +320,7 @@ namespace Engine.Tests.EditMode{
                         else if (v == lava) hot++;
                         else{
                             air++;
+                            if (b.Voxels[b.Index(p - new int3(0, 1, 0))] == water) pools++;
                             if (seen.Count == 0 && seen.Add(p)) queue.Enqueue(p);
                         }
 
@@ -369,6 +370,7 @@ namespace Engine.Tests.EditMode{
                 s.AppendLine($"{At(seed, f)}, y {f.Foot:0}…{f.Top:0}, half {f.ShapeRadius}, tube {f.Flow:0}: {own} voxels, {air} air, {wet} water, {hot} lava, {rock} rock, roof {roof}, {beyond} of the caves, {leaks} leaks{leak}, way in {way}; " +
                              string.Join(", ", held.OrderByDescending(h => h.Value).Take(8).Select(h => $"{_ids.Name(h.Key)} {h.Value}")));
                 if (kind == HighlightKind.DripstoneDome && held.Sum(h => h.Value) > .02f * own) drip++;
+                if (kind == HighlightKind.Ravine && pools > 0) bad.Add($"{At(seed, f)}: {pools} columns of water in a ravine");
                 if (leaks > 0) bad.Add($"{At(seed, f)}: {leaks} leaks:{leak}");
                 if (roof < HighlightShapes.ColumnRoof) bad.Add($"{At(seed, f)}: roof {roof}");
                 if (f.Level >= 0 && f.Fluid == (byte)LocalFluidKind.Water && wet < 200) bad.Add($"{At(seed, f)}: {wet} voxels of water");

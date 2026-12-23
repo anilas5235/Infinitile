@@ -18,10 +18,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         private const int H = DensityLayout.Height;
 
         /// <summary>The columns' grid, and the farthest a column reaches from its middle, with foot and crown.</summary>
-        internal const int Site = 11, Reach = 5;
+        internal const int Site = 9, Reach = 5;
 
         /// <summary>The share of the sites that carry a stalagmite under a stalactite instead of a column.</summary>
         private const float PairShare = .33f;
+
+        /// <summary>How many times the usual clusters of small dripstones (<see cref="CaveDecor" />) a dome holds.</summary>
+        internal const float DomeClusters = 2f;
 
         /// <summary>How low the roof over a column may be.</summary>
         private const int LeastGap = 8;
@@ -90,23 +93,23 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int gx = first.x; gx <= last.x; gx++)
             for (int gz = first.y; gz <= last.y; gz++){
                 uint h = Hash.Hash32(gx, gz, s.Seed, 10u);
-                float2 at = new float2(gx, gz) * Site + 1.5f + 8f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
+                float2 at = new float2(gx, gz) * Site + 1.5f + 6f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
                 if (!InGroup(s, at)) continue;
                 if (!s.At((int)at.x, (int)at.y, out HighlightShapes.Column middle) || !middle.Room || middle.Q2 > .72f) continue;
                 float2 mouth = s.Middle + s.Dir * s.TubeFrom - at;
                 if (math.dot(mouth, mouth) < 196f) continue;
-                float u = (h >> 16 & 0xFF) / 256f, core = math.lerp(1.1f, 2.8f, u * u);
+                float u = (h >> 16 & 0xFF) / 256f, core = math.lerp(1.1f, 2.4f, u * u);
                 Column(vox, cfg, block, s, origin, at, core, (h >> 24) / 256f < PairShare, Hash.Mix(h ^ 0x9E3779B9u), ref counters);
             }
         }
 
         /// <summary>
-        ///     Whether a column's place belongs to one of the dome's groups: three to five, by its size, spread round the middle, with free
+        ///     Whether a column's place belongs to one of the dome's groups: four to six, by its size, spread round the middle, with free
         ///     ground between them. A noise would leave one dome bare and fill the next.
         /// </summary>
         private static bool InGroup(in HighlightShapes.Space s, float2 at){
             uint turn = Hash.Hash32(0, 0, s.Seed, 11u);
-            int groups = (int)math.clamp(s.Half / 8f, 3f, 5f);
+            int groups = (int)math.clamp(s.Half / 7f, 4f, 6f);
             float edge = .75f + .5f * VolcanoDress.Value(at.x / 7f, at.y / 7f, s.Seed, 19u);
             for (int k = 0; k < groups; k++){
                 uint h = Hash.Hash32(k, 1, s.Seed, 11u);

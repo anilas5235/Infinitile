@@ -85,6 +85,11 @@ namespace Engine.Scripts.WorldGen.Caves{
 
             public bool HasHighlight;
 
+            /// <summary>How many times the usual clusters hang and stand in the storey: more in a dripstone dome.</summary>
+            public readonly float Clusters(int x, int z, int low, int high){
+                return HasHighlight && Highlight.Kind == HighlightKind.DripstoneDome && InHighlight(x, z, low, high) ? HighlightDress.DomeClusters : 1f;
+            }
+
             /// <summary>Whether the storey from <paramref name="low" /> to <paramref name="high" /> over a place in or beside the chunk lies in the highlight's room.</summary>
             public readonly bool InHighlight(int x, int z, int low, int high){
                 return HasHighlight && low < Highlight.Top && high > Highlight.Foot && Highlight.At(Origin.x + x, Origin.y + z, out HighlightShapes.Column column) && column.Room;
@@ -471,10 +476,11 @@ namespace Engine.Scripts.WorldGen.Caves{
                         continue;
                     }
 
+                    float many = w.Clusters(x, z, low, high);
                     row = rowOf[ceiling];
-                    if (row >= 0 && cluster < rows[row].ClusterChance) Cluster(w, rows[row], x, z, low, high, true, Hash.Mix(shape ^ 0x85EBCA6Bu), ref counters);
+                    if (row >= 0 && cluster < many * rows[row].ClusterChance) Cluster(w, rows[row], x, z, low, high, true, Hash.Mix(shape ^ 0x85EBCA6Bu), ref counters);
                     row = rowOf[floor];
-                    if (row >= 0 && 1f - cluster < rows[row].ClusterChance * .5f) Cluster(w, rows[row], x, z, low, high, false, Hash.Mix(shape ^ 0xC2B2AE35u), ref counters);
+                    if (row >= 0 && 1f - cluster < many * rows[row].ClusterChance * .5f) Cluster(w, rows[row], x, z, low, high, false, Hash.Mix(shape ^ 0xC2B2AE35u), ref counters);
                 }
             }
         }
