@@ -769,12 +769,19 @@ namespace Engine.Tests.EditMode{
                         if (chunk.Value.Voxels[c * H + --y] == lava) Assert.Less(y, f.Level, $"{at}: lava over the lake at {chunk.Key + new int2(c / N, c % N)}");
                     }
 
+                Assert.AreEqual(0f, KeepAt(cfg, f, f.Centre + (int2)math.round(f.Dir * (rin + .95f * length) + Perp(f.Dir) * math.min(VolcanoShapes.RibbonWiggle, VolcanoShapes.RibbonWiggleGrowth * .95f * length) * VolcanoShapes.Wiggle(f, 0, .95f * length))),
+                    $"{at}: plants on the end of the tongue");
                 TestContext.WriteLine($"{at}: flow {length:0}, open {open:0}, {wet} steps of lava, then {columns}: magma {magmas} at {magma / math.max(1, magmas):0}, glow {glows} at {glow / math.max(1, glows):0}, rock {rocks} at {rock / math.max(1, rocks):0}");
                 Assert.Greater(magmas, 0, $"{at}: magma where the lava ends");
                 Assert.Greater(rocks, columns / 4, $"{at}: black rock below");
                 Assert.Less(magma / magmas, rock / rocks, $"{at}: the flow cools downhill");
                 Assert.IsTrue(ended, $"{at}: the black tongue reaches the flow's end");
             }
+        }
+
+        /// <summary>The share of plants volcano <paramref name="f" /> alone keeps at <paramref name="column" />.</summary>
+        private static unsafe float KeepAt(in WorldGenConfig cfg, Feature f, int2 column){
+            return FeatureField.FloraKeep(&f, 1, (FeatureTypeDef*)cfg.Features.Types.GetUnsafeReadOnlyPtr(), column.x, column.y);
         }
 
         /// <summary>Snow and ice: the snow rules lie under the volcano's dress and may fill a hollow deeper than its top voxels.</summary>

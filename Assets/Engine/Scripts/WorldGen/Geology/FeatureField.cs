@@ -173,7 +173,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>
         ///     The share of plants the volcanoes keep at column (x, z) (DEC-534, <see cref="VolcanoShapes.FloraKeep" />): 1
         ///     off every volcano's shape radius. The active shield islands thin theirs too (<see cref="IslandShapes.FloraKeep" />);
-        ///     the bare scoria of the cinder cones (<see cref="VolcanoDress.CinderBare" />) and the islands' column fields
+        ///     an active volcano's lava flow (<see cref="VolcanoShapes.OnFlow" />), the bare scoria of the cinder cones (<see cref="VolcanoDress.CinderBare" />) and the islands' column fields
         ///     (<see cref="VolcanoDress.FieldBare" />) and the deep sea's vent fields (<see cref="VentShapes.Bare" />) keep none; the geothermal fields' plants
         ///     follow their fringe (<see cref="ColourSprings.Fringe" />). <paramref name="cinder" /> and <paramref name="columns" />
         ///     say whether the dress has the scoria and the columns, <paramref name="warm" /> is the column's
@@ -205,6 +205,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 float r = math.sqrt(d2);
+                // Nothing grows on the lava's way, down to the cooled tongue's end in the ash or the woods.
+                if (f.Activity == VolcanoShapes.Active && VolcanoShapes.OnFlow(f, dx, dz, r, VolcanoDress.TongueTo, out _, out float beside, out _) && math.abs(beside) < VolcanoDress.TongueTo) return 0f;
                 keep = math.min(keep, VolcanoShapes.FloraKeep(f, VolcanoShapes.Reach(f, dx, dz, r)));
             }
 
