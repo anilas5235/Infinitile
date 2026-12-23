@@ -406,6 +406,39 @@ namespace Engine.Tests.Performance{
             MeasureColliders(DecorChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, cave decor {(decor ? "on" : "off")} {row} ms/chunk", DecorConfig(decor));
         }
 
+        /// <summary>The rows of the surface hints (§10.19): the dolines' shafts and the trees with roots in a mossy cave.</summary>
+        private static readonly string[] SurfaceHintRows ={ "Doline", "RootedTree" };
+
+        private static int2[] HintChunks(string row) => row == "Doline" ? DensityFixture.Dolines : DensityFixture.RootedTrees;
+
+        /// <summary>The game's job on the chunks of a surface hint row, beside the six-class mean (DEC-541).</summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_SurfaceHints_MsPerChunk([ValueSource(nameof(SurfaceHintRows))] string row){
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, HintChunks(row), $"DensityChunkJob.Run game config {row} ms/chunk", _game);
+        }
+
+        /// <summary>The light job on the chunks of a surface hint row: daylight falls down a doline's shaft (W2-PERF-03).</summary>
+        [Test]
+        [Performance]
+        public void LightJob_Run_Game_SurfaceHints_MsPerChunk([ValueSource(nameof(SurfaceHintRows))] string row){
+            MeasureLight(HintChunks(row), true, GameLightTable(), $"LightJob.Run game config {row} ms/chunk");
+        }
+
+        /// <summary>The collider meshes of the chunks of a surface hint row (W2-PERF-03).</summary>
+        [Test]
+        [Performance]
+        public void CMeshBuildJob_Run_Game_SurfaceHints_MsPerChunk([ValueSource(nameof(SurfaceHintRows))] string row){
+            MeasureColliders(HintChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config {row} ms/chunk");
+        }
+
+        /// <summary>The GPU point build on the chunks of a surface hint row (W2-PERF-03).</summary>
+        [Test]
+        [Performance]
+        public void PointBuild_Game_SurfaceHints_MsPerChunk([ValueSource(nameof(SurfaceHintRows))] string row){
+            MeasurePointBuild(HintChunks(row), _game, row);
+        }
+
         private int2[] _islandChunks;
 
         /// <summary>Switches the caves of <paramref name="config" /> as <see cref="DensityChunkJob_Run_Game_MsPerChunk" /> does.</summary>

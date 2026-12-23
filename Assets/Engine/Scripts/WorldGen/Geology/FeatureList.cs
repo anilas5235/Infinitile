@@ -671,7 +671,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         private static int NodeFields<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            int nodes = 0, volcanoes = 0, avoiding = 0, vents = 0;
+            int nodes = 0, volcanoes = 0, avoiding = 0, vents = 0, dolines = 0;
             for (int i = 0; i < count; i++){
                 FeatureTypeDef t = features.Types[s.List[i].Type];
                 if (t.AvoidVolcano > 0) avoiding++;
@@ -688,6 +688,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     volcanoes++;
                 }
                 else if (t.Shape == (byte)FeatureShape.Vent) vents++;
+                else if (t.Shape == (byte)FeatureShape.Doline) dolines++;
 
                 nodes++;
             }
@@ -719,6 +720,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             count = Islands(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
             if (count < 0) return -1;
             if (vents > 0) count = Vents(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
+            if (dolines > 0) count = Dolines(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
             if (volcanoes == 0) return GeothermalParts(programs, code, terrain, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
 
             // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
@@ -978,6 +980,57 @@ namespace Engine.Scripts.WorldGen.Geology{
             return dropped > 0 ? Compact(s, count) : count;
         }
 
+        /// <summary>
+        ///     The dolines (§10.19), after the vent fields: each moves to the deepest place over a karst gallery near it
+        ///     (<see cref="DolineShapes.Move" />), reads the gallery's level there and the ground at its probes, takes its fields and
+        ///     stays where it fits (<see cref="DolineShapes.Fit" />) and the galleries run at that level
+        ///     (<see cref="DolineShapes.SystemMin" />). It reads its own record alone, so every chunk drops the same ones. The new count.
+        /// </summary>
+        private static int Dolines<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int placement = terrain.Graph.PlacementProgram;
+            int* slots = stackalloc int[3];
+            slots[0] = terrain.GallerySlots.y;
+            slots[1] = terrain.SurfaceUnfeaturedSlot;
+            slots[2] = terrain.GallerySlots.x;
+            bool bound = slots[0] >= 0 && slots[1] >= 0 && slots[2] >= 0 && s.ListCapacity > DolineShapes.Probes;
+            int program = Writes(code, placement, slots[0]) && Writes(code, placement, slots[1]) && Writes(code, placement, slots[2]) ? placement : terrain.Graph.LatticeProgram;
+            Caves.CaveCarver.SystemGate system = Caves.CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, seed);
+            float* ground = stackalloc float[DolineShapes.Probes];
+            int dropped = 0;
+            for (int i = 0; i < count; i++){
+                if (features.Types[s.List[i].Type].Shape != (byte)FeatureShape.Doline) continue;
+                ref Feature f = ref s.List[i];
+                bool fits = bound;
+                if (fits){
+                    for (int k = 0; k < DolineShapes.Moves; k++) s.Points[k] = DolineShapes.Move(f, k);
+                    GraphPoints.Run(programs, code, program, seed, s.Points, DolineShapes.Moves, slots, 3, s.Values, registers, scratchFloats, ref counters);
+                    int best = 0;
+                    for (int k = 1; k < DolineShapes.Moves; k++)
+                        if (s.Values[3 * k + 2] < s.Values[3 * best + 2])
+                            best = k;
+                    f.Centre = s.Points[best];
+                    f.BaseY = s.Values[3 * best + 1];
+                    float level = s.Values[3 * best];
+                    fits = s.Values[3 * best + 2] <= DolineShapes.GalleryMax &&
+                           (system.On == 0 || system.System(new float3(f.Centre.x, level, f.Centre.y)) >= DolineShapes.SystemMin);
+                    if (fits){
+                        for (int k = 0; k < DolineShapes.Probes; k++) s.Points[k] = DolineShapes.Probe(f, k);
+                        GraphPoints.Run(programs, code, program, seed, s.Points, DolineShapes.Probes, slots, 2, s.Values, registers, scratchFloats, ref counters);
+                        for (int k = 0; k < DolineShapes.Probes; k++) ground[k] = s.Values[2 * k + 1];
+                        fits = DolineShapes.Fit(ref f, level, ground);
+                        f.Centre = DolineShapes.Middle(f);
+                    }
+                }
+
+                if (fits) continue;
+                f.Radius = -1;
+                dropped++;
+            }
+
+            return dropped > 0 ? Compact(s, count) : count;
+        }
+
         /// <summary>Whether the centre of a listed island of a hot-spot chain lies closer than <paramref name="distance" /> to <paramref name="at" />.</summary>
         private static bool NearIsland(in FeatureConfig features, in FeatureScratch s, int count, int2 at, long distance){
             for (int i = 0; i < count; i++){
@@ -1213,11 +1266,21 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     Sets every condition's lattice slot from <paramref name="graph" />; the problems (an output the graph lacks
-        ///     or that is not a 2D lattice output, a feature output) or null. Call it where the graph is compiled, before
+        ///     or that is not a 2D lattice output, a feature output; a doline row on a graph without the galleries it reads) or null. Call it where the graph is compiled, before
         ///     the config enters a job.
         /// </summary>
         public static string Bind(in FeatureConfig features, CompiledNoiseGraph graph){
-            return features.Conditions.IsCreated ? BindConditions(features.Conditions, graph, "feature", true) : null;
+            string problems = features.Conditions.IsCreated ? BindConditions(features.Conditions, graph, "feature", true) : null;
+            for (int i = 0; i < features.Count; i++){
+                if (features.Types[i].Shape != (byte)FeatureShape.Doline) continue;
+                foreach (string name in new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel, GraphOutputs.SurfaceUnfeatured }){
+                    if (graph.Output(name) is{ LatticeValue: >= 0 }) continue;
+                    string missing = $"feature row \"{features.Types[i].Name}\" needs the graph's output \"{name}\"";
+                    problems = problems == null ? missing : problems + "\n" + missing;
+                }
+            }
+
+            return problems;
         }
 
         /// <summary>
@@ -1285,7 +1348,15 @@ namespace Engine.Scripts.WorldGen.Geology{
                 cells = math.max(cells, (long)(b.x - a.x + 1) * (b.y - a.y + 1));
                 CellRange(lo, hi, t.ListMargin, t.CellSize, out a, out b);
                 // A volcano lists its cinder cones and fields after it, a field its springs and geysers (AD-133, AD-234).
-                list += (long)(b.x - a.x + 1) * (b.y - a.y + 1) * FeatureRules.Listed(t.Shape);
+                long fields = (long)(b.x - a.x + 1) * (b.y - a.y + 1);
+                if (t.Spacing > 0){
+                    // A square with the spacing as its diagonal holds one at most: far fewer than cells on a row of small cells.
+                    int side = math.max(1, (int)(t.Spacing * .7071f));
+                    int2 squares = (hi - lo + 2 * t.ListMargin) / side + 1;
+                    fields = math.min(fields, (long)squares.x * squares.y);
+                }
+
+                list += fields * FeatureRules.Listed(t.Shape);
             }
 
             if (cells > int.MaxValue / 64 || list > int.MaxValue / (64 * MaxSlots)) throw new ArgumentException("The rectangle is too large for the feature search.");

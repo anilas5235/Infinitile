@@ -56,6 +56,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The lattice slot of <see cref="GraphOutputs.SurfaceUnfeatured" /> (a node feature's base height), −1 without it.</summary>
         public int SurfaceUnfeaturedSlot;
 
+        /// <summary>The lattice slots of <see cref="GraphOutputs.KarstGallery" /> and <see cref="GraphOutputs.KarstGalleryLevel" /> (where a doline stands and its shaft ends), −1 without them.</summary>
+        public int2 GallerySlots;
+
         /// <summary>The column output of the blend's border noise (§12, <see cref="GraphOutputs.BlendBorder" />), −1 without it.</summary>
         public int BorderColumn;
 
@@ -188,6 +191,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 ClimateW = Slot(graph, GraphOutputs.Weirdness),
                 PlacementC = Slot(graph, GraphOutputs.ContinentalnessUnlifted) is >= 0 and var unlifted ? unlifted : Slot(graph, GraphOutputs.Continentalness),
                 SurfaceUnfeaturedSlot = Slot(graph, GraphOutputs.SurfaceUnfeatured),
+                GallerySlots = new int2(Slot(graph, GraphOutputs.KarstGallery), Slot(graph, GraphOutputs.KarstGalleryLevel)),
                 BorderColumn = graph.Output(GraphOutputs.BlendBorder) is{ PerColumn: true, ColumnOutput: >= 0 } border ? border.ColumnOutput : -1,
                 WobbleColumn = graph.Output(GraphOutputs.TreeLineWobble) is{ PerColumn: true, ColumnOutput: >= 0 } wobble ? wobble.ColumnOutput : -1,
                 CaveRegister = -1,

@@ -30,6 +30,9 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Multi-block anchors within reach of the chunk, of them stamped (ground not carved), and single-block plants placed.</summary>
         public long Anchors, MultiBlockPlants, Plants;
 
+        /// <summary>Trunk columns whose roots reach a mossy cave.</summary>
+        public long RootedTrunks;
+
         public void Add(in FloraWorkCounters o){
             Columns += o.Columns;
             RingColumns += o.RingColumns;
@@ -41,12 +44,13 @@ namespace Engine.Scripts.WorldGen.Density{
             Anchors += o.Anchors;
             MultiBlockPlants += o.MultiBlockPlants;
             Plants += o.Plants;
+            RootedTrunks += o.RootedTrunks;
         }
 
         public override string ToString(){
             return $"flora: columns {Columns}, ring columns {RingColumns}, ring cells {RingCells} ({RingCorners} corners), " +
                    $"carve queries {CarveQueries} (cave blocks {CaveBlocks}, corners {CaveCorners}), anchors {Anchors}, " +
-                   $"multi-block {MultiBlockPlants}, plants {Plants}";
+                   $"multi-block {MultiBlockPlants}, plants {Plants}, rooted trunks {RootedTrunks}";
         }
     }
 
@@ -490,7 +494,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int wx = origin.x + x, wz = origin.y + z;
             bool multiBlock = cfg.FloraRules[rule].MultiBlock != 0;
             float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, cfg.VolcanoDress.Scoria != 0, cfg.VolcanoDress.Columns != 0,
-                VolcanoDress.Warmth(cfg.SurfaceRules.TemperatureSlot, b, x, z), b.LavaFlows, b.LavaFlowCount);
+                VolcanoDress.Warmth(cfg.SurfaceRules.TemperatureSlot, b, x, z), b.LavaFlows, b.LavaFlowCount, multiBlock);
             // A sea island in a sparse biome keeps few trees (the palm share is over 0 exactly on an island's land).
             if (multiBlock && biome < 32 && ((cfg.FloraSparseBiomes >> biome) & 1u) != 0 && FeatureField.PalmShare(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz) > 0f)
                 keep = math.min(keep, IslandShapes.SparseKeep);
@@ -842,6 +846,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 ref b, ref counters);
 
             NativeList<FloraVoxel> tree = new(256, Allocator.Persistent);
+            bool roots = plants.Length > 0 && TreeRoots.Any(cfg, ref b);
             for (int i = 0; i < plants.Length; i++){
                 Plant p = plants[i];
                 bool skip = p.Carved;
@@ -872,6 +877,7 @@ namespace Engine.Scripts.WorldGen.Density{
                         int2 c = new int2(x, z) + TemplateShape.Orient(cfg.Templates.Columns[t.TrunkStart + 2 * k], p.Pick.Orientation);
                         int palette = cfg.Templates.Columns[t.TrunkStart + 2 * k + 1].x;
                         ReachDown(vox, c.x, c.y, baseY - 1, cfg.Templates.PaletteIds[palette * TemplateShape.Orientations + p.Pick.Orientation], cfg, underWater);
+                        if (roots && !underWater) TreeRoots.Grow(vox, cfg, ctx.Origin, c.x, c.y, baseY - 1, ref b, ref counters);
                     }
                 }
                 else{

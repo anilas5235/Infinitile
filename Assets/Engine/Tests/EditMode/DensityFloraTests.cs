@@ -231,6 +231,26 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The same at the shafts of the karst dolines, on chunks that have one in the ring beside them: without its own term
+        ///     (<see cref="DolineCarvePass.Queries" />) a tree of the neighbour would stand over the hole.
+        /// </summary>
+        [Test]
+        public void Ring_CarvedTestEqualsTheOwningChunksAtTheDolines(){
+            const int half = 6144;
+            int type = _worldGen.Features.TypeIndex("doline"), reach = FloraPass.ProbeReach;
+            Feature[] dolines = FeatureList.Find(_graph, _worldGen, new int2(-half), new int2(half - 1)).Where(f => f.Type == type).OrderBy(f => math.lengthsq((float2)f.Centre)).ToArray();
+            List<int2> centres = new();
+            foreach (Feature f in dolines){
+                int2 own = (int2)math.floor((float2)f.Centre / Size), at = f.Centre - own * Size;
+                int2 side = at.x < reach - 2 ? new int2(-1, 0) : at.x >= Size - reach + 2 ? new int2(1, 0) : at.y < reach - 2 ? new int2(0, -1) : at.y >= Size - reach + 2 ? new int2(0, 1) : int2.zero;
+                if (!side.Equals(int2.zero) && centres.Count < 4) centres.Add(own + side);
+            }
+
+            Assert.GreaterOrEqual(centres.Count, 3, "dolines at a chunk's edge");
+            CarvedTestEqualsTheOwners(centres, Probe);
+        }
+
         private static void CarvedTestEqualsTheOwners(IEnumerable<int2> centres, System.Func<int2, DensityProbeResult> probe){
             List<string> failures = new();
             int reach = FloraPass.ProbeReach, depth = FloraPass.ProbeDepth, side = Size + 2 * reach;

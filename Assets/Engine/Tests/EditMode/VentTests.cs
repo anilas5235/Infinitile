@@ -114,9 +114,9 @@ namespace Engine.Tests.EditMode{
                 Assert.GreaterOrEqual(chain.RadiusMax, FeatureRules.AvoidIslandsReach(vent));
                 // Bare ground past the swell's foot stays inside the list radius.
                 Assert.GreaterOrEqual(vent.ListRadiusAdd, VentShapes.BareMargin);
-                CollectionAssert.IsEmpty(FeatureRules.DressErrors(shipped.Features, shipped.Volcano).ToArray());
+                CollectionAssert.IsEmpty(FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves).ToArray());
                 shipped.Volcano.Rock = null;
-                StringAssert.Contains("needs Volcano.Rock", string.Join("\n", FeatureRules.DressErrors(shipped.Features, shipped.Volcano)));
+                StringAssert.Contains("needs Volcano.Rock", string.Join("\n", FeatureRules.DressErrors(shipped.Features, shipped.Volcano, shipped.Caves)));
                 // What moves a field takes part in the manifest.
                 string json = shipped.ToCanonicalJson();
                 vent.AvoidIslands += 100;

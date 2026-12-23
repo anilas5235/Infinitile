@@ -340,5 +340,11 @@ namespace Engine.Scripts.WorldGen.Core{
         ///     gaps (+ 2, 3), the glowing crust (+ 4), the pillow mounds (+ 5…7), the chimneys' rubble, heat, skin and worms (+ 8…11), the veins' bends (+ 12…14).
         /// </summary>
         public const uint VentDress = 0x74D3B02Bu;
+
+        /// <summary>A doline (<see cref="Geology.DolineShapes" />): its outline (salt + 0), its shaft's axis (+ 1) and wall (+ 2), its ribs (+ 3, 4).</summary>
+        public const uint Doline = 0x9D27E4B3u;
+
+        /// <summary>The roots of the trees over mossy caves (<see cref="Density.TreeRoots" />, salt + 0, 1).</summary>
+        public const uint TreeRoots = 0x4F8A61D7u;
     }
 }

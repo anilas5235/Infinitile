@@ -384,6 +384,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         public ushort Column, Ash;
         public float ColumnPatchMin, AshPatchMin;
 
+        /// <summary>The soil and the roots under a tree over a mossy cave (<see cref="Density.TreeRoots" />), and the dolines' rock.</summary>
+        public ushort RootSoil, Roots, DolineRock;
+
         public void Dispose(){
             if (Speleothems.IsCreated) Speleothems.Dispose();
             if (Plants.IsCreated) Plants.Dispose();

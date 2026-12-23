@@ -311,11 +311,12 @@ namespace Engine.Tests.EditMode{
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             Assert.IsEmpty(FeatureRules.Errors(shipped.Features).ToArray());
             FeatureConfig f = _config.WorldGen.Features;
-            Assert.AreEqual(8, f.Count);
+            Assert.AreEqual(9, f.Count);
             Assert.IsTrue(f.IsBound);
             Assert.GreaterOrEqual(f.TypeIndex("volcano"), 0);
             Assert.GreaterOrEqual(f.TypeIndex("hotspot"), 0);
             Assert.GreaterOrEqual(f.TypeIndex("vent"), 0);
+            Assert.GreaterOrEqual(f.TypeIndex("doline"), 0);
             int salt = f.TypeIndex("salt_dome"), pluton = f.TypeIndex("pluton");
             Assert.GreaterOrEqual(salt, 0);
             Assert.GreaterOrEqual(pluton, 0);

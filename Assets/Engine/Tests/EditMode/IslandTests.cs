@@ -721,8 +721,12 @@ namespace Engine.Tests.EditMode{
                 foreach (int2 chunk in rowChunk.Where((_, t) => rowBest[t] > 0).Append(bestChunk).Distinct()){
                     int2 o = chunk * N;
                     Feature[] own = FeatureList.Find(_graph, cfg, o, o + N - 1);
-                    int expected = 0;
-                    for (int t = 0; t < rows; t++) expected += entries[(t * side + chunk.y - lo) * side + chunk.x - lo];
+                    int expected = 0, doline = cfg.Features.TypeIndex("doline");
+                    // A doline moves after it is listed, so near the margin its final place does not tell which chunks list it.
+                    if (doline >= 0) own = own.Where(f => f.Type != doline).ToArray();
+                    for (int t = 0; t < rows; t++)
+                        if (t != doline)
+                            expected += entries[(t * side + chunk.y - lo) * side + chunk.x - lo];
                     Assert.AreEqual(expected, own.Length, $"seed {seed} chunk {chunk}: the chunk's own list");
                     confirmed.Append($"{seed}:{chunk}={own.Length} ");
                 }
