@@ -133,6 +133,16 @@ namespace Engine.Editor.WorldGen{
         public static readonly int2[] CloudForest ={ new int2(27, -14), new int2(35, -23), new int2(94, 115) };
 
         /// <summary>
+        ///     The surface hints' chunks (§10.19) on the shipped world with Seed, eight each (the light and collider rows time no
+        ///     more): the shafts of the dolines nearest the origin, and chunks with rooted trees over a mossy cave. Fixed, so a
+        ///     world without the hints times the same chunks. Outside the six-class mean.
+        /// </summary>
+        public static readonly int2[] Dolines ={ new int2(-92, -37), new int2(-97, -17), new int2(-99, -30), new int2(26, -106), new int2(79, 74), new int2(13, 133), new int2(129, 46), new int2(9, 139) };
+
+        /// <inheritdoc cref="Dolines" />
+        public static readonly int2[] RootedTrees ={ new int2(53, -112), new int2(53, -107), new int2(53, -110), new int2(52, -111), new int2(52, -110), new int2(55, -110), new int2(54, -112), new int2(54, -108) };
+
+        /// <summary>
         ///     The volcano chunks beside the six classes (DEC-541), in chunk coordinates, with their volcano: picked from the
         ///     shipped feature list of <paramref name="cfg" /> at fixed shares of each cone, so they stay on the cones when the
         ///     shapes change. The active, dormant and extinct volcano nearest the origin; the active one's crater, upper flank

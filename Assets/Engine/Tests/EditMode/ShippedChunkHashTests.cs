@@ -56,9 +56,10 @@ namespace Engine.Tests.EditMode{
         ///     fans (DEC-856…859; old pin 0x28DA9D56E93A4EFD, the voxels kept their pin), then with the springs 33…50 and 18…29
         ///     across, flat pools with a frayed orange fringe, the parts clear of the fringe and no outlets (DEC-863, DEC-864:
         ///     other radii, reach and pool places; old pin 0xF9D62A4060765D50, the voxels kept their pin), then with the vent
-        ///     fields' row (DEC-950; old pin 0xC0AD4CD083C28BF7, the voxels kept their pin).
+        ///     fields' row (DEC-950; old pin 0xC0AD4CD083C28BF7, the voxels kept their pin), then with the dolines' row
+        ///     (DEC-968; old pin 0xA215F165796EE539, all voxel pins kept theirs).
         /// </summary>
-        private const ulong ExpectedLists = 0xA215F165796EE539UL;
+        private const ulong ExpectedLists = 0x2E89C0577BC83763UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in

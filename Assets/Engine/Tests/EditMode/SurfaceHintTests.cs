@@ -181,6 +181,9 @@ namespace Engine.Tests.EditMode{
         /// <summary>The chunks at every end of a doline list it with the same record.</summary>
         [Test]
         public void Dolines_AreTheSameInEveryChunk(){
+            // The timing rows of the surface hints time chunks that have them.
+            foreach (int2 chunk in DensityFixture.Dolines)
+                Assert.IsTrue(_dolines[DensityFixture.Seed].Any(f => math.all((int2)math.floor((float2)f.Centre / N) == chunk)), $"no doline in the timed chunk {chunk}");
             foreach ((uint seed, Feature f) in Built(6))
                 for (int x = -1; x <= 1; x++)
                 for (int z = -1; z <= 1; z++){
@@ -322,6 +325,7 @@ namespace Engine.Tests.EditMode{
             Dictionary<ushort, bool> log = new();
             int soil = 0, roots = 0, across = 0, trees = 0;
             List<string> spots = new();
+            Dictionary<int2, int> chunks = new();
             foreach (int2 centre in new[]{ new int2(1728, -3456), new int2(-2304, 1152) }){
                 const int half = 4 * N - 1, reach = TreeRoots.Reach;
                 Block a = Build(cfg, centre, half), b = Build(off, centre, half);
@@ -356,6 +360,8 @@ namespace Engine.Tests.EditMode{
                         Assert.AreEqual(decor.Roots, v, $"another voxel changed at {at}: {_ids.Name(was)} to {_ids.Name(v)}");
                         Assert.AreEqual(0, was, $"roots in {_ids.Name(was)} at {at}");
                         roots++;
+                        int2 owner = (int2)math.floor(new float2(x, z) / N);
+                        chunks[owner] = chunks.TryGetValue(owner, out int hanging) ? hanging + 1 : 1;
                         if (hung.Add(new int2(x, z)) && spots.Count < 12) spots.Add($"{at} under ground {a.Top[a.Column(x, z)]}");
                         ushort over = a.At(x, y + 1, z), under = a.At(x, y - 1, z);
                         Assert.IsTrue(over == decor.Roots || TreeRoots.Takes(over, cfg) || over == decor.RootSoil, $"roots hang from {_ids.Name(over)} at {at}");
@@ -387,6 +393,9 @@ namespace Engine.Tests.EditMode{
             }
 
             TestContext.WriteLine($"{trees} trunk columns with roots, {across} with roots on both sides of a chunk's edge: {soil} rooted soil, {roots} roots; at {string.Join(", ", spots)}");
+            TestContext.WriteLine($"roots per chunk: {string.Join(", ", chunks.OrderByDescending(p => p.Value).Take(12).Select(p => $"({p.Key.x}, {p.Key.y}) {p.Value}"))}");
+            // The timing rows of the surface hints time chunks that have them.
+            foreach (int2 chunk in DensityFixture.RootedTrees) Assert.IsTrue(chunks.ContainsKey(chunk), $"no roots in the timed chunk {chunk}");
             Assert.Greater(trees, 10);
             Assert.Greater(roots, 20);
             Assert.Greater(across, 0, "a tree at a chunk's edge");
