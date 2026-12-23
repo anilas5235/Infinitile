@@ -903,6 +903,42 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, through);
         }
 
+        /// <summary>
+        ///     The rocks round the lava of 5 × 5 chunks from above, at the lava floor's surface and the two layers over it, into
+        ///     <c>Temp/lava-edge-map.txt</c>: L lava, M magma, G glowing basalt, O obsidian, # other rock, . air. The highest rock counts.
+        /// </summary>
+        [Test]
+        [Explicit(TestTiers.ReportReason)]
+        [Category(TestTiers.Report)]
+        public void LavaEdge_Map_Report(){
+            const int count = 5;
+            ushort lava = _config.Caves.LavaVoxel;
+            Dictionary<ushort, char> marks = new(){ [(ushort)_ids.ByName("std:Magma")] = 'M', [(ushort)_ids.ByName("std:BasaltGlowing")] = 'G', [_config.Caves.ObsidianVoxel] = 'O', [lava] = 'L' };
+            StringBuilder sb = new();
+            foreach (int2 at in new[]{ new int2(1664, 512), new int2(-1216, -1312), new int2(480, -2944) }){
+                char[,] map = new char[count * N, count * N];
+                for (int cx = 0; cx < count; cx++)
+                for (int cz = 0; cz < count; cz++){
+                    using DensityProbeResult a = DensityProbe.Run(_graph, _config, at + new int2(cx, cz) * N);
+                    for (int x = 0; x < N; x++)
+                    for (int z = 0; z < N; z++){
+                        int y = _config.Caves.LavaLevel + 2;
+                        while (y > _config.Caves.LavaLevel - 1 && a.Voxels[Index(x, y, z)] == 0) y--;
+                        ushort id = a.Voxels[Index(x, y, z)];
+                        map[cx * N + x, cz * N + z] = id == 0 ? '.' : marks.TryGetValue(id, out char mark) ? mark : '#';
+                    }
+                }
+
+                sb.AppendLine($"{at.x} {at.y}");
+                for (int z = 0; z < count * N; z++){
+                    for (int x = 0; x < count * N; x++) sb.Append(map[x, z]);
+                    sb.AppendLine();
+                }
+            }
+
+            System.IO.File.WriteAllText("Temp/lava-edge-map.txt", sb.ToString());
+        }
+
         /// <summary>Whether <paramref name="steps" /> steps through the chunk's air, each along any axes, lead from an air voxel to one over lava.</summary>
         private static bool LeadsToLava(DensityProbeResult p, int3 start, ushort lava, int steps){
             HashSet<int3> seen = new(){ start };

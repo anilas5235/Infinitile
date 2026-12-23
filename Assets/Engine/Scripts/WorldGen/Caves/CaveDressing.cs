@@ -582,8 +582,8 @@ namespace Engine.Scripts.WorldGen.Caves{
             int lavaWords = lavaReach > 0 ? math.min(Words, ((level + lavaReach) >> 6) + 1) : 0;
             ulong* lava = null, near = null, otherAir = null;
             if (lavaReach > 0){
-                // The surfaces and the air by them, the other air, the voxels within 1, 2 … reach, and one set to work in.
-                lava = (ulong*)UnsafeUtility.Malloc((lavaReach + 3) * N * N * lavaWords * sizeof(ulong), 16, Allocator.Temp);
+                // The surfaces and the air by them, the other air, the voxels within 1, 2 … reach, and two sets to work in.
+                lava = (ulong*)UnsafeUtility.Malloc((lavaReach + 4) * N * N * lavaWords * sizeof(ulong), 16, Allocator.Temp);
                 otherAir = lava + N * N * lavaWords;
                 near = otherAir + N * N * lavaWords;
                 if (!Lava(v, caves.LavaVoxel, level, lavaReach, lavaWords, lava, near, otherAir)) lavaReach = 0;
@@ -825,7 +825,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>
         ///     What the open lava at or under <paramref name="level" /> reaches, as bits per column. Into <paramref name="near" />
         ///     the voxels within 1, 2 … <paramref name="reach" /> steps of a lava surface (lava under air) that lead through air,
-        ///     sideways and up to <see cref="MaxLavaRise" /> over it but never down, one set of columns after the other, each with the one before. Into
+        ///     sideways and up to <see cref="MaxLavaRise" /> over it but never down (for a floor only the steps sideways count), one set of columns after the other, each with the one before. Into
         ///     <paramref name="flood" /> the surfaces and the air those steps went through, two steps farther, and into
         ///     <paramref name="other" /> the rest of the air near those heights. False when the chunk has none (all then undefined).
         /// </summary>
@@ -859,7 +859,16 @@ namespace Engine.Scripts.WorldGen.Caves{
             // Each distance is the air reached before spread by a voxel, one axis after the other: up, then along x, then z.
             ulong* high = stackalloc ulong[N * N], row = stackalloc ulong[N];
             int size = N * N * words;
-            ulong* last = near + reach * size;
+            ulong* last = near + reach * size, wide = last + size;
+            // For the floors only the way sideways counts: the air over the lava as high as a row holds, then spread flat.
+            for (int c = 0; c < N * N; c++){
+                ulong* bits = wide + c * words;
+                UnsafeUtility.MemCpy(bits, flood + c * words, words * sizeof(ulong));
+                for (int r = 0; r < MaxLavaRise; r++)
+                    for (int w = words - 1; w >= 0; w--)
+                        bits[w] |= Down(bits[w], w > 0 ? bits[w - 1] : 0, 1) & other[c * words + w];
+            }
+
             for (int d = 0; d < reach + 2; d++){
                 ulong* into = d < reach ? near + d * size : last;
                 for (int w = 0; w < words; w++){
@@ -878,11 +887,36 @@ namespace Engine.Scripts.WorldGen.Caves{
                 }
 
                 for (int i = 0; i < size; i++) flood[i] |= into[i] & other[i];
+                if (d < reach){
+                    for (int w = 0; w < words; w++){
+                        for (int c = 0; c < N * N; c++) high[c] = wide[c * words + w];
+                        for (int x = 0; x < N; x++){
+                            for (int z = 0; z < N; z++)
+                                row[z] = high[x * N + z] | (x > 0 ? high[(x - 1) * N + z] : 0) | (x < N - 1 ? high[(x + 1) * N + z] : 0);
+                            for (int z = 0; z < N; z++){
+                                int i = (x * N + z) * words + w;
+                                wide[i] |= (row[z] | (z > 0 ? row[z - 1] : 0) | (z < N - 1 ? row[z + 1] : 0)) & other[i];
+                            }
+                        }
+                    }
+
+                    // The rock right under that air, not the lava's own bed.
+                    for (int c = 0; c < N * N; c++)
+                        for (int w = 0; w < words; w++){
+                            int i = c * words + w;
+                            into[i] |= Up(wide[i] & other[i], w + 1 < words ? wide[i + 1] & other[i + 1] : 0, 1);
+                        }
+                }
+
                 if (d > 0 && d < reach)
                     for (int i = 0; i < size; i++) into[i] |= into[i - size];
             }
 
-            for (int i = 0; i < size; i++) other[i] &= ~flood[i];
+            for (int i = 0; i < size; i++){
+                flood[i] |= wide[i];
+                other[i] &= ~flood[i];
+            }
+
             return true;
         }
 
