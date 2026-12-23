@@ -1,5 +1,5 @@
 """Box-model voxels (ocean voxel session, 2026-12-09): small boxes standing on the block floor, such as sea pickles,
-tube sponges and the leaning tube worms. Like the Torch, a box is five quads (four sides and a top) and the model is data only.
+tube sponges and the leaning tube worms, or growing out of the wall behind them (WALL: the gypsum crystal cluster). Like the Torch, a box is five quads (four sides and a top) and the model is data only.
 
 One tile per voxel is the front view of its boxes, so it is also the flat inventory icon. Every box has its own
 rectangle in the tile: its x range in texels (1/16 block) and its height from the bottom. All four sides of a box show
@@ -27,12 +27,14 @@ class Box:
     lifts its underside off the floor (a head on a stalk; a head wider than its stalk needs under=True, a bottom face
     showing its lowest texel row). lean = (axis 'x' or 'z', degrees) tips it about the floor point under its middle, so
     a stalk and its head lean as one; its tile rectangle stays upright. tx: the x of its tile rectangle when it shows
-    another box's (a copy of that box standing elsewhere); by default its own x0."""
+    another box's (a copy of that box standing elsewhere); by default its own x0. ty: the row its rectangle starts at (a
+    shorter copy shows the top of the other box); by default its own y0."""
 
-    def __init__(self, x0, z0, w, h, top='tip', y0=0, lean=None, under=False, tx=None):
+    def __init__(self, x0, z0, w, h, top='tip', y0=0, lean=None, under=False, tx=None, ty=None):
         self.x0, self.x1, self.z0, self.z1, self.h, self.top = x0, x0 + w, z0, z0 + w, h, top
         self.w, self.y0, self.lean, self.under = w, y0, lean, under
         self.tx = x0 if tx is None else tx
+        self.ty = y0 if ty is None else ty; self.tt = self.ty + h - y0  # its rectangle's rows
         assert 0 <= self.x0 and self.x1 <= 16 and 0 <= self.z0 and self.z1 <= 16, 'box inside the block'
         assert h + (w if top == 'cap' else 0) <= 16, 'rectangle (and cap) inside the tile'
 
@@ -48,6 +50,11 @@ def worm(x, z, tx, lean):
     return [Box(x, z, 2, foot, lean=lean, tx=tx), Box(x + .25, z + .25, 1.5, WORM_TOP[tx], y0=foot, lean=lean, tx=tx + .25)]
 
 
+def crystal(x, z, w, h, axis, deg, tx, ty=0):
+    """One plain slanted crystal of the gypsum crystal cluster."""
+    return Box(x, z, w, h, lean=(axis, deg), tx=tx, ty=ty)
+
+
 # The layouts: shape name -> boxes. No two boxes of one layout share tile space, except copies (tx).
 LAYOUTS = {
     # Sea pickles: 1 to 4 slender colonies, 3 texels wide, 4 to 7 high; the top shows the glowing tip row.
@@ -60,13 +67,20 @@ LAYOUTS = {
     # Tube worms: a tuft of eight that lean out from the middle; three worms of the tile stand twice.
     'TubeWorm': (worm(7, 7, 7, ('x', -4)) + worm(4, 10, 1, ('x', 14)) + worm(9, 3, 13, ('x', -13)) + worm(2, 6, 10, ('z', 17))
                  + worm(12, 7, 4, ('z', -18)) + worm(9, 11, 10, ('x', 21)) + worm(4, 5, 1, ('z', 8)) + worm(5, 1, 4, ('x', -15))),
+    # Gypsum crystals: a pinwheel of seven, unlike in length and thickness, so no view of it is a plus; the two short
+    # ones show the top of the fourth and fifth. In the tile the longest stands in the middle (the inventory icon).
+    'GypsumCrystalCluster': [crystal(6, 6, 4, 12, 'x', -7, 6), crystal(4.5, 8.5, 3, 9.5, 'z', 24, 3), crystal(9, 5, 3, 7.5, 'z', -33, 0),
+                             crystal(8.5, 9, 2.5, 8.5, 'x', 29, 10.5), crystal(5, 4.5, 2.5, 6, 'x', -37, 13.5),
+                             crystal(4.5, 5.5, 2, 4.5, 'z', 50, 10.5, 4), crystal(10, 9.5, 2, 4.5, 'z', -47, 13.5, 1.5)],
 }
+WALL = {'GypsumCrystalCluster'}  # models that grow out of the back wall (z = 0) towards +Z, for a voxel with facing Full
+SELF_LIT = {'GypsumCrystalCluster'}  # models whose faces light themselves (light_emission 15, no ambient occlusion)
 TURNED = {'TubeWorm'}  # models with random_rotation: a quarter turn picked per column, so a group of them does not repeat
 
 
 def rect(b):
     """The box's side rectangle in the tile, in px (left, top, right, bottom); the cap square sits on top of it."""
-    return b.tx * T, N - b.h * T, (b.tx + b.w) * T, N - b.y0 * T
+    return b.tx * T, N - b.tt * T, (b.tx + b.w) * T, N - b.ty * T
 
 
 def tile(boxes, paint):
@@ -90,7 +104,7 @@ def quads(b):
     s = 1 / 16
     x0, x1, z0, z1, h = b.x0 * s, b.x1 * s, b.z0 * s, b.z1 * s, b.h * s
     y0 = b.y0 * s
-    u0, u1, v0, vh = b.tx * s, (b.tx + b.w) * s, y0, b.h * s
+    u0, u1, v0, vh = b.tx * s, (b.tx + b.w) * s, b.ty * s, b.tt * s
     if b.top == 'cap': tv0, tv1 = vh, vh + b.w * s
     else: tv0, tv1 = vh - s, vh
     out = [
@@ -207,17 +221,38 @@ def _n(v):
     return str(int(v)) if v == int(v) else repr(v)
 
 
+def _wall_element(b, lit):
+    """The JSON element of box b turned from the floor onto the back wall: a point (x, y, z) goes to (x, 16 - z, y), so the
+    box grows along +Z. The tile rectangle still runs from its foot to its tip."""
+    side = '"uv": [%s, %s, %s, %s]' % (_n(b.tx), _n(b.ty), _n(b.tx + b.w), _n(b.tt))
+    tip = '"uv": [%s, %s, %s, %s]' % (_n(b.tx), _n(b.tt - 1), _n(b.tx + b.w), _n(b.tt))
+    glow = ', "light_emission": 15' if lit else ''
+    axis, deg = b.lean if b.lean[0] == 'x' else ('y', -b.lean[1])
+    faces = [('south', tip), ('up', side), ('down', side), ('west', side + ', "rotation": 270'), ('east', side + ', "rotation": 90')]
+    return ('    {\n'
+            f'      "from": [{_n(b.x0)}, {_n(16 - b.z1)}, {_n(b.y0)}], "to": [{_n(b.x1)}, {_n(16 - b.z0)}, {_n(b.h)}],\n'
+            f'      "rotation": {{"origin": [{_n((b.x0 + b.x1) / 2)}, {_n(16 - (b.z0 + b.z1) / 2)}, 0], "axis": "{axis}", "angle": {deg}}},\n'
+            '      "faces": {\n' + ',\n'.join(f'        "{n}": {{{uv}{glow}}}' for n, uv in faces) + '\n      }\n    }')
+
+
+def wall_model(boxes, lit):
+    """The JSON box model of a WALL layout; its boxes all lean and stand on the floor (y0 = 0, top='tip')."""
+    return ('{\n  "comment": "Written by Docs/Tools/box_shapes.py: leaning boxes that grow out of the back wall towards +Z (the authored '
+            'front of facing Full), every side shows its box\'s rectangle of the tile.",\n' + ('  "ambientocclusion": false,\n' if lit else '')
+            + '  "elements": [\n' + ',\n'.join(_wall_element(b, lit) for b in boxes) + '\n  ]\n}\n')
+
+
 def model(boxes, turned=False):
     """The JSON box model of one layout (Standard/Models/<layout>.json), in texels: per box its top and its four sides,
     each side with the box's rectangle of the tile. It bakes to the quads quads() gives."""
     els = []
     for b in boxes:
-        side = '[%s, %s, %s, %s]' % (_n(b.tx), _n(b.y0), _n(b.tx + b.w), _n(b.h))
-        v0, v1 = (b.h, b.h + b.w) if b.top == 'cap' else (b.h - 1, b.h)
+        side = '[%s, %s, %s, %s]' % (_n(b.tx), _n(b.ty), _n(b.tx + b.w), _n(b.tt))
+        v0, v1 = (b.tt, b.tt + b.w) if b.top == 'cap' else (b.tt - 1, b.tt)
         up = '[%s, %s, %s, %s]' % (_n(b.tx), _n(v0), _n(b.tx + b.w), _n(v1))
         turn = ('      "rotation": {"origin": [%s, 0, %s], "axis": "%s", "angle": %s},\n' % (
             _n((b.x0 + b.x1) / 2), _n((b.z0 + b.z1) / 2), *b.lean)) if b.lean else ''
-        down = '        "down": {"uv": [%s, %s, %s, %s]},\n' % (_n(b.tx), _n(b.y0), _n(b.tx + b.w), _n(b.y0 + 1)) if b.under else ''
+        down = '        "down": {"uv": [%s, %s, %s, %s]},\n' % (_n(b.tx), _n(b.ty), _n(b.tx + b.w), _n(b.ty + 1)) if b.under else ''
         els.append('    {\n'
                    f'      "from": [{_n(b.x0)}, {_n(b.y0)}, {_n(b.z0)}], "to": [{_n(b.x1)}, {_n(b.h)}, {_n(b.z1)}],\n'
                    + turn +
@@ -238,7 +273,7 @@ def assets():
     asset it replaced, so the voxel assets that use it keep their reference."""
     out = {}
     for shape, boxes in LAYOUTS.items():
-        out[f'{shape}.json'] = model(boxes, shape in TURNED)
+        out[f'{shape}.json'] = wall_model(boxes, shape in SELF_LIT) if shape in WALL else model(boxes, shape in TURNED)
         out[f'{shape}.json.meta'] = META.format(guid(shape))
     return out
 

@@ -238,6 +238,63 @@ namespace Engine.Tests.EditMode{
             }
         }
 
+        /// <summary>
+        ///     The gypsum crystal cluster: seven slanted crystals out of the back wall (the authored front is +Z), five
+        ///     self-lit quads each and none on the wall side. Every side shows its tile rectangle from the crystal's foot
+        ///     (low v) to its end, and all of it stays within a texel of the block.
+        /// </summary>
+        [Test]
+        public void GypsumCrystalCluster_BakesToSevenCrystalsOutOfTheBackWall(){
+            List<BakedQuad> baked = BakeShipped("GypsumCrystalCluster");
+            Assert.AreEqual(7 * 5, baked.Count, "five quads per crystal");
+            const float texel = 1f / 16f;
+            int sides = 0;
+            foreach (BakedQuad b in baked){
+                Assert.AreEqual(QuadDrawCondition.Always, b.Condition);
+                Assert.AreEqual(15, QuadFlags.LightEmission(b.Quad.flags), "self-lit");
+                float3[] p ={ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 };
+                float[] v ={ b.Quad.uv00.y, b.Quad.uv01.y, b.Quad.uv02.y, b.Quad.uv03.y };
+                foreach (float3 q in p) Assert.IsTrue(math.all(q >= -texel) && math.all(q <= 1f + texel), $"corner {q} near the block");
+                float mid = (v.Min() + v.Max()) / 2f;
+                if (v.Max() - v.Min() < 2f * texel) continue; // an end face shows one texel row
+                sides++;
+                float foot = Enumerable.Range(0, 4).Where(i => v[i] < mid).Average(i => p[i].z), end = Enumerable.Range(0, 4).Where(i => v[i] > mid).Average(i => p[i].z);
+                Assert.Greater(end, foot + 2f * texel, "the tile runs from the wall to the crystal's end");
+            }
+
+            Assert.AreEqual(7 * 4, sides);
+        }
+
+        /// <summary>
+        ///     The shaded self-lit cube of GypsumCrystal: six culled full faces, the underside dimmer than the sides and
+        ///     the top. The light such a voxel gives must stay below what its dimmest face has of its own, or the light in
+        ///     front of the face evens them out and tints them.
+        /// </summary>
+        [Test]
+        public void CubeGlowingShaded_KeepsItsFormInItsOwnLight(){
+            Dictionary<QuadDrawCondition, int> light = BakeShipped("CubeGlowingShaded").ToDictionary(b => b.Condition, b => QuadFlags.LightEmission(b.Quad.flags));
+            Assert.AreEqual(6, light.Count);
+            Assert.AreEqual(15, light[QuadDrawCondition.Up]);
+            Assert.AreEqual(15, light[QuadDrawCondition.Left]);
+            Assert.AreEqual(15, light[QuadDrawCondition.Right]);
+            Assert.AreEqual(14, light[QuadDrawCondition.Forward]);
+            Assert.AreEqual(14, light[QuadDrawCondition.Backward]);
+            Assert.AreEqual(13, light[QuadDrawCondition.Down]);
+            Voxel crystal = Resources.Load<Voxel>("VoxelDataPackages/Standard/Solid/GypsumCrystal");
+            Assert.IsNotNull(crystal);
+            Vector3Int own = crystal.lightEmission;
+            Assert.LessOrEqual(math.max(own.x, math.max(own.y, own.z)), light.Values.Min(), "the light it gives");
+        }
+
+        private static List<BakedQuad> BakeShipped(string name){
+            TextAsset asset = Resources.Load<TextAsset>(ModelPath + name);
+            Assert.IsNotNull(asset, name);
+            List<string> warnings = new();
+            List<BakedQuad> baked = VoxelModel.Parse(asset.text, name).Bake(warnings);
+            Assert.IsEmpty(warnings, string.Join("\n", warnings));
+            return baked;
+        }
+
         #endregion
 
         #region Parse

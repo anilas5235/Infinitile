@@ -2098,6 +2098,39 @@ tiles['scoria'] = scoria((87, 47, 42), .38)
 tiles['scoria_dark'] = scoria((57, 50, 48), .16)
 
 
+def gypsum_crystal(h, s, v, streak, glint, shade):
+    """The Kenney ice's diagonal faces and squares, streak times their contrast, on the milky tone (h, s, v), the glass's
+    glints on them; shade: the (h, s) the darker faces lean towards, so the tile is not one grey ramp."""
+    import numpy as np
+    lum = np.asarray(load('ice').convert('RGB')).astype(float).mean(2); rel = (lum / lum.mean() - 1) * streak
+    k = np.clip(-rel / -rel.min(), 0, 1)[..., None]
+    col = np.array(hsv(h, s, v)[:3], float)[None, None] * (1 - k) + np.array(hsv(*shade, v)[:3], float)[None, None] * k
+    out = col * (1 + rel)[..., None]
+    g = np.asarray(load('glass').convert('RGBA')).astype(float)[..., 3]
+    out += (255 - out) * (np.where(g < 255, g / 255, 0.0)[..., None] * glint)
+    return Image.fromarray(out.clip(0, 255).round().astype(np.uint8)).convert('RGBA')
+
+
+def crystal_cluster(boxes, lit, dark, foot, end):
+    """The crystals of a box layout, each one a lit and a dark half, the lowest 12 px half way to foot, the top texel row
+    (which is also the end face) in end. Copies (boxes that show another one's rectangle) are not drawn."""
+    im = Image.new('RGBA', (128, 128), (0, 0, 0, 0)); p = im.load(); seen = set()
+    for b in boxes:
+        if b.tx in seen: continue
+        seen.add(b.tx); x0, y0, x1, y1 = map(round, box_shapes.rect(b))
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                c = lit if (x - x0) / (x1 - x0) < .5 else dark
+                if y >= 116: c = tuple(round((q + r) / 2) for q, r in zip(c, foot))
+                p[x, y] = end if y < y0 + 8 else c
+    return im
+
+
+tiles['gypsum_crystal'] = gypsum_crystal(43, .14, .985, .65, .7, (40, .165))
+tiles['gypsum_crystal_cluster'] = crystal_cluster(box_shapes.LAYOUTS['GypsumCrystalCluster'], hsv(42, .135, .97), hsv(37, .20, .88),
+                                                  hsv(36, .22, .84), hsv(44, .095, 1.0))
+
+
 for name, im in tiles.items():
     im.save(os.path.join(OUT, name + '.png'))
 
