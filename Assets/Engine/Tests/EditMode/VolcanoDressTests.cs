@@ -246,18 +246,18 @@ namespace Engine.Tests.EditMode{
         public void Settings_CarryTheDress(){
             VolcanoDressConfig d = _on.VolcanoDress;
             Assert.AreEqual(_ids.ByName("std:Scoria"), d.Scoria);
-            Assert.AreNotEqual(0, d.DarkScoria);
+            Assert.AreEqual(_ids.ByName("std:ScoriaDark"), d.DarkScoria);
             Assert.AreEqual(_ids.ByName("std:Magma"), d.Magma);
             Assert.AreEqual(_ids.ByName("std:BasaltGlowing"), d.Glow);
             Assert.AreEqual(_ids.ByName("std:BasaltColumnar"), d.Columns);
         }
 
-        /// <summary>A cinder cone is red scoria with a few broad lanes of black basalt, on the columns <see cref="VolcanoDress.CinderBare" /> names and no plants there; no single blocks.</summary>
+        /// <summary>A cinder cone is dark scoria under a red cap with a few broad lanes of black basalt, on the columns <see cref="VolcanoDress.CinderBare" /> names and no plants there; no single blocks.</summary>
         [TestCase(VolcanoShapes.Active)]
         [TestCase(VolcanoShapes.Dormant)]
-        public void CinderCones_AreRedWithFewBroadLanes(byte activity){
+        public void CinderCones_AreDarkUnderARedCap(byte activity){
             foreach (Feature f in Some(_volcano, 3, v => v.IsMember && v.Activity == activity)){
-                int bare = 0, scoria = 0;
+                int bare = 0, scoria = 0, red = 0;
                 HashSet<int2> basalt = new();
                 Compare(f, f.ShapeRadius, (on, off, column, c) => {
                     float2 d = column - f.Centre;
@@ -268,14 +268,19 @@ namespace Engine.Tests.EditMode{
                     // A cave's mouth.
                     if (v == 0) return;
                     bare++;
-                    if (v == _on.VolcanoDress.Scoria) scoria++;
+                    if (v == _on.VolcanoDress.DarkScoria) scoria++;
+                    else if (v == _on.VolcanoDress.Scoria){
+                        red++;
+                        Assert.LessOrEqual(math.length(d), (VolcanoDress.Cap + VolcanoDress.CapSwing / 2f) * f.ShapeRadius, $"red on the flank at {column}");
+                    }
                     else if (v == _on.VolcanoBody.Rock) basalt.Add(column);
                 });
                 int single = basalt.Count(p => !basalt.Contains(p + new int2(1, 0)) && !basalt.Contains(p - new int2(1, 0)) && !basalt.Contains(p + new int2(0, 1)) && !basalt.Contains(p - new int2(0, 1)));
-                TestContext.WriteLine($"cinder cone at {f.Centre}, R {f.ShapeRadius}, activity {activity}: {bare} bare columns, {scoria} scoria, {basalt.Count} basalt, {single} of them single");
+                TestContext.WriteLine($"cinder cone at {f.Centre}, R {f.ShapeRadius}, activity {activity}: {bare} bare columns, {scoria} dark scoria, {red} red, {basalt.Count} basalt, {single} of them single");
                 Assert.Greater(bare, 300);
-                Assert.GreaterOrEqual(scoria + basalt.Count, bare * 95 / 100);
-                Assert.GreaterOrEqual(scoria, bare * 6 / 10, "red scoria is the cone's main ground");
+                Assert.GreaterOrEqual(scoria + red + basalt.Count, bare * 95 / 100);
+                Assert.GreaterOrEqual(scoria, bare * 6 / 10, "dark scoria is the cone's main ground");
+                Assert.That(red, Is.InRange(bare / 50, bare * 3 / 10), "the red cap is small");
                 Assert.Greater(basalt.Count, bare / 25, "a lane of basalt");
                 Assert.LessOrEqual(single, bare / 100, "no speckle");
             }
