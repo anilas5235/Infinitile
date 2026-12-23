@@ -57,8 +57,15 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>What the cave system field has to reach at the gallery's level: there the galleries run at full width.</summary>
         public const float SystemMin = .4f;
 
-        /// <summary>The bare rock: a ring round the shaft, and ribs in this share of the bowl where a noise of <see cref="RibSpan" /> blocks passes <see cref="RibMin" />.</summary>
-        public const float RimWidth = 1.6f, RibFrom = .3f, RibTo = .85f, RibSpan = 5f, RibMin = .62f;
+        /// <summary>
+        ///     The bare rock: a ring round the shaft, and ribs that run from it up the bowl to this share of its radius, where a noise
+        ///     round the bowl (<see cref="RibTurns" /> lattice cells per radian) passes <see cref="RibMin" />, rising by <see cref="RibTaper" />
+        ///     to the rim, so they run out upwards; a second one of <see cref="RibSpan" /> blocks breaks them up by <see cref="RibBreak" />.
+        /// </summary>
+        public const float RimWidth = 1.6f, RibTo = .92f, RibTurns = 2.6f, RibMin = .54f, RibTaper = .34f, RibSpan = 3f, RibBreak = .3f;
+
+        /// <summary>The share of the trees and other tall plants that stand in the bowl, and how far round it: the bowl stays a clearing.</summary>
+        public const float TreeKeep = .06f, TreeMargin = 2f;
 
         /// <summary>How thick the shaft's limestone wall is.</summary>
         public const float WallWidth = 1.5f;
@@ -178,7 +185,16 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (d2 >= (float)f.ShapeRadius * f.ShapeRadius) return false;
             if (d2 < rim * rim) return true;
             float t = Share(f, dx, dz);
-            return t > RibFrom && t < RibTo && VolcanoDress.Value((f.Centre.x + dx) / RibSpan, (f.Centre.y + dz) / RibSpan, f.Hash, HashSalts.Doline + 3u) > RibMin;
+            if (t >= RibTo) return false;
+            float2 turn = new float2(dx, dz) * (RibTurns / math.sqrt(d2));
+            float rib = VolcanoDress.Value(turn.x, turn.y, f.Hash, HashSalts.Doline + 3u);
+            return rib + RibBreak * (VolcanoDress.Value((f.Centre.x + dx) / RibSpan, (f.Centre.y + dz) / RibSpan, f.Hash, HashSalts.Doline + 4u) - .5f) > RibMin + RibTaper * t;
+        }
+
+        /// <summary>The share of the tall plants that stay at (<paramref name="dx" />, <paramref name="dz" />) from the middle of <paramref name="f" />.</summary>
+        public static float Trees(in Feature f, float dx, float dz){
+            float reach = f.ShapeRadius + TreeMargin;
+            return dx * dx + dz * dz < reach * reach ? TreeKeep : 1f;
         }
     }
 }

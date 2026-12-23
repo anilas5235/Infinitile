@@ -284,7 +284,7 @@ namespace Engine.Tests.EditMode{
                         else{
                             Assert.AreEqual(decor.Roots, v, $"another voxel changed at {w}, y {i % H}: {_ids.Name(was)} to {_ids.Name(v)}");
                             roots++;
-                            if (roots == before + 1 && spots.Count < 12) spots.Add($"({w.x}, {i % H}, {w.y})");
+                            if (roots == before + 1 && spots.Count < 12) spots.Add($"({w.x}, {i % H}, {w.y}) under ground {b.Heightmap[i / H]}");
                             Assert.AreEqual(0, was, $"roots in {_ids.Name(was)} at {w}, y {i % H}");
                             Assert.AreNotEqual(0, a.Voxels[i + 1], $"roots hang from nothing at {w}, y {i % H}");
                             Assert.AreNotEqual(cfg.WaterVoxel, a.Voxels[i - 1], $"roots touch water at {w}, y {i % H}");

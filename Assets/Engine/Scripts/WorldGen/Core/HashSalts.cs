@@ -340,7 +340,7 @@ namespace Engine.Scripts.WorldGen.Core{
         /// </summary>
         public const uint VentDress = 0x74D3B02Bu;
 
-        /// <summary>A doline (<see cref="Geology.DolineShapes" />): its outline (salt + 0), its shaft's axis (+ 1) and wall (+ 2), its ribs (+ 3).</summary>
+        /// <summary>A doline (<see cref="Geology.DolineShapes" />): its outline (salt + 0), its shaft's axis (+ 1) and wall (+ 2), its ribs (+ 3, 4).</summary>
         public const uint Doline = 0x9D27E4B3u;
 
         /// <summary>The roots of the trees over mossy caves (<see cref="Density.TreeRoots" />, salt + 0, 1).</summary>

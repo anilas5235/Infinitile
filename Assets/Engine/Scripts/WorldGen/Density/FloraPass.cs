@@ -494,7 +494,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int wx = origin.x + x, wz = origin.y + z;
             bool multiBlock = cfg.FloraRules[rule].MultiBlock != 0;
             float keep = FeatureField.FloraKeep(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz, cfg.VolcanoDress.Scoria != 0, cfg.VolcanoDress.Columns != 0,
-                VolcanoDress.Warmth(cfg.SurfaceRules.TemperatureSlot, b, x, z));
+                VolcanoDress.Warmth(cfg.SurfaceRules.TemperatureSlot, b, x, z), multiBlock);
             // A sea island in a sparse biome keeps few trees (the palm share is over 0 exactly on an island's land).
             if (multiBlock && biome < 32 && ((cfg.FloraSparseBiomes >> biome) & 1u) != 0 && FeatureField.PalmShare(b.Features, b.FeatureCount, b.FeatureTypes, wx, wz) > 0f)
                 keep = math.min(keep, IslandShapes.SparseKeep);

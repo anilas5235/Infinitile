@@ -186,10 +186,11 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     (<see cref="VolcanoDress.FieldBare" />) and the deep sea's vent fields (<see cref="VentShapes.Bare" />) and the dolines' bare rock (<see cref="DolineShapes.Bare" />) keep none; the geothermal fields' plants
         ///     follow their fringe (<see cref="ColourSprings.Fringe" />). <paramref name="cinder" /> and <paramref name="columns" />
         ///     say whether the dress has the scoria and the columns, <paramref name="warm" /> is the column's
-        ///     <see cref="VolcanoDress.Warmth" />.
+        ///     <see cref="VolcanoDress.Warmth" />; <paramref name="tall" /> asks for a tree or another tall plant, of which a
+        ///     doline's bowl keeps few (<see cref="DolineShapes.Trees" />).
         /// </summary>
         public static float FloraKeep(Feature* list, int count, FeatureTypeDef* types, float x, float z, bool cinder = true, bool columns = true,
-            float warm = VolcanoDress.ColdFade){
+            float warm = VolcanoDress.ColdFade, bool tall = false){
             float keep = 1f;
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
@@ -204,7 +205,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 if (shape == (byte)FeatureShape.Vent && VentShapes.Bare(f, x - f.Centre.x, z - f.Centre.y)) return 0f;
-                if (shape == (byte)FeatureShape.Doline && DolineShapes.Bare(f, x - f.Centre.x, z - f.Centre.y)) return 0f;
+                if (shape == (byte)FeatureShape.Doline){
+                    if (DolineShapes.Bare(f, x - f.Centre.x, z - f.Centre.y)) return 0f;
+                    if (tall) keep = math.min(keep, DolineShapes.Trees(f, x - f.Centre.x, z - f.Centre.y));
+                }
+
                 if (columns && shape == (byte)FeatureShape.Hotspot && VolcanoDress.FieldBare(f, (int)math.floor(x), (int)math.floor(z), warm)) return 0f;
                 if (shape != (byte)FeatureShape.Volcano) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;
