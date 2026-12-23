@@ -38,7 +38,9 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///         </item>
     ///         <item>
     ///             A row near lava (<see cref="CaveDressDef.NearLava" />, the glowing margins) applies only within that many
-    ///             blocks of a lava voxel of the chunk: a shore whose lava lies only across a seam keeps its other rows,
+    ///             blocks of an open lava surface of the chunk and at most <see cref="MaxLavaRise" /> over it, so lava behind the
+    ///             rock does not light a wall. Its patches come from a finer noise of their own that knows no distance, so the
+    ///             rocks mix instead of lying in shells. A shore whose lava lies only across a seam keeps its other rows,
     ///             because that lava is not known here. The caves' lava ends at <see cref="CaveConfig.LavaLevel" /> or the
     ///             aquifers' highest lava (<see cref="CaveConfig.AquiferLavaMaxLevel" />), so these rows cost nothing over it.
     ///         </item>
@@ -56,10 +58,18 @@ namespace Engine.Scripts.WorldGen.Caves{
         private const int MaxVents = 8;
 
         /// <summary>The most dress rows and the most swap rows the passes read; the settings reject more.</summary>
-        internal const int MaxRows = 64;
+        internal const int MaxRows = 96;
 
         /// <summary>The farthest a row near lava reaches (<see cref="CaveDressRow.NearLava" />).</summary>
         internal const int MaxLavaReach = 6;
+
+        /// <summary>How far over a lava surface a row near lava still holds.</summary>
+        internal const int MaxLavaRise = 3;
+
+        /// <summary>The lattice cell of the noise that mixes the rocks beside lava, and how far a voxel's roll moves it (half of this either way).</summary>
+        private const int LavaMixCell = 4;
+
+        private const float LavaFray = .6f;
 
         /// <summary>The swaps keep this many voxels under their column's top terrain voxel: a lens never shows at the open surface.</summary>
         public const int SwapCover = 4;
@@ -605,6 +615,8 @@ namespace Engine.Scripts.WorldGen.Caves{
             float3* vents = stackalloc float3[MaxVents];
             int ventCount = nearVentRows ? Vents(caves, ref b, vents) : 0;
             ColumnNoise patch = new(){ Lattice = Lattice.Of(caves.DressPatchCell, math.max(2, caves.DressPatchCell / 2), worldGen.Seed, HashSalts.CaveDressPatch, origin) };
+            ColumnNoise mix = default;
+            if (lavaReach > 0) mix.Lattice = Lattice.Of(LavaMixCell, LavaMixCell, worldGen.Seed, HashSalts.CaveLavaMix, origin);
 
             // The raw carve of the visited columns; columns beside them read 0 for an unvisited cell column.
             int words = math.min(Words, ((topY + 4) >> 6) + 1);
@@ -668,6 +680,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     int columnTop = ColumnTop(ref b, c, topY);
                     ushort* column = v + c * H;
                     patch.Column(origin.x + x, origin.y + z);
+                    mix.Column(origin.x + x, origin.y + z);
                     for (int w = 0; w < words && w * 64 < columnTop; w++){
                         ulong c0 = own[w], cm = w > 0 ? own[w - 1] : 0, cp = w + 1 < Words ? own[w + 1] : 0;
                         ulong beside = xm[w] | xp[w] | zm[w] | zp[w];
@@ -714,8 +727,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                             int rows = perBiome[biome];
                             if (rows == 0) continue;
                             uint roll = Hash.Hash32(origin.x + x, y, origin.y + z, worldGen.Seed, HashSalts.CaveDressSpeck);
-                            float fray = ((roll & 0xFFFF) * (1f / 65536f) - .5f) * Fray, speck = (roll >> 16) * (1f / 65536f);
-                            float floorPatch = float.NaN, ceilingPatch = float.NaN, wallPatch = float.NaN;
+                            float shift = (roll & 0xFFFF) * (1f / 65536f) - .5f, fray = shift * Fray, speck = (roll >> 16) * (1f / 65536f);
+                            float floorPatch = float.NaN, ceilingPatch = float.NaN, wallPatch = float.NaN, lavaPatch = float.NaN;
                             int distance = -1;
                             for (int k = 0; k < rows; k++){
                                 CaveDressDef* d = dress + order[biome * MaxRows + k];
@@ -750,8 +763,13 @@ namespace Engine.Scripts.WorldGen.Caves{
                                         break;
                                 }
 
+                                if (d->NearLava != 0){
+                                    if (float.IsNaN(lavaPatch)) lavaPatch = mix.At(y) + shift * LavaFray;
+                                    value = lavaPatch;
+                                }
+
                                 // The fray may push the noise past ±1; a row over the whole range still takes it.
-                                value = math.clamp(d->FromLava != 0 ? value - fray : value, -1f, 1f);
+                                value = math.clamp(value, -1f, 1f);
                                 if (value < d->PatchMin || value > d->PatchMax) continue;
                                 if (d->Chance < 1f && speck >= d->Chance) continue;
                                 if (d->NearVent != 0 && !vent) continue;
@@ -777,6 +795,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             patch.Lattice.Dispose();
+            if (lavaReach > 0) mix.Lattice.Dispose();
         }
 
         /// <summary>
@@ -796,8 +815,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     The lava voxels at or under <paramref name="level" /> as bits per column, and into <paramref name="near" /> the voxels
-        ///     within 1, 2 … <paramref name="reach" /> of one along every axis, one set of columns after the other. False when the chunk has none (both then undefined).
+        ///     The lava surfaces (lava under air) at or under <paramref name="level" /> as bits per column, and into
+        ///     <paramref name="near" /> the voxels within 1, 2 … <paramref name="reach" /> of one along every axis, but at most
+        ///     <see cref="MaxLavaRise" /> over it, one set of columns after the other. False when the chunk has none (both then undefined).
         /// </summary>
         private static bool Lava(ushort* v, ushort id, int level, int reach, int words, ulong* lava, ulong* near){
             bool any = false;
@@ -808,10 +828,11 @@ namespace Engine.Scripts.WorldGen.Caves{
                 int hit = 0;
                 for (int y = 0; y <= level; y++) hit |= column[y] == id ? 1 : 0;
                 if (hit == 0) continue;
-                any = true;
                 for (int y = 0; y <= level; y++)
-                    if (column[y] == id)
+                    if (column[y] == id && column[y + 1] == 0){
                         bits[y >> 6] |= 1UL << (y & 63);
+                        any = true;
+                    }
             }
 
             if (!any) return false;
@@ -823,7 +844,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                     for (int c = 0; c < N * N; c++){
                         ulong* bits = from + c * words;
                         ulong own = bits[w];
-                        high[c] = own | Up(own, w + 1 < words ? bits[w + 1] : 0, 1) | Down(own, w > 0 ? bits[w - 1] : 0, 1);
+                        high[c] = own | Up(own, w + 1 < words ? bits[w + 1] : 0, 1);
+                        if (d < MaxLavaRise) high[c] |= Down(own, w > 0 ? bits[w - 1] : 0, 1);
                     }
 
                     for (int x = 0; x < N; x++){

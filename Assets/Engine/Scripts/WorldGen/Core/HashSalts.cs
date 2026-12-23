@@ -250,6 +250,9 @@ namespace Engine.Scripts.WorldGen.Core{
 
         public const uint CaveDressSpeck = 0x3A91C5E7u;
 
+        /// <summary>The fine noise that mixes the rocks beside the caves' lava (its lattice values).</summary>
+        public const uint CaveLavaMix = 0x7C41E9A3u;
+
         /// <summary>The rock swaps' lens noises (one per row, the row index mixed in).</summary>
         public const uint CaveSwap = 0x58F0A2B9u;
 

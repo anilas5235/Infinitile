@@ -49,7 +49,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Only near an active or dormant volcano's vent (CaveSettings.VentReach).")]
         public bool NearVent;
 
-        [Tooltip("Only within this many blocks of lava inside the chunk (0: anywhere), such as margins of magma and glowing basalt.")]
+        [Tooltip("Only within this many blocks of an open lava surface inside the chunk, a few blocks over it at most (0: anywhere), such as margins of magma and glowing basalt.")]
         [Range(0, CaveDressing.MaxLavaReach)]
         public int NearLava;
 

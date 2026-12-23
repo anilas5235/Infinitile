@@ -833,7 +833,9 @@ namespace Engine.Tests.EditMode{
                     for (int d = 0; d < 4; d++){
                         int nx = x + (d == 0 ? -1 : d == 1 ? 1 : 0), nz = z + (d == 2 ? -1 : d == 3 ? 1 : 0);
                         if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
-                        shore |= a.Voxels[Index(nx, y, nz)] == lava || a.Voxels[Index(nx, y, nz)] == 0 && a.Voxels[Index(nx, y - 1, nz)] == lava;
+                        // Only an open surface makes a shore: lava behind the rock leaves the wall before it as it is.
+                        shore |= a.Voxels[Index(nx, y, nz)] == lava && a.Voxels[Index(nx, y + 1, nz)] == 0 ||
+                                 a.Voxels[Index(nx, y, nz)] == 0 && a.Voxels[Index(nx, y - 1, nz)] == lava;
                         open |= a.Voxels[Index(nx, y, nz)] == 0;
                     }
 
@@ -855,7 +857,40 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(cooled, 0);
             Assert.Greater(magma, cooled);
             Assert.Greater(basalt, cooled);
-            Assert.AreEqual(0, bare, firsts.ToString());
+            Assert.Less(bare, (magma + basalt) / 5, firsts.ToString());
+        }
+
+        /// <summary>What glows beside a cave's lava stays low: every such voxel has an open lava surface at most a few blocks under it.</summary>
+        [Test]
+        public void LavaShores_StayLow(){
+            ushort lava = _config.Caves.LavaVoxel;
+            HashSet<(byte biome, ushort voxel)> elsewhere = new();
+            foreach (CaveDressDef d in _config.Caves.DressRows)
+                if (d.NearLava == 0) elsewhere.Add((d.Biome, d.Voxel));
+            int seen = 0, high = 0;
+            foreach (int2 at in new[]{ new int2(544, -2880), new int2(1728, 576), new int2(-1760, 1760), new int2(-1152, -1248), new int2(1728, -3424) }){
+                using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
+                using DensityProbeResult o = DensityProbe.Run(_graph, Off(_config), at);
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++)
+                for (int y = CavePass.FloorY + 1; y <= _config.Caves.AquiferLavaMaxLevel + CaveDressing.MaxLavaReach + 1; y++){
+                    int i = Index(x, y, z);
+                    if (!_lavaVoxels.Contains(a.Voxels[i]) || a.Voxels[i] == o.Voxels[i]) continue;
+                    if (elsewhere.Contains(((byte)a.CaveBiomeOf(CaveBiomes.CellOf(new int3(at.x + x, y, at.y + z), _config.Seed)), a.Voxels[i]))) continue;
+                    seen++;
+                    bool found = false;
+                    const int reach = CaveDressing.MaxLavaReach;
+                    for (int nx = math.max(0, x - reach); nx <= math.min(N - 1, x + reach) && !found; nx++)
+                    for (int nz = math.max(0, z - reach); nz <= math.min(N - 1, z + reach) && !found; nz++)
+                    for (int ny = math.max(0, y - CaveDressing.MaxLavaRise); ny <= y + reach && !found; ny++)
+                        found = a.Voxels[Index(nx, ny, nz)] == lava && o.Voxels[Index(nx, ny + 1, nz)] == 0;
+                    if (!found) high++;
+                }
+            }
+
+            TestContext.WriteLine($"{seen} voxels beside lava, {high} without a surface near under them");
+            Assert.Greater(seen, 0);
+            Assert.AreEqual(0, high);
         }
 
         /// <summary>
