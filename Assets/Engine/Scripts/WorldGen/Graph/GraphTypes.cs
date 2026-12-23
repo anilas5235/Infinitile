@@ -516,6 +516,15 @@ namespace Engine.Scripts.WorldGen.Graph{
         public const string CavePatch = "cave_patch";
 
         /// <summary>
+        ///     The karst galleries as the dolines read them (§10.19), optional placement outputs: how far the column lies
+        ///     outside a gallery's plan (0 or less over one, in the galleries' own density units), and the height a gallery there
+        ///     lies at. Whether one runs there also asks the old-sea province and the cave system field.
+        /// </summary>
+        public const string KarstGallery = "karst_gallery";
+
+        public const string KarstGalleryLevel = "karst_gallery_level";
+
+        /// <summary>
         ///     How far preliminary_surface's bound may pass the graph's generation top (<see cref="TopSlideEnd" />):
         ///     half a block for the interval rules' margins (their sum over a chain of additions reaches a few
         ///     hundredths at this size).

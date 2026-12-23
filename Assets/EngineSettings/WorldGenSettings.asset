@@ -1266,6 +1266,9 @@ MonoBehaviour:
       ColumnPatchMin: 0.35
       AshBlock: {fileID: 11400000, guid: 9cf30521c6ae4728a489a1425ad1caf9, type: 2}
       AshPatchMin: -0.25
+      RootSoil: {fileID: 11400000, guid: 663211ed354141f39516e337f8d1a16f, type: 2}
+      Roots: {fileID: 11400000, guid: 10b359719ac1421ab482c6634a9f5080, type: 2}
+      DolineRock: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
     DressPatchCell: 8
     MossyPoolChance: 0.49
     PoolClay: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
@@ -2251,6 +2254,43 @@ MonoBehaviour:
     FluidLevel: 0
     AvoidVolcano: 0
     AvoidIslands: 400
+  - Name: doline
+    CellSize: 64
+    Rarity: 1
+    Spacing: 200
+    RadiusMin: 0
+    RadiusMax: 24
+    Salt: 108
+    Provinces: 2
+    Biomes:
+    - {fileID: 11400000, guid: c81cc6b7ac616da47b2c83f5b1cb1f75, type: 2}
+    - {fileID: 11400000, guid: 6c8775e42a6a84d48832716106bcda37, type: 2}
+    - {fileID: 11400000, guid: 7575eefb88ab4b348bb7ab36636a7bad, type: 2}
+    - {fileID: 11400000, guid: 02bd7586e8d94a64a132def290dd4eea, type: 2}
+    - {fileID: 11400000, guid: f9eb6e4b66a0122498e5f50a097c76ca, type: 2}
+    - {fileID: 11400000, guid: 039a9427a326406eb3bde61f8a468e05, type: 2}
+    - {fileID: 11400000, guid: c9eb1c9c8b4b4da78f544ecf7d9f04da, type: 2}
+    - {fileID: 11400000, guid: 21a4ecec1aaa430b84889784e08375b7, type: 2}
+    Conditions:
+    - Output: karst_gallery
+      Min: -1000
+      Max: 0.04
+    - Output: surface_unfeatured
+      Min: 139
+      Max: 182
+    NearFault: 0
+    ConditionsFirst: 1
+    Shape: 8
+    ShapeRadiusMin: 12
+    ShapeRadiusMax: 16
+    ListRadiusScale: 1
+    ListRadiusAdd: 8
+    VariantWeights: []
+    ActivityWeights: []
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 48
+    AvoidIslands: 0
   Strata:
     DatumStride: 64
     DatumBase: 127

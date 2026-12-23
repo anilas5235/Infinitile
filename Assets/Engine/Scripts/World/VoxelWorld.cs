@@ -739,9 +739,11 @@ namespace Engine.Scripts.World{
                 }
 
                 foreach (Feature f in found){
-                    BiomeLocator.Top(graph, cfg.Layout, cfg.Seed, f.Centre, out int top, out bool wet, cfg.WaterLevel);
-                    // A volcano's centre is its crater: arrive over the crest, not inside the unfeatured ground's cone.
                     byte shape = cfg.Features.Types[f.Type].Shape;
+                    // A doline's centre is its shaft: arrive on the ground beside the bowl.
+                    int2 at = shape == (byte)FeatureShape.Doline ? f.Centre + new int2(f.ShapeRadius + 2, 0) : f.Centre;
+                    BiomeLocator.Top(graph, cfg.Layout, cfg.Seed, at, out int top, out bool wet, cfg.WaterLevel);
+                    // A volcano's centre is its crater: arrive over the crest, not inside the unfeatured ground's cone.
                     if (shape == (byte)FeatureShape.Volcano)
                         top = Math.Max(top, (int)Math.Ceiling(f.IsMember ? top + f.Top : f.Top) + 1);
                     // A plug's centre is its tower: arrive on top of it.
@@ -756,7 +758,7 @@ namespace Engine.Scripts.World{
                         wet = false;
                     }
 
-                    places.Add(new LocatedColumn(f.Centre, top, wet));
+                    places.Add(new LocatedColumn(at, top, wet));
                 }
             }
             else if (GeologyNames.TryParseProvince(target, out Province province) && GeologySlots.Of(graph).IsCreated){

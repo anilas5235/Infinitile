@@ -42,7 +42,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     A vent field of the deep sea (<see cref="VentShapes" />): a low swell with a crack, as added height alone; every
         ///     other channel stays neutral.
         /// </summary>
-        Vent = 7
+        Vent = 7,
+
+        /// <summary>A doline of the karst land (<see cref="DolineShapes" />): a bowl, as added height alone, over a shaft that <see cref="Density.DolineCarvePass" /> carves.</summary>
+        Doline = 8
     }
 
     /// <summary>
@@ -144,6 +147,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                         channels[GraphInputs.Add] += VentShapes.Height(f, dx, dz);
                         break;
                     }
+                    case FeatureShape.Doline:{
+                        float reach = f.ShapeRadius;
+                        if (d2 >= reach * reach) continue;
+                        channels[GraphInputs.Add] += DolineShapes.Height(f, dx, dz);
+                        break;
+                    }
                     case FeatureShape.Geothermal:{
                         // A field's springs and geysers draw no channel: P6e writes them.
                         if (ColourSprings.IsPart(f)) continue;
@@ -174,7 +183,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     The share of plants the volcanoes keep at column (x, z) (DEC-534, <see cref="VolcanoShapes.FloraKeep" />): 1
         ///     off every volcano's shape radius. The active shield islands thin theirs too (<see cref="IslandShapes.FloraKeep" />);
         ///     the bare scoria of the cinder cones (<see cref="VolcanoDress.CinderBare" />) and the islands' column fields
-        ///     (<see cref="VolcanoDress.FieldBare" />) and the deep sea's vent fields (<see cref="VentShapes.Bare" />) keep none; the geothermal fields' plants
+        ///     (<see cref="VolcanoDress.FieldBare" />) and the deep sea's vent fields (<see cref="VentShapes.Bare" />) and the dolines' bare rock (<see cref="DolineShapes.Bare" />) keep none; the geothermal fields' plants
         ///     follow their fringe (<see cref="ColourSprings.Fringe" />). <paramref name="cinder" /> and <paramref name="columns" />
         ///     say whether the dress has the scoria and the columns, <paramref name="warm" /> is the column's
         ///     <see cref="VolcanoDress.Warmth" />.
@@ -195,6 +204,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
 
                 if (shape == (byte)FeatureShape.Vent && VentShapes.Bare(f, x - f.Centre.x, z - f.Centre.y)) return 0f;
+                if (shape == (byte)FeatureShape.Doline && DolineShapes.Bare(f, x - f.Centre.x, z - f.Centre.y)) return 0f;
                 if (columns && shape == (byte)FeatureShape.Hotspot && VolcanoDress.FieldBare(f, (int)math.floor(x), (int)math.floor(z), warm)) return 0f;
                 if (shape != (byte)FeatureShape.Volcano) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, d2 = dx * dx + dz * dz;

@@ -514,6 +514,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 d.Ash = Id(s.AshBlock, voxelId);
                 d.ColumnPatchMin = s.ColumnPatchMin;
                 d.AshPatchMin = s.AshPatchMin;
+                d.RootSoil = Id(s.RootSoil, voxelId);
+                d.Roots = Id(s.Roots, voxelId);
+                d.DolineRock = Id(s.DolineRock, voxelId);
                 support = DecorSupport(caves, d, Id(volcano?.Rock, voxelId), Id(volcano?.FootRock, voxelId));
             }
 

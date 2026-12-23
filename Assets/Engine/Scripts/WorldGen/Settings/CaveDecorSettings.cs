@@ -72,7 +72,8 @@ namespace Engine.Scripts.WorldGen.Settings{
 
     /// <summary>
     ///     What stands and hangs in the caves (§10.19, P8c, density generator only): speleothems, plants, glow-worms, snow
-    ///     drifts at the mouths of ice caves, columnar basalt fields and ash in the hollows of volcanic floors.
+    ///     drifts at the mouths of ice caves, columnar basalt fields and ash in the hollows of volcanic floors; and what shows
+    ///     the caves from above: the roots of trees over mossy caves and the dolines' limestone.
     /// </summary>
     [Serializable]
     public class CaveDecorSettings{
@@ -120,5 +121,14 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The dressing's patch noise above which a hollow holds ash.")]
         [Range(-1f, 1f)]
         public float AshPatchMin = -.25f;
+
+        [Tooltip("The soil the roots of a tree over a mossy cave turn the ground into, down to the cave's ceiling.")]
+        public Voxel RootSoil;
+
+        [Tooltip("The roots of such a tree under the cave's ceiling.")]
+        public Voxel Roots;
+
+        [Tooltip("The rock of the dolines' ribs, rims and shafts.")]
+        public Voxel DolineRock;
     }
 }

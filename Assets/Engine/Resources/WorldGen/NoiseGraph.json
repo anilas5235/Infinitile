@@ -1220,6 +1220,22 @@
       "op": "smoothstep",
       "to": 0.05
     },
+    "karst_gallery_value": {
+      "a": {
+        "a": "gallery_path_value",
+        "b": "gallery_half_width",
+        "op": "sub"
+      },
+      "b": {
+        "a": {
+          "in": "gallery_path_value",
+          "op": "neg"
+        },
+        "b": "gallery_half_width",
+        "op": "sub"
+      },
+      "op": "max"
+    },
     "lowland_lift": {
       "a": {
         "a": 8,
@@ -5793,6 +5809,14 @@
         "op": "fbm"
       },
       "perColumn": true
+    },
+    "karst_gallery": {
+      "node": "karst_gallery_value",
+      "placement": true
+    },
+    "karst_gallery_level": {
+      "node": "gallery_level",
+      "placement": true
     },
     "patch_mix": {
       "node": {

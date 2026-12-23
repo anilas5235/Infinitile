@@ -563,7 +563,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["Enabled"] = d.Enabled, ["Speleothems"] = speleothems, ["StoneColumnChance"] = d.StoneColumnChance, ["Plants"] = plants,
                 ["GlowWorm"] = VoxelName(d.GlowWorm), ["GlowColonyChance"] = d.GlowColonyChance, ["GlowThreads"] = new List<object>{ d.GlowThreads.x, d.GlowThreads.y },
                 ["DriftLayer"] = VoxelName(d.DriftLayer), ["DriftBlock"] = VoxelName(d.DriftBlock), ["DriftChance"] = d.DriftChance,
-                ["ColumnBlock"] = VoxelName(d.ColumnBlock), ["ColumnPatchMin"] = d.ColumnPatchMin, ["AshBlock"] = VoxelName(d.AshBlock), ["AshPatchMin"] = d.AshPatchMin
+                ["ColumnBlock"] = VoxelName(d.ColumnBlock), ["ColumnPatchMin"] = d.ColumnPatchMin, ["AshBlock"] = VoxelName(d.AshBlock), ["AshPatchMin"] = d.AshPatchMin,
+                ["RootSoil"] = VoxelName(d.RootSoil), ["Roots"] = VoxelName(d.Roots), ["DolineRock"] = VoxelName(d.DolineRock)
             };
         }
 

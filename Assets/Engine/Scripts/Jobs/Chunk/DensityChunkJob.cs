@@ -309,6 +309,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 // §10.18: the volcanoes' lava tubes, carved air before the skin keeps it from water.
                 VolcanoCarvePass.Tubes(programs, terrain, code, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), worldGen.Caves.LavaLevel,
                     ref b, ref counters);
+                // §10.19: the dolines' shafts, carved air too.
+                DolineCarvePass.Run(origin, ref b, ref counters);
                 // §10.17: the sea caves' volume, rock between every carver's space and water (after all carvers), then the
                 // sea caves flood.
                 int sea = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
@@ -384,6 +386,9 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             // P6v (§10.18): the deep sea's vent fields, their basalt, magma and chimneys on the sea floor.
             if (layout) VentDress.Run(voxels, worldGen, origin, ref b);
+
+            // P6v (§10.19): the limestone of the dolines.
+            if (layout && p6) DolineDress.Run(voxels, worldGen, origin, ref b);
 
             // P6e (§10.18, AD-239): the geothermal fields' colour springs, geysers and pools, each column from the part records alone, and the
             // volcano fields' terraces from the uncut ground too (DEC-865).

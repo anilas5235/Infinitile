@@ -294,6 +294,12 @@ namespace Engine.Scripts.WorldGen.Settings{
                         yield return $"{at}.ShapeRadiusMax must lie inside the vent field's clearance ring ({VentShapes.ClearRadius}), got {t.ShapeRadiusMax}";
                     if (t.Shape == FeatureShape.Vent && (t.VariantWeights?.Count > 0 || t.ActivityWeights?.Count > 0))
                         yield return $"{at}: a vent row takes no variant or activity weights";
+                    if (t.Shape == FeatureShape.Doline && (t.ShapeRadiusMin < 8 || t.ShapeRadiusMax > DolineShapes.RadiusMax))
+                        yield return $"{at}.ShapeRadiusMin must lie in [8, {DolineShapes.RadiusMax}] on a doline row, got {t.ShapeRadiusMin}…{t.ShapeRadiusMax}";
+                    if (t.Shape == FeatureShape.Doline && t.ListRadiusAdd < DolineShapes.MoveReach)
+                        yield return $"{at}.ListRadiusAdd must be at least {DolineShapes.MoveReach} on a doline row (it moves to a gallery), got {t.ListRadiusAdd}";
+                    if (t.Shape == FeatureShape.Doline && (t.VariantWeights?.Count > 0 || t.ActivityWeights?.Count > 0))
+                        yield return $"{at}: a doline row takes no variant or activity weights";
                     if (t.AvoidIslands > 0 && t.Shape != FeatureShape.Vent) yield return $"{at}.AvoidIslands needs the Vent shape";
                     else if (t.AvoidIslands > 0)
                         foreach (FeatureType h in rows)
