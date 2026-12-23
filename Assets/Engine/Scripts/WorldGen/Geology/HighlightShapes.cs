@@ -93,7 +93,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>How far a ravine's uneven rock moves its walls.</summary>
         private const float CleftRough = Look == 1 ? .9f : Look == 2 ? 1.5f : 2.1f;
 
-        private const int Look = 1;
+        private const int Look = 2;
 
         private const int LedgeStep = 9, LedgeWidth = 3, BridgesMax = 3;
 

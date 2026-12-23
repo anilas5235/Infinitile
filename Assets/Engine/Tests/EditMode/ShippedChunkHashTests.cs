@@ -62,7 +62,7 @@ namespace Engine.Tests.EditMode{
         ///     (DEC-968; old pin 0xA215F165796EE539, all voxel pins kept theirs), then with the cave highlights' row (DEC-993; old
         ///     pin 0x2E89C0577BC83763, which the row at Rarity 0 still gives; all voxel pins kept theirs).
         /// </summary>
-        private const ulong ExpectedLists = 0x3C721AF434B0E247UL;
+        private const ulong ExpectedLists = 0xB98CDEF2B3A12A8AUL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
@@ -104,7 +104,7 @@ namespace Engine.Tests.EditMode{
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
         ///     lies on a cave highlight, so these pin the halls, domes, lakes and ravines with what stands in them.
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0x0UL;
+        private const ulong ExpectedHighlightVoxels = 0x6B4A5364AC827048UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
