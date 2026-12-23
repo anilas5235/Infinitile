@@ -419,7 +419,7 @@ namespace Engine.Tests.EditMode{
                         using DensityProbeResult b = DensityProbe.Run(_graph, WithoutDecorAndDress(), at);
                         if (!View(a, Placed(a, b, voxels), out float3 eye, out float3 d, out int seen)) continue;
                         eye += new float3(at.x, 0f, at.y);
-                        int yaw = (int)((math.degrees(math.atan2(d.x, d.z)) + 360f) % 360f), pitch = (int)math.degrees(math.atan2(-d.y, math.length(d.xz)));
+                        int yaw = (int)((math.degrees(math.atan2(d.x, d.z)) + 360f) % 360f), pitch = math.clamp((int)math.degrees(math.atan2(-d.y, math.length(d.xz))), -80, 80);
                         string label = count == best[name].Max(e => e.count) || spots.Count(e => e.Contains($"\"{name}-")) < places ? name : name + "-ordinary";
                         string pos = string.Format(System.Globalization.CultureInfo.InvariantCulture, "[{0:F1}, {1:F1}, {2:F1}]", eye.x, eye.y, eye.z);
                         spots.Add($"    {{ \"name\": \"{label}-{spots.Count(e => e.Contains($"\"{name}-")) + 1}\", \"shots\": [ {{ \"name\": \"view\", \"pos\": {pos}, \"yaw\": {yaw}, \"pitch\": {pitch} }} ] }}");
