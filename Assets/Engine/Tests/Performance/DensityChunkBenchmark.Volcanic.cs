@@ -153,6 +153,48 @@ namespace Engine.Tests.Performance{
             }
         }
 
+        /// <summary>
+        ///     Where the cost of a volcanic place comes from: the game's job built up in steps on the same chunks, with the volcanic
+        ///     rows and without them. A step minus the one before is that part's cost, and the difference between on and off is what the
+        ///     feature adds to it: shape (ground, rules and cone rock), caves in the added rock, ores, dress (the feature only), flora.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_VolcanicSplit_MsPerChunk([Values(FeaturePlace.Volcano, FeaturePlace.VolcanoPipe, FeaturePlace.Island)] FeaturePlace place){
+            GeneratorConfig off = WithoutVolcanicRows();
+            try{
+                Split(PlaceChunks(place), place.ToString(), ("off", off), ("on", _game));
+            }
+            finally{
+                off.WorldGen.Features.Dispose();
+            }
+        }
+
+        /// <summary>The same steps on ordinary land and open sea, to read a volcanic place beside: an island's chunk is land where the sea was.</summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_LandSplit_MsPerChunk([Values(DensityChunkClass.Ocean, DensityChunkClass.Coast, DensityChunkClass.Lowland, DensityChunkClass.Massif)] DensityChunkClass c){
+            Split(DensityFixture.Chunks(c), c.ToString(), ("on", _game));
+        }
+
+        private void Split(IReadOnlyList<int2> chunks, string name, params (string Rows, GeneratorConfig Config)[] sides){
+            using NativeArray<Engine.Scripts.WorldGen.Caves.OreRuleDef> noOres = new(0, Allocator.Persistent);
+            using NativeArray<Engine.Scripts.WorldGen.Flora.FloraRuleDef> noFlora = new(0, Allocator.Persistent);
+            List<(string, Action<NativeList<int2>, NativeParallelHashMap<int2, Engine.Scripts.Data.ChunkVoxelData>>)> variants = new();
+            foreach ((string rows, GeneratorConfig config) in sides){
+                string[] steps ={ "1 shape", "2 caves", "3 ores", "4 dress", "5 flora" };
+                for (int step = 0; step < steps.Length; step++){
+                    GeneratorConfig part = config;
+                    CavesPart(ref part, (GameCaves)math.min(step, (int)GameCaves.All), noOres);
+                    if (step < 3) part.WorldGen.VolcanoDress = default;
+                    if (step < 4) part.WorldGen.FloraRules = noFlora;
+                    variants.Add(($"DensityChunkJob.Run split, volcanic rows {rows} {name} {steps[step]} ms/chunk", Job<ShippedNoiseGraphCode>(_shipped, part)));
+                }
+            }
+
+            MeasureInTurn(chunks, variants.ToArray());
+        }
+
         /// <summary>The light job where the volcanic features stand, with and without them (lava lakes and channels, magma, glowing basalt, open water).</summary>
         [Test]
         [Performance]
