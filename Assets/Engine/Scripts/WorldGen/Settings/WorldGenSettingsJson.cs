@@ -528,7 +528,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         list.Add(new Dictionary<string, object>{
                             ["Biome"] = r.Biome.ToString(), ["Face"] = r.Face.ToString(), ["Depth"] = r.Depth, ["Voxel"] = VoxelName(r.Voxel),
                             ["PatchMin"] = r.PatchMin, ["PatchMax"] = r.PatchMax, ["Chance"] = r.Chance, ["NearVent"] = r.NearVent,
-                            ["NearLava"] = r.NearLava
+                            ["NearLava"] = r.NearLava, ["FromLava"] = r.FromLava
                         });
             return list;
         }

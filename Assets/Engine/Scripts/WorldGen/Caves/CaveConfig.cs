@@ -338,7 +338,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
     /// <summary>Burst mirror of a <see cref="CaveDressRow" />.</summary>
     public struct CaveDressDef{
-        public byte Biome, Face, Depth, NearVent, NearLava;
+        public byte Biome, Face, Depth, NearVent, NearLava, FromLava;
         public ushort Voxel;
         public float PatchMin, PatchMax, Chance;
     }

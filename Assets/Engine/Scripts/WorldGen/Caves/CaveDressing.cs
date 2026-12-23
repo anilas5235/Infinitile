@@ -722,7 +722,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                                 if (d->NearLava != 0){
                                     if (!nearLava) continue;
                                     if (distance < 0) distance = LavaDistance(near, lavaWords, c, w, m, lavaReach);
-                                    if (distance > d->NearLava) continue;
+                                    if (distance > d->NearLava || distance <= d->FromLava) continue;
                                 }
                                 else if (lensOnly) continue;
 
@@ -751,7 +751,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                                 }
 
                                 // The fray may push the noise past ±1; a row over the whole range still takes it.
-                                value = math.clamp(value, -1f, 1f);
+                                value = math.clamp(d->FromLava != 0 ? value - fray : value, -1f, 1f);
                                 if (value < d->PatchMin || value > d->PatchMax) continue;
                                 if (d->Chance < 1f && speck >= d->Chance) continue;
                                 if (d->NearVent != 0 && !vent) continue;

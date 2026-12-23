@@ -584,7 +584,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                             if (id == 0) continue;
                             rows.Add(new CaveDressDef{
                                 Biome = (byte)r.Biome, Face = (byte)r.Face, Depth = (byte)(r.Face >= CaveDressFace.Wall ? 1 : math.clamp(r.Depth, 1, 3)),
-                                NearVent = r.NearVent ? (byte)1 : (byte)0, NearLava = (byte)math.clamp(r.NearLava, 0, CaveDressing.MaxLavaReach), Voxel = id, PatchMin = r.PatchMin, PatchMax = r.PatchMax, Chance = math.saturate(r.Chance)
+                                NearVent = r.NearVent ? (byte)1 : (byte)0, NearLava = (byte)math.clamp(r.NearLava, 0, CaveDressing.MaxLavaReach),
+                                FromLava = (byte)math.clamp(r.FromLava, 0, CaveDressing.MaxLavaReach - 1), Voxel = id, PatchMin = r.PatchMin, PatchMax = r.PatchMax, Chance = math.saturate(r.Chance)
                             });
                         }
 

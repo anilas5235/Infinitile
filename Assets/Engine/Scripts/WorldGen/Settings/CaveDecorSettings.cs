@@ -90,9 +90,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The glow-worms' threads, in loose colonies on the ceilings of mossy caves.")]
         public Voxel GlowWorm;
 
-        [Tooltip("Chance of a glow-worm colony per 8 × 8 columns.")]
+        [Tooltip("Share of the cells of 12 × 12 columns that may hold a glow-worm colony; of neighbouring ones only one does.")]
         [Range(0f, 1f)]
-        public float GlowColonyChance = .15f;
+        public float GlowColonyChance = .6f;
 
         [Tooltip("Threads of a colony before each has to find a high ceiling or one over water.")]
         public Vector2Int GlowThreads = new(4, 12);

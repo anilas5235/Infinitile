@@ -52,6 +52,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("Only within this many blocks of lava inside the chunk (0: anywhere), such as obsidian margins and tongues.")]
         [Range(0, CaveDressing.MaxLavaReach)]
         public int NearLava;
+
+        [Tooltip("Only farther than this many blocks from that lava; the patch then has a smooth edge.")]
+        [Range(0, CaveDressing.MaxLavaReach - 1)]
+        public int FromLava;
     }
 
     /// <summary>

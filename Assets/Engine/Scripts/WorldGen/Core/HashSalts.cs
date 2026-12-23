@@ -316,7 +316,8 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>
         ///     The cave decor (<see cref="Caves.CaveDecor" />): speleothems and their outlines (salt + 0…2), plants (+ 3),
-        ///     glow-worm colonies and threads (+ 4, 5), snow drifts (+ 6, 7), column fields (+ 8, 9), the stone caves' columns (+ 10).
+        ///     glow-worm colonies and threads (+ 4, 5), snow drifts (+ 6, 7), column fields (+ 8, 9), the stone caves' columns (+ 10), the
+        ///     columns' sizes (+ 11).
         /// </summary>
         public const uint CaveDecor = 0x74C3A15Eu;
 

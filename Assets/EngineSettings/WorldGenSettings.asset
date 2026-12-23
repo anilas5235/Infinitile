@@ -564,29 +564,22 @@ MonoBehaviour:
       Face: 0
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.38
-      PatchMax: 1
-      Chance: 1
-      NearVent: 0
-      NearLava: 4
-    - Biome: 4
-      Face: 0
-      Depth: 1
-      Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.5
+      PatchMin: 0.42
       PatchMax: 1
       Chance: 1
       NearVent: 0
       NearLava: 6
+      FromLava: 2
     - Biome: 4
       Face: 1
       Depth: 1
       Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.52
+      PatchMin: 0.6
       PatchMax: 1
       Chance: 1
       NearVent: 0
       NearLava: 6
+      FromLava: 2
     - Biome: 4
       Face: 2
       Depth: 1
@@ -595,16 +588,8 @@ MonoBehaviour:
       PatchMax: 1
       Chance: 1
       NearVent: 0
-      NearLava: 4
-    - Biome: 4
-      Face: 2
-      Depth: 1
-      Voxel: {fileID: 11400000, guid: 043bcc74ffa14f03a9a15dd7ea7d82d7, type: 2}
-      PatchMin: 0.52
-      PatchMax: 1
-      Chance: 1
-      NearVent: 0
       NearLava: 6
+      FromLava: 2
     - Biome: 4
       Face: 0
       Depth: 1
@@ -858,7 +843,7 @@ MonoBehaviour:
         PatchMax: -0.1
         Chance: 0.6
       GlowWorm: {fileID: 11400000, guid: bfa4db2114a1407a9e8e8ca137b77673, type: 2}
-      GlowColonyChance: 0.12
+      GlowColonyChance: 0.6
       GlowThreads: {x: 4, y: 12}
       DriftLayer: {fileID: 11400000, guid: d20a5b67891044a996f90a6f523aca66, type: 2}
       DriftBlock: {fileID: 11400000, guid: 718e517cfa2f0b945a8f3566abd28090, type: 2}

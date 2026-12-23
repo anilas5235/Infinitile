@@ -195,7 +195,7 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Without what lies wholly inside a chunk (speleothems and drifts), a chunk and the same world shifted by 8 or 16
+        ///     Without what hangs on the chunk's edges (speleothems and drifts), a chunk and the same world shifted by 8 or 16
         ///     voxels put the same decor at every voxel away from their seams.
         /// </summary>
         [Test]
@@ -393,7 +393,7 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     Writes a shot list over the decor (<c>Temp/cave-decor-shots.json</c>): for each subject the chunks with the most
-        ///     of it, seen from the open air voxel that has the most of it in view.
+        ///     of it and one with an ordinary amount, seen from the open air voxel that has the most of it in view.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
@@ -411,15 +411,18 @@ namespace Engine.Tests.EditMode{
                 }
 
                 foreach ((string name, int _, int places, string[] voxels) in round)
-                    foreach ((int count, int2 at) in best[name].OrderByDescending(e => e.count).Take(places)){
+                    // The fullest chunks, and one with an ordinary amount.
+                    foreach ((int count, int2 at) in best[name].OrderByDescending(e => e.count).Take(places)
+                                 .Append(best[name].Where(e => e.count > 0).OrderBy(e => e.count).Skip(best[name].Count(e => e.count > 0) / 2).FirstOrDefault())){
                         if (count == 0) continue;
                         using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
                         using DensityProbeResult b = DensityProbe.Run(_graph, WithoutDecorAndDress(), at);
                         if (!View(a, Placed(a, b, voxels), out float3 eye, out float3 d, out int seen)) continue;
                         eye += new float3(at.x, 0f, at.y);
                         int yaw = (int)((math.degrees(math.atan2(d.x, d.z)) + 360f) % 360f), pitch = (int)math.degrees(math.atan2(-d.y, math.length(d.xz)));
+                        string label = count == best[name].Max(e => e.count) || spots.Count(e => e.Contains($"\"{name}-")) < places ? name : name + "-ordinary";
                         string pos = string.Format(System.Globalization.CultureInfo.InvariantCulture, "[{0:F1}, {1:F1}, {2:F1}]", eye.x, eye.y, eye.z);
-                        spots.Add($"    {{ \"name\": \"{name}-{spots.Count(e => e.Contains($"\"{name}-")) + 1}\", \"shots\": [ {{ \"name\": \"view\", \"pos\": {pos}, \"yaw\": {yaw}, \"pitch\": {pitch} }} ] }}");
+                        spots.Add($"    {{ \"name\": \"{label}-{spots.Count(e => e.Contains($"\"{name}-")) + 1}\", \"shots\": [ {{ \"name\": \"view\", \"pos\": {pos}, \"yaw\": {yaw}, \"pitch\": {pitch} }} ] }}");
                         TestContext.WriteLine($"{name} chunk {at}: {count} placed, {seen} in view from {pos}");
                     }
             }
@@ -486,37 +489,53 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     Whether the radius cap at the chunk border shows as a grid: the share of the wide voxels (a block column with
-        ///     blocks on all four sides) by the distance of their column to the chunk's edge, over karst chunks.
+        ///     Whether the chunk's edge shows in the speleothems, over karst chunks: the blocks and pieces per column of voxels by
+        ///     its distance to the edge, and how often a block of a column has another beside it across the edge and across the middle.
         /// </summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
         [Category(TestTiers.Report)]
-        public void ColumnWidth_ByDistanceToTheEdge_Report(){
+        public void Speleothems_ByDistanceToTheEdge_Report(){
             ushort block = _config.Caves.Decor.Speleothems.ToArray().First(s => s.Biome == (byte)CaveBiome.Karst).Block;
-            long[] all = new long[N / 2], wide = new long[N / 2];
-            for (int cx = -6; cx <= 6; cx++)
-            for (int cz = -6; cz <= 6; cz++){
+            long[] blocks = new long[N / 2], tips = new long[N / 2];
+            long atEdge = 0, overEdge = 0, atMiddle = 0, overMiddle = 0;
+            const int reach = 6;
+            bool[][] last = new bool[2 * reach + 1][];
+            for (int cx = -reach; cx <= reach; cx++)
+            for (int cz = -reach; cz <= reach; cz++){
                 int2 at = Chunks[2].origin + new int2(cx, cz) * N;
                 using DensityProbeResult a = DensityProbe.Run(_graph, _config, at);
                 using DensityProbeResult b = DensityProbe.Run(_graph, Off(_config), at);
-                for (int x = 1; x < N - 1; x++)
-                for (int z = 1; z < N - 1; z++)
-                for (int y = 1; y < H - 1; y++){
-                    int i = Index(x, y, z);
-                    if (a.Voxels[i] != block || b.Voxels[i] == block) continue;
+                bool Placed(int x, int y, int z) => a.Voxels[Index(x, y, z)] == block && b.Voxels[Index(x, y, z)] != block;
+                bool[] first = new bool[N * H], end = new bool[N * H];
+                for (int x = 0; x < N; x++)
+                for (int z = 0; z < N; z++){
                     int edge = math.min(math.min(x, z), math.min(N - 1 - x, N - 1 - z));
-                    all[edge]++;
-                    if (a.Voxels[i - H] == block && a.Voxels[i + H] == block && a.Voxels[i - H * N] == block && a.Voxels[i + H * N] == block) wide[edge]++;
+                    for (int y = 1; y < H - 1; y++){
+                        if (_pieces.ContainsKey(a.Voxels[Index(x, y, z)])) tips[edge]++;
+                        if (!Placed(x, y, z)) continue;
+                        blocks[edge]++;
+                        if (x == 0) first[z * H + y] = true;
+                        if (x == N - 1) end[z * H + y] = true;
+                        if (x != N / 2) continue;
+                        atMiddle++;
+                        if (Placed(x - 1, y, z)) overMiddle++;
+                    }
                 }
+
+                if (last[cz + reach] != null)
+                    for (int i = 0; i < first.Length; i++){
+                        if (!first[i]) continue;
+                        atEdge++;
+                        if (last[cz + reach][i]) overEdge++;
+                    }
+
+                last[cz + reach] = end;
             }
 
-            StringBuilder sb = new("distance to the edge: block voxels per column of that ring, of them inside a column\n");
-            for (int e = 1; e < N / 2; e++){
-                int ring = 4 * (N - 1 - 2 * e);
-                sb.AppendLine($"  {e,2}: {all[e] / (double)ring,8:F1} {wide[e] / (double)ring,8:F1}");
-            }
-
+            StringBuilder sb = new("distance to the edge: blocks, pieces per column of voxels in that ring\n");
+            for (int e = 0; e < N / 2; e++) sb.AppendLine($"  {e,2}: {blocks[e] / (4.0 * (N - 1 - 2 * e)),7:F1} {tips[e] / (4.0 * (N - 1 - 2 * e)),7:F1}");
+            sb.AppendLine($"a block beside it: across the edge {overEdge / (double)math.max(1, atEdge):P1} of {atEdge}, across the middle {overMiddle / (double)math.max(1, atMiddle):P1} of {atMiddle}");
             TestContext.WriteLine(sb.ToString());
         }
     }
