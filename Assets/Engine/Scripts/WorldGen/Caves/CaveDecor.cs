@@ -57,6 +57,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>The columns along one side of a glow-worm colony's cell.</summary>
         public const int ColonyCell = 12;
 
+        /// <summary>The most ash a chunk holds.</summary>
+        private const int MaxAsh = 2048;
+
         private const int GroundFaces = 0, CeilingFaces = 1, WallFaces = 2;
 
         /// <summary>What the parts share for one chunk.</summary>
@@ -323,6 +326,10 @@ namespace Engine.Scripts.WorldGen.Caves{
             uint* wants = stackalloc uint[CaveBiomes.Count];
             for (int k = 0; k < CaveBiomes.Count; k++) wants[k] = k == (int)CaveBiome.Volcanic ? 1u : 0u;
             ulong* asked = stackalloc ulong[Words * CaveDressing.Faces];
+            // The ash of the chunk, and the rock it took.
+            int* ashAt = stackalloc int[MaxAsh];
+            ushort* ashOver = stackalloc ushort[MaxAsh];
+            int ash = 0;
             for (int cx = 0; cx < CellColumns; cx++)
             for (int cz = 0; cz < CellColumns; cz++){
                 if (cut[cz * CellColumns + cx] != 1) continue;
@@ -352,13 +359,31 @@ namespace Engine.Scripts.WorldGen.Caves{
                                 counters.FieldColumns++;
                             }
                             else if (decor.Ash != 0 && (hollow >> (y & 63) & 1UL) != 0 && !Drops(w, x, z, y - 1) && value > decor.AshPatchMin && value < decor.ColumnPatchMin - .15f){
-                                w.Voxels[c * H + y - 1] = decor.Ash;
-                                counters.AshVoxels++;
+                                if (ash == MaxAsh) continue;
+                                ashAt[ash] = c * H + y - 1;
+                                ashOver[ash++] = w.Voxels[c * H + y - 1];
                             }
                         }
                     }
                 }
             }
+
+            // Only patches: a place with fewer than two others round it stays rock, at the chunk's edge with none.
+            for (int i = 0; i < ash; i++) w.Voxels[ashAt[i]] = decor.Ash;
+            byte* lone = stackalloc byte[math.max(1, ash)];
+            for (int i = 0; i < ash; i++){
+                int c = ashAt[i] / H, x = c / N, z = c % N, round = 0;
+                bool edge = x == 0 || z == 0 || x == N - 1 || z == N - 1;
+                for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                    if ((dx != 0 || dz != 0) && x + dx >= 0 && z + dz >= 0 && x + dx < N && z + dz < N && w.Voxels[ashAt[i] + (dx * N + dz) * H] == decor.Ash)
+                        round++;
+                lone[i] = round < (edge ? 1 : 2) ? (byte)1 : (byte)0;
+            }
+
+            for (int i = 0; i < ash; i++)
+                if (lone[i] != 0) w.Voxels[ashAt[i]] = ashOver[i];
+                else counters.AshVoxels++;
         }
 
         /// <summary>Whether the ground falls away beside the floor voxel: ash lies in the bottom of a hollow, never on a step.</summary>
@@ -827,7 +852,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                     ulong* beside = facing == 0 ? zm : facing == 1 ? xm : facing == 2 ? zp : xp;
                     if ((beside[k] >> s & 1UL) != 0) continue;
                     rock = c + (facing == 0 ? -1 : facing == 1 ? -N : facing == 2 ? 1 : N);
-                    if (w.Carries(rock, y, 0xFF)) break;
+                    // Wall plants keep to bare rock: on moss they would not show.
+                    if (w.Carries(rock, y, CaveDecorConfig.Host)) break;
                 }
 
                 if (tries == 4) return false;
