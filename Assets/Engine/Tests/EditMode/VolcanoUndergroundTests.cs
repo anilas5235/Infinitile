@@ -643,7 +643,7 @@ namespace Engine.Tests.EditMode{
             foreach ((uint seed, Feature f) in All()){
                 LavaTubes.Segment[] segs = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed));
                 double length = segs.Where(t => t.Kind == LavaTubes.Tube).Sum(t => (double)math.distance(t.A, t.B));
-                int light = segs.Count(t => t.Kind == LavaTubes.Skylight), tubes = segs.Where(t => t.Kind == LavaTubes.Tube).Select(t => t.Owner).Distinct().Count();
+                int light = segs.Count(t => t.Kind == LavaTubes.Skylight);
                 lengths.Add(length);
                 lights.Add(light);
                 string chamber = "no chamber", surface = "";
@@ -669,7 +669,7 @@ namespace Engine.Tests.EditMode{
                     surface = $", {count} lava voxels over the ground";
                 }
 
-                s.AppendLine(string.Format(inv, "seed {0} {1}: {2} tubes, {3:0} blocks long together, {4} skylights; {5}{6}", seed, Name(f), tubes, length, light, chamber, surface));
+                s.AppendLine(string.Format(inv, "seed {0} {1}: {2} tubes, {3:0} blocks long together, {4} skylights; {5}{6}", seed, Name(f), LavaTubes.Count(f), length, light, chamber, surface));
             }
 
             foreach ((string what, List<double> values) in new[]{ ("tube length", lengths), ("skylights", lights), ("chamber volume", chambers), ("surface lava of an active volcano", lavas) }){
