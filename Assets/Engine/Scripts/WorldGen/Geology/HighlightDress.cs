@@ -26,6 +26,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>How many times the usual clusters of small dripstones (<see cref="CaveDecor" />) a dome holds.</summary>
         internal const float DomeClusters = 2f;
 
+        /// <summary>The most columns of a dome, per product of its half length and half width.</summary>
+        private const float MostColumns = .0125f;
+
         /// <summary>How low the roof over a column may be.</summary>
         private const int LeastGap = 8;
 
@@ -89,18 +92,33 @@ namespace Engine.Scripts.WorldGen.Geology{
             lo = math.max(lo, origin - Reach);
             hi = math.min(hi, origin + N - 1 + Reach);
             if (math.any(lo > hi)) return;
+            float keep = Share(s);
             int2 first = (int2)math.floor((float2)lo / Site) - 1, last = (int2)math.floor((float2)hi / Site) + 1;
             for (int gx = first.x; gx <= last.x; gx++)
             for (int gz = first.y; gz <= last.y; gz++){
-                uint h = Hash.Hash32(gx, gz, s.Seed, 10u);
-                float2 at = new float2(gx, gz) * Site + 1.5f + 6f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
-                if (!InGroup(s, at)) continue;
-                if (!s.At((int)at.x, (int)at.y, out HighlightShapes.Column middle) || !middle.Room || middle.Q2 > .72f) continue;
-                float2 mouth = s.Middle + s.Dir * s.TubeFrom - at;
-                if (math.dot(mouth, mouth) < 196f) continue;
+                if (!Stands(s, gx, gz, out uint h, out float2 at) || Hash.Hash01(gx, gz, s.Seed, 21u) >= keep) continue;
                 float u = (h >> 16 & 0xFF) / 256f, core = math.lerp(1.1f, 2.4f, u * u);
                 Column(vox, cfg, block, s, origin, at, core, (h >> 24) / 256f < PairShare, Hash.Mix(h ^ 0x9E3779B9u), ref counters);
             }
+        }
+
+        /// <summary>Whether a column can stand at a site of the grid: in a group, off the walls, and out of the way in.</summary>
+        private static bool Stands(in HighlightShapes.Space s, int gx, int gz, out uint h, out float2 at){
+            h = Hash.Hash32(gx, gz, s.Seed, 10u);
+            at = new float2(gx, gz) * Site + 1.5f + 6f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
+            float2 mouth = s.Middle + s.Dir * s.TubeFrom - at;
+            return math.dot(mouth, mouth) >= 196f && InGroup(s, at) && s.At((int)at.x, (int)at.y, out HighlightShapes.Column middle) && middle.Room && middle.Q2 <= .72f;
+        }
+
+        /// <summary>The share of its columns a dome keeps: where its groups fill too much of the floor, the view across would be lost.</summary>
+        private static float Share(in HighlightShapes.Space s){
+            int2 first = (int2)math.floor((s.Middle - s.Half) / Site) - 1, last = (int2)math.floor((s.Middle + s.Half) / Site) + 1;
+            int count = 0;
+            for (int gx = first.x; gx <= last.x; gx++)
+            for (int gz = first.y; gz <= last.y; gz++)
+                if (Stands(s, gx, gz, out _, out _))
+                    count++;
+            return MostColumns * s.Half * s.Across / math.max(1, count);
         }
 
         /// <summary>

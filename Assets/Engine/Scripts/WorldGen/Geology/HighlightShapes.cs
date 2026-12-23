@@ -30,7 +30,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     ///         <see cref="Feature.Notch" /> the width across it as a share, <see cref="Feature.Foot" /> and
     ///         <see cref="Feature.Top" /> floor and roof, <see cref="Feature.Crater" /> a ravine's half width,
     ///         <see cref="Feature.Depth" /> how deep the lake is, <see cref="Feature.Level" /> and <see cref="Feature.Fluid" />
-    ///         its fluid (the open blocks below the level), <see cref="Feature.Dir" /> the tube's direction,
+    ///         its fluid (the open blocks below the level; a ravine's water covers the lowest of its ground), <see cref="Feature.Dir" /> the tube's direction,
     ///         <see cref="Feature.Flow" /> its length, <see cref="Feature.Activity" /> 1 on a lake in mossy caves.
     ///     </para>
     /// </summary>
@@ -84,6 +84,16 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>How thick the rock under the floor of a dry hall is at least.</summary>
         private const float FloorRock = 5f;
+
+        /// <summary>A ravine's water: how far over its foot it stands, how deep its channel is cut, and the channel's half width as a share of the ravine's.</summary>
+        internal const int RavineWater = Look == 2 ? 1 : 2;
+
+        private const float ChannelDeep = Look == 1 ? 0f : Look == 2 ? 3f : 2.2f, ChannelWide = Look == 2 ? .55f : 1f;
+
+        /// <summary>How far a ravine's uneven rock moves its walls.</summary>
+        private const float CleftRough = Look == 1 ? .9f : Look == 2 ? 1.5f : 2.1f;
+
+        private const int Look = 1;
 
         private const int LedgeStep = 9, LedgeWidth = 3, BridgesMax = 3;
 
@@ -167,7 +177,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     f.ShapeRadius = (int)math.round(math.lerp(30f, HalfMax, half));
                     height = math.lerp(60f, 100f, high);
                     f.Foot = math.round(math.max(y - .5f * height, 5f));
-                    f.Crater = math.lerp(2.5f, 6f, U(f.Hash, RollWidth));
+                    f.Crater = math.lerp(3.7f, 7.2f, U(f.Hash, RollWidth));
                     break;
             }
 
@@ -243,6 +253,13 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             f.Top = f.Foot + height;
+            // A little water stands on the ground of a ravine, over the caves' lava only.
+            if (kind == HighlightKind.Ravine && f.Foot >= FloorMin + 2){
+                f.Fluid = (byte)LocalFluidKind.Water;
+                f.Level = (short)(f.Foot + RavineWater);
+                f.Depth = RavineWater + ChannelDeep;
+            }
+
             Space s = Space.Of(f);
             return tube - Roof > math.max(s.TubeY, s.TubeY + s.Slope * s.TubeLength) + TubeRadiusMax + 1f;
         }
@@ -467,12 +484,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (t * t >= 1f) return;
                 c.Along = along;
                 c.Beside = across - Bend(along);
-                if (math.abs(c.Beside) > 1.2f * Across + LedgeWidth + 1f) return;
+                if (math.abs(c.Beside) > 1.2f * Across + LedgeWidth + CleftRough + 1f) return;
                 c.Taper = math.sqrt(1f - t * t);
                 c.Room = true;
                 c.Q2 = t * t;
                 c.Floor = Foot + .15f * Height * c.Q2 + 3f * VolcanoDress.Value(c.X / 7f, c.Z / 7f, Seed, 2u);
+                if (Level >= 0) c.Floor -= ChannelDeep * math.saturate(1.8f * (1f - math.abs(c.Beside) / (ChannelWide * Across)));
                 c.Low = (int)math.ceil(c.Floor);
+                if (c.Low < Level) c.Bed = c.Low;
                 c.High = (int)math.floor(Top - .25f * Height * c.Q2);
             }
 
@@ -488,6 +507,8 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float side = c.Beside < 0f ? 0f : 31.5f;
                 // Noses and hollows in either wall.
                 narrow *= .8f + .4f * VolcanoDress.Value(c.Along / 7f + side, y / 9f, Seed, 20u);
+                if (beside >= end * (narrow + LedgeWidth) + CleftRough) return false;
+                narrow += 2f * CleftRough * (Noise(new float3(c.X, y, c.Z), 4.5f, Seed) - .5f);
                 if (beside >= end * (narrow + LedgeWidth)) return false;
                 // Each step of the wall stands back by its own width, so a wider one over a narrower one leaves a ledge.
                 if (beside >= end * narrow){
@@ -549,6 +570,13 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// </summary>
             public readonly bool NearLake(int x, int y, int z, float width){
                 if (Level < 0 || y >= Level) return false;
+                if (Kind == HighlightKind.Ravine){
+                    float2 d = new float2(x, z) - Middle;
+                    float along = math.dot(d, Axis), beside = math.abs(d.y * Axis.x - d.x * Axis.y - Bend(along));
+                    // The bend turns the walls: across them it is a little less far than across the axis.
+                    return math.abs(along) < Half + width && beside < 1.2f * Across + LedgeWidth + CleftRough + 1.6f * width + 1f && y > Level - Depth - width - 1f;
+                }
+
                 float2 l = new float2(x, z) - Lake;
                 // The wobble of the shore's line moves it by up to a sixth.
                 float2 axes = LakeAxes * 1.22f + width + 1f;

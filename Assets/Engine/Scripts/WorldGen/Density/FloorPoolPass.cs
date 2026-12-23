@@ -122,7 +122,7 @@ namespace Engine.Scripts.WorldGen.Density{
             int span = side - 2 * reach;
             counters.Caves.PoolCandidates++;
             // The deepest water voxel (y − depth + 1) at or above the lowest y, the bed above the floor.
-            // A deep ravine stays dry.
+            // A deep ravine has its own water.
             bool dry = HighlightDress.Near(ref b, chunk, 0, out HighlightShapes.Space ravine) && ravine.Kind == HighlightKind.Ravine;
             int lowest = math.max(caves.FloorPoolMinY + rolled - 1, CavePass.FloorY + rolled + 1);
             for (int t = 0; t < tries; t++){
@@ -130,7 +130,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 byte* centre = b.Solid + (px * N + pz) * H;
                 for (int y = H - 2; y >= lowest; y--){
                     if (centre[y] != 1 || centre[y + 1] != 2) continue;
-                    if (dry && y >= ravine.Foot - 2 && y <= ravine.Top && ravine.At(chunk.x + px, chunk.y + pz, out HighlightShapes.Column _)) continue;
+                    if (dry && y >= ravine.Foot - 5 && y <= ravine.Top && ravine.At(chunk.x + px, chunk.y + pz, out HighlightShapes.Column _)) continue;
                     int depth = rolled;
                     CaveBiome biome = CaveBiome.Stone;
                     if (caves.Dressing){
