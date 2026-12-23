@@ -2,7 +2,7 @@
 block, at 1x (128 px per block, a block about 8 blocks away on a 1080p screen) and at play distance (32 px ~ 30
 blocks, 16 px ~ 60 blocks, box-filtered like the mipmaps), in day light and in cave light (x0.45, a torch a few
 blocks away). Needs Pillow.
-Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm]
+Usage: python Docs/Tools/voxel_review_sheet.py <project root> <out dir> [<extra tile dir>] [--batch v6a|v6g|v6g-g4|v6g-raw-ore|v6b|ocean|v6v|v6b-s4|moss-vines|obsidian|sinter|hot-spring|log-bleached|palm|karst|flowstone|v6c-mossy-ice|moss-block|volcanic|tube-worm|scoria-dark]
                                          [--pick limestone=<tile>,gypsum=<tile>,...] [--options] [--order FL4,FL5,...]
 Tiles are looked up in <extra tile dir> (candidates), then KenneyDerived, then the Kenney pack and the placeholders.
 Writes one PNG per section to <out dir>; add a batch's sections below. --pick swaps a voxel's tile in the V6g sheets;
@@ -2772,7 +2772,56 @@ def tw_neighbours(opts):
     return s
 
 
-if BATCH == 'tube-worm':
+# --- Sections for the dark scoria (voxel session, 2026-12-23; DEC-990, DEC-991) --------------------------------------
+# ScoriaDark is the flank of the cinder cones, Scoria (red) their cap, Basalt the lanes that run down. Shown on 8x6
+# walls (repeats?), as a cone face on with cap and lanes, and beside every block it could be mixed up with.
+SDPICK = {'scoria_dark': 'scoria_dark', 'scoria': 'scoria'}
+SDPICK.update(dict(kv.split('=') for kv in PICK_ARG.split(',') if kv and kv.split('=')[0] in SDPICK))
+SD_NEAR = ['basalt', 'ash', 'trunk_jungle_side', 'trunk_spruce_side', 'bog_oak_side', 'mud', 'peat', 'black_sand', 'tuff', 'deepslate']
+_sd_code = lambda n: n.split('_')[-1] if n not in SDPICK.values() or OPTIONS and n != 'scoria' else n
+
+
+def sd_cone(dark, red, w=26, h=13):
+    """A cinder cone face on: dark flanks, a red cap with a ragged edge, two basalt lanes, a trunk beside it."""
+    rnd = random.Random(5); g = [[None] * w for _ in range(h)]
+    edge = [rnd.randrange(3) for _ in range(w)]
+    for y in range(h):
+        half = 3 + y * .72
+        for x in range(w):
+            if abs(x - w / 2 + .5) > half: continue
+            lane = abs(x - (w / 2 - 3 - y * .25)) < 1.1 and y > 1 or abs(x - (w / 2 + 3 + y * .4)) < 1.3 and y > 3
+            g[y][x] = 'basalt' if lane else red if y < 3 + edge[x] else dark
+        if y > 3: g[y][0] = 'trunk_jungle_side'; g[y][w - 1] = 'trunk_spruce_side'
+    return g
+
+
+def sd_sheets(darks, reds, sfx):
+    s = Sheet('ScoriaDark: 1x | 8x6 wall at 40 px (repeats?) | 8x6 at 16 px | 1x of the red Scoria', 1010)
+    for o in darks: s.row(_sd_code(o), [at(o, 128), tiled_wh(o, 8, 6, 40), tiled_wh(o, 8, 6, 16), at('scoria', 128)])
+    s.save(f'sd_1_walls{sfx}.png')
+    s = Sheet('Beside its neighbours: 48 px day | 12 px day', 1330)
+    for o in list(darks) + list(reds):
+        names = [o, 'scoria'] + SD_NEAR
+        s.row(_sd_code(o), [named([tiled(n, 2, 32) for n in names], [_sd_code(o)] + names[1:]),
+                            wall([[n for n in names for _ in (0, 1)]] * 3, 12)])
+    s.save(f'sd_2_neighbours{sfx}.png')
+    s = Sheet('A cone face on, dark flanks, red cap, basalt lanes, trunks at the sides: 24 px | 8 px', 1080)
+    for r in reds:
+        for o in darks: g = sd_cone(o, r); s.row(f'{_sd_code(o)} + {_sd_code(r)}', [wall(g, 24), wall(g, 8)])
+    s.save(f'sd_3_cone{sfx}.png')
+
+
+def tiled_wh(name, w, h, px):
+    return wall([[name] * w for _ in range(h)], px)
+
+
+if BATCH == 'scoria-dark':
+    if OPTIONS:
+        _files = sorted(f[:-4] for f in os.listdir(EXTRA) if f.endswith('.png'))
+        sd_sheets([f for f in _files if f.startswith('scoria_dark_')], ['scoria'] + [f for f in _files if f.startswith('scoria_M')], '_all')
+    else:
+        sd_sheets([SDPICK['scoria_dark']], [SDPICK['scoria']], '')
+elif BATCH == 'tube-worm':
     if OPTIONS:
         _opts = sorted(f[:-4] for f in os.listdir(EXTRA) if f.startswith('tube_worm_') and f.endswith('.png'))
         if _opt('--order'): _opts = [f'tube_worm_{c}' for c in _opt('--order').split(',')]
