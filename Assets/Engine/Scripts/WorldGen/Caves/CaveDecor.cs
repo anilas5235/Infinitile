@@ -693,11 +693,14 @@ namespace Engine.Scripts.WorldGen.Caves{
         // ------------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        ///     Snow drifts on the floors of ice caves near a mouth: mounds 3…9 across and at most two blocks high in steps of a
-        ///     layer, a little higher against a wall. One that would cross the chunk's edge moves inside at its full size.
+        ///     Snow drifts on the floors of ice caves near a mouth: mounds 5…9 across and at most two blocks high in steps of a
+        ///     layer, a little higher against a wall. The snow evens out the steps of the floor only as far as
+        ///     <see cref="DriftLayers(float,float,int)" /> lets it, so it lies on them and makes no wall. A drift that would cross the chunk's
+        ///     edge moves inside at its full size.
         /// </summary>
         private static void Drifts(in Work w, in CaveDecorConfig decor, short* tops, short* open, ref CaveDressing.BiomeReader reader, ref CaveWorkCounters counters){
-            const int bits = 1 << (int)CaveBiome.Ice;
+            // Snow lies on any rock, also where no ice decor grows.
+            const int bits = 1 << (int)CaveBiome.Ice | CaveDecorConfig.Host;
             for (int cx = 0; cx < N / DriftCell; cx++)
             for (int cz = 0; cz < N / DriftCell; cz++){
                 int2 place = DriftPlace(w.Origin, cx, cz, w.Seed, out float radius);
@@ -715,8 +718,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                         if (d >= 1f || !w.Storey(c, low, out int ownLow, out int ownHigh) && !w.Storey(c, low + 1, out ownLow, out ownHigh)) continue;
                         if (math.abs(ownLow - low) > 2 || !w.Carries(c, ownLow - 1, bits)) continue;
                         float own = Hash.Hash01(w.Origin.x + x + dx, low, w.Origin.y + z + dz, w.Seed, HashSalts.CaveDecor + 7);
-                        float surface = low + height * (1f - d) + .15f * own + (Walled(w, x + dx, z + dz, ownLow) ? .2f : 0f);
-                        int layers = math.min((int)math.round((surface - ownLow) * 8f), (ownHigh - ownLow - 1) * 8);
+                        float mound = height * (1f - d) + .15f * own + (Walled(w, x + dx, z + dz, ownLow) ? .2f : 0f);
+                        int layers = math.min(DriftLayers(mound, 1f - d, low - ownLow), (ownHigh - ownLow - 1) * 8);
                         if (layers <= 0) continue;
                         int full = layers >> 3, rest = layers & 7;
                         w.Fill(c, ownLow, ownLow + full, decor.DriftBlock);
@@ -737,9 +740,18 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// </summary>
         internal static int2 DriftPlace(int2 origin, int cx, int cz, uint seed, out float radius){
             uint pick = Hash.Hash32(origin.x + cx * DriftCell, origin.y + cz * DriftCell, seed, HashSalts.CaveDecor + 6);
-            radius = 1.6f + 3f * (pick >> 16 & 0xFF) * (1f / 256f);
+            radius = 2.2f + 2.4f * (pick >> 16 & 0xFF) * (1f / 256f);
             int reach = (int)math.floor(radius);
             return math.clamp(new int2(cx * DriftCell + (int)(pick & 7u), cz * DriftCell + (int)(pick >> 3 & 7u)), reach, N - 1 - reach);
+        }
+
+        /// <summary>
+        ///     The layers of snow over a column's own floor, which lies <paramref name="drop" /> blocks below the drift's:
+        ///     the <paramref name="mound" />, thicker on a lower floor by up to three quarters of a block in the middle and by
+        ///     nothing at the rim (<paramref name="middle" /> 1…0), thinner on a higher one, and at most two blocks.
+        /// </summary>
+        internal static int DriftLayers(float mound, float middle, int drop){
+            return (int)math.round(math.min(mound + math.min(drop, .75f * middle), 2f) * 8f);
         }
 
         /// <summary>Whether rock stands beside the voxel in the chunk.</summary>

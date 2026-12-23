@@ -188,6 +188,22 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(radii[1] / plans[1], radii[0] / plans[0], .1);
         }
 
+        /// <summary>A drift's snow is at most two blocks thick, thin at the rim whatever the floor does, and thicker on lower floors only.</summary>
+        [Test]
+        public void SnowDrifts_LieOnTheStepsOfTheFloor(){
+            for (int drop = -2; drop <= 2; drop++)
+            for (float middle = 0f; middle <= 1f; middle += .125f){
+                float mound = 1.9f * middle + .35f;
+                int layers = CaveDecor.DriftLayers(mound, middle, drop);
+                Assert.LessOrEqual(layers, 16);
+                Assert.LessOrEqual(layers, CaveDecor.DriftLayers(mound, middle, 0) + 6 * middle + 1);
+                if (drop < 2) Assert.LessOrEqual(layers, CaveDecor.DriftLayers(mound, middle, drop + 1));
+            }
+
+            // The rim keeps under half a block even over a drop, where a wall of snow would stand.
+            Assert.Less(CaveDecor.DriftLayers(.35f, 0f, 2), 4);
+        }
+
         /// <summary>
         ///     Cones on both sides of a chunk's edge belong together: the pairs whose plan crosses it go on in the next chunk
         ///     about as often as a column does inside one, and the outermost columns hold no less rock than the inner ones.
@@ -277,7 +293,7 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.AreNotEqual(0, rock & 1 << (int)CaveBiome.Volcanic);
-            Assert.AreNotEqual(0, rock & CaveDecorConfig.Host);
+            Assert.AreNotEqual(0, rock & CaveDecorConfig.Host, "plants at a mouth and snow");
         }
 
         /// <summary>
