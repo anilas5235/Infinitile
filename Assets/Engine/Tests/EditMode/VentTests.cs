@@ -481,30 +481,32 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The rise is the same whichever chunk builds it: chunks shifted by half a chunk give every shared column the
         ///     ground height and all voxels of the chunks on the grid, across all their borders. A chimney belongs to the chunk
-        ///     that holds all of it, so where a shifted chunk cuts one, its columns are left out.
+        ///     that holds all of it, so where a shifted chunk cuts one, its columns are left out. The first field out past its
+        ///     foot, the others round their middle.
         /// </summary>
         [Test]
         [Timeout(600000)]
-        public void Fields_AreTheSameAcrossChunkBorders(){
-            (uint seed, Feature f) = Built().First();
+        public void Fields_AreTheSameAcrossChunkBorders([Values(0, 1, 2)] int field){
+            (uint seed, Feature f) = BiomeWorldReport.Seeds.Take(3).Select(s => (s, Vents(s).First())).ElementAt(field);
+            int reach = field == 0 ? f.ShapeRadius + (int)VentShapes.BareMargin : 48;
             WorldGenConfig cfg = _configs[seed];
             VentShapes.Chimney[] chimneys = VentShapes.Chimneys(f);
             Dictionary<int2, (int top, ushort[] voxels)> grid = new();
-            foreach (int2 origin in Chunks(f.Centre, 64)){
-                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, origin);
+            foreach (int2 origin in Chunks(f.Centre, reach + N / 2)){
+                using DensityProbeResult p = DensityProbe.Run<ShippedNoiseGraphCode>(_graph, cfg, origin);
                 for (int c = 0; c < N * N; c++) grid[origin + new int2(c / N, c % N)] = (p.Heightmap[c], Enumerable.Range(c * H + p.Heightmap[c], Sea - p.Heightmap[c]).Select(k => p.Voxels[k]).ToArray());
             }
 
             int compared = 0, spires = 0, worms = 0, cut = 0;
-            foreach (int2 origin in Chunks(f.Centre, 48)){
+            foreach (int2 origin in Chunks(f.Centre, reach)){
                 int2 lo = origin + N / 2, hi = lo + N - 1;
-                using DensityProbeResult p = DensityProbe.Run(_graph, cfg, lo);
+                using DensityProbeResult p = DensityProbe.Run<ShippedNoiseGraphCode>(_graph, cfg, lo);
                 for (int c = 0; c < N * N; c++){
                     int2 w = lo + new int2(c / N, c % N);
                     if (!grid.TryGetValue(w, out (int top, ushort[] voxels) g)) continue;
                     compared++;
                     int top = p.Heightmap[c];
-                    Assert.AreEqual(g.top, top, $"{At(seed, f)}: the ground's height at {w}");
+                    if (g.top != top) Assert.AreEqual(g.top, top, $"{At(seed, f)}: the ground's height at {w}");
                     ushort ground = p.Voxels[c * H + top];
                     if (chimneys.Any(m => math.all(math.abs(m.At - w) <= VentShapes.ChimneyMargin) && (math.any(m.At - VentShapes.ChimneyMargin < lo) || math.any(m.At + VentShapes.ChimneyMargin > hi)))){
                         cut++;
@@ -514,9 +516,9 @@ namespace Engine.Tests.EditMode{
                         continue;
                     }
 
-                    Assert.AreEqual(g.voxels[0], ground, $"{At(seed, f)}: the ground's voxel at {w}");
-
-                    for (int y = top + 1; y < Sea; y++) Assert.AreEqual(g.voxels[y - top], p.Voxels[c * H + y], $"{At(seed, f)}: the voxel at {w}, y {y}");
+                    for (int y = top; y < Sea; y++)
+                        if (g.voxels[y - top] != p.Voxels[c * H + y])
+                            Assert.AreEqual(g.voxels[y - top], p.Voxels[c * H + y], $"{At(seed, f)}: the voxel at {w}, y {y}");
                     if (g.voxels.Skip(1).Contains(cfg.VentDress.Chimney)) spires++;
                     if (g.voxels.Contains(cfg.VentDress.Worms)) worms++;
                 }

@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.Settings;
 using Engine.Scripts.VoxelConfig.Data.Generation;
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Noise;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
@@ -115,6 +117,38 @@ namespace Engine.Tests.EditMode{
 
             Assert.AreNotEqual(s.ToCanonicalJson(), s.ToCanonicalJson(42), "seed overload adds the seed");
             StringAssert.Contains("\"Seed\": 42", s.ToCanonicalJson(42));
+        }
+
+        /// <summary>Every field of a feature row that shapes the terrain takes part in the manifest: a changed value changes the text.</summary>
+        [Test]
+        public void ToCanonicalJson_ChangesWithEveryFieldOfAFeatureRow(){
+            WorldGenSettings s = Settings(Biome("Plains", 6f, new[]{ 1f }));
+            FeatureType row = new(){
+                Shape = FeatureShape.Disc, Fluid = LocalFluidKind.Water, VariantWeights = new List<float>{ 1f, 2f }, ActivityWeights = new List<float>{ 3f },
+                Conditions = new List<FeatureCondition>{ new() }
+            };
+            s.Features = new List<FeatureType>{ row };
+            string baseline = s.ToCanonicalJson();
+            foreach (System.Reflection.FieldInfo field in typeof(FeatureType).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)){
+                object before = field.GetValue(row);
+                field.SetValue(row, before switch{
+                    int i => i + 1,
+                    float f => f + .125f,
+                    bool b => !b,
+                    string name => name + "x",
+                    ProvinceMask => ProvinceMask.Volcanic,
+                    FeatureShape => FeatureShape.Volcano,
+                    LocalFluidKind => LocalFluidKind.Lava,
+                    List<float> weights => weights.Select(w => w + 1f).ToList(),
+                    List<Biome> => new List<Biome>{ s.Biomes.Biomes[0] },
+                    List<FeatureCondition> => new List<FeatureCondition>{ new(){ Max = 2f } },
+                    _ => throw new System.NotSupportedException($"{field.Name}: change a {field.FieldType.Name} here")
+                });
+                Assert.AreNotEqual(baseline, s.ToCanonicalJson(), $"{field.Name} is not in the manifest");
+                field.SetValue(row, before);
+            }
+
+            Assert.AreEqual(baseline, s.ToCanonicalJson());
         }
 
         // --- Biome set ----------------------------------------------------------------------------------------------

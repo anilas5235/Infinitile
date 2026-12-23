@@ -21,6 +21,8 @@ namespace Engine.Scripts.Diagnostics{
     ///     <para>
     ///         Optional arguments: <c>-goalrun-out &lt;file&gt;</c> (default: a new file in <c>GoalRunResults</c>
     ///         next to the executable), <c>-goalrun-draw 6,12</c> (the draw distances, in this order),
+    ///         <c>-goalrun-at x,z</c> (stand and start the flights over this column instead of the spawn, for a view of a
+    ///         landmark; numbers of different places do not compare with each other),
     ///         <c>-goalrun-label &lt;text&gt;</c> (a name for the run in the file and the file name),
     ///         <c>-goalrun-timeout &lt;minutes&gt;</c> (the run gives up, writes what it has and quits; default 30).
     ///         Window size and mode come from Unity's own flags (<c>-screen-width</c>, <c>-screen-height</c>,
@@ -41,6 +43,7 @@ namespace Engine.Scripts.Diagnostics{
         internal const string Flag = "-goalrun";
         private const string OutFlag = "-goalrun-out";
         private const string DrawFlag = "-goalrun-draw";
+        private const string AtFlag = "-goalrun-at";
         private const string LabelFlag = "-goalrun-label";
         private const string TimeoutFlag = "-goalrun-timeout";
         private const string ResultFolder = "GoalRunResults";
@@ -106,6 +109,9 @@ namespace Engine.Scripts.Diagnostics{
             internal string OutPath;
             internal string Label = "";
             internal float TimeoutMinutes = 30f;
+
+            /// <summary>The column to stand over; null: the spawn's.</summary>
+            internal int2? At;
             internal readonly List<string> Problems = new();
 
             internal static Options Parse(string[] args){
@@ -121,6 +127,14 @@ namespace Engine.Scripts.Diagnostics{
                         if (int.TryParse(part.Trim(), NumberStyles.Integer, Inv, out int draw) && draw > 0) list.Add(draw);
                         else options.Problems.Add($"ignored draw distance '{part}' of {DrawFlag}");
                     if (list.Count > 0) options.DrawDistances = list.ToArray();
+                }
+
+                string at = Value(args, AtFlag);
+                if (!string.IsNullOrWhiteSpace(at)){
+                    string[] parts = at.Split(',', ';');
+                    if (parts.Length == 2 && int.TryParse(parts[0].Trim(), NumberStyles.Integer, Inv, out int x) &&
+                        int.TryParse(parts[1].Trim(), NumberStyles.Integer, Inv, out int z)) options.At = new int2(x, z);
+                    else options.Problems.Add($"ignored {AtFlag} '{at}'");
                 }
 
                 string timeout = Value(args, TimeoutFlag);
@@ -255,7 +269,8 @@ namespace Engine.Scripts.Diagnostics{
                 world.Settings.Chunk.LoadDistance);
             run.Window = WindowText();
             Transform focus = world.FocusTransform;
-            GoalRunRig.FlightBody(focus);
+            Transform stand = GoalRunRig.FlightBody(focus);
+            if (_options.At is{ } at) stand.position = new Vector3(at.x, stand.position.y, at.y);
             PipelineStages stages = new(world);
             _frameMs.Clear();
             _framesCut.Clear();
@@ -495,6 +510,7 @@ namespace Engine.Scripts.Diagnostics{
                                "frames in which the main-thread budget stopped a stage's turn; GC = gen-0 collections; " +
                                "unfocused = frames without the window focus. The scheduler's main-thread time per frame " +
                                "is not measured: the engine reads it from profiler markers only.");
+            if (_options.At is{ } at) _header.AppendLine(string.Format(Inv, "stands over the column {0}, {1} instead of the spawn", at.x, at.y));
             foreach (string problem in _options.Problems) _header.AppendLine("argument: " + problem);
         }
 

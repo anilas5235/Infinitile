@@ -628,6 +628,61 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The report rows of the underground (§13.5), every volcano of the five 32 km squares: tubes, their length and
+        ///     skylights, the chamber's volume (its ellipsoid), and for the active ones the lava voxels over the ground
+        ///     within the shape radius (lake, channel). Writes Temp/volcano-underground.txt.
+        /// </summary>
+        [Test]
+        [Category(TestTiers.Report)]
+        [Explicit(TestTiers.ReportReason)]
+        [Timeout(3600000)]
+        public void UndergroundReport_FiveSeeds(){
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            StringBuilder s = new("Volcano underground report (32 km square per seed)\n");
+            List<double> lengths = new(), lights = new(), chambers = new(), lavas = new();
+            foreach ((uint seed, Feature f) in All()){
+                LavaTubes.Segment[] segs = LavaTubes.OfVolcano(_graph, f, seed, Sea(seed));
+                double length = segs.Where(t => t.Kind == LavaTubes.Tube).Sum(t => (double)math.distance(t.A, t.B));
+                int light = segs.Count(t => t.Kind == LavaTubes.Skylight), tubes = segs.Where(t => t.Kind == LavaTubes.Tube).Select(t => t.Owner).Distinct().Count();
+                lengths.Add(length);
+                lights.Add(light);
+                string chamber = "no chamber", surface = "";
+                if (VolcanoUnderground.HasChamber(f)){
+                    VolcanoUnderground.Chamber c = VolcanoUnderground.ChamberOf(f);
+                    double volume = 4.0 / 3.0 * Math.PI * c.HalfWidth * c.HalfWidth * c.HalfHeight;
+                    chambers.Add(volume);
+                    chamber = string.Format(inv, "chamber {0:0} m³", volume);
+                }
+
+                if (f.Activity == VolcanoShapes.Active){
+                    ushort lava = _configs[seed].Caves.LavaVoxel;
+                    long count = 0;
+                    foreach (int2 o in Box(f.Centre - f.ShapeRadius, f.Centre + f.ShapeRadius)){
+                        using DensityProbeResult p = DensityProbe.Run<ShippedNoiseGraphCode>(_graph, _configs[seed], o);
+                        for (int c = 0; c < N * N; c++)
+                            for (int y = p.Heightmap[c] + 1; y < H; y++)
+                                if (p.Voxels[c * H + y] == lava)
+                                    count++;
+                    }
+
+                    lavas.Add(count);
+                    surface = $", {count} lava voxels over the ground";
+                }
+
+                s.AppendLine(string.Format(inv, "seed {0} {1}: {2} tubes, {3:0} blocks long together, {4} skylights; {5}{6}", seed, Name(f), tubes, length, light, chamber, surface));
+            }
+
+            foreach ((string what, List<double> values) in new[]{ ("tube length", lengths), ("skylights", lights), ("chamber volume", chambers), ("surface lava of an active volcano", lavas) }){
+                double[] v = values.OrderBy(x => x).ToArray();
+                if (v.Length > 0) s.AppendLine(string.Format(inv, "{0}: {1} volcanoes, min {2:0}, p50 {3:0}, mean {4:0.0}, max {5:0}", what, v.Length, v[0], v[v.Length / 2], v.Average(), v[^1]));
+            }
+
+            TestContext.WriteLine(s.ToString());
+            Directory.CreateDirectory("Temp");
+            File.WriteAllText("Temp/volcano-underground.txt", s.ToString());
+        }
+
+        /// <summary>
         ///     The owner's x-ray sheet (§10.18): one volcano per activity and a second active one. Per volcano a cut along x
         ///     through the axis from y 0 to 345 (pipe, plug, chamber, dykes), a plan of its square with the tubes drawn under the
         ///     hill-shaded ground (black: open tube air, white: skylights and mouths, red: tube space the skin or another pass

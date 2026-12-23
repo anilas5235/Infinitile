@@ -10,6 +10,7 @@ using Engine.Scripts.Jobs.ColliderMeshing;
 using Engine.Scripts.Jobs.Light;
 using Engine.Scripts.VoxelConfig.Data.Internal;
 using Engine.Scripts.Render;
+using Engine.Scripts.Utils;
 using Engine.Scripts.VoxelConfig.Data.Mesh;
 using Engine.Scripts.VoxelConfig.Registry;
 using Engine.Scripts.WorldGen.Settings;
@@ -39,7 +40,7 @@ namespace Engine.Tests.Performance{
     ///     shipped graph does in the game.
     /// </summary>
     [TestFixture]
-    internal class DensityChunkBenchmark{
+    internal partial class DensityChunkBenchmark{
         private const int WarmupCount = 3;
         private const int MeasurementCount = 20;
 
@@ -886,7 +887,7 @@ namespace Engine.Tests.Performance{
         ///     ids are mapped to the shipped registry's by full name; a voxel with an in-liquid form below the sea with
         ///     water or another such voxel above it takes that form, as the generator places water plants. The center
         ///     chunks carry their light from the light job, the ring chunks one flat light value. Prints the runs per
-        ///     column, the points per chunk by layer (solid; transparent: leaves, water, ice; foliage: plants) and the
+        ///     column, the points per chunk by layer (solid; transparent: water, ice; foliage: plants; cut-out: leaves), their pages in the GPU pool and the
         ///     partitions with points per chunk, the ones the GPU pool gives a slot (W2-PERF-03).
         /// </summary>
         [Test]
@@ -984,10 +985,10 @@ namespace Engine.Tests.Performance{
                         requests.Add(request);
                     }
 
-                long solid = 0, transparent = 0, foliage = 0, withPoints = 0;
+                long solid = 0, transparent = 0, foliage = 0, cutout = 0, withPoints = 0, pages = 0;
                 SampleGroup group = new($"PointBuild game config, {label} ms/chunk", SampleUnit.Millisecond);
                 for (int i = 0; i < WarmupCount + MeasurementCount; i++){
-                    solid = transparent = foliage = withPoints = 0;
+                    solid = transparent = foliage = cutout = withPoints = pages = 0;
                     Stopwatch watch = Stopwatch.StartNew();
                     foreach (PartitionBuildRequest request in requests){
                         handler.BuildPoints(request, store);
@@ -996,7 +997,9 @@ namespace Engine.Tests.Performance{
                         solid += counts[0];
                         transparent += counts[1];
                         foliage += counts[2];
-                        if (counts[0] + counts[1] + counts[2] > 0) withPoints++;
+                        cutout += counts[3];
+                        if (counts[0] + counts[1] + counts[2] + counts[3] > 0) withPoints++;
+                        foreach (int count in counts) pages += (count + VoxelRenderConstants.PointsPerPage - 1) / VoxelRenderConstants.PointsPerPage;
                     }
 
                     watch.Stop();
@@ -1005,7 +1008,8 @@ namespace Engine.Tests.Performance{
 
                 double n = centers.Count;
                 TestContext.WriteLine($"PointBuild game config, {label}: {runs / n / (ChunkWidth * ChunkDepth):F2} runs per column; " +
-                                      $"points per chunk solid {solid / n:F0}, transparent {transparent / n:F0}, foliage {foliage / n:F0}, all {(solid + transparent + foliage) / n:F0}; " +
+                                      $"points per chunk solid {solid / n:F0}, transparent {transparent / n:F0}, foliage {foliage / n:F0}, cut-out {cutout / n:F0}, all {(solid + transparent + foliage + cutout) / n:F0}, " +
+                                      $"in {pages / n:F1} pages; " +
                                       $"partitions occupied {requests.Count / n:F2}, with points {withPoints / n:F2} per chunk");
             }
             finally{

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
@@ -466,9 +467,42 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
-        ///     A chain is one list (AD-133): a chunk at the far end of a chain lists the parent and every island of it, members
-        ///     after the parent, and the chunk's list is part of the list of a rectangle round it.
+        ///     Two probes that overlap by half a chunk build an island alike, voxel for voxel, across all four borders and the
+        ///     diagonal: the shield's crater with its lake, the coasts of a shield and a forested island on both sides, and the
+        ///     guyot's top and edge. Off are the floor pools, the cave dressing and the ores, which look only inside the chunk. The
+        ///     terrain is compared everywhere, the voxels from two columns inside: the steep rules' footprint shrinks at a chunk's edge (AD-34).
         /// </summary>
+        [Test]
+        [Timeout(600000)]
+        public void Islands_AreTheSameFromOverlappingChunks([Values(IslandShapes.Shield, IslandShapes.Forested, IslandShapes.Guyot)] byte age){
+            (uint seed, Feature f) = FirstOfAge(age);
+            WorldGenConfig cfg = _configs[seed];
+            cfg.Caves.FloorPools = false;
+            cfg.Caves.Dressing = false;
+            using NativeArray<OreRuleDef> noOres = new(0, Allocator.Persistent);
+            cfg.Caves.Ores = noOres;
+            List<string> differ = new();
+            float2 along = (float2)f.Dir * f.ShapeRadius, across = new float2(-f.Dir.y, f.Dir.x) * f.ShapeRadius;
+            foreach ((string what, float2 offset) in new[]{ ("middle", 0f), ("edge along the chain", along), ("edge across", across), ("edge across, far side", -across) }){
+                int2 at = ((int2)math.round((float2)f.Centre + offset) & ~3) - N / 2;
+                using DensityProbeResult a = DensityProbe.Run(_graph, cfg, at);
+                foreach (int2 shift in new[]{ new int2(16, 0), new int2(-16, 0), new int2(0, 16), new int2(0, -16), new int2(16, 16) }){
+                    using DensityProbeResult b = DensityProbe.Run(_graph, cfg, at + shift);
+                    int2 from = math.max(0, shift), to = math.min(N, N + shift);
+                    for (int x = from.x; x < to.x; x++)
+                    for (int z = from.y; z < to.y; z++)
+                    for (int y = 0; y < H; y++){
+                        int ia = (x * N + z) * H + y, ib = ((x - shift.x) * N + z - shift.y) * H + y;
+                        if (a.Solid[ia] == b.Solid[ib] && (a.Voxels[ia] == b.Voxels[ib] || x < from.x + 2 || z < from.y + 2 || x >= to.x - 2 || z >= to.y - 2)) continue;
+                        differ.Add($"seed {seed} {Name(f)}, {what}, shift {shift}: ({at.x + x}, {y}, {at.y + z}) class {a.Solid[ia]} {_ids.Name(a.Voxels[ia])} from {at}, " +
+                                   $"class {b.Solid[ib]} {_ids.Name(b.Voxels[ib])} from {at + shift}");
+                    }
+                }
+            }
+
+            Assert.IsEmpty(differ, $"{differ.Count} voxels differ, first {differ.FirstOrDefault()}");
+        }
+
         /// <summary>
         ///     A chain whose middle island has no deep ocean round it goes whole (DEC-873): on the five squares the hot-spot
         ///     candidates that pass the row's ocean condition but fail the clearance ring list no island at their centre, and
@@ -507,6 +541,10 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(failing, 0, "some middle island fails its ring, so the drop is exercised");
         }
 
+        /// <summary>
+        ///     A chain is one list (AD-133): a chunk at the far end of a chain lists the parent and every island of it, members
+        ///     after the parent, and the chunk's list is part of the list of a rectangle round it.
+        /// </summary>
         [Test]
         public void ChainList_IsTheSameInChunksAndRectangles(){
             (uint seed, (Feature parent, Feature[] islands) chain) = BiomeWorldReport.Seeds.SelectMany(s => Chains(s).Select(c => (s, c))).OrderByDescending(p => p.c.islands.Length).First();
@@ -759,9 +797,19 @@ namespace Engine.Tests.EditMode{
             double area = 2.0 * Half / 1000 * (2.0 * Half / 1000) / 100;
             StringBuilder s = new(), spots = new();
             s.AppendLine("Island report (32 km square per seed)");
-            Dictionary<string, int> biomes = new();
+            Dictionary<string, int> biomes = new(), beach = new();
+            List<int>[] radii ={ new(), new(), new() };
+            int warm = 0, temperate = 0, cold = 0;
             foreach (uint seed in BiomeWorldReport.Seeds){
                 List<(Feature parent, Feature[] islands)> chains = Chains(seed);
+                foreach (Feature f in chains.SelectMany(c => c.islands)) radii[f.Variant].Add(f.ShapeRadius);
+                if (chains.Count > 0)
+                    foreach (float t in GraphEvaluator.SamplePoints(_graph, seed, chains.Select(c => GraphPoints.Snap(c.parent.Centre)).ToArray(), new[]{ GraphOutputs.Temperature }, out _)){
+                        if (t > .1f) warm++;
+                        else if (t < -.1f) cold++;
+                        else temperate++;
+                    }
+
                 int[] ages = new int[3];
                 foreach (Feature f in chains.SelectMany(c => c.islands)) ages[f.Variant]++;
                 s.AppendLine(string.Format(inv, "seed {0}: {1} chains ({2:0.00} per 100 km²), islands {3}",
@@ -775,12 +823,32 @@ namespace Engine.Tests.EditMode{
                     using Block block = new(_graph, _configs[seed], Star(f.Centre, f.ShapeRadius));
                     foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
                         for (int c = 0; c < N * N; c++){
-                            if (chunk.Value.Heightmap[c] < Sea) continue;
+                            int top = chunk.Value.Heightmap[c];
+                            if (top < Sea) continue;
+                            if (top <= Sea + 2){
+                                string ground = $"{AgeName(f.Variant)}: {_ids.Name(chunk.Value.Voxels[c * H + top])}";
+                                beach[ground] = beach.TryGetValue(ground, out int m) ? m + 1 : 1;
+                            }
+
                             byte b = chunk.Value.Biomes[c];
                             string key = $"{AgeName(f.Variant)}: {(b < shipped.Biomes.Count ? shipped.Biomes.Biomes[b].name : b.ToString())}";
                             biomes[key] = biomes.TryGetValue(key, out int n) ? n + 1 : 1;
                         }
                 }
+            }
+
+            s.AppendLine();
+            for (int a = 0; a < 3; a++){
+                List<int> r = radii[a].OrderBy(v => v).ToList();
+                if (r.Count > 0) s.AppendLine($"{AgeName((byte)a)} radius: {r.Count} islands, min {r[0]}, p50 {r[r.Count / 2]}, max {r[^1]}");
+            }
+
+            s.AppendLine($"Chains by the sea's temperature at the shield: warm {warm}, temperate {temperate}, cold {cold}");
+            s.AppendLine();
+            s.AppendLine("Beach columns (dry, at most 2 over the sea's level) by their top voxel, share per age:");
+            foreach (IGrouping<string, KeyValuePair<string, int>> age in beach.GroupBy(p => p.Key[..p.Key.IndexOf(':')])){
+                double all = age.Sum(p => p.Value);
+                foreach (KeyValuePair<string, int> p in age.OrderByDescending(p => p.Value)) s.AppendLine(string.Format(inv, "  {0}: {1} ({2:0.0} %)", p.Key, p.Value, 100 * p.Value / all));
             }
 
             s.AppendLine();
