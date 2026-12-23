@@ -331,6 +331,34 @@ namespace Engine.Tests.Performance{
         }
 
         /// <summary>
+        ///     The game's job on the chunks of two vent fields (<see cref="DensityFixture.VentChunks" />), beside the six-class
+        ///     mean (DEC-541); compare with the Ocean class they replace.
+        /// </summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_Vent_MsPerChunk(){
+            int2[] chunks = DensityFixture.VentChunks(_shipped, _game.WorldGen).Select(p => p.Chunk).Distinct().ToArray();
+            MeasureJob<ShippedNoiseGraphCode>(_shipped, chunks, "DensityChunkJob.Run game config Vent ms/chunk", _game);
+        }
+
+        /// <summary>The feature list and P1 of the game's config with and without the vent row: what looking for vent fields costs every chunk.</summary>
+        [Test]
+        [Performance]
+        public void FeatureList_Build_VentRow_MsPerChunk([ValueSource(nameof(Classes))] DensityChunkClass c, [Values(false, true)] bool vents){
+            WorldGenSettings settings = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
+            GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            config.WorldGen.Features = FeatureConfig.Create(settings.Features.Where(f => vents || f.Shape != FeatureShape.Vent).ToList(), settings.Biomes, Allocator.Persistent);
+            try{
+                string bind = FeatureList.Bind(config.WorldGen.Features, _shipped);
+                Assert.IsNull(bind, bind);
+                MeasureProbe<ShippedNoiseGraphCode>(_shipped, c, DensityChunk.PassP1, $"Game P1 with the feature list {(vents ? "with" : "without")} the vent row {c} ms/chunk", config);
+            }
+            finally{
+                config.WorldGen.Features.Dispose();
+            }
+        }
+
+        /// <summary>
         ///     The game's job on chunks rich in cave biomes, two each of mossy, karst, ice and volcanic (seed 1337), beside
         ///     the six-class mean (AD-123).
         /// </summary>
@@ -864,13 +892,38 @@ namespace Engine.Tests.Performance{
         [Test]
         [Performance]
         public void PointBuild_Game_MsPerChunk([ValueSource(nameof(FloraRows))] string row, [Values] bool flora){
+            using NativeArray<Engine.Scripts.WorldGen.Flora.FloraRuleDef> noFlora = new(0, Allocator.Persistent);
+            MeasurePointBuild(RowChunks(row), GameConfig(flora, noFlora), $"flora {(flora ? "on" : "off")} {row}");
+        }
+
+        /// <summary>
+        ///     The same on the six chunks of two vent fields (<see cref="DensityFixture.VentChunks" />), with and without their
+        ///     tube worms: prints the worms and the points (quads) per chunk.
+        /// </summary>
+        [Test]
+        [Explicit("Report: prints values only, run on request")]
+        [Category("Report")]
+        [Performance]
+        public void PointBuild_VentWorms_Report([Values] bool worms){
+            GeneratorConfig config = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            ushort worm = config.WorldGen.VentDress.Worms;
+            Assert.AreNotEqual(0, worm, "the shipped settings have tube worms");
+            if (!worms) config.WorldGen.VentDress.Worms = 0;
+            int2[] centers = DensityFixture.VentChunks(_shipped, _game.WorldGen).Select(p => p.Chunk).Distinct().ToArray();
+            foreach (int2 chunk in centers){
+                using DensityProbeResult probe = DensityProbe.RunFlora(_shipped, config.WorldGen, chunk * ChunkWidth);
+                TestContext.WriteLine($"chunk {chunk}: {probe.Voxels.Count(v => v == worm)} tube worms");
+            }
+
+            MeasurePointBuild(centers, config, $"tube worms {(worms ? "on" : "off")} Vent");
+        }
+
+        private void MeasurePointBuild(IReadOnlyList<int2> centers, GeneratorConfig config, string label){
             ComputeShader shader = AssetDatabase.LoadAssetAtPath<ComputeShader>(PointBuildBenchmark.ShaderPath);
             Assert.IsNotNull(shader, "PointBuilder.compute not found");
             _registry ??= PointBuildBenchmark.LoadShipped();
             VoxelRegistry registry = _registry;
-            using NativeArray<Engine.Scripts.WorldGen.Flora.FloraRuleDef> noFlora = new(0, Allocator.Persistent);
-            IReadOnlyList<int2> centers = RowChunks(row);
-            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, true, GameConfig(flora, noFlora));
+            NativeParallelHashMap<int2, ChunkVoxelData> chunks = GenerateWithRings(centers, true, config);
             NativeList<int2> lightJobs = new(8, Allocator.Persistent);
             NativeParallelHashMap<int2, ChunkLightData> light = new(8, Allocator.Persistent);
             VoxelLightTable table = GameLightTable();
@@ -932,7 +985,7 @@ namespace Engine.Tests.Performance{
                     }
 
                 long solid = 0, transparent = 0, foliage = 0, withPoints = 0;
-                SampleGroup group = new($"PointBuild game config, flora {(flora ? "on" : "off")} {row} ms/chunk", SampleUnit.Millisecond);
+                SampleGroup group = new($"PointBuild game config, {label} ms/chunk", SampleUnit.Millisecond);
                 for (int i = 0; i < WarmupCount + MeasurementCount; i++){
                     solid = transparent = foliage = withPoints = 0;
                     Stopwatch watch = Stopwatch.StartNew();
@@ -951,7 +1004,7 @@ namespace Engine.Tests.Performance{
                 }
 
                 double n = centers.Count;
-                TestContext.WriteLine($"PointBuild game config, flora {(flora ? "on" : "off")} {row}: {runs / n / (ChunkWidth * ChunkDepth):F2} runs per column; " +
+                TestContext.WriteLine($"PointBuild game config, {label}: {runs / n / (ChunkWidth * ChunkDepth):F2} runs per column; " +
                                       $"points per chunk solid {solid / n:F0}, transparent {transparent / n:F0}, foliage {foliage / n:F0}, all {(solid + transparent + foliage) / n:F0}; " +
                                       $"partitions occupied {requests.Count / n:F2}, with points {withPoints / n:F2} per chunk");
             }

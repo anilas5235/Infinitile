@@ -38,6 +38,12 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The volcanic plugs, and the cliffs and steps on the rocky headlands of the warm sea islands; none: plain rock and no cliffs.")]
         public VoxelAsset Columns;
 
+        [Tooltip("The chimneys of the deep sea's vent fields and the rubble round them; none: vent fields without chimneys.")]
+        public VoxelAsset VentChimney;
+
+        [Tooltip("The plant-like tufts at the feet of the vent fields' chimneys, in the water; none: no tufts.")]
+        public VoxelAsset VentWorms;
+
         [Tooltip("The geothermal fields' pale ground, the springs' shells and bowls, the outer flanks, and the geyser cones; none switches the springs off.")]
         public VoxelAsset Sinter;
 

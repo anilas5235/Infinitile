@@ -320,5 +320,14 @@ namespace Engine.Scripts.WorldGen.Core{
         ///     (+ 4…6), the column cells (+ 7, 8), their heights, clumps and single rolls (+ 9…12), the flow's end in the sea (+ 13).
         /// </summary>
         public const uint VolcanoDress = 0x2B8F47D9u;
+
+        /// <summary>A deep-sea vent field's shape (<see cref="Geology.VentShapes" />): its crack's line and width (salt + 0), its outline (+ 1) and its bumps (+ 2).</summary>
+        public const uint VentField = 0xC65A1E8Fu;
+
+        /// <summary>
+        ///     A vent field's rock (<see cref="Geology.VentDress" />): its frayed foot (salt + 0, 1), the magma veins and their
+        ///     gaps (+ 2, 3), the glowing crust (+ 4), the pillow mounds (+ 5…7), the chimneys' rubble, heat, skin and worms (+ 8…11), the veins' bends (+ 12…14).
+        /// </summary>
+        public const uint VentDress = 0x74D3B02Bu;
     }
 }

@@ -187,6 +187,7 @@ namespace Engine.Scripts.WorldGen.Settings{
 
                 // The volcanoes' cone rock (§10.18): its foreign rock comes from the caves, the strata and the biomes just built.
                 cfg.VolcanoDress = settings.Generator == WorldGenerator.Density ? Geology.VolcanoDressConfig.Create(settings.Volcano, voxelId) : default;
+                cfg.VentDress = settings.Generator == WorldGenerator.Density ? Geology.VentDressConfig.Create(settings.Volcano, voxelId, inLiquidOf) : default;
                 cfg.VolcanoBody = settings.Generator == WorldGenerator.Density
                     ? Geology.VolcanoBodyConfig.Create(settings.Volcano, cfg.VolcanoDress, cfg.Caves, cfg.Strata, voxelId, allocator, cfg.Biomes, inLiquidOf)
                     : Geology.VolcanoBodyConfig.Empty(allocator);

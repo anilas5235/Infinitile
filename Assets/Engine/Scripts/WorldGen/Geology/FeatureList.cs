@@ -68,6 +68,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public int AvoidVolcano;
 
+        /// <summary>
+        ///     A vent row's distance from the islands of the hot-spot chains: a feature is dropped where its centre lies closer
+        ///     than this to the centre of a listed island; 0: none.
+        /// </summary>
+        public int AvoidIslands;
+
         public readonly bool IsNode => Shape != (byte)FeatureShape.None;
 
         /// <summary>How far outside a rectangle a feature's centre may lie and still be in its list: the largest radius + 33 (the padded lattice, <see cref="FeatureList.Padding" />).</summary>
@@ -195,7 +201,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     NearFault = t.NearFault, Shape = (byte)t.Shape, ConditionsFirst = (byte)(t.ConditionsFirst ? 1 : 0), ShapeRadiusMin = t.ShapeRadiusMin,
                     ShapeRadiusMax = t.ShapeRadiusMax, ListRadiusScale = t.ListRadiusScale, ListRadiusAdd = t.ListRadiusAdd,
                     VariantCdf = FeatureRules.Cdf(t.VariantWeights), ActivityCdf = FeatureRules.Cdf(t.ActivityWeights), Fluid = (byte)t.Fluid,
-                    FluidLevel = (short)t.FluidLevel, AvoidVolcano = t.AvoidVolcano
+                    FluidLevel = (short)t.FluidLevel, AvoidVolcano = t.AvoidVolcano, AvoidIslands = t.AvoidIslands
                 };
                 if (t.Biomes != null)
                     foreach (VoxelConfig.Data.Generation.Biome b in t.Biomes){
@@ -438,9 +444,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
-        ///     A conditions-first row (AD-142): every raw candidate of the search area reads its conditions (in batches, as
-        ///     list entries after the first <paramref name="count" />); those that fail are no longer raw, then the spacing
-        ///     runs among the rest. The new count, −1 when the scratch is too small.
+        ///     A conditions-first row (AD-142): the spacing runs among the raw candidates that pass their conditions. The ones
+        ///     inside the list margin read them first; most chunks have none there and stop. Of the others only those read
+        ///     them that could drop a passing one, by their distance and priority, so the list is the one that reading every
+        ///     candidate gives. The new count, −1 when the scratch is too small.
         /// </summary>
         private static int ConditionsFirst<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in BiomeLayoutData layout, int type, int2 lo, int2 hi, in FeatureScratch s, int count, float* registers, float* scratchFloats,
@@ -449,14 +456,57 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (!RawCells(t, seed, lo, hi, s, out int2 first, out int2 n)) return -1;
             int batch = math.min(ConditionBatch, s.ListCapacity - count);
             if (batch <= 0) return -1;
+            int2 listLo = lo - t.ListMargin, listHi = hi + t.ListMargin;
+            int cells = n.x * n.y, inside = 0;
+            for (int i = 0; i < cells; i++){
+                FeatureCell* c = s.Cells + i;
+                if (c->Raw == 0 || math.any(c->Centre < listLo) || math.any(c->Centre > listHi)) continue;
+                c->Raw = Asked;
+                inside++;
+            }
+
+            if (inside == 0) return count;
+            if (Ask(programs, code, terrain, seed, features, layout, type, first, n, s, count, batch, registers, scratchFloats, ref counters, staged) == 0) return count;
+            // The rivals of those that passed.
+            int reach = t.Spacing > 0 ? t.Spacing / t.CellSize + 1 : 0;
+            long spacing2 = (long)t.Spacing * t.Spacing;
+            for (int i = 0; i < cells; i++){
+                FeatureCell c = s.Cells[i];
+                if (c.Raw != Passed || math.any(c.Centre < listLo) || math.any(c.Centre > listHi)) continue;
+                int2 g = new(i % n.x, i / n.x);
+                for (int gz = math.max(0, g.y - reach); gz <= math.min(n.y - 1, g.y + reach); gz++)
+                for (int gx = math.max(0, g.x - reach); gx <= math.min(n.x - 1, g.x + reach); gx++){
+                    FeatureCell* o = s.Cells + gz * n.x + gx;
+                    if (o->Raw != 1 || !Outranks(o->Priority, new int2(gx, gz), c.Priority, g)) continue;
+                    long ex = o->Centre.x - c.Centre.x, ez = o->Centre.y - c.Centre.y;
+                    if (ex * ex + ez * ez < spacing2) o->Raw = Asked;
+                }
+            }
+
+            Ask(programs, code, terrain, seed, features, layout, type, first, n, s, count, batch, registers, scratchFloats, ref counters, staged);
+            for (int i = 0; i < cells; i++) s.Cells[i].Raw = s.Cells[i].Raw == Passed ? 1 : 0;
+            return Spaced(t, type, seed, lo, hi, s, count, reverse, true, first, n);
+        }
+
+        /// <summary>The states of a conditions-first candidate past raw (1): passed its conditions, and still to read them.</summary>
+        private const int Passed = 2, Asked = 3;
+
+        /// <summary>
+        ///     Reads the conditions of the <see cref="Asked" /> candidates of <c>s.Cells</c>, in batches of <paramref name="batch" /> as
+        ///     list entries after the first <paramref name="count" />: they become <see cref="Passed" /> or 0. How many passed.
+        /// </summary>
+        private static int Ask<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in BiomeLayoutData layout, int type, int2 first, int2 n, in FeatureScratch s, int count, int batch, float* registers, float* scratchFloats,
+            ref GraphWorkCounters counters, bool staged) where TPrograms : struct, IGraphPrograms{
+            int size = features.Types[type].CellSize, cells = n.x * n.y, passed = 0;
             FeatureScratch sub = s;
             sub.List = s.List + count;
             sub.ListCapacity = s.ListCapacity - count;
-            int cells = n.x * n.y;
             for (int start = 0; start < cells;){
                 int m = 0;
                 for (; start < cells && m < batch; start++){
-                    if (s.Cells[start].Raw == 0) continue;
+                    if (s.Cells[start].Raw != Asked) continue;
+                    s.Cells[start].Raw = 0;
                     sub.List[m++] = new Feature{ Type = type, Centre = s.Cells[start].Centre, Parent = -1 };
                 }
 
@@ -464,13 +514,14 @@ namespace Engine.Scripts.WorldGen.Geology{
                 int kept = Conditions(programs, code, terrain, seed, features, layout, sub, m, registers, scratchFloats, ref counters, staged);
                 // A kept candidate's cell is the one its centre lies in.
                 for (int k = 0; k < kept; k++){
-                    int2 g = new int2(FloorDiv(sub.List[k].Centre.x, t.CellSize), FloorDiv(sub.List[k].Centre.y, t.CellSize)) - first;
-                    s.Cells[g.y * n.x + g.x].Raw = 2;
+                    int2 g = new int2(FloorDiv(sub.List[k].Centre.x, size), FloorDiv(sub.List[k].Centre.y, size)) - first;
+                    s.Cells[g.y * n.x + g.x].Raw = Passed;
                 }
+
+                passed += kept;
             }
 
-            for (int i = 0; i < cells; i++) s.Cells[i].Raw = s.Cells[i].Raw == 2 ? 1 : 0;
-            return Spaced(t, type, seed, lo, hi, s, count, reverse, true, first, n);
+            return passed;
         }
 
         /// <summary>Whether program <paramref name="program" /> writes lattice slot <paramref name="slot" /> (a cut point program may not).</summary>
@@ -617,7 +668,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         private static int NodeFields<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            int nodes = 0, volcanoes = 0, avoiding = 0;
+            int nodes = 0, volcanoes = 0, avoiding = 0, vents = 0;
             for (int i = 0; i < count; i++){
                 FeatureTypeDef t = features.Types[s.List[i].Type];
                 if (t.AvoidVolcano > 0) avoiding++;
@@ -633,6 +684,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     VolcanoShapes.Radii(ref f, t);
                     volcanoes++;
                 }
+                else if (t.Shape == (byte)FeatureShape.Vent) vents++;
 
                 nodes++;
             }
@@ -663,6 +715,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
             count = Islands(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
             if (count < 0) return -1;
+            if (vents > 0) count = Vents(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
             if (volcanoes == 0) return GeothermalParts(programs, code, terrain, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
 
             // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
@@ -753,26 +806,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                     }
             }
 
-            if (dropped > 0){
-                // Two passes: every entry's new index first, then the move, so a member's parent is remapped by the list as
-                // it was (a member of a dropped parent, or listed before it, goes with it).
-                short* index = stackalloc short[count];
-                int kept = 0;
-                for (int i = 0; i < count; i++){
-                    Feature f = s.List[i];
-                    bool gone = f.Radius < 0 && features.Types[f.Type].Shape == (byte)FeatureShape.Hotspot || f.Parent >= 0 && (f.Parent >= i || index[f.Parent] < 0);
-                    index[i] = gone ? (short)-1 : (short)kept++;
-                }
-
-                for (int i = 0; i < count; i++){
-                    if (index[i] < 0) continue;
-                    Feature f = s.List[i];
-                    if (f.Parent >= 0) f.Parent = index[f.Parent];
-                    s.List[index[i]] = f;
-                }
-
-                count = kept;
-            }
+            if (dropped > 0) count = Compact(s, count);
 
             int* keep = stackalloc int[IslandShapes.ChainMax];
             int listed = count;
@@ -869,6 +903,88 @@ namespace Engine.Scripts.WorldGen.Geology{
             }
 
             return count;
+        }
+
+        /// <summary>
+        ///     Removes the entries marked by a negative radius, and their members; the list keeps its order. Two passes: every
+        ///     entry's new index first, then the move, so a member's parent is remapped by the list as it was (a member of a
+        ///     dropped parent, or listed before it, goes with it). The new count.
+        /// </summary>
+        private static int Compact(in FeatureScratch s, int count){
+            short* index = stackalloc short[count];
+            int kept = 0;
+            for (int i = 0; i < count; i++){
+                Feature f = s.List[i];
+                bool gone = f.Radius < 0 || f.Parent >= 0 && (f.Parent >= i || index[f.Parent] < 0);
+                index[i] = gone ? (short)-1 : (short)kept++;
+            }
+
+            for (int i = 0; i < count; i++){
+                if (index[i] < 0) continue;
+                Feature f = s.List[i];
+                if (f.Parent >= 0) f.Parent = index[f.Parent];
+                s.List[index[i]] = f;
+            }
+
+            return kept;
+        }
+
+        /// <summary>
+        ///     The vent fields (§10.18), after the islands: each takes its heights (<see cref="VentShapes.Heights" />), then goes
+        ///     where its clearance ring (<see cref="VentShapes.Clear" />) leaves the deep sea or meets the sea ice, or where a listed
+        ///     island lies closer than the row's distance. A chain that close is in the list of every chunk that lists the
+        ///     vent field (the rows' check), and no chain reads the vent fields, so the drop is the same in every chunk. The new count.
+        /// </summary>
+        private static int Vents<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            int placement = terrain.Graph.PlacementProgram;
+            int* slots = stackalloc int[2];
+            slots[0] = terrain.PlacementC;
+            slots[1] = terrain.PlacementClimateSlot(BiomeBox.Temperature);
+            int program = Writes(code, placement, slots[0]) && Writes(code, placement, slots[1]) ? placement : terrain.Graph.LatticeProgram;
+            int room = math.min(s.ListCapacity, ChunkCapacity);
+            const int per = VentShapes.ClearPoints;
+            int* batch = stackalloc int[ChunkCapacity / per];
+            int dropped = 0;
+            for (int start = 0; start < count;){
+                int b = 0, points = 0;
+                for (; start < count && points + per <= room; start++){
+                    FeatureTypeDef t = features.Types[s.List[start].Type];
+                    if (t.Shape != (byte)FeatureShape.Vent) continue;
+                    ref Feature f = ref s.List[start];
+                    VentShapes.Heights(ref f);
+                    if (t.AvoidIslands > 0 && NearIsland(features, s, count, f.Centre, t.AvoidIslands)){
+                        f.Radius = -1;
+                        dropped++;
+                        continue;
+                    }
+
+                    batch[b++] = start;
+                    for (int k = 0; k < per; k++) s.Points[points++] = VentShapes.ClearPoint(f.Centre, k);
+                }
+
+                if (b == 0) break;
+                GraphPoints.Run(programs, code, program, seed, s.Points, points, slots, 2, s.Values, registers, scratchFloats, ref counters);
+                for (int j = 0; j < b; j++)
+                    if (!VentShapes.Clear(s.Values + 2 * j * per)){
+                        s.List[batch[j]].Radius = -1;
+                        dropped++;
+                    }
+            }
+
+            return dropped > 0 ? Compact(s, count) : count;
+        }
+
+        /// <summary>Whether the centre of a listed island of a hot-spot chain lies closer than <paramref name="distance" /> to <paramref name="at" />.</summary>
+        private static bool NearIsland(in FeatureConfig features, in FeatureScratch s, int count, int2 at, long distance){
+            for (int i = 0; i < count; i++){
+                Feature f = s.List[i];
+                if (!IslandShapes.IsIsland(features.Types[f.Type].Shape)) continue;
+                long dx = f.Centre.x - at.x, dz = f.Centre.y - at.y;
+                if (dx * dx + dz * dz < distance * distance) return true;
+            }
+
+            return false;
         }
 
         /// <summary>

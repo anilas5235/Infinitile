@@ -143,10 +143,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         public const float SubSlope = .35f, GuyotSlope = .55f, SkirtDrop = 60f, SkirtSpan = 150f;
 
         /// <summary>
-        ///     The largest list radius of a chain island and of a whole chain round its middle island, with the lattice snap
+        ///     The largest list radius of a chain island, how far an island's centre may lie from the chain's middle one, and the largest list radius of a whole chain round it, with the lattice snap
         ///     of a slot's centre (the row's RadiusMax must cover it).
         /// </summary>
-        public const int IslandReachMax = 90 + 150 + 1, ChainReachMax = 2 * 320 + IslandReachMax + GraphLimits.LatticeStride - 1;
+        public const int IslandReachMax = 90 + 150 + 1, ChainCentreMax = 2 * 320 + GraphLimits.LatticeStride - 1, ChainReachMax = ChainCentreMax + IslandReachMax;
 
         /// <summary>The flora on an active shield: none to this share of R, then up to <see cref="ActiveKeep" />.</summary>
         public const float ActiveBare = .35f, ActiveSparse = .8f, ActiveKeep = .2f;
