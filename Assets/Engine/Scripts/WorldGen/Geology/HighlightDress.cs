@@ -1,0 +1,138 @@
+using Engine.Scripts.WorldGen.Caves;
+using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Settings;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Mathematics;
+
+namespace Engine.Scripts.WorldGen.Geology{
+    /// <summary>
+    ///     P6h (§10.19): what stands in the cave highlights (<see cref="HighlightShapes" />): the great dripstone columns of a
+    ///     dome, and the glow-worms over a lake in mossy caves. A column's place, radius and kind come from its site on a world grid, its foot and crown from each voxel column's own
+    ///     floor and roof, so both chunks at a seam build the same one. It fills air only. Before the caves' own decor, which
+    ///     hangs its small tips between them.
+    /// </summary>
+    internal static unsafe class HighlightDress{
+        private const int N = DensityLayout.ChunkSize;
+        private const int H = DensityLayout.Height;
+
+        /// <summary>The columns' grid, and the farthest a column reaches from its middle, with foot and crown.</summary>
+        internal const int Site = 9, Reach = 5;
+
+        /// <summary>The share of the sites that carry a stalagmite under a stalactite instead of a column.</summary>
+        private const float PairShare = .33f;
+
+        /// <summary>How low the roof over a column may be.</summary>
+        private const int LeastGap = 8;
+
+        internal static void Run(NativeArray<ushort> voxels, in WorldGenConfig cfg, int2 origin, ref DensityChunkBuffers b, ref CaveWorkCounters counters){
+            if (b.Highlights == 0) return;
+            ushort block = Block(cfg, CaveBiome.Karst), worm = cfg.Caves.Decor.GlowWorm;
+            ushort* vox = (ushort*)voxels.GetUnsafePtr();
+            for (int i = 0; i < b.FeatureCount; i++){
+                Feature f = b.Features[i];
+                if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Highlight) continue;
+                if (f.Variant == (byte)HighlightKind.CaveLake && f.Activity != 0 && worm != 0) GlowWorms(vox, cfg, worm, HighlightShapes.Space.Of(f), origin, ref counters);
+                if (f.Variant == (byte)HighlightKind.DripstoneDome && block != 0)
+                    Columns(vox, cfg, block, HighlightShapes.Space.Of(f), origin, ref counters);
+            }
+        }
+
+        /// <summary>The full block of a cave biome's speleothems, 0 without one.</summary>
+        private static ushort Block(in WorldGenConfig cfg, CaveBiome biome){
+            NativeArray<CaveSpeleothemDef> rows = cfg.Caves.Decor.Speleothems;
+            for (int i = 0; i < rows.Length; i++)
+                if (rows[i].Biome == (byte)biome)
+                    return rows[i].Block;
+            return 0;
+        }
+
+        private static void Columns(ushort* vox, in WorldGenConfig cfg, ushort block, in HighlightShapes.Space s, int2 origin, ref CaveWorkCounters counters){
+            s.Bounds(out int2 lo, out int2 hi);
+            lo = math.max(lo, origin - Reach);
+            hi = math.min(hi, origin + N - 1 + Reach);
+            if (math.any(lo > hi)) return;
+            int2 first = (int2)math.floor((float2)lo / Site) - 1, last = (int2)math.floor((float2)hi / Site) + 1;
+            for (int gx = first.x; gx <= last.x; gx++)
+            for (int gz = first.y; gz <= last.y; gz++){
+                uint h = Hash.Hash32(gx, gz, s.Seed, 10u);
+                float2 at = new float2(gx, gz) * Site + 1.5f + 6f * new float2(h & 0xFF, h >> 8 & 0xFF) / 256f;
+                // In groups, with free ground between them.
+                if (VolcanoDress.Value(at.x / 21f, at.y / 21f, s.Seed, 11u) < .5f) continue;
+                if (!s.At((int)at.x, (int)at.y, out HighlightShapes.Column middle) || !middle.Room || middle.Q2 > .72f) continue;
+                float2 mouth = s.Middle + s.Dir * s.TubeFrom - at;
+                if (math.dot(mouth, mouth) < 144f) continue;
+                float u = (h >> 16 & 0xFF) / 256f, core = math.lerp(1.1f, 3.2f, u * u);
+                Column(vox, cfg, block, s, origin, at, core, (h >> 24) / 256f < PairShare, Hash.Mix(h ^ 0x9E3779B9u), ref counters);
+            }
+        }
+
+        private static void Column(ushort* vox, in WorldGenConfig cfg, ushort block, in HighlightShapes.Space s, int2 origin, float2 at, float core, bool pair, uint roll,
+            ref CaveWorkCounters counters){
+            int2 lo = math.max(0, (int2)math.floor(at) - Reach - origin), hi = math.min(N - 1, (int2)math.floor(at) + Reach + 1 - origin);
+            float flare = math.min(1.8f, Reach - .3f - core), hang = .34f + .14f * (roll & 0xFF) / 256f, stand = .22f + .16f * (roll >> 8 & 0xFF) / 256f;
+            bool any = false;
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int wx = origin.x + x, wz = origin.y + z;
+                float2 d2 = new float2(wx, wz) - at;
+                float d = math.sqrt(math.dot(d2, d2)) + .8f * (Hash.Hash01(wx, wz, s.Seed, 12u) - .5f);
+                if (d >= core + flare || !s.At(wx, wz, out HighlightShapes.Column c) || !c.Room) continue;
+                ushort* column = vox + (x * N + z) * H;
+                int low = math.max(CavePass.FloorY + 2, (int)math.ceil(c.Floor)), top = math.min(H - 2, c.High + 1);
+                // The column's own floor and roof: what the dressing or a pool left of them.
+                for (int k = 0; k < 3 && column[low] != 0; k++) low++;
+                if (column[low] != 0 || !Rock(column[low - 1], cfg)) continue;
+                int high = low;
+                while (high < top && column[high] == 0) high++;
+                int gap = high - low;
+                if (gap < LeastGap || !Rock(column[high], cfg)) continue;
+                for (int y = low; y < high; y++){
+                    float up = y - low, down = high - 1 - y, width;
+                    if (pair){
+                        float below = 1f - up / (stand * gap), over = 1f - down / (hang * gap);
+                        width = (core + .9f) * math.sqrt(math.max(0f, math.max(below, over)));
+                    }
+                    else{
+                        float foot = math.max(0f, 1f - up / 5f), crown = math.max(0f, 1f - down / 7f);
+                        width = core * (.82f + .18f * math.abs(2f * up / gap - 1f)) + flare * (foot * foot + crown * crown);
+                    }
+
+                    if (d >= width) continue;
+                    column[y] = block;
+                    any = true;
+                }
+            }
+
+            if (any) counters.HighlightColumns++;
+        }
+
+        /// <summary>
+        ///     Glow-worms in loose groups under the roof of a lake hall, denser than in other mossy caves (<see cref="CaveDecor" />): each
+        ///     thread hangs from the first roof of its own column over the hall's floor or water.
+        /// </summary>
+        private static void GlowWorms(ushort* vox, in WorldGenConfig cfg, ushort worm, in HighlightShapes.Space s, int2 origin, ref CaveWorkCounters counters){
+            s.Bounds(out int2 lo, out int2 hi);
+            lo = math.max(0, lo - origin);
+            hi = math.min(N - 1, hi - origin);
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                int wx = origin.x + x, wz = origin.y + z;
+                float group = VolcanoDress.Value(wx / 8f, wz / 8f, s.Seed, 13u);
+                if (group < .55f || Hash.Hash01(wx, wz, s.Seed, 14u) > .8f * (group - .45f) || !s.At(wx, wz, out HighlightShapes.Column c) || !c.Room) continue;
+                ushort* column = vox + (x * N + z) * H;
+                int y = c.Bed != int.MaxValue ? s.Level : (int)math.ceil(c.Floor) + 1, from = y, top = math.min(H - 2, c.High + 1);
+                while (y < top && column[y] == 0) y++;
+                ushort roof = column[y];
+                if (y - from < 6 || roof >= cfg.Caves.Decor.Support.Length || (cfg.Caves.Decor.Support[roof] >> (int)CaveBiome.Mossy & 1) == 0) continue;
+                column[y - 1] = worm;
+                counters.GlowThreads++;
+            }
+        }
+
+        private static bool Rock(ushort id, in WorldGenConfig cfg){
+            return id < cfg.Caves.Decor.Support.Length && cfg.Caves.Decor.Support[id] != 0;
+        }
+    }
+}

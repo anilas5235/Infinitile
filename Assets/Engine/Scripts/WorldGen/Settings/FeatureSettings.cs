@@ -211,6 +211,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                     if (caves is not{ Enabled: true }) yield return $"Features[{i}] ({rows[i].Name}) needs Caves.Enabled, or its shafts end in solid rock";
                     else if (caves.Decor == null || !caves.Decor.DolineRock) yield return $"Features[{i}] ({rows[i].Name}) needs Caves.Decor.DolineRock, or its bowls have no limestone";
                 }
+                else if (rows[i] is{ Shape: FeatureShape.Highlight, Rarity: > 0f }){
+                    if (caves is not{ Enabled: true }) yield return $"Features[{i}] ({rows[i].Name}) needs Caves.Enabled, or its rooms are never carved";
+                }
                 else if (!(volcano != null && volcano.Rock) && rows[i] is{ Shape: FeatureShape.Vent, Rarity: > 0f })
                     yield return $"Features[{i}] ({rows[i].Name}) needs Volcano.Rock, or its vent fields are bare rises without rock, magma and chimneys";
         }
@@ -304,6 +307,15 @@ namespace Engine.Scripts.WorldGen.Settings{
                         yield return $"{at}.ListRadiusAdd must be at least {DolineShapes.MoveReach + 2} on a doline row (it moves to a gallery), got {t.ListRadiusAdd}";
                     if (t.Shape == FeatureShape.Doline && (t.VariantWeights?.Count > 0 || t.ActivityWeights?.Count > 0))
                         yield return $"{at}: a doline row takes no variant or activity weights";
+                    if (t.Shape == FeatureShape.Highlight){
+                        if (t.RadiusMax < HighlightShapes.ReachMax)
+                            yield return $"{at}.RadiusMax must cover the largest room with its tube on a highlight row: at least {HighlightShapes.ReachMax}, got {t.RadiusMax}";
+                        if (t.Spacing < 2 * HighlightShapes.ReachMax)
+                            yield return $"{at}.Spacing must keep two rooms apart on a highlight row: at least {2 * HighlightShapes.ReachMax}, got {t.Spacing}";
+                        if (t.VariantWeights?.Count > 0 || t.ActivityWeights?.Count > 0)
+                            yield return $"{at}: a highlight row takes no variant or activity weights: the caves round it decide its kind";
+                    }
+
                     if (t.AvoidIslands > 0 && t.Shape != FeatureShape.Vent) yield return $"{at}.AvoidIslands needs the Vent shape";
                     else if (t.AvoidIslands > 0)
                         foreach (FeatureType h in rows)

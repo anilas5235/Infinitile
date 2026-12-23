@@ -61,6 +61,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>Voxels of the dolines' shafts (<see cref="DolineCarvePass" />).</summary>
         public long DolineVoxels;
 
+        /// <summary>The cave highlights (<see cref="HighlightPass" />): their voxels, and those of other carvers that became rock beside them.</summary>
+        public long HighlightVoxels, HighlightSealVoxels;
+
+        /// <summary>The dripstone columns of the domes, per chunk that holds a part of one (<see cref="Geology.HighlightDress" />).</summary>
+        public long HighlightColumns;
+
         /// <summary>The cave biomes (<see cref="Engine.Scripts.WorldGen.Caves.CaveBiomes" />): patch noise samples, and the chunk's cells that are not stone.</summary>
         public long BiomePatches, BiomeCells;
 
@@ -183,6 +189,9 @@ namespace Engine.Scripts.WorldGen.Density{
             TubeOverflow += o.TubeOverflow;
             TubeVoxels += o.TubeVoxels;
             DolineVoxels += o.DolineVoxels;
+            HighlightVoxels += o.HighlightVoxels;
+            HighlightSealVoxels += o.HighlightSealVoxels;
+            HighlightColumns += o.HighlightColumns;
             VolcanoDeep += o.VolcanoDeep;
             ChamberVoxels += o.ChamberVoxels;
             PipeVoxels += o.PipeVoxels;
@@ -199,7 +208,7 @@ namespace Engine.Scripts.WorldGen.Density{
                    $"sea caves: candidates {SeaCaveCandidates}, caves {SeaCaves}, voxels {SeaCaveVoxels}; " +
                    $"floor pools: candidates {PoolCandidates}, pools {Pools} (large {LargePools}), voxels {PoolVoxels}; carver caves {CarverCaves} carved {CarverVoxels}, deep {DeepCarverCaves} carved {DeepCarverVoxels}; " +
                    $"volcano tubes {VolcanoTubes} (points {TubePoints}, pieces {TubeSegments}, overflow {TubeOverflow}) carved {TubeVoxels}, " +
-                   $"chambers and pipes {VolcanoDeep}: chamber {ChamberVoxels}, pipe {PipeVoxels}, sealed {VolcanoSealVoxels}; doline shafts {DolineVoxels}; " +
+                   $"chambers and pipes {VolcanoDeep}: chamber {ChamberVoxels}, pipe {PipeVoxels}, sealed {VolcanoSealVoxels}; doline shafts {DolineVoxels}; highlights {HighlightVoxels}, sealed {HighlightSealVoxels}, columns {HighlightColumns}; " +
                    $"pools by biome {PoolsStone}/{PoolsMossy}/{PoolsKarst}/{PoolsIce}/{PoolsVolcanic}; rimstone: candidates {RimstoneCandidates}, " +
                    $"terraces {Terraces} (sinter {SinterTerraces}), basins {TerraceBasins}, water {TerraceWater}, rims {RimVoxels}; dressing: candidates {DressCandidates}, " +
                    $"floor {DressFloor}, ceiling {DressCeiling}, wall {DressWall} (near lava {DressNearLava}), pools {PoolDressVoxels}, swaps {SwapVoxels}";
