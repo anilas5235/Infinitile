@@ -201,7 +201,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                         at = p;
                     }
 
-                    // The next place: most of a third of a turn on, and a little further out after each time round.
+                    // The next place: a little over a third of a turn on, and a little further out after each time round.
                     u = new float2(-.7373688f * u.x - .6754903f * u.y, .6754903f * u.x - .7373688f * u.y);
                     away = math.max(away, 5f) + .4f;
                 }
@@ -228,7 +228,7 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The middle of chimney group <paramref name="g" /> of <paramref name="groups" />: at even places along the crack, each
-        ///     off it by a roll. The group with the main chimney (<paramref name="tall" />) stands on the crack's rim, where its
+        ///     off it by a roll. The group with the main chimney (<paramref name="tall" />) is meant for the crack's rim, where its
         ///     top clears the back; the others in the crack and at its edge.
         /// </summary>
         private static float2 GroupAt(in Feature f, int groups, int g, bool tall){
