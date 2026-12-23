@@ -216,13 +216,13 @@ namespace Engine.Tests.EditMode{
             }
         }
         /// <summary>
-        ///     The cone rock turns the cave dressing's voxels in a cone back to rock, but not the voxels of the volcanoes' own
-        ///     dress: a cave that carries scoria, magma or columns keeps them.
+        ///     The cone rock turns the cave dressing's voxels in a cone back to rock, scoria, magma and glowing basalt too: the
+        ///     volcanoes' own dress comes after it. Only columnar basalt stays, and none of them is foreign rock.
         /// </summary>
         [Test]
-        public void ConeRock_LeavesTheDressVoxelsInCaves(){
+        public void ConeRock_TakesTheCaveDressBack(){
             VolcanoDressConfig d = _on.VolcanoDress;
-            ushort[] own ={ d.Scoria, d.Magma, d.Glow, d.Columns };
+            ushort[] taken ={ d.Scoria, d.Magma, d.Glow }, own = taken.Append(d.Columns).ToArray();
             ushort control = _on.Caves.PoolClay;
             Assert.AreNotEqual(0, control);
             CaveConfig caves = _on.Caves;
@@ -231,14 +231,14 @@ namespace Engine.Tests.EditMode{
             caves.DressRows = rows;
             WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(DensityFixture.WorldGenSettingsPath);
             VolcanoBodyConfig body = VolcanoBodyConfig.Create(shipped.Volcano, d, caves, _on.Strata, _ids.Id, Allocator.Temp, _on.Biomes);
-            foreach (ushort v in new[]{ control, caves.PoolIce, caves.RimstoneVoxel, caves.SinterVoxel })
+            foreach (ushort v in taken.Concat(new[]{ control, caves.PoolIce, caves.RimstoneVoxel, caves.SinterVoxel }))
                 Assert.IsTrue(v != 0 && v < body.Dressed.Length && body.Dressed[v] == 1, $"{_ids.Name(v)} goes in a cone");
             foreach (ushort v in own){
                 Assert.AreNotEqual(0, v);
-                Assert.IsTrue(v >= body.Dressed.Length || body.Dressed[v] == 0, $"{_ids.Name(v)} stays as a cave's voxel");
                 Assert.IsTrue(v >= body.Foreign.Length || body.Foreign[v] == 0, $"{_ids.Name(v)} is no foreign rock");
             }
 
+            Assert.IsTrue(d.Columns >= body.Dressed.Length || body.Dressed[d.Columns] == 0, "columnar basalt stays as a cave's voxel");
             body.Dispose();
         }
 
@@ -408,7 +408,7 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(seen, 0, "an island with a column field");
         }
 
-        /// <summary>A cold island keeps its black shore: no column field and no columnar coast.</summary>
+        /// <summary>A cold island keeps its black shore: no column field and no columnar coast; the caves under it may have columns.</summary>
         [Test]
         public void ColdIsland_HasNoBasaltCoast(){
             Feature f = Of(_hotspot, v => v.Variant == IslandShapes.Shield).First();
@@ -417,7 +417,7 @@ namespace Engine.Tests.EditMode{
                 if (on.Voxels[c * H + math.max(0, on.Heightmap[c])] == _ids.ByName("std:Snow")) cold++;
                 Assert.AreEqual(off.Heightmap[c], on.Heightmap[c], $"the dress moved the ground at {column}");
                 for (int y = 0; y < H; y++)
-                    if (on.Voxels[c * H + y] == _on.VolcanoDress.Columns) columns++;
+                    if (on.Voxels[c * H + y] == _on.VolcanoDress.Columns && off.Voxels[c * H + y] != _on.VolcanoDress.Columns) columns++;
             });
             TestContext.WriteLine($"cold shield at {f.Centre}, R {f.ShapeRadius}: {cold} snow tops");
             Assert.Greater(cold, 500, "the nearest shield of the shipped seed is cold");

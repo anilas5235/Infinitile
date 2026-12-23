@@ -56,8 +56,8 @@ namespace Engine.Scripts.WorldGen.Geology{
 
         /// <summary>
         ///     The cone rock of <paramref name="s" />, with the foreign rock from the built <paramref name="caves" /> and
-        ///     <paramref name="strata" />; empty without a rock or without <paramref name="voxelId" />. The voxels of the surface
-        ///     <paramref name="dress" /> stay where a cave carries them.
+        ///     <paramref name="strata" />; empty without a rock or without <paramref name="voxelId" />. What a cave carries of the
+        ///     voxels of the surface <paramref name="dress" /> goes back to rock too, except its columnar basalt.
         /// </summary>
         public static VolcanoBodyConfig Create(VolcanoBodySettings s, in VolcanoDressConfig dress, in CaveConfig caves, in StrataConfig strata, Func<VoxelAsset, ushort> voxelId,
             Allocator allocator, NativeArray<VoxelConfig.Data.Generation.Biome.BiomeDef> biomes = default,
@@ -172,7 +172,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 ids.Add(caves.SinterVoxel);
             }
 
-            // The cone's own rock and nests are never taken. The volcanoes' dress comes after this pass, so what the caves have of its voxels goes too.
+            // The cone's own rock and nests are never taken. The volcanoes' dress comes after this pass, so what the caves have of its voxels goes too, except the columnar basalt.
             foreach (ushort own in new[]{ (ushort)0, c.Rock, c.FootRock, c.Obsidian, c.Sulfur, c.Ash, dress.Columns }) ids.Remove(own);
             int length = 0;
             foreach (ushort id in ids) length = math.max(length, id + 1);
