@@ -1285,7 +1285,7 @@ voxel's front, +Z). Unknown keys are errors, so a typo never passes silently.
 | `random_rotation` | model | default `false`; the always-drawn quads turn by a quarter turn about y, picked per column |
 | `comment` | model, element | ignored |
 | `from`, `to` | element | the box's corners, −16 … 32 each, `from` ≤ `to`; a box flat on one axis is one plane |
-| `rotation` | element | one turn of the box: `origin` (texels), `axis` `x`/`y`/`z`, `angle` strictly between −90 and 90 (any value, not only Minecraft's 22.5 steps), `rescale` stretches the two other axes by 1 / cos(angle) so a turned plane still spans the block |
+| `rotation` | element | one turn of the box: `origin` (texels), `axis` `x`/`y`/`z`, `angle` strictly between −90 and 90 (any value, not only Minecraft's 22.5 steps), `rescale` stretches the two other axes by 1 / cos(angle) so a turned plane still spans the block. A list of such turns is applied in order (`"rotation": [ { … }, { … } ]`), for a box that leans in two directions or a slanted face on a leaning box (the tips of the geode crystal clusters) |
 | `faces` | element | `up`, `down`, `south` (+z), `north` (−z), `west` (−x), `east` (+x); a missing face is not drawn |
 | `uv` | face | `[u1, v1, u2, v2]` in texels from the tile's bottom-left; a reversed pair mirrors. Without it, the part of the tile at the box's place, seen from outside |
 | `rotation` | face | 0, 90, 180, 270: the tile turns clockwise on the face |

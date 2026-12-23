@@ -266,6 +266,40 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The clusters of the geode crystals: pointed crystals out of the back wall, each with four shaft sides and four
+        ///     slopes that meet in one point (the middle of each slope's upper edge, the only part the tile leaves opaque
+        ///     there), not self-lit. The crystals stay inside the block; the low side of a short, leaning shaft may end in the wall.
+        /// </summary>
+        [TestCase("AmethystCluster", 6)]
+        [TestCase("QuartzCluster", 5)]
+        [TestCase("CitrineCluster", 4)]
+        [TestCase("CelestineCluster", 4)]
+        public void GeodeCrystalCluster_BakesToPointedCrystals(string name, int crystals){
+            List<BakedQuad> baked = BakeShipped(name);
+            Assert.AreEqual(crystals * 8, baked.Count, "four sides and four slopes per crystal");
+            for (int c = 0; c < crystals; c++){
+                List<float3> tips = new();
+                for (int i = 0; i < 8; i++){
+                    QuadDef q = baked[c * 8 + i].Quad;
+                    Assert.AreEqual(QuadDrawCondition.Always, baked[c * 8 + i].Condition);
+                    Assert.AreEqual(0, QuadFlags.LightEmission(q.flags));
+                    float3[] p ={ q.position00, q.position01, q.position02, q.position03 };
+                    float[] v ={ q.uv00.y, q.uv01.y, q.uv02.y, q.uv03.y };
+                    float top = v.Max();
+                    float3[] end = Enumerable.Range(0, 4).Where(k => top - v[k] < Tolerance).Select(k => p[k]).ToArray();
+                    Assert.AreEqual(2, end.Length, "the tile runs along the crystal");
+                    if (i >= 4) tips.Add((end[0] + end[1]) / 2f);
+                    else foreach (float3 e in end) Assert.IsTrue(math.all(e.xy >= 0f) && e.z > -1f / 16f && math.all(e <= 1f), $"shaft end {e} in the block");
+                }
+
+                foreach (float3 tip in tips){
+                    Assert.Less(math.distance(tip, tips[0]), 1e-3f, "the four slopes meet");
+                    Assert.IsTrue(math.all(tip >= 0f) && math.all(tip <= 1f), $"tip {tip} in the block");
+                }
+            }
+        }
+
+        /// <summary>
         ///     The shaded self-lit cube of GypsumCrystal: six culled full faces, the underside dimmer than the sides and
         ///     the top. The light such a voxel gives must stay below what its dimmest face has of its own, or the light in
         ///     front of the face evens them out and tints them.
@@ -306,6 +340,7 @@ namespace Engine.Tests.EditMode{
         [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,40,16], \"faces\": {}}]}", "-16 … 32")]
         [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"rotation\": {\"origin\": [8,8,8], \"axis\": \"y\", \"angle\": 90}, \"faces\": {}}]}", "between -90 and 90")]
         [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"rotation\": {\"origin\": [8,8,8], \"axis\": \"w\", \"angle\": 45}, \"faces\": {}}]}", "x, y or z")]
+        [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"rotation\": [{\"origin\": [8,8,8], \"axis\": \"x\", \"angle\": 20}, {\"origin\": [8,8,8], \"axis\": \"w\", \"angle\": 45}], \"faces\": {}}]}", "rotation 1: 'axis' must be x, y or z")]
         [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"rotation\": 45}}}]}", "0, 90, 180 or 270")]
         [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"cullface\": \"top\"}}}]}", "unknown face 'top'")]
         [TestCase("{\"elements\": [{\"from\": [0,0,0], \"to\": [16,16,16], \"faces\": {\"up\": {\"texture\": \"top\"}}}]}", "\"#side\"")]
@@ -461,6 +496,19 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(math.all(math.abs(rescaled.position00 - new float3(0f, 0f, 1f)) < Tolerance),
                 $"rescaled to the block diagonal: {rescaled.position00}");
             Assert.AreEqual(0f, rescaled.position01.y - 1f, Tolerance, "the rotation axis is not stretched");
+        }
+
+        [Test]
+        public void ElementRotation_List_TurnsInTheOrderWritten(){
+            const string x = "{\"origin\": [0,0,0], \"axis\": \"x\", \"angle\": 30}", z = "{\"origin\": [8,0,0], \"axis\": \"z\", \"angle\": 60}";
+            const string box = "{\"elements\": [{\"from\": [4,0,0], \"to\": [12,8,8], \"rotation\": ROT, \"faces\": {\"up\": {}}}]}";
+            float3 p = new(4f, 8f, 0f); // the up face's first corner
+            float3 Turn(float3 q, float3 origin, float3 axis, float degrees) => math.mul(quaternion.AxisAngle(axis, math.radians(degrees)), q - origin) + origin;
+            float3 xz = Turn(Turn(p, float3.zero, new float3(1, 0, 0), 30f), new float3(8, 0, 0), new float3(0, 0, 1), 60f) / 16f;
+            float3 zx = Turn(Turn(p, new float3(8, 0, 0), new float3(0, 0, 1), 60f), float3.zero, new float3(1, 0, 0), 30f) / 16f;
+            Assert.Less(math.distance(xz, Bake(box.Replace("ROT", $"[{x}, {z}]"))[0].Quad.position00), Tolerance);
+            Assert.Less(math.distance(zx, Bake(box.Replace("ROT", $"[{z}, {x}]"))[0].Quad.position00), Tolerance);
+            Assert.AreEqual(Bake(box.Replace("ROT", x))[0].Quad.position00, Bake(box.Replace("ROT", $"[{x}]"))[0].Quad.position00, "a list of one");
         }
 
         #endregion

@@ -1,5 +1,5 @@
 """Box-model voxels (ocean voxel session, 2026-12-09): small boxes standing on the block floor, such as sea pickles,
-tube sponges and the leaning tube worms, or growing out of the wall behind them (WALL: the gypsum crystal cluster). Like the Torch, a box is five quads (four sides and a top) and the model is data only.
+tube sponges and the leaning tube worms, or growing out of the wall behind them (WALL: the gypsum crystal cluster, and the pointed clusters of the geode crystals, built of Point). Like the Torch, a box is five quads (four sides and a top) and the model is data only.
 
 One tile per voxel is the front view of its boxes, so it is also the flat inventory icon. Every box has its own
 rectangle in the tile: its x range in texels (1/16 block) and its height from the bottom. All four sides of a box show
@@ -55,6 +55,21 @@ def crystal(x, z, w, h, axis, deg, tx, ty=0):
     return Box(x, z, w, h, lean=(axis, deg), tx=tx, ty=ty)
 
 
+class Point:
+    """A pointed crystal of a WALL layout, in texels on the back wall: x, y the middle of its foot (y up), a square shaft w
+    wide and shaft long, then a pyramid of tip. It leans by deg towards az (degrees from +x towards up) and is turned by
+    twist about its own axis. tx, ty: its rectangle in the tile, as for a Box (a copy shows the top of a longer crystal)."""
+
+    def __init__(self, x, y, w, shaft, tip, az, deg, twist, tx, ty=0):
+        self.x, self.y, self.w, self.shaft, self.tip, self.tx, self.ty = x, y, w, shaft, tip, tx, ty
+        self.h = shaft + tip; self.tt = ty + self.h
+        # turned as twist, lean, direction; the direction folded into -90..90 by leaning the other way
+        flip = not (az + 90) % 360 < 180
+        self.az, self.deg = (az + 90) % 180 - 90, -deg if flip else deg
+        self.twist = (twist - self.az + 45) % 90 - 45
+        assert -90 < self.az and tx + w <= 16 and self.tt <= 16, 'direction, rectangle inside the tile'
+
+
 # The layouts: shape name -> boxes. No two boxes of one layout share tile space, except copies (tx).
 LAYOUTS = {
     # Sea pickles: 1 to 4 slender colonies, 3 texels wide, 4 to 7 high; the top shows the glowing tip row.
@@ -72,8 +87,18 @@ LAYOUTS = {
     'GypsumCrystalCluster': [crystal(6, 6, 4, 12, 'x', -7, 6), crystal(4.5, 8.5, 3, 9.5, 'z', 24, 3), crystal(9, 5, 3, 7.5, 'z', -33, 0),
                              crystal(8.5, 9, 2.5, 8.5, 'x', 29, 10.5), crystal(5, 4.5, 2.5, 6, 'x', -37, 13.5),
                              crystal(4.5, 5.5, 2, 4.5, 'z', 50, 10.5, 4), crystal(10, 9.5, 2, 4.5, 'z', -47, 13.5, 1.5)],
+    # Geode crystals, one form each: a big crystal off the middle and unlike smaller ones round it, so no view of them is a
+    # flower or a plus. Amethyst low and broad, quartz tall and slim, citrine thick, celestine with blunt ends.
+    'AmethystCluster': [Point(7, 8.6, 4, 3.6, 4.2, 50, 8, 12, 6), Point(11, 7.4, 3.4, 3, 3.8, -12, 22, 35, 2.6), Point(4.4, 11.8, 2.8, 2, 3.2, 140, 28, 55, 10),
+                        Point(10.4, 12, 2.6, 1.8, 3, 55, 30, 5, 0), Point(6.4, 4.4, 3, 2.2, 3.4, 255, 26, 40, 13), Point(12, 3.6, 2.6, 1, 3, -45, 38, 20, 0, .8)],
+    'QuartzCluster': [Point(7.4, 8.4, 3.4, 9.4, 4.2, 50, 10, 15, 6.3), Point(10.4, 7, 2.6, 6, 3.2, -22, 27, 35, 3.2), Point(5.4, 10.6, 2.2, 4.4, 2.8, 140, 30, 55, 10.2),
+                      Point(6.2, 5.2, 2.2, 2.8, 2.6, 240, 40, 30, 13), Point(10.6, 11.2, 2, 2.2, 2.4, 42, 42, 10, .6)],
+    'CitrineCluster': [Point(7, 8.4, 5, 5, 4.6, 45, 10, 14, 5.2), Point(11.4, 7, 4, 3, 3.8, -20, 28, 35, .8), Point(5, 12, 3.4, 2, 3.2, 125, 32, 60, 11),
+                       Point(6, 3.8, 3.4, 1.4, 3.2, 245, 36, 30, 11, .6)],
+    'CelestineCluster': [Point(7, 8.4, 4.4, 8, 2.4, 45, 10, 14, 5.8), Point(11, 7, 3.4, 5, 2, -20, 28, 35, 2), Point(5, 11.6, 3, 3.2, 1.8, 130, 30, 60, 10.6),
+                         Point(6, 4.6, 3, 2, 1.8, 245, 36, 30, 10.6, 1.2)],
 }
-WALL = {'GypsumCrystalCluster'}  # models that grow out of the back wall (z = 0) towards +Z, for a voxel with facing Full
+WALL = {'GypsumCrystalCluster', 'AmethystCluster', 'QuartzCluster', 'CitrineCluster', 'CelestineCluster'}  # models that grow out of the back wall (z = 0) towards +Z, for a voxel with facing Full
 SELF_LIT = {'GypsumCrystalCluster'}  # models whose faces light themselves (light_emission 15, no ambient occlusion)
 TURNED = {'TubeWorm'}  # models with random_rotation: a quarter turn picked per column, so a group of them does not repeat
 
@@ -117,6 +142,47 @@ def quads(b):
     if b.under: out.append(('Down', [(x0, y0, z0), (x1, y0, z0), (x0, y0, z1), (x1, y0, z1)],
                          [(u0, v0), (u1, v0), (u0, v0 + s), (u1, v0 + s)]))
     return [(n, [_leaned(b, q) for q in p], uv) for n, p, uv in out] if b.lean else out
+
+
+def point_parts(b):
+    """A Point as (face, from, to, uv, rotations) in the wall frame: the four sides of its shaft, then the four slopes of
+    its tip, each a flat plane turned about its lower edge and then with the shaft; rotations are (origin, axis, degrees)
+    in order. Neighbouring faces show the tile mirrored, so light meets light at the edges: four big tones round a
+    crystal, not eight. The shaft starts inside the wall, so a leaning one shows no gap."""
+    r, n = b.w / 2, lambda v: round(v, 3) + 0.0
+    slope, th = math.hypot(r, b.tip), math.degrees(math.atan2(r, b.tip))
+    foot = (n(b.x), n(b.y), 0); lean = [(foot, a, n(v)) for a, v in (('z', b.twist), ('y', b.deg), ('z', b.az)) if abs(v) > 1e-6]
+    x0, x1, y0, y1, z0, z1, z2 = (n(v) for v in (b.x - r, b.x + r, b.y - r, b.y + r, -1.2 * r * math.tan(math.radians(abs(b.deg))), b.shaft, b.shaft + slope))
+    uv = lambda f, lo, hi: tuple(n(v) for v in ((b.tx, lo, b.tx + b.w, hi) if f in ('up', 'down') else (b.tx + b.w, lo, b.tx, hi)))
+    out = [(f, (x0, y0, z0), (x1, y1, z1), uv(f, b.ty, b.ty + b.shaft), lean) for f in ('up', 'down', 'west', 'east')]
+    for f, lo, hi, o, axis, deg in (('up', (x0, y1), (x1, y1), (foot[0], y1), 'x', th), ('down', (x0, y0), (x1, y0), (foot[0], y0), 'x', -th),
+                                    ('west', (x0, y0), (x0, y1), (x0, foot[1]), 'y', th), ('east', (x1, y0), (x1, y1), (x1, foot[1]), 'y', -th)):
+        out.append((f, lo + (z1,), hi + (z2,), uv(f, b.ty + b.shaft, b.tt), [(o + (z1,), axis, n(deg))] + lean))
+    return out
+
+
+def _turn(q, rotations):
+    """The point q (texels) turned by each rotation in order, as VoxelModel.Turn does."""
+    for o, axis, deg in rotations:
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg)); x, y, z = (q[k] - o[k] for k in range(3))
+        if axis == 'x': y, z = y * c - z * s, y * s + z * c
+        elif axis == 'y': x, z = x * c + z * s, -x * s + z * c
+        else: x, y = x * c - y * s, x * s + y * c
+        q = (x + o[0], y + o[1], z + o[2])
+    return q
+
+
+def point_quads(b):
+    """The eight quads of a Point like quads(), turned from the wall onto the floor (z of the wall is up)."""
+    out = []
+    for f, a, z, uv, rotations in point_parts(b):
+        (x0, y0, z0), (x1, y1, z1), (u0, v0, u1, v1) = a, z, uv
+        if f == 'up': p, t = [(x0, y1, z0), (x0, y1, z1), (x1, y1, z0), (x1, y1, z1)], [(u0, v0), (u0, v1), (u1, v0), (u1, v1)]
+        elif f == 'down': p, t = [(x0, y0, z0), (x1, y0, z0), (x0, y0, z1), (x1, y0, z1)], [(u1, v0), (u0, v0), (u1, v1), (u0, v1)]
+        elif f == 'west': p, t = [(x0, y0, z0), (x0, y0, z1), (x0, y1, z0), (x0, y1, z1)], [(u0, v0), (u0, v1), (u1, v0), (u1, v1)]
+        else: p, t = [(x1, y0, z0), (x1, y1, z0), (x1, y0, z1), (x1, y1, z1)], [(u1, v0), (u0, v0), (u1, v1), (u0, v1)]
+        out.append((f, [(x / 16, z / 16, 1 - y / 16) for x, y, z in (_turn(q, rotations) for q in p)], [(u / 16, v / 16) for u, v in t]))
+    return out
 
 
 def _leaned(b, q):
@@ -193,13 +259,14 @@ def render(boxes, tex, px=128, light=1.0, bg=None, ground=None, turn=0):
         return q
 
     def near(b):
-        m = turned(((b.x0 + b.x1) / 32, 0, (b.z0 + b.z1) / 32)); return round(m[0] + m[2], 6), b.y0
+        m = turned((b.x / 16, 0, 1 - b.y / 16) if isinstance(b, Point) else ((b.x0 + b.x1) / 32, 0, (b.z0 + b.z1) / 32))
+        return round(m[0] + m[2], 6), 0 if isinstance(b, Point) else b.y0
 
     for b in sorted(boxes, key=near):  # far boxes first
-        for _, p, uv in quads(b):
+        for _, p, uv in point_quads(b) if isinstance(b, Point) else quads(b):
             p = [turned(q) for q in p]
             n = _normal(p)
-            if b.lean:  # the view comes from (1, ~.8, 1); shade by the share of each axis in the normal
+            if isinstance(b, Point) or b.lean:  # the view comes from (1, ~.8, 1); shade by the share of each axis in the normal
                 if n[0] + n[2] + .8 * n[1] > 1e-6: face(p, uv, tex, sum(SHADE[a] * n[k] ** 2 for k, a in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1)))))
                 continue
             n = tuple(round(v) for v in n)
@@ -221,6 +288,18 @@ def _n(v):
     return str(int(v)) if v == int(v) else repr(v)
 
 
+def _point_elements(b, lit):
+    """The JSON elements of a Point: its shaft and the four planes of its tip."""
+    turn = {'west': ', "rotation": 270', 'east': ', "rotation": 90'}; parts = point_parts(b); out = []
+    for group in [parts[:4]] + [[p] for p in parts[4:]]:
+        _, a, z, _, rotations = group[0]
+        faces = ',\n'.join('        "%s": {"uv": [%s]%s%s}' % (f, ', '.join(_n(v) for v in uv), turn.get(f, ''), ', "light_emission": 15' if lit else '') for f, _, _, uv, _ in group)
+        rots = ',\n'.join('        {"origin": [%s], "axis": "%s", "angle": %s}' % (', '.join(_n(v) for v in o), axis, _n(deg)) for o, axis, deg in rotations)
+        out.append('    {\n      "from": [%s], "to": [%s],\n      "rotation": [\n%s\n      ],\n      "faces": {\n%s\n      }\n    }' % (
+            ', '.join(_n(v) for v in a), ', '.join(_n(v) for v in z), rots, faces))
+    return ',\n'.join(out)
+
+
 def _wall_element(b, lit):
     """The JSON element of box b turned from the floor onto the back wall: a point (x, y, z) goes to (x, 16 - z, y), so the
     box grows along +Z. The tile rectangle still runs from its foot to its tip."""
@@ -236,10 +315,10 @@ def _wall_element(b, lit):
 
 
 def wall_model(boxes, lit):
-    """The JSON box model of a WALL layout; its boxes all lean and stand on the floor (y0 = 0, top='tip')."""
+    """The JSON box model of a WALL layout; its boxes all lean and stand on the floor (y0 = 0, top='tip'), or are Points."""
     return ('{\n  "comment": "Written by Docs/Tools/box_shapes.py: leaning boxes that grow out of the back wall towards +Z (the authored '
             'front of facing Full), every side shows its box\'s rectangle of the tile.",\n' + ('  "ambientocclusion": false,\n' if lit else '')
-            + '  "elements": [\n' + ',\n'.join(_wall_element(b, lit) for b in boxes) + '\n  ]\n}\n')
+            + '  "elements": [\n' + ',\n'.join(_point_elements(b, lit) if isinstance(b, Point) else _wall_element(b, lit) for b in boxes) + '\n  ]\n}\n')
 
 
 def model(boxes, turned=False):

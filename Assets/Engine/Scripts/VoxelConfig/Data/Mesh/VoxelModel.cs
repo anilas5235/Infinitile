@@ -50,7 +50,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             get{
                 if (Elements.Count != 1) return 0;
                 ModelElement e = Elements[0];
-                if (e.Rotation.HasValue || math.any(math.abs(e.From) > Epsilon) || math.abs(e.To.x - 16f) > Epsilon ||
+                if (e.IsTurned || math.any(math.abs(e.From) > Epsilon) || math.abs(e.To.x - 16f) > Epsilon ||
                     math.abs(e.To.z - 16f) > Epsilon || e.To.y < 1f - Epsilon || e.To.y > 16f + Epsilon ||
                     math.abs(e.To.y - math.round(e.To.y)) > Epsilon) return 0;
                 foreach (ModelFace? face in e.Faces)
@@ -70,7 +70,9 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         public bool IsAxisAlignedBox(int index){
             ModelElement e = Elements[index];
             if (math.any(math.abs(e.To - e.From) < 1f - Epsilon)) return false;
-            return e.Rotation is not{ } r || math.abs(math.fmod(r.Angle, 90f)) < Epsilon;
+            foreach (ModelRotation r in e.Rotations)
+                if (math.abs(math.fmod(r.Angle, 90f)) >= Epsilon) return false;
+            return true;
         }
 
         public bool TryGetElementBounds(int index, out float3 min, out float3 max){
@@ -85,7 +87,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             for (int c = 0; c < 8; c++){
                 float3 corner = new((c & 1) != 0 ? e.To.x : e.From.x, (c & 2) != 0 ? e.To.y : e.From.y,
                     (c & 4) != 0 ? e.To.z : e.From.z);
-                float3 p = Turn(corner, e.Rotation) * Texel;
+                float3 p = Turn(corner, e.Rotations) * Texel;
                 min = math.min(min, p);
                 max = math.max(max, p);
             }
@@ -102,10 +104,13 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             List<ModelElement> elements = new(Elements.Count);
             foreach (ModelElement e in Elements){
                 float3 scale = new(1f, factor, 1f);
-                ModelRotation? rotation = e.Rotation is{ } r
-                    ? new ModelRotation(r.Origin * scale, r.Axis, r.Angle, r.Rescale)
-                    : null;
-                elements.Add(new ModelElement(e.From * scale, e.To * scale, rotation, e.Faces));
+                ModelRotation[] rotations = new ModelRotation[e.Rotations.Count];
+                for (int i = 0; i < rotations.Length; i++){
+                    ModelRotation r = e.Rotations[i];
+                    rotations[i] = new ModelRotation(r.Origin * scale, r.Axis, r.Angle, r.Rescale);
+                }
+
+                elements.Add(new ModelElement(e.From * scale, e.To * scale, rotations, e.Faces));
             }
 
             return new VoxelModel($"{Name} x{factor}", elements, AmbientOcclusion, RandomRotation);
@@ -164,17 +169,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             if (math.any(from < -16f) || math.any(to > 32f))
                 throw new FormatException($"{where}: coordinates must lie in -16 … 32");
 
-            ModelRotation? rotation = null;
+            List<ModelRotation> rotations = new();
             if (element.TryGetValue("rotation", out object rot)){
-                if (rot is not Dictionary<string, object> r) throw new FormatException($"{where}: 'rotation' is not an object");
-                string rw = where + " rotation";
-                CheckKeys(r, rw, "origin", "axis", "angle", "rescale");
-                string axis = r.TryGetValue("axis", out object a) ? a as string : null;
-                int axisIndex = axis switch{ "x" => 0, "y" => 1, "z" => 2, _ => -1 };
-                if (axisIndex < 0) throw new FormatException($"{rw}: 'axis' must be x, y or z");
-                float angle = Number(r, "angle", rw, 0f);
-                if (angle <= -90f || angle >= 90f) throw new FormatException($"{rw}: 'angle' must lie between -90 and 90");
-                rotation = new ModelRotation(Vector(r, "origin", rw), axisIndex, angle, Bool(r, "rescale", false));
+                if (rot is List<object> turns)
+                    for (int i = 0; i < turns.Count; i++)
+                        rotations.Add(ParseRotation(turns[i], $"{where} rotation {i}"));
+                else rotations.Add(ParseRotation(rot, where + " rotation"));
             }
 
             if (!element.TryGetValue("faces", out object facesValue) || facesValue is not Dictionary<string, object> faces)
@@ -188,7 +188,18 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                 parsed[f] = ParseFace(face, $"{where} {FaceNames[f]}");
             }
 
-            return new ModelElement(from, to, rotation, parsed);
+            return new ModelElement(from, to, rotations, parsed);
+        }
+
+        private static ModelRotation ParseRotation(object value, string where){
+            if (value is not Dictionary<string, object> r) throw new FormatException($"{where}: not an object");
+            CheckKeys(r, where, "origin", "axis", "angle", "rescale");
+            string axis = r.TryGetValue("axis", out object a) ? a as string : null;
+            int axisIndex = axis switch{ "x" => 0, "y" => 1, "z" => 2, _ => -1 };
+            if (axisIndex < 0) throw new FormatException($"{where}: 'axis' must be x, y or z");
+            float angle = Number(r, "angle", where, 0f);
+            if (angle <= -90f || angle >= 90f) throw new FormatException($"{where}: 'angle' must lie between -90 and 90");
+            return new ModelRotation(Vector(r, "origin", where), axisIndex, angle, Bool(r, "rescale", false));
         }
 
         private static ModelFace ParseFace(Dictionary<string, object> face, string where){
@@ -309,14 +320,14 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         /// </summary>
         private bool IsCovered(int index, QuadDrawCondition direction){
             ModelElement a = Elements[index];
-            if (a.Rotation.HasValue) return false;
+            if (a.IsTurned) return false;
             int3 dir = Orientation(direction);
             int axis = dir.x != 0 ? 0 : dir.y != 0 ? 1 : 2;
             int u = (axis + 1) % 3, v = (axis + 2) % 3;
             float plane = dir[axis] > 0 ? a.To[axis] : a.From[axis];
             for (int i = 0; i < Elements.Count; i++){
                 ModelElement b = Elements[i];
-                if (i == index || b.Rotation.HasValue || b.To[axis] - b.From[axis] < Epsilon) continue;
+                if (i == index || b.IsTurned || b.To[axis] - b.From[axis] < Epsilon) continue;
                 float touch = dir[axis] > 0 ? b.From[axis] : b.To[axis];
                 if (math.abs(touch - plane) > Epsilon) continue;
                 if (b.From[u] <= a.From[u] + Epsilon && b.To[u] >= a.To[u] - Epsilon &&
@@ -348,7 +359,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                 uv[i] = (rect.xy + st * (rect.zw - rect.xy)) * Texel;
             }
 
-            for (int i = 0; i < 4; i++) p[i] = Turn(p[i], element.Rotation) * Texel;
+            for (int i = 0; i < 4; i++) p[i] = Turn(p[i], element.Rotations) * Texel;
             uint flags = QuadFlags.Make(face.Glow, face.LightEmission, face.AmbientOcclusion ?? AmbientOcclusion);
             if (IsInset(p)) flags |= QuadFlags.Inset;
             quad = QuadDef.FromCorners(p[0], p[1], p[2], p[3], uv[0], uv[1], uv[2], uv[3], flags);
@@ -397,12 +408,17 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             };
         }
 
+        /// <summary>A point in texels turned by every rotation of its element, in the order written.</summary>
+        private static float3 Turn(float3 p, IReadOnlyList<ModelRotation> rotations){
+            foreach (ModelRotation r in rotations) p = Turn(p, r);
+            return p;
+        }
+
         /// <summary>
-        ///     A point in texels turned about the element's rotation origin (left-handed, as Unity's Euler angles), its
+        ///     A point in texels turned about the rotation's origin (left-handed, as Unity's Euler angles), its
         ///     two other axes stretched by 1 / cos(angle) with rescale.
         /// </summary>
-        private static float3 Turn(float3 p, ModelRotation? rotation){
-            if (rotation is not { } r) return p;
+        private static float3 Turn(float3 p, ModelRotation r){
             float a = math.radians(r.Angle);
             float c = math.cos(a), s = math.sin(a);
             float3 q = p - r.Origin;
@@ -426,16 +442,20 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
     /// <summary>One box of a model, in texels; a box of zero thickness is a single plane.</summary>
     public readonly struct ModelElement{
-        public ModelElement(float3 from, float3 to, ModelRotation? rotation, ModelFace?[] faces){
+        public ModelElement(float3 from, float3 to, IReadOnlyList<ModelRotation> rotations, ModelFace?[] faces){
             From = from;
             To = to;
-            Rotation = rotation;
+            Rotations = rotations;
             Faces = faces;
         }
 
         public float3 From{ get; }
         public float3 To{ get; }
-        public ModelRotation? Rotation{ get; }
+
+        /// <summary>The box's turns, applied in order; empty for an unturned box.</summary>
+        public IReadOnlyList<ModelRotation> Rotations{ get; }
+
+        public bool IsTurned => Rotations.Count > 0;
 
         /// <summary>The faces by <see cref="VoxelModel.FaceNames" /> index; null where the box has none.</summary>
         public ModelFace?[] Faces{ get; }
