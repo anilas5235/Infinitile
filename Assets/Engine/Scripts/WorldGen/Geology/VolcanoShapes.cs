@@ -535,6 +535,20 @@ namespace Engine.Scripts.WorldGen.Geology{
         }
 
         /// <summary>
+        ///     The open lava of active volcano <paramref name="f" /> at (<paramref name="dx" />, <paramref name="dz" />) from its centre,
+        ///     distance <paramref name="r" />: how far from the flow's centre line in half widths of the lava, under 1 on it;
+        ///     <see cref="GraphInputs.NoRibbon" /> far from it.
+        /// </summary>
+        internal static float OpenLava(in Feature f, float dx, float dz, float r){
+            if (r < f.Crater / 2f || !OnFlow(f, dx, dz, r, 2f * ChannelWide, out float t, out float s, out float half)) return GraphInputs.NoRibbon;
+            float q = math.max(0f, t) / ChannelLength(f);
+            if (q >= 1f) return GraphInputs.NoRibbon;
+            float lava = math.abs(s) / half;
+            // Between the clots the flow's crust: the banks' rock.
+            return lava < 1f && !Open(f, q, t, s) ? 1.5f : lava;
+        }
+
+        /// <summary>
         ///     The flows at (<paramref name="dx" />, <paramref name="dz" />) from the volcano's centre, distance <paramref name="r" />
         ///     inside its shape radius: the nearest ribbon's distance from its centre line in half widths (under 1 inside a flow,
         ///     <see cref="GraphInputs.NoRibbon" /> far from every flow) and the open lava's (its own half width; active volcanoes
@@ -546,15 +560,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             lava = GraphInputs.NoRibbon;
             float rin = f.Crater + Band;
             if (r >= f.ShapeRadius || r < f.Crater / 2f) return;
-            if (f.Activity == Active && OnFlow(f, dx, dz, r, 2f * ChannelWide, out float ct, out float cs, out float half)){
-                float q = math.max(0f, ct) / ChannelLength(f);
-                if (q < 1f){
-                    lava = math.abs(cs) / half;
-                    // Between the clots the flow's crust: the banks' rock.
-                    if (lava < 1f && !Open(f, q, ct, cs)) lava = 1.5f;
-                }
-            }
-
+            if (f.Activity == Active) lava = OpenLava(f, dx, dz, r);
             if (r < rin - Band / 2f) return;
             int n = RibbonCount(f), last = channelOnly ? 1 : n;
             for (int k = 0; k < last; k++){

@@ -102,6 +102,17 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         public const float CoolChannel = 9f, CoolFlow = 4f;
 
+        /// <summary>
+        ///     A cave that opens at the channel ends this many blocks under the ground, on the open lava and right beside it: the lava with
+        ///     a few blocks of rock under it, enough where the ground steps down to the next column's lava.
+        /// </summary>
+        public const int SealDepth = 5;
+
+        /// <summary>The surface rules' lava lies this deep in the middle of the channel and at its edge, the middle out to this share of its half width.</summary>
+        private const int LavaDeep = 3, LavaShallow = 2;
+
+        private const float LavaCore = .5f;
+
         /// <summary>That distance swings by this share either way, in patches this long, so that magma and crust mix and lie in no bands.</summary>
         private const float CoolSwing = .6f, CoolSpan = 2.7f;
 
@@ -202,7 +213,8 @@ namespace Engine.Scripts.WorldGen.Geology{
             Context k = new(){
                 To = (ushort*)voxels.GetUnsafePtr(), Origin = origin, Seed = cfg.Seed, Dress = dress, Body = cfg.VolcanoBody,
                 Ground = cfg.PlantGround.IsCreated ? (byte*)cfg.PlantGround.GetUnsafeReadOnlyPtr() : null,
-                Grounds = cfg.PlantGround.IsCreated ? cfg.PlantGround.Length : 0, High = airFrom, TemperatureSlot = cfg.SurfaceRules.TemperatureSlot
+                Grounds = cfg.PlantGround.IsCreated ? cfg.PlantGround.Length : 0, High = airFrom, TemperatureSlot = cfg.SurfaceRules.TemperatureSlot,
+                Lava = cfg.Caves.LavaVoxel
             };
             for (int i = 0; i < b.FeatureCount; i++){
                 Feature f = b.Features[i];
@@ -249,6 +261,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             public byte* Ground;
             public int Grounds, High;
             public int TemperatureSlot;
+            public ushort Lava;
 
             /// <summary>Whether the dress may cover the scoria and glowing crust it wrote itself.</summary>
             public bool OverFlow;
@@ -419,6 +432,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (surface < 1 || !VolcanoShapes.OnFlow(f, dx, dz, math.sqrt(dx * dx + dz * dz), wide, out float t, out float s, out float half)) continue;
                 byte* solid = b.Solid + c * H;
                 float q = math.max(0f, t) / open, side = math.abs(s), d = math.max(0f, side - half);
+                if (t < open + 2f && side < half + 2f) Seal(k, ref b, f, x, z, surface);
                 float bank = math.lerp(BankMin, BankMax, Value(wx / BankSpan, wz / BankSpan, k.Seed, HashSalts.VolcanoDress + 3u)) * math.saturate(2f * (1.1f - q));
                 float tongue = 0f;
                 if (q > VolcanoShapes.ChannelBreak){
@@ -444,6 +458,38 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (block == 0 && q < 1f && Value(wx / FlowScoriaSpan, wz / FlowScoriaSpan, k.Seed, HashSalts.VolcanoDress + 6u) > BankScoria) block = k.Dress.DarkScoria;
                 k.Fill(c, solid, surface - (edge ? 3 : 1), surface, block);
             }
+        }
+
+        /// <summary>
+        ///     Closes a cave that cuts into the open channel, in the column's top blocks, where the column or one beside it holds the
+        ///     channel's lava: the lava back where the cave took it, rock under and beside it. The cave stays open below.
+        /// </summary>
+        private static void Seal(in Context k, ref DensityChunkBuffers b, in Feature f, int x, int z, int surface){
+            int c = x * N + z, from = math.max(1, surface - SealDepth);
+            byte* solid = b.Solid + c * H;
+            bool any = false;
+            for (int y = from; y <= surface; y++) any |= solid[y] != 1;
+            if (!any) return;
+            float dx = k.Origin.x + x - f.Centre.x, dz = k.Origin.y + z - f.Centre.y;
+            float lava = OpenLava(f, dx, dz);
+            if (lava >= 1f && OpenLava(f, dx + 1f, dz) >= 1f && OpenLava(f, dx - 1f, dz) >= 1f && OpenLava(f, dx, dz + 1f) >= 1f && OpenLava(f, dx, dz - 1f) >= 1f) return;
+            // Inside the crater under the lake lies its bed.
+            bool bed = surface < f.Level - 1 && math.sqrt(dx * dx + dz * dz) <= VolcanoShapes.LakeRadius(f);
+            int depth = lava >= 1f || bed ? 0 : lava <= LavaCore ? LavaDeep : LavaShallow;
+            // Where the cave took the whole top, the rules laid lava on its floor.
+            int floor = surface;
+            while (floor > 0 && solid[floor] != 1) floor--;
+            if (floor <= surface - depth && k.To[c * H + floor] == k.Lava) k.To[c * H + floor] = k.Body.Rock;
+            for (int y = from; y <= surface; y++){
+                if (solid[y] == 1) continue;
+                b.TrackCarve(x, y, z, solid[y], 1);
+                solid[y] = 1;
+                k.To[c * H + y] = y > surface - depth ? k.Lava : k.Body.Rock;
+            }
+        }
+
+        private static float OpenLava(in Feature f, float dx, float dz){
+            return VolcanoShapes.OpenLava(f, dx, dz, math.sqrt(dx * dx + dz * dz));
         }
 
         /// <summary>
