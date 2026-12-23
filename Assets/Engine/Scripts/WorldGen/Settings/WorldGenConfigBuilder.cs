@@ -526,7 +526,8 @@ namespace Engine.Scripts.WorldGen.Settings{
         /// <summary>
         ///     What may carry cave decor (<see cref="CaveDecorConfig.Support" />), from the dressing's hosts, rows and swaps and
         ///     the ores. The rock of the volcanoes' cones (<paramref name="coneRock" />, <paramref name="coneFoot" />), which took
-        ///     the dressing back, carries nothing of the mossy, karst and ice caves; the plants at a mouth do grow on it.
+        ///     the dressing back, carries nothing of the mossy, karst and ice caves; the plants at a mouth and snow do lie on it.
+        ///     This goes by the voxel, not by the place, so the same basalt in a stratum or round a geode carries none either.
         /// </summary>
         private static byte[] DecorSupport(in CaveConfig caves, in CaveDecorConfig decor, ushort coneRock, ushort coneFoot){
             Dictionary<ushort, byte> bits = new();
