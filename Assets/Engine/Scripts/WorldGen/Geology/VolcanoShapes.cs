@@ -114,7 +114,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         ///     and it rises to the crest over so many blocks more on each side. The half width is the lava's and more
         ///     than a lattice cell, so the interpolation keeps the lava level.
         /// </summary>
-        public const float SpillHalf = 5.5f, SpillBank = 5f;
+        public const float SpillHalf = 7f, SpillBank = 5f;
 
         /// <summary>
         ///     The flora thinning (DEC-534, AD-215): an active volcano keeps every plant under weight 0.25 and none over 0.6;

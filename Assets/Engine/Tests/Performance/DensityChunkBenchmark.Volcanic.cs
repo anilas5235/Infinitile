@@ -14,6 +14,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.PerformanceTesting;
 using UnityEditor;
+using static Engine.Scripts.Utils.VoxelConstants;
 
 namespace Engine.Tests.Performance{
     /// <summary>
@@ -40,7 +41,13 @@ namespace Engine.Tests.Performance{
             PlugMaar,
 
             /// <summary>Two vent fields.</summary>
-            Vent
+            Vent,
+
+            /// <summary>The open lava down the flank of two active volcanoes, every chunk with lava outside its lake.</summary>
+            Channel,
+
+            /// <summary>Two active shields with a flow: the chunks of its open lava, and one where it runs on as black rock.</summary>
+            IslandFlow
         }
 
         private readonly Dictionary<FeaturePlace, int2[]> _places = new();
@@ -55,14 +62,71 @@ namespace Engine.Tests.Performance{
                     .SelectMany(c => new[]{ new int2(-16, -16), new int2(-16, 16), new int2(16, -16), new int2(16, 16) }.Select(o => ChunkOf(c + o))),
                 FeaturePlace.PlugMaar => PlugMaarChunks(),
                 FeaturePlace.Vent => DensityFixture.VentChunks(_shipped, _game.WorldGen).Select(p => p.Chunk),
+                FeaturePlace.Channel => ChannelChunks(),
+                FeaturePlace.IslandFlow => IslandFlowChunks(),
                 _ => throw new ArgumentOutOfRangeException(nameof(place))
             }).Distinct().ToArray();
             Assert.That(chunks.Length, Is.InRange(1, 8), $"{place} chunks");
+            if (place == FeaturePlace.VolcanoPipe) Assert.IsTrue(chunks.All(c => Count(c, (p, i, _) => p.Voxels[i] == _game.WorldGen.VolcanoDress.Magma) > 0), "every pipe chunk holds the crust's magma");
             return _places[place] = chunks;
         }
 
         private static int2 ChunkOf(float2 column){
             return (int2)math.floor(column / DensityLayout.ChunkSize);
+        }
+
+        /// <summary>The voxels of chunk <paramref name="chunk" /> in the game that <paramref name="keep" /> takes (the chunk, the voxel's index, its height over the ground).</summary>
+        private int Count(int2 chunk, Func<DensityProbeResult, int, int, bool> keep){
+            using DensityProbeResult p = DensityProbe.Run<ShippedNoiseGraphCode>(_shipped, _game.WorldGen, chunk * DensityLayout.ChunkSize);
+            int n = 0;
+            for (int c = 0; c < DensityLayout.ChunkSize * DensityLayout.ChunkSize; c++)
+            for (int y = 0; y < ChunkHeight; y++)
+                if (keep(p, c * ChunkHeight + y, y - p.Heightmap[c]))
+                    n++;
+            return n;
+        }
+
+        /// <summary>The columns of <paramref name="chunk" /> whose ground is lava: a lake lies over its ground, so none of its columns count.</summary>
+        private int OpenLava(int2 chunk){
+            return Count(chunk, (p, i, over) => over == 0 && p.Voxels[i] == _game.WorldGen.Caves.LavaVoxel);
+        }
+
+        /// <summary>The chunks round the line from <paramref name="centre" /> along <paramref name="way" />, <paramref name="from" />…<paramref name="to" /> blocks out, with the most open lava.</summary>
+        private IEnumerable<int2> LavaChunks(float2 centre, float2 way, float from, float to, int most){
+            float2 across = new(-way.y, way.x);
+            List<int2> near = new();
+            for (float t = from; t <= to; t += 4f)
+            for (int s = -8; s <= 8; s += 8)
+                near.Add(ChunkOf(centre + way * t + across * s));
+            int2[] found = near.Distinct().Select(c => (c, n: OpenLava(c))).Where(p => p.n >= 10).OrderByDescending(p => p.n).Take(most).Select(p => p.c).ToArray();
+            Assert.Greater(found.Length, 0, $"open lava outside the lake at {centre}");
+            return found;
+        }
+
+        private IEnumerable<int2> ChannelChunks(){
+            int type = _game.WorldGen.Features.TypeIndex("volcano");
+            return FeatureList.Find(_shipped, _game.WorldGen, new int2(-16384), new int2(16383))
+                .Where(f => f.Type == type && !f.IsMember && f.Activity == VolcanoShapes.Active).OrderBy(f => math.lengthsq((float2)f.Centre)).Take(2)
+                .SelectMany(f => LavaChunks(f.Centre, f.Dir, f.Crater, f.Crater + VolcanoShapes.Band + VolcanoShapes.ChannelLength(f), 4));
+        }
+
+        private IEnumerable<int2> IslandFlowChunks(){
+            const int wide = 49152, tile = 24576;
+            int type = _game.WorldGen.Features.TypeIndex("hotspot");
+            List<Feature> shields = new();
+            for (int x = -wide; x < wide; x += tile)
+            for (int z = -wide; z < wide; z += tile){
+                int2 lo = new(x, z), hi = lo + tile - 1;
+                shields.AddRange(FeatureList.Find(_shipped, _game.WorldGen, lo, hi).Where(f => f.Type == type && f.ShapeRadius > 0 && math.all(f.Centre >= lo) &&
+                    math.all(f.Centre <= hi) && f.Fluid == (byte)LocalFluidKind.Lava && IslandShapes.HasFlow(f)));
+            }
+
+            Assert.Greater(shields.Count, 0, "a shield with a flow");
+            return shields.OrderBy(f => math.lengthsq((float2)f.Centre)).Take(2).SelectMany(f => {
+                float2 way = IslandShapes.FlowDirection(f);
+                float rin = f.Crater + IslandShapes.PitBand;
+                return LavaChunks(f.Centre, way, f.Crater, rin + IslandShapes.FlowLava(f), 2).Append(ChunkOf(f.Centre + way * (.8f * f.ShapeRadius)));
+            });
         }
 
         private IEnumerable<int2> PlugMaarChunks(){
@@ -160,7 +224,7 @@ namespace Engine.Tests.Performance{
         /// </summary>
         [Test]
         [Performance]
-        public void DensityChunkJob_Run_Game_VolcanicSplit_MsPerChunk([Values(FeaturePlace.Volcano, FeaturePlace.VolcanoPipe, FeaturePlace.Island)] FeaturePlace place){
+        public void DensityChunkJob_Run_Game_VolcanicSplit_MsPerChunk([Values(FeaturePlace.Volcano, FeaturePlace.VolcanoPipe, FeaturePlace.Island, FeaturePlace.Channel, FeaturePlace.IslandFlow)] FeaturePlace place){
             GeneratorConfig off = WithoutVolcanicRows();
             try{
                 Split(PlaceChunks(place), place.ToString(), ("off", off), ("on", _game));
@@ -198,15 +262,15 @@ namespace Engine.Tests.Performance{
         /// <summary>The light job where the volcanic features stand, with and without them (lava lakes and channels, magma, glowing basalt, open water).</summary>
         [Test]
         [Performance]
-        public void LightJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place, [Values(false, true)] bool volcanic){
-            Downstream(volcanic, config => MeasureLight(PlaceChunks(place), true, GameLightTable(), $"LightJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
+        public void LightJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
+            Downstream((config, volcanic) => MeasureLight(PlaceChunks(place), true, GameLightTable(), $"LightJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
         }
 
         /// <summary>The collider meshes where the volcanic features stand, with and without them.</summary>
         [Test]
         [Performance]
-        public void CMeshBuildJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place, [Values(false, true)] bool volcanic){
-            Downstream(volcanic, config => MeasureColliders(PlaceChunks(place), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
+        public void CMeshBuildJob_Run_Game_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
+            Downstream((config, volcanic) => MeasureColliders(PlaceChunks(place), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, volcanic rows {OnOff(volcanic)} {place} ms/chunk", config));
         }
 
         /// <summary>
@@ -215,23 +279,22 @@ namespace Engine.Tests.Performance{
         /// </summary>
         [Test]
         [Performance]
-        public void PointBuild_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place, [Values(false, true)] bool volcanic){
-            Downstream(volcanic, config => MeasurePointBuild(PlaceChunks(place), config, $"volcanic rows {OnOff(volcanic)} {place}"));
+        public void PointBuild_VolcanicPlaces_MsPerChunk([Values] FeaturePlace place){
+            Downstream((config, volcanic) => MeasurePointBuild(PlaceChunks(place), config, $"volcanic rows {OnOff(volcanic)} {place}"));
         }
 
         private static string OnOff(bool on){
             return on ? "on" : "off";
         }
 
-        private void Downstream(bool volcanic, Action<GeneratorConfig> measure){
-            if (volcanic){
-                measure(_game);
-                return;
-            }
-
+        /// <summary>Measures without, with, with and without the volcanic rows: both sides' samples lie round the same middle, so a drift hits them alike.</summary>
+        private void Downstream(Action<GeneratorConfig, bool> measure){
             GeneratorConfig off = WithoutVolcanicRows();
             try{
-                measure(off);
+                measure(off, false);
+                measure(_game, true);
+                measure(_game, true);
+                measure(off, false);
             }
             finally{
                 off.WorldGen.Features.Dispose();

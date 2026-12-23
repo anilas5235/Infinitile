@@ -660,13 +660,13 @@ namespace Engine.Tests.EditMode{
                     foreach (int2 o in Box(f.Centre - f.ShapeRadius, f.Centre + f.ShapeRadius)){
                         using DensityProbeResult p = DensityProbe.Run<ShippedNoiseGraphCode>(_graph, _configs[seed], o);
                         for (int c = 0; c < N * N; c++)
-                            for (int y = p.Heightmap[c] + 1; y < H; y++)
+                            for (int y = math.max(1, p.Heightmap[c] - 3); y < H; y++)
                                 if (p.Voxels[c * H + y] == lava)
                                     count++;
                     }
 
                     lavas.Add(count);
-                    surface = $", {count} lava voxels over the ground";
+                    surface = $", {count} lava voxels in the lake and the channel";
                 }
 
                 s.AppendLine(string.Format(inv, "seed {0} {1}: {2} tubes, {3:0} blocks long together, {4} skylights; {5}{6}", seed, Name(f), LavaTubes.Count(f), length, light, chamber, surface));

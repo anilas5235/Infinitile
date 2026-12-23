@@ -762,6 +762,13 @@ namespace Engine.Tests.EditMode{
                     ended |= v == cfg.VolcanoBody.Rock && t > .85f * length - 6f;
                 }
 
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                    for (int c = 0; c < N * N; c++){
+                        int y = chunk.Value.Heightmap[c] + 1;
+                        while (chunk.Value.Voxels[c * H + y] == lava) y++;
+                        if (chunk.Value.Voxels[c * H + --y] == lava) Assert.Less(y, f.Level, $"{at}: lava over the lake at {chunk.Key + new int2(c / N, c % N)}");
+                    }
+
                 TestContext.WriteLine($"{at}: flow {length:0}, open {open:0}, {wet} steps of lava, then {columns}: magma {magmas} at {magma / math.max(1, magmas):0}, glow {glows} at {glow / math.max(1, glows):0}, rock {rocks} at {rock / math.max(1, rocks):0}");
                 Assert.Greater(magmas, 0, $"{at}: magma where the lava ends");
                 Assert.Greater(rocks, columns / 4, $"{at}: black rock below");

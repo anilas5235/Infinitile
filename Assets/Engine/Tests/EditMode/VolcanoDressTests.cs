@@ -337,17 +337,19 @@ namespace Engine.Tests.EditMode{
 
         private void FlowReachesTheSea(Feature f){
             HashSet<ushort> lava = new(){ _on.VolcanoBody.Rock, _on.VolcanoDress.Glow, _on.VolcanoDress.Magma, _on.Caves.LavaVoxel };
-            int flow = 0, covered = 0, beach = 0;
+            int flow = 0, covered = 0, beach = 0, open = 0;
             Compare(f, (int)(IslandShapes.LiftEnd * f.ShapeRadius), (on, off, column, c) => {
                 float2 d = (float2)(column - f.Centre);
                 float r = math.length(d);
+                if (on.Heightmap[c] > 0 && on.Voxels[c * H + on.Heightmap[c]] == _on.Caves.LavaVoxel) open++;
                 if (r < f.Crater + 8f || on.Heightmap[c] < IslandShapes.Sea || IslandShapes.Flows(f, d.x, d.y, r, out _) >= 1f) return;
                 flow++;
                 if (on.Heightmap[c] < IslandShapes.Sea + 3) beach++;
                 if (lava.Contains(on.Voxels[c * H + on.Heightmap[c]])) covered++;
             });
-            TestContext.WriteLine($"flow at {f.Centre}: {flow} columns, {beach} of them low, {covered} of lava rock");
+            TestContext.WriteLine($"flow at {f.Centre}: {flow} columns, {beach} of them low, {covered} of lava rock, {open} of open lava");
             Assert.Greater(beach, 5, "the flow comes down to the water");
+            Assert.Greater(open, 20, "open lava runs out of the lake over the ground");
             Assert.AreEqual(flow, covered);
         }
 

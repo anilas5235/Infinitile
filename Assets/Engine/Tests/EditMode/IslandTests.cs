@@ -212,6 +212,71 @@ namespace Engine.Tests.EditMode{
             return default;
         }
 
+        private List<(uint seed, Feature f)> _flowShields;
+
+        /// <summary>Active shields with a lava flow, at most one per seed; they are rare, so in a wider square than the other tests'.</summary>
+        private List<(uint seed, Feature f)> FlowShields(){
+            const int wide = 32768;
+            return _flowShields ??= BiomeWorldReport.Seeds.SelectMany(seed => Enumerable.Range(0, 4)
+                .SelectMany(q => {
+                    int2 lo = new(q % 2 == 0 ? -wide : 0, q / 2 == 0 ? -wide : 0), hi = lo + wide - 1;
+                    return FeatureList.Find(_graph, _configs[seed], lo, hi).Where(f => math.all(f.Centre >= lo) && math.all(f.Centre <= hi));
+                })
+                .Where(f => f.Type == _hotspot && f.ShapeRadius > 0 && f.Fluid == (byte)LocalFluidKind.Lava && IslandShapes.HasFlow(f))
+                .OrderBy(f => math.lengthsq((float2)f.Centre)).Take(1).Select(f => (seed, f))).ToList();
+        }
+
+        /// <summary>
+        ///     The lava of an active shield with a flow is one piece from its lake down the slope: the outlet's middle holds it at the lake's height,
+        ///     none stands over the lake, a step is at most two blocks, and it ends where <see cref="IslandShapes.FlowLava" /> says.
+        /// </summary>
+        [Test]
+        public void ShieldFlow_RunsOutOfItsLake(){
+            Assert.Greater(FlowShields().Count, 1, "shields with a flow");
+            foreach ((uint seed, Feature f) in FlowShields()){
+                WorldGenConfig cfg = _configs[seed];
+                ushort lava = cfg.Caves.LavaVoxel;
+                float2 way = IslandShapes.FlowDirection(f);
+                float rin = f.Crater + IslandShapes.PitBand, open = IslandShapes.FlowLava(f);
+                string at = $"seed {seed} {Name(f)}, level {f.Level}, open {open:0}";
+                int reach = (int)math.ceil(rin + open) + 8, side = 2 * reach / N + 2;
+                using Block block = new(_graph, cfg, Enumerable.Range(0, side * side).Select(k => Origin(f.Centre - reach + new int2(k % side, k / side) * N)));
+                Dictionary<int2, int> tops = new();
+                HashSet<int2> flow = new();
+                foreach (KeyValuePair<int2, DensityProbeResult> chunk in block.Chunks)
+                    for (int c = 0; c < N * N; c++){
+                        int ground = chunk.Value.Heightmap[c], y = ground + 1;
+                        while (chunk.Value.Voxels[c * H + y] == lava) y++;
+                        if (chunk.Value.Voxels[c * H + --y] != lava) continue;
+                        int2 column = chunk.Key + new int2(c / N, c % N);
+                        tops[column] = y;
+                        if (y == ground) flow.Add(column);
+                        Assert.Less(y, f.Level, $"{at}: lava over the lake at {column}");
+                    }
+
+                for (float r = 0f; r <= rin; r += .5f){
+                    int2 column = f.Centre + (int2)math.round(way * r);
+                    Assert.IsTrue(tops.TryGetValue(column, out int top) && top == f.Level - 1, $"{at}: the outlet at {column}, r {r:0}, holds no lava at the lake's height");
+                }
+
+                // From the lake on, side by side.
+                HashSet<int2> seen = new(){ f.Centre };
+                Queue<int2> next = new(seen);
+                while (next.Count > 0){
+                    int2 a = next.Dequeue();
+                    foreach (int2 o in new[]{ new int2(1, 0), new int2(-1, 0), new int2(0, 1), new int2(0, -1) })
+                        if (tops.TryGetValue(a + o, out int top) && math.abs(top - tops[a]) <= 2 && seen.Add(a + o)) next.Enqueue(a + o);
+                }
+
+                float down = flow.Where(seen.Contains).Select(q => math.dot(way, q - f.Centre) - rin).DefaultIfEmpty(float.MinValue).Max();
+                float far = flow.Select(q => math.dot(way, q - f.Centre) - rin).DefaultIfEmpty(float.MinValue).Max();
+                TestContext.WriteLine($"{at}: {flow.Count} columns of open lava, in one piece {down:0.0} down, the last {far:0.0}");
+                Assert.Greater(flow.Count, 20, $"{at}: open lava on the slope");
+                Assert.Greater(down, VolcanoShapes.ChannelBreak * open - 1.5f, $"{at}: the lava breaks off near the lake");
+                Assert.LessOrEqual(far, open + 1f, $"{at}: lava past its end");
+            }
+        }
+
         /// <summary>The first island of age <paramref name="age" /> on the five seeds; false when there is none (guyots need a chain of three).</summary>
         private bool TryFirstOfAge(byte age, out uint seed, out Feature island){
             foreach (uint s in BiomeWorldReport.Seeds){
@@ -418,8 +483,8 @@ namespace Engine.Tests.EditMode{
         ///     lava touches air, and the rim round the lake stands at least at the level.
         /// </summary>
         [Test]
-        public void ShieldLavaLake_IsHeldByItsRim(){
-            (uint seed, Feature f) = FirstOfAge(IslandShapes.Shield);
+        public void ShieldLavaLake_IsHeldByItsRim([Values] bool flow){
+            (uint seed, Feature f) = flow ? FlowShields().First() : FirstOfAge(IslandShapes.Shield);
             WorldGenConfig cfg = _configs[seed];
             string at = $"seed {seed} {Name(f)}, level {f.Level}";
             float radius = IslandShapes.LakeRadius(f);
@@ -476,7 +541,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         [Timeout(600000)]
         public void Islands_AreTheSameFromOverlappingChunks([Values(IslandShapes.Shield, IslandShapes.Forested, IslandShapes.Guyot)] byte age){
-            (uint seed, Feature f) = FirstOfAge(age);
+            (uint seed, Feature f) = age == IslandShapes.Shield ? FlowShields().First() : FirstOfAge(age);
             WorldGenConfig cfg = _configs[seed];
             cfg.Caves.FloorPools = false;
             cfg.Caves.Dressing = false;
@@ -484,7 +549,14 @@ namespace Engine.Tests.EditMode{
             cfg.Caves.Ores = noOres;
             List<string> differ = new();
             float2 along = (float2)f.Dir * f.ShapeRadius, across = new float2(-f.Dir.y, f.Dir.x) * f.ShapeRadius;
-            foreach ((string what, float2 offset) in new[]{ ("middle", 0f), ("edge along the chain", along), ("edge across", across), ("edge across, far side", -across) }){
+            List<(string, float2)> places = new(){ ("middle", 0f), ("edge along the chain", along), ("edge across", across), ("edge across, far side", -across) };
+            if (age == IslandShapes.Shield){
+                float2 way = IslandShapes.FlowDirection(f);
+                places.Add(("open lava of the flow", way * (f.Crater + IslandShapes.PitBand + IslandShapes.FlowLava(f) / 2f)));
+                places.Add(("flow at the coast", way * f.ShapeRadius));
+            }
+
+            foreach ((string what, float2 offset) in places){
                 int2 at = ((int2)math.round((float2)f.Centre + offset) & ~3) - N / 2;
                 using DensityProbeResult a = DensityProbe.Run(_graph, cfg, at);
                 foreach (int2 shift in new[]{ new int2(16, 0), new int2(-16, 0), new int2(0, 16), new int2(0, -16), new int2(16, 16) }){
