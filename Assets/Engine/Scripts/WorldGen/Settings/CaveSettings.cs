@@ -338,9 +338,9 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(0, 32)]
         public int SeaCaveMinWater = 4;
 
-        [Tooltip("Chance that a steep sea coast found in a 256 × 256 cell holds a surf cave: half flooded, with a dry back (0.85: one per 6 km of sea shore). Needs the sea caves.")]
+        [Tooltip("Chance that a steep sea coast found in a 256 × 256 cell holds a surf cave: half flooded, with a dry back (1: one per 6 km of sea shore). Needs the sea caves.")]
         [Range(0f, 1f)]
-        public float SurfCaveChance = .85f;
+        public float SurfCaveChance = 1f;
 
         [Tooltip("Chance that a surf cave gets a way inland from its dry back; it leads into another cave where it meets one.")]
         [Range(0f, 1f)]

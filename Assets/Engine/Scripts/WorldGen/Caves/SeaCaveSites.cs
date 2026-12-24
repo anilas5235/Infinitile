@@ -125,7 +125,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         private const int Steps = 4;
 
         /// <summary>The surface over the sea level 12, 16, 24 and 32 blocks inland of a surf cave, at least.</summary>
-        private static float4 Rise => new(9f, 11f, 11f, 10f);
+        private static float4 Rise => new(11f, 12f, 12.5f, 11.5f);
 
         /// <summary>The sea before a surf cave: this deep 8 blocks out, and this deep up to 48 blocks out and to both sides.</summary>
         private const float DeepNear = 4f, DeepFar = 2f;

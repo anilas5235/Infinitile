@@ -38,7 +38,7 @@ namespace Engine.Tests.EditMode{
         private SeaCaveWork _work;
 
         private static SeaCaveRules Rules(uint seed, int waterLevel = 127){
-            return new SeaCaveRules{ Seed = seed, WaterLevel = waterLevel, SurfChance = .85f, LinkChance = .3f, HoleChance = .9f };
+            return new SeaCaveRules{ Seed = seed, WaterLevel = waterLevel, SurfChance = 1f, LinkChance = .3f, HoleChance = .9f };
         }
 
         [OneTimeSetUp]
@@ -339,8 +339,10 @@ namespace Engine.Tests.EditMode{
             }
 
             // One piece, the ways inland with it.
-            int start = Array.FindIndex(site.Room != 0 ? room : link, r => r);
-            Assert.GreaterOrEqual(start, 0, at);
+            bool[] first = site.Room != 0 ? room : link;
+            int[] own = Enumerable.Range(0, first.Length).Where(i => first[i]).ToArray();
+            Assert.Greater(own.Length, 0, at);
+            int start = own[own.Length / 2];
             bool[] seen = new bool[room.Length];
             Stack<int> open = new();
             open.Push(start);

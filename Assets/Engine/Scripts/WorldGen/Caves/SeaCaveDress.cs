@@ -80,13 +80,16 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>How far round a grotto's opening its garden reaches.</summary>
         private const float Garden = 6f;
 
+        /// <summary>How high over the sea a surf cave's walls are rock.</summary>
+        private const int BareTo = 9;
+
         /// <summary>The chance of sea pickles per voxel of a hall's floor.</summary>
         private const float PickleChance = .012f;
 
         /// <summary>Rows of the open voxels kept per column: the highest hole.</summary>
         private const int Rows = 128, RowWords = Rows / 64, Side = N + 2;
 
-        private const uint BeachEdge = 41u, BeachSand = 42u, BeachDeep = 43u, HallSand = 44u, GardenEdge = 45u, PlantRoll = 46u, KindRoll = 47u, WallRoll = 48u, PickleRoll = 49u;
+        private const uint BeachEdge = 41u, BeachSand = 42u, HallSand = 44u, GardenEdge = 45u, PlantRoll = 46u, KindRoll = 47u, WallRoll = 48u, PickleRoll = 49u;
 
         private struct Work{
             public ushort* Voxels;
@@ -158,21 +161,52 @@ namespace Engine.Scripts.WorldGen.Caves{
             counters.SeaCavePlants += w.Plants;
         }
 
-        /// <summary>Gravel with sand under the water and up the shore, ending in tongues; behind it and on the fallen boulders the rock stays.</summary>
+        /// <summary>Sand with patches of gravel under the water and up the shore, ending in tongues; behind it and on the fallen boulders the rock stays.</summary>
         private static void Beach(ref Work w, in WorldGenConfig worldGen, int2 lo, int2 hi, ref DensityChunkBuffers b){
             for (int x = lo.x; x <= hi.x; x++)
             for (int z = lo.y; z <= hi.y; z++){
-                if (!w.S.At(w.Origin.x + x, w.Origin.y + z, out SeaCaveShapes.Column c) || !c.Room || c.Fallen > 0f || SeaCavePass.Taken(b, w.Origin.x + x, w.Origin.y + z)) continue;
+                if (!w.S.At(w.Origin.x + x, w.Origin.y + z, out SeaCaveShapes.Column c) || !c.Room || SeaCavePass.Taken(b, w.Origin.x + x, w.Origin.y + z)) continue;
+                Bare(ref w, worldGen, c, x, z, b.Heightmap[x * N + z]);
+                // Fallen rock and the feet of the walls stay bare.
+                if (c.Fallen > 0f || c.Floor > w.S.BedAt(c.Along) + 1.7f) continue;
                 if (c.Along / w.S.Deep + .3f * (w.Value(x, z, 4f, BeachEdge) - .5f) > .84f) continue;
+                // Not the ledges that the walls have higher up.
                 int y = c.Low;
-                while (y < c.Low + 4 && !w.S.TakesRoom(c, y)) y++;
                 ushort over = w.Voxels[(x * N + z) * H + y];
                 if (!w.S.TakesRoom(c, y) || over != 0 && over != w.Water) continue;
-                ushort id = w.Value(x, z, 5.5f, BeachSand) > .55f ? w.D.Sand : w.D.Gravel;
-                int deep = w.Value(x, z, 4f, BeachDeep) > .5f ? 3 : 2;
-                for (int k = 1; k <= deep; k++)
-                    if (!w.Lay(x, y - k, z, id, worldGen))
-                        break;
+                w.Lay(x, y - 1, z, w.Value(x, z, 5.5f, BeachSand) > .3f ? w.D.Sand : w.D.Gravel, worldGen);
+            }
+        }
+
+        /// <summary>
+        ///     Soil and sand that a surf cave cuts through turn into the rock under them, in its ceiling and in its walls up to
+        ///     <see cref="BareTo" /> over the sea; what lies open to the sky keeps its cover.
+        /// </summary>
+        private static void Bare(ref Work w, in WorldGenConfig worldGen, in SeaCaveShapes.Column c, int x, int z, int top){
+            ushort* v = w.Voxels + (x * N + z) * H;
+            int4 dx = new(-1, 1, 0, 0), dz = new(0, 0, -1, 1);
+            SeaCaveShapes.Column* round = stackalloc SeaCaveShapes.Column[4];
+            bool asked = false;
+            ushort rock = 0;
+            for (int y = math.max(CavePass.FloorY + 1, (int)w.S.Bed - 1); y < math.min(top, w.S.Sea + BareTo); y++){
+                if (worldGen.PlantGroundOf(v[y]) is not ((byte)VoxelPlantGround.Soil or (byte)VoxelPlantGround.Sand)){
+                    if (v[y] != 0 && v[y] != w.Water && TreeRoots.Takes(v[y], worldGen)) rock = v[y];
+                    continue;
+                }
+
+                if (w.S.Opens(c, y, top)) continue;
+                bool open = w.S.Opens(c, y - 1, top);
+                for (int i = 0; i < 4 && !open; i++){
+                    if (!asked)
+                        for (int k = 0; k < 4; k++)
+                            w.S.At(w.Origin.x + x + dx[k], w.Origin.y + z + dz[k], out round[k]);
+                    asked = true;
+                    open = w.S.TakesRoom(round[i], y);
+                }
+
+                if (!open) continue;
+                v[y] = rock != 0 ? rock : worldGen.DensityStoneVoxel;
+                w.Ground++;
             }
         }
 
@@ -234,7 +268,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>The floor of a hall in the dark: sand, with bare rock toward the walls, and here and there a sea pickle.</summary>
         private static void Hall(ref Work w, in WorldGenConfig worldGen, in SeaCaveShapes.Column c, int x, int y, int z, float bare){
             float wall = math.saturate((math.sqrt(c.Q2) - .55f) / .45f);
-            if (w.Value(x, z, 6f, HallSand) > bare + .5f * wall)
+            if (w.Value(x, z, 6f, HallSand) + .5f * (w.Value(x, z, 2f, HallSand) - .5f) > bare + .5f * wall)
                 for (int k = 0; k < 2; k++)
                     if (!w.Lay(x, y - k, z, w.D.Sand, worldGen))
                         break;

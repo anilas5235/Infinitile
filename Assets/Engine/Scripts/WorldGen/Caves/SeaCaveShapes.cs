@@ -52,7 +52,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
             public bool Room, Link;
 
-            /// <summary>A surf cave's column with no roof: open up to the sky.</summary>
+            /// <summary>A surf cave's column with no roof: open up to the sky, or to a high cliff over it.</summary>
             public bool Sky;
 
             /// <summary>The lowest open height of the room.</summary>
@@ -63,6 +63,9 @@ namespace Engine.Scripts.WorldGen.Caves{
 
             /// <summary>A surf cave: how far inland the column lies, how far beside the middle, the half width there and the roof.</summary>
             public float Along, Side, Half, Top;
+
+            /// <summary>A surf cave: from where up the front of its roof is cut back, and where the inlet ends under a high cliff.</summary>
+            public float Cut, Cap;
 
             /// <summary>A hole or a grotto: the distance from the shaft's middle, and the square of the one from the hall's in shares of its outline.</summary>
             public float Shaft, Q2;
@@ -91,8 +94,8 @@ namespace Engine.Scripts.WorldGen.Caves{
             /// <summary>A surf cave: its depth from the shore, half the width of its mouth, its bed at the mouth and at the back, its height, and how far inland the sky is open.</summary>
             public float Deep, Mouth, Bed, Back, High, Open;
 
-            /// <summary>The dry blocks behind the water.</summary>
-            public float Dry;
+            /// <summary>Where the bed leaves the water, and the dry blocks behind that.</summary>
+            public float Shore, Dry;
 
             /// <summary>The unfeatured surface 12, 16, 24 and 32 blocks inland.</summary>
             public float4 Ground;
@@ -133,10 +136,11 @@ namespace Engine.Scripts.WorldGen.Caves{
                 Open = 0f;
                 while (Open < 12f && Line(Open) - Roof < Sea + Headroom) Open += .5f;
                 Deep = math.lerp(math.max(DeepMin, Open + 9f), DeepMax, U(id, RollDeep));
-                // The bed leaves the water about half way in.
-                Back = Sea + (Sea - Bed) * math.lerp(.55f, .95f, U(id, RollBack));
+                // The bed leaves the water about half way in; from there the beach rises little.
+                Shore = Deep * math.lerp(.42f, .58f, U(id, RollBack));
+                Back = Sea + math.lerp(1.6f, 3.2f, U(id, RollBack));
                 High = math.lerp(6.5f, 12f, U(id, RollHigh));
-                Dry = Deep * (Back - Sea) / (Back - Bed);
+                Dry = Deep - Shore;
                 float turn = .7f * U(id, RollLinkTurn) - .35f;
                 float2 d = Dir + turn * new float2(-Dir.y, Dir.x);
                 LinkDir = d / math.sqrt(math.dot(d, d));
@@ -164,7 +168,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     Hall = Place + math.lerp(1f, 5f, U(id, RollOff)) * Dir;
                 }
                 else{
-                    Rim = math.lerp(2.7f, 5f, U(id, RollOpen));
+                    Rim = math.lerp(3.2f, 5f, U(id, RollOpen));
                     Half = math.lerp(16f, 25f, U(id, RollHall));
                     HallHigh = math.lerp(10f, 20f, .5f * (U(id, RollHall) + U(id, RollHallHigh)));
                     Foot = math.max(FootMin, math.floor(lowest - math.lerp(5f, 12f, U(id, RollFoot)) - HallHigh * (1f + HoleRough / Half)));
@@ -186,8 +190,11 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             /// <summary>The bed of a surf cave along its middle: level at the mouth, rising inland, and rising toward the open floor at its outer end.</summary>
-            private readonly float BedAt(float along){
-                return along >= 0f ? math.lerp(Bed, Back, math.min(1f, along / Deep)) : Bed + .4f * math.max(0f, -along - 9f);
+            internal readonly float BedAt(float along){
+                if (along < 0f) return Bed + .4f * math.max(0f, -along - 9f);
+                if (along < Shore) return math.lerp(Bed, Sea, along / Shore);
+                float t = math.min(1f, (along - Shore) / (Deep - Shore));
+                return Sea + (Back - Sea) * t * (.4f + .6f * t);
             }
 
             /// <summary>How far a surf cave's middle lies beside its line.</summary>
@@ -195,8 +202,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                 return 5f * math.saturate((along + 4f) / 12f) * (Value(along / 13f, .5f, 1u) - .5f);
             }
 
-            /// <summary>The heights that hold every own voxel; a surf cave's inlet reaches up to the sky.</summary>
-            public readonly int Highest => Kind == SeaCaveKind.Surf ? Room ? DensityLayout.Height - 1 : (int)math.ceil(LinkY + 6f) : Sea - 1;
+            /// <summary>The heights that hold every own voxel; a surf cave's inlet reaches up to the sky under all but high cliffs.</summary>
+            public readonly int Highest => Kind == SeaCaveKind.Surf ? Room ? Sea + 19 + ThinRoof : (int)math.ceil(LinkY + 6f) : Sea - 1;
 
             /// <inheritdoc cref="Highest" />
             public readonly int Lowest => Kind != SeaCaveKind.Surf ? (int)Foot - 1 : (int)math.floor(math.min(Room ? Bed - 2f : Sea, Link ? LinkY - LinkFall * LinkLength - 5f : Sea));
@@ -267,11 +274,12 @@ namespace Engine.Scripts.WorldGen.Caves{
                 c.Side = math.abs(side);
                 c.Half = half;
                 // One wavy line across the cave is the edge of its roof.
-                c.Sky = along < Open + 2.4f * (Value(side / 3.3f, 7.5f, 2u) - .5f);
+                float edge = along - Open - 3.6f * (Value(side / 3.3f, 7.5f, 2u) - .5f);
+                c.Sky = edge < 0f;
                 float bed = BedAt(along), q = math.min(1f, c.Side / math.max(half, 1f));
-                c.Floor = bed + 1.1f * (Value(c.X / 6f, c.Z / 6f, 3u) - .5f) + 1.2f * q * q;
+                c.Floor = bed + 1.7f * (Value(c.X / 5f, c.Z / 5f, 3u) - .5f) + 1.2f * q * q;
                 // Fallen rock lies beside the way, and not in the narrow end.
-                if (along > .6f * Deep && bed > Sea && c.Side > 1.6f && end >= .8f) c.Fallen = Boulder(c.X, c.Z);
+                if (along > Shore - 2f && c.Side > 1.3f && end >= .5f) c.Fallen = Boulder(c.X, c.Z);
                 float headroom = c.Floor + 3f;
                 c.Floor += c.Fallen;
                 float wish = bed + High * (1f - .4f * math.saturate(along / Deep));
@@ -281,14 +289,17 @@ namespace Engine.Scripts.WorldGen.Caves{
                 if (bed < Sea) wish = math.max(wish, Sea + Headroom);
                 c.Top = math.max(math.min(wish, Line(along) - Roof), headroom);
                 c.Low = (int)math.ceil(c.Floor);
-                c.High = c.Sky ? DensityLayout.Height - 1 : (int)math.ceil(c.Top + 1f);
+                // The front of the roof leans back, and high up a cliff stays whole over the inlet.
+                c.Cut = c.Sky ? Sea : c.Top + ThinRoof + 2f + 1.2f * edge;
+                c.Cap = Sea + 14f + 5f * Value(side / 3f, along / 3f, 5u);
+                c.High = (int)math.ceil(c.Sky || c.Cut < c.Cap ? c.Cap : c.Top + 1f);
             }
 
             /// <summary>Whether a surf cave is open at height <paramref name="y" /> of the column.</summary>
             private readonly bool Hewn(in Column c, int y){
-                if (y < c.Floor) return false;
+                if (y < c.Floor || y >= c.High) return false;
                 float half = c.Half;
-                if (c.Sky) half += .16f * math.clamp(y - Sea, 0f, 25f) * math.saturate(half / 2.5f);
+                if (c.Sky || y >= c.Cut) half += .16f * math.clamp(y - Sea, 0f, 25f) * math.saturate(half / 2.5f);
                 else{
                     // Upright walls under an arch.
                     float v = (y - c.Floor) / math.max(1f, c.Top - c.Floor + 1f);
@@ -337,16 +348,22 @@ namespace Engine.Scripts.WorldGen.Caves{
 
             private readonly void Hollow(ref Column c){
                 float2 p = new(c.X, c.Z), d = p - Hall, q = new(math.dot(d, Axis) / Half, (d.y * Axis.x - d.x * Axis.y) / Across);
-                c.Shaft = math.distance(p, Shaft);
+                // No opening is round: longer one way, with bays.
+                bool wide = Kind == SeaCaveKind.BlueHole;
+                float2 off = p - Shaft;
+                float away = math.sqrt(math.dot(off, off));
+                off /= math.max(1f, away);
+                float along = math.dot(off, Axis), bays = Value(1.7f * off.x + 4.5f, 1.7f * off.y + 9.5f, 36u);
+                c.Shaft = away >= Rim + 5f ? math.max(away, 2f * Rim + 5f) : away * (wide ? .88f + .2f * along * along + .24f * bays : .75f + .4f * along * along + .5f * bays);
                 c.Q2 = math.dot(q, q);
                 float limit = 1f + HoleRough / Across;
                 bool hall = c.Q2 < limit * limit;
-                if (!hall && c.Shaft >= Rim + 5f) return;
+                if (!hall && away >= Rim + 5f) return;
                 c.Room = true;
                 float share = math.sqrt(c.Q2), foot = math.saturate((share - .6f) / .4f);
                 float rise = 2f * Value(c.X / 9f, c.Z / 9f, 31u) + 4f * foot * foot * Value(c.X / 6f, c.Z / 6f, 32u);
                 float heap = math.saturate(1f - c.Shaft / 11f);
-                if (Kind == SeaCaveKind.Grotto) rise = math.lerp(rise, Mound + Value(c.X / 5f, c.Z / 5f, 33u), heap * heap * (3f - 2f * heap));
+                if (Kind == SeaCaveKind.Grotto) rise = math.lerp(rise, Mound + 2.4f * Value(c.X / 4f, c.Z / 4f, 33u) - .7f, heap * heap * (3f - 2f * heap));
                 c.Floor = Foot + rise;
                 c.Low = (int)math.ceil(c.Floor);
                 c.High = c.Shaft < Rim + 5f ? Sea - 1 : (int)math.ceil(Foot + math.sqrt(limit * limit - c.Q2) * HallHigh);
@@ -379,7 +396,8 @@ namespace Engine.Scripts.WorldGen.Caves{
                 float move = math.min(1.6f, .3f * Rim);
                 if (c.Shaft >= radius + move) return false;
                 if (c.Shaft <= radius - move) return true;
-                if (math.isnan(n)) n = Uneven(c, y);
+                if (Kind == SeaCaveKind.Grotto) n = math.clamp(3f * HighlightShapes.Noise(new float3(c.X, .7f * y, c.Z), 3.6f, Seed ^ 0x2545F491u) - 1.5f, -1f, 1f);
+                else if (math.isnan(n)) n = Uneven(c, y);
                 return c.Shaft < radius + move * n;
             }
 

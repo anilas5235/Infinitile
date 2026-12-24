@@ -289,7 +289,7 @@ MonoBehaviour:
     SeaCaveHeightMin: 5
     SeaCaveHeightMax: 14
     SeaCaveMinWater: 4
-    SurfCaveChance: 0.85
+    SurfCaveChance: 1
     SurfCaveLinkChance: 0.3
     SeaHoleChance: 0.9
     FloorPools: 1
