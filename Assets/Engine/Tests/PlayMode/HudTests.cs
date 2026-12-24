@@ -221,7 +221,7 @@ namespace Engine.Tests.PlayMode{
                 Assert.Less(shown, total, "the chip filters");
                 Assert.AreEqual($"{shown} blocks", hud.Q<Label>("inv-search-count").text);
 
-                // the Light chip shows the voxels of category Light only (the torch and the glow-worm threads); lava glows but stays a liquid
+                // the Light chip shows the voxels of category Light only (the torch, plants and crystals that glow); lava glows but stays a liquid
                 document.gameObject.SendMessage("SetCategory", (int)VoxelCategory.Light);
                 yield return null;
                 int lightVoxels = 0;
@@ -229,8 +229,13 @@ namespace Engine.Tests.PlayMode{
                 for (ushort id = 1; id < registry.BaseCount; id++)
                     if (registry.TryGet(id, out Voxel voxel) && voxel.category == VoxelCategory.Light)
                         lightVoxels++;
-                Assert.AreEqual(2, lightVoxels, "the torch and the glow-worm threads are the Light blocks");
-                Assert.AreEqual("2 blocks", hud.Q<Label>("inv-search-count").text, "Light chip");
+                int lightShown = 0;
+                foreach (VisualElement slot in all.contentContainer.Children())
+                    if (slot.resolvedStyle.display == DisplayStyle.Flex)
+                        lightShown++;
+                Assert.Greater(lightVoxels, 1, "the torch and other Light blocks");
+                Assert.AreEqual(lightVoxels, lightShown, "the Light chip shows every voxel of its category and no other");
+                Assert.AreEqual($"{lightVoxels} blocks", hud.Q<Label>("inv-search-count").text, "Light chip");
 
                 document.gameObject.SendMessage("SetCategory", (int)VoxelCategory.Liquids);
                 yield return null;

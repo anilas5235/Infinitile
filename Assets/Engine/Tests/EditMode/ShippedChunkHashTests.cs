@@ -45,9 +45,11 @@ namespace Engine.Tests.EditMode{
         ///     0x827698EDE794E23F, vents 0x0EE82C9A5171B01C; with the same settings, no rows near lava and the decor off, all
         ///     four hashes are those of the code before it), then for the ids of GypsumCrystal and GypsumCrystalCluster (with
         ///     both ids mapped out the hashes were the old pins 0x289DDCDBF0216DF0, grove 0x1F64F388C5D3F9F1, volcano
-        ///     0xA09B3673D1FC0BC5, vents 0x371DCF493BB78B4C).
+        ///     0xA09B3673D1FC0BC5, vents 0x371DCF493BB78B4C), then for the ids of the four geode crystal clusters (with their ids
+        ///     mapped out the hashes were the old pins 0x466CB5611C86BC87, grove 0xA11A28F23DDEA8A4, volcano
+        ///     0x492BDFD2C379394F, vents 0x4E1E153A42EB9007).
         /// </summary>
-        private const ulong ExpectedVoxels = 0x466CB5611C86BC87UL;
+        private const ulong ExpectedVoxels = 0xDE6252904907181FUL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -70,9 +72,9 @@ namespace Engine.Tests.EditMode{
         ///     0x185410A785DC120D before the spring slabs and stairs, 0x14E0C32C9BB348BA before LogBleached, 0xA3147932AF993FEA before the palm voxels,
         ///     0x2AD2C53E242A492E before the karst voxels, 0xEB1E1B5633A46524 before the mossy and ice voxels, 0x451DD53067A2531D before MossBlock,
         ///     0x74D602041963FD84 before the volcanic cave voxels), and with the cave dressing, for TubeWorm, for ScoriaDark and with
-        ///     the cave decor and for the gypsum crystals like <see cref="ExpectedVoxels" />.
+        ///     the cave decor for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0xA11A28F23DDEA8A4UL;
+        private const ulong ExpectedGroveVoxels = 0x3D62FA7C2A01DECEUL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -88,16 +90,16 @@ namespace Engine.Tests.EditMode{
         ///     0x9CD5B1C745C7895E before the volcanic cave voxels; no relative lies in these chunks), and with the cave dressing (the
         ///     volcanic rows near the vents), for TubeWorm, for ScoriaDark and with the cave decor like <see cref="ExpectedVoxels" />, then for the lava channel that
         ///     runs out of its lake and cools, the dark cinder cones and the crust round the chamber and the pipe (DEC-980, DEC-981,
-        ///     DEC-983; old pin 0xC0F7E4FBD7587C41, the voxels of all other pins kept theirs), then for the gypsum crystals.
+        ///     DEC-983; old pin 0xC0F7E4FBD7587C41, the voxels of all other pins kept theirs), then for the gypsum crystals and the geode clusters.
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0x492BDFD2C379394FUL;
+        private const ulong ExpectedVolcanoVoxels = 0xF799EF4F3F3E09B0UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
         ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
-        ///     Re-recorded for ScoriaDark, with the cave decor and for the gypsum crystals like <see cref="ExpectedVoxels" /> (the volcanic caves under them).
+        ///     Re-recorded for ScoriaDark, with the cave decor, for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" /> (the volcanic caves under them).
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0x4E1E153A42EB9007UL;
+        private const ulong ExpectedVentVoxels = 0x718753503888704BUL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

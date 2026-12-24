@@ -1,0 +1,316 @@
+{
+  "comment": "Written by Docs/Tools/box_shapes.py: leaning boxes that grow out of the back wall towards +Z (the authored front of facing Full), every side shows its box's rectangle of the tile.",
+  "cut_at_wall": true,
+  "elements": [
+    {
+      "from": [5.7, 6.7, -0.435], "to": [9.1, 10.1, 9.4],
+      "rotation": [
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": -35},
+        {"origin": [7.4, 8.4, 0], "axis": "y", "angle": 10},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": 50}
+      ],
+      "faces": {
+        "up": {"uv": [6.3, 0, 9.7, 9.4]},
+        "down": {"uv": [6.3, 0, 9.7, 9.4]},
+        "west": {"uv": [9.7, 0, 6.3, 9.4], "rotation": 270},
+        "east": {"uv": [9.7, 0, 6.3, 9.4], "rotation": 90}
+      }
+    },
+    {
+      "from": [5.7, 10.1, 9.4], "to": [9.1, 10.1, 13.931],
+      "rotation": [
+        {"origin": [7.4, 10.1, 9.4], "axis": "x", "angle": 22.036},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": -35},
+        {"origin": [7.4, 8.4, 0], "axis": "y", "angle": 10},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": 50}
+      ],
+      "faces": {
+        "up": {"uv": [6.3, 9.4, 9.7, 13.6]}
+      }
+    },
+    {
+      "from": [5.7, 6.7, 9.4], "to": [9.1, 6.7, 13.931],
+      "rotation": [
+        {"origin": [7.4, 6.7, 9.4], "axis": "x", "angle": -22.036},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": -35},
+        {"origin": [7.4, 8.4, 0], "axis": "y", "angle": 10},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": 50}
+      ],
+      "faces": {
+        "down": {"uv": [6.3, 9.4, 9.7, 13.6]}
+      }
+    },
+    {
+      "from": [5.7, 6.7, 9.4], "to": [5.7, 10.1, 13.931],
+      "rotation": [
+        {"origin": [5.7, 8.4, 9.4], "axis": "y", "angle": 22.036},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": -35},
+        {"origin": [7.4, 8.4, 0], "axis": "y", "angle": 10},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": 50}
+      ],
+      "faces": {
+        "west": {"uv": [9.7, 9.4, 6.3, 13.6], "rotation": 270}
+      }
+    },
+    {
+      "from": [9.1, 6.7, 9.4], "to": [9.1, 10.1, 13.931],
+      "rotation": [
+        {"origin": [9.1, 8.4, 9.4], "axis": "y", "angle": -22.036},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": -35},
+        {"origin": [7.4, 8.4, 0], "axis": "y", "angle": 10},
+        {"origin": [7.4, 8.4, 0], "axis": "z", "angle": 50}
+      ],
+      "faces": {
+        "east": {"uv": [9.7, 9.4, 6.3, 13.6], "rotation": 90}
+      }
+    },
+    {
+      "from": [9.1, 5.7, -0.96], "to": [11.7, 8.3, 6],
+      "rotation": [
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -33},
+        {"origin": [10.4, 7, 0], "axis": "y", "angle": 27},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -22}
+      ],
+      "faces": {
+        "up": {"uv": [3.2, 0, 5.8, 6]},
+        "down": {"uv": [3.2, 0, 5.8, 6]},
+        "west": {"uv": [5.8, 0, 3.2, 6], "rotation": 270},
+        "east": {"uv": [5.8, 0, 3.2, 6], "rotation": 90}
+      }
+    },
+    {
+      "from": [9.1, 8.3, 6], "to": [11.7, 8.3, 9.454],
+      "rotation": [
+        {"origin": [10.4, 8.3, 6], "axis": "x", "angle": 22.109},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -33},
+        {"origin": [10.4, 7, 0], "axis": "y", "angle": 27},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -22}
+      ],
+      "faces": {
+        "up": {"uv": [3.2, 6, 5.8, 9.2]}
+      }
+    },
+    {
+      "from": [9.1, 5.7, 6], "to": [11.7, 5.7, 9.454],
+      "rotation": [
+        {"origin": [10.4, 5.7, 6], "axis": "x", "angle": -22.109},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -33},
+        {"origin": [10.4, 7, 0], "axis": "y", "angle": 27},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -22}
+      ],
+      "faces": {
+        "down": {"uv": [3.2, 6, 5.8, 9.2]}
+      }
+    },
+    {
+      "from": [9.1, 5.7, 6], "to": [9.1, 8.3, 9.454],
+      "rotation": [
+        {"origin": [9.1, 7, 6], "axis": "y", "angle": 22.109},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -33},
+        {"origin": [10.4, 7, 0], "axis": "y", "angle": 27},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -22}
+      ],
+      "faces": {
+        "west": {"uv": [5.8, 6, 3.2, 9.2], "rotation": 270}
+      }
+    },
+    {
+      "from": [11.7, 5.7, 6], "to": [11.7, 8.3, 9.454],
+      "rotation": [
+        {"origin": [11.7, 7, 6], "axis": "y", "angle": -22.109},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -33},
+        {"origin": [10.4, 7, 0], "axis": "y", "angle": 27},
+        {"origin": [10.4, 7, 0], "axis": "z", "angle": -22}
+      ],
+      "faces": {
+        "east": {"uv": [5.8, 6, 3.2, 9.2], "rotation": 90}
+      }
+    },
+    {
+      "from": [4.3, 9.5, -0.921], "to": [6.5, 11.7, 4.4],
+      "rotation": [
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": 5},
+        {"origin": [5.4, 10.6, 0], "axis": "y", "angle": -30},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": -40}
+      ],
+      "faces": {
+        "up": {"uv": [10.2, 0, 12.4, 4.4]},
+        "down": {"uv": [10.2, 0, 12.4, 4.4]},
+        "west": {"uv": [12.4, 0, 10.2, 4.4], "rotation": 270},
+        "east": {"uv": [12.4, 0, 10.2, 4.4], "rotation": 90}
+      }
+    },
+    {
+      "from": [4.3, 11.7, 4.4], "to": [6.5, 11.7, 7.408],
+      "rotation": [
+        {"origin": [5.4, 11.7, 4.4], "axis": "x", "angle": 21.448},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": 5},
+        {"origin": [5.4, 10.6, 0], "axis": "y", "angle": -30},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": -40}
+      ],
+      "faces": {
+        "up": {"uv": [10.2, 4.4, 12.4, 7.2]}
+      }
+    },
+    {
+      "from": [4.3, 9.5, 4.4], "to": [6.5, 9.5, 7.408],
+      "rotation": [
+        {"origin": [5.4, 9.5, 4.4], "axis": "x", "angle": -21.448},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": 5},
+        {"origin": [5.4, 10.6, 0], "axis": "y", "angle": -30},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": -40}
+      ],
+      "faces": {
+        "down": {"uv": [10.2, 4.4, 12.4, 7.2]}
+      }
+    },
+    {
+      "from": [4.3, 9.5, 4.4], "to": [4.3, 11.7, 7.408],
+      "rotation": [
+        {"origin": [4.3, 10.6, 4.4], "axis": "y", "angle": 21.448},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": 5},
+        {"origin": [5.4, 10.6, 0], "axis": "y", "angle": -30},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": -40}
+      ],
+      "faces": {
+        "west": {"uv": [12.4, 4.4, 10.2, 7.2], "rotation": 270}
+      }
+    },
+    {
+      "from": [6.5, 9.5, 4.4], "to": [6.5, 11.7, 7.408],
+      "rotation": [
+        {"origin": [6.5, 10.6, 4.4], "axis": "y", "angle": -21.448},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": 5},
+        {"origin": [5.4, 10.6, 0], "axis": "y", "angle": -30},
+        {"origin": [5.4, 10.6, 0], "axis": "z", "angle": -40}
+      ],
+      "faces": {
+        "east": {"uv": [12.4, 4.4, 10.2, 7.2], "rotation": 90}
+      }
+    },
+    {
+      "from": [5.1, 4.1, -1.338], "to": [7.3, 6.3, 2.8],
+      "rotation": [
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": -30},
+        {"origin": [6.2, 5.2, 0], "axis": "y", "angle": -40},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": 60}
+      ],
+      "faces": {
+        "up": {"uv": [13, 0, 15.2, 2.8]},
+        "down": {"uv": [13, 0, 15.2, 2.8]},
+        "west": {"uv": [15.2, 0, 13, 2.8], "rotation": 270},
+        "east": {"uv": [15.2, 0, 13, 2.8], "rotation": 90}
+      }
+    },
+    {
+      "from": [5.1, 6.3, 2.8], "to": [7.3, 6.3, 5.623],
+      "rotation": [
+        {"origin": [6.2, 6.3, 2.8], "axis": "x", "angle": 22.932},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": -30},
+        {"origin": [6.2, 5.2, 0], "axis": "y", "angle": -40},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": 60}
+      ],
+      "faces": {
+        "up": {"uv": [13, 2.8, 15.2, 5.4]}
+      }
+    },
+    {
+      "from": [5.1, 4.1, 2.8], "to": [7.3, 4.1, 5.623],
+      "rotation": [
+        {"origin": [6.2, 4.1, 2.8], "axis": "x", "angle": -22.932},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": -30},
+        {"origin": [6.2, 5.2, 0], "axis": "y", "angle": -40},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": 60}
+      ],
+      "faces": {
+        "down": {"uv": [13, 2.8, 15.2, 5.4]}
+      }
+    },
+    {
+      "from": [5.1, 4.1, 2.8], "to": [5.1, 6.3, 5.623],
+      "rotation": [
+        {"origin": [5.1, 5.2, 2.8], "axis": "y", "angle": 22.932},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": -30},
+        {"origin": [6.2, 5.2, 0], "axis": "y", "angle": -40},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": 60}
+      ],
+      "faces": {
+        "west": {"uv": [15.2, 2.8, 13, 5.4], "rotation": 270}
+      }
+    },
+    {
+      "from": [7.3, 4.1, 2.8], "to": [7.3, 6.3, 5.623],
+      "rotation": [
+        {"origin": [7.3, 5.2, 2.8], "axis": "y", "angle": -22.932},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": -30},
+        {"origin": [6.2, 5.2, 0], "axis": "y", "angle": -40},
+        {"origin": [6.2, 5.2, 0], "axis": "z", "angle": 60}
+      ],
+      "faces": {
+        "east": {"uv": [15.2, 2.8, 13, 5.4], "rotation": 90}
+      }
+    },
+    {
+      "from": [9.6, 10.2, -1.306], "to": [11.6, 12.2, 2.2],
+      "rotation": [
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": -32},
+        {"origin": [10.6, 11.2, 0], "axis": "y", "angle": 42},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": 42}
+      ],
+      "faces": {
+        "up": {"uv": [0.6, 0, 2.6, 2.2]},
+        "down": {"uv": [0.6, 0, 2.6, 2.2]},
+        "west": {"uv": [2.6, 0, 0.6, 2.2], "rotation": 270},
+        "east": {"uv": [2.6, 0, 0.6, 2.2], "rotation": 90}
+      }
+    },
+    {
+      "from": [9.6, 12.2, 2.2], "to": [11.6, 12.2, 4.8],
+      "rotation": [
+        {"origin": [10.6, 12.2, 2.2], "axis": "x", "angle": 22.62},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": -32},
+        {"origin": [10.6, 11.2, 0], "axis": "y", "angle": 42},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": 42}
+      ],
+      "faces": {
+        "up": {"uv": [0.6, 2.2, 2.6, 4.6]}
+      }
+    },
+    {
+      "from": [9.6, 10.2, 2.2], "to": [11.6, 10.2, 4.8],
+      "rotation": [
+        {"origin": [10.6, 10.2, 2.2], "axis": "x", "angle": -22.62},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": -32},
+        {"origin": [10.6, 11.2, 0], "axis": "y", "angle": 42},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": 42}
+      ],
+      "faces": {
+        "down": {"uv": [0.6, 2.2, 2.6, 4.6]}
+      }
+    },
+    {
+      "from": [9.6, 10.2, 2.2], "to": [9.6, 12.2, 4.8],
+      "rotation": [
+        {"origin": [9.6, 11.2, 2.2], "axis": "y", "angle": 22.62},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": -32},
+        {"origin": [10.6, 11.2, 0], "axis": "y", "angle": 42},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": 42}
+      ],
+      "faces": {
+        "west": {"uv": [2.6, 2.2, 0.6, 4.6], "rotation": 270}
+      }
+    },
+    {
+      "from": [11.6, 10.2, 2.2], "to": [11.6, 12.2, 4.8],
+      "rotation": [
+        {"origin": [11.6, 11.2, 2.2], "axis": "y", "angle": -22.62},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": -32},
+        {"origin": [10.6, 11.2, 0], "axis": "y", "angle": 42},
+        {"origin": [10.6, 11.2, 0], "axis": "z", "angle": 42}
+      ],
+      "faces": {
+        "east": {"uv": [2.6, 2.2, 0.6, 4.6], "rotation": 90}
+      }
+    }
+  ]
+}

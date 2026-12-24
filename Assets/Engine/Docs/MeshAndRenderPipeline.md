@@ -1283,9 +1283,10 @@ voxel's front, +Z). Unknown keys are errors, so a typo never passes silently.
 | `elements` | model | the boxes, baked in order |
 | `ambientocclusion` | model | default `true`; the `ao` of faces without one |
 | `random_rotation` | model | default `false`; the always-drawn quads turn by a quarter turn about y, picked per column |
+| `cut_at_wall` | model | default `false`; what turned boxes put behind the back plane z = 0 is cut off there, the UVs with it. A leaning crystal can then start inside the wall it grows from: no gap at its foot, and no corner outside the block (page bounds end there). Works for quads whose one side lies behind the plane; any other one that reaches behind it is left out with a warning |
 | `comment` | model, element | ignored |
 | `from`, `to` | element | the box's corners, −16 … 32 each, `from` ≤ `to`; a box flat on one axis is one plane |
-| `rotation` | element | one turn of the box: `origin` (texels), `axis` `x`/`y`/`z`, `angle` strictly between −90 and 90 (any value, not only Minecraft's 22.5 steps), `rescale` stretches the two other axes by 1 / cos(angle) so a turned plane still spans the block |
+| `rotation` | element | one turn of the box: `origin` (texels), `axis` `x`/`y`/`z`, `angle` strictly between −90 and 90 (any value, not only Minecraft's 22.5 steps), `rescale` stretches the two other axes by 1 / cos(angle) so a turned plane still spans the block. A list of such turns is applied in order (`"rotation": [ { … }, { … } ]`), for a box that leans in two directions or a slanted face on a leaning box (the tips of the geode crystal clusters) |
 | `faces` | element | `up`, `down`, `south` (+z), `north` (−z), `west` (−x), `east` (+x); a missing face is not drawn |
 | `uv` | face | `[u1, v1, u2, v2]` in texels from the tile's bottom-left; a reversed pair mirrors. Without it, the part of the tile at the box's place, seen from outside |
 | `rotation` | face | 0, 90, 180, 270: the tile turns clockwise on the face |
@@ -1306,7 +1307,7 @@ which turn the baked quads.
 - **Draw condition.** A face with a `cullface` goes into that direction's range (`VoxelDef.Up` …), a face without one
   into `Always`. A `cullface` that does not match the face's turned normal logs a warning and the face is drawn
   always, so a turned face is never culled by the wrong neighbour.
-- **Left out.** A face of zero area (the top of a plane) with a warning; a face of an unturned box that lies flat
+- **Left out.** A face of zero area (the top of a plane) and, with `cut_at_wall`, a face that is not cut to four corners, with a warning; a face of an unturned box that lies flat
   against another unturned box covering it whole (the faces between two stacked boxes) without one.
 - **Textures.** `Voxel.TextureFor(slot, face)`: a named slot is one of `all`, `top`, `bottom`, `side`, `front`,
   `back`, `left`, `right` or an entry of `Voxel.textureSlots` (name and texture, for parts like a pickle's tip). A
@@ -1358,7 +1359,8 @@ differs, which changes the triangle diagonal of a flat quad and nothing on scree
 | `WallFan` | two blades off the back wall at −22.5° and +10.4° about x | coral wall fans |
 | `SeaPickle1` … `SeaPickle4`, `TubeSponge` | 1 to 4 upright boxes, written by `Docs/Tools/box_shapes.py` (sides show the box's rectangle of the tile, the top its top row or the square above it) | sea pickles, tube sponge |
 | `TubeWorm` (added for V6v S6, 2026-12-22) | eight leaning worms, each a tube and a slimmer plume that comes out of it (80 quads), written by `Docs/Tools/box_shapes.py`; five worms in the tile, three stand twice; `random_rotation`, so a group of tufts does not repeat | tube worm |
-| `GypsumCrystalCluster` (added for V6c C5, 2026-12-23) | seven slanted crystals of unlike length and thickness that grow out of the back wall towards +Z (35 self-lit quads, no ambient occlusion), written by `Docs/Tools/box_shapes.py` (`WALL`); the voxel has facing Full and the top/bottom toggle, so it sits on floor, walls and ceiling in two looks each | gypsum crystal cluster |
+| `GypsumCrystalCluster` (added for V6c C5, 2026-12-23) | seven slanted crystals of unlike length and thickness that grow out of the back wall towards +Z (35 self-lit quads, no ambient occlusion; the shafts start inside the wall and `cut_at_wall` ends them on it), written by `Docs/Tools/box_shapes.py` (`WALL`); the voxel has facing Full and the top/bottom toggle, so it sits on floor, walls and ceiling in two looks each | gypsum crystal cluster |
+| `AmethystCluster`, `QuartzCluster`, `CitrineCluster`, `CelestineCluster` (added for the geodes, 2026-12-23) | four to six leaning crystals each, a form of its own per crystal: a shaft of four sides and a four-sided tip cut out of the tile (8 quads a crystal: 48, 40, 32, 32; not self-lit), written by `Docs/Tools/box_shapes.py` (`Point`, `WALL`); the tips need the list form of `rotation`, the feet `cut_at_wall`; facing Full and the top/bottom toggle as above | the four geode crystal clusters |
 | `CubeGlowingShaded` (added for V6c C5, 2026-12-23) | as `CubeGlowing` (a full self-lit block), but its faces light themselves unevenly: top and x sides 15, z sides 14, underside 13. The face shade works on sky light only, so evenly lit blocks merge into one flat shape; the voxel's own light must stay at or below 13 | gypsum crystal |
 | `LilyPad` (added in V6b S4, 2026-12-12) | one plane at y −1 texel, up and down faces, `random_rotation`: the voxel stands in the air above the water, whose top is lowered by 1.6 texels (1.11), so the pad lies 0.6 texel over the surface | lily pad |
 | `Petals` (added in V6b S4, 2026-12-12) | one plane at y 0.25 texel, up face only, `random_rotation`; an inset top, so it takes the ground's smooth light and AO | pink petals |
