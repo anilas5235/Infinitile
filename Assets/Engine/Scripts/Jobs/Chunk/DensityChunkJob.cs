@@ -325,6 +325,8 @@ namespace Engine.Scripts.Jobs.Chunk{
                 AquiferPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
                 // §10.19: the highlights' lakes, sealed from the other caves.
                 HighlightPass.Fill(worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
+                // §10.19: the river stretches of the karst galleries.
+                RiverStretchPass.Run(terrain, worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
                 // §10.17: pools of water in flat cave and canyon floors, after the seal.
                 FloorPoolPass.Run(worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
                 // §10.19: the rimstone terraces of karst caves, a pool kind of their own.

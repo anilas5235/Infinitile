@@ -9,7 +9,7 @@ using Unity.Mathematics;
 namespace Engine.Scripts.WorldGen.Geology{
     /// <summary>
     ///     P6h (§10.19): what stands in the cave highlights (<see cref="HighlightShapes" />): the great dripstone columns of a
-    ///     dome, the lighter rock of the boulders in a dry giant hall, and the glow-worms over a lake in mossy caves. A column's place, radius and kind come from its site on a world grid, its foot and crown from each voxel column's own
+    ///     dome, the lighter rock of the boulders in a dry giant hall, the glow-worms over a lake in mossy caves, and the crystals of a crystal cave (<see cref="CrystalDress" />). A column's place, radius and kind come from its site on a world grid, its foot and crown from each voxel column's own
     ///     floor and roof, so both chunks at a seam build the same one. Columns and glow-worms fill air only. Before the caves' own decor, which
     ///     hangs its small tips between them.
     /// </summary>
@@ -41,6 +41,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 if (b.FeatureTypes[f.Type].Shape != (byte)FeatureShape.Highlight) continue;
                 if (f.Variant == (byte)HighlightKind.CaveLake && f.Activity != 0 && worm != 0) GlowWorms(vox, cfg, worm, HighlightShapes.Space.Of(f), origin, ref counters);
                 if (f.Variant == (byte)HighlightKind.GiantHall && f.Level < 0) Boulders(vox, cfg, HighlightShapes.Space.Of(f), origin);
+                if (f.Variant == (byte)HighlightKind.CrystalCave) CrystalDress.Run(vox, cfg, HighlightShapes.Space.Of(f), origin, ref counters);
                 if (f.Variant == (byte)HighlightKind.DripstoneDome && block != 0)
                     Columns(vox, cfg, block, HighlightShapes.Space.Of(f), origin, ref counters);
             }

@@ -49,7 +49,7 @@ namespace Engine.Tests.EditMode{
         ///     mapped out the hashes were the old pins 0x466CB5611C86BC87, grove 0xA11A28F23DDEA8A4, volcano
         ///     0x492BDFD2C379394F, vents 0x4E1E153A42EB9007).
         /// </summary>
-        private const ulong ExpectedVoxels = 0xDE6252904907181FUL;
+        private const ulong ExpectedVoxels = 0xD3909B3AD2F70BAFUL;
 
         /// <summary>
         ///     FNV-1a over the features with their centre in the square (type, centre, radius), sorted. Re-recorded with the
@@ -75,7 +75,7 @@ namespace Engine.Tests.EditMode{
         ///     0x74D602041963FD84 before the volcanic cave voxels), and with the cave dressing, for TubeWorm, for ScoriaDark and with
         ///     the cave decor for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" />.
         /// </summary>
-        private const ulong ExpectedGroveVoxels = 0x3D62FA7C2A01DECEUL;
+        private const ulong ExpectedGroveVoxels = 0x9A01403E2EEBB8BCUL;
 
         /// <summary>Chunks deep in a Cherry Grove of the shipped world (the first tour spot, AD-185).</summary>
         private static readonly int2[] GroveChunks ={ new(-55, 174) };
@@ -93,21 +93,25 @@ namespace Engine.Tests.EditMode{
         ///     runs out of its lake and cools, the dark cinder cones and the crust round the chamber and the pipe (DEC-980, DEC-981,
         ///     DEC-983; old pin 0xC0F7E4FBD7587C41, the voxels of all other pins kept theirs), then for the gypsum crystals and the geode clusters.
         /// </summary>
-        private const ulong ExpectedVolcanoVoxels = 0xF799EF4F3F3E09B0UL;
+        private const ulong ExpectedVolcanoVoxels = 0x3D1577EADA79E714UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
         ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
         ///     Re-recorded for ScoriaDark, with the cave decor, for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" /> (the volcanic caves under them).
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0x718753503888704BUL;
+        private const ulong ExpectedVentVoxels = 0xD9490C55D59BEC67UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
         ///     lies on a cave highlight, so these pin the halls, domes, lakes and ravines with what stands in them. Re-recorded for
-        ///     the ids of the four geode crystal clusters (with their ids mapped out the hash was the old pin 0x6B4A5364AC827048).
+        ///     the ids of the four geode crystal clusters, and for the crystal caves, the clusters and the rivers, for which one dome
+        ///     gave way to another (without the new voxels and with their chances 0 every pin of this fixture held).
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0x483B13DF14201BC3UL;
+        private const ulong ExpectedHighlightVoxels = 0xC3F580753137D10FUL;
+
+        /// <summary>The same over the chunks of <see cref="DensityFixture.Crystals" /> and of <see cref="DensityFixture.CaveRivers" />.</summary>
+        private const ulong ExpectedCrystalVoxels = 0x6EB2BE629F99C9AEUL, ExpectedCaveRiverVoxels = 0x9D3FF8E6C51F7AAFUL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
@@ -171,6 +175,38 @@ namespace Engine.Tests.EditMode{
                 sb.Insert(0, $"highlight chunks: voxel hash 0x{voxels:X16}\n");
                 TestContext.WriteLine(sb.ToString());
                 Assert.AreEqual(ExpectedHighlightVoxels, voxels, $"the shipped highlight voxels moved: 0x{voxels:X16}");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        [TestCase("Crystal")]
+        [TestCase("CaveRiver")]
+        public void ShippedCrystalAndRiverChunks_KeepTheirHash(string row){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
+            cfg.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref cfg, graph);
+            bool crystal = row == "Crystal";
+            try{
+                ulong voxels = Offset;
+                foreach (int2 chunk in crystal ? DensityFixture.Crystals : DensityFixture.CaveRivers){
+                    using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, chunk * DensityLayout.ChunkSize);
+                    ulong own = Offset;
+                    for (int i = 0; i < DensityLayout.Voxels; i++) own = (own ^ p.Voxels[i]) * Prime;
+                    voxels = (voxels ^ own) * Prime;
+                    CaveWorkCounters c = p.Counters.Caves;
+                    TestContext.WriteLine($"{chunk}: voxels 0x{own:X16}, {c.CrystalVoxels} crystal and lining, {c.CrystalClusters} clusters, {c.RiverColumns} river columns");
+                    Assert.Greater(crystal ? c.CrystalVoxels : c.RiverColumns, 0, $"chunk {chunk}");
+                }
+
+                TestContext.WriteLine($"{row} chunks: voxel hash 0x{voxels:X16}");
+                Assert.AreEqual(crystal ? ExpectedCrystalVoxels : ExpectedCaveRiverVoxels, voxels, $"the shipped {row} voxels moved: 0x{voxels:X16}");
             }
             finally{
                 cfg.Dispose();

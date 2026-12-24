@@ -348,6 +348,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 PoolClay = density ? Id(s.PoolClay, voxelId) : (ushort)0,
                 PoolIce = density ? Id(s.PoolIce, voxelId) : (ushort)0,
                 RimstoneChance = math.saturate(s.RimstoneChance),
+                RiverChance = math.saturate(s.RiverChance),
                 RimstoneVoxel = density ? Id(s.RimstoneVoxel, voxelId) : (ushort)0,
                 SinterVoxel = density ? Id(s.SinterVoxel, voxelId) : (ushort)0,
                 VolcanicGeodeFactor = math.max(1f, s.VolcanicGeodeFactor),
@@ -391,6 +392,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 caves.GeodeCrystals = new VoxelIds4{ X = crystals[0], Y = crystals[1], Z = crystals[2], W = crystals[3] };
                 caves.Geodes = caves.GeodeCrystalCount > 0 && caves.GeodeMiddle != 0 && caves.GeodeOuter != 0;
             }
+
+            BuildClusters(s, density, voxelId, variantOf, allocator, ref caves);
 
             List<OreRuleDef> ores = new();
             List<OreRule> rules = density ? s.DensityOres : s.Ores;
@@ -452,6 +455,32 @@ namespace Engine.Scripts.WorldGen.Settings{
             caves.HostClass = new NativeArray<byte>(hostClass, allocator);
             BuildDressing(s, density, biomeSet, voxelId, hostClass, allocator, ref caves);
             BuildDecor(s.Decor, density && s.Dressing, volcano, voxelId, variantOf, layersOf, allocator, ref caves);
+        }
+
+        /// <summary>The forms of the crystal clusters (<see cref="CaveConfig.Clusters" />): each geode crystal's own kind, then the crystal caves'.</summary>
+        private static void BuildClusters(CaveSettings s, bool density, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf, Allocator allocator,
+            ref CaveConfig caves){
+            ushort[] forms = new ushort[ClusterForms.Kinds * ClusterForms.Count];
+            void Add(int kind, VoxelConfig.Data.Voxel.Voxel voxel){
+                ushort id = Id(voxel, voxelId);
+                if (id == 0) return;
+                for (int form = 0; form < ClusterForms.Count; form++)
+                    forms[kind * ClusterForms.Count + form] = variantOf != null ? variantOf(id, VoxelConfig.Data.Voxel.VoxelOrientation.Make(form >> 1, (form & 1) != 0)) : id;
+            }
+
+            if (density && s.Geodes && s.GeodeCrystals != null && s.GeodeClusters != null){
+                int kind = 0;
+                for (int i = 0; i < s.GeodeCrystals.Count && kind < 4; i++)
+                    if (s.GeodeCrystals[i]){
+                        if (i < s.GeodeClusters.Count) Add(kind, s.GeodeClusters[i]);
+                        kind++;
+                    }
+
+                caves.GeodeClusterChance = math.saturate(s.GeodeClusterChance);
+            }
+
+            if (density && s.Dressing && s.Decor is{ Enabled: true }) Add(ClusterForms.Gypsum, s.Decor.CrystalCluster);
+            caves.Clusters = new NativeArray<ushort>(forms, allocator);
         }
 
         /// <summary>
@@ -517,6 +546,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 d.RootSoil = Id(s.RootSoil, voxelId);
                 d.Roots = Id(s.Roots, voxelId);
                 d.DolineRock = Id(s.DolineRock, voxelId);
+                d.CrystalLining = Id(s.CrystalLining, voxelId);
+                d.Crystal = Id(s.Crystal, voxelId);
                 support = DecorSupport(caves, d, Id(volcano?.Rock, voxelId), Id(volcano?.FootRock, voxelId));
             }
 

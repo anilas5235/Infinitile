@@ -293,7 +293,8 @@ namespace Engine.Scripts.Jobs.Chunk{
             float fill = math.rsqrt(1.7f), inner = math.rsqrt(2.2f + d), middle = math.rsqrt(3.2f + d), outer = math.rsqrt(4.2f + d);
             float crackSize = math.rsqrt(2f + (GeodeRoll(h, 5) & 0xFFFFFF) / 16777216f * .5f + (points > 3 ? d : 0f));
             bool cracked = (GeodeRoll(h, 6) & 0xFFFFFF) / 16777216f < c.GeodeCrackChance;
-            ushort crystal = c.GeodeCrystals[(int)(GeodeRoll(h, 7) % (uint)math.max(c.GeodeCrystalCount, 1))];
+            int kind = (int)(GeodeRoll(h, 7) % (uint)math.max(c.GeodeCrystalCount, 1));
+            ushort crystal = c.GeodeCrystals[kind];
 
             float3 p0 = default, p1 = default, p2 = default, p3 = default;
             float4 offset = default;
@@ -314,6 +315,10 @@ namespace Engine.Scripts.Jobs.Chunk{
             float3 crackAxis = side switch{ 0 => new float3(reach, 0, 0), 1 => new float3(0, 0, reach), 2 => new float3(reach, 0, reach), _ => float3.zero };
             float3 k0 = at + crackAxis + new float3(0, 7, 0), k1 = at + crackAxis + new float3(0, 5, 0), k2 = at + crackAxis + new float3(0, 1, 0);
 
+            bool clusters = c.GeodeClusterChance > 0f && c.Clusters.IsCreated && c.Clusters[kind * ClusterForms.Count] != 0, any = false;
+            const int span3 = 2 * GeodeReach + 1, words = (span3 * span3 * span3 + 63) / 64;
+            ulong* hollows = stackalloc ulong[clusters ? words : 1];
+            if (clusters) UnsafeUtility.MemClear(hollows, words * sizeof(ulong));
             float wobbleMax = points * .05f;
             int sy = ChunkSize.Flatten(0, 1, 0);
             for (int wx = boxLo.x; wx <= boxHi.x; wx++)
@@ -356,8 +361,42 @@ namespace Engine.Scripts.Jobs.Chunk{
                     else if (u >= middle) put = c.GeodeMiddle;
                     else put = c.GeodeOuter;
                     vox[i] = put;
+                    if (put != 0 || !clusters) continue;
+                    int3 o = new int3(wx, y, wz) - at + GeodeReach;
+                    int bit = (o.x * span3 + o.z) * span3 + o.y;
+                    hollows[bit >> 6] |= 1ul << (bit & 63);
+                    any = true;
                 }
             }
+
+            if (any) GeodeClusters(vox, origin, cfg, at, h, kind, crystal, hollows, words, span3);
+        }
+
+        /// <summary>
+        ///     The clusters in a geode: in a share of the voxels it hollowed out itself that touch its crystal lining. Those in the
+        ///     chunk's edge columns stay free, for what they touch may lie in the next chunk; with aquifers they are crystal anyway.
+        /// </summary>
+        private static unsafe void GeodeClusters(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int3 at, uint hash, int kind, ushort crystal, ulong* hollows, int words,
+            int side){
+            ref readonly CaveConfig c = ref cfg.Caves;
+            int sx = ChunkSize.Flatten(1, 0, 0), sz = ChunkSize.Flatten(0, 0, 1), sy = ChunkSize.Flatten(0, 1, 0);
+            uint seed = GeodeRoll(hash, 13);
+            for (int w = 0; w < words; w++)
+                for (ulong bits = hollows[w]; bits != 0; bits &= bits - 1){
+                    int bit = (w << 6) + math.tzcnt(bits);
+                    int3 p = new int3(bit / (side * side), bit % side, bit / side % side) + at - GeodeReach, l = p - origin;
+                    uint roll = Hash.Hash32(p.x, p.y, p.z, seed, HashSalts.Geode);
+                    if ((roll & 0xFFFF) >= 65536f * c.GeodeClusterChance || l.x == 0 || l.x == ChunkWidth - 1 || l.z == 0 || l.z == ChunkDepth - 1 || p.y + 1 >= ChunkHeight) continue;
+                    int i = ChunkSize.Flatten(l.x, p.y, l.z), faces = 0;
+                    if (vox[i - sz] == crystal) faces |= 1;
+                    if (vox[i - sx] == crystal) faces |= 2;
+                    if (vox[i + sz] == crystal) faces |= 4;
+                    if (vox[i + sx] == crystal) faces |= 8;
+                    if (vox[i - sy] == crystal) faces |= 16;
+                    if (vox[i + sy] == crystal) faces |= 32;
+                    if (faces == 0) continue;
+                    vox[i] = c.Clusters[kind * ClusterForms.Count + ClusterForms.Pick(faces, roll >> 16)];
+                }
         }
 
         /// <summary>

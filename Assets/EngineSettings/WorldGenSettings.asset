@@ -1269,11 +1269,15 @@ MonoBehaviour:
       RootSoil: {fileID: 11400000, guid: 663211ed354141f39516e337f8d1a16f, type: 2}
       Roots: {fileID: 11400000, guid: 10b359719ac1421ab482c6634a9f5080, type: 2}
       DolineRock: {fileID: 11400000, guid: f888adb24b724007bd7b6ecf6fc00d85, type: 2}
+      CrystalLining: {fileID: 11400000, guid: 1f6e4b04990848ed90fc48843d297246, type: 2}
+      Crystal: {fileID: 11400000, guid: 5d0c4e6b7a914f3c8b21e09d6f7ac358, type: 2}
+      CrystalCluster: {fileID: 11400000, guid: b83f1a62c5d74e0f9a6e47d0182bfc93, type: 2}
     DressPatchCell: 8
     MossyPoolChance: 0.49
     PoolClay: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}
     PoolIce: {fileID: 11400000, guid: c0a26ee58ebd4d59a429072a77d61f22, type: 2}
     RimstoneChance: 0.5
+    RiverChance: 0.3
     RimstoneVoxel: {fileID: 11400000, guid: f9df615d34264bbaa7f7a5f8205243fa, type: 2}
     SinterVoxel: {fileID: 11400000, guid: f52fb2bf4a2043f0bf8c84d2049d98a9, type: 2}
     VolcanicGeodeFactor: 2
@@ -2048,6 +2052,12 @@ MonoBehaviour:
     - {fileID: 11400000, guid: ef8264426734420ebbb53acca6bf38b1, type: 2}
     - {fileID: 11400000, guid: 72515233eeea483d8ff6a88ddc1ad24c, type: 2}
     - {fileID: 11400000, guid: 3cde6e3fca1e4d7b9a6394e8c46b78c5, type: 2}
+    GeodeClusters:
+    - {fileID: 11400000, guid: b9a658018f2a538f859b263cab410650, type: 2}
+    - {fileID: 11400000, guid: 320114a87a6957489ff0dd92a6478b82, type: 2}
+    - {fileID: 11400000, guid: c53c4610ec685b72959be0fc6a04bf5e, type: 2}
+    - {fileID: 11400000, guid: cc97f8ad08205328b943f256e8969f66, type: 2}
+    GeodeClusterChance: 0.35
     GeodeMiddle: {fileID: 11400000, guid: f9df615d34264bbaa7f7a5f8205243fa, type: 2}
     GeodeOuter: {fileID: 11400000, guid: 3b29abe32f694b70b78b037e7e386227, type: 2}
     BedrockVoxel: {fileID: 11400000, guid: 5f97ffa5334f41d5bd26f9b5015eba49, type: 2}

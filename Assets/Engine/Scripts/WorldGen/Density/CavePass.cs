@@ -67,6 +67,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The dripstone columns of the domes, per chunk that holds a part of one (<see cref="Geology.HighlightDress" />).</summary>
         public long HighlightColumns;
 
+        /// <summary>The river stretches: chunks with one, water columns and voxels, and the rock put beside and under them.</summary>
+        public long RiverChunks, RiverColumns, RiverVoxels, RiverSealVoxels, RiverDamVoxels;
+
+        /// <summary>The crystal voxels and clusters of the crystal caves.</summary>
+        public long CrystalVoxels, CrystalClusters;
+
         /// <summary>The cave biomes (<see cref="Engine.Scripts.WorldGen.Caves.CaveBiomes" />): patch noise samples, and the chunk's cells that are not stone.</summary>
         public long BiomePatches, BiomeCells;
 
@@ -192,6 +198,13 @@ namespace Engine.Scripts.WorldGen.Density{
             HighlightVoxels += o.HighlightVoxels;
             HighlightSealVoxels += o.HighlightSealVoxels;
             HighlightColumns += o.HighlightColumns;
+            RiverChunks += o.RiverChunks;
+            RiverColumns += o.RiverColumns;
+            RiverVoxels += o.RiverVoxels;
+            RiverSealVoxels += o.RiverSealVoxels;
+            RiverDamVoxels += o.RiverDamVoxels;
+            CrystalVoxels += o.CrystalVoxels;
+            CrystalClusters += o.CrystalClusters;
             VolcanoDeep += o.VolcanoDeep;
             ChamberVoxels += o.ChamberVoxels;
             PipeVoxels += o.PipeVoxels;

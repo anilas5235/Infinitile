@@ -515,6 +515,7 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig without = _worldGen;
             without.Caves.LargeVeins = false;
             without.Caves.Geodes = false;
+            without.Caves.GeodeClusterChance = 0f;
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.LargeVeins = true;
@@ -584,6 +585,7 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig without = _worldGen;
             without.Caves.LargeVeins = false;
             without.Caves.Geodes = false;
+            without.Caves.GeodeClusterChance = 0f;
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.LargeVeins = true;
@@ -643,6 +645,61 @@ namespace Engine.Tests.EditMode{
         }
 
         /// <summary>
+        ///     The clusters in the geodes: in voxels that are hollow without them, each with its back on crystal of its own geode's kind,
+        ///     none in the chunk's edge columns, in the chance's share of the free places, and with chance 0 none.
+        /// </summary>
+        [Test]
+        public void GeodeClusters_SitOnTheCrystal(){
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            WorldGenConfig own = shipped.ToConfigWithVoxelIds((int)DensityFixture.Seed, _ids.Id, Allocator.Persistent, _ids.VariantOf, _ids.InLiquidOf, _ids.LayersOf);
+            own.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref own, _graph);
+            own.Caves.Dressing = false;
+            CaveConfig c = own.Caves;
+            Assert.Greater(c.GeodeClusterChance, 0f);
+            WorldGenConfig without = own;
+            without.Caves.GeodeChance = math.max(c.GeodeChance, .33f);
+            WorldGenConfig with = without;
+            without.Caves.GeodeClusterChance = 0f;
+            Dictionary<ushort, int> forms = Enumerable.Range(0, ClusterForms.Gypsum * ClusterForms.Count).ToDictionary(k => c.Clusters[k], k => k);
+            int3[] back ={ new(0, 0, -1), new(-1, 0, 0), new(0, 0, 1), new(1, 0, 0), new(0, -1, 0), new(0, 1, 0) };
+            int clusters = 0, free = 0;
+            int[] kinds = new int[ClusterForms.Gypsum];
+            foreach (int2 origin in AllChunks()){
+                using DensityProbeResult plain = DensityProbe.Run(_graph, without, origin);
+                using DensityProbeResult dressed = DensityProbe.Run(_graph, with, origin);
+                for (int i = 0; i < dressed.Voxels.Length; i++){
+                    ushort before = plain.Voxels[i], after = dressed.Voxels[i];
+                    int column = i / Height;
+                    int3 p = new(column / Size, i % Height, column % Size);
+                    bool edge = p.x == 0 || p.x == Size - 1 || p.z == 0 || p.z == Size - 1;
+                    if (before == 0 && !edge && back.Any(d => IsCrystal(plain.Voxels[Index(p.x + d.x, p.y + d.y, p.z + d.z)]))) free++;
+                    if (before == after) continue;
+                    string where = $"chunk {origin} {p}: {_ids.Name(before)} -> {_ids.Name(after)}";
+                    // The cave decor may take a neighbour's place another way beside a cluster.
+                    if (!forms.TryGetValue(after, out int form)) continue;
+                    Assert.AreEqual(0, before, where);
+                    Assert.IsFalse(edge, where + " (at the chunk's edge)");
+                    int3 q = p + back[form % ClusterForms.Count >> 1];
+                    Assert.AreEqual(c.GeodeCrystals[form / ClusterForms.Count], dressed.Voxels[Index(q.x, q.y, q.z)], where + " (its back is off the crystal)");
+                    kinds[form / ClusterForms.Count]++;
+                    clusters++;
+                }
+
+                foreach (ushort v in plain.Voxels) Assert.IsFalse(forms.ContainsKey(v), "a cluster with chance 0");
+            }
+
+            TestContext.WriteLine($"{clusters} clusters in {free} free places at the crystal ({clusters / (double)free:P0}); by kind {string.Join(", ", kinds)}");
+            foreach (int n in kinds) Assert.Greater(n, 0);
+            Assert.That(clusters / (double)free, Is.InRange(.6 * c.GeodeClusterChance, 1.3 * c.GeodeClusterChance));
+            own.Dispose();
+
+            bool IsCrystal(ushort v){
+                return v != 0 && (v == c.GeodeCrystals[0] || v == c.GeodeCrystals[1] || v == c.GeodeCrystals[2] || v == c.GeodeCrystals[3]);
+            }
+        }
+
+        /// <summary>
         ///     Geodes (section 10.5): against the same chunks without them, every changed voxel was rock and is now hollow,
         ///     crystal, middle or outer shell, at most the reach from the geode y range; the chunks hold geodes with all
         ///     three shells, and no hollow voxel lies next to water or lava.
@@ -653,6 +710,7 @@ namespace Engine.Tests.EditMode{
             Assert.IsTrue(c.Geodes, "the shipped settings have geodes");
             WorldGenConfig without = _worldGen;
             without.Caves.Geodes = false;
+            without.Caves.GeodeClusterChance = 0f;
             without.Caves.Ores = new NativeArray<OreRuleDef>(0, Allocator.Persistent);
             WorldGenConfig with = without;
             with.Caves.Geodes = true;
