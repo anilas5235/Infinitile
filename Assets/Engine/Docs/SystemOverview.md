@@ -238,7 +238,7 @@ Copies built point data into the target render buffers and prepares page metadat
   - No Unity run: a pull request that changes only spec or docs files.
   - Smoke tier (`[Category("Smoke")]`, not explicit, under 1 min): the voxel and asset fixtures (DataImporter,
     Registry, TextureFilter, VoxelVariant, VoxelPlacement, VoxelModel, BlockInventory, BiomeTint, BottomLayer,
-    PointBuild).
+    PointBuild), and the check that the shipped quads stay inside the page bounds (FaceDirection).
     Enough for a pull request that only adds or changes voxels, tiles, textures or `make_tiles.py`; any
     code or shader change takes the PR tier.
   - PR tier, before every pull request that changes code or shaders (about 9 min with the Editor start): the plain EditMode and PlayMode runs.
