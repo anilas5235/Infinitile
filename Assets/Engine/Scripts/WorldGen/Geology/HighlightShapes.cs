@@ -86,14 +86,12 @@ namespace Engine.Scripts.WorldGen.Geology{
         private const float FloorRock = 5f;
 
         /// <summary>A ravine's water: how far over its foot it stands, how deep its channel is cut, and the channel's half width as a share of the ravine's.</summary>
-        internal const int RavineWater = Look == 2 ? 1 : 2;
+        internal const int RavineWater = 1;
 
-        private const float ChannelDeep = Look == 1 ? 0f : Look == 2 ? 3f : 2.2f, ChannelWide = Look == 2 ? .55f : 1f;
+        private const float ChannelDeep = 3f, ChannelWide = .55f;
 
         /// <summary>How far a ravine's uneven rock moves its walls.</summary>
-        private const float CleftRough = Look == 1 ? .9f : Look == 2 ? 1.5f : 2.1f;
-
-        private const int Look = 2;
+        private const float CleftRough = 1.5f;
 
         private const int LedgeStep = 9, LedgeWidth = 3, BridgesMax = 3;
 
