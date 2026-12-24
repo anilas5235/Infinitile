@@ -130,5 +130,14 @@ namespace Engine.Scripts.WorldGen.Settings{
 
         [Tooltip("The rock of the dolines' ribs, rims and shafts.")]
         public Voxel DolineRock;
+
+        [Tooltip("The pale rock on the walls, the floor and the roof of a crystal cave.")]
+        public Voxel CrystalLining;
+
+        [Tooltip("The voxel of a crystal cave's beams and of the patches in its lining.")]
+        public Voxel Crystal;
+
+        [Tooltip("The clusters on its lining and beams.")]
+        public Voxel CrystalCluster;
     }
 }

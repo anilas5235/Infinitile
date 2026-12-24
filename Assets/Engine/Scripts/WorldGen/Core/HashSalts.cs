@@ -349,5 +349,8 @@ namespace Engine.Scripts.WorldGen.Core{
 
         /// <summary>The roots of the trees over mossy caves (<see cref="Density.TreeRoots" />, salt + 0, 1).</summary>
         public const uint TreeRoots = 0x4F8A61D7u;
+
+        /// <summary>The river stretches of the karst galleries (<see cref="Density.RiverStretchPass" />): the circles, and mixed with the seed the banks and sills.</summary>
+        public const uint CaveRiver = 0xD8427B31u;
     }
 }

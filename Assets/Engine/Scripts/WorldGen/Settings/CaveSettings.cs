@@ -386,6 +386,10 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(0f, 1f)]
         public float RimstoneChance = .5f;
 
+        [Tooltip("Chance per region of 384 x 384 blocks that the karst galleries within its circle (80...150 blocks) carry a river. The rivers lie at y 79...119: with a sea level under about 122 one can meet the open air of a hillside and stand open there.")]
+        [Range(0f, 1f)]
+        public float RiverChance = .3f;
+
         [Tooltip("The rims of the rimstone terraces.")]
         public Voxel RimstoneVoxel;
 
@@ -566,6 +570,13 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Tooltip("The crystal kinds; each geode takes one at random.")]
         public List<Voxel> GeodeCrystals = new();
 
+        [Tooltip("The crystal clusters on the lining of a geode's hollow, one per crystal kind in the same order; empty: none.")]
+        public List<Voxel> GeodeClusters = new();
+
+        [Tooltip("Share of the hollow's blocks at the crystal lining that hold a cluster.")]
+        [Range(0f, 1f)]
+        public float GeodeClusterChance = .35f;
+
         [Tooltip("The middle shell (Minecraft calcite).")]
         public Voxel GeodeMiddle;
 
@@ -625,6 +636,8 @@ namespace Engine.Scripts.WorldGen.Settings{
             if (GeodeCellSize < 24) yield return (nameof(GeodeCellSize), $"must be at least 24 (a geode reaches 16 blocks from its cell), got {GeodeCellSize}");
             if (GeodeMaxY < GeodeMinY) yield return (nameof(GeodeMinY), $"must be min ≤ max, got {GeodeMinY}…{GeodeMaxY}");
             if (GeodeCrystals != null && GeodeCrystals.Count > 4) yield return (nameof(GeodeCrystals), $"holds at most 4 kinds, got {GeodeCrystals.Count}");
+            if (GeodeClusters != null && GeodeClusters.Count > (GeodeCrystals?.Count ?? 0))
+                yield return (nameof(GeodeClusters), $"holds at most one per crystal kind, got {GeodeClusters.Count} for {GeodeCrystals?.Count ?? 0}");
             if (DressRows != null && DressRows.Count > CaveDressing.MaxRows)
                 yield return (nameof(DressRows), $"holds at most {CaveDressing.MaxRows} rows, got {DressRows.Count}");
             if (SwapRows != null && SwapRows.Count > CaveDressing.MaxSwapRows)

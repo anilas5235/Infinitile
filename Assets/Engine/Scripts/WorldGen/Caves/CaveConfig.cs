@@ -258,6 +258,9 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Chance of a rimstone terrace candidate per 16 × 16 cell.</summary>
         public float RimstoneChance;
 
+        /// <summary>Chance per region of <see cref="Density.RiverStretchPass.Region" />² columns that the karst galleries within its circle carry a river; 0: none.</summary>
+        public float RiverChance;
+
         /// <summary>The rows near a vent hold within this share of an active or dormant volcano's radius R from its centre.</summary>
         public float VentReach;
 
@@ -316,6 +319,12 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int GeodeCrystalCount;
         public ushort GeodeMiddle, GeodeOuter;
 
+        /// <summary>Share of a geode's hollow voxels at its crystal lining that hold a cluster.</summary>
+        public float GeodeClusterChance;
+
+        /// <summary>The crystal clusters' voxels as they sit on a face (<see cref="ClusterForms" />): one kind per geode crystal, then the crystal caves'; 0: none.</summary>
+        [ReadOnly] public NativeArray<ushort> Clusters;
+
         public ushort BedrockVoxel;
         public float BedrockChance1;
         public float BedrockChance2;
@@ -332,6 +341,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             if (DressRows.IsCreated) DressRows.Dispose();
             if (SwapRows.IsCreated) SwapRows.Dispose();
             if (DressHost.IsCreated) DressHost.Dispose();
+            if (Clusters.IsCreated) Clusters.Dispose();
             Decor.Dispose();
         }
     }
@@ -386,6 +396,9 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>The soil and the roots under a tree over a mossy cave (<see cref="Density.TreeRoots" />), and the dolines' rock.</summary>
         public ushort RootSoil, Roots, DolineRock;
+
+        /// <summary>A crystal cave's pale lining and the voxel of its beams (<see cref="Geology.CrystalDress" />).</summary>
+        public ushort CrystalLining, Crystal;
 
         public void Dispose(){
             if (Speleothems.IsCreated) Speleothems.Dispose();

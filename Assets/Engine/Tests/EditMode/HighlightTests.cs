@@ -4,6 +4,7 @@ using System.Text;
 using Engine.Editor.WorldGen;
 using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Biomes;
+using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Graph;
@@ -123,10 +124,11 @@ namespace Engine.Tests.EditMode{
         [TestCase(GraphOutputs.CaveMossy)]
         [TestCase(GraphOutputs.ProvinceA)]
         [TestCase("cave_system")]
+        [TestCase(GraphOutputs.CavePatch)]
         public void Row_NeedsItsPartsOfTheGraph(string part){
             NoiseGraph graph = NoiseGraphJson.Parse(ShippedNoiseGraph.LoadJson());
             // Another name is another noise; the caves themselves still find it.
-            string json = part == "cave_system" ? NoiseGraphJson.Write(graph).Replace("\"cave_system\"", "\"cave_system_renamed\"") : null;
+            string json = part is "cave_system" or GraphOutputs.CavePatch ? NoiseGraphJson.Write(graph).Replace($"\"{part}\"", $"\"{part}_renamed\"") : null;
             if (json == null){
                 Assert.IsTrue(graph.Outputs.Remove(part));
                 json = NoiseGraphJson.Write(graph);
@@ -452,28 +454,31 @@ namespace Engine.Tests.EditMode{
 
             Assert.GreaterOrEqual(karst.Count, 6, "ravines in karst caves");
             List<string> bad = new();
-            int around = 0;
+            int tried = 0;
             foreach ((uint seed, Feature f) in karst){
                 WorldGenConfig cfg = _configs[seed];
                 cfg.Caves.FloorPoolChance = cfg.Caves.FloorPoolLargeChance = cfg.Caves.RimstoneChance = 1f;
                 Block b = Build(cfg, f);
                 HighlightShapes.Space space = HighlightShapes.Space.Of(f);
-                int foreign = 0;
+                // The control: pools in the caves round the ravine, without its own water and the sea's.
+                int foreign = 0, around = 0;
                 for (int x = b.Lo.x + 1; x < b.Lo.x + b.Size - 1; x++)
                 for (int z = b.Lo.z + 1; z < b.Lo.z + b.Size - 1; z++)
                 for (int y = b.Lo.y + 1; y < b.Lo.y + b.Rows - 1; y++){
                     int3 p = new(x, y, z);
                     if (b.Voxels[b.Index(p)] != cfg.WaterVoxel || b.Voxels[b.Index(p + new int3(0, 1, 0))] != 0) continue;
-                    if (space.At(x, z, out HighlightShapes.Column c) && c.Room && space.Takes(c, y + 1) && !space.Wet(c, y)) foreign++;
-                    else around++;
+                    bool own = space.At(x, z, out HighlightShapes.Column c) && c.Room;
+                    if (own && space.Takes(c, y + 1) && !space.Wet(c, y)) foreign++;
+                    else if (!(own && space.Wet(c, y)) && y < cfg.WaterLevel - 8) around++;
                 }
 
-                TestContext.WriteLine($"{At(seed, f)}: {foreign} columns of foreign water");
+                TestContext.WriteLine($"{At(seed, f)}: {foreign} columns of foreign water, {around} in the caves round it");
+                if (around > 0) tried++;
                 if (foreign > 0) bad.Add($"{At(seed, f)}: {foreign} columns of water that are not its own");
             }
 
             CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
-            Assert.Greater(around, 0, "the caves round them hold pools");
+            Assert.GreaterOrEqual(tried, 6, "ravines with pools in the caves round them");
         }
 
         /// <summary>
@@ -521,6 +526,57 @@ namespace Engine.Tests.EditMode{
             CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
             foreach (HighlightKind kind in new[]{ HighlightKind.GiantHall, HighlightKind.DripstoneDome, HighlightKind.CaveLake })
                 Assert.Greater(dressed.GetValueOrDefault(kind), 20, $"{kind}: something stands in the rooms compared");
+        }
+
+        /// <summary>
+        ///     Crystal caves: gypsum, crystal and clusters alone stand in the room and round it, the same in chunks moved by half a
+        ///     chunk; every beam stands in the rock, and every cluster sits with its back on the lining or a beam.
+        /// </summary>
+        [Test]
+        public unsafe void CrystalCaves_AreLinedAndSeamless(){
+            (uint seed, Feature f)[] caves = Built(4).Where(b => b.f.Variant == (byte)HighlightKind.CrystalCave).ToArray();
+            Assert.AreEqual(4, caves.Length, "crystal caves");
+            int3[] back ={ new(0, 0, -1), new(-1, 0, 0), new(0, 0, 1), new(1, 0, 0), new(0, -1, 0), new(0, 1, 0) };
+            List<string> bad = new();
+            CrystalDress.Beam* beams = stackalloc CrystalDress.Beam[CrystalDress.BeamsMax];
+            foreach ((uint seed, Feature f) in caves){
+                WorldGenConfig cfg = _configs[seed];
+                ushort lining = cfg.Caves.Decor.CrystalLining, crystal = cfg.Caves.Decor.Crystal;
+                Dictionary<ushort, int> forms = Enumerable.Range(0, ClusterForms.Count).ToDictionary(k => cfg.Caves.Clusters[ClusterForms.Gypsum * ClusterForms.Count + k], k => k);
+                Assert.AreEqual(ClusterForms.Count, forms.Count, "forms of a cluster");
+                Block a = Build(cfg, f), b = Build(cfg, f, N / 2);
+                HighlightShapes.Space space = HighlightShapes.Space.Of(f);
+                int count = CrystalDress.Beams(space, beams), open = 0, linings = 0, crystals = 0, clusters = 0, differ = 0, foreign = 0, loose = 0, bare = 0;
+                string where = "";
+                bool Open(int3 p) => space.At(p.x, p.z, out HighlightShapes.Column c) && c.Room && !c.Tube && space.Takes(c, p.y);
+                int reach = (int)space.Half + 4;
+                for (int x = f.Centre.x - reach; x <= f.Centre.x + reach; x++)
+                for (int z = f.Centre.y - reach; z <= f.Centre.y + reach; z++)
+                for (int y = (int)space.Foot - 3; y <= (int)space.Highest + 1; y++){
+                    int3 p = new(x, y, z);
+                    ushort v = a.Voxels[a.Index(p)];
+                    bool own = Open(p), beside = !own && Sides.Any(d => Open(p + d)) && !(space.At(x, z, out HighlightShapes.Column c) && c.Tube);
+                    if (!own && !beside) continue;
+                    if (v != b.Voxels[b.Index(p)] && differ++ < 3) where += $"{p} {_ids.Name(v)} and {_ids.Name(b.Voxels[b.Index(p)])}; ";
+                    if (own && v == 0) open++;
+                    else if (v == lining) linings++;
+                    else if (v == crystal) crystals++;
+                    else if (forms.TryGetValue(v, out int form)){
+                        clusters++;
+                        ushort rock = a.Voxels[a.Index(p + back[form >> 1])];
+                        if (rock != lining && rock != crystal && loose++ < 3) where += $"{p} a cluster on {_ids.Name(rock)}; ";
+                    }
+                    else if (foreign++ < 3) where += $"{p} {_ids.Name(v)}; ";
+                }
+
+                for (int k = 0; k < count; k++)
+                    if (Open((int3)math.round(beams[k].From))) bare++;
+                TestContext.WriteLine($"{At(seed, f)}, half {space.Half}, across {space.Across:0}, high {space.Height}: {count} beams, {open} air, {linings} gypsum, {crystals} crystal, {clusters} clusters; {differ} differ, {foreign} foreign, {loose} loose, {bare} beams off the rock {where}");
+                if (differ + foreign + loose + bare > 0) bad.Add($"{At(seed, f)}: {differ} differ, {foreign} foreign, {loose} loose, {bare} beams off the rock: {where}");
+                if (count < 4 || linings < 200 || crystals < 150 || clusters < 50) bad.Add($"{At(seed, f)}: too bare");
+            }
+
+            CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
         }
 
         /// <summary>With <see cref="FeatureType.Rarity" /> 0 the chunks of the benchmark's highlights are those of a world without the row.</summary>
@@ -572,6 +628,7 @@ namespace Engine.Tests.EditMode{
             try{
                 b.FeatureTypes = types;
                 b.FeatureCount = b.Highlights = 1;
+                int[] cuts = new int[HighlightShapes.Names.Length];
                 foreach ((uint seed, Feature found) in Built(2)){
                     Feature f = found;
                     f.Type = 0;
@@ -615,8 +672,11 @@ namespace Engine.Tests.EditMode{
 
                     TestContext.WriteLine($"{At(seed, f)}: {open} carved, {cut} kept by the rock over them");
                     Assert.Greater(open, 0, $"{At(seed, f)}: nothing carved round the chunk");
-                    Assert.Greater(cut, 0, $"{At(seed, f)}: the ground cuts nothing");
+                    cuts[f.Variant] += cut;
                 }
+
+                // A small room may lie in its own chunk but for its lowest rows.
+                for (int k = 0; k < cuts.Length; k++) Assert.Greater(cuts[k], 0, $"{HighlightShapes.Names[k]}: the ground cuts nothing");
             }
             finally{
                 b.Dispose();
@@ -634,6 +694,7 @@ namespace Engine.Tests.EditMode{
         [TestCase(HighlightKind.DripstoneDome)]
         [TestCase(HighlightKind.CaveLake)]
         [TestCase(HighlightKind.Ravine)]
+        [TestCase(HighlightKind.CrystalCave)]
         public void Highlights_AreSealed_AndJoinTheCaves(HighlightKind kind){
             StringBuilder s = new();
             List<string> bad = new();

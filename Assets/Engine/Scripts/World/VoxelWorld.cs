@@ -552,6 +552,9 @@ namespace Engine.Scripts.World{
 
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest canyon (the middle of its path, §10.9).</summary>
         public const string CanyonTarget = "canyon";
+
+        /// <summary>The <see cref="TryLocate(string,Vector3,out Vector3Int,out string)" /> target of the river stretches in karst galleries.</summary>
+        public const string CaveRiverTarget = "cave_river";
         /// <summary>The target of <see cref="TryLocate" /> that finds the nearest sea cave's entrance (§10.17).</summary>
         public const string SeaCaveTarget = "sea_cave";
 
@@ -605,6 +608,7 @@ namespace Engine.Scripts.World{
                     targets.Add(SeaCaveTarget);
                 }
                 if (_chunkScheduler.WorldGen.Caves.Canyons) targets.Add(CanyonTarget);
+                if (_chunkScheduler.WorldGen.Caves is{ Enabled: true, RiverChance: > 0f } && _chunkScheduler.Graph.Output(GraphOutputs.KarstGallery) != null) targets.Add(CaveRiverTarget);
 
                 if (GeologySlots.Of(_chunkScheduler.Graph).IsCreated){
                     targets.AddRange(GeologyNames.Provinces);
@@ -710,6 +714,12 @@ namespace Engine.Scripts.World{
             else if (string.Equals(target, SeaCaveTarget, StringComparison.OrdinalIgnoreCase)){
                 if (!SeaCavePath.Find(graph, cfg, start, count, places)){
                     error = cfg.Caves.Enabled && cfg.Caves.SeaCaves ? "No sea cave within 2048 blocks." : "This world has no sea caves.";
+                    return false;
+                }
+            }
+            else if (string.Equals(target, CaveRiverTarget, StringComparison.OrdinalIgnoreCase)){
+                if (!RiverStretchLocator.Find(graph, cfg, start, count, places)){
+                    error = cfg.Caves.Enabled ? $"No cave river within {RiverStretchLocator.MaxRadius} blocks." : "This world has no caves.";
                     return false;
                 }
             }

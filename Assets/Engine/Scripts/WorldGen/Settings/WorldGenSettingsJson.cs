@@ -494,6 +494,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["PoolClay"] = VoxelName(c.PoolClay),
                 ["PoolIce"] = VoxelName(c.PoolIce),
                 ["RimstoneChance"] = c.RimstoneChance,
+                ["RiverChance"] = c.RiverChance,
                 ["RimstoneVoxel"] = VoxelName(c.RimstoneVoxel),
                 ["SinterVoxel"] = VoxelName(c.SinterVoxel),
                 ["VolcanicGeodeFactor"] = c.VolcanicGeodeFactor,
@@ -529,6 +530,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["GeodeMaxY"] = c.GeodeMaxY,
                 ["GeodeCrackChance"] = c.GeodeCrackChance,
                 ["GeodeCrystals"] = VoxelNames(c.GeodeCrystals),
+                ["GeodeClusters"] = VoxelNames(c.GeodeClusters),
+                ["GeodeClusterChance"] = c.GeodeClusterChance,
                 ["GeodeMiddle"] = VoxelName(c.GeodeMiddle),
                 ["GeodeOuter"] = VoxelName(c.GeodeOuter),
                 ["BedrockVoxel"] = VoxelName(c.BedrockVoxel),
@@ -573,7 +576,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 ["GlowWorm"] = VoxelName(d.GlowWorm), ["GlowColonyChance"] = d.GlowColonyChance, ["GlowThreads"] = new List<object>{ d.GlowThreads.x, d.GlowThreads.y },
                 ["DriftLayer"] = VoxelName(d.DriftLayer), ["DriftBlock"] = VoxelName(d.DriftBlock), ["DriftChance"] = d.DriftChance,
                 ["ColumnBlock"] = VoxelName(d.ColumnBlock), ["ColumnPatchMin"] = d.ColumnPatchMin, ["AshBlock"] = VoxelName(d.AshBlock), ["AshPatchMin"] = d.AshPatchMin,
-                ["RootSoil"] = VoxelName(d.RootSoil), ["Roots"] = VoxelName(d.Roots), ["DolineRock"] = VoxelName(d.DolineRock)
+                ["RootSoil"] = VoxelName(d.RootSoil), ["Roots"] = VoxelName(d.Roots), ["DolineRock"] = VoxelName(d.DolineRock),
+                ["CrystalLining"] = VoxelName(d.CrystalLining), ["Crystal"] = VoxelName(d.Crystal), ["CrystalCluster"] = VoxelName(d.CrystalCluster)
             };
         }
 

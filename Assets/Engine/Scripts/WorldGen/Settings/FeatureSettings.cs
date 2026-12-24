@@ -214,6 +214,8 @@ namespace Engine.Scripts.WorldGen.Settings{
                 else if (rows[i] is{ Shape: FeatureShape.Highlight, Rarity: > 0f }){
                     if (caves is not{ Enabled: true }) yield return $"Features[{i}] ({rows[i].Name}) needs Caves.Enabled, or its rooms are never carved";
                     else{
+                        if (caves.Decor == null || !caves.Decor.CrystalLining || !caves.Decor.Crystal || !caves.Decor.CrystalCluster)
+                            yield return $"Features[{i}] ({rows[i].Name}) needs Caves.Decor.CrystalLining, Crystal and CrystalCluster, or its crystal caves are bare rock";
                         // The rooms' lowest floors and lakes are fixed heights over the caves' lava.
                         if (caves.LavaLevel > HighlightShapes.FloorMin - 3)
                             yield return $"Features[{i}] ({rows[i].Name}) needs Caves.LavaLevel at {HighlightShapes.FloorMin - 3} or lower, or lava stands in its rooms, got {caves.LavaLevel}";
