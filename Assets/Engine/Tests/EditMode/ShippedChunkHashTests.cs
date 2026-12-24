@@ -104,9 +104,10 @@ namespace Engine.Tests.EditMode{
 
         /// <summary>
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
-        ///     lies on a cave highlight, so these pin the halls, domes, lakes and ravines with what stands in them.
+        ///     lies on a cave highlight, so these pin the halls, domes, lakes and ravines with what stands in them. Re-recorded for
+        ///     the ids of the four geode crystal clusters (with their ids mapped out the hash was the old pin 0x6B4A5364AC827048).
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0x6B4A5364AC827048UL;
+        private const ulong ExpectedHighlightVoxels = 0x483B13DF14201BC3UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
