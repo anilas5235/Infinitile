@@ -1347,9 +1347,12 @@ namespace Engine.Scripts.WorldGen.Geology{
                     problems = problems == null ? missing : problems + "\n" + missing;
                 }
 
-                if (features.Types[i].Shape != (byte)FeatureShape.Highlight || Density.DensityTerrainGraph.NoiseEntryOf(graph.Tables, Density.DensityTerrainGraph.CaveSystemNoise) >= 0) continue;
-                string noise = $"feature row \"{features.Types[i].Name}\" needs the graph's noise \"{Density.DensityTerrainGraph.CaveSystemNoise}\"";
-                problems = problems == null ? noise : problems + "\n" + noise;
+                if (features.Types[i].Shape != (byte)FeatureShape.Highlight) continue;
+                foreach (string name in new[]{ Density.DensityTerrainGraph.CaveSystemNoise, GraphOutputs.CavePatch }){
+                    if (Density.DensityTerrainGraph.NoiseEntryOf(graph.Tables, name) >= 0) continue;
+                    string noise = $"feature row \"{features.Types[i].Name}\" needs the graph's noise \"{name}\"";
+                    problems = problems == null ? noise : problems + "\n" + noise;
+                }
             }
 
             return problems;

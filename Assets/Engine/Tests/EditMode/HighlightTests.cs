@@ -123,10 +123,11 @@ namespace Engine.Tests.EditMode{
         [TestCase(GraphOutputs.CaveMossy)]
         [TestCase(GraphOutputs.ProvinceA)]
         [TestCase("cave_system")]
+        [TestCase(GraphOutputs.CavePatch)]
         public void Row_NeedsItsPartsOfTheGraph(string part){
             NoiseGraph graph = NoiseGraphJson.Parse(ShippedNoiseGraph.LoadJson());
             // Another name is another noise; the caves themselves still find it.
-            string json = part == "cave_system" ? NoiseGraphJson.Write(graph).Replace("\"cave_system\"", "\"cave_system_renamed\"") : null;
+            string json = part is "cave_system" or GraphOutputs.CavePatch ? NoiseGraphJson.Write(graph).Replace($"\"{part}\"", $"\"{part}_renamed\"") : null;
             if (json == null){
                 Assert.IsTrue(graph.Outputs.Remove(part));
                 json = NoiseGraphJson.Write(graph);
@@ -452,28 +453,31 @@ namespace Engine.Tests.EditMode{
 
             Assert.GreaterOrEqual(karst.Count, 6, "ravines in karst caves");
             List<string> bad = new();
-            int around = 0;
+            int tried = 0;
             foreach ((uint seed, Feature f) in karst){
                 WorldGenConfig cfg = _configs[seed];
                 cfg.Caves.FloorPoolChance = cfg.Caves.FloorPoolLargeChance = cfg.Caves.RimstoneChance = 1f;
                 Block b = Build(cfg, f);
                 HighlightShapes.Space space = HighlightShapes.Space.Of(f);
-                int foreign = 0;
+                // The control: pools in the caves round the ravine, without its own water and the sea's.
+                int foreign = 0, around = 0;
                 for (int x = b.Lo.x + 1; x < b.Lo.x + b.Size - 1; x++)
                 for (int z = b.Lo.z + 1; z < b.Lo.z + b.Size - 1; z++)
                 for (int y = b.Lo.y + 1; y < b.Lo.y + b.Rows - 1; y++){
                     int3 p = new(x, y, z);
                     if (b.Voxels[b.Index(p)] != cfg.WaterVoxel || b.Voxels[b.Index(p + new int3(0, 1, 0))] != 0) continue;
-                    if (space.At(x, z, out HighlightShapes.Column c) && c.Room && space.Takes(c, y + 1) && !space.Wet(c, y)) foreign++;
-                    else around++;
+                    bool own = space.At(x, z, out HighlightShapes.Column c) && c.Room;
+                    if (own && space.Takes(c, y + 1) && !space.Wet(c, y)) foreign++;
+                    else if (!(own && space.Wet(c, y)) && y < cfg.WaterLevel - 8) around++;
                 }
 
-                TestContext.WriteLine($"{At(seed, f)}: {foreign} columns of foreign water");
+                TestContext.WriteLine($"{At(seed, f)}: {foreign} columns of foreign water, {around} in the caves round it");
+                if (around > 0) tried++;
                 if (foreign > 0) bad.Add($"{At(seed, f)}: {foreign} columns of water that are not its own");
             }
 
             CollectionAssert.IsEmpty(bad, string.Join("\n", bad));
-            Assert.Greater(around, 0, "the caves round them hold pools");
+            Assert.GreaterOrEqual(tried, 6, "ravines with pools in the caves round them");
         }
 
         /// <summary>
