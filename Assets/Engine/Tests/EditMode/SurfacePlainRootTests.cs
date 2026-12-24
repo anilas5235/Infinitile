@@ -225,14 +225,31 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(featureNodes != 0 ? 5 : 6, SurfacePass.InteriorRoot(b, featureNodes), "the interior graph");
         }
 
-        /// <summary>An output with an operation on a feature channel, or of the slope channel (filled in every chunk), is no neutral channel.</summary>
+        /// <summary>
+        ///     Every input channel is sorted by hand: a feature's (neutral without a feature's shape, so the plain roots fold it)
+        ///     or one that is filled in other chunks too. A new channel fails here until it is in one of the lists.
+        /// </summary>
+        [Test]
+        public void EveryInputChannel_IsAFeaturesOrNot(){
+            string[] features ={ "cone", "crater", "add", "weight", "distance", "activity", "land", "ribbon", "lava", "kind", "field" };
+            string[] others ={ "surface_slope" };
+            Assert.AreEqual(GraphInputs.Count, GraphInputs.Names.Length);
+            CollectionAssert.AreEquivalent(features.Concat(others), GraphInputs.Names, "a channel this test does not sort");
+            CollectionAssert.AreEqual(features, Enumerable.Range(0, GraphInputs.Count).Where(GraphInputs.IsFeature).Select(c => GraphInputs.Names[c]));
+            Assert.IsFalse(GraphInputs.IsFeature(GraphInputs.Count), "an unknown channel stays tested");
+        }
+
+        /// <summary>
+        ///     An output with an operation on a feature channel, or of the slope channel (filled in every chunk), is no neutral
+        ///     channel. A flora density's name means the density in every graph, also when an output has that name.
+        /// </summary>
         [Test]
         public void OutputsThatAreNoBareFeatureChannel_StayTested(){
             string json = File.ReadAllText("Assets/Engine/Resources/WorldGen/NoiseGraph.json").Replace("\r\n", "\n");
             foreach ((string section, string added) in new[]{
                          ("\"nodes\": {", "\"test_half_weight\": { \"op\": \"mul\", \"a\": \"feature_weight\", \"b\": 0.5 }, " +
                                           "\"test_slope\": { \"op\": \"feature\", \"channel\": \"surface_slope\" },"),
-                         ("\"outputs\": {", "\"test_half_weight\": \"test_half_weight\", \"test_slope\": \"test_slope\",")
+                         ("\"outputs\": {", "\"test_half_weight\": \"test_half_weight\", \"test_slope\": \"test_slope\", \"density:trees\": \"feature_weight\",")
                      }){
                 Assert.AreEqual(2, json.Split(new[]{ section }, StringSplitOptions.None).Length, $"one {section} in the shipped graph");
                 json = json.Replace(section, section + added);
@@ -241,7 +258,7 @@ namespace Engine.Tests.EditMode{
             GraphCompileResult compiled = GraphCompiler.Compile(json, "test.json");
             Assert.IsTrue(compiled.Succeeded, string.Join("\n", compiled.Messages));
             using CompiledNoiseGraph graph = compiled.Graph;
-            foreach ((string name, char expected) in new[]{ ("feature_weight", 'F'), ("test_half_weight", '?'), ("test_slope", '?') }){
+            foreach ((string name, char expected) in new[]{ ("feature_weight", 'F'), ("test_half_weight", '?'), ("test_slope", '?'), ("density:trees", '?') }){
                 using SurfaceRuleCompileResult r = CompileRule("{ 'noise_threshold': { 'name': '" + name + "', 'min': 0.001 } }", true, graph);
                 SurfaceRules rules = r.Rules;
                 Assert.AreEqual(expected, Left(rules, rules.Biomes[0].PlainDry), name);

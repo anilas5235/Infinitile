@@ -307,12 +307,12 @@ namespace Engine.Scripts.WorldGen.Surface{
                         Output(GraphOutputs.River);
                         return Leaf(RuleNodeKind.Flag, Flag(new ColumnFlagDef{ Kind = ColumnFlagKind.FrozenRiver }), 0, t, f, rule);
                     case NoiseCondition n: {
-                        if (_plain && n.Wobble == null && FeatureChannel(n.Name) is var channel and >= 0){
+                        int density = Array.IndexOf(DensityNames, n.Name);
+                        if (_plain && density < 0 && n.Wobble == null && FeatureChannel(n.Name) is var channel and >= 0){
                             float neutral = GraphInputs.Neutral(channel);
                             return neutral >= n.Min && neutral < n.Max ? t : f;
                         }
 
-                        int density = Array.IndexOf(DensityNames, n.Name);
                         ColumnFlagDef def = density >= 0
                             ? new ColumnFlagDef{ Kind = ColumnFlagKind.Density, A = n.Min, B = n.Max, Output = density }
                             : n.Wobble != null
@@ -500,7 +500,7 @@ namespace Engine.Scripts.WorldGen.Surface{
                 GraphOutputInfo o = _graph?.Output(name);
                 if (o == null || o.ReferenceNode < 0) return -1;
                 GraphNode node = _graph.ReferenceNodes[o.ReferenceNode];
-                return node.Op == GraphOp.Input && node.Aux != GraphInputs.Slope ? node.Aux : -1;
+                return node.Op == GraphOp.Input && GraphInputs.IsFeature(node.Aux) ? node.Aux : -1;
             }
 
             private float WobbleBound(string name){
