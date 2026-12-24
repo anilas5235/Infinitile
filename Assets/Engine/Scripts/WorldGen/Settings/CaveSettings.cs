@@ -386,7 +386,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         [Range(0f, 1f)]
         public float RimstoneChance = .5f;
 
-        [Tooltip("Chance per region of 384 x 384 blocks that the karst galleries within its circle (80...150 blocks) carry a river.")]
+        [Tooltip("Chance per region of 384 x 384 blocks that the karst galleries within its circle (80...150 blocks) carry a river. The rivers lie at y 79...119: with a sea level under about 122 one can meet the open air of a hillside and stand open there.")]
         [Range(0f, 1f)]
         public float RiverChance = .3f;
 

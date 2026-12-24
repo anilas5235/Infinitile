@@ -97,7 +97,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>How far a ravine's uneven rock moves its walls.</summary>
         private const float CleftRough = 1.5f;
 
-        /// <summary>A crystal cave's share of the places the dome would take, how far its wall noise moves its wall, and how thick the rock round it is kept.</summary>
+        /// <summary>A crystal cave's share of the places the dome would take, how far its wall noise moves its wall, and how thick the rock round it is kept: under its floor, and up to twice that on its walls and its roof.</summary>
         public const float CrystalShare = .4f, RoughCrystal = 2f, Skin = 2.5f;
 
         private const int LedgeStep = 9, LedgeWidth = 3, BridgesMax = 3;
@@ -413,6 +413,33 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <summary>Whether the floor voxel (<paramref name="x" />, <paramref name="y" />, <paramref name="z" />) is ground of a ravine, which holds its own water alone, or of a crystal cave, which is dry.</summary>
             public readonly bool OwnFloor(int x, int y, int z){
                 return Kind is HighlightKind.Ravine or HighlightKind.CrystalCave && y >= Foot - 5f && y <= Top && At(x, z, out _);
+            }
+
+            /// <summary>
+            ///     Whether the voxel lies in the highlight or closer to it than about <paramref name="room" />: a plain hull round its
+            ///     room and its tube, never too small, from the record alone.
+            /// </summary>
+            public readonly bool Nears(int x, int y, int z, float room){
+                float2 d = new float2(x, z) - Middle;
+                float along = math.dot(d, Axis), across = d.y * Axis.x - d.x * Axis.y;
+                bool ravine = Kind == HighlightKind.Ravine;
+                if (y > Foot - Depth - room && y < (ravine ? Top : Foot + (1f + Band) * Height) + room){
+                    if (ravine){
+                        // The bend turns the walls, as in NearLake.
+                        if (math.abs(along) < Half + room && math.abs(across - Bend(along)) < 1.2f * Across + LedgeWidth + CleftRough + 1.6f * room + 1f) return true;
+                    }
+                    else{
+                        float2 q = new float2(along, across) / ((1f + Band) * new float2(Half, Across) + room);
+                        if (math.dot(q, q) < 1f) return true;
+                    }
+                }
+
+                float s = math.dot(d, Dir) - TubeFrom;
+                if (s < -room || s > TubeLength + room) return false;
+                // The tube's radius with its funnel and its noise, and how far its middle lies over its line.
+                const float wide = 1.7f * TubeRadiusMax + .35f, over = .7f * TubeRadiusMax + 2f;
+                float up = y - TubeY - Slope * s;
+                return math.abs(d.y * Dir.x - d.x * Dir.y) < TubeSwing + wide + room && up > -wide - room && up < over + wide + room;
             }
 
             /// <summary>The box in plan that holds the highlight.</summary>

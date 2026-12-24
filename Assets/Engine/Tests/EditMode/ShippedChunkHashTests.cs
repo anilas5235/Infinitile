@@ -106,12 +106,14 @@ namespace Engine.Tests.EditMode{
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
         ///     lies on a cave highlight, so these pin the halls, domes, lakes and ravines with what stands in them. Re-recorded for
         ///     the ids of the four geode crystal clusters, and for the crystal caves, the clusters and the rivers, for which one dome
-        ///     gave way to another (without the new voxels and with their chances 0 every pin of this fixture held).
+        ///     gave way to another (without the new voxels, with their chances 0 and no share of crystal caves every pin of this fixture
+        ///     held), and once more for a river beside chunk (81, 77), whose bank goes only as deep as its water.
         /// </summary>
-        private const ulong ExpectedHighlightVoxels = 0xC3F580753137D10FUL;
+        private const ulong ExpectedHighlightVoxels = 0x86B5D1E9D10191C0UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.Crystals" /> and of <see cref="DensityFixture.CaveRivers" />.</summary>
-        private const ulong ExpectedCrystalVoxels = 0x6EB2BE629F99C9AEUL, ExpectedCaveRiverVoxels = 0x9D3FF8E6C51F7AAFUL;
+        /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water.</remarks>
+        private const ulong ExpectedCrystalVoxels = 0xFCEAFE6804228624UL, ExpectedCaveRiverVoxels = 0x97D4A20D1CAA1820UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

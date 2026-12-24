@@ -26,8 +26,11 @@ namespace Engine.Scripts.WorldGen.Density{
     ///             water, so the river steps down where the gallery does, over a dam of rimstone (the dressing writes its voxel).
     ///         </item>
     ///         <item>
+    ///             Not in or near a cave highlight (<see cref="HighlightRoom" />), whose record both chunks at a seam list.
+    ///         </item>
+    ///         <item>
     ///             Closed: plan and level are functions of the position alone, also for the columns round the chunk. Every
-    ///             column beside the river that holds none is rock from the water's level to its bed. A river column over a deeper
+    ///             column beside the river that holds none is rock as deep as the water stands. A river column over a deeper
     ///             cave stays open, and its neighbours become the bank; at the chunk's edge it gets a bed instead, because
     ///             the next chunk counts on its water.
     ///         </item>
@@ -54,6 +57,12 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>The rock over the water the river cuts away at most, and the open blocks under its bed over which it does not run.</summary>
         private const int CutMax = 2, HollowMin = 2;
 
+        /// <summary>
+        ///     How far a river stays from a cave highlight, on every side: more than the rock round a crystal cave and what the river
+        ///     cuts over and under its level. The hull reaches at most 100 blocks from the centre, less than the list does.
+        /// </summary>
+        internal const float HighlightRoom = 8f;
+
         private const int Side = N + 3;
 
         /// <summary>The circle of the region of a column; false: the region has none.</summary>
@@ -65,6 +74,14 @@ namespace Engine.Scripts.WorldGen.Density{
             uint g = Hash.Mix(h ^ 0x9E3779B9u);
             radius = math.lerp(RadiusMin, RadiusMax, (h >> 16) / 65536f);
             centre = (float2)region * Region + math.lerp(radius + 4f, Region - radius - 4f, new float2(g & 0xFFFF, g >> 16) / 65536f);
+            return true;
+        }
+
+        /// <summary>The water's level where the gallery's lies at <paramref name="height" />; false (0) too near the ends of the world, or without a number.</summary>
+        internal static bool Level(float height, float noise, out short level){
+            level = 0;
+            if (!(height > CavePass.FloorY + 8 && height < H - 8)) return false;
+            level = (short)math.floor(height - Drop + StepNoise * (2f * noise - 1f));
             return true;
         }
 
@@ -93,12 +110,25 @@ namespace Engine.Scripts.WorldGen.Density{
                 float plan = math.lerp(math.lerp(plans[q], plans[q + 1], tx), math.lerp(plans[q + lattice], plans[q + lattice + 1], tx), tz) / Block;
                 float height = math.lerp(math.lerp(levels[q], levels[q + 1], tx), math.lerp(levels[q + lattice], levels[q + lattice + 1], tx), tz);
                 int2 w = chunk + at - DensityLayout.Padding;
-                level[i] = (short)math.floor(height - Drop + StepNoise * (2f * HighlightShapes.Noise(new float3(w.x, 0f, w.y), 7f, seed ^ HashSalts.CaveRiver) - 1f));
                 depth[i] = 0;
+                if (!Level(height, HighlightShapes.Noise(new float3(w.x, 0f, w.y), 7f, seed ^ HashSalts.CaveRiver), out level[i])) continue;
                 float2 d = w - centre;
                 if (plan >= -Margin || math.dot(d, d) >= radius * radius) continue;
                 float inside = -plan - MarginNoise * HighlightShapes.Noise(new float3(w.x, 40f, w.y), 9f, seed ^ HashSalts.CaveRiver);
                 if (inside > Margin) depth[i] = (byte)(inside > Deep ? 2 : 1);
+            }
+
+            // The cave highlights keep their own floors and water.
+            for (int f = 0; f < b.FeatureCount && b.Highlights != 0; f++){
+                if (!HighlightPass.Is(ref b, b.Features[f])) continue;
+                HighlightShapes.Space s = HighlightShapes.Space.Of(b.Features[f]);
+                for (int x = 0; x < Side; x++)
+                for (int z = 0; z < Side; z++){
+                    int i = x * Side + z;
+                    if (depth[i] == 0 || !s.Nears(chunk.x + x - 1, level[i], chunk.y + z - 1, HighlightRoom)) continue;
+                    depth[i] = 0;
+                    counters.Caves.RiverHighlightColumns++;
+                }
             }
 
             // The sills: the columns whose next one has another level, up to the higher one.
@@ -188,7 +218,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
                 void Beside(int n){
                     if (depth[n] == 0) return;
-                    low = math.min(low, level[n] - 2);
+                    low = math.min(low, level[n] - depth[n] + 1);
                     high = math.max(high, level[n]);
                 }
             }

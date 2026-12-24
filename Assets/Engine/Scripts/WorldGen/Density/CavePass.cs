@@ -68,7 +68,7 @@ namespace Engine.Scripts.WorldGen.Density{
         public long HighlightColumns;
 
         /// <summary>The river stretches: chunks with one, water columns and voxels, and the rock put beside and under them.</summary>
-        public long RiverChunks, RiverColumns, RiverVoxels, RiverSealVoxels, RiverDamVoxels;
+        public long RiverChunks, RiverColumns, RiverVoxels, RiverSealVoxels, RiverDamVoxels, RiverHighlightColumns;
 
         /// <summary>The crystal voxels and clusters of the crystal caves.</summary>
         public long CrystalVoxels, CrystalClusters;
@@ -203,6 +203,7 @@ namespace Engine.Scripts.WorldGen.Density{
             RiverVoxels += o.RiverVoxels;
             RiverSealVoxels += o.RiverSealVoxels;
             RiverDamVoxels += o.RiverDamVoxels;
+            RiverHighlightColumns += o.RiverHighlightColumns;
             CrystalVoxels += o.CrystalVoxels;
             CrystalClusters += o.CrystalClusters;
             VolcanoDeep += o.VolcanoDeep;
