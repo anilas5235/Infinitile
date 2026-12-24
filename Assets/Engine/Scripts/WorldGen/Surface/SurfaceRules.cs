@@ -191,6 +191,16 @@ namespace Engine.Scripts.WorldGen.Surface{
 
         public int Interior;
 
+        /// <summary>
+        ///     The full graph of a chunk without a feature's shape (every feature channel neutral), one root per run: the top
+        ///     run dry, the top run under water, and a run under terrain. The tests known there are folded, the actions are
+        ///     those of <see cref="Root" /> (AD-345).
+        /// </summary>
+        public int PlainDry, PlainWet, PlainCovered;
+
+        /// <summary><see cref="Interior" /> of a chunk without a feature's shape; its y thresholds are among the full interior graph's.</summary>
+        public int PlainInterior;
+
         /// <summary>Largest stone_depth_above / stone_depth_below bound of any rule, −1 for none (§7.6).</summary>
         public int RAbove, RBelow;
 
@@ -260,7 +270,7 @@ namespace Engine.Scripts.WorldGen.Surface{
         /// <summary>1: ice forms where it is cold enough (some biome may snow).</summary>
         public byte Ice;
 
-        /// <summary>For tests: evaluate the full graph on every voxel instead of the interior plan.</summary>
+        /// <summary>For tests: evaluate the full graph (<see cref="BiomeRules.Root" />) on every voxel, without the interior plan and the plain roots.</summary>
         [MarshalAs(UnmanagedType.U1)] public bool FullEvaluation;
 
         public readonly bool IsCreated => Biomes.IsCreated;
