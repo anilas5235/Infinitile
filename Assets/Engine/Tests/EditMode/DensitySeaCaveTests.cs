@@ -328,7 +328,7 @@ namespace Engine.Tests.EditMode{
                         }
 
                         if (standing.Contains(v) && world.Solid(p - new int3(0, 1, 0)) != 1) failures.Add($"{At(seed, site)}: {_ids.Name(v)} at {p} stands on nothing");
-                        if (hanging.Contains(v) && !Six.Take(4).Any(o => world.Solid(p + o) == 1)) failures.Add($"{At(seed, site)}: {_ids.Name(v)} at {p} hangs on nothing");
+                        if (hanging.Contains(v) && !Six.Take(4).Any(o => world.Solid(p + o) == 1 || world.Voxel(p + o) == d.Blocks.X || world.Voxel(p + o) == d.Blocks.Y || world.Voxel(p + o) == d.Blocks.Z)) failures.Add($"{At(seed, site)}: {_ids.Name(v)} at {p} hangs on nothing");
                         if (kind == SeaCaveKind.Surf && y >= Sea && y <= world.Top(x, z) && s.TakesRoom(c, y) && v != 0) failures.Add($"{At(seed, site)}: {_ids.Name(v)} at {p} in the cave's air");
                     }
                 }

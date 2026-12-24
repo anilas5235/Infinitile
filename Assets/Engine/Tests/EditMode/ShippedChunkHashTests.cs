@@ -115,6 +115,9 @@ namespace Engine.Tests.EditMode{
         /// <remarks>Re-recorded where a river changed alone: chunk (27, 139) has none beside its crystal cave any more, and the banks go only as deep as the water.</remarks>
         private const ulong ExpectedCrystalVoxels = 0xFCEAFE6804228624UL, ExpectedCaveRiverVoxels = 0x97D4A20D1CAA1820UL;
 
+        /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
+        private const ulong ExpectedSeaCaveVoxels = 0UL;
+
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
         /// <summary>The shipped settings with the ids of turned, layered and in-liquid voxels, as the game builds them.</summary>
@@ -185,7 +188,8 @@ namespace Engine.Tests.EditMode{
 
         [TestCase("Crystal")]
         [TestCase("CaveRiver")]
-        public void ShippedCrystalAndRiverChunks_KeepTheirHash(string row){
+        [TestCase("SeaCave")]
+        public void ShippedCaveRowChunks_KeepTheirHash(string row){
             GraphCompileResult r = ShippedNoiseGraph.Compile();
             Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
             using CompiledNoiseGraph graph = r.Graph;
@@ -194,21 +198,20 @@ namespace Engine.Tests.EditMode{
             WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
             cfg.Seed = DensityFixture.Seed;
             DensityFixture.UseShippedSurface(ref cfg, graph);
-            bool crystal = row == "Crystal";
             try{
                 ulong voxels = Offset;
-                foreach (int2 chunk in crystal ? DensityFixture.Crystals : DensityFixture.CaveRivers){
+                foreach (int2 chunk in row switch{ "Crystal" => DensityFixture.Crystals, "CaveRiver" => DensityFixture.CaveRivers, _ => DensityFixture.SeaCaves }){
                     using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, chunk * DensityLayout.ChunkSize);
                     ulong own = Offset;
                     for (int i = 0; i < DensityLayout.Voxels; i++) own = (own ^ p.Voxels[i]) * Prime;
                     voxels = (voxels ^ own) * Prime;
                     CaveWorkCounters c = p.Counters.Caves;
-                    TestContext.WriteLine($"{chunk}: voxels 0x{own:X16}, {c.CrystalVoxels} crystal and lining, {c.CrystalClusters} clusters, {c.RiverColumns} river columns");
-                    Assert.Greater(crystal ? c.CrystalVoxels : c.RiverColumns, 0, $"chunk {chunk}");
+                    TestContext.WriteLine($"{chunk}: voxels 0x{own:X16}, {c.CrystalVoxels} crystal and lining, {c.CrystalClusters} clusters, {c.RiverColumns} river columns, {c.SeaRoomVoxels} of a sea cave");
+                    Assert.Greater(row switch{ "Crystal" => c.CrystalVoxels, "CaveRiver" => c.RiverColumns, _ => c.SeaRoomVoxels }, 0, $"chunk {chunk}");
                 }
 
                 TestContext.WriteLine($"{row} chunks: voxel hash 0x{voxels:X16}");
-                Assert.AreEqual(crystal ? ExpectedCrystalVoxels : ExpectedCaveRiverVoxels, voxels, $"the shipped {row} voxels moved: 0x{voxels:X16}");
+                Assert.AreEqual(row switch{ "Crystal" => ExpectedCrystalVoxels, "CaveRiver" => ExpectedCaveRiverVoxels, _ => ExpectedSeaCaveVoxels }, voxels, $"the shipped {row} voxels moved: 0x{voxels:X16}");
             }
             finally{
                 cfg.Dispose();

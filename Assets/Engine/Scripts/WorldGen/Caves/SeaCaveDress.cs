@@ -80,8 +80,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>How far round a grotto's opening its garden reaches.</summary>
         private const float Garden = 6f;
 
-        /// <summary>How high over the sea a surf cave's walls are rock.</summary>
-        private const int BareTo = 9;
+        /// <summary>How high over the sea a surf cave's walls are rock at least; it ends in tongues up to 8 higher.</summary>
+        private const int BareTo = 4;
 
         /// <summary>The chance of sea pickles per voxel of a hall's floor.</summary>
         private const float PickleChance = .012f;
@@ -89,7 +89,7 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>Rows of the open voxels kept per column: the highest hole.</summary>
         private const int Rows = 128, RowWords = Rows / 64, Side = N + 2;
 
-        private const uint BeachEdge = 41u, BeachSand = 42u, HallSand = 44u, GardenEdge = 45u, PlantRoll = 46u, KindRoll = 47u, WallRoll = 48u, PickleRoll = 49u;
+        private const uint BeachEdge = 41u, BeachSand = 42u, BareEdge = 43u, HallSand = 44u, GardenEdge = 45u, PlantRoll = 46u, KindRoll = 47u, WallRoll = 48u, PickleRoll = 49u;
 
         private struct Work{
             public ushort* Voxels;
@@ -179,8 +179,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         }
 
         /// <summary>
-        ///     Soil and sand that a surf cave cuts through turn into the rock under them, in its ceiling and in its walls up to
-        ///     <see cref="BareTo" /> over the sea; what lies open to the sky keeps its cover.
+        ///     Soil and sand that a surf cave cuts through turn into the rock under them, in its ceiling and in its walls, up to
+        ///     about <see cref="BareTo" /> over the sea; what lies open to the sky keeps its cover.
         /// </summary>
         private static void Bare(ref Work w, in WorldGenConfig worldGen, in SeaCaveShapes.Column c, int x, int z, int top){
             ushort* v = w.Voxels + (x * N + z) * H;
@@ -188,7 +188,8 @@ namespace Engine.Scripts.WorldGen.Caves{
             SeaCaveShapes.Column* round = stackalloc SeaCaveShapes.Column[4];
             bool asked = false;
             ushort rock = 0;
-            for (int y = math.max(CavePass.FloorY + 1, (int)w.S.Bed - 1); y < math.min(top, w.S.Sea + BareTo); y++){
+            int end = math.min(top, w.S.Sea + BareTo + (int)(8f * w.Value(x, z, 2.5f, BareEdge)));
+            for (int y = math.max(CavePass.FloorY + 1, (int)w.S.Bed - 1); y < end; y++){
                 if (worldGen.PlantGroundOf(v[y]) is not ((byte)VoxelPlantGround.Soil or (byte)VoxelPlantGround.Sand)){
                     if (v[y] != 0 && v[y] != w.Water && TreeRoots.Takes(v[y], worldGen)) rock = v[y];
                     continue;
@@ -286,7 +287,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 }
 
                 light = math.min(1f, light);
-                bool coral = light > .25f && w.Noise(x, y, z, 4f, 53u) > .62f;
+                bool coral = light > .25f && w.Noise(x, (int)w.S.Foot, z, 5f, 53u) > .5f;
                 int colour = w.Colour(x, y, z);
                 for (int k = 0; k < 3; k++)
                     if (!w.Lay(x, y - k, z, coral && k == 0 ? w.D.Blocks[colour] : w.D.Sand, worldGen))
