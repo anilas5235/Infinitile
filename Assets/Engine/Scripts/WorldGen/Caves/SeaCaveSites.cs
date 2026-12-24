@@ -235,7 +235,10 @@ namespace Engine.Scripts.WorldGen.Caves{
             if (!(Hash.Hash01(cell.x, cell.y, rules.Seed, HashSalts.SurfCave) < rules.SurfChance)) return false;
             uint id = Hash.Hash32(cell.x, cell.y, rules.Seed, HashSalts.SurfCave ^ 0x9E3779B9u);
             float2 middle = Cell * (cell + new float2(U(id, RollAlong), U(id, RollAcross))), half = .5f * Cell * Direction(U(id, RollTurn));
-            if (!Touches(middle - half, middle + half, SeaCaveShapes.SurfReach, lo, hi)) return false;
+            // Most caves have no way inland, and the record says so before the ground is read.
+            bool link = U(id, RollLink) < rules.LinkChance;
+            float reach = link ? SeaCaveShapes.SurfReach : SeaCaveShapes.RoomReach;
+            if (!Touches(middle - half, middle + half, reach, lo, hi)) return false;
             reader.Work.Cells++;
             float sea = rules.WaterLevel;
             int2* points = stackalloc int2[12];
@@ -250,7 +253,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             reader.Work.Crossings++;
             float2 wet = middle + (2f * at / (Steps - 1) - 1f) * half, dry = middle + (2f * (at + 1) / (Steps - 1) - 1f) * half;
             if (!(values[at] < sea)) (wet, dry) = (dry, wet);
-            if (!Touches(wet, dry, SeaCaveShapes.SurfReach, lo, hi)) return false;
+            if (!Touches(wet, dry, reach, lo, hi)) return false;
             reader.Work.Near++;
             for (int round = 0; round < 2; round++){
                 for (int k = 0; k < 3; k++) points[k] = GraphPoints.Snap(math.lerp(wet, dry, .25f * (k + 1)));
@@ -276,7 +279,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             site.WaterLevel = rules.WaterLevel;
             site.At = shore;
             site.Dir = up / math.sqrt(steep);
-            if (!Touches(site.At, site.At, SeaCaveShapes.SurfReach, lo, hi)) return false;
+            if (!Touches(site.At, site.At, reach, lo, hi)) return false;
             float2 side = new(-site.Dir.y, site.Dir.x);
             float4 inland = new(12f, 16f, 24f, 32f);
             for (int k = 0; k < 4; k++) points[k] = GraphPoints.Snap(site.At + inland[k] * site.Dir);
@@ -292,7 +295,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             site.Room = 1;
             site.Link = 1;
             SeaCaveShapes.Space space = SeaCaveShapes.Space.Of(site);
-            if (!(U(id, RollLink) < rules.LinkChance) || space.Dry < SeaCaveShapes.LinkDry){
+            if (!link || space.Dry < SeaCaveShapes.LinkDry){
                 site.Link = 0;
                 space = SeaCaveShapes.Space.Of(site);
             }

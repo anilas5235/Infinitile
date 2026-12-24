@@ -9,8 +9,8 @@ namespace Engine.Scripts.WorldGen.Caves{
     ///     every chunk and every tool computes the same bits.
     /// </summary>
     public static unsafe class SeaCaveShapes{
-        /// <summary>How far from its place a surf cave with its way inland reaches at most, and a hole or grotto from its middle.</summary>
-        public const int SurfReach = 102, HoleReach = 29;
+        /// <summary>How far from its place a surf cave with its way inland reaches at most, one without it, and a hole or grotto from its middle.</summary>
+        public const int SurfReach = 102, RoomReach = 48, HoleReach = 29;
 
         /// <summary>The dry blocks behind the water a surf cave needs for a way inland: more than the rock skin is thick.</summary>
         public const int LinkDry = 7;

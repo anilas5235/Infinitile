@@ -52,27 +52,26 @@ namespace Engine.Scripts.WorldGen.Density{
             const int reach = SeaCaveSites.Margin, margin = SeaCavePath.MaxExtent + reach;
             int2 lo = SeaCavePath.RegionOf(chunk - margin), hi = SeaCavePath.RegionOf(chunk + N - 1 + margin);
             int2* points = stackalloc int2[SeaCavePath.CoastPoints];
-            float* surfaces = stackalloc float[SeaCavePath.CoastPoints];
+            float* surfaces = stackalloc float[SeaCavePath.MaxNodes], round = stackalloc float[SeaCavePath.CoastPoints];
             int slot = terrain.PreliminarySurface;
+            int program = GraphPoints.WritesSlot(code, terrain.Graph.PlacementProgram, slot) ? terrain.Graph.PlacementProgram : terrain.Graph.LatticeProgram;
             for (int rz = lo.y; rz <= hi.y; rz++)
             for (int rx = lo.x; rx <= hi.x; rx++){
                 if (!SeaCavePath.Candidate(new int2(rx, rz), seed, caves, out SeaCavePath.Cave cave)) continue;
                 int4 f = SeaCavePath.Footprint(cave);
                 if (f.z < chunk.x - reach || f.x >= chunk.x + N + reach || f.w < chunk.y - reach || f.y >= chunk.y + N + reach) continue;
                 counters.Caves.SeaCaveCandidates++;
+                for (int i = 0; i < cave.Count; i++) points[i] = cave.Column(i);
+                GraphPoints.Run(programs, code, program, seed, points, cave.Count, &slot, 1, surfaces, b.Registers, b.Scratch, ref counters.Graph);
+                if (!SeaCavePath.Valid(cave, surfaces, waterLevel, caves)) continue;
                 bool coast = false;
                 for (int ring = 0; ring < SeaCavePath.CoastRings && !coast && SeaCavePath.AsksRing(cave, ring); ring++){
                     for (int i = 0; i < SeaCavePath.CoastPoints; i++) points[i] = SeaCavePath.CoastColumn(cave, ring, i);
-                    GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, points, SeaCavePath.CoastPoints, &slot, 1, surfaces, b.Registers, b.Scratch,
-                        ref counters.Graph);
-                    coast = SeaCavePath.AnyLand(surfaces, waterLevel);
+                    GraphPoints.Run(programs, code, program, seed, points, SeaCavePath.CoastPoints, &slot, 1, round, b.Registers, b.Scratch, ref counters.Graph);
+                    coast = SeaCavePath.AnyLand(round, waterLevel);
                 }
 
                 if (!coast) continue;
-                for (int i = 0; i < cave.Count; i++) points[i] = cave.Column(i);
-                GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, points, cave.Count, &slot, 1, surfaces, b.Registers, b.Scratch,
-                    ref counters.Graph);
-                if (!SeaCavePath.Valid(cave, surfaces, waterLevel, caves)) continue;
                 if (b.SeaCaveSegmentCount + cave.Count - 1 > MaxSegments){
                     counters.Caves.SeaCaveOverflow++;
                     continue;
@@ -115,6 +114,22 @@ namespace Engine.Scripts.WorldGen.Density{
                     counters.Caves.SeaLinkVoxels++;
                 }
             }
+        }
+
+        /// <summary>Whether a sea cave's box lies within <paramref name="reach" /> columns of the chunk: only then does it hold water for the skin.</summary>
+        internal static bool Near(in DensityChunkBuffers b, int2 chunk, int reach){
+            for (int s = 0; s < b.SeaCaveSegmentCount; s++){
+                SeaCavePath.Segment seg = b.SeaCaveSegments[s];
+                if (math.all(seg.Lo.xz < chunk + N + reach) && math.all(seg.Hi.xz >= chunk - reach)) return true;
+            }
+
+            for (int i = 0; i < b.SeaRoomCount; i++){
+                if (!b.SeaRooms[i].Room) continue;
+                Box(b.SeaRooms[i], chunk, reach, out int2 lo, out int2 hi);
+                if (math.all(lo <= hi)) return true;
+            }
+
+            return false;
         }
 
         /// <summary>

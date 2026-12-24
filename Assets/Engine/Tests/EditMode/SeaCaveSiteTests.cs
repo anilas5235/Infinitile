@@ -316,7 +316,8 @@ namespace Engine.Tests.EditMode{
             string at = At(seed, site);
             SeaCaveShapes.Space s = SeaCaveShapes.Space.Of(site);
             s.Bounds(out int2 lo, out int2 hi);
-            float reach = site.Kind == SeaCaveKind.Surf ? SeaCaveShapes.SurfReach : SeaCaveShapes.HoleReach;
+            // The search asks from the line's own points, up to half a lattice step off the place.
+            float reach = site.Kind != SeaCaveKind.Surf ? SeaCaveShapes.HoleReach : (site.Link != 0 ? SeaCaveShapes.SurfReach : SeaCaveShapes.RoomReach) - 2f;
             Assert.IsTrue(math.all(lo >= site.At - reach) && math.all(hi <= site.At + reach), $"{at}: box {lo} … {hi}");
             if (light != 0) return;
             int2 from = lo - 3, size = hi - lo + 7;

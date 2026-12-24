@@ -421,6 +421,17 @@ namespace Engine.Tests.Performance{
             MeasureJob<ShippedNoiseGraphCode>(_shipped, HintChunks(row), $"DensityChunkJob.Run game config {row} ms/chunk", _game);
         }
 
+        /// <summary>The game's job on the six classes and on the sea caves' own chunks with and without all sea caves, in turn: the search in every chunk, and the caves where a chunk holds one.</summary>
+        [Test]
+        [Performance]
+        public void DensityChunkJob_Run_Game_SeaCaves_MsPerChunk([Values("Ocean", "Coast", "Lowland", "Massif", "TallMassif", "CoastalCliff", "SeaCave")] string row){
+            GeneratorConfig off = _game; // a copy of the struct: the native containers stay shared and owned by _game
+            off.WorldGen.Caves.SeaCaves = false;
+            IReadOnlyList<int2> chunks = row == "SeaCave" ? DensityFixture.SeaCaves : DensityFixture.Chunks((DensityChunkClass)Enum.Parse(typeof(DensityChunkClass), row));
+            MeasureInTurn(chunks, ($"DensityChunkJob.Run game config, sea caves off {row} ms/chunk", Job<ShippedNoiseGraphCode>(_shipped, off)),
+                ($"DensityChunkJob.Run game config, sea caves on {row} ms/chunk", Job<ShippedNoiseGraphCode>(_shipped, _game)));
+        }
+
         /// <summary>The light job on the chunks of a surface hint row: daylight falls down a doline's shaft (W2-PERF-03).</summary>
         [Test]
         [Performance]
