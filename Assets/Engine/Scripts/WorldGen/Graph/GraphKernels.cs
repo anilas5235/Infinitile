@@ -129,9 +129,10 @@ namespace Engine.Scripts.WorldGen.Graph{
         }
 
         /// <summary>
-        ///     Fritsch–Carlson tangents per lane, the same steps as NestedSpline (v1). The compile-time derivation for
-        ///     constant values runs this method too, so stored tangents equal run-time ones bit for bit: secants, averaged where they agree in sign, then the limiter over every segment in
-        ///     order (limiting segment k changes the tangent segment k + 1 starts with).
+        ///     Fritsch–Carlson tangents per lane, the same steps as NestedSpline (v1): secants, averaged where they agree in
+        ///     sign, then the limiter over every segment in order (limiting segment k changes the tangent segment k + 1 starts
+        ///     with). The compile-time derivation for constant values runs this method too, so stored tangents equal run-time
+        ///     ones bit for bit.
         /// </summary>
         internal static void MonotoneTangents(SplinePoint* points, float4* values, int count, float4* secants, float4* m){
             for (int k = 0; k < count - 1; k++) secants[k] = (values[k + 1] - values[k]) / points[k].Span;

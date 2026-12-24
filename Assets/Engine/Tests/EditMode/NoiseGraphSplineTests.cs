@@ -154,6 +154,15 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(2, Count(Monotone("c", Points()), Monotone("c", Point(0, 0.0), Point(1, 0.5), Point(2, 1.0))), "the whole curve shifted");
             Assert.AreEqual(2, Count(Monotone("c", Points()), Spline("c", true, Points())), "another interpolation");
             Assert.AreEqual(2, Count(Monotone("c", Points()), Monotone("c", Points().Take(2).ToArray())), "fewer points");
+            // Zero and minus zero are equal numbers, but the curve returns the sign.
+            Assert.AreEqual(2, Count(Monotone("c", Points()), Monotone("c", Point(-1, -0.0), Point(0, 0.5), Point(1, 1.0))), "minus zero");
+
+            Dictionary<string, object> Cubic(double derivative){
+                return Spline("c", false, Point(-1, 0.0, 0.0), Point(0, 0.5, derivative), Point(1, 1.0, 0.0));
+            }
+
+            Assert.AreEqual(1, Count(Cubic(0.25), Cubic(0.25)), "equal cubic curves");
+            Assert.AreEqual(2, Count(Cubic(0.25), Cubic(0.75)), "another derivative");
         }
     }
 }
