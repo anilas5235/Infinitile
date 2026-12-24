@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using Engine.Editor.WorldGen;
+using Engine.Scripts.VoxelConfig.Data.Generation;
+using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Density;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
@@ -149,6 +152,82 @@ namespace Engine.Tests.EditMode{
                     Assert.That(n.Kind, Is.EqualTo(RuleNodeKind.Flag).Or.EqualTo(RuleNodeKind.YAtLeast), $"{_names[id]}: a run test in the interior");
                     if (n.Kind == RuleNodeKind.YAtLeast) Assert.IsTrue(thresholds.Contains(n.A), $"{_names[id]}: an interior y test without a threshold");
                 }
+            }
+        }
+
+        private const string Climate =
+            "'climate': { 'lapse': 0.0055, 'lapseFrom': 124, 'snowTemperature': -0.473, 'iceTemperature': -0.6, 'treeLineBelowSnow': 15, 'treeLineFloor': 170, " +
+            "'nearWaterDistance': 16 }";
+
+        /// <summary>The compiled rules of one rule that asks for <paramref name="condition" /> (with ' for "), on the top voxel of a run or everywhere.</summary>
+        private SurfaceRuleCompileResult CompileRule(string condition, bool floor, CompiledNoiseGraph graph = null){
+            string test = floor ? "{ 'all': [" + condition + ", 'floor'] }" : condition;
+            string json = "{ 'formatVersion': 1, " + Climate + ", 'default': [{ 'name': 'a', 'if': " + test + ", 'then': { 'block': '@top' } }] }";
+            SurfaceRuleCompileResult r = SurfaceRuleCompiler.Compile(SurfaceRuleSet.Parse(json.Replace('\'', '"'), BiomeLayout.BaseSourceName, "test.json"), _names,
+                _game.Layout.Defs.ToArray(), graph ?? _graph, _ids.ByName, Allocator.Persistent);
+            Assert.IsTrue(r.Succeeded, r.ErrorText());
+            return r;
+        }
+
+        /// <summary>What is left of the rule's condition: 'T' it holds, 'F' it never holds, '?' the voxel still tests it.</summary>
+        private static char Left(in SurfaceRules rules, int root){
+            if (root == -1) return 'F';
+            return Reachable(rules, root).Any(n => n.Kind != RuleNodeKind.DepthAbove) ? '?' : 'T';
+        }
+
+        /// <summary>
+        ///     One rule per kind of condition: what the roots of a dry top run, a top run under water and a covered run leave of
+        ///     it. The full root always tests it.
+        /// </summary>
+        [TestCase("'sky_open'", "TTF")]
+        [TestCase("{ 'not': 'sky_open' }", "FFT")]
+        [TestCase("'dry'", "TF?")]
+        [TestCase("{ 'water_depth': [1, 3] }", "F??")]
+        [TestCase("{ 'water_depth': [0, 3] }", "T??")]
+        [TestCase("{ 'noise_threshold': { 'name': 'feature_weight', 'min': 0.001 } }", "FFF")]
+        [TestCase("{ 'noise_threshold': { 'name': 'feature_weight', 'max': 0.45 } }", "TTT")]
+        [TestCase("{ 'noise_threshold': { 'name': 'feature_distance', 'min': 0.95 } }", "TTT")]
+        [TestCase("{ 'noise_threshold': { 'name': 'feature_ribbon', 'max': 1 } }", "FFF")]
+        [TestCase("{ 'noise_threshold': { 'name': 'feature_weight', 'min': 0.001, 'wobble': 'snow_wobble', 'by': 0.1 } }", "???")]
+        [TestCase("{ 'noise_threshold': { 'name': 'continentalness', 'min': 0 } }", "???")]
+        public void PlainRoots_FoldACondition_OnlyWhereTheRunAnswersIt(string condition, string expected){
+            using SurfaceRuleCompileResult r = CompileRule(condition, true);
+            SurfaceRules rules = r.Rules;
+            BiomeRules b = rules.Biomes[0];
+            Assert.AreEqual('?', Left(rules, b.Root), "the full root");
+            Assert.AreEqual(expected, $"{Left(rules, b.PlainDry)}{Left(rules, b.PlainWet)}{Left(rules, b.PlainCovered)}", "dry, wet, covered");
+        }
+
+        [TestCase("{ 'noise_threshold': { 'name': 'feature_weight', 'min': 0.001 } }", 'F')]
+        [TestCase("{ 'noise_threshold': { 'name': 'feature_weight', 'max': 0.45 } }", 'T')]
+        [TestCase("{ 'noise_threshold': { 'name': 'continentalness', 'min': 0 } }", '?')]
+        public void PlainInterior_FoldsFeatureTestsOnly(string condition, char expected){
+            using SurfaceRuleCompileResult r = CompileRule(condition, false);
+            SurfaceRules rules = r.Rules;
+            Assert.AreEqual('?', Left(rules, rules.Biomes[0].Interior), "the full interior graph");
+            Assert.AreEqual(expected, Left(rules, rules.Biomes[0].PlainInterior), "the plain interior graph");
+        }
+
+        /// <summary>An output with an operation on a feature channel, or of the slope channel (filled in every chunk), is no neutral channel.</summary>
+        [Test]
+        public void OutputsThatAreNoBareFeatureChannel_StayTested(){
+            string json = File.ReadAllText("Assets/Engine/Resources/WorldGen/NoiseGraph.json").Replace("\r\n", "\n");
+            foreach ((string section, string added) in new[]{
+                         ("\"nodes\": {", "\"test_half_weight\": { \"op\": \"mul\", \"a\": \"feature_weight\", \"b\": 0.5 }, " +
+                                          "\"test_slope\": { \"op\": \"feature\", \"channel\": \"surface_slope\" },"),
+                         ("\"outputs\": {", "\"test_half_weight\": \"test_half_weight\", \"test_slope\": \"test_slope\",")
+                     }){
+                Assert.AreEqual(2, json.Split(new[]{ section }, StringSplitOptions.None).Length, $"one {section} in the shipped graph");
+                json = json.Replace(section, section + added);
+            }
+
+            GraphCompileResult compiled = GraphCompiler.Compile(json, "test.json");
+            Assert.IsTrue(compiled.Succeeded, string.Join("\n", compiled.Messages));
+            using CompiledNoiseGraph graph = compiled.Graph;
+            foreach ((string name, char expected) in new[]{ ("feature_weight", 'F'), ("test_half_weight", '?'), ("test_slope", '?') }){
+                using SurfaceRuleCompileResult r = CompileRule("{ 'noise_threshold': { 'name': '" + name + "', 'min': 0.001 } }", true, graph);
+                SurfaceRules rules = r.Rules;
+                Assert.AreEqual(expected, Left(rules, rules.Biomes[0].PlainDry), name);
             }
         }
 
