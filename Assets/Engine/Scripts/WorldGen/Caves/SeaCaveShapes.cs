@@ -74,6 +74,9 @@ namespace Engine.Scripts.WorldGen.Caves{
             public int Low, High;
         }
 
+        /// <summary>The roof of a surf cave is left out where it would be this thin or thinner, so no crust or loose knob hangs over an inlet.</summary>
+        public const int ThinRoof = 3;
+
         /// <summary>The space of one sea cave, solved once from its record.</summary>
         public struct Space{
             public SeaCaveKind Kind;
@@ -391,6 +394,20 @@ namespace Engine.Scripts.WorldGen.Caves{
                 return c.Room && (Kind == SeaCaveKind.Surf ? Hewn(c, y) : Drowned(c, y));
             }
 
+            /// <summary>
+            ///     Whether the room opens the ground voxel <paramref name="y" /> of a column whose ground ends at <paramref name="top" />: its own
+            ///     voxels, and over a surf cave what would be left of a roof up to <see cref="ThinRoof" /> voxels thick.
+            /// </summary>
+            public readonly bool Opens(in Column c, int y, int top){
+                if (y > top) return false;
+                if (TakesRoom(c, y)) return true;
+                if (Kind != SeaCaveKind.Surf || !c.Room || y <= top - ThinRoof) return false;
+                for (int under = y - 1; under >= top - ThinRoof; under--)
+                    if (TakesRoom(c, under))
+                        return true;
+                return false;
+            }
+
             /// <summary>Whether the way inland holds voxel <paramref name="y" /> of a column whose ground ends at <paramref name="top" />.</summary>
             public readonly bool TakesLink(in Column c, int y, int top){
                 if (!c.Link || y > top - Roof) return false;
@@ -418,8 +435,8 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>Whether <paramref name="site" /> opens the ground voxel (<paramref name="x" />, <paramref name="y" />, <paramref name="z" />) of a column whose ground ends at <paramref name="top" />: what the carve and the flora ask.</summary>
         public static bool Contains(in Space s, int x, int y, int z, int top){
-            if (y > top || y <= CavePass.FloorY || !s.At(x, z, out Column c) || y < c.Low || y > c.High) return false;
-            return s.Under(top) && s.TakesRoom(c, y) || s.TakesLink(c, y, top);
+            if (y > top || y <= CavePass.FloorY || !s.At(x, z, out Column c) || y < c.Low || y > c.High + ThinRoof) return false;
+            return s.Under(top) && s.Opens(c, y, top) || s.TakesLink(c, y, top);
         }
 
         /// <summary>

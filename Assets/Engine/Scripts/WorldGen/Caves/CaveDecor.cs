@@ -201,6 +201,9 @@ namespace Engine.Scripts.WorldGen.Caves{
             w.HasHighlight = HighlightDress.Near(ref b, origin, MaxRadius, out w.Highlight);
             if (!Air(ref w, ref b, cut, topY, tops)) return;
             if (w.HasHighlight && w.Highlight.Kind == HighlightKind.CrystalCave) LeaveOut(w);
+            for (int i = 0; i < b.SeaRoomCount; i++)
+                if (b.SeaRooms[i].Kind == SeaCaveKind.Surf && b.SeaRooms[i].Room)
+                    LeaveOut(w, b.SeaRooms[i]);
             // The mouths' rows cost nothing where no cave meets the open sky.
             bool mouths = (anyHumid || (has >> (int)CaveBiome.Ice & 1u) != 0) && Mouths(w, ref b);
             anyHumid &= mouths;
@@ -288,6 +291,22 @@ namespace Engine.Scripts.WorldGen.Caves{
                 if (!w.Highlight.At(w.Origin.x + x, w.Origin.y + z, out HighlightShapes.Column column) || !column.Room) continue;
                 ulong* air = w.Air + (x * N + z) * Words;
                 for (int y = math.max(0, (int)w.Highlight.Foot - 1); y <= math.min(H - 1, column.High + 1); y++) air[y >> 6] &= ~(1UL << (y & 63));
+            }
+        }
+
+        /// <summary>Takes the air of a surf cave out: it is the sea's, not the cave biome's. Its way inland stays.</summary>
+        private static void LeaveOut(in Work w, in SeaCaveShapes.Space s){
+            SeaCavePass.Box(s, w.Origin, 0, out int2 lo, out int2 hi);
+            for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++){
+                if (!s.At(w.Origin.x + x, w.Origin.y + z, out SeaCaveShapes.Column column) || !column.Room) continue;
+                ulong* air = w.Air + (x * N + z) * Words;
+                for (int k = 0; k < Words; k++)
+                    for (ulong bits = air[k]; bits != 0; bits &= bits - 1){
+                        int y = (k << 6) + math.tzcnt(bits);
+                        if (y > column.High) break;
+                        if (y >= column.Low && s.TakesRoom(column, y)) air[k] &= ~(1UL << (y & 63));
+                    }
             }
         }
 

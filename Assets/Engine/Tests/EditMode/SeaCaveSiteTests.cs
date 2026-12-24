@@ -109,6 +109,51 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(0, _work.Overflow, "sites past the end of the list");
         }
 
+        /// <summary>The caves in the sea floor: about one on every 2 km² of all sea, and none far from a coast.</summary>
+        [Test]
+        public unsafe void FloorCaves_LieNearACoast(){
+            int regions = 0, wet = 0, valid = 0, kept = 0, far = 0;
+            const int half = 16;
+            foreach (uint seed in BiomeWorldReport.Seeds){
+                WorldGenConfig cfg = _configs[seed];
+                float chance = cfg.Caves.SeaCaveChance;
+                for (int rx = -half; rx < half; rx++)
+                for (int rz = -half; rz < half; rz++){
+                    regions++;
+                    cfg.Caves.SeaCaveChance = 1f;
+                    Assert.IsTrue(SeaCavePath.Candidate(new int2(rx, rz), seed, cfg.Caves, out SeaCavePath.Cave cave));
+                    float[] at = GraphEvaluator.SamplePoints(_graph, seed, new[]{ cave.Column(0) }, new[]{ GraphOutputs.PreliminarySurface }, out _);
+                    if (at[0] < 127f) wet++;
+                    cfg.Caves.SeaCaveChance = chance;
+                    if (!SeaCavePath.Candidate(new int2(rx, rz), seed, cfg.Caves, out cave)) continue;
+                    int2[] nodes = new int2[cave.Count];
+                    for (int i = 0; i < nodes.Length; i++) nodes[i] = cave.Column(i);
+                    float[] surfaces = GraphEvaluator.SamplePoints(_graph, seed, nodes, new[]{ GraphOutputs.PreliminarySurface }, out _);
+                    fixed (float* s = surfaces)
+                        if (!SeaCavePath.Valid(cave, s, 127, cfg.Caves))
+                            continue;
+                    valid++;
+                    List<LocatedColumn> places = new();
+                    int2 entrance = (int2)math.floor(new float2(cave.X[0], cave.Z[0]));
+                    if (!SeaCavePath.Find(_graph, cfg, entrance, 1, places, 1)) continue;
+                    kept++;
+                    bool land = false;
+                    for (int d = 0; d < 32 && !land; d++)
+                    for (int r = 16; r <= 260 && !land; r += 16){
+                        int2 p = GraphPoints.Snap(entrance + r * SeaCaveSites.Direction(d / 32f));
+                        land = GraphEvaluator.SamplePoints(_graph, seed, new[]{ p }, new[]{ GraphOutputs.PreliminarySurface }, out _)[0] >= 127f;
+                    }
+
+                    if (!land) far++;
+                }
+            }
+
+            double sea = regions * (SeaCavePath.Region / 1000.0) * (SeaCavePath.Region / 1000.0) * wet / regions;
+            TestContext.WriteLine($"{sea:F0} km² of sea: {valid} candidates fit ({sea / math.max(1, valid):F2} km² each), {kept} lie near a coast ({sea / math.max(1, kept):F2} km² each)");
+            Assert.AreEqual(0, far, "caves without land within 260 blocks");
+            Assert.That(sea / kept, Is.InRange(1.6, 2.6), "km² of sea per cave");
+        }
+
         /// <summary>
         ///     Every chunk with its own feature list works out the same voxels as the search of the whole square: over the
         ///     full length of a cave, and with a highlight or a cinder cone laid over its mouth, which the chunks at its far end do not list.
@@ -349,6 +394,7 @@ namespace Engine.Tests.EditMode{
                 WorldGenConfig cfg = _configs[seed];
                 cfg.Caves.Canyons = cfg.Caves.Carver = false;
                 cfg.Caves.WaterSkin = float2.zero;
+                cfg.Caves.SurfCaveChance = 0f;
                 foreach (SeaCaveSite site in _sites[seed].Where(s => s.Kind == SeaCaveKind.Surf && s.Room != 0).Take(12)){
                     SeaCaveShapes.Space space = SeaCaveShapes.Space.Of(site);
                     int2 at = (int2)site.At;

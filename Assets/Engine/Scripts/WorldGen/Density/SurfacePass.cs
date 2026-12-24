@@ -197,9 +197,10 @@ namespace Engine.Scripts.WorldGen.Density{
 
                 if (b.CutCells[(z >> 2) * DensityLayout.CellColumns + (x >> 2)] != 0) Cut(rules, worldGen, br, ref col, ref b, solid, column, airFrom, waterLevel, water, lava, fluid, ref counters);
 
-                // Ice (§8.3): the water surface of a column open to the sky, where it is cold enough; lava never freezes.
+                // Ice (§8.3): the water surface of a column open to the sky, where it is cold enough; lava never freezes. The inlet of a
+                // surf cave is such a column too.
                 int surface = waterLevel - 1;
-                if (rules.Ice != 0 && ice != 0 && !localLava && surface >= 0 && b.Heightmap[c] < surface && worldGen.Layout.Defs[biome].neverSnows == 0){
+                if (rules.Ice != 0 && ice != 0 && !localLava && surface >= 0 && (b.Heightmap[c] < surface || SeaCavePass.Inlet(b, c, surface)) && worldGen.Layout.Defs[biome].neverSnows == 0){
                     float wobble = rules.IceWobble >= 0 ? Output(rules, ref col, ref b, rules.IceWobble) * worldGen.Layout.Defs[biome].SeaIceWobble : 0f;
                     float limit = IceLimit(rules, worldGen.Layout.Defs[biome]);
                     if (rules.ColdAt(surface, col.Temperature, wobble, limit) ||

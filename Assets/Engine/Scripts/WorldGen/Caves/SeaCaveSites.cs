@@ -26,6 +26,14 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>The chances that a steep coast on a cell's chord holds a surf cave, that a surf cave has a way inland, and that a fitting cell of the sea holds a hole or a grotto.</summary>
         public float SurfChance, LinkChance, HoleChance;
+
+        /// <summary>The rules of a world's settings; no chance where its sea caves are off.</summary>
+        public static SeaCaveRules Of(in CaveConfig caves, uint seed, int waterLevel){
+            bool on = caves.Enabled && caves.SeaCaves;
+            return new SeaCaveRules{
+                Seed = seed, WaterLevel = waterLevel, SurfChance = on ? caves.SurfCaveChance : 0f, LinkChance = caves.SurfCaveLinkChance, HoleChance = on ? caves.SeaHoleChance : 0f
+            };
+        }
     }
 
     /// <summary>One placed sea cave, everything its shape (<see cref="SeaCaveShapes" />) follows from.</summary>
@@ -139,8 +147,6 @@ namespace Engine.Scripts.WorldGen.Caves{
         /// <summary>The lowest sea level the shapes have room under, and how much room they need over it.</summary>
         private const int LowestSea = 118, OverSea = 48;
 
-        private const uint SurfSalt = 0x5EACA7E1u, HoleSalt = 0xB10E401Eu;
-
         private const int RollAlong = 1, RollAcross = 2, RollTurn = 3, RollLink = 4, RollKind = 5;
 
         /// <summary>The graph's point program and the lattice values a site is judged by.</summary>
@@ -226,8 +232,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         private static bool Surf<TPrograms>(ref Reader<TPrograms> reader, in DensityTerrainGraph terrain, in SeaCaveRules rules, in Neighbours near, int2 cell, int2 lo, int2 hi,
             out SeaCaveSite site) where TPrograms : struct, IGraphPrograms{
             site = default;
-            if (!(Hash.Hash01(cell.x, cell.y, rules.Seed, SurfSalt) < rules.SurfChance)) return false;
-            uint id = Hash.Hash32(cell.x, cell.y, rules.Seed, SurfSalt ^ 0x9E3779B9u);
+            if (!(Hash.Hash01(cell.x, cell.y, rules.Seed, HashSalts.SurfCave) < rules.SurfChance)) return false;
+            uint id = Hash.Hash32(cell.x, cell.y, rules.Seed, HashSalts.SurfCave ^ 0x9E3779B9u);
             float2 middle = Cell * (cell + new float2(U(id, RollAlong), U(id, RollAcross))), half = .5f * Cell * Direction(U(id, RollTurn));
             if (!Touches(middle - half, middle + half, SeaCaveShapes.SurfReach, lo, hi)) return false;
             reader.Work.Cells++;
@@ -405,8 +411,8 @@ namespace Engine.Scripts.WorldGen.Caves{
         private static bool Hole<TPrograms>(ref Reader<TPrograms> reader, in SeaCaveRules rules, in Neighbours near, int2 cell, int2 lo, int2 hi, out SeaCaveSite site)
             where TPrograms : struct, IGraphPrograms{
             site = default;
-            if (!(Hash.Hash01(cell.x, cell.y, rules.Seed, HoleSalt) < rules.HoleChance)) return false;
-            uint id = Hash.Hash32(cell.x, cell.y, rules.Seed, HoleSalt ^ 0x9E3779B9u);
+            if (!(Hash.Hash01(cell.x, cell.y, rules.Seed, HashSalts.SeaHole) < rules.HoleChance)) return false;
+            uint id = Hash.Hash32(cell.x, cell.y, rules.Seed, HashSalts.SeaHole ^ 0x9E3779B9u);
             int2 middle = GraphPoints.Snap(HoleCell * (cell + new float2(U(id, RollAlong), U(id, RollAcross))));
             if (!Touches(middle, middle, SeaCaveShapes.HoleReach, lo, hi)) return false;
             reader.Work.Cells++;
@@ -475,7 +481,7 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>Roll <paramref name="roll" /> of a site, in [0, 1).</summary>
         internal static float U(uint id, int roll){
-            return (Hash.Hash32(roll, 1, id, SurfSalt) & 0xFFFFFF) / 16777216f;
+            return (Hash.Hash32(roll, 1, id, HashSalts.SurfCave) & 0xFFFFFF) / 16777216f;
         }
 
         /// <summary>A unit vector for <paramref name="turn" /> in [0, 1), a turn being 1: square roots only, so that every platform has the same bits.</summary>

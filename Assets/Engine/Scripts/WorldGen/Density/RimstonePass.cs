@@ -238,7 +238,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
                 int f = Floor(box, x, z, most + 2, most - 6);
                 if (f == int.MinValue || !box.Inside(f - 2) || !box.Inside(f + 4)) return 0;
-                if (box.Near && box.Highlight.OwnFloor(chunk.x + at.x + x, f, chunk.y + at.y + z)) return 0;
+                if (box.Near && box.Highlight.OwnFloor(chunk.x + at.x + x, f, chunk.y + at.y + z) || SeaCavePass.OwnFloor(b, chunk.x + at.x + x, f, chunk.y + at.y + z)) return 0;
                 floors[(a - a0) * WidthMax + c - first[a - a0]] = f;
                 fMin = math.min(fMin, f);
                 fMax = math.max(fMax, f);

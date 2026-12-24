@@ -283,12 +283,15 @@ MonoBehaviour:
     WaterSkinMin: 3
     WaterSkinMax: 6
     SeaCaves: 1
-    SeaCaveChance: 0.25
-    SeaCaveLengthMin: 20
-    SeaCaveLengthMax: 40
-    SeaCaveHeightMin: 4
-    SeaCaveHeightMax: 10
+    SeaCaveChance: 0.4
+    SeaCaveLengthMin: 40
+    SeaCaveLengthMax: 80
+    SeaCaveHeightMin: 5
+    SeaCaveHeightMax: 14
     SeaCaveMinWater: 4
+    SurfCaveChance: 0.85
+    SurfCaveLinkChance: 0.3
+    SeaHoleChance: 0.9
     FloorPools: 1
     FloorPoolChance: 0.49
     FloorPoolLargeChance: 0.65
@@ -1272,6 +1275,36 @@ MonoBehaviour:
       CrystalLining: {fileID: 11400000, guid: 1f6e4b04990848ed90fc48843d297246, type: 2}
       Crystal: {fileID: 11400000, guid: 5d0c4e6b7a914f3c8b21e09d6f7ac358, type: 2}
       CrystalCluster: {fileID: 11400000, guid: b83f1a62c5d74e0f9a6e47d0182bfc93, type: 2}
+      SeaCaves:
+        Gravel: {fileID: 11400000, guid: 21001731817832e4d858f4069c005fde, type: 2}
+        Sand: {fileID: 11400000, guid: b5df436b2cc46cf419e666fccd2d96b3, type: 2}
+        CoralBlocks:
+        - {fileID: 11400000, guid: 4ee3e938bb69474c974f22eb436dceaf, type: 2}
+        - {fileID: 11400000, guid: ea4bceff34b5442ea4e3cd38f4d238fa, type: 2}
+        - {fileID: 11400000, guid: 08ceba957eb24707b912a26503fccae7, type: 2}
+        CoralBranches:
+        - {fileID: 11400000, guid: ef12c123038749a1a52853b245119f77, type: 2}
+        - {fileID: 11400000, guid: f3b7777caac94a20a629c649a831df60, type: 2}
+        - {fileID: 11400000, guid: 31001133c0fb4abcb2f5fe4748945668, type: 2}
+        CoralFans:
+        - {fileID: 11400000, guid: 0d9349cadf0d47bd95c9f712b4839714, type: 2}
+        - {fileID: 11400000, guid: 32778aa4b883400198f0fad737ade18b, type: 2}
+        - {fileID: 11400000, guid: c7f1e2fa29924c488e65db9719b0a253, type: 2}
+        CoralWallFans:
+        - {fileID: 11400000, guid: 5826ceaa33c94189939da150628874bf, type: 2}
+        - {fileID: 11400000, guid: fe9fd94c29f24ca1ad81a4a771c07525, type: 2}
+        - {fileID: 11400000, guid: 9ee2f8fad4eb489499e2ca936ec89165, type: 2}
+        Sponge: {fileID: 11400000, guid: 786088f3010442529f3f23656d34575e, type: 2}
+        TubeSponge: {fileID: 11400000, guid: 6f4757311c3b4546a00306d292ddd345, type: 2}
+        Seagrass:
+        - {fileID: 11400000, guid: 077d42e5f9ea4b779fd908ad9e9dea11, type: 2}
+        - {fileID: 11400000, guid: 4df77e7ded614241ac8e6ec5a1edcdb1, type: 2}
+        - {fileID: 11400000, guid: 0c63bcf41b32462ba945657d3c4a342c, type: 2}
+        Pickles:
+        - {fileID: 11400000, guid: 3f4af973f69c427aaaef09cae7f03649, type: 2}
+        - {fileID: 11400000, guid: b95be9fd53ba477099da75fe1e66a236, type: 2}
+        - {fileID: 11400000, guid: c568d46dbee848859ccdae0639c7b65a, type: 2}
+        - {fileID: 11400000, guid: 23f73b7f5db94dd3956dde6dc556083b, type: 2}
     DressPatchCell: 8
     MossyPoolChance: 0.49
     PoolClay: {fileID: 11400000, guid: 3c6207c0c5634d6e8fdb7e4beaa98b6e, type: 2}

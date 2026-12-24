@@ -316,27 +316,39 @@ namespace Engine.Scripts.WorldGen.Settings{
         public bool SeaCaves = true;
 
         [Tooltip("Chance that a 512 × 512 region holds a sea cave candidate; a candidate becomes a cave when all of it lies under the sea " +
-                 "(0.25: about one per km² of sea).")]
+                 "and land lies within 256 blocks (farther than 96 only a share stays).")]
         [Range(0f, 1f)]
-        public float SeaCaveChance = .25f;
+        public float SeaCaveChance = .4f;
 
         [Tooltip("Length of a sea cave from its entrance, in blocks: shortest and longest.")]
-        [Range(4, 48)]
-        public int SeaCaveLengthMin = 20;
+        [Range(4, 80)]
+        public int SeaCaveLengthMin = 40;
 
-        [Range(4, 48)]
-        public int SeaCaveLengthMax = 40;
+        [Range(4, 80)]
+        public int SeaCaveLengthMax = 80;
 
         [Tooltip("Height of a sea cave's chambers, in blocks: lowest and highest.")]
-        [Range(2, 12)]
-        public int SeaCaveHeightMin = 4;
+        [Range(2, 14)]
+        public int SeaCaveHeightMin = 5;
 
-        [Range(2, 12)]
-        public int SeaCaveHeightMax = 10;
+        [Range(2, 14)]
+        public int SeaCaveHeightMax = 14;
 
         [Tooltip("Water a sea cave's columns need above the sea floor (the preliminary surface), in blocks.")]
         [Range(0, 32)]
         public int SeaCaveMinWater = 4;
+
+        [Tooltip("Chance that a steep sea coast found in a 256 × 256 cell holds a surf cave: half flooded, with a dry back (0.85: one per 6 km of sea shore). Needs the sea caves.")]
+        [Range(0f, 1f)]
+        public float SurfCaveChance = .85f;
+
+        [Tooltip("Chance that a surf cave gets a way inland from its dry back; it leads into another cave where it meets one.")]
+        [Range(0f, 1f)]
+        public float SurfCaveLinkChance = .3f;
+
+        [Tooltip("Chance that a 512 × 512 cell with a shallow, wide sea that never freezes holds a blue hole or a grotto (0.9: one per 4 km² of sea). Needs the sea caves.")]
+        [Range(0f, 1f)]
+        public float SeaHoleChance = .9f;
 
         [Tooltip("Small pools of water dug into flat cave and canyon floors, filled flush with the floor and resting on rock.")]
         public bool FloorPools = true;

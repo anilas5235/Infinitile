@@ -216,6 +216,12 @@ namespace Engine.Scripts.WorldGen.Caves{
         public int SeaCaveMinWater;
 
         /// <summary>
+        ///     The shaped sea caves (<see cref="SeaCaveSites" />): the chance that a steep coast on a cell's chord holds a surf
+        ///     cave, that a surf cave gets a way inland, and that a fitting cell of the sea holds a blue hole or a grotto.
+        /// </summary>
+        public float SurfCaveChance, SurfCaveLinkChance, SeaHoleChance;
+
+        /// <summary>
         ///     Floor pools (<c>FloorPoolPass</c>): on or off, the chance of a small candidate per 16 × 16 cell and of a large
         ///     one per chunk, and the lowest y a pool's water may reach.
         /// </summary>
@@ -396,6 +402,9 @@ namespace Engine.Scripts.WorldGen.Caves{
 
         /// <summary>The soil and the roots under a tree over a mossy cave (<see cref="Density.TreeRoots" />), and the dolines' rock.</summary>
         public ushort RootSoil, Roots, DolineRock;
+
+        /// <summary>The ground and the life of the sea caves.</summary>
+        public SeaCaveDressConfig SeaCaves;
 
         /// <summary>A crystal cave's pale lining and the voxel of its beams (<see cref="Geology.CrystalDress" />).</summary>
         public ushort CrystalLining, Crystal;

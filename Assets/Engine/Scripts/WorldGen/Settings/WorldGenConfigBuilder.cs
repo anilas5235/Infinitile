@@ -174,7 +174,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                         if (settings.Volcano.SparseBiomes.Contains(active[b]))
                             cfg.FloraSparseBiomes |= 1u << b;
 
-                BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, settings.Volcano, voxelId, variantOf, layersOf, allocator, ref cfg.Caves);
+                BuildCaves(caves, settings.Generator == WorldGenerator.Density, settings.Biomes, settings.Volcano, voxelId, variantOf, layersOf, inLiquidOf, allocator, ref cfg.Caves);
 
                 // The feature rows (§10.11); their conditions are bound where the graph is compiled. v1 has none.
                 cfg.Features = settings.Generator == WorldGenerator.Density
@@ -244,7 +244,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     host voxel is left out.
         /// </summary>
         private static void BuildCaves(CaveSettings s, bool density, BiomeSet biomeSet, VolcanoBodySettings volcano, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId,
-            Func<ushort, byte, ushort> variantOf, Func<ushort, int, ushort> layersOf, Allocator allocator, ref CaveConfig caves){
+            Func<ushort, byte, ushort> variantOf, Func<ushort, int, ushort> layersOf, Func<ushort, ushort> inLiquidOf, Allocator allocator, ref CaveConfig caves){
             caves = new CaveConfig{
                 Enabled = s.Enabled,
                 Cover = math.max(s.Cover, 0),
@@ -338,6 +338,9 @@ namespace Engine.Scripts.WorldGen.Settings{
                 SeaCaveHeight = new int2(math.clamp(s.SeaCaveHeightMin, 2, SeaCavePath.MaxHeight),
                     math.clamp(math.max(s.SeaCaveHeightMin, s.SeaCaveHeightMax), 2, SeaCavePath.MaxHeight)),
                 SeaCaveMinWater = math.max(0, s.SeaCaveMinWater),
+                SurfCaveChance = math.saturate(s.SurfCaveChance),
+                SurfCaveLinkChance = math.saturate(s.SurfCaveLinkChance),
+                SeaHoleChance = math.saturate(s.SeaHoleChance),
                 FloorPools = density && s.FloorPools,
                 FloorPoolChance = math.saturate(s.FloorPoolChance),
                 FloorPoolLargeChance = math.saturate(s.FloorPoolLargeChance),
@@ -454,7 +457,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 if (id != 0) hostClass[id] = Math.Max(hostClass[id], kind);
             caves.HostClass = new NativeArray<byte>(hostClass, allocator);
             BuildDressing(s, density, biomeSet, voxelId, hostClass, allocator, ref caves);
-            BuildDecor(s.Decor, density && s.Dressing, volcano, voxelId, variantOf, layersOf, allocator, ref caves);
+            BuildDecor(s.Decor, density && s.Dressing, volcano, voxelId, variantOf, layersOf, inLiquidOf, allocator, ref caves);
         }
 
         /// <summary>The forms of the crystal clusters (<see cref="CaveConfig.Clusters" />): each geode crystal's own kind, then the crystal caves'.</summary>
@@ -489,7 +492,7 @@ namespace Engine.Scripts.WorldGen.Settings{
         ///     id); without them every piece keeps its base voxel.
         /// </summary>
         private static void BuildDecor(CaveDecorSettings s, bool on, VolcanoBodySettings volcano, Func<VoxelConfig.Data.Voxel.Voxel, ushort> voxelId, Func<ushort, byte, ushort> variantOf,
-            Func<ushort, int, ushort> layersOf, Allocator allocator, ref CaveConfig caves){
+            Func<ushort, int, ushort> layersOf, Func<ushort, ushort> inLiquidOf, Allocator allocator, ref CaveConfig caves){
             on = on && s is{ Enabled: true } && voxelId != null;
             List<CaveSpeleothemDef> speleothems = new();
             List<CavePlantDef> plants = new();
@@ -548,6 +551,7 @@ namespace Engine.Scripts.WorldGen.Settings{
                 d.DolineRock = Id(s.DolineRock, voxelId);
                 d.CrystalLining = Id(s.CrystalLining, voxelId);
                 d.Crystal = Id(s.Crystal, voxelId);
+                d.SeaCaves = SeaCaveDressConfig.Create(s.SeaCaves, voxelId, variantOf, inLiquidOf);
                 support = DecorSupport(caves, d, Id(volcano?.Rock, voxelId), Id(volcano?.FootRock, voxelId));
             }
 
