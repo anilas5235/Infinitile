@@ -245,10 +245,12 @@ namespace Engine.Scripts.WorldGen.Density{
         public float* SkinCorners;
         public byte* SkinWater, SkinDist;
 
-        /// <summary>The sea caves (<see cref="SeaCavePass" />) whose volume reaches the chunk or the skin's reach around it.</summary>
+        /// <summary>The sea caves (<see cref="SeaCavePass" />) with a part in the chunk or <see cref="SeaCaveSites.Margin" /> round it: those in the sea's floor, and the shaped rooms.</summary>
         public SeaCavePath.Segment* SeaCaveSegments;
 
-        public int SeaCaveSegmentCount;
+        public SeaCaveShapes.Space* SeaRooms;
+
+        public int SeaCaveSegmentCount, SeaRoomCount;
 
         /// <summary>
         ///     The lava tubes' pieces (<see cref="VolcanoCarvePass.Tubes{TPrograms}" />, <see cref="LavaTubes" />) that reach the
@@ -434,6 +436,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 SkinWater = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * WaterSkinPass.GridSide * WaterSkinPass.GridRows, 64, allocator),
                 SkinDist = (byte*)UnsafeUtility.Malloc(WaterSkinPass.GridSide * DensityLayout.ChunkSize * WaterSkinPass.GridRows, 64, allocator),
                 SeaCaveSegments = (SeaCavePath.Segment*)UnsafeUtility.Malloc(SeaCavePass.MaxSegments * sizeof(SeaCavePath.Segment), 64, allocator),
+                SeaRooms = (SeaCaveShapes.Space*)UnsafeUtility.Malloc(SeaCaveSites.Capacity * sizeof(SeaCaveShapes.Space), 64, allocator),
                 TubeSegments = (LavaTubes.Segment*)UnsafeUtility.Malloc(VolcanoCarvePass.MaxSegments * sizeof(LavaTubes.Segment), 64, allocator),
                 LavaFlows = (Engine.Scripts.WorldGen.Geology.VolcanoShapes.LavaFlow*)UnsafeUtility.Malloc(VolcanoCarvePass.MaxFlows * sizeof(Engine.Scripts.WorldGen.Geology.VolcanoShapes.LavaFlow), 64, allocator),
                 Province = (byte*)UnsafeUtility.Malloc(DensityLayout.Columns, 64, allocator),
@@ -542,6 +545,7 @@ namespace Engine.Scripts.WorldGen.Density{
             UnsafeUtility.Free(SkinWater, _allocator);
             UnsafeUtility.Free(SkinDist, _allocator);
             UnsafeUtility.Free(SeaCaveSegments, _allocator);
+            UnsafeUtility.Free(SeaRooms, _allocator);
             UnsafeUtility.Free(TubeSegments, _allocator);
             UnsafeUtility.Free(LavaFlows, _allocator);
             UnsafeUtility.Free(Province, _allocator);

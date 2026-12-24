@@ -242,6 +242,12 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>Whether a region holds a sea cave, and the cave's rolls (place, direction, length, nodes).</summary>
         public const uint SeaCave = 0xA2D4F071u;
 
+        /// <summary>Whether a cell's chord holds a surf cave, and the rolls of every shaped sea cave (place, direction, sizes).</summary>
+        public const uint SurfCave = 0x5EACA7E1u;
+
+        /// <summary>Whether a cell holds a blue hole or a grotto.</summary>
+        public const uint SeaHole = 0xB10E401Eu;
+
         /// <summary>The floor pools' rolls: a candidate per pool cell, its place and size.</summary>
         public const uint FloorPool = 0xB3E50182u;
 
