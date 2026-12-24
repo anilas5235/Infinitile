@@ -98,9 +98,11 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     FNV-1a over every voxel of the six vent chunks of <see cref="DensityFixture.VentChunks" /> (main chimneys, crack,
         ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
-        ///     Re-recorded for ScoriaDark, with the cave decor, for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" /> (the volcanic caves under them).
+        ///     Re-recorded for ScoriaDark, with the cave decor, for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" /> (the volcanic caves under them),
+        ///     then for the tube worm's id in water: the sea caves' plants ask for theirs first (without them in the settings the hash was the
+        ///     old pin 0xD9490C55D59BEC67).
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0xD9490C55D59BEC67UL;
+        private const ulong ExpectedVentVoxels = 0x4708171DCC087F1DUL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
@@ -116,7 +118,7 @@ namespace Engine.Tests.EditMode{
         private const ulong ExpectedCrystalVoxels = 0xFCEAFE6804228624UL, ExpectedCaveRiverVoxels = 0x97D4A20D1CAA1820UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
-        private const ulong ExpectedSeaCaveVoxels = 0UL;
+        private const ulong ExpectedSeaCaveVoxels = 0xAC3DD6C2EE7BC910UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 

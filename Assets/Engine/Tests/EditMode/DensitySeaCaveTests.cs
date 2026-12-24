@@ -6,6 +6,7 @@ using Engine.Scripts.Jobs.Chunk;
 using Engine.Scripts.WorldGen.Biomes;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Flora;
 using Engine.Scripts.WorldGen.Graph;
 using Engine.Scripts.WorldGen.Settings;
 using NUnit.Framework;
@@ -50,6 +51,17 @@ namespace Engine.Tests.EditMode{
             foreach (WorldGenConfig cfg in _configs.Values) cfg.Dispose();
             _configs.Clear();
             _graph?.Dispose();
+        }
+
+        [Test]
+        public void Margin_HoldsEveryGroundTheFloraAsksFor(){
+            WorldGenConfig cfg = _configs.Values.First();
+            int widest = 0;
+            foreach (TemplateDef t in cfg.Templates.Templates)
+                for (int i = t.ContactStart; i < t.ContactStart + t.ContactCount; i++) widest = math.max(widest, math.cmax(math.abs(cfg.Templates.Columns[i])));
+            TestContext.WriteLine($"anchors {cfg.FloraReach} out, contacts {widest} further");
+            Assert.Greater(widest, 0);
+            Assert.LessOrEqual(cfg.FloraReach + widest, SeaCaveSites.Margin, "a plant may stand on ground whose sea caves the chunk does not list");
         }
 
         /// <summary>The chunks round a cave, made when they are asked for.</summary>
