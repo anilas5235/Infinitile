@@ -64,6 +64,19 @@ namespace Engine.Tests.EditMode{
             Assert.LessOrEqual(cfg.FloraReach + widest, SeaCaveSites.Margin, "a plant may stand on ground whose sea caves the chunk does not list");
         }
 
+        /// <summary>The settings' coral fans hang on all four sides, under water, each side with its own voxel.</summary>
+        [Test]
+        public void WallFans_HaveAVoxelForEverySide(){
+            SeaCaveDressConfig d = _configs.Values.First().Caves.Decor.SeaCaves;
+            Assert.Greater(d.Colours, 0);
+            for (int i = 0; i < d.Colours; i++){
+                ushort[] sides ={ d.WallBack[i], d.WallLeft[i], d.WallFront[i], d.WallRight[i] };
+                CollectionAssert.DoesNotContain(sides, (ushort)0, $"colour {i}");
+                Assert.AreEqual(4, sides.Distinct().Count(), $"colour {i}: {string.Join(", ", sides.Select(v => _ids.Name(v)))}");
+                foreach (ushort v in sides) StringAssert.Contains("~", _ids.Name(v), "the form under water");
+            }
+        }
+
         /// <summary>The chunks round a cave, made when they are asked for.</summary>
         private sealed class World : IDisposable{
             private readonly Dictionary<int2, DensityProbeResult> _chunks = new();
@@ -287,14 +300,17 @@ namespace Engine.Tests.EditMode{
                 using World a = new(_graph, cfg), b = new(_graph, cfg, N / 2);
                 SeaCaveShapes.Space s = SeaCaveShapes.Space.Of(site);
                 Box(s, 2, a, out int3 lo, out int3 hi);
-                int compared = 0, apart = 0;
+                int compared = 0, apart = 0, seal = 0;
                 HashSet<ushort> own = new(Dress(cfg.Caves.Decor.SeaCaves, false)), walls = new(Dress(cfg.Caves.Decor.SeaCaves, true));
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.z; z <= hi.z; z++){
-                    if (!s.At(x, z, out SeaCaveShapes.Column c)) continue;
+                    bool any = s.At(x, z, out SeaCaveShapes.Column c);
                     for (int y = lo.y; y <= hi.y; y++){
                         int3 p = new(x, y, z);
+                        // The seal's rock lies up to two blocks beside a room.
+                        if (!any && !Beside(s, p)) continue;
                         compared++;
+                        if (!any) seal++;
                         ushort va = a.Voxel(p), vb = b.Voxel(p);
                         bool dress = (own.Contains(va) || own.Contains(vb)) && va != vb && !walls.Contains(va) && !walls.Contains(vb) && c.Room;
                         if (a.Solid(p) == b.Solid(p) && !dress) continue;
@@ -302,14 +318,26 @@ namespace Engine.Tests.EditMode{
                     }
                 }
 
-                TestContext.WriteLine($"{At(seed, site)}: {compared} voxels compared, {apart} apart");
+                TestContext.WriteLine($"{At(seed, site)}: {compared} voxels compared, {seal} of them beside the cave, {apart} apart");
+                Assert.Greater(seal, 0);
             }
 
             Assert.IsEmpty(failures, string.Join("\n", failures));
         }
 
+        /// <summary>Whether a voxel of a column without the cave lies within two blocks of one of its room.</summary>
+        private static bool Beside(in SeaCaveShapes.Space s, int3 p){
+            for (int dx = -2; dx <= 2; dx++)
+            for (int dz = -2; dz <= 2; dz++)
+                if (s.At(p.x + dx, p.z + dz, out SeaCaveShapes.Column c) && c.Room)
+                    for (int dy = -2; dy <= 2; dy++)
+                        if (s.TakesRoom(c, p.y + dy))
+                            return true;
+            return false;
+        }
+
         private static IEnumerable<ushort> Dress(SeaCaveDressConfig d, bool wall){
-            VoxelIds4[] sets = wall ? new[]{ d.WallBack, d.WallLeft, d.WallFront, d.WallRight } : new[]{ d.Blocks, d.Branches, d.Fans, d.Pickles };
+            VoxelIds4[] sets = wall ? new[]{ d.WallBack, d.WallLeft, d.WallFront, d.WallRight } : new[]{ d.Blocks, d.Branches, d.Fans, d.Pickles, d.Grass };
             return sets.SelectMany(s => new[]{ s.X, s.Y, s.Z, s.W }).Append(wall ? (ushort)0 : d.Sponge).Append(wall ? (ushort)0 : d.TubeSponge).Where(v => v != 0);
         }
 
@@ -320,13 +348,18 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Dress_StandsOnItsGround([Values] SeaCaveKind kind){
             List<string> failures = new();
+            HashSet<int3> sides = new();
             foreach ((uint seed, SeaCaveSite site) in Nearest(kind, 4)){
                 WorldGenConfig cfg = _configs[seed];
                 SeaCaveDressConfig d = cfg.Caves.Decor.SeaCaves;
                 using World world = new(_graph, cfg);
                 SeaCaveShapes.Space s = SeaCaveShapes.Space.Of(site);
                 Box(s, 1, world, out int3 lo, out int3 hi);
-                HashSet<ushort> standing = new(Dress(d, false).Where(v => v != d.Sponge && v != d.Blocks.X && v != d.Blocks.Y && v != d.Blocks.Z)), hanging = new(Dress(d, true));
+                HashSet<ushort> standing = new(Dress(d, false).Where(v => v != d.Sponge && v != d.Blocks.X && v != d.Blocks.Y && v != d.Blocks.Z && v != d.Blocks.W));
+                // Where the rock of each wall fan lies: behind its front.
+                Dictionary<ushort, int3> hanging = new();
+                foreach ((VoxelIds4 side, int3 rock) in new[]{ (d.WallBack, new int3(0, 0, -1)), (d.WallLeft, new int3(-1, 0, 0)), (d.WallFront, new int3(0, 0, 1)), (d.WallRight, new int3(1, 0, 0)) })
+                    for (int i = 0; i < d.Colours; i++) hanging[side[i]] = rock;
                 Dictionary<string, int> found = new();
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.z; z <= hi.z; z++){
@@ -334,13 +367,18 @@ namespace Engine.Tests.EditMode{
                     for (int y = lo.y; y <= hi.y; y++){
                         int3 p = new(x, y, z);
                         ushort v = world.Voxel(p);
-                        if (v == d.Sand || v == d.Gravel || v == d.Sponge || standing.Contains(v) || hanging.Contains(v)){
+                        if (v == d.Sand || v == d.Gravel || v == d.Sponge || standing.Contains(v) || hanging.ContainsKey(v)){
                             string name = _ids.Name(v).Split('~')[0].Split('@')[0];
                             found[name] = found.GetValueOrDefault(name) + 1;
                         }
 
                         if (standing.Contains(v) && world.Solid(p - new int3(0, 1, 0)) != 1) failures.Add($"{At(seed, site)}: {_ids.Name(v)} at {p} stands on nothing");
-                        if (hanging.Contains(v) && !Six.Take(4).Any(o => world.Solid(p + o) == 1 || world.Voxel(p + o) == d.Blocks.X || world.Voxel(p + o) == d.Blocks.Y || world.Voxel(p + o) == d.Blocks.Z)) failures.Add($"{At(seed, site)}: {_ids.Name(v)} at {p} hangs on nothing");
+                        if (hanging.TryGetValue(v, out int3 rock)){
+                            sides.Add(rock);
+                            ushort behind = world.Voxel(p + rock);
+                            if (behind != d.Blocks.X && behind != d.Blocks.Y && behind != d.Blocks.Z && behind != d.Blocks.W) failures.Add($"{At(seed, site)}: {_ids.Name(v)} at {p} hangs on {_ids.Name(behind)}");
+                        }
+
                         if (kind == SeaCaveKind.Surf && y >= Sea && y <= world.Top(x, z) && s.TakesRoom(c, y) && v != 0) failures.Add($"{At(seed, site)}: {_ids.Name(v)} at {p} in the cave's air");
                     }
                 }
@@ -352,6 +390,7 @@ namespace Engine.Tests.EditMode{
             }
 
             Assert.IsEmpty(failures, string.Join("\n", failures.Take(12)));
+            if (kind == SeaCaveKind.BlueHole) Assert.AreEqual(4, sides.Count, "fans on the walls of all four sides");
         }
 
         /// <summary>The flora's carved test outside a chunk says what the chunk that owns the voxel carved, on every chunk a cave touches.</summary>

@@ -366,7 +366,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 if (Kind == SeaCaveKind.Grotto) rise = math.lerp(rise, Mound + 2.4f * Value(c.X / 4f, c.Z / 4f, 33u) - .7f, heap * heap * (3f - 2f * heap));
                 c.Floor = Foot + rise;
                 c.Low = (int)math.ceil(c.Floor);
-                c.High = c.Shaft < Rim + 5f ? Sea - 1 : (int)math.ceil(Foot + math.sqrt(limit * limit - c.Q2) * HallHigh);
+                c.High = c.Shaft < Rim + 5f ? Sea - 1 : (int)math.ceil(Foot + math.sqrt(math.max(0f, limit * limit - c.Q2)) * HallHigh);
             }
 
             /// <summary>Whether a hole or a grotto is open at height <paramref name="y" /> of the column.</summary>

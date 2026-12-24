@@ -100,9 +100,9 @@ namespace Engine.Tests.EditMode{
         ///     flank): no fixture chunk lies on a vent field, so these pin the swell, its rock, magma, chimneys and tube worms.
         ///     Re-recorded for ScoriaDark, with the cave decor, for the gypsum crystals and for the geode clusters like <see cref="ExpectedVoxels" /> (the volcanic caves under them),
         ///     then for the tube worm's id in water: the sea caves' plants ask for theirs first (without them in the settings the hash was the
-        ///     old pin 0xD9490C55D59BEC67).
+        ///     old pin 0xD9490C55D59BEC67), and again where those plants ask for the form in water before the turned one: only the worm's id moved.
         /// </summary>
-        private const ulong ExpectedVentVoxels = 0x4708171DCC087F1DUL;
+        private const ulong ExpectedVentVoxels = 0x4EE7D3F3C7133D63UL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
@@ -118,7 +118,8 @@ namespace Engine.Tests.EditMode{
         private const ulong ExpectedCrystalVoxels = 0xFCEAFE6804228624UL, ExpectedCaveRiverVoxels = 0x97D4A20D1CAA1820UL;
 
         /// <summary>The same over the chunks of <see cref="DensityFixture.SeaCaves" />: no other fixture chunk lies on a surf cave, a blue hole or a grotto.</summary>
-        private const ulong ExpectedSeaCaveVoxels = 0xAC3DD6C2EE7BC910UL;
+        /// <remarks>Re-recorded for the coral fans on three of the four walls, which had no id here before: 33 voxels turned from water to a fan, 80 kept their voxel under another id.</remarks>
+        private const ulong ExpectedSeaCaveVoxels = 0x1D877070F92C4231UL;
 
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
