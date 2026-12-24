@@ -8,7 +8,7 @@ namespace Engine.Scripts.WorldGen.Density{
     ///     The flora's carved test outside the chunk (§11.4): whether the carvers of the chunk that owns a voxel carve it,
     ///     before the rock skin, the seal and the floor pools. A terrain voxel is carved where the cave density is at most 0
     ///     (the cave pass's block evaluation, done here for the one block that holds it), inside a sea cave under a sea
-    ///     column, inside a cave carver's room or tunnel, inside a canyon, inside a volcano's lava tube, chamber or active pipe, or inside a doline's shaft, each with the roof rule its pass keeps. Every
+    ///     column, inside a cave carver's room or tunnel, inside a canyon, inside a volcano's lava tube, chamber or active pipe, inside a doline's shaft, or inside a cave highlight, each with the roof rule its pass keeps. Every
     ///     input is a pure function of the position, so the answer equals the owning chunk's raw carve
     ///     (<see cref="DensityChunkBuffers.RawCarved" />).
     /// </summary>
@@ -45,6 +45,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
             VolcanoCarvePass.Queries(chunk, queries, tops, carved, count, ref b);
             DolineCarvePass.Queries(chunk, queries, tops, carved, count, ref b);
+            HighlightPass.Queries(chunk, queries, tops, carved, count, ref b);
             if (!terrain.HasCaves) return;
             CaveDensity(programs, terrain, code, seed, chunk, queries, carved, count, ref b, ref counters);
             if (caves.Carver) CaveCarverPass.Queries(terrain, caves, seed, chunk, waterLevel, queries, tops, carved, count, ref b, ref counters);

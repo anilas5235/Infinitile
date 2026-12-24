@@ -50,7 +50,8 @@ namespace Engine.Tests.EditMode{
                 _type = cfg.Features.TypeIndex("doline");
                 Assert.GreaterOrEqual(_type, 0, "the shipped settings have a doline row");
                 Feature[] found = FeatureList.Find(_graph, cfg, new int2(-Half), new int2(Half - 1));
-                _others[seed] = found.Where(f => f.Type != _type && f.ShapeRadius > 0).ToArray();
+                // A cave highlight lies deep under the ground, so a doline may stand over it.
+                _others[seed] = found.Where(f => f.Type != _type && f.ShapeRadius > 0 && _configs[seed].Features.Types[f.Type].Shape != (byte)FeatureShape.Highlight).ToArray();
                 _dolines[seed] = found.Where(f => f.Type == _type && math.all(f.Centre >= -Half) && math.all(f.Centre < Half))
                     .OrderBy(f => math.lengthsq((float2)f.Centre)).ToArray();
             }

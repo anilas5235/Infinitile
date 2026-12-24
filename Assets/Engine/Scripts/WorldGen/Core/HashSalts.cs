@@ -344,6 +344,9 @@ namespace Engine.Scripts.WorldGen.Core{
         /// <summary>A doline (<see cref="Geology.DolineShapes" />): its outline (salt + 0), its shaft's axis (+ 1) and wall (+ 2), its ribs (+ 3, 4).</summary>
         public const uint Doline = 0x9D27E4B3u;
 
+        /// <summary>A cave highlight's noises (<see cref="Geology.HighlightShapes" />), mixed with its record's hash.</summary>
+        public const uint Highlight = 0xB3165DCFu;
+
         /// <summary>The roots of the trees over mossy caves (<see cref="Density.TreeRoots" />, salt + 0, 1).</summary>
         public const uint TreeRoots = 0x4F8A61D7u;
     }

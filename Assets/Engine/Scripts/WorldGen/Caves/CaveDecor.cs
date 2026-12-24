@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Engine.Scripts.WorldGen.Core;
 using Engine.Scripts.WorldGen.Density;
+using Engine.Scripts.WorldGen.Geology;
 using Engine.Scripts.WorldGen.Settings;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -78,6 +79,21 @@ namespace Engine.Scripts.WorldGen.Caves{
             public int2 Origin;
             public uint Seed;
             public ushort Lava;
+
+            /// <summary>The cave highlight at the chunk, if any: no great columns of this pass stand in its room (a dome has its own, <see cref="HighlightDress" />).</summary>
+            public HighlightShapes.Space Highlight;
+
+            public bool HasHighlight;
+
+            /// <summary>How many times the usual clusters hang and stand in the storey: more in a dripstone dome.</summary>
+            public readonly float Clusters(int x, int z, int low, int high){
+                return HasHighlight && Highlight.Kind == HighlightKind.DripstoneDome && InHighlight(x, z, low, high) ? HighlightDress.DomeClusters : 1f;
+            }
+
+            /// <summary>Whether the storey from <paramref name="low" /> to <paramref name="high" /> over a place in or beside the chunk lies in the highlight's room.</summary>
+            public readonly bool InHighlight(int x, int z, int low, int high){
+                return HasHighlight && low < Highlight.Top && high > Highlight.Foot && Highlight.At(Origin.x + x, Origin.y + z, out HighlightShapes.Column column) && column.Room;
+            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public readonly bool Carries(int c, int y, int bits){
@@ -182,6 +198,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             };
             short* tops = stackalloc short[N * N];
             w.Tops = tops;
+            w.HasHighlight = HighlightDress.Near(ref b, origin, MaxRadius, out w.Highlight);
             if (!Air(ref w, ref b, cut, topY, tops)) return;
             // The mouths' rows cost nothing where no cave meets the open sky.
             bool mouths = (anyHumid || (has >> (int)CaveBiome.Ice & 1u) != 0) && Mouths(w, ref b);
@@ -455,14 +472,15 @@ namespace Engine.Scripts.WorldGen.Caves{
                     uint shape = Hash.Mix(roll ^ 0x9E3779B9u);
                     int row = rowOf[floor];
                     if (pass == 0){
-                        if (!crosses && floor != 0 && row >= 0 && column < rows[row].ColumnChance) Column(w, rows[row], x, z, low, high, size, shape, ref counters);
+                        if (!crosses && floor != 0 && row >= 0 && column < rows[row].ColumnChance && !w.InHighlight(x, z, low, high)) Column(w, rows[row], x, z, low, high, size, shape, ref counters);
                         continue;
                     }
 
+                    float many = w.Clusters(x, z, low, high);
                     row = rowOf[ceiling];
-                    if (row >= 0 && cluster < rows[row].ClusterChance) Cluster(w, rows[row], x, z, low, high, true, Hash.Mix(shape ^ 0x85EBCA6Bu), ref counters);
+                    if (row >= 0 && cluster < many * rows[row].ClusterChance) Cluster(w, rows[row], x, z, low, high, true, Hash.Mix(shape ^ 0x85EBCA6Bu), ref counters);
                     row = rowOf[floor];
-                    if (row >= 0 && 1f - cluster < rows[row].ClusterChance * .5f) Cluster(w, rows[row], x, z, low, high, false, Hash.Mix(shape ^ 0xC2B2AE35u), ref counters);
+                    if (row >= 0 && 1f - cluster < many * rows[row].ClusterChance * .5f) Cluster(w, rows[row], x, z, low, high, false, Hash.Mix(shape ^ 0xC2B2AE35u), ref counters);
                 }
             }
         }
@@ -484,7 +502,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                 int size = Radius(Hash.Hash32(w.Origin.x + x, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 11));
                 reader.Next();
                 for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
-                    if (high - low < MinGap || reader.At(x, low - 1, z) != 0) continue;
+                    if (high - low < MinGap || reader.At(x, low - 1, z) != 0 || w.InHighlight(x, z, low, high)) continue;
                     uint shape = Hash.Mix(Hash.Hash32(w.Origin.x + x, low, w.Origin.y + z, w.Seed, HashSalts.CaveDecor + 1) ^ 0x9E3779B9u);
                     if (Column(w, rows[rowOf[0]], x, z, low, high, size, shape, ref counters)) return;
                 }
@@ -532,7 +550,7 @@ namespace Engine.Scripts.WorldGen.Caves{
                     reader.Next();
                     for (int from = 0; w.Next(c, from, out int low, out int high); from = high){
                         int gap = high - low;
-                        if (gap < 6) continue;
+                        if (gap < 6 || w.InHighlight(x, z, low, high)) continue;
                         float t = math.pow(math.saturate(1f - d / (math.min(size, gap / 4 + 1) + .8f)), 1.3f), hang = math.min(size * 3 + 2 + (int)(place >> 27 & 7u), (gap - 3) * .55f);
                         int down = (int)math.round(hang * t), up = (int)math.round(math.min(hang * (.5f + .3f * u), (gap - 3) * .4f) * t);
                         int row = down > 0 ? rowOf[(int)reader.At(px, high, pz)] : -1;

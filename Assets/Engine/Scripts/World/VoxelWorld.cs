@@ -618,6 +618,7 @@ namespace Engine.Scripts.World{
                     targets.AddRange(VolcanoActivityTargets);
                 }
                 if (ShapeType(features, FeatureShape.Hotspot) >= 0) targets.AddRange(IslandAgeTargets);
+                if (ShapeType(features, FeatureShape.Highlight) >= 0) targets.AddRange(HighlightShapes.Names);
 
                 targets.Add(PeakTarget);
                 return targets;
@@ -665,6 +666,8 @@ namespace Engine.Scripts.World{
                 feature = VolcanoType(cfg.Features);
             else if (feature < 0 && (age = Array.FindIndex(IslandAgeTargets, t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase))) >= 0)
                 feature = ShapeType(cfg.Features, FeatureShape.Hotspot);
+            else if (feature < 0 && (age = Array.FindIndex(HighlightShapes.Names, t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase))) >= 0)
+                feature = ShapeType(cfg.Features, FeatureShape.Highlight);
 
             if (string.Equals(target, PeakTarget, StringComparison.OrdinalIgnoreCase)){
                 if (count == 1){
@@ -740,6 +743,13 @@ namespace Engine.Scripts.World{
 
                 foreach (Feature f in found){
                     byte shape = cfg.Features.Types[f.Type].Shape;
+                    // A cave highlight lies deep under the ground: arrive inside it, on its floor.
+                    if (shape == (byte)FeatureShape.Highlight){
+                        int3 stand = HighlightShapes.Stand(f);
+                        places.Add(new LocatedColumn(stand.xz, stand.y - 1, false));
+                        continue;
+                    }
+
                     // A doline's centre is its shaft: arrive on the ground beside the bowl.
                     int2 at = shape == (byte)FeatureShape.Doline ? f.Centre + new int2(f.ShapeRadius + 2, 0) : f.Centre;
                     BiomeLocator.Top(graph, cfg.Layout, cfg.Seed, at, out int top, out bool wet, cfg.WaterLevel);

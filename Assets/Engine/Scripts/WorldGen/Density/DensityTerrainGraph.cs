@@ -221,7 +221,7 @@ namespace Engine.Scripts.WorldGen.Density{
         }
 
         /// <summary>The 3D noise entry of the graph's noise <paramref name="name" /> (found by its first octave's salt), −1 without it.</summary>
-        private static int NoiseEntryOf(in GraphData d, string name){
+        internal static int NoiseEntryOf(in GraphData d, string name){
             uint salt = Engine.Scripts.WorldGen.Core.HashSalts.FbmOctave(GraphResolver.NoiseSalt(name), 0);
             for (int e = 0; e < d.Entries.Length; e++){
                 NoiseEntry entry = d.Entries[e];

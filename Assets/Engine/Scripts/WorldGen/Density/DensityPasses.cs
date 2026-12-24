@@ -297,6 +297,12 @@ namespace Engine.Scripts.WorldGen.Density{
         public int FeatureNodes;
 
         /// <summary>
+        ///     The listed cave highlights, and how many of the chunk's voxels are theirs (<see cref="HighlightPass" />), marked in
+        ///     <see cref="DressMasks" /> until the cave dressing.
+        /// </summary>
+        public int Highlights, HighlightVoxels;
+
+        /// <summary>
         ///     The local fluid per column of chunk ± <see cref="Engine.Scripts.WorldGen.Geology.LocalFluid.Ring" />
         ///     (<see cref="Engine.Scripts.WorldGen.Geology.LocalFluid" />): its level (−1 none; the fluid fills the open
         ///     blocks below it) and kind. Valid only when <see cref="LocalAny" /> is 1; without a local fluid every

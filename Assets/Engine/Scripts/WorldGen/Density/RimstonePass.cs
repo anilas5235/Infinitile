@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Geology;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
@@ -102,6 +103,11 @@ namespace Engine.Scripts.WorldGen.Density{
             public byte* S;
             public int Low;
 
+            /// <summary>The cave highlight that may reach into the cell (<see cref="Near" />): a ravine's ground takes no basin.</summary>
+            public HighlightShapes.Space Highlight;
+
+            public bool Near;
+
             public readonly byte this[int x, int z, int y]{
                 get => y < Low || y >= Low + Layers ? (byte)0 : S[(x * Cell + z) * Layers + y - Low];
                 set{
@@ -158,6 +164,7 @@ namespace Engine.Scripts.WorldGen.Density{
             byte* s = stackalloc byte[Cell * Cell * Layers];
             byte* backup = stackalloc byte[Cell * Cell * Layers];
             Box box = new(){ S = s, Low = math.max(0, f0 - Below) };
+            box.Near = HighlightDress.Near(ref b, chunk, 0, out box.Highlight);
             for (int x = 0; x < Cell; x++)
             for (int z = 0; z < Cell; z++){
                 byte* from = b.Solid + ((at.x + x) * N + at.y + z) * H + box.Low;
@@ -231,6 +238,7 @@ namespace Engine.Scripts.WorldGen.Density{
                 int x = axis == 0 ? a : c, z = axis == 0 ? c : a;
                 int f = Floor(box, x, z, most + 2, most - 6);
                 if (f == int.MinValue || !box.Inside(f - 2) || !box.Inside(f + 4)) return 0;
+                if (box.Near && box.Highlight.RavineFloor(chunk.x + at.x + x, f, chunk.y + at.y + z)) return 0;
                 floors[(a - a0) * WidthMax + c - first[a - a0]] = f;
                 fMin = math.min(fMin, f);
                 fMax = math.max(fMax, f);

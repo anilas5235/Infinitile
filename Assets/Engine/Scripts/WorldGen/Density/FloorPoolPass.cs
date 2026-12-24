@@ -1,5 +1,6 @@
 using Engine.Scripts.WorldGen.Caves;
 using Engine.Scripts.WorldGen.Core;
+using Engine.Scripts.WorldGen.Geology;
 using Unity.Mathematics;
 
 namespace Engine.Scripts.WorldGen.Density{
@@ -121,12 +122,15 @@ namespace Engine.Scripts.WorldGen.Density{
             int span = side - 2 * reach;
             counters.Caves.PoolCandidates++;
             // The deepest water voxel (y − depth + 1) at or above the lowest y, the bed above the floor.
+            // A deep ravine has its own water.
+            bool near = HighlightDress.Near(ref b, chunk, 0, out HighlightShapes.Space highlight);
             int lowest = math.max(caves.FloorPoolMinY + rolled - 1, CavePass.FloorY + rolled + 1);
             for (int t = 0; t < tries; t++){
                 int px = at.x + reach + (int)(Roll(id, 3 + 2 * t, seed) * span), pz = at.y + reach + (int)(Roll(id, 4 + 2 * t, seed) * span);
                 byte* centre = b.Solid + (px * N + pz) * H;
                 for (int y = H - 2; y >= lowest; y--){
                     if (centre[y] != 1 || centre[y + 1] != 2) continue;
+                    if (near && highlight.RavineFloor(chunk.x + px, y, chunk.y + pz)) continue;
                     int depth = rolled;
                     CaveBiome biome = CaveBiome.Stone;
                     if (caves.Dressing){

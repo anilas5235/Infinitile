@@ -2291,6 +2291,29 @@ MonoBehaviour:
     FluidLevel: 0
     AvoidVolcano: 324
     AvoidIslands: 0
+  - Name: highlight
+    CellSize: 512
+    Rarity: 0.55
+    Spacing: 240
+    RadiusMin: 0
+    RadiusMax: 116
+    Salt: 109
+    Provinces: 0
+    Biomes: []
+    Conditions: []
+    NearFault: 0
+    ConditionsFirst: 0
+    Shape: 9
+    ShapeRadiusMin: 20
+    ShapeRadiusMax: 60
+    ListRadiusScale: 1
+    ListRadiusAdd: 56
+    VariantWeights: []
+    ActivityWeights: []
+    Fluid: 0
+    FluidLevel: 0
+    AvoidVolcano: 200
+    AvoidIslands: 0
   Strata:
     DatumStride: 64
     DatumBase: 127

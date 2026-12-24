@@ -406,10 +406,10 @@ namespace Engine.Tests.Performance{
             MeasureColliders(DecorChunks(row), true, GameRenderGenData(), $"CMeshBuildJob.Run game config, cave decor {(decor ? "on" : "off")} {row} ms/chunk", DecorConfig(decor));
         }
 
-        /// <summary>The rows of the surface hints (§10.19): the dolines' shafts and the trees with roots in a mossy cave.</summary>
-        private static readonly string[] SurfaceHintRows ={ "Doline", "RootedTree" };
+        /// <summary>The rows of the surface hints and the highlights (§10.19): the dolines' shafts, the trees with roots in a mossy cave, and the halls, domes, lakes and ravines.</summary>
+        private static readonly string[] SurfaceHintRows ={ "Doline", "RootedTree", "Highlight" };
 
-        private static int2[] HintChunks(string row) => row == "Doline" ? DensityFixture.Dolines : DensityFixture.RootedTrees;
+        private static int2[] HintChunks(string row) => row switch{ "Doline" => DensityFixture.Dolines, "Highlight" => DensityFixture.Highlights, _ => DensityFixture.RootedTrees };
 
         /// <summary>The game's job on the chunks of a surface hint row, beside the six-class mean (DEC-541).</summary>
         [Test]

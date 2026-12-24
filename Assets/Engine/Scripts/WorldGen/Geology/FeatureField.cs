@@ -45,7 +45,13 @@ namespace Engine.Scripts.WorldGen.Geology{
         Vent = 7,
 
         /// <summary>A doline of the karst land (<see cref="DolineShapes" />): a bowl, as added height alone, over a shaft that <see cref="Density.DolineCarvePass" /> carves.</summary>
-        Doline = 8
+        Doline = 8,
+
+        /// <summary>
+        ///     A cave highlight (<see cref="HighlightShapes" />): a large room deep under the ground that <see cref="Density.HighlightPass" />
+        ///     carves. It draws no channel and keeps nothing off the ground over it.
+        /// </summary>
+        Highlight = 9
     }
 
     /// <summary>
@@ -57,10 +63,15 @@ namespace Engine.Scripts.WorldGen.Geology{
     public static unsafe class FeatureField{
         private const int Lanes = GraphLimits.MaxLanes;
 
-        /// <summary>Whether any of the <paramref name="count" /> features draws a shape (a node row).</summary>
+        /// <summary>Whether a row of <paramref name="shape" /> draws something at the surface: a channel, a fluid or its own outline.</summary>
+        private static bool Draws(byte shape){
+            return shape != (byte)FeatureShape.None && shape != (byte)FeatureShape.Highlight;
+        }
+
+        /// <summary>Whether any of the <paramref name="count" /> features draws a shape at the surface.</summary>
         public static bool AnyShape(Feature* list, int count, FeatureTypeDef* types){
             for (int i = 0; i < count; i++)
-                if (types[list[i].Type].Shape != (byte)FeatureShape.None)
+                if (Draws(types[list[i].Type].Shape))
                     return true;
             return false;
         }
@@ -89,7 +100,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
                 FeatureShape shape = (FeatureShape)types[f.Type].Shape;
-                if (shape == FeatureShape.None || f.ShapeRadius <= 0) continue;
+                if (!Draws((byte)shape) || f.ShapeRadius <= 0) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y;
                 float d2 = dx * dx + dz * dz;
                 switch (shape){
@@ -287,7 +298,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             for (int i = 0; i < count; i++){
                 Feature f = list[i];
                 byte shape = types[f.Type].Shape;
-                if (shape == (byte)FeatureShape.None || f.ShapeRadius <= 0) continue;
+                if (!Draws(shape) || f.ShapeRadius <= 0) continue;
                 float dx = x - f.Centre.x, dz = z - f.Centre.y, radius = f.ShapeRadius;
                 if (shape == (byte)FeatureShape.Hotspot && f.Variant != IslandShapes.Guyot) radius *= IslandShapes.CoastEnd;
                 if (dx * dx + dz * dz < radius * radius) return true;

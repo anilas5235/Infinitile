@@ -245,11 +245,11 @@ namespace Engine.Scripts.Jobs.Chunk{
         ///     crystal too: the lava across the border may touch it (AD-58). Runs after the large veins, before the deposits
         ///     and ores. With the chunk's padded lattice (<paramref name="lattice" />), a geode whose origin lies in a volcanic
         ///     cave cell (<see cref="CaveBiomes.CellBiome" />, a pure function of the origin) is kept
-        ///     <see cref="CaveConfig.VolcanicGeodeFactor" /> times as often while the cave dressing is on.
+        ///     <see cref="CaveConfig.VolcanicGeodeFactor" /> times as often while the cave dressing is on. With the chunk's <paramref name="buffers" />, none reaches a cave highlight.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static unsafe void PlaceGeodes(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, in DensityTerrainGraph terrain = default,
-            float* lattice = null){
+            float* lattice = null, DensityChunkBuffers* buffers = null){
             ref readonly CaveConfig c = ref cfg.Caves;
             if (!c.Geodes || !c.HostClass.IsCreated) return;
             int size = c.GeodeCellSize;
@@ -257,7 +257,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             int2 first = FloorDiv(lo - GeodeReach - size + 1, size), last = FloorDiv(hi + GeodeReach, size);
             for (int gx = first.x; gx <= last.x; gx++)
             for (int gz = first.y; gz <= last.y; gz++)
-                PlaceGeode(vox, origin, cfg, topY, new int2(gx, gz), terrain, lattice);
+                PlaceGeode(vox, origin, cfg, topY, new int2(gx, gz), terrain, lattice, buffers);
         }
 
         /// <summary>How far below the outer shell a geode column's bound must stay to be skipped: far more than the rounding of the sums.</summary>
@@ -272,7 +272,7 @@ namespace Engine.Scripts.Jobs.Chunk{
         }
 
         private static unsafe void PlaceGeode(NativeArray<ushort> vox, int3 origin, in WorldGenConfig cfg, int topY, int2 cell, in DensityTerrainGraph terrain,
-            float* lattice){
+            float* lattice, DensityChunkBuffers* buffers){
             ref readonly CaveConfig c = ref cfg.Caves;
             uint h = Hash.Hash32(cell.x, cell.y, cfg.Seed, HashSalts.Geode);
             float roll = (GeodeRoll(h, 0) & 0xFFFFFF) / 16777216f;
@@ -283,6 +283,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 cell.y * c.GeodeCellSize + (int)(GeodeRoll(h, 3) % (uint)c.GeodeCellSize));
             // A geode past the usual chance stands only in a volcanic cave cell (the cell its origin reads).
             if (extra && CaveBiomes.CellBiome(terrain, cfg.Seed, origin.xz, lattice, CaveBiomes.CellOf(at, cfg.Seed)) != CaveBiome.Volcanic) return;
+            if (buffers != null && HighlightPass.Reaches(*buffers, at)) return;
             int3 boxLo = math.max(at - GeodeReach, new int3(origin.x, CaveColumns.Floor + 1, origin.z));
             int3 boxHi = math.min(at + GeodeReach, new int3(origin.x + ChunkWidth - 1, math.min(topY, ChunkHeight - 1), origin.z + ChunkDepth - 1));
             if (math.any(boxHi < boxLo)) return;

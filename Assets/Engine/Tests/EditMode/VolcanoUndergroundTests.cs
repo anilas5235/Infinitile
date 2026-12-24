@@ -227,10 +227,10 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(carved, 0, "the carver runs there");
         }
 
-        /// <summary>Whether a feature that shapes the terrain is in the chunk's list.</summary>
+        /// <summary>Whether a feature that shapes the terrain is in the chunk's list; a cave highlight lies under it and leaves it alone.</summary>
         internal static bool Shaped(DensityProbeResult p, in WorldGenConfig cfg){
             for (int i = 0; i < p.FeatureCount; i++)
-                if (cfg.Features.Types[p.Features[i].Type].Shape != 0)
+                if (cfg.Features.Types[p.Features[i].Type].Shape is not 0 and not (byte)FeatureShape.Highlight)
                     return true;
             return false;
         }

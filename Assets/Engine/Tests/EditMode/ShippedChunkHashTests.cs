@@ -61,9 +61,10 @@ namespace Engine.Tests.EditMode{
         ///     across, flat pools with a frayed orange fringe, the parts clear of the fringe and no outlets (DEC-863, DEC-864:
         ///     other radii, reach and pool places; old pin 0xF9D62A4060765D50, the voxels kept their pin), then with the vent
         ///     fields' row (DEC-950; old pin 0xC0AD4CD083C28BF7, the voxels kept their pin), then with the dolines' row
-        ///     (DEC-968; old pin 0xA215F165796EE539, all voxel pins kept theirs).
+        ///     (DEC-968; old pin 0xA215F165796EE539, all voxel pins kept theirs), then with the cave highlights' row (DEC-993; old
+        ///     pin 0x2E89C0577BC83763, which the row at Rarity 0 still gives; all voxel pins kept theirs).
         /// </summary>
-        private const ulong ExpectedLists = 0x2E89C0577BC83763UL;
+        private const ulong ExpectedLists = 0xB98CDEF2B3A12A8AUL;
 
         /// <summary>
         ///     FNV-1a over every voxel of the Cherry Grove chunks (<see cref="GroveChunks" />): no fixture chunk lies in
@@ -101,6 +102,13 @@ namespace Engine.Tests.EditMode{
         /// </summary>
         private const ulong ExpectedVentVoxels = 0x718753503888704BUL;
 
+        /// <summary>
+        ///     FNV-1a over every voxel of the eight chunks of <see cref="DensityFixture.Highlights" />: no other fixture chunk
+        ///     lies on a cave highlight, so these pin the halls, domes, lakes and ravines with what stands in them. Re-recorded for
+        ///     the ids of the four geode crystal clusters (with their ids mapped out the hash was the old pin 0x6B4A5364AC827048).
+        /// </summary>
+        private const ulong ExpectedHighlightVoxels = 0x483B13DF14201BC3UL;
+
         private const ulong Offset = 14695981039346656037UL, Prime = 1099511628211UL;
 
         /// <summary>The shipped settings with the ids of turned, layered and in-liquid voxels, as the game builds them.</summary>
@@ -132,6 +140,37 @@ namespace Engine.Tests.EditMode{
                 sb.Insert(0, $"volcano chunks: voxel hash 0x{voxels:X16}\n");
                 TestContext.WriteLine(sb.ToString());
                 Assert.AreEqual(ExpectedVolcanoVoxels, voxels, $"the shipped volcano voxels moved: 0x{voxels:X16}");
+            }
+            finally{
+                cfg.Dispose();
+            }
+        }
+
+        [Test]
+        public void ShippedHighlightChunks_KeepTheirHash(){
+            GraphCompileResult r = ShippedNoiseGraph.Compile();
+            Assert.IsTrue(r.Succeeded, string.Join("\n", r.Messages));
+            using CompiledNoiseGraph graph = r.Graph;
+            WorldGenSettings shipped = AssetDatabase.LoadAssetAtPath<WorldGenSettings>(ShippedSettingsPath);
+            Assert.IsNotNull(shipped, ShippedSettingsPath);
+            WorldGenConfig cfg = Config(shipped, new FixtureVoxelIds());
+            cfg.Seed = DensityFixture.Seed;
+            DensityFixture.UseShippedSurface(ref cfg, graph);
+            try{
+                ulong voxels = Offset;
+                StringBuilder sb = new();
+                foreach (int2 chunk in DensityFixture.Highlights){
+                    using DensityProbeResult p = DensityProbe.RunFlora(graph, cfg, chunk * DensityLayout.ChunkSize);
+                    ulong own = Offset;
+                    for (int i = 0; i < DensityLayout.Voxels; i++) own = (own ^ p.Voxels[i]) * Prime;
+                    voxels = (voxels ^ own) * Prime;
+                    sb.AppendLine($"{chunk}: voxels 0x{own:X16}, {p.Counters.Caves.HighlightVoxels} of a highlight, {p.Counters.Caves.HighlightColumns} columns");
+                    Assert.Greater(p.Counters.Caves.HighlightVoxels, 0, $"chunk {chunk} lies on a highlight");
+                }
+
+                sb.Insert(0, $"highlight chunks: voxel hash 0x{voxels:X16}\n");
+                TestContext.WriteLine(sb.ToString());
+                Assert.AreEqual(ExpectedHighlightVoxels, voxels, $"the shipped highlight voxels moved: 0x{voxels:X16}");
             }
             finally{
                 cfg.Dispose();

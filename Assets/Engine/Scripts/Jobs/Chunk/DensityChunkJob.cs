@@ -303,6 +303,7 @@ namespace Engine.Scripts.Jobs.Chunk{
                 CaveBiomes.Fill(terrain, worldGen.Seed, origin, b.Lattice, worldGen.Caves.Dressing ? 1 : b.CaveBiomeRing, b.CaveBiomes, ref counters.Caves);
             else UnsafeUtility.MemClear(b.CaveBiomes, CaveBiomes.PaddedCells);
             if (worldGen.Caves.Enabled){
+                HighlightPass.Biomes(origin, worldGen.Caves.Dressing ? 1 : b.CaveBiomeRing, ref b);
                 CavePass.Run(programs, terrain, code, worldGen.Seed, origin, worldGen.Caves.LavaLevel, ref b, ref counters);
                 CanyonPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
                 CaveCarverPass.Run(terrain, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
@@ -311,14 +312,19 @@ namespace Engine.Scripts.Jobs.Chunk{
                     ref b, ref counters);
                 // §10.19: the dolines' shafts, carved air too.
                 DolineCarvePass.Run(origin, ref b, ref counters);
+                // §10.19: the cave highlights' halls and clefts.
+                HighlightPass.Carve(origin, worldGen.Caves.LavaLevel, ref b, ref counters);
                 // §10.17: the sea caves' volume, rock between every carver's space and water (after all carvers), then the
                 // sea caves flood.
                 int sea = math.clamp(worldGen.WaterLevel, 0, ChunkHeight);
                 SeaCavePass.Prepare(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, sea, ref b, ref counters);
                 WaterSkinPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, sea, ref b, ref counters);
                 SeaCavePass.Carve(origin, sea, ref b, ref counters);
+                HighlightPass.Hold(ref b);
                 // P4c/P4d (§10.8): the aquifer state of the carved air and the seal.
                 AquiferPass.Run(programs, terrain, code, worldGen.Caves, worldGen.Seed, origin, math.clamp(worldGen.WaterLevel, 0, ChunkHeight), ref b, ref counters);
+                // §10.19: the highlights' lakes, sealed from the other caves.
+                HighlightPass.Fill(worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
                 // §10.17: pools of water in flat cave and canyon floors, after the seal.
                 FloorPoolPass.Run(worldGen.Caves, worldGen.Seed, origin, ref b, ref counters);
                 // §10.19: the rimstone terraces of karst caves, a pool kind of their own.
@@ -370,7 +376,7 @@ namespace Engine.Scripts.Jobs.Chunk{
             if (p6){
                 ChunkJob.PlaceLargeVeins(voxels, at, worldGen, airFrom - 1, layout ? b.BlendBiomes : null, layout ? b.BlendWeights : null,
                     layout && terrain.Geology.IsCreated ? b.ProvinceWeights : null, layout && terrain.Geology.IsCreated ? b.FaultDistance : null);
-                ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1, terrain, b.Lattice);
+                ChunkJob.PlaceGeodes(voxels, at, worldGen, airFrom - 1, terrain, b.Lattice, (DensityChunkBuffers*)UnsafeUtility.AddressOf(ref b));
                 ChunkJob.PlaceOres(voxels, at, worldGen, airFrom - 1, layout ? b.Hard : null);
                 // DEC-367: the surface of the ore-free biomes (the Badlands) keeps no ores, large veins or geodes.
                 Strata.RestoreOreFree(voxels, ref oreFree);
@@ -391,6 +397,9 @@ namespace Engine.Scripts.Jobs.Chunk{
 
             // P6v (§10.19): the limestone of the dolines.
             if (layout && p6) DolineDress.Run(voxels, worldGen, origin, ref b);
+
+            // P6h (§10.19): the domes' dripstone columns and the glow-worms over the mossy lakes.
+            if (p6 && worldGen.Caves.Enabled && worldGen.Caves.Dressing) HighlightDress.Run(voxels, worldGen, origin, ref b, ref counters.Caves);
 
             // P6e (§10.18, AD-239): the geothermal fields' colour springs, geysers and pools, each column from the part records alone, and the
             // volcano fields' terraces from the uncut ground too (DEC-865).

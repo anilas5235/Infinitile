@@ -671,7 +671,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// </summary>
         private static int NodeFields<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
             in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
-            int nodes = 0, volcanoes = 0, avoiding = 0, vents = 0, dolines = 0;
+            int nodes = 0, volcanoes = 0, avoiding = 0, vents = 0, dolines = 0, highlights = 0;
             for (int i = 0; i < count; i++){
                 FeatureTypeDef t = features.Types[s.List[i].Type];
                 if (t.AvoidVolcano > 0) avoiding++;
@@ -689,6 +689,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
                 else if (t.Shape == (byte)FeatureShape.Vent) vents++;
                 else if (t.Shape == (byte)FeatureShape.Doline) dolines++;
+                else if (t.Shape == (byte)FeatureShape.Highlight) highlights++;
 
                 nodes++;
             }
@@ -721,6 +722,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             if (count < 0) return -1;
             if (vents > 0) count = Vents(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
             if (dolines > 0) count = Dolines(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
+            if (highlights > 0) count = Highlights(programs, code, terrain, seed, features, s, count, registers, scratchFloats, ref counters);
             if (volcanoes == 0) return GeothermalParts(programs, code, terrain, seed, features, s, count, program, slot, registers, scratchFloats, ref counters);
 
             // The volcanoes' feet: the lowest unfeatured ground on a ring at R, in batches of whole rings.
@@ -1031,6 +1033,63 @@ namespace Engine.Scripts.WorldGen.Geology{
             return dropped > 0 ? Compact(s, count) : count;
         }
 
+        /// <summary>
+        ///     The cave highlights (§10.19), after the dolines: each takes the height of its centre from its hash, its kind from the
+        ///     province and the cave biomes there (<see cref="HighlightShapes.Kind" />), its sizes, and its place under the ground at its
+        ///     probes (<see cref="HighlightShapes.Fit" />); it stays where its middle lies in a cave system
+        ///     (<see cref="HighlightShapes.SystemMin" />), toward whose heart its tube runs. It reads its own record alone, so
+        ///     every chunk drops the same ones. The new count.
+        /// </summary>
+        private static int Highlights<TPrograms>(TPrograms programs, in GraphCode code, in DensityTerrainGraph terrain, uint seed, in FeatureConfig features,
+            in FeatureScratch s, int count, float* registers, float* scratchFloats, ref GraphWorkCounters counters) where TPrograms : struct, IGraphPrograms{
+            const int values = 7;
+            int* slots = stackalloc int[values];
+            slots[0] = terrain.PreliminarySurface;
+            slots[1] = terrain.Geology.IsCreated ? terrain.Geology.ProvinceA : -1;
+            slots[2] = terrain.Geology.IsCreated ? terrain.Geology.ProvinceB : -1;
+            slots[3] = terrain.CaveBiomes.Volcanic;
+            slots[4] = terrain.CaveBiomes.Ice;
+            slots[5] = terrain.CaveBiomes.Mossy;
+            slots[6] = terrain.CaveBiomes.Karst;
+            int ground = terrain.SurfaceUnfeaturedSlot;
+            Caves.CaveCarver.SystemGate system = Caves.CaveCarver.SystemGate.Of(terrain.Graph, terrain.CaveSystemEntry, seed);
+            bool bound = ground >= 0 && system.On != 0 && terrain.CaveBiomes.IsCreated && terrain.Geology.IsCreated;
+            int program = Writes(code, terrain.Graph.PlacementProgram, ground) ? terrain.Graph.PlacementProgram : terrain.Graph.LatticeProgram;
+            // The probes have their own memory: a tool's list may be shorter than they are.
+            int2* points = stackalloc int2[HighlightShapes.Probes];
+            float* read = stackalloc float[math.max(values, HighlightShapes.Probes)];
+            int dropped = 0;
+            for (int i = 0; i < count; i++){
+                if (features.Types[s.List[i].Type].Shape != (byte)FeatureShape.Highlight) continue;
+                ref Feature f = ref s.List[i];
+                float y = HighlightShapes.Centre(f);
+                bool fits = bound && y > 0f && system.System(new float3(f.Centre.x, y, f.Centre.y)) >= HighlightShapes.SystemMin;
+                if (fits){
+                    points[0] = f.Centre;
+                    GraphPoints.Run(programs, code, terrain.Graph.LatticeProgram, seed, points, 1, slots, values, read, registers, scratchFloats, ref counters);
+                    bool oldSea = GeologyLayer.ProvinceOf(read[1], read[2]) == Province.OldSea;
+                    float4 weights = Caves.CaveBiomes.Weights(new float4(read[3], read[4], read[5], read[6]), read[0], y);
+                    HighlightShapes.Sizes(ref f, HighlightShapes.Kind(f.Hash, oldSea, weights, y), y, weights.z >= .5f);
+                    // The tube runs up the system noise itself: the system field is flat in the middle of a system.
+                    const float step = 12f;
+                    float3 at = new(f.Centre.x, y, f.Centre.y), dx = new(step, 0f, 0f), dz = new(0f, 0f, step);
+                    float2 up = new(system.Noise(at + dx) - system.Noise(at - dx), system.Noise(at + dz) - system.Noise(at - dz));
+                    float length = math.sqrt(math.dot(up, up));
+                    if (length > 1e-3f) f.Dir = up / length;
+                    for (int k = 0; k < HighlightShapes.Probes; k++) points[k] = HighlightShapes.Probe(f, k);
+                    GraphPoints.Run(programs, code, program, seed, points, HighlightShapes.Probes, &ground, 1, read, registers, scratchFloats, ref counters);
+                    fits = HighlightShapes.Fit(ref f, read) &&
+                           system.System(new float3(f.Centre.x, .5f * (f.Foot + f.Top), f.Centre.y)) >= HighlightShapes.SystemMin;
+                }
+
+                if (fits) continue;
+                f.Radius = -1;
+                dropped++;
+            }
+
+            return dropped > 0 ? Compact(s, count) : count;
+        }
+
         /// <summary>Whether the centre of a listed island of a hot-spot chain lies closer than <paramref name="distance" /> to <paramref name="at" />.</summary>
         private static bool NearIsland(in FeatureConfig features, in FeatureScratch s, int count, int2 at, long distance){
             for (int i = 0; i < count; i++){
@@ -1248,6 +1307,7 @@ namespace Engine.Scripts.WorldGen.Geology{
             ref DensityChunkBuffers b) where TPrograms : struct, IGraphPrograms{
             b.FeatureCount = 0;
             b.FeatureNodes = 0;
+            b.Highlights = 0;
             if (worldGen.Features.Count == 0 || !worldGen.Features.IsBound) return;
             GraphWorkCounters counters = default;
             FeatureScratch s = new(){
@@ -1262,22 +1322,34 @@ namespace Engine.Scripts.WorldGen.Geology{
             b.FeatureCount = math.max(n, 0);
             b.FeatureTypes = (FeatureTypeDef*)worldGen.Features.Types.GetUnsafeReadOnlyPtr();
             b.FeatureNodes = FeatureField.AnyShape(b.Features, b.FeatureCount, b.FeatureTypes) ? 1 : 0;
+            b.Highlights = 0;
+            for (int i = 0; i < b.FeatureCount; i++)
+                if (b.FeatureTypes[b.Features[i].Type].Shape == (byte)FeatureShape.Highlight)
+                    b.Highlights++;
         }
 
         /// <summary>
         ///     Sets every condition's lattice slot from <paramref name="graph" />; the problems (an output the graph lacks
-        ///     or that is not a 2D lattice output, a feature output; a doline row on a graph without the galleries it reads) or null. Call it where the graph is compiled, before
+        ///     or that is not a 2D lattice output, a feature output; a doline or highlight row on a graph without the outputs it reads) or null. Call it where the graph is compiled, before
         ///     the config enters a job.
         /// </summary>
         public static string Bind(in FeatureConfig features, CompiledNoiseGraph graph){
             string problems = features.Conditions.IsCreated ? BindConditions(features.Conditions, graph, "feature", true) : null;
             for (int i = 0; i < features.Count; i++){
-                if (features.Types[i].Shape != (byte)FeatureShape.Doline) continue;
-                foreach (string name in new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel, GraphOutputs.SurfaceUnfeatured }){
+                string[] needs = (FeatureShape)features.Types[i].Shape switch{
+                    FeatureShape.Doline => new[]{ GraphOutputs.KarstGallery, GraphOutputs.KarstGalleryLevel, GraphOutputs.SurfaceUnfeatured },
+                    FeatureShape.Highlight => new[]{ GraphOutputs.SurfaceUnfeatured, GraphOutputs.PreliminarySurface, GraphOutputs.ProvinceA, GraphOutputs.ProvinceB, GraphOutputs.CaveVolcanic, GraphOutputs.CaveIce, GraphOutputs.CaveMossy, GraphOutputs.CaveKarst },
+                    _ => Array.Empty<string>()
+                };
+                foreach (string name in needs){
                     if (graph.Output(name) is{ LatticeValue: >= 0 }) continue;
                     string missing = $"feature row \"{features.Types[i].Name}\" needs the graph's output \"{name}\"";
                     problems = problems == null ? missing : problems + "\n" + missing;
                 }
+
+                if (features.Types[i].Shape != (byte)FeatureShape.Highlight || Density.DensityTerrainGraph.NoiseEntryOf(graph.Tables, Density.DensityTerrainGraph.CaveSystemNoise) >= 0) continue;
+                string noise = $"feature row \"{features.Types[i].Name}\" needs the graph's noise \"{Density.DensityTerrainGraph.CaveSystemNoise}\"";
+                problems = problems == null ? noise : problems + "\n" + noise;
             }
 
             return problems;
@@ -1458,8 +1530,8 @@ namespace Engine.Scripts.WorldGen.Geology{
     /// <summary><see cref="FeatureList.Build{TPrograms}" /> as a job in the interpreter, for <see cref="FeatureList.Find" />.</summary>
     [BurstCompile(FloatMode = FloatMode.Strict, CompileSynchronously = true)]
     internal unsafe struct FeatureListJob : IJob{
-        public DensityTerrainGraph Terrain;
-        public WorldGenConfig WorldGen;
+        [ReadOnly] public DensityTerrainGraph Terrain;
+        [ReadOnly] public WorldGenConfig WorldGen;
         public int2 Lo, Hi;
         public bool Reverse, Staged;
         public NativeArray<FeatureCell> Cells;
