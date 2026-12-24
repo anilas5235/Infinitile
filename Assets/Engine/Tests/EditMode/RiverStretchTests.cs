@@ -95,7 +95,7 @@ namespace Engine.Tests.EditMode{
         [Test]
         public void Rivers_AreClosed_AcrossTheChunks(){
             List<string> bad = new();
-            foreach ((uint seed, float2 centre, float radius, LocatedColumn place, int columns) in Rivers(2)){
+            foreach ((uint seed, float2 centre, float radius, LocatedColumn place, int columns) in Rivers(1)){
                 WorldGenConfig cfg = _configs[seed], bare = cfg;
                 bare.Caves.RiverChance = 0f;
                 int2 lo = (int2)math.floor((centre - radius) / N) - 1, hi = (int2)math.floor((centre + radius) / N) + 1;

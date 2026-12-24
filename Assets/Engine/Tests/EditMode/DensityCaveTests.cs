@@ -670,6 +670,9 @@ namespace Engine.Tests.EditMode{
                 using DensityProbeResult dressed = DensityProbe.Run(_graph, with, origin);
                 for (int i = 0; i < dressed.Voxels.Length; i++){
                     ushort before = plain.Voxels[i], after = dressed.Voxels[i];
+                    if (forms.ContainsKey(before)) Assert.Fail("a cluster with chance 0");
+                    // The open sky has no crystal beside it.
+                    if (before == after && (before != 0 || i % Height >= 200)) continue;
                     int column = i / Height;
                     int3 p = new(column / Size, i % Height, column % Size);
                     bool edge = p.x == 0 || p.x == Size - 1 || p.z == 0 || p.z == Size - 1;
@@ -685,8 +688,6 @@ namespace Engine.Tests.EditMode{
                     kinds[form / ClusterForms.Count]++;
                     clusters++;
                 }
-
-                foreach (ushort v in plain.Voxels) Assert.IsFalse(forms.ContainsKey(v), "a cluster with chance 0");
             }
 
             TestContext.WriteLine($"{clusters} clusters in {free} free places at the crystal ({clusters / (double)free:P0}); by kind {string.Join(", ", kinds)}");
