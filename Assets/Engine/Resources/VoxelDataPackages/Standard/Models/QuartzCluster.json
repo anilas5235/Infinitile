@@ -1,8 +1,9 @@
 {
   "comment": "Written by Docs/Tools/box_shapes.py: leaning boxes that grow out of the back wall towards +Z (the authored front of facing Full), every side shows its box's rectangle of the tile.",
+  "cut_at_wall": true,
   "elements": [
     {
-      "from": [5.7, 6.7, -0.36], "to": [9.1, 10.1, 9.4],
+      "from": [5.7, 6.7, -0.435], "to": [9.1, 10.1, 9.4],
       "rotation": [
         {"origin": [7.4, 8.4, 0], "axis": "z", "angle": -35},
         {"origin": [7.4, 8.4, 0], "axis": "y", "angle": 10},
@@ -64,7 +65,7 @@
       }
     },
     {
-      "from": [9.1, 5.7, -0.795], "to": [11.7, 8.3, 6],
+      "from": [9.1, 5.7, -0.96], "to": [11.7, 8.3, 6],
       "rotation": [
         {"origin": [10.4, 7, 0], "axis": "z", "angle": -33},
         {"origin": [10.4, 7, 0], "axis": "y", "angle": 27},
@@ -126,7 +127,7 @@
       }
     },
     {
-      "from": [4.3, 9.5, -0.762], "to": [6.5, 11.7, 4.4],
+      "from": [4.3, 9.5, -0.921], "to": [6.5, 11.7, 4.4],
       "rotation": [
         {"origin": [5.4, 10.6, 0], "axis": "z", "angle": 5},
         {"origin": [5.4, 10.6, 0], "axis": "y", "angle": -30},
@@ -188,7 +189,7 @@
       }
     },
     {
-      "from": [5.1, 4.1, -1.108], "to": [7.3, 6.3, 2.8],
+      "from": [5.1, 4.1, -1.338], "to": [7.3, 6.3, 2.8],
       "rotation": [
         {"origin": [6.2, 5.2, 0], "axis": "z", "angle": -30},
         {"origin": [6.2, 5.2, 0], "axis": "y", "angle": -40},
@@ -250,7 +251,7 @@
       }
     },
     {
-      "from": [9.6, 10.2, -1.08], "to": [11.6, 12.2, 2.2],
+      "from": [9.6, 10.2, -1.306], "to": [11.6, 12.2, 2.2],
       "rotation": [
         {"origin": [10.6, 11.2, 0], "axis": "z", "angle": -32},
         {"origin": [10.6, 11.2, 0], "axis": "y", "angle": 42},

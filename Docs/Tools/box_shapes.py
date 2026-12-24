@@ -34,6 +34,7 @@ class Box:
         self.x0, self.x1, self.z0, self.z1, self.h, self.top = x0, x0 + w, z0, z0 + w, h, top
         self.w, self.y0, self.lean, self.under = w, y0, lean, under
         self.tx = x0 if tx is None else tx
+        self.foot = 0  # how far it reaches below its floor point; cut off at the floor (crystal())
         self.ty = y0 if ty is None else ty; self.tt = self.ty + h - y0  # its rectangle's rows
         assert 0 <= self.x0 and self.x1 <= 16 and 0 <= self.z0 and self.z1 <= 16, 'box inside the block'
         assert h + (w if top == 'cap' else 0) <= 16, 'rectangle (and cap) inside the tile'
@@ -52,7 +53,9 @@ def worm(x, z, tx, lean):
 
 def crystal(x, z, w, h, axis, deg, tx, ty=0):
     """One plain slanted crystal of the gypsum crystal cluster."""
-    return Box(x, z, w, h, lean=(axis, deg), tx=tx, ty=ty)
+    b = Box(x, z, w, h, lean=(axis, deg), tx=tx, ty=ty)
+    b.foot = round(1.02 * w / 2 * math.tan(math.radians(abs(deg))), 3)  # it starts inside the wall, so its high side shows no gap
+    return b
 
 
 class Point:
@@ -68,6 +71,7 @@ class Point:
         flip = not (az + 90) % 360 < 180
         self.az, self.deg = (az + 90) % 180 - 90, -deg if flip else deg
         self.twist = (twist - self.az + 45) % 90 - 45
+        t = math.radians(self.twist); assert shaft > w / 2 * (abs(math.cos(t)) + abs(math.sin(t))) * math.tan(math.radians(deg)), 'the tip starts in front of the wall'
         assert -90 < self.az and tx + w <= 16 and self.tt <= 16, 'direction, rectangle inside the tile'
 
 
@@ -91,11 +95,11 @@ LAYOUTS = {
     # Geode crystals, one form each: a big crystal off the middle and unlike smaller ones round it, so no view of them is a
     # flower or a plus. Amethyst low and broad, quartz tall and slim, citrine thick, celestine with blunt ends.
     'AmethystCluster': [Point(7, 8.6, 4, 3.6, 4.2, 50, 8, 12, 6), Point(11, 7.4, 3.25, 3, 3.8, -12, 22, 35, 2.625), Point(4.4, 11.8, 2.75, 2, 3.2, 140, 28, 55, 10.125),
-                        Point(10.4, 12, 2.5, 1.8, 3, 55, 30, 5, 0), Point(6.4, 4.4, 3, 2.2, 3.4, 255, 26, 40, 13), Point(12, 3.6, 2.5, 1, 3, -45, 38, 20, 0, .8)],
+                        Point(10.4, 12, 2.5, 1.8, 3, 55, 30, 5, 0), Point(6.4, 4.4, 3, 2.2, 3.4, 255, 26, 40, 13), Point(12, 3.6, 2.5, 1.45, 3, -45, 38, 20, 0, .35)],
     'QuartzCluster': [Point(7.4, 8.4, 3.4, 9.4, 4.2, 50, 10, 15, 6.3), Point(10.4, 7, 2.6, 6, 3.2, -22, 27, 35, 3.2), Point(5.4, 10.6, 2.2, 4.4, 2.8, 140, 30, 55, 10.2),
                       Point(6.2, 5.2, 2.2, 2.8, 2.6, 240, 40, 30, 13), Point(10.6, 11.2, 2, 2.2, 2.4, 42, 42, 10, .6)],
     'CitrineCluster': [Point(7, 8.4, 5, 5, 4.6, 45, 10, 14, 5.2), Point(11.4, 7, 4, 3, 3.8, -20, 28, 35, .8), Point(5, 12, 3.4, 2, 3.2, 125, 32, 60, 11),
-                       Point(6, 3.8, 3.4, 1.4, 3.2, 245, 36, 30, 11, .6)],
+                       Point(6, 4.1, 3.4, 1.8, 3.2, 245, 36, 30, 11, .2)],
     'CelestineCluster': [Point(7, 8.4, 4.4, 8, 2.4, 45, 10, 14, 5.8), Point(11, 7, 3.4, 5, 2, -20, 28, 35, 2), Point(5, 11.6, 3, 3.2, 1.8, 130, 30, 60, 10.6),
                          Point(6, 4.6, 3, 2, 1.8, 245, 36, 30, 10.6, 1.2)],
 }
@@ -129,7 +133,7 @@ def quads(b):
     shows the tile rectangle unmirrored as seen from outside, the normal (p01 - p00) x (p02 - p00) points out."""
     s = 1 / 16
     x0, x1, z0, z1, h = b.x0 * s, b.x1 * s, b.z0 * s, b.z1 * s, b.h * s
-    y0 = b.y0 * s
+    y0 = (b.y0 - b.foot) * s
     u0, u1, v0, vh = b.tx * s, (b.tx + b.w) * s, b.ty * s, b.tt * s
     if b.top == 'cap': tv0, tv1 = vh, vh + b.w * s
     else: tv0, tv1 = vh - s, vh
@@ -142,18 +146,31 @@ def quads(b):
     ]
     if b.under: out.append(('Down', [(x0, y0, z0), (x1, y0, z0), (x0, y0, z1), (x1, y0, z1)],
                          [(u0, v0), (u1, v0), (u0, v0 + s), (u1, v0 + s)]))
-    return [(n, [_leaned(b, q) for q in p], uv) for n, p, uv in out] if b.lean else out
+    return [(n, *_cut([_leaned(b, q) for q in p], uv)) for n, p, uv in out] if b.foot else [(n, [_leaned(b, q) for q in p], uv) for n, p, uv in out] if b.lean else out
+
+
+def _cut(p, uv):
+    """The quad p with the UVs uv, its corners below the floor (y < 0) moved along its sides onto it, as VoxelModel does with
+    cut_at_wall."""
+    front = [q[1] > 1e-4 for q in p]; p, uv = list(p), list(uv)
+    if all(q[1] >= 0 for q in p): return p, uv
+    for i in range(4):
+        if front[i]: continue
+        a, b = i ^ 1, i ^ 2; assert front[a] != front[b], 'a side of the quad lies behind the wall'
+        k = a if front[a] else b; t = p[i][1] / (p[i][1] - p[k][1])
+        p[i], uv[i] = (tuple(v + t * (w - v) for v, w in zip(c[i], c[k])) for c in (p, uv))
+    return p, uv
 
 
 def point_parts(b):
     """A Point as (face, from, to, uv, rotations) in the wall frame: the four sides of its shaft, then the four slopes of
     its tip, each a flat plane turned about its lower edge and then with the shaft; rotations are (origin, axis, degrees)
     in order. Neighbouring faces show the tile mirrored, so light meets light at the edges: four big tones round a
-    crystal, not eight. The shaft starts inside the wall, so a leaning one shows no gap."""
+    crystal, not eight. The shaft starts inside the wall, so a leaning one shows no gap; the model cuts it off there (cut_at_wall)."""
     r, n = b.w / 2, lambda v: round(v, 3) + 0.0
     slope, th = math.hypot(r, b.tip), math.degrees(math.atan2(r, b.tip))
     foot = (n(b.x), n(b.y), 0); lean = [(foot, a, n(v)) for a, v in (('z', b.twist), ('y', b.deg), ('z', b.az)) if abs(v) > 1e-6]
-    x0, x1, y0, y1, z0, z1, z2 = (n(v) for v in (b.x - r, b.x + r, b.y - r, b.y + r, -1.2 * r * math.tan(math.radians(abs(b.deg))), b.shaft, b.shaft + slope))
+    x0, x1, y0, y1, z0, z1, z2 = (n(v) for v in (b.x - r, b.x + r, b.y - r, b.y + r, -1.45 * r * math.tan(math.radians(abs(b.deg))), b.shaft, b.shaft + slope))
     uv = lambda f, lo, hi: tuple(n(v) for v in ((b.tx, lo, b.tx + b.w, hi) if f in ('up', 'down') else (b.tx + b.w, lo, b.tx, hi)))
     out = [(f, (x0, y0, z0), (x1, y1, z1), uv(f, b.ty, b.ty + b.shaft), lean) for f in ('up', 'down', 'west', 'east')]
     for f, lo, hi, o, axis, deg in (('up', (x0, y1), (x1, y1), (foot[0], y1), 'x', th), ('down', (x0, y0), (x1, y0), (foot[0], y0), 'x', -th),
@@ -182,7 +199,7 @@ def point_quads(b):
         elif f == 'down': p, t = [(x0, y0, z0), (x1, y0, z0), (x0, y0, z1), (x1, y0, z1)], [(u1, v0), (u0, v0), (u1, v1), (u0, v1)]
         elif f == 'west': p, t = [(x0, y0, z0), (x0, y0, z1), (x0, y1, z0), (x0, y1, z1)], [(u0, v0), (u0, v1), (u1, v0), (u1, v1)]
         else: p, t = [(x1, y0, z0), (x1, y1, z0), (x1, y0, z1), (x1, y1, z1)], [(u1, v0), (u0, v0), (u1, v1), (u0, v1)]
-        out.append((f, [(x / 16, z / 16, 1 - y / 16) for x, y, z in (_turn(q, rotations) for q in p)], [(u / 16, v / 16) for u, v in t]))
+        out.append((f, *_cut([(x / 16, z / 16, 1 - y / 16) for x, y, z in (_turn(q, rotations) for q in p)], [(u / 16, v / 16) for u, v in t])))
     return out
 
 
@@ -310,15 +327,18 @@ def _wall_element(b, lit):
     axis, deg = b.lean if b.lean[0] == 'x' else ('y', -b.lean[1])
     faces = [('south', tip), ('up', side), ('down', side), ('west', side + ', "rotation": 270'), ('east', side + ', "rotation": 90')]
     return ('    {\n'
-            f'      "from": [{_n(b.x0)}, {_n(16 - b.z1)}, {_n(b.y0)}], "to": [{_n(b.x1)}, {_n(16 - b.z0)}, {_n(b.h)}],\n'
+            f'      "from": [{_n(b.x0)}, {_n(16 - b.z1)}, {_n(b.y0 - b.foot)}], "to": [{_n(b.x1)}, {_n(16 - b.z0)}, {_n(b.h)}],\n'
             f'      "rotation": {{"origin": [{_n((b.x0 + b.x1) / 2)}, {_n(16 - (b.z0 + b.z1) / 2)}, 0], "axis": "{axis}", "angle": {deg}}},\n'
             '      "faces": {\n' + ',\n'.join(f'        "{n}": {{{uv}{glow}}}' for n, uv in faces) + '\n      }\n    }')
 
 
 def wall_model(boxes, lit):
     """The JSON box model of a WALL layout; its boxes all lean and stand on the floor (y0 = 0, top='tip'), or are Points."""
+    for b in boxes:
+        for _, p, _ in point_quads(b) if isinstance(b, Point) else quads(b):
+            assert all(-1e-6 <= v <= 1 for q in p for v in q), f'crystal {boxes.index(b)} inside the block'
     return ('{\n  "comment": "Written by Docs/Tools/box_shapes.py: leaning boxes that grow out of the back wall towards +Z (the authored '
-            'front of facing Full), every side shows its box\'s rectangle of the tile.",\n' + ('  "ambientocclusion": false,\n' if lit else '')
+            'front of facing Full), every side shows its box\'s rectangle of the tile.",\n  "cut_at_wall": true,\n' + ('  "ambientocclusion": false,\n' if lit else '')
             + '  "elements": [\n' + ',\n'.join(_point_elements(b, lit) if isinstance(b, Point) else _wall_element(b, lit) for b in boxes) + '\n  ]\n}\n')
 
 

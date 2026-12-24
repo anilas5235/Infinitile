@@ -19,11 +19,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
         private const float Epsilon = 1e-4f;
 
         public VoxelModel(string name, IReadOnlyList<ModelElement> elements, bool ambientOcclusion,
-            bool randomRotation){
+            bool randomRotation, bool cutAtWall = false){
             Name = name;
             Elements = elements;
             AmbientOcclusion = ambientOcclusion;
             RandomRotation = randomRotation;
+            CutAtWall = cutAtWall;
         }
 
         public string Name{ get; }
@@ -92,6 +93,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                 max = math.max(max, p);
             }
 
+            if (CutAtWall) min.z = math.max(min.z, 0f);
             return true;
         }
 
@@ -113,7 +115,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                 elements.Add(new ModelElement(e.From * scale, e.To * scale, rotations, e.Faces));
             }
 
-            return new VoxelModel($"{Name} x{factor}", elements, AmbientOcclusion, RandomRotation);
+            return new VoxelModel($"{Name} x{factor}", elements, AmbientOcclusion, RandomRotation, CutAtWall);
         }
 
         /// <summary>The default for faces without an <c>ao</c> of their own.</summary>
@@ -121,6 +123,12 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
         /// <summary>The always-drawn quads turn by a quarter turn about the vertical axis, picked per world column.</summary>
         public bool RandomRotation{ get; }
+
+        /// <summary>
+        ///     What the turned boxes put behind the back wall (z = 0) is cut off, so a crystal that leans can start inside
+        ///     the wall, showing no gap there, and its quads still stay inside the block.
+        /// </summary>
+        public bool CutAtWall{ get; }
 
         /// <summary>The draw condition of a face name: the side whose neighbour hides it.</summary>
         public static QuadDrawCondition FaceCondition(string face){
@@ -142,9 +150,10 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             try{
                 if (JsonReader.Parse(json) is not Dictionary<string, object> root)
                     throw new FormatException("the model is not a JSON object");
-                CheckKeys(root, "model", "elements", "ambientocclusion", "random_rotation", "comment");
+                CheckKeys(root, "model", "elements", "ambientocclusion", "random_rotation", "cut_at_wall", "comment");
                 bool ao = Bool(root, "ambientocclusion", true);
                 bool randomRotation = Bool(root, "random_rotation", false);
+                bool cutAtWall = Bool(root, "cut_at_wall", false);
                 if (!root.TryGetValue("elements", out object list) || list is not List<object> items)
                     throw new FormatException("'elements' must be a list");
                 List<ModelElement> elements = new();
@@ -154,7 +163,7 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                     elements.Add(ParseElement(element, $"element {i}"));
                 }
 
-                return new VoxelModel(name, elements, ao, randomRotation);
+                return new VoxelModel(name, elements, ao, randomRotation, cutAtWall);
             }
             catch (FormatException e){
                 throw new FormatException($"Voxel model '{name}': {e.Message}", e);
@@ -270,7 +279,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
 
         /// <summary>
         ///     The model's quads: per element and face (in <see cref="FaceNames" /> order) the corners, UVs and flags.
-        ///     Faces of zero area and faces flat against another unturned box that covers them are left out.
+        ///     Faces of zero area, faces flat against another unturned box that covers them and, with
+        ///     <see cref="CutAtWall" />, faces the wall leaves no four corners of are left out.
         ///     <paramref name="warnings" /> gets one line per face that was not baked as written.
         /// </summary>
         public List<BakedQuad> Bake(List<string> warnings = null){
@@ -282,8 +292,8 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
                     string label = $"element {e} {FaceNames[f]}";
                     QuadDrawCondition direction = FaceCondition(FaceNames[f]);
                     if (IsCovered(e, direction)) continue;
-                    if (!TryBakeFace(element, face, f, out QuadDef quad)){
-                        warnings?.Add($"{label}: zero area, left out");
+                    if (!TryBakeFace(element, face, f, out QuadDef quad, out string problem)){
+                        warnings?.Add($"{label}: {problem}, left out");
                         continue;
                     }
 
@@ -337,8 +347,10 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             return false;
         }
 
-        private bool TryBakeFace(ModelElement element, ModelFace face, int faceIndex, out QuadDef quad){
+        private bool TryBakeFace(ModelElement element, ModelFace face, int faceIndex, out QuadDef quad,
+            out string problem){
             quad = default;
+            problem = "zero area";
             float3[] p = Corners(FaceNames[faceIndex], element.From, element.To);
             float2[] auto = new float2[4];
             for (int i = 0; i < 4; i++) auto[i] = AutoUv(FaceNames[faceIndex], p[i]);
@@ -360,9 +372,43 @@ namespace Engine.Scripts.VoxelConfig.Data.Mesh{
             }
 
             for (int i = 0; i < 4; i++) p[i] = Turn(p[i], element.Rotations) * Texel;
+            if (CutAtWall && !TryCutAtWall(p, uv)){
+                problem = "behind the wall, or cut to other than four corners";
+                return false;
+            }
+
             uint flags = QuadFlags.Make(face.Glow, face.LightEmission, face.AmbientOcclusion ?? AmbientOcclusion);
             if (IsInset(p)) flags |= QuadFlags.Inset;
             quad = QuadDef.FromCorners(p[0], p[1], p[2], p[3], uv[0], uv[1], uv[2], uv[3], flags);
+            return true;
+        }
+
+        /// <summary>
+        ///     Moves the corners behind the wall (z &lt; 0) along their quad's sides onto it, the UVs with them, so what is
+        ///     left looks the same. That works for a quad whose one side lies behind the wall or on it; false for any other
+        ///     quad that reaches behind it.
+        /// </summary>
+        private static bool TryCutAtWall(float3[] p, float2[] uv){
+            bool4 front = default;
+            int behind = 0;
+            for (int i = 0; i < 4; i++){
+                front[i] = p[i].z > Epsilon;
+                if (p[i].z < 0f) behind++;
+            }
+
+            if (behind == 0) return true;
+            for (int i = 0; i < 4; i++){
+                if (front[i]) continue;
+                // the two corners next to corner i: 00 lies between 01 and 02, and so on
+                int a = i ^ 1, b = i ^ 2;
+                if (front[a] == front[b]) return false;
+                int far = front[a] ? a : b;
+                float t = p[i].z / (p[i].z - p[far].z);
+                p[i] = math.lerp(p[i], p[far], t);
+                p[i].z = 0f;
+                uv[i] = math.lerp(uv[i], uv[far], t);
+            }
+
             return true;
         }
 

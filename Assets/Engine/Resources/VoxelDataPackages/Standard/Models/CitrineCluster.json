@@ -1,8 +1,9 @@
 {
   "comment": "Written by Docs/Tools/box_shapes.py: leaning boxes that grow out of the back wall towards +Z (the authored front of facing Full), every side shows its box's rectangle of the tile.",
+  "cut_at_wall": true,
   "elements": [
     {
-      "from": [4.5, 5.9, -0.529], "to": [9.5, 10.9, 5],
+      "from": [4.5, 5.9, -0.639], "to": [9.5, 10.9, 5],
       "rotation": [
         {"origin": [7, 8.4, 0], "axis": "z", "angle": -31},
         {"origin": [7, 8.4, 0], "axis": "y", "angle": 10},
@@ -64,7 +65,7 @@
       }
     },
     {
-      "from": [9.4, 5, -1.276], "to": [13.4, 9, 3],
+      "from": [9.4, 5, -1.542], "to": [13.4, 9, 3],
       "rotation": [
         {"origin": [11.4, 7, 0], "axis": "z", "angle": -35},
         {"origin": [11.4, 7, 0], "axis": "y", "angle": 28},
@@ -126,7 +127,7 @@
       }
     },
     {
-      "from": [3.3, 10.3, -1.275], "to": [6.7, 13.7, 2],
+      "from": [3.3, 10.3, -1.54], "to": [6.7, 13.7, 2],
       "rotation": [
         {"origin": [5, 12, 0], "axis": "z", "angle": 25},
         {"origin": [5, 12, 0], "axis": "y", "angle": -32},
@@ -188,62 +189,62 @@
       }
     },
     {
-      "from": [4.3, 2.1, -1.482], "to": [7.7, 5.5, 1.4],
+      "from": [4.3, 2.4, -1.791], "to": [7.7, 5.8, 1.8],
       "rotation": [
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": -35},
-        {"origin": [6, 3.8, 0], "axis": "y", "angle": -36},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": 65}
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": -35},
+        {"origin": [6, 4.1, 0], "axis": "y", "angle": -36},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": 65}
       ],
       "faces": {
-        "up": {"uv": [11, 0.6, 14.4, 2]},
-        "down": {"uv": [11, 0.6, 14.4, 2]},
-        "west": {"uv": [14.4, 0.6, 11, 2], "rotation": 270},
-        "east": {"uv": [14.4, 0.6, 11, 2], "rotation": 90}
+        "up": {"uv": [11, 0.2, 14.4, 2]},
+        "down": {"uv": [11, 0.2, 14.4, 2]},
+        "west": {"uv": [14.4, 0.2, 11, 2], "rotation": 270},
+        "east": {"uv": [14.4, 0.2, 11, 2], "rotation": 90}
       }
     },
     {
-      "from": [4.3, 5.5, 1.4], "to": [7.7, 5.5, 5.024],
+      "from": [4.3, 5.8, 1.8], "to": [7.7, 5.8, 5.424],
       "rotation": [
-        {"origin": [6, 5.5, 1.4], "axis": "x", "angle": 27.979},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": -35},
-        {"origin": [6, 3.8, 0], "axis": "y", "angle": -36},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": 65}
+        {"origin": [6, 5.8, 1.8], "axis": "x", "angle": 27.979},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": -35},
+        {"origin": [6, 4.1, 0], "axis": "y", "angle": -36},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": 65}
       ],
       "faces": {
         "up": {"uv": [11, 2, 14.4, 5.2]}
       }
     },
     {
-      "from": [4.3, 2.1, 1.4], "to": [7.7, 2.1, 5.024],
+      "from": [4.3, 2.4, 1.8], "to": [7.7, 2.4, 5.424],
       "rotation": [
-        {"origin": [6, 2.1, 1.4], "axis": "x", "angle": -27.979},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": -35},
-        {"origin": [6, 3.8, 0], "axis": "y", "angle": -36},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": 65}
+        {"origin": [6, 2.4, 1.8], "axis": "x", "angle": -27.979},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": -35},
+        {"origin": [6, 4.1, 0], "axis": "y", "angle": -36},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": 65}
       ],
       "faces": {
         "down": {"uv": [11, 2, 14.4, 5.2]}
       }
     },
     {
-      "from": [4.3, 2.1, 1.4], "to": [4.3, 5.5, 5.024],
+      "from": [4.3, 2.4, 1.8], "to": [4.3, 5.8, 5.424],
       "rotation": [
-        {"origin": [4.3, 3.8, 1.4], "axis": "y", "angle": 27.979},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": -35},
-        {"origin": [6, 3.8, 0], "axis": "y", "angle": -36},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": 65}
+        {"origin": [4.3, 4.1, 1.8], "axis": "y", "angle": 27.979},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": -35},
+        {"origin": [6, 4.1, 0], "axis": "y", "angle": -36},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": 65}
       ],
       "faces": {
         "west": {"uv": [14.4, 2, 11, 5.2], "rotation": 270}
       }
     },
     {
-      "from": [7.7, 2.1, 1.4], "to": [7.7, 5.5, 5.024],
+      "from": [7.7, 2.4, 1.8], "to": [7.7, 5.8, 5.424],
       "rotation": [
-        {"origin": [7.7, 3.8, 1.4], "axis": "y", "angle": -27.979},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": -35},
-        {"origin": [6, 3.8, 0], "axis": "y", "angle": -36},
-        {"origin": [6, 3.8, 0], "axis": "z", "angle": 65}
+        {"origin": [7.7, 4.1, 1.8], "axis": "y", "angle": -27.979},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": -35},
+        {"origin": [6, 4.1, 0], "axis": "y", "angle": -36},
+        {"origin": [6, 4.1, 0], "axis": "z", "angle": 65}
       ],
       "faces": {
         "east": {"uv": [14.4, 2, 11, 5.2], "rotation": 90}

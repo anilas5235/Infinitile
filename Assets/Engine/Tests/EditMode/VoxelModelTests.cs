@@ -254,11 +254,12 @@ namespace Engine.Tests.EditMode{
                 Assert.AreEqual(15, QuadFlags.LightEmission(b.Quad.flags), "self-lit");
                 float3[] p ={ b.Quad.position00, b.Quad.position01, b.Quad.position02, b.Quad.position03 };
                 float[] v ={ b.Quad.uv00.y, b.Quad.uv01.y, b.Quad.uv02.y, b.Quad.uv03.y };
-                foreach (float3 q in p) Assert.IsTrue(math.all(q >= -texel) && math.all(q <= 1f + texel), $"corner {q} near the block");
+                AssertInBlock(p);
                 float mid = (v.Min() + v.Max()) / 2f;
                 if (v.Max() - v.Min() < 2f * texel) continue; // an end face shows one texel row
                 sides++;
                 float foot = Enumerable.Range(0, 4).Where(i => v[i] < mid).Average(i => p[i].z), end = Enumerable.Range(0, 4).Where(i => v[i] > mid).Average(i => p[i].z);
+                Assert.AreEqual(2, p.Count(q => q.z == 0f), "the side ends on the wall, without a gap");
                 Assert.Greater(end, foot + 2f * texel, "the tile runs from the wall to the crystal's end");
             }
 
@@ -268,7 +269,7 @@ namespace Engine.Tests.EditMode{
         /// <summary>
         ///     The clusters of the geode crystals: pointed crystals out of the back wall, each with four shaft sides and four
         ///     slopes that meet in one point (the middle of each slope's upper edge, the only part the tile leaves opaque
-        ///     there), not self-lit. The crystals stay inside the block; the low side of a short, leaning shaft may end in the wall.
+        ///     there), not self-lit. Every corner stays inside the block, and the shafts end on the wall.
         /// </summary>
         [TestCase("AmethystCluster", 6)]
         [TestCase("QuartzCluster", 5)]
@@ -284,12 +285,13 @@ namespace Engine.Tests.EditMode{
                     Assert.AreEqual(QuadDrawCondition.Always, baked[c * 8 + i].Condition);
                     Assert.AreEqual(0, QuadFlags.LightEmission(q.flags));
                     float3[] p ={ q.position00, q.position01, q.position02, q.position03 };
+                    AssertInBlock(p);
                     float[] v ={ q.uv00.y, q.uv01.y, q.uv02.y, q.uv03.y };
                     float top = v.Max();
                     float3[] end = Enumerable.Range(0, 4).Where(k => top - v[k] < Tolerance).Select(k => p[k]).ToArray();
                     Assert.AreEqual(2, end.Length, "the tile runs along the crystal");
                     if (i >= 4) tips.Add((end[0] + end[1]) / 2f);
-                    else foreach (float3 e in end) Assert.IsTrue(math.all(e.xy >= 0f) && e.z > -1f / 16f && math.all(e <= 1f), $"shaft end {e} in the block");
+                    else Assert.AreEqual(2, p.Count(e => e.z == 0f), "the shaft ends on the wall, without a gap");
                 }
 
                 foreach (float3 tip in tips){
@@ -318,6 +320,34 @@ namespace Engine.Tests.EditMode{
             Assert.IsNotNull(crystal);
             Vector3Int own = crystal.lightEmission;
             Assert.LessOrEqual(math.max(own.x, math.max(own.y, own.z)), light.Values.Min(), "the light it gives");
+        }
+
+        /// <summary>
+        ///     A plane leaning out of the wall with <c>cut_at_wall</c>: the corners behind the wall move along the plane's sides
+        ///     onto it and take the UV of that place with them; the corners in front stay.
+        /// </summary>
+        [Test]
+        public void CutAtWall_EndsAQuadOnTheWallWithItsUv(){
+            const string plane = "\"elements\": [{\"from\": [4, 8, -4], \"to\": [12, 8, 12], \"rotation\": {\"origin\": [8, 8, 0], \"axis\": \"x\", \"angle\": 30}, \"faces\": {\"up\": {\"uv\": [0, 0, 8, 16]}}}]";
+            List<string> warnings = new();
+            QuadDef whole = Bake("{" + plane + "}", warnings).Single().Quad, cut = Bake("{\"cut_at_wall\": true, " + plane + "}", warnings).Single().Quad;
+            Assert.IsEmpty(warnings);
+            Assert.Less(whole.position00.z, 0f, "written behind the wall");
+            Assert.AreEqual(0f, cut.position00.z);
+            Assert.AreEqual(0f, cut.position02.z);
+            Assert.AreEqual(0.5f, cut.position00.y, Tolerance, "the turn's origin lies on the wall");
+            Assert.AreEqual(4f / 16f, cut.uv00.y, Tolerance, "a quarter of the plane is gone, of its tile too");
+            Assert.AreEqual(4f / 16f, cut.uv02.y, Tolerance);
+            Assert.Less(math.distance(whole.position01, cut.position01) + math.distance(whole.position03, cut.position03) + math.distance(whole.uv01, cut.uv01), Tolerance);
+            Assert.Less(math.distance(whole.normal, cut.normal), Tolerance);
+
+            const string corner = "\"elements\": [{\"from\": [4, 8, -1], \"to\": [12, 8, 12], \"rotation\": {\"origin\": [8, 8, 0], \"axis\": \"y\", \"angle\": 45}, \"faces\": {\"up\": {}}}]";
+            Assert.IsEmpty(Bake("{\"cut_at_wall\": true, " + corner + "}", warnings), "one corner behind the wall would leave five");
+            Assert.AreEqual(1, warnings.Count);
+        }
+
+        private static void AssertInBlock(IEnumerable<float3> corners){
+            foreach (float3 q in corners) Assert.IsTrue(math.all(q >= 0f) && math.all(q <= 1f), $"corner {q} in the block");
         }
 
         private static List<BakedQuad> BakeShipped(string name){

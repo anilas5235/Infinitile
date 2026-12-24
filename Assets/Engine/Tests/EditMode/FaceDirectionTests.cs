@@ -63,7 +63,7 @@ namespace Engine.Tests.EditMode{
             Assert.AreEqual(FaceDirectionOther, FaceDirections.Of(bent));
         }
 
-        [Test]
+        [Test, Category(TestTiers.Smoke)]
         public void ShippedQuads_OnAnAxisPlane_AreWoundTowardsTheirDirection(){
             // The culling skips a page when the camera lies behind the plane of every direction it holds. That is
             // exact only if Cull Back drops those quads too: both triangles (00-01-02 and 02-01-03, the index buffer's
