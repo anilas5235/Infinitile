@@ -200,6 +200,7 @@ namespace Engine.Scripts.WorldGen.Caves{
             w.Tops = tops;
             w.HasHighlight = HighlightDress.Near(ref b, origin, MaxRadius, out w.Highlight);
             if (!Air(ref w, ref b, cut, topY, tops)) return;
+            if (w.HasHighlight && w.Highlight.Kind == HighlightKind.CrystalCave) LeaveOut(w);
             // The mouths' rows cost nothing where no cave meets the open sky.
             bool mouths = (anyHumid || (has >> (int)CaveBiome.Ice & 1u) != 0) && Mouths(w, ref b);
             anyHumid &= mouths;
@@ -278,6 +279,16 @@ namespace Engine.Scripts.WorldGen.Caves{
             }
 
             return any != 0;
+        }
+
+        /// <summary>Takes the air of a crystal cave out: its crystals stand alone.</summary>
+        private static void LeaveOut(in Work w){
+            for (int x = 0; x < N; x++)
+            for (int z = 0; z < N; z++){
+                if (!w.Highlight.At(w.Origin.x + x, w.Origin.y + z, out HighlightShapes.Column column) || !column.Room) continue;
+                ulong* air = w.Air + (x * N + z) * Words;
+                for (int y = math.max(0, (int)w.Highlight.Foot - 1); y <= math.min(H - 1, column.High + 1); y++) air[y >> 6] &= ~(1UL << (y & 63));
+            }
         }
 
         /// <summary>Whether a cave opens to the sky in the chunk: a column cut from its top, or air beside a lower column's sky.</summary>

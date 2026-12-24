@@ -37,7 +37,7 @@ namespace Engine.Scripts.WorldGen.Density{
         /// <summary>How far a geode's origin lies from a highlight: its reach, and the lake's bed.</summary>
         private const float GeodeRoom = Jobs.Chunk.ChunkJob.GeodeReach + 2f;
 
-        private static bool Is(ref DensityChunkBuffers b, in Feature f){
+        internal static bool Is(ref DensityChunkBuffers b, in Feature f){
             return b.FeatureTypes[f.Type].Shape == (byte)FeatureShape.Highlight && f.ShapeRadius > 0;
         }
 
@@ -120,15 +120,15 @@ namespace Engine.Scripts.WorldGen.Density{
                 Feature f = b.Features[i];
                 if (!Is(ref b, f)) continue;
                 HighlightShapes.Space s = HighlightShapes.Space.Of(f);
-                bool water = f.Fluid == (byte)LocalFluidKind.Water, lake = s.Level >= 0;
+                bool water = f.Fluid == (byte)LocalFluidKind.Water, lake = s.Level >= 0, crystal = s.Kind == HighlightKind.CrystalCave;
                 byte fluid = water ? CavePass.Flooded : (byte)3;
                 s.Bounds(out int2 lo, out int2 hi);
-                int pad = lake ? HighlightShapes.ShellReach : 1;
+                int pad = lake ? HighlightShapes.ShellReach : crystal ? 2 * (int)math.ceil(HighlightShapes.Skin) : 1;
                 lo = math.max(0, lo - pad - chunk);
                 hi = math.min(N - 1, hi + pad - chunk);
                 float end = s.TubeY + s.Slope * s.TubeLength;
                 int low = math.max(CavePass.FloorY + 1, (int)(math.min(s.Foot - (lake ? HighlightShapes.ShellReach + s.Depth : 0f), math.min(s.TubeY, end)) - 5f));
-                int high = math.min(H - 1, (int)s.Highest + 2);
+                int high = math.min(H - 1, (int)s.Highest + (crystal ? 2 * (int)math.ceil(HighlightShapes.Skin) : 2));
                 for (int x = lo.x; x <= hi.x; x++)
                 for (int z = lo.y; z <= hi.y; z++){
                     int c = x * N + z, wx = chunk.x + x, wz = chunk.y + z;
@@ -144,7 +144,7 @@ namespace Engine.Scripts.WorldGen.Density{
 
                         if (Own(b, c, y)) continue;
                         bool rock = lake && s.NearLake(wx, y, wz, water ? WaterSkinPass.Width(new int3(wx, y, wz), seed, caves.WaterSkin) : LavaShell) ||
-                                    any && s.Under(column, y) || old == 3 && y > caves.LavaLevel && Beside(s, wx, y, wz);
+                                    any && s.Under(column, y) || crystal && s.InSkin(wx, y, wz) || old == 3 && y > caves.LavaLevel && Beside(s, wx, y, wz);
                         if (!rock) continue;
                         solid[y] = 1;
                         b.TrackCarve(x, y, z, old, 1);

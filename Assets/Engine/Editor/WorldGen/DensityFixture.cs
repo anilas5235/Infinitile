@@ -147,7 +147,16 @@ namespace Engine.Editor.WorldGen{
         ///     dripstone domes, two lakes (the second in a mossy cave) and two ravines of seed 1337. Fixed, so a world without the
         ///     highlights times the same chunks. Outside the six-class mean.
         /// </summary>
-        public static readonly int2[] Highlights ={ new int2(-18, -7), new int2(-28, 48), new int2(5, -1), new int2(7, 78), new int2(-33, 16), new int2(81, 77), new int2(-27, 6), new int2(57, 21) };
+        public static readonly int2[] Highlights ={ new int2(-18, -7), new int2(-28, 48), new int2(5, -1), new int2(75, 36), new int2(-33, 16), new int2(81, 77), new int2(-27, 6), new int2(57, 21) };
+
+        /// <summary>The chunks in the middle of the eight crystal caves nearest the origin (§10.19), as <see cref="Highlights" />.</summary>
+        public static readonly int2[] Crystals ={ new int2(7, 78), new int2(129, 18), new int2(-135, -35), new int2(27, 139), new int2(143, 9), new int2(-151, -7), new int2(149, 59), new int2(184, 65) };
+
+        /// <summary>Chunks with much water of the river stretches in karst galleries (§10.19), as <see cref="Highlights" />.</summary>
+        public static readonly int2[] CaveRivers ={ new int2(-7, -115), new int2(20, -78), new int2(29, 112), new int2(-6, -117), new int2(30, 113), new int2(-113, -18), new int2(21, -78), new int2(28, 111) };
+
+        /// <summary>Chunks with the most crystal clusters in geodes near the origin (§10.5), as <see cref="Highlights" />.</summary>
+        public static readonly int2[] Geodes ={ new int2(-10, -5), new int2(-12, 5), new int2(-1, -8), new int2(-1, -14), new int2(-3, 4), new int2(-2, 3), new int2(13, 4), new int2(-12, -14) };
 
         /// <summary>
         ///     The volcano chunks beside the six classes (DEC-541), in chunk coordinates, with their volcano: picked from the

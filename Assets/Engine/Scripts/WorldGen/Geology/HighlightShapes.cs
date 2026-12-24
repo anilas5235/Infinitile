@@ -17,7 +17,10 @@ namespace Engine.Scripts.WorldGen.Geology{
         CaveLake = 2,
 
         /// <summary>A deep narrow cleft with ledges and rock bridges.</summary>
-        Ravine = 3
+        Ravine = 3,
+
+        /// <summary>A small hall lined with pale gypsum and crossed by glowing crystal beams (<see cref="CrystalDress" />).</summary>
+        CrystalCave = 4
     }
 
     /// <summary>
@@ -36,7 +39,7 @@ namespace Engine.Scripts.WorldGen.Geology{
     /// </summary>
     public static unsafe class HighlightShapes{
         /// <summary>The names <c>locate</c> and the report use, by kind.</summary>
-        public static readonly string[] Names ={ "giant_hall", "dripstone_dome", "cave_lake", "ravine" };
+        public static readonly string[] Names ={ "giant_hall", "dripstone_dome", "cave_lake", "ravine", "crystal_cave" };
 
         /// <summary>The largest half length of a kind, the longest tube, and how far a highlight reaches from its centre at most.</summary>
         public const int HalfMax = 60, TubeMax = 48, ReachMax = HalfMax + TubeMax + 8;
@@ -94,6 +97,9 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>How far a ravine's uneven rock moves its walls.</summary>
         private const float CleftRough = 1.5f;
 
+        /// <summary>A crystal cave's share of the places the dome would take, how far its wall noise moves its wall, and how thick the rock round it is kept: under its floor, and up to twice that on its walls and its roof.</summary>
+        public const float CrystalShare = .4f, RoughCrystal = 2f, Skin = 2.5f;
+
         private const int LedgeStep = 9, LedgeWidth = 3, BridgesMax = 3;
 
         /// <summary>The roll indices of a highlight's own fields (the list's rolls end at 39).</summary>
@@ -128,7 +134,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 weights.z >= .5f ? new float4(0f, 0f, .7f, .3f) : new float4(0f, 0f, .6f, .4f);
             float u = U(hash, RollKind);
             if (u < shares.x) return HighlightKind.GiantHall;
-            if (u < shares.x + shares.y) return HighlightKind.DripstoneDome;
+            if (u < shares.x + shares.y) return u - shares.x < (1f - CrystalShare) * shares.y ? HighlightKind.DripstoneDome : HighlightKind.CrystalCave;
             return u < shares.x + shares.y + shares.z ? HighlightKind.CaveLake : HighlightKind.Ravine;
         }
 
@@ -161,6 +167,11 @@ namespace Engine.Scripts.WorldGen.Geology{
                 case HighlightKind.DripstoneDome:
                     f.ShapeRadius = (int)math.round(math.lerp(25f, 40f, half));
                     height = math.lerp(25f, 40f, .5f * (half + high));
+                    f.Foot = math.round(math.max(y - .5f * height, FloorMin));
+                    break;
+                case HighlightKind.CrystalCave:
+                    f.ShapeRadius = (int)math.round(math.lerp(11f, 18f, half));
+                    height = math.lerp(12f, 20f, .5f * (half + high));
                     f.Foot = math.round(math.max(y - .5f * height, FloorMin));
                     break;
                 case HighlightKind.CaveLake:
@@ -369,7 +380,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 }
                 else{
                     s.Across = f.Notch * f.ShapeRadius;
-                    s.Rough = s.Kind == HighlightKind.CaveLake ? RoughSmall : RoughLarge;
+                    s.Rough = s.Kind switch{ HighlightKind.CaveLake => RoughSmall, HighlightKind.CrystalCave => RoughCrystal, _ => RoughLarge };
                     s.Band = s.Rough / s.Across;
                     // The distance from the middle to the outline along the tube.
                     float2 d = new(math.dot(f.Dir, s.Axis), f.Dir.y * s.Axis.x - f.Dir.x * s.Axis.y);
@@ -399,9 +410,36 @@ namespace Engine.Scripts.WorldGen.Geology{
             /// <inheritdoc cref="Highest" />
             public readonly float Lowest => math.min(Foot - Depth - 1f, math.min(TubeY, TubeY + Slope * TubeLength) - 4f);
 
-            /// <summary>Whether the floor voxel (<paramref name="x" />, <paramref name="y" />, <paramref name="z" />) is ground of a ravine, which holds its own water alone.</summary>
-            public readonly bool RavineFloor(int x, int y, int z){
-                return Kind == HighlightKind.Ravine && y >= Foot - 5f && y <= Top && At(x, z, out _);
+            /// <summary>Whether the floor voxel (<paramref name="x" />, <paramref name="y" />, <paramref name="z" />) is ground of a ravine, which holds its own water alone, or of a crystal cave, which is dry.</summary>
+            public readonly bool OwnFloor(int x, int y, int z){
+                return Kind is HighlightKind.Ravine or HighlightKind.CrystalCave && y >= Foot - 5f && y <= Top && At(x, z, out _);
+            }
+
+            /// <summary>
+            ///     Whether the voxel lies in the highlight or closer to it than about <paramref name="room" />: a plain hull round its
+            ///     room and its tube, never too small, from the record alone.
+            /// </summary>
+            public readonly bool Nears(int x, int y, int z, float room){
+                float2 d = new float2(x, z) - Middle;
+                float along = math.dot(d, Axis), across = d.y * Axis.x - d.x * Axis.y;
+                bool ravine = Kind == HighlightKind.Ravine;
+                if (y > Foot - Depth - room && y < (ravine ? Top : Foot + (1f + Band) * Height) + room){
+                    if (ravine){
+                        // The bend turns the walls, as in NearLake.
+                        if (math.abs(along) < Half + room && math.abs(across - Bend(along)) < 1.2f * Across + LedgeWidth + CleftRough + 1.6f * room + 1f) return true;
+                    }
+                    else{
+                        float2 q = new float2(along, across) / ((1f + Band) * new float2(Half, Across) + room);
+                        if (math.dot(q, q) < 1f) return true;
+                    }
+                }
+
+                float s = math.dot(d, Dir) - TubeFrom;
+                if (s < -room || s > TubeLength + room) return false;
+                // The tube's radius with its funnel and its noise, and how far its middle lies over its line.
+                const float wide = 1.7f * TubeRadiusMax + .35f, over = .7f * TubeRadiusMax + 2f;
+                float up = y - TubeY - Slope * s;
+                return math.abs(d.y * Dir.x - d.x * Dir.y) < TubeSwing + wide + room && up > -wide - room && up < over + wide + room;
             }
 
             /// <summary>The box in plan that holds the highlight.</summary>
@@ -437,7 +475,7 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float share = math.sqrt(c.Q2), swell = 2.5f * VolcanoDress.Value(c.X / 13f, c.Z / 13f, Seed, 1u);
                 // Rubble lies against the wall.
                 float foot = math.saturate((share - .72f) / .28f);
-                float rise = swell + (Kind == HighlightKind.CaveLake ? 2f : 6f) * foot * foot * VolcanoDress.Value(c.X / 6f, c.Z / 6f, Seed, 2u);
+                float rise = swell + (Kind is HighlightKind.CaveLake or HighlightKind.CrystalCave ? 2f : 6f) * foot * foot * VolcanoDress.Value(c.X / 6f, c.Z / 6f, Seed, 2u);
                 if (Kind == HighlightKind.GiantHall && Level < 0) {
                     c.Fallen = Boulders(c.X, c.Z);
                     rise += c.Fallen;
@@ -487,10 +525,29 @@ namespace Engine.Scripts.WorldGen.Geology{
                 float e = math.max(0f, y - Foot) / Height, v = math.sqrt(c.Q2 + e * e);
                 if (v <= 1f - Band) return true;
                 if (v >= 1f + Band) return false;
-                // Broad bays and noses, with smaller ones on them.
-                float3 p = new(c.X, y, c.Z);
+                return v < Wall(new float3(c.X, y, c.Z));
+            }
+
+            /// <summary>Where a hall's wall runs at a place, as a share of its outline: broad bays and noses, with smaller ones on them.</summary>
+            private readonly float Wall(float3 p){
                 float n = .62f * Noise(p, 19f, Seed) + .38f * Noise(p, 7f, Seed ^ 0x5bd1e995u);
-                return v < 1f + Band * math.clamp(3.4f * n - 1.7f, -1f, 1f);
+                return 1f + Band * math.clamp(3.4f * n - 1.7f, -1f, 1f);
+            }
+
+            /// <summary>
+            ///     Whether the voxel lies in a crystal cave or in the rock kept round it: every voxel beside an own one does, so what the
+            ///     room leaves of it is rock on both sides of a seam.
+            /// </summary>
+            public readonly bool InSkin(int x, int y, int z){
+                if (Kind != HighlightKind.CrystalCave || y < Foot - HighlightShapes.Skin || y > Highest + 2f * HighlightShapes.Skin) return false;
+                float2 d = new float2(x, z) - Middle;
+                float3 axes = new(Half, Across, Height), q = new float3(math.dot(d, Axis), d.y * Axis.x - d.x * Axis.y, math.max(0f, y - Foot)) / axes;
+                float v = math.sqrt(math.dot(q, q));
+                if (v <= 1f - Band) return true;
+                // The noise bends the wall, so its slope there counts double.
+                q /= axes;
+                float reach = 2f * HighlightShapes.Skin * math.sqrt(math.dot(q, q)) / v;
+                return v < 1f + Band + reach && v < Wall(new float3(x, y, z)) + reach;
             }
 
             private readonly void Cleft(ref Column c, float along, float across){
@@ -648,7 +705,7 @@ namespace Engine.Scripts.WorldGen.Geology{
         /// <summary>The cave biome highlight <paramref name="f" /> gives the cells round it; stone: it keeps theirs.</summary>
         public static CaveBiome Biome(in Feature f){
             return (HighlightKind)f.Variant switch{
-                HighlightKind.DripstoneDome => CaveBiome.Karst,
+                HighlightKind.DripstoneDome or HighlightKind.CrystalCave => CaveBiome.Karst,
                 HighlightKind.CaveLake when f.Activity != 0 => CaveBiome.Mossy,
                 _ => CaveBiome.Stone
             };
