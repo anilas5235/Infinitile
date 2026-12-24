@@ -333,6 +333,34 @@ namespace Engine.Tests.EditMode{
             Assert.Greater(featured, 5, "chunks with a feature's shape, on the full root");
         }
 
+        /// <summary>
+        ///     The surf caves, blue holes and grottos open ground and put water in it in chunks without a feature's shape: the
+        ///     voxels and the flora over them stay those of the full graph, in the caves' chunks and the ones around them.
+        /// </summary>
+        [Test]
+        public void PlainRoots_EqualTheFullGraph_RoundTheSeaCaves(){
+            WorldGenConfig unfolded = Unfolded(), full = _game;
+            full.SurfaceRules.FullEvaluation = true;
+            long rooms = 0, floors = 0;
+            int plain = 0, caves = 0;
+            foreach (int2 chunk in DensityFixture.SeaCaves.SelectMany(c => Enumerable.Range(0, 9).Select(i => c + new int2(i / 3 - 1, i % 3 - 1))).Distinct()){
+                using DensityProbeResult built = DensityProbe.RunFlora(_graph, _game, chunk * DensityLayout.ChunkSize);
+                using DensityProbeResult was = DensityProbe.RunFlora(_graph, unfolded, chunk * DensityLayout.ChunkSize);
+                using DensityProbeResult every = DensityProbe.RunFlora(_graph, full, chunk * DensityLayout.ChunkSize);
+                Assert.IsTrue(built.Voxels.AsSpan().SequenceEqual(was.Voxels.AsSpan()), $"chunk {chunk}: other voxels than without the plain roots");
+                Assert.IsTrue(built.Voxels.AsSpan().SequenceEqual(every.Voxels.AsSpan()), $"chunk {chunk}: other voxels than the full evaluation");
+                rooms += built.Counters.Caves.SeaRoomVoxels;
+                floors += built.Counters.Surface.ExposedFloors;
+                if (built.Counters.Caves.SeaRoomVoxels == 0) continue;
+                caves++;
+                if (built.Counters.Surface.Nodes < was.Counters.Surface.Nodes) plain++;
+            }
+
+            TestContext.WriteLine($"{caves} chunks with sea cave voxels ({rooms}), {plain} of them on the plain roots, {floors} exposed floors");
+            Assert.GreaterOrEqual(plain, DensityFixture.SeaCaves.Length, "sea cave chunks on the plain roots");
+            Assert.Greater(floors, 0, "floors the cut exposed");
+        }
+
         /// <summary>The tests the surface pass walks per chunk column, without and with the plain roots, on the benchmark chunks.</summary>
         [Test]
         [Explicit(TestTiers.ReportReason)]
